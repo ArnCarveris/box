@@ -1,0 +1,340 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.light
+using box.particle
+using box.movement
+using box.animation
+using box.spatial
+using box.atmosphere
+using state
+using assets
+
+assets {
+  template TeoBrazier {
+    prop size: f32 = 1
+    prop seed: i32 = 1
+    prop lit: bool = true
+
+    Ignore
+    { (IsA, TeoPotOrange); Position: {0, 0, 0}; Scale: {size, size, size}; Lathe: {profile: teo_censer_p, segments: 20, rings: 26} }
+    { (IsA, TeoPotBrown); Position: {0, 0.44 * size, 0}; Torus: {radius: 0.17 * size, tube: 0.035 * size, segments: 16, rings: 6} }
+    for k in 0..8 {
+      { (IsA, TeoPotBrown); Position: {cos(k * 0.785) * 0.43 * size, 0.99 * size, sin(k * 0.785) * 0.43 * size}; Sphere: {radius: 0.05 * size, segments: 6} }
+    }
+
+    { (IsA, TeoEmber); Position: {0, 0.86 * size, 0}; Scale: {1, 0.3, 1}; IcoSphere: {radius: 0.3 * size, segments: 1} }
+    smoke { Position: {0, 1.1 * size, 0}; TeoSmoke: {amount: size, seed: seed} }
+
+    flame {
+      Position: {0, 1.02 * size, 0}
+      Rgb: {255, 150, 70}
+      Emitter: {
+        max: 80, rate: 34, shape: EmitterDisc, radius: 0.22 * size, direction: {0, 1, 0}, spread: 10,
+        speed: {0.6, 1.3}, radial: {-0.3, -0.1}, lifetime: {0.4, 0.8}, size: {0.3 * size, 0.5 * size},
+        opacity: {0.6, 0.9}, seed: seed + 100
+      }
+      Forces: {gravity: {0, 1, 0}, turbulence: 1, turbulence_scale: 2, global_wind: 0.2, drag: 0.4}
+      Appearance: {blend: Additive}
+      Curves: {
+        color: {keys: [{0, {255, 236, 190}}, {0.3, {255, 160, 60}}, {0.7, {220, 70, 20}}, {1, {70, 14, 4}}]},
+        size: {kind: CurveCatmullRom, keys: [{0, 0.5}, {0.3, 1}, {1, 0.2}]},
+        opacity: {keys: [{0, 0}, {0.12, 1}, {0.5, 0.7}, {1, 0}]}
+      }
+
+      if lit {
+        PointLight: {intensity: 60 * size * teo_night(hour) + 0.01, range: 22 * size}
+      }
+    }
+  }
+
+  template TeoPlume {
+    prop seed: i32 = 1
+
+    Emitter: {
+      max: 260, rate: 7, shape: EmitterDisc, radius: 0.5, direction: {0, 1, 0},
+      spread: 6, speed: {1.4, 2.2}, lifetime: {26, 34}, size: {2, 3},
+      opacity: {0.16, 0.26}, color: {188, 182, 172}, color_variance: {10, 10, 10}, seed: seed
+    }
+    Forces: {gravity: {0, 0.05, 0}, drag: 0.2, turbulence: 0.7, turbulence_scale: 14, global_wind: 0.45}
+    Appearance: {shape: Circle, blend: Alpha, softness: 1, lit: 1}
+    Curves: {
+      size: {keys: [{0, 0.4}, {0.2, 1.8}, {1, 6}]},
+      opacity: {keys: [{0, 0}, {0.05, 1}, {0.5, 0.55}, {1, 0}]}
+    }
+  }
+
+  template TeoLimb {
+    prop len: f32 = 0.7
+    prop radius: f32 = 0.055
+    prop swing: bool = false
+    prop phase: f32 = 0
+    prop speed: f32 = 1
+    prop foot: bool = false
+    prop lean: f32 = 0
+    prop bend: f32 = 0.15
+
+    const half = len / 2
+
+    bone {
+      Position: {0, 0, 0}
+      Rotation: {lean, 0, 0}
+      if swing {
+        Animator: {clip: assets.teo_swing, time: phase, speed: speed}
+      }
+
+      { (IsA, TeoSkin); Position: {0, 0 - half / 2, 0}; Capsule: {radius: radius, length: half - radius, segments: 8, smooth: true} }
+      lower {
+        Position: {0, 0 - half, 0}
+        Rotation: {bend, 0, 0}
+        { (IsA, TeoSkin); Position: {0, 0 - half / 2, 0}; Capsule: {radius: radius * 0.8, length: half - radius, segments: 8, smooth: true} }
+        if foot {
+          { (IsA, TeoSkin); Position: {0, 0.035 - half, -0.055}; RoundedBox: {0.085, 0.06, 0.23, 0.028} }
+          { (IsA, TeoHide); Position: {0, 0.008 - half, -0.055}; Box: {0.095, 0.016, 0.25} }
+        } else {
+          { (IsA, TeoSkin); Position: {0, 0 - half - 0.03, 0}; Scale: {0.75, 1.25, 1}; Sphere: {radius: radius * 0.95, segments: 7, smooth: true} }
+        }
+      }
+    }
+  }
+
+  template TeoPerson {
+    prop seed: f32 = 0
+    prop sit: bool = false
+    prop anim: i32 = 0
+
+    const tone = teo_hash(seed, 1)
+    const cloth: entity = tone < 0.4 ? TeoCotton : (tone < 0.62 ? TeoClothRed :
+      (tone < 0.82 ? TeoClothOchre : TeoClothBlue))
+    const trim: entity = tone < 0.4 ? (teo_hash(seed, 9) < 0.5 ? TeoClothRed : TeoClothOchre) : TeoCotton
+    const man = teo_hash(seed, 8) < 0.5
+    const child = teo_hash(seed, 10) < 0.1 && anim != 4
+    const tall = (0.9 + 0.12 * teo_hash(seed, 2)) * (child ? 0.62 : 1)
+    const load = teo_hash(seed, 3)
+    const hip = sit ? (man ? 0.13 : 0.2) : 0.84
+    const top = hip + 0.52
+    const walk = anim == 2
+    const rate = 0.9 + teo_hash(seed, 5) * 0.3
+    const start = teo_hash(seed, 4) * 0.9
+    const jewel: entity = teo_hash(seed, 11) < 0.6 ? TeoGreen : TeoOchre
+    const bare = man && tone > 0.3
+    const noble = load >= 0.28 && load < 0.4
+    const reach = man ? 0.215 : 0.165
+
+    Ignore
+    figure {
+      Position: {0, 0, 0}
+      Rotation: {0, 0, 0}
+      Scale: {tall, tall, tall}
+
+      if anim == 1 {
+        Animator: {clip: assets.teo_idle, time: teo_hash(seed, 4) * 9, speed: 0.6 + teo_hash(seed, 5) * 0.8}
+      } else if anim == 2 {
+        Animator: {clip: assets.teo_walk, time: start, speed: rate}
+      } else if anim == 3 {
+        Animator: {clip: assets.teo_work, time: teo_hash(seed, 4) * 1.4, speed: 0.7 + teo_hash(seed, 5) * 0.6}
+      } else if anim == 4 {
+        Animator: {clip: assets.teo_dance, time: teo_hash(seed, 4) * 0.2, speed: 1}
+      }
+
+      if man {
+        if sit {
+          { Position: {-0.1, hip, -0.04}; Rotation: {0, -0.55, 0}; TeoLimb: {len: 0.8, radius: 0.066, foot: true, lean: 1.5, bend: -2.35} }
+          { Position: {0.1, hip, -0.04}; Rotation: {0, 0.55, 0}; TeoLimb: {len: 0.8, radius: 0.066, foot: true, lean: 1.5, bend: -2.35} }
+        } else {
+          { Position: {-0.092, hip, 0}; TeoLimb: {len: 0.82, radius: 0.066, swing: walk, phase: start, speed: rate, foot: true, bend: -0.1} }
+          { Position: {0.092, hip, 0}; TeoLimb: {len: 0.82, radius: 0.066, swing: walk, phase: start + 0.45, speed: rate, foot: true, bend: -0.1} }
+        }
+
+        { (IsA, $cloth); Position: {0, hip, 0}; Scale: {1, 1, 0.74}; Lathe: {profile: teo_wrap_p, segments: 12, rings: 8} }
+        if !sit {
+          { (IsA, $trim); Position: {0, hip - 0.26, -0.128}; RoundedBox: {0.15, 0.4, 0.03, 0.012} }
+          { (IsA, $trim); Position: {0, hip - 0.22, 0.128}; RoundedBox: {0.15, 0.32, 0.03, 0.012} }
+        }
+      } else if sit {
+        { (IsA, $cloth); Position: {0, 0, -0.1}; Scale: {0.95, 1, 1.15}; Lathe: {profile: teo_lap_p, segments: 12, rings: 8} }
+      } else {
+        { (IsA, $cloth); Position: {0, 0.08, 0}; Scale: {1, 0.92, 0.8}; Lathe: {profile: teo_skirt_p, segments: 12, rings: 10} }
+        { (IsA, TeoSkin); Position: {-0.075, 0.035, -0.07}; RoundedBox: {0.08, 0.06, 0.22, 0.028} }
+        { (IsA, TeoSkin); Position: {0.075, 0.035, -0.07}; RoundedBox: {0.08, 0.06, 0.22, 0.028} }
+      }
+
+      if bare {
+        { (IsA, TeoSkin); Position: {0, hip, 0}; Scale: {1, 1, 0.62}; Lathe: {profile: teo_torso_p, segments: 12, rings: 16} }
+        if load > 0.5 || noble {
+          {
+            (IsA, $cloth)
+            Position: {0, hip + 0.2, 0.03}
+            EllipsoidShell: {radius: {0.27, 0.5, 0.2}, longitude_start: 0.2, longitude_end: 2.94, latitude_start: -1, latitude_end: 0.72, segments: 10, rings: 8}
+            BackFaceMode: {BackFacePlain}
+          }
+          { (IsA, $cloth); Position: {0.12, hip + 0.5, -0.1}; Sphere: {radius: 0.045, segments: 6} }
+        }
+      } else if man {
+        { (IsA, $cloth); Position: {0, hip, 0}; Scale: {1, 1, 0.64}; Lathe: {profile: teo_tunic_p, segments: 12, rings: 14} }
+        { (IsA, TeoSkin); Position: {0, hip, 0}; Scale: {0.3, 1, 0.3}; Lathe: {profile: teo_torso_p, segments: 8, rings: 8} }
+      } else {
+        { (IsA, $trim); Position: {0, hip, 0}; Scale: {1, 1, 0.68}; Lathe: {profile: teo_poncho_p, segments: 12, rings: 12} }
+        { (IsA, TeoSkin); Position: {0, hip, 0}; Scale: {0.3, 1, 0.3}; Lathe: {profile: teo_torso_p, segments: 8, rings: 8} }
+      }
+
+      head {
+        Position: {0, hip + 0.6, 0}
+        { (IsA, TeoSkin); Position: {0, 0, 0}; Scale: {0.95, 1, 1.1}; Lathe: {profile: teo_head_p, segments: 12, rings: 12} }
+        { (IsA, TeoSkin); Position: {0, 0.125, -0.112}; Rotation: {-0.35, 0, 0}; Scale: {0.8, 1.5, 1}; Sphere: {radius: 0.022, segments: 6, smooth: true} }
+        { (IsA, TeoHair); Position: {-0.04, 0.165, -0.098}; Sphere: {radius: 0.012, segments: 5} }
+        { (IsA, TeoHair); Position: {0.04, 0.165, -0.098}; Sphere: {radius: 0.012, segments: 5} }
+        { (IsA, TeoHair); Position: {0, 0.165, 0.034}; Scale: {1.02, 1.06, 0.92}; Sphere: {radius: 0.105, segments: 10, smooth: true} }
+        { (IsA, TeoHair); Position: {0, 0.225, 0.0}; Scale: {1, 0.66, 1.08}; Sphere: {radius: 0.106, segments: 10, smooth: true} }
+        { (IsA, $jewel); Position: {-0.112, 0.12, 0}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.03, length: 0.025, segments: 8} }
+        { (IsA, $jewel); Position: {0.112, 0.12, 0}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.03, length: 0.025, segments: 8} }
+
+        if !man {
+          { (IsA, TeoHair); Position: {0, 0.225, 0.01}; Rotation: {0.25, 0, 0}; Torus: {radius: 0.088, tube: 0.03, segments: 12, rings: 6} }
+        } else if tone < 0.6 {
+          { (IsA, $trim); Position: {0, 0.2, 0}; Rotation: {0.12, 0, 0}; Scale: {1, 1, 1.1}; Torus: {radius: 0.1, tube: 0.018, segments: 12, rings: 5} }
+        }
+
+        if load < 0.28 && load >= 0.16 && !sit {
+          { (IsA, TeoCotton); Position: {0, 0.3, 0}; Torus: {radius: 0.07, tube: 0.028, segments: 10, rings: 6} }
+          { (IsA, TeoPotOrange); Position: {0, 0.3, 0}; Scale: {0.6, 0.6, 0.6}; Lathe: {profile: teo_olla_p, segments: 12, rings: 16} }
+        } else if noble {
+          { (IsA, $jewel); Position: {0, 0.24, 0}; Torus: {radius: 0.1, tube: 0.03, segments: 12, rings: 6} }
+          for f in 0..7 {
+            const plume: entity = f % 2 == 0 ? TeoFeather : TeoFeatherBlue
+            {
+              (IsA, $plume)
+              Position: {(f - 3) * 0.062, 0.45 - abs(f - 3) * 0.035, 0.04}
+              Rotation: {-0.22, 0, (3 - f) * 0.17}
+              Scale: {1, 1, 0.22}
+              Capsule: {radius: 0.036, length: 0.34, segments: 6, smooth: true}
+            }
+          }
+        }
+      }
+
+      if tone > 0.45 || noble {
+        { (IsA, $jewel); Position: {0, hip + 0.535, -0.035}; Rotation: {0.5, 0, 0}; Scale: {1, 1, 0.9}; Torus: {radius: 0.115, tube: 0.02, segments: 12, rings: 5} }
+        { (IsA, $jewel); Position: {0, hip + 0.46, -0.125}; Sphere: {radius: 0.032, segments: 6} }
+      }
+
+      { Position: {0 - reach, top, 0}; Rotation: {0, 0, 0.13}; TeoLimb: {len: 0.6, radius: 0.046, swing: walk, phase: start + 0.45, speed: rate, lean: sit ? 0.2 : 0.08, bend: sit ? 1.15 : 0.3} }
+      { Position: {reach, top, 0}; Rotation: {0, 0, -0.13}; TeoLimb: {len: 0.6, radius: 0.046, swing: walk, phase: start, speed: rate, lean: sit ? 0.2 : 0.08, bend: sit ? 1.15 : 0.3} }
+
+      if load < 0.16 {
+        { (IsA, TeoWood); Position: {-0.17, hip + 0.22, 0.2}; Cylinder: {radius: 0.018, length: 0.8, segments: 5} }
+        { (IsA, TeoWood); Position: {0.17, hip + 0.22, 0.2}; Cylinder: {radius: 0.018, length: 0.8, segments: 5} }
+        { (IsA, TeoWood); Position: {0, hip - 0.1, 0.2}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.016, length: 0.38, segments: 5} }
+        { (IsA, TeoWeave); Position: {0, hip + 0.24, 0.36}; RoundedBox: {0.4, 0.5, 0.28, 0.07} }
+        { (IsA, TeoThatch); Position: {0, hip + 0.24, 0.36}; Rotation: {0, 0, PI / 2}; Scale: {1, 1, 0.7}; Torus: {radius: 0.27, tube: 0.012, segments: 10, rings: 4} }
+        { (IsA, TeoPotBrown); Position: {0, hip + 0.5, 0.36}; Scale: {0.55, 0.55, 0.55}; Lathe: {profile: teo_olla_p, segments: 12, rings: 16} }
+        { (IsA, TeoCotton); Position: {0, hip + 0.82, 0.04}; Rotation: {0.5, 0, 0}; EllipsoidShell: {radius: {0.11, 0.05, 0.22}, longitude_start: 0, longitude_end: 6.2832, latitude_start: 0, latitude_end: 0.5, segments: 8, rings: 3} }
+      } else if load >= 0.4 && load < 0.47 && !sit {
+        { (IsA, TeoWood); Position: {0.3, hip + 0.1, -0.2}; Cylinder: {radius: 0.02, length: 1.9, segments: 6, smooth: true} }
+        { (IsA, TeoObsidian); Position: {0.3, hip + 1.13, -0.2}; Scale: {1, 1, 0.4}; Cone: {radius: 0.045, length: 0.2, segments: 6} }
+        { (IsA, TeoThatch); Position: {0.3, hip + 1.02, -0.2}; Cylinder: {radius: 0.026, length: 0.06, segments: 6} }
+      } else if load >= 0.47 && load < 0.54 && !sit {
+        { (IsA, TeoWeave); Position: {0.31, hip - 0.36, -0.16}; Scale: {0.6, 0.6, 0.6}; Lathe: {profile: teo_basket_p, segments: 10, rings: 10} }
+        { (IsA, TeoMaizeYellow); Position: {0.31, hip - 0.22, -0.16}; Scale: {0.6, 0.6, 0.6}; Lathe: {profile: teo_heap_p, segments: 8, rings: 6} }
+      } else if load >= 0.54 && load < 0.6 && !man {
+        { (IsA, $cloth); Position: {0, hip + 0.3, 0.19}; RoundedBox: {0.3, 0.36, 0.2, 0.09} }
+        { (IsA, TeoSkin); Position: {0, hip + 0.52, 0.22}; Sphere: {radius: 0.08, segments: 8, smooth: true} }
+        { (IsA, TeoHair); Position: {0, hip + 0.545, 0.235}; Scale: {1, 0.7, 1}; Sphere: {radius: 0.078, segments: 7, smooth: true} }
+      }
+    }
+  }
+
+  template TeoWalker {
+    prop x0: f32 = 0
+    prop z0: f32 = 0
+    prop x1: f32 = 10
+    prop z1: f32 = 10
+    prop y: f32 = 0
+    prop kind: i32 = 0
+    prop seed: f32 = 0
+
+    const length = 2 * (abs(x1 - x0) + abs(z1 - z0))
+    const way = teo_hash(seed, 7) < 0.5 ? 1 : -1
+    const pace = kind == 0 ? 0.9 + 0.6 * teo_hash(seed, 5) : (kind == 1 ? 1.6 + teo_hash(seed, 5) : 0.3)
+
+    route {
+      Path3D: {
+        start: {x0, y, z0},
+        segments: [{kind: Line, end: {x0, y, z1}}, {kind: Line, end: {x1, y, z1}}, {kind: Line, end: {x1, y, z0}}],
+        closed: true
+      }
+    }
+
+    body {
+      PathFollow: {
+        path: route,
+        speed: way * pace,
+        distance: teo_hash(seed, 6) * length,
+        mode: PathFollowLoop,
+        orient: true
+      }
+
+      if kind == 0 {
+        { Position: {0, 0, 0}; TeoPerson: {seed: seed, anim: 2} }
+      } else if kind == 1 {
+        { Position: {0, 0, 0}; Rotation: {0, PI, 0}; TeoDog: {seed: seed} }
+      } else {
+        { Position: {0, 0, 0}; Rotation: {0, PI, 0}; TeoTurkey: {seed: seed} }
+      }
+    }
+  }
+
+  template TeoCrowd {
+    prop count: i32 = 8
+    prop radius: f32 = 6
+    prop seed: f32 = 0
+    prop seated: f32 = 0.15
+
+    for i in 0..count {
+      const a = teo_hash(seed + i, 11) * 2 * PI
+      const r = sqrt(teo_hash(seed + i, 12)) * radius
+      {
+        Position: {cos(a) * r, 0, sin(a) * r}
+        Rotation: {0, teo_hash(seed + i, 13) * 2 * PI, 0}
+        TeoPerson: {
+          seed: seed + i * 1.3,
+          sit: teo_hash(seed + i, 14) < seated,
+          anim: teo_hash(seed + i, 15) < 0.7 ? 1 : 0
+        }
+      }
+    }
+  }
+
+  template TeoDancers {
+    prop count: i32 = 12
+    prop radius: f32 = 6
+    prop seed: f32 = 0
+
+    Ignore
+    AngularVelocity: {0, 0.22, 0}
+    for i in 0..count {
+      const a = i * 2 * PI / count
+      {
+        Position: {sin(a) * radius, 0, cos(a) * radius}
+        Rotation: {0, a + PI / 2, 0}
+        TeoPerson: {seed: seed + i * 2.1, anim: 4}
+      }
+    }
+  }
+
+  template TeoVendor {
+    prop seed: f32 = 0
+
+    { TeoGoods: {kind: teo_hash(seed, 21), seed: seed}; Position: {0, 0, 0} }
+    { Position: {0, 0, -1.1}; Rotation: {0, PI, 0}; TeoPerson: {seed: seed + 5, sit: true, anim: 1} }
+    if teo_hash(seed, 22) < 0.45 {
+      { Position: {0, 0, -1.4}; Rotation: {0, PI, 0}; TeoAwning: {w: 2.6, d: 2.4, kind: teo_hash(seed, 23)} }
+    }
+
+    if teo_hash(seed, 24) < 0.6 {
+      { Position: {1.2 + teo_hash(seed, 25), 0, 1.3}; Rotation: {0, 2.6, 0}; TeoPerson: {seed: seed + 9, anim: 1} }
+    }
+  }
+}
