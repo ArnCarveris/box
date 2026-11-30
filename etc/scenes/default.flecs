@@ -14,11 +14,7 @@ using box.controllers
 
 $ {
   box.app.FpsTarget: {60}
-  Scene: {baked: true}
-}
-
-$ {
-  Bake: {probe_spacing: 0.3, bounds_padding: -0.3, capture_size: 128, bounces: 3, budget_ms: 16}
+  Scene: {}
 }
 
 window {
@@ -34,15 +30,11 @@ camera {
 
 sky {
   Rotation: {0.7359, 2.3726, 0}
-  DirectionalLight: {intensity: 2 * flecs.script.math.PI}
+  DirectionalLight: {intensity: 4}
   Rgb: {255, 244, 225}
 }
 
 view {
-  exposure {
-    AutoExposure: {}
-  }
-
   bloom {
     Bloom: {intensity: 0.2, threshold: 1}
   }
@@ -52,10 +44,9 @@ view {
   }
 
   tonemap {
-    Tonemap: {auto_exposure: exposure}
+    Tonemap: {}
   }
 
-  // Anti aliasing on the tone mapped image
   smaa {
     Smaa: {}
   }
