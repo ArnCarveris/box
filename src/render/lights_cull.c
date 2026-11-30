@@ -53,13 +53,13 @@ static void box_lights_cull_view(
     int32_t height,
     box_light_cull_view_t *out)
 {
-    const Camera *c = &v->camera_data;
+    const Camera *c = box_render_view_cull_camera(v);
     bool sides = !c->ortho || c->ortho_scale <= 0;
     float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_LIGHTS_CULL_ASPECT;
     mat4 proj, m;
     int32_t i, j;
     box_camera_projection(c, aspect, 1.0f, proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), m);
+    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
     out->plane_count = 0;
     for (i = sides ? 0 : 4; i < 6; i ++) {
         vec4 plane;
@@ -77,7 +77,7 @@ static void box_lights_cull_view(
         }
     }
 
-    glm_vec3_copy(ECS_CONST_CAST(float*, v->camera_transform[3]), out->eye);
+    glm_vec3_copy(box_render_view_cull_transform(v)[3], out->eye);
     out->pixels = 0.0f;
     if (!c->ortho && height > 0 && c->fov > 0) {
         out->pixels = (float)height / (2.0f * tanf(glm_rad(c->fov) * 0.5f));

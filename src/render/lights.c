@@ -1317,7 +1317,7 @@ static void box_lights_shadow_tiles(
         for (j = 0; j < ecs_vec_count(&l->views); j ++) {
             const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t,
                 *ecs_vec_get_t(&l->views, int32_t, j));
-            float d = glm_vec3_distance(ECS_CONST_CAST(float*, v->camera_transform[3]),
+            float d = glm_vec3_distance(box_render_view_cull_transform(v)[3],
                 ECS_CONST_CAST(float*, light->position)) - caster->range;
             distance = glm_min(distance, glm_max(d, 0.0f));
             seen = seen || box_render_view_sees(v, light->position, caster->range);

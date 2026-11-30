@@ -283,6 +283,28 @@
                 ]
             },
             {
+                "id": "CameraAt",
+                "testcases": [
+                    "parse_name",
+                    "parse_distance",
+                    "parse_angle",
+                    "parse_default_distance",
+                    "parse_invalid",
+                    "distance",
+                    "angle",
+                    "default_distance",
+                    "child_bounds",
+                    "no_mesh",
+                    "camera_with_parent",
+                    "raises_far",
+                    "named_camera",
+                    "first_person_flies",
+                    "large_world",
+                    "unknown_entity",
+                    "no_camera"
+                ]
+            },
+            {
                 "id": "Design",
                 "testcases": [
                     "parse",

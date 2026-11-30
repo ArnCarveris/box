@@ -151,6 +151,7 @@ void box_gpu_hiz_init(
     });
     ecs_map_init(&c->histories, NULL);
     ecs_map_init(&c->pyramids, NULL);
+    ecs_map_init(&c->frozen, NULL);
 }
 
 /** Release a pyramid and its views and bind groups.
@@ -235,12 +236,18 @@ void box_gpu_hiz_fini(
         box_gpu_hiz_free(ecs_map_ptr(&it));
     }
 
+    it = ecs_map_iter(&c->frozen);
+    while (ecs_map_next(&it)) {
+        box_gpu_hiz_free(ecs_map_ptr(&it));
+    }
+
     it = ecs_map_iter(&c->histories);
     while (ecs_map_next(&it)) {
         box_gpu_hiz_history_free(ecs_map_ptr(&it));
     }
 
     ecs_map_fini(&c->pyramids);
+    ecs_map_fini(&c->frozen);
     ecs_map_fini(&c->histories);
     box_gpu_hiz_pipeline_release(&c->hiz_first);
     box_gpu_hiz_pipeline_release(&c->hiz_reduce);
@@ -406,6 +413,36 @@ box_gpu_hiz_t* box_gpu_hiz_get(
     }
 
     result->stamp = c->stamp;
+
+    return result;
+}
+
+box_gpu_hiz_t* box_gpu_hiz_frozen(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    int64_t frame,
+    int32_t width,
+    int32_t height)
+{
+    box_gpu_cull_t *c = &gpu->cull;
+    bool first = v->freeze.frame == frame;
+    box_gpu_hiz_t *result = ecs_map_get_deref(&c->frozen, box_gpu_hiz_t, v->view);
+    if (result && (result->freeze != v->freeze.frame || (!first && !result->built))) {
+        ecs_map_remove(&c->frozen, v->view);
+        box_gpu_hiz_free(result);
+        result = NULL;
+    }
+
+    if (!result && first) {
+        result = box_gpu_hiz_create(gpu, box_gpu_hiz_floor_pow2(width > 0 ? (uint32_t)width : 1),
+            box_gpu_hiz_floor_pow2(height > 0 ? (uint32_t)height : 1));
+        result->freeze = v->freeze.frame;
+        ecs_map_insert_ptr(&c->frozen, v->view, result);
+    }
+
+    if (result) {
+        result->stamp = c->stamp;
+    }
 
     return result;
 }
@@ -706,6 +743,7 @@ void box_gpu_hiz_build(
 
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);
+    hiz->built = true;
 done:
     return;
 }
@@ -721,6 +759,16 @@ void box_gpu_hiz_purge(
             box_gpu_hiz_free(hiz);
             ecs_map_remove(&c->pyramids, ecs_map_key(&it));
             it = ecs_map_iter(&c->pyramids);
+        }
+    }
+
+    it = ecs_map_iter(&c->frozen);
+    while (ecs_map_next(&it)) {
+        box_gpu_hiz_t *hiz = ecs_map_ptr(&it);
+        if (c->stamp - hiz->stamp > BOX_GPU_HIZ_IDLE) {
+            box_gpu_hiz_free(hiz);
+            ecs_map_remove(&c->frozen, ecs_map_key(&it));
+            it = ecs_map_iter(&c->frozen);
         }
     }
 

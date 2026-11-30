@@ -329,6 +329,58 @@ uint32_t box_render_view_features(
     return result;
 }
 
+/** Capture the camera of a frozen view in the first frame it renders, and write its frozen camera
+ * to the packet.
+ *
+ * @param world The world
+ * @param p The packet
+ * @param v The view in the packet, with its camera
+ * @param transform The world transform of its camera, NULL for none
+ */
+static void box_render_extract_freeze(
+    ecs_world_t *world,
+    box_render_packet_t *p,
+    box_render_view_t *v,
+    const WorldTransform *transform)
+{
+    ViewFreeze *f = ecs_get_mut(world, v->view, ViewFreeze);
+    if (!f) {
+        goto done;
+    }
+
+    if (!f->captured) {
+        float width = 0, height = 0;
+        bool sized = box_surface_view_size(world, NULL, v->view, &width, &height) &&
+            width > 0 && height > 0;
+        f->captured = true;
+        f->camera = v->camera;
+        f->frame = p->frame;
+        f->settings = v->camera_data;
+        if (sized && f->settings.aspect_ratio <= 0) {
+            f->settings.aspect_ratio = width / height;
+        }
+
+        if (sized && f->settings.ortho && f->settings.ortho_scale > 0) {
+            f->settings.ortho_height = height / f->settings.ortho_scale;
+            f->settings.ortho_scale = 0;
+        }
+
+        if (transform) {
+            f->transform = *transform;
+        } else {
+            f->transform = (WorldTransform){ .basis = GLM_MAT3_IDENTITY_INIT };
+        }
+    }
+
+    v->freeze.enabled = true;
+    v->freeze.frame = f->frame;
+    v->freeze.camera_data = f->settings;
+    box_transform_mat4(&f->transform, p->origin, v->freeze.camera_transform);
+    glm_mat4_inv(v->freeze.camera_transform, v->freeze.view_matrix);
+done:
+    return;
+}
+
 /** Describe a view whose camera has a Camera in the packet.
  *
  * @param world The world
@@ -377,6 +429,7 @@ static void box_render_extract_view(
     }
 
     glm_mat4_inv(v->camera_transform, v->view_matrix);
+    box_render_extract_freeze(world, p, v, transform);
 done:
     return;
 }

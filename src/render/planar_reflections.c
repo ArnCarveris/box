@@ -105,14 +105,14 @@ static bool box_planar_crosses(
     const float *plane,
     float front)
 {
-    const Camera *c = &v->camera_data;
+    const Camera *c = box_render_view_cull_camera(v);
     float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_PLANAR_SEES_ASPECT;
     float h = tanf(glm_rad(c->fov) * 0.5f), w = h * aspect;
     bool infinite = !(c->far_ > c->near_), result = false;
     vec3 axes[3];
     int32_t k;
     for (k = 0; k < 3; k ++) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, v->camera_transform[k]), axes[k]);
+        glm_vec3_copy(box_render_view_cull_transform(v)[k], axes[k]);
         if (glm_vec3_norm(axes[k]) > 1e-12f) {
             glm_vec3_normalize(axes[k]);
         }
@@ -136,8 +136,9 @@ int32_t box_render_planar_select(
     int32_t count,
     int32_t *out)
 {
-    const Camera *c = &v->camera_data;
-    const float *eye = v->camera_transform[3];
+    const Camera *c = box_render_view_cull_camera(v);
+    const float *eye = box_render_view_cull_transform(v)[3];
+    const float *drawn = v->camera_transform[3];
     float distance[BOX_PLANAR_REFLECTION_MAX];
     int32_t result = 0, i, k;
     if (c->ortho || !box_camera_has_depth(c)) {
@@ -147,7 +148,9 @@ int32_t box_render_planar_select(
     for (i = 0; i < count; i ++) {
         const float *p = planes[i].plane;
         float front = p[0] * eye[0] + p[1] * eye[1] + p[2] * eye[2] + p[3];
-        if (!(front > 0) || !box_planar_crosses(v, p, front)) {
+        if (!(front > 0) || !box_planar_crosses(v, p, front) ||
+            !(p[0] * drawn[0] + p[1] * drawn[1] + p[2] * drawn[2] + p[3] > 0))
+        {
             continue;
         }
 

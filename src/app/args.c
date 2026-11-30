@@ -124,6 +124,67 @@ done:
     return result;
 }
 
+/** Parse a camera placement written as <name>[,<distance>[,<angle>]]: the entity the camera
+ * looks at, its distance in world units and the degrees it is turned around it. An empty
+ * distance or angle keeps the default.
+ *
+ * @param app The App singleton, written when the argument is valid
+ * @param text The argument
+ * @return 0 when the argument is a valid placement, nonzero when it is not
+ */
+static int box_app_camera_at_parse(
+    App *app,
+    const char *text)
+{
+    double values[2] = {0, 0};
+    char *name = NULL, *field = NULL, *next = NULL;
+    int32_t i;
+    int result = -1;
+    if (!text || !text[0] || text[0] == '-' || text[0] == ',') {
+        goto done;
+    }
+
+    name = ecs_os_strdup(text);
+    field = strchr(name, ',');
+    for (i = 0; field && i < 2; i ++) {
+        *field = '\0';
+        field ++;
+        next = strchr(field, ',');
+        if (next) {
+            *next = '\0';
+        }
+
+        if (field[0] && box_app_number(field, 0, &values[i])) {
+            goto done;
+        }
+
+        if (field[0] && (fabs(values[i]) > FLT_MAX || (!i && !((float)values[i] > 0)))) {
+            goto done;
+        }
+
+        if (next) {
+            *next = ',';
+        }
+
+        field = next;
+    }
+
+    if (field) {
+        goto done;
+    }
+
+    ecs_os_free(app->camera_at);
+    app->camera_at = name;
+    app->camera_at_distance = (float)values[0];
+    app->camera_at_angle = (float)values[1];
+    name = NULL;
+    result = 0;
+done:
+    ecs_os_free(name);
+
+    return result;
+}
+
 /** Parse the value of one option into the App singleton.
  *
  * @param app The App singleton
@@ -147,6 +208,8 @@ static int box_app_option(
             *target = ecs_os_strdup(value);
             result = 0;
         }
+    } else if (!strcmp(flag, "camera-at")) {
+        result = box_app_camera_at_parse(app, value);
     } else if (!strcmp(flag, "frames")) {
         if (!box_app_number(value, 0, &v) && v >= 1 && v <= INT32_MAX && v == floor(v)) {
             app->frames = (int32_t)v;
@@ -202,7 +265,7 @@ static bool box_app_has_value(
     return !strcmp(flag, "frames") || !strcmp(flag, "timeout") ||
         !strcmp(flag, "cpu-budget") || !strcmp(flag, "fps") || !strcmp(flag, "delta-time") ||
         !strcmp(flag, "port") || !strcmp(flag, "surface") || !strcmp(flag, "camera") ||
-        !strcmp(flag, "out") || !strcmp(flag, "gpu");
+        !strcmp(flag, "camera-at") || !strcmp(flag, "out") || !strcmp(flag, "gpu");
 }
 
 /** Usage of the command line, one line per option the parser accepts. Add a line here with
@@ -230,6 +293,10 @@ static const char *box_app_usage_options =
     "                         default 27750\n"
     "  --surface <w>x<h>      size of the window surface, 1 to 8192 each, such as 1280x720\n"
     "  --camera <name>        camera the surface shows\n"
+    "  --camera-at <name>[,<distance>[,<angle>]]\n"
+    "                         start with the camera looking at an entity, distance in world\n"
+    "                         units (default: fits the entity), angle in degrees around it\n"
+    "                         (default 0), such as town.church,40,90, not with --design\n"
     "  --out <file>           image file the surface is written to, such as /tmp/frame.png\n"
     "  --gpu <value>          accepted and ignored by the app\n";
 
@@ -301,6 +368,11 @@ int box_app_parse(
 
     if (!result && !app->help && app->design && app->camera) {
         ecs_err("--design and --camera cannot be combined");
+        result = -1;
+    }
+
+    if (!result && !app->help && app->design && app->camera_at) {
+        ecs_err("--design and --camera-at cannot be combined");
         result = -1;
     }
 

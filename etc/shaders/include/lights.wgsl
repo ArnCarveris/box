@@ -111,6 +111,9 @@ struct View {
     // x: view depth of the near plane of the grid, y: of its far end, z: 1 for an orthographic
     // camera, w: unused
     fog_range: vec4f,
+    // Dot with a world position gives the view depth the shadows fade and end by (shadow_params),
+    // in the camera the view culls with
+    shadow_plane: vec4f,
 };
 
 // shadow is the index of the tile record of a spot or point light in the shadow atlas of the

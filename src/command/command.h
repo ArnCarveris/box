@@ -44,6 +44,13 @@ void box_logs_init(
 void box_cmd_input_init(
     ecs_world_t *world);
 
+/** Register the freeze command.
+ *
+ * @param world The world
+ */
+void box_cmd_freeze_init(
+    ecs_world_t *world);
+
 /** Register the capture and render commands and the system that completes renders.
  *
  * @param world The world

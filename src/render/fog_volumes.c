@@ -414,13 +414,13 @@ static bool box_view_sees(
     const vec4 *axes,
     const float *extent)
 {
-    const Camera *c = &v->camera_data;
+    const Camera *c = box_render_view_cull_camera(v);
     bool sides = !c->ortho || c->ortho_scale <= 0, result = true;
     float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_RENDER_SEES_ASPECT;
     mat4 proj, m;
     int32_t i, j, k;
     box_camera_projection(c, aspect, 1.0f, proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), m);
+    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
     for (i = sides ? 0 : 4; i < 6 && result; i ++) {
         vec4 plane;
         for (j = 0; j < 4; j ++) {
@@ -477,7 +477,7 @@ void box_render_fog_views(
             continue;
         }
 
-        const float *eye = v->camera_transform[3];
+        const float *eye = box_render_view_cull_transform(v)[3];
         ecs_vec_clear(&l->fog_order);
         for (j = 0; j < fog_count; j ++) {
             const box_fog_volume_t *f = &fogs[j];

@@ -866,6 +866,9 @@ typedef struct box_gpu_hiz_t {
     uint32_t levels;                /**< Levels down to one texel */
     uint32_t id;                    /**< Number of the pyramid, never reused */
     int64_t stamp;                  /**< Cull pass the pyramid was last used in */
+    int64_t freeze;                 /**< Frame that captured the camera of the frozen view whose
+                                     *   pyramid it is, which is built once, 0 for the others */
+    bool built;                     /**< The pyramid was built */
     WGPUTexture texture;            /**< R32Float texture with every level */
     WGPUTextureView view;           /**< View of every level, read by the cull pass */
     WGPUTextureView mips[BOX_GPU_HIZ_LEVELS]; /**< View of each level */
@@ -1304,6 +1307,7 @@ typedef struct box_gpu_cull_t {
     WGPUBindGroup empty_group;      /**< Binds the empty history and pyramid */
     ecs_map_t histories;            /**< View and target key to box_gpu_cull_history_t */
     ecs_map_t pyramids;             /**< Render size to box_gpu_hiz_t */
+    ecs_map_t frozen;               /**< Frozen view to its box_gpu_hiz_t */
     uint32_t next_hiz;              /**< Id of the next pyramid */
     int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
@@ -1435,7 +1439,17 @@ typedef struct box_gpu_view_uniforms_t {
                                      *   down, slices, 1 when the view has fog volumes */
     vec4 fog_range;                 /**< View depth of the near plane and of the far end of
                                      *   the grid, 1 for orthographic, unused */
+    vec4 shadow_plane;              /**< Dot with a world position gives the view depth the
+                                     *   shadows fade and end by, in the camera that culls */
 } box_gpu_view_uniforms_t;
+
+/** Camera a view culls with in a target, as box_gpu_lens_write makes it */
+typedef struct box_gpu_lens_t {
+    mat4 proj;                      /**< Projection for the size of the target */
+    mat4 view;                      /**< View matrix */
+    mat4 view_proj;                 /**< Projection times view matrix */
+    vec4 camera;                    /**< World position, w 1 */
+} box_gpu_lens_t;
 
 _Static_assert(sizeof(box_gpu_view_uniforms_t) <= BOX_GPU_VIEW_STRIDE,
     "the uniforms of a view fit in its stride");
@@ -1779,6 +1793,7 @@ typedef struct box_gpu_t {
     WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
     WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */
+    ecs_vec_t lenses;               /**< box_gpu_lens_t per view slot of the target */
     ecs_vec_t view_unfogged;        /**< int32_t per view slot, the slot of a copy of its
                                      *   uniforms whose blended draws are not fogged, which the
                                      *   draws before the fog in front of its glass bind, -1 for

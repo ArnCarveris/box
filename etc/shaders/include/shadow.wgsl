@@ -185,7 +185,7 @@ fn shadow_cascade(index: u32, world: vec3f, normal: vec3f, l: vec3f) -> f32 {
 // every call.
 fn shadow_factor(world: vec3f, normal: vec3f) -> f32 {
     let count = view.shadow_config.x;
-    let depth = -(view.view * vec4f(world, 1.0)).z;
+    let depth = dot(view.shadow_plane, vec4f(world, 1.0));
     if (count == 0u || depth >= view.shadow_params.y) {
         return 1.0;
     }
@@ -233,7 +233,7 @@ fn shadow_factor(world: vec3f, normal: vec3f) -> f32 {
 // for the filter and the blend into the next cascade of shadow_factor, with its offset and fade.
 fn shadow_factor_back(world: vec3f, normal: vec3f) -> f32 {
     let count = view.shadow_config.x;
-    let depth = -(view.view * vec4f(world, 1.0)).z;
+    let depth = dot(view.shadow_plane, vec4f(world, 1.0));
     if (count == 0u || depth >= view.shadow_params.y) {
         return 1.0;
     }
@@ -261,7 +261,7 @@ fn shadow_factor_back(world: vec3f, normal: vec3f) -> f32 {
 // next cascade and no fade. 1 without shadows, beyond them and past the last cascade.
 fn shadow_point(world: vec3f) -> f32 {
     let count = view.shadow_config.x;
-    let depth = -(view.view * vec4f(world, 1.0)).z;
+    let depth = dot(view.shadow_plane, vec4f(world, 1.0));
     if (count == 0u || depth >= view.shadow_params.y) {
         return 1.0;
     }

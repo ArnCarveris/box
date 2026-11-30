@@ -66,6 +66,10 @@ ECS_STRUCT(App, {
     char *scene;        /**< Script file loaded before the first frame, NULL for none */
     bool design;        /**< Render the gallery of design cameras, set by --design */
     char *camera;       /**< Name of the Camera the surface shows, set by --camera, NULL for none */
+    char *camera_at;    /**< Name of the entity the camera looks at when the scene starts, set by
+                         *   --camera-at, NULL for none */
+    float camera_at_distance; /**< Distance of the camera from it, 0 to fit it in the view */
+    float camera_at_angle;    /**< Degrees the camera is turned around it, 0 looks along -Z */
     char *out;          /**< Image file the surface is written to, set by --out, NULL for none */
     bool no_audio;      /**< Open no audio output, set by --no-audio */
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */

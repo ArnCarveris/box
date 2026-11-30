@@ -1824,6 +1824,39 @@ void box_gpu_shadow_begin(
     box_gpu_t *gpu,
     int64_t frame);
 
+/** Write the camera a view culls with in a target.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @return The camera, valid until the next one is written
+ */
+box_gpu_lens_t* box_gpu_lens_write(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    int32_t slot);
+
+/** Get the camera a view of the target being rendered culls with.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return The camera, valid until the next one is written
+ */
+const box_gpu_lens_t* box_gpu_lens(
+    const box_gpu_t *gpu,
+    int32_t slot);
+
+/** Get the plane whose dot with a world position is its depth in a view.
+ *
+ * @param view The view matrix
+ * @param out Receives the plane
+ */
+void box_gpu_lens_shadow_plane(
+    mat4 view,
+    vec4 out);
+
 /** Fit the cascades of a view to its projection and write the shadow members of its uniforms.
  *
  * A view that keeps cascades between frames (box_render_view_shadows_t.reuse) fits only the
@@ -1833,7 +1866,7 @@ void box_gpu_shadow_begin(
  *
  * @param gpu The backend
  * @param v The view
- * @param proj Projection of the view for its target
+ * @param proj Projection of the camera the view culls with (box_gpu_lens_t)
  * @param slot Slot of the view in the view buffer
  * @param frame Frame of the packet
  * @param live Mask of the cascades that render even when the view keeps them, those the grass

@@ -620,7 +620,7 @@ void box_gpu_shadow_uniforms(
     float last = n > 1 ? s->splits[n - 2] : s->near_;
     for (i = 0; i < n; i ++) {
         if (cs->renders & (1u << i)) {
-            box_render_shadow_cascade(ECS_CONST_CAST(vec4*, v->camera_transform), proj,
+            box_render_shadow_cascade(box_render_view_cull_transform(v), proj,
                 i ? s->splits[i - 1] : s->near_, s->splits[i], s->direction, s->resolution,
                 distance, &cascade);
         }

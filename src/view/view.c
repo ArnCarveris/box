@@ -112,6 +112,8 @@ void BoxViewImport(
 {
     ECS_MODULE(world, BoxView);
     ECS_IMPORT(world, BoxTypes);
+    ECS_IMPORT(world, BoxTransform);
+    ECS_IMPORT(world, BoxCamera);
 
     ECS_META_COMPONENT(world, ClearSettings);
     ECS_META_COMPONENT(world, EnvironmentSettings);
@@ -137,4 +139,6 @@ void BoxViewImport(
     ECS_META_COMPONENT(world, SceneShaderFeatures);
     ECS_META_COMPONENT(world, Scene);
     ECS_TAG_DEFINE(world, HistoryReset);
+    ECS_META_COMPONENT(world, ViewFreeze);
+    ecs_set_hooks(world, ViewFreeze, { .ctor = flecs_default_ctor });
 }

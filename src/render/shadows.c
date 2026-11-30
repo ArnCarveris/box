@@ -334,7 +334,7 @@ static void box_shadows_schedule(
     }
 
     glm_vec3_copy(out->direction, key.direction);
-    key.camera = v->camera_data;
+    key.camera = *box_render_view_cull_camera(v);
     if (!h) {
         h = ecs_os_calloc_t(box_shadows_history_t);
         ecs_map_insert_ptr(&state->views, v->view, h);
@@ -385,7 +385,7 @@ static void box_shadows_view(
     const View *view = v->view && ecs_is_alive(world, v->view)
         ? ecs_get(world, v->view, View)
         : NULL;
-    const Camera *c = &v->camera_data;
+    const Camera *c = box_render_view_cull_camera(v);
     ShadowSettings s;
     ecs_os_memset_t(out, 0, box_render_view_shadows_t);
     if (!view || !view->shadows.enabled || !v->lights.enabled ||

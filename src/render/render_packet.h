@@ -1068,6 +1068,15 @@ done:
     return result;
 }
 
+/** The frozen camera of a view (ViewFreeze), which culls in place of the camera that draws */
+typedef struct box_render_view_freeze_t {
+    bool enabled;           /**< The view is frozen, else the other members are zero */
+    int64_t frame;          /**< Frame of the packet that captured it */
+    mat4 camera_transform;  /**< World transform of the frozen camera */
+    mat4 view_matrix;       /**< Inverse of the camera transform */
+    Camera camera_data;     /**< Settings of the frozen camera */
+} box_render_view_freeze_t;
+
 /** A view of the frame: the camera it renders, the scene it draws and how it clears.
  *
  * The projection is built by the renderer per target, because its aspect follows the
@@ -1082,6 +1091,8 @@ typedef struct box_render_view_t {
     mat4 camera_transform;      /**< World transform of the camera */
     mat4 view_matrix;           /**< Inverse of the camera transform */
     Camera camera_data;         /**< Settings of the camera */
+    box_render_view_freeze_t freeze; /**< Frozen camera of the view, read what culls through
+                                 *   box_render_view_cull_camera and its siblings */
     ClearSettings clear;        /**< Clear settings of the view */
     uint32_t target;            /**< Handle of the only target that renders the view, 0 for any */
     bool claimed;               /**< A surface has the parent of the view as its view_root, so
@@ -1145,6 +1156,40 @@ typedef struct box_render_view_t {
     bool history_reset;         /**< The View has HistoryReset this frame, so its history is
                                  *   thrown away (box_render_history_update) */
 } box_render_view_t;
+
+/** Get the settings of the camera a view culls with.
+ *
+ * @param v The view
+ * @return The settings of its frozen camera, else of its camera
+ */
+static inline const Camera* box_render_view_cull_camera(
+    const box_render_view_t *v)
+{
+    return v->freeze.enabled ? &v->freeze.camera_data : &v->camera_data;
+}
+
+/** Get the world transform of the camera a view culls with.
+ *
+ * @param v The view
+ * @return The columns of the transform of its frozen camera, else of its camera
+ */
+static inline vec4* box_render_view_cull_transform(
+    const box_render_view_t *v)
+{
+    return ECS_CONST_CAST(vec4*,
+        v->freeze.enabled ? v->freeze.camera_transform : v->camera_transform);
+}
+
+/** Get the view matrix of the camera a view culls with.
+ *
+ * @param v The view
+ * @return The columns of the view matrix of its frozen camera, else of its camera
+ */
+static inline vec4* box_render_view_cull_matrix(
+    const box_render_view_t *v)
+{
+    return ECS_CONST_CAST(vec4*, v->freeze.enabled ? v->freeze.view_matrix : v->view_matrix);
+}
 
 /** Channels of an impostor frame (box_render_view_t.impostor), each its own view and atlas.
  * The shaders see the channel plus one in view.lights.z, above the 0 and 1 of an unlit and a

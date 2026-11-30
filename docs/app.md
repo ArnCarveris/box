@@ -128,8 +128,8 @@ then `box_app_run` unless it failed or `App.help` is set, then `ecs_fini`.
 
 ## Gotchas
 
-- No window and no render without a `Surface`: only the scene, `--surface`, `--out`, `--camera`
-  or `--design` create one (true in the browser too).
+- No window and no render without a `Surface`: only the scene, `--surface`, `--out`, `--camera`,
+  `--camera-at` or `--design` create one (true in the browser too).
 - Audio output opens only in `box_app_run`; a world that just imports `Box` opens no device.
 - REST is on by default (port 27750): give concurrent runs distinct `--port`s or `--port 0`.
 - `--out` is resolved against the working directory; with `--design` each view also writes

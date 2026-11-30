@@ -95,6 +95,7 @@ void box_gpu_draw_init(
     ecs_map_init(&gpu->forward, NULL);
     ecs_map_init(&gpu->forward_previous, NULL);
     ecs_vec_init_t(NULL, &gpu->view_data, uint8_t, 0);
+    ecs_vec_init_t(NULL, &gpu->lenses, box_gpu_lens_t, 0);
     ecs_vec_init_t(NULL, &gpu->view_unfogged, int32_t, 0);
     box_gpu_copy_init(gpu);
     box_gpu_light_init(gpu);
@@ -571,6 +572,7 @@ void box_gpu_draw_fini(
     ecs_map_fini(&gpu->buffers);
     box_gpu_copy_fini(gpu);
     ecs_vec_fini_t(NULL, &gpu->view_data, uint8_t);
+    ecs_vec_fini_t(NULL, &gpu->lenses, box_gpu_lens_t);
     ecs_vec_fini_t(NULL, &gpu->view_unfogged, int32_t);
     box_gpu_forward_reset(gpu, false);
     ecs_map_fini(&gpu->forward);
@@ -976,7 +978,9 @@ static int32_t box_gpu_view_write(
         u->viewport[3] = 1.0f / (float)(t->desc.render_height > 0 ? t->desc.render_height : 1);
         box_gpu_history_uniforms(gpu, t, packet, v, proj, u);
         box_gpu_light_uniforms(gpu, v, proj, u);
-        box_gpu_shadow_uniforms(gpu, v, proj, result, packet->frame,
+        box_gpu_lens_t *lens = box_gpu_lens_write(gpu, t, v, result);
+        box_gpu_lens_shadow_plane(lens->view, u->shadow_plane);
+        box_gpu_shadow_uniforms(gpu, v, lens->proj, result, packet->frame,
             box_gpu_grass_cascades(gpu, packet, v), u);
         box_gpu_atlas_uniforms(gpu, v, u);
         box_gpu_atmosphere_uniforms(gpu, v, u);
@@ -985,7 +989,7 @@ static int32_t box_gpu_view_write(
         box_gpu_water_fields_uniforms(gpu, v, u);
         box_gpu_fog_volumes_uniforms(gpu, t, v, u);
         box_gpu_origin_split(packet->origin, u->origin);
-        box_gpu_cull_add(gpu, t, packet, i, result, proj, u);
+        box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
         result ++;
     }
 

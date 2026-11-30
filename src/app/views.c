@@ -1,6 +1,7 @@
 /**
  * @file app/views.c
- * @brief Applies the --camera, --out and --design command line options to the app surface.
+ * @brief Applies the --camera, --camera-at, --out and --design command line options to the app
+ * surface.
  *
  * Design mode renders the scene from six orthographic and two perspective cameras into a
  * gallery of tiles on the main surface.
@@ -181,6 +182,17 @@ static ecs_entity_t box_app_view(
     }
 
     return match ? match : fallback;
+}
+
+void box_app_surface_size(
+    ecs_world_t *world,
+    ecs_entity_t surface,
+    float *width,
+    float *height)
+{
+    const Surface *s = ecs_get(world, surface, Surface);
+    *width = (float)(s->width > 0 ? s->width : BOX_SURFACE_WIDTH);
+    *height = (float)(s->height > 0 ? s->height : BOX_SURFACE_HEIGHT);
 }
 
 /** Set the world transform of a manually transformed entity.
@@ -510,7 +522,7 @@ int box_app_views(
 {
     int result = 0;
     const App *app = ecs_singleton_get(world, App);
-    if (!app->design && !app->camera && !app->out) {
+    if (!app->design && !app->camera && !app->camera_at && !app->out) {
         goto done;
     }
 
@@ -553,11 +565,20 @@ int box_app_views(
         ecs_modified(world, surface, Surface);
     }
 
-    if (!design_mode && !selected) {
+    ecs_entity_t source = box_app_view(world, surface, selected);
+    if (app->camera_at && !design_mode) {
+        ecs_entity_t camera = selected;
+        if (!camera && source) {
+            camera = ecs_get(world, source, View)->camera;
+        }
+
+        result = box_app_camera_at(world, surface, camera);
+    }
+
+    if (result || (!design_mode && !selected)) {
         goto done;
     }
 
-    ecs_entity_t source = box_app_view(world, surface, selected);
     ecs_entity_t root = ecs_new(world);
     if (!design_mode) {
         ecs_entity_t view = box_app_child(world, root, "camera");

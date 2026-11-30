@@ -75,6 +75,20 @@
                 ]
             },
             {
+                "id": "Freeze",
+                "testcases": [
+                    "occlusion",
+                    "occlusion_thaw",
+                    "occlusion_refreeze",
+                    "occlusion_moving_object",
+                    "frustum",
+                    "camera_moves_before_capture_frame",
+                    "occlusion_moved_away",
+                    "lod",
+                    "shadow"
+                ]
+            },
+            {
                 "id": "MeshLod",
                 "testcases": [
                     "far_sphere_level_2",

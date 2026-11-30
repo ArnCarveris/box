@@ -299,6 +299,7 @@ void BoxCommandImport(
     box_cmd_input_init(world);
     box_cmd_render_init(world);
     box_cmd_fit_init(world);
+    box_cmd_freeze_init(world);
     box_cmd_audio_init(world);
     box_cmd_frames_init(world);
     box_cmd_counts_init(world);
