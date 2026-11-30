@@ -29,4 +29,16 @@ bool box_surface_schedule_due(
     float delta_time,
     float *wait);
 
+/** Write the frame captures queued on a surface into its SurfaceScheduleStatus, when it has a
+ * SurfaceSchedule and the count changed.
+ *
+ * @param world The world or the stage of the system
+ * @param e The surface entity
+ * @param count Frame captures queued
+ */
+void box_surface_schedule_captures(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    int32_t count);
+
 #endif

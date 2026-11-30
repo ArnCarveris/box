@@ -139,6 +139,8 @@ typedef struct box_light_cull_view_t {
     vec3 eye;               /**< Position of its camera */
     float pixels;           /**< Pixels per world unit at a distance of 1 for a perspective
                              *   camera, 0 to cull by the frustum only */
+    bool rendered;          /**< The view renders this frame: the view of a texture surface
+                             *   whose schedule skips keeps no light on */
 } box_light_cull_view_t;
 
 /** Main thread state of the light extract */

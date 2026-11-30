@@ -622,7 +622,8 @@
                     "far_small_light_culled",
                     "far_light_kept_without_surface_size",
                     "reflection_probe_keeps_lights",
-                    "child_of_moving_parent_culled"
+                    "child_of_moving_parent_culled",
+                    "unrendered_surface_view_culled"
                 ]
             },
             {

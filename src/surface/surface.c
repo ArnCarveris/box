@@ -476,6 +476,7 @@ static void box_surface_frame(
     if (ecs_vec_count(&impl->captures)) {
         once = ecs_vec_first_t(&impl->captures, char*)[0];
         ecs_vec_remove_ordered_t(&impl->captures, char*, 0);
+        box_surface_schedule_captures(world, e, ecs_vec_count(&impl->captures));
     }
 
     box_render_target_t *target = box_render_packet_target(
@@ -854,6 +855,7 @@ int box_surface_capture_frame(
     SurfaceImpl *impl = surface && path ? ecs_get_mut(world, surface, SurfaceImpl) : NULL;
     if (impl) {
         *ecs_vec_append_t(NULL, &impl->captures, char*) = ecs_os_strdup(path);
+        box_surface_schedule_captures(world, surface, ecs_vec_count(&impl->captures));
     }
 
     return impl ? 0 : -1;

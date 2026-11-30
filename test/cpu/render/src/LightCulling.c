@@ -10,6 +10,12 @@
 #include <bake_test.h>
 #include "render.h"
 
+/* The capture queue of the surface module (src/surface/surface.h) */
+int box_surface_capture_frame(
+    ecs_world_t *world,
+    ecs_entity_t surface,
+    const char *path);
+
 void LightCulling_behind_camera_culled(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -242,6 +248,85 @@ void LightCulling_child_of_moving_parent_culled(void) {
     test_int(stats.lights, 1);
 
     ecs_set(world, ship, Position, {0, 0, 50});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    box_render_lights_stats(world, &stats);
+    test_int(stats.culled, 1);
+    test_int(stats.lights, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void LightCulling_unrendered_surface_view_culled(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t view = ecs_new(world);
+    ecs_add(world, view, View);
+    ecs_get_mut(world, view, View)->camera = camera;
+    ecs_modified(world, view, View);
+
+    ecs_entity_t screen = ecs_new(world);
+    ecs_set(world, screen, Position, {0, 0, -5});
+    ecs_entity_t root = ecs_new(world);
+    ecs_entity_t texture = ecs_new(world);
+    ecs_entity_t feed = ecs_new(world);
+    ecs_set(world, feed, Surface, {
+        .width = 64, .height = 64, .texture = texture, .view_root = root
+    });
+    ecs_set(world, feed, SurfaceSchedule, {.seen = screen, .radius = 0.5f});
+
+    ecs_entity_t feed_camera = ecs_new(world);
+    ecs_set(world, feed_camera, Position, {0, 0, 60});
+    ecs_set(world, feed_camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t feed_view = ecs_new_w_pair(world, EcsChildOf, root);
+    ecs_add(world, feed_view, View);
+    ecs_get_mut(world, feed_view, View)->camera = feed_camera;
+    ecs_modified(world, feed_view, View);
+
+    ecs_entity_t light = ecs_new(world);
+    ecs_set(world, light, Position, {0, 0, 50});
+    ecs_set(world, light, PointLight, {.intensity = 1, .range = 2});
+
+    box_render_lights_stats_t stats;
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+        box_render_sync(world);
+    }
+
+    test_assert(ecs_get(world, feed, SurfaceScheduleStatus)->seen);
+    box_render_lights_stats(world, &stats);
+    test_int(stats.culled, 0);
+    test_int(stats.lights, 1);
+
+    ecs_set(world, screen, Position, {0, 0, 5});
+    for (i = 0; i < 2; i ++) {
+        ecs_progress(world, 0);
+        box_render_sync(world);
+    }
+
+    test_assert(!ecs_get(world, feed, SurfaceScheduleStatus)->seen);
+    box_render_lights_stats(world, &stats);
+    test_int(stats.culled, 1);
+    test_int(stats.lights, 0);
+
+    test_int(box_surface_capture_frame(world, feed, "light_culling_feed.png"), 0);
+    test_int(ecs_get(world, feed, SurfaceScheduleStatus)->captures, 1);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    test_int(ecs_get(world, feed, SurfaceScheduleStatus)->captures, 0);
+    box_render_lights_stats(world, &stats);
+    test_int(stats.culled, 0);
+    test_int(stats.lights, 1);
+
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_lights_stats(world, &stats);

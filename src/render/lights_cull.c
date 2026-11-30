@@ -10,6 +10,7 @@
  */
 
 #include "lights.h"
+#include "view_sight.h"
 #include <math.h>
 
 /** Projected diameter in pixels below which the range sphere of a light is culled */
@@ -85,6 +86,50 @@ static void box_lights_cull_view(
     }
 }
 
+/** Check whether a view renders this frame.
+ *
+ * The view of a texture surface with a SurfaceSchedule renders only while the schedule does:
+ * not paused and what it names seen by a window view, as box_surface_schedule_due decides later
+ * in the frame. A view waiting for the interval still renders, its lights stay on between.
+ *
+ * A queued frame capture renders the surface whatever the schedule.
+ *
+ * @param world The world
+ * @param p The packet of the frame
+ * @param v The view
+ * @return Whether the view renders
+ */
+static bool box_lights_cull_view_renders(
+    const ecs_world_t *world,
+    const box_render_packet_t *p,
+    const box_render_view_t *v)
+{
+    const SurfaceSchedule *schedule = NULL;
+    const SurfaceScheduleStatus *status = NULL;
+    ecs_entity_t surface = 0;
+    bool result = true;
+
+    if (!ecs_id(SurfaceSchedule) || !ecs_id(SurfaceScheduleStatus)) {
+        goto done;
+    }
+
+    surface = box_render_view_texture_surface(world, v);
+    if (surface) {
+        schedule = ecs_get(world, surface, SurfaceSchedule);
+        status = ecs_get(world, surface, SurfaceScheduleStatus);
+    }
+
+    if (!schedule || !status || !status->renders || status->captures) {
+        goto done;
+    }
+
+    result = !schedule->paused && (!schedule->seen ||
+        box_render_window_views_see(world, p, schedule->seen, schedule->radius, schedule->range));
+
+done:
+    return result;
+}
+
 void box_lights_cull_views(
     ecs_world_t *world,
     box_render_lights_t *l,
@@ -107,6 +152,7 @@ void box_lights_cull_views(
             box_light_cull_view_t);
         out->scene = view && view->lighting.scene ? view->lighting.scene : v->scene;
         box_lights_cull_view(v, height, out);
+        out->rendered = box_lights_cull_view_renders(world, p, v);
     }
 }
 
@@ -160,7 +206,7 @@ bool box_lights_culled(
             &l->cull_views, box_light_cull_view_t, i);
         if (cv->scene == s->scene) {
             viewed = true;
-            seen = box_lights_cull_sees(cv, center, radius) &&
+            seen = cv->rendered && box_lights_cull_sees(cv, center, radius) &&
                 box_render_portal_lights_seen(l->portals, i, s->scene, center, radius, owner);
         }
     }

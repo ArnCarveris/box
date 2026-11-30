@@ -89,6 +89,8 @@ ECS_STRUCT(SurfaceSchedule, {
 ECS_STRUCT(SurfaceScheduleStatus, {
     bool seen;              /**< A view saw the seen entity in the last frame */
     int32_t renders;        /**< Frames the surface rendered since the schedule was set */
+    int32_t captures;       /**< Frame captures queued (box_surface_capture_frame), each
+                             *   renders a frame whatever the schedule */
 });
 
 /** Size and kind of a surface, written by the engine and read only for applications.
