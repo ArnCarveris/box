@@ -1344,6 +1344,7 @@ static void box_materials_clock(
     clock->wind_gust = wind.gust;
     clock->wind_frequency = wind.frequency;
     clock->wind_sway = wind.sway;
+    box_render_skin_clock(time, clock->skin_clock);
 }
 
 void box_draws_materials_send(

@@ -488,6 +488,13 @@
                 ]
             },
             {
+                "id": "Skin",
+                "testcases": [
+                    "clip_moves_vertices_and_shadow",
+                    "plays_without_uploads"
+                ]
+            },
+            {
                 "id": "WindSway",
                 "testcases": [
                     "calm_matches_without",

@@ -780,6 +780,16 @@
                 ]
             },
             {
+                "id": "Skin",
+                "testcases": [
+                    "bakes_one_mesh",
+                    "vertices_bound_to_bones",
+                    "material_per_vertex",
+                    "poses_sampled",
+                    "animator_writes_no_components"
+                ]
+            },
+            {
                 "id": "ScriptHas",
                 "testcases": [
                     "tag",

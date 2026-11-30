@@ -482,7 +482,7 @@ void box_draws_wind(
     ecs_vec_clear(&d->swaying);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
-        if (!b->alive || !b->key.wind) {
+        if (!b->alive || !(b->key.wind || b->key.skin)) {
             continue;
         }
 
@@ -506,7 +506,7 @@ void box_draws_wind(
         }
 
         float reach = b->wind_reach;
-        if (!b->ready || !moved || !box_draws_caster(b)) {
+        if (!b->ready || !(moved || b->key.skin) || !box_draws_caster(b)) {
             continue;
         }
 

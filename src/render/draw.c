@@ -167,6 +167,17 @@ done:
     return;
 }
 
+/** Mark the entities of an observer event as changed in the surface stream: the Animator of a
+ * Skin was set, seeked or removed, so the animation state of its record is written again.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsOnSkin(
+    ecs_iter_t *it)
+{
+    box_draws_on_change(it, BOX_DRAW_SURFACE);
+}
+
 /** Mark the entities of an observer event as changed in every stream: a change of the shape or
  * of its batch key.
  *
@@ -917,6 +928,7 @@ void box_draws_key(
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
+    key->skin = !shape2d && shape->surface.p[0][0] == (float)BOX_SKIN_SURFACE;
     if (!shape2d) {
         box_draws_range_of(world, d, e, key->range);
     }
@@ -1288,7 +1300,11 @@ write:
     }
 
     if (kinds & BOX_DRAW_SURFACE) {
-        box_draws_surface(box_draws_slot_surface(b, s->slot), shape);
+        box_render_surface_t *surface = box_draws_slot_surface(b, s->slot);
+        box_draws_surface(surface, shape);
+        if (b->key.skin) {
+            box_draws_skin(world, e, surface);
+        }
     }
 
     if (kinds & BOX_DRAW_FRAME) {
@@ -1594,6 +1610,9 @@ static void box_draws_observers(
     box_draws_observer(world, d, "DrawsOnShape", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnSet } }, BoxDrawsOnChange);
+    box_draws_observer(world, d, "DrawsOnAnimator", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
     box_draws_observer(world, d, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .query.flags = EcsQueryMatchDisabled,

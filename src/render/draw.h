@@ -232,6 +232,9 @@ typedef struct box_draw_key_t {
     bool wind;              /**< 3D shapes that have or inherit a WindSway in a scene with
                              *   Scene.wind: their pipelines move the vertices
                              *   (material_wind), other batches keep those without it */
+    bool skin;              /**< 3D shapes of a Skin (BOX_SKIN_SURFACE): they draw with the
+                             *   pipelines of wind, which bind the clock their clips play by,
+                             *   and their shadows render again every frame */
     float range[3];         /**< DrawRange near, far and fade of 3D shapes that have or whose
                              *   ChildOf ancestor has one (box_draws_range), all 0 without: the
                              *   cull pass drops the instances out of range and the pipelines
@@ -1591,6 +1594,32 @@ void box_draws_transform(
     box_render_transform_t *out,
     const WorldTransform *transform,
     const ShapeMesh *shape);
+
+/** Seconds the high part of the clock of the Skin instances counts in */
+#define BOX_RENDER_SKIN_CLOCK (1024.0)
+
+/** Split a world time into the two floats the clips of the Skin instances play by: the whole
+ * multiples of BOX_RENDER_SKIN_CLOCK and the seconds past them, so the difference of two times
+ * stays exact enough after hours.
+ *
+ * @param time The world time in seconds
+ * @param out Receives the multiples and the seconds past them
+ */
+void box_render_skin_clock(
+    double time,
+    float out[2]);
+
+/** Write the animation state of an instance of a Skin into its surface record: the clip of
+ * its Animator, and how it plays from the world time of the frame on (skin.wgsl).
+ *
+ * @param world The world
+ * @param e The entity
+ * @param out The surface record, with the surface of its shape
+ */
+void box_draws_skin(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_render_surface_t *out);
 
 /** Write the surface parameters of a shape, zero for a plain mesh.
  *

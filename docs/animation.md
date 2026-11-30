@@ -134,4 +134,4 @@ copies its strings and keys; the caller keeps ownership of its input.
 - No animators: `AnimatorPlay` matches no tables.
 - Benchmark: `bench/core` case `Animator` (1,000 and 10,000 animators, one `Position.y` track).
 - Visual test: `test/integration/visual/animation_keyframes.flecs` (fixed delta).
-- Out of scope: blending, crossfades, layers, events, skinning, morph targets, render-thread playback.
+- Out of scope: blending, crossfades, layers, events, morph targets, render-thread playback.

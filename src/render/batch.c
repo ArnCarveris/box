@@ -52,7 +52,8 @@ static uint64_t box_draws_hash(
     h ^= (((((uint64_t)key->blend * 2 + key->back_face) * 4 + key->wrap) * 2 + key->cutout) * 2 +
         key->transmissive + 1) * 0x27D4EB2F165667C5ull;
     h ^= ((uint64_t)key->surface + (uint64_t)key->water * 2 + (uint64_t)key->frame * 4 +
-        (uint64_t)key->mover * 8 + (uint64_t)key->wind * 16) * 0x85EBCA77C2B2AE63ull;
+        (uint64_t)key->mover * 8 + (uint64_t)key->wind * 16 + (uint64_t)key->skin * 32) *
+        0x85EBCA77C2B2AE63ull;
     h ^= (((uint64_t)key->foam + 1) * 0x9FB21C651E98DF25ull) ^ box_draws_layers_hash(key);
     h ^= key->impostor * 0xD1B54A32D192ED03ull;
     h ^= key->terrain * 0xA24BAED4963EE407ull;
@@ -94,7 +95,7 @@ static bool box_draws_key_eq(
         a->atmosphere == b->atmosphere && a->surface == b->surface && a->frame == b->frame &&
         a->box_shadow == b->box_shadow && a->slice == b->slice &&
         a->texture_blend == b->texture_blend && a->polygon == b->polygon && a->wind == b->wind &&
-        a->impostor == b->impostor && a->terrain == b->terrain &&
+        a->skin == b->skin && a->impostor == b->impostor && a->terrain == b->terrain &&
         !ecs_os_memcmp(a->range, b->range, ECS_SIZEOF(a->range));
 }
 
@@ -1276,7 +1277,7 @@ static void box_draws_send_batch(
     out->fixture = b->key.fixture;
     out->bake = b->key.bake;
     out->surface = b->key.surface;
-    out->wind = b->key.wind;
+    out->wind = b->key.wind || b->key.skin;
     out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
     ecs_os_memcpy_n(out->range, b->key.range, float, 3);
     out->impostor = b->key.impostor != 0;
@@ -1426,7 +1427,7 @@ static void box_draws_send_blended(
             out->shadow = b->key.shadow;
             out->fixture = b->key.fixture;
             out->surface = b->key.surface;
-            out->wind = b->key.wind;
+            out->wind = b->key.wind || b->key.skin;
             out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
             ecs_os_memcpy_n(out->range, b->key.range, float, 3);
             out->mesh = b->key.mesh;
