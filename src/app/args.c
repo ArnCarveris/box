@@ -289,8 +289,9 @@ static const char *box_app_usage_options =
     "  --fps <n>              target frames per second, 0 for no cap (default: the scene's)\n"
     "  --delta-time <s>       seconds every frame advances, such as 0.016 or 1/60,\n"
     "                         0 to measure the delta\n"
-    "  --port <n>             port of the REST command endpoints, 0 disables them,\n"
-    "                         default 27750\n"
+    "  --enable-rest          serve the REST API, which includes the command endpoints\n"
+    "  --enable-stats         collect flecs statistics\n"
+    "  --port <n>             port of the REST API, default 27750\n"
     "  --surface <w>x<h>      size of the window surface, 1 to 8192 each, such as 1280x720\n"
     "  --camera <name>        camera the surface shows\n"
     "  --camera-at <name>[,<distance>[,<angle>]]\n"
@@ -357,6 +358,10 @@ int box_app_parse(
             app->fail_on_error = true;
         } else if (!strcmp(arg, "--benchmark")) {
             app->benchmark = true;
+        } else if (!strcmp(arg, "--enable-rest")) {
+            app->enable_rest = true;
+        } else if (!strcmp(arg, "--enable-stats")) {
+            app->enable_stats = true;
         } else if (arg[1] == '-' && box_app_has_value(&arg[2])) {
             result = box_app_option(app, &arg[2], i + 1 < argc ? argv[i + 1] : NULL);
             i ++;

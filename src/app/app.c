@@ -46,15 +46,7 @@ typedef struct box_app_clock_t {
     box_app_series_t dropped;   /**< 1 for a recent dropped frame, else 0 */
     int32_t errors;             /**< Errors the process had logged when the module was imported */
     ecs_entity_t scene;         /**< Script entity of App.scene, 0 when none was loaded */
-    bool serving;               /**< The REST API is served */
-    bool stats;                 /**< The flecs stats are collected for a client of the REST API */
-    int64_t requests;           /**< HTTP requests the process had received at the last one seen */
-    double requested;           /**< Wall seconds of the frame that saw the last request */
 } box_app_clock_t;
-
-/** Seconds without a request to the REST API after which the flecs stats are no longer
- * collected */
-#define BOX_APP_STATS_IDLE (5.0)
 
 /** Messages of error level the process has logged while the log hook was installed */
 static int32_t box_app_log_errors;
@@ -254,44 +246,6 @@ done:
     return;
 }
 
-/** Collect the flecs stats only while a client uses the REST API.
- *
- * The stats cost every frame: the monitor systems copy them and flecs times every system. A
- * request turns them on, and they stay on until no request arrived for BOX_APP_STATS_IDLE
- * seconds, so the explorer, which polls, sees them while it is connected.
- *
- * @param world The world or a stage
- * @param clock The clock of the frame systems
- * @param wall Wall seconds of the frame
- */
-static void box_app_stats(
-    ecs_world_t *world,
-    box_app_clock_t *clock,
-    double wall)
-{
-#ifdef __EMSCRIPTEN__
-    (void)world;
-    (void)clock;
-    (void)wall;
-#else
-    int64_t requests = clock->serving ? ecs_http_request_received_count : clock->requests;
-    bool stats = clock->stats;
-    if (requests != clock->requests) {
-        clock->requests = requests;
-        clock->requested = wall;
-        stats = true;
-    } else if (stats && wall - clock->requested > BOX_APP_STATS_IDLE) {
-        stats = false;
-    }
-
-    if (stats != clock->stats) {
-        clock->stats = stats;
-        ecs_enable(world, ecs_id(FlecsStats), stats);
-        ecs_measure_system_time(ECS_CONST_CAST(ecs_world_t*, ecs_get_world(world)), stats);
-    }
-#endif
-}
-
 /** Count the frame, start the clock on the first frame, stop the world when App says so and
  * sleep when a headless process used more than its CPU budget since the previous frame.
  *
@@ -313,7 +267,6 @@ static void BoxAppFrame(
     double cpu = paced ? box_app_cpu_time() : 0;
     double wall = box_app_wall_time();
     double pace = wall;
-    box_app_stats(it->world, clock, wall);
     if (!app || !status) {
         goto done;
     }
@@ -1042,33 +995,30 @@ done:
     return;
 }
 
-/** Serve the REST API, which includes the shell endpoints, on a port.
+/** Enable the flecs addons the settings ask for: the REST API, which includes the shell
+ * endpoints, and the statistics.
  *
  * The browser cannot listen on a port and has no threads for the server, so the web build
- * serves nothing.
+ * serves no REST API.
  *
  * @param world The world
- * @param port The port
+ * @param app The settings
  */
-static void box_app_serve(
+static void box_app_addons(
     ecs_world_t *world,
-    int32_t port)
+    const App *app)
 {
-#ifdef __EMSCRIPTEN__
-    (void)world;
-    (void)port;
-#else
-    box_app_clock_t *clock = box_app_clock(world);
-    ECS_IMPORT(world, FlecsStats);
-    ecs_enable(world, ecs_id(FlecsStats), false);
-    ecs_measure_system_time(world, false);
-    if (clock) {
-        clock->serving = true;
-        clock->requests = ecs_http_request_received_count;
+#ifndef __EMSCRIPTEN__
+    if (app->enable_rest) {
+        ecs_trace("serving REST API on port %d", app->port);
+        ecs_singleton_set(world, EcsRest, { .port = (uint16_t)app->port });
     }
-
-    ecs_singleton_set(world, EcsRest, { .port = (uint16_t)port });
 #endif
+
+    if (app->enable_stats) {
+        ecs_trace("collecting statistics");
+        ECS_IMPORT(world, FlecsStats);
+    }
 }
 
 char* box_app_locate(
@@ -1159,14 +1109,8 @@ static int box_app_start(
         goto done;
     }
 
+    box_app_addons(world, ecs_singleton_get(world, App));
     app = ecs_singleton_get(world, App);
-    if (app->port > 0 && app->benchmark) {
-        ecs_trace("not serving the REST API during a benchmark");
-    } else if (app->port > 0) {
-        ecs_trace("serving REST API on port %d", app->port);
-        box_app_serve(world, app->port);
-    }
-
     box_app_target_fps(world, box_app_fps(world));
 
     if (app->no_audio) {

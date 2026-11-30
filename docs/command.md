@@ -11,14 +11,14 @@ flecs shell's own. `help` lists every command, `help <cmd>` its parameters.
 
 | Entry point | How |
 |---|---|
-| REST port | `--port <n>` (default 27750, 0 disables). `PUT /shell/session` opens a session (`{"session": id}`), `PUT /shell/session/<id>` with the line as body runs it, `GET /shell/session/<id>/resource/<name>` fetches a resource |
+| REST port | `--enable-rest`, `--port <n>` (default 27750). `PUT /shell/session` opens a session (`{"session": id}`), `PUT /shell/session/<id>` with the line as body runs it, `GET /shell/session/<id>/resource/<name>` fetches a resource |
 | In game console | Grave key, see [console.md](console.md) |
 | Browser | `Module.cwrap('box_command_web_run', 'string', ['string'])(line)`: runs in one lazily created session of the first world that imported `box.command`; output as `box_command_run` formats it, valid until the next call |
 | C | `ecs_shell_session_init` + `box_command_run(world, session, line, &error)` |
 | Python | `tools/box_client.py` (`App(binary, args).start()`, `exec`, `get`, `wait_input`, `wait_for`, `capture`, `quit`); used by `tools/integration.py e2e` |
 
 ```sh
-bake3 run apps/boxrun --local-env -- --headless --timeout 60 --port 27760 etc/scenes/town.flecs
+bake3 run apps/boxrun --local-env -- --headless --timeout 60 --enable-rest --port 27760 etc/scenes/town.flecs
 curl -X PUT localhost:27760/shell/session                       # {"session": ...}
 curl -X PUT localhost:27760/shell/session/<id> -d 'capture'    # returns a resource
 curl localhost:27760/shell/session/<id>/resource/<name> -o out.png   # empty until written

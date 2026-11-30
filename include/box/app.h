@@ -24,7 +24,7 @@ extern "C" {
 /** Folder the temporary folders of headless processes are created in */
 #define BOX_TMP_ROOT "/tmp/box"
 
-/** Port of the command endpoints when --port is not given */
+/** Port of the REST API when --port is not given */
 #define BOX_APP_PORT (27750)
 
 /** Frames the ranges of FrameTiming cover, the most recent ones */
@@ -56,7 +56,7 @@ ECS_STRUCT(App, {
     float cpu_budget;   /**< Percent of one core a headless run may use, default 100, 0 no limit */
     float fps;          /**< Target fps flecs caps the frames at, default 0: FpsTarget */
     float delta_time;   /**< Seconds every frame advances, default 0: flecs measures the delta */
-    int32_t port;       /**< Port of the command endpoints, 0 disables them */
+    int32_t port;       /**< Port of the REST API */
     int32_t surface_width;  /**< Width of the window Surface, set or created by the run, 0 none */
     int32_t surface_height; /**< Height of the window Surface, set or created by the run */
     bool unguarded;     /**< A headless run starts on an oversubscribed machine, by --unguarded */
@@ -75,6 +75,9 @@ ECS_STRUCT(App, {
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */
     bool benchmark;     /**< Time BOX_APP_BENCHMARK_FRAMES settled, unpaced frames without
                          *   vsync at 4K, print the result and exit, by --benchmark */
+    bool enable_rest;   /**< Serve the REST API, which includes the command endpoints, by
+                         *   --enable-rest */
+    bool enable_stats;  /**< Collect flecs statistics, by --enable-stats */
     bool help;          /**< The usage was printed by --help or -h, the app exits with 0 */
 });
 
@@ -205,7 +208,8 @@ void BoxAppImport(
 
 /** Write command line arguments into the App singleton: --headless, --unguarded, --frames <n>,
  * --timeout <s|infinite>, --cpu-budget <pct>, --fps <n>, --delta-time <s>, --port <n>,
- * --surface <w>x<h>, --fail-on-error, --async-loads, --benchmark, --help, a scene.
+ * --surface <w>x<h>, --fail-on-error, --async-loads, --benchmark, --enable-rest,
+ * --enable-stats, --help, a scene.
  *
  * --async-loads lets headless frames run on while texture, TextureGen, glyph and other jobs are
  * in flight, so their results appear in a later frame as in a windowed run. Without it a
