@@ -322,8 +322,8 @@ assets {
 
     Ignore
     { (IsA, TeoWood); Position: {0, height / 2, 0}; Cylinder: {radius: 0.05, length: height, segments: 6} }
-    { (IsA, TeoWood); Position: {0.7, height - 0.25, 0}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.03, length: 1.5, segments: 6} }
-    { (IsA, $cloth); Position: {0.04, height - 0.28, 0}; Scale: {1.5, 1.5, 1} }
+    { (IsA, TeoWood); Position: {0.75, height - 0.25, 0}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.03, length: 1.6, segments: 6} }
+    { (IsA, $cloth); Position: {0.15, height - 0.28, 0}; Scale: {1.5, 1.5, 1} }
     { (IsA, TeoFeather); Position: {0, height + 0.3, 0}; Cone: {radius: 0.16, length: 0.6, segments: 6} }
     { (IsA, TeoBasalt); Position: {0, 0, 0}; Scale: {1.3, 1.1, 1.3}; Lathe: {profile: teo_rock_p, segments: 8, rings: 6} }
   }
@@ -415,12 +415,22 @@ assets {
     const cloth: entity = kind < 0.3 ? TeoCanopyRed : (kind < 0.55 ? TeoCanopyOchre : (kind < 0.8 ? TeoCanopyWhite :
       TeoCanopyBlue))
 
+    const slope = 0.16
+    const lean = atan2(slope, 1)
+    const rise = (d - 0.1) * slope
+
     Ignore
-    for side in 0..2 {
-      { (IsA, TeoWood); Position: {(side * 2 - 1) * (w / 2 - 0.1), 1.05, d - 0.1}; Cylinder: {radius: 0.04, length: 2.1, segments: 5} }
+    for end in 0..2 {
+      const z = end == 0 ? 0.05 : d - 0.05
+      const h = end == 0 ? 2.1 + rise : 2.1
+      for side in 0..2 {
+        { (IsA, TeoWood); Position: {(side * 2 - 1) * (w / 2 - 0.1), h / 2, z}; Cylinder: {radius: 0.04, length: h, segments: 5} }
+      }
+
+      { (IsA, TeoWood); Position: {0, h - 0.03, z}; Rotation: {0, 0, PI / 2}; Cylinder: {radius: 0.03, length: w - 0.1, segments: 6, smooth: true} }
     }
 
-    { (IsA, $cloth); Position: {0, 2.3, d / 2}; Rotation: {0.16, 0, 0}; Scale: {w, 1, d} }
+    { (IsA, $cloth); Position: {0, 2.12 + rise / 2, d / 2}; Rotation: {lean, 0, 0}; Scale: {w, d * 0.3, d / cos(lean)} }
   }
 
   prefab teo_turkey_rig {

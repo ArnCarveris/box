@@ -283,9 +283,9 @@ assets {
     { (IsA, $trim); Position: {0, base + 0.35, 0 - d / 2 + t + 0.6}; Box: {w * 0.5, 0.7, 1.1} }
     for side in 0..2 {
       {
-        Position: {(side * 2 - 1) * (w / 2 + 0.2), base, d / 2 + 0.25}
+        Position: {(side * 2 - 1) * (w / 2 + 0.45), 0, d / 2 + 0.95}
         Rotation: {0, side * PI, 0}
-        TeoBanner: {kind: w * 0.37 + side * 0.31 - floor(w * 0.37 + side * 0.31), height: h + 2.6}
+        TeoBanner: {kind: w * 0.37 + side * 0.31 - floor(w * 0.37 + side * 0.31), height: base + h + 2.6}
       }
     }
 

@@ -252,7 +252,10 @@ assets {
           { Position: {sign * (stair_w / 2 + 3.4), h + 0.03, td / 2 - 1.8}; TeoBrazier: {size: 1.3, seed: floor(seed) + side + 300, lit: false} }
         }
 
-        { Position: {sign * (stair_w / 2 + 6), h + 0.03, td / 2 - 1.6}; TeoStandard: {kind: side * 0.6 + 0.1, height: 5} }
+        if h > hidden && tw / 2 - stair_w / 2 > 11 {
+          { Position: {sign * (stair_w / 2 + 6), h + 0.03, td / 2 - 1.6}; TeoStandard: {kind: side * 0.6 + 0.1, height: 5} }
+        }
+
         { Position: {sign * (tw / 2 - 2), h + 0.03, td / 2 - 1.6}; TeoStandard: {kind: 0.9 - side * 0.6, height: 5} }
         { Position: {sign * (stair_w / 2 + 9), h + 0.03, td / 2 - 2.6}; TeoCrowd: {count: 3, radius: 1.6, seed: seed + side * 7 + 40, seated: 0} }
       }
@@ -447,7 +450,7 @@ assets {
     for side in 0..2 {
       const sign = side * 2 - 1
       for i in 0..6 {
-        { Position: {sign * 80, 1, -60 + i * 24}; TeoStandard: {kind: i * 0.37 - floor(i * 0.37), height: 5.5} }
+        { Position: {sign * 80, 1, -60 + i * 22}; TeoStandard: {kind: i * 0.37 - floor(i * 0.37), height: 5.5} }
         { Position: {sign * (40 + i * 6.5), 0.05, 72.5}; TeoStandard: {kind: i * 0.29 - floor(i * 0.29), height: 5.5} }
       }
 

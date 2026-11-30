@@ -92,6 +92,31 @@ state {
       teo_hit(e0, n0, e1, n1, -2000, -672, 2000, -612)
   }
 
+  fn teo_stair_clear(n: f64, at: f64, length: f64, half: f64) -> f64 {
+    const count = max(1, floor(length / 44))
+    const pitch = length / count
+    const i = clamp(round((n - at) / pitch + (count - 1) / 2), 0, count - 1)
+    const c = at + (i - (count - 1) / 2) * pitch
+    abs(n - c) >= half ? n : (n < c ? c - half : c + half)
+  }
+
+  fn teo_avenue_clear(x: f64, n: f64) -> f64 {
+    const a = teo_stair_clear(n, -1172, 84, 6.6)
+    const b = teo_stair_clear(a, -512, 144, 6.6)
+    const c = teo_stair_clear(b, -352, 144, 6.6)
+    const d = teo_stair_clear(c, -176, 176, 6.6)
+    const e = teo_stair_clear(d, 0, 144, 6.6)
+    const f = x > 0 ? teo_stair_clear(e, -711, 80, 6.6) : teo_stair_clear(e, -920, 40, 24)
+    const g = x > 0 ? teo_stair_clear(f, 288, 396, 6.6) : teo_stair_clear(f, 640, 268, 6.6)
+    x > 0 ? teo_stair_clear(g, 742, 66, 6.6) : g
+  }
+
+  fn teo_standard_fits(x: f64, z: f64) -> bool {
+    teo_zone(x - 2, z - 2) == teo_zone(x, z) && teo_zone(x + 2, z + 2) == teo_zone(x, z) &&
+      !teo_hit(x - 1.5, z - 1.5, x + 1.5, z + 1.5, -166, 252, -84, 338) &&
+      !teo_hit(x - 1.5, z - 1.5, x + 1.5, z + 1.5, -114, -944, -100, -896)
+  }
+
   fn teo_blocked(e0: f64, n0: f64, e1: f64, n1: f64) -> bool {
     teo_monuments(e0, n0, e1, n1) || teo_ramps(n0, n1)
   }

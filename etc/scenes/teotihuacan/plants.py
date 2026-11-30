@@ -201,43 +201,56 @@ def reeds(seed):
     return m
 
 
-def cloth(f, name, w, h, nx, ny, hang, extra):
+def rows(f, name, items, fmt, per_row):
+    f.write("      %s: [\n" % name)
+    out = [fmt % v for v in items]
+    for i in range(0, len(out), per_row):
+        f.write("        " + ", ".join(out[i:i + per_row]) + ("," if i + per_row < len(out) else "") + "\n")
+    f.write("      ]")
+
+
+def cloth(f, name, w, h, nx, ny, kind, sway):
     vertices = []
+    normals = []
     uvs = []
+    data = []
     indices = []
-    for j in range(ny + 1):
-        for i in range(nx + 1):
-            u = i / nx
-            v = j / ny
-            if hang:
-                vertices.append((u * w, -v * h, 0))
-            else:
-                sag = -0.18 * math.sin(u * math.pi) * math.sin(v * math.pi)
-                vertices.append(((u - 0.5) * w, sag, (v - 0.5) * h))
-            uvs.append((u, v))
-    for j in range(ny):
-        for i in range(nx):
-            a = j * (nx + 1) + i
-            b = a + 1
-            c = a + nx + 1
-            d = c + 1
-            indices += [a, c, b, b, c, d]
-    f.write("  prefab %s {\n    Mesh3: {\n      vertices: [\n" % name)
-    rows = ["{%.3f, %.3f, %.3f}" % v for v in vertices]
-    for i in range(0, len(rows), 6):
-        f.write("        " + ", ".join(rows[i:i + 6]) + ("," if i + 6 < len(rows) else "") + "\n")
-    f.write("      ],\n      uvs: [\n")
-    rows = ["{%.3f, %.3f}" % v for v in uvs]
-    for i in range(0, len(rows), 8):
-        f.write("        " + ", ".join(rows[i:i + 8]) + ("," if i + 8 < len(rows) else "") + "\n")
-    f.write("      ],\n      indices: [\n")
-    idx = [str(i) for i in indices]
-    for i in range(0, len(idx), 30):
-        f.write("        " + ", ".join(idx[i:i + 30]) + ("," if i + 30 < len(idx) else "") + "\n")
-    f.write("      ]\n    }\n")
-    for line in extra:
-        f.write("    %s\n" % line)
-    f.write("  }\n\n")
+    for side in (1, -1):
+        base = len(vertices)
+        for j in range(ny + 1):
+            for i in range(nx + 1):
+                u = i / nx
+                v = j / ny
+                if kind == "canopy":
+                    vertices.append(((u - 0.5) * w, -0.18 * math.sin(u * math.pi) * math.sin(v * math.pi), (v - 0.5) * h))
+                    n = norm((0.18 * math.pi / w * math.cos(u * math.pi) * math.sin(v * math.pi), 1,
+                              0.18 * math.pi / h * math.sin(u * math.pi) * math.cos(v * math.pi)))
+                    weight = math.sin(v * math.pi)
+                else:
+                    vertices.append((u * w, -v * h, 0))
+                    n = (0, 0, 1)
+                    weight = min(1, 2.4 * v) if kind == "banner" else 0.7 * u
+                normals.append(scale(n, side))
+                uvs.append((u, v))
+                data.append((0, 0, 0, 0.499 * weight))
+        for j in range(ny):
+            for i in range(nx):
+                a = base + j * (nx + 1) + i
+                b = a + 1
+                c = a + nx + 1
+                d = c + 1
+                indices += [a, c, b, b, c, d] if side > 0 else [a, b, c, b, d, c]
+    f.write("  prefab %s {\n    Mesh3: {\n" % name)
+    rows(f, "vertices", vertices, "{%.3f, %.3f, %.3f}", 6)
+    f.write(",\n")
+    rows(f, "normals", normals, "{%.3f, %.3f, %.3f}", 6)
+    f.write(",\n")
+    rows(f, "uvs", uvs, "{%.3f, %.3f}", 8)
+    f.write(",\n")
+    rows(f, "data0", data, "{%d, %d, %d, %.3f}", 8)
+    f.write(",\n")
+    rows(f, "indices", indices, "%d", 30)
+    f.write("\n    }\n    WindSway: {%s, pivots: true}\n  }\n\n" % sway)
 
 
 LEAVES = ["BackFaceMode: {BackFacePlain}", "PbrMaterial: {roughness: 0.9}"]
@@ -255,15 +268,9 @@ def main():
             maize(30 + i).write(f, "TeoMaize%d" % i, {"leaf": (92 + i * 14, 138, 56)}, sway)
             shrub(40 + i).write(f, "TeoShrub%d" % i, {"leaf": (98 + i * 12, 116, 64)}, LEAVES)
             reeds(80 + i).write(f, "TeoReeds%d" % i, {"leaf": (122 + i * 12, 148, 70)}, sway)
-        cloth(f, "TeoBannerMesh", 0.9, 2.6, 3, 8, True, [
-            "BackFaceMode: {BackFacePlain}",
-            "WindSway: {bend: 0, flutter: 0.16, flutter_frequency: 1.6, flutter_reach: 1.6}"])
-        cloth(f, "TeoPennantMesh", 1.8, 0.7, 6, 2, True, [
-            "BackFaceMode: {BackFacePlain}",
-            "WindSway: {bend: 0, flutter: 0.2, flutter_frequency: 2.4, flutter_reach: 1.4}"])
-        cloth(f, "TeoCanopyMesh", 1, 1, 4, 4, False, [
-            "BackFaceMode: {BackFacePlain}",
-            "WindSway: {bend: 0, flutter: 0.05, flutter_frequency: 1.2, flutter_reach: 0.7}"])
+        cloth(f, "TeoBannerMesh", 0.9, 2.6, 3, 8, "banner", "bend: 0, flutter: 0.16, flutter_frequency: 1.6")
+        cloth(f, "TeoPennantMesh", 1.8, 0.7, 6, 2, "pennant", "bend: 0, flutter: 0.2, flutter_frequency: 2.4")
+        cloth(f, "TeoCanopyMesh", 1, 1, 6, 6, "canopy", "bend: 0, flutter: 0.05, flutter_frequency: 1.2")
         f.write("}\n")
 
 

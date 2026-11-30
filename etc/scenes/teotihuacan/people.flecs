@@ -370,7 +370,7 @@ assets {
     { TeoGoods: {kind: teo_hash(seed, 21), seed: seed}; Position: {0, 0, 0} }
     { Position: {0, 0, -1.1}; Rotation: {0, PI, 0}; TeoPerson: {seed: seed + 5, sit: true, anim: 1} }
     if teo_hash(seed, 22) < 0.45 {
-      { Position: {0, 0, -1.4}; Rotation: {0, PI, 0}; TeoAwning: {w: 2.6, d: 2.4, kind: teo_hash(seed, 23)} }
+      { Position: {0, 0, 0.9}; Rotation: {0, PI, 0}; TeoAwning: {w: 2.6, d: 2.4, kind: teo_hash(seed, 23)} }
     }
 
     if teo_hash(seed, 24) < 0.6 {

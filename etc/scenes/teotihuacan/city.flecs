@@ -157,12 +157,12 @@ assets {
             } else if kind < 0.7 {
               { Position: {lat * 0.5, 0, along}; Rotation: {0, kind * 30, 0}; TeoDog: {seed: q} }
             } else if kind < 0.76 {
-              { (IsA, TeoWood); Position: {-2.7, 2.2, along}; Box: {0.08, 4.4, 0.08} }
-              { (IsA, TeoWood); Position: {2.7, 2.2, along}; Box: {0.08, 4.4, 0.08} }
-              { (IsA, TeoThatch); Position: {0, 4.3, along}; Box: {5.4, 0.03, 0.03} }
+              { (IsA, TeoWood); Position: {-2, 2.2, along}; Box: {0.08, 4.4, 0.08} }
+              { (IsA, TeoWood); Position: {2, 2.2, along}; Box: {0.08, 4.4, 0.08} }
+              { (IsA, TeoThatch); Position: {0, 4.3, along}; Box: {4, 0.03, 0.03} }
               for f in 0..7 {
                 const flag: entity = f % 3 == 0 ? TeoClothRed : (f % 3 == 1 ? TeoClothOchre : TeoCotton)
-                { (IsA, $flag); Position: {f * 0.7 - 2.1, 4.02, along}; Box: {0.4, 0.52, 0.02} }
+                { (IsA, $flag); Position: {f * 0.56 - 1.68, 4.02, along}; Box: {0.4, 0.52, 0.02} }
               }
             }
           }
