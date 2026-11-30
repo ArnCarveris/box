@@ -86,7 +86,6 @@ ECS_STRUCT(ConsoleOutput, {
     rgb param;      /**< Parameters of commands in help */
     rgb type;       /**< Types of parameters in help */
     rgb brief;      /**< Descriptions of commands and parameters in help */
-    rgb group;      /**< Group headers of help */
     rgb match;      /**< Text a grep matched */
     rgb added;      /**< Added lines of a diff */
     rgb removed;    /**< Removed lines of a diff */

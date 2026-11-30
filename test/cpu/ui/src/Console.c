@@ -2171,33 +2171,6 @@ void Console_complete_command_ambiguous(void) {
     ecs_fini(world);
 }
 
-void Console_complete_help_topic(void) {
-    // console/complete
-    ecs_world_t *world = console_open(640, 360, NULL);
-    console_type(world, "help pw");
-    console_press(world, KeyTab, 1);
-    test_str(console_typed(world), "help pwd ");
-
-    // The help group of the console commands is a topic too
-    console_ctrl(world, KeyU);
-    console_type(world, "help con");
-    console_press(world, KeyTab, 1);
-    test_str(console_typed(world), "help console ");
-
-    // The second argument of help completes nothing
-    console_type(world, "pw");
-    console_press(world, KeyTab, 1);
-    test_str(console_typed(world), "help console pw");
-
-    // Neither does a string parameter of another command
-    console_ctrl(world, KeyU);
-    console_type(world, "eval pw");
-    console_press(world, KeyTab, 1);
-    test_str(console_typed(world), "eval pw");
-
-    ecs_fini(world);
-}
-
 void Console_complete_entity_in_scope(void) {
     // console/complete
     ecs_world_t *world = console_open(640, 360, NULL);

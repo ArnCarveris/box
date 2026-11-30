@@ -11,9 +11,6 @@
 /** Name of the help command, whose first argument completes to command names */
 #define BOX_CONSOLE_COMPLETE_HELP "help"
 
-/** Description of the help group of the console commands in the candidate list */
-#define BOX_CONSOLE_COMPLETE_GROUP_BRIEF "Help group of the commands only the console runs"
-
 /** Free the text of a candidate.
  *
  * @param c The candidate
@@ -109,24 +106,22 @@ static bool box_console_candidate_has(
  * @param cc The completion state
  * @param name The command name
  * @param brief Its description, NULL for none
- * @param kind Color of the name
  * @param prefix The word typed so far
  */
 static void box_console_complete_name(
     box_console_complete_t *cc,
     const char *name,
     const char *brief,
-    box_console_syntax_t kind,
     const char *prefix)
 {
     if (name && !strncmp(name, prefix, strlen(prefix)) && !box_console_candidate_has(cc, name)) {
-        box_console_candidate_add(cc, ecs_os_strdup(name), name, brief, kind, 0);
+        box_console_candidate_add(cc, ecs_os_strdup(name), name, brief, BoxOutputCommand, 0);
     }
 }
 
 /** Collect the command names that start with the word: the commands in the scopes of
  * EcsScriptShell.command_paths, the first of a name as the shell runs it, and the console
- * commands, with the console help group for a help topic.
+ * commands, which are no topics of help.
  *
  * @param world The world
  * @param cc The completion state
@@ -155,19 +150,14 @@ static void box_console_complete_commands(
                 ecs_entity_t f = it.entities[i];
                 if (ecs_has(world, f, EcsScriptFunction)) {
                     box_console_complete_name(cc, ecs_get_name(world, f),
-                        ecs_doc_get_brief(world, f), BoxOutputCommand, prefix);
+                        ecs_doc_get_brief(world, f), prefix);
                 }
             }
         }
     }
 
-    for (i = 0; (name = box_console_command_at(i, &brief)) != NULL; i ++) {
-        box_console_complete_name(cc, name, brief, BoxOutputCommand, prefix);
-    }
-
-    if (topic) {
-        box_console_complete_name(cc, BOX_CONSOLE_HELP_GROUP, BOX_CONSOLE_COMPLETE_GROUP_BRIEF,
-            BoxSyntaxScope, prefix);
+    for (i = 0; !topic && (name = box_console_command_at(i, &brief)) != NULL; i ++) {
+        box_console_complete_name(cc, name, brief, prefix);
     }
 }
 

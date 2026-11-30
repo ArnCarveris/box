@@ -26,9 +26,6 @@
 /** Name of the command the hint line points to */
 #define BOX_CONSOLE_HINT_HELP "help"
 
-/** Name of the help group of the console commands */
-#define BOX_CONSOLE_HELP_GROUP "console"
-
 /** Candidates Tab completion collects at most, so a large world stays cheap */
 #define BOX_CONSOLE_COMPLETE_MAX (256)
 
@@ -77,7 +74,6 @@ typedef enum box_console_syntax_t {
     BoxOutputParam,     /**< Parameter in help */
     BoxOutputType,      /**< Type of a parameter in help */
     BoxOutputBrief,     /**< Description in help */
-    BoxOutputGroup,     /**< Group header of help */
     BoxOutputMatch,     /**< Text a grep matched */
     BoxOutputAdded,     /**< Added line of a diff */
     BoxOutputRemoved,   /**< Removed line of a diff */
@@ -301,8 +297,7 @@ void box_console_replace(
 
 /** Run a line in the session of the console and add it and its output to the scrollback.
  *
- * A console command (cls) runs in the console and never reaches the session, help also lists
- * the console commands.
+ * A console command (cls) runs in the console and never reaches the session.
  *
  * @param world The world
  * @param con The console state

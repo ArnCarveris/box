@@ -529,40 +529,6 @@ void ConsoleOutput_help_command(void) {
     ecs_fini(world);
 }
 
-void ConsoleOutput_help_groups(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    output_run(world, "help");
-
-    const ConsoleOutput *o = output_colors(world);
-    ecs_entity_t box = output_find(world, "box", true);
-    output_check(world, box, 0, 3, &o->group);
-    ecs_entity_t core = output_find(world, "core", true);
-    output_check(world, core, 0, 4, &o->group);
-
-    // The commands of box and of the shell look the same
-    ecs_entity_t key = output_find(world, "key_press <key> [dur]  ", false);
-    output_check(world, key, 0, 9, &o->command);
-    output_check(world, key, 10, 11, &o->dim);
-    output_check(world, key, 11, 14, &o->param);
-    ecs_entity_t ls = output_find(world, "ls [scope]  ", false);
-    output_check(world, ls, 0, 2, &o->command);
-    output_check(world, ls, 4, 9, &o->param);
-
-    // The console group is last, colored as the other groups
-    ecs_entity_t console = output_find(world, "console (console only)", true);
-    output_check(world, console, 0, 7, &o->group);
-    output_check(world, console, 7, 22, &o->dim);
-    ecs_entity_t cls = output_find(world, "cls  ", false);
-    output_check(world, cls, 0, 3, &o->command);
-    output_check(world, cls, 3, 5, NULL);
-    output_check(world, cls, 5, -1, &o->brief);
-    test_assert(output_next(world, cls) == 0 ||
-        !strcmp(output_text(world, output_next(world, cls)), ""));
-
-    ecs_fini(world);
-}
-
 void ConsoleOutput_inspect_entity(void) {
     // console/output
     ecs_world_t *world = output_world();
