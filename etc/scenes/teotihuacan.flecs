@@ -26,6 +26,7 @@ include teotihuacan/window
 include teotihuacan/hud
 include teotihuacan/audio
 
+using box.light
 using box.view
 
 $ {

@@ -21,10 +21,9 @@ view {
 
   film { Tonemap: {auto_exposure: exposure, operator_: TonyMcMapface} }
   grade {
-    ColorGrading: {temperature: 0.04, tint: 0, contrast: 1.06, saturation: 1.05, vibrance: 0.1}
+    ColorGrading: {temperature: 0.0, tint: 0, contrast: 1.06, saturation: 1, vibrance: 1}
   }
 
-  vignette { Vignette: {intensity: 0.18, radius: 0.8, smoothness: 0.5} }
   edges { Smaa: {} }
 
   View: {
@@ -56,22 +55,21 @@ view {
       {effect: bloom},
       {effect: film},
       {effect: grade},
-      {effect: vignette},
       {effect: edges}
     ]
   }
 }
 
 $ {
-  ReflectionBake: {
-    resolution: 128,
-    budget_ms: 1,
-    scene_probe: true,
-    scene_probe_height: 2.4,
-    follow_focus: true,
-    follow_distance: 24,
-    follow_radius: QUERY_RADIUS,
-    environment: sky,
-    light_threshold: 4
-  }
+  // ReflectionBake: {
+  //   resolution: 128,
+  //   budget_ms: 1,
+  //   scene_probe: true,
+  //   scene_probe_height: 2.4,
+  //   follow_focus: true,
+  //   follow_distance: 24,
+  //   follow_radius: QUERY_RADIUS,
+  //   environment: sky,
+  //   light_threshold: 4
+  // }
 }

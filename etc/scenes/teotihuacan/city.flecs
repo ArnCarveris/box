@@ -164,8 +164,6 @@ assets {
                 const flag: entity = f % 3 == 0 ? TeoClothRed : (f % 3 == 1 ? TeoClothOchre : TeoCotton)
                 { (IsA, $flag); Position: {f * 0.7 - 2.1, 4.02, along}; Box: {0.4, 0.52, 0.02} }
               }
-            } else if kind < 0.8 {
-              { Position: {lat * 0.3, -0.045, along}; TeoWear: {seed: q, spread: 4} }
             }
           }
         }

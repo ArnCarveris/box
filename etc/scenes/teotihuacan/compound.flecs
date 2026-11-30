@@ -115,7 +115,6 @@ assets {
     { (IsA, $rim); Position: {0, 0.16, 0.14 - d / 2}; Box: {w, 0.32, 0.28} }
     { (IsA, $rim); Position: {w / 2 - 0.14, 0.16, 0}; Box: {0.28, 0.32, d - 0.56} }
     { (IsA, $rim); Position: {0.14 - w / 2, 0.16, 0}; Box: {0.28, 0.32, d - 0.56} }
-    { (IsA, TeoStain); Position: {0 - x * 0.8, 0.012, 0 - z * 0.8}; Rotation: {0, kind * 3, 0}; Scale: {1 + kind * 1.4, 1, 0.7 + kind * 0.6}; Cylinder: {radius: 0.9, length: 0.01, segments: 12} }
 
     stuff {
       Position: {x, 0, z}
@@ -478,7 +477,6 @@ assets {
             for i in 0..3 {
               const u = (teo_hash(seed + k * 3 + i, 60) - 0.5) * (size - 4)
               { (IsA, TeoClay); Position: {u, H - 0.9, half + 0.2}; Rotation: {PI / 2 - 0.3, 0, 0}; Cylinder: {radius: 0.07, length: 0.5, segments: 6} }
-              { (IsA, TeoStain); Position: {u, H / 2 - 0.5, half + 0.015}; Box: {0.22 + 0.2 * teo_hash(seed + i, 61), H - 1.4, 0.02} }
             }
 
             for m in 0..(big ? 4 : 2) {
