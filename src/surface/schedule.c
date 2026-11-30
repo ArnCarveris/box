@@ -17,6 +17,7 @@
  * @param center Center of the sphere in world space
  * @param radius Radius of the sphere
  * @param range Farthest distance of the eye from the center, 0 for any
+ * @param owner Owner code of the sphere (box_portal_owner_code)
  * @return Whether the view sees the sphere
  */
 static bool box_surface_schedule_view_sees(
@@ -24,7 +25,8 @@ static bool box_surface_schedule_view_sees(
     const box_render_view_t *v,
     const vec3 center,
     float radius,
-    float range)
+    float range,
+    uint32_t owner)
 {
     const Camera *c = &v->camera_data;
     vec3 eye, bounds[2];
@@ -50,7 +52,7 @@ static bool box_surface_schedule_view_sees(
     if (v->portal_count > 0) {
         const vec4 *block = ecs_vec_get_t(&p->portals, vec4, v->portal_first);
 
-        result = box_portal_block_sees(block, bounds[0], bounds[1]);
+        result = box_portal_block_sees(block, owner, bounds[0], bounds[1]);
     } else {
         result = true;
     }
@@ -99,7 +101,9 @@ static bool box_surface_schedule_seen(
     const SurfaceSchedule *schedule)
 {
     const WorldTransform *transform = ecs_get(world, schedule->seen, WorldTransform);
+    const box_portal_index_t *index = box_portal_index(ECS_CONST_CAST(ecs_world_t*, world));
     int32_t i, count = ecs_vec_count(&p->views);
+    uint32_t owner = 0;
     bool result = false;
     vec3 center;
 
@@ -108,6 +112,9 @@ static bool box_surface_schedule_seen(
     }
 
     glm_vec3_copy(ECS_CONST_CAST(float*, transform->m[3]), center);
+    if (index) {
+        owner = box_portal_owner_code(index, box_portal_owner(world, schedule->seen));
+    }
 
     for (i = 0; i < count && !result; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
@@ -116,7 +123,8 @@ static bool box_surface_schedule_seen(
             continue;
         }
 
-        result = box_surface_schedule_view_sees(p, v, center, schedule->radius, schedule->range);
+        result = box_surface_schedule_view_sees(p, v, center, schedule->radius, schedule->range,
+            owner);
     }
 
 done:

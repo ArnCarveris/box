@@ -821,6 +821,8 @@ typedef struct box_render_debug_box_t {
 #define BOX_RENDER_DEBUG_STYLE_PORTAL_SHUT (6u)    /**< Portal that is shut */
 #define BOX_RENDER_DEBUG_STYLE_CLIPPED (7u)        /**< Part of a portal a frustum leaves */
 #define BOX_RENDER_DEBUG_STYLE_OCCLUDER (8u)       /**< Occluder */
+#define BOX_RENDER_DEBUG_STYLE_FROZEN (9u)         /**< Frustum and portal cones of a frozen
+                                                    *   traversal */
 
 /** Tree of box_render_debug_box_t.kind of the tree of a mover in its frame */
 #define BOX_RENDER_DEBUG_BOX_MOVER (3u)
@@ -2610,6 +2612,12 @@ typedef struct box_render_batch_t {
     bool fixture;               /**< The instances are LightFixture shapes: the cull keeps them
                                  *   out of the tile of a light inside their world bounds. Only
                                  *   set with shadow */
+    ecs_entity_t owner;         /**< Area or portal that owns the instances, 0 for the outdoors
+                                 *   (box_portal_owner) */
+    uint32_t area;              /**< Owner code of the instances (box_portal_owner_code), 0 for
+                                 *   instances every portal block sees: the cull draws them only
+                                 *   where the portal traversal of a view sees one of its
+                                 *   areas */
     bool bake;                  /**< Static 3D instances without NoBake of a scene with LightBake or
                                  *   ReflectionBake, drawn by the captures */
     bool carried;               /**< Opaque 3D instances without NoBake that a mover carries,

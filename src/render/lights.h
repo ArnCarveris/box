@@ -203,13 +203,15 @@ void box_lights_cull_views(
  * @param s The scene of the light
  * @param transform World transform of the light
  * @param range Range of the light before the scale of its transform
+ * @param owner Area or portal that owns the light (box_portal_owner), 0 for the outdoors
  * @return Whether the light is culled
  */
 bool box_lights_culled(
     box_render_lights_t *l,
     const box_light_scene_t *s,
     const WorldTransform *transform,
-    float range);
+    float range,
+    ecs_entity_t owner);
 
 /** Find the lights of a scene, adding an entry when it has none.
  *

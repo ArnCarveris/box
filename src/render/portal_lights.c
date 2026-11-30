@@ -64,7 +64,8 @@ static void box_render_portal_lights_reserve(
     ecs_vec_set_count_t(NULL, &s->views, box_render_portal_view_t, count);
 }
 
-/** Walk the areas one view sees.
+/** Walk the areas one view sees: a frozen view sees what its kept traversal saw, so the lights
+ * of the areas it did not see stay off as their instances do.
  *
  * @param world The world
  * @param s The state
@@ -82,6 +83,7 @@ static void box_render_portal_lights_walk(
         ? ecs_get(world, v->view, View)
         : NULL;
     int32_t count = ecs_vec_count(&s->index->areas), i;
+    const box_portal_frozen_t *kept = NULL;
     box_portal_camera_t camera;
     mat4 proj, view_proj;
 
@@ -91,11 +93,18 @@ static void box_render_portal_lights_walk(
         goto done;
     }
 
-    box_camera_projection(c, glm_max(BOX_RENDER_PORTAL_LIGHTS_ASPECT, c->aspect_ratio), 1.0f,
-        proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
-    box_portal_camera_init(&camera, view_proj, v->camera_transform[3]);
-    box_portal_traverse(s->index, v->scene, &camera, &out->vis);
+    kept = view->culling.freeze_portals ? box_portal_frozen(s->index, v->view) : NULL;
+
+    if (kept) {
+        box_portal_vis_copy(&out->vis, &kept->vis);
+    } else {
+        box_camera_projection(c, glm_max(BOX_RENDER_PORTAL_LIGHTS_ASPECT, c->aspect_ratio),
+            1.0f, proj);
+        glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
+        box_portal_camera_init(&camera, view_proj, v->camera_transform[3]);
+        box_portal_traverse(s->index, v->scene, &camera, &out->vis);
+    }
+
     out->walked = !out->vis.truncated;
 
     if (out->seen_count < count) {
@@ -147,19 +156,23 @@ bool box_render_portal_lights_seen(
     int32_t view,
     ecs_entity_t scene,
     const float *center,
-    float range)
+    float range,
+    ecs_entity_t owner)
 {
     const box_render_portal_view_t *v = s->index && view >= 0 &&
         view < ecs_vec_count(&s->views)
             ? ecs_vec_get_t(&s->views, box_render_portal_view_t, view)
             : NULL;
     bool result = !v || !v->walked || v->scene != scene;
+    uint32_t code = result ? 0 : box_portal_owner_code(s->index, owner);
 
-    if (!result) {
+    if (!result && code != BOX_PORTAL_OWNER_OUTDOORS) {
+        result = box_portal_owner_seen(code, v->seen, ecs_vec_count(&s->index->areas));
+    } else if (!result) {
         box_portal_light_t light = {
             .position = { center[0], center[1], center[2] },
             .range = range,
-            .area = box_portal_light_area(s->index, scene, center)
+            .area = 0
         };
 
         result = box_portal_light_reaches(s->index, &s->apertures, &light, v->seen);

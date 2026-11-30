@@ -144,7 +144,8 @@ bool box_lights_culled(
     box_render_lights_t *l,
     const box_light_scene_t *s,
     const WorldTransform *transform,
-    float range)
+    float range,
+    ecs_entity_t owner)
 {
     bool viewed = false, seen = false;
     int32_t i, count = ecs_vec_count(&l->cull_views);
@@ -160,7 +161,7 @@ bool box_lights_culled(
         if (cv->scene == s->scene) {
             viewed = true;
             seen = box_lights_cull_sees(cv, center, radius) &&
-                box_render_portal_lights_seen(l->portals, i, s->scene, center, radius);
+                box_render_portal_lights_seen(l->portals, i, s->scene, center, radius, owner);
         }
     }
 done:

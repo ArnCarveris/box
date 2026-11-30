@@ -941,8 +941,9 @@ typedef struct box_gpu_cull_job_t {
                                      *   batch with a WindSway move at most, which the world box
                                      *   of each instance grows by; 0 for other batches */
     float range[4];                 /**< DrawRange near, far and fade of the batch, all 0 for
-                                     *   none, w unused: the instances out of range from the
-                                     *   camera of the uniforms are culled */
+                                     *   none: the instances out of range from the camera of the
+                                     *   uniforms are culled; w the owner code of the batch
+                                     *   (box_render_batch_t.area) */
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */

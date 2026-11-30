@@ -13,6 +13,7 @@
 
 #include "draw.h"
 #include "../terrain/terrain.h"
+#include "../portal/portal.h"
 
 ECS_COMPONENT_DECLARE(DrawSlot);
 
@@ -629,73 +630,6 @@ float box_draws_fade(
     return result;
 }
 
-uint32_t box_draws_planet_find(
-    const box_render_draws_t *d,
-    ecs_entity_t planet)
-{
-    uint32_t result = 0;
-    int32_t i;
-    for (i = 0; planet && i < ecs_vec_count(&d->planets); i ++) {
-        if (*ecs_vec_get_t(&d->planets, ecs_entity_t, i) == planet) {
-            result = (uint32_t)i + 1u;
-            break;
-        }
-    }
-
-    return result;
-}
-
-uint32_t box_draws_planet_slot(
-    box_render_draws_t *d,
-    ecs_entity_t planet)
-{
-    uint32_t result = box_draws_planet_find(d, planet);
-    int32_t i;
-    if (result || !planet) {
-        goto done;
-    }
-
-    for (i = 0; i < ecs_vec_count(&d->planets); i ++) {
-        ecs_entity_t *slot = ecs_vec_get_t(&d->planets, ecs_entity_t, i);
-        if (!*slot) {
-            *slot = planet;
-            result = (uint32_t)i + 1u;
-            goto done;
-        }
-    }
-
-    if (ecs_vec_count(&d->planets) < BOX_RENDER_PLANET_LIGHT_MAX - 1) {
-        *ecs_vec_append_t(NULL, &d->planets, ecs_entity_t) = planet;
-        result = (uint32_t)ecs_vec_count(&d->planets);
-    }
-
-done:
-    return result;
-}
-
-ecs_entity_t box_draws_planet_of(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    ecs_entity_t cur = e;
-    if (!ecs_id(PlanetAtmosphere) || !ecs_id_in_use(world, ecs_id(PlanetAtmosphere))) {
-        goto done;
-    }
-
-    while (cur) {
-        if (ecs_has_id(world, cur, ecs_id(PlanetAtmosphere))) {
-            result = cur;
-            break;
-        }
-
-        cur = ecs_get_parent(world, cur);
-    }
-
-done:
-    return result;
-}
-
 /** Get the scene of a changed shape, looked up once per table while the changes are processed.
  *
  * Every entity of a table without Scene and without a non fragmenting parent has the scene of
@@ -907,6 +841,7 @@ static void box_draws_key(
         !ecs_get_target_for_id(world, e, EcsChildOf, NoShadow);
     key->fixture = key->shadow && (ecs_has_id(world, e, LightFixture) ||
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
+    key->owner = box_portal_owner(world, e);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
     const TerrainTile *tile = !shape2d && ecs_id(TerrainTile)
@@ -1411,6 +1346,7 @@ static void BoxRenderExtractDraws(
     box_draws_order_update(world, d);
     box_draws_clips_send(world, d, p);
     box_draws_send(world, d, p);
+    box_render_portals_owners(world, p);
     RenderStatus *status = ecs_singleton_get_mut(world, RenderStatus);
     if (status) {
         status->upload_bytes = d->stats.upload_bytes + d->stats.material_bytes;
@@ -1638,6 +1574,9 @@ static void box_draws_observers(
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
     box_draws_observer(world, d, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
+    box_draws_observer(world, d, "DrawsOnInArea", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_pair(InArea, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
     box_draws_observer(world, d, "DrawsOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},

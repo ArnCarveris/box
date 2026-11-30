@@ -146,58 +146,33 @@ void PortalMover_traverse_turned(void) {
     ecs_fini(world);
 }
 
-/** Find the areas a cube of the rooms' own frame is a member of where the rooms are.
- *
- * @param world The world
- * @param m The world transform of the rooms
- * @param x X of its center in the rooms' frame
- * @param z Z of its center in the rooms' frame
- * @param areas Receives the areas, cleared first
- * @return Whether it is a member of the outdoors
- */
-static bool portal_mover_members(
-    ecs_world_t *world,
-    mat4 m,
-    float x,
-    float z,
-    ecs_vec_t *areas)
-{
-    vec3 center, min, max;
-    bool outdoors = false;
-
-    glm_mat4_mulv3(m, (vec3){x, 1.5f, z}, 1.0f, center);
-    glm_vec3_subs(center, 0.2f, min);
-    glm_vec3_adds(center, 0.2f, max);
-    ecs_vec_clear(areas);
-    box_portal_members(world, 0, min, max, areas, &outdoors);
-
-    return outdoors;
-}
-
-void PortalMover_members_turned(void) {
+void PortalMover_owner_moves_with_area(void) {
     ecs_world_t *world = portal_mover_world();
     ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
-    ecs_entity_t store = ecs_lookup(world, "rooms.store");
-    ecs_vec_t areas;
+    ecs_entity_t crate = ecs_new_w_pair(world, EcsChildOf, ecs_lookup(world, "rooms"));
+    box_portal_vis_t vis;
+    vec3 eye, cube;
+    uint32_t code;
     mat4 m;
 
-    ecs_vec_init_t(NULL, &areas, ecs_entity_t, 0);
+    box_portal_vis_init(&vis);
+    ecs_set(world, crate, Position, {4.5f, 1, 5});
+    ecs_add_pair(world, crate, InArea, hall);
     portal_mover_place(world, 100, 50, 0.3f, m);
 
-    /* Turned by 0.3 the world box of the hall reaches about 3 m past its walls: near a wall a
-     * cube still belongs to its own room only */
-    test_bool(portal_mover_members(world, m, 4.5f, 5, &areas), false);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_first_t(&areas, ecs_entity_t) == hall);
+    /* The owner goes with the rooms: the crate by the hall's wall is drawn with the hall, which
+     * holds the eye, wherever the rooms took it */
+    glm_mat4_mulv3(m, (vec3){0, 1.5f, 8}, 1.0f, eye);
+    code = box_portal_owner_code(box_portal_index(world), box_portal_owner(world, crate));
+    test_int(code, box_portal_index_area_at(box_portal_index(world), 0, eye) + 1);
 
-    test_bool(portal_mover_members(world, m, 5.5f, 5, &areas), false);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_first_t(&areas, ecs_entity_t) == store);
+    portal_test_traverse(world, &vis, eye[0], eye[1], eye[2], PORTAL_TEST_SOUTH);
+    glm_mat4_mulv3(m, (vec3){4.5f, 1, 5}, 1.0f, cube);
+    test_bool(portal_test_sees_owned(world, &vis, code, cube[0], cube[1], cube[2], 0.25f), true);
+    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS,
+        cube[0], cube[1], cube[2], 0.25f), false);
 
-    test_bool(portal_mover_members(world, m, 0, -0.6f, &areas), true);
-    test_int(ecs_vec_count(&areas), 0);
-
-    ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    box_portal_vis_fini(&vis);
     ecs_fini(world);
 }
 

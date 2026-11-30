@@ -24,6 +24,8 @@ extern "C" {
  * @param vis What the camera of the view saw
  * @param eye World position of the eye
  * @param settings Which lines to draw
+ * @param frozen The camera of a frozen traversal, whose frustum and portal cones are drawn
+ *   whatever the settings, NULL for a live one
  * @param p The packet
  * @param v The view, whose portal debug ranges are set
  */
@@ -32,6 +34,7 @@ void box_render_debug_portals(
     const box_portal_vis_t *vis,
     const float *eye,
     const PortalDebug *settings,
+    const box_portal_camera_t *frozen,
     box_render_packet_t *p,
     box_render_view_t *v);
 

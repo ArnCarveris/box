@@ -1,7 +1,7 @@
 /**
  * @file Portal.c
  * @brief Portal index and traversal: the area of a point, the sides of a portal, closed
- * portals, frustum narrowing, the outdoors, occluders and membership across a portal.
+ * portals, frustum narrowing, the outdoors, occluders and the areas that own what they hold.
  *
  * The rooms are those of test/assets/portal/rooms.flecs. The camera has a horizontal half
  * angle of about 45.7 degrees, so the expected results are worked out by hand from the plan.
@@ -416,131 +416,155 @@ void Portal_occluder_hides_portal(void) {
     ecs_fini(world);
 }
 
-void Portal_members(void) {
+void Portal_owner_own_pair(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
     ecs_entity_t store = ecs_lookup(world, "rooms.store");
-    ecs_vec_t areas;
-    bool outdoors = false;
-    ecs_vec_init_t(NULL, &areas, ecs_entity_t, 0);
+    ecs_entity_t desk = ecs_new(world);
+    const box_portal_index_t *index = box_portal_index(world);
 
-    box_portal_members(world, 0, (vec3){-0.5f, 0.5f, 4.5f}, (vec3){0.5f, 1.5f, 5.5f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 0) == hall);
-    test_bool(outdoors, false);
+    ecs_add_pair(world, desk, InArea, hall);
+    test_assert(box_portal_owner(world, desk) == hall);
+    test_int(box_portal_owner_code(index, hall),
+        box_portal_index_area_at(index, 0, (vec3){0, 1, 5}) + 1);
 
-    ecs_vec_clear(&areas);
-    box_portal_members(world, 0, (vec3){-0.5f, 0.5f, -5.5f}, (vec3){0.5f, 1.5f, -4.5f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 0);
-    test_bool(outdoors, true);
+    /* An entity has one owner: a new pair replaces the old. */
+    ecs_add_pair(world, desk, InArea, store);
+    test_assert(box_portal_owner(world, desk) == store);
+    test_bool(ecs_has_pair(world, desk, InArea, hall), false);
 
-    /* The outer layer of a wall touches the hall but does not reach into it; the inner one
-     * is all inside. */
-    ecs_vec_clear(&areas);
-    box_portal_members(world, 0, (vec3){-5.1f, 0, 2}, (vec3){-5, 3, 8}, &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 0);
-    test_bool(outdoors, true);
-
-    ecs_vec_clear(&areas);
-    box_portal_members(world, 0, (vec3){-5, 0, 2}, (vec3){-4.9f, 3, 8}, &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 0) == hall);
-    test_bool(outdoors, false);
-
-    (void)store;
-    ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
     ecs_fini(world);
 }
 
-void Portal_members_across_portal(void) {
+void Portal_owner_inherited(void) {
     ecs_world_t *world = portal_test_world();
     ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
     ecs_entity_t store = ecs_lookup(world, "rooms.store");
-    ecs_vec_t areas;
-    bool outdoors = true;
-    ecs_vec_init_t(NULL, &areas, ecs_entity_t, 0);
 
-    /* A frame in the opening between the hall and the store belongs to both. */
-    box_portal_members(world, 0, (vec3){4.85f, 0, 3.9f}, (vec3){5.15f, 2.4f, 4},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 2);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 0) == hall);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 1) == store);
-    test_bool(outdoors, false);
+    test_int(ecs_script_run(world, NULL,
+        "using box.portal\n"
+        "prefab Lamp {\n"
+        "  shade {}\n"
+        "}\n"
+        "lamp : Lamp { (InArea, rooms.hall) }\n"
+        "group {\n"
+        "  (InArea, rooms.store)\n"
+        "  crate {\n"
+        "    lid {}\n"
+        "  }\n"
+        "  bin { (InArea, rooms.hall) }\n"
+        "}\n", NULL), 0);
 
-    /* A frame in the entry belongs to the hall and to the outdoors. */
-    ecs_vec_clear(&areas);
-    box_portal_members(world, 0, (vec3){-1.1f, 0, -0.15f}, (vec3){-1, 2.4f, 0.15f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 0) == hall);
-    test_bool(outdoors, true);
+    /* The part of a prefab instance is owned with the instance, a descendant by its nearest
+     * owned ancestor. */
+    ecs_iter_t it = ecs_children(world, ecs_lookup(world, "lamp"));
+    ecs_entity_t shade = 0;
+    while (ecs_children_next(&it)) {
+        if (!shade && it.count) {
+            shade = it.entities[0];
+        }
+    }
 
-    ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    test_assert(shade != 0);
+    test_assert(box_portal_owner(world, shade) == hall);
+    test_assert(box_portal_owner(world, ecs_lookup(world, "group.crate.lid")) == store);
+    test_assert(box_portal_owner(world, ecs_lookup(world, "group.bin")) == hall);
+
     ecs_fini(world);
 }
 
-void Portal_member_of_seen_area_is_seen(void) {
+void Portal_owner_of_portal(void) {
     ecs_world_t *world = portal_test_world();
-    ecs_vec_t block;
+    ecs_entity_t hall_store = ecs_lookup(world, "rooms.hall_store");
+    ecs_entity_t store_vault = ecs_lookup(world, "rooms.store_vault");
+    ecs_entity_t entry = ecs_lookup(world, "rooms.entry");
+    ecs_entity_t frame = ecs_new(world);
+    ecs_entity_t panel = ecs_new_w_pair(world, EcsChildOf, store_vault);
+    const box_portal_index_t *index = box_portal_index(world);
+    uint32_t hall = (uint32_t)box_portal_index_area_at(index, 0, (vec3){0, 1, 5}) + 1u;
+    uint32_t store = (uint32_t)box_portal_index_area_at(index, 0, (vec3){10, 1, 5}) + 1u;
+    uint32_t vault = (uint32_t)box_portal_index_area_at(index, 0, (vec3){20, 1, 5}) + 1u;
+    uint32_t code;
+
+    /* A frame owned by a portal belongs to both its areas. */
+    ecs_add_pair(world, frame, InArea, hall_store);
+    test_assert(box_portal_owner(world, frame) == hall_store);
+    code = box_portal_owner_code(index, hall_store);
+    test_bool(code == hall + store * BOX_PORTAL_OWNER_SECOND ||
+        code == store + hall * BOX_PORTAL_OWNER_SECOND, true);
+
+    /* What a portal carries without a pair of its own, a door panel, is owned by the portal. */
+    test_assert(box_portal_owner(world, panel) == store_vault);
+    code = box_portal_owner_code(index, store_vault);
+    test_bool(code == store + vault * BOX_PORTAL_OWNER_SECOND ||
+        code == vault + store * BOX_PORTAL_OWNER_SECOND, true);
+
+    /* The entry leads outdoors: its other area is the outdoors. */
+    code = box_portal_owner_code(index, entry);
+    test_bool(code == hall + BOX_PORTAL_OWNER_OUTDOORS * BOX_PORTAL_OWNER_SECOND ||
+        code == BOX_PORTAL_OWNER_OUTDOORS + hall * BOX_PORTAL_OWNER_SECOND, true);
+
+    ecs_fini(world);
+}
+
+void Portal_unowned_is_outdoors(void) {
+    ecs_world_t *world = portal_test_world();
+    const box_portal_index_t *index = box_portal_index(world);
+    ecs_entity_t crate = ecs_new(world);
     box_portal_vis_t vis;
     box_portal_vis_init(&vis);
-    ecs_vec_init_t(NULL, &block, vec4, 0);
 
-    /* From the closed vault only the vault is seen. The panel of its door stands in the
-     * opening, half in the store, and is drawn; what is all in the store is not. */
-    portal_test_traverse(world, &vis, 20, 1.5f, 5, PORTAL_TEST_WEST);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block,
-        BOX_PORTAL_BLOCK_MAX), true);
+    /* Standing in the hall gives no owner: only the pair does. */
+    ecs_set(world, crate, Position, {0, 0.5f, 5});
+    test_assert(box_portal_owner(world, crate) == 0);
+    test_int(box_portal_owner_code(index, 0), BOX_PORTAL_OWNER_OUTDOORS);
 
-    const vec4 *data = ecs_vec_first_t(&block, vec4);
-    test_bool(box_portal_block_sees(data, (vec3){14.97f, 0, 4}, (vec3){15.03f, 2.4f, 6}), true);
-    test_bool(box_portal_block_sees(data, (vec3){14.5f, 0, 4}, (vec3){14.9f, 2.4f, 6}), false);
+    /* From the hall, looking north, the outdoors is not seen: an unowned box in the hall is
+     * not drawn, one the hall owns is. */
+    portal_test_traverse(world, &vis, 0, 1.5f, 3, PORTAL_TEST_NORTH);
+    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS, 0, 1, 5, 0.25f),
+        false);
+    test_bool(portal_test_sees(world, &vis, 0, 1, 5, 0.25f), true);
 
-    /* From the hall, looking away from the store, the frame of the opening to the store is
-     * still a member of the hall. */
-    ecs_vec_clear(&block);
-    portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_WEST);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block,
-        BOX_PORTAL_BLOCK_MAX), true);
+    /* Looking south through the entry the outdoors is seen, and what stands there. */
+    portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_SOUTH);
+    test_bool(portal_test_sees_owned(world, &vis, BOX_PORTAL_OWNER_OUTDOORS, 0, 1, -3, 0.25f),
+        true);
 
-    data = ecs_vec_first_t(&block, vec4);
-    test_bool(box_portal_block_sees(data, (vec3){4.85f, 0, 3.9f}, (vec3){5.15f, 2.4f, 4}), true);
-    test_bool(box_portal_block_sees(data, (vec3){5.5f, 0, 3.9f}, (vec3){5.8f, 2.4f, 4}), false);
+    /* An owner the index does not hold, here an entity without VisArea, is seen by every
+     * view. */
+    test_int(box_portal_owner_code(index, crate), 0);
+    test_bool(portal_test_sees_owned(world, &vis, 0, 100, 1, 100, 0.25f), true);
 
-    ecs_vec_fini_t(NULL, &block, vec4);
     box_portal_vis_fini(&vis);
     ecs_fini(world);
 }
 
-void Portal_bend_notch_is_outdoors(void) {
+void Portal_owned_seen_only_with_area(void) {
     ecs_world_t *world = portal_test_world();
-    ecs_entity_t bend = ecs_lookup(world, "rooms.bend");
-    ecs_vec_t areas;
-    bool outdoors = false;
-    ecs_vec_init_t(NULL, &areas, ecs_entity_t, 0);
+    const box_portal_index_t *index = box_portal_index(world);
+    uint32_t store = box_portal_owner_code(index, ecs_lookup(world, "rooms.store"));
+    uint32_t vault = box_portal_owner_code(index, ecs_lookup(world, "rooms.vault"));
+    uint32_t door = box_portal_owner_code(index, ecs_lookup(world, "rooms.store_vault"));
+    uint32_t hall_store = box_portal_owner_code(index, ecs_lookup(world, "rooms.hall_store"));
+    box_portal_vis_t vis;
+    box_portal_vis_init(&vis);
 
-    box_portal_members(world, 0, (vec3){46.5f, 0.5f, 6.5f}, (vec3){47.5f, 1.5f, 7.5f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 0);
-    test_bool(outdoors, true);
+    /* From the closed vault only the vault is seen. The panel of its door, which the portal
+     * owns, is drawn; what the store owns is not, even where it pokes into the vault. */
+    portal_test_traverse(world, &vis, 20, 1.5f, 5, PORTAL_TEST_WEST);
+    test_bool(portal_test_sees_owned(world, &vis, door, 15, 1.2f, 5, 0.05f), true);
+    test_bool(portal_test_sees_owned(world, &vis, vault, 18, 1, 5, 0.25f), true);
+    test_bool(portal_test_sees_owned(world, &vis, store, 15.2f, 1, 5, 0.5f), false);
+    test_bool(portal_test_sees_owned(world, &vis, store, 10, 1, 5, 0.25f), false);
 
-    box_portal_members(world, 0, (vec3){41.5f, 0.5f, 6.5f}, (vec3){42.5f, 1.5f, 7.5f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 1);
-    test_assert(*ecs_vec_get_t(&areas, ecs_entity_t, 0) == bend);
-    test_bool(outdoors, false);
+    /* From the hall, looking away from the store, the frame of the opening to the store is
+     * seen with the hall; a crate of the store standing in the hall is not. */
+    portal_test_traverse(world, &vis, 0, 1.5f, 5, PORTAL_TEST_WEST);
+    test_bool(portal_test_sees_owned(world, &vis, hall_store, 5, 1.2f, 4, 0.15f), true);
+    test_bool(portal_test_sees_owned(world, &vis, store, 4, 1, 5, 0.25f), false);
 
-    /* Across the two boxes of the bend it is still all inside. */
-    ecs_vec_clear(&areas);
-    box_portal_members(world, 0, (vec3){41.5f, 0.5f, 3.5f}, (vec3){42.5f, 1.5f, 4.5f},
-        &areas, &outdoors);
-    test_int(ecs_vec_count(&areas), 1);
-    test_bool(outdoors, false);
-
-    ecs_vec_fini_t(NULL, &areas, ecs_entity_t);
+    box_portal_vis_fini(&vis);
     ecs_fini(world);
 }
 
@@ -555,17 +579,16 @@ void Portal_block_layout(void) {
     test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block,
         BOX_PORTAL_BLOCK_MAX), true);
 
-    /* Five areas, the bend with two boxes; only the vault is seen, whole. */
+    /* The outdoors and five areas, a slot each; only the vault is seen, whole. */
     const vec4 *data = ecs_vec_first_t(&block, vec4);
     test_flt(data[0][0], 6);
-    test_flt(data[0][1], 5);
     test_flt(data[0][3], 0);
-    test_int(ecs_vec_count(&block), 1 + 12 + 5);
+    test_int(ecs_vec_count(&block), 6);
 
     int32_t i, whole = 0, unseen = 0;
-    for (i = 0; i < 5; i ++) {
-        whole += data[13 + i][1] < 0;
-        unseen += data[13 + i][1] == 0;
+    for (i = 1; i < 6; i ++) {
+        whole += data[i][1] < 0;
+        unseen += data[i][1] == 0;
     }
 
     test_int(whole, 1);
@@ -573,7 +596,7 @@ void Portal_block_layout(void) {
 
     /* A block that does not fit is not written. */
     ecs_vec_clear(&block);
-    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block, 10), false);
+    test_bool(box_portal_block_pack(box_portal_index(world), &vis, &block, 4), false);
     test_int(ecs_vec_count(&block), 0);
 
     ecs_vec_fini_t(NULL, &block, vec4);

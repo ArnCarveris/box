@@ -57,6 +57,7 @@ static void box_portal_index_release(
         ecs_vec_fini_t(NULL, &index->rest_portals, box_portal_portal_t);
         ecs_vec_fini_t(NULL, &index->rest_occluders, box_portal_occluder_t);
         ecs_map_fini(&index->frames);
+        ecs_map_fini(&index->owners);
         box_portal_freeze_fini(index);
         ecs_os_free(index);
         ecs_os_free(ref);
@@ -500,6 +501,7 @@ static void box_portal_index_build(
     box_portal_index_links(index);
     box_portal_index_occluders(world, index);
     box_portal_movers_rest(index);
+    box_portal_owners_index(index);
 
     index->dirty = false;
     index->builds ++;
@@ -612,61 +614,6 @@ ecs_entity_t box_portal_area_at(
     }
 
     return result;
-}
-
-void box_portal_members(
-    ecs_world_t *world,
-    ecs_entity_t scene,
-    const float *min,
-    const float *max,
-    ecs_vec_t *areas,
-    bool *outdoors)
-{
-    const box_portal_index_t *index = box_portal_index(world);
-    int32_t i, k, count = index ? ecs_vec_count(&index->boxes) : 0;
-    vec3 center, extent;
-    vec4 rows[3];
-    float covered = 0;
-
-    for (k = 0; k < 3; k ++) {
-        center[k] = (min[k] + max[k]) * 0.5f;
-        extent[k] = (max[k] - min[k]) * 0.5f;
-    }
-
-    for (i = 0; i < count; i ++) {
-        const box_portal_box_t *b = ecs_vec_get_t(&index->boxes, box_portal_box_t, i);
-        const box_portal_area_t *a = ecs_vec_get_t(&index->areas, box_portal_area_t, b->area);
-        float share = -1;
-
-        if (a->scene != scene) {
-            continue;
-        }
-
-        if (a->mover >= 0) {
-            b = ecs_vec_get_t(&index->rest_boxes, box_portal_box_t, i);
-            box_portal_mover_rows(index, a->mover, rows);
-        }
-
-        share = box_portal_box_share(a->mover >= 0 ? rows : NULL, center, extent, b->min,
-            b->max);
-        if (share < 0) {
-            continue;
-        }
-
-        covered += b->exact ? share : 0.0f;
-
-        const ecs_entity_t *listed = ecs_vec_first_t(areas, ecs_entity_t);
-        bool known = false;
-        for (k = 0; k < ecs_vec_count(areas) && !known; k ++) {
-            known = listed[k] == a->entity;
-        }
-
-        if (!known) {
-            *ecs_vec_append_t(NULL, areas, ecs_entity_t) = a->entity;
-        }
-    }
-
-    *outdoors = covered < BOX_PORTAL_MEMBER_COVER;
 }
 
 /** Mark the index changed when an area, a portal or an occluder is set or removed.
@@ -785,6 +732,7 @@ void box_portal_index_import(
     ecs_vec_init_t(NULL, &index->rest_portals, box_portal_portal_t, 0);
     ecs_vec_init_t(NULL, &index->rest_occluders, box_portal_occluder_t, 0);
     ecs_map_init(&index->frames, NULL);
+    ecs_map_init(&index->owners, NULL);
     ecs_map_init(&index->frozen, NULL);
     index->dirty = true;
     ref->index = index;

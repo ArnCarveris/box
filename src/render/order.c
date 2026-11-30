@@ -638,6 +638,7 @@ void box_draws_send_ordered(
             box_render_batch_t *out = box_render_packet_batch(p);
             out->view = v;
             out->scene = b->key.scene;
+            out->owner = b->key.owner;
             out->pipeline = b->key.pipeline;
             out->blend = b->key.blend;
             out->back_face = b->key.back_face;

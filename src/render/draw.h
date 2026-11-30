@@ -217,6 +217,9 @@ typedef struct box_draw_key_t {
     bool fixture;           /**< The shapes or a ChildOf ancestor have LightFixture: they cast
                              *   no shadow into the tile of a light inside their world bounds.
                              *   Only set with shadow */
+    ecs_entity_t owner;     /**< Area or portal that owns the 3D shapes (box_portal_owner), 0
+                             *   for the outdoors: the views that cull by portals draw them only
+                             *   where they see it */
     bool surface;           /**< The shapes have a parametric surface: the batch has the
                              *   surface stream, its pages are of the surface store. The mesh
                              *   already tells surfaces apart, the bit selects the store */
@@ -2999,6 +3002,24 @@ ecs_entity_t box_draws_blend_owner(
     const ecs_world_t *world,
     ecs_entity_t e,
     const box_draw_key_t *key);
+
+/** Hash a batch key.
+ *
+ * @param key The key
+ * @return The hash
+ */
+uint64_t box_draws_key_hash(
+    const box_draw_key_t *key);
+
+/** Compare two batch keys.
+ *
+ * @param a The first key
+ * @param b The second key
+ * @return Whether the keys are equal
+ */
+bool box_draws_key_eq(
+    const box_draw_key_t *a,
+    const box_draw_key_t *b);
 
 /** Hash the TextureLayers of a batch key, 0 without layers.
  *

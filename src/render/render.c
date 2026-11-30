@@ -464,6 +464,7 @@ void BoxRenderImport(
     ECS_IMPORT(world, BoxMaterial);
     ECS_IMPORT(world, BoxTerrain);
     ECS_IMPORT(world, BoxLight);
+    ECS_IMPORT(world, BoxPortal);
     ECS_IMPORT(world, BoxEffects);
     ECS_IMPORT(world, BoxText);
     ECS_IMPORT(world, BoxTransition);

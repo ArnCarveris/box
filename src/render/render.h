@@ -464,6 +464,17 @@ void box_render_portals(
     ecs_world_t *stage,
     box_render_packet_t *p);
 
+/** Write the owner code of the area or portal that owns the instances of every batch of the
+ * packet (box_render_batch_t.area), which the cull tests them against the visibility blocks of
+ * the views with.
+ *
+ * @param world The world
+ * @param p The packet, with its batches
+ */
+void box_render_portals_owners(
+    ecs_world_t *world,
+    box_render_packet_t *p);
+
 /** Give the view of a capture whose camera no view renders the visibility block and the
  * stencil marks of what its camera sees, as a view of that camera that culls by portals has
  * them: water then draws only where the capture looks outdoors.

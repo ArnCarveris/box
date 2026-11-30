@@ -5,6 +5,8 @@
  *
  * The traversal runs with a frustum at least as wide as the view renders with. The cull pass
  * still tests the frustum of the view itself, so the wider one draws nothing more.
+ *
+ * A frozen traversal still culls, but has no portal marks: they only fit the eye it ran from.
  */
 
 #include "render.h"
@@ -129,8 +131,8 @@ static bool box_render_portals_wanted(
 {
     const PortalDebug *debug = &view->debug.portal;
 
-    return (view->culling.enabled && view->culling.portals) || debug->lines || debug->areas ||
-        debug->occluders;
+    return (view->culling.enabled && view->culling.portals) || view->culling.freeze_portals ||
+        debug->lines || debug->areas || debug->occluders;
 }
 
 /** Write the PortalTree of a view when it changed.
@@ -242,6 +244,8 @@ void box_render_portals(
             ? ecs_get(world, v->view, View)
             : NULL;
         const Camera *c = &v->camera_data;
+        const box_portal_frozen_t *kept = NULL;
+        const box_portal_vis_t *seen = &vis;
         box_portal_camera_t camera;
         bool frozen;
 
@@ -253,7 +257,7 @@ void box_render_portals(
             !box_render_portals_wanted(view))
         {
             if (v->view && ecs_is_alive(world, v->view)) {
-                box_portal_freeze(index, v->view, false, NULL);
+                box_portal_thaw(index, v->view);
 
                 if (ecs_has(world, v->view, PortalStatus)) {
                     ecs_remove(stage, v->view, PortalStatus);
@@ -268,23 +272,55 @@ void box_render_portals(
             aspect = box_render_portals_aspect(world);
         }
 
-        box_render_portals_camera(v, aspect, &camera);
-        frozen = box_portal_freeze(index, v->view, view->culling.freeze_portals, &camera);
-        box_portal_traverse(index, v->scene, &camera, &vis);
+        frozen = view->culling.freeze_portals;
+
+        if (frozen) {
+            kept = box_portal_frozen(index, v->view);
+        } else {
+            box_portal_thaw(index, v->view);
+        }
+
+        if (kept) {
+            camera = kept->camera;
+            seen = &kept->vis;
+        } else {
+            box_render_portals_camera(v, aspect, &camera);
+            box_portal_traverse(index, v->scene, &camera, &vis);
+
+            if (frozen) {
+                box_portal_freeze(index, v->view, &camera, &vis);
+            }
+        }
 
         if (view->culling.enabled && view->culling.portals) {
-            if (box_portal_block_pack(index, &vis, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
+            if (box_portal_block_pack(index, seen, &p->portals, BOX_PORTAL_BLOCK_MAX)) {
                 v->portal_count = ecs_vec_count(&p->portals) - v->portal_first;
             }
 
-            box_render_portal_marks(index, &vis, camera.eye, p, v);
+            if (!frozen) {
+                box_render_portal_marks(index, seen, camera.eye, p, v);
+            }
         }
 
-        box_render_debug_portals(index, &vis, camera.eye, &view->debug.portal, p, v);
-        box_render_portals_status(world, stage, v->view, index, &vis, v->portal_count > 0,
+        box_render_debug_portals(index, seen, camera.eye, &view->debug.portal,
+            frozen ? &camera : NULL, p, v);
+        box_render_portals_status(world, stage, v->view, index, seen, v->portal_count > 0,
             frozen);
-        box_render_portals_tree(world, stage, v->view, index, &vis);
+        box_render_portals_tree(world, stage, v->view, index, seen);
     }
 
     box_portal_vis_fini(&vis);
+}
+
+void box_render_portals_owners(
+    ecs_world_t *world,
+    box_render_packet_t *p)
+{
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t i, count = ecs_vec_count(&p->batches);
+
+    for (i = 0; i < count; i ++) {
+        box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
+        b->area = index ? box_portal_owner_code(index, b->owner) : 0;
+    }
 }

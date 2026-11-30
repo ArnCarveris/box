@@ -50,7 +50,8 @@ struct Job {
     // most, which the world box of each instance grows by; 0 for the other batches. The level
     // jobs of cull_lod use it otherwise.
     reach: u32,
-    // DrawRange near, far and fade of the batch, 0 for none (draw_range.wgsl).
+    // DrawRange near, far and fade of the batch, 0 for none (draw_range.wgsl); w the owner code
+    // of its instances (box_portal_owner_code), 0 for instances every portal block sees.
     range: vec4f,
 };
 
@@ -144,13 +145,8 @@ fn bounds(job: Job, m: mat4x4f) -> Bounds {
 // Planes of an entry of a portal visibility block, BOX_PORTAL_BLOCK_PLANES.
 const PORTAL_PLANES: u32 = 8u;
 
-// Depth a box has to reach into the box of an area to be a member of it,
-// BOX_PORTAL_MEMBER_DEPTH, the smallest size of a box on an axis in that test,
-// BOX_PORTAL_MEMBER_THIN, and the part of a box the areas have to hold for it not to be a
-// member of the outdoors as well, BOX_PORTAL_MEMBER_COVER.
-const PORTAL_MEMBER_DEPTH: f32 = 0.005;
-const PORTAL_MEMBER_THIN: f32 = 0.02;
-const PORTAL_MEMBER_COVER: f32 = 0.98;
+// Factor of the second area in an owner code, BOX_PORTAL_OWNER_SECOND.
+const PORTAL_OWNER_SECOND: u32 = 4096u;
 
 // Whether one of a run of entries of a portal visibility block sees a box: slot holds the
 // first vec4 of the entries, relative to the block, and their number, negative for an area
@@ -179,79 +175,48 @@ fn portal_entries_see(b: Bounds, base: u32, slot: vec4f) -> bool {
     return false;
 }
 
-// Share of a world space box, brought into the frame of a mover's world to rest rows at
-// rows (none for 0) and grown to PORTAL_MEMBER_THIN, that an area box holds; -1 when it reaches
-// in by no more than PORTAL_MEMBER_DEPTH (box_portal_box_share).
-fn portal_box_share(b: Bounds, rows: u32, bmin: vec3f, bmax: vec3f) -> f32 {
-    var center = b.center;
-    var extent = b.extent;
-    if (rows != 0u) {
-        let r = mat3x3f(portals[rows].xyz, portals[rows + 1u].xyz, portals[rows + 2u].xyz);
-        let t = vec3f(portals[rows].w, portals[rows + 1u].w, portals[rows + 2u].w);
-        center = b.center * r + t;
-        extent = b.extent * mat3x3f(abs(r[0]), abs(r[1]), abs(r[2]));
-    }
-
-    let half = max(extent, vec3f(PORTAL_MEMBER_THIN * 0.5));
-    let depth = min(center + half, bmax) - max(center - half, bmin);
-    if (!all(depth > vec3f(PORTAL_MEMBER_DEPTH))) {
-        return -1.0;
-    }
-
-    let size = 2.0 * half;
-    return (depth.x * depth.y * depth.z) / (size.x * size.y * size.z);
-}
-
-// Whether the portal traversal of the view of a frustum sees a world space box
-// (box_portal_block_sees). The block holds a header (boxes, areas, the entries of the
-// outdoors), two vec4 per area box (smallest corner and area, largest corner and whether the
-// box is exact plus twice its mover slot + 1), one vec4 per area (its entries), three world to
-// rest rows per mover and the planes of the entries. The boxes of a mover's areas are at its
-// rest and tested in the frame of its rows. A box is a member of every area whose box it reaches
-// into, and of the outdoors when the exact boxes do not hold all of it; it is seen when an entry
-// of one of them sees it. A frustum without a block sees every box.
-fn portal_visible(b: Bounds, f: u32) -> bool {
-    let base = frustums[f].flags.z;
-    if (base == 0u) {
-        return true;
-    }
-
+// Whether the entries of one area of a portal visibility block see a box: area 0 is the
+// outdoors, whose entries the header holds; an area the block does not hold sees nothing.
+fn portal_area_sees(b: Bounds, base: u32, area: u32) -> bool {
     let header = portals[base];
-    let boxes = u32(header.x);
-    let table = base + 1u + 2u * boxes;
-    let movers = table + u32(header.y);
-    var covered = 0.0;
-    for (var i = 0u; i < boxes; i++) {
-        let bmin = portals[base + 1u + 2u * i];
-        let bmax = portals[base + 2u + 2u * i];
-        let code = u32(bmax.w);
-        let mover = code >> 1u;
-        var rows = 0u;
-        if (mover != 0u) {
-            rows = movers + 3u * (mover - 1u);
-        }
-
-        let share = portal_box_share(b, rows, bmin.xyz, bmax.xyz);
-        if (share >= 0.0) {
-            covered += share * f32(code & 1u);
-            if (portal_entries_see(b, base, portals[table + u32(bmin.w)])) {
-                return true;
-            }
-        }
+    if (area == 0u) {
+        return portal_entries_see(b, base, vec4f(header.z, header.w, 0.0, 0.0));
     }
 
-    if (covered >= PORTAL_MEMBER_COVER) {
+    if (area >= u32(header.x)) {
         return false;
     }
 
-    return portal_entries_see(b, base, vec4f(header.z, header.w, 0.0, 0.0));
+    return portal_entries_see(b, base, portals[base + area]);
+}
+
+// Whether the portal traversal of the view of a frustum sees a world space box of an owner
+// (box_portal_block_sees). The block holds a header (the areas of the index, unused, the
+// entries of the outdoors), one vec4 per area of the index at its index (its entries) and the
+// planes of the entries. The owner code holds the index plus one of the area that owns the box,
+// and for a box in a portal the index plus one of its other area times PORTAL_OWNER_SECOND; the
+// box is seen when an entry of one of them sees it. A code of 0 and a frustum without a block
+// see every box.
+fn portal_visible(b: Bounds, f: u32, owner: u32) -> bool {
+    let base = frustums[f].flags.z;
+    if (base == 0u || owner == 0u) {
+        return true;
+    }
+
+    let first = owner % PORTAL_OWNER_SECOND;
+    let second = owner / PORTAL_OWNER_SECOND;
+    if (first != 0u && portal_area_sees(b, base, first - 1u)) {
+        return true;
+    }
+
+    return second != 0u && portal_area_sees(b, base, second - 1u);
 }
 
 // Whether a world space box reaches into a frustum of the group and is large enough there.
 // The size is the diameter of the sphere around the box in pixels, tested only when the box is
 // in front of the camera (w beyond the radius); size.z is 0 for orthographic projections and
 // size.y 0 for a frustum that does not test it.
-fn visible(b: Bounds, f: u32) -> bool {
+fn visible(b: Bounds, f: u32, owner: u32) -> bool {
     var result = true;
     for (var i = 0u; i < 6u; i++) {
         let p = frustums[f].planes[i];
@@ -268,7 +233,7 @@ fn visible(b: Bounds, f: u32) -> bool {
         result = 2.0 * radius * size.x >= size.y * w;
     }
 
-    return result && portal_visible(b, f);
+    return result && portal_visible(b, f, owner);
 }
 
 // Whether the box of an instance is behind the depth pyramid. The eight corners of the box
@@ -374,7 +339,7 @@ fn phase_of(f: u32) -> u32 {
 // The late phase writes the history of a job that has one.
 fn decide(job: Job, slot: u32, m: mat4x4f, b: Bounds, f: u32, ranged: bool) -> vec2<bool> {
     let phase = phase_of(f);
-    let framed = visible(b, f) && slot + 1u != job.exclude;
+    let framed = visible(b, f, u32(job.range.w)) && slot + 1u != job.exclude;
     let inside = framed && !ranged;
     var draw = inside;
     if (phase == PHASE_EARLY) {

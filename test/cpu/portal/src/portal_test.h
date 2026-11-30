@@ -249,7 +249,42 @@ static void portal_test_traverse(
     box_portal_traverse(box_portal_index(world), 0, &camera, vis);
 }
 
-/** Check whether a traversal sees a cube, as the cull pass decides it.
+/** Check whether a traversal sees a cube of an owner, as the cull pass decides it.
+ *
+ * @param world The world
+ * @param vis The traversal
+ * @param owner Owner code of the cube (box_portal_owner_code)
+ * @param x X of the center of the cube
+ * @param y Y of the center of the cube
+ * @param z Z of the center of the cube
+ * @param half Half the size of the cube
+ * @return Whether the packed traversal sees the cube
+ */
+static bool portal_test_sees_owned(
+    ecs_world_t *world,
+    const box_portal_vis_t *vis,
+    uint32_t owner,
+    float x,
+    float y,
+    float z,
+    float half)
+{
+    vec3 min = { x - half, y - half, z - half };
+    vec3 max = { x + half, y + half, z + half };
+    ecs_vec_t block;
+    bool result = false;
+
+    ecs_vec_init_t(NULL, &block, vec4, 0);
+    test_assert(box_portal_block_pack(box_portal_index(world), vis, &block,
+        BOX_PORTAL_BLOCK_MAX));
+    result = box_portal_block_sees(ecs_vec_first_t(&block, vec4), owner, min, max);
+    ecs_vec_fini_t(NULL, &block, vec4);
+
+    return result;
+}
+
+/** Check whether a traversal sees a cube that the area holding its center owns, as the cull
+ * pass decides it.
  *
  * @param world The world
  * @param vis The traversal
@@ -267,18 +302,10 @@ static bool portal_test_sees(
     float z,
     float half)
 {
-    vec3 min = { x - half, y - half, z - half };
-    vec3 max = { x + half, y + half, z + half };
-    ecs_vec_t block;
-    bool result = false;
+    const box_portal_index_t *index = box_portal_index(world);
+    int32_t area = box_portal_index_area_at(index, 0, (vec3){ x, y, z });
 
-    ecs_vec_init_t(NULL, &block, vec4, 0);
-    test_assert(box_portal_block_pack(box_portal_index(world), vis, &block,
-        BOX_PORTAL_BLOCK_MAX));
-    result = box_portal_block_sees(ecs_vec_first_t(&block, vec4), min, max);
-    ecs_vec_fini_t(NULL, &block, vec4);
-
-    return result;
+    return portal_test_sees_owned(world, vis, (uint32_t)area + 1u, x, y, z, half);
 }
 
 #endif

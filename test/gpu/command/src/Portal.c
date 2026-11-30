@@ -137,6 +137,40 @@ static int32_t portal_gpu_count(
     return result;
 }
 
+/** Render the view and get the mean brightness of its image: the brightest channel of each
+ * pixel, 0 to 255.
+ *
+ * @param t The world
+ * @return The mean brightness
+ */
+static float portal_gpu_brightness(
+    portal_gpu_t *t)
+{
+    int w = 0, h = 0, n = 0, i;
+    double sum = 0;
+
+    portal_gpu_frames(t);
+    box_render_sync(t->world);
+
+    char *path = flecs_asprintf("%s/%s", ecs_singleton_get(t->world, AppStatus)->tmp_dir,
+        PORTAL_GPU_FILE);
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+
+    for (i = 0; i < w * h; i ++) {
+        unsigned char r = px[i * 4], g = px[i * 4 + 1], b = px[i * 4 + 2];
+        unsigned char m = r > g ? r : g;
+
+        m = m > b ? m : b;
+        sum += m;
+    }
+
+    stbi_image_free(px);
+    ecs_os_free(path);
+
+    return (float)(sum / (double)(w * h));
+}
+
 /** Fill the rooms and the outdoors with water up to y 1: green water over a black floor.
  *
  * @param t The world
@@ -378,6 +412,216 @@ void Portal_freeze_keeps_traversal(void) {
     status = ecs_get(t.world, t.view, PortalStatus);
     test_bool(status->frozen, false);
     test_assert(status->area == ecs_lookup(t.world, "rooms.side"));
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_freeze_ignores_doors(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+
+    portal_gpu_frames(&t);
+    const PortalStatus *status = ecs_get(t.world, t.view, PortalStatus);
+    test_assert(status != NULL);
+    int32_t entries = status->entries;
+    int32_t closed = status->portals_closed;
+
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    ecs_entity_t door = ecs_lookup(t.world, "rooms.hall_side");
+    test_assert(door != 0);
+    VisPortal *portal = ecs_get_mut(t.world, door, VisPortal);
+    portal->open = 0;
+    ecs_modified(t.world, door, VisPortal);
+    portal_gpu_frames(&t);
+
+    status = ecs_get(t.world, t.view, PortalStatus);
+    test_bool(status->frozen, true);
+    test_int(status->entries, entries);
+    test_int(status->portals_closed, closed);
+
+    out = portal_gpu_run(&t, "portal.freeze off");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    status = ecs_get(t.world, t.view, PortalStatus);
+    test_bool(status->frozen, false);
+    test_int(status->portals_closed, closed + 1);
+    test_assert(status->entries < entries);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_commands_use_window_view(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+
+    ecs_entity_t screen = ecs_entity(t.world, { .name = "screen" });
+    ecs_entity_t texture = ecs_entity(t.world, { .name = "texture", .parent = screen });
+    ecs_entity_t views = ecs_entity(t.world, { .name = "views", .parent = screen });
+    ecs_entity_t view = ecs_entity(t.world, { .name = "view", .parent = views });
+    ecs_set(t.world, view, View, {
+        .camera = t.camera,
+        .order = -1,
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .culling = {.enabled = true, .portals = true}
+    });
+    ecs_set(t.world, screen, Surface, {
+        .width = 32, .height = 32, .resolution_scale = 1,
+        .texture = texture, .view_root = views});
+    portal_gpu_frames(&t);
+
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    test_bool(ecs_get(t.world, t.view, View)->culling.freeze_portals, true);
+    test_bool(ecs_get(t.world, view, View)->culling.freeze_portals, false);
+
+    out = portal_gpu_run(&t, "portal");
+    test_assert(strstr(out, "portal view main_view") != NULL);
+    ecs_os_free(out);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_freeze_draws_frustum(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+
+    portal_gpu_frames(&t);
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    ecs_set(t.world, t.camera, Position, {0, 1.6f, 0});
+    int32_t frozen = portal_gpu_count(&t);
+
+    out = portal_gpu_run(&t, "portal.freeze off");
+    ecs_os_free(out);
+    int32_t live = portal_gpu_count(&t);
+
+    test_assert(frozen > live + 20);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_freeze_without_culling(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+
+    char *out = portal_gpu_run(&t, "portal.cull off");
+    ecs_os_free(out);
+    out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    ecs_set(t.world, t.camera, Position, {0, 1.6f, 15});
+    portal_gpu_frames(&t);
+    const PortalStatus *status = ecs_get(t.world, t.view, PortalStatus);
+    test_assert(status != NULL);
+    test_bool(status->frozen, true);
+    test_bool(status->culling, false);
+    test_assert(status->area == ecs_lookup(t.world, "rooms.hall"));
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_freeze_keeps_lights_of_unseen_areas_off(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    ecs_world_t *world = t.world;
+
+    View *view = ecs_get_mut(world, t.view, View);
+    view->lighting.enabled = true;
+    ecs_modified(world, t.view, View);
+    ecs_singleton_set(world, AmbientLight, {.intensity = 0});
+    ecs_entity_t sun = ecs_entity(world, { .name = "sun" });
+    ecs_set(world, sun, DirectionalLight, {.intensity = 0});
+
+    // A post through the south wall of the vault, outdoors while frozen, and a lamp of the
+    // vault in front of it
+    ecs_entity_t post = ecs_entity(world, { .name = "post" });
+    ecs_set(world, post, Position, {20, 1.5f, 0});
+    ecs_set(world, post, Box, {2, 3, 1});
+    ecs_set(world, post, Rgb, {128, 128, 128});
+    ecs_set(world, post, PbrMaterial, {.metallic = 0, .roughness = 1});
+
+    ecs_entity_t lamp = ecs_entity(world, { .name = "lamp" });
+    ecs_set(world, lamp, Position, {20, 1.5f, 3});
+    ecs_set(world, lamp, PointLight, {.intensity = 6, .range = 10});
+    ecs_add_pair(world, lamp, InArea, ecs_lookup(world, "rooms.vault"));
+
+    // Freeze outdoors, looking away from the rooms: the traversal sees the outdoors only
+    ecs_set(world, t.camera, Position, {0, 1.6f, -10});
+    ecs_set(world, t.camera, Rotation, {0, 0, 0});
+    portal_gpu_frames(&t);
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    // Stand in the vault facing the post, which the frozen traversal draws with the outdoors
+    ecs_set(world, t.camera, Position, {20, 1.6f, 2});
+    float frozen = portal_gpu_brightness(&t);
+
+    ecs_set(world, lamp, PointLight, {.intensity = 0, .range = 10});
+    float dark = portal_gpu_brightness(&t);
+
+    // Live in the vault, with the post owned by the vault, the lamp lights it
+    ecs_set(world, lamp, PointLight, {.intensity = 6, .range = 10});
+    ecs_add_pair(world, post, InArea, ecs_lookup(world, "rooms.vault"));
+    out = portal_gpu_run(&t, "portal.freeze off");
+    ecs_os_free(out);
+    float live = portal_gpu_brightness(&t);
+
+    test_assert(live > dark + 20);
+    test_assert(frozen < dark + 2);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_owned_shape_hidden_when_area_unseen(void) {
+    // command/portal
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    ecs_world_t *world = t.world;
+
+    // A crate of the vault in front of the camera, standing in the vault
+    ecs_entity_t crate = ecs_entity(world, { .name = "crate" });
+    ecs_set(world, crate, Position, {20, 1.5f, 1});
+    ecs_set(world, crate, Box, {2, 2, 1});
+    ecs_set(world, crate, Rgb, {200, 200, 200});
+    ecs_add_pair(world, crate, InArea, ecs_lookup(world, "rooms.vault"));
+
+    // Freeze outdoors, looking away from the rooms: the traversal sees the outdoors only
+    ecs_set(world, t.camera, Position, {0, 1.6f, -10});
+    ecs_set(world, t.camera, Rotation, {0, 0, 0});
+    portal_gpu_frames(&t);
+    char *out = portal_gpu_run(&t, "portal.freeze on");
+    ecs_os_free(out);
+    portal_gpu_frames(&t);
+
+    // In the vault facing the crate: its area is not seen, so it is not drawn
+    ecs_set(world, t.camera, Position, {20, 1.6f, 4});
+    int32_t owned = portal_gpu_count(&t);
+
+    // Unowned it is outdoors, which the frozen traversal sees
+    ecs_remove_pair(world, crate, InArea, EcsWildcard);
+    int32_t unowned = portal_gpu_count(&t);
+
+    // Owned by the vault again and seen live from the vault
+    ecs_add_pair(world, crate, InArea, ecs_lookup(world, "rooms.vault"));
+    out = portal_gpu_run(&t, "portal.freeze off");
+    ecs_os_free(out);
+    int32_t live = portal_gpu_count(&t);
+
+    test_assert(unowned > owned + 100);
+    test_assert(live > owned + 100);
 
     portal_gpu_fini(&t);
 }

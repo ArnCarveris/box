@@ -135,8 +135,28 @@ ECS_STRUCT(PortalSensor, {
     bool near;              /**< An actor is within the radius, read only */
 });
 
-/** An entity sensors notice when it comes near, a camera or a character */
+/** An entity sensors notice when it comes near, a camera or a character. The area that holds
+ * its position owns it: its (InArea, area) follows it from area to area.
+ */
 extern ECS_TAG_DECLARE(PortalActor);
+
+/** Relationship to the area that owns an entity: (InArea, area), the target an entity with
+ * VisArea, or an entity with VisPortal for what stands in an opening, such as its frame, which
+ * both areas of the opening then own.
+ *
+ * An entity is owned by the target of its own InArea or of its nearest ChildOf ancestor that
+ * has one; an entity under a VisArea or a VisPortal without one closer is owned by that area or
+ * portal, so the panels of a door belong to both its areas. A view that culls by portals draws an owned shape
+ * only when it sees its area through a portal and lights an owned light only then; an unowned
+ * shape or light is outdoors.
+ *
+ * @par A desk of the hall, and the frame of the door between hall and corridor:
+ * @code
+ * desk : Desk { Position: {3.5, 0, 2.5}; (InArea, hall) }
+ * hall_corridor_frame { Position: {0, 2.6, 10}; Box: {2.6, 0.2, 0.3}; (InArea, hall_corridor) }
+ * @endcode
+ */
+extern ECS_TAG_DECLARE(InArea);
 
 /** What the camera of a view saw of the portal world of its scene in the last frame that was
  * extracted, set on the View entity of a view with CullSettings.portals. Read only.

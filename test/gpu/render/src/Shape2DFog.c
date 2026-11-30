@@ -89,6 +89,7 @@ static void s2f_quad(
     float depth = rect ? S2F_DISTANCE : S2F_DISTANCE + 0.01f;
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {x + side, row, z - depth});
+    ecs_add_pair(world, e, InArea, ecs_lookup(world, "room"));
     if (rect) {
         ecs_set(world, e, Rect, {S2F_QUAD, S2F_QUAD});
         uint8_t level = white ? 255 : 0;

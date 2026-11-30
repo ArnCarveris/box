@@ -427,6 +427,7 @@ static uint32_t box_gpu_cull_job(
     job->history = history;
     job->mask = mask;
     job->fixture = b->fixture ? 1u : 0u;
+    job->range[3] = (float)b->area;
     if (b->wind && b->wind_reach > 0.0f) {
         ecs_os_memcpy(&job->reach, &b->wind_reach, ECS_SIZEOF(float));
     }

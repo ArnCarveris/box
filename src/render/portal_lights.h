@@ -62,14 +62,17 @@ void box_render_portal_lights_begin(
     box_render_portal_lights_t *s,
     const box_render_packet_t *p);
 
-/** Check whether a point or spot light lights an area a view sees, directly or through up to
- * BOX_PORTAL_LIGHT_DEPTH open portals.
+/** Check whether a point or spot light lights an area a view sees. A light an area or a portal
+ * owns (InArea) lights only while the view sees one of its areas; any other light is an outdoor
+ * light, which lights the outdoors and what it reaches through up to BOX_PORTAL_LIGHT_DEPTH open
+ * portals from there.
  *
  * @param s The state
  * @param view Index of the view in the packet
  * @param scene Scene of the light
  * @param center World position of the light
  * @param range Range of the light in world units
+ * @param owner Area or portal that owns the light (box_portal_owner), 0 for the outdoors
  * @return Whether it may light what the view sees: true when the view walked no areas of the
  * scene of the light
  */
@@ -78,7 +81,8 @@ bool box_render_portal_lights_seen(
     int32_t view,
     ecs_entity_t scene,
     const float *center,
-    float range);
+    float range,
+    ecs_entity_t owner);
 
 /** Write the area of every point and spot light of a list into the light (box_render_light_t
  * area), 0 for a scene without areas.

@@ -4,6 +4,13 @@
  */
 
 #include "debug_portals.h"
+#include <math.h>
+
+/** Distance along the view of a frozen camera its frustum is drawn to */
+#define BOX_RENDER_DEBUG_FROZEN_REACH (40.0f)
+
+/** Length the rays of a frozen camera are drawn past the corners of a portal */
+#define BOX_RENDER_DEBUG_FROZEN_PAST (6.0f)
 
 /** Add a line from a point to another to the lines of a view.
  *
@@ -262,11 +269,112 @@ static void box_render_debug_occluders(
     }
 }
 
+/** Get the corner of a frustum where two of its side planes meet, at a distance along its view.
+ *
+ * @param camera The camera
+ * @param a One side plane
+ * @param b The side plane next to it
+ * @param forward Direction the camera looks in
+ * @param out Receives the corner
+ */
+static void box_render_debug_frozen_corner(
+    const box_portal_camera_t *camera,
+    int32_t a,
+    int32_t b,
+    const vec3 forward,
+    vec3 out)
+{
+    vec3 along;
+    float ahead;
+
+    glm_vec3_cross(ECS_CONST_CAST(float*, camera->planes[a]),
+        ECS_CONST_CAST(float*, camera->planes[b]), along);
+    ahead = glm_vec3_dot(along, ECS_CONST_CAST(float*, forward));
+
+    if (fabsf(ahead) < 1e-6f) {
+        glm_vec3_copy(ECS_CONST_CAST(float*, forward), along);
+        ahead = 1;
+    }
+
+    glm_vec3_scale(along, BOX_RENDER_DEBUG_FROZEN_REACH / ahead, along);
+    glm_vec3_add(ECS_CONST_CAST(float*, camera->eye), along, out);
+}
+
+/** Add the frustum of a frozen traversal and the cones its eye looks through the portals with:
+ * each clipped portal, the rays from the eye through its corners and on past it.
+ *
+ * @param index The index
+ * @param vis What the frozen camera saw
+ * @param camera The frozen camera
+ * @param p The packet
+ * @param v The view
+ */
+static void box_render_debug_frozen(
+    const box_portal_index_t *index,
+    const box_portal_vis_t *vis,
+    const box_portal_camera_t *camera,
+    box_render_packet_t *p,
+    box_render_view_t *v)
+{
+    const box_portal_entry_t *entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t);
+    int32_t i, k, count = ecs_vec_count(&vis->entries);
+    vec3 forward = {0, 0, 0}, corners[4];
+
+    for (i = 0; i < 4; i ++) {
+        glm_vec3_add(forward, ECS_CONST_CAST(float*, camera->planes[i]), forward);
+    }
+
+    glm_vec3_normalize(forward);
+
+    box_render_debug_frozen_corner(camera, 0, 2, forward, corners[0]);
+    box_render_debug_frozen_corner(camera, 2, 1, forward, corners[1]);
+    box_render_debug_frozen_corner(camera, 1, 3, forward, corners[2]);
+    box_render_debug_frozen_corner(camera, 3, 0, forward, corners[3]);
+
+    for (i = 0; i < 4; i ++) {
+        box_render_debug_segment(p, v, camera->eye, corners[i], BOX_RENDER_DEBUG_STYLE_FROZEN);
+    }
+
+    box_render_debug_loop(p, v, corners, 4, BOX_RENDER_DEBUG_STYLE_FROZEN);
+
+    for (i = 0; i < count; i ++) {
+        vec3 clipped[BOX_PORTAL_POLY_MAX];
+        int32_t corner_count = 0;
+
+        if (entries[i].parent >= 0 && entries[i].via >= 0) {
+            const box_portal_entry_t *parent = &entries[entries[i].parent];
+            const box_portal_portal_t *portal = ecs_vec_get_t(&index->portals,
+                box_portal_portal_t, entries[i].via);
+
+            corner_count = box_portal_clip(portal->verts, 4, parent->planes,
+                parent->plane_count, clipped);
+        }
+
+        if (corner_count >= 3) {
+            box_render_debug_loop(p, v, clipped, corner_count, BOX_RENDER_DEBUG_STYLE_CLIPPED);
+        }
+
+        for (k = 0; k < corner_count; k ++) {
+            vec3 ray, past;
+
+            glm_vec3_sub(clipped[k], ECS_CONST_CAST(float*, camera->eye), ray);
+            glm_vec3_normalize(ray);
+            glm_vec3_scale(ray, BOX_RENDER_DEBUG_FROZEN_PAST, ray);
+            glm_vec3_add(clipped[k], ray, past);
+
+            box_render_debug_segment(p, v, camera->eye, clipped[k],
+                BOX_RENDER_DEBUG_STYLE_FROZEN);
+            box_render_debug_segment(p, v, clipped[k], past, BOX_RENDER_DEBUG_STYLE_FROZEN);
+        }
+    }
+}
+
 void box_render_debug_portals(
     const box_portal_index_t *index,
     const box_portal_vis_t *vis,
     const float *eye,
     const PortalDebug *settings,
+    const box_portal_camera_t *frozen,
     box_render_packet_t *p,
     box_render_view_t *v)
 {
@@ -296,6 +404,10 @@ void box_render_debug_portals(
 
     if (settings->occluders) {
         box_render_debug_occluders(index, vis, eye, p, v);
+    }
+
+    if (frozen) {
+        box_render_debug_frozen(index, vis, frozen, p, v);
     }
 }
 

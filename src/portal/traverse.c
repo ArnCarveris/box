@@ -47,6 +47,30 @@ void box_portal_vis_fini(
     ecs_vec_fini_t(NULL, &vis->pending, box_portal_entry_t);
 }
 
+void box_portal_vis_copy(
+    box_portal_vis_t *dst,
+    const box_portal_vis_t *src)
+{
+    int32_t count = ecs_vec_count(&src->entries);
+
+    dst->scene = src->scene;
+    dst->root = src->root;
+    dst->tested = src->tested;
+    dst->passed = src->passed;
+    dst->closed = src->closed;
+    dst->occluded = src->occluded;
+    dst->sky = src->sky;
+    dst->truncated = src->truncated;
+
+    ecs_vec_set_count_t(NULL, &dst->entries, box_portal_entry_t, count);
+    if (count) {
+        ecs_os_memcpy_n(ecs_vec_first_t(&dst->entries, box_portal_entry_t),
+            ecs_vec_first_t(&src->entries, box_portal_entry_t), box_portal_entry_t, count);
+    }
+
+    ecs_vec_clear(&dst->pending);
+}
+
 /** Check whether a portal is one a chain of entries already looked through.
  *
  * @param vis The traversal

@@ -254,6 +254,7 @@ void PortalCctv_offline_feed_renders_nothing(void) {
     "}\n" \
     "feed { texture {} }\n" \
     "console {\n" \
+    "  (InArea, room)\n" \
     "  PortalCctvScreen screen(cameras: [cameras.a], state: state, picture: feed.texture) {\n" \
     "    Position: {0, 1.35, -15}\n" \
     "  }\n" \

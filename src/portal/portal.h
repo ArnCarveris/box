@@ -45,15 +45,12 @@ extern "C" {
 /** vec4 of a visibility block at most, the size the cull pass binds */
 #define BOX_PORTAL_BLOCK_MAX (2048)
 
-/** Depth an instance has to reach into the box of an area to be a member of it */
-#define BOX_PORTAL_MEMBER_DEPTH (0.005f)
+/** Owner code (box_portal_owner_code) of what the outdoors owns */
+#define BOX_PORTAL_OWNER_OUTDOORS (1u)
 
-/** Smallest size of the world box of an instance on an axis in the membership test */
-#define BOX_PORTAL_MEMBER_THIN (0.02f)
-
-/** Part of the world box of an instance the boxes of the areas have to hold for it not to be
- * a member of the outdoors as well */
-#define BOX_PORTAL_MEMBER_COVER (0.98f)
+/** Factor of the second area in an owner code: an area index plus one below it, the second
+ * area index plus one times it */
+#define BOX_PORTAL_OWNER_SECOND (4096u)
 
 /** A room of the index: its outline in world x and z and its height range */
 typedef struct box_portal_area_t {
@@ -151,10 +148,12 @@ typedef struct box_portal_index_t {
     int32_t placements;     /**< Times a mover moved what it carries */
     ecs_map_t frames;       /**< Entities whose world transform placed an area, a portal or an
                              *   occluder; the index is rebuilt when one of them moves */
+    ecs_map_t owners;       /**< Owner code (box_portal_owner_code) of each area and portal
+                             *   entity, keyed by the entity */
     ecs_query_t *area_query;     /**< Entities with VisArea */
     ecs_query_t *portal_query;   /**< Entities with VisPortal */
     ecs_query_t *occluder_query; /**< Entities with VisOccluder */
-    ecs_map_t frozen;       /**< box_portal_camera_t of the views that keep a frozen traversal,
+    ecs_map_t frozen;       /**< box_portal_frozen_t of the views that keep a frozen traversal,
                              *   keyed by the view entity */
     bool dirty;             /**< A component or a transform changed since it was built */
     int32_t builds;         /**< Times it was built */
@@ -266,24 +265,6 @@ ecs_entity_t box_portal_area_at(
     ecs_entity_t scene,
     const float *p);
 
-/** Find the areas the world box of a shape is a member of: every area it reaches into, and the
- * outdoors when the areas do not hold all of it.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @param min Smallest corner of the box
- * @param max Largest corner of the box
- * @param areas Receives the entities of the areas (ecs_entity_t), appended
- * @param outdoors Receives whether it is a member of the outdoors
- */
-void box_portal_members(
-    ecs_world_t *world,
-    ecs_entity_t scene,
-    const float *min,
-    const float *max,
-    ecs_vec_t *areas,
-    bool *outdoors);
-
 /** Set the eye and the frustum planes of a camera from its matrices.
  *
  * @param camera Receives the eye and the planes
@@ -371,6 +352,15 @@ void box_portal_vis_init(
 void box_portal_vis_fini(
     box_portal_vis_t *vis);
 
+/** Copy a traversal result: its entries and counts, with nothing pending.
+ *
+ * @param dst Receives the copy, started with box_portal_vis_init
+ * @param src The result to copy
+ */
+void box_portal_vis_copy(
+    box_portal_vis_t *dst,
+    const box_portal_vis_t *src);
+
 /** Walk the areas a camera sees: the area that holds its eye, then every area behind an open
  * portal that is in the frustum of the entry it is looked at from, with the frustum the portal
  * leaves of it.
@@ -386,23 +376,47 @@ void box_portal_traverse(
     const box_portal_camera_t *camera,
     box_portal_vis_t *vis);
 
-/** Keep the camera a view looked from when its traversal froze, and give it back while it
- * stays frozen.
+/** The traversal a view keeps while it is frozen, as it was when it froze */
+typedef struct box_portal_frozen_t {
+    box_portal_camera_t camera; /**< The camera it looked from */
+    box_portal_vis_t vis;   /**< What it saw, the portals open or shut as they were */
+    int32_t areas;          /**< Areas of the index it indexes */
+    int32_t portals;        /**< Portals of the index it indexes */
+} box_portal_frozen_t;
+
+/** Get the traversal a view keeps while it is frozen.
  *
- * @param index The index, which holds the cameras
+ * @param index The index, which holds the frozen traversals
  * @param view The view
- * @param freeze Whether the traversal of the view is frozen
- * @param camera The camera of the view, replaced by the frozen one when there is one
- * @return Whether the camera was replaced: false for the frame that froze, which draws from
- * the camera as it is, and for a view that is not frozen
+ * @return The traversal, NULL when the view keeps none or the index changed what it indexes
  */
-bool box_portal_freeze(
+const box_portal_frozen_t* box_portal_frozen(
+    const box_portal_index_t *index,
+    ecs_entity_t view);
+
+/** Keep a traversal for a view that froze: open or shut portals no longer change it.
+ *
+ * @param index The index, which holds the frozen traversals
+ * @param view The view
+ * @param camera The camera it looked from
+ * @param vis What it saw, copied
+ */
+void box_portal_freeze(
     const box_portal_index_t *index,
     ecs_entity_t view,
-    bool freeze,
-    box_portal_camera_t *camera);
+    const box_portal_camera_t *camera,
+    const box_portal_vis_t *vis);
 
-/** Free the frozen cameras of an index.
+/** Drop the traversal a view keeps, when it is no longer frozen.
+ *
+ * @param index The index, which holds the frozen traversals
+ * @param view The view
+ */
+void box_portal_thaw(
+    const box_portal_index_t *index,
+    ecs_entity_t view);
+
+/** Free the frozen traversals of an index.
  *
  * @param index The index
  */
@@ -429,7 +443,7 @@ void box_portal_occluder_corners(
 /** Pack what a traversal saw for the cull pass.
  *
  * The block is a run of vec4, laid out as block.c describes, with indices relative to its
- * first vec4.
+ * first vec4. It is the same for every owner code of the index.
  *
  * @param index The index
  * @param vis The traversal
@@ -444,37 +458,72 @@ bool box_portal_block_pack(
     ecs_vec_t *out,
     int32_t max);
 
-/** Get how much of a world box an area box holds, as the cull pass and box_portal_members
- * measure it: the world box is brought into the frame of rows (box_portal_rows_box) and grown
- * to BOX_PORTAL_MEMBER_THIN on each axis.
- *
- * @param rows World to rest rows of the mover of the area box, NULL for a box that stays
- * @param center Center of the world box
- * @param extent Half its size
- * @param min Smallest corner of the area box, in the frame of the rows
- * @param max Largest corner of the area box
- * @return The share of the grown box inside the area box, -1 when it reaches in by no more
- * than BOX_PORTAL_MEMBER_DEPTH
- */
-float box_portal_box_share(
-    const vec4 *rows,
-    const float *center,
-    const float *extent,
-    const float *min,
-    const float *max);
-
-/** Check whether a traversal sees a world box, exactly as the cull pass does (portal_visible of
- * cull.wgsl): it is seen when it is inside the planes of an entry of an area it is a member of.
+/** Check whether a traversal sees a world box of an owner, exactly as the cull pass does
+ * (portal_visible of cull.wgsl): it is seen when it is inside the planes of an entry of one of
+ * the areas of the owner code.
  *
  * @param block The block box_portal_block_pack wrote
+ * @param owner Owner code of the box (box_portal_owner_code), 0 for a box every view sees
  * @param min Smallest corner of the box
  * @param max Largest corner of the box
  * @return Whether an entry sees the box
  */
 bool box_portal_block_sees(
     const vec4 *block,
+    uint32_t owner,
     const float *min,
     const float *max);
+
+/** Register InArea.
+ *
+ * @param world The world
+ */
+void box_portal_owners_import(
+    ecs_world_t *world);
+
+/** Find the owner of an entity: the target of the InArea of the entity or of its nearest
+ * ancestor that has one, or its nearest ancestor (or itself) with VisArea or VisPortal when that
+ * comes first.
+ *
+ * @param world The world
+ * @param e The entity
+ * @return The area or portal entity, 0 for an entity the outdoors owns
+ */
+ecs_entity_t box_portal_owner(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Get the owner code of an owner, which the cull pass and box_portal_block_sees take: the index
+ * of its area plus one, or for a portal that of its front area plus that of its back area
+ * times BOX_PORTAL_OWNER_SECOND.
+ *
+ * @param index The index
+ * @param owner The owner (box_portal_owner), 0 for the outdoors
+ * @return The code, BOX_PORTAL_OWNER_OUTDOORS for the outdoors, 0 for an owner the index does
+ *         not hold, which every view sees
+ */
+uint32_t box_portal_owner_code(
+    const box_portal_index_t *index,
+    ecs_entity_t owner);
+
+/** Check whether one of the areas of an owner code is seen.
+ *
+ * @param owner The owner code
+ * @param seen Whether each area of the index is seen, the outdoors first
+ * @param count Areas of the index
+ * @return Whether an area of the code is seen, true for the code 0
+ */
+bool box_portal_owner_seen(
+    uint32_t owner,
+    const bool *seen,
+    int32_t count);
+
+/** Write the owner codes of the areas and portals of a freshly built index.
+ *
+ * @param index The index
+ */
+void box_portal_owners_index(
+    box_portal_index_t *index);
 
 /** Find the mover that carries an entity: the entity or its nearest ancestor that owns
  * DynamicTransform (not through the DynamicTransformSpread its descendants inherit).
@@ -562,6 +611,13 @@ void box_portal_rows_box(
     const float *extent,
     vec3 out_center,
     vec3 out_extent);
+
+/** Register the system that gives every PortalActor the area that holds it as its owner.
+ *
+ * @param world The world
+ */
+void box_portal_actors_import(
+    ecs_world_t *world);
 
 /** Register the system that tells sensors whether an actor is near.
  *
