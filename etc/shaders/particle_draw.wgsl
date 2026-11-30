@@ -11,8 +11,6 @@
 const PI: f32 = 3.141592653589793;
 
 @group(0) @binding(0) var<uniform> view: View;
-@group(0) @binding(1) var<storage, read> lights: array<Light>;
-@group(0) @binding(2) var<storage, read> clusters: array<u32>;
 @group(0) @binding(9) var aerial_volume: texture_3d<f32>;
 @group(0) @binding(10) var aerial_sampler: sampler;
 
@@ -33,6 +31,8 @@ const CHUNK: u32 = 64u;
 @group(1) @binding(6) var<storage, read> curves: array<f32>;
 
 @group(2) @binding(0) var depth_texture: texture_depth_2d;
+@group(2) @binding(1) var<storage, read> lights: array<Light>;
+@group(2) @binding(2) var<storage, read> clusters: array<u32>;
 
 struct VertexOut {
     @builtin(position) clip: vec4f,
@@ -41,13 +41,12 @@ struct VertexOut {
     @location(2) tex: vec2f,
     @location(3) color: vec3f,
     @location(4) world: vec3f,
-    @location(5) normal: vec3f,
+    @location(5) light: vec3f,
     @location(6) depth: f32,
     @location(7) @interpolate(flat) proj: vec4f,
     // x: ParticleShape, y: ParticleBlend, z: 1 when the emitter has a ParticleAppearance
     @location(8) @interpolate(flat) look: vec4u,
-    // x: softness, y: fraction lit
-    @location(9) @interpolate(flat) params: vec2f,
+    @location(9) @interpolate(flat) softness: f32,
 };
 
 // Screen width in pixels a card seen edge on keeps, so it shows as a thin line without holes.
@@ -56,6 +55,10 @@ const CARD_MIN_PIXELS: f32 = 1.5;
 // Share of its size a card at rest is lifted above the ground plane once it lies flat, so it
 // does not fight the depth of the ground it lies on.
 const CARD_REST_LIFT: f32 = 0.02;
+
+const CIRCLE_LIGHT_INSET: f32 = 0.70710678;
+
+const CIRCLE_LIGHT_NEAR: f32 = 0.25;
 
 // Corners of the two triangles of the quad.
 const CORNERS = array<vec2f, 6>(
@@ -89,7 +92,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     }
 
     out.look = vec4u(emitter.look.x, emitter.look.y, emitter.styled, 0u);
-    out.params = emitter.params.yw;
+    out.softness = emitter.params.y;
 
     let seed = emitter.spawn.y;
     let life_us = particle_life(seed, p.index, emitter.life.y, emitter.life.z);
@@ -111,7 +114,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     let right = vec3f(view.view[0].x, view.view[1].x, view.view[2].x);
     let up = vec3f(view.view[0].y, view.view[1].y, view.view[2].y);
     let toward = vec3f(view.view[0].z, view.view[1].z, view.view[2].z);
-    out.normal = toward;
+    var normal = toward;
     let corner = CORNERS[vertex % 6u];
     var axis_x = vec2f(c, s);
     var axis_y = vec2f(-s, c);
@@ -139,6 +142,11 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
     }
 
     let turned = axis_x * (corner.x * stretched) + axis_y * corner.y;
+    let depth = -(view.view * vec4f(center, 1.0)).z;
+    if (view.lights.w == 0u && depth + size * stretched < 0.0) {
+        return out;
+    }
+
     var world = center + (right * turned.x + up * turned.y) * (0.5 * size);
     if (emitter.look.x == PARTICLE_CARD) {
         // The rotation around its axis, held at the age it came to rest once it rests
@@ -167,7 +175,7 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
             ortho || dot(to_eye, to_eye) <= 1e-12);
         let facing = dot(n, eye);
         let side = select(-1.0, 1.0, facing >= 0.0);
-        out.normal = n * side;
+        normal = n * side;
 
         // Widen a card seen near edge on to CARD_MIN_PIXELS across: move the corners along the
         // screen direction the card is thin in, by the share of the size it lacks.
@@ -213,6 +221,15 @@ fn vs(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32
         out.proj = view_projection_depth();
     }
 
+    out.light = vec3f(1.0);
+    if (emitter.params.w > 0.0 && view.lights.z == 1u) {
+        let circle = emitter.look.x == PARTICLE_CIRCLE;
+        let sample = select(world, mix(center, world, CIRCLE_LIGHT_INSET), circle);
+        let near_ = select(0.01, max(0.01, CIRCLE_LIGHT_NEAR * size), circle);
+        out.light = mix(vec3f(1.0), particle_light(sample, normalize(normal), near_),
+            emitter.params.w);
+    }
+
     return out;
 }
 
@@ -222,11 +239,11 @@ fn ambient(dir: vec3f) -> vec3f {
 }
 
 // Radiance of a point or spot light at a distance, as attenuation in include/attenuation.wgsl.
-fn attenuation(light: Light, l: vec3f, dist: f32) -> f32 {
+fn attenuation(light: Light, l: vec3f, dist: f32, nearest: f32) -> f32 {
     let ratio = dist / max(light.range, 1e-4);
     let window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
     let cone = clamp(dot(-l, light.direction) * light.spot_scale + light.spot_offset, 0.0, 1.0);
-    let near_ = max(dist, 0.01);
+    let near_ = max(dist, nearest);
     return window * window / (near_ * near_) * cone * cone;
 }
 
@@ -237,10 +254,10 @@ fn diffuse(n: vec3f, l: vec3f) -> f32 {
 }
 
 // Light a white particle reflects toward the eye: the directional lights, the first through its
-// shadow map and light cookie, the point and spot lights of the cluster of the fragment and the
+// shadow map and light cookie, the point and spot lights of the cluster of the vertex and the
 // ambient light. A billboard has no meaningful surface, so it passes a zero normal and the cookie
 // reads an isotropic footprint.
-fn particle_light(world: vec3f, n: vec3f) -> vec3f {
+fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
     var sum = ambient(n);
     var shadow = shadow_factor(world, n);
     if (view.lights.x > 0u) {
@@ -262,7 +279,7 @@ fn particle_light(world: vec3f, n: vec3f) -> vec3f {
             let delta = light.position - world;
             let dist = length(delta);
             let l = delta / max(dist, 1e-4);
-            sum += light.color * (attenuation(light, l, dist) * diffuse(n, l) / PI);
+            sum += light.color * (attenuation(light, l, dist, nearest) * diffuse(n, l) / PI);
         }
     }
 
@@ -297,19 +314,16 @@ fn fs(in: VertexOut) -> @location(0) vec4f {
         alpha *= texel.a;
     }
 
-    if (in.params.x > 0.0) {
+    if (in.softness > 0.0) {
         let d = textureLoad(depth_texture, vec2i(in.clip.xy), 0);
-        alpha *= particle_soft(particle_view_depth(in.proj, d), in.depth, in.params.x);
+        alpha *= particle_soft(particle_view_depth(in.proj, d), in.depth, in.softness);
     }
 
     if (alpha <= 0.0) {
         discard;
     }
 
-    if (in.params.y > 0.0 && view.lights.z == 1u) {
-        let lit = particle_light(in.world, normalize(in.normal));
-        color *= mix(vec3f(1.0), lit, in.params.y);
-    }
+    color *= in.light;
 
     if (in.look.z != 0u && view.aerial.w > 0.0) {
         color = aerial_perspective(color, in.clip, in.world, in.look.y);

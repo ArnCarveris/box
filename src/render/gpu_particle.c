@@ -28,8 +28,8 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
 #define BOX_GPU_PARTICLE_CHUNK (64u)
 
 /** Storage buffers the vertex stage of the draw reads: blocks, particles, chunks, the curve
- * table and the reflection probes of the view group */
-#define BOX_GPU_PARTICLE_VERTEX_STORAGE (5u)
+ * table, the lights, the clusters and the reflection probes and clips of the view group */
+#define BOX_GPU_PARTICLE_VERTEX_STORAGE (8u)
 
 /** Storage buffers of the integrate and spawn passes: blocks, particles, spawn slots, mesh
  * tables, the curve table, the work items and the grid and heights of the sampled terrain */
@@ -104,7 +104,8 @@ struct box_gpu_particles_t {
     WGPUComputePipeline spawn;      /**< Writes the spawned particles into their slots */
     int32_t sim_revision;           /**< Revision of the shader the compute pipelines use */
     WGPUBindGroupLayout draw_layout; /**< Blocks, particles, chunks, sprite, sampler, curves */
-    WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads */
+    WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
+                                     *   clusters of the view */
     WGPUPipelineLayout draw_pipeline_layout; /**< View uniforms, the draw, the depth */
     box_gpu_particle_pipeline_t draws[BOX_GPU_PARTICLE_DRAWS]; /**< Draw pipelines */
     int32_t draw_count;             /**< Draw pipelines created */
@@ -124,7 +125,7 @@ struct box_gpu_particles_t {
     uint64_t chunks_size;           /**< Bytes of the chunk buffer */
     WGPUBuffer no_table;            /**< Mesh tables and curve table of a packet without */
     WGPUTexture no_depth;           /**< Depth bound while the view writes its depth */
-    WGPUBindGroup no_depth_group;   /**< Binds no_depth */
+    WGPUTextureView no_depth_view;  /**< View of no_depth */
     WGPUBuffer arena;               /**< Particle arena of the packet */
     uint64_t arena_size;            /**< Bytes of the arena */
     WGPUBuffer tables;              /**< Mesh tables of the packet, no_table without */
@@ -271,18 +272,30 @@ static void box_gpu_particle_draw_init(
             .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
         }
     };
-    WGPUBindGroupLayoutEntry depth = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Fragment,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_Depth,
-            .viewDimension = WGPUTextureViewDimension_2D
+    WGPUBindGroupLayoutEntry target[3] = {
+        {
+            .binding = 0,
+            .visibility = WGPUShaderStage_Fragment,
+            .texture = {
+                .sampleType = WGPUTextureSampleType_Depth,
+                .viewDimension = WGPUTextureViewDimension_2D
+            }
+        },
+        {
+            .binding = 1,
+            .visibility = WGPUShaderStage_Vertex,
+            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
+        },
+        {
+            .binding = 2,
+            .visibility = WGPUShaderStage_Vertex,
+            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
         }
     };
     s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = draw });
     s->depth_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &depth });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = target });
     WGPUBindGroupLayout groups[3] = { gpu->view_layout, s->draw_layout, s->depth_layout };
     s->draw_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -297,14 +310,7 @@ static void box_gpu_particle_draw_init(
         .mipLevelCount = 1,
         .sampleCount = 1
     });
-    WGPUTextureView view = wgpuTextureCreateView(s->no_depth, NULL);
-    WGPUBindGroupEntry entry = { .binding = 0, .textureView = view };
-    s->no_depth_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->depth_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
-    wgpuTextureViewRelease(view);
+    s->no_depth_view = wgpuTextureCreateView(s->no_depth, NULL);
 }
 
 void box_gpu_particles_init(
@@ -439,7 +445,7 @@ void box_gpu_particles_fini(
     BOX_GPU_PARTICLE_RELEASE(s->no_terrain_grid, wgpuBufferRelease);
     BOX_GPU_PARTICLE_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_PARTICLE_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_PARTICLE_RELEASE(s->no_depth_group, wgpuBindGroupRelease);
+    BOX_GPU_PARTICLE_RELEASE(s->no_depth_view, wgpuTextureViewRelease);
     BOX_GPU_PARTICLE_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_PARTICLE_RELEASE(s->no_depth, wgpuTextureRelease);
     BOX_GPU_PARTICLE_RELEASE(s->blocks, wgpuBufferRelease);
@@ -1232,6 +1238,7 @@ static uint32_t box_gpu_particle_chunks(
 
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
+    const box_gpu_target_t *t,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_view_t *v,
@@ -1268,14 +1275,19 @@ bool box_gpu_particles_draw(
         }
 
         if (!depth_group) {
-            WGPUBindGroupEntry entry = { .binding = 0, .textureView = depth };
-            depth_group = depth
-                ? wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-                    .layout = s->depth_layout,
-                    .entryCount = 1,
-                    .entries = &entry
-                })
-                : s->no_depth_group;
+            uint64_t size = 0;
+            WGPUBuffer lights = box_gpu_light_binding(gpu, v, &size);
+            WGPUBuffer clusters = box_gpu_cluster_buffer(gpu, t, v);
+            WGPUBindGroupEntry entries[3] = {
+                { .binding = 0, .textureView = depth ? depth : s->no_depth_view },
+                { .binding = 1, .buffer = lights, .size = size },
+                { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) }
+            };
+            depth_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+                .layout = s->depth_layout,
+                .entryCount = 3,
+                .entries = entries
+            });
             wgpuRenderPassEncoderSetBindGroup(pass, 2, depth_group, 0, NULL);
         }
 
@@ -1293,7 +1305,7 @@ bool box_gpu_particles_draw(
         result = true;
     }
 
-    if (depth_group && depth_group != s->no_depth_group) {
+    if (depth_group) {
         wgpuBindGroupRelease(depth_group);
     }
 

@@ -1238,7 +1238,7 @@ static bool box_gpu_draw_particles(
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
-        result = box_gpu_particles_draw(gpu, vp->pass, format, v, NULL);
+        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, NULL);
         rebind = result;
     } else {
         wgpuRenderPassEncoderEnd(vp->pass);
@@ -1258,7 +1258,7 @@ static bool box_gpu_draw_particles(
                 vp->glass, BOX_GPU_FOG_SEGMENT_BEHIND);
         }
 
-        box_gpu_particles_draw(gpu, vp->pass, format, v, vp->depth);
+        box_gpu_particles_draw(gpu, t, vp->pass, format, v, vp->depth);
         rebind = !last;
         if (!last) {
             wgpuRenderPassEncoderEnd(vp->pass);

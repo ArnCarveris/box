@@ -1709,6 +1709,22 @@ void box_gpu_light_cluster_with(
     uint32_t offset,
     WGPUBuffer clusters);
 
+/** Get the cluster buffer of a view in a target, holding at least the budget of the view's
+ * lights and probes.
+ *
+ * A list larger than the view's lights need is kept: it shrinks only in box_gpu_cluster_fit,
+ * after it stayed too large for a while, so a light that comes and goes doesn't recreate it.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
+ * @param v The view
+ * @return The buffer
+ */
+WGPUBuffer box_gpu_cluster_buffer(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v);
+
 /** Get the light buffer a view binds.
  *
  * @param gpu The backend
@@ -2439,6 +2455,7 @@ bool box_gpu_particles_soft(
  * the additive ones. Replaces the pipeline and the bind groups at 1 and 2.
  *
  * @param gpu The backend
+ * @param t The target that renders the view
  * @param pass The render pass of the view, with the bind group of the view at 0
  * @param format The format of the color target
  * @param v The view
@@ -2447,6 +2464,7 @@ bool box_gpu_particles_soft(
  */
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
+    const box_gpu_target_t *t,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_view_t *v,

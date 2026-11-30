@@ -792,7 +792,7 @@ static void box_gpu_planar_sky(
         inv_view_proj);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &mirrored);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    box_gpu_particles_draw(gpu, rp, BOX_GPU_HDR_FORMAT, v, NULL);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, NULL);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &lit);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
