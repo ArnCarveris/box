@@ -50,7 +50,8 @@ using box.texture
 $ {
   box.app.FpsTarget: {60}
   Scene: {environment: true, aerial_perspective: true, reflections: true,
-    shader_features: {Extended: {blend_modes: true, fresnel: true, water: true, texture_scroll: true}}}
+    shader_features: {Extended: {blend_modes: true, fresnel: true, water: true, texture_scroll: true},
+      Terrain: {texture_blend: true}}}
 }
 
 window {
@@ -70,14 +71,9 @@ camera {
   box.portal.PortalActor
 }
 
-// Ladders climb; the terrain and the hull collide by their triangles, not their bounds (the bulwark's
-// bounds would be a slab over the whole ship)
+// Ladders climb; the hull collides by its triangles, not its bounds (the bulwark's bounds would be a
+// slab over the whole ship). The island is a Terrain, which the walker collides with as it is
 BunkerModel_ladder { Climbable }
-
-island {
-  terrain_grass { TriangleCollider }
-  terrain_sand { TriangleCollider }
-}
 
 // The route of the freighter seen from above (x, z; the height is not used) and the outline of
 // its hull at the deck in its local frame (x, z), which the seabed and the quay must stay clear of
