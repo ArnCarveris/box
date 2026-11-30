@@ -24,8 +24,8 @@ include portal/helm_screen
 include portal/cctv_screen
 include portal_bunker/textures
 include portal_bunker/materials
-include portal_bunker/models
 include portal_bunker/rooms
+include portal_bunker/models
 include portal_bunker/shell
 include portal_bunker/props
 include portal_bunker/power
@@ -135,6 +135,7 @@ freighter {
   // The helm on the bridge: the wheel turns with the rudder about the fore-and-aft axis, the lever
   // tilts with the throttle; a click on the wheel within reach takes the helm like F at the stand
   helm_wheel {
+    (box.portal.InArea, freighter.ship_bridge)
     Position: {55, 9.2, 1.82}
     Rotation: {0, 0, 0}
     DynamicTransform
@@ -148,6 +149,7 @@ freighter {
   }
 
   helm_lever {
+    (box.portal.InArea, freighter.ship_bridge)
     Position: {55.55, 9.1, 2.05}
     Rotation: {0, 0, 0}
     DynamicTransform

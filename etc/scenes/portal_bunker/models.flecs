@@ -1,4 +1,5 @@
 using box.transform
+using box.portal
 using box.geometry
 
 // Props of the bunker compound: a prefab per model, a shape per part. Cylinders and cones are
@@ -244,47 +245,47 @@ prefab BunkerModel_camHousing {
   part_2 : BunkerMat_metal { Position: {0, 0.11, 0.08}; Box: {0.04, 0.12, 0.04} }
 }
 prefab BunkerModel_barracks_furniture_ops_0 {
-  part_0 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-1.4441, 0.74, 5.8177}; Box: {1.4, 0.04, 0.7} }
-  part_1 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-0.7941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6} }
-  part_2 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-2.0941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6} }
-  part_3 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-1.4441, 0.225, 5.1677}; Box: {0.5, 0.45, 0.4} }
-  part_4 : BunkerMat_plan_0_46_0_32_0_20 { Position: {1.8353, 0.74, 5.9281}; Box: {1.4, 0.04, 0.7} }
-  part_5 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {2.4853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6} }
-  part_6 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {1.1853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6} }
-  part_7 : BunkerMat_plan_0_16_0_16_0_17 { Position: {1.8353, 0.225, 5.2781}; Box: {0.5, 0.45, 0.4} }
-  part_8 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0101, 0.74, 5.7132}; Box: {0.7, 0.04, 1.4} }
-  part_9 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 5.0632}; Box: {0.6, 0.72, 0.06} }
-  part_10 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 6.3632}; Box: {0.6, 0.72, 0.06} }
-  part_11 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.3601, 0.225, 5.7132}; Box: {0.4, 0.45, 0.5} }
-  part_12 : BunkerMat_plan_0_46_0_32_0_20 { Position: {4.3574, 0.74, -5.4596}; Box: {0.7, 0.04, 1.4} }
-  part_13 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -4.8096}; Box: {0.6, 0.72, 0.06} }
-  part_14 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -6.1096}; Box: {0.6, 0.72, 0.06} }
-  part_15 : BunkerMat_plan_0_16_0_16_0_17 { Position: {5.0074, 0.225, -5.4596}; Box: {0.4, 0.45, 0.5} }
-  part_16 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.8944, 0.74, -5.8915}; Box: {1.4, 0.04, 0.7} }
-  part_17 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.5444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6} }
-  part_18 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {6.2444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6} }
-  part_19 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.8944, 0.225, -6.5415}; Box: {0.5, 0.45, 0.4} }
-  part_20 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.4507, 0.74, -1.4868}; Box: {1.4, 0.04, 0.7} }
-  part_21 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.1007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6} }
-  part_22 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {5.8007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6} }
-  part_23 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.4507, 0.225, -2.1368}; Box: {0.5, 0.45, 0.4} }
-  part_24 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.6869, 0.74, 1.9222}; Box: {0.9, 0.04, 1.5} }
-  part_25 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06} }
-  part_26 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06} }
-  part_27 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06} }
-  part_28 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06} }
-  part_29 : BunkerMat_plan_0_30_0_34_0_42 { Position: {5.9569, 0.225, 2.1722}; Box: {0.4, 0.45, 0.4} }
-  part_30 : BunkerMat_plan_0_46_0_32_0_20 { Position: {5.7619, 0.675, 2.1722}; Box: {0.05, 0.45, 0.4} }
-  part_31 : BunkerMat_plan_0_30_0_34_0_42 { Position: {7.4169, 0.225, 1.6722}; Box: {0.4, 0.45, 0.4} }
-  part_32 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.6119, 0.675, 1.6722}; Box: {0.05, 0.45, 0.4} }
-  part_33 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-6.7895, 0.74, -2.6318}; Box: {1.4, 0.04, 0.7} }
-  part_34 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-7.4395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6} }
-  part_35 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.1395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6} }
-  part_36 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-6.7895, 0.225, -1.9818}; Box: {0.5, 0.45, 0.4} }
-  part_37 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-7.5078, 0.74, 1.0107}; Box: {1.4, 0.04, 0.7} }
-  part_38 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.8578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6} }
-  part_39 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-8.1578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6} }
-  part_40 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-7.5078, 0.225, 0.3607}; Box: {0.5, 0.45, 0.4} }
+  part_0 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-1.4441, 0.74, 5.8177}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_4_0) }
+  part_1 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-0.7941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_4_0) }
+  part_2 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-2.0941, 0.36, 5.8177}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_4_0) }
+  part_3 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-1.4441, 0.225, 5.1677}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_4_0) }
+  part_4 : BunkerMat_plan_0_46_0_32_0_20 { Position: {1.8353, 0.74, 5.9281}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_5_0) }
+  part_5 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {2.4853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_5_0) }
+  part_6 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {1.1853, 0.36, 5.9281}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_5_0) }
+  part_7 : BunkerMat_plan_0_16_0_16_0_17 { Position: {1.8353, 0.225, 5.2781}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_5_0) }
+  part_8 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0101, 0.74, 5.7132}; Box: {0.7, 0.04, 1.4}; (InArea, bunker.barracks_0_6_0) }
+  part_9 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 5.0632}; Box: {0.6, 0.72, 0.06}; (InArea, bunker.barracks_0_6_0) }
+  part_10 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.0101, 0.36, 6.3632}; Box: {0.6, 0.72, 0.06}; (InArea, bunker.barracks_0_6_0) }
+  part_11 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.3601, 0.225, 5.7132}; Box: {0.4, 0.45, 0.5}; (InArea, bunker.barracks_0_6_0) }
+  part_12 : BunkerMat_plan_0_46_0_32_0_20 { Position: {4.3574, 0.74, -5.4596}; Box: {0.7, 0.04, 1.4}; (InArea, bunker.barracks_0_10_0) }
+  part_13 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -4.8096}; Box: {0.6, 0.72, 0.06}; (InArea, bunker.barracks_0_10_0) }
+  part_14 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {4.3574, 0.36, -6.1096}; Box: {0.6, 0.72, 0.06}; (InArea, bunker.barracks_0_10_0) }
+  part_15 : BunkerMat_plan_0_16_0_16_0_17 { Position: {5.0074, 0.225, -5.4596}; Box: {0.4, 0.45, 0.5}; (InArea, bunker.barracks_0_10_0) }
+  part_16 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.8944, 0.74, -5.8915}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_11_0) }
+  part_17 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.5444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_11_0) }
+  part_18 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {6.2444, 0.36, -5.8915}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_11_0) }
+  part_19 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.8944, 0.225, -6.5415}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_11_0) }
+  part_20 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.4507, 0.74, -1.4868}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_12_0) }
+  part_21 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {7.1007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_12_0) }
+  part_22 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {5.8007, 0.36, -1.4868}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_12_0) }
+  part_23 : BunkerMat_plan_0_16_0_16_0_17 { Position: {6.4507, 0.225, -2.1368}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_12_0) }
+  part_24 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.6869, 0.74, 1.9222}; Box: {0.9, 0.04, 1.5}; (InArea, bunker.barracks_0_13_0) }
+  part_25 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06}; (InArea, bunker.barracks_0_13_0) }
+  part_26 : BunkerMat_plan_0_46_0_32_0_20 { Position: {6.3169, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06}; (InArea, bunker.barracks_0_13_0) }
+  part_27 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 2.5922}; Box: {0.06, 0.72, 0.06}; (InArea, bunker.barracks_0_13_0) }
+  part_28 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.0569, 0.36, 1.2522}; Box: {0.06, 0.72, 0.06}; (InArea, bunker.barracks_0_13_0) }
+  part_29 : BunkerMat_plan_0_30_0_34_0_42 { Position: {5.9569, 0.225, 2.1722}; Box: {0.4, 0.45, 0.4}; (InArea, bunker.barracks_0_13_0) }
+  part_30 : BunkerMat_plan_0_46_0_32_0_20 { Position: {5.7619, 0.675, 2.1722}; Box: {0.05, 0.45, 0.4}; (InArea, bunker.barracks_0_13_0) }
+  part_31 : BunkerMat_plan_0_30_0_34_0_42 { Position: {7.4169, 0.225, 1.6722}; Box: {0.4, 0.45, 0.4}; (InArea, bunker.barracks_0_13_0) }
+  part_32 : BunkerMat_plan_0_46_0_32_0_20 { Position: {7.6119, 0.675, 1.6722}; Box: {0.05, 0.45, 0.4}; (InArea, bunker.barracks_0_13_0) }
+  part_33 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-6.7895, 0.74, -2.6318}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_14_0) }
+  part_34 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-7.4395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_14_0) }
+  part_35 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.1395, 0.36, -2.6318}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_14_0) }
+  part_36 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-6.7895, 0.225, -1.9818}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_14_0) }
+  part_37 : BunkerMat_plan_0_46_0_32_0_20 { Position: {-7.5078, 0.74, 1.0107}; Box: {1.4, 0.04, 0.7}; (InArea, bunker.barracks_0_15_0) }
+  part_38 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-6.8578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_15_0) }
+  part_39 : BunkerMat_plan_0_40_0_42_0_44_metal { Position: {-8.1578, 0.36, 1.0107}; Box: {0.06, 0.72, 0.6}; (InArea, bunker.barracks_0_15_0) }
+  part_40 : BunkerMat_plan_0_16_0_16_0_17 { Position: {-7.5078, 0.225, 0.3607}; Box: {0.5, 0.45, 0.4}; (InArea, bunker.barracks_0_15_0) }
 }
 prefab BunkerModel_barracks_stairwell {
   part_0 : BunkerMat_concrete { Position: {-0.8, 1.5, 1.74}; Box: {2.12, 0.2, 0.96} }
