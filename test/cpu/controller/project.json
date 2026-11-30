@@ -229,7 +229,10 @@
                     "walks_up_slope",
                     "stops_at_cliff",
                     "lands_on_terrain",
-                    "camera_collides"
+                    "camera_collides",
+                    "falls_through_hole",
+                    "thickness_below",
+                    "waits_for_heights"
                 ]
             }
         ]

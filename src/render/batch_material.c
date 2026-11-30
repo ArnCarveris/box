@@ -1586,6 +1586,7 @@ void box_draws_impostor_key(
     key->foam = 0;
     key->texture_blend = false;
     key->wind = false;
+    key->holes = false;
     key->frame = false;
     key->bake = false;
     key->carried = false;

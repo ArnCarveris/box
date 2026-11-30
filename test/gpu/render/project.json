@@ -2120,6 +2120,7 @@
                 "id": "Terrain",
                 "testcases": [
                     "bounded_renders",
+                    "holes_cut",
                     "levels_no_cracks",
                     "focus_refines",
                     "origin_shift_same_image"

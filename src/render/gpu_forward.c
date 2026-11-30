@@ -218,6 +218,8 @@ static WGPUDepthStencilState box_gpu_forward_depth(
  * @param impostor Whether the instances are impostor cards: vs_impostor and fs_impostor of the
  * mesh shader (fs_impostor_equal after a depth prepass) with the per vertex data and no face
  * culling
+ * @param holes Whether the instances are terrain tiles that cut holes (the terrain_holes
+ * constant of both stages of the terrain shader); ignored by the other shaders
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_forward_create(
@@ -243,7 +245,8 @@ static WGPURenderPipeline box_gpu_forward_create(
     bool layers,
     bool data,
     bool range,
-    bool impostor)
+    bool impostor,
+    bool holes)
 {
     bool shape2d = handle == BOX_RENDER_SHADER_SHAPE2D;
     bool extended = handle == BOX_RENDER_SHADER_MESH_EXTENDED;
@@ -370,7 +373,16 @@ static WGPURenderPipeline box_gpu_forward_create(
         vertex_constants[vertex_count ++] = range_constant;
     }
 
-    WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES + 1];
+    WGPUConstantEntry holes_constant = {
+        .key = { .data = "terrain_holes", .length = WGPU_STRLEN },
+        .value = 1.0
+    };
+    holes = holes && terrain;
+    if (holes) {
+        vertex_constants[vertex_count ++] = holes_constant;
+    }
+
+    WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES + 2];
     box_gpu_feature_constants((features & BOX_RENDER_OVERRIDE_SCENE) |
         (transmissive && extended ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u) |
         (water ? BOX_RENDER_OVERRIDE_WATER : 0u) |
@@ -384,6 +396,10 @@ static WGPURenderPipeline box_gpu_forward_create(
 
     if (range) {
         constants[fragment_count ++] = range_constant;
+    }
+
+    if (holes) {
+        constants[fragment_count ++] = holes_constant;
     }
 
     WGPUFragmentState fragment = {
@@ -458,6 +474,8 @@ static WGPURenderPipeline box_gpu_forward_create(
  * fs_impostor_depth (fs_impostor_count), which write the depth of their plane where they cover
  * @param terrain Whether the instances are terrain tiles of the terrain shader, placed by
  * vs_terrain_depth as vs_terrain places them
+ * @param holes Whether those tiles cut holes: both stages have the terrain_holes override and
+ * the fragments discard with fs_terrain_depth (fs_terrain_count)
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_prepass_create(
@@ -473,9 +491,10 @@ static WGPURenderPipeline box_gpu_prepass_create(
     bool data,
     bool range,
     bool impostor,
-    bool terrain)
+    bool terrain,
+    bool holes)
 {
-    WGPUConstantEntry vertex_constants[2];
+    WGPUConstantEntry vertex_constants[3];
     WGPUConstantEntry range_constant = {
         .key = { .data = "draw_range", .length = WGPU_STRLEN },
         .value = 1.0
@@ -512,9 +531,26 @@ static WGPURenderPipeline box_gpu_prepass_create(
         back_face = BackFacePlain;
     }
 
+    WGPUConstantEntry fragment_constants[2];
+    size_t fragment_count = 0;
+    if (range) {
+        fragment_constants[fragment_count ++] = range_constant;
+    }
+
     if (terrain) {
         vertex = "vs_terrain_depth";
         data = false;
+    }
+
+    holes = holes && terrain;
+    if (holes) {
+        WGPUConstantEntry holes_constant = {
+            .key = { .data = "terrain_holes", .length = WGPU_STRLEN },
+            .value = 1.0
+        };
+        entry = counts ? "fs_terrain_count" : "fs_terrain_depth";
+        vertex_constants[vertex_count ++] = holes_constant;
+        fragment_constants[fragment_count ++] = holes_constant;
     }
 
     WGPUVertexAttribute vertex_attrs[3] = {
@@ -561,8 +597,8 @@ static WGPURenderPipeline box_gpu_prepass_create(
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .constantCount = range ? 1 : 0,
-        .constants = range ? &range_constant : NULL,
+        .constantCount = fragment_count,
+        .constants = fragment_count ? fragment_constants : NULL,
         .targetCount = counts ? 1 : 0,
         .targets = counts ? &target : NULL
     };
@@ -635,6 +671,8 @@ typedef enum box_gpu_depth_mode_t {
  * override)
  * @param impostor Whether the pipeline draws impostor cards (the _impostor entry points), which
  * are opaque and take the blend value 15 that no BlendMode has
+ * @param holes Whether the pipeline draws terrain tiles that cut holes (terrain_holes); the
+ * terrain shader reads no per vertex data, so it takes the bit of data
  * @return The key, distinct for every distinct pipeline
  */
 static uint64_t box_gpu_forward_key(
@@ -655,9 +693,12 @@ static uint64_t box_gpu_forward_key(
     bool layers,
     bool data,
     bool range,
-    bool impostor)
+    bool impostor,
+    bool holes)
 {
     ecs_assert((uint32_t)format < (1u << 20), ECS_INTERNAL_ERROR, NULL);
+    ecs_assert(!holes || shader == BOX_RENDER_SHADER_TERRAIN, ECS_INTERNAL_ERROR, NULL);
+    data = shader == BOX_RENDER_SHADER_TERRAIN ? holes : data;
     ecs_assert(shader < (1u << 11), ECS_INTERNAL_ERROR, NULL);
     blend = impostor ? 15u : blend;
     ecs_assert(features <= BOX_RENDER_OVERRIDE_SCENE, ECS_INTERNAL_ERROR, NULL);
@@ -758,6 +799,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     ecs_map_val_t *cached;
     uint64_t key;
     bool texture_blend, cutout, surface, water, distortion, wind, layers, data, range, impostor;
+    bool holes = b->holes && b->pipeline == BOX_RENDER_SHADER_TERRAIN;
     if (b->blend > Max) {
         goto done;
     }
@@ -786,7 +828,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
         shape2d ? b->slice : b->transmissive,
         shape2d ? b->polygon : texture_blend, surface,
         equal ? BOX_GPU_DEPTH_EQUAL : BOX_GPU_DEPTH_GREATER, features, mirrored, water,
-        distortion, wind, layers, data, range, impostor);
+        distortion, wind, layers, data, range, impostor, holes);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -797,7 +839,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
         format, b->blend, b->back_face, cutout, b->transmissive, water, distortion, equal,
         b->box_shadow,
         b->slice, texture_blend, b->polygon, surface, features, mirrored, wind, layers, data,
-        range, impostor));
+        range, impostor, holes));
 done:
     return result;
 }
@@ -831,7 +873,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     key = box_gpu_forward_key(b->pipeline, BOX_GPU_TERRAIN_BAKE_FORMAT,
         BOX_GPU_TERRAIN_BAKE_BLEND, BackFacePlain, false, false, true, true,
         BOX_GPU_DEPTH_PREPASS, features & BOX_RENDER_OVERRIDE_SCENE, false, false, false,
-        false, layers, false, false, false);
+        false, layers, false, false, false, false);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -938,6 +980,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     ecs_map_val_t *cached;
     uint64_t key;
     bool texture_blend, layers, data, range, impostor;
+    bool terrain = b->pipeline == BOX_RENDER_SHADER_TERRAIN, holes = terrain && b->holes;
     if (!shader) {
         goto done;
     }
@@ -950,7 +993,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     key = box_gpu_forward_key(b->pipeline, count, Opaque, b->back_face, b->cutout,
         false, texture_blend, b->surface,
         count != WGPUTextureFormat_Undefined ? BOX_GPU_DEPTH_COUNT : BOX_GPU_DEPTH_PREPASS, 0,
-        false, false, false, b->wind, layers, data, range, impostor);
+        false, false, false, b->wind, layers, data, range, impostor, holes);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -959,8 +1002,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
 
     result = box_gpu_forward_cache(gpu, key,
         box_gpu_prepass_create(gpu, shader, b->back_face, b->cutout, texture_blend, b->surface,
-            count, b->wind, layers, data, range, impostor,
-            b->pipeline == BOX_RENDER_SHADER_TERRAIN));
+            count, b->wind, layers, data, range, impostor, terrain, holes));
 done:
     return result;
 }

@@ -508,7 +508,8 @@ static bool box_move_steep(
  * nearest point of a plane at once.
  *
  * The distance to it and the direction from it to the center of the cap give the contact; a
- * cap whose center is below the surface is as deep as the plane of the surface above it says.
+ * cap whose center is below the surface is as deep as the plane of the surface above it says,
+ * unless it is deeper than the Terrain.thickness, below the crust of the terrain.
  *
  * @param m The move
  * @param terrain The terrain
@@ -516,7 +517,7 @@ static bool box_move_steep(
  * @param normal Receives the direction from the surface towards the cap
  * @param surface Receives the normal of the surface at the nearest point
  * @return The gap, negative by the depth when they overlap, FLT_MAX where the terrain is not
- * resident
+ * resident, has a hole or is thinner than the depth of the cap
  */
 static float box_move_terrain_separation(
     const box_move_t *m,
@@ -525,10 +526,16 @@ static float box_move_terrain_separation(
     vec3 normal,
     vec3 surface)
 {
+    const Terrain *t = ecs_get(m->world, terrain, Terrain);
     float r = m->body->radius, y = 0, best = FLT_MAX, result = FLT_MAX;
+    float thickness = t && isfinite(t->thickness) && t->thickness > 0.0f ? t->thickness : 0.0f;
     vec3 n, p = { 0, 0, 0 }, pn = { 0, 1, 0 }, d;
     int32_t i, j;
     if (!box_terrain_ground(m->world, terrain, a[0], a[2], &y, n)) {
+        goto done;
+    }
+
+    if (thickness > 0.0f && y - a[1] > thickness) {
         goto done;
     }
 
@@ -1129,6 +1136,46 @@ static void box_move_clip(
     velocity[1] = velocity[1] > rise ? rise : velocity[1];
 }
 
+/** Find whether the feet are over a terrain whose heights below them are not resident yet, and
+ * ask for them. Over a hole or outside the extent of a terrain they are not waiting for it.
+ *
+ * A move holds such feet instead of letting them fall: when the heights arrive, they would be
+ * below the crust of the terrain (Terrain.thickness) and stay under its surface.
+ *
+ * @param m The move
+ * @param feet The feet
+ * @return Whether a terrain below the feet is not resident
+ */
+static bool box_move_wait(
+    box_move_t *m,
+    const vec3 feet)
+{
+    double r = (double)m->body->radius, o[3], x, z;
+    bool result = false;
+    int32_t i;
+    for (i = 0; i < m->terrain_count; i ++) {
+        const Terrain *t = ecs_get(m->world, m->terrains[i], Terrain);
+        if (!t) {
+            continue;
+        }
+
+        box_terrain_origin(m->world, m->terrains[i], o);
+        x = (double)feet[0] - o[0];
+        z = (double)feet[2] - o[2];
+        if ((t->extent > 0 && (fabs(x) >= t->extent || fabs(z) >= t->extent)) ||
+            box_terrain_in_hole(t, x, z) ||
+            box_terrain_resident(m->world, m->terrains[i], x - r, z - r, x + r, z + r))
+        {
+            continue;
+        }
+
+        box_terrain_request(m->world, m->terrains[i], x - r, z - r, x + r, z + r);
+        result = true;
+    }
+
+    return result;
+}
+
 bool box_controller_move(
     ecs_world_t *world,
     const box_controller_body_t *body,
@@ -1140,7 +1187,7 @@ bool box_controller_move(
     vec3 start = { feet->x, feet->y, feet->z };
     vec3 motion, pos;
     box_move_t m;
-    bool result = false;
+    bool result = false, wait = false;
     glm_vec3_scale(velocity, dt, motion);
     glm_vec3_add(start, motion, pos);
     if (hit) {
@@ -1157,6 +1204,12 @@ bool box_controller_move(
     }
 
     box_move_init(world, &m, body, start, motion);
+    wait = motion[1] < 0 && box_move_wait(&m, start);
+    if (wait) {
+        motion[1] = 0;
+        velocity[1] = 0;
+    }
+
     if (ecs_vec_count(&m.shapes) || m.terrain_count || glm_vec3_norm(motion) > body->radius *
         BOX_MOVE_FRACTION * BOX_MOVE_CHUNK)
     {
@@ -1166,7 +1219,7 @@ bool box_controller_move(
             box_move_step(&m, start, motion, pos);
         }
 
-        if (body->probe > 0 && motion[1] <= 0 && !m.ground) {
+        if (body->probe > 0 && motion[1] <= 0 && !m.ground && !wait) {
             box_move_probe(&m, pos);
         }
 

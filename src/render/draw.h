@@ -237,6 +237,9 @@ typedef struct box_draw_key_t {
     bool wind;              /**< 3D shapes that have or inherit a WindSway in a scene with
                              *   Scene.wind: their pipelines move the vertices
                              *   (material_wind), other batches keep those without it */
+    bool holes;             /**< Tiles of a Terrain that cut holes (TerrainTile.hole_count):
+                             *   their pipelines discard the fragments in the holes
+                             *   (terrain_holes), other tiles keep those without it */
     float range[3];         /**< DrawRange near, far and fade of 3D shapes that have or whose
                              *   ChildOf ancestor has one (box_draws_range), all 0 without: the
                              *   cull pass drops the instances out of range and the pipelines
@@ -2824,7 +2827,7 @@ void box_draws_send_ordered(
 
 /** List the instances of the draw of a batch of Terrain tiles nearest to the camera of the first
  * view of its scene first, so the near tiles hide the far ones in the depth test; the draw of
- * any other batch keeps the order of its slots.
+ * any other batch keeps the order of its slots. Sets the holes of the draw (key.holes).
  *
  * @param p The packet
  * @param d The state

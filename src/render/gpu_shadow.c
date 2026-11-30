@@ -724,6 +724,8 @@ done:
  * and a plain caster discards with fs_range; ignored by the point light pipelines
  * @param impostor Whether the casters are impostor cards, drawn with vs_impostor and
  * fs_impostor from the frame of their atlases nearest the light; not for the point lights
+ * @param holes Whether the casters are Terrain tiles that cut holes, drawn with vs_terrain_holes
+ * and fs_terrain_holes (the _point_ ones in the octants), which discard the texels in the holes
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_shadow_create(
@@ -737,7 +739,8 @@ static WGPURenderPipeline box_gpu_shadow_create(
     bool wind,
     bool data,
     bool range,
-    bool impostor)
+    bool impostor,
+    bool holes)
 {
     WGPUConstantEntry vertex_constants[2];
     WGPUConstantEntry range_constant = {
@@ -795,6 +798,11 @@ static WGPURenderPipeline box_gpu_shadow_create(
         vs = "vs_impostor";
         fs = "fs_impostor";
         data = true;
+    }
+
+    if (holes && !impostor) {
+        vs = point ? "vs_point_terrain_holes" : "vs_terrain_holes";
+        fs = point ? "fs_point_terrain_holes" : "fs_terrain_holes";
     }
 
     WGPUVertexAttribute vertex_attrs[3] = {
@@ -916,9 +924,9 @@ static WGPURenderPipeline box_gpu_shadow_pipeline(
     WGPURenderPipeline *current[3] = { &gpu->shadow, &gpu->shadow_cutout, &gpu->shadow_clear };
     WGPURenderPipeline next[3] = {
         box_gpu_shadow_create(gpu, s->module, false, false, false, false, false, false,
-            false, false, false),
+            false, false, false, false),
         box_gpu_shadow_create(gpu, s->module, true, false, false, false, false, false,
-            false, false, false),
+            false, false, false, false),
         box_gpu_shadow_clear_create(gpu, s->module)
     };
     if (!box_gpu_render_pipelines_swap(current, next, 3)) {
@@ -970,9 +978,9 @@ static WGPURenderPipeline box_gpu_shadow_point_pipeline(
     WGPURenderPipeline *current[2] = { &gpu->shadow_point, &gpu->shadow_point_cutout };
     WGPURenderPipeline next[2] = {
         box_gpu_shadow_create(gpu, s->module, false, true, discard, false, false, false,
-            false, false, false),
+            false, false, false, false),
         box_gpu_shadow_create(gpu, s->module, true, true, discard, false, false, false,
-            false, false, false)
+            false, false, false, false)
     };
     if (!box_gpu_render_pipelines_swap(current, next, 2)) {
         goto done;
@@ -1026,7 +1034,8 @@ done:
  * @param range Whether the casters have a DrawRange (the draw_range constant), ignored by the
  * point light tiles
  * @param impostor Whether the casters are impostor cards, which the point light tiles do not
- * draw: the last two variants, without then with a DrawRange
+ * draw: two variants, without then with a DrawRange
+ * @param holes Whether the casters are Terrain tiles that cut holes, the last two variants
  * @return The pipeline, NULL without a shader module or while it is being created
  */
 static WGPURenderPipeline box_gpu_shadow_variant(
@@ -1038,7 +1047,8 @@ static WGPURenderPipeline box_gpu_shadow_variant(
     bool wind,
     bool data,
     bool range,
-    bool impostor)
+    bool impostor,
+    bool holes)
 {
     texture_blend = texture_blend && cutout;
     data = data && (cutout || wind);
@@ -1060,8 +1070,8 @@ static WGPURenderPipeline box_gpu_shadow_variant(
         index = 38 + (range ? 2 : 0) + (surface ? 1 : 0);
     }
 
-    if (impostor) {
-        index = 42 + (int32_t)range;
+    if (impostor || holes) {
+        index = (impostor ? 42 : 44) + (int32_t)range;
     }
 
     WGPURenderPipeline *slot = &gpu->shadow_variants[point][index];
@@ -1073,7 +1083,8 @@ static WGPURenderPipeline box_gpu_shadow_variant(
     }
 
     *slot = box_gpu_shadow_create(gpu, s->module, cutout, point,
-        handle == BOX_RENDER_SHADER_SHADOW, texture_blend, surface, wind, data, range, impostor);
+        handle == BOX_RENDER_SHADER_SHADOW, texture_blend, surface, wind, data, range, impostor,
+        holes);
 done:
     return *slot;
 }
@@ -1094,10 +1105,10 @@ void box_gpu_shadow_request(
         bool range = box_render_batch_ranged(b);
         if (b->shadow && b->view == -1 && b->blend == Opaque &&
             box_render_is_mesh(b->pipeline) &&
-            (b->surface || blend || b->wind || data || range || b->impostor))
+            (b->surface || blend || b->wind || data || range || b->impostor || b->holes))
         {
             box_gpu_shadow_variant(gpu, false, b->cutout, blend, b->surface, b->wind, data,
-                range, b->impostor);
+                range, b->impostor, b->holes);
         }
     }
 
@@ -1157,13 +1168,13 @@ static bool box_gpu_shadow_draw(
                 continue;
             }
 
-            if (blend || b->surface || b->wind || data || range || b->impostor) {
+            if (blend || b->surface || b->wind || data || range || b->impostor || b->holes) {
                 pipeline = box_gpu_shadow_variant(gpu, point, cutout, blend, b->surface, b->wind,
-                    data, range, b->impostor);
+                    data, range, b->impostor, b->holes);
                 result = result && pipeline != NULL;
             }
 
-            if (!pipeline && !b->surface && !b->wind && !range && !b->impostor) {
+            if (!pipeline && !b->surface && !b->wind && !range && !b->impostor && !b->holes) {
                 cutout = false;
                 pipeline = plain;
             }

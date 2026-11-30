@@ -828,14 +828,20 @@ bool box_terrain_ground(
     bool result = false;
     if (q) {
         box_terrain_local(world, terrain, o);
-        result = box_terrain_query_sample(world, q, (double)x - o[0], (double)z - o[2], false,
-            v, NULL);
+        result = !box_terrain_in_hole(ecs_get(world, terrain, Terrain), (double)x - o[0],
+            (double)z - o[2]) &&
+            box_terrain_query_sample(world, q, (double)x - o[0], (double)z - o[2], false, v,
+                NULL);
         if (y) {
             *y = result ? (float)(o[1] + (double)v[0]) : 0.0f;
         }
 
-        if (normal) {
+        if (normal && result) {
             box_terrain_query_normal(world, q, (double)x - o[0], (double)z - o[2], normal);
+        } else if (normal) {
+            normal[0] = 0.0f;
+            normal[1] = 1.0f;
+            normal[2] = 0.0f;
         }
     } else {
         if (y) {
@@ -893,9 +899,9 @@ static bool box_terrain_ray_clip(
 
 /** March a ray through the resident heights of a terrain.
  *
- * The ray is clipped to the box of the resident query tiles between the lowest and highest
- * height, then steps half a spacing of the level below it along the ground until it goes from
- * above the surface to below it, where bisection finds the crossing.
+ * The ray is clipped to the box of the resident query tiles and heights, then steps half a
+ * spacing of the level below it until it goes from above the surface to below, where bisection
+ * finds the crossing; a crossing in a hole of the terrain does not count, the ray marches on.
  *
  * @param world The world
  * @param q The tiles of the terrain
@@ -914,6 +920,7 @@ static bool box_terrain_query_ray(
     float *out)
 {
     const box_terrain_query_settings_t *s = &q->settings;
+    const Terrain *terrain = ecs_get(world, q->entity, Terrain);
     box_terrain_query_tile_t *const *tiles = ecs_vec_first(&q->list);
     double o[3], p[3], d[3], min[3], max[3], t0 = 0.0, t1 = reach;
     double flat, t, prev_t = 0.0, prev_diff = 0.0;
@@ -976,9 +983,11 @@ static bool box_terrain_query_ray(
                 }
             }
 
-            *out = (float)b;
-            result = true;
-            break;
+            if (!box_terrain_in_hole(terrain, p[0] + d[0] * b, p[2] + d[2] * b)) {
+                *out = (float)b;
+                result = true;
+                break;
+            }
         }
 
         prev = known;

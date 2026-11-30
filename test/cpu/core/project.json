@@ -350,6 +350,9 @@
                     "bounded_extent",
                     "remove_deletes_tiles",
                     "script",
+                    "holes_cut_tiles",
+                    "holes_change_rewrites_tiles",
+                    "holes_script",
                     "masks_graph_windows",
                     "masks_wait_ready",
                     "masks_blend_surface",
@@ -397,6 +400,7 @@
                     "request_beyond_radius",
                     "terrain_position",
                     "ray",
+                    "holes",
                     "script",
                     "remove_deletes_tiles"
                 ]

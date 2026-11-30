@@ -87,6 +87,7 @@ typedef struct box_terrain_tiles_t {
     double placed[3];       /**< Position of the terrain the tiles were placed for */
     bool positioned;        /**< placed holds a position */
     uint64_t materials;     /**< Hash of the material components the tiles have */
+    uint64_t holes;         /**< Hash of the holes the tiles were written with */
     int32_t created;        /**< Tiles made */
     int32_t dropped;        /**< Tiles deleted */
 } box_terrain_tiles_t;
@@ -545,6 +546,78 @@ static uint64_t box_terrain_materials_hash(
     return result;
 }
 
+/** Hash the holes of a terrain (Terrain.holes).
+ *
+ * @param t The terrain
+ * @return The hash
+ */
+static uint64_t box_terrain_holes_hash(
+    const Terrain *t)
+{
+    int32_t count = ecs_vec_count(&t->holes);
+    uint64_t result = box_terrain_hash(0xCBF29CE484222325ull, &count, ECS_SIZEOF(int32_t));
+    if (count) {
+        result = box_terrain_hash(result, ecs_vec_first(&t->holes),
+            count * ECS_SIZEOF(vec4));
+    }
+
+    return result;
+}
+
+bool box_terrain_in_hole(
+    const Terrain *t,
+    double x,
+    double z)
+{
+    const vec4 *holes = t ? ecs_vec_first(&t->holes) : NULL;
+    int32_t count = t ? ecs_vec_count(&t->holes) : 0, i;
+    bool result = false;
+    for (i = 0; i < count && !result; i ++) {
+        result = x > (double)holes[i][0] && z > (double)holes[i][1] &&
+            x < (double)holes[i][2] && z < (double)holes[i][3];
+    }
+
+    return result;
+}
+
+/** Find the holes of a terrain a tile cuts: the first BOX_TERRAIN_TILE_HOLES that overlap its
+ * rectangle, relative to its center in tile sizes.
+ *
+ * @param t The terrain
+ * @param cx X of the center of the tile in the frame of the terrain
+ * @param cz Z of the center of the tile
+ * @param size Edge of the tile
+ * @param out Receives the holes
+ * @return Holes written
+ */
+static int32_t box_terrain_tile_holes(
+    const Terrain *t,
+    double cx,
+    double cz,
+    double size,
+    float out[BOX_TERRAIN_TILE_HOLES][4])
+{
+    const vec4 *holes = t ? ecs_vec_first(&t->holes) : NULL;
+    int32_t count = t ? ecs_vec_count(&t->holes) : 0, i, result = 0;
+    double half = size * 0.5;
+    for (i = 0; i < count && result < BOX_TERRAIN_TILE_HOLES; i ++) {
+        double x0 = holes[i][0], z0 = holes[i][1], x1 = holes[i][2], z1 = holes[i][3];
+        if (!(x0 < x1 && z0 < z1) || x1 <= cx - half || x0 >= cx + half ||
+            z1 <= cz - half || z0 >= cz + half)
+        {
+            continue;
+        }
+
+        out[result][0] = (float)((x0 - cx) / size);
+        out[result][1] = (float)((z0 - cz) / size);
+        out[result][2] = (float)((x1 - cx) / size);
+        out[result][3] = (float)((z1 - cz) / size);
+        result ++;
+    }
+
+    return result;
+}
+
 /** Give a tile the material components of its terrain, removing those the terrain lost.
  *
  * @param world The world
@@ -701,6 +774,7 @@ static void box_terrain_tile_write(
         .clip = { (float)(-s->extent - cx), (float)(-s->extent - cz),
             (float)(s->extent - cx), (float)(s->extent - cz) }
     };
+    v.hole_count = box_terrain_tile_holes(ecs_get(world, e, Terrain), cx, cz, size, v.holes);
     ecs_set_ptr(world, t->entity, TerrainTile, &v);
 }
 
@@ -1381,7 +1455,10 @@ static void box_terrain_update(
         local[1] != tiles->placed[1] || local[2] != tiles->placed[2];
     uint64_t materials = box_terrain_materials_hash(world, ctx, e);
     bool restyle = materials != tiles->materials;
+    uint64_t holes = box_terrain_holes_hash(value);
+    bool rehole = holes != tiles->holes;
     tiles->materials = materials;
+    tiles->holes = holes;
     tiles->positioned = true;
     ecs_os_memcpy_n(tiles->placed, local, double, 3);
 
@@ -1436,7 +1513,7 @@ static void box_terrain_update(
         }
 
         bool measured = !fresh && box_terrain_measure(world, t);
-        if (fresh || refocus || restyle || measured) {
+        if (fresh || refocus || restyle || rehole || measured) {
             box_terrain_tile_write(world, tiles, &s, e, t);
         }
 
@@ -1638,7 +1715,7 @@ void box_terrain_tile_surface(
     vec3 min,
     vec3 max)
 {
-    int32_t resolution = box_terrain_vertices(tile->resolution);
+    int32_t resolution = box_terrain_vertices(tile->resolution), i;
     data->p[0][0] = BOX_TERRAIN_SURFACE;
     data->p[1][0] = (float)tile->slot;
     data->p[1][1] = (float)(box_terrain_row_bytes(resolution) / 4u);
@@ -1657,6 +1734,11 @@ void box_terrain_tile_surface(
     data->p[5][1] = tile->clip[1];
     data->p[5][2] = tile->clip[2];
     data->p[5][3] = tile->clip[3];
+    data->p[BOX_TERRAIN_SURFACE_HOLES - 1][0] = (float)tile->hole_count;
+    for (i = 0; i < tile->hole_count && i < BOX_TERRAIN_TILE_HOLES; i ++) {
+        ecs_os_memcpy_n(data->p[BOX_TERRAIN_SURFACE_HOLES + i], tile->holes[i], float, 4);
+    }
+
     glm_vec3_copy((vec3){ -0.5f, tile->min_height - tile->skirt, -0.5f }, min);
     glm_vec3_copy((vec3){ 0.5f, tile->max_height, 0.5f }, max);
 }

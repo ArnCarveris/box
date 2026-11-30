@@ -218,6 +218,7 @@ void box_draws_send_nearest(
     const ecs_entity_t *entities = ecs_vec_first(&b->entities);
     int32_t count = ecs_vec_count(&b->transforms), i;
     uint32_t offset = 0;
+    out->holes = b->key.holes;
     if (!count || !b->key.surface || b->key.mover || !ecs_id(TerrainTile) ||
         !ecs_is_alive(d->world, entities[0]) || !ecs_has(d->world, entities[0], TerrainTile))
     {

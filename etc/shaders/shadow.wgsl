@@ -618,6 +618,82 @@ fn octant_discard(clip: vec3f) {
 }
 #endif
 
+// A vertex of a Terrain tile that cuts holes (box_render_batch_t.holes) in a cascade or a spot
+// light tile: its position relative to the center of the tile in tile sizes and the holes of the
+// tile (TerrainHoles), whose texels fs_terrain_holes discards.
+struct TerrainCasterOut {
+    @builtin(position) pos: vec4f,
+    @location(0) @interpolate(flat) range: u32,
+    @location(1) unit: vec2f,
+    @location(2) @interpolate(flat) holes_a: vec4u,
+    @location(3) @interpolate(flat) holes_b: vec4u,
+};
+
+@vertex fn vs_terrain_holes(v: VertexIn) -> TerrainCasterOut {
+    var o: TerrainCasterOut;
+    o.pos = caster_position(slot_of(v.slot), v.position);
+    o.range = caster_range(v.slot);
+    let holes = terrain_holes_of(surface_data);
+    o.unit = terrain_unit(terrain_params());
+    o.holes_a = holes.a;
+    o.holes_b = holes.b;
+    return o;
+}
+
+@fragment fn fs_terrain_holes(f: TerrainCasterOut) {
+    caster_dither(f.range, f.pos);
+    if (terrain_in_hole(f.holes_a, f.holes_b, f.unit)) {
+        discard;
+    }
+}
+
+// A vertex of a Terrain tile that cuts holes in an octant of a point light tile, as
+// TerrainCasterOut with the half space distances of the octant.
+struct PointTerrainOut {
+    @builtin(position) pos: vec4f,
+    @location(1) unit: vec2f,
+    @location(2) @interpolate(flat) holes_a: vec4u,
+    @location(3) @interpolate(flat) holes_b: vec4u,
+#ifdef BOX_SHADOW_CLIP_DISTANCES
+    @builtin(clip_distances) clip: array<f32, 3>,
+#else
+    @location(6) clip: vec3f,
+#endif
+};
+
+@vertex fn vs_point_terrain_holes(v: VertexIn) -> PointTerrainOut {
+    let world = caster_world(slot_of(v.slot), v.position);
+    let holes = terrain_holes_of(surface_data);
+    var o: PointTerrainOut;
+    o.pos = octant_position(world);
+    o.unit = terrain_unit(terrain_params());
+    o.holes_a = holes.a;
+    o.holes_b = holes.b;
+    o.clip = octant_clip(world);
+    return o;
+}
+
+// What fs_point_terrain_holes reads of PointTerrainOut: the clip distances of the octant are no
+// input of a fragment stage, which reads its half space distances without them.
+struct PointTerrainIn {
+    @builtin(position) pos: vec4f,
+    @location(1) unit: vec2f,
+    @location(2) @interpolate(flat) holes_a: vec4u,
+    @location(3) @interpolate(flat) holes_b: vec4u,
+#ifndef BOX_SHADOW_CLIP_DISTANCES
+    @location(6) clip: vec3f,
+#endif
+};
+
+@fragment fn fs_point_terrain_holes(f: PointTerrainIn) {
+#ifndef BOX_SHADOW_CLIP_DISTANCES
+    octant_discard(f.clip);
+#endif
+    if (terrain_in_hole(f.holes_a, f.holes_b, f.unit)) {
+        discard;
+    }
+}
+
 // An impostor card in a cascade or a spot light tile (box_render_batch_t.impostor): the card
 // faces the light and shows the view of the atlases nearest the direction toward the light,
 // alpha tested, at the depth of the depth atlas. The image coordinates of the view are affine
