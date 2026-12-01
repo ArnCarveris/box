@@ -233,6 +233,8 @@ ECS_STRUCT(ViewDebug, {
                              *   spacing for a light probe and 0.25 for a reflection probe;
                              *   default 0 */
     BvhDebug bvh;           /**< Boxes of the trees of the spatial index, default none */
+    bool cascades;          /**< Boxes of the shadow cascades the view renders and a tint over
+                             *   what each of them shadows, default false */
 });
 
 /** Distances at which a view draws the shapes with segment counts (round shapes, RoundedBox,

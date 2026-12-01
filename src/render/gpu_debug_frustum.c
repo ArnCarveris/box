@@ -381,6 +381,72 @@ static uint32_t box_gpu_frustum_reserve(
     return (uint32_t)offset;
 }
 
+/** Write the uniform of a draw and draw its lines, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param u The uniform, its viewport is written
+ * @param count The lines
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+static void box_gpu_frustum_submit(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    box_gpu_frustum_uniforms_t *u,
+    uint32_t count,
+    WGPURenderPipeline pipeline)
+{
+    uint32_t offset = box_gpu_frustum_reserve(gpu);
+    u->viewport[0] = (float)t->desc.render_width;
+    u->viewport[1] = (float)t->desc.render_height;
+    wgpuQueueWriteBuffer(gpu->queue, gpu->frustum->buffer, offset, u, sizeof(*u));
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group, 1, &offset);
+    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+    wgpuRenderPassEncoderDraw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
+    box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+}
+
+/** Get the pixels a point takes in a target, at least one.
+ *
+ * @param t The target
+ * @return The pixels
+ */
+static float box_gpu_frustum_scale(
+    const box_gpu_target_t *t)
+{
+    float scale = t->desc.point_height > 0
+        ? (float)t->desc.render_height / (float)t->desc.point_height : 1.0f;
+
+    return glm_max(scale, 1.0f);
+}
+
+void box_gpu_frustum_box(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    mat4 clip_from_box,
+    const vec3 color,
+    WGPURenderPipeline pipeline)
+{
+    static const vec4 corners[4] = {{-1, -1, 0, 1}, {1, -1, 0, 1}, {1, 1, 0, 1}, {-1, 1, 0, 1}};
+    float radius = BOX_GPU_FRUSTUM_RADIUS * box_gpu_frustum_scale(t);
+    box_gpu_frustum_uniforms_t u;
+    int32_t i, count = 0;
+    ecs_os_memset_t(&u, 0, box_gpu_frustum_uniforms_t);
+    glm_mat4_copy(clip_from_box, u.clip_from_local);
+    for (i = 0; i < 4; i ++) {
+        const float *a = corners[i], *b = corners[(i + 1) % 4];
+        vec4 near_a = {a[0], a[1], 1, 1}, near_b = {b[0], b[1], 1, 1};
+        box_gpu_frustum_line(&u, &count, a, b, color, radius);
+        box_gpu_frustum_line(&u, &count, near_a, near_b, color, radius);
+        box_gpu_frustum_line(&u, &count, a, near_a, color, radius);
+    }
+
+    box_gpu_frustum_submit(gpu, pass, t, &u, (uint32_t)count, pipeline);
+}
+
 void box_gpu_frustum_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
@@ -391,9 +457,7 @@ void box_gpu_frustum_draw(
 {
     const box_gpu_lens_t *lens = box_gpu_lens(gpu, slot);
     box_gpu_frustum_uniforms_t u;
-    uint32_t count, offset = box_gpu_frustum_reserve(gpu);
-    float scale = t->desc.point_height > 0
-        ? (float)t->desc.render_height / (float)t->desc.point_height : 1.0f;
+    uint32_t count;
     float reach = 1.0f;
     mat4 proj;
     vec4 eye;
@@ -409,15 +473,9 @@ void box_gpu_frustum_draw(
     }
 
     glm_mat4_mul(proj, u.clip_from_local, u.clip_from_local);
-    u.viewport[0] = (float)t->desc.render_width;
-    u.viewport[1] = (float)t->desc.render_height;
     count = box_gpu_frustum_lines(&v->freeze.camera_data, lens->proj,
-        BOX_GPU_FRUSTUM_GLYPH * reach / proj[1][1], glm_max(scale, 1.0f), &u);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->frustum->buffer, offset, &u, sizeof(u));
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group, 1, &offset);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderDraw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
-    box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        BOX_GPU_FRUSTUM_GLYPH * reach / proj[1][1], box_gpu_frustum_scale(t), &u);
+    box_gpu_frustum_submit(gpu, pass, t, &u, count, pipeline);
 }
 
 #endif

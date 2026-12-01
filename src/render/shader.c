@@ -699,7 +699,16 @@ static bool box_shader_used(
 
     if (handle == BOX_RENDER_SHADER_DEBUG_FRUSTUM) {
         for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->freeze.enabled) {
+            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
+            if (v->freeze.enabled || v->debug.cascades) {
+                result = true;
+            }
+        }
+    }
+
+    if (handle == BOX_RENDER_SHADER_DEBUG_CASCADES) {
+        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
+            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.cascades) {
                 result = true;
             }
         }
@@ -1206,6 +1215,8 @@ void BoxShaderImport(
         BOX_RENDER_SHADER_DEBUG_BVH, true);
     box_shader_builtin(world, state, builtin, "debug_frustum",
         "etc/shaders/debug_frustum.wgsl", BOX_RENDER_SHADER_DEBUG_FRUSTUM, true);
+    box_shader_builtin(world, state, builtin, "debug_cascades",
+        "etc/shaders/debug_cascades.wgsl", BOX_RENDER_SHADER_DEBUG_CASCADES, true);
     box_shader_builtin(world, state, builtin, "texture_graph", "etc/shaders/texture_graph.wgsl",
         BOX_RENDER_SHADER_TEXTURE_GRAPH, true);
 }

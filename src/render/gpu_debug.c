@@ -303,6 +303,7 @@ void box_gpu_debug_init(
         });
     gpu->debug = d;
     box_gpu_frustum_init(gpu);
+    box_gpu_cascades_init(gpu);
 }
 
 /** Release the debug pipelines of some kinds, in every format.
@@ -363,6 +364,7 @@ void box_gpu_debug_fini(
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_frustum_fini(gpu);
+    box_gpu_cascades_fini(gpu);
     if (!d) {
         goto done;
     }
@@ -478,7 +480,7 @@ bool box_gpu_debug_enabled(
     return v->debug.grid.enabled || v->debug.wireframe != WireframeOff ||
         v->debug.overdraw != OverdrawOff || box_gpu_debug_light_probes(v) ||
         box_gpu_debug_reflection_probes(v) || v->debug_box_count > 0 ||
-        box_gpu_frustum_enabled(v);
+        box_gpu_frustum_enabled(v) || box_gpu_cascades_enabled(v);
 }
 
 /** Key of a debug pipeline in the cache.
@@ -1667,7 +1669,7 @@ void box_gpu_debug_record(
     int32_t slot)
 {
     WGPURenderPipeline grid = NULL, wire = NULL, overdraw = NULL, bvh = NULL;
-    WGPURenderPipeline frustum = NULL;
+    WGPURenderPipeline frustum = NULL, tint = NULL, boxes = NULL;
     const box_gpu_probe_pipelines_t *probes = NULL;
     uint32_t lights = 0, reflections = 0, probe_offset = 0;
     WGPUBindGroup grid_group = NULL, bvh_group = NULL;
@@ -1710,7 +1712,14 @@ void box_gpu_debug_record(
         frustum = box_gpu_frustum_pipeline(gpu, t->format);
     }
 
-    if (!overdraw && !grid && !wire && !lights && !reflections && !bvh && !frustum) {
+    if (box_gpu_cascades_enabled(v)) {
+        tint = box_gpu_cascades_pipeline(gpu, t->format);
+        boxes = box_gpu_frustum_pipeline(gpu, t->format);
+    }
+
+    if (!overdraw && !grid && !wire && !lights && !reflections && !bvh && !frustum && !tint &&
+        !boxes)
+    {
         goto done;
     }
 
@@ -1753,6 +1762,10 @@ void box_gpu_debug_record(
         box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
     }
 
+    if (tint) {
+        box_gpu_cascades_tint(gpu, pass, t, tint);
+    }
+
     if (grid) {
         wgpuRenderPassEncoderSetPipeline(pass, grid);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, grid_group, 0, NULL);
@@ -1791,6 +1804,10 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
         box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+    }
+
+    if (boxes) {
+        box_gpu_cascades_boxes(gpu, pass, t, slot, boxes);
     }
 
     if (frustum) {

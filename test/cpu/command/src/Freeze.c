@@ -1,6 +1,6 @@
 /**
  * @file Freeze.c
- * @brief Tests for the freeze command.
+ * @brief Tests for the camera.freeze command.
  */
 
 #include <box.h>
@@ -8,7 +8,7 @@
 #include <string.h>
 
 void Freeze_toggle(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -20,13 +20,13 @@ void Freeze_toggle(void) {
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
     test_bool(ecs_has(world, view, ViewFreeze), true);
 
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "false");
     ecs_os_free(out);
@@ -36,7 +36,7 @@ void Freeze_toggle(void) {
 }
 
 void Freeze_on_off(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -48,25 +48,25 @@ void Freeze_on_off(void) {
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
-    out = box_command_run(world, s, "freeze on", &error);
+    out = box_command_run(world, s, "camera.freeze on", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
     test_bool(ecs_has(world, view, ViewFreeze), true);
 
-    out = box_command_run(world, s, "freeze on", &error);
+    out = box_command_run(world, s, "camera.freeze on", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
     test_bool(ecs_has(world, view, ViewFreeze), true);
 
-    out = box_command_run(world, s, "freeze off", &error);
+    out = box_command_run(world, s, "camera.freeze off", &error);
     test_bool(error, false);
     test_str(out, "false");
     ecs_os_free(out);
     test_bool(ecs_has(world, view, ViewFreeze), false);
 
-    out = box_command_run(world, s, "freeze off", &error);
+    out = box_command_run(world, s, "camera.freeze off", &error);
     test_bool(error, false);
     test_str(out, "false");
     ecs_os_free(out);
@@ -76,7 +76,7 @@ void Freeze_on_off(void) {
 }
 
 void Freeze_named_camera(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -92,7 +92,7 @@ void Freeze_named_camera(void) {
     ecs_entity_t second = ecs_new(world);
     ecs_set(world, second, View, { .camera = other, .order = 1 });
     char *out;
-    out = box_command_run(world, s, "freeze on other", &error);
+    out = box_command_run(world, s, "camera.freeze on other", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
@@ -104,7 +104,7 @@ void Freeze_named_camera(void) {
 }
 
 void Freeze_every_view_of_camera(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -118,7 +118,7 @@ void Freeze_every_view_of_camera(void) {
     ecs_entity_t second = ecs_new(world);
     ecs_set(world, second, View, { .camera = camera, .order = 1 });
     char *out;
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
@@ -130,7 +130,7 @@ void Freeze_every_view_of_camera(void) {
 }
 
 void Freeze_invalid_state(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -142,7 +142,7 @@ void Freeze_invalid_state(void) {
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
-    out = box_command_run(world, s, "freeze maybe", &error);
+    out = box_command_run(world, s, "camera.freeze maybe", &error);
     test_bool(error, true);
     test_assert(strstr(out, "maybe") != NULL);
     ecs_os_free(out);
@@ -152,7 +152,7 @@ void Freeze_invalid_state(void) {
 }
 
 void Freeze_camera_without_view(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -166,7 +166,7 @@ void Freeze_camera_without_view(void) {
     ecs_entity_t other = ecs_entity(world, { .name = "other" });
     ecs_set(world, other, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 100});
     char *out;
-    out = box_command_run(world, s, "freeze on other", &error);
+    out = box_command_run(world, s, "camera.freeze on other", &error);
     test_bool(error, true);
     test_assert(strstr(out, "no view renders") != NULL);
     ecs_os_free(out);
@@ -176,7 +176,7 @@ void Freeze_camera_without_view(void) {
 }
 
 void Freeze_captures_camera(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -188,7 +188,7 @@ void Freeze_captures_camera(void) {
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
@@ -210,7 +210,7 @@ void Freeze_captures_camera(void) {
 }
 
 void Freeze_keeps_focus(void) {
-    // command/freeze
+    // command/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
@@ -222,7 +222,7 @@ void Freeze_keeps_focus(void) {
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "true");
     ecs_os_free(out);
@@ -235,7 +235,7 @@ void Freeze_keeps_focus(void) {
     test_uint(focus.entity, camera);
     test_flt((float)focus.position[0], 1);
 
-    out = box_command_run(world, s, "freeze", &error);
+    out = box_command_run(world, s, "camera.freeze", &error);
     test_bool(error, false);
     test_str(out, "false");
     ecs_os_free(out);

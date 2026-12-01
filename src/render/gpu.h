@@ -3011,6 +3011,86 @@ void box_gpu_frustum_draw(
     int32_t slot,
     WGPURenderPipeline pipeline);
 
+/** Draw the 12 edges of a box in the debug pass of a view, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param clip_from_box Space where the box spans -1 to 1 in x and y and 0 to 1 in z, to clip
+ * space of the view
+ * @param color Linear color
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_frustum_box(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    mat4 clip_from_box,
+    const vec3 color,
+    WGPURenderPipeline pipeline);
+
+/** Create the layouts of the shadow cascades of the debug passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cascades_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines and layouts of the shadow cascades.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_cascades_fini(
+    box_gpu_t *gpu);
+
+/** Check whether a view draws its shadow cascades (ViewDebug.cascades): it has cascades and its
+ * camera has a depth range.
+ *
+ * @param v The view
+ * @return Whether the view draws its cascades
+ */
+bool box_gpu_cascades_enabled(
+    const box_render_view_t *v);
+
+/** Get the pipeline that tints a color format by cascade, created on first use and again when
+ * the shader was recompiled.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL until the shader and the pipeline exist
+ */
+WGPURenderPipeline box_gpu_cascades_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
+/** Tint what each cascade of a view shadows in its debug pass, replacing the group 1 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass, with the group of the view
+ * @param t The target, whose depth the tint reads
+ * @param pipeline The pipeline (box_gpu_cascades_pipeline)
+ */
+void box_gpu_cascades_tint(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    WGPURenderPipeline pipeline);
+
+/** Draw the boxes of the cascades of a view in its debug pass, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param slot Slot of the view in the view buffer
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_cascades_boxes(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    int32_t slot,
+    WGPURenderPipeline pipeline);
+
 /** Record the debug pass of a view after its effects: a render pass that loads the color of the
  * target and reads the depth of the view, drawing the grid, the wireframe of the mesh draws of
  * its cull view, the probes and their boxes, then its frozen camera, if it has any.

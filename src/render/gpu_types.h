@@ -527,6 +527,8 @@ typedef struct box_gpu_debug_t box_gpu_debug_t;
 /** Frozen cameras of the debug passes (gpu_debug_frustum.c) */
 typedef struct box_gpu_frustum_t box_gpu_frustum_t;
 
+typedef struct box_gpu_cascades_t box_gpu_cascades_t;
+
 /** Images of the planar reflections of the views, per target, view and plane slot */
 typedef struct box_gpu_planar_t box_gpu_planar_t;
 
@@ -1974,6 +1976,7 @@ typedef struct box_gpu_t {
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
     box_gpu_frustum_t *frustum;     /**< Frozen cameras of the debug passes */
+    box_gpu_cascades_t *cascades;   /**< Shadow cascades of the debug passes */
     box_gpu_planar_t *planar;       /**< Planar reflections of the views */
     struct box_gpu_env_process_t *environment_process; /**< Processing of the environments,
                                                         *   created on first use */
