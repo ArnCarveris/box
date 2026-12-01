@@ -34,21 +34,6 @@ void box_terrain_dims(
  * place with terrain_vertex (terrain.wgsl) */
 #define BOX_TERRAIN_SURFACE (16)
 
-/** First vector of the holes of a tile in its surface, after their count (terrain.wgsl) */
-#define BOX_TERRAIN_SURFACE_HOLES (7)
-
-/** Check whether a point of a Terrain lies in one of its holes (Terrain.holes).
- *
- * @param t The terrain
- * @param x X in the frame of the terrain
- * @param z Z in the frame of the terrain
- * @return Whether the point is inside a hole, on its edges excluded
- */
-bool box_terrain_in_hole(
-    const Terrain *t,
-    double x,
-    double z);
-
 /** Texels of the heights of a tile beyond each of its edges, for the normals and the morph */
 #define BOX_TERRAIN_BORDER (2)
 
@@ -85,9 +70,6 @@ typedef struct TerrainTile {
                              *   it has both, and the tile draws with masks */
     float clip[4];          /**< Extent of a bounded terrain relative to the center of the tile:
                              *   min x, min z, max x, max z */
-    int32_t hole_count;     /**< Holes the tile cuts, at most BOX_TERRAIN_TILE_HOLES */
-    float holes[BOX_TERRAIN_TILE_HOLES][4]; /**< Holes the tile cuts relative to its center in
-                             *   tile sizes: min x, min z, max x, max z */
 } TerrainTile;
 
 /** Component id of TerrainTile */
@@ -166,8 +148,7 @@ ecs_entity_t box_terrain_mask_node(
  * and the resolution; a slot holds the rows of the heights and after them the rows of the rough
  * heights; p[2] the focus relative to the center of the tile and the morph distances;
  * p[3].x 1 when the tile has masks; p[4] the size, the skirt depth, the level and 1 when bounded;
- * p[5] the clip rectangle; p[6].x the holes the tile cuts and p[7] onward each of them, relative
- * to its center in tile sizes (TerrainTile.holes).
+ * p[5] the clip rectangle.
  *
  * @param tile The tile
  * @param data The surface to fill

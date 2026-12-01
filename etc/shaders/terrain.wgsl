@@ -27,10 +27,6 @@
 // three axes, else the hard projection.
 override material_triplanar: bool = true;
 
-// The tiles cut holes (Terrain.holes): the vertices pass on the holes of their tile and the
-// fragments in them are discarded.
-override terrain_holes: bool = false;
-
 // The bake atlas of the grid mesh of a terrain blend (gpu_terrain.c), blending.bake describing
 // it: layer 0 the square root of the albedo and the occlusion (0 for a cell not baked), layer 1
 // x and z of the normal as n * 0.5 + 0.5, the roughness and the metallic, layer 2 the light of
@@ -47,8 +43,7 @@ override terrain_holes: bool = false;
 // (pack2x16float); material its metallic and roughness, 1 plus its mapping blend (0 without a
 // mapping) and its emission (pack2x16float); extra the planet light slot in its second byte and
 // the dither code of the DrawRange in its high half. relative the position relative to the
-// render origin, which the sun shadows are looked up at. holes_a and holes_b the holes of the
-// tile with terrain_holes (TerrainHoles), zero without.
+// render origin, which the sun shadows are looked up at.
 struct TerrainOut {
     @builtin(position) @invariant pos: vec4f,
     @location(0) world: vec3f,
@@ -60,28 +55,7 @@ struct TerrainOut {
     @location(6) @interpolate(flat) material: vec4u,
     @location(7) @interpolate(flat) extra: u32,
     @location(8) relative: vec3f,
-    @location(9) @interpolate(flat) holes_a: vec4u,
-    @location(10) @interpolate(flat) holes_b: vec4u,
 };
-
-// What a vertex of a tile passes on to the depth prepass: the DepthOut of the meshes, and with
-// terrain_holes its position relative to the center of the tile in tile sizes and the holes of
-// the tile, which fs_terrain_depth discards.
-struct TerrainDepthOut {
-    @builtin(position) @invariant pos: vec4f,
-    @location(0) @interpolate(flat) range: u32,
-    @location(1) unit: vec2f,
-    @location(2) @interpolate(flat) holes_a: vec4u,
-    @location(3) @interpolate(flat) holes_b: vec4u,
-};
-
-// Discard a fragment of a tile in one of its holes, with terrain_holes; unit is its position
-// relative to the center of the tile in tile sizes.
-fn terrain_hole_discard(a: vec4u, b: vec4u, unit: vec2f) {
-    if (terrain_holes && terrain_in_hole(a, b, unit)) {
-        discard;
-    }
-}
 
 // The TerrainTileParams of the instance of a slot, from its surface.
 fn terrain_tile(slot: u32) -> TerrainTileParams {
@@ -141,11 +115,6 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     if (scene_planet_light) {
         o.extra |= shading_planet(shading) << 8u;
     }
-    if (terrain_holes) {
-        let holes = terrain_holes_of(surfaces[slot]);
-        o.holes_a = holes.a;
-        o.holes_b = holes.b;
-    }
     return o;
 }
 
@@ -153,33 +122,10 @@ fn terrain_vertex_out(v: VertexIn) -> TerrainOut {
     return terrain_vertex_out(v);
 }
 
-@vertex fn vs_terrain_depth(v: VertexIn) -> TerrainDepthOut {
+@vertex fn vs_terrain_depth(v: VertexIn) -> DepthOut {
     let slot = slot_of(v.slot);
-    let t = terrain_tile(slot);
-    var o: TerrainDepthOut;
-    o.pos = terrain_clip(slot, terrain_position_of(t, v.position));
-    o.range = vertex_range(v.slot);
-    if (terrain_holes) {
-        let holes = terrain_holes_of(surfaces[slot]);
-        o.unit = terrain_unit(t);
-        o.holes_a = holes.a;
-        o.holes_b = holes.b;
-    }
-    return o;
-}
-
-// The depth prepass of tiles that cut holes (terrain_holes): fs_depth_range, and the fragments in
-// the holes discarded.
-@fragment fn fs_terrain_depth(f: TerrainDepthOut) {
-    range_discard(f.range, f.pos);
-    terrain_hole_discard(f.holes_a, f.holes_b, f.unit);
-}
-
-// fs_count_range of tiles that cut holes.
-@fragment fn fs_terrain_count(f: TerrainDepthOut) -> @location(0) vec4f {
-    range_discard(f.range, f.pos);
-    terrain_hole_discard(f.holes_a, f.holes_b, f.unit);
-    return vec4f(1.0, 0.0, 0.0, 0.0);
+    return DepthOut(terrain_clip(slot, terrain_position_of(terrain_tile(slot), v.position)),
+        vertex_range(v.slot));
 }
 
 fn tf_metallic_roughness(f: TerrainOut) -> vec2f {
@@ -871,7 +817,6 @@ fn terrain_lit(f: TerrainOut, shaded: Surface) -> vec4f {
     if (draw_range && !range_keeps(f.extra >> 16u, f.pos.xy)) {
         discard;
     }
-    terrain_hole_discard(f.holes_a, f.holes_b, f.uv.zw - vec2f(0.5));
     if (scene_planet_light) {
         fragment_planet = (f.extra >> 8u) & 0xFFu;
     }

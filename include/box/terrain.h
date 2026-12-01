@@ -78,9 +78,6 @@ ECS_STRUCT(TileTerrain, {
 /** Levels of detail a Terrain has at most */
 #define BOX_TERRAIN_LEVELS (16)
 
-/** Holes of a Terrain a tile cuts at most: the first ones of Terrain.holes that overlap it */
-#define BOX_TERRAIN_TILE_HOLES (4)
-
 /** Height field drawn as tiles around the WorldFocus entities (or the camera of the first View)
  * with levels of detail, its heights from a node of a texture graph over the world.
  *
@@ -123,22 +120,6 @@ ECS_STRUCT(TileTerrain, {
  * steep rock from stretching and TextureLayers apply on top. The tiles still draw in one batch.
  * A terrain without masks, or without a TextureBlend, draws as before.
  *
- * @par Holes
- * holes are rectangles cut out of the surface, such as the opening of a stairwell that leads
- * below the ground: the tiles neither draw nor cast shadows there, box_terrain_ground finds no
- * ground there and box_terrain_ray passes through, so the controllers walk down into the
- * opening. The height queries still answer with the heights of the height field. A tile cuts
- * the first BOX_TERRAIN_TILE_HOLES holes that overlap it.
- *
- * A height field is solid all the way down for the controllers; thickness makes it a crust, so
- * rooms dug below the ground, reached through a hole, can be walked in.
- *
- * @code
- * ground {
- *   Terrain: {height: height, extent: 100, holes: [{-14, 1, -6, 5}], thickness: 1}
- * }
- * @endcode
- *
  * @code
  * hills {
  *   noise { nodes.Noise: {frequency: 0.004, octaves: 5, fractal: NoiseRidged} }
@@ -178,10 +159,6 @@ ECS_STRUCT(Terrain, {
                              *   query_radius stay after the last request, 0 for 8: longer
                              *   keeps what neighboring requests share instead of making it
                              *   again for each */
-    ecs_vec(vec4) holes;    /**< Rectangles cut out of the surface: min x, min z, max x and max
-                             *   z in the frame of the terrain; empty for none */
-    float thickness;        /**< Depth below the surface within which the controllers collide
-                             *   with the terrain, 0 for solid all the way down */
 });
 
 /** Makes the height, normal and mask channels of a Terrain readable by world position from the

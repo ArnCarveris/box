@@ -2672,10 +2672,6 @@ typedef struct box_render_batch_t {
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
-    bool holes;                 /**< The instances are tiles of a Terrain that cut holes: every
-                                 *   pass draws them with the terrain_holes override and the
-                                 *   hole entry points of the terrain and shadow shaders, which
-                                 *   discard the fragments in the holes of each tile */
     float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for
                                  *   none: the cull pass drops the instances out of range and
                                  *   every pass draws them with the draw_range override, which

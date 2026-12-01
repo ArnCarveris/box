@@ -12,10 +12,6 @@ const TERRAIN_SURFACE: f32 = 16.0;
 // Texels of the heights beyond each edge of a tile (BOX_TERRAIN_BORDER)
 const TERRAIN_BORDER: f32 = 2.0;
 
-// Span of the packed corners of a hole in tile sizes, centered on the tile: a hole reaches half a
-// tile size of span beyond the center of its tile at most, past its edges and skirts
-const TERRAIN_HOLE_SPAN: f32 = 1.5;
-
 struct TerrainVertex {
     position: vec3f,
     normal: vec3f,
@@ -191,54 +187,4 @@ fn terrain_position_of(t: TerrainTileParams, position: vec3f) -> vec3f {
 // Position and normal of a vertex of the tile of surface_data (terrain_vertex_of).
 fn terrain_vertex(position: vec3f) -> TerrainVertex {
     return terrain_vertex_of(terrain_params(), position);
-}
-
-// Position of the vertex terrain_vertex placed last relative to the center of its tile, in tile
-// sizes, which the hole tests compare with the holes of the tile.
-fn terrain_unit(t: TerrainTileParams) -> vec2f {
-    return terrain_grid / (t.grid.w - 1.0) - vec2f(0.5);
-}
-
-// The holes of a tile (TerrainTile.holes, BOX_TERRAIN_TILE_HOLES of them), packed for the
-// fragments of its vertices: two per vector, each as two words of its 16 bit corners, min then
-// max, over TERRAIN_HOLE_SPAN tile sizes; an unused one is empty, its min above its max.
-struct TerrainHoles {
-    a: vec4u,
-    b: vec4u,
-};
-
-// A corner of a hole as a word of two 16 bit coordinates.
-fn terrain_hole_word(v: vec2f) -> u32 {
-    return pack2x16unorm(clamp(v / TERRAIN_HOLE_SPAN + vec2f(0.5), vec2f(0.0), vec2f(1.0)));
-}
-
-// A hole of a tile as two words, empty when the tile has no such hole.
-fn terrain_hole_pack(h: vec4f, used: bool) -> vec2u {
-    if (!used) {
-        return vec2u(pack2x16unorm(vec2f(1.0)), 0u);
-    }
-    return vec2u(terrain_hole_word(h.xy), terrain_hole_word(h.zw));
-}
-
-// The holes of the tile of a surface: its count in p[6].x and the holes from p[7]
-// (BOX_TERRAIN_SURFACE_HOLES).
-fn terrain_holes_of(s: SurfaceData) -> TerrainHoles {
-    let n = s.p[6].x;
-    return TerrainHoles(
-        vec4u(terrain_hole_pack(s.p[7], n > 0.5), terrain_hole_pack(s.p[8], n > 1.5)),
-        vec4u(terrain_hole_pack(s.p[9], n > 2.5), terrain_hole_pack(s.p[10], n > 3.5)));
-}
-
-// Whether a point relative to the center of a tile in tile sizes is inside a packed hole, its
-// edges excluded.
-fn terrain_in_rect(w: vec2u, p: vec2f) -> bool {
-    let lo = (unpack2x16unorm(w.x) - vec2f(0.5)) * TERRAIN_HOLE_SPAN;
-    let hi = (unpack2x16unorm(w.y) - vec2f(0.5)) * TERRAIN_HOLE_SPAN;
-    return all(p > lo) && all(p < hi);
-}
-
-// Whether a point relative to the center of a tile in tile sizes is inside one of its holes.
-fn terrain_in_hole(a: vec4u, b: vec4u, p: vec2f) -> bool {
-    return terrain_in_rect(a.xy, p) || terrain_in_rect(a.zw, p) || terrain_in_rect(b.xy, p) ||
-        terrain_in_rect(b.zw, p);
 }

@@ -45,7 +45,7 @@ bool box_draws_key_eq(
         a->transmissive == b->transmissive && a->water == b->water && a->foam == b->foam &&
         a->dynamic_transform == b->dynamic_transform && a->carried == b->carried &&
         a->dynamic_material == b->dynamic_material && a->mover == b->mover &&
-        a->wrap == b->wrap && a->holes == b->holes && !ecs_os_memcmp(a->textures, b->textures,
+        a->wrap == b->wrap && !ecs_os_memcmp(a->textures, b->textures,
             ECS_SIZEOF(a->textures) + ECS_SIZEOF(a->layers)) &&
         a->shadow == b->shadow && a->fixture == b->fixture && a->bake == b->bake &&
         a->owner == b->owner &&

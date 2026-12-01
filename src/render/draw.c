@@ -844,9 +844,6 @@ static void box_draws_key(
     key->owner = box_portal_owner(world, e);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
-    const TerrainTile *tile = !shape2d && ecs_id(TerrainTile)
-        ? ecs_get(world, e, TerrainTile) : NULL;
-    key->holes = tile && tile->hole_count > 0;
     if (!shape2d) {
         box_draws_range(world, e, key->range);
     }

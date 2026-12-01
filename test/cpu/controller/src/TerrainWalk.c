@@ -153,84 +153,6 @@ static ecs_entity_t tw_walker(
     return fp;
 }
 
-/** Set the holes and the thickness of a terrain.
- *
- * @param world The world
- * @param terrain The terrain
- * @param holes The holes, a vector that owns nothing
- * @param thickness The thickness
- */
-static void tw_shape(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    ecs_vec_t holes,
-    float thickness)
-{
-    Terrain v = *ecs_get(world, terrain, Terrain);
-    v.holes = holes;
-    v.thickness = thickness;
-    ecs_set_ptr(world, terrain, Terrain, &v);
-}
-
-void TerrainWalk_falls_through_hole(void) {
-    // controllers/collision
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t terrain = tw_terrain(world, tw_flat);
-    tw_shape(world, terrain, BOX_VEC_VIEW(vec4, {-2, -2, 2, 2}), 0);
-    ecs_entity_t fp = tw_walker(world, 20);
-    tw_run(world, terrain, 40);
-
-    /* Through the hole down to the ground plane */
-    const Position *p = ecs_get(world, fp, Position);
-    test_assert(fabsf(p->y - 1.7f) < 0.05f);
-
-    ecs_fini(world);
-}
-
-void TerrainWalk_thickness_below(void) {
-    // controllers/collision
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t terrain = tw_terrain(world, tw_flat);
-    tw_shape(world, terrain, (ecs_vec_t){ 0 }, 1);
-    ecs_entity_t fp = tw_walker(world, 1.7f);
-    tw_run(world, terrain, 20);
-
-    /* 3 m below the surface of a crust of 1 m the walker stays on its ground plane */
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 1.7f) < 0.05f);
-
-    /* A solid terrain pushes it up onto its surface */
-    tw_shape(world, terrain, (ecs_vec_t){ 0 }, 0);
-    tw_run(world, terrain, 20);
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 4.7f) < 0.05f);
-
-    ecs_fini(world);
-}
-
-void TerrainWalk_waits_for_heights(void) {
-    // controllers/collision
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t terrain = tw_terrain(world, tw_flat);
-    tw_shape(world, terrain, (ecs_vec_t){ 0 }, 1);
-    ecs_entity_t fp = tw_walker(world, 6);
-    int32_t i;
-    for (i = 0; i < 30; i ++) {
-        ecs_progress(world, 0.1f);
-    }
-
-    /* Held where it was while the heights below it load */
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 6.0f) < 0.05f);
-
-    /* Then it lands on the surface instead of under the crust */
-    tw_run(world, terrain, 40);
-    test_assert(fabsf(ecs_get(world, fp, Position)->y - 4.7f) < 0.05f);
-    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
-
-    ecs_fini(world);
-}
-
 void TerrainWalk_walks_up_slope(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();
@@ -335,6 +257,34 @@ void TerrainWalk_camera_collides(void) {
     test_assert(p->y > 3 + cc->radius - 0.01f);
     test_assert(p->y < 3 + cc->radius + 0.1f);
     test_assert(ecs_get(world, ghost, Position)->y < 3);
+
+    ecs_fini(world);
+}
+
+void TerrainWalk_waits_for_heights(void) {
+    // controllers/collision
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t terrain = tw_terrain(world, tw_flat);
+    ecs_entity_t fp = tw_walker(world, 6);
+    int32_t i;
+
+    /* The first frame finds the terrain, whose heights are not resident yet */
+    ecs_progress(world, 0.1f);
+    float y = ecs_get(world, fp, Position)->y;
+    test_assert(y > 5.5f);
+
+    /* Held where it was while the heights below it load */
+    for (i = 0; i < 30; i ++) {
+        ecs_progress(world, 0.1f);
+    }
+
+    test_assert(fabsf(ecs_get(world, fp, Position)->y - y) < 0.01f);
+
+    /* Then it lands on the surface instead of falling under it */
+    tw_run(world, terrain, 40);
+    test_assert(fabsf(ecs_get(world, fp, Position)->y - 4.7f) < 0.05f);
+    test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);
 
     ecs_fini(world);
 }

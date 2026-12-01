@@ -4,9 +4,9 @@
 //
 // island_height.png holds the heights of the island of the WebGPU-Entities portal-bunker-compound
 // scenario on a 0.5 m grid from x -80, z -70 (273 by 361 pixels): red and green the height as 16
-// bits over -14..2 m, blue 255 where grass grows. The stairwell opening (x -14..-6, z 1..5) is a
-// hole of the terrain, and the terrain is a crust of a meter, so the rooms dug below it can be
-// walked in.
+// bits over -14..2 m, blue 255 where grass grows. The stairwell (x -14..-6, z 1..5) is an area
+// under the terrain, which the outdoors owns, so the terrain is seen and walked from the stairwell
+// and the rooms below it only through their portals.
 using box.transform
 using box.geometry
 using box.material
@@ -65,9 +65,7 @@ island {
       levels: 5,
       extent: 112,
       min_height: -14,
-      max_height: 3,
-      holes: [{-14, 1, -6, 5}],
-      thickness: 1
+      max_height: 3
     }
 
     texture.Blend: {layers: [island_sand_layer, island_grass_layer]}

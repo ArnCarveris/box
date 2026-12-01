@@ -408,46 +408,6 @@ void TerrainQuery_ray(void) {
     ecs_fini(world);
 }
 
-void TerrainQuery_holes(void) {
-    ecs_entity_t terrain;
-    ecs_world_t *world = tq_world(&terrain, false, 0);
-    Terrain v = *ecs_get(world, terrain, Terrain);
-    v.holes = BOX_VEC_VIEW(vec4, {0, 0, 10, 10});
-    ecs_set_ptr(world, terrain, Terrain, &v);
-    ecs_progress(world, 0);
-    tq_fill(world, terrain, -1, tq_flat);
-
-    /* The heights stay those of the height field */
-    float h = 0;
-    test_bool(box_terrain_height(world, terrain, 5, 5, &h), true);
-    test_flt(h, 3);
-
-    /* There is no ground in the hole, and there is around it */
-    float y = 7;
-    vec3 n = {1, 0, 0};
-    test_bool(box_terrain_ground(world, terrain, 5, 5, &y, n), false);
-    test_flt(y, 0);
-    test_flt(n[1], 1);
-    test_bool(box_terrain_ground(world, terrain, 15, 5, &y, n), true);
-    test_flt(y, 3);
-    test_bool(box_terrain_ground(world, terrain, 0, 5, &y, NULL), true);
-
-    /* A ray passes through the hole and hits beside it */
-    ecs_entity_t hit = 0;
-    float t = 0;
-    test_bool(box_terrain_ray(world, 0, (vec3){5, 20, 5}, (vec3){0, -1, 0}, 0, &hit, &t),
-        false);
-    test_bool(box_terrain_ray(world, 0, (vec3){15, 20, 5}, (vec3){0, -1, 0}, 0, &hit, &t),
-        true);
-    test_uint(hit, terrain);
-    test_assert(fabsf(t - 17) < TQ_EPS);
-
-    /* A slanted ray that crosses 3 m in the hole goes on below the ground */
-    test_bool(box_terrain_ray(world, 0, (vec3){2, 6, 5}, (vec3){1, -1, 0}, 0, &hit, &t),
-        false);
-    ecs_fini(world);
-}
-
 void TerrainQuery_script(void) {
     ecs_entity_t terrain;
     ecs_world_t *world = tq_world(&terrain, true, 0);

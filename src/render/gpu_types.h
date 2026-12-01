@@ -352,10 +352,8 @@ static inline void box_gpu_api_copy_buffer(
  * Then the plain ones of the swaying meshes with per vertex data, which read it for the pivots of
  * a WindSway (of meshes then of surfaces, without then with a DrawRange).
  *
- * Then those of the impostor cards, without then with a DrawRange.
- *
- * Then those of the Terrain tiles that cut holes, without then with a DrawRange */
-#define BOX_GPU_SHADOW_VARIANTS (46)
+ * Then those of the impostor cards, without then with a DrawRange */
+#define BOX_GPU_SHADOW_VARIANTS (44)
 
 /** Color format of the HDR target a view with effects renders into */
 #define BOX_GPU_HDR_FORMAT (WGPUTextureFormat_RGBA16Float)

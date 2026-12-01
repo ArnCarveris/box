@@ -268,7 +268,6 @@ void BoxTerrainImport(
     });
 
     ECS_META_COMPONENT(world, Terrain);
-    box_owned_hooks(world, Terrain, BOX_OWNED_VEC(Terrain, holes, vec4));
     ECS_META_COMPONENT(world, TerrainStatus);
     ecs_add_pair(world, ecs_id(TerrainStatus), EcsOnInstantiate, EcsDontInherit);
     ECS_TAG_DEFINE(world, TerrainSampled);

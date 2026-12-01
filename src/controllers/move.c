@@ -542,8 +542,7 @@ static bool box_move_steep(
  * nearest point of a plane at once.
  *
  * The distance to it and the direction from it to the center of the cap give the contact; a
- * cap whose center is below the surface is as deep as the plane of the surface above it says,
- * unless it is deeper than the Terrain.thickness, below the crust of the terrain.
+ * cap whose center is below the surface is as deep as the plane of the surface above it says.
  *
  * @param m The move
  * @param terrain The terrain
@@ -551,7 +550,7 @@ static bool box_move_steep(
  * @param normal Receives the direction from the surface towards the cap
  * @param surface Receives the normal of the surface at the nearest point
  * @return The gap, negative by the depth when they overlap, FLT_MAX where the terrain is not
- * resident, has a hole or is thinner than the depth of the cap
+ * resident
  */
 static float box_move_terrain_separation(
     const box_move_t *m,
@@ -560,16 +559,10 @@ static float box_move_terrain_separation(
     vec3 normal,
     vec3 surface)
 {
-    const Terrain *t = ecs_get(m->world, terrain, Terrain);
     float r = m->body->radius, y = 0, best = FLT_MAX, result = FLT_MAX;
-    float thickness = t && isfinite(t->thickness) && t->thickness > 0.0f ? t->thickness : 0.0f;
     vec3 n, p = { 0, 0, 0 }, pn = { 0, 1, 0 }, d;
     int32_t i, j;
     if (!box_terrain_ground(m->world, terrain, a[0], a[2], &y, n)) {
-        goto done;
-    }
-
-    if (thickness > 0.0f && y - a[1] > thickness) {
         goto done;
     }
 
@@ -1171,10 +1164,10 @@ static void box_move_clip(
 }
 
 /** Find whether the feet are over a terrain whose heights below them are not resident yet, and
- * ask for them. Over a hole or outside the extent of a terrain they are not waiting for it.
+ * ask for them. Outside the extent of a terrain they are not waiting for it.
  *
  * A move holds such feet instead of letting them fall: when the heights arrive, they would be
- * below the crust of the terrain (Terrain.thickness) and stay under its surface.
+ * under the surface of the terrain and stay there.
  *
  * @param m The move
  * @param feet The feet
@@ -1197,7 +1190,6 @@ static bool box_move_wait(
         x = (double)feet[0] - o[0];
         z = (double)feet[2] - o[2];
         if ((t->extent > 0 && (fabs(x) >= t->extent || fabs(z) >= t->extent)) ||
-            box_terrain_in_hole(t, x, z) ||
             box_terrain_resident(m->world, m->terrains[i], x - r, z - r, x + r, z + r))
         {
             continue;

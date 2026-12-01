@@ -5,9 +5,8 @@
  * tiles around it and drops far ones within the budget, and a shift of the world origin changes
  * nothing visible.
  *
- * The scenes are test/assets/terrain/bounded.flecs (hills seen from the south),
- * test/assets/terrain/cracks.flecs (rugged ridges seen steeply from above over a magenta clear)
- * and test/assets/terrain/holes.flecs (flat ground with a hole over a slab, seen from above).
+ * The scenes are test/assets/terrain/bounded.flecs (hills seen from the south) and
+ * test/assets/terrain/cracks.flecs (rugged ridges seen steeply from above over a magenta clear).
  */
 
 #include <box.h>
@@ -200,65 +199,6 @@ void Terrain_bounded_renders(void) {
     const TerrainStatus *status = ecs_get(world, terrain, TerrainStatus);
     test_assert(status->tiles[0] > 0);
     test_assert(status->gpu_bytes > 0);
-    terrain_expect_no_errors(world);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-/** Check whether a pixel is the lit yellow slab of the hole scene.
- *
- * @param px The pixel
- * @return Whether it is a bright yellow, too bright for the slab in shadow
- */
-static bool terrain_is_yellow(
-    const unsigned char *px)
-{
-    return px[0] > 170 && px[1] > 150 && px[2] < px[1] / 2;
-}
-
-/** Check whether a pixel is the green ground of the hole scene.
- *
- * @param px The pixel
- * @return Whether green leads
- */
-static bool terrain_is_green(
-    const unsigned char *px)
-{
-    return px[1] > px[0] + 20 && px[1] > px[2] + 20;
-}
-
-void Terrain_holes_cut(void) {
-    // terrain/terrain_tiles
-    ecs_world_t *world = terrain_world("test/assets/terrain/holes.flecs");
-    ecs_entity_t terrain = ecs_lookup(world, "terrain_holes.ground");
-    test_assert(terrain != 0);
-    terrain_settle(world, terrain);
-    unsigned char *px = terrain_frame(world, "terrain_holes.png");
-
-    // The middle shows the slab below the hole, lit by the sun through it; the ground around
-    // it and toward the edges is green, and nothing shows the clear
-    int32_t cx = TERRAIN_WIDTH / 2, cy = TERRAIN_HEIGHT / 2, i, magenta = 0;
-    const unsigned char *center = &px[(cy * TERRAIN_WIDTH + cx) * 4];
-    const unsigned char *inside = &px[(cy * TERRAIN_WIDTH + cx + 12) * 4];
-    const unsigned char *outside = &px[(cy * TERRAIN_WIDTH + cx + 28) * 4];
-    const unsigned char *edge = &px[(cy * TERRAIN_WIDTH + 6) * 4];
-    for (i = 0; i < TERRAIN_WIDTH * TERRAIN_HEIGHT; i ++) {
-        magenta += terrain_is_magenta(&px[i * 4]);
-    }
-
-    if (!terrain_is_yellow(center) || !terrain_is_yellow(inside) ||
-        !terrain_is_green(outside) || !terrain_is_green(edge) || magenta)
-    {
-        printf("center %d %d %d, inside %d %d %d, outside %d %d %d, edge %d %d %d, "
-            "magenta %d\n", center[0], center[1], center[2], inside[0], inside[1], inside[2],
-            outside[0], outside[1], outside[2], edge[0], edge[1], edge[2], magenta);
-    }
-
-    test_assert(terrain_is_yellow(center));
-    test_assert(terrain_is_yellow(inside));
-    test_assert(terrain_is_green(outside));
-    test_assert(terrain_is_green(edge));
-    test_int(magenta, 0);
     terrain_expect_no_errors(world);
     stbi_image_free(px);
     ecs_fini(world);
