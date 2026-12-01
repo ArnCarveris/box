@@ -302,6 +302,7 @@ void box_gpu_debug_init(
             .bindGroupLayouts = bvh_groups
         });
     gpu->debug = d;
+    box_gpu_frustum_init(gpu);
 }
 
 /** Release the debug pipelines of some kinds, in every format.
@@ -361,6 +362,7 @@ void box_gpu_debug_fini(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = gpu->debug;
+    box_gpu_frustum_fini(gpu);
     if (!d) {
         goto done;
     }
@@ -442,6 +444,8 @@ void box_gpu_debug_begin(
         gpu->debug->probe_used = 0;
         gpu->debug->bvh_used = 0;
     }
+
+    box_gpu_frustum_begin(gpu);
 }
 
 /** Check whether a view draws its light probes: it has them on and samples a volume.
@@ -473,7 +477,8 @@ bool box_gpu_debug_enabled(
 {
     return v->debug.grid.enabled || v->debug.wireframe != WireframeOff ||
         v->debug.overdraw != OverdrawOff || box_gpu_debug_light_probes(v) ||
-        box_gpu_debug_reflection_probes(v) || v->debug_box_count > 0;
+        box_gpu_debug_reflection_probes(v) || v->debug_box_count > 0 ||
+        box_gpu_frustum_enabled(v);
 }
 
 /** Key of a debug pipeline in the cache.
@@ -1662,6 +1667,7 @@ void box_gpu_debug_record(
     int32_t slot)
 {
     WGPURenderPipeline grid = NULL, wire = NULL, overdraw = NULL, bvh = NULL;
+    WGPURenderPipeline frustum = NULL;
     const box_gpu_probe_pipelines_t *probes = NULL;
     uint32_t lights = 0, reflections = 0, probe_offset = 0;
     WGPUBindGroup grid_group = NULL, bvh_group = NULL;
@@ -1700,7 +1706,11 @@ void box_gpu_debug_record(
         bvh = box_gpu_debug_bvh_pipeline(gpu, t->format);
     }
 
-    if (!overdraw && !grid && !wire && !lights && !reflections && !bvh) {
+    if (box_gpu_frustum_enabled(v)) {
+        frustum = box_gpu_frustum_pipeline(gpu, t->format);
+    }
+
+    if (!overdraw && !grid && !wire && !lights && !reflections && !bvh && !frustum) {
         goto done;
     }
 
@@ -1781,6 +1791,10 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
         box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+    }
+
+    if (frustum) {
+        box_gpu_frustum_draw(gpu, pass, t, v, slot, frustum);
     }
 
     wgpuRenderPassEncoderEnd(pass);

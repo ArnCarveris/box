@@ -105,6 +105,9 @@
  * debug pass of a view */
 #define BOX_RENDER_SHADER_DEBUG_BVH (63)
 
+/** Shader handle of the engine shader that draws the frozen camera of the debug pass of a view */
+#define BOX_RENDER_SHADER_DEBUG_FRUSTUM (23)
+
 /** Shader handle of the engine shader of the color grading pass */
 #define BOX_RENDER_SHADER_GRADING (56)
 

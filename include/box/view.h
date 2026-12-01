@@ -201,7 +201,8 @@ ECS_STRUCT(BvhDebug, {
 #define BOX_VIEW_DEBUG_BOXES_MAX (1048576)
 
 /** Debug drawing of a view, in a pass after its effects into the color of its target, with the
- * depth of the view read only. All zero (a C literal View) draws nothing and records no pass.
+ * depth of the view read only. All zero (a C literal View) draws nothing and records no pass,
+ * unless the view is frozen (ViewFreeze), which draws the frozen camera.
  *
  * A screenshot (capture) of a camera that a view renders includes its debug drawing, as on
  * screen. The probe and reflection captures, the bakes and a screenshot of a camera that no

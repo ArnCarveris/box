@@ -2911,9 +2911,66 @@ void box_gpu_debug_mesh_adjacency(
 void box_gpu_debug_mesh_free(
     box_gpu_mesh_t *m);
 
+/** Create the layouts of the frozen cameras of the debug passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_init(
+    box_gpu_t *gpu);
+
+/** Release the pipelines, layouts and buffer of the frozen cameras.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_fini(
+    box_gpu_t *gpu);
+
+/** Start the frozen cameras of a packet, which fill the uniform buffer from its start.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_frustum_begin(
+    box_gpu_t *gpu);
+
+/** Check whether a view draws its frozen camera: it is frozen and the camera has a depth range.
+ *
+ * @param v The view
+ * @return Whether the view draws its frozen camera
+ */
+bool box_gpu_frustum_enabled(
+    const box_render_view_t *v);
+
+/** Get the pipeline that draws frozen cameras into a color format, created on first use and
+ * again when the shader was recompiled.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @return The pipeline, NULL until the shader and the pipeline exist
+ */
+WGPURenderPipeline box_gpu_frustum_pipeline(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format);
+
+/** Draw the frozen camera of a view in its debug pass, replacing the group 0 of the pass.
+ *
+ * @param gpu The backend
+ * @param pass The debug pass
+ * @param t The target
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ */
+void box_gpu_frustum_draw(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    int32_t slot,
+    WGPURenderPipeline pipeline);
+
 /** Record the debug pass of a view after its effects: a render pass that loads the color of the
  * target and reads the depth of the view, drawing the grid, the wireframe of the mesh draws of
- * its cull view, then the probes and their boxes. A view without any records nothing.
+ * its cull view, the probes and their boxes, then its frozen camera, if it has any.
  *
  * A debug item whose shader is not compiled yet draws nothing.
  *

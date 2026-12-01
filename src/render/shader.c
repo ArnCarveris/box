@@ -562,7 +562,8 @@ done:
  * draws the debug grid and a view of the packet has it enabled, or it draws the wireframe and
  * a view of the packet has one, or it draws the probe debug views and a view of the packet has
  * one enabled, or it draws the overdraw heat map and a view of the packet has it enabled, or it
- * draws the boxes of the spatial index trees and a view of the packet has some, or it
+ * draws the boxes of the spatial index trees and a view of the packet has some, or it draws frozen
+ * cameras and a view of the packet shows one, or it
  * is the extended mesh shader and the scene of a view enables a material feature, or it is the
  * layers module of a mesh shader and the scene of a view enables Scene.texture_layers (and a
  * shading feature of the extended mesh shader for its one) or a batch draws with it, or it is the
@@ -691,6 +692,14 @@ static bool box_shader_used(
     if (handle == BOX_RENDER_SHADER_DEBUG_BVH) {
         for (i = 0; i < ecs_vec_count(&p->views); i ++) {
             if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug_box_count) {
+                result = true;
+            }
+        }
+    }
+
+    if (handle == BOX_RENDER_SHADER_DEBUG_FRUSTUM) {
+        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
+            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->freeze.enabled) {
                 result = true;
             }
         }
@@ -1193,6 +1202,8 @@ void BoxShaderImport(
         "etc/shaders/debug_overdraw.wgsl", BOX_RENDER_SHADER_DEBUG_OVERDRAW, true);
     box_shader_builtin(world, state, builtin, "debug_bvh", "etc/shaders/debug_bvh.wgsl",
         BOX_RENDER_SHADER_DEBUG_BVH, true);
+    box_shader_builtin(world, state, builtin, "debug_frustum",
+        "etc/shaders/debug_frustum.wgsl", BOX_RENDER_SHADER_DEBUG_FRUSTUM, true);
     box_shader_builtin(world, state, builtin, "texture_graph", "etc/shaders/texture_graph.wgsl",
         BOX_RENDER_SHADER_TEXTURE_GRAPH, true);
 }

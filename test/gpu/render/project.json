@@ -85,7 +85,13 @@
                     "camera_moves_before_capture_frame",
                     "occlusion_moved_away",
                     "lod",
-                    "shadow"
+                    "shadow",
+                    "camera_drawn",
+                    "camera_hidden",
+                    "camera_drawn_orthographic",
+                    "camera_drawn_no_far_plane",
+                    "camera_unmoved",
+                    "camera_thaw"
                 ]
             },
             {
