@@ -4,6 +4,8 @@
  */
 
 #include "gpu_portal_stencil.h"
+#include "../portal/portal.h"
+#include "gpu_cull.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -44,6 +46,7 @@ struct box_gpu_portal_stencil_t {
     WGPUShaderModule shader;        /**< The shader of the marks */
     WGPUPipelineLayout layout;      /**< Only the view layout at 0 */
     box_gpu_portal_stencil_format_t formats[BOX_GPU_PORTAL_STENCIL_FORMATS]; /**< Pipelines */
+    box_gpu_portal_stencil_format_t depth; /**< Pipelines of a depth prepass, no color target */
     WGPUBuffer verts;               /**< Vertices of the marks of the packet, vec4 */
     uint64_t size;                  /**< Bytes of the vertex buffer */
     uint64_t used;                  /**< Bytes uploaded in this frame */
@@ -89,6 +92,12 @@ void box_gpu_portal_stencil_fini(
         }
     }
 
+    for (k = 0; k < BOX_GPU_PORTAL_STENCIL_STEPS; k ++) {
+        if (s->depth.steps[k]) {
+            wgpuRenderPipelineRelease(s->depth.steps[k]);
+        }
+    }
+
     if (s->verts) {
         wgpuBufferRelease(s->verts);
     }
@@ -104,7 +113,8 @@ done:
 /** Create the pipeline of one draw of a mark.
  *
  * @param gpu The backend
- * @param format The color format of the pass
+ * @param format The color format of the pass, Undefined for a depth prepass without a color
+ * target
  * @param step 0 for A, 1 for B, 2 for C
  * @return The pipeline
  */
@@ -171,7 +181,7 @@ static WGPURenderPipeline box_gpu_portal_stencil_pipeline(
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .fragment = format == WGPUTextureFormat_Undefined ? NULL : &fragment
     };
 
     return wgpuDeviceCreateRenderPipeline(gpu->device, &desc);
@@ -180,7 +190,7 @@ static WGPURenderPipeline box_gpu_portal_stencil_pipeline(
 /** Get the pipelines of the marks for a color format, created on first use.
  *
  * @param gpu The backend
- * @param format The color format of the pass
+ * @param format The color format of the pass, Undefined for a depth prepass
  * @return The pipelines, NULL when every slot holds another format
  */
 static const box_gpu_portal_stencil_format_t* box_gpu_portal_stencil_format(
@@ -190,6 +200,17 @@ static const box_gpu_portal_stencil_format_t* box_gpu_portal_stencil_format(
     box_gpu_portal_stencil_t *s = gpu->portal_stencil;
     box_gpu_portal_stencil_format_t *result = NULL;
     int32_t i, k;
+
+    if (format == WGPUTextureFormat_Undefined) {
+        if (!s->depth.steps[0]) {
+            for (k = 0; k < BOX_GPU_PORTAL_STENCIL_STEPS; k ++) {
+                s->depth.steps[k] = box_gpu_portal_stencil_pipeline(gpu, format, k);
+            }
+        }
+
+        result = &s->depth;
+        goto done;
+    }
 
     for (i = 0; i < BOX_GPU_PORTAL_STENCIL_FORMATS && !result; i ++) {
         box_gpu_portal_stencil_format_t *f = &s->formats[i];
@@ -206,6 +227,7 @@ static const box_gpu_portal_stencil_format_t* box_gpu_portal_stencil_format(
         }
     }
 
+done:
     return result;
 }
 
@@ -253,7 +275,8 @@ bool box_gpu_portal_stencil_draw(
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
-    const box_render_view_t *v)
+    const box_render_view_t *v,
+    int32_t level)
 {
     box_gpu_portal_stencil_t *s = gpu->portal_stencil;
     const box_gpu_portal_stencil_format_t *f = NULL;
@@ -269,12 +292,20 @@ bool box_gpu_portal_stencil_draw(
         goto done;
     }
 
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, s->verts, 0, s->used);
     for (i = 0; i < v->mark_count; i ++) {
         const box_render_portal_mark_t *mark = ecs_vec_get_t(&packet->portal_marks,
             box_render_portal_mark_t, v->mark_first + i);
         uint32_t first = (uint32_t)mark->first;
         uint32_t count = (uint32_t)mark->count;
+
+        if (mark->level != level) {
+            continue;
+        }
+
+        if (!result) {
+            wgpuRenderPassEncoderSetVertexBuffer(pass, 0, s->verts, 0, s->used);
+            result = true;
+        }
 
         wgpuRenderPassEncoderSetPipeline(pass, f->steps[0]);
         wgpuRenderPassEncoderSetStencilReference(pass, mark->parent);
@@ -289,9 +320,207 @@ bool box_gpu_portal_stencil_draw(
         wgpuRenderPassEncoderDraw(pass, count, 1, first, 0);
     }
 
-    wgpuRenderPassEncoderSetStencilReference(pass, 0);
-    result = true;
+    if (result) {
+        wgpuRenderPassEncoderSetStencilReference(pass, 0);
+    }
+
 done:
+    return result;
+}
+
+WGPUStencilFaceState box_gpu_portal_stencil_face(void)
+{
+    WGPUStencilFaceState result = {
+        .compare = WGPUCompareFunction_Equal,
+        .failOp = WGPUStencilOperation_Keep,
+        .depthFailOp = WGPUStencilOperation_Keep,
+        .passOp = WGPUStencilOperation_Keep
+    };
+
+    return result;
+}
+
+int32_t box_gpu_portal_stencil_levels(
+    const box_render_packet_t *packet,
+    const box_render_view_t *v)
+{
+    int32_t i, result = 1;
+
+    for (i = 0; v->region_count && i < v->mark_count; i ++) {
+        const box_render_portal_mark_t *mark = ecs_vec_get_t(&packet->portal_marks,
+            box_render_portal_mark_t, v->mark_first + i);
+
+        if (mark->level + 1 > result) {
+            result = mark->level + 1;
+        }
+    }
+
+    return result;
+}
+
+/** Get what a view sees of an area.
+ *
+ * @param packet The packet
+ * @param v The view, which has portal regions
+ * @param area Index of the area in the portal index
+ * @return Its portal region, NULL for an area the view does not see
+ */
+static const box_render_portal_region_t* box_gpu_portal_stencil_region(
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t area)
+{
+    const box_render_portal_region_t *result = NULL;
+
+    if (area < 0 || area >= v->region_count) {
+        goto done;
+    }
+
+    result = ecs_vec_get_t(&packet->portal_regions, box_render_portal_region_t,
+        v->region_first + area);
+    if (!result->levels) {
+        result = NULL;
+    }
+
+done:
+    return result;
+}
+
+box_gpu_portal_test_t box_gpu_portal_stencil_test(
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    uint32_t owner)
+{
+    box_gpu_portal_test_t result = { .levels = 1u, .tested = false, .ref = 0 };
+    int32_t first = (int32_t)(owner % BOX_PORTAL_OWNER_SECOND) - 1;
+    int32_t second = (int32_t)(owner / BOX_PORTAL_OWNER_SECOND) - 1;
+    const box_render_portal_region_t *a, *b;
+
+    if (!v->region_count || !owner) {
+        goto done;
+    }
+
+    a = box_gpu_portal_stencil_region(packet, v, first);
+    b = box_gpu_portal_stencil_region(packet, v, second);
+    result.levels = 0;
+
+    if (a) {
+        result.levels |= a->levels;
+    }
+
+    if (second < 0 && a && a->tested) {
+        result.tested = true;
+        result.ref = (uint32_t)a->value & BOX_RENDER_STENCIL_REGION;
+        goto done;
+    }
+
+    if (b) {
+        result.levels |= b->levels;
+    }
+
+    result.levels &= ~result.levels + 1u;
+done:
+    return result;
+}
+
+uint64_t box_gpu_portal_stencil_outdoors(
+    const box_render_view_t *v)
+{
+    uint64_t result = 1u;
+
+    if (v->region_count) {
+        result = v->outdoor_regions;
+    }
+
+    return result;
+}
+
+box_gpu_portal_test_t* box_gpu_portal_stencil_tests(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    const box_gpu_cull_view_t *cv)
+{
+    box_gpu_portal_test_t *result = NULL;
+    int32_t i;
+
+    if (!v->region_count || !cv || !cv->draw_count) {
+        goto done;
+    }
+
+    result = ecs_os_malloc_n(box_gpu_portal_test_t, cv->draw_count);
+    for (i = 0; i < cv->draw_count; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+
+        result[i] = box_gpu_portal_stencil_test(packet, v, b->area);
+    }
+
+done:
+    return result;
+}
+
+box_gpu_portal_test_t box_gpu_portal_stencil_of(
+    const box_gpu_portal_test_t *tests,
+    int32_t i)
+{
+    box_gpu_portal_test_t result = { .levels = 1u, .tested = false, .ref = 0 };
+
+    if (tests) {
+        result = tests[i];
+    }
+
+    return result;
+}
+
+bool box_gpu_portal_stencil_grass(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    WGPUTextureFormat format,
+    bool equal,
+    int32_t phase)
+{
+    box_gpu_portal_test_t outdoors = box_gpu_portal_stencil_test(packet, v,
+        BOX_PORTAL_OWNER_OUTDOORS);
+    bool result = false;
+
+    if (!outdoors.levels) {
+        goto done;
+    }
+
+    if (v->region_count) {
+        wgpuRenderPassEncoderSetStencilReference(pass, outdoors.ref);
+    }
+
+    result = box_gpu_grass_draw(gpu, pass, packet, v, format, equal, phase, outdoors.tested);
+done:
+    return result;
+}
+
+bool box_gpu_portal_stencil_next(
+    WGPURenderPassEncoder pass,
+    const box_render_view_t *v,
+    int32_t *region)
+{
+    uint64_t regions = box_gpu_portal_stencil_outdoors(v);
+    bool result = false;
+    int32_t r;
+
+    for (r = *region + 1; r < 64 && !result; r ++) {
+        if (regions & (1ull << r)) {
+            result = true;
+            *region = r;
+        }
+    }
+
+    if (result) {
+        wgpuRenderPassEncoderSetStencilReference(pass, (uint32_t)*region);
+    }
+
     return result;
 }
 

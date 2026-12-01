@@ -17,9 +17,13 @@ typedef struct box_render_portal_marks_t {
     int32_t count;          /**< Entries */
     const float *eye;       /**< World position of the eye */
     int32_t *region;        /**< Per entry, its region */
+    int32_t *level;         /**< Per entry, the marks between the eye and its pixels */
     bool *own;              /**< Per entry, whether it marks a region of its own */
     float *distance;        /**< Per entry, how far the eye is from its clipped portal */
     bool *visited;          /**< Per entry, whether its marks were written */
+    int32_t *ids;           /**< Per area of the index, the region its first own entry
+                             *   marked, -1 for none */
+    int32_t area_count;     /**< Areas of the index */
     uint32_t values[BOX_RENDER_PORTAL_REGIONS]; /**< Per region, its stencil value */
     box_render_packet_t *p; /**< The packet the marks are appended to */
 } box_render_portal_marks_t;
@@ -114,7 +118,11 @@ static float box_render_portal_marks_nearest(
     return result;
 }
 
-/** Give every entry its region and every region its stencil value.
+/** Give every entry its region and level and every region its stencil value.
+ *
+ * An area gets a region the first time an entry of it can mark one, its later entries reuse it;
+ * an entry the eye stands in, one without a visible opening or one past the last region keeps
+ * the region of its parent. Only an entry that marks a region is one level behind its parent.
  *
  * @param m The marks
  */
@@ -125,21 +133,47 @@ static void box_render_portal_marks_regions(
     int32_t i, regions = 1;
     vec3 clipped[BOX_PORTAL_POLY_MAX];
 
+    for (i = 0; i < m->area_count; i ++) {
+        m->ids[i] = -1;
+    }
+
     for (i = 0; i < m->count; i ++) {
         const box_portal_entry_t *e = &m->entries[i];
+        bool known = e->area >= 0 && e->area < m->area_count;
         bool own = false;
 
         m->region[i] = 0;
+        m->level[i] = 0;
         m->distance[i] = 0;
         m->visited[i] = false;
 
-        if (e->parent >= 0) {
+        if (e->parent < 0) {
+            if (known && m->ids[e->area] < 0) {
+                m->ids[e->area] = 0;
+            }
+        } else {
             const box_portal_portal_t *portal = &m->portals[e->via];
             bool standing = !portal->pass_through && e->whole && e->depth > 0;
             int32_t corners = box_render_portal_marks_clip(m, i, clipped);
+            int32_t parent = m->region[e->parent];
+            int32_t region = parent;
 
-            own = !standing && regions < BOX_RENDER_PORTAL_REGIONS && corners >= 3;
-            m->region[i] = own ? regions ++ : m->region[e->parent];
+            if (!standing && corners >= 3) {
+                if (known && m->ids[e->area] >= 0) {
+                    region = m->ids[e->area];
+                } else if (regions < BOX_RENDER_PORTAL_REGIONS) {
+                    region = regions ++;
+
+                    if (known) {
+                        m->ids[e->area] = region;
+                    }
+                }
+            }
+
+            own = region != parent;
+            m->region[i] = region;
+            m->level[i] = m->level[e->parent] + (own ? 1 : 0);
+
             if (own) {
                 m->distance[i] = box_render_portal_marks_nearest(m->eye, clipped, corners);
             }
@@ -153,6 +187,48 @@ static void box_render_portal_marks_regions(
 
     for (i = 0; i < BOX_RENDER_PORTAL_REGIONS; i ++) {
         m->values[i] = (uint32_t)i | (wet[i] ? 0u : BOX_RENDER_STENCIL_DRY);
+    }
+}
+
+/** Write per area of the index what the view sees of it: the stencil value of its region and
+ * the levels of its entries. An area whose entries do not all share one region draws untested
+ * in the nearest of their levels.
+ *
+ * @param m The marks
+ * @param out Per area of the index, receives what the view sees of it
+ */
+static void box_render_portal_marks_areas(
+    const box_render_portal_marks_t *m,
+    box_render_portal_region_t *out)
+{
+    int32_t i;
+
+    for (i = 0; i < m->area_count; i ++) {
+        out[i] = (box_render_portal_region_t){
+            .value = 0,
+            .tested = true,
+            .levels = 0
+        };
+    }
+
+    for (i = 0; i < m->count; i ++) {
+        const box_portal_entry_t *e = &m->entries[i];
+        uint8_t value = (uint8_t)m->values[m->region[i]];
+        int32_t level = glm_min(m->level[i], BOX_RENDER_PORTAL_LEVELS - 1);
+        box_render_portal_region_t *r;
+
+        if (e->area < 0 || e->area >= m->area_count) {
+            continue;
+        }
+
+        r = &out[e->area];
+        if (!r->levels) {
+            r->value = value;
+        } else if (r->value != value) {
+            r->tested = false;
+        }
+
+        r->levels |= (uint16_t)(1u << level);
     }
 }
 
@@ -175,6 +251,7 @@ static void box_render_portal_marks_add(
     mark->count = (corners - 2) * 3;
     mark->parent = m->values[m->region[e->parent]];
     mark->child = m->values[m->region[at]];
+    mark->level = glm_min(m->level[at], BOX_RENDER_PORTAL_LEVELS - 1);
 
     vec4 *verts = ecs_vec_grow_t(NULL, &m->p->portal_mark_verts, vec4, mark->count);
 
@@ -235,20 +312,26 @@ void box_render_portal_marks(
         .entries = ecs_vec_first_t(&vis->entries, box_portal_entry_t),
         .count = count,
         .eye = eye,
+        .area_count = ecs_vec_count(&index->areas),
         .p = p
     };
 
     v->mark_first = ecs_vec_count(&p->portal_marks);
     v->mark_count = 0;
+    v->region_first = ecs_vec_count(&p->portal_regions);
+    v->region_count = 0;
+    v->outdoor_regions = 0;
     v->stencil_clear = 0;
     if (!count) {
         goto done;
     }
 
     m.region = ecs_os_malloc_n(int32_t, count);
+    m.level = ecs_os_malloc_n(int32_t, count);
     m.own = ecs_os_malloc_n(bool, count);
     m.distance = ecs_os_malloc_n(float, count);
     m.visited = ecs_os_malloc_n(bool, count);
+    m.ids = ecs_os_malloc_n(int32_t, m.area_count + 1);
 
     box_render_portal_marks_regions(&m);
     v->stencil_clear = m.values[0];
@@ -261,10 +344,26 @@ void box_render_portal_marks(
 
     v->mark_count = ecs_vec_count(&p->portal_marks) - v->mark_first;
 
+    if (v->mark_count && m.area_count) {
+        box_render_portal_region_t *regions = ecs_vec_grow_t(NULL, &p->portal_regions,
+            box_render_portal_region_t, m.area_count);
+
+        box_render_portal_marks_areas(&m, regions);
+        v->region_count = m.area_count;
+
+        for (i = 0; i < count; i ++) {
+            if (m.entries[i].area == 0) {
+                v->outdoor_regions |= 1ull << m.region[i];
+            }
+        }
+    }
+
     ecs_os_free(m.region);
+    ecs_os_free(m.level);
     ecs_os_free(m.own);
     ecs_os_free(m.distance);
     ecs_os_free(m.visited);
+    ecs_os_free(m.ids);
 done:
     return;
 }

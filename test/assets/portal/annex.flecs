@@ -1,0 +1,39 @@
+// A room that sees the outdoors through two chains of portals, for the stencil tests of
+// test/gpu/command. Seen from above, x to the right and z up:
+//
+//   z 15 +---------+---------+
+//        |         |  annex  [] window (x 15, z 10 to 12)
+//   z 10 |  room   |         |
+//        |         [] inner  |
+//   z  5 |         +---------+
+//        |         [] door (x 5, z 1 to 3)
+//   z  0 +---------+
+//       x -5       5        15
+//
+// The room opens to the outdoors through its door and to the annex through its inner door; the
+// annex opens to the outdoors through its window, one portal further from the room.
+
+using box.transform
+using box.portal
+
+annex_world {
+  room {
+    VisArea: {shape: [{-5, 0}, {5, 0}, {5, 15}, {-5, 15}], y: 0, height: 3}
+  }
+  annex {
+    VisArea: {shape: [{5, 5}, {15, 5}, {15, 15}, {5, 15}], y: 0, height: 3}
+  }
+
+  door {
+    Position: {5, 1.2, 2}
+    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+  }
+  inner {
+    Position: {5, 1.2, 8}
+    VisPortal: {kind: Door, size: {2, 2.4}, normal: {1, 0, 0}}
+  }
+  window {
+    Position: {15, 1.2, 11}
+    VisPortal: {kind: Window, size: {2, 2.4}, normal: {1, 0, 0}}
+  }
+}

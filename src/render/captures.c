@@ -204,6 +204,9 @@ static int box_render_capture_camera(
         v->portal_pose_count = source->portal_pose_count;
         v->mark_first = source->mark_first;
         v->mark_count = source->mark_count;
+        v->region_first = source->region_first;
+        v->region_count = source->region_count;
+        v->outdoor_regions = source->outdoor_regions;
         v->stencil_clear = source->stencil_clear;
     } else {
         v->cull.enabled = true;

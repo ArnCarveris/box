@@ -31,13 +31,15 @@ typedef struct portal_gpu_t {
     ecs_entity_t session;   /**< The shell session */
 } portal_gpu_t;
 
-/** Create the world of the rooms, a camera in the hall that looks at the door to the side room
- * and the view that culls by portals.
+/** Create the world of a portal script, a camera at the place of the hall of the rooms that
+ * looks at the door to the side room and the view that culls by portals.
  *
  * @param t Receives the world
+ * @param script The script, from the root of the repository
  */
-static void portal_gpu_init(
-    portal_gpu_t *t)
+static void portal_gpu_init_from(
+    portal_gpu_t *t,
+    const char *script)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -46,7 +48,7 @@ static void portal_gpu_init(
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *path = box_app_locate("test/assets/portal/rooms.flecs");
+    char *path = box_app_locate(script);
     test_assert(path != NULL);
     test_int(ecs_script_run_file(world, path), 0);
     ecs_os_free(path);
@@ -70,6 +72,17 @@ static void portal_gpu_init(
 
     ecs_progress(world, 0.1f);
     ecs_progress(world, 0.1f);
+}
+
+/** Create the world of the rooms of test/assets/portal/rooms.flecs, a camera in the hall that
+ * looks at the door to the side room and the view that culls by portals.
+ *
+ * @param t Receives the world
+ */
+static void portal_gpu_init(
+    portal_gpu_t *t)
+{
+    portal_gpu_init_from(t, "test/assets/portal/rooms.flecs");
 }
 
 /** Run a command line that has to succeed.
@@ -765,4 +778,278 @@ void Portal_bare_camera_capture_keeps_water_out_of_rooms(void) {
         NULL), 0);
 
     portal_gpu_fini(&t);
+}
+
+/** A color a test counts the pixels of */
+typedef enum portal_gpu_hue_t {
+    PortalGpuRed,           /**< Red well above green and blue */
+    PortalGpuGreen,         /**< Green well above red and blue */
+    PortalGpuBlue           /**< Blue well above red and green */
+} portal_gpu_hue_t;
+
+/** A rectangle of pixels of the capture, rows from the top */
+typedef struct portal_gpu_rect_t {
+    int32_t x0;             /**< First column */
+    int32_t y0;             /**< First row */
+    int32_t x1;             /**< Column past the last */
+    int32_t y1;             /**< Row past the last */
+} portal_gpu_rect_t;
+
+/** Check whether a pixel has a hue.
+ *
+ * @param px The pixel, RGBA
+ * @param hue The hue
+ * @return Whether its brightest channel is the one of the hue, well above the others
+ */
+static bool portal_gpu_is(
+    const unsigned char *px,
+    portal_gpu_hue_t hue)
+{
+    int32_t r = px[0], g = px[1], b = px[2];
+    bool result = false;
+
+    if (hue == PortalGpuRed) {
+        result = r > 60 && r > g * 2 + 30 && r > b * 2 + 30;
+    } else if (hue == PortalGpuGreen) {
+        result = g > 60 && g > r * 2 + 30 && g > b * 2 + 30;
+    } else {
+        result = b > 60 && b > r * 2 + 30 && b > g * 2 + 30;
+    }
+
+    return result;
+}
+
+/** Render the view twice, so the pipelines it asks for exist, and count the pixels of a hue in
+ * rectangles of its image.
+ *
+ * @param t The world
+ * @param hue The hue
+ * @param rects The rectangles
+ * @param count Rectangles
+ * @param out Receives per rectangle its pixels of the hue
+ */
+static void portal_gpu_hues(
+    portal_gpu_t *t,
+    portal_gpu_hue_t hue,
+    const portal_gpu_rect_t *rects,
+    int32_t count,
+    int32_t *out)
+{
+    int w = 0, h = 0, n = 0;
+    int32_t i, x, y;
+
+    portal_gpu_frames(t);
+    portal_gpu_frames(t);
+    box_render_sync(t->world);
+
+    char *path = flecs_asprintf("%s/%s", ecs_singleton_get(t->world, AppStatus)->tmp_dir,
+        PORTAL_GPU_FILE);
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, PORTAL_GPU_SIZE);
+    test_int(h, PORTAL_GPU_SIZE);
+
+    for (i = 0; i < count; i ++) {
+        const portal_gpu_rect_t *r = &rects[i];
+
+        out[i] = 0;
+        for (y = r->y0; y < r->y1; y ++) {
+            for (x = r->x0; x < r->x1; x ++) {
+                out[i] += portal_gpu_is(&px[(y * w + x) * 4], hue);
+            }
+        }
+    }
+
+    stbi_image_free(px);
+    ecs_os_free(path);
+}
+
+/** Lay a red outdoor slab through the entry of the hall, from y 0.1 to 0.3, z -10 to 8, and
+ * place the camera in the hall at z 4, eye height 1, looking at the entry.
+ *
+ * Seen from the camera the entry spans columns 36 to 92 and rows 25 to 92 of the capture; the
+ * slab beyond the entry shows in its rows 70 to 83, the slab in the hall below and beside it.
+ *
+ * @param t The world
+ * @param lit Whether the view is lit, so it draws a depth prepass
+ */
+static void portal_gpu_slab(
+    portal_gpu_t *t,
+    bool lit)
+{
+    ecs_world_t *world = t->world;
+
+    if (lit) {
+        View *view = ecs_get_mut(world, t->view, View);
+        view->lighting.enabled = true;
+        ecs_modified(world, t->view, View);
+        ecs_singleton_set(world, AmbientLight, {.sky = {255, 255, 255},
+            .ground = {255, 255, 255}, .intensity = 1});
+    }
+
+    ecs_entity_t slab = ecs_entity(world, { .name = "slab" });
+    ecs_set(world, slab, Position, {0, 0.2f, -1});
+    ecs_set(world, slab, Box, {8, 0.2f, 18});
+    ecs_set(world, slab, Rgb, {255, 0, 0});
+    ecs_set(world, slab, PbrMaterial, {.metallic = 0, .roughness = 1});
+
+    ecs_set(world, t->camera, Position, {0, 1, 4});
+    ecs_set(world, t->camera, Rotation, {0, 0, 0});
+}
+
+/** Check that the outdoor slab shows through the entry and nowhere beside it.
+ *
+ * @param lit Whether the view is lit, so it draws a depth prepass
+ */
+static void portal_gpu_slab_through_entry(
+    bool lit)
+{
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    portal_gpu_slab(&t, lit);
+
+    portal_gpu_rect_t rects[3] = {
+        {.x0 = 0, .y0 = 60, .x1 = 30, .y1 = PORTAL_GPU_SIZE},
+        {.x0 = 98, .y0 = 60, .x1 = PORTAL_GPU_SIZE, .y1 = PORTAL_GPU_SIZE},
+        {.x0 = 44, .y0 = 71, .x1 = 84, .y1 = 82}
+    };
+    int32_t red[3];
+    portal_gpu_hues(&t, PortalGpuRed, rects, 3, red);
+    printf("slab pixels: left %d, right %d, through the entry %d of %d\n", red[0], red[1],
+        red[2], 40 * 11);
+
+    test_int(red[0], 0);
+    test_int(red[1], 0);
+    test_assert(red[2] > 40 * 11 * 9 / 10);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_outdoors_drawn_only_through_portal(void) {
+    // command/portal: an outdoor slab that runs from outdoors into the hall is drawn from the
+    // hall only where its pixels are seen through the entry, not in the hall beside it
+    portal_gpu_slab_through_entry(false);
+}
+
+void Portal_outdoors_drawn_only_through_portal_lit(void) {
+    // command/portal: the same with a lit view, whose depth prepass draws the hall, then the
+    // mark of the entry, then the outdoors
+    portal_gpu_slab_through_entry(true);
+}
+
+/** Check that a blue box of the hall between the camera and the entry keeps its pixels in
+ * front of the entry, and the slab shows beside it through the entry. The box glows, as the
+ * outdoor ambient does not light the hall.
+ *
+ * @param lit Whether the view is lit, so it draws a depth prepass
+ */
+static void portal_gpu_box_over_entry(
+    bool lit)
+{
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    portal_gpu_slab(&t, lit);
+
+    ecs_entity_t box = ecs_entity(t.world, { .name = "crate" });
+    ecs_set(t.world, box, Position, {0, 0.6f, 2});
+    ecs_set(t.world, box, Box, {0.6f, 0.6f, 0.1f});
+    ecs_set(t.world, box, Rgb, {0, 0, 255});
+    ecs_set(t.world, box, PbrMaterial, {.metallic = 0, .roughness = 1});
+    ecs_set(t.world, box, Emissive, {.strength = 1, .color = {0, 0, 255}});
+    ecs_add_pair(t.world, box, InArea, ecs_lookup(t.world, "rooms.hall"));
+
+    portal_gpu_rect_t rects[2] = {
+        {.x0 = 52, .y0 = 72, .x1 = 76, .y1 = 82},
+        {.x0 = 44, .y0 = 71, .x1 = 84, .y1 = 82}
+    };
+    int32_t blue[2], red[2];
+    portal_gpu_hues(&t, PortalGpuBlue, rects, 2, blue);
+    portal_gpu_hues(&t, PortalGpuRed, rects, 2, red);
+    printf("lit %d: box over the entry %d of %d, slab beside it %d\n", lit, blue[0],
+        24 * 10, red[1]);
+
+    test_int(blue[0], 24 * 10);
+    test_int(red[0], 0);
+    test_assert(red[1] > 50);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_room_shape_covers_portal(void) {
+    // command/portal: the mark of the entry does not take over the pixels of a shape of the
+    // hall in front of it, with and without a depth prepass
+    portal_gpu_box_over_entry(false);
+    portal_gpu_box_over_entry(true);
+}
+
+/** Check that the outdoors, seen from the room of test/assets/portal/annex.flecs through its
+ * door and one level further through the annex and its window, shows through both and nowhere
+ * else: a red outdoor slab runs through the room, the outdoors and the annex at y 0.1 to 0.3,
+ * a green outdoor box stands behind the window.
+ *
+ * The camera stands in the room at x -4, z 5, eye height 1.2, and looks along +x. The door spans
+ * columns 15 to 39 and rows 49 to 79 of the capture, the inner door columns 89 to 113, the
+ * window columns 93 to 105 and rows 57 to 71.
+ *
+ * @param lit Whether the view is lit, so it draws a depth prepass
+ */
+static void portal_gpu_two_chains(
+    bool lit)
+{
+    portal_gpu_t t;
+    portal_gpu_init_from(&t, "test/assets/portal/annex.flecs");
+    ecs_world_t *world = t.world;
+
+    if (lit) {
+        View *view = ecs_get_mut(world, t.view, View);
+        view->lighting.enabled = true;
+        ecs_modified(world, t.view, View);
+        ecs_singleton_set(world, AmbientLight, {.sky = {255, 255, 255},
+            .ground = {255, 255, 255}, .intensity = 1});
+    }
+
+    ecs_entity_t slab = ecs_entity(world, { .name = "slab" });
+    ecs_set(world, slab, Position, {10, 0.2f, 0});
+    ecs_set(world, slab, Box, {30, 0.2f, 30});
+    ecs_set(world, slab, Rgb, {255, 0, 0});
+    ecs_set(world, slab, PbrMaterial, {.metallic = 0, .roughness = 1});
+
+    ecs_entity_t post = ecs_entity(world, { .name = "post" });
+    ecs_set(world, post, Position, {20, 1.2f, 11});
+    ecs_set(world, post, Box, {1, 2.4f, 4});
+    ecs_set(world, post, Rgb, {0, 255, 0});
+    ecs_set(world, post, PbrMaterial, {.metallic = 0, .roughness = 1});
+
+    ecs_set(world, t.camera, Position, {-4, 1.2f, 5});
+    ecs_set(world, t.camera, Rotation, {0, -GLM_PI_2f, 0});
+
+    portal_gpu_rect_t rects[4] = {
+        {.x0 = 0, .y0 = 82, .x1 = 12, .y1 = PORTAL_GPU_SIZE},
+        {.x0 = 42, .y0 = 66, .x1 = 86, .y1 = PORTAL_GPU_SIZE},
+        {.x0 = 89, .y0 = 72, .x1 = 113, .y1 = 79},
+        {.x0 = 18, .y0 = 69, .x1 = 37, .y1 = 75}
+    };
+    portal_gpu_rect_t window = {.x0 = 94, .y0 = 59, .x1 = 102, .y1 = 67};
+    int32_t red[4], green = 0;
+    portal_gpu_hues(&t, PortalGpuRed, rects, 4, red);
+    portal_gpu_hues(&t, PortalGpuGreen, &window, 1, &green);
+    printf("lit %d: slab in the room %d and %d, in the annex %d, through the door %d of %d, "
+        "post through the window %d of %d\n", lit, red[0], red[1], red[2], red[3], 19 * 6,
+        green, 8 * 8);
+
+    test_int(red[0], 0);
+    test_int(red[1], 0);
+    test_int(red[2], 0);
+    test_assert(red[3] * 10 > 19 * 6 * 9);
+    test_assert(green * 10 > 8 * 8 * 9);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_outdoors_through_two_levels(void) {
+    // command/portal: the outdoors seen from a room through its door and, one portal further,
+    // through a window of the next room shows through both and is not drawn in either room,
+    // with and without a depth prepass
+    portal_gpu_two_chains(false);
+    portal_gpu_two_chains(true);
 }

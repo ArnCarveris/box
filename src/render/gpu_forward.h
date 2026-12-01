@@ -1,6 +1,7 @@
 /**
  * @file render/gpu_forward.h
- * @brief Forward pipeline functions shared by gpu_forward.c and gpu_draw.c.
+ * @brief Forward pipeline and depth prepass functions shared by gpu_forward.c, gpu_prepass.c
+ * and gpu_draw.c.
  */
 
 #ifndef BOX_RENDER_GPU_FORWARD_H
@@ -40,12 +41,15 @@ int32_t box_gpu_depth_sweep(
  * @param gpu The backend
  * @param b The batch, box_gpu_prepass_draws
  * @param count Format of the overdraw count target, Undefined for a depth only prepass
+ * @param portal Whether it draws only where the stencil holds the portal region of the
+ * reference (box_gpu_portal_stencil_test)
  * @return The pipeline, NULL without a mesh shader
  */
 WGPURenderPipeline box_gpu_prepass_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    WGPUTextureFormat count);
+    WGPUTextureFormat count,
+    bool portal);
 
 /** Request the pipelines of the extended mesh shader a view of a scene with material features
  * draws with, so they compile before the first shape needs them; other blend modes than
@@ -64,6 +68,46 @@ void box_gpu_draw_prewarm(
     WGPUTextureFormat format,
     const box_render_view_t *v,
     bool prepass);
+
+/** Check whether a view draws a depth prepass: it is lit with LightSettings.depth_prepass, not
+ * WireframeOnly, its camera has a depth range and it draws an opaque or alpha tested mesh with a
+ * mesh shader. A batch it skips by its bounds counts, so the bounds never change its passes.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @return Whether the view draws its opaque meshes depth only before its forward pass
+ */
+bool box_gpu_draw_prepasses(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    int32_t slot);
+
+/** Record a depth prepass of a view: its opaque and alpha tested mesh draws, depth only, and
+ * the grass blades it placed before (early) or after (late) its depth pyramid.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param encoder The encoder of the frame
+ * @param packet The packet
+ * @param v The view
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @param late Whether it loads the depth of the early prepass and draws the late arguments of
+ * a view that culls by occlusion, else it clears the depth and draws the early arguments, the
+ * only ones of a view without occlusion
+ */
+void box_gpu_draw_prepass(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_packet_t *packet,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot,
+    bool late);
 
 #endif
 

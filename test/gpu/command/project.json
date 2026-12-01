@@ -72,7 +72,11 @@
                     "lines_without_culling",
                     "areas_and_occluders_are_drawn",
                     "capture_keeps_water_out_of_rooms",
-                    "bare_camera_capture_keeps_water_out_of_rooms"
+                    "bare_camera_capture_keeps_water_out_of_rooms",
+                    "outdoors_drawn_only_through_portal",
+                    "outdoors_drawn_only_through_portal_lit",
+                    "room_shape_covers_portal",
+                    "outdoors_through_two_levels"
                 ]
             }
         ]

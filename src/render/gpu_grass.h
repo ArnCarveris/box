@@ -54,7 +54,7 @@
 #define BOX_GPU_GRASS_MEASURE_MAX (1e9)
 
 /** Draw pipelines, one per color format and depth mode */
-#define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS * 2)
+#define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS * 4)
 
 /** The params of a Grass in a view (GrassParams of grass.wgsl) */
 typedef struct box_gpu_grass_params_t {
@@ -162,6 +162,7 @@ typedef struct box_gpu_grass_entity_t {
 typedef struct box_gpu_grass_pipeline_t {
     WGPUTextureFormat format;       /**< Format of the color target */
     bool equal;                     /**< Tests the depth of the prepass without writing it */
+    bool portal;                    /**< Tests the portal region of the stencil */
     WGPURenderPipeline pipeline;    /**< The pipeline */
 } box_gpu_grass_pipeline_t;
 
@@ -180,6 +181,8 @@ typedef struct box_gpu_grass_t {
     box_gpu_grass_pipeline_t draws[BOX_GPU_GRASS_DRAWS]; /**< Draw pipelines */
     int32_t draw_count;             /**< Draw pipelines created */
     WGPURenderPipeline depth;       /**< Draw pipeline of the depth prepass */
+    WGPURenderPipeline depth_portal; /**< Draw pipeline of the depth prepass that tests the
+                                     *   portal region of the stencil */
     WGPURenderPipeline shadow;      /**< Draws the blades that cast into a cascade or a spot
                                      *   light tile */
     WGPURenderPipeline shadow_point; /**< Draws them into an octant of a point light tile */

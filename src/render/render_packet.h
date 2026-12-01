@@ -1103,7 +1103,28 @@ typedef struct box_render_portal_mark_t {
                              *   region in front of it sees */
     uint32_t parent;        /**< Stencil value of the region in front of it */
     uint32_t child;         /**< Stencil value of the region behind it */
+    int32_t level;          /**< Level of the area behind it: the passes draw it right before
+                             *   the batches of that level */
 } box_render_portal_mark_t;
+
+/** Levels a view draws its areas in, at most: the bits of box_render_portal_region_t.levels */
+#define BOX_RENDER_PORTAL_LEVELS (16)
+
+/** What a view sees of an area through its portals (box_render_portal_marks): the stencil value
+ * of its pixels and the levels its batches draw in.
+ *
+ * The passes draw the areas level by level, the area of the eye first; the marks of a level
+ * come right before its batches, so each sees the depth of the nearer levels. An area seen
+ * behind marks of several levels draws in each, filling the pixels its marks gave it so far.
+ */
+typedef struct box_render_portal_region_t {
+    uint8_t value;          /**< Stencil value of the pixels of the area */
+    bool tested;            /**< Its batches draw only where the stencil holds its region; an
+                             *   area whose entries are seen in more than one region draws
+                             *   untested, once, in the nearest of its levels */
+    uint16_t levels;        /**< Bit per level its batches draw in, 0 when the view does not
+                             *   see it */
+} box_render_portal_region_t;
 
 /** A view of the frame: the camera it renders, the scene it draws and how it clears.
  *
@@ -1195,8 +1216,15 @@ typedef struct box_render_view_t {
                                  *   its scene (box_portal_shade_pack) in the areas of the packet */
     int32_t area_count;         /**< vec4 of that block, 0 for a view whose scene has no areas */
     int32_t mark_first;         /**< Index of its first portal mark in the packet */
-    int32_t mark_count;         /**< Portal marks it draws into its stencil before its water, 0
+    int32_t mark_count;         /**< Portal marks it draws into its stencil level by level, 0
                                  *   for a view that does not cull by portals */
+    int32_t region_first;       /**< Index of the first portal region of the view in the
+                                 *   packet, one per area of the portal index */
+    int32_t region_count;       /**< Portal regions of the view, 0 for a view without marks,
+                                 *   whose batches never test the stencil */
+    uint64_t outdoor_regions;   /**< Per region of a view with portal regions, whether its
+                                 *   pixels see the outdoors: the sky and the other outdoor
+                                 *   only draws test each of them */
     uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the area
                                  *   of its eye, BOX_RENDER_STENCIL_DRY when it sees no water */
     uint32_t impostor;          /**< BOX_RENDER_IMPOSTOR_* channel of an impostor frame the view
@@ -2954,6 +2982,8 @@ typedef struct box_render_packet_t {
     ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in their
                              *   stencil */
     ecs_vec_t portal_mark_verts; /**< vec4, world space vertices of the portal marks, w 1 */
+    ecs_vec_t portal_regions; /**< box_render_portal_region_t, per view and area what the view
+                               *   sees of the area */
     ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were made,
                              *   empty in a world without Transition */
     ecs_vec_t data;         /**< Bytes the resources and uploads point into */

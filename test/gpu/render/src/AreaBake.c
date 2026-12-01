@@ -89,8 +89,9 @@ static ecs_entity_t ab_box(
 }
 
 /** Create a headless world with a ship at AB_X: a room of 6 by 6 by 3 with walls that reach
- * into it, so they are members of the room, a floor that goes on through the door in its front
- * wall as a deck, an emissive panel, a point light and a camera aboard, and an ambient light.
+ * into it, so they are members of the room, a floor of the room that an outdoor deck goes on
+ * from at its door, an emissive panel, a point light and a camera aboard, and an ambient light.
+ * The room owns its floor, so the view sees it from the room, and the deck through the door.
  *
  * @param bake Whether the room has LightBake
  * @param mode LightBakeMode of the light
@@ -137,7 +138,10 @@ static ab_ship_t ab_ship(
             .capture_size = 8, .budget_ms = 8, .compute = true});
     }
 
-    ab_box(world, s.ship, (Position){0, -0.05f, 2}, (Box){6.4f, 0.2f, 10.4f});
+    ecs_entity_t floor = ab_box(world, s.ship, (Position){0, -0.05f, -0.1f},
+        (Box){6.4f, 0.2f, 6.2f});
+    ecs_add_pair(world, floor, InArea, s.room);
+    ab_box(world, s.ship, (Position){0, -0.05f, 5.1f}, (Box){6.4f, 0.2f, 4.2f});
     ab_box(world, s.ship, (Position){0, 3.05f, 0}, (Box){6.4f, 0.2f, 6.4f});
     ab_box(world, s.ship, (Position){0, 1.5f, -3}, (Box){6.4f, 3, 0.2f});
     ab_box(world, s.ship, (Position){-3, 1.5f, 0}, (Box){0.2f, 3, 6.4f});

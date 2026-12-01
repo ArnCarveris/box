@@ -7,6 +7,7 @@
  */
 
 #include "gpu_forward.h"
+#include "gpu_portal_stencil.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
@@ -117,6 +118,8 @@ static size_t box_gpu_terrain_constants(
  * @param equal Whether the pipeline draws after a depth prepass, which passes on equal depth only
  * @param transmissive Whether the pipeline draws transmissive surfaces, which write no depth
  * @param water Whether the pipeline draws water, which only draws where the stencil is dry
+ * @param portal Whether the pipeline draws only where the stencil holds the portal region of
+ * the reference (box_gpu_portal_stencil_test); water also only where it is dry
  * @return The depth and stencil state
  */
 static WGPUDepthStencilState box_gpu_forward_depth(
@@ -124,7 +127,8 @@ static WGPUDepthStencilState box_gpu_forward_depth(
     bool shape2d,
     bool equal,
     bool transmissive,
-    bool water)
+    bool water,
+    bool portal)
 {
     WGPUCompareFunction compare = WGPUCompareFunction_Greater;
     if (shape2d) {
@@ -153,6 +157,14 @@ static WGPUDepthStencilState box_gpu_forward_depth(
         depth.stencilFront = dry;
         depth.stencilBack = dry;
         depth.stencilReadMask = BOX_RENDER_STENCIL_DRY;
+        depth.stencilWriteMask = 0;
+    }
+
+    if (portal) {
+        depth.stencilFront = box_gpu_portal_stencil_face();
+        depth.stencilBack = box_gpu_portal_stencil_face();
+        depth.stencilReadMask = water
+            ? BOX_RENDER_STENCIL_REGION | BOX_RENDER_STENCIL_DRY : BOX_RENDER_STENCIL_REGION;
         depth.stencilWriteMask = 0;
     }
 
@@ -220,6 +232,8 @@ static WGPUDepthStencilState box_gpu_forward_depth(
  * culling
  * @param holes Whether the instances are terrain tiles that cut holes (the terrain_holes
  * constant of both stages of the terrain shader); ignored by the other shaders
+ * @param portal Whether the fragments draw only where the stencil holds the portal region of
+ * the reference (box_gpu_portal_stencil_test)
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_forward_create(
@@ -246,7 +260,8 @@ static WGPURenderPipeline box_gpu_forward_create(
     bool data,
     bool range,
     bool impostor,
-    bool holes)
+    bool holes,
+    bool portal)
 {
     bool shape2d = handle == BOX_RENDER_SHADER_SHAPE2D;
     bool extended = handle == BOX_RENDER_SHADER_MESH_EXTENDED;
@@ -411,7 +426,7 @@ static WGPURenderPipeline box_gpu_forward_create(
         .targets = &target
     };
     WGPUDepthStencilState depth = box_gpu_forward_depth(
-        blend, shape2d, equal, transmissive, water);
+        blend, shape2d, equal, transmissive, water, portal);
 
     WGPURenderPipelineDescriptor desc = {
         .layout = layers ? box_gpu_layer_pipeline_layout(gpu, texture_blend)
@@ -476,6 +491,8 @@ static WGPURenderPipeline box_gpu_forward_create(
  * vs_terrain_depth as vs_terrain places them
  * @param holes Whether those tiles cut holes: both stages have the terrain_holes override and
  * the fragments discard with fs_terrain_depth (fs_terrain_count)
+ * @param portal Whether the fragments draw only where the stencil holds the portal region of
+ * the reference (box_gpu_portal_stencil_test)
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_prepass_create(
@@ -492,7 +509,8 @@ static WGPURenderPipeline box_gpu_prepass_create(
     bool range,
     bool impostor,
     bool terrain,
-    bool holes)
+    bool holes,
+    bool portal)
 {
     WGPUConstantEntry vertex_constants[3];
     WGPUConstantEntry range_constant = {
@@ -609,6 +627,13 @@ static WGPURenderPipeline box_gpu_prepass_create(
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
+    if (portal) {
+        depth.stencilFront = box_gpu_portal_stencil_face();
+        depth.stencilBack = box_gpu_portal_stencil_face();
+        depth.stencilReadMask = BOX_RENDER_STENCIL_REGION;
+        depth.stencilWriteMask = 0;
+    }
+
     WGPURenderPipelineDescriptor desc = {
         .layout = layers ? box_gpu_layer_pipeline_layout(gpu, texture_blend)
             : texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
@@ -644,7 +669,7 @@ typedef enum box_gpu_depth_mode_t {
 /** Pack the state a forward or depth prepass pipeline is created for into its cache key.
  *
  * @param shader Shader handle, below 2^11
- * @param format Format of the color target, below 2^20, Undefined for a depth prepass, the count
+ * @param format Format of the color target, below 2^19, Undefined for a depth prepass, the count
  * format for an overdraw count
  * @param blend BlendMode, below 16
  * @param back_face BackFaceMode, of which the pipeline only tells BackFaceCull from the rest
@@ -673,6 +698,8 @@ typedef enum box_gpu_depth_mode_t {
  * are opaque and take the blend value 15 that no BlendMode has
  * @param holes Whether the pipeline draws terrain tiles that cut holes (terrain_holes); the
  * terrain shader reads no per vertex data, so it takes the bit of data
+ * @param portal Whether the pipeline tests the portal region of the stencil
+ * (box_gpu_portal_stencil_test)
  * @return The key, distinct for every distinct pipeline
  */
 static uint64_t box_gpu_forward_key(
@@ -694,9 +721,10 @@ static uint64_t box_gpu_forward_key(
     bool data,
     bool range,
     bool impostor,
-    bool holes)
+    bool holes,
+    bool portal)
 {
-    ecs_assert((uint32_t)format < (1u << 20), ECS_INTERNAL_ERROR, NULL);
+    ecs_assert((uint32_t)format < (1u << 19), ECS_INTERNAL_ERROR, NULL);
     ecs_assert(!holes || shader == BOX_RENDER_SHADER_TERRAIN, ECS_INTERNAL_ERROR, NULL);
     data = shader == BOX_RENDER_SHADER_TERRAIN ? holes : data;
     ecs_assert(shader < (1u << 11), ECS_INTERNAL_ERROR, NULL);
@@ -708,7 +736,8 @@ static uint64_t box_gpu_forward_key(
         ((uint64_t)surface << 49) | ((uint64_t)mirrored << 48) | ((uint64_t)features << 33) |
         ((uint64_t)texture_blend << 32) |
         ((uint64_t)transmissive << 31) | ((uint64_t)wind << 30) | ((uint64_t)layers << 29) |
-        ((uint64_t)range << 28) | ((uint64_t)format << 8) | ((uint64_t)blend << 4) |
+        ((uint64_t)range << 28) | ((uint64_t)portal << 27) | ((uint64_t)format << 8) |
+        ((uint64_t)blend << 4) |
         ((uint64_t)depth << 2) |
         (cutout ? 2u : 0u) | (back_face == BackFaceCull ? 0u : 1u);
 }
@@ -781,7 +810,7 @@ WGPURenderPipeline box_gpu_forward_pipeline(
     const box_render_batch_t *b,
     bool equal)
 {
-    return box_gpu_forward_pipeline_mirrored(gpu, format, b, equal, false);
+    return box_gpu_forward_pipeline_tested(gpu, format, b, equal, false, false);
 }
 
 WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
@@ -790,6 +819,17 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     const box_render_batch_t *b,
     bool equal,
     bool mirrored)
+{
+    return box_gpu_forward_pipeline_tested(gpu, format, b, equal, mirrored, false);
+}
+
+WGPURenderPipeline box_gpu_forward_pipeline_tested(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b,
+    bool equal,
+    bool mirrored,
+    bool portal)
 {
     WGPURenderPipeline result = NULL;
     uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false);
@@ -828,7 +868,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
         shape2d ? b->slice : b->transmissive,
         shape2d ? b->polygon : texture_blend, surface,
         equal ? BOX_GPU_DEPTH_EQUAL : BOX_GPU_DEPTH_GREATER, features, mirrored, water,
-        distortion, wind, layers, data, range, impostor, holes);
+        distortion, wind, layers, data, range, impostor, holes, portal);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -839,7 +879,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
         format, b->blend, b->back_face, cutout, b->transmissive, water, distortion, equal,
         b->box_shadow,
         b->slice, texture_blend, b->polygon, surface, features, mirrored, wind, layers, data,
-        range, impostor, holes));
+        range, impostor, holes, portal));
 done:
     return result;
 }
@@ -873,7 +913,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     key = box_gpu_forward_key(b->pipeline, BOX_GPU_TERRAIN_BAKE_FORMAT,
         BOX_GPU_TERRAIN_BAKE_BLEND, BackFacePlain, false, false, true, true,
         BOX_GPU_DEPTH_PREPASS, features & BOX_RENDER_OVERRIDE_SCENE, false, false, false,
-        false, layers, false, false, false, false);
+        false, layers, false, false, false, false, false);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -968,12 +1008,15 @@ done:
  * @param gpu The backend
  * @param b The batch, box_gpu_prepass_draws
  * @param count Format of the overdraw count target, Undefined for a depth only prepass
+ * @param portal Whether it draws only where the stencil holds the portal region of the
+ * reference (box_gpu_portal_stencil_test)
  * @return The pipeline, NULL without a mesh shader
  */
 WGPURenderPipeline box_gpu_prepass_pipeline(
     box_gpu_t *gpu,
     const box_render_batch_t *b,
-    WGPUTextureFormat count)
+    WGPUTextureFormat count,
+    bool portal)
 {
     WGPURenderPipeline result = NULL;
     WGPUShaderModule shader = box_gpu_shader_get(gpu, b->pipeline);
@@ -993,7 +1036,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     key = box_gpu_forward_key(b->pipeline, count, Opaque, b->back_face, b->cutout,
         false, texture_blend, b->surface,
         count != WGPUTextureFormat_Undefined ? BOX_GPU_DEPTH_COUNT : BOX_GPU_DEPTH_PREPASS, 0,
-        false, false, false, b->wind, layers, data, range, impostor, holes);
+        false, false, false, b->wind, layers, data, range, impostor, holes, portal);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -1002,7 +1045,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
 
     result = box_gpu_forward_cache(gpu, key,
         box_gpu_prepass_create(gpu, shader, b->back_face, b->cutout, texture_blend, b->surface,
-            count, b->wind, layers, data, range, impostor, terrain, holes));
+            count, b->wind, layers, data, range, impostor, terrain, holes, portal));
 done:
     return result;
 }
@@ -1063,7 +1106,7 @@ void box_gpu_draw_prewarm(
             box_gpu_forward_pipeline(gpu, format, &b, false);
             if (prepass && b.blend == Opaque) {
                 box_gpu_forward_pipeline(gpu, format, &b, true);
-                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
             }
         }
     }
@@ -1087,7 +1130,7 @@ void box_gpu_draw_prewarm(
             box_gpu_forward_pipeline(gpu, format, &b, false);
             if (prepass) {
                 box_gpu_forward_pipeline(gpu, format, &b, true);
-                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
             }
         }
     }
@@ -1111,7 +1154,7 @@ void box_gpu_draw_prewarm(
             box_gpu_forward_pipeline(gpu, format, &b, false);
             if (prepass) {
                 box_gpu_forward_pipeline(gpu, format, &b, true);
-                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined);
+                box_gpu_prepass_pipeline(gpu, &b, WGPUTextureFormat_Undefined, false);
             }
         }
     }

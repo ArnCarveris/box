@@ -204,6 +204,8 @@ void box_render_portals_capture(
 
     v->portal_first = ecs_vec_count(&p->portals);
     v->portal_count = 0;
+    v->mark_count = 0;
+    v->region_count = 0;
     if (!index || v->camera_data.ortho || !box_portal_index_has(index, v->scene)) {
         goto done;
     }
@@ -251,6 +253,8 @@ void box_render_portals(
 
         v->portal_first = ecs_vec_count(&p->portals);
         v->portal_count = 0;
+        v->mark_count = 0;
+        v->region_count = 0;
         v->portal_debug_count = 0;
         v->portal_pose_count = 0;
         if (!view || c->ortho || !box_portal_index_has(index, v->scene) ||

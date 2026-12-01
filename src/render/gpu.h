@@ -992,6 +992,26 @@ WGPURenderPipeline box_gpu_forward_pipeline(
     const box_render_batch_t *b,
     bool equal);
 
+/** Get the forward pipeline of a color format and the state of a batch, as
+ * box_gpu_forward_pipeline, that may test the portal region of the stencil of its view.
+ *
+ * @param gpu The backend
+ * @param format The format of the color target
+ * @param b The batch
+ * @param equal Whether the pipeline draws after a depth prepass (box_gpu_forward_pipeline)
+ * @param mirrored Whether the view is mirrored, so the front faces of the image wind clockwise
+ * @param portal Whether it draws only where the stencil holds the portal region of the
+ * reference (box_gpu_portal_stencil_test); water also only where the stencil is not dry
+ * @return The pipeline, NULL as box_gpu_forward_pipeline
+ */
+WGPURenderPipeline box_gpu_forward_pipeline_tested(
+    box_gpu_t *gpu,
+    WGPUTextureFormat format,
+    const box_render_batch_t *b,
+    bool equal,
+    bool mirrored,
+    bool portal);
+
 /** Get the pipeline that bakes the tiles of a terrain batch into the bake atlas of their grid
  * mesh, created on first use in the forward cache: vs_terrain_bake and fs_terrain_bake of the
  * module of the forward pipeline of the batch, into the BOX_GPU_TERRAIN_BAKE_LAYERS layers.
@@ -1463,6 +1483,8 @@ typedef enum box_gpu_grass_phase_t {
  * @param equal Whether the pass loads the depth of a prepass that drew the blades, so it tests
  * against it without writing it
  * @param phase Which of the blades it draws, box_gpu_grass_phase_t
+ * @param portal Whether the blades draw only where the stencil holds the portal region of the
+ * stencil reference the caller set (box_gpu_portal_stencil_test of the outdoors)
  * @return Whether a blade draw was recorded
  */
 bool box_gpu_grass_draw(
@@ -1472,7 +1494,8 @@ bool box_gpu_grass_draw(
     const box_render_view_t *v,
     WGPUTextureFormat format,
     bool equal,
-    int32_t phase);
+    int32_t phase,
+    bool portal);
 
 /** Write the uploads of a packet into their buffers.
  *

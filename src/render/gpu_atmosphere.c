@@ -9,6 +9,7 @@
  */
 
 #include "gpu_environment.h"
+#include "gpu_portal_stencil.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -1526,8 +1527,10 @@ static WGPURenderPipeline box_gpu_atmos_sky_pipeline(
         .format = BOX_GPU_DEPTH_FORMAT,
         .depthWriteEnabled = WGPUOptionalBool_False,
         .depthCompare = WGPUCompareFunction_Equal,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
+        .stencilFront = box_gpu_portal_stencil_face(),
+        .stencilBack = box_gpu_portal_stencil_face(),
+        .stencilReadMask = BOX_RENDER_STENCIL_REGION,
+        .stencilWriteMask = 0
     };
     result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
         .layout = a->sky_pipeline_layout,

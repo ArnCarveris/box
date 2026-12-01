@@ -4,13 +4,15 @@
  * the region of the innermost portal entry it is seen through, and water draws only in the
  * pixels of outdoor entries.
  *
- * Every entry of a traversal gets a region, the entry of the eye region 0. An entry whose eye
+ * Every area a traversal sees gets a region, the area of the eye region 0: the first entry of an
+ * area that marks its opening gives it a region, its later entries reuse it. An entry whose eye
  * stands in its opening, or one past the last region, keeps the region of its parent. A region
  * is wet when an entry in it is the outdoors and sees more than the sky; every other region
  * carries BOX_RENDER_STENCIL_DRY.
  *
- * The marks are ordered parents before children and siblings nearest first, so a portal far
- * behind a near doorway never marks the pixels of the doorway.
+ * Marks come parents first and siblings nearest first, so a far portal never marks the pixels
+ * of a near doorway; the passes draw the batches of an area (box_render_portal_region_t) after
+ * the marks of its level, only where the stencil holds its region.
  */
 
 #ifndef BOX_RENDER_PORTAL_MARKS_H
@@ -29,7 +31,8 @@ extern "C" {
  * @param vis What the camera of the view saw (box_portal_traverse)
  * @param eye World position of the eye
  * @param p The packet, whose portal marks and their vertices are appended to
- * @param v The view, whose mark_first, mark_count and stencil_clear are set
+ * @param v The view, whose mark_first, mark_count, region_first, region_count and stencil_clear
+ * are set
  */
 void box_render_portal_marks(
     const box_portal_index_t *index,

@@ -13,6 +13,7 @@
 
 #include "gpu.h"
 #include "gpu_grass.h"
+#include "gpu_portal_stencil.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -206,6 +207,7 @@ void box_gpu_grass_draw_reset(
 
     s->draw_count = 0;
     BOX_GPU_GRASS_RELEASE(s->depth, wgpuRenderPipelineRelease);
+    BOX_GPU_GRASS_RELEASE(s->depth_portal, wgpuRenderPipelineRelease);
     BOX_GPU_GRASS_RELEASE(s->shadow, wgpuRenderPipelineRelease);
     BOX_GPU_GRASS_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
 }
@@ -767,13 +769,15 @@ done:
  * @param module The module of the draw shader
  * @param format Format of the color target, Undefined for depth only
  * @param equal Whether it tests the depth of the prepass without writing it
+ * @param portal Whether it tests the portal region of the stencil
  * @return The pipeline, NULL while it is created
  */
 static WGPURenderPipeline box_gpu_grass_draw_create(
     box_gpu_t *gpu,
     WGPUShaderModule module,
     WGPUTextureFormat format,
-    bool equal)
+    bool equal,
+    bool portal)
 {
     WGPUColorTargetState target = {
         .format = format,
@@ -792,6 +796,13 @@ static WGPURenderPipeline box_gpu_grass_draw_create(
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
+    if (portal) {
+        depth.stencilFront = box_gpu_portal_stencil_face();
+        depth.stencilBack = box_gpu_portal_stencil_face();
+        depth.stencilReadMask = BOX_RENDER_STENCIL_REGION;
+        depth.stencilWriteMask = 0;
+    }
+
     WGPURenderPipelineDescriptor desc = {
         .layout = gpu->grass->draw_pipeline_layout,
         .vertex = {
@@ -817,13 +828,15 @@ static WGPURenderPipeline box_gpu_grass_draw_create(
  * @param gpu The backend
  * @param format Format of the color target, Undefined for the depth prepass
  * @param equal Whether it tests the depth of the prepass without writing it
+ * @param portal Whether it tests the portal region of the stencil
  * @return The pipeline, NULL without a draw shader, while it is created or when too many
  * formats are in use
  */
 static WGPURenderPipeline box_gpu_grass_draw_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format,
-    bool equal)
+    bool equal,
+    bool portal)
 {
     box_gpu_grass_t *s = gpu->grass;
     box_gpu_shader_t *shader = ecs_map_get_deref(
@@ -840,28 +853,33 @@ static WGPURenderPipeline box_gpu_grass_draw_pipeline(
     }
 
     if (format == WGPUTextureFormat_Undefined) {
-        if (!s->depth) {
-            s->depth = box_gpu_grass_draw_create(gpu, shader->module, format, false);
+        WGPURenderPipeline *depth = portal ? &s->depth_portal : &s->depth;
+
+        if (!*depth) {
+            *depth = box_gpu_grass_draw_create(gpu, shader->module, format, false, portal);
         }
 
-        result = s->depth;
+        result = *depth;
         goto done;
     }
 
     for (i = 0; i < s->draw_count; i ++) {
-        if (s->draws[i].format == format && s->draws[i].equal == equal) {
-            result = s->draws[i].pipeline;
+        box_gpu_grass_pipeline_t *d = &s->draws[i];
+
+        if (d->format == format && d->equal == equal && d->portal == portal) {
+            result = d->pipeline;
             goto done;
         }
     }
 
     if (s->draw_count < BOX_GPU_GRASS_DRAWS) {
-        result = box_gpu_grass_draw_create(gpu, shader->module, format, equal);
+        result = box_gpu_grass_draw_create(gpu, shader->module, format, equal, portal);
     }
 
     if (result) {
         s->draws[s->draw_count].format = format;
         s->draws[s->draw_count].equal = equal;
+        s->draws[s->draw_count].portal = portal;
         s->draws[s->draw_count].pipeline = result;
         s->draw_count ++;
     }
@@ -1230,7 +1248,8 @@ bool box_gpu_grass_draw(
     const box_render_view_t *v,
     WGPUTextureFormat format,
     bool equal,
-    int32_t phase)
+    int32_t phase,
+    bool portal)
 {
     box_gpu_grass_t *s = gpu->grass;
     WGPURenderPipeline pipeline = NULL;
@@ -1250,7 +1269,7 @@ bool box_gpu_grass_draw(
         }
 
         if (!pipeline) {
-            pipeline = box_gpu_grass_draw_pipeline(gpu, format, equal);
+            pipeline = box_gpu_grass_draw_pipeline(gpu, format, equal, portal);
             if (!pipeline) {
                 goto done;
             }

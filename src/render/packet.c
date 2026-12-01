@@ -50,6 +50,7 @@ void box_render_packet_init(
     ecs_vec_init_t(NULL, &p->areas, vec4, 0);
     ecs_vec_init_t(NULL, &p->portal_marks, box_render_portal_mark_t, 0);
     ecs_vec_init_t(NULL, &p->portal_mark_verts, vec4, 0);
+    ecs_vec_init_t(NULL, &p->portal_regions, box_render_portal_region_t, 0);
     ecs_vec_init_t(NULL, &p->transitions, box_render_transition_record_t, 0);
     ecs_vec_init_t(NULL, &p->data, uint8_t, 0);
 }
@@ -96,6 +97,7 @@ void box_render_packet_fini(
     ecs_vec_fini_t(NULL, &p->areas, vec4);
     ecs_vec_fini_t(NULL, &p->portal_marks, box_render_portal_mark_t);
     ecs_vec_fini_t(NULL, &p->portal_mark_verts, vec4);
+    ecs_vec_fini_t(NULL, &p->portal_regions, box_render_portal_region_t);
     ecs_vec_fini_t(NULL, &p->transitions, box_render_transition_record_t);
     ecs_vec_fini_t(NULL, &p->data, uint8_t);
 }
@@ -155,6 +157,7 @@ void box_render_packet_reset(
     ecs_vec_clear(&p->areas);
     ecs_vec_clear(&p->portal_marks);
     ecs_vec_clear(&p->portal_mark_verts);
+    ecs_vec_clear(&p->portal_regions);
     ecs_vec_clear(&p->transitions);
     ecs_vec_clear(&p->data);
     if (capacity > BOX_RENDER_DATA_KEEP && (used <= BOX_RENDER_DATA_KEEP ||
@@ -266,6 +269,8 @@ void box_render_packet_copy(
     box_render_vec_copy(&dst->portal_marks, &src->portal_marks,
         ECS_SIZEOF(box_render_portal_mark_t));
     box_render_vec_copy(&dst->portal_mark_verts, &src->portal_mark_verts, ECS_SIZEOF(vec4));
+    box_render_vec_copy(&dst->portal_regions, &src->portal_regions,
+        ECS_SIZEOF(box_render_portal_region_t));
     box_render_vec_copy(&dst->transitions, &src->transitions,
         ECS_SIZEOF(box_render_transition_record_t));
     box_render_vec_copy(&dst->data, &src->data, ECS_SIZEOF(uint8_t));
