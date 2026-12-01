@@ -11,6 +11,7 @@
  */
 
 #include "controllers.h"
+#include "move_area.h"
 #include "../spatial/spatial.h"
 #include "../terrain/terrain.h"
 #include <math.h>
@@ -94,8 +95,9 @@ typedef struct box_move_t {
     bool wall;                         /**< A contact was too steep to stand on */
     bool support;                      /**< Rest on edges as well, the drop of a step */
     vec3 back;                         /**< Unit way back along the motion, zero for none */
-    ecs_entity_t terrains[BOX_MOVE_TERRAINS]; /**< Terrains of the scene */
+    ecs_entity_t terrains[BOX_MOVE_TERRAINS]; /**< Terrains of the scene in the area */
     int32_t terrain_count;             /**< Terrains in terrains */
+    box_move_area_t area;              /**< Area the body moves in, which owns what it hits */
 } box_move_t;
 
 /** Context of a ray that searches the ground below a body */
@@ -103,6 +105,7 @@ typedef struct box_move_ray_t {
     const ecs_world_t *world;          /**< The world */
     const box_controller_body_t *body; /**< The body */
     vec3 origin;                       /**< Origin of the ray */
+    box_move_area_t area;              /**< Area of the body, which owns what the ray hits */
 } box_move_ray_t;
 
 /** Test whether a shape belongs to the controlled entity.
@@ -259,6 +262,10 @@ static bool box_move_gather(
             continue;
         }
 
+        if (!box_move_area_admits(m->world, &m->area, e)) {
+            continue;
+        }
+
         if (box_collider_has_triangles(m->world, e)) {
             ecs_vec_clear(&triangles);
             count = box_collider_triangles(m->world, e, min, max, &triangles);
@@ -279,6 +286,32 @@ done:
     ecs_vec_fini_t(NULL, &triangles, box_collider_t);
     ecs_vec_fini_t(NULL, &hits, ecs_entity_t);
     ecs_vec_fini_t(NULL, &found, ecs_entity_t);
+
+    return result;
+}
+
+/** Find the terrains of the scene of a body that its area owns.
+ *
+ * @param world The world
+ * @param body The body
+ * @param area The area of the body
+ * @param out Receives at most BOX_MOVE_TERRAINS terrains
+ * @return Terrains written
+ */
+static int32_t box_move_terrains(
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    const box_move_area_t *area,
+    ecs_entity_t *out)
+{
+    int32_t i, count = box_terrain_scene(world, body->scene, out, BOX_MOVE_TERRAINS);
+    int32_t result = 0;
+
+    for (i = 0; i < count; i ++) {
+        if (box_move_area_admits(world, area, out[i])) {
+            out[result ++] = out[i];
+        }
+    }
 
     return result;
 }
@@ -385,7 +418,8 @@ static void box_move_init(
     m->world = world;
     m->body = body;
     m->ahead = chunk * BOX_MOVE_AHEAD;
-    m->terrain_count = box_terrain_scene(world, body->scene, m->terrains, BOX_MOVE_TERRAINS);
+    box_move_area_find(world, body, start, &m->area);
+    m->terrain_count = box_move_terrains(world, body, &m->area, m->terrains);
     ecs_vec_init_t(NULL, &m->shapes, box_move_shape_t, 0);
     glm_vec3_scale(ECS_CONST_CAST(float*, motion), len > m->ahead ? m->ahead / len : 1.0f, first);
     box_move_cover(m, start, first, chunk, 0);
@@ -1277,6 +1311,7 @@ static bool box_move_ground_filter(
     vec3 down = { 0, -1, 0 };
 
     return !box_move_own(r->world, r->body, e) && box_collider_solid(r->world, e) &&
+        box_move_area_admits(r->world, &r->area, e) &&
         box_collider_cast(r->world, e, r->origin, down, FLT_MAX, distance, NULL);
 }
 
@@ -1294,10 +1329,15 @@ static bool box_move_terrain_below(
     const Position *feet)
 {
     ecs_entity_t terrains[BOX_MOVE_TERRAINS];
+    box_move_area_t area;
     bool below = false;
-    int32_t i, count = body->radius > 0
-        ? box_terrain_scene(world, body->scene, terrains, BOX_MOVE_TERRAINS)
-        : 0;
+    int32_t i, count = 0;
+
+    box_move_area_find(world, body, &feet->x, &area);
+
+    if (body->radius > 0) {
+        count = box_move_terrains(world, body, &area, terrains);
+    }
 
     for (i = 0; i < count && !below; i ++) {
         float y = 0;
@@ -1337,6 +1377,8 @@ ecs_entity_t box_controller_ground_shape(
         .ctx = &ctx,
         .shapes = true
     };
+
+    box_move_area_find(world, body, &feet->x, &ctx.area);
 
     bool found = body->radius > 0 && box_spatial_ray(world, &ray, &hit);
 

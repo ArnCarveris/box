@@ -276,6 +276,29 @@ void TerrainWalk_stops_at_cliff(void) {
     ecs_fini(world);
 }
 
+void TerrainWalk_room_below(void) {
+    // controllers/collision
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    test_int(ecs_script_run(world, NULL,
+        "using box.portal\n"
+        "room { VisArea: {shape: [{-2, -2}, {2, -2}, {2, 2}, {-2, 2}], y: -1, height: 3} }\n",
+        NULL), 0);
+    ecs_entity_t terrain = tw_terrain(world, tw_flat);
+    ecs_entity_t fp = tw_walker(world, 1.7f);
+    ecs_entity_t outside = ecs_new(world);
+    ecs_set(world, outside, Position, { 6, 1.7f, 0 });
+    ecs_add(world, outside, FirstPersonController);
+    tw_run(world, terrain, 20);
+
+    /* The outdoors owns the terrain: the walker in the room under it stays on its ground plane,
+     * the one outside is pushed up onto its surface */
+    test_assert(fabsf(ecs_get(world, fp, Position)->y - 1.7f) < 0.05f);
+    test_assert(fabsf(ecs_get(world, outside, Position)->y - 4.7f) < 0.05f);
+
+    ecs_fini(world);
+}
+
 void TerrainWalk_lands_on_terrain(void) {
     // controllers/collision
     ecs_world_t *world = ecs_init();

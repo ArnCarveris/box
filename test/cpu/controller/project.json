@@ -232,7 +232,18 @@
                     "camera_collides",
                     "falls_through_hole",
                     "thickness_below",
-                    "waits_for_heights"
+                    "waits_for_heights",
+                    "room_below"
+                ]
+            },
+            {
+                "id": "AreaWalk",
+                "testcases": [
+                    "outdoor_box_ignored_inside",
+                    "area_box_ignored_outside",
+                    "area_box_blocks_inside",
+                    "portal_box_blocks_both_sides",
+                    "changes_room"
                 ]
             }
         ]
