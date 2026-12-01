@@ -84,6 +84,18 @@ WGPUBindGroup box_gpu_instance_group_material(
     uint32_t handle,
     const box_gpu_mesh_t *m);
 
+/** Write the frustum planes of a clip space matrix, normalized and in world space.
+ *
+ * Clip space keeps -w <= x, y <= w and 0 <= z <= w; a plane without a direction, the far
+ * plane of an infinite projection, becomes one that keeps everything.
+ *
+ * @param m World to clip space
+ * @param out Receives the six planes
+ */
+void box_gpu_cull_planes(
+    mat4 m,
+    vec4 *out);
+
 /** Forget the cull views of the previous target, before the views of a target are written.
  *
  * Also maps the counter copies of earlier targets, which have been submitted by now, publishes

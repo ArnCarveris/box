@@ -65,6 +65,9 @@
 /** Shader handle of the engine shader that draws particles */
 #define BOX_RENDER_SHADER_PARTICLE_DRAW (48)
 
+/** Shader handle of the engine compute shader that culls the particles of a view */
+#define BOX_RENDER_SHADER_PARTICLE_CULL (24)
+
 /** Shader handle of the engine shader of the SMAA passes */
 #define BOX_RENDER_SHADER_SMAA (49)
 

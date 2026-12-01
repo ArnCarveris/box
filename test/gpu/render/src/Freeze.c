@@ -1008,3 +1008,269 @@ void Freeze_camera_thaw(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
+
+void Freeze_particles_frustum(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    int32_t i;
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Rotation, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = true},
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .lighting.enabled = false});
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "particles_frustum.png",
+        .resolution_scale = 1});
+
+    const float positions[2][3] = {{0, 0, -10}, {0, 0, 10}};
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {positions[i][0], positions[i][1], positions[i][2]});
+        ecs_add(world, e, ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+        p->rate = 60;
+        p->max = 1;
+        p->direction[1] = 0;
+        p->lifetime = (ParticleRange){100, 100};
+        p->size = (ParticleRange){6, 6};
+        ecs_modified(world, e, ParticleEmitter);
+    }
+
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_add(world, view, ViewFreeze);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_set(world, camera, Position, {40, 0, 0});
+    ecs_set(world, camera, Rotation, {0, GLM_PI_2f, 0});
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/particles_frustum.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(px[(32 * 64 + 46) * 4 + 1] > 200);
+    test_assert(px[(32 * 64 + 18) * 4 + 1] < 8);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
+void Freeze_particles_straddle(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    int32_t i;
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Rotation, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = true},
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .lighting.enabled = false});
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "particles_straddle.png",
+        .resolution_scale = 1});
+
+    const float positions[2][3] = {{0, 8, -10}, {0, 16, -10}};
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {positions[i][0], positions[i][1], positions[i][2]});
+        ecs_add(world, e, ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+        p->rate = 60;
+        p->max = 1;
+        p->direction[1] = 0;
+        p->lifetime = (ParticleRange){100, 100};
+        p->size = (ParticleRange){6, 6};
+        ecs_modified(world, e, ParticleEmitter);
+    }
+
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_add(world, view, ViewFreeze);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_set(world, camera, Position, {40, 0, 0});
+    ecs_set(world, camera, Rotation, {0, GLM_PI_2f, 0});
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/particles_straddle.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(px[(20 * 64 + 46) * 4 + 1] > 128);
+    test_assert(px[(10 * 64 + 46) * 4 + 1] < 8);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
+void Freeze_particles_culling_disabled(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    int32_t i;
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Rotation, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = false},
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .lighting.enabled = false});
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "particles_unculled.png",
+        .resolution_scale = 1});
+
+    const float positions[2][3] = {{0, 0, -10}, {0, 0, 10}};
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {positions[i][0], positions[i][1], positions[i][2]});
+        ecs_add(world, e, ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+        p->rate = 60;
+        p->max = 1;
+        p->direction[1] = 0;
+        p->lifetime = (ParticleRange){100, 100};
+        p->size = (ParticleRange){6, 6};
+        ecs_modified(world, e, ParticleEmitter);
+    }
+
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_add(world, view, ViewFreeze);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_set(world, camera, Position, {40, 0, 0});
+    ecs_set(world, camera, Rotation, {0, GLM_PI_2f, 0});
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/particles_unculled.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(px[(32 * 64 + 46) * 4 + 1] > 200);
+    test_assert(px[(32 * 64 + 18) * 4 + 1] > 200);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
+void Freeze_particles_thaw(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    int32_t i;
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 0});
+    ecs_set(world, camera, Rotation, {0, 0, 0});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = true},
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}},
+        .lighting.enabled = false});
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "particles_thaw.png",
+        .resolution_scale = 1});
+
+    const float positions[2][3] = {{0, 0, -10}, {0, 0, 10}};
+    for (i = 0; i < 2; i ++) {
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {positions[i][0], positions[i][1], positions[i][2]});
+        ecs_add(world, e, ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e, ParticleEmitter);
+        p->rate = 60;
+        p->max = 1;
+        p->direction[1] = 0;
+        p->lifetime = (ParticleRange){100, 100};
+        p->size = (ParticleRange){6, 6};
+        ecs_modified(world, e, ParticleEmitter);
+    }
+
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_add(world, view, ViewFreeze);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_set(world, camera, Position, {40, 0, 0});
+    ecs_set(world, camera, Rotation, {0, GLM_PI_2f, 0});
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    ecs_remove(world, view, ViewFreeze);
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 60.0f);
+        box_render_sync(world);
+    }
+
+    char *path = flecs_asprintf("%s/particles_thaw.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(px[(32 * 64 + 46) * 4 + 1] > 200);
+    test_assert(px[(32 * 64 + 18) * 4 + 1] > 200);
+    stbi_image_free(px);
+    ecs_os_free(path);
+    ecs_fini(world);
+}

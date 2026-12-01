@@ -91,7 +91,11 @@
                     "camera_drawn_orthographic",
                     "camera_drawn_no_far_plane",
                     "camera_unmoved",
-                    "camera_thaw"
+                    "camera_thaw",
+                    "particles_frustum",
+                    "particles_straddle",
+                    "particles_culling_disabled",
+                    "particles_thaw"
                 ]
             },
             {
@@ -1534,7 +1538,8 @@
                     "radial_burst_scaled",
                     "motion_velocity_curve_moves",
                     "motion_force_curve_moves",
-                    "pool_grows_with_point_shadow"
+                    "pool_grows_with_point_shadow",
+                    "culled_matches_unculled"
                 ]
             },
             {

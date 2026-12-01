@@ -407,6 +407,10 @@ static void box_gpu_planar_cull(
     box_gpu_lens_shadow_plane(view, pass->shadow_plane);
     box_gpu_cull_reflect_add(gpu, packet, index, pass->slot, view_proj, camera,
         oblique[1][1] * (float)pass->height * 0.5f, rec->exclude_page, rec->exclude_slot);
+    if (pass->clips) {
+        box_gpu_particles_cull_add(gpu, ecs_vec_get_t(&packet->views, box_render_view_t, index),
+            pass->slot, view_proj, oblique[1][1] * (float)pass->height * 0.5f);
+    }
 }
 
 int32_t box_gpu_planar_add(
@@ -830,7 +834,7 @@ static void box_gpu_planar_sky(
         inv_view_proj);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &mirrored);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, NULL);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &lit);
     wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
@@ -937,6 +941,7 @@ void box_gpu_planar_render(
         }
 
         box_gpu_cull_record(gpu, encoder, pass->slot);
+        box_gpu_particles_cull_record(gpu, encoder, pass->slot);
         WGPURenderPassColorAttachment attachment = {
             .view = img->color_view,
             .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,

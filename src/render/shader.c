@@ -1172,6 +1172,8 @@ void BoxShaderImport(
         BOX_RENDER_SHADER_PARTICLE_SIM, true);
     box_shader_builtin(world, state, builtin, "particle_draw",
         "etc/shaders/particle_draw.wgsl", BOX_RENDER_SHADER_PARTICLE_DRAW, true);
+    box_shader_builtin(world, state, builtin, "particle_cull",
+        "etc/shaders/particle_cull.wgsl", BOX_RENDER_SHADER_PARTICLE_CULL, true);
     box_shader_builtin(world, state, builtin, "grass_place", "etc/shaders/grass_place.wgsl",
         BOX_RENDER_SHADER_GRASS_PLACE, true);
     box_shader_builtin(world, state, builtin, "grass", "etc/shaders/grass.wgsl",

@@ -954,6 +954,7 @@ static int32_t box_gpu_view_write(
     int32_t count = ecs_vec_count(&packet->views);
     ecs_vec_set_count_t(NULL, &gpu->view_data, uint8_t, count * BOX_GPU_VIEW_STRIDE);
     box_gpu_cull_begin(gpu, packet);
+    box_gpu_particles_cull_begin(gpu);
     box_gpu_planar_begin(gpu);
     box_gpu_shadow_begin(gpu, packet->frame);
     for (i = 0; i < count; i ++) {
@@ -990,6 +991,8 @@ static int32_t box_gpu_view_write(
         box_gpu_fog_volumes_uniforms(gpu, t, v, u);
         box_gpu_origin_split(packet->origin, u->origin);
         box_gpu_cull_add(gpu, t, packet, i, result, lens, u);
+        box_gpu_particles_cull_add(gpu, v, result, lens->view_proj,
+            lens->proj[1][1] * (float)t->desc.render_height * 0.5f);
         result ++;
     }
 
@@ -1015,6 +1018,7 @@ static int32_t box_gpu_view_write(
     unfogged = box_gpu_fog_volumes_unfogged_write(gpu, result, result + extra);
     if (result) {
         box_gpu_cull_upload(gpu);
+        box_gpu_particles_cull_upload(gpu);
         box_gpu_shadow_upload(gpu, result);
         box_gpu_view_reserve(gpu, result + extra + unfogged);
         wgpuQueueWriteBuffer(gpu->queue, gpu->view_buffer, 0,
@@ -1242,7 +1246,7 @@ static bool box_gpu_draw_particles(
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
-        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, NULL);
+        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL);
         rebind = result;
     } else {
         wgpuRenderPassEncoderEnd(vp->pass);
@@ -1262,7 +1266,7 @@ static bool box_gpu_draw_particles(
                 vp->glass, BOX_GPU_FOG_SEGMENT_BEHIND);
         }
 
-        box_gpu_particles_draw(gpu, t, vp->pass, format, v, vp->depth);
+        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth);
         rebind = !last;
         if (!last) {
             wgpuRenderPassEncoderEnd(vp->pass);
@@ -1836,6 +1840,7 @@ void box_gpu_draw_views(
         box_gpu_light_cluster(gpu, t, encoder, v, slot);
         bool prepasses = box_gpu_draw_prepasses(gpu, packet, v, slot);
         box_gpu_cull_record(gpu, encoder, slot);
+        box_gpu_particles_cull_record(gpu, encoder, slot);
         box_gpu_grass_record(gpu, encoder, packet, v, slot, prepasses);
         box_gpu_shadow_render(gpu, encoder, packet, i, slot);
         box_gpu_planar_render(gpu, t, encoder, packet, v, slot);

@@ -1909,7 +1909,9 @@ bool box_render_particles_use(
     uint32_t handle)
 {
     bool result = false;
-    if (handle == BOX_RENDER_SHADER_PARTICLE_SIM || handle == BOX_RENDER_SHADER_PARTICLE_DRAW) {
+    if (handle == BOX_RENDER_SHADER_PARTICLE_SIM ||
+        handle == BOX_RENDER_SHADER_PARTICLE_CULL || handle == BOX_RENDER_SHADER_PARTICLE_DRAW)
+    {
         result = ecs_vec_count(&p->particles) != 0;
     }
 

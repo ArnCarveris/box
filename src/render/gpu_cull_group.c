@@ -15,15 +15,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Write the frustum planes of a clip space matrix, normalized and in world space.
- *
- * Clip space keeps -w <= x, y <= w and 0 <= z <= w; a plane without a direction, the far
- * plane of an infinite projection, becomes one that keeps everything.
- *
- * @param m World to clip space
- * @param out Receives the six planes
- */
-static void box_gpu_cull_planes(
+void box_gpu_cull_planes(
     mat4 m,
     vec4 *out)
 {
