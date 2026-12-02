@@ -776,7 +776,7 @@ void box_draws_key(
         key->textures[3] = textures->normal;
     }
 
-    key->mesh = shape->render_mesh ? shape->render_mesh : shape->mesh;
+    key->mesh = shape->mesh;
     key->pipeline = shape2d ? BOX_RENDER_SHADER_SHAPE2D : BOX_RENDER_SHADER_MESH;
     key->surface = shape->surface.p[0][0] != 0.0f;
     if (!shape2d) {

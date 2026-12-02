@@ -259,9 +259,9 @@ static int64_t resolved_level_indices(
 {
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const ShapeMesh *sm = ecs_get(world, e, ShapeMesh);
-    test_assert(sm != NULL && sm->render_mesh != 0);
+    test_assert(sm != NULL && sm->mesh != 0);
     const box_mesh_t *mesh = box_mesh_cache_get(cache,
-        box_mesh_cache_lod(cache, sm->render_mesh, level));
+        box_mesh_cache_lod(cache, sm->mesh, level));
     test_assert(mesh != NULL);
 
     return (int64_t)mesh->index_count;

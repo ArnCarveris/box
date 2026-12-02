@@ -1072,7 +1072,6 @@ void box_draws_surface(
     const ShapeMesh *shape)
 {
     ecs_os_memcpy(out->p, shape->surface.p, ECS_SIZEOF(out->p));
-    out->p[19][0] = shape->render_mesh != 0;
     if (shape->surface.p[0][0]) {
         for (int j = 0; j < 3; j ++) {
             out->p[22][j] = (shape->min[j] + shape->max[j]) * 0.5f;

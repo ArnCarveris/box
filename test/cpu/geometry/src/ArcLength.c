@@ -153,8 +153,15 @@ void ArcLength_mesh_uvs(void) {
     ecs_world_t *world = arc_world();
     ecs_entity_t e = arc_sweep(world, arc_rectangle(world), 1, 1);
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
-    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
-    test_assert(mesh != NULL);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
+    box_shape_key_buf_t key;
+    memset(&key, 0, sizeof(key));
+    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    /* The (u, v, region) grid the mesh is baked from */
+    box_mesh_t grid = {0};
+    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    const box_mesh_t *mesh = &grid;
     /* The wall vertices: u by the length around the profile, v by the length along the path,
      * and the rings at the path parameter of their length */
     float expected[5] = {0, 0.4f, 0.5f, 0.9f, 1};
@@ -174,6 +181,7 @@ void ArcLength_mesh_uvs(void) {
         test_assert(fabsf(vertex->uv[1] - (float)ring / 10) < 0.0001f);
     }
     test_int(walls, 4 * 11 * 2);
+    box_mesh_fini(&grid);
     ecs_fini(world);
 }
 
@@ -200,9 +208,14 @@ void ArcLength_scale_ratio_key(void) {
     const ShapeMesh *sa = ecs_get(world, a, ShapeMesh);
     const ShapeMesh *sb = ecs_get(world, b, ShapeMesh);
     const ShapeMesh *sc = ecs_get(world, c, ShapeMesh);
-    /* Each Sweep has its own path entity with the same points */
-    test_uint(sa->mesh, sb->mesh);
-    test_assert(sa->mesh != sc->mesh);
+    /* Each Sweep has its own path entity with the same points. The meshes are baked from the
+     * surface of each, from grids whose keys hold the scale ratio */
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    ecs_size_t size = box_mesh_cache_shape(cache, ecs_id(Sweep))->desc.key_size;
+    test_assert(!memcmp(box_mesh_cache_key(cache, sa->mesh), box_mesh_cache_key(cache, sb->mesh),
+        (size_t)size));
+    test_assert(memcmp(box_mesh_cache_key(cache, sa->mesh), box_mesh_cache_key(cache, sc->mesh),
+        (size_t)size));
     test_assert(fabsf(sb->surface.p[9][0] - 30) < 0.001f);
     ecs_fini(world);
 }
@@ -228,8 +241,15 @@ void ArcLength_corner_ring(void) {
     test_int(box_surface_sweep_corners(&shape->surface, parameters, fractions), 1);
     test_flt(parameters[0], 0.5f);
     test_assert(fabsf(fractions[0] - 0.4f) < 0.0001f);
-    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
-    test_assert(mesh != NULL);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
+    box_shape_key_buf_t key;
+    memset(&key, 0, sizeof(key));
+    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    /* The (u, v, region) grid the mesh is baked from */
+    box_mesh_t grid = {0};
+    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    const box_mesh_t *mesh = &grid;
     int corner = 0, walls = 0;
     float previous[2] = {-1, -1};
     for (int i = 0; i < mesh->vertex_count; i ++) {
@@ -254,6 +274,7 @@ void ArcLength_corner_ring(void) {
     /* 25 rows, so one row of each of the 64 edges, both sides, is on the corner */
     test_int(walls, 64 * 25 * 2);
     test_int(corner, 64 * 2);
+    box_mesh_fini(&grid);
     ecs_fini(world);
 }
 
@@ -276,8 +297,15 @@ void ArcLength_smooth_rows(void) {
     test_assert(shape != NULL);
     float parameters[8], fractions[8];
     test_int(box_surface_sweep_corners(&shape->surface, parameters, fractions), 0);
-    const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), shape->mesh);
-    test_assert(mesh != NULL);
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
+    box_shape_key_buf_t key;
+    memset(&key, 0, sizeof(key));
+    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    /* The (u, v, region) grid the mesh is baked from */
+    box_mesh_t grid = {0};
+    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    const box_mesh_t *mesh = &grid;
     int walls = 0;
     for (int i = 0; i < mesh->vertex_count; i ++) {
         const box_vertex_t *vertex = &mesh->vertices[i];
@@ -291,5 +319,6 @@ void ArcLength_smooth_rows(void) {
             box_surface_sweep_parameter(&shape->surface, (float)ring / 24));
     }
     test_int(walls, 4 * 25 * 2);
+    box_mesh_fini(&grid);
     ecs_fini(world);
 }

@@ -452,14 +452,6 @@ static bool box_validate_mesh_hook(
         goto done;
     }
 
-    const box_mesh_t *render = shape->render_mesh ?
-        box_mesh_cache_get(cache, shape->render_mesh) : mesh;
-    if (!render || render->index_count < 3) {
-        box_validate_report_status(world, entity, "empty", "ShapeMesh",
-            "resolved mesh has no triangles");
-        goto done;
-    }
-
     for (int32_t j = 0; j < 3; j ++) {
         if (!isfinite(shape->scale[j])) {
             box_validate_report(world, entity, "ShapeMesh", "scale must be finite");
@@ -467,8 +459,7 @@ static bool box_validate_mesh_hook(
         }
     }
 
-    uint32_t check = box_mesh_cache_check(cache,
-        shape->render_mesh ? shape->render_mesh : shape->mesh);
+    uint32_t check = box_mesh_cache_check(cache, shape->mesh);
     if (check & BoxMeshIndexOutOfRange) {
         box_validate_report(world, entity, "ShapeMesh", "mesh index is out of range");
         goto done;

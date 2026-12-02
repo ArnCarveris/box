@@ -445,16 +445,12 @@ fn mapping_offset(m: Material) -> vec2f {
 
 // Texture coordinates of a Sweep vertex as lengths in the units of its path, for a MappingObject
 // material: on the walls the uv fractions times the lengths in p[9] (x outer ring, y holes, whose
-// u starts at 2, z along the path), on the caps uv times p[2].xy. The region is the z of a grid
-// vertex (0 and 1 the walls, 8 and 9 the caps), or on a baked render mesh (p[19]) the per vertex
-// region in surface_assets (0 and 1 the walls, 3 the caps). See box_surface_build_lengths of
-// src/geometry/surface_math.c.
-fn surface_sweep_lengths(uv: vec2f, position: vec3f, vertex: u32) -> vec2f {
+// u starts at 2, z along the path), on the caps uv times p[2].xy. The region is the material
+// region of the vertex in surface_assets (0 and 1 the walls, 3 the caps), with which the mesh is
+// baked. See box_surface_build_lengths of src/geometry/surface_math.c.
+fn surface_sweep_lengths(uv: vec2f, vertex: u32) -> vec2f {
     let p = surface_data.p;
-    var region = i32(position.z);
-    if (p[19].x != 0.0) {
-        region = i32(surface_assets[vertex / 4u][vertex % 4u]);
-    }
+    let region = i32(surface_assets[vertex / 4u][vertex % 4u]);
     var result = uv * p[2].xy;
     if (region == 0) {
         result = uv * p[9].xz;

@@ -615,7 +615,7 @@ void TextureGraphRegion_range_edit(void) {
 
 /** A ranged graph on an EllipsoidShell of the same ranges lines up with the whole sphere graph
  * on a whole shell, as the planet stage's SkyBackground draws it: the point of the shell at uv
- * (surface_position in surface.wgsl: longitude start + u range, latitude start + v range, at
+ * (surface_position in surface_math.c: longitude start + u range, latitude start + v range, at
  * (cos lon cos lat, sin lat, sin lon cos lat)), which samples the image at uv, has the value of
  * the whole graph at the uv of the same point on a whole shell (longitude 0 to 2 pi, latitude
  * -pi / 2 to pi / 2). */

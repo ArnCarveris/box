@@ -56,16 +56,16 @@ typedef struct box_shape_t {
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
 } box_shape_t;
 
-/** Storage for a key of any registered size */
+/** Storage for a key of any registered size, with the surface of a baked mesh after it */
 typedef union box_shape_key_buf_t {
     box_shape_key_t key;                 /**< The key */
-    char bytes[BOX_SHAPE_KEY_SIZE_MAX];  /**< Room for the largest key */
+    char bytes[BOX_SHAPE_KEY_SIZE_MAX + 20 * ECS_SIZEOF(vec4)]; /**< Room for the largest key and
+                                          *   the surface vectors of a baked mesh */
 } box_shape_key_buf_t;
 
 /** Mesh and instance scale an entity's shape resolved to; holds a reference to the mesh */
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */
-    uint32_t render_mesh; /**< Mesh with surface positions resolved on the CPU, 0 for none */
     vec3 scale;    /**< Instance scale applied to the unit mesh */
     box_surface_data_t surface; /**< Parameters of a parametric surface, p[0][0] is 0 for none */
     vec3 min;      /**< Minimum of the local bounds of a parametric surface */
@@ -146,6 +146,30 @@ uint32_t box_mesh_cache_acquire(
     const box_shape_t *shape,
     const void *value);
 
+/** Look up or generate the mesh of a shape value with its surface and take a reference to it.
+ *
+ * The grid of a Sweep, Loft, Lathe, EllipsoidShell, TorusShell or BeveledPrism is sampled on its
+ * surface when the mesh is generated, keyed by the key of the shape and the surface: the mesh has
+ * the positions and normals of the surface and the material region of each vertex in its
+ * surface_assets. The surface assets of the grid stay with the mesh for the CPU.
+ *
+ * @param cache The cache
+ * @param shape The shape
+ * @param value The shape component value
+ * @param surface Receives the surface of the value, its assets borrowed from the mesh; may be
+ * NULL
+ * @param min Receives the minimum of the local bounds of the surface; may be NULL
+ * @param max Receives the maximum of the local bounds of the surface; may be NULL
+ * @return The mesh handle
+ */
+uint32_t box_mesh_cache_acquire_surface(
+    box_mesh_cache_t *cache,
+    const box_shape_t *shape,
+    const void *value,
+    box_surface_data_t *surface,
+    vec3 min,
+    vec3 max);
+
 /** Take another reference to a mesh.
  *
  * @param cache The cache
@@ -202,9 +226,9 @@ int32_t box_mesh_cache_users(
  * (box_shape_desc_t.lod); a level whose key does not change is the mesh of the level before,
  * and equal keys share one mesh.
  *
- * A mesh resolved against a surface (box_mesh_cache_resolve) has the levels of its source, each
- * resolved against the surface. The mesh holds a reference to each of its levels, which are
- * released with its last reference; the caller takes none.
+ * A mesh baked from a surface has levels baked from the surface of each level. The mesh holds a
+ * reference to each of its levels, which are released with its last reference; the caller takes
+ * none.
  *
  * @param cache The cache
  * @param handle The mesh handle, of level 0
@@ -451,7 +475,6 @@ void box_geometry_shapes_init(
 void box_geometry_star_init(
     ecs_world_t *world);
 
-uint32_t box_mesh_cache_resolve(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_shape_mesh_release(box_mesh_cache_t *cache, const ShapeMesh *shape);
 void box_geometry_surfaces_init(ecs_world_t *world);
 void box_surface_build_frames(const box_surface_data_t *data, vec4 *frames, int steps);

@@ -569,7 +569,7 @@ static void box_particles_table_update(
         ? ecs_get(world, source, ShapeMesh)
         : NULL;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    uint32_t mesh = shape ? (shape->render_mesh ? shape->render_mesh : shape->mesh) : 0;
+    uint32_t mesh = shape ? shape->mesh : 0;
     vec3 scale = {0, 0, 0};
     if (shape) {
         glm_vec3_copy(ECS_CONST_CAST(float*, shape->scale), scale);

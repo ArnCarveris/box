@@ -865,7 +865,7 @@ void InstanceStreams_parametric_shape_uploads_surface(void) {
     stats = frame(world);
     test_int(stats.upload_bytes, 0);
 
-    /* A new radius bakes another render mesh, so the torus moves to a new batch of the surface
+    /* A new radius bakes another mesh, so the torus moves to a new batch of the surface
      * store, which uploads every stream of its run; the last torus moves into its old slot,
      * which scatters every stream too */
     ecs_set(world, tori[4], TorusShell, {

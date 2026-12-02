@@ -66,13 +66,7 @@ fn place(v: VertexIn) -> Placed {
     }
     var position = v.position;
     var normal = v.normal;
-    // One call of surface_normal for both branches that need it, as D3D compilers inline each
-    // call (see surface_normal).
-    var derive = false;
-    if (surface_data.p[19].x != 0.0) {
-        position = v.position;
-        normal = v.normal;
-    } else if (surface_data.p[0].x == 7.0) {
+    if (surface_data.p[0].x == 7.0) {
         position.y *= surface_data.p[1].y;
     } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
         let t = terrain_vertex(v.position);
@@ -82,18 +76,6 @@ fn place(v: VertexIn) -> Placed {
         let s = skin_vertex(v.position, v.normal);
         position = s.position;
         normal = s.normal;
-    } else if (surface_data.p[0].x == 1.0 && v.position.z < 2.0) {
-        let sample = surface_sweep_sample(i32(v.position.z), v.position.x, v.position.y);
-        position = sample.position;
-        normal = sv_unit(sample.normal);
-        derive = sv_dot(sample.normal, sample.normal) < 0.000000000001;
-    } else if (surface_data.p[0].x != 0.0) {
-        position = surface_position(i32(v.position.z), v.position.x, v.position.y);
-        derive = true;
-    }
-
-    if (derive) {
-        normal = surface_normal(i32(v.position.z), v.position.x, v.position.y);
     }
     return place_at(v, position, normal);
 }

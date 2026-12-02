@@ -29,7 +29,12 @@ void Parametric_sweep_shared_topology(void) {
     ecs_set_ptr(world, a, Sweep, &first);
     ecs_set_ptr(world, b, Sweep, &second);
     const ShapeMesh *sa = ecs_get(world, a, ShapeMesh), *sb = ecs_get(world, b, ShapeMesh);
-    test_uint(sa->mesh, sb->mesh);
+    /* The meshes are baked from the surface of each, from grids of the same key */
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    ecs_size_t size = box_mesh_cache_shape(cache, ecs_id(Sweep))->desc.key_size;
+    test_assert(sa->mesh != sb->mesh);
+    test_assert(!memcmp(box_mesh_cache_key(cache, sa->mesh), box_mesh_cache_key(cache, sb->mesh),
+        (size_t)size));
     test_assert(memcmp(&sa->surface, &sb->surface, sizeof(sa->surface)) != 0);
     test_flt(sa->scale[0], 1);
     ecs_fini(world);
@@ -342,10 +347,9 @@ void Parametric_inherited_edit(void) {
     Sweep sweep = test_sweep(world);
     ecs_set_ptr(world, prefab, Sweep, &sweep);
     ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
-    uint32_t mesh = ecs_get(world, instance, ShapeMesh)->mesh;
     sweep.scale[0] = sweep.scale[1] = 2;
     ecs_set_ptr(world, prefab, Sweep, &sweep);
-    test_uint(ecs_get(world, instance, ShapeMesh)->mesh, mesh);
+    test_uint(ecs_get(world, instance, ShapeMesh)->mesh, ecs_get(world, prefab, ShapeMesh)->mesh);
     box_surface_sample_t sample;
     test_bool(box_surface_evaluate(world, instance, SurfaceOuter, 0, 0.5f, &sample), true);
     test_flt(hypotf(sample.position[0], sample.position[2]), 2);
@@ -644,21 +648,17 @@ void Parametric_lod_surface_assets(void) {
             const box_mesh_t *base = box_mesh_cache_get(cache, lod_mesh(world, e, 0));
             test_assert(base->surface_assets != NULL);
             test_assert(variant != base);
+            /* Each level is baked from its own grid, with the material region of each vertex */
             test_assert(variant->surface_assets != NULL);
             test_assert(variant->surface_assets != base->surface_assets);
-            test_assert(variant->surface_asset_count > 0);
-            /* The profile of a Sweep and a Loft has fewer points, a Lathe keeps its profile */
-            if (i < 2) {
-                test_assert(variant->surface_asset_count < base->surface_asset_count);
-            } else {
-                test_int(variant->surface_asset_count, base->surface_asset_count);
-            }
+            test_int(variant->surface_asset_count, (variant->vertex_count + 3) / 4);
+            test_assert(variant->vertex_count < base->vertex_count);
         }
 
         /* The shape keeps the level 0 mesh and its surface */
         test_uint(ecs_get(world, e, ShapeMesh)->mesh, lod_mesh(world, e, 0));
-        const box_mesh_t *base = box_mesh_cache_get(cache, lod_mesh(world, e, 0));
-        test_assert(shape->surface.assets == base->surface_assets);
+        test_assert(shape->surface.assets != NULL);
+        test_assert(shape->surface.asset_count > 0);
     }
 
     ecs_fini(world);

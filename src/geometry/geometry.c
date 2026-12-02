@@ -62,7 +62,6 @@ static void box_shape_mesh_copy(
     const ShapeMesh *src = src_ptr;
     for (int32_t i = 0; i < count; i ++) {
         box_mesh_cache_keep(ti->hooks.ctx, src[i].mesh);
-        box_mesh_cache_keep(ti->hooks.ctx, src[i].render_mesh);
         box_shape_mesh_release(ti->hooks.ctx, &dst[i]);
         dst[i] = src[i];
     }
@@ -88,45 +87,25 @@ static void box_shape_mesh_move(
             box_shape_mesh_release(ti->hooks.ctx, &dst[i]);
             dst[i] = src[i];
             src[i].mesh = 0;
-            src[i].render_mesh = 0;
         }
     }
 }
 
 /** Resolve one shape value to a mesh and an instance scale, taking a reference to the mesh.
  *
- * @param world The world
  * @param shape The shape
  * @param value The shape value
  * @param resolved The resolved value
  */
 static void box_shape_resolve_value(
-    const ecs_world_t *world,
     const box_shape_t *shape,
     const void *value,
     ShapeMesh *resolved)
 {
     *resolved = (ShapeMesh){0};
-    resolved->mesh = box_mesh_cache_acquire(shape->cache, shape, value);
+    resolved->mesh = box_mesh_cache_acquire_surface(shape->cache, shape, value,
+        &resolved->surface, resolved->min, resolved->max);
     glm_vec3_one(resolved->scale);
-    if (shape->desc.surface_world) {
-        shape->desc.surface_world(world, value, &resolved->surface,
-            resolved->min, resolved->max);
-    }
-
-    if (shape->desc.surface) {
-        shape->desc.surface(value, &resolved->surface, resolved->min, resolved->max);
-        const box_shape_key_t *key = box_mesh_cache_key(shape->cache, resolved->mesh);
-        resolved->surface.p[3][3] = (float)key->i[2];
-    }
-
-    if (resolved->surface.assets) {
-        ecs_os_free(resolved->surface.assets);
-        const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh);
-        resolved->surface.assets = mesh->surface_assets;
-        resolved->surface.asset_count = mesh->surface_asset_count;
-    }
-
     if (shape->desc.surface_world) {
         const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh);
         if (!mesh || !mesh->vertex_count || !mesh->index_count) {
@@ -139,8 +118,6 @@ static void box_shape_resolve_value(
     if (shape->desc.scale) {
         shape->desc.scale(value, resolved->scale);
     }
-
-    resolved->render_mesh = box_mesh_cache_resolve(shape->cache, resolved);
 }
 
 /** Resolve the shape values of an event to meshes, taking a reference to each.
@@ -168,11 +145,10 @@ static void box_shape_resolve(
     for (int32_t i = 0; i < it->count; i ++) {
         if (shared && shared->mesh) {
             box_mesh_cache_keep(shape->cache, shared->mesh);
-            box_mesh_cache_keep(shape->cache, shared->render_mesh);
             resolved[i] = *shared;
         } else {
             const void *value = ECS_ELEM(values, shape->size, self ? i : 0);
-            box_shape_resolve_value(it->world, shape, value, &resolved[i]);
+            box_shape_resolve_value(shape, value, &resolved[i]);
         }
     }
 }
@@ -199,7 +175,6 @@ static void box_shape_write(
     box_surface_materials_apply(world, e, resolved);
     ShapeMesh *dst = ecs_get_mut(world, e, ShapeMesh);
     bool same = dst && dst->mesh == resolved->mesh &&
-        dst->render_mesh == resolved->render_mesh &&
         glm_vec3_eqv(dst->scale, resolved->scale) &&
         glm_vec3_eqv(dst->min, resolved->min) && glm_vec3_eqv(dst->max, resolved->max) &&
         !ecs_os_memcmp_t(&dst->surface, &resolved->surface, box_surface_data_t);
@@ -223,7 +198,7 @@ void box_shape_apply(
     const void *value)
 {
     ShapeMesh resolved;
-    box_shape_resolve_value(world, shape, value, &resolved);
+    box_shape_resolve_value(shape, value, &resolved);
     box_shape_write(world, stage, shape, e, &resolved);
 }
 
@@ -429,7 +404,6 @@ static void box_shape_drop(
     if (dst) {
         box_shape_mesh_release(shape->cache, dst);
         dst->mesh = 0;
-        dst->render_mesh = 0;
         glm_vec3_one(dst->scale);
     }
 }

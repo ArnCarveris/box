@@ -163,12 +163,12 @@ void BatchLod_surface_levels(void) {
 
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
-    test_assert(shape->render_mesh != 0);
+    test_assert(shape->mesh != 0);
     const box_render_batch_t *draw = lod_draw_of(world, null, e);
-    test_uint(draw->mesh, shape->render_mesh);
-    test_uint(draw->lods[0], shape->render_mesh);
-    test_uint(draw->lods[1], box_mesh_cache_lod(cache, shape->render_mesh, 1));
-    test_uint(draw->lods[2], box_mesh_cache_lod(cache, shape->render_mesh, 2));
+    test_uint(draw->mesh, shape->mesh);
+    test_uint(draw->lods[0], shape->mesh);
+    test_uint(draw->lods[1], box_mesh_cache_lod(cache, shape->mesh, 1));
+    test_uint(draw->lods[2], box_mesh_cache_lod(cache, shape->mesh, 2));
     test_assert(draw->lods[1] != draw->lods[0]);
     test_assert(draw->lods[2] != draw->lods[1]);
 

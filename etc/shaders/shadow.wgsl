@@ -148,16 +148,12 @@ fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
     }
     let model = instance_model(transforms[slot], cascade.origin);
     var position = vertex;
-    if (surface_data.p[19].x != 0.0) {
-        position = vertex;
-    } else if (surface_data.p[0].x == 7.0) {
+    if (surface_data.p[0].x == 7.0) {
         position.y *= surface_data.p[1].y;
     } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
         position = terrain_vertex(vertex).position;
     } else if (surface_data.p[0].x == SKIN_SURFACE) {
         position = skin_vertex(vertex, vec3f(0.0, 1.0, 0.0)).position;
-    } else if (surface_data.p[0].x != 0.0) {
-        position = surface_position(i32(position.z), position.x, position.y);
     }
     return caster_wind(slot, (model * vec4f(position, 1.0)).xyz, model);
 }
@@ -173,10 +169,7 @@ struct CasterLocal {
 fn caster_local(v: VertexIn) -> CasterLocal {
     var position = v.position;
     var normal = v.normal;
-    var derive = false;
-    if (surface_data.p[19].x != 0.0) {
-        position = v.position;
-    } else if (surface_data.p[0].x == 7.0) {
+    if (surface_data.p[0].x == 7.0) {
         position.y *= surface_data.p[1].y;
     } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
         let t = terrain_vertex(v.position);
@@ -186,18 +179,6 @@ fn caster_local(v: VertexIn) -> CasterLocal {
         let s = skin_vertex(v.position, v.normal);
         position = s.position;
         normal = s.normal;
-    } else if (surface_data.p[0].x == 1.0 && v.position.z < 2.0) {
-        let sample = surface_sweep_sample(i32(v.position.z), v.position.x, v.position.y);
-        position = sample.position;
-        normal = sv_unit(sample.normal);
-        derive = sv_dot(sample.normal, sample.normal) < 0.000000000001;
-    } else if (surface_data.p[0].x != 0.0) {
-        position = surface_position(i32(v.position.z), v.position.x, v.position.y);
-        derive = true;
-    }
-
-    if (derive) {
-        normal = surface_normal(i32(v.position.z), v.position.x, v.position.y);
     }
     return CasterLocal(position, normal);
 }
@@ -268,7 +249,7 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
         (*o).uv.x -= 2.0 * material.uv.x;
     }
     if (material_mapped(material) && !material_world(material) && surface_data.p[0].x == 1.0) {
-        (*o).uv = surface_sweep_lengths(v.uv, v.position, v.vertex) / material.mapping_size *
+        (*o).uv = surface_sweep_lengths(v.uv, v.vertex) / material.mapping_size *
             material.uv.xy + material.uv.zw;
     }
     (*o).mapped = 0.0;

@@ -455,7 +455,6 @@ static void box_shape2d_resolve(
         uint32_t handle = drawn ? box_mesh_cache_acquire(shape->cache, shape, NULL) : 0;
         box_shape_mesh_release(shape->cache, mesh);
         mesh->mesh = handle;
-        mesh->render_mesh = 0;
         glm_vec3_copy(scale, mesh->scale);
         ecs_modified(it->stage, e, ShapeMesh);
     }

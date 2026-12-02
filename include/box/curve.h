@@ -3,7 +3,8 @@
  * @brief Curve: keyed values over time, linear, Catmull-Rom or Bezier, all evaluated as cubics.
  *
  * Every kind converts each span between two keys to one cubic in value whose time is linear in
- * the parameter, so one evaluator serves all; the WGSL twins are in etc/shaders/include/curve.wgsl.
+ * the parameter, so one evaluator serves all; the WGSL twin of the TexCurve node is in
+ * etc/shaders/texture_nodes/curve.wgsl.
  *
  * Without keys a curve has the default of its field, one key is a constant, and outside the keys
  * the curve holds the first or last. In script: {kind: CurveCatmullRom, keys: [{0, 0.3}, {1, 2}]}.

@@ -2408,7 +2408,7 @@ typedef struct box_render_mesh_shading_t {
 } box_render_mesh_shading_t;
 
 /** Surface parameters of an instance, the stream of an instance page that changes with its
- * ShapeMesh: the parametric surface the vertex shaders evaluate (surface.wgsl).
+ * ShapeMesh: the parametric surface the vertex shaders read (surface.wgsl).
  *
  * Only the batches of shapes with a parametric surface (box_draw_key_t.surface) have the stream,
  * in the pages from BOX_RENDER_BUFFER_FIRST_SURFACE; a plain mesh has no record, and the vertex

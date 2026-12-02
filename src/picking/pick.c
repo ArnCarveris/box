@@ -482,11 +482,13 @@ static bool box_pick_mesh(
         goto done;
     }
 
+    int kind = (int)shape->surface.p[0][0];
+
     box_pick_transform(world, e, m);
     glm_mat4_inv(m, inv);
     glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, origin), 1.0f, o);
     glm_mat4_mulv3(inv, ECS_CONST_CAST(float*, dir), 0.0f, d);
-    if (!shape->surface.p[0][0] && shape->scale[0] != 0 &&
+    if (kind != 7 && shape->scale[0] != 0 &&
         shape->scale[1] != 0 && shape->scale[2] != 0) {
         tree = box_pick_mesh_tree(world, cache, st, shape->mesh, mesh);
     }
@@ -500,7 +502,7 @@ static bool box_pick_mesh(
     for (i = 0; i + 2 < count; i += 3) {
         vec3 v[3], w;
         box_pick_corners(mesh, i, shape->scale, v);
-        if (shape->surface.p[0][0]) {
+        if (kind == 7) {
             for (int j = 0; j < 3; j ++) {
                 uint32_t index = mesh->indices ? mesh->indices[i + j] : (uint32_t)(i + j);
                 box_surface_vertex(shape, &mesh->vertices[index], v[j]);
@@ -527,9 +529,14 @@ found:
 
         if (point) {
             point->plain = !shape->surface.p[0][0];
-            point->region = shape->surface.p[0][0] == 7 ?
-                box_profile_region(&mesh->vertices[i0]) :
-                (int32_t)mesh->vertices[i0].position[2];
+            if (kind == 7) {
+                point->region = box_profile_region(&mesh->vertices[i0]);
+            } else if (kind >= 1 && kind <= 6 && mesh->surface_assets) {
+                point->region = (int32_t)mesh->surface_assets[i0 / 4][i0 % 4];
+            } else {
+                point->region = (int32_t)mesh->vertices[i0].position[2];
+            }
+
             for (k = 0; k < 3; k ++) {
                 point->position[k] = (w0 * mesh->vertices[i0].position[k] +
                     best[1] * mesh->vertices[i1].position[k] +

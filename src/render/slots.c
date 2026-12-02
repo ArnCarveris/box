@@ -219,7 +219,7 @@ static void box_draws_card_key(
     ecs_os_memset_t(key, 0, box_draw_key_t);
     key->scene = box_view_scene_of(world, inst);
     key->features = box_render_scene_features(world, key->scene);
-    key->mesh = shape->render_mesh ? shape->render_mesh : shape->mesh;
+    key->mesh = shape->mesh;
     key->pipeline = BOX_RENDER_SHADER_MESH;
     key->impostor = c->impostor;
     key->blend = Opaque;

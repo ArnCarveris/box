@@ -160,7 +160,7 @@ static uint32_t cutout_mesh(
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     test_assert(shape != NULL);
 
-    return shape->render_mesh ? shape->render_mesh : shape->mesh;
+    return shape->mesh;
 }
 
 void Material_alpha_cutoff_batches(void) {
