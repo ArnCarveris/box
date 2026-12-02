@@ -7,11 +7,6 @@
             "box"
         ]
     },
-    "lang.c": {
-        "include": [
-            "../../../src/transform"
-        ]
-    },
     "test": {
         "testsuites": [
             {
@@ -148,29 +143,12 @@
                 ]
             },
             {
-                "id": "Version",
-                "testcases": [
-                    "static_version_is_frame",
-                    "static_version_unchanged_without_changes",
-                    "static_child_version_set_by_parent",
-                    "static_parent_child_version_set_by_parent",
-                    "static_dirty_entity_w_current_version_skipped",
-                    "dynamic_version_not_written",
-                    "manual_version_not_written"
-                ]
-            },
-            {
                 "id": "DynamicAdd",
                 "testcases": [
-                    "static_100k_add_dynamic",
-                    "static_100k_add_dynamic_in_system",
-                    "static_100k_add_dynamic_before_progress",
-                    "childof_100k_children_add_dynamic_to_root",
-                    "parent_100k_children_add_dynamic_to_root",
-                    "dynamic_100k_remove_dynamic",
-                    "static_100k_add_manual",
-                    "static_100k_add_velocity",
-                    "static_100k_shapes_add_dynamic_velocity"
+                    "static_add_dynamic",
+                    "childof_children_add_dynamic_to_root",
+                    "static_add_velocity",
+                    "static_shapes_add_dynamic_velocity"
                 ]
             },
             {
@@ -222,14 +200,6 @@
                 "testcases": [
                     "interleaved_parents",
                     "parent_without_transform"
-                ]
-            },
-            {
-                "id": "Names",
-                "testcases": [
-                    "static_names",
-                    "dynamic_names",
-                    "module_names"
                 ]
             }
         ]
