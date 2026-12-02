@@ -1,7 +1,8 @@
 /**
  * @file render/render_test.h
- * @brief The null backend and the probes the test and bench projects read the GPU backend with:
- * reads of its textures and buffers, the ZH3 conversions and the culling and history state.
+ * @brief The null backend and the hooks the test and bench projects read private render state
+ * with: the values of the transition resolver, the handles of the environment cubemaps and
+ * atmosphere LUTs and the build counters of the terrain extract.
  */
 
 #ifndef BOX_RENDER_TEST_H
@@ -82,37 +83,6 @@ uint32_t box_render_transition_test_node(
  */
 int32_t box_render_transition_test_active(
     ecs_world_t *world);
-
-/** Axis of a ZH3 probe: the normalized luminance (0.2126, 0.7152, 0.0722) of its band 1
- * coefficients E1..E3 in Sloan's order (y, z, x), +z when its length is below
- * BOX_RENDER_ZH3_AXIS_EPSILON, as zh3_axis() of etc/shaders/include/sh.wgsl.
- *
- * @param band1 E1, E2 and E3, linear rgb: 3 rows
- * @param out Receives the axis
- */
-void box_render_zh3_axis(
-    const float band1[][4],
-    float out[3]);
-
-/** Pack L2 SH irradiance into ZH3: bands 0 and 1 as they are, and per channel the projection
- * z = sum_m E_2m y_m of band 2 onto y_m = sqrt(4 pi / 5) Y_2m(axis).
- *
- * @param sh The L2 coefficients, linear rgb, w unused
- * @param out Receives the ZH3 probe
- */
-void box_render_sh_to_zh3(
-    const float sh[BOX_RENDER_SH_COEFFICIENTS][4],
-    float out[BOX_RENDER_ZH3_VECTORS][4]);
-
-/** Expand a ZH3 probe into L2 SH irradiance: bands 0 and 1 as stored, band 2 as z y_m along
- * the axis of band 1.
- *
- * @param zh3 The ZH3 probe
- * @param out Receives the L2 coefficients, w 0
- */
-void box_render_zh3_to_sh(
-    const float zh3[BOX_RENDER_ZH3_VECTORS][4],
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
 
 /** Get the last texture graph a null backend received for a texture handle, for tests; call
  * after box_render_sync.

@@ -11,7 +11,6 @@
 #include "gpu_bake.h"
 #include "gpu_draw.h"
 #include "packet_probe.h"
-#include "render_test.h"
 
 /** The zonal band 2 pattern y_m = sqrt(4 pi / 5) Y_2m(a) of an axis, m in the order of the
  * band 2 coefficients of mesh.wgsl.
@@ -78,31 +77,6 @@ void box_render_sh_to_zh3(
         }
 
         out[c][3] = z;
-    }
-}
-
-void box_render_zh3_to_sh(
-    const float zh3[BOX_RENDER_ZH3_VECTORS][4],
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    float a[3], y[5];
-    int32_t k, c;
-    box_render_zh3_axis(&zh3[1], a);
-    box_render_zh3_pattern(a, y);
-    for (k = 0; k < BOX_RENDER_ZH3_VECTORS; k ++) {
-        for (c = 0; c < 3; c ++) {
-            out[k][c] = zh3[k][c];
-        }
-
-        out[k][3] = 0.0f;
-    }
-
-    for (k = 0; k < 5; k ++) {
-        for (c = 0; c < 3; c ++) {
-            out[4 + k][c] = zh3[c][3] * y[k];
-        }
-
-        out[4 + k][3] = 0.0f;
     }
 }
 
