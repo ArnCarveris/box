@@ -135,9 +135,8 @@ box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){
 | `box_transition_ease(fn, t)`, `box_transition_ease_bezier(fn, &bezier, t)` | pure, no allocation, render-thread safe |
 
 Raw map access: `ecs_map_get_deref(map, TransitionSpec, component)`. Remove the component itself
-with `ecs_remove(world, e, Transition)`. On a stage the helpers are deferred and edit the same
-pending map. Edge case: set, `ecs_remove(Transition)`, then remove on one stage leaves an empty
-`Transition` after the merge.
+with `ecs_remove(world, e, Transition)`. On a stage the helpers are deferred and run in order
+when the stage is merged.
 
 ## Limitations
 

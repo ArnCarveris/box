@@ -1226,9 +1226,8 @@ void Transition_deferred_world_remove_missing(void) {
     ecs_fini(world);
 }
 
-/** The known limit: a set, an ecs_remove of Transition and a remove of the entry on one stage
- * leave an empty Transition after the merge, because flecs dropped the pending value while the
- * mark stays. On the world pointer the calls run at once and the entity ends without Transition.
+/** A set, an ecs_remove of Transition and a remove of the entry on one stage run in order at the
+ * merge, so the entity ends without Transition, like the same calls on the world pointer.
  */
 void Transition_deferred_remove_after_component_remove(void) {
     // engine_core/transition
@@ -1241,9 +1240,7 @@ void Transition_deferred_remove_after_component_remove(void) {
     ecs_remove(stage, e, Transition);
     box_transition_remove(stage, e, ecs_id(Position));
     ecs_merge(stage);
-    test_assert(ecs_owns(world, e, Transition));
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 0);
-    test_assert(box_transition_get(world, e, ecs_id(Position)) == NULL);
+    test_assert(!ecs_has(world, e, Transition));
 
     ecs_entity_t direct = ecs_new(world);
     int32_t sets = 0;
