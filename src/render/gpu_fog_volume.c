@@ -74,6 +74,9 @@ typedef struct box_gpu_froxels_t {
     uint64_t height_fog;            /**< Packet the apply draw applied the height fog of the
                                      *   view in last */
     int64_t frame;                  /**< Packet frame of current, -1 for none */
+    ecs_vec_t groups;               /**< Inject, integrate and apply groups, of
+                                     *   box_gpu_cached_group_t, kept for two packets after
+                                     *   their last use so that both histories keep theirs */
     bool has_previous;              /**< previous holds a frame */
 } box_gpu_froxels_t;
 
@@ -206,7 +209,7 @@ static WGPUBindGroupLayout box_gpu_fog_apply_layout(
 {
     WGPUBindGroupLayoutEntry apply[8] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Fragment, sizeof(box_render_fog_volume_t)),
-        box_gpu_entry_uniform(1, WGPUShaderStage_Fragment, BOX_GPU_FOG_UNIFORM_SIZE),
+        box_gpu_entry_dynamic(1, WGPUShaderStage_Fragment, BOX_GPU_FOG_UNIFORM_SIZE),
         box_gpu_entry_texture(2, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
             WGPUTextureViewDimension_2D),
         box_gpu_entry_texture(5, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
@@ -214,7 +217,7 @@ static WGPUBindGroupLayout box_gpu_fog_apply_layout(
         box_gpu_entry_texture(9, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_3D),
         box_gpu_entry_sampler(10, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_uniform(13, WGPUShaderStage_Fragment, sizeof(box_gpu_height_fog_t)),
+        box_gpu_entry_dynamic(13, WGPUShaderStage_Fragment, sizeof(box_gpu_height_fog_t)),
         box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_2D)
     };
@@ -235,6 +238,7 @@ static void box_gpu_froxels_free(
         wgpuTextureRelease(g->integrated);
     }
 
+    box_gpu_groups_fini(&g->groups);
     ecs_os_free(g);
 }
 
@@ -260,7 +264,7 @@ void box_gpu_fog_volumes_init(
     uint32_t sampled = gpu->limits.maxSampledTexturesPerShaderStage;
     WGPUBindGroupLayoutEntry inject[7] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Compute, sizeof(box_render_fog_volume_t)),
-        box_gpu_entry_uniform(1, WGPUShaderStage_Compute, BOX_GPU_FOG_UNIFORM_SIZE),
+        box_gpu_entry_dynamic(1, WGPUShaderStage_Compute, BOX_GPU_FOG_UNIFORM_SIZE),
         box_gpu_entry_texture(3, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
             WGPUTextureViewDimension_3D),
         box_gpu_entry_sampler(4, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
@@ -272,7 +276,7 @@ void box_gpu_fog_volumes_init(
         box_gpu_entry_sampler(12, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering)
     };
     WGPUBindGroupLayoutEntry integrate[3] = {
-        box_gpu_entry_uniform(1, WGPUShaderStage_Compute, BOX_GPU_FOG_UNIFORM_SIZE),
+        box_gpu_entry_dynamic(1, WGPUShaderStage_Compute, BOX_GPU_FOG_UNIFORM_SIZE),
         box_gpu_entry_texture(7, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
             WGPUTextureViewDimension_3D),
         box_gpu_entry_storage_texture(8, WGPUShaderStage_Compute,
@@ -809,12 +813,7 @@ void box_gpu_fog_volumes_inject(
     box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry inject[7] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
-        {
-            .binding = 1,
-            .buffer = f->ring.buffer,
-            .offset = offset,
-            .size = BOX_GPU_FOG_UNIFORM_SIZE
-        },
+        { .binding = 1, .buffer = f->ring.buffer, .size = BOX_GPU_FOG_UNIFORM_SIZE },
         { .binding = 3, .textureView = noise },
         { .binding = 4, .sampler = f->sampler },
         { .binding = 6, .textureView = h.write },
@@ -822,27 +821,16 @@ void box_gpu_fog_volumes_inject(
         { .binding = 12, .sampler = f->grid_sampler }
     };
     WGPUBindGroupEntry integrate[3] = {
-        {
-            .binding = 1,
-            .buffer = f->ring.buffer,
-            .offset = offset,
-            .size = BOX_GPU_FOG_UNIFORM_SIZE
-        },
+        { .binding = 1, .buffer = f->ring.buffer, .size = BOX_GPU_FOG_UNIFORM_SIZE },
         { .binding = 7, .textureView = h.write },
         { .binding = 8, .textureView = g->integrated_view }
     };
-    WGPUBindGroup inject_group = wgpuDeviceCreateBindGroup(gpu->device,
-        &(WGPUBindGroupDescriptor){
-            .layout = f->inject_layout,
-            .entryCount = 7,
-            .entries = inject
-        });
-    WGPUBindGroup integrate_group = wgpuDeviceCreateBindGroup(gpu->device,
-        &(WGPUBindGroupDescriptor){
-            .layout = f->integrate_layout,
-            .entryCount = 3,
-            .entries = integrate
-        });
+    box_gpu_groups_sweep(&g->groups, packet->frame - 2);
+    WGPUBindGroup inject_group = box_gpu_group_find(gpu, &g->groups, packet->frame,
+        f->inject_layout, inject, 7);
+    WGPUBindGroup integrate_group = box_gpu_group_find(gpu, &g->groups, packet->frame,
+        f->integrate_layout, integrate, 3);
+    uint32_t uniform_offset = (uint32_t)offset;
     WGPUBindGroup view_group = box_gpu_group_get(gpu, &f->view_group, f->view_layout,
         &(WGPUBindGroupEntry){
             .binding = 0,
@@ -853,20 +841,18 @@ void box_gpu_fog_volumes_inject(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
     box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[0]);
     box_gpu_compute_bind_group(pass, 0, group, 1, &view_offset);
-    box_gpu_compute_bind_group(pass, 1, inject_group, 0, NULL);
+    box_gpu_compute_bind_group(pass, 1, inject_group, 1, &uniform_offset);
     box_gpu_compute_dispatch(pass,
         (g->size[0] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[1] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[2] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP);
     box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[1]);
     box_gpu_compute_bind_group(pass, 0, view_group, 1, &view_offset);
-    box_gpu_compute_bind_group(pass, 1, integrate_group, 0, NULL);
+    box_gpu_compute_bind_group(pass, 1, integrate_group, 1, &uniform_offset);
     box_gpu_compute_dispatch(pass,
         (g->size[0] + BOX_FROXEL_INTEGRATE_GROUP - 1) / BOX_FROXEL_INTEGRATE_GROUP,
         (g->size[1] + BOX_FROXEL_INTEGRATE_GROUP - 1) / BOX_FROXEL_INTEGRATE_GROUP, 1);
     box_gpu_compute_pass_end(pass);
-    wgpuBindGroupRelease(inject_group);
-    wgpuBindGroupRelease(integrate_group);
     g->used = f->packet;
     gpu->pending.fog_dispatches += 2;
     for (i = 0; i < 3; i ++) {
@@ -929,33 +915,23 @@ bool box_gpu_fog_volumes_draw(
 
     WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
-        {
-            .binding = 1,
-            .buffer = f->ring.buffer,
-            .offset = offset,
-            .size = BOX_GPU_FOG_UNIFORM_SIZE
-        },
+        { .binding = 1, .buffer = f->ring.buffer, .size = BOX_GPU_FOG_UNIFORM_SIZE },
         { .binding = 2, .textureView = depth },
         { .binding = 5, .textureView = glass },
         { .binding = 9, .textureView = g->integrated_view },
         { .binding = 10, .sampler = f->grid_sampler },
-        {
-            .binding = 13,
-            .buffer = f->ring.buffer,
-            .offset = offset + BOX_GPU_FOG_UNIFORM_STRIDE,
-            .size = sizeof(box_gpu_height_fog_t)
-        },
+        { .binding = 13, .buffer = f->ring.buffer, .size = sizeof(box_gpu_height_fog_t) },
         { .binding = 14, .textureView = sky }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = f->apply_layout,
-        .entryCount = 8,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_find(gpu, &g->groups, packet->frame, f->apply_layout,
+        entries, 8);
+    uint32_t offsets[2] = {
+        (uint32_t)offset,
+        (uint32_t)(offset + BOX_GPU_FOG_UNIFORM_STRIDE)
+    };
     box_gpu_pass_bind_pipeline(pass, pipeline);
-    box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
+    box_gpu_pass_bind_group(pass, 1, group, 2, offsets);
     box_gpu_pass_draw(pass, 3, 1, 0, 0);
-    wgpuBindGroupRelease(group);
     gpu->pending.draws ++;
     result = true;
 done:
