@@ -10,7 +10,7 @@
 #include <bake_test.h>
 #include "render.h"
 
-void LightCulling_behind_camera_culled(void) {
+void LightCulling_lights_outside_views_culled(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_null_t *null = box_render_null_new();
@@ -23,161 +23,46 @@ void LightCulling_behind_camera_culled(void) {
     ecs_add(world, view, View);
     ecs_get_mut(world, view, View)->camera = camera;
     ecs_modified(world, view, View);
-    ecs_entity_t light = ecs_new(world);
-    ecs_set(world, light, Position, {0, 0, 50});
-    ecs_set(world, light, PointLight, {.intensity = 1, .range = 2});
+    struct {
+        vec3 position;
+        float range;
+        bool spot;
+        bool surface;
+        bool kept;
+    } lights[] = {
+        { {0, 0, 50}, 2, false, false, false },
+        { {0, 0, 50}, 2, true, false, false },
+        { {0, 0, -10}, 2, false, false, true },
+        { {0, 0, 3}, 5, false, false, true },
+        { {0, 0, -10000}, 1, false, false, true },
+        { {0, 0, -10000}, 1, false, true, false },
+        { {0, 0, -100}, 1, false, true, true }
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(lights) / sizeof(lights[0])); i ++) {
+        if (lights[i].surface && !lights[i - 1].surface) {
+            ecs_entity_t surface = ecs_new(world);
+            ecs_set(world, surface, SurfaceStatus, {.render_width = 1280, .render_height = 720});
+        }
 
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 1);
-    test_int(stats.lights, 0);
+        ecs_entity_t e = ecs_new(world);
+        ecs_set(world, e, Position, {
+            lights[i].position[0], lights[i].position[1], lights[i].position[2]});
+        if (lights[i].spot) {
+            ecs_set(world, e, SpotLight, {
+                .intensity = 1, .range = lights[i].range, .outer_angle = 30});
+        } else {
+            ecs_set(world, e, PointLight, {.intensity = 1, .range = lights[i].range});
+        }
 
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void LightCulling_in_view_kept(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    ecs_get_mut(world, view, View)->camera = camera;
-    ecs_modified(world, view, View);
-    ecs_entity_t light = ecs_new(world);
-    ecs_set(world, light, Position, {0, 0, -10});
-    ecs_set(world, light, PointLight, {.intensity = 1, .range = 2});
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 0);
-    test_int(stats.lights, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void LightCulling_range_reaches_view_kept(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    ecs_get_mut(world, view, View)->camera = camera;
-    ecs_modified(world, view, View);
-    ecs_entity_t light = ecs_new(world);
-    ecs_set(world, light, Position, {0, 0, 3});
-    ecs_set(world, light, PointLight, {.intensity = 1, .range = 5});
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 0);
-    test_int(stats.lights, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void LightCulling_spot_behind_camera_culled(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    ecs_get_mut(world, view, View)->camera = camera;
-    ecs_modified(world, view, View);
-    ecs_entity_t light = ecs_new(world);
-    ecs_set(world, light, Position, {0, 0, 50});
-    ecs_set(world, light, SpotLight, {.intensity = 1, .range = 2, .outer_angle = 30});
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 1);
-    test_int(stats.lights, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void LightCulling_far_small_light_culled(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, SurfaceStatus, {.render_width = 1280, .render_height = 720});
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    ecs_get_mut(world, view, View)->camera = camera;
-    ecs_modified(world, view, View);
-    ecs_entity_t far = ecs_new(world);
-    ecs_set(world, far, Position, {0, 0, -10000});
-    ecs_set(world, far, PointLight, {.intensity = 1, .range = 1});
-    ecs_entity_t near = ecs_new(world);
-    ecs_set(world, near, Position, {0, 0, -100});
-    ecs_set(world, near, PointLight, {.intensity = 1, .range = 1});
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 1);
-    test_int(stats.lights, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void LightCulling_far_light_kept_without_surface_size(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_add(world, view, View);
-    ecs_get_mut(world, view, View)->camera = camera;
-    ecs_modified(world, view, View);
-    ecs_entity_t light = ecs_new(world);
-    ecs_set(world, light, Position, {0, 0, -10000});
-    ecs_set(world, light, PointLight, {.intensity = 1, .range = 1});
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_lights_stats_t stats;
-    box_render_lights_stats(world, &stats);
-    test_int(stats.culled, 0);
-    test_int(stats.lights, 1);
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        box_render_lights_stats_t stats;
+        box_render_lights_stats(world, &stats);
+        test_int(stats.lights, lights[i].kept);
+        test_int(stats.culled, !lights[i].kept);
+        ecs_delete(world, e);
+    }
 
     ecs_fini(world);
     box_render_null_free(null);
