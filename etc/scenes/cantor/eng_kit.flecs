@@ -1,0 +1,189 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.layout
+
+export const NIGHT: Rgb = {15, 7, 20}
+export const ICE: Rgb = {205, 222, 255}
+
+template Label {
+  prop text: string = ""
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop size: f32 = 10
+  prop color: Rgb = PEARL
+  prop anchor: i32 = 0
+  prop z: f32 = 3
+
+  Position: {anchor == 0 ? x + 300 : (anchor == 2 ? x - 300 : x), y, z}
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 600}, height: {mode: Fixed, value: size * 2}}
+
+  line {
+    if anchor == 0 {
+      Item: {h: Left, v: Middle}
+    } else if anchor == 2 {
+      Item: {h: Right, v: Middle}
+    } else {
+      Item: {h: Center, v: Middle}
+    }
+
+    Text: {value: text, size: size}
+    Rgb: color
+    PickThrough
+  }
+}
+
+template Frame {
+  prop w: f32 = 10
+  prop h: f32 = 10
+  prop width: f32 = 1
+  prop color: Rgb = LILAC
+  prop alpha: u8 = 255
+  prop radius: f32 = 0
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop z: f32 = 1
+
+  Position: {x, y, z}
+  Rect: {w, h}
+  Rgb: BLACK
+  BlendMode: Screen
+  Border: {width: width, radius: radius, color: {color.r, color.g, color.b, alpha}}
+  PickThrough
+}
+
+template Seg {
+  prop x1: f32 = 0
+  prop y1: f32 = 0
+  prop x2: f32 = 0
+  prop y2: f32 = 0
+  prop width: f32 = 1
+  prop color: Rgb = LILAC
+  prop alpha: f32 = 1
+  prop z: f32 = 0
+
+  Position: {0, 0, z}
+  Line: {x1: x1, y1: y1, x2: x2, y2: y2, width: width}
+  Rgb: color
+  Opacity: {alpha}
+  PickThrough
+}
+
+fn word_len(s: string) -> i32 {
+  match s {
+    "ONLINE": 6
+    "NO POWER": 8
+    "SHUT DOWN": 9
+    "TRIPPED": 7
+    "SCRAM": 5
+    "VENTING": 7
+    "DEPLOYED": 8
+    "STOWED": 6
+    "THIN AIR": 8
+    "TOO HOT": 7
+    "TOO COLD": 8
+    _: 8
+  }
+}
+
+template Chip {
+  prop text: string = ""
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop color: Rgb = MINT
+  prop filled: bool = false
+
+  const w = word_len(text) * 5 + 12
+
+  Position: {x - w / 2, y, 0.7}
+  Rect: {w, 13}
+  Rgb: filled ? color : NIGHT
+  Border: {width: 1, radius: 6.5, color: {color.r, color.g, color.b, filled ? 255 : 160}}
+  PickThrough
+
+  word {
+    Label: {text: text, x: 0, y: 0, size: 7, color: filled ? NIGHT : color, anchor: 1, z: 0.1}
+  }
+}
+
+template Meter {
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop w: f32 = 60
+  prop lo: f32 = -1
+  prop hi: f32 = -1
+  prop mark: f32 = -1
+  prop color: Rgb = MINT
+  prop dim: bool = false
+
+  Position: {x + w / 2, y, 0.6}
+
+  track {
+    Position: {0, 0, 0}
+    Rect: {w, 4}
+    Rgb: DEEP
+    PickThrough
+  }
+
+  if lo >= 0 {
+    band {
+      Position: {(lo + hi) / 2 * w - w / 2, 0, 0.05}
+      Rect: {(hi - lo) * w, 4}
+      Rgb: DUSK
+      Opacity: {0.7}
+      PickThrough
+    }
+  }
+
+  fill {
+    Position: {-w / 2, 0, 0.1}
+    Rect: {0, 4}
+    Rgb: color
+    Opacity: {dim ? 0.45 : 1}
+    PickThrough
+  }
+
+  for e in 0..2 {
+    "cap_{e}" {
+      Position: {e == 0 ? -w / 2 - 1.5 : w / 2 + 1.5, 0, 0.1}
+      Rect: {1, 8}
+      Rgb: DUSK
+      PickThrough
+    }
+  }
+
+  if mark >= 0 {
+    tick {
+      Position: {mark * w - w / 2, 0, 0.2}
+      Rect: {1.4, 8}
+      Rgb: CORAL
+      PickThrough
+    }
+  }
+}
+
+template InfoRow {
+  prop label: string = ""
+  prop value: string = ""
+  prop x0: f32 = 0
+  prop x1: f32 = 0
+  prop y: f32 = 0
+  prop color: Rgb = PEARL
+  prop muted: Rgb = LILAC
+
+  key {
+    Label: {text: label, x: x0, y: y, size: 7, color: muted}
+  }
+
+  val {
+    Label: {text: value, x: x1, y: y, size: 8, color: color, anchor: 2}
+  }
+
+  rule {
+    Seg: {x1: x0, y1: y - 8, x2: x1, y2: y - 8, width: 1, color: DUSK, alpha: 0.45, z: 0.6}
+  }
+}

@@ -1,0 +1,28 @@
+using box.transform
+using box.camera
+using box.view
+using box.surface
+using box.material
+
+$ {
+  box.app.FpsTarget: {60}
+  Scene: {shader_features: {Extended: {blend_modes: true, distortion: true}}}
+}
+
+window {
+  Surface: {width: 1600, height: 900, vsync: true}
+}
+
+camera {
+  Position: {0, 0, 100}
+  Camera: {ortho: true, ortho_scale: 1}
+}
+
+view {
+  View: {
+    camera: camera,
+    clear: {enabled: true, color: {GROUND.r, GROUND.g, GROUND.b, 255}},
+    lighting: {enabled: false},
+    culling: {enabled: false}
+  }
+}

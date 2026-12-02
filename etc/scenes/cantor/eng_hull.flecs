@@ -1,0 +1,534 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.layout
+
+prefab EngHullShape {
+  Path2D: {start: {-648, 172}, closed: true, segments: [
+    {kind: Line, end: {-626, 216}},
+    {kind: Line, end: {-300, 216}},
+    {kind: Line, end: {-286, 232}},
+    {kind: Line, end: {-84, 232}},
+    {kind: Line, end: {-70, 216}},
+    {kind: Line, end: {300, 216}},
+    {kind: Line, end: {430, 206}},
+    {kind: Line, end: {560, 168}},
+    {kind: Line, end: {640, 104}},
+    {kind: Line, end: {676, 40}},
+    {kind: Line, end: {676, -40}},
+    {kind: Line, end: {640, -104}},
+    {kind: Line, end: {560, -168}},
+    {kind: Line, end: {430, -206}},
+    {kind: Line, end: {300, -216}},
+    {kind: Line, end: {-70, -216}},
+    {kind: Line, end: {-84, -232}},
+    {kind: Line, end: {-286, -232}},
+    {kind: Line, end: {-300, -216}},
+    {kind: Line, end: {-626, -216}},
+    {kind: Line, end: {-648, -172}}
+  ]}
+}
+
+prefab EngHullStroke {
+  Path2D: {start: {-648, 172}, segments: [
+    {kind: Line, end: {-626, 216}},
+    {kind: Line, end: {-300, 216}},
+    {kind: Line, end: {-286, 232}},
+    {kind: Line, end: {-84, 232}},
+    {kind: Line, end: {-70, 216}},
+    {kind: Line, end: {300, 216}},
+    {kind: Line, end: {430, 206}},
+    {kind: Line, end: {560, 168}},
+    {kind: Line, end: {640, 104}},
+    {kind: Line, end: {676, 40}},
+    {kind: Line, end: {676, -40}},
+    {kind: Line, end: {640, -104}},
+    {kind: Line, end: {560, -168}},
+    {kind: Line, end: {430, -206}},
+    {kind: Line, end: {300, -216}},
+    {kind: Line, end: {-70, -216}},
+    {kind: Line, end: {-84, -232}},
+    {kind: Line, end: {-286, -232}},
+    {kind: Line, end: {-300, -216}},
+    {kind: Line, end: {-626, -216}},
+    {kind: Line, end: {-648, -172}},
+    {kind: Line, end: {-648, 172}}
+  ]}
+}
+
+prefab EngBulkhead {
+  Path2D: {start: {-634, 180}, segments: [
+    {kind: Line, end: {-616, 196}},
+    {kind: Line, end: {310, 196}},
+    {kind: Line, end: {424, 187}},
+    {kind: Line, end: {548, 152}},
+    {kind: Line, end: {620, 96}},
+    {kind: Line, end: {652, 36}},
+    {kind: Line, end: {652, -36}},
+    {kind: Line, end: {620, -96}},
+    {kind: Line, end: {548, -152}},
+    {kind: Line, end: {424, -187}},
+    {kind: Line, end: {310, -196}},
+    {kind: Line, end: {-616, -196}},
+    {kind: Line, end: {-634, -180}},
+    {kind: Line, end: {-634, 180}}
+  ]}
+}
+
+prefab EngFacetTop0 {
+  Path2D: {start: {300, 216}, closed: true, segments: [
+    {kind: Line, end: {430, 206}},
+    {kind: Line, end: {424, 187}},
+    {kind: Line, end: {310, 196}}
+  ]}
+}
+
+prefab EngFacetBot0 {
+  Path2D: {start: {300, -216}, closed: true, segments: [
+    {kind: Line, end: {430, -206}},
+    {kind: Line, end: {424, -187}},
+    {kind: Line, end: {310, -196}}
+  ]}
+}
+
+prefab EngFacetTop1 {
+  Path2D: {start: {430, 206}, closed: true, segments: [
+    {kind: Line, end: {560, 168}},
+    {kind: Line, end: {548, 152}},
+    {kind: Line, end: {424, 187}}
+  ]}
+}
+
+prefab EngFacetBot1 {
+  Path2D: {start: {430, -206}, closed: true, segments: [
+    {kind: Line, end: {560, -168}},
+    {kind: Line, end: {548, -152}},
+    {kind: Line, end: {424, -187}}
+  ]}
+}
+
+prefab EngFacetTop2 {
+  Path2D: {start: {560, 168}, closed: true, segments: [
+    {kind: Line, end: {640, 104}},
+    {kind: Line, end: {620, 96}},
+    {kind: Line, end: {548, 152}}
+  ]}
+}
+
+prefab EngFacetBot2 {
+  Path2D: {start: {560, -168}, closed: true, segments: [
+    {kind: Line, end: {640, -104}},
+    {kind: Line, end: {620, -96}},
+    {kind: Line, end: {548, -152}}
+  ]}
+}
+
+prefab EngFacetTop3 {
+  Path2D: {start: {640, 104}, closed: true, segments: [
+    {kind: Line, end: {676, 40}},
+    {kind: Line, end: {652, 36}},
+    {kind: Line, end: {620, 96}}
+  ]}
+}
+
+prefab EngFacetBot3 {
+  Path2D: {start: {640, -104}, closed: true, segments: [
+    {kind: Line, end: {676, -40}},
+    {kind: Line, end: {652, -36}},
+    {kind: Line, end: {620, -96}}
+  ]}
+}
+
+prefab EngNose {
+  Path2D: {start: {676, 40}, closed: true, segments: [
+    {kind: Line, end: {676, -40}},
+    {kind: Line, end: {652, -36}},
+    {kind: Line, end: {652, 36}}
+  ]}
+}
+
+prefab EngBellShape {
+  Path2D: {start: {0, -17}, closed: true, segments: [
+    {kind: CubicBezier, control1: {-20, -18}, control2: {-40, -26}, end: {-58, -32}},
+    {kind: Line, end: {-58, 32}},
+    {kind: CubicBezier, control1: {-40, 26}, control2: {-20, 18}, end: {0, 17}}
+  ]}
+}
+
+prefab EngBellStroke {
+  Path2D: {start: {0, -17}, segments: [
+    {kind: CubicBezier, control1: {-20, -18}, control2: {-40, -26}, end: {-58, -32}},
+    {kind: Line, end: {-58, 32}},
+    {kind: CubicBezier, control1: {-40, 26}, control2: {-20, 18}, end: {0, 17}}
+  ]}
+}
+
+export const BELL_Y: f32[] = [-110, 0, 110]
+export const PLUME_RAYS: i32 = 9
+export const PLATE_X: f32[] = [-616, -540, -464, -388, -300, -70, 6, 82, 158, 234]
+export const PLATE_W: f32[] = [76, 76, 76, 88, 230, 76, 76, 76, 76, 66]
+export const FACET_TONES: Rgb[] = [{46, 23, 58}, {39, 19, 50}, {33, 16, 43}, {29, 14, 38}]
+export const WINDOW_T: f32[] = [0.18, 0.39, 0.6, 0.81]
+export const RCS_X: f32[] = [-596, 286]
+
+deck {
+  ship {
+    Position: {SHIP_X, SHIP_Y, 0}
+
+    centerline {
+      Seg: {x1: -800, y1: 0, x2: 720, y2: 0, width: 1, color: DUSK, alpha: 0.6, z: 0.2}
+    }
+
+    cl_tag {
+      Label: {text: "CL", x: 730, y: 0, size: 8, color: DUSK, z: 0.3}
+    }
+
+    exhaust_haze {
+      Position: {-730, 0, 0.45}
+      Quad: {170, 360}
+      Rgb: PEARL
+      Distortion: {strength: 0.0006 + 0.0045 * eng.thrust / 100.0, scale: 14, speed: 3}
+      PickThrough
+    }
+
+    hull {
+      Position: {0, 0, 0.5}
+      Polygon2D: {path: EngHullShape}
+      Rgb: FACE
+    }
+
+    for s in 0..2 {
+      const sy = s == 0 ? 1 : -1
+
+      for (p, px) in PLATE_X {
+        "plate_{s}_{p}" {
+          Position: {px + PLATE_W[p] / 2, sy * 206, 0.52}
+          Rect: {PLATE_W[p], 20}
+          Rgb: p % 2 == 0 ? {40, 20, 51} : FACE
+          PickThrough
+        }
+
+        "seam_{s}_{p}" {
+          Seg: {x1: px, y1: sy * 196, x2: px, y2: sy * 216, width: 1, color: DEEP, z: 0.56}
+        }
+
+        for r in 0..2 {
+          "rivet_{s}_{p}_{r}" {
+            Position: {px + 5, sy * (201 + r * 10), 0.56}
+            Circle: {radius: 0.9}
+            Rgb: DUSK
+            PickThrough
+          }
+        }
+      }
+
+      "sponson_{s}" {
+        Position: {-185, sy * 224, 0.52}
+        Rect: {202, 16}
+        Rgb: {33, 16, 43}
+        PickThrough
+      }
+
+      "hazard_{s}" {
+        Position: {-578, sy * 206, 0.54}
+        Rect: {76, 20}
+        Rgb: NIGHT
+        ClipChildren
+        PickThrough
+
+        for j in 0..11 {
+          "stripe_{j}" {
+            Position: {0, 0, 0.01}
+            Line: {x1: -50 + j * 10, y1: -12 * sy, x2: -40 + j * 10, y2: 12 * sy, width: 4}
+            Rgb: CORAL
+            Opacity: {0.5}
+            PickThrough
+          }
+        }
+      }
+
+      for (r, rx) in RCS_X {
+        "rcs_{s}_{r}" {
+          Position: {rx, sy * 219, 0.6}
+          Rect: {16, 6}
+          Rgb: DEEP
+          Border: {width: 1, color: {LILAC.r, LILAC.g, LILAC.b, 200}}
+          PickThrough
+
+          for n in 0..2 {
+            "nozzle_{n}" {
+              Position: {-4 + n * 8, sy * 5, 0.1}
+              Rotation: {0, 0, sy > 0 ? 0 : PI}
+              Triangle: {5, 4}
+              Rgb: LILAC
+              PickThrough
+            }
+          }
+        }
+      }
+
+      "nav_{s}" {
+        Position: {640, sy * 104, 0.7}
+        Circle: {radius: 2.4}
+        Rgb: s == 0 ? CORAL : MINT
+        PickThrough
+      }
+
+      "nav_wing_{s}" {
+        Position: {-84, sy * 232, 0.7}
+        Circle: {radius: 2.4}
+        Rgb: s == 0 ? CORAL : MINT
+        PickThrough
+      }
+
+      for (w, wt) in WINDOW_T {
+        "window_{s}_{w}" {
+          const x = 427 + (554 - 427) * wt
+          const y = 196 + (160 - 196) * wt
+          Position: {x, sy * y, 0.62}
+          Rotation: {0, 0, sy * -0.276}
+          Rect: {14, 3}
+          Rgb: eng.live[BRIDGE] ? PEACH : DEEP
+          Border: {width: 0.8, color: {LILAC.r, LILAC.g, LILAC.b, 200}}
+          PickThrough
+        }
+      }
+    }
+
+    facet_t0 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetTop0}
+      Rgb: FACET_TONES[0]
+    }
+
+    facet_b0 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetBot0}
+      Rgb: FACET_TONES[3]
+    }
+
+    facet_t1 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetTop1}
+      Rgb: FACET_TONES[1]
+    }
+
+    facet_b1 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetBot1}
+      Rgb: FACET_TONES[2]
+    }
+
+    facet_t2 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetTop2}
+      Rgb: FACET_TONES[2]
+    }
+
+    facet_b2 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetBot2}
+      Rgb: FACET_TONES[1]
+    }
+
+    facet_t3 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetTop3}
+      Rgb: FACET_TONES[3]
+    }
+
+    facet_b3 {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngFacetBot3}
+      Rgb: FACET_TONES[0]
+    }
+
+
+    nose {
+      Position: {0, 0, 0.52}
+      Polygon2D: {path: EngNose}
+      Rgb: {24, 11, 31}
+    }
+
+    for a in 0..3 {
+      "antenna_{a}" {
+        Seg: {x1: 676, y1: (a - 1) * 14, x2: 694 - abs(a - 1) * 6, y2: (a - 1) * 14, width: 1.2,
+          color: LILAC, z: 0.6}
+      }
+
+      "antenna_tip_{a}" {
+        Position: {694 - abs(a - 1) * 6, (a - 1) * 14, 0.6}
+        Circle: {radius: 1.8}
+        Rgb: LILAC
+        PickThrough
+      }
+    }
+
+    hull_line {
+      Position: {0, 0, 0.6}
+      Polygon2D: {path: EngHullStroke, width: 1.6}
+      Rgb: LILAC
+    }
+
+    bulkhead {
+      Position: {0, 0, 0.6}
+      Polygon2D: {path: EngBulkhead, width: 1}
+      Rgb: DUSK
+    }
+
+    dock {
+      Position: {150, 216, 0.7}
+      Rect: {44, 10}
+      Rgb: NIGHT
+      Border: {width: 1.2, color: {LILAC.r, LILAC.g, LILAC.b, 255}}
+      PickThrough
+
+      for d in 0..3 {
+        "bar_{d}" {
+          Position: {-12 + d * 12, 0, 0.1}
+          Rect: {1, 6}
+          Rgb: DUSK
+          PickThrough
+        }
+      }
+    }
+
+    dock_tag {
+      Label: {text: "DOCK A", x: 150, y: 230, size: 6.5, color: DUSK, anchor: 1, z: 0.7}
+    }
+
+    hatch {
+      Position: {-383, -216, 0.7}
+      Rect: {64, 8}
+      Rgb: NIGHT
+      Border: {width: 1.2, color: {LILAC.r, LILAC.g, LILAC.b, 255}}
+      PickThrough
+    }
+
+    hatch_tag {
+      Label: {text: "CARGO HATCH", x: -383, y: -230, size: 6.5, color: DUSK, anchor: 1, z: 0.7}
+    }
+
+    registry {
+      Label: {text: "CANTOR   NCV-07   SURVEY TENDER", x: 160, y: -206, size: 7, color: DUSK,
+        anchor: 1, z: 0.7}
+    }
+
+    registry_top {
+      Label: {text: "NO STEP", x: -500, y: 206, size: 6.5, color: DUSK, anchor: 1, z: 0.7}
+    }
+
+    for (i, by) in BELL_Y {
+      "mount_{i}" {
+        Position: {-650, by, 0.55}
+        Rect: {8, 46}
+        Rgb: DEEP
+        Border: {width: 1, color: {LILAC.r, LILAC.g, LILAC.b, 220}}
+        PickThrough
+      }
+
+      "bell_{i}" {
+        Position: {-654, by, 0.4}
+        Polygon2D: {path: EngBellShape}
+        Rgb: DEEP
+
+        rim {
+          Position: {0, 0, 0.1}
+          Polygon2D: {path: EngBellStroke, width: 1.2}
+          Rgb: LILAC
+        }
+
+        for r in 0..PLUME_RAYS {
+          "ray_{r}" {
+            Position: {-60, 0, -0.1}
+            Line: {x1: 0, y1: 0, x2: -10, y2: 0, width: 1}
+            Rgb: PEACH
+            Opacity: {0.7}
+          }
+        }
+      }
+    }
+
+    for (m, md) in modules {
+      if eng.mode[m] == 3 {
+        "vent_{m}" {
+          const vy = is_end(m) || md.y > 0 ? 1 : -1
+          const edge = md.x > -286 && md.x < -84 ? 232 : 216
+          Position: {md.x, vy * edge, 4}
+          Rotation: {0, 0, vy > 0 ? 0 : PI}
+
+          for r in 0..7 {
+            "jet_{r}" {
+              Position: {0, 0, 0}
+              Line: {x1: 0, y1: 0, x2: 0, y2: 30, width: 1.6}
+              Rgb: r % 2 == 0 ? PEARL : MINT
+              Opacity: {0.75}
+              PickThrough
+            }
+          }
+
+          gash {
+            Position: {0, 0, 0.1}
+            Rect: {34, 4}
+            Rgb: NIGHT
+            Border: {width: 1.5, color: {CORAL.r, CORAL.g, CORAL.b, 255}}
+            PickThrough
+          }
+        }
+      }
+    }
+
+    for s in 0..2 {
+      const sy = s == 0 ? 1 : -1
+      const rm = s == 0 ? 8 : 9
+      const rt = eng.tq[rm]
+      const rf = max(0, min(1, (rt - SPACE_T) / 300))
+      const fin_tint = mix(DUSK, CORAL, rf)
+
+      for j in 0..2 {
+        "strut_{s}_{j}" {
+          Position: {-245 + j * 120, sy * 236, 0.3}
+          Rect: {8, 8}
+          Rgb: DEEP
+          Border: {width: 1, color: {LILAC.r, LILAC.g, LILAC.b, 200}}
+          PickThrough
+        }
+      }
+
+      "fins_{s}" {
+        Frame: {w: 170, h: 30, color: LILAC, alpha: 200, radius: 1, x: -185, y: sy * 255, z: 0.4}
+      }
+
+      for j in 0..24 {
+        "fin_{s}_{j}" {
+          Seg: {x1: -266 + j * 7, y1: sy * 242, x2: -266 + j * 7, y2: sy * 268, width: 1.4,
+            color: fin_tint, alpha: eng.live[rm] ? 0.95 : 0.3, z: 0.4}
+        }
+      }
+    }
+
+    for i in 0..66 {
+      "frame_{i}" {
+        const x = -640 + i * 20
+        const major = i % 5 == 0
+        Position: {x, -292 + (major ? 4 : 2), 0.5}
+        Rect: {1, major ? 8 : 4}
+        Rgb: major ? LILAC : DUSK
+      }
+    }
+
+    for i in 0..14 {
+      "frame_no_{i}" {
+        Label: {text: "FR {i * 10}", x: -640 + i * 100, y: -305, size: 7, color: DUSK, anchor: 1}
+      }
+    }
+
+    frame_rule {
+      Seg: {x1: -640, y1: -292, x2: 660, y2: -292, width: 1, color: DUSK, z: 0.5}
+    }
+  }
+}

@@ -1,0 +1,287 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.layout
+
+fn planet_color(j: i32) -> Rgb {
+  match j % 5 {
+    0: {214, 170, 255}
+    1: {255, 184, 150}
+    2: {150, 214, 255}
+    3: {255, 226, 170}
+    _: {170, 255, 214}
+  }
+}
+
+template PoiNode {
+  prop idx: i32 = 0
+
+  Interactive
+  Cursor: {CursorPointer}
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      emit FlyTo(poi: idx)
+    }
+  }
+}
+
+template GateNode {
+  prop sys: i32 = 0
+
+  Interactive
+  Cursor: {CursorPointer}
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+    }
+  }
+
+  async {
+    while true {
+      await on.click(this)
+      emit JumpVia(sys: sys)
+    }
+  }
+}
+
+const cur = state.current
+const aegis = share(state.divs, 1)
+const next = state.dest >= 0 && state.dest != cur ? next_hop(cur, state.dest) : -1
+
+astrolabe {
+  sky {
+    core {
+      Position: {0, 0, 10}
+      Scale: {1, 1, 1}
+      Rotation: {0, 0, 0}
+      Circle: {radius: R_CORE}
+      Rgb: DEEP
+      Border: {width: 1, color: {LILAC.r, LILAC.g, LILAC.b, 150}}
+
+      star {
+        const tint = star_color(systems[cur].star)
+        Position: {0, 0, 3}
+        Rotation: {0, 0, 0}
+
+        disc {
+          Position: {0, 0, 2}
+          Circle: {radius: 12}
+          Rgb: tint
+        }
+
+        corona { Hairline: {radius: 17, color: tint, alpha: 140} }
+
+        for i in 0..60 {
+          "ray_{i}" {
+            const a = rad(i * 6)
+            const ray_len = 26 + 14 * abs(perlin2(i * 0.37, cur * 1.3)) + (i % 2 == 0 ? 8 : 0)
+            Position: {0, 0, 0}
+            Line: {
+              x1: 21 * cos(a),
+              y1: 21 * sin(a),
+              x2: ray_len * cos(a),
+              y2: ray_len * sin(a),
+              width: 1
+            }
+            Rgb: tint
+            Opacity: {i % 2 == 0 ? 0.8 : 0.4}
+          }
+        }
+      }
+
+      for (k, r) in ORBITS {
+        "path_{k}" { Hairline: {radius: r, color: LILAC, alpha: 70} }
+      }
+
+      rail_in { Hairline: {radius: R_LANE - 3, color: MINT, alpha: 170} }
+      rail_out { Hairline: {radius: R_LANE + 3, color: MINT, alpha: 170} }
+
+      for k in 0..3 {
+        "orbit_{k}" {
+          const r = ORBITS[k]
+          Position: {0, 0, 4}
+          Rotation: {0, 0, 0}
+
+          for (j, p) in pois {
+            if p.sys == cur && p.orbit == k {
+              const a = rad(p.angle)
+              const big = p.kind == 0 ? p.size : 5
+              const goal = state.goal_kind == 1 && state.goal == j
+              const berth = state.docked == j && state.phase == 0
+              const lflip = flip_at(p.angle + state.orbit_q[k] + state.sky_q)
+              const lr = k == 2 ? r - big - 9 : r + big + 8
+
+              if p.kind != 3 {
+                "spur_{j}" {
+                  const from = r > R_LANE ? r - big - 2 : r + big + 2
+                  const to = r > R_LANE ? R_LANE + 3 : R_LANE - 3
+                  Position: {0, 0, 1}
+                  Line: {
+                    x1: from * cos(a),
+                    y1: from * sin(a),
+                    x2: to * cos(a),
+                    y2: to * sin(a),
+                    width: 1
+                  }
+                  Rgb: MINT
+                  Opacity: {0.55}
+                }
+              }
+
+              if p.kind == 3 {
+                "field_{j}" {
+                  Position: {0, 0, 0.5}
+                  Rotation: {0, 0, rad(p.angle + p.size / 2)}
+                  band {
+                    Rotation: {PI / 2, 0, 0}
+                    Tube: {segments: 96, length: 1, radius: r + 8, thickness: 16, arc: rad(p.size)}
+                    Rgb: LILAC
+                    Opacity: {0.16}
+                  }
+
+                  for h in 0..floor(p.size / 3) {
+                    "hatch_{h}" {
+                      const ha = rad(-h * 3 - 1.5)
+                      Position: {0, 0, 1}
+                      Line: {x1: (r - 7) * cos(ha), y1: (r - 7) * sin(ha),
+                        x2: (r + 7) * cos(ha), y2: (r + 7) * sin(ha), width: 1}
+                      Rgb: LILAC
+                      Opacity: {0.45}
+                    }
+                  }
+                }
+              }
+
+              "poi_{j}" {
+                Position: {r * cos(a), r * sin(a), 6}
+                PoiNode: {idx: j}
+
+                if p.kind == 0 {
+                  Rect: {big * 2, big * 2}
+                  Border: {radius: big}
+                  Rgb: planet_color(j)
+                  ClipChildren
+                } else if p.kind == 1 {
+                  Rect: {9, 9}
+                  Rotation: {0, 0, PI / 4}
+                  Rgb: PEARL
+                } else if p.kind == 2 {
+                  Rect: {8, 8}
+                  Rgb: BLACK
+                  BlendMode: Screen
+                  Border: {width: 1.5, color: {PEARL.r, PEARL.g, PEARL.b, 255}}
+                } else {
+                  Circle: {radius: 3.5}
+                  Rgb: LILAC
+                }
+
+                if p.kind == 0 {
+                  shade {
+                    Position: {big * 0.55 * cos(a), big * 0.55 * sin(a), 1}
+                    Circle: {radius: big * 0.95}
+                    Rgb: {70, 50, 110}
+                    BlendMode: Multiply
+                  }
+                }
+              }
+
+              if goal || berth {
+                "ring_{j}" {
+                  Hairline: {radius: big + 5, width: 1.5, color: goal ? CORAL : MINT,
+                    x: r * cos(a), y: r * sin(a), z: 5}
+                }
+              }
+
+              "label_{j}" {
+                Position: {lr * cos(a), lr * sin(a), 7}
+                Rotation: {0, 0, a - PI / 2 + (lflip ? PI : 0)}
+                Text: {value: p.name, size: 8.5, align: Center}
+                Rgb: goal ? CORAL : (berth ? MINT : PEARL)
+                Opacity: {0.9}
+              }
+            }
+          }
+        }
+      }
+
+      for (i, l) in links {
+        if l.a == cur || l.b == cur {
+          const other = l.a == cur ? l.b : l.a
+          const b = rad(systems[other].angle)
+          const ahead = other == next
+          const ink = ahead ? CORAL : (l.hole ? LILAC : PEARL)
+
+          "gate_spur_{i}" {
+            Position: {0, 0, 1}
+            Line: {x1: (R_LANE + 3) * cos(b), y1: (R_LANE + 3) * sin(b),
+              x2: (R_GATE - 9) * cos(b), y2: (R_GATE - 9) * sin(b), width: ahead ? 2 : 1}
+            Rgb: ahead ? CORAL : MINT
+            Opacity: {ahead ? 1 : 0.55}
+          }
+
+          "gate_label_{i}" {
+            const gflip = flip_at(systems[other].angle + state.sky_q)
+            Position: {(R_CORE + 8) * cos(b), (R_CORE + 8) * sin(b), 8}
+            Rotation: {0, 0, b - PI / 2 + (gflip ? PI : 0)}
+            Text: {value: systems[other].name, size: 8, align: Center}
+            Rgb: ahead ? CORAL : LILAC
+          }
+
+          "gate_{i}" {
+            Position: {R_GATE * cos(b), R_GATE * sin(b), 8}
+            Rotation: {0, 0, b}
+            GateNode: {sys: other}
+            NGon: {sides: l.hole ? 3 : 6, radius: 8}
+            Rgb: DEEP
+            frame { Hairline: {radius: 8, width: 2, color: ink, z: 1} }
+            pip {
+              Position: {0, 0, 2}
+              Circle: {radius: 2.5}
+              Rgb: ink
+            }
+          }
+        }
+      }
+
+      for i in 0..14 {
+        "wake_{i}" {
+          Position: {0, 0, 25}
+          Circle: {radius: 2.4 - i * 0.14}
+          Rgb: MINT
+          Opacity: {0.75 - i * 0.05}
+        }
+      }
+
+      ship {
+        Position: {0, 0, 30}
+        Rotation: {0, 0, 0}
+
+        hull {
+          Position: {0, 0, 2}
+          Triangle: {9, 14}
+          Rgb: MINT
+        }
+
+        shield {
+          Hairline: {radius: 10 + aegis * 0.3, width: 1 + aegis * 0.06, color: MINT,
+            alpha: 50 + aegis * 4}
+        }
+      }
+    }
+  }
+}

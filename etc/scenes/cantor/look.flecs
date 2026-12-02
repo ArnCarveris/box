@@ -1,0 +1,83 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+
+export const GROUND: Rgb = {26, 11, 34}
+export const FACE: Rgb = {36, 17, 46}
+export const DEEP: Rgb = {19, 8, 25}
+export const PEARL: Rgb = {236, 226, 246}
+export const LILAC: Rgb = {150, 126, 178}
+export const DUSK: Rgb = {88, 66, 112}
+export const CORAL: Rgb = {255, 118, 96}
+export const MINT: Rgb = {128, 240, 196}
+export const BLACK: Rgb = {0, 0, 0}
+
+export const R_PLATE: f32 = 422
+export const R_TICKS: f32 = 402
+export const R_FIXED_SCALE: f32 = 382
+export const R_SKY: f32 = 370
+export const R_SKY_INNER: f32 = 246
+export const R_READ_OUTER: f32 = 233
+export const R_READ_INNER: f32 = 214
+export const R_CORE: f32 = 188
+export const R_GATE: f32 = 174
+export const R_LANE: f32 = 122
+export const ORBITS: f32[] = [60, 92, 154]
+
+export const SYSTEM_NAMES: string[] = ["DRIVE", "AEGIS", "AUGUR", "HEARTH"]
+export const SYSTEM_TINTS: Rgb[] = [
+  {255, 118, 96},
+  {128, 240, 196},
+  {176, 150, 255},
+  {255, 196, 150}
+]
+
+fn star_color(kind: i32) -> Rgb {
+  match kind {
+    0: {255, 220, 170}
+    1: {190, 210, 255}
+    2: {255, 160, 120}
+    _: {230, 200, 255}
+  }
+}
+
+fn rad(deg: f64) -> f64 {
+  deg * PI / 180
+}
+
+fn flip_at(deg: f64) -> bool {
+  sin(deg * PI / 180) < -0.08
+}
+
+template ArcLabel {
+  prop text: string = ""
+  prop angle: f32 = 0
+  prop radius: f32 = 0
+  prop size: f32 = 11
+  prop color: Rgb = PEARL
+  prop flip: bool = false
+  prop z: f32 = 6
+
+  Position: {radius * cos(rad(angle)), radius * sin(rad(angle)), z}
+  Rotation: {0, 0, rad(angle - 90 + (flip ? 180 : 0))}
+  Text: {value: text, size: size, align: Center}
+  Rgb: color
+}
+
+template Hairline {
+  prop radius: f32 = 10
+  prop width: f32 = 1
+  prop color: Rgb = LILAC
+  prop alpha: u8 = 255
+  prop z: f32 = 1
+  prop x: f32 = 0
+  prop y: f32 = 0
+
+  Position: {x, y, z}
+  Circle: {radius: radius}
+  Rgb: BLACK
+  BlendMode: Screen
+  Border: {width: width, color: {color.r, color.g, color.b, alpha}}
+}

@@ -1,0 +1,188 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+
+fn tick_deg(t: f64) -> f64 {
+  90 - t * 5
+}
+
+fn tick_owner(divs: i32[], i: i32) -> i32 {
+  mut owner = 0
+
+  for k in 0..4 {
+    if (i - divs[k] + 72) % 72 < share(divs, k) {
+      owner = k
+    }
+  }
+
+  owner
+}
+
+fn tick_at(x: f64, y: f64) -> i32 {
+  const deg = atan2(y, x) * 180 / PI
+  (round((90 - deg) / 5) % 72 + 72) % 72
+}
+
+template DivHandle {
+  prop k: i32 = 0
+
+  mut hover = false
+  mut held = false
+
+  Interactive
+  Cursor: {CursorResizeH}
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+      held = true
+      await on.release(this)
+      held = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+      const p = this[Position]
+      const t = tick_at(p.x + e.local_x, p.y + e.local_y)
+      const lo = state.divs[(k + 3) % 4]
+      const hi = state.divs[(k + 1) % 4]
+      const span = (hi - lo + 72) % 72
+      const off = (t - lo + 72) % 72
+      const clamped = (lo + max(3, min(span - 3, off))) % 72
+
+      if clamped != state.divs[k] {
+        state.divs[k] = clamped
+      }
+    }
+  }
+
+  Circle: {radius: held ? 8 : (hover ? 7 : 5.5)}
+  Rgb: held || hover ? PEARL : FACE
+  Border: {width: 2, color: {PEARL.r, PEARL.g, PEARL.b, 255}}
+}
+
+template Crown {
+  Interactive
+  Cursor: {CursorPointer}
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+      state.crown_down = true
+      await on.release(this)
+      state.crown_down = false
+    }
+  }
+}
+
+astrolabe {
+  outer_rim { Hairline: {radius: R_PLATE - 5, color: LILAC, alpha: 90} }
+  tick_rim { Hairline: {radius: R_TICKS - 11, color: LILAC, alpha: 70} }
+
+  for i in 0..72 {
+    "power_{i}" {
+      const owner = tick_owner(state.divs, i)
+      const a = rad(tick_deg(i + 0.5))
+      Position: {R_TICKS * cos(a), R_TICKS * sin(a), 3}
+      Rotation: {0, 0, a}
+      Rect: {13, 3.2}
+      Rgb: SYSTEM_TINTS[owner]
+    }
+  }
+
+  for k in 0..4 {
+    const n = share(state.divs, k)
+    const mid = tick_deg(state.divs[k] + n / 2)
+    const lflip = flip_at(mid)
+
+    "power_label_{k}" {
+      Position: {(R_TICKS - 20) * cos(rad(mid)), (R_TICKS - 20) * sin(rad(mid)), 4}
+      Rotation: {0, 0, rad(mid - 90 + (lflip ? 180 : 0))}
+      Text: {value: "{SYSTEM_NAMES[k]}  {n * 100.0 / 72:.0}%", size: 9, align: Center}
+      Rgb: SYSTEM_TINTS[k]
+    }
+
+    "handle_{k}" {
+      const ha = rad(tick_deg(state.divs[k]))
+      Position: {R_TICKS * cos(ha), R_TICKS * sin(ha), 6}
+      DivHandle: {k: k}
+    }
+  }
+
+  for i in 0..144 {
+    "fine_{i}" {
+      const a = rad(i * 2.5)
+      const len = i % 4 == 0 ? 6 : 3
+      Position: {(R_FIXED_SCALE + len / 2) * cos(a), (R_FIXED_SCALE + len / 2) * sin(a), 2}
+      Rotation: {0, 0, a}
+      Rect: {len, 1}
+      Rgb: DUSK
+    }
+  }
+
+  meridian {
+    Position: {0, 0, 40}
+
+    needle {
+      Position: {0, 0, 0}
+      Line: {x1: 0, y1: R_SKY_INNER, x2: 0, y2: R_PLATE - 2, width: 1.2}
+      Rgb: CORAL
+      Opacity: {0.85}
+    }
+
+    notch {
+      Position: {0, R_SKY + 7, 1}
+      Rotation: {0, 0, PI}
+      Triangle: {9, 9}
+      Rgb: CORAL
+    }
+
+    loupe {
+      Hairline: {radius: 13, width: 1.5, color: CORAL, x: 0, y: sys_r(state.sighted), z: 2}
+    }
+  }
+
+  crown {
+    Position: {0, R_PLATE + 19, 20}
+    Crown
+
+    knob {
+      Position: {0, 0, 1}
+      Circle: {radius: 11}
+      Rgb: state.crown_down ? CORAL : FACE
+      Border: {width: 2, color: {CORAL.r, CORAL.g, CORAL.b, 255}}
+    }
+
+    stem {
+      Position: {0, -16, 0}
+      Rect: {3, 12}
+      Rgb: CORAL
+    }
+
+    for i in 0..16 {
+      "bead_{i}" {
+        const a = rad(90 - i * 22.5)
+        Position: {17 * cos(a), 17 * sin(a), 2}
+        Circle: {radius: 1.8}
+        Rgb: i < state.hold ? CORAL : DUSK
+      }
+    }
+  }
+}

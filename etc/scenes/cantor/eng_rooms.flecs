@@ -1,0 +1,85 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+
+template RoomFx {
+  prop m: i32 = 0
+
+  const md = modules[m]
+  const mode = eng.mode[m]
+  const t = eng.tq[m]
+  const o = eng.oq[m]
+  const hw = md.w / 2
+  const hh = md.h / 2
+  const tall = is_end(m)
+  const thin = !md.radiator && (o < 40 || mode == 3)
+  const cold = md.radiator ? 0 : max(0, min(1, (md.lo - t) / 28))
+  const hot = max(0, min(1, (t - md.hi) / max(20, (md.trip - md.hi) * 0.8)))
+  const shape = m == ENGINES ? "eng" : (m == BRIDGE ? "brg" : "row")
+
+  if hot > 0 {
+    flush {
+      Position: {0, 0, 0.1}
+      Rect: {md.w, md.h}
+      Rgb: CORAL
+      Opacity: {0.025 + 0.06 * hot}
+      PickThrough
+    }
+  }
+
+  if cold > 0 {
+    frost_a {
+      Position: {0, 0, 0.3}
+      Rect: {md.w, md.h}
+      Image: {texture: eng_tex.lookup("frost_{shape}_a")}
+      Opacity: {min(1, cold * 2.2)}
+      PickThrough
+    }
+
+    if cold > 0.45 {
+      frost_b {
+        Position: {0, 0, 0.35}
+        Rect: {md.w, md.h}
+        Image: {texture: eng_tex.lookup("frost_{shape}_b")}
+        Opacity: {min(1, (cold - 0.45) * 1.9)}
+        PickThrough
+      }
+    }
+  }
+
+  if thin {
+    stripes {
+      Position: {0, 0, 0.15}
+
+      for j in 0..floor((md.w + md.h) / 12) + 3 {
+        "hatch_{j}" {
+          const x0 = -hw - md.h - 12 + j * 12
+          Position: {0, 0, 0}
+          Line: {x1: x0, y1: -hh, x2: x0 + md.h, y2: hh, width: 3}
+          Rgb: CORAL
+          Opacity: {0.11}
+          PickThrough
+        }
+      }
+    }
+  }
+
+  if mode == 3 {
+    vapor {
+      Position: {0, 0, 0.2}
+
+      for j in 0..14 {
+        "puff_{j}" {
+          Position: {0, 0, 0}
+          Circle: {radius: 3 + (j % 4) * 1.3}
+          Rgb: ICE
+          Opacity: {0}
+          PickThrough
+        }
+      }
+    }
+  }
+}

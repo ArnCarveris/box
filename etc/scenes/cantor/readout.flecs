@@ -1,0 +1,146 @@
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.layout
+
+fn bearing(deg: f64) -> f64 {
+  (deg + 360) % 360
+}
+
+fn gates_word(n: i32) -> string {
+  match n {
+    0: "YOU ARE HERE"
+    1: "1 GATE"
+    _: "{n} GATES"
+  }
+}
+
+fn phase_word(phase: i32) -> string {
+  match phase {
+    0: "DOCKED"
+    1: "SPUR OUTBOUND"
+    2: "TRADE LANE"
+    3: "SPUR APPROACH"
+    4: "GATE TRANSIT"
+    _: "EMERGING"
+  }
+}
+
+const seen = state.sighted
+const dist_here = hops_from(state.current)
+const reach = augur_reach(state.divs)
+const seen_hops = dist_here[seen]
+const seen_known = seen_hops <= reach
+const cabin = eng.tq[QUARTERS]
+const adrift = state.phase >= 1 && state.phase <= 3 && state.speed == 0
+const berthed = state.phase == 0 && state.docked >= 0
+const where = berthed ? pois[state.docked].name : systems[state.current].name
+
+template Word {
+  prop text: string = ""
+  prop angle: f32 = 90
+  prop radius: f32 = R_READ_OUTER
+  prop size: f32 = 10
+  prop color: Rgb = LILAC
+
+  ArcLabel: {text: text, angle: angle, radius: radius, size: size, color: color,
+    flip: flip_at(angle), z: 1}
+}
+
+astrolabe {
+  readout {
+    Position: {0, 0, 20}
+
+    name {
+      Word: {text: seen_known ? systems[seen].name : "UNRESOLVED", size: 15,
+        color: seen_known ? PEARL : DUSK}
+    }
+
+    brg { Word: {text: "BRG {bearing(systems[seen].angle):03.0}", angle: 113} }
+
+    hops {
+      Word: {
+        text: seen_known ? gates_word(seen_hops) : "? GATES",
+        angle: 67,
+        color: seen == state.dest ? CORAL : LILAC
+      }
+    }
+
+    faction {
+      Word: {text: seen_known ? "{systems[seen].faction} SPACE" : "BEYOND AUGUR REACH",
+        radius: R_READ_INNER, size: 8.5, color: DUSK}
+    }
+
+    course {
+      Word: {
+        text: state.dest < 0 ? "HOLD THE CROWN" : "COURSE  {systems[state.dest].name}",
+        radius: R_READ_INNER, angle: 52, size: 8, color: state.dest < 0 ? DUSK : CORAL
+      }
+    }
+
+    reach_word {
+      Word: {text: "AUGUR {reach} HOPS", radius: R_READ_INNER, angle: 128, size: 8, color: DUSK}
+    }
+
+    phase {
+      Word: {text: adrift ? "ADRIFT" : phase_word(state.phase), angle: 270, size: 13,
+        color: state.phase >= 4 || adrift ? CORAL : MINT}
+    }
+
+    place { Word: {text: where, angle: 270, radius: R_READ_INNER, size: 8.5, color: PEARL} }
+
+    speed { Word: {text: "{state.speed * 12} KM/S", angle: 247} }
+
+    temp {
+      Word: {text: "CABIN {cabin} C", angle: 293,
+        color: cabin < modules[QUARTERS].lo || cabin > modules[QUARTERS].hi ? CORAL : LILAC}
+    }
+  }
+}
+
+legend {
+  Fill: {surface: window}
+  Layout: {}
+
+  plate {
+    Layout: {direction: Column, spacing: 6}
+    Item: {h: Left, v: Bottom, x: 36, y: 30}
+
+    title {
+      Text: {value: "CANTOR", size: 24}
+      Rgb: PEARL
+    }
+
+    sub {
+      Text: {value: "SURVEY ASTROLABE  MK IV", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_0 {
+      Text: {value: "TURN THE SKY  drag anywhere on the plate, or click a star", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_1 {
+      Text: {value: "LAY COURSE  hold the crown until the beads fill", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_2 {
+      Text: {value: "FLY  click a body or a gate in the orrery", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_3 {
+      Text: {value: "POWER  drag the four studs around the bezel", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_4 {
+      Text: {value: "ENGINEERING  press tab, or pick the tab at the top right", size: 10}
+      Rgb: LILAC
+    }
+  }
+}

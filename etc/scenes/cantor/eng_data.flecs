@@ -1,0 +1,84 @@
+using box.material
+
+struct EngModule(name: string, x: f32, y: f32, w: f32, h: f32, crew: bool, radiator: bool,
+  cap: f32, hull: f32, gen: f32, trip: f32, o2use: f32, draw: f32, lo: f32, hi: f32)
+
+struct EngWire(a: i32, b: i32, kind: i32, on: bool)
+
+struct EngLink(a: i32, b: i32, kind: i32)
+
+export const PAGE_X: f32 = 1800
+export const SHIP_X: f32 = 4
+export const SHIP_Y: f32 = 26
+export const SPACE_T: f32 = -70
+export const CONDUCT: f32 = 0.35
+export const CORR: f32 = 40
+export const ROW_Y: f32 = 92
+export const LANE_X: f32[] = [-488, -278, -68, 142, 352]
+export const COL_X0: f32 = -383
+export const COL_STEP: f32 = 210
+export const H_C: f32[] = [167, 0, -167]
+export const H_HALF: f32[] = [20, 32, 20]
+export const H_CORR: f32[] = [0, 6, -6, 12, -12, 18, -18, 24, -24, 30, -30]
+export const H_OUT: f32[] = [0, -6, 6, -12, 12, -18]
+export const V_TRACKS: i32 = 4
+
+export const BRIDGE: i32 = 0
+export const ENGINEERING: i32 = 1
+export const REACTOR: i32 = 2
+export const THRUSTERS: i32 = 3
+export const ENGINES: i32 = 4
+export const CARGO: i32 = 5
+export const QUARTERS: i32 = 6
+export const LIFE: i32 = 7
+
+export const VIOLET: Rgb = {176, 150, 255}
+export const PEACH: Rgb = {255, 196, 150}
+export const FROST: Rgb = {150, 176, 255}
+export const BAY: Rgb = {44, 22, 57}
+
+export const BUS_NAMES: string[] = ["POWER", "OXYGEN", "HEAT"]
+export const BUS_TAGS: string[] = ["P", "O", "H"]
+export const BUS_TINTS: Rgb[] = [{176, 150, 255}, {128, 240, 196}, {255, 196, 150}]
+
+export const MODE_NAMES: string[] = ["ONLINE", "SHUT DOWN", "TRIPPED", "VENTING"]
+
+export const modules: EngModule[] = [
+  {"BRIDGE", 467, 0, 170, 260, true, false, 1.0, 0.024, 0.5, 90, 1.0, 6, 16, 28},
+  {"ENGINEERING", 37, 92, 150, 104, true, false, 1.0, 0.024, 5.5, 140, 0.8, 8, 16, 32},
+  {"REACTOR", -383, 92, 150, 104, false, false, 8.0, 0.03, 240, 900, 0.1, 0, -20, 480},
+  {"THRUSTERS", 247, -92, 150, 104, false, false, 1.0, 0.024, 1.5, 160, 0.1, 10, -20, 120},
+  {"ENGINES", -573, 0, 110, 352, false, false, 2.0, 0.03, 6, 600, 0.1, 30, -20, 450},
+  {"CARGO BAY", -383, -92, 150, 104, false, false, 2.0, 0.02, 0, 120, 0.2, 4, 0, 40},
+  {"QUARTERS", 247, 92, 150, 104, true, false, 1.2, 0.024, 0.5, 90, 1.4, 6, 16, 28},
+  {"LIFE SUPPORT", 37, -92, 150, 104, true, false, 1.0, 0.024, 4.0, 120, 0.6, 12, 10, 35},
+  {"RADIATOR PORT", -173, 92, 150, 104, false, true, 1.0, 1.6, 0, 400, 0, 0, -70, 300},
+  {"RADIATOR STBD", -173, -92, 150, 104, false, true, 1.0, 1.6, 0, 400, 0, 0, -70, 300}
+]
+
+export const START_T: f32[] = [18, 28, 328, 23, 13, 20, 21, 26, 1, 3]
+
+export const START_LINKS: EngLink[] = [
+  {2, 4, 0},
+  {2, 1, 0},
+  {2, 5, 0},
+  {1, 7, 0},
+  {1, 6, 0},
+  {6, 0, 0},
+  {7, 3, 0},
+  {7, 1, 1},
+  {7, 5, 1},
+  {5, 2, 1},
+  {2, 4, 1},
+  {1, 6, 1},
+  {6, 0, 1},
+  {7, 3, 1},
+  {2, 8, 2},
+  {2, 9, 2},
+  {4, 9, 2},
+  {7, 5, 2},
+  {1, 7, 2},
+  {1, 6, 2},
+  {6, 0, 2},
+  {7, 3, 2}
+]

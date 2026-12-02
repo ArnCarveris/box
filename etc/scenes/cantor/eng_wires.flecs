@@ -1,0 +1,174 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+
+deck {
+  ship {
+    for (m, md) in modules {
+      "mod_{m}" {
+        Position: {md.x, md.y, 2}
+        Module: {m: m}
+      }
+    }
+
+    wires {
+      Position: {0, 0, 3}
+
+      const ws = eng.wires
+      const lab = wire_nets(ws)
+      const rs = wire_routes(ws)
+      const hops = wire_hops(ws, rs)
+      const fnet = eng.focus_net
+      const fmod = eng.focus_mod
+
+      for (i, w) in ws {
+        "wire_{i}" {
+          const r = rs[i * 12..i * 12 + 12]
+          const tint = net_tint(w.kind, net_no(ws, lab, i))
+          const fl = i < eng.flow.count() ? eng.flow[i] : 0
+          const focused = fnet >= 0 || fmod >= 0
+          const lit = (fnet >= 0 && lab[i] == fnet) || (fmod >= 0 && (w.a == fmod || w.b == fmod))
+          const a = focused && !lit ? 0.12 : (!w.on ? 0.32 : (fl != 0 || lit ? 1 : 0.6))
+          const wd = wire_wd(w.kind) + (lit ? 0.9 : 0)
+          const zh = 0.8 + w.kind * 0.1
+          const mid = route_at(r, route_len(r) / 2)
+
+          for k in 0..5 {
+            const x0 = r[k * 2]
+            const y0 = r[k * 2 + 1]
+            const x1 = r[k * 2 + 2]
+            const y1 = r[k * 2 + 3]
+            const flat = y0 == y1
+
+            if abs(x1 - x0) + abs(y1 - y0) > 0.5 {
+              "seg_{k}" {
+                Seg: {x1: x0, y1: y0, x2: x1, y2: y1, width: wd, color: tint, alpha: a,
+                  z: flat ? zh : w.kind * 0.1}
+              }
+
+              if w.kind == 2 {
+                "bore_{k}" {
+                  Seg: {x1: x0, y1: y0, x2: x1, y2: y1, width: 1.2, color: DEEP,
+                    z: (flat ? zh : 0.2) + 0.05}
+                }
+              }
+            }
+          }
+
+          for k in 1..5 {
+            "elbow_{k}" {
+              Position: {r[k * 2], r[k * 2 + 1], zh + 0.1}
+              Circle: {radius: wd / 2 + 0.5}
+              Rgb: tint
+              Opacity: {a}
+              PickThrough
+            }
+          }
+
+          if fl != 0 && !(focused && !lit) {
+            for k in 0..3 {
+              "bead_{k}" {
+                Position: {r[0], r[1], 1.3}
+                Circle: {radius: w.kind == 2 ? 1.3 : 2}
+                Rgb: w.kind == 2 ? CORAL : PEARL
+                PickThrough
+              }
+            }
+          }
+
+          knot {
+            Position: {mid[0], mid[1], 2.5}
+            Knot: {wire: i, kind: w.kind, on: w.on, tint: tint,
+              label: lab[i] == i || (lit && fnet >= 0) ? net_name(ws, lab, i) : ""}
+          }
+        }
+      }
+
+      for h in 0..hops.count() / 4 {
+        "hop_{h}" {
+          Position: {hops[h * 4], hops[h * 4 + 1], 0.5}
+          Rect: {hops[h * 4 + 2] + 3, hops[h * 4 + 3] + 5}
+          Rgb: FACE
+          PickThrough
+        }
+      }
+    }
+
+    draft {
+      Position: {0, 0, 20}
+
+      if eng.drafting && eng.draft_from >= 0 {
+        const k = eng.draft_kind
+        const tint = BUS_TINTS[k]
+        const to = eng.draft_to
+        const from = eng.draft_from
+
+        if to >= 0 {
+          snap {
+            const dup = wire_find(eng.wires, from, to, k) >= 0
+            const ws2 = wire_add(eng.wires, from, to, k)
+            const rs2 = wire_routes(ws2)
+            const n2 = ws2.count()
+            const r = rs2[(n2 - 1) * 12..n2 * 12]
+
+            if !dup {
+              for s in 0..5 {
+                "seg_{s}" {
+                  Seg: {x1: r[s * 2], y1: r[s * 2 + 1], x2: r[s * 2 + 2], y2: r[s * 2 + 3],
+                    width: 1.8, color: tint}
+                }
+              }
+            }
+
+            tip {
+              Position: {port_x(to, k), port_y(to, k), 1}
+              Circle: {radius: 5}
+              Rgb: dup ? CORAL : tint
+              PickThrough
+            }
+
+            target {
+              Frame: {w: modules[to].w + 12, h: modules[to].h + 12, width: 1.5,
+                color: dup ? CORAL : tint, radius: 6, x: modules[to].x, y: modules[to].y}
+            }
+
+            target_word {
+              Label: {
+                text: dup ? "ALREADY CONNECTED" : "CONNECT {BUS_NAMES[k]} TO {modules[to].name}",
+                x: modules[to].x, y: modules[to].y + (is_end(to) ? 1 : row_sign(to)) * (
+                  modules[to].h / 2 + 16),
+                size: 8.5, color: dup ? CORAL : tint, anchor: 1, z: 2
+              }
+            }
+          }
+        } else {
+          loose {
+            const ax = port_x(from, k)
+            const ay = port_y(from, k)
+            const bx = eng.draft_x
+            const by = eng.draft_y
+
+            leg_0 {
+              Seg: {x1: ax, y1: ay, x2: bx, y2: ay, width: 1.6, color: tint}
+            }
+
+            leg_1 {
+              Seg: {x1: bx, y1: ay, x2: bx, y2: by, width: 1.6, color: tint}
+            }
+
+            tip {
+              Position: {bx, by, 1}
+              Circle: {radius: 3.5}
+              Rgb: tint
+              PickThrough
+            }
+          }
+        }
+      }
+    }
+  }
+}

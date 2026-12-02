@@ -1,0 +1,103 @@
+using flecs.script.math
+
+fn hops_from(src: i32) -> i32[] {
+  mut dist: i32[] = []
+
+  for i in 0..systems.count() {
+    dist.push(-1)
+  }
+
+  dist[src] = 0
+  mut queue: i32[] = [src]
+  mut head = 0
+
+  while head < queue.count() {
+    const u = queue[head]
+    head += 1
+
+    for l in links {
+      if l.a == u && dist[l.b] < 0 {
+        dist[l.b] = dist[u] + 1
+        queue.push(l.b)
+      }
+
+      if l.b == u && dist[l.a] < 0 {
+        dist[l.a] = dist[u] + 1
+        queue.push(l.a)
+      }
+    }
+  }
+
+  dist
+}
+
+fn next_hop(from: i32, to: i32) -> i32 {
+  const dist = hops_from(to)
+  mut best = from
+
+  for l in links {
+    if l.a == from && dist[l.b] == dist[from] - 1 {
+      best = l.b
+    }
+
+    if l.b == from && dist[l.a] == dist[from] - 1 {
+      best = l.a
+    }
+  }
+
+  best
+}
+
+fn course_to(from: i32, to: i32) -> i32[] {
+  mut path: i32[] = [from]
+  mut at = from
+  mut guard = 0
+
+  while at != to && guard < 32 {
+    at = next_hop(at, to)
+    path.push(at)
+    guard += 1
+  }
+
+  path
+}
+
+fn on_course(course: i32[], a: i32, b: i32) -> bool {
+  mut hit = false
+
+  for i in 1..course.count() {
+    if (course[i - 1] == a && course[i] == b) || (course[i - 1] == b && course[i] == a) {
+      hit = true
+    }
+  }
+
+  hit
+}
+
+fn wrap_deg(d: f64) -> f64 {
+  d - 360 * floor((d + 180) / 360)
+}
+
+fn sys_r(i: i32) -> f64 {
+  systems[i].radius * 0.94
+}
+
+fn sys_x(i: i32) -> f64 {
+  sys_r(i) * cos(systems[i].angle * PI / 180)
+}
+
+fn sys_y(i: i32) -> f64 {
+  sys_r(i) * sin(systems[i].angle * PI / 180)
+}
+
+fn share(divs: i32[], k: i32) -> i32 {
+  (divs[(k + 1) % 4] - divs[k] + 72) % 72
+}
+
+fn gate_count(s: i32) -> i32 {
+  links.count((l) -> { l.a == s || l.b == s })
+}
+
+fn augur_reach(divs: i32[]) -> i32 {
+  max(1, floor(share(divs, 2) / 6))
+}

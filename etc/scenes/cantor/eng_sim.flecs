@@ -1,0 +1,625 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.input
+using box.material
+
+eng_keys {
+  flip {
+    Action: {description: "Switch between helm and engineering"}
+    Binding: {key: Tab}
+  }
+
+  helm {
+    Action: {description: "Show the helm"}
+    Binding: {key: Num1}
+  }
+
+  works {
+    Action: {description: "Show engineering"}
+    Binding: {key: Num2}
+  }
+}
+
+fn heat_ok(mode: i32[], dist: i32[], i: i32) -> bool {
+  (mode[i] == 0 || mode[i] == 2) && (dist[i] >= 0 || modules[i].radiator || i == REACTOR)
+}
+
+async {
+  while true {
+    await on.pressed(eng_keys.flip)
+    eng.page = 1 - eng.page
+  }
+}
+
+async {
+  while true {
+    await on.pressed(eng_keys.helm)
+    eng.page = 0
+  }
+}
+
+async {
+  while true {
+    await on.pressed(eng_keys.works)
+    eng.page = 1
+  }
+}
+
+async {
+  while true {
+    const e = await EngPage
+    eng.page = e.page
+  }
+}
+
+async {
+  while true {
+    await EngConnect
+    const from = eng.draft_from
+    const to = eng.draft_to
+    const k = eng.draft_kind
+    eng.drafting = false
+    eng.draft_to = -1
+    eng.draft_from = -1
+
+    if to >= 0 && from >= 0 {
+      if wire_find(eng.wires, from, to, k) >= 0 {
+        eng.notice = "{modules[from].name} AND {modules[to].name} ALREADY SHARE {BUS_NAMES[k]}"
+      } else {
+        eng.wires = wire_add(eng.wires, from, to, k)
+        eng.ver += 1
+        eng.notice = "{BUS_NAMES[k]} LAID  {modules[from].name} TO {modules[to].name}"
+      }
+
+      eng.notice_id += 1
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await EngToggle
+
+    if e.wire < eng.wires.count() {
+      const w = eng.wires[e.wire]
+
+      if w.kind == 2 {
+        eng.notice = "HEAT LOOPS CANNOT BE ISOLATED  HOLD A JUNCTION TO CUT IT"
+      } else {
+        const name = net_name(eng.wires, wire_nets(eng.wires), wire_nets(eng.wires)[e.wire])
+        eng.wires = wire_toggle(eng.wires, e.wire)
+        eng.ver += 1
+        eng.notice = w.on ? "{name} OPENED" : "{name} CLOSED"
+      }
+
+      eng.notice_id += 1
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await EngCut
+
+    if e.wire < eng.wires.count() {
+      const w = eng.wires[e.wire]
+      eng.wires = wire_cut(eng.wires, e.wire)
+      eng.ver += 1
+      eng.notice = "{BUS_NAMES[w.kind]} CUT  {modules[w.a].name} TO {modules[w.b].name}"
+      eng.notice_id += 1
+    }
+  }
+}
+
+async {
+  while true {
+    const e = await EngSwitch
+    const m = e.module
+    const md = modules[m]
+    const mode = eng.mode[m]
+
+    if mode == 0 {
+      eng.mode[m] = 1
+      eng.notice = "{md.name} SHUT DOWN"
+    } else if mode == 2 && eng.tq[m] > md.trip * 0.6 {
+      eng.notice = "{md.name} TOO HOT TO RESTART  WAIT FOR {md.trip * 0.6:.0} C"
+    } else if mode != 3 {
+      eng.mode[m] = 0
+      eng.notice = "{md.name} RESTARTED"
+    }
+
+    eng.notice_id += 1
+  }
+}
+
+async {
+  while true {
+    const e = await EngVent
+
+    if eng.mode[e.module] == 3 {
+      eng.mode[e.module] = 1
+      eng.notice = "{modules[e.module].name} SEALED  RESTART WHEN READY"
+      eng.notice_id += 1
+    }
+  }
+}
+
+async {
+  const n = modules.count()
+  mut temp: f64[] = []
+  mut air: f64[] = []
+  mut hist_t: f64[] = []
+  mut hist_o: f64[] = []
+
+  for i in 0..n {
+    temp.push(START_T[i])
+    air.push(modules[i].radiator ? 0 : 100)
+
+    for j in 0..TREND_N {
+      hist_t.push(START_T[i])
+      hist_o.push(modules[i].radiator ? 0 : 100)
+    }
+  }
+
+  mut head = 0
+  mut hist_clock = 0.0
+  mut pub_clock = 0.0
+  mut drawn_sel = -1
+  mut cam = 0.0
+  mut cam_v = 0.0
+  mut cam_still = true
+  mut t = 0.0
+  mut ver = -1
+  mut routes: f64[] = []
+  mut lens: f64[] = []
+  mut phase: f64[] = []
+  mut prev_knot = -1
+  mut knot_t = 0.0
+  mut knot_fired = false
+  mut vent_t = 0.0
+  mut vent_fired = false
+  mut seen_notice = 0
+  mut notice_t = 0.0
+
+  while true {
+    await next_frame()
+    const dt = 1.0 / 60
+    t += dt
+
+    const goal = eng.page == 1 ? PAGE_X : 0
+
+    if !cam_still || abs(goal - cam) > 0.5 {
+      cam_v += ((goal - cam) * 70 - cam_v * 14) * dt
+      cam += cam_v * dt
+      cam_still = abs(goal - cam) < 0.3 && abs(cam_v) < 0.5
+
+      if cam_still {
+        cam = goal
+        cam_v = 0
+      }
+
+      camera[Position] = {cam, 0, 100}
+      pages[Position] = {cam, 0, 60}
+      const f = cam / PAGE_X
+      pages.bar[Position] = {TAB_X[0] + (TAB_X[1] - TAB_X[0]) * f, TAB_Y - 13, 1}
+      pages.bar[Rect] = {TAB_W[0] + (TAB_W[1] - TAB_W[0]) * f, 2}
+    }
+
+    const show = cam > 200
+
+    const ws = eng.wires
+
+    if ver != eng.ver || lens.count() != ws.count() {
+      ver = eng.ver
+      routes = []
+      lens = []
+      const lay = wire_layout(ws)
+
+      for (wi, w) in ws {
+        const r = wire_route(w, lay, wi)
+
+        for v in r {
+          routes.push(v)
+        }
+
+        lens.push(route_len(r))
+      }
+
+      while phase.count() < ws.count() {
+        phase.push(0)
+      }
+    }
+
+    const mode = eng.mode
+    mut pass: bool[] = []
+
+    for i in 0..n {
+      pass.push(mode[i] == 0)
+    }
+
+    const pd = bus_dist(ws, 0, REACTOR, pass)
+    mut live: bool[] = []
+
+    for i in 0..n {
+      live.push(mode[i] == 0 && (pd[i] >= 0 || modules[i].radiator))
+    }
+
+    const od = bus_dist(ws, 1, LIFE, live)
+    mut fed: bool[] = []
+
+    for i in 0..n {
+      fed.push(od[i] >= 0 && live[i] && !modules[i].radiator)
+    }
+
+    const drive = share(state.divs, 0) / 18.0
+    const hearth = share(state.divs, 3) / 18.0
+    const flying = state.phase >= 1 && state.phase <= 3
+    mut d: f64[] = []
+    mut load = 0.0
+    mut shed = 0.0
+
+    for i in 0..n {
+      const md = modules[i]
+      mut g = live[i] ? md.gen : 0
+      mut h = md.hull
+
+      if i == ENGINES && live[i] {
+        g = flying ? 24 * drive : 6
+      }
+
+      if (i == BRIDGE || i == QUARTERS) && live[i] {
+        g += 0.5 * hearth
+      }
+
+      if md.radiator && !live[i] {
+        h = 0.05
+      }
+
+      if mode[i] == 3 {
+        h += 0.4
+      }
+
+      if md.radiator {
+        shed += h * (temp[i] - SPACE_T)
+      }
+
+      if live[i] && !md.radiator {
+        load += i == ENGINES ? (flying ? 30 * drive : 10) : md.draw
+      }
+
+      d.push(g - h * (temp[i] - SPACE_T))
+    }
+
+    mut flows: i32[] = []
+
+    for (i, w) in ws {
+      mut f = 0
+      mut speed = 0.0
+
+      if w.kind == 2 {
+        if heat_ok(mode, pd, w.a) && heat_ok(mode, pd, w.b) {
+          const q = CONDUCT * (temp[w.a] - temp[w.b])
+          d[w.a] = d[w.a] - q
+          d[w.b] = d[w.b] + q
+
+          if abs(q) > 0.25 {
+            f = q > 0 ? 1 : -1
+            speed = min(150, 12 + abs(q) * 2.2)
+          }
+        }
+      } else if w.on {
+        const dd = w.kind == 0 ? pd : od
+        const ok = w.kind == 0 ? pass : live
+
+        if dd[w.a] >= 0 && ok[w.a] && dd[w.b] == dd[w.a] + 1 {
+          f = 1
+        } else if dd[w.b] >= 0 && ok[w.b] && dd[w.a] == dd[w.b] + 1 {
+          f = -1
+        }
+
+        speed = 64
+      }
+
+      flows.push(f)
+
+      if show && f != 0 && i < lens.count() && i < phase.count() {
+        const len = lens[i]
+        phase[i] = (phase[i] + speed * dt) % len
+        const r = routes[i * 12..i * 12 + 12]
+        const holder = deck.ship.wires.lookup("wire_{i}")
+
+        for k in 0..3 {
+          const b = holder != 0 ? holder.lookup("bead_{k}") : holder
+
+          if b != 0 {
+            const s = (phase[i] + k * len / 3) % len
+            const p = route_at(r, f > 0 ? s : len - s)
+            b[Position] = {p[0], p[1], 0.3}
+          }
+        }
+      }
+    }
+
+    for i in 0..n {
+      const md = modules[i]
+      temp[i] = temp[i] + d[i] / md.cap * dt
+
+      if md.radiator {
+        air[i] = 0
+      } else if mode[i] == 3 {
+        air[i] = max(0, air[i] - 30 * dt)
+      } else if fed[i] {
+        air[i] = min(100, air[i] + 14 * dt)
+      } else {
+        air[i] = max(0, air[i] - md.o2use * dt)
+      }
+
+      if mode[i] == 0 && temp[i] > md.trip {
+        eng.mode[i] = 2
+        const scram = "REACTOR SCRAM  CORE PASSED {md.trip} C"
+        eng.notice = i == REACTOR ? scram : "{md.name} TRIPPED  OVER {md.trip} C"
+        eng.notice_id += 1
+      }
+
+      if show {
+        const mod_e = deck.ship.lookup("mod_{i}")
+        const ui_e = mod_e.lookup("ui")
+        const fx_e = mod_e.lookup("room").lookup("fx")
+        const hh = md.h / 2
+        const mw = meter_w(i)
+        const tf = mw * heat_frac(i, temp[i])
+        const t_fill = ui_e.lookup("t_meter").lookup("fill")
+        t_fill[Position] = {-mw / 2 + tf / 2, 0, 0.1}
+        t_fill[Rect] = {tf, 4}
+
+        if !md.radiator {
+          const of = mw * air[i] / 100
+          const o_fill = ui_e.lookup("o_meter").lookup("fill")
+          o_fill[Position] = {-mw / 2 + of / 2, 0, 0.1}
+          o_fill[Rect] = {of, 4}
+        }
+
+        const stripes = fx_e.lookup("stripes")
+
+        if stripes != 0 {
+          stripes[Position] = {(t * 14) % 12, 0, 0.15}
+        }
+
+        const vapor = fx_e.lookup("vapor")
+
+        if vapor != 0 {
+          const vy = is_end(i) || md.y > 0 ? 1 : -1
+
+          for j in 0..14 {
+            const puff = vapor.lookup("puff_{j}")
+            const p = (t * 0.9 + j / 14.0) % 1
+            const sx = ((j * 0.618) % 1 - 0.5) * md.w * 0.9
+            const sy = ((j * 0.382) % 1 - 0.5) * md.h * 0.8
+            const e = p * p
+            puff[Position] = {sx * (1 - e) + 3 * sin(t * 5 + j), sy + (vy * hh - sy) * e, 0}
+            puff[Opacity] = {0.8 * sin(p * PI)}
+          }
+        }
+
+        const vent_e = deck.ship.lookup("vent_{i}")
+
+        if vent_e != 0 {
+          for r in 0..7 {
+            const ray = vent_e.lookup("jet_{r}")
+            const a = (r - 3) * 0.16
+            const len = 40 + 48 * perlin2(t * 3.1 + r * 1.3, i * 2.2) + 30 * air[i] / 100
+            ray[Line] = {x1: 0, y1: 0, x2: len * sin(a), y2: len * cos(a), width: 1.6}
+          }
+        }
+      }
+    }
+
+    pub_clock += dt
+
+    if pub_clock >= 0.2 {
+      pub_clock = 0
+      mut tq: i32[] = []
+      mut oq: i32[] = []
+      mut tq_diff = false
+      mut oq_diff = false
+
+      for i in 0..n {
+        tq.push(round(temp[i]))
+        oq.push(round(air[i]))
+        tq_diff = tq_diff || tq[i] != eng.tq[i]
+        oq_diff = oq_diff || oq[i] != eng.oq[i]
+      }
+
+      if tq_diff {
+        eng.tq = tq
+      }
+
+      if oq_diff {
+        eng.oq = oq
+      }
+
+      if round(load) != eng.load {
+        eng.load = round(load)
+      }
+
+      if round(shed * 10) != eng.rejected {
+        eng.rejected = round(shed * 10)
+      }
+    }
+
+    mut live_diff = false
+    mut fed_diff = false
+    mut pow_diff = false
+
+    for i in 0..n {
+      live_diff = live_diff || live[i] != eng.live[i]
+      fed_diff = fed_diff || fed[i] != eng.aired[i]
+      pow_diff = pow_diff || (pd[i] >= 0) != eng.powered[i]
+    }
+
+    if live_diff {
+      eng.live = live
+    }
+
+    if fed_diff {
+      eng.aired = fed
+    }
+
+    if pow_diff {
+      mut pw: bool[] = []
+
+      for i in 0..n {
+        pw.push(pd[i] >= 0)
+      }
+
+      eng.powered = pw
+    }
+
+    mut flow_diff = flows.count() != eng.flow.count()
+
+    if !flow_diff {
+      for i in 0..flows.count() {
+        flow_diff = flow_diff || flows[i] != eng.flow[i]
+      }
+    }
+
+    if flow_diff {
+      eng.flow = flows
+    }
+
+    if eng.knot_down >= 0 {
+      knot_t += dt / 0.7
+      prev_knot = eng.knot_down
+
+      if knot_t >= 1 && !knot_fired {
+        knot_fired = true
+        const w = eng.knot_down
+        eng.knot_down = -1
+        emit EngCut(wire: w)
+      }
+    } else {
+      if prev_knot >= 0 && !knot_fired {
+        emit EngToggle(wire: prev_knot)
+      }
+
+      prev_knot = -1
+      knot_t = 0
+      knot_fired = false
+    }
+
+    const kq = floor(min(knot_t, 1) * 12)
+
+    if kq != eng.knot_hold {
+      eng.knot_hold = kq
+    }
+
+    const vm = eng.sel
+
+    if eng.vent_down && !modules[vm].radiator && eng.mode[vm] != 3 {
+      vent_t += dt / 0.9
+
+      if vent_t >= 1 && !vent_fired {
+        vent_fired = true
+        eng.mode[vm] = 3
+        eng.notice = "{modules[vm].name} VENTING TO SPACE"
+        eng.notice_id += 1
+      }
+    } else if !eng.vent_down {
+      vent_t = 0
+      vent_fired = false
+    }
+
+    const vq = floor(min(vent_t, 1) * 16)
+
+    if vq != eng.vent_hold {
+      eng.vent_hold = vq
+    }
+
+    if eng.notice_id != seen_notice {
+      seen_notice = eng.notice_id
+      notice_t = 0
+    }
+
+    notice_t += dt
+
+    if notice_t > 4.5 && eng.notice != "" {
+      eng.notice = ""
+    }
+
+    if show {
+      deck.lattice.weave[Position] = {36 * sin(t * 0.05), 0, 1}
+    }
+
+    const thrust = live[ENGINES] ? (flying ? 0.6 + drive * 0.4 : 0.22) : 0
+
+    if round(thrust * 100) != eng.thrust {
+      eng.thrust = round(thrust * 100)
+    }
+
+    if show {
+      const ew = meter_w(ENGINES)
+      const tw = ew * thrust
+      const eng_ui = deck.ship.lookup("mod_{ENGINES}").lookup("ui")
+      const th_fill = eng_ui.lookup("th_meter").lookup("fill")
+      th_fill[Position] = {-ew / 2 + tw / 2, 0, 0.1}
+      th_fill[Rect] = {tw, 4}
+    }
+
+    for b in 0..(show ? 3 : 0) {
+      const bell = deck.ship.lookup("bell_{b}")
+
+      for r in 0..PLUME_RAYS {
+        const a = (r - (PLUME_RAYS - 1) / 2) * 0.055
+        const len = thrust * (46 + 40 * perlin2(t * 2.6 + r * 0.9, b * 3.7 + t * 0.4))
+        const ray = bell.lookup("ray_{r}")
+        ray[Line] = {x1: 0, y1: 0, x2: -len * cos(a), y2: len * sin(a), width: 1}
+      }
+    }
+
+    hist_clock += dt
+
+    if hist_clock >= 0.5 {
+      hist_clock = 0
+
+      for i in 0..n {
+        hist_t[i * TREND_N + head] = temp[i]
+        hist_o[i * TREND_N + head] = air[i]
+      }
+
+      head = (head + 1) % TREND_N
+      drawn_sel = -1
+    }
+
+    if drawn_sel != eng.sel && eng.page == 1 {
+      const m = eng.sel
+      drawn_sel = m
+      const tr = deck.ledger.trend
+      mut px = 0.0
+      mut py = 0.0
+      mut po = 0.0
+
+      for j in 0..TREND_N {
+        const slot = m * TREND_N + (head + j) % TREND_N
+        const x = -TREND_W / 2 + j * TREND_W / (TREND_N - 1)
+        const yo = -TREND_H / 2 + TREND_H * hist_o[slot] / 100
+        const y = -TREND_H / 2 + heat_frac(m, hist_t[slot]) * TREND_H
+
+        if j > 0 {
+          const seg = tr.lookup("temp_{j - 1}")
+          seg[Line] = {x1: px, y1: py, x2: x, y2: y, width: 1.8}
+          const oseg = tr.lookup("o2_{j - 1}")
+
+          if oseg != 0 {
+            oseg[Line] = {x1: px, y1: po, x2: x, y2: yo, width: 1.4}
+          }
+        }
+
+        px = x
+        py = y
+        po = yo
+      }
+    }
+  }
+}
