@@ -141,7 +141,7 @@ static const box_render_batch_t* layers_draw(
     return result;
 }
 
-/** Get the TextureLayers record of the draw of a shape in the last packet.
+/** Get the TextureLayers record of the binding of the draw of a shape in the last packet.
  *
  * @param world The world
  * @param null The backend
@@ -156,7 +156,11 @@ static const box_render_texture_layers_t* layers_record(
     const box_render_batch_t *draw = layers_draw(world, null, e);
     test_bool(draw->texture_layers, true);
 
-    return box_render_packet_data(&null->last, draw->layers);
+    const box_render_binding_t *binding = box_render_null_binding(null, draw->binding);
+    test_assert(binding != NULL);
+    test_bool(binding->texture_layers, true);
+
+    return &binding->layers;
 }
 
 /** Create a texture entity that loads an image of the test assets.
@@ -435,7 +439,7 @@ void TextureLayers_batches(void) {
     test_int(pb->key.pipeline, BOX_RENDER_SHADER_MESH);
     const box_render_batch_t *pd = layers_draw(world, null, plain);
     test_bool(pd->texture_layers, false);
-    test_uint(pd->layers, 0);
+    test_uint(pd->binding, 0);
     test_uint(pd->instance_count, 1);
 
     test_int(layers_batch_index(world, first), layers_batch_index(world, second));
@@ -688,14 +692,16 @@ void TextureLayers_water(void) {
     const box_render_batch_t *draw = layers_water_draw(null, true);
     test_assert(draw != NULL);
     test_bool(draw->transmissive, true);
-    const box_render_texture_layers_t *r = box_render_packet_data(&null->last, draw->layers);
+    const box_render_binding_t *binding = box_render_null_binding(null, draw->binding);
+    test_assert(binding != NULL);
+    const box_render_texture_layers_t *r = &binding->layers;
     test_uint(r->count, 1);
     test_uint(r->entities[0], rain);
     test_flt(r->values[0].color[3], 1);
 
     draw = layers_water_draw(null, false);
     test_assert(draw != NULL);
-    test_uint(draw->layers, 0);
+    test_bool(draw->texture_layers, false);
 
     ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_layers = true});
     layers_frame(world);

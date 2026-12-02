@@ -423,8 +423,8 @@ typedef enum box_render_resource_kind_t {
                              *   of the texture of its handle, box_render_texture_graph_t */
     BOX_RENDER_TEXTURE_NODE_KIND, /**< Node kind of the texture graphs whose id is its handle,
                              *   box_render_texture_node_kind_t */
-    BOX_RENDER_BINDING      /**< Textures and sampler the batches with its handle bind,
-                             *   box_render_binding_t */
+    BOX_RENDER_BINDING      /**< Textures, sampler, TextureBlend and TextureLayers the
+                             *   batches with its handle bind, box_render_binding_t */
 } box_render_resource_kind_t;
 
 /** What a resource change does to its object */
@@ -442,16 +442,6 @@ typedef struct box_render_resource_t {
     uint32_t size;                   /**< Bytes of the description, 0 for none */
     uint32_t data;                   /**< Offset of the description in the packet data */
 } box_render_resource_t;
-
-/** Description of a BOX_RENDER_BINDING: the textures and sampler of the batches whose binding
- * is its handle (box_render_batch_t.binding). The main thread makes one per distinct set of them
- * and destroys it when no batch holds it any more */
-typedef struct box_render_binding_t {
-    uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
-    uint32_t foam;           /**< Texture handle of the foam texture of a water batch, 0 for none
-                              *   and for any other batch */
-    uint32_t wrap;           /**< TextureWrap of the sampler */
-} box_render_binding_t;
 
 /** Bytes written into a buffer before the views render */
 typedef struct box_render_upload_t {
@@ -1112,7 +1102,7 @@ typedef struct box_render_batch_t {
     uint32_t features;          /**< BOX_RENDER_FEATURE_* features of the scene of the instances,
                                  *   0 for other pipelines than the mesh shaders */
     bool texture_blend;         /**< The instances have a TextureBlend: the texture_blend variant
-                                 *   of the mesh pipeline samples the layers at blend_layers in
+                                 *   of the mesh pipeline samples the layers of its binding in
                                  *   place of the albedo, ORM and normal textures */
     bool surface;               /**< The instances are parametric surfaces, drawn with the
                                  *   surface variants of the vertex stages of the mesh and shadow
@@ -1136,16 +1126,13 @@ typedef struct box_render_batch_t {
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;              /**< Texture handle of the Water.foam_texture of a water batch,
                                  *   0 for none */
-    uint32_t blend_layers;      /**< Data offset of the box_render_texture_blend_t of a batch
-                                 *   with texture_blend */
     bool texture_layers;        /**< The instances have TextureLayers in a scene with
                                  *   Scene.texture_layers: the layers variants of the mesh
-                                 *   pipelines apply the layers at layers over the surface */
-    uint32_t layers;            /**< Data offset of the box_render_texture_layers_t of a batch
-                                 *   with texture_layers */
+                                 *   pipelines apply the layers of its binding over the surface */
     uint32_t wrap;              /**< TextureWrap of the samplers */
-    uint32_t binding;           /**< Handle of the BOX_RENDER_BINDING of textures, foam and wrap,
-                                 *   0 for a batch that binds none, which binds the defaults */
+    uint32_t binding;           /**< Handle of the BOX_RENDER_BINDING of its textures, foam, wrap,
+                                 *   TextureBlend and TextureLayers, 0 for a batch that binds
+                                 *   none, which binds the defaults */
     uint32_t instances;         /**< Handle of the transform stream of the instance page
                                  *   holding the instance data; its other streams follow */
     uint32_t first_instance;    /**< First slot in the instance page, unused when listed */

@@ -386,7 +386,7 @@ typedef struct box_gpu_cull_sort_t {
     int32_t run;                    /**< Index of the run of an ordered batch in the packet, -1
                                      *   for a batch drawn whole */
     uint64_t state;                 /**< Pipeline state of an opaque mesh batch, else 0 */
-    uint64_t material;              /**< Hash of its material group, else 0 */
+    uint64_t material;              /**< Binding of its material group, else 0 */
 } box_gpu_cull_sort_t;
 
 /** The compute pipelines of the cull shader, in the set of box_gpu_cull_t */

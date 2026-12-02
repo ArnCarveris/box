@@ -20,8 +20,8 @@ typedef struct box_gpu_batch_pipelines_t {
 } box_gpu_batch_pipelines_t;
 
 /** A batch of the packet being rendered as the backend resolved it. The mesh, page and levels
- * are resolved once per packet after the instance pages were written; the hints and the
- * material group are kept by batch index across packets and checked before their use. */
+ * are resolved once per packet after the instance pages were written, the binding on first use
+ * after the resources of the packet were applied. */
 typedef struct box_gpu_batch_t {
     box_gpu_mesh_t *mesh;           /**< Mesh of the batch, NULL when the backend has none */
     box_gpu_buffer_t *page;         /**< Transform stream of its instance page, NULL when the
@@ -35,13 +35,8 @@ typedef struct box_gpu_batch_t {
     bool ready;                     /**< The backend has the mesh and the storage instance page,
                                      *   so the cull pass can draw it */
     box_gpu_batch_pipelines_t pipelines; /**< Its pipelines found in the packet */
-    box_gpu_binding_t *binding;     /**< Its binding (box_render_batch_t.binding) */
-    WGPUBindGroup material;         /**< Material group found by box_gpu_forward_group */
-    uint64_t material_stamp;        /**< gpu->forward_stamp when it was found */
-    uint32_t material_rendering;    /**< Target being rendered then, whose image no batch samples */
-    box_gpu_blend_group_t *blend;   /**< Blend group the batch drew with last, checked against
-                                     *   its key, NULL once any blend group is freed */
-    box_gpu_layer_group_t *layers;  /**< Layers group the batch drew with last, the same */
+    box_gpu_binding_t *binding;     /**< Its binding (box_render_batch_t.binding), NULL until
+                                     *   box_gpu_batch_binding first finds it in the packet */
 } box_gpu_batch_t;
 
 /** The resolved batches of the packet being rendered */
@@ -119,15 +114,16 @@ box_gpu_batch_t* box_gpu_batch_at(
     box_gpu_t *gpu,
     int32_t index);
 
-/** Forget the blend groups (blend true) or the layers groups the batches drew with, after one
- * of them was freed.
+/** Get the binding of a batch, found once per packet for a batch of the packet being rendered.
+ * Only valid after the resources of the packet were applied.
  *
  * @param gpu The backend
- * @param blend Whether to forget the blend groups, else the layers groups
+ * @param b The batch
+ * @return The binding, that of the batches that bind no textures for binding 0
  */
-void box_gpu_batches_forget(
+box_gpu_binding_t* box_gpu_batch_binding(
     box_gpu_t *gpu,
-    bool blend);
+    const box_render_batch_t *b);
 
 /** Get the levels of detail a batch draws with in a cull group of some levels.
  *

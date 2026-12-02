@@ -393,21 +393,6 @@ typedef struct box_gpu_texture_t {
 /** Textures of the key of a material group: the layers, then the foam texture of a water batch */
 #define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 1)
 
-/** A BOX_RENDER_BINDING: the textures and sampler of the batches with its handle, and the bind
- * groups of them made on first use */
-typedef struct box_gpu_binding_t {
-    box_render_binding_t desc;      /**< What it binds */
-    WGPUBindGroup group;            /**< Bind group of desc, NULL until it is first bound */
-    uint32_t anisotropy;            /**< Anisotropic samples of the sampler of group */
-    WGPUBindGroup self;             /**< Bind group of desc with the layers that sample the
-                                     *   image of self_target bound to their defaults, for
-                                     *   the draws into that target */
-    uint32_t self_target;           /**< Target self was made for, 0 for none */
-    uint32_t self_anisotropy;       /**< Anisotropic samples of the sampler of self */
-    int64_t sampled;                /**< Frame of the last packet that marked its texture graphs
-                                     *   sampled */
-} box_gpu_binding_t;
-
 /** Slices a texture array of the blends and layers holds at most: the heights of the kinds of
  * a TileTerrain followed by the maps of the layers of a TextureLayers */
 #define BOX_GPU_ARRAY_SLICES (BOX_RENDER_BLEND_SLICES + BOX_RENDER_LAYERS * BOX_RENDER_LAYER_MAPS)
@@ -439,14 +424,15 @@ typedef struct box_gpu_blend_array_t {
     struct box_gpu_blend_array_t *next; /**< Next array */
 } box_gpu_blend_array_t;
 
-/** Bind group of the texture_blend variant of the mesh pipeline: the arrays of the layers, the
- * mask, the emissive layer, the sampler and the uniforms of the layers. The heights array is
- * only made with a contrast above 0, else the group binds blend_flat_heights */
+/** Bind group of the texture_blend variant of the mesh pipeline of a binding: the arrays of the
+ * layers, the mask, the emissive layer, the sampler and the uniforms of the layers. The heights
+ * array is only made with a contrast above 0, else the group binds blend_flat_heights */
 typedef struct box_gpu_blend_group_t {
-    box_render_texture_blend_t blend; /**< The blend it binds */
-    uint32_t emissive;              /**< Texture handle of the emissive layer, 0 for none */
-    uint32_t wrap;                  /**< TextureWrap of the sampler */
-    uint32_t anisotropy;            /**< Anisotropic samples of the sampler */
+    box_render_texture_blend_t blend; /**< The blend it was bound with */
+    uint32_t emissive;              /**< Texture handle of the emissive layer it was bound with,
+                                     *   0 for none */
+    uint32_t wrap;                  /**< TextureWrap of the sampler it was bound with */
+    uint32_t anisotropy;            /**< Anisotropic samples of that sampler */
     box_gpu_blend_array_t *arrays[BOX_RENDER_BLEND_SOURCES]; /**< Its arrays, referenced, the
                                      *   heights NULL with a contrast of 0 */
     uint32_t versions[BOX_RENDER_BLEND_SOURCES]; /**< Versions of the arrays it binds */
@@ -457,7 +443,6 @@ typedef struct box_gpu_blend_group_t {
                                      *   hold, all zero without one */
     WGPUBuffer uniforms;            /**< BlendUniforms of mesh.wgsl */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
-    int64_t used;                   /**< Frame of the last packet that drew with it */
     int64_t checked;                /**< Frame its arrays and images were last checked */
     int64_t bound;                  /**< Frame its bind group was last made, which the layers
                                      *   groups that extend it compare */
@@ -465,40 +450,24 @@ typedef struct box_gpu_blend_group_t {
                                      *   images were last compared and found current, 0 for
                                      *   never */
     uint32_t seen_meshes;           /**< Mesh serial of the backend at that check */
-    struct box_gpu_blend_group_t *next; /**< Next group */
 } box_gpu_blend_group_t;
 
 /** Uniform buffer of the values of one TextureLayer entity (TextureLayer of mesh_layers.wgsl),
- * shared by every layers group that binds the entity, written when its values change */
+ * shared by every binding with the entity, written when its values change */
 typedef struct box_gpu_layer_buffer_t {
-    ecs_entity_t entity;            /**< The layer entity */
     box_render_texture_layer_t values; /**< Values last written */
     WGPUBuffer buffer;              /**< The uniform buffer */
-    int64_t used;                   /**< Frame of the last packet that drew with it */
-    struct box_gpu_layer_buffer_t *next; /**< Next buffer */
+    int32_t refs;                   /**< Bindings with the entity */
 } box_gpu_layer_buffer_t;
 
-/** What a layers group binds: the group of the batch without its layers (its textures or its
- * TextureBlend) and its layers, zeroed before it is filled so it compares as bytes */
-typedef struct box_gpu_layer_key_t {
-    uint32_t blend;                 /**< 1 for a TextureBlend batch, whose blend group it extends,
-                                     *   0 for the material group of the plain variant */
-    uint32_t textures[BOX_GPU_MATERIAL_TEXTURES]; /**< Texture handles of the plain variant */
-    uint32_t wrap;                  /**< TextureWrap of the sampler */
-    uint32_t anisotropy;            /**< Anisotropic samples of the sampler */
-    box_render_texture_blend_t record; /**< The TextureBlend of a blend batch */
-    uint32_t emissive;              /**< Emissive handle of a blend batch */
-    uint32_t pad;                   /**< Unused, zero */
-    ecs_entity_t entities[BOX_RENDER_LAYERS]; /**< Layer entities of the slots, 0 for none */
-    uint32_t maps[BOX_RENDER_LAYERS][BOX_RENDER_LAYER_MAPS]; /**< Texture handles of the maps */
-    uint32_t count;                 /**< Slots of the layers */
-    uint32_t quality;               /**< Largest dimension of a slice */
-} box_gpu_layer_key_t;
-
-/** Bind group of the layers variant of the mesh pipelines: the entries of the material or blend
- * group of the batch, the texture array of the layer maps and the uniform buffer of each layer */
+/** Bind group of the layers variant of the mesh pipelines of a binding: the entries of its
+ * material or blend group, the texture array of the layer maps and the uniform buffer of each
+ * layer */
 typedef struct box_gpu_layer_group_t {
-    box_gpu_layer_key_t key;        /**< What it binds */
+    uint32_t textures[BOX_GPU_MATERIAL_TEXTURES]; /**< Texture handles of the plain variant it
+                                     *   was bound with, those of the target it was bound
+                                     *   for replaced by 0 */
+    uint32_t anisotropy;            /**< Anisotropic samples of the sampler it was bound with */
     box_gpu_blend_array_t *array;   /**< Array of the layer maps (after the heights of a blend),
                                      *   referenced */
     uint32_t version;               /**< Version of the array it binds */
@@ -509,13 +478,28 @@ typedef struct box_gpu_layer_group_t {
                                      *   plain variant it binds */
     WGPUBuffer buffers[BOX_RENDER_LAYERS]; /**< Layer buffers it binds */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
-    int64_t used;                   /**< Frame of the last packet that drew with it */
     int64_t checked;                /**< Frame it was last checked */
     uint32_t seen_textures;         /**< Texture generation of the backend when its array and
                                      *   images were last compared and found current, 0 for
                                      *   never */
-    struct box_gpu_layer_group_t *next; /**< Next group */
 } box_gpu_layer_group_t;
+
+/** A BOX_RENDER_BINDING: what the batches with its handle bind, and the bind groups of it made
+ * on first use */
+typedef struct box_gpu_binding_t {
+    box_render_binding_t desc;      /**< What it binds */
+    WGPUBindGroup group;            /**< Material group of desc, NULL until it is first bound */
+    uint32_t anisotropy;            /**< Anisotropic samples of the sampler of group */
+    WGPUBindGroup self;             /**< Material group of desc with the layers that sample the
+                                     *   image of self_target bound to their defaults, for the
+                                     *   draws into that target */
+    uint32_t self_target;           /**< Target self was made for, 0 for none */
+    uint32_t self_anisotropy;       /**< Anisotropic samples of the sampler of self */
+    int64_t sampled;                /**< Frame of the last packet that marked its texture graphs
+                                     *   sampled */
+    box_gpu_blend_group_t blend;    /**< Blend group of a binding with texture_blend */
+    box_gpu_layer_group_t layers;   /**< Layers group of a binding with texture_layers */
+} box_gpu_binding_t;
 
 /** Streams an instance bind group binds, by its layout */
 typedef enum box_gpu_instance_binds_t {
@@ -794,9 +778,8 @@ typedef struct box_gpu_t {
                                      *   with a contrast of 0 binds and does not sample */
     WGPUPipelineLayout blend_mesh_layout; /**< Pipeline layout of the texture_blend variant of
                                      *   the forward pass: mesh_layout with blend_layout */
-    struct box_gpu_blends_t *blends; /**< Texture arrays, blend and layers groups and layer
-                                     *   buffers of the TextureBlend and TextureLayers batches
-                                     *   (gpu_texture_blend.h) */
+    struct box_gpu_blends_t *blends; /**< Texture arrays and layer buffers of the TextureBlend
+                                     *   and TextureLayers bindings (gpu_texture_blend.h) */
     WGPUBindGroupLayout layer_layout; /**< Bind group layout of the layers variant of the
                                      *   plain mesh pipelines, made on first use */
     WGPUBindGroupLayout blend_layer_layout; /**< Bind group layout of the layers variant of the
@@ -804,9 +787,7 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout layer_mesh_layout; /**< mesh_layout with layer_layout */
     WGPUPipelineLayout blend_layer_mesh_layout; /**< mesh_layout with blend_layer_layout */
     struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
-                                     *   the groups they drew with (gpu_batch.h) */
-    uint64_t forward_stamp;         /**< Changes with every packet and whenever a material, blend
-                                     *   or layers group is released or bound again */
+                                     *   their bindings (gpu_batch.h) */
     uint32_t mesh_serial;           /**< Mesh creates, replacements and destroys applied, which
                                      *   the caches keyed on a mesh compare */
     WGPUPipelineLayout mesh_layout; /**< Pipeline layout of the forward pass */

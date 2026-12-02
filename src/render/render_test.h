@@ -41,6 +41,8 @@ typedef struct box_render_null_t {
                                  *   graph created for it and not destroyed, see
                                  *   box_render_null_texture_graph */
     ecs_map_t node_kinds;       /**< Node kind id to a copy of its last description */
+    ecs_map_t bindings;         /**< Binding handle to a copy of its last description, see
+                                 *   box_render_null_binding */
     box_render_packet_t last;   /**< Copy of the last packet */
 } box_render_null_t;
 
@@ -74,6 +76,17 @@ const box_render_texture_graph_t* box_render_null_texture_graph(
 const box_render_texture_node_kind_t* box_render_null_texture_node_kind(
     const box_render_null_t *null,
     uint32_t id);
+
+/** Get the last description of a binding a null backend received, for tests; call after
+ * box_render_sync.
+ *
+ * @param null The null backend
+ * @param handle The handle of the binding
+ * @return The description, NULL when it has none
+ */
+const box_render_binding_t* box_render_null_binding(
+    const box_render_null_t *null,
+    uint32_t handle);
 
 /** Create a null backend.
  *

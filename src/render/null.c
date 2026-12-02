@@ -2,7 +2,7 @@
  * @file render/null.c
  * @brief Null backend that renders nothing and records the packets it receives.
  *
- * It keeps the last description of each texture graph and node kind, for tests.
+ * It keeps the last description of each texture graph, node kind and binding, for tests.
  */
 
 #include "render.h"
@@ -59,7 +59,7 @@ static void box_render_null_keep(
     }
 }
 
-/** Record the texture graphs and node kinds of a packet.
+/** Record the texture graphs, node kinds and bindings of a packet.
  *
  * @param null The null backend
  * @param packet The packet
@@ -88,6 +88,9 @@ static void box_render_null_graphs(
         {
             null->texture_node_kinds ++;
             box_render_null_keep(&null->node_kinds, r->handle, data, r->size);
+        } else if (r->kind == BOX_RENDER_BINDING) {
+            box_render_null_keep(&null->bindings, r->handle,
+                r->size >= sizeof(box_render_binding_t) ? data : NULL, r->size);
         }
     }
 }
@@ -178,6 +181,7 @@ box_render_null_t* box_render_null_new(void)
     box_render_packet_init(&result->last);
     ecs_map_init(&result->graphs, NULL);
     ecs_map_init(&result->node_kinds, NULL);
+    ecs_map_init(&result->bindings, NULL);
 
     return result;
 }
@@ -189,6 +193,7 @@ void box_render_null_free(
     box_render_packet_fini(&null->last);
     box_render_null_map_fini(&null->graphs);
     box_render_null_map_fini(&null->node_kinds);
+    box_render_null_map_fini(&null->bindings);
     ecs_os_free(null);
 }
 
@@ -210,6 +215,13 @@ const box_render_texture_graph_t* box_render_null_texture_graph(
     uint32_t handle)
 {
     return ecs_map_get_deref(&null->graphs, box_render_texture_graph_t, handle);
+}
+
+const box_render_binding_t* box_render_null_binding(
+    const box_render_null_t *null,
+    uint32_t handle)
+{
+    return ecs_map_get_deref(&null->bindings, box_render_binding_t, handle);
 }
 
 const box_render_texture_node_kind_t* box_render_null_texture_node_kind(

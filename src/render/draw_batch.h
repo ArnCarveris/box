@@ -408,9 +408,11 @@ void box_draws_meshes_release(
     box_render_draws_t *d,
     box_mesh_cache_t *cache);
 
-/** Make the record of a batch bind the binding of its textures, foam and wrap: the one the batch
- * holds while they stay the same, else the one of the packet with them, created and sent on
- * first use. A record that binds no texture with the default wrap binds none.
+/** Make the record of a batch bind the binding of its textures, foam, wrap, TextureBlend and
+ * TextureLayers: the one the batch holds while they stay the same, else the one of the packet
+ * with them, created on first use. Sets texture_blend and texture_layers of the record, and
+ * sends the binding when the backend does not have it or its TextureBlend or layers changed. A
+ * record that binds nothing binds none.
  *
  * @param p The packet
  * @param d The state

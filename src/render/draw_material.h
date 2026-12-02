@@ -627,22 +627,20 @@ void box_draws_batch_tiles(
 bool box_draws_key_layered(
     const box_draw_key_t *key);
 
-/** Write the TextureLayers of a batch whose key has layers into the packet data of its draw.
+/** Pack the TextureLayers of the layer entities of a binding.
  *
  * Writes the entity, values and texture handles of each layer, read from the layer entities
- * every frame, so a change of a layer (its amount) reaches the draw and the buffer of the layer
- * without a change of the key. A deleted layer or one without TextureLayer does nothing.
+ * every extract, so a change of a layer (its amount) reaches the binding and the buffer of the
+ * layer without a change of the key. A deleted layer or one without TextureLayer does nothing.
  *
- * @param p The packet
  * @param d The state
- * @param b The batch
- * @param out The draw, unchanged for a batch without layers
+ * @param layers The layer entities, BOX_RENDER_LAYERS
+ * @param r Receives the record
  */
-void box_draws_batch_layers(
-    box_render_packet_t *p,
+void box_draws_layers_pack(
     const box_render_draws_t *d,
-    const box_draw_batch_t *b,
-    box_render_batch_t *out);
+    const ecs_entity_t *layers,
+    box_render_texture_layers_t *r);
 
 /** Resolve the variation and the strata of a TextureBlend, which vary its layers over the
  * world on a Terrain.

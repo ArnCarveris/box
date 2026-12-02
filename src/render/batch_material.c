@@ -1400,26 +1400,18 @@ bool box_draws_key_layered(
     return result;
 }
 
-void box_draws_batch_layers(
-    box_render_packet_t *p,
+void box_draws_layers_pack(
     const box_render_draws_t *d,
-    const box_draw_batch_t *b,
-    box_render_batch_t *out)
+    const ecs_entity_t *layers,
+    box_render_texture_layers_t *r)
 {
-    uint32_t offset = 0;
     int32_t k;
-    if (!box_draws_key_layered(&b->key) || !d->world) {
-        goto done;
-    }
-
-    box_render_texture_layers_t *r = box_render_packet_reserve(p,
-        (uint32_t)sizeof(box_render_texture_layers_t), &offset);
     ecs_os_memset_t(r, 0, box_render_texture_layers_t);
     r->count = 1;
     r->quality = d->textures && d->textures->quality
         ? (uint32_t)d->textures->quality : BOX_TEXTURE_QUALITY_DEFAULT;
     for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        ecs_entity_t layer = b->key.layers[k];
+        ecs_entity_t layer = layers[k];
         if (!layer || !ecs_is_alive(d->world, layer) || !ecs_has(d->world, layer, TextureLayer)) {
             continue;
         }
@@ -1437,11 +1429,6 @@ void box_draws_batch_layers(
 
         r->maps[k][BOX_RENDER_LAYER_MASK] = box_draws_texture_handle(d, l->mask);
     }
-
-    out->texture_layers = true;
-    out->layers = offset;
-done:
-    return;
 }
 
 void box_draws_batch_record(

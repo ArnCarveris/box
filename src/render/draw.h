@@ -17,6 +17,7 @@
 #include "render.h"
 #include "packet_transition.h"
 #include "packet_material.h"
+#include "packet_texture_graph.h"
 #include "packet_water.h"
 #include "stats.h"
 #include "../geometry/shape2d.h"
@@ -552,10 +553,27 @@ typedef struct box_draw_frame_pose_t {
     float scale;            /**< Its uniform world scale */
 } box_draw_frame_pose_t;
 
-/** A BOX_RENDER_BINDING the batches hold: one per distinct set of textures, foam and wrap they
- * bind, which the backend keeps the bind group of */
+/** What makes a binding of the batches: the handles of their textures, foam and wrap, and the
+ * entities their TextureBlend and TextureLayers are packed from. Zeroed before it is filled, so
+ * it compares as bytes */
+typedef struct box_draw_binding_key_t {
+    uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers */
+    uint32_t foam;          /**< Texture handle of the foam texture of a water batch */
+    uint32_t wrap;          /**< TextureWrap of the sampler */
+    uint32_t mesh;          /**< Mesh of a TextureBlend batch, the grid mesh of a Terrain with
+                             *   masks, else 0 */
+    uint32_t pad;           /**< Unused, zero */
+    ecs_entity_t blend;     /**< Owner of the TextureBlend, 0 for none */
+    ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< Entities of the TextureLayers, all 0 for none */
+} box_draw_binding_key_t;
+
+/** A BOX_RENDER_BINDING the batches hold: one per distinct key, which the backend keeps the bind
+ * groups of. Its TextureBlend and TextureLayers are packed once per extract that draws with it,
+ * and sent again when they changed */
 typedef struct box_draw_binding_t {
-    box_render_binding_t desc; /**< What its batches bind */
+    box_draw_binding_key_t key; /**< What it is made of */
+    box_render_binding_t desc; /**< What it binds, as last sent */
+    int64_t packed;         /**< Extract (box_render_draws_t.tick) that last packed it */
     int32_t refs;           /**< Batches holding it, 0 while it is free */
     uint32_t next;          /**< Handle of the next binding with the same hash, 0 for none */
     bool sent;              /**< The backend of the packet generation has it */
@@ -867,8 +885,8 @@ typedef struct box_render_draws_t {
     ecs_map_t lookup;           /**< Key hash to the index of the first batch plus one */
     ecs_vec_t bindings;         /**< box_draw_binding_t by handle minus one */
     ecs_vec_t free_bindings;    /**< uint32_t, handles of bindings not in use */
-    ecs_map_t binding_lookup;   /**< Hash of a binding description to the handle of the first
-                                 *   binding with it */
+    ecs_map_t binding_lookup;   /**< Hash of a binding key to the handle of the first binding
+                                 *   with it */
     ecs_vec_t dirty;            /**< ecs_entity_t, entities whose instance may have changed */
     ecs_vec_t moved;            /**< box_draw_moved_t, roots of changed subtrees */
     ecs_map_t pending;          /**< Root of a changed subtree to its index in moved plus one,

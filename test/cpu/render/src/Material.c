@@ -1614,8 +1614,11 @@ static const box_render_texture_blend_t* blend_record(
     const box_render_batch_t *b)
 {
     test_assert(b->texture_blend);
+    const box_render_binding_t *binding = box_render_null_binding(null, b->binding);
+    test_assert(binding != NULL);
+    test_bool(binding->texture_blend, true);
 
-    return box_render_packet_data(&null->last, b->blend_layers);
+    return &binding->blend;
 }
 
 /** Get the handle the backend knows the image of a texture entity by.

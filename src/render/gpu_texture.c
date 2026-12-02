@@ -11,6 +11,7 @@
 #include "gpu.h"
 #include "packet_texture_graph.h"
 #include "gpu_texture_blend.h"
+#include "gpu_batch.h"
 #include "gpu_material.h"
 #include "gpu_texture.h"
 #include "gpu_texture_graph.h"
@@ -669,7 +670,7 @@ static void box_gpu_texture_mips_usage(
         }
 
         const box_render_texture_blend_t *r = box_gpu_texture_blends(b)
-            ? box_render_packet_data(packet, b->blend_layers) : NULL;
+            ? &box_gpu_batch_binding(gpu, b)->desc.blend : NULL;
         for (slot = 0; r && slot < (int32_t)r->count && slot < BOX_RENDER_BLEND_SLICES; slot ++) {
             uint32_t handle = r->layers[slot][BOX_RENDER_BLEND_ALBEDO];
             box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);

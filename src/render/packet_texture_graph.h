@@ -214,7 +214,7 @@ static inline const char* box_render_texture_node_kind_source(
 #define BOX_RENDER_FEATURE_TEXTURE_LAYERS (1u << 23)
 
 /** The textures and transforms of a TextureBlend or a TileTerrain as a batch draws them, in the
- * packet data of a batch with texture_blend.
+ * binding of a batch with texture_blend.
  *
  * The backend blits the textures of each map into a texture array with a slice per layer, shared
  * by every batch with the same sources, and binds it with the mask, textures[1] and transforms.
@@ -264,7 +264,7 @@ typedef struct box_render_texture_layer_t {
                              *   BOX_RENDER_LAYER_UV */
 } box_render_texture_layer_t;
 
-/** The layers of a TextureLayers as a batch draws them, in the packet data of a batch with
+/** The layers of a TextureLayers as a batch draws them, in the binding of a batch with
  * texture_layers.
  *
  * The backend keeps a uniform buffer per layer entity, written when its values change, which
@@ -281,5 +281,20 @@ typedef struct box_render_texture_layers_t {
     uint32_t count;         /**< Slots up to the last one with an entity, at least 1 */
     uint32_t quality;       /**< Largest dimension of a slice, the texture quality */
 } box_render_texture_layers_t;
+
+/** Description of a BOX_RENDER_BINDING: what the batches whose binding is its handle bind
+ * (box_render_batch_t.binding). The main thread makes one per distinct set of textures, foam,
+ * wrap, TextureBlend owner and layer entities, updates it when its TextureBlend or layers change
+ * and destroys it when no batch holds it any more */
+typedef struct box_render_binding_t {
+    uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
+    uint32_t foam;           /**< Texture handle of the foam texture of a water batch, 0 for none
+                              *   and for any other batch */
+    uint32_t wrap;           /**< TextureWrap of the sampler */
+    bool texture_blend;      /**< blend holds the TextureBlend of the batches */
+    bool texture_layers;     /**< layers holds the TextureLayers of the batches */
+    box_render_texture_blend_t blend; /**< Their TextureBlend, zero without one */
+    box_render_texture_layers_t layers; /**< Their TextureLayers, zero without them */
+} box_render_binding_t;
 
 #endif

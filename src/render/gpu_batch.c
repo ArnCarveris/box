@@ -141,7 +141,6 @@ void box_gpu_batches_resolve(
         r->page = page && (page->usage & BOX_RENDER_BUFFER_STORAGE) ? page : NULL;
         r->ready = r->mesh && r->page;
         r->data = r->mesh && r->mesh->data_size && box_render_is_mesh(b->pipeline);
-        r->binding = box_gpu_binding_get(gpu, b->binding);
         if (r->mesh) {
             box_gpu_batch_levels_resolve(gpu, b, r);
         }
@@ -191,20 +190,21 @@ box_gpu_batch_t* box_gpu_batch_at(
     return ecs_vec_get_t(&gpu->batches->records, box_gpu_batch_t, index);
 }
 
-void box_gpu_batches_forget(
+box_gpu_binding_t* box_gpu_batch_binding(
     box_gpu_t *gpu,
-    bool blend)
+    const box_render_batch_t *b)
 {
-    box_gpu_batches_t *s = gpu->batches;
-    int32_t i, count = s ? ecs_vec_count(&s->records) : 0;
-    for (i = 0; i < count; i ++) {
-        box_gpu_batch_t *r = ecs_vec_get_t(&s->records, box_gpu_batch_t, i);
-        if (blend) {
-            r->blend = NULL;
-        } else {
-            r->layers = NULL;
-        }
+    box_gpu_batch_t *r = box_gpu_batch_get(gpu, b);
+    box_gpu_binding_t *result = r ? r->binding : NULL;
+    if (!result) {
+        result = box_gpu_binding_get(gpu, b->binding);
     }
+
+    if (r) {
+        r->binding = result;
+    }
+
+    return result;
 }
 
 int32_t box_gpu_batch_levels(

@@ -578,7 +578,6 @@ static void box_gpu_render(
     box_gpu_t *gpu = ctx;
     int32_t i, count = ecs_vec_count(&packet->resources);
     gpu->polled = false;
-    gpu->forward_stamp ++;
     box_gpu_batches_begin(gpu, packet);
     box_gpu_packet_count(gpu, packet);
     box_gpu_origin(gpu, packet);
