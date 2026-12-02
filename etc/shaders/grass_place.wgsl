@@ -35,6 +35,7 @@
 #include "include/grass.wgsl"
 #include "include/grass_field.wgsl"
 #include "include/math.wgsl"
+#include "include/hiz_test.wgsl"
 
 // The indirect draw arguments of each level, vertex count, instance count, first vertex and
 // first instance, then the blades placed per level (box_gpu_grass_counters_t)
@@ -180,38 +181,6 @@ fn grass_sphere_visible(planes: array<vec4f, 4>, c: vec3f, r: f32) -> bool {
     return true;
 }
 
-// Whether a rectangle of the screen (uv) whose nearest depth (the largest with reversed Z) is
-// given is behind the depth pyramid of the view, as occluded of cull.wgsl does: the finest level
-// whose texels are a third of the rectangle covers it with at most four by four texels, and it is
-// hidden when its nearest depth is farther than the farthest they hold. A rectangle in front of
-// the near plane hides nothing.
-fn grass_hidden(lo: vec2f, hi: vec2f, depth: f32) -> bool {
-    let a = clamp(lo, vec2f(0.0), vec2f(1.0));
-    let b = clamp(hi, vec2f(0.0), vec2f(1.0));
-    if (depth >= 1.0 || any(b < a)) {
-        return false;
-    }
-
-    let size = vec2f(params.hiz.xy);
-    let span = max((b.x - a.x) * size.x, (b.y - a.y) * size.y);
-    let level = min(u32(max(ceil(log2(span / 3.0)), 0.0)), params.hiz.z - 1u);
-    let dims = max(params.hiz.xy >> vec2u(level), vec2u(1u));
-    let ta = min(vec2u(a * vec2f(dims)), dims - 1u);
-    let tb = min(vec2u(b * vec2f(dims)), dims - 1u);
-    if (any(tb - ta > vec2u(3u))) {
-        return false;
-    }
-
-    var far = 1.0;
-    for (var y = ta.y; y <= tb.y; y++) {
-        for (var x = ta.x; x <= tb.x; x++) {
-            far = min(far, textureLoad(pyramid, vec2u(x, y), i32(level)).r);
-        }
-    }
-
-    return depth < far;
-}
-
 // Whether a box is behind the depth pyramid of the view: its eight corners give its screen
 // rectangle and nearest depth. A box that reaches behind the camera, or a view without a pyramid,
 // hides nothing.
@@ -236,7 +205,7 @@ fn grass_occluded(lo: vec3f, hi: vec3f) -> bool {
         depth = max(depth, ndc.z);
     }
 
-    return grass_hidden(a, b, depth);
+    return hiz_hidden(a, b, depth, params.hiz);
 }
 
 // Whether a sphere is behind the depth pyramid of the view, cheaper than the box around it: each

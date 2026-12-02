@@ -6,6 +6,7 @@
 #include "include/instance.wgsl"
 #include "include/draw_range.wgsl"
 #include "include/cull_instance.wgsl"
+#include "include/hiz_test.wgsl"
 
 struct Cull {
     jobs: vec4u,
@@ -198,30 +199,11 @@ fn occluded(job: Job, m: mat4x4f) -> bool {
         }
     }
 
-    lo = clamp(lo, vec2f(0.0), vec2f(1.0));
-    hi = clamp(hi, vec2f(0.0), vec2f(1.0));
-    if (crossed || depth >= 1.0 || any(hi < lo) || cull.hiz.z == 0u) {
+    if (crossed) {
         return false;
     }
 
-    let size = vec2f(cull.hiz.xy);
-    let span = max((hi.x - lo.x) * size.x, (hi.y - lo.y) * size.y);
-    let level = min(u32(max(ceil(log2(span / 3.0)), 0.0)), cull.hiz.z - 1u);
-    let dims = max(cull.hiz.xy >> vec2u(level), vec2u(1u));
-    let a = min(vec2u(lo * vec2f(dims)), dims - 1u);
-    let b = min(vec2u(hi * vec2f(dims)), dims - 1u);
-    if (any(b - a > vec2u(3u))) {
-        return false;
-    }
-
-    var far = 1.0;
-    for (var y = a.y; y <= b.y; y++) {
-        for (var x = a.x; x <= b.x; x++) {
-            far = min(far, textureLoad(pyramid, vec2u(x, y), i32(level)).r);
-        }
-    }
-
-    return depth < far;
+    return hiz_hidden(lo, hi, depth, cull.hiz);
 }
 
 // Thresholds of the draw range of a job for an instance seen from the camera of the group: its
