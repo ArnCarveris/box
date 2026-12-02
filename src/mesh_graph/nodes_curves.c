@@ -97,27 +97,28 @@ static void box_mg_profile_fini(
 
 /** Add a cap to an end of a curve of a tube: a fan of the profile around the curve point.
  *
- * @param m The mesh
+ * @param m The mesh, sized for the cap
  * @param pr The profile
  * @param ring First vertex of the ring of the end
+ * @param base First vertex of the cap, which has pr->count vertices
+ * @param index First index of the cap, which has (pr->count - 1) * 3 indices
  * @param center Position of the curve point
  * @param tangent Tangent of the curve point
  * @param end Whether the cap is at the end, facing along the tangent
- * @return Number of vertices added
  */
-static int32_t box_mg_tube_cap(
+static void box_mg_tube_cap(
     box_mg_mesh_t *m,
     const box_mg_profile_t *pr,
     int32_t ring,
+    int32_t base,
+    int32_t index,
     const vec3 center,
     const vec3 tangent,
     bool end)
 {
-    int32_t base = m->vertex_count, i, count = pr->count - 1;
-    int32_t index = m->index_count;
+    int32_t i, count = pr->count - 1;
     vec3 n;
     glm_vec3_scale((float*)tangent, end ? 1.0f : -1.0f, n);
-    box_mg_mesh_resize(m, base + 1 + count, index + count * 3);
     glm_vec3_copy((float*)center, m->positions[base]);
     glm_vec3_copy(n, m->normals[base]);
     m->uvs[base][0] = 0.5f;
@@ -135,8 +136,6 @@ static int32_t box_mg_tube_cap(
         m->indices[index ++] = end ? a : b;
         m->indices[index ++] = end ? b : a;
     }
-
-    return count + 1;
 }
 
 /** A tube being built: the node, the curves, the profile and the settings of its collars */
@@ -449,8 +448,9 @@ void box_mg_curve_sway(
  * @param samples The sample of each ring
  * @param distances Length up to each ring
  * @param count Number of rings
- * @param m The mesh
+ * @param data The 16 data channels of the mesh
  * @param base First vertex of the curve
+ * @param vertices Vertices of the curve, its caps included
  */
 static void box_mg_tube_data(
     const box_mg_tube_t *tb,
@@ -458,15 +458,15 @@ static void box_mg_tube_data(
     const box_mg_sample_t *samples,
     const float *distances,
     int32_t count,
-    box_mg_mesh_t *m,
-    int32_t base)
+    float *const *data,
+    int32_t base,
+    int32_t vertices)
 {
     const box_mg_curves_t *c = tb->c;
     int32_t first = c->offsets[curve], k;
     int32_t ring = tb->pr->count, root = box_mg_curve_root(c, curve);
     float root_radius = c->radii[c->offsets[root]], total = distances[count - 1];
     float phase = 0.0f;
-    float *data[16];
     vec4 sway[3];
     if (tb->phase) {
         phase = tb->phase[first];
@@ -476,10 +476,8 @@ static void box_mg_tube_data(
         phase = box_mg_rand_float(&rand);
     }
 
-    box_mg_data_find(m->attrs, m->attr_count, data);
-
     box_mg_curve_sway(c, tb->level, curve, sway[0], sway[1], sway[2]);
-    for (k = base; k < m->vertex_count; k ++) {
+    for (k = base; k < base + vertices; k ++) {
         int32_t v = k - base, j = v / ring, ch;
         j = v < count * ring ? j : (v < (count + 1) * ring ? 0 : count - 1);
         data[BOX_MESH_DATA_PIVOT][k] = sway[0][0];
@@ -507,30 +505,71 @@ static void box_mg_tube_data(
     }
 }
 
-/** Sweep the profile along one curve of a tube.
+/** Whether the tube of a curve has caps.
+ *
+ * @param tb The tube
+ * @return Whether it caps both ends
+ */
+static bool box_mg_tube_caps(
+    const box_mg_tube_t *tb)
+{
+    return tb->t->caps && tb->pr->closed && tb->pr->count > 3;
+}
+
+/** Count the vertices and indices of the tube of a curve.
+ *
+ * @param tb The tube
+ * @param count Number of rings
+ * @param vertices Receives the vertices, its caps included
+ * @param indices Receives the indices, its caps included
+ */
+static void box_mg_tube_size(
+    const box_mg_tube_t *tb,
+    int32_t count,
+    int32_t *vertices,
+    int32_t *indices)
+{
+    int32_t ring = tb->pr->count;
+    *vertices = count * ring;
+    *indices = (count - 1) * (ring - 1) * 6;
+    if (box_mg_tube_caps(tb)) {
+        *vertices += 2 * ring;
+        *indices += 2 * (ring - 1) * 3;
+    }
+}
+
+/** Sweep the profile along one curve of a tube, into a mesh sized for it.
  *
  * @param tb The tube
  * @param curve The curve
+ * @param samples The sample of each ring
+ * @param distances Length up to each ring
+ * @param count Number of rings
+ * @param rings Room for the rings
+ * @param data The 16 data channels of the mesh, used with bark data
  * @param m The mesh the rings go to
+ * @param base First vertex of the curve
+ * @param index First index of the curve
  */
 static void box_mg_tube_curve(
     const box_mg_tube_t *tb,
     int32_t curve,
-    box_mg_mesh_t *m)
+    const box_mg_sample_t *samples,
+    const float *distances,
+    int32_t count,
+    box_mg_ring_t *rings,
+    float *const *data,
+    box_mg_mesh_t *m,
+    int32_t base,
+    int32_t index)
 {
     const box_mg_curves_t *c = tb->c;
     const box_mg_profile_t *pr = tb->pr;
     const MeshTube *t = tb->t;
-    int32_t first = c->offsets[curve], points = c->offsets[curve + 1] - first, i, j;
-    int32_t ring = pr->count, base = m->vertex_count, index = m->index_count;
-    int32_t room = (points - 1) * BOX_MG_COLLAR_SPLIT + 1;
-    float *lengths = ecs_os_malloc_n(float, points);
-    float *distances = ecs_os_malloc_n(float, room);
-    box_mg_sample_t *samples = ecs_os_malloc_n(box_mg_sample_t, room);
-    box_mg_curve_lengths(c, curve, lengths);
-    int32_t count = box_mg_tube_samples(tb, curve, lengths, samples, distances);
-    box_mg_ring_t *rings = ecs_os_malloc_n(box_mg_ring_t, count);
+    int32_t first = c->offsets[curve], i, j, vertices, indices;
+    int32_t ring = pr->count;
     box_mg_tube_rings(tb, curve, samples, distances, count, rings);
+    box_mg_tube_size(tb, count, &vertices, &indices);
     float root = c->radii[first] * tb->scale;
     float reach = tb->collar * (root > 0.0f ? root : 1e-4f);
     float tiles = 1.0f;
@@ -538,7 +577,6 @@ static void box_mg_tube_curve(
         tiles = glm_max(1.0f, floorf(2.0f * GLM_PIf * root * tb->v_scale + 0.5f));
     }
 
-    box_mg_mesh_resize(m, base + count * ring, index + (count - 1) * (ring - 1) * 6);
     for (j = 0; j < count; j ++) {
         const box_mg_sample_t *sj = &samples[j];
         vec3 b;
@@ -562,20 +600,17 @@ static void box_mg_tube_curve(
         }
     }
 
-    if (t->caps && pr->closed && ring > 3) {
-        box_mg_tube_cap(m, pr, base, samples[0].position, samples[0].tangent, false);
-        box_mg_tube_cap(m, pr, base + (count - 1) * ring, samples[count - 1].position,
-            samples[count - 1].tangent, true);
+    if (box_mg_tube_caps(tb)) {
+        int32_t cap = base + count * ring;
+        box_mg_tube_cap(m, pr, base, cap, index, samples[0].position, samples[0].tangent,
+            false);
+        box_mg_tube_cap(m, pr, base + (count - 1) * ring, cap + ring, index + (ring - 1) * 3,
+            samples[count - 1].position, samples[count - 1].tangent, true);
     }
 
     if (tb->level) {
-        box_mg_tube_data(tb, curve, samples, distances, count, m, base);
+        box_mg_tube_data(tb, curve, samples, distances, count, data, base, vertices);
     }
-
-    ecs_os_free(rings);
-    ecs_os_free(samples);
-    ecs_os_free(distances);
-    ecs_os_free(lengths);
 }
 
 /** Copy curves keeping a fraction of the points of each curve, spread along it, the first and
@@ -728,28 +763,73 @@ static int box_mesh_tube_eval(
     }
 
     const float *dropped = box_mg_attr_find(c->attrs, c->attr_count, "dropped");
-    for (i = 0; tb.level && i < 16; i ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR, i);
-        box_mg_attr_add(out->mesh.attrs, &out->mesh.attr_count, name, 0);
-    }
-
+    const box_mg_tube_t **with = ecs_os_calloc_n(const box_mg_tube_t*, c->curve_count + 1);
+    int32_t *at = ecs_os_calloc_n(int32_t, c->curve_count + 1);
+    int32_t *rings_of = ecs_os_calloc_n(int32_t, c->curve_count + 1);
+    int32_t room = 0, vertices = 0, indices = 0, longest = 0;
     for (i = 0; i < c->curve_count; i ++) {
-        int32_t first = c->offsets[i];
-        if (c->offsets[i + 1] - first < 2 || (dropped && dropped[first] > 0.5f)) {
+        int32_t first = c->offsets[i], points = c->offsets[i + 1] - first;
+        if (points < 2 || (dropped && dropped[first] > 0.5f)) {
             continue;
         }
 
-        const box_mg_tube_t *with = &tb;
+        with[i] = &tb;
         if (box_mg_tube_parent(c, i) < 0) {
-            with = &root;
+            with[i] = &root;
         } else if (thin.pr == &slim && c->radii[first] < thin_radius) {
-            with = &thin;
+            with[i] = &thin;
         }
 
-        box_mg_tube_curve(with, i, &out->mesh);
+        at[i] = room;
+        room += (points - 1) * BOX_MG_COLLAR_SPLIT + 1;
     }
 
+    float *lengths = ecs_os_malloc_n(float, c->point_count + 1);
+    float *distances = ecs_os_malloc_n(float, room + 1);
+    box_mg_sample_t *samples = ecs_os_malloc_n(box_mg_sample_t, room + 1);
+    for (i = 0; i < c->curve_count; i ++) {
+        int32_t first = c->offsets[i], v, x;
+        if (!with[i]) {
+            continue;
+        }
+
+        box_mg_curve_lengths(c, i, &lengths[first]);
+        rings_of[i] = box_mg_tube_samples(with[i], i, &lengths[first], &samples[at[i]],
+            &distances[at[i]]);
+        box_mg_tube_size(with[i], rings_of[i], &v, &x);
+        vertices += v;
+        indices += x;
+        longest = rings_of[i] > longest ? rings_of[i] : longest;
+    }
+
+    float *data[16] = {0};
+    box_mg_mesh_resize(&out->mesh, vertices, indices);
+    if (tb.level) {
+        box_mg_mesh_data_add(&out->mesh, 0, 16, data);
+    }
+
+    box_mg_ring_t *rings = ecs_os_malloc_n(box_mg_ring_t, longest + 1);
+    vertices = indices = 0;
+    for (i = 0; i < c->curve_count; i ++) {
+        int32_t v, x;
+        if (!with[i]) {
+            continue;
+        }
+
+        box_mg_tube_curve(with[i], i, &samples[at[i]], &distances[at[i]], rings_of[i], rings,
+            data, &out->mesh, vertices, indices);
+        box_mg_tube_size(with[i], rings_of[i], &v, &x);
+        vertices += v;
+        indices += x;
+    }
+
+    ecs_os_free(rings);
+    ecs_os_free(samples);
+    ecs_os_free(distances);
+    ecs_os_free(lengths);
+    ecs_os_free(rings_of);
+    ecs_os_free(at);
+    ecs_os_free(with);
     box_mg_profile_fini(&pr);
     if (root.pr == &fluted) {
         box_mg_profile_fini(&fluted);
