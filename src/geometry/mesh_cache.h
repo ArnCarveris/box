@@ -519,6 +519,34 @@ void box_surface_vertex(const ShapeMesh *shape, const box_vertex_t *vertex, vec3
 void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeMesh *shape);
 void box_surface_materials_init(ecs_world_t *world);
 void box_geometry_profiles_init(ecs_world_t *world);
+
+/** Relationship from a shape to a path or profile it is built from: the asset observers mark
+ * the shapes of a changed asset through it. Not inherited, an instance resolves its own. */
+extern ECS_DECLARE(GeometryUses);
+
+/** Append an asset a shape uses to a list, and the outer path and holes of a Profile2D.
+ *
+ * @param world The world
+ * @param uses The ecs_entity_t list
+ * @param asset The asset, 0 for none
+ */
+void box_geometry_uses_add(
+    const ecs_world_t *world,
+    ecs_vec_t *uses,
+    ecs_entity_t asset);
+
+/** Set the GeometryUses pairs of a shape to a list of assets, changing only those that differ.
+ *
+ * @param world The world
+ * @param stage The stage for structural changes
+ * @param e The shape
+ * @param uses The ecs_entity_t list of assets
+ */
+void box_geometry_uses(
+    const ecs_world_t *world,
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const ecs_vec_t *uses);
 void box_geometry_attachments_init(ecs_world_t *world);
 bool box_profile_contains(const box_surface_data_t *d, float x, float z);
 bool box_surface_enclosed(const ShapeMesh *shape, const box_mesh_t *mesh, const vec3 point);

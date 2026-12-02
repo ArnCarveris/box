@@ -602,33 +602,25 @@ done:
     return;
 }
 
-/** Check whether a polygon draws an asset: its Path2D or Path3D, its Profile2D or a path of it.
+/** Observer that records the path or profile a polygon draws, and the paths of the profile, as
+ * GeometryUses pairs of the entity that owns the Polygon2D.
  *
- * @param world The world
- * @param polygon The polygon
- * @param asset The asset entity
- * @return Whether the polygon uses it
+ * @param it The observer iterator
  */
-static bool box_polygon2d_uses(
-    const ecs_world_t *world,
-    const Polygon2D *polygon,
-    ecs_entity_t asset)
+static void box_polygon2d_uses_set(
+    ecs_iter_t *it)
 {
-    const Profile2D *profile;
-    bool result = polygon->path == asset;
-    if (!result && polygon->path && ecs_is_alive(world, polygon->path)) {
-        profile = ecs_get(world, polygon->path, Profile2D);
-        if (profile) {
-            const ecs_entity_t *holes = ecs_vec_first(&profile->holes);
-            int32_t i;
-            result = profile->outer == asset;
-            for (i = 0; !result && i < ecs_vec_count(&profile->holes); i ++) {
-                result = holes[i] == asset;
-            }
-        }
+    int32_t count = ecs_field_is_self(it, 0) ? it->count : 0;
+    const Polygon2D *polygons = ecs_field(it, Polygon2D, 0);
+    ecs_vec_t uses;
+    ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
+    for (int32_t i = 0; i < count; i ++) {
+        ecs_vec_clear(&uses);
+        box_geometry_uses_add(it->world, &uses, polygons[i].path);
+        box_geometry_uses(it->world, it->stage, it->entities[i], &uses);
     }
 
-    return result;
+    ecs_vec_fini_t(NULL, &uses, ecs_entity_t);
 }
 
 /** Resolve the polygons again whose Path2D, Path3D or Profile2D changed.
@@ -638,27 +630,16 @@ static bool box_polygon2d_uses(
 static void box_polygon2d_asset_changed(
     ecs_iter_t *it)
 {
-    ecs_query_t *query = ecs_query(it->world, {
-        .terms = {{ .id = ecs_id(Polygon2D), .src.id = EcsSelf }},
-        .flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled
-    });
-    ecs_iter_t qit = ecs_query_iter(it->world, query);
-    while (ecs_query_next(&qit)) {
-        const Polygon2D *polygons = ecs_field(&qit, Polygon2D, 0);
-        int32_t i, j;
-        for (i = 0; i < qit.count; i ++) {
-            bool affected = false;
-            for (j = 0; !affected && j < it->count; j ++) {
-                affected = box_polygon2d_uses(it->world, &polygons[i], it->entities[j]);
-            }
-
-            if (affected) {
-                ecs_modified(it->world, qit.entities[i], Polygon2D);
+    for (int32_t j = 0; j < it->count; j ++) {
+        ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
+        while (ecs_each_next(&users)) {
+            for (int32_t i = 0; i < users.count; i ++) {
+                if (ecs_owns(it->world, users.entities[i], Polygon2D)) {
+                    ecs_modified(it->stage, users.entities[i], Polygon2D);
+                }
             }
         }
     }
-
-    ecs_query_fini(query);
 }
 
 void box_geometry_shapes2d_init(
@@ -704,6 +685,13 @@ void box_geometry_shapes2d_init(
             .ctx = quad
         });
     }
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Polygon2D) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet },
+        .callback = box_polygon2d_uses_set
+    });
 
     for (i = 0; i < 3; i ++) {
         ecs_observer(world, {

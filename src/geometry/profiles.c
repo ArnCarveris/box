@@ -1623,72 +1623,161 @@ static void box_section_ctor(
     }
 }
 
-/** Test whether a profile is, or references, an asset entity.
- *
- * @param world The world
- * @param profile The Profile2D entity
- * @param asset The asset entity
- * @return True if profile equals asset or uses it as outer path or hole
- */
-static bool box_profile_uses(
+ECS_DECLARE(GeometryUses);
+
+void box_geometry_uses_add(
     const ecs_world_t *world,
-    ecs_entity_t profile,
+    ecs_vec_t *uses,
     ecs_entity_t asset)
 {
-    bool result = profile == asset;
-    if (!result) {
-        const Profile2D *p = profile && ecs_is_alive(world, profile) ?
-            ecs_get(world, profile, Profile2D) : NULL;
-        if (p) {
-            result = p->outer == asset;
-            const ecs_entity_t *holes = ecs_vec_first(&p->holes);
-            for (int i = 0; !result && i < ecs_vec_count(&p->holes); i ++) {
-                result = holes[i] == asset;
+    bool alive = asset && ecs_is_alive(world, asset);
+    if (alive) {
+        ecs_vec_append_t(NULL, uses, ecs_entity_t)[0] = asset;
+    }
+
+    const Profile2D *profile = alive ? ecs_get(world, asset, Profile2D) : NULL;
+    if (profile) {
+        if (profile->outer && ecs_is_alive(world, profile->outer)) {
+            ecs_vec_append_t(NULL, uses, ecs_entity_t)[0] = profile->outer;
+        }
+
+        const ecs_entity_t *holes = ecs_vec_first(&profile->holes);
+        for (int32_t i = 0; i < ecs_vec_count(&profile->holes); i ++) {
+            if (holes[i] && ecs_is_alive(world, holes[i])) {
+                ecs_vec_append_t(NULL, uses, ecs_entity_t)[0] = holes[i];
+            }
+        }
+    }
+}
+
+void box_geometry_uses(
+    const ecs_world_t *world,
+    ecs_world_t *stage,
+    ecs_entity_t e,
+    const ecs_vec_t *uses)
+{
+    const ecs_entity_t *assets = ecs_vec_first(uses);
+    int32_t count = ecs_vec_count(uses);
+    const ecs_type_t *type = ecs_get_type(world, e);
+    for (int32_t i = 0; type && i < type->count; i ++) {
+        if (!ecs_id_match(type->array[i], ecs_pair(GeometryUses, EcsWildcard))) {
+            continue;
+        }
+
+        bool used = false;
+        for (int32_t j = 0; !used && j < count; j ++) {
+            used = ecs_pair(GeometryUses, assets[j]) == type->array[i];
+        }
+
+        if (!used) {
+            ecs_remove_id(stage, e, type->array[i]);
+        }
+    }
+
+    for (int32_t j = 0; j < count; j ++) {
+        if (!ecs_has_pair(world, e, GeometryUses, assets[j])) {
+            ecs_add_pair(stage, e, GeometryUses, assets[j]);
+        }
+    }
+}
+
+/** List the paths and profiles a Sweep, Loft, Lathe or ProfileExtrusion uses.
+ *
+ * @param world The world
+ * @param id The component of the value
+ * @param value The value
+ * @param uses Receives the assets
+ */
+static void box_asset_consumer_uses(
+    const ecs_world_t *world,
+    ecs_id_t id,
+    const void *value,
+    ecs_vec_t *uses)
+{
+    if (id == ecs_id(Sweep)) {
+        const Sweep *s = value;
+        box_geometry_uses_add(world, uses, s->path);
+        box_geometry_uses_add(world, uses, s->contour);
+        box_geometry_uses_add(world, uses, s->profile);
+    } else if (id == ecs_id(Loft)) {
+        const Loft *s = value;
+        const LoftSection *sections = ecs_vec_first(&s->sections);
+        for (int32_t j = 0; j < ecs_vec_count(&s->sections); j ++) {
+            box_geometry_uses_add(world, uses, sections[j].profile);
+        }
+    } else if (id == ecs_id(Lathe)) {
+        const Lathe *s = value;
+        box_geometry_uses_add(world, uses, s->profile);
+        box_geometry_uses_add(world, uses, s->inner);
+    } else {
+        box_geometry_uses_add(world, uses, ((const ProfileExtrusion*)value)->profile);
+    }
+}
+
+/** Observer that records the paths and profiles a Sweep, Loft, Lathe or ProfileExtrusion uses
+ * as GeometryUses pairs of the entity that owns it.
+ *
+ * @param it The observer iterator
+ */
+static void box_asset_consumer_set(
+    ecs_iter_t *it)
+{
+    int32_t count = ecs_field_is_self(it, 0) ? it->count : 0;
+    ecs_id_t id = ecs_field_id(it, 0);
+    size_t size = (size_t)ecs_field_size(it, 0);
+    const char *values = ecs_field_w_size(it, size, 0);
+    ecs_vec_t uses;
+    ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
+    for (int32_t i = 0; i < count; i ++) {
+        ecs_vec_clear(&uses);
+        box_asset_consumer_uses(it->world, id, values + size * (size_t)i, &uses);
+        box_geometry_uses(it->world, it->stage, it->entities[i], &uses);
+    }
+
+    ecs_vec_fini_t(NULL, &uses, ecs_entity_t);
+}
+
+/** Observer that resolves the surfaces whose asset is deleted again once it is gone: deleting
+ * an asset removes the GeometryUses pairs of its surfaces before its components. A pair that a
+ * surface drops because it no longer uses the asset leaves the surface alone.
+ *
+ * @param it The observer iterator
+ */
+static void box_asset_user_removed(
+    ecs_iter_t *it)
+{
+    ecs_entity_t components[] = {
+        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
+    int32_t count = it->other_table ? it->count : 0;
+    ecs_vec_t uses;
+    ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
+    for (int32_t i = 0; i < count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        for (int c = 0; c < 4; c ++) {
+            bool used = false;
+            const void *value = ecs_table_has_id(it->world, it->other_table, components[c]) ?
+                ecs_get_id(it->world, e, components[c]) : NULL;
+            ecs_vec_clear(&uses);
+            if (value) {
+                box_asset_consumer_uses(it->world, components[c], value, &uses);
+            }
+
+            const ecs_entity_t *assets = ecs_vec_first(&uses);
+            for (int32_t j = 0; !used && j < ecs_vec_count(&uses); j ++) {
+                used = ecs_pair(GeometryUses, assets[j]) == it->event_id;
+            }
+
+            if (used) {
+                ecs_modified_id(it->stage, e, components[c]);
             }
         }
     }
 
-    return result;
+    ecs_vec_fini_t(NULL, &uses, ecs_entity_t);
 }
 
-/** Test whether a surface entity depends on an asset entity.
- *
- * @param world The world
- * @param e The surface entity
- * @param c Component index: 0 Sweep, 1 Loft, 2 Lathe, otherwise ProfileExtrusion
- * @param asset The asset entity
- * @return True if the surface references the asset
- */
-static bool box_consumer_uses(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    int c,
-    ecs_entity_t asset)
-{
-    bool result = false;
-    if (c == 0) {
-        const Sweep *s = ecs_get(world, e, Sweep);
-        result = s->path == asset || s->contour == asset ||
-            box_profile_uses(world, s->profile, asset);
-    } else if (c == 1) {
-        const Loft *s = ecs_get(world, e, Loft);
-        const LoftSection *sections = ecs_vec_first(&s->sections);
-        for (int i = 0; !result && i < ecs_vec_count(&s->sections); i ++) {
-            result = box_profile_uses(world, sections[i].profile, asset);
-        }
-    } else if (c == 2) {
-        const Lathe *s = ecs_get(world, e, Lathe);
-        result = s->profile == asset || s->inner == asset;
-    } else {
-        result = box_profile_uses(world, ecs_get(world, e, ProfileExtrusion)->profile, asset);
-    }
-
-    return result;
-}
-
-/** Observer that marks surfaces modified when a path or profile they use changes.
- *
- * On removal of an asset, dependent ShapeMesh components are released and reset instead.
+/** Observer that marks the surfaces that use a changed or removed path or profile modified,
+ * which resolves them again once the change is done.
  *
  * @param it The observer iterator
  */
@@ -1697,37 +1786,18 @@ static void box_asset_changed(
 {
     ecs_entity_t components[] = {
         ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    for (int c = 0; c < 4; c ++) {
-        ecs_query_t *query = ecs_query(it->world, {.terms = {{.id = components[c]}},
-            .flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled});
-        ecs_iter_t entities = ecs_query_iter(it->world, query);
-        while (ecs_query_next(&entities)) {
-            for (int i = 0; i < entities.count; i ++) {
-                ecs_entity_t e = entities.entities[i];
-                bool affected = false;
-                for (int j = 0; j < it->count; j ++) {
-                    affected |= box_consumer_uses(it->world, e, c, it->entities[j]);
-                }
-
-                if (!affected) {
-                    continue;
-                }
-
-                if (it->event == EcsOnRemove) {
-                    ShapeMesh *shape = ecs_get_mut(it->world, e, ShapeMesh);
-                    if (shape) {
-                        box_shape_mesh_release(box_mesh_cache_of(it->world), shape);
-                        *shape = (ShapeMesh){0};
-                        glm_vec3_one(shape->scale);
-                        ecs_modified(it->world, e, ShapeMesh);
+    for (int32_t j = 0; j < it->count; j ++) {
+        ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
+        while (ecs_each_next(&users)) {
+            for (int32_t i = 0; i < users.count; i ++) {
+                ecs_entity_t e = users.entities[i];
+                for (int c = 0; c < 4; c ++) {
+                    if (ecs_owns_id(it->world, e, components[c])) {
+                        ecs_modified_id(it->stage, e, components[c]);
                     }
-                } else if (ecs_owns_id(it->world, e, components[c])) {
-                    ecs_modified_id(it->world, e, components[c]);
                 }
             }
         }
-
-        ecs_query_fini(query);
     }
 }
 
@@ -1768,6 +1838,20 @@ void box_geometry_profiles_init(
         ecs_id(ProfileExtrusion), ECS_SIZEOF(ProfileExtrusion),
         (ecs_size_t)offsetof(box_bevel_extrusion_t, bevel), ECS_SIZEOF(box_bevel_extrusion_t),
         box_profile_bevel_flat);
+    ECS_TAG_DEFINE(world, GeometryUses);
+    ecs_add_id(world, GeometryUses, EcsRelationship);
+    ecs_add_pair(world, GeometryUses, EcsOnInstantiate, EcsDontInherit);
+    ecs_entity_t consumers[] = {
+        ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
+    for (int i = 0; i < 4; i ++) {
+        ecs_observer(world, {.query.terms = {{.id = consumers[i]}},
+            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+            .events = {EcsOnSet}, .callback = box_asset_consumer_set});
+    }
+
+    ecs_observer(world, {.query.terms = {{.id = ecs_pair(GeometryUses, EcsWildcard)}},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = {EcsOnRemove}, .callback = box_asset_user_removed});
     ecs_entity_t assets[] = {ecs_id(Path2D), ecs_id(Path3D), ecs_id(Profile2D)};
     for (int i = 0; i < 3; i ++) {
         ecs_observer(world, {.query.terms = {{.id = assets[i]}},
