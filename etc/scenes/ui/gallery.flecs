@@ -107,77 +107,99 @@ template BackdropView {
 template GalleryPreview {
   prop applied: PreviewValues = preview_defaults
 
-  Scene: {}
+  scene {
+    Scene: {}
 
-  camera {
-    Position: {0, 2.2, 6.6}
-    Rotation: {-0.3, 0, 0}
-    Camera: {fov: 40}
-  }
-
-  sun {
-    if applied.light == "Night" {
-      Rotation: {1.1, 2.8, 0}
-      DirectionalLight: {intensity: 0.6 * math.PI}
-      Rgb: {150, 170, 255}
-    } else if applied.light == "Dusk" {
-      Rotation: {0.3, 2.0, 0}
-      DirectionalLight: {intensity: 1.8 * math.PI}
-      Rgb: {255, 150, 90}
-    } else {
-      Rotation: {0.85, 2.4, 0}
-      DirectionalLight: {intensity: 2.2 * math.PI}
-      Rgb: {255, 246, 230}
-    }
-  }
-
-  ambient {
-    if applied.light == "Night" {
-      AmbientLight: {sky: {50, 60, 100}, ground: {20, 20, 30}, intensity: 0.5}
-    } else if applied.light == "Dusk" {
-      AmbientLight: {sky: {150, 110, 130}, ground: {70, 50, 40}, intensity: 0.6}
-    } else {
-      AmbientLight: {sky: {130, 150, 180}, ground: {80, 75, 65}, intensity: 0.8}
-    }
-  }
-
-  floor {
-    Position: {0, -0.05, 0}
-    Box: {10, 0.1, 10}
-    Rgb: {150, 155, 160}
-    PbrMaterial: {roughness: 0.9}
-  }
-
-  shape {
-    Scale: {applied.size, applied.size, applied.size}
-    Rgb: applied.color
-    PbrMaterial: {roughness: 0.5}
-
-    if applied.shape == 1 {
-      Position: {0, applied.size * 0.5, 0}
-      Sphere: {segments: 32, smooth: true, radius: 0.5}
-    } else if applied.shape == 2 {
-      Position: {0, applied.size * 0.55, 0}
-      Rotation: {1.1, 0, 0}
-      Torus: {segments: 32, rings: 16, smooth: true, radius: 0.38, tube: 0.16}
-    } else {
-      Position: {0, applied.size * 0.4, 0}
-      Rotation: {0, 0.6, 0}
-      Box: {0.8, 0.8, 0.8}
+    camera {
+      Position: {0, 2.2, 6.6}
+      Rotation: {-0.3, 0, 0}
+      Camera: {fov: 40}
     }
 
-    if !applied.shadow {
+    sun {
+      if applied.light == "Night" {
+        Rotation: {1.1, 2.8, 0}
+        DirectionalLight: {intensity: 0.6 * math.PI}
+        Rgb: {150, 170, 255}
+      } else if applied.light == "Dusk" {
+        Rotation: {0.3, 2.0, 0}
+        DirectionalLight: {intensity: 1.8 * math.PI}
+        Rgb: {255, 150, 90}
+      } else {
+        Rotation: {0.85, 2.4, 0}
+        DirectionalLight: {intensity: 2.2 * math.PI}
+        Rgb: {255, 246, 230}
+      }
+    }
+
+    ambient {
+      if applied.light == "Night" {
+        AmbientLight: {sky: {50, 60, 100}, ground: {20, 20, 30}, intensity: 0.5}
+      } else if applied.light == "Dusk" {
+        AmbientLight: {sky: {150, 110, 130}, ground: {70, 50, 40}, intensity: 0.6}
+      } else {
+        AmbientLight: {sky: {130, 150, 180}, ground: {80, 75, 65}, intensity: 0.8}
+      }
+    }
+
+    floor {
+      Position: {0, -0.05, 0}
+      Box: {10, 0.1, 10}
+      Rgb: {150, 155, 160}
+      PbrMaterial: {roughness: 0.9}
+    }
+
+    shape {
+      Scale: {applied.size, applied.size, applied.size}
+      Rgb: applied.color
+      PbrMaterial: {roughness: 0.5}
+
+      if applied.shape == 1 {
+        Position: {0, applied.size * 0.5, 0}
+        Sphere: {segments: 32, smooth: true, radius: 0.5}
+      } else if applied.shape == 2 {
+        Position: {0, applied.size * 0.55, 0}
+        Rotation: {1.1, 0, 0}
+        Torus: {segments: 32, rings: 16, smooth: true, radius: 0.38, tube: 0.16}
+      } else {
+        Position: {0, applied.size * 0.4, 0}
+        Rotation: {0, 0.6, 0}
+        Box: {0.8, 0.8, 0.8}
+      }
+
+      if !applied.shadow {
+        NoShadow
+      }
+    }
+
+    // The name in logical pixels scaled to world units, above the largest shape
+    label {
+      Position: {0, applied.size + 0.35, 0}
+      Scale: {0.006, 0.006, 0.006}
+      Text: {value: applied.name, size: 48}
+      Rgb: {255, 255, 255}
       NoShadow
     }
   }
 
-  // The name in logical pixels scaled to world units, above the largest shape
-  label {
-    Position: {0, applied.size + 0.35, 0}
-    Scale: {0.006, 0.006, 0.006}
-    Text: {value: applied.name, size: 48}
-    Rgb: {255, 255, 255}
-    NoShadow
+  // The views of the preview surface, which draws them into preview_texture before the window
+  // draws the UI that shows it
+  views {
+    view {
+      View: {
+        camera: scene.camera,
+        clear: {enabled: true, color: match applied.light {
+          "Night": {16, 20, 38, 255}
+          "Dusk": {196, 128, 110, 255}
+          _: {150, 186, 226, 255}
+        }},
+        shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]}
+      }
+    }
+  }
+
+  surface {
+    Surface: {width: 600, height: 840, texture: preview_texture, view_root: views}
   }
 }
 
@@ -368,26 +390,6 @@ template Gallery {
   // The 3D preview of the form: the shape on a floor under a sun, with the name above it. It
   // reads applied only, so nothing in it moves until the form applies its values.
   GalleryPreview preview(applied: applied)
-
-  // The views of the preview surface, which draws them into preview_texture before the window
-  // draws the UI that shows it
-  preview_views {
-    view {
-      View: {
-        camera: preview.camera,
-        clear: {enabled: true, color: match applied.light {
-          "Night": {16, 20, 38, 255}
-          "Dusk": {196, 128, 110, 255}
-          _: {150, 186, 226, 255}
-        }},
-        shadows: {enabled: true, cascades: 3, resolution: 2048, interval: [1, 2, 2]}
-      }
-    }
-  }
-
-  preview_surface {
-    Surface: {width: 600, height: 840, texture: preview_texture, view_root: preview_views}
-  }
 
   // Screen space UI: one logical pixel is one point, the root fills the window
   hud {
