@@ -44,6 +44,8 @@ typedef struct box_transition_node_t {
                                      *   it was last visited, the values whose set it reads */
     double until;                   /**< Latest end of the transitions its slots started, past
                                      *   which none of them runs */
+    int32_t active;                 /**< Its index in the active nodes plus 1, 0 when no
+                                     *   transition of it runs and no slot leaves */
     box_transition_slot_t slots[BOX_RENDER_TRANSITION_COMPONENTS]; /**< By
                                      *   box_render_transition_component_t */
 } box_transition_node_t;
@@ -99,10 +101,10 @@ struct box_render_transitions_t {
                                      *   inherited */
     ecs_vec_t gone;                 /**< uint32_t ids of the nodes whose entity lost
                                      *   TransitionNode, as a deleted entity does */
-    ecs_vec_t revisit;              /**< uint32_t ids of the nodes the next extract visits
-                                     *   without a change: a transition runs or a slot leaves */
-    ecs_vec_t revisit_last;         /**< uint32_t, the revisit list of the last extract while
-                                     *   this one visits it */
+    ecs_vec_t active;               /**< uint32_t ids of the nodes in which a transition runs
+                                     *   or a slot leaves, kept across extracts: a visit adds
+                                     *   and removes them, the extract ends their leaving slots
+                                     *   and drops the ones that went idle */
     ecs_vec_t nodes;               /**< box_transition_node_t by node id, 0 unused */
     ecs_vec_t free;                 /**< uint32_t node ids to reuse */
     ecs_vec_t running;              /**< int32_t ids of the nodes a transition can run or leave
@@ -293,9 +295,9 @@ void box_transitions_observers(
     ecs_world_t *world,
     box_render_transitions_t *s);
 
-/** Visit the entities that changed since the last extract and the nodes whose transitions run
- * or leave: compare their components to the last targets, make and free nodes and fill the
- * running list.
+/** Visit the entities that changed since the last extract: compare their components to the
+ * last targets and make and free nodes. Then advance the active nodes no change visited, drop
+ * the ones that went idle and fill the running list.
  *
  * @param world The world
  * @param s The state of the extract
@@ -311,6 +313,20 @@ box_render_packet_t* box_transitions_changes(
  */
 void box_transitions_release(
     void *ctx);
+
+/** End the leaving slots of a node that no change visits in this extract once their
+ * transition no longer runs, and count the slots that still leave.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param node The node
+ * @param time World time, the time of the packet
+ */
+void box_transitions_advance(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_transition_node_t *node,
+    double time);
 
 /** Get a node of the running list.
  *

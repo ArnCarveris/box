@@ -2,7 +2,8 @@
  * @file render/transition_nodes.c
  * @brief Nodes of the transition extract and the entities it visits: observers collect the
  * entities whose Transition, transitioned components or Disabled changed, owned or inherited
- * over IsA, and the extract visits those and the nodes whose transitions run or leave.
+ * over IsA, and the extract visits those and advances the nodes whose transitions run or leave
+ * without visiting them.
  *
  * The first extract visits every entity of the query, so entities made before the observers
  * existed get their nodes.
@@ -98,6 +99,32 @@ static uint32_t box_transitions_node_new(
     return result;
 }
 
+/** Add a node to the active nodes or remove it from them.
+ *
+ * @param s The state of the extract
+ * @param node The node
+ * @param id The node id
+ * @param active Whether a transition of the node runs or a slot leaves
+ */
+static void box_transitions_node_activate(
+    box_render_transitions_t *s,
+    box_transition_node_t *node,
+    uint32_t id,
+    bool active)
+{
+    uint32_t moved;
+    if (active && !node->active) {
+        *ecs_vec_append_t(NULL, &s->active, uint32_t) = id;
+        node->active = ecs_vec_count(&s->active);
+    } else if (!active && node->active) {
+        moved = *ecs_vec_last_t(&s->active, uint32_t);
+        *ecs_vec_get_t(&s->active, uint32_t, node->active - 1) = moved;
+        ecs_vec_get_t(&s->nodes, box_transition_node_t, (int32_t)moved)->active = node->active;
+        ecs_vec_remove_last(&s->active);
+        node->active = 0;
+    }
+}
+
 /** Send the destruction of a node and free its id.
  *
  * @param world The world
@@ -114,6 +141,7 @@ static void box_transitions_node_free(
     box_transition_node_t *node = ecs_vec_get_t(&s->nodes, box_transition_node_t, (int32_t)id);
     box_render_packet_transition(p, BOX_RENDER_TRANSITION_DESTROY, id);
     box_transitions_lobes_left(world, s, node);
+    box_transitions_node_activate(s, node, id, false);
     s->node_count --;
     node->entity = 0;
     *ecs_vec_append_t(NULL, &s->free, uint32_t) = id;
@@ -177,8 +205,7 @@ static void box_transitions_values(
  * it a node when it becomes one and freeing its node when it no longer is one.
  *
  * An entity is a node when it is enabled and owns Transition, or inherits it and owns a value
- * it lists or one of its entries animates in or out. A node that runs or leaves is visited by
- * the next extract too.
+ * it lists or one of its entries animates in or out. A node that runs or leaves is active.
  *
  * @param world The world
  * @param s The state of the extract
@@ -247,12 +274,8 @@ static void box_transitions_visit(
         }
     }
 
-    if (box_transitions_runs(node, p->time)) {
-        *ecs_vec_append_t(NULL, &s->running, int32_t) = (int32_t)id;
-        *ecs_vec_append_t(NULL, &s->revisit, uint32_t) = id;
-    } else if (box_transitions_node_leaves(node)) {
-        *ecs_vec_append_t(NULL, &s->revisit, uint32_t) = id;
-    }
+    box_transitions_node_activate(s, node, id,
+        box_transitions_runs(node, p->time) || box_transitions_node_leaves(node));
 done:
     return;
 }
@@ -277,19 +300,48 @@ static void box_transitions_rescan(
     s->rescan = false;
 }
 
+/** Advance the active nodes no change visited in this extract, drop the nodes that went idle
+ * and fill the running list with the nodes in which a transition runs.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param p The packet
+ */
+static void box_transitions_sweep(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_render_packet_t *p)
+{
+    int32_t i;
+    for (i = ecs_vec_count(&s->active) - 1; i >= 0; i --) {
+        uint32_t id = *ecs_vec_get_t(&s->active, uint32_t, i);
+        box_transition_node_t *node = ecs_vec_get_t(&s->nodes, box_transition_node_t, (int32_t)id);
+        if (!ecs_is_alive(world, node->entity)) {
+            box_transitions_node_free(world, s, p, id);
+            continue;
+        }
+
+        if (node->seen != s->stamp) {
+            box_transitions_advance(world, s, node, p->time);
+        }
+
+        if (box_transitions_runs(node, p->time)) {
+            *ecs_vec_append_t(NULL, &s->running, int32_t) = (int32_t)id;
+        } else if (!box_transitions_node_leaves(node)) {
+            box_transitions_node_activate(s, node, id, false);
+        }
+    }
+}
+
 box_render_packet_t* box_transitions_changes(
     ecs_world_t *world,
     box_render_transitions_t *s)
 {
     box_render_packet_t *p = NULL;
-    ecs_vec_t last = s->revisit_last;
     int32_t i;
     s->stamp ++;
     s->leaving = 0;
     ecs_vec_clear(&s->running);
-    s->revisit_last = s->revisit;
-    s->revisit = last;
-    ecs_vec_clear(&s->revisit);
     if (s->rescan) {
         box_transitions_rescan(world, s);
     }
@@ -313,14 +365,8 @@ box_render_packet_t* box_transitions_changes(
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&s->revisit_last); i ++) {
-        uint32_t id = *ecs_vec_get_t(&s->revisit_last, uint32_t, i);
-        const box_transition_node_t *node = box_transitions_node_state(s, id);
-        if (node && !ecs_is_alive(world, node->entity)) {
-            box_transitions_node_free(world, s, p, id);
-        } else if (node) {
-            box_transitions_visit(world, s, p, node->entity);
-        }
+    if (ecs_vec_count(&s->active)) {
+        box_transitions_sweep(world, s, p);
     }
 
     ecs_vec_clear(&s->gone);

@@ -1752,8 +1752,7 @@ void box_transitions_release(
     ecs_vec_fini_t(NULL, &s->free, uint32_t);
     ecs_vec_fini_t(NULL, &s->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &s->gone, uint32_t);
-    ecs_vec_fini_t(NULL, &s->revisit, uint32_t);
-    ecs_vec_fini_t(NULL, &s->revisit_last, uint32_t);
+    ecs_vec_fini_t(NULL, &s->active, uint32_t);
     ecs_vec_fini_t(NULL, &s->running, int32_t);
     ecs_vec_fini_t(NULL, &s->items, box_transition_item_t);
     ecs_vec_fini_t(NULL, &s->stack, int32_t);
@@ -1878,8 +1877,7 @@ void box_render_transitions_init(
     ecs_vec_init_t(NULL, &s->free, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->dirty, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &s->gone, uint32_t, 0);
-    ecs_vec_init_t(NULL, &s->revisit, uint32_t, 0);
-    ecs_vec_init_t(NULL, &s->revisit_last, uint32_t, 0);
+    ecs_vec_init_t(NULL, &s->active, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->running, int32_t, 0);
     ecs_vec_init_t(NULL, &s->items, box_transition_item_t, 0);
     ecs_vec_init_t(NULL, &s->stack, int32_t, 0);

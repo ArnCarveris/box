@@ -279,6 +279,35 @@ bool box_transitions_runs(
     return result;
 }
 
+void box_transitions_advance(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_transition_node_t *node,
+    double time)
+{
+    bool lobe_left = false;
+    int32_t c;
+    for (c = 0; node->live >> c; c ++) {
+        box_transition_slot_t *slot = &node->slots[c];
+        if (!(node->live & (1u << c)) || !slot->leaving) {
+            continue;
+        }
+
+        if (box_render_transition_running(slot->start, slot->delay, slot->duration, time)) {
+            s->leaving ++;
+        } else {
+            slot->present = false;
+            slot->leaving = false;
+            box_transitions_track(node, (box_render_transition_component_t)c);
+            lobe_left |= box_transition_lobe((box_render_transition_component_t)c);
+        }
+    }
+
+    if (lobe_left) {
+        box_transition_lobe_left(world, s, node->entity);
+    }
+}
+
 const box_transition_node_t* box_transitions_running(
     const box_render_transitions_t *s,
     int32_t index,
