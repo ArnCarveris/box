@@ -52,6 +52,7 @@ void MeshGraph_tube_with_spheres(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 6});
@@ -122,6 +123,7 @@ void MeshGraph_branching_tree(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 2.5f, 9});
@@ -252,6 +254,7 @@ static unsigned char* mesh_graph_crown(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 2.2f, 7.5f});
