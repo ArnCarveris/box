@@ -7,8 +7,6 @@
 #define BOX_EDITOR_IMPL
 #include "editor.h"
 
-ECS_COMPONENT_DECLARE(EditorHost);
-
 /** Editor was set or removed: open or close the overlay, dock the screen to the side of the
  * panel and lay the panel out again.
  *
@@ -96,14 +94,8 @@ void BoxEditorImport(
         .width = 0.25f,
         .side = EditorSideRight
     });
-    ecs_set_name_prefix(world, "Editor");
-    ECS_COMPONENT_DEFINE(world, EditorHost);
-    ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, EditorHost, { .ctor = flecs_default_ctor });
 
     box_editor_t *ed = ecs_os_calloc_t(box_editor_t);
-    ed->module = ecs_id(BoxEditor);
-    ecs_singleton_set(world, EditorHost, { ed });
     ecs_atfini(world, box_editor_free, ed);
     ed->overlay = ecs_entity(world, { .name = "overlay" });
     ecs_set(world, ed->overlay, Overlay, {

@@ -29,7 +29,6 @@ typedef struct box_glfw_window_t {
 
 /** State of the glfw backend of a world */
 typedef struct box_glfw_backend_t {
-    ecs_world_t *world;                    /**< The world */
     GLFWcursor *cursors[BOX_GLFW_CURSORS]; /**< Standard cursor of each shape, created once */
     bool tried[BOX_GLFW_CURSORS];          /**< The cursor of the shape was created, or failed */
     int32_t session;                       /**< box_glfw_session the cursors were created in */
@@ -391,7 +390,6 @@ void box_input_glfw_attach(
         glfwSetCursor(w, box_glfw_cursor_of(backend, backend->shape));
     } else if (!dev->backend.poll && !dev->backend.capture) {
         backend = ecs_os_calloc_t(box_glfw_backend_t);
-        backend->world = target->world;
         backend->session = box_glfw_session;
         box_input_platform_set(target->world, &(box_input_platform_t){
             .free = box_glfw_free,

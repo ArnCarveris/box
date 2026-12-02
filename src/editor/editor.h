@@ -10,19 +10,11 @@
 
 /** State of the editor of a world, owned by the module */
 typedef struct box_editor_t {
-    ecs_entity_t module;        /**< The box.editor module */
     ecs_entity_t overlay;       /**< Entity of the Overlay of box.ui that shows the editor */
     ecs_entity_t panel;         /**< Panel of the overlay the editor last set up, 0 for none */
     float width;                /**< Surface width in points the panel was laid out for */
     bool relayout;              /**< Editor changed since the panel was laid out */
 } box_editor_t;
-
-/** Private singleton that points to the editor state of a world */
-typedef struct EditorHost {
-    box_editor_t *ed;   /**< The state, freed when the world is deleted */
-} EditorHost;
-
-extern ECS_COMPONENT_DECLARE(EditorHost);
 
 /** Set up the panel of the overlay as the editor panel and dock it to its side at its share of
  * the surface width, when the panel, the surface or the Editor singleton changed.

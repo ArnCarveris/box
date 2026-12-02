@@ -509,7 +509,6 @@ done:
 static void box_web_free(
     void *ctx)
 {
-    box_web_t *web = ctx;
     box_web_callbacks(NULL);
     emscripten_exit_pointerlock();
     box_web_cursor_css((int)CursorDefault);
