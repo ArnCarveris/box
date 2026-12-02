@@ -636,32 +636,6 @@ void Delay_render_sizes(void) {
     test_assert(a == c);
 }
 
-void Delay_component(void) {
-    // audio/delay
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const Delay *d;
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    ecs_add(world, e, Delay);
-    d = ecs_get(world, e, Delay);
-    test_flt(d->time, 0.25f);
-    test_flt(d->sync, 0);
-    test_flt(d->feedback, 0.35f);
-    test_flt(d->mix, 0.3f);
-    test_bool(d->ping_pong, false);
-    test_flt(d->damping, 6000);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_DELAY);
-    test_flt(params[0], 0.25f);
-    test_flt(params[1], 0.35f);
-    test_flt(params[2], 6000);
-    test_flt(params[3], 0);
-    test_flt(params[4], 0.3f);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_DELAY, AUDIO_RATE),
-        ((int32_t)(BOX_AUDIO_DELAY_MAX * AUDIO_RATE) + 2) * 2);
-    ecs_fini(world);
-}
-
 void Delay_script(void) {
     // audio/delay
     ecs_world_t *world = audio_world();

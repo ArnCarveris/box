@@ -232,39 +232,6 @@ static void seq_note(
     test_flt(audio_tap_l[release + SEQ_FADE], 0.0f);
 }
 
-/** The defaults: a note at velocity 1, a clip of 4 beats, a placement at unity gain, and a
- * track is a mixer channel. */
-void Sequencer_defaults(void) {
-    // audio/sequencer
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const NoteClip *clip;
-    const ClipPlacement *p;
-    ecs_add(world, e, NoteClip);
-    clip = ecs_get(world, e, NoteClip);
-    test_flt(clip->length, 4.0f);
-    test_int(ecs_vec_count(&clip->notes), 0);
-    ecs_add(world, e, ClipPlacement);
-    p = ecs_get(world, e, ClipPlacement);
-    test_flt(p->gain, 1.0f);
-    test_flt(p->transpose, 0.0f);
-    test_flt(p->duration, 0.0);
-    test_bool(p->loop, false);
-    ecs_add(world, e, Track);
-    test_assert(ecs_has(world, e, AudioBus));
-    test_flt(ecs_get(world, e, AudioBus)->volume, 1.0f);
-    test_assert(ecs_script_run(world, "note",
-        "using box.audio\n"
-        "clip { NoteClip: {notes: [{start: 1, duration: 2, pitch: 64}]} }\n", NULL) == 0);
-    clip = ecs_get(world, ecs_lookup(world, "clip"), NoteClip);
-    test_assert(clip != NULL);
-    test_int(ecs_vec_count(&clip->notes), 1);
-    test_flt(ecs_vec_first_t(&clip->notes, Note)->velocity, 1.0f);
-    test_flt(ecs_vec_first_t(&clip->notes, Note)->pitch, 64.0f);
-    test_flt(clip->length, 4.0f);
-    ecs_fini(world);
-}
-
 /** Notes start on the frame of their beat at a tempo. */
 static void seq_starts(
     float tempo)
@@ -815,20 +782,6 @@ static ecs_entity_t seq_audio_clip(
     ecs_set(world, e, AudioClip, { .sound = sound, .offset = offset, .length = length });
 
     return e;
-}
-
-/** The defaults of an audio clip: no sound, from its start, 4 beats long. */
-void Sequencer_audio_defaults(void) {
-    // audio/sequencer
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const AudioClip *clip;
-    ecs_add(world, e, AudioClip);
-    clip = ecs_get(world, e, AudioClip);
-    test_uint(clip->sound, 0);
-    test_flt(clip->offset, 0.0f);
-    test_flt(clip->length, 4.0f);
-    ecs_fini(world);
 }
 
 /** An audio clip starts on the frame of its placement and plays from the offset of the clip,

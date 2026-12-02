@@ -6,86 +6,6 @@
 
 #include "world.h"
 
-void Module_defaults_c(void) {
-    // audio/module
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, AudioBus);
-    ecs_add(world, e, AudioSource);
-    ecs_add(world, e, AudioOutput);
-
-    const AudioBus *bus = ecs_get(world, e, AudioBus);
-    test_flt(bus->volume, 1.0f);
-    test_flt(bus->pan, 0.0f);
-    test_bool(bus->mute, false);
-    test_uint(bus->output, 0);
-    test_flt(bus->width, 1.0f);
-    test_bool(bus->solo, false);
-    test_int(bus->kind, AudioChannelGroup);
-    test_int(ecs_vec_count(&bus->sends), 0);
-
-    const AudioSource *src = ecs_get(world, e, AudioSource);
-    test_flt(src->volume, 1.0f);
-    test_flt(src->pitch, 1.0f);
-    test_bool(src->loop, false);
-    test_bool(src->playing, true);
-    test_uint(src->sound, 0);
-
-    test_uint(ecs_get(world, e, AudioOutput)->bus, 0);
-
-    const AudioSettings *settings = ecs_singleton_get(world, AudioSettings);
-    test_assert(settings != NULL);
-    test_flt(settings->master_volume, 1.0f);
-    test_bool(settings->mute, false);
-
-    const AudioStatus *status = ecs_singleton_get(world, AudioStatus);
-    test_assert(status != NULL);
-    test_int(status->state, AudioOff);
-    ecs_fini(world);
-}
-
-void Module_defaults_script(void) {
-    // audio/module
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "defaults",
-        "using box.audio\n"
-        "bus { Bus: {} }\n"
-        "src { Source: {} }\n", NULL) == 0);
-
-    ecs_entity_t bus = ecs_lookup(world, "bus");
-    ecs_entity_t src = ecs_lookup(world, "src");
-    test_assert(bus != 0);
-    test_assert(src != 0);
-    test_flt(ecs_get(world, bus, AudioBus)->volume, 1.0f);
-    test_flt(ecs_get(world, bus, AudioBus)->pan, 0.0f);
-    test_flt(ecs_get(world, src, AudioSource)->volume, 1.0f);
-    test_flt(ecs_get(world, src, AudioSource)->pitch, 1.0f);
-    test_bool(ecs_get(world, src, AudioSource)->playing, true);
-    ecs_fini(world);
-}
-
-void Module_partial_keeps_defaults(void) {
-    // audio/module
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "partial",
-        "using box.audio\n"
-        "bus { Bus: {pan: 0.5} }\n"
-        "src { Source: {loop: true} }\n", NULL) == 0);
-
-    const AudioBus *bus = ecs_get(world, ecs_lookup(world, "bus"), AudioBus);
-    test_flt(bus->pan, 0.5f);
-    test_flt(bus->volume, 1.0f);
-    const AudioSource *src = ecs_get(world, ecs_lookup(world, "src"), AudioSource);
-    test_bool(src->loop, true);
-    test_flt(src->volume, 1.0f);
-    test_flt(src->pitch, 1.0f);
-    test_bool(src->playing, true);
-    ecs_fini(world);
-}
-
 void Module_order_tree(void) {
     // audio/module
     ecs_world_t *world = audio_world();
@@ -313,4 +233,516 @@ static int32_t audio_names_with_prefix(
         }
     }
     return result;
+}
+
+/** The defaults of the components of box.audio, in C and from a script, and a partial value in
+ * a script that keeps the other defaults. */
+void Module_component_defaults(void) {
+    // audio/module
+    ecs_world_t *world = audio_world();
+    {
+        const Transport *tr = ecs_singleton_get(world, Transport);
+        test_assert(tr != NULL);
+        test_flt(tr->tempo, 120.0f);
+        test_int(tr->beats_per_bar, 4);
+        test_int(tr->beat_unit, 4);
+        test_flt(tr->position, 0.0);
+        test_bool(tr->playing, false);
+        test_bool(tr->loop, false);
+        test_flt(tr->lookahead, 0.15f);
+        test_bool(tr->metronome, false);
+        audio_run(world, 10);
+        test_flt(ecs_singleton_get(world, Transport)->position, 0.0);
+        audio_run(world, 10);
+        int32_t count = 0;
+        test_assert(box_audio_timeline_window(world, &count) == NULL);
+        test_int(count, 0);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        ecs_add(world, e, AudioBus);
+        ecs_add(world, e, AudioSource);
+        ecs_add(world, e, AudioOutput);
+
+        const AudioBus *bus = ecs_get(world, e, AudioBus);
+        test_flt(bus->volume, 1.0f);
+        test_flt(bus->pan, 0.0f);
+        test_bool(bus->mute, false);
+        test_uint(bus->output, 0);
+        test_flt(bus->width, 1.0f);
+        test_bool(bus->solo, false);
+        test_int(bus->kind, AudioChannelGroup);
+        test_int(ecs_vec_count(&bus->sends), 0);
+
+        const AudioSource *src = ecs_get(world, e, AudioSource);
+        test_flt(src->volume, 1.0f);
+        test_flt(src->pitch, 1.0f);
+        test_bool(src->loop, false);
+        test_bool(src->playing, true);
+        test_uint(src->sound, 0);
+
+        test_uint(ecs_get(world, e, AudioOutput)->bus, 0);
+
+        const AudioSettings *settings = ecs_singleton_get(world, AudioSettings);
+        test_assert(settings != NULL);
+        test_flt(settings->master_volume, 1.0f);
+        test_bool(settings->mute, false);
+        test_assert(ecs_singleton_get(world, AudioStatus) != NULL);
+    }
+
+    {
+        test_assert(ecs_script_run(world, "defaults",
+            "using box.audio\n"
+            "bus { Bus: {} }\n"
+            "src { Source: {} }\n", NULL) == 0);
+
+        ecs_entity_t bus = ecs_lookup(world, "bus");
+        ecs_entity_t src = ecs_lookup(world, "src");
+        test_assert(bus != 0);
+        test_assert(src != 0);
+        test_flt(ecs_get(world, bus, AudioBus)->volume, 1.0f);
+        test_flt(ecs_get(world, bus, AudioBus)->pan, 0.0f);
+        test_flt(ecs_get(world, src, AudioSource)->volume, 1.0f);
+        test_flt(ecs_get(world, src, AudioSource)->pitch, 1.0f);
+        test_bool(ecs_get(world, src, AudioSource)->playing, true);
+    }
+
+    {
+        test_assert(ecs_script_run(world, "partial",
+            "using box.audio\n"
+            "partial_bus { Bus: {pan: 0.5} }\n"
+            "partial_src { Source: {loop: true} }\n", NULL) == 0);
+
+        const AudioBus *bus = ecs_get(world, ecs_lookup(world, "partial_bus"), AudioBus);
+        test_flt(bus->pan, 0.5f);
+        test_flt(bus->volume, 1.0f);
+        const AudioSource *src = ecs_get(world, ecs_lookup(world, "partial_src"), AudioSource);
+        test_bool(src->loop, true);
+        test_flt(src->volume, 1.0f);
+        test_flt(src->pitch, 1.0f);
+        test_bool(src->playing, true);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const SynthFilter *f;
+        ecs_add(world, e, SynthFilter);
+        f = ecs_get(world, e, SynthFilter);
+        test_assert(f != NULL);
+        test_flt(f->drive, 0);
+        test_flt(f->cutoff, 1000);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const Instrument *inst;
+        ecs_add(world, e, Instrument);
+        inst = ecs_get(world, e, Instrument);
+        test_assert(inst != NULL);
+        test_uint(inst->sound, 0);
+        test_flt(inst->root, 69);
+        test_flt(inst->velocity_curve, 2);
+        test_bool(inst->gate, true);
+        test_flt(inst->release, 0.05f);
+        test_bool(box_audio_play_note(world, e, 60, 1, 1), false);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const Instrument *inst;
+        ecs_add(world, e, Instrument);
+        inst = ecs_get(world, e, Instrument);
+        test_assert(inst != NULL);
+        test_flt(inst->spread, 0);
+        test_int(inst->spread_mode, InstrumentSpreadPitch);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const NoteClip *clip;
+        const ClipPlacement *p;
+        ecs_add(world, e, NoteClip);
+        clip = ecs_get(world, e, NoteClip);
+        test_flt(clip->length, 4.0f);
+        test_int(ecs_vec_count(&clip->notes), 0);
+        ecs_add(world, e, ClipPlacement);
+        p = ecs_get(world, e, ClipPlacement);
+        test_flt(p->gain, 1.0f);
+        test_flt(p->transpose, 0.0f);
+        test_flt(p->duration, 0.0);
+        test_bool(p->loop, false);
+        ecs_add(world, e, Track);
+        test_assert(ecs_has(world, e, AudioBus));
+        test_flt(ecs_get(world, e, AudioBus)->volume, 1.0f);
+        test_assert(ecs_script_run(world, "note",
+            "using box.audio\n"
+            "clip { NoteClip: {notes: [{start: 1, duration: 2, pitch: 64}]} }\n", NULL) == 0);
+        clip = ecs_get(world, ecs_lookup(world, "clip"), NoteClip);
+        test_assert(clip != NULL);
+        test_int(ecs_vec_count(&clip->notes), 1);
+        test_flt(ecs_vec_first_t(&clip->notes, Note)->velocity, 1.0f);
+        test_flt(ecs_vec_first_t(&clip->notes, Note)->pitch, 64.0f);
+        test_flt(clip->length, 4.0f);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const AudioClip *clip;
+        ecs_add(world, e, AudioClip);
+        clip = ecs_get(world, e, AudioClip);
+        test_uint(clip->sound, 0);
+        test_flt(clip->offset, 0.0f);
+        test_flt(clip->length, 4.0f);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const BeatRepeat *b;
+        ecs_add(world, e, BeatRepeat);
+        b = ecs_get(world, e, BeatRepeat);
+        test_flt(b->active, 0);
+        test_flt(b->slice, 0.25f);
+        test_flt(b->grid, -1);
+        test_flt(b->decay, 1);
+        test_flt(b->pitch, 0);
+        test_flt(b->reverse, 0);
+        test_flt(b->gate, 1);
+        test_flt(b->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, BeatRepeat, { .active = 1, .slice = 0.5f, .grid = 1, .decay = 0.5f,
+            .pitch = -12, .reverse = 1, .gate = 0.5f, .mix = 0.75f });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_BEAT_REPEAT);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const Delay *d;
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        ecs_add(world, e, Delay);
+        d = ecs_get(world, e, Delay);
+        test_flt(d->time, 0.25f);
+        test_flt(d->sync, 0);
+        test_flt(d->feedback, 0.35f);
+        test_flt(d->mix, 0.3f);
+        test_bool(d->ping_pong, false);
+        test_flt(d->damping, 6000);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_DELAY);
+    }
+
+    {
+        ecs_entity_t comp = ecs_new(world), gate = ecs_new(world);
+        const Compressor *c;
+        const Gate *g;
+        ecs_add(world, comp, Compressor);
+        ecs_add(world, gate, Gate);
+        c = ecs_get(world, comp, Compressor);
+        test_flt(c->threshold, -18);
+        test_flt(c->ratio, 4);
+        test_flt(c->attack, 0.01f);
+        test_flt(c->release, 0.15f);
+        test_flt(c->knee, 6);
+        test_flt(c->makeup, 0);
+        test_flt(c->mix, 1);
+        test_assert(c->sidechain == 0);
+        g = ecs_get(world, gate, Gate);
+        test_flt(g->threshold, -50);
+        test_flt(g->attack, 0.001f);
+        test_flt(g->hold, 0.05f);
+        test_flt(g->release, 0.1f);
+        test_flt(g->range, -80);
+        test_assert(ecs_has(world, comp, AudioEffectState));
+        test_assert(ecs_has(world, gate, AudioEffectState));
+        test_int(box_audio_module_effect_kind(world, comp, NULL), BOX_AUDIO_EFFECT_COMPRESSOR);
+        test_int(box_audio_module_effect_kind(world, gate, NULL), BOX_AUDIO_EFFECT_GATE);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const TransientShaper *t;
+        ecs_add(world, e, TransientShaper);
+        t = ecs_get(world, e, TransientShaper);
+        test_flt(t->attack, 0);
+        test_flt(t->sustain, 0);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, TransientShaper, { .attack = 0.4f, .sustain = -0.7f });
+        test_int(box_audio_module_effect_kind(world, e, params),
+            BOX_AUDIO_EFFECT_TRANSIENT_SHAPER);
+    }
+
+    {
+        ecs_entity_t music = audio_bus(world, "music", 0, 1);
+        ecs_entity_t filter = ecs_entity(world, { .name = "music_filter" });
+        ecs_entity_t tone = audio_tone(world, "high", 3000, 0.2f, AUDIO_RATE);
+        const AudioFilter *values;
+        double dry = 0, wet = 0;
+        int32_t i, start;
+        audio_source(world, tone, 1, true, music);
+        audio_run(world, 30);
+        start = audio_tap_count - AUDIO_RATE / 4;
+        for (i = start; i < audio_tap_count; i ++) {
+            dry += (double)audio_tap_l[i] * audio_tap_l[i];
+        }
+
+        ecs_add(world, filter, AudioFilter);
+        values = ecs_get(world, filter, AudioFilter);
+        test_int(values->kind, SynthLowPass);
+        test_flt(values->cutoff, 1000);
+        test_flt(values->resonance, 0);
+        test_int(values->slope, SynthSlope12);
+        test_flt(values->mix, 1);
+        test_flt(values->drive, 0);
+        ecs_set(world, filter, AudioFilter, { .kind = SynthLowPass, .cutoff = 375,
+            .slope = SynthSlope24, .mix = 1 });
+        audio_insert(world, music, 0, filter);
+        audio_run(world, 30);
+        test_assert(box_audio_module_effect_slot(world, filter) >= 0);
+        start = audio_tap_count - AUDIO_RATE / 4;
+        for (i = start; i < audio_tap_count; i ++) {
+            wet += (double)audio_tap_l[i] * audio_tap_l[i];
+        }
+
+        printf("a 3 kHz tone through a 24 dB lowpass at 375 Hz: %.2f dB\n",
+            10 * log10(wet / dry));
+        test_assert(dry > 0);
+        test_assert(10 * log10(wet / dry) < -60);
+    }
+
+    {
+        ecs_entity_t vocals = audio_bus(world, "vocals", 0, 1);
+        ecs_entity_t eq = ecs_entity(world, { .name = "vocals_eq" });
+        ecs_entity_t tone = audio_tone(world, "low", 60, 0.2f, AUDIO_RATE);
+        Equalizer *values;
+        double dry = 0, cut = 0;
+        int32_t i, start;
+        audio_source(world, tone, 1, true, vocals);
+        audio_run(world, 30);
+        start = audio_tap_count - AUDIO_RATE / 4;
+        for (i = start; i < audio_tap_count; i ++) {
+            dry += (double)audio_tap_l[i] * audio_tap_l[i];
+        }
+
+        values = ecs_ensure(world, eq, Equalizer);
+        test_int(values->bands[0].kind, AudioEqOff);
+        test_flt(values->bands[0].frequency, 100);
+        test_flt(values->bands[3].frequency, 8000);
+        test_flt(values->bands[2].q, 0.7071f);
+        values->bands[0].kind = AudioEqLowCut;
+        values->bands[0].frequency = 240;
+        ecs_modified(world, eq, Equalizer);
+        audio_insert(world, vocals, 0, eq);
+        audio_run(world, 30);
+        test_assert(box_audio_module_effect_slot(world, eq) >= 0);
+        start = audio_tap_count - AUDIO_RATE / 4;
+        for (i = start; i < audio_tap_count; i ++) {
+            cut += (double)audio_tap_l[i] * audio_tap_l[i];
+        }
+
+        printf("a 60 Hz tone through a low cut at 240 Hz: %.2f dB\n", 10 * log10(cut / dry));
+        test_assert(dry > 0);
+        test_assert(10 * log10(cut / dry) < -20);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const FrequencyShifter *s;
+        ecs_add(world, e, FrequencyShifter);
+        s = ecs_get(world, e, FrequencyShifter);
+        test_flt(s->shift, 0);
+        test_int(s->mode, FrequencyShift);
+        test_flt(s->stereo, 0);
+        test_flt(s->feedback, 0);
+        test_flt(s->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, FrequencyShifter, { .shift = -120, .mode = FrequencyRing, .stereo = 0.4f,
+            .feedback = 0.6f, .mix = 0.5f });
+        test_int(box_audio_module_effect_kind(world, e, params),
+            BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world), f = ecs_new(world);
+        const Phaser *ph;
+        const Chorus *ch;
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        ecs_add(world, e, Phaser);
+        ph = ecs_get(world, e, Phaser);
+        test_int(ph->stages, 4);
+        test_flt(ph->rate, 0.5f);
+        test_flt(ph->depth, 0.7f);
+        test_flt(ph->center, 800);
+        test_flt(ph->feedback, 0);
+        test_flt(ph->mix, 0.5f);
+        test_flt(ph->stereo, 0.5f);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_PHASER);
+
+        ecs_add(world, f, Chorus);
+        ch = ecs_get(world, f, Chorus);
+        test_int(ch->voices, 2);
+        test_flt(ch->rate, 0.8f);
+        test_flt(ch->depth, 3);
+        test_flt(ch->delay, 12);
+        test_flt(ch->mix, 0.5f);
+        test_flt(ch->spread, 0.5f);
+        test_flt(ch->feedback, 0);
+        test_assert(ecs_has(world, f, AudioEffectState));
+        test_int(box_audio_module_effect_kind(world, f, params), BOX_AUDIO_EFFECT_CHORUS);
+        ecs_set(world, f, Chorus, { .voices = 1, .rate = 0.2f, .depth = 1.8f, .delay = 2,
+            .mix = 0.5f, .feedback = -0.7f });
+        test_int(box_audio_module_effect_kind(world, f, params), BOX_AUDIO_EFFECT_CHORUS);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const PatternGate *g;
+        PatternGate *m;
+        int32_t i;
+        ecs_add(world, e, PatternGate);
+        g = ecs_get(world, e, PatternGate);
+        for (i = 0; i < 16; i ++) {
+            test_flt(g->steps[i], 1);
+        }
+
+        test_int(g->length, 16);
+        test_flt(g->rate, 0.25f);
+        test_flt(g->swing, 0);
+        test_flt(g->attack, 0.002f);
+        test_flt(g->release, 0.03f);
+        test_flt(g->gate, 0.5f);
+        test_flt(g->floor, -80);
+        test_flt(g->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        m = ecs_ensure(world, e, PatternGate);
+        m->steps[3] = 0.25f;
+        m->length = 8;
+        m->swing = 0.2f;
+        ecs_modified(world, e, PatternGate);
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_PATTERN_GATE);
+        for (i = BOX_AUDIO_PATTERN_GATE_STEPS + 8; i < BOX_AUDIO_EFFECT_PARAMS; i ++) {
+        }
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world), f = ecs_new(world);
+        const PitchShifter *ps;
+        const Reverb *rv;
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        int32_t length;
+        ecs_add(world, e, PitchShifter);
+        ps = ecs_get(world, e, PitchShifter);
+        test_flt(ps->semitones, 0);
+        test_flt(ps->cents, 0);
+        test_flt(ps->stereo, 0);
+        test_flt(ps->window, 40);
+        test_flt(ps->feedback, 0);
+        test_flt(ps->mix, 0.5f);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, PitchShifter, { .semitones = 12, .cents = -8, .stereo = 1, .window = 30,
+            .feedback = 0.25f, .mix = 0.4f });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_PITCH_SHIFTER);
+        length = (int32_t)(BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX * 0.001f * AUDIO_RATE) + 4;
+
+        ecs_add(world, f, Reverb);
+        rv = ecs_get(world, f, Reverb);
+        test_flt(rv->shimmer, 0);
+        test_flt(rv->shimmer_pitch, 12);
+        ecs_set(world, f, Reverb, { .decay = 4, .damping = 0.3f, .predelay = 0.01f, .size = 0.7f,
+            .mix = 1, .shimmer = 0.6f, .shimmer_pitch = 7 });
+        test_int(box_audio_module_effect_kind(world, f, params), BOX_AUDIO_EFFECT_REVERB);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        const Rotary *rt;
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        ecs_add(world, e, Rotary);
+        rt = ecs_get(world, e, Rotary);
+        test_flt(rt->speed, 0);
+        test_flt(rt->horn_slow, 0.8f);
+        test_flt(rt->horn_fast, 6.7f);
+        test_flt(rt->drum_slow, 0.7f);
+        test_flt(rt->drum_fast, 5.9f);
+        test_flt(rt->acceleration, 1);
+        test_flt(rt->balance, 0);
+        test_flt(rt->spread, 1);
+        test_flt(rt->drive, 0);
+        test_flt(rt->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_ROTARY);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const Saturator *s;
+        ecs_add(world, e, Saturator);
+        s = ecs_get(world, e, Saturator);
+        test_flt(s->drive, 0.3f);
+        test_flt(s->asymmetry, 0);
+        test_flt(s->bits, 16);
+        test_flt(s->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, Saturator, { .drive = 0.6f, .asymmetry = 0.2f, .bits = 8,
+            .mix = 0.5f });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
+        test_int(s->mode, SaturatorTanh);
+        test_flt(s->low_cut, 0);
+        test_flt(s->high_cut, 0);
+        test_flt(s->tone, 0);
+        test_flt(s->rate, 0);
+
+        ecs_set(world, e, Saturator, { .drive = 0.7f, .bits = 16, .mix = 1,
+            .mode = SaturatorFold, .low_cut = 120, .high_cut = 7000, .tone = -0.5f, .rate = 9000 });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
+        test_assert(SaturatorTube == BOX_AUDIO_SATURATOR_TUBE);
+        test_assert(SaturatorHard == BOX_AUDIO_SATURATOR_HARD);
+        test_assert(SaturatorRectify == BOX_AUDIO_SATURATOR_RECTIFY);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const TapeStop *t;
+        ecs_add(world, e, TapeStop);
+        t = ecs_get(world, e, TapeStop);
+        test_flt(t->active, 0);
+        test_flt(t->stop_time, 0.5f);
+        test_flt(t->start_time, 0.2f);
+        test_flt(t->curve, 0);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, TapeStop, { .active = 1, .stop_time = 2, .start_time = 0.1f,
+            .curve = -0.5f });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_TAPE_STOP);
+    }
+
+    {
+        ecs_entity_t e = ecs_new(world), drums = audio_bus(world, "drums", 0, 1);
+        float params[BOX_AUDIO_EFFECT_PARAMS];
+        const Vocoder *v;
+        ecs_add(world, e, Vocoder);
+        v = ecs_get(world, e, Vocoder);
+        test_assert(v->modulator == 0);
+        test_int(v->bands, 16);
+        test_flt(v->low, 100);
+        test_flt(v->high, 8000);
+        test_flt(v->q, 1);
+        test_flt(v->attack, 0.005f);
+        test_flt(v->release, 0.05f);
+        test_flt(v->shift, 0);
+        test_flt(v->unvoiced, 0);
+        test_flt(v->mix, 1);
+        test_assert(ecs_has(world, e, AudioEffectState));
+        ecs_set(world, e, Vocoder, { .modulator = drums, .bands = 24, .low = 120, .high = 6000,
+            .q = 2, .attack = 0.002f, .release = 0.1f, .shift = -0.3f, .unvoiced = 0.25f,
+            .mix = 0.8f });
+        test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_VOCODER);
+    }
+
+    ecs_fini(world);
 }

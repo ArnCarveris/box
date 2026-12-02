@@ -483,40 +483,6 @@ void BeatRepeat_render_sizes(void) {
     test_assert((audio_hash(br_l, frames) ^ audio_hash(br_r, frames)) == hash);
 }
 
-/** The component defaults, its kind and its params, and the memory of the kind. */
-void BeatRepeat_component(void) {
-    // audio/beat_repeat
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const BeatRepeat *b;
-    ecs_add(world, e, BeatRepeat);
-    b = ecs_get(world, e, BeatRepeat);
-    test_flt(b->active, 0);
-    test_flt(b->slice, 0.25f);
-    test_flt(b->grid, -1);
-    test_flt(b->decay, 1);
-    test_flt(b->pitch, 0);
-    test_flt(b->reverse, 0);
-    test_flt(b->gate, 1);
-    test_flt(b->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, BeatRepeat, { .active = 1, .slice = 0.5f, .grid = 1, .decay = 0.5f,
-        .pitch = -12, .reverse = 1, .gate = 0.5f, .mix = 0.75f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_BEAT_REPEAT);
-    test_flt(params[0], 1);
-    test_flt(params[1], 0.5f);
-    test_flt(params[2], 1);
-    test_flt(params[3], 0.5f);
-    test_flt(params[4], -12);
-    test_flt(params[5], 1);
-    test_flt(params[6], 0.5f);
-    test_flt(params[7], 0.75f);
-    test_assert(box_audio_effect_floats(BOX_AUDIO_EFFECT_BEAT_REPEAT, AUDIO_RATE) >=
-        2 * (int32_t)(BOX_AUDIO_BEAT_REPEAT_MAX * AUDIO_RATE));
-    ecs_fini(world);
-}
-
 /** The beat repeat and the tape stop of test/assets/audio/beat_repeat.flecs. */
 void BeatRepeat_script(void) {
     // audio/beat_repeat

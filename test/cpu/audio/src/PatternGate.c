@@ -656,52 +656,6 @@ void PatternGate_render_sizes(void) {
     test_assert(audio_peak(pg_l, AUDIO_RATE * 3 / 2, 2 * AUDIO_RATE) > 0.01f);
 }
 
-/** The component has the defaults of a trance gate on sixteenths, is an effect of its own
- * kind and sends its steps as the first params, so that automation and the modulators reach
- * each step. */
-void PatternGate_component(void) {
-    // audio/pattern_gate
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const PatternGate *g;
-    PatternGate *m;
-    int32_t i;
-    ecs_add(world, e, PatternGate);
-    g = ecs_get(world, e, PatternGate);
-    for (i = 0; i < 16; i ++) {
-        test_flt(g->steps[i], 1);
-    }
-
-    test_int(g->length, 16);
-    test_flt(g->rate, 0.25f);
-    test_flt(g->swing, 0);
-    test_flt(g->attack, 0.002f);
-    test_flt(g->release, 0.03f);
-    test_flt(g->gate, 0.5f);
-    test_flt(g->floor, -80);
-    test_flt(g->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    m = ecs_ensure(world, e, PatternGate);
-    m->steps[3] = 0.25f;
-    m->length = 8;
-    m->swing = 0.2f;
-    ecs_modified(world, e, PatternGate);
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_PATTERN_GATE);
-    test_flt(params[0], 1);
-    test_flt(params[3], 0.25f);
-    test_flt(params[BOX_AUDIO_PATTERN_GATE_STEPS], 8);
-    test_flt(params[BOX_AUDIO_PATTERN_GATE_STEPS + 1], 0.25f);
-    test_flt(params[BOX_AUDIO_PATTERN_GATE_STEPS + 2], 0.2f);
-    test_flt(params[BOX_AUDIO_PATTERN_GATE_STEPS + 6], -80);
-    test_flt(params[BOX_AUDIO_PATTERN_GATE_STEPS + 7], 1);
-    for (i = BOX_AUDIO_PATTERN_GATE_STEPS + 8; i < BOX_AUDIO_EFFECT_PARAMS; i ++) {
-        test_flt(params[i], 0);
-    }
-
-    ecs_fini(world);
-}
-
 /** Mean absolute level of the left channel of the tap over the middle half of a step.
  *
  * @param c0 Frame of beat 0

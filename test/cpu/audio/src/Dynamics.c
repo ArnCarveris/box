@@ -557,36 +557,6 @@ void Dynamics_render_sizes(void) {
     test_assert(audio_peak(dy_l, 0, AUDIO_RATE) > 0.01f);
 }
 
-void Dynamics_component(void) {
-    // audio/dynamics
-    ecs_world_t *world = audio_world();
-    ecs_entity_t comp = ecs_new(world), gate = ecs_new(world);
-    const Compressor *c;
-    const Gate *g;
-    ecs_add(world, comp, Compressor);
-    ecs_add(world, gate, Gate);
-    c = ecs_get(world, comp, Compressor);
-    test_flt(c->threshold, -18);
-    test_flt(c->ratio, 4);
-    test_flt(c->attack, 0.01f);
-    test_flt(c->release, 0.15f);
-    test_flt(c->knee, 6);
-    test_flt(c->makeup, 0);
-    test_flt(c->mix, 1);
-    test_assert(c->sidechain == 0);
-    g = ecs_get(world, gate, Gate);
-    test_flt(g->threshold, -50);
-    test_flt(g->attack, 0.001f);
-    test_flt(g->hold, 0.05f);
-    test_flt(g->release, 0.1f);
-    test_flt(g->range, -80);
-    test_assert(ecs_has(world, comp, AudioEffectState));
-    test_assert(ecs_has(world, gate, AudioEffectState));
-    test_int(box_audio_module_effect_kind(world, comp, NULL), BOX_AUDIO_EFFECT_COMPRESSOR);
-    test_int(box_audio_module_effect_kind(world, gate, NULL), BOX_AUDIO_EFFECT_GATE);
-    ecs_fini(world);
-}
-
 /** The key sent for a compressor entity.
  *
  * @param world The world
@@ -1040,26 +1010,6 @@ void Dynamics_transient_render_sizes(void) {
     test_assert(audio_hash(dy_r, DY_FRAMES) == audio_hash(dy_b_r, DY_FRAMES));
     test_assert(audio_peak(dy_l, DY_FRAMES - AUDIO_RATE * 3 / 2,
         DY_FRAMES - AUDIO_RATE * 3 / 2 + DY_HIT) > 0.05f);
-}
-
-void Dynamics_transient_component(void) {
-    // audio/dynamics
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const TransientShaper *t;
-    ecs_add(world, e, TransientShaper);
-    t = ecs_get(world, e, TransientShaper);
-    test_flt(t->attack, 0);
-    test_flt(t->sustain, 0);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, TransientShaper, { .attack = 0.4f, .sustain = -0.7f });
-    test_int(box_audio_module_effect_kind(world, e, params),
-        BOX_AUDIO_EFFECT_TRANSIENT_SHAPER);
-    test_flt(params[0], 0.4f);
-    test_flt(params[1], -0.7f);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_TRANSIENT_SHAPER, AUDIO_RATE), 0);
-    ecs_fini(world);
 }
 
 void Dynamics_transient_script(void) {

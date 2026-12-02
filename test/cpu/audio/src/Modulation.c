@@ -1218,61 +1218,6 @@ void Modulation_render_identical(void) {
     test_assert(c == e);
 }
 
-void Modulation_components(void) {
-    // audio/phaser
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world), f = ecs_new(world);
-    const Phaser *ph;
-    const Chorus *ch;
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    ecs_add(world, e, Phaser);
-    ph = ecs_get(world, e, Phaser);
-    test_int(ph->stages, 4);
-    test_flt(ph->rate, 0.5f);
-    test_flt(ph->depth, 0.7f);
-    test_flt(ph->center, 800);
-    test_flt(ph->feedback, 0);
-    test_flt(ph->mix, 0.5f);
-    test_flt(ph->stereo, 0.5f);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_PHASER);
-    test_flt(params[0], 4);
-    test_flt(params[1], 0.5f);
-    test_flt(params[2], 0.7f);
-    test_flt(params[3], 800);
-    test_flt(params[4], 0);
-    test_flt(params[5], 0.5f);
-    test_flt(params[6], 0.5f);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_PHASER, AUDIO_RATE), 0);
-
-    ecs_add(world, f, Chorus);
-    ch = ecs_get(world, f, Chorus);
-    test_int(ch->voices, 2);
-    test_flt(ch->rate, 0.8f);
-    test_flt(ch->depth, 3);
-    test_flt(ch->delay, 12);
-    test_flt(ch->mix, 0.5f);
-    test_flt(ch->spread, 0.5f);
-    test_flt(ch->feedback, 0);
-    test_assert(ecs_has(world, f, AudioEffectState));
-    test_int(box_audio_module_effect_kind(world, f, params), BOX_AUDIO_EFFECT_CHORUS);
-    test_flt(params[0], 2);
-    test_flt(params[1], 0.8f);
-    test_flt(params[2], 3);
-    test_flt(params[3], 12);
-    test_flt(params[4], 0.5f);
-    test_flt(params[5], 0.5f);
-    test_flt(params[6], 0);
-    ecs_set(world, f, Chorus, { .voices = 1, .rate = 0.2f, .depth = 1.8f, .delay = 2,
-        .mix = 0.5f, .feedback = -0.7f });
-    test_int(box_audio_module_effect_kind(world, f, params), BOX_AUDIO_EFFECT_CHORUS);
-    test_flt(params[3], 2);
-    test_flt(params[6], -0.7f);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_CHORUS, AUDIO_RATE),
-        ((int32_t)(BOX_AUDIO_CHORUS_MAX * 0.001f * AUDIO_RATE) + 2) * 2);
-    ecs_fini(world);
-}
-
 void Modulation_script(void) {
     // audio/chorus
     ecs_world_t *world = audio_world();

@@ -136,7 +136,6 @@
             {
                 "id": "Instrument",
                 "testcases": [
-                    "defaults",
                     "synth_pitch",
                     "sampler_rate",
                     "velocity_gain",
@@ -160,7 +159,6 @@
                     "legato_after_release",
                     "legato_cancels_release",
                     "stop_cancels_release",
-                    "spread_defaults",
                     "spread_pitch",
                     "spread_pitch_render",
                     "spread_alternate",
@@ -346,7 +344,6 @@
             {
                 "id": "Sequencer",
                 "testcases": [
-                    "defaults",
                     "start_frames",
                     "release_frames",
                     "transpose_gain_pan",
@@ -373,7 +370,6 @@
                     "humanize_launch",
                     "humanize_tempo",
                     "humanize_toggle",
-                    "audio_defaults",
                     "audio_start",
                     "audio_placement_offset",
                     "audio_loop",
@@ -507,7 +503,6 @@
             {
                 "id": "Timeline",
                 "testcases": [
-                    "defaults",
                     "advances",
                     "stopped_holds",
                     "seek",
@@ -578,9 +573,7 @@
             {
                 "id": "Module",
                 "testcases": [
-                    "defaults_c",
-                    "defaults_script",
-                    "partial_keeps_defaults",
+                    "component_defaults",
                     "order_tree",
                     "order_chain_send",
                     "cycle_keeps_order",
@@ -732,7 +725,6 @@
                     "silent_after_tail",
                     "mix_dry",
                     "render_sizes",
-                    "component",
                     "script"
                 ]
             },
@@ -751,7 +743,6 @@
                     "reduction",
                     "rest",
                     "render_sizes",
-                    "component",
                     "script"
                 ]
             },
@@ -766,8 +757,7 @@
                     "shimmer_bounded",
                     "shimmer_zero_identical",
                     "render_identical",
-                    "silent_after_tail",
-                    "component"
+                    "silent_after_tail"
                 ]
             },
             {
@@ -786,7 +776,6 @@
                     "mix_dry",
                     "silent_after_tail",
                     "render_identical",
-                    "components",
                     "script"
                 ]
             },
@@ -802,7 +791,6 @@
                     "silent_after_tail",
                     "idle_no_click",
                     "render_identical",
-                    "component",
                     "script"
                 ]
             },
@@ -834,8 +822,7 @@
                     "automation_no_click",
                     "flat_identical",
                     "back_to_flat_identical",
-                    "render_sizes",
-                    "component"
+                    "render_sizes"
                 ]
             },
             {
@@ -853,7 +840,6 @@
                     "kind_change_no_click",
                     "mix",
                     "render_sizes",
-                    "component",
                     "drive_ramp_no_click"
                 ]
             },
@@ -877,7 +863,6 @@
                     "reduction",
                     "slot_order",
                     "render_sizes",
-                    "component",
                     "world_duck",
                     "sidechain_cycle",
                     "script",
@@ -889,7 +874,6 @@
                     "transient_linked",
                     "transient_no_click",
                     "transient_render_sizes",
-                    "transient_component",
                     "transient_script"
                 ]
             },
@@ -903,7 +887,6 @@
                     "band_count",
                     "render_sizes",
                     "no_key_passes",
-                    "component",
                     "missing_modulator",
                     "cyclic_modulator",
                     "script"
@@ -921,7 +904,6 @@
                     "drive_no_click",
                     "render_sizes",
                     "silent_after_tail",
-                    "component",
                     "script",
                     "mode_harmonics",
                     "mode_level",
@@ -950,7 +932,6 @@
                     "mix",
                     "no_click",
                     "render_sizes",
-                    "component",
                     "script",
                     "automation"
                 ]
@@ -963,8 +944,7 @@
                     "restart",
                     "curve",
                     "no_click",
-                    "render_sizes",
-                    "component"
+                    "render_sizes"
                 ]
             },
             {
@@ -983,7 +963,6 @@
                     "render_sizes",
                     "deterministic",
                     "silent_after_tail",
-                    "component",
                     "script"
                 ]
             },
@@ -1155,7 +1134,6 @@
                     "filter_slope_24",
                     "script_filter_envelope",
                     "filter_extreme",
-                    "filter_drive_default",
                     "layers_sum",
                     "layer_own_envelope",
                     "eight_layers",

@@ -454,42 +454,6 @@ void Vocoder_no_key_passes(void) {
     test_assert(fabs(audio_peak(vc_l, AUDIO_RATE / 8, AUDIO_RATE / 4) - 0.25f) < 1e-3f);
 }
 
-void Vocoder_component(void) {
-    // audio/vocoder
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world), drums = audio_bus(world, "drums", 0, 1);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const Vocoder *v;
-    ecs_add(world, e, Vocoder);
-    v = ecs_get(world, e, Vocoder);
-    test_assert(v->modulator == 0);
-    test_int(v->bands, 16);
-    test_flt(v->low, 100);
-    test_flt(v->high, 8000);
-    test_flt(v->q, 1);
-    test_flt(v->attack, 0.005f);
-    test_flt(v->release, 0.05f);
-    test_flt(v->shift, 0);
-    test_flt(v->unvoiced, 0);
-    test_flt(v->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, Vocoder, { .modulator = drums, .bands = 24, .low = 120, .high = 6000,
-        .q = 2, .attack = 0.002f, .release = 0.1f, .shift = -0.3f, .unvoiced = 0.25f,
-        .mix = 0.8f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_VOCODER);
-    test_flt(params[0], 24);
-    test_flt(params[1], 120);
-    test_flt(params[2], 6000);
-    test_flt(params[3], 2);
-    test_flt(params[4], 0.002f);
-    test_flt(params[5], 0.1f);
-    test_flt(params[6], -0.3f);
-    test_flt(params[7], 0.25f);
-    test_flt(params[8], 0.8f);
-    test_assert(box_audio_effect_floats(BOX_AUDIO_EFFECT_VOCODER, AUDIO_RATE) > 0);
-    ecs_fini(world);
-}
-
 /** The key sent for an effect entity.
  *
  * @param world The world

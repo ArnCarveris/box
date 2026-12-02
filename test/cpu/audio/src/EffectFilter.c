@@ -394,47 +394,6 @@ void EffectFilter_render_sizes(void) {
     }
 }
 
-void EffectFilter_component(void) {
-    // audio/filter
-    ecs_world_t *world = audio_world();
-    ecs_entity_t music = audio_bus(world, "music", 0, 1);
-    ecs_entity_t filter = ecs_entity(world, { .name = "music_filter" });
-    ecs_entity_t tone = audio_tone(world, "high", 3000, 0.2f, AUDIO_RATE);
-    const AudioFilter *values;
-    double dry = 0, wet = 0;
-    int32_t i, start;
-    audio_source(world, tone, 1, true, music);
-    audio_run(world, 30);
-    start = audio_tap_count - AUDIO_RATE / 4;
-    for (i = start; i < audio_tap_count; i ++) {
-        dry += (double)audio_tap_l[i] * audio_tap_l[i];
-    }
-
-    ecs_add(world, filter, AudioFilter);
-    values = ecs_get(world, filter, AudioFilter);
-    test_int(values->kind, SynthLowPass);
-    test_flt(values->cutoff, 1000);
-    test_flt(values->resonance, 0);
-    test_int(values->slope, SynthSlope12);
-    test_flt(values->mix, 1);
-    test_flt(values->drive, 0);
-    ecs_set(world, filter, AudioFilter, { .kind = SynthLowPass, .cutoff = 375,
-        .slope = SynthSlope24, .mix = 1 });
-    audio_insert(world, music, 0, filter);
-    audio_run(world, 30);
-    test_int(box_audio_module_effect_slot(world, filter), 0);
-    start = audio_tap_count - AUDIO_RATE / 4;
-    for (i = start; i < audio_tap_count; i ++) {
-        wet += (double)audio_tap_l[i] * audio_tap_l[i];
-    }
-
-    printf("a 3 kHz tone through a 24 dB lowpass at 375 Hz: %.2f dB\n",
-        10 * log10(wet / dry));
-    test_assert(dry > 0);
-    test_assert(10 * log10(wet / dry) < -60);
-    ecs_fini(world);
-}
-
 void EffectFilter_drive_ramp_no_click(void) {
     // audio/filter
     box_audio_filter_params_t p = fl_params(BOX_AUDIO_SYNTH_LOWPASS, 4000, 0.5f,

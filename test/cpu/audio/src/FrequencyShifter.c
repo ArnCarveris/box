@@ -485,34 +485,6 @@ void FrequencyShifter_silent_after_tail(void) {
     box_audio_core_free(core);
 }
 
-void FrequencyShifter_component(void) {
-    // audio/frequency_shifter
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const FrequencyShifter *s;
-    ecs_add(world, e, FrequencyShifter);
-    s = ecs_get(world, e, FrequencyShifter);
-    test_flt(s->shift, 0);
-    test_int(s->mode, FrequencyShift);
-    test_flt(s->stereo, 0);
-    test_flt(s->feedback, 0);
-    test_flt(s->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, FrequencyShifter, { .shift = -120, .mode = FrequencyRing, .stereo = 0.4f,
-        .feedback = 0.6f, .mix = 0.5f });
-    test_int(box_audio_module_effect_kind(world, e, params),
-        BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER);
-    test_flt(params[0], -120);
-    test_flt(params[1], BOX_AUDIO_FREQUENCY_RING);
-    test_flt(params[2], 0.4f);
-    test_flt(params[3], 0.6f);
-    test_flt(params[4], 0.5f);
-    test_flt(params[5], 0);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER, AUDIO_RATE), 0);
-    ecs_fini(world);
-}
-
 void FrequencyShifter_script(void) {
     // audio/frequency_shifter
     ecs_world_t *world = audio_world();

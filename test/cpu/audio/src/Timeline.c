@@ -102,28 +102,6 @@ static void timeline_clicks(
     }
 }
 
-void Timeline_defaults(void) {
-    // audio/timeline
-    ecs_world_t *world = audio_world();
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    test_assert(tr != NULL);
-    test_flt(tr->tempo, 120.0f);
-    test_int(tr->beats_per_bar, 4);
-    test_int(tr->beat_unit, 4);
-    test_flt(tr->position, 0.0);
-    test_bool(tr->playing, false);
-    test_bool(tr->loop, false);
-    test_flt(tr->lookahead, 0.15f);
-    test_bool(tr->metronome, false);
-    audio_run(world, 10);
-    test_flt(timeline_position(world), 0.0);
-    audio_run(world, 10);
-    int32_t count = 0;
-    test_assert(box_audio_timeline_window(world, &count) == NULL);
-    test_int(count, 0);
-    ecs_fini(world);
-}
-
 void Timeline_advances(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();

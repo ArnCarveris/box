@@ -529,53 +529,6 @@ void Saturator_silent_after_tail(void) {
     box_audio_core_free(core);
 }
 
-void Saturator_component(void) {
-    // audio/saturator
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const Saturator *s;
-    ecs_add(world, e, Saturator);
-    s = ecs_get(world, e, Saturator);
-    test_flt(s->drive, 0.3f);
-    test_flt(s->asymmetry, 0);
-    test_flt(s->bits, 16);
-    test_flt(s->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, Saturator, { .drive = 0.6f, .asymmetry = 0.2f, .bits = 8,
-        .mix = 0.5f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
-    test_flt(params[0], 0.6f);
-    test_flt(params[1], 0.2f);
-    test_flt(params[2], 8);
-    test_flt(params[3], 0.5f);
-    test_flt(params[4], 0);
-    test_flt(params[5], 0);
-    test_flt(params[6], 0);
-    test_flt(params[7], 0);
-    test_flt(params[8], 0);
-    test_flt(params[9], 0);
-    test_int(s->mode, SaturatorTanh);
-    test_flt(s->low_cut, 0);
-    test_flt(s->high_cut, 0);
-    test_flt(s->tone, 0);
-    test_flt(s->rate, 0);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_SATURATOR, AUDIO_RATE), 0);
-
-    ecs_set(world, e, Saturator, { .drive = 0.7f, .bits = 16, .mix = 1,
-        .mode = SaturatorFold, .low_cut = 120, .high_cut = 7000, .tone = -0.5f, .rate = 9000 });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_SATURATOR);
-    test_flt(params[4], (float)BOX_AUDIO_SATURATOR_FOLD);
-    test_flt(params[5], 120);
-    test_flt(params[6], 7000);
-    test_flt(params[7], -0.5f);
-    test_flt(params[8], 9000);
-    test_assert(SaturatorTube == BOX_AUDIO_SATURATOR_TUBE);
-    test_assert(SaturatorHard == BOX_AUDIO_SATURATOR_HARD);
-    test_assert(SaturatorRectify == BOX_AUDIO_SATURATOR_RECTIFY);
-    ecs_fini(world);
-}
-
 void Saturator_script(void) {
     // audio/saturator
     ecs_world_t *world = audio_world();

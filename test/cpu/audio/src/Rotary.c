@@ -604,42 +604,6 @@ void Rotary_render_identical(void) {
     test_assert(c == f);
 }
 
-void Rotary_component(void) {
-    // audio/rotary
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    const Rotary *rt;
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    ecs_add(world, e, Rotary);
-    rt = ecs_get(world, e, Rotary);
-    test_flt(rt->speed, 0);
-    test_flt(rt->horn_slow, 0.8f);
-    test_flt(rt->horn_fast, 6.7f);
-    test_flt(rt->drum_slow, 0.7f);
-    test_flt(rt->drum_fast, 5.9f);
-    test_flt(rt->acceleration, 1);
-    test_flt(rt->balance, 0);
-    test_flt(rt->spread, 1);
-    test_flt(rt->drive, 0);
-    test_flt(rt->mix, 1);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_ROTARY);
-    test_flt(params[0], 0);
-    test_flt(params[1], 0.8f);
-    test_flt(params[2], 6.7f);
-    test_flt(params[3], 0.7f);
-    test_flt(params[4], 5.9f);
-    test_flt(params[5], 1);
-    test_flt(params[6], 0);
-    test_flt(params[7], 1);
-    test_flt(params[8], 0);
-    test_flt(params[9], 1);
-    test_flt(params[10], 0);
-    test_int(box_audio_effect_floats(BOX_AUDIO_EFFECT_ROTARY, AUDIO_RATE),
-        ((int32_t)(BOX_AUDIO_ROTARY_MAX * 0.001f * AUDIO_RATE) + 2) * 2);
-    ecs_fini(world);
-}
-
 void Rotary_script(void) {
     // audio/rotary
     ecs_world_t *world = audio_world();

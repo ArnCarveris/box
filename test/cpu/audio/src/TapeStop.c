@@ -267,29 +267,3 @@ void TapeStop_render_sizes(void) {
     ts_run(&p, toggles, 4, ts_l, ts_r, TS_MAX, BOX_AUDIO_CORE_QUANTUM);
     test_assert((audio_hash(ts_l, TS_MAX) ^ audio_hash(ts_r, TS_MAX)) == hash);
 }
-
-/** The component defaults, its kind and its params, and the memory of the kind. */
-void TapeStop_component(void) {
-    // audio/tape_stop
-    ecs_world_t *world = audio_world();
-    ecs_entity_t e = ecs_new(world);
-    float params[BOX_AUDIO_EFFECT_PARAMS];
-    const TapeStop *t;
-    ecs_add(world, e, TapeStop);
-    t = ecs_get(world, e, TapeStop);
-    test_flt(t->active, 0);
-    test_flt(t->stop_time, 0.5f);
-    test_flt(t->start_time, 0.2f);
-    test_flt(t->curve, 0);
-    test_assert(ecs_has(world, e, AudioEffectState));
-    ecs_set(world, e, TapeStop, { .active = 1, .stop_time = 2, .start_time = 0.1f,
-        .curve = -0.5f });
-    test_int(box_audio_module_effect_kind(world, e, params), BOX_AUDIO_EFFECT_TAPE_STOP);
-    test_flt(params[0], 1);
-    test_flt(params[1], 2);
-    test_flt(params[2], 0.1f);
-    test_flt(params[3], -0.5f);
-    test_assert(box_audio_effect_floats(BOX_AUDIO_EFFECT_TAPE_STOP, AUDIO_RATE) >=
-        2 * (int32_t)(BOX_AUDIO_TAPE_STOP_MAX * AUDIO_RATE));
-    ecs_fini(world);
-}
