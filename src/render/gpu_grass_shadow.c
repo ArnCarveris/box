@@ -68,92 +68,28 @@ done:
     return;
 }
 
-/** Create a shadow pipeline: the blades that cast as triangle strips, both sides, depth only into
- * a shadow map with reversed Z, as the shadow pipelines of the casters write it.
+/** Get a shadow pipeline: the blades that cast as triangle strips, both sides, depth only into a
+ * shadow map with reversed Z, as the shadow pipelines of the casters write it.
  *
  * @param gpu The backend
- * @param module The module of the draw shader
  * @param point Whether it draws into an octant of a point light tile, discarding outside it
- * @return The pipeline, NULL while it is created
- */
-static WGPURenderPipeline box_gpu_grass_shadow_create(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    bool point)
-{
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs_shadow_point", .length = WGPU_STRLEN },
-        .targetCount = 0
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_SHADOW_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_True,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->grass->shadow_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = {
-                .data = point ? "vs_shadow_point" : "vs_shadow",
-                .length = WGPU_STRLEN
-            }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleStrip,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = point ? &fragment : NULL
-    };
-
-    return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Get a shadow pipeline, created on first use and again after the draw shader recompiled.
- *
- * @param gpu The backend
- * @param point Whether it draws into an octant of a point light tile
  * @return The pipeline, NULL without a draw shader or while it is created
  */
 static WGPURenderPipeline box_gpu_grass_shadow_pipeline(
     box_gpu_t *gpu,
     bool point)
 {
-    box_gpu_grass_t *s = gpu->grass;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GRASS);
-    WGPURenderPipeline result = NULL;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_grass_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    if (point) {
-        if (!s->shadow_point) {
-            s->shadow_point = box_gpu_grass_shadow_create(gpu, shader->module, true);
-        }
-
-        result = s->shadow_point;
-    } else {
-        if (!s->shadow) {
-            s->shadow = box_gpu_grass_shadow_create(gpu, shader->module, false);
-        }
-
-        result = s->shadow;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->grass->shadows, point, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_GRASS,
+        .layout = gpu->grass->shadow_pipeline_layout,
+        .vertex = point ? "vs_shadow_point" : "vs_shadow",
+        .fragment = point ? "fs_shadow_point" : NULL,
+        .depth = WGPUCompareFunction_Greater,
+        .depth_format = BOX_GPU_SHADOW_FORMAT,
+        .depth_write = true,
+        .cull = WGPUCullMode_None,
+        .topology = WGPUPrimitiveTopology_TriangleStrip
+    });
 }
 
 /** Make params of a Grass place the blades that cast shadows: out to its shadow distance, at

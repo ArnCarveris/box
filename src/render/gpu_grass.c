@@ -149,19 +149,6 @@ static void box_gpu_grass_entity_free(
     ecs_os_free(e);
 }
 
-void box_gpu_grass_draw_reset(
-    box_gpu_grass_t *s)
-{
-    int32_t i;
-    for (i = 0; i < s->draw_count; i ++) {
-        wgpuRenderPipelineRelease(s->draws[i].pipeline);
-    }
-
-    s->draw_count = 0;
-    BOX_GPU_RELEASE(s->shadow, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
-}
-
 void box_gpu_grass_fini(
     box_gpu_t *gpu)
 {
@@ -177,7 +164,8 @@ void box_gpu_grass_fini(
     }
 
     ecs_map_fini(&s->entities);
-    box_gpu_grass_draw_reset(s);
+    box_gpu_pipeline_set_fini(&s->draws);
+    box_gpu_pipeline_set_fini(&s->shadows);
     box_gpu_compute_set_release(&s->place);
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
         box_gpu_readback_fini(&s->readbacks[i]);
@@ -478,100 +466,26 @@ bool box_gpu_grass_place_pipelines(
         BOX_GPU_GRASS_PLACE_PASSES);
 }
 
-/** Create a draw pipeline: the blades as triangle strips, both sides, into a color format,
- * writing their depth.
- *
- * @param gpu The backend
- * @param module The module of the draw shader
- * @param format Format of the color target
- * @return The pipeline, NULL while it is created
- */
-static WGPURenderPipeline box_gpu_grass_draw_create(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUTextureFormat format)
-{
-    WGPUColorTargetState target = {
-        .format = format,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_True,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->grass->draw_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleStrip,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
-
-    return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Get the draw pipeline of a color format, created on first use and again after the draw
- * shader recompiled.
+/** Get the draw pipeline of a color format: the blades as triangle strips, both sides, writing
+ * their depth.
  *
  * @param gpu The backend
  * @param format Format of the color target
- * @return The pipeline, NULL without a draw shader, while it is created or when too many
- * formats are in use
+ * @return The pipeline, NULL without a draw shader or while it is created
  */
 static WGPURenderPipeline box_gpu_grass_draw_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format)
 {
-    box_gpu_grass_t *s = gpu->grass;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GRASS);
-    WGPURenderPipeline result = NULL;
-    int32_t i;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_grass_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    for (i = 0; i < s->draw_count; i ++) {
-        if (s->draws[i].format == format) {
-            result = s->draws[i].pipeline;
-            goto done;
-        }
-    }
-
-    if (s->draw_count < BOX_GPU_GRASS_DRAWS) {
-        result = box_gpu_grass_draw_create(gpu, shader->module, format);
-    }
-
-    if (result) {
-        s->draws[s->draw_count].format = format;
-        s->draws[s->draw_count].pipeline = result;
-        s->draw_count ++;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->grass->draws, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_GRASS,
+        .layout = gpu->grass->draw_pipeline_layout,
+        .format = format,
+        .depth = WGPUCompareFunction_Greater,
+        .depth_write = true,
+        .cull = WGPUCullMode_None,
+        .topology = WGPUPrimitiveTopology_TriangleStrip
+    });
 }
 
 bool box_gpu_grass_drawn(

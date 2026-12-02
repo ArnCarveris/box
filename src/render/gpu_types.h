@@ -143,16 +143,19 @@ typedef struct box_gpu_pipeline_set_t {
     ecs_map_t stages;               /**< Variant << 32 | format to box_gpu_render_stage_t */
 } box_gpu_pipeline_set_t;
 
-/** A render pipeline that draws one triangle list into one color target */
+/** A render pipeline that draws into one color target, a depth target or both */
 typedef struct box_gpu_pass_desc_t {
     uint32_t shader;                /**< Handle of the shader */
     WGPUPipelineLayout layout;      /**< Pipeline layout */
     const char *vertex;             /**< Vertex entry point, NULL for vs */
-    const char *fragment;           /**< Fragment entry point, NULL for fs */
-    WGPUTextureFormat format;       /**< Format of the color target */
+    const char *fragment;           /**< Fragment entry point, NULL for fs, or for no fragment
+                                     *   stage without a color target */
+    WGPUTextureFormat format;       /**< Format of the color target, Undefined for none */
     const WGPUBlendState *blend;    /**< Blend of the color target, NULL to replace it */
-    WGPUCompareFunction depth;      /**< Test against a depth target it does not write,
-                                     *   Undefined without a depth target */
+    WGPUCompareFunction depth;      /**< Test against the depth target, Undefined without one */
+    WGPUTextureFormat depth_format; /**< Format of the depth target, Undefined for
+                                     *   BOX_GPU_DEPTH_FORMAT */
+    bool depth_write;               /**< Whether it writes the depth target */
     WGPUCullMode cull;              /**< Faces culled */
     WGPUPrimitiveTopology topology; /**< Primitives, Undefined for a triangle list */
     int32_t depth_bias;             /**< Constant depth bias, in the smallest depth steps */

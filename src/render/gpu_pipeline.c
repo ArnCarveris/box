@@ -1207,6 +1207,7 @@ WGPURenderPipeline box_gpu_render_stage(
         goto done;
     }
 
+    bool color = desc->format != WGPUTextureFormat_Undefined;
     WGPUColorTargetState target = {
         .format = desc->format,
         .blend = desc->blend,
@@ -1217,12 +1218,12 @@ WGPURenderPipeline box_gpu_render_stage(
         .entryPoint = { .data = desc->fragment ? desc->fragment : "fs", .length = WGPU_STRLEN },
         .constantCount = desc->constant_count,
         .constants = desc->constants,
-        .targetCount = 1,
-        .targets = &target
+        .targetCount = color ? 1 : 0,
+        .targets = color ? &target : NULL
     };
     WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
+        .format = desc->depth_format ? desc->depth_format : BOX_GPU_DEPTH_FORMAT,
+        .depthWriteEnabled = desc->depth_write ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = desc->depth,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always },
@@ -1245,7 +1246,7 @@ WGPURenderPipeline box_gpu_render_stage(
         },
         .depthStencil = desc->depth != WGPUCompareFunction_Undefined ? &depth : NULL,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .fragment = color || desc->fragment ? &fragment : NULL
     });
     if (box_gpu_render_pipelines_swap(&current, &next, 1)) {
         stage->revision = s->revision;

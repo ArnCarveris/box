@@ -48,9 +48,6 @@
 /** Compute pipelines of the place shader: reset, place and finish */
 #define BOX_GPU_GRASS_PLACE_PASSES (3)
 
-/** Draw pipelines, one per color format */
-#define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS)
-
 /** The params of a Grass in a view (GrassParams of grass.wgsl) */
 typedef struct box_gpu_grass_params_t {
     float view_proj[16];            /**< View projection of the view */
@@ -132,12 +129,6 @@ typedef struct box_gpu_grass_entity_t {
     box_gpu_grass_params_t shadow_params; /**< Params they were placed with */
 } box_gpu_grass_entity_t;
 
-/** A draw pipeline of a color format */
-typedef struct box_gpu_grass_pipeline_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_grass_pipeline_t;
-
 /** The grass passes */
 typedef struct box_gpu_grass_t {
     WGPUBindGroupLayout place_layout; /**< Params, blades, counters and counts of the packet */
@@ -149,12 +140,10 @@ typedef struct box_gpu_grass_t {
     box_gpu_compute_set_t place;    /**< Reset writes the vertex counts and zeroes the blades,
                                      *   place places the blades of the patches and finish
                                      *   clamps the blades and adds the counts */
-    box_gpu_grass_pipeline_t draws[BOX_GPU_GRASS_DRAWS]; /**< Draw pipelines */
-    int32_t draw_count;             /**< Draw pipelines created */
-    WGPURenderPipeline shadow;      /**< Draws the blades that cast into a cascade or a spot
-                                     *   light tile */
-    WGPURenderPipeline shadow_point; /**< Draws them into an octant of a point light tile */
-    int32_t draw_revision;          /**< Revision of the shader of the draw pipelines */
+    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per color format */
+    box_gpu_pipeline_set_t shadows; /**< Draw the blades that cast into a cascade or a spot light
+                                     *   tile, variant 0, or an octant of a point light tile,
+                                     *   variant 1 */
     WGPUBindGroupLayout empty_layout; /**< Layout of the empty group 0 of the shadow draws */
     WGPUBindGroup empty_group;      /**< The empty group 0 of the shadow draws */
     WGPUPipelineLayout shadow_pipeline_layout; /**< Empty group, then draw_layout */
@@ -190,13 +179,6 @@ WGPUBuffer box_gpu_grass_buffer(
     box_gpu_t *gpu,
     uint64_t size,
     WGPUBufferUsage usage);
-
-/** Release the draw pipelines, which are created again with the current draw shader.
- *
- * @param s The grass passes
- */
-void box_gpu_grass_draw_reset(
-    box_gpu_grass_t *s);
 
 /** Make the compute pipelines match the place shader, requested until each exists.
  *
