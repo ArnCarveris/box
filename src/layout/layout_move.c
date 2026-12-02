@@ -189,7 +189,7 @@ static void box_layout_float_place(
         box_layout_point_x(fl->h, fs[0]);
     float y = ap[1] + box_layout_point_y(fl->anchor_v, as[1]) + fl->y -
         box_layout_point_y(fl->v, fs[1]);
-    ecs_entity_t root = fl->flip ? box_layout_root(world, e) : 0;
+    ecs_entity_t root = fl->flip ? box_layout_root(world, e, false) : 0;
     if (root) {
         float rs[2], rp[2];
         box_layout_size_of(world, root, rs);
@@ -297,7 +297,7 @@ void box_layout_floats(
         }
 
         if (box_layout_float_stale(world, state, e)) {
-            ecs_entity_t root = box_layout_root(world, e);
+            ecs_entity_t root = box_layout_root(world, e, false);
             if (root) {
                 box_layout_tree(world, state, root);
             }

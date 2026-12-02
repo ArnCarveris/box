@@ -120,11 +120,13 @@ void box_layout_scroll_shift(
  *
  * @param world The world
  * @param e The element
+ * @param boundary Stop at the first ancestor whose LayoutItem is fixed on both axes
  * @return The root, 0 when the element is not laid out
  */
 ecs_entity_t box_layout_root(
     const ecs_world_t *world,
-    ecs_entity_t e);
+    ecs_entity_t e,
+    bool boundary);
 
 /** Lay out the tree under a root and write the results to its elements.
  *

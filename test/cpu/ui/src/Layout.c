@@ -2215,3 +2215,39 @@ void Layout_module_child_text_fini(void) {
 
     test_int(ecs_fini(world), 0);
 }
+
+void Layout_fixed_size_boundary(void) {
+    // ui/layout
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t p = ecs_new(world);
+    ecs_set(world, p, Layout, { .direction = DirectionRow });
+    ecs_entity_t panel = ecs_new_w_pair(world, EcsChildOf, p);
+    ecs_set(world, panel, Layout, { .direction = DirectionRow });
+    ecs_set(world, panel, LayoutItem, {
+        .width = { SizeModeFixed, 100 }, .height = { SizeModeFixed, 50 } });
+    ecs_entity_t a = ecs_new_w_pair(world, EcsChildOf, panel);
+    ecs_set(world, a, Rect, {10, 10});
+    ecs_entity_t b = ecs_new_w_pair(world, EcsChildOf, panel);
+    ecs_set(world, b, Rect, {20, 20});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, p, LayoutBounds)->width, 100);
+    test_flt(ecs_get(world, b, Position)->x, -30);
+
+    // A change inside the fixed size panel is solved from the panel, the root is not written
+    ecs_set(world, p, LayoutBounds, {1, 1});
+    ecs_set(world, a, Rect, {30, 10});
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, b, Position)->x, -10);
+    test_flt(ecs_get(world, panel, LayoutBounds)->width, 100);
+    test_flt(ecs_get(world, p, LayoutBounds)->width, 1);
+
+    // A change of the panel itself is solved from the root
+    ecs_set(world, panel, LayoutItem, {
+        .width = { SizeModeFixed, 120 }, .height = { SizeModeFixed, 50 } });
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, p, LayoutBounds)->width, 120);
+
+    ecs_fini(world);
+}

@@ -229,18 +229,28 @@ static void box_layout_on_parent(
  * any tree has no root, and neither has a tree whose root is a prefab: only instances are laid
  * out. flecs tags every descendant of a prefab with Prefab, so checking the root is enough.
  *
+ * With boundary, the walk stops at the first ancestor whose LayoutItem is fixed on both axes:
+ * its parent always gives it the same size, so a change below it is solved from there.
+ *
  * @param world The world
  * @param e The element
+ * @param boundary Stop at the first fixed size ancestor
  * @return The root, 0 when the element is not laid out
  */
 ecs_entity_t box_layout_root(
     const ecs_world_t *world,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    bool boundary)
 {
     ecs_entity_t result = e;
     ecs_entity_t parent = ecs_get_parent(world, result);
     while (parent && ecs_has(world, parent, Layout)) {
+        const LayoutItem *item = boundary ? ecs_get(world, parent, LayoutItem) : NULL;
         result = parent;
+        if (item && item->width.mode == SizeModeFixed && item->height.mode == SizeModeFixed) {
+            break;
+        }
+
         parent = ecs_get_parent(world, result);
     }
 
@@ -698,7 +708,7 @@ static void box_layout_marked(
         }
 
         bool alive = ecs_is_alive(world, marks[i]);
-        ecs_entity_t root = alive ? box_layout_root(world, marks[i]) : 0;
+        ecs_entity_t root = alive ? box_layout_root(world, marks[i], true) : 0;
         if (alive) {
             box_layout_check_marked(world, state, marks[i]);
         } else if (ecs_map_count(&state->warned)) {

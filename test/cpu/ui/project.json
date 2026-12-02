@@ -86,7 +86,8 @@
                     "warn_again_after_fix",
                     "warn_script",
                     "module_child_fini",
-                    "module_child_text_fini"
+                    "module_child_text_fini",
+                    "fixed_size_boundary"
                 ]
             },
             {
