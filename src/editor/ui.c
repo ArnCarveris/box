@@ -6,7 +6,6 @@
 
 #include "editor.h"
 #include "../app/watch.h"
-#include "../render/preprocess.h"
 
 /** Create a named element of the editor content.
  *
@@ -37,7 +36,7 @@ static void box_editor_script_load(
     ecs_world_t *world,
     box_editor_t *ed)
 {
-    char *path = box_shader_locate_cwd(BOX_EDITOR_SCRIPT_PATH);
+    char *path = box_file_locate_cwd(BOX_EDITOR_SCRIPT_PATH);
     box_file_stamp_t stamp;
     ecs_entity_t scope, script;
     const EcsScript *loaded;

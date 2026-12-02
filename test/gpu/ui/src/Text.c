@@ -18,7 +18,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
-#include "preprocess.h"
+#include "../app/watch.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -827,7 +827,7 @@ void Text_oversized_glyph_missing(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -943,7 +943,7 @@ void Text_oversized_warns_once_per_font(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -1041,7 +1041,7 @@ void Text_font_without_units_fails(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -1148,7 +1148,7 @@ void Text_font_file_change_reloads(void) {
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, FileWatch, {.interval = 0});
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -1225,7 +1225,7 @@ void Text_recursive_composite_missing(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -1361,7 +1361,7 @@ void Text_composite_limits(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);
@@ -1556,7 +1556,7 @@ void Text_font_tables_outside_file(void) {
     app->headless = true;
     ecs_singleton_modified(world, App);
 
-    char *src = box_shader_locate("test/assets/fonts/B612-Regular.ttf");
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
     test_assert(src != NULL);
     FILE *f = fopen(src, "rb");
     test_assert(f != NULL);

@@ -19,7 +19,6 @@
 #include "gpu.h"
 #include "../app/watch.h"
 #include "../app/clock.h"
-#include "../render/preprocess.h"
 
 /** Surface size in points the panel is placed in while the world has no Surface */
 #define BOX_FPS_DEFAULT_WIDTH (1280.0f)
@@ -581,7 +580,7 @@ static void box_fps_script_load(
     ecs_world_t *world,
     box_fps_t *fps)
 {
-    char *path = box_shader_locate_cwd(BOX_FPS_SCRIPT_PATH);
+    char *path = box_file_locate_cwd(BOX_FPS_SCRIPT_PATH);
     box_file_stamp_t stamp;
     ecs_entity_t scope, script;
     const EcsScript *loaded;

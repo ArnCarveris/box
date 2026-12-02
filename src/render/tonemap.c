@@ -7,7 +7,7 @@
  */
 
 #include "render.h"
-#include "preprocess.h"
+#include "../app/watch.h"
 #include <math.h>
 #include <string.h>
 
@@ -59,7 +59,7 @@ uint32_t* box_render_tony_load(
     uint8_t header[BOX_TONY_HEADER];
     uint8_t *bytes = NULL;
     size_t size = (size_t)BOX_RENDER_TONY_TEXELS * sizeof(uint32_t);
-    char *file = path ? box_shader_locate(path) : NULL;
+    char *file = path ? box_file_locate(path) : NULL;
     FILE *f = file ? fopen(file, "rb") : NULL;
     int32_t i;
     *error = NULL;

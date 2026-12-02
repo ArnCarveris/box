@@ -10,7 +10,7 @@
 
 #include "command.h"
 #include "../audio/analyze.h"
-#include "../render/preprocess.h"
+#include "../app/watch.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -70,47 +70,6 @@ int32_t box_cmd_audio_band_change(
     return best;
 }
 
-/** Read a file into memory.
- *
- * @param path The file
- * @param size Receives its size
- * @return The bytes, which the caller frees, NULL when the file cannot be opened
- */
-static uint8_t* box_cmd_analyze_read_file(
-    const char *path,
-    int64_t *size)
-{
-    FILE *f = fopen(path, "rb");
-    uint8_t *result = NULL;
-    long len = -1;
-    *size = -1;
-    if (!f) {
-        goto done;
-    }
-
-    if (!fseek(f, 0, SEEK_END)) {
-        len = ftell(f);
-    }
-
-    if (len < 0 || len > BOX_CMD_ANALYZE_FILE_MAX || fseek(f, 0, SEEK_SET)) {
-        *size = len > BOX_CMD_ANALYZE_FILE_MAX ? len : -1;
-        goto close;
-    }
-
-    result = ecs_os_malloc((ecs_size_t)(len ? len : 1));
-    if (result && len && fread(result, 1, (size_t)len, f) != (size_t)len) {
-        ecs_os_free(result);
-        result = NULL;
-        goto close;
-    }
-
-    *size = len;
-close:
-    fclose(f);
-done:
-    return result;
-}
-
 /** Find a resource of the session of the command.
  *
  * @param world The world
@@ -164,10 +123,10 @@ static uint8_t* box_cmd_audio_wav_load(
         goto done;
     }
 
-    result = box_cmd_analyze_read_file(wav, size);
+    result = box_file_read(wav, BOX_CMD_ANALYZE_FILE_MAX, size);
     if (!result && *size < 0) {
-        found = box_shader_locate(wav);
-        result = found ? box_cmd_analyze_read_file(found, size) : NULL;
+        found = box_file_locate(wav);
+        result = found ? box_file_read(found, BOX_CMD_ANALYZE_FILE_MAX, size) : NULL;
     }
 
     if (!result && *size > BOX_CMD_ANALYZE_FILE_MAX) {

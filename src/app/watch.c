@@ -6,8 +6,17 @@
  */
 
 #include "watch.h"
+#include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
+#include "../posix.h"
+
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
+
+/** Longest path of a folder that a file is searched in */
+#define BOX_FILE_PATH_MAX (4096)
 
 /** What the pass of a registry is doing */
 typedef enum box_watch_pass_state_t {
@@ -110,6 +119,169 @@ bool box_file_stamp_equals(
     const box_file_stamp_t *b)
 {
     return a->sec == b->sec && a->nsec == b->nsec && a->size == b->size;
+}
+
+/** Check whether a file or folder exists.
+ *
+ * @param path The path
+ * @return Whether it exists
+ */
+static bool box_file_exists(
+    const char *path)
+{
+    struct stat st;
+
+    return !stat(path, &st);
+}
+
+/** Cut the last component off a folder.
+ *
+ * @param dir The folder, shortened in place
+ * @return Whether a component was removed
+ */
+static bool box_file_parent(
+    char *dir)
+{
+    char *slash = strrchr(dir, '/');
+    bool result = slash != NULL && slash != dir;
+    if (result) {
+        *slash = '\0';
+    }
+
+    return result;
+}
+
+/** Look for a relative path in a folder and its ancestors.
+ *
+ * @param dir The folder, shortened in place
+ * @param path The relative path
+ * @return The path the file was found at, NULL when it was not found
+ */
+static char* box_file_search(
+    char *dir,
+    const char *path)
+{
+    char *result = NULL;
+    do {
+        result = flecs_asprintf("%s/%s", dir, path);
+        if (box_file_exists(result)) {
+            break;
+        }
+
+        ecs_os_free(result);
+        result = NULL;
+    } while (box_file_parent(dir));
+
+    return result;
+}
+
+/** Get the folder of the running executable.
+ *
+ * @param dir Receives the folder
+ * @param size Bytes of dir
+ * @return Whether the folder is known
+ */
+static bool box_file_exe_dir(
+    char *dir,
+    size_t size)
+{
+    bool result = false;
+#if defined(__APPLE__)
+    uint32_t len = (uint32_t)size;
+    result = !_NSGetExecutablePath(dir, &len);
+#elif defined(__linux__) && !defined(__EMSCRIPTEN__)
+    ssize_t len = readlink("/proc/self/exe", dir, size - 1);
+    result = len > 0;
+    if (result) {
+        dir[len] = '\0';
+    }
+
+#else
+    (void)dir;
+    (void)size;
+#endif
+    if (result) {
+        result = box_file_parent(dir);
+    }
+
+    return result;
+}
+
+char* box_file_locate_cwd(
+    const char *path)
+{
+    char *result = NULL;
+    char dir[BOX_FILE_PATH_MAX];
+    if (!path || !path[0]) {
+        goto done;
+    }
+
+    if (BOX_POSIX_ABSOLUTE(path) || box_file_exists(path)) {
+        result = box_file_exists(path) ? ecs_os_strdup(path) : NULL;
+        goto done;
+    }
+
+    if (getcwd(dir, sizeof(dir))) {
+        result = box_file_search(dir, path);
+    }
+
+done:
+    return result;
+}
+
+char* box_file_locate(
+    const char *path)
+{
+    char *result = box_file_locate_cwd(path);
+    char dir[BOX_FILE_PATH_MAX];
+    if (!result && path && path[0] && !BOX_POSIX_ABSOLUTE(path) &&
+        box_file_exe_dir(dir, sizeof(dir)))
+    {
+        result = box_file_search(dir, path);
+    }
+
+    return result;
+}
+
+void* box_file_read(
+    const char *path,
+    int64_t max,
+    int64_t *size)
+{
+    char *result = NULL;
+    int64_t len = -1;
+    struct stat st;
+    FILE *f = NULL;
+    if (!path || stat(path, &st) || !S_ISREG(st.st_mode)) {
+        goto done;
+    }
+
+    f = fopen(path, "rb");
+    len = f ? (int64_t)st.st_size : -1;
+    if (!f || (max > 0 && len > max)) {
+        goto close;
+    }
+
+    result = ecs_os_malloc((ecs_size_t)len + 1);
+    if (fread(result, 1, (size_t)len, f) != (size_t)len) {
+        ecs_os_free(result);
+        result = NULL;
+        len = -1;
+        goto close;
+    }
+
+    result[len] = '\0';
+close:
+    if (f) {
+        fclose(f);
+    }
+
+done:
+    if (size) {
+        *size = len;
+    }
+
+    return result;
 }
 
 /** Free a file and its list of watchers.

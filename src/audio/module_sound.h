@@ -246,16 +246,6 @@ int32_t box_audio_vorbis_read(
     int32_t frames,
     bool loop);
 
-/** Read a file into memory.
- *
- * @param path The file
- * @param size Receives the bytes read, 0 for an empty file, -1 when it cannot be read
- * @return The bytes, NULL when the file cannot be read, is empty or too large
- */
-uint8_t* box_audio_music_read_file(
-    const char *path,
-    int32_t *size);
-
 /** Decode the file of a job on a worker: WAV or FLAC to float frames, more than two channels
  * mixed down to stereo, at the sample rate of the file.
  *

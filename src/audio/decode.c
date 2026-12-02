@@ -8,7 +8,7 @@
  */
 
 #include "module.h"
-#include "../render/preprocess.h"
+#include "../app/watch.h"
 #include <stdio.h>
 
 #define MA_NO_DEVICE_IO
@@ -78,46 +78,6 @@
 
 /** Channels of a file the decoder reads at most */
 #define BOX_AUDIO_DECODE_CHANNELS (MA_MAX_CHANNELS)
-
-/** Read a file into memory.
- *
- * @param path The file
- * @param size Receives the bytes read, 0 for an empty file
- * @return The bytes, NULL when the file cannot be read or is empty
- */
-static uint8_t* box_audio_read_file(
-    const char *path,
-    int64_t *size)
-{
-    uint8_t *result = NULL;
-    long len = -1;
-    FILE *f = fopen(path, "rb");
-    *size = -1;
-    if (!f) {
-        goto done;
-    }
-
-    if (!fseek(f, 0, SEEK_END)) {
-        len = ftell(f);
-    }
-
-    *size = len;
-    if (len <= 0 || len > BOX_AUDIO_SAMPLE_MAX_FILE || fseek(f, 0, SEEK_SET)) {
-        goto close;
-    }
-
-    result = ecs_os_malloc((ecs_size_t)len);
-    if (result && fread(result, 1, (size_t)len, f) != (size_t)len) {
-        ecs_os_free(result);
-        result = NULL;
-        *size = -1;
-    }
-
-close:
-    fclose(f);
-done:
-    return result;
-}
 
 /** Get the side a channel of a file mixes to when it has more than two.
  *
@@ -286,14 +246,14 @@ void box_audio_decode(
     box_audio_sample_job_t *job)
 {
     int64_t size = 0;
-    char *file = job->path ? box_shader_locate(job->path) : NULL;
+    char *file = job->path ? box_file_locate(job->path) : NULL;
     uint8_t *bytes = NULL;
     if (!file) {
         job->error = flecs_asprintf("cannot find sound file '%s'", job->path ? job->path : "");
         goto done;
     }
 
-    bytes = box_audio_read_file(file, &size);
+    bytes = box_file_read(file, BOX_AUDIO_SAMPLE_MAX_FILE, &size);
     if (!size) {
         job->error = flecs_asprintf("sound file '%s' is empty", job->path);
         goto done;

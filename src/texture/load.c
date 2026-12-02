@@ -11,7 +11,6 @@
  */
 
 #include "texture.h"
-#include "../render/preprocess.h"
 #include <stdio.h>
 #include <math.h>
 #include <ctype.h>
@@ -42,45 +41,6 @@ static resvg_options *box_texture_svg_options;
 
 /** Largest file a texture is read from, in bytes */
 #define BOX_TEXTURE_MAX_FILE (256 * 1024 * 1024)
-
-/** Read a file into memory.
- *
- * @param path The file
- * @param size Receives the bytes read
- * @return The bytes, NULL when the file cannot be read
- */
-static uint8_t* box_texture_read(
-    const char *path,
-    int32_t *size)
-{
-    uint8_t *result = NULL;
-    long len = 0;
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        goto done;
-    }
-
-    if (!fseek(f, 0, SEEK_END)) {
-        len = ftell(f);
-    }
-
-    if (len <= 0 || len > BOX_TEXTURE_MAX_FILE || fseek(f, 0, SEEK_SET)) {
-        goto close;
-    }
-
-    result = ecs_os_malloc((ecs_size_t)len);
-    if (fread(result, 1, (size_t)len, f) != (size_t)len) {
-        ecs_os_free(result);
-        result = NULL;
-        goto close;
-    }
-
-    *size = (int32_t)len;
-close:
-    fclose(f);
-done:
-    return result;
-}
 
 /** Check whether a file is an SVG by its extension.
  *
@@ -288,23 +248,24 @@ void box_texture_decode_init(void)
 void box_texture_decode(
     box_texture_job_t *job)
 {
-    int32_t size = 0;
-    char *file = box_shader_locate(job->path);
+    int64_t size = 0;
+    char *file = box_file_locate(job->path);
     if (file) {
         box_file_stamp(file, &job->stamp);
     }
 
-    uint8_t *data = file ? box_texture_read(file, &size) : NULL;
+    uint8_t *data = file ? box_file_read(file, BOX_TEXTURE_MAX_FILE, &size) : NULL;
     job->file = file;
-    if (!data) {
+    if (!data || !size) {
+        ecs_os_free(data);
         job->error = flecs_asprintf("cannot read image '%s'", job->path ? job->path : "");
         goto done;
     }
 
     if (box_texture_is_svg(job->path)) {
-        box_texture_decode_svg(job, data, size);
+        box_texture_decode_svg(job, data, (int32_t)size);
     } else {
-        box_texture_decode_raster(job, data, size);
+        box_texture_decode_raster(job, data, (int32_t)size);
     }
 
     ecs_os_free(data);
@@ -329,14 +290,14 @@ float* box_texture_decode_float(
     box_file_stamp_t *stamp)
 {
     int w = 0, h = 0, n = 0;
-    int32_t size = 0;
+    int64_t size = 0;
     float *result = NULL;
-    char *found = path ? box_shader_locate(path) : NULL;
+    char *found = path ? box_file_locate(path) : NULL;
     if (found && stamp) {
         box_file_stamp(found, stamp);
     }
 
-    uint8_t *data = found ? box_texture_read(found, &size) : NULL;
+    uint8_t *data = found ? box_file_read(found, BOX_TEXTURE_MAX_FILE, &size) : NULL;
     if (file) {
         *file = found;
     } else {

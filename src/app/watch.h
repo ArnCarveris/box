@@ -1,6 +1,7 @@
 /**
  * @file app/watch.h
- * @brief File stamps and the per-world registry of watched files that box.app polls.
+ * @brief Finding, reading and stamping files, and the per-world registry of watched files that
+ * box.app polls.
  *
  * Modules register the files their loads read under an owner entity; about once per
  * FileWatch.interval a watch thread stats the distinct files, and the poll tells only the owners
@@ -51,6 +52,39 @@ void box_file_stamp(
 bool box_file_stamp_equals(
     const box_file_stamp_t *a,
     const box_file_stamp_t *b);
+
+/** Find a file or folder: absolute, or relative to the working directory or one of its
+ * ancestors.
+ *
+ * @param path The file
+ * @return The path the file was found at, NULL when it was not found
+ */
+char* box_file_locate_cwd(
+    const char *path);
+
+/** Find a file or folder: absolute, relative to the working directory or one of its ancestors,
+ * or relative to an ancestor of the folder of the executable.
+ *
+ * @param path The file
+ * @return The path the file was found at, NULL when it was not found
+ */
+char* box_file_locate(
+    const char *path);
+
+/** Read a file into memory, followed by a zero byte that the size does not count, so a text
+ * file reads as a terminated string.
+ *
+ * @param path The file
+ * @param max Most bytes of a file that is read, 0 for no limit
+ * @param size Receives the bytes of the file, also when it is larger than max, -1 when it cannot
+ * be read; NULL to ignore
+ * @return The bytes allocated with ecs_os_malloc, NULL when the file cannot be read or is larger
+ * than max
+ */
+void* box_file_read(
+    const char *path,
+    int64_t max,
+    int64_t *size);
 
 /** Register a kind of owner, such as the textures or the shaders of a world.
  *

@@ -9,7 +9,7 @@
 #include "text.h"
 #include "msdf.h"
 #include "../jobs/jobs.h"
-#include "../render/preprocess.h"
+#include "../app/watch.h"
 #include <stdio.h>
 #include <string.h>
 #include <math.h>
@@ -133,42 +133,6 @@ done:
     return;
 }
 
-/** Read a file into memory.
- *
- * @param path The file
- * @param size Receives the number of bytes
- * @return The bytes, NULL when the file cannot be read
- */
-static uint8_t* box_text_read(
-    const char *path,
-    int32_t *size)
-{
-    uint8_t *result = NULL;
-    long len = 0;
-    FILE *f = fopen(path, "rb");
-    if (!f) {
-        goto done;
-    }
-
-    if (!fseek(f, 0, SEEK_END)) {
-        len = ftell(f);
-    }
-
-    if (len > 0 && len <= BOX_TEXT_MAX_FILE && !fseek(f, 0, SEEK_SET)) {
-        result = ecs_os_malloc((ecs_size_t)len);
-        if (fread(result, 1, (size_t)len, f) != (size_t)len) {
-            ecs_os_free(result);
-            result = NULL;
-        }
-
-        size[0] = (int32_t)len;
-    }
-
-    fclose(f);
-done:
-    return result;
-}
-
 /** Read a big endian 16 bit value.
  *
  * @param p The bytes
@@ -278,13 +242,13 @@ static void box_text_load_work(
     void *ctx)
 {
     box_text_load_job_t *job = ctx;
-    char *resolved = box_shader_locate(job->path);
-    int32_t size = 0;
+    char *resolved = box_file_locate(job->path);
+    int64_t size = 0;
     if (resolved) {
         box_file_stamp(resolved, &job->stamp);
     }
 
-    uint8_t *data = resolved ? box_text_read(resolved, &size) : NULL;
+    uint8_t *data = resolved ? box_file_read(resolved, BOX_TEXT_MAX_FILE, &size) : NULL;
     int offset = data && size >= BOX_TEXT_MIN_FILE ? stbtt_GetFontOffsetForIndex(data, 0) : -1;
     int64_t loca[2], glyf[2];
     box_text_face_t *face = NULL;

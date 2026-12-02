@@ -7,7 +7,7 @@
 
 #include "world.h"
 #include <analyze.h>
-#include "../render/preprocess.h"
+#include "../app/watch.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -33,7 +33,7 @@ static uint8_t* analyze_bytes(
     char path[512];
     ecs_os_set_api_defaults();
     snprintf(path, sizeof(path), "%s%s", dir ? ANALYZE_DIR : "", name);
-    char *file = dir ? box_shader_locate(path) : ecs_os_strdup(path);
+    char *file = dir ? box_file_locate(path) : ecs_os_strdup(path);
     test_assert(file != NULL);
     FILE *f = fopen(file, "rb");
     test_assert(f != NULL);

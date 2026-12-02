@@ -14,7 +14,6 @@
 
 #include "module.h"
 #include "../app/watch.h"
-#include "../render/preprocess.h"
 #include <ctype.h>
 #include <string.h>
 
@@ -1035,7 +1034,7 @@ static void box_audio_song_load_script(
     box_audio_module_t *state)
 {
     box_audio_song_t *song = &state->song;
-    char *path = box_shader_locate(song->target), *name = NULL, *error = NULL;
+    char *path = box_file_locate(song->target), *name = NULL, *error = NULL;
     ecs_entity_t scope, e;
     const EcsScript *loaded;
     int32_t i;

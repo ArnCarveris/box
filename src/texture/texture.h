@@ -345,7 +345,7 @@ void box_texture_encode_linear(
  * Radiance .hdr files keep their values; other formats are decoded from display encoding by
  * stb_image. An image wider than max_width is scaled down to it, keeping the aspect ratio.
  *
- * @param path The file, located as box_shader_locate does
+ * @param path The file, located as box_file_locate does
  * @param max_width Largest width of the result, 0 for no limit
  * @param width Receives the width
  * @param height Receives the height

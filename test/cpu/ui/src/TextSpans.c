@@ -7,7 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <text.h>
-#include <preprocess.h>
+#include <../app/watch.h>
 #include <string.h>
 #include <math.h>
 #include <stdio.h>
@@ -1612,7 +1612,7 @@ static void spans_copy_font(
     const char *to,
     int64_t mtime)
 {
-    char *src = box_shader_locate(from);
+    char *src = box_file_locate(from);
     test_assert(src != NULL);
     FILE *in = fopen(src, "rb");
     test_assert(in != NULL);

@@ -12,7 +12,6 @@
 #define BOX_STARTUP_IMPL
 #include <box.h>
 #include "../app/watch.h"
-#include "../render/preprocess.h"
 
 /** Surface width in points the panel is placed in while the world has no Surface */
 #define BOX_STARTUP_DEFAULT_WIDTH (1280.0f)
@@ -73,7 +72,7 @@ static void box_startup_script_load(
     box_startup_t *st)
 {
     const char *rel = st->script_path ? st->script_path : BOX_STARTUP_SCRIPT_PATH;
-    char *path = box_shader_locate_cwd(rel);
+    char *path = box_file_locate_cwd(rel);
     box_file_stamp_t stamp;
     ecs_entity_t scope, script;
     const EcsScript *loaded;

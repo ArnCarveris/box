@@ -88,40 +88,6 @@ struct box_audio_vorbis_t {
     float *temp[BOX_AUDIO_VORBIS_CHANNELS]; /**< BOX_AUDIO_MUSIC_STEP frames per channel */
 };
 
-uint8_t* box_audio_music_read_file(
-    const char *path,
-    int32_t *size)
-{
-    uint8_t *result = NULL;
-    long len = -1;
-    FILE *f = fopen(path, "rb");
-    *size = -1;
-    if (!f) {
-        goto done;
-    }
-
-    if (!fseek(f, 0, SEEK_END)) {
-        len = ftell(f);
-    }
-
-    *size = len > BOX_AUDIO_MUSIC_MAX_FILE ? BOX_AUDIO_MUSIC_MAX_FILE + 1 : (int32_t)len;
-    if (len <= 0 || len > BOX_AUDIO_MUSIC_MAX_FILE || fseek(f, 0, SEEK_SET)) {
-        goto close;
-    }
-
-    result = ecs_os_malloc((ecs_size_t)len);
-    if (result && fread(result, 1, (size_t)len, f) != (size_t)len) {
-        ecs_os_free(result);
-        result = NULL;
-        *size = -1;
-    }
-
-close:
-    fclose(f);
-done:
-    return result;
-}
-
 box_audio_vorbis_t* box_audio_vorbis_open(
     uint8_t *bytes,
     int32_t size,

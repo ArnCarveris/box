@@ -2,8 +2,8 @@
  * @file render/preprocess.c
  * @brief WGSL preprocessor: #include, #define, #undef, #ifdef, #ifndef, #else, #endif, #pragma.
  *
- * Also finds files on the search path of the engine and stamps them so changes can be seen,
- * with the stamps of the file watch (app/watch.h).
+ * Finds the files on the search path of the engine and stamps them so changes can be seen,
+ * with the helpers of the file watch (app/watch.h).
  */
 
 #include "preprocess.h"
@@ -11,15 +11,7 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
-#include <sys/stat.h>
 #include "../posix.h"
-
-#ifdef __APPLE__
-#include <mach-o/dyld.h>
-#endif
-
-/** Longest path of a folder on the search path */
-#define BOX_SHADER_PATH_MAX (4096)
 
 /** A macro: a name and the text it expands to */
 typedef struct box_shader_macro_t {
@@ -279,151 +271,6 @@ static bool box_shader_active(
     return result;
 }
 
-/** Check whether a path is a regular file.
- *
- * @param path The path
- * @return Whether the file exists
- */
-static bool box_shader_readable(
-    const char *path)
-{
-    struct stat st;
-
-    return !stat(path, &st) && S_ISREG(st.st_mode);
-}
-
-/** Cut the last component off a folder.
- *
- * @param dir The folder, shortened in place
- * @return Whether a component was removed
- */
-static bool box_shader_parent(
-    char *dir)
-{
-    char *slash = strrchr(dir, '/');
-    bool result = slash != NULL && slash != dir;
-    if (result) {
-        *slash = '\0';
-    }
-
-    return result;
-}
-
-/** Look for a relative path in a folder and its ancestors.
- *
- * @param dir The folder, shortened in place
- * @param path The relative path
- * @return The path the file was found at, NULL when it was not found
- */
-static char* box_shader_search(
-    char *dir,
-    const char *path)
-{
-    char *result = NULL;
-    do {
-        result = flecs_asprintf("%s/%s", dir, path);
-        if (box_shader_readable(result)) {
-            break;
-        }
-
-        ecs_os_free(result);
-        result = NULL;
-    } while (box_shader_parent(dir));
-
-    return result;
-}
-
-/** Get the folder of the running executable.
- *
- * @param dir Receives the folder
- * @param size Bytes of dir
- * @return Whether the folder is known
- */
-static bool box_shader_exe_dir(
-    char *dir,
-    size_t size)
-{
-    bool result = false;
-#if defined(__APPLE__)
-    uint32_t len = (uint32_t)size;
-    result = !_NSGetExecutablePath(dir, &len);
-#elif defined(__linux__) && !defined(__EMSCRIPTEN__)
-    ssize_t len = readlink("/proc/self/exe", dir, size - 1);
-    result = len > 0;
-    if (result) {
-        dir[len] = '\0';
-    }
-
-#else
-    (void)dir;
-    (void)size;
-#endif
-    if (result) {
-        result = box_shader_parent(dir);
-    }
-
-    return result;
-}
-
-char* box_shader_locate_cwd(
-    const char *path)
-{
-    char *result = NULL;
-    char dir[BOX_SHADER_PATH_MAX];
-    if (!path || !path[0]) {
-        goto done;
-    }
-
-    if (BOX_POSIX_ABSOLUTE(path) || box_shader_readable(path)) {
-        result = box_shader_readable(path) ? ecs_os_strdup(path) : NULL;
-        goto done;
-    }
-
-    if (getcwd(dir, sizeof(dir))) {
-        result = box_shader_search(dir, path);
-    }
-
-done:
-    return result;
-}
-
-char* box_shader_locate(
-    const char *path)
-{
-    char *result = box_shader_locate_cwd(path);
-    char dir[BOX_SHADER_PATH_MAX];
-    if (!result && path && path[0] && !BOX_POSIX_ABSOLUTE(path) &&
-        box_shader_exe_dir(dir, sizeof(dir)))
-    {
-        result = box_shader_search(dir, path);
-    }
-
-    return result;
-}
-
-char* box_shader_read_file(
-    const char *path)
-{
-    char *result = NULL;
-    FILE *f = fopen(path, "rb");
-    long size;
-    if (!f) {
-        goto done;
-    }
-
-    fseek(f, 0, SEEK_END);
-    size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    if (size >= 0) {
-        result = ecs_os_malloc((ecs_size_t)size + 1);
-        result[fread(result, 1, (size_t)size, f)] = '\0';
-    }
-
-    fclose(f);
-done:
-    return result;
-}
-
 /** Add a file to the files of the result once.
  *
  * @param pp The preprocessing
@@ -466,7 +313,7 @@ static char* box_shader_try(
         result = pp->desc->read(pp->desc->ctx, path);
     } else {
         box_file_stamp(path, &stamp);
-        result = box_shader_read_file(path);
+        result = box_file_read(path, 0, NULL);
     }
 
     if (result) {
@@ -503,7 +350,7 @@ static char* box_shader_load(
         }
     }
 
-    candidate = pp->desc->read ? ecs_os_strdup(path) : box_shader_locate(path);
+    candidate = pp->desc->read ? ecs_os_strdup(path) : box_file_locate(path);
     result = candidate ? box_shader_try(pp, candidate) : NULL;
     if (result) {
         *resolved = candidate;

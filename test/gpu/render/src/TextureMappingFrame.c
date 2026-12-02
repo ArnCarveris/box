@@ -14,7 +14,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include "render.h"
-#include "preprocess.h"
+#include "../app/watch.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -122,8 +122,8 @@ static unsigned char* mapping_frame_render(
     ecs_singleton_modified(world, App);
     const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
 
-    char *checker = box_shader_locate("test/integration/visual/assets/checker.png");
-    char *fence = box_shader_locate("test/integration/visual/assets/fence.png");
+    char *checker = box_file_locate("test/integration/visual/assets/checker.png");
+    char *fence = box_file_locate("test/integration/visual/assets/fence.png");
     test_assert(checker != NULL);
     test_assert(fence != NULL);
     ecs_entity_t checker_tex = ecs_entity(world, { .name = "checker_tex" });
