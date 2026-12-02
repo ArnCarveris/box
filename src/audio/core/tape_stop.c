@@ -35,8 +35,7 @@ int32_t box_audio_tape_stop_floats(
     return box_audio_tape_stop_length(sample_rate) * 2;
 }
 
-/** Decode the params of an effect into the target of its tape stop and set the steps of the
- * phase and its exponent.
+/** Set the steps of the phase of a tape stop and its exponent from its target.
  *
  * @param core The core
  * @param fx The effect
@@ -46,7 +45,6 @@ static void box_audio_tape_stop_target(
     box_audio_effect_t *fx)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_TAPE_STOP, (float*)&ts->target);
     ts->down = 1.0 / ((double)ts->target.stop_time * (double)core->sample_rate);
     ts->up = 1.0 / ((double)ts->target.start_time * (double)core->sample_rate);
     ts->power = ts->target.curve == 0 ? 1.0 :

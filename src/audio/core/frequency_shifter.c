@@ -106,19 +106,6 @@ static void box_audio_frequency_shifter_design(
     }
 }
 
-/** Decode the params of an effect into the target of its shifter.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_frequency_shifter_target(
-    const box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER,
-        (float*)&fx->data.frequency_shifter.target);
-}
-
 /** Clear the allpasses, the DC blockers and the feedback.
  *
  * @param fs The shifter
@@ -188,7 +175,6 @@ void box_audio_frequency_shifter_start(
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     double rate = (double)core->sample_rate;
     int32_t c;
-    box_audio_frequency_shifter_target(core, fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
     box_audio_frequency_shifter_clear(fs);
     fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_PI *
@@ -201,24 +187,6 @@ void box_audio_frequency_shifter_start(
         fs->rotor[c][0] = 1;
         fs->rotor[c][1] = 0;
     }
-
-    box_audio_ramp_set(&fs->shift, fs->target.shift);
-    box_audio_ramp_set(&fs->ring, fs->target.mode);
-    box_audio_ramp_set(&fs->stereo, fs->target.stereo);
-    box_audio_ramp_set(&fs->feedback, fs->target.feedback);
-}
-
-void box_audio_frequency_shifter_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
-    int32_t ramp = (int32_t)(BOX_AUDIO_FREQUENCY_SHIFTER_RAMP * core->sample_rate);
-    box_audio_frequency_shifter_target(core, fx);
-    box_audio_ramp_to(&fs->shift, fs->target.shift, ramp);
-    box_audio_ramp_to(&fs->ring, fs->target.mode, ramp);
-    box_audio_ramp_to(&fs->stereo, fs->target.stereo, ramp);
-    box_audio_ramp_to(&fs->feedback, fs->target.feedback, ramp);
 }
 
 /** Run a path of the Hilbert transformer for a frame: sections y = a (x + y[-2]) - x[-2], every
@@ -338,10 +306,6 @@ void box_audio_frequency_shifter_rest(
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     (void)core;
-    box_audio_ramp_set(&fs->shift, fs->shift.target);
-    box_audio_ramp_set(&fs->ring, fs->ring.target);
-    box_audio_ramp_set(&fs->stereo, fs->stereo.target);
-    box_audio_ramp_set(&fs->feedback, fs->feedback.target);
     fs->phase[0] += (uint32_t)frames * box_audio_frequency_shifter_step(fs, fs->shift.value);
     fs->phase[1] += (uint32_t)frames * box_audio_frequency_shifter_step(fs,
         fs->shift.value * (1 - 2 * fs->stereo.value));

@@ -757,15 +757,6 @@ void box_audio_transient_shaper_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
-/** The transient shaper kind: new parameters while it runs.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- */
-void box_audio_transient_shaper_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx);
-
 /** The transient shaper kind: process a block; true once a silent block left its envelopes
  * and its gain at rest.
  *
@@ -860,15 +851,6 @@ void box_audio_vocoder_render(
  * @param fx The effect, in core->effects
  */
 void box_audio_frequency_shifter_start(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx);
-
-/** The frequency shifter kind: new parameters while it runs.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- */
-void box_audio_frequency_shifter_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 

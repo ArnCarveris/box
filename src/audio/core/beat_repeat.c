@@ -73,18 +73,14 @@ int32_t box_audio_beat_repeat_floats(
     return box_audio_beat_repeat_length(sample_rate) * 2;
 }
 
-/** Decode the params of an effect into the target of its beat repeat; a negative grid follows
- * the slice.
+/** Let the grid of the target of a beat repeat follow the slice when it is negative.
  *
- * @param core The core
  * @param fx The effect
  */
 static void box_audio_beat_repeat_target(
-    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_BEAT_REPEAT, (float*)&br->target);
     if (fx->params[BOX_AUDIO_EFFECT_PARAM(box_audio_beat_repeat_params_t, grid)] < 0) {
         br->target.grid = br->target.slice;
     }
@@ -200,7 +196,7 @@ void box_audio_beat_repeat_start(
     box_audio_effect_t *fx)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    box_audio_beat_repeat_target(core, fx);
+    box_audio_beat_repeat_target(fx);
     br->head.length = box_audio_beat_repeat_length(core->sample_rate);
     br->room = box_audio_beat_repeat_room(core->sample_rate);
     br->line[0] = fx->memory;
@@ -227,7 +223,7 @@ void box_audio_beat_repeat_command(
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     bool on;
-    box_audio_beat_repeat_target(core, fx);
+    box_audio_beat_repeat_target(fx);
     on = br->target.active >= 0.5f;
     if (on && !br->on) {
         box_audio_beat_repeat_arm(core, br);

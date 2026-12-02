@@ -44,8 +44,8 @@ int32_t box_audio_chorus_floats(
     return box_audio_chorus_length(sample_rate) * 2;
 }
 
-/** Decode the params of an effect into the target of its chorus and set the step of the LFO,
- * so a change of the rate keeps its phase.
+/** Set the step of the LFO of a chorus from its target, so a change of the rate keeps its
+ * phase.
  *
  * @param core The core
  * @param fx The effect
@@ -55,7 +55,6 @@ static void box_audio_chorus_target(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_CHORUS, (float*)&ch->target);
     ch->step = (uint32_t)((double)ch->target.rate / (double)core->sample_rate * 4294967296.0);
 }
 
@@ -145,24 +144,11 @@ static void box_audio_chorus_settle(
     box_audio_chorus_place(ch, ch->phase);
 }
 
-/** Get the control blocks of a ramp of BOX_AUDIO_MODULATION_RAMP.
- *
- * @param core The core
- * @return Control blocks
- */
-static int32_t box_audio_chorus_controls(
-    const box_audio_core_t *core)
-{
-    return (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate) /
-        BOX_AUDIO_MODULATION_CONTROL;
-}
-
 void box_audio_chorus_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    float ms = 0.001f * core->sample_rate;
     box_audio_chorus_target(core, fx);
     ch->head.length = box_audio_chorus_length(core->sample_rate);
     ch->line[0] = fx->memory;
@@ -172,10 +158,6 @@ void box_audio_chorus_start(
     ch->control = 0;
     ch->stale = false;
     ch->still = 0;
-    box_audio_ramp_set(&ch->depth, ch->target.depth * ms);
-    box_audio_ramp_set(&ch->delay, ch->target.delay * ms);
-    box_audio_ramp_set(&ch->spread, ch->target.spread);
-    box_audio_ramp_set(&ch->feedback, ch->target.feedback);
     box_audio_chorus_settle(ch);
 }
 
@@ -184,14 +166,7 @@ void box_audio_chorus_command(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    float ms = 0.001f * core->sample_rate;
-    int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
-    int32_t controls = box_audio_chorus_controls(core);
     box_audio_chorus_target(core, fx);
-    box_audio_ramp_to(&ch->depth, ch->target.depth * ms, controls);
-    box_audio_ramp_to(&ch->delay, ch->target.delay * ms, controls);
-    box_audio_ramp_to(&ch->spread, ch->target.spread, controls);
-    box_audio_ramp_to(&ch->feedback, ch->target.feedback, ramp);
     box_audio_effect_swap(core, fx, (int32_t)ch->target.voices != ch->voices);
 }
 
@@ -342,9 +317,5 @@ void box_audio_chorus_rest(
     ch->control = ((ch->control - frames) % BOX_AUDIO_MODULATION_CONTROL +
         BOX_AUDIO_MODULATION_CONTROL) % BOX_AUDIO_MODULATION_CONTROL;
     ch->stale = true;
-    box_audio_ramp_set(&ch->depth, ch->depth.target);
-    box_audio_ramp_set(&ch->delay, ch->delay.target);
-    box_audio_ramp_set(&ch->spread, ch->spread.target);
-    box_audio_ramp_set(&ch->feedback, ch->feedback.target);
     box_audio_chorus_pan(ch);
 }

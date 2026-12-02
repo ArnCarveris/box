@@ -112,8 +112,8 @@ static bool box_audio_eq_wire(
     return c[0] == 1 && c[1] == 0 && c[2] == 0 && c[3] == 0 && c[4] == 0;
 }
 
-/** Set the targets of the bands from the params of an effect, and move each band that
- * changed to them over a ramp, or at once.
+/** Set the coefficients the bands move to from the target of an equalizer, and move each band
+ * that changed to them over a ramp, or at once.
  *
  * @param core The core
  * @param fx The effect
@@ -125,13 +125,11 @@ static void box_audio_eq_target(
     int32_t ramp)
 {
     box_audio_eq_t *eq = &fx->data.eq;
-    box_audio_eq_band_t bands[BOX_AUDIO_EQ_BANDS];
     int32_t b, i;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_EQ, (float*)bands);
     for (b = 0; b < BOX_AUDIO_EQ_BANDS; b ++) {
         box_audio_eq_filter_t *f = &eq->band[b];
         bool same = true;
-        box_audio_eq_coefs(core, &bands[b], f->to);
+        box_audio_eq_coefs(core, &eq->target[b], f->to);
         for (i = 0; i < BOX_AUDIO_EQ_COEFS; i ++) {
             same = same && f->c[i] == f->to[i];
         }

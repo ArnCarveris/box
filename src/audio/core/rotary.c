@@ -50,8 +50,8 @@ int32_t box_audio_rotary_floats(
     return box_audio_rotary_length(sample_rate) * 2;
 }
 
-/** Decode the params of an effect into the target of its rotary, and aim the rotors at the
- * rates of the speed.
+/** Aim the rotors of a rotary at the rates of the speed of its target, with the inertia of
+ * its acceleration.
  *
  * @param core The core
  * @param fx The effect
@@ -63,7 +63,6 @@ static void box_audio_rotary_target(
     box_audio_rotary_t *rt = &fx->data.rotary;
     box_audio_rotary_params_t *t = &rt->target;
     double tau;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_ROTARY, (float*)t);
     rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
         (double)t->speed * (double)(t->drum_fast - t->drum_slow);
     rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +

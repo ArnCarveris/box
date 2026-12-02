@@ -66,8 +66,7 @@ static void box_audio_delay_tap(
     tap->frac = (float)(frames - (double)tap->frames);
 }
 
-/** Decode the params of an effect into the target of its delay and set the coefficient of
- * the damping filters.
+/** Set the coefficient of the damping filters of a delay from its target.
  *
  * @param core The core
  * @param fx The effect
@@ -77,9 +76,7 @@ static void box_audio_delay_target(
     box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    float fc;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_DELAY, (float*)&dl->target);
-    fc = dl->target.damping;
+    float fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {
         dl->damp = (float)(1 - box_audio_exp2(
@@ -136,8 +133,6 @@ void box_audio_delay_start(
     dl->still = 0;
     dl->pending = dl->target.time;
     box_audio_delay_settle(core, dl);
-    box_audio_ramp_set(&dl->feedback, dl->target.feedback);
-    box_audio_ramp_set(&dl->pong, dl->target.ping_pong);
 }
 
 void box_audio_delay_command(
@@ -145,10 +140,7 @@ void box_audio_delay_command(
     box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    int32_t ramp = (int32_t)(BOX_AUDIO_DELAY_RAMP * core->sample_rate);
     box_audio_delay_target(core, fx);
-    box_audio_ramp_to(&dl->feedback, dl->target.feedback, ramp);
-    box_audio_ramp_to(&dl->pong, dl->target.ping_pong, ramp);
     dl->pending = dl->target.time;
     if (fx->idle) {
         box_audio_delay_settle(core, dl);
@@ -273,7 +265,4 @@ void box_audio_delay_rest(
     if (dl->crossfade || dl->pending != dl->to.time) {
         box_audio_delay_settle(core, dl);
     }
-
-    box_audio_ramp_set(&dl->feedback, dl->feedback.target);
-    box_audio_ramp_set(&dl->pong, dl->pong.target);
 }

@@ -33,9 +33,8 @@ int32_t box_audio_vocoder_floats(
         BOX_AUDIO_VOCODER_BANDS_MAX;
 }
 
-/** Decode the params of an effect into the target of its vocoder, its high band an octave or
- * more above the lowest and its low band an octave or more under the high one, and set the
- * coefficients of its envelopes.
+/** Keep the high band of the target of a vocoder an octave or more above the lowest and its
+ * low band an octave or more under the high one, and set the coefficients of its envelopes.
  *
  * @param core The core
  * @param fx The effect
@@ -47,7 +46,6 @@ static void box_audio_vocoder_target(
     box_audio_vocoder_t *v = &fx->data.vocoder;
     float span = (float)box_audio_exp2(BOX_AUDIO_VOCODER_SPAN_MIN);
     double rate = (double)core->sample_rate;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_VOCODER, (float*)&v->target);
     if (v->target.high < BOX_AUDIO_VOCODER_FREQUENCY_MIN * span) {
         v->target.high = BOX_AUDIO_VOCODER_FREQUENCY_MIN * span;
     }

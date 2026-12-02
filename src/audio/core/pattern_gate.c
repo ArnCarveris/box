@@ -20,7 +20,7 @@
 /** Index of the length in the params, after the steps */
 #define BOX_AUDIO_PATTERN_GATE_LENGTH BOX_AUDIO_PATTERN_GATE_STEPS
 
-/** Decode the params of an effect into the target of its pattern gate and set its edges.
+/** Set the steps, the swing and the edges of a pattern gate from its target.
  *
  * @param core The core
  * @param fx The effect
@@ -31,7 +31,6 @@ static void box_audio_pattern_gate_target(
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
     box_audio_pattern_gate_params_t *t = &g->target;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_PATTERN_GATE, (float*)t);
     g->length = (int32_t)(t->length + 0.5f);
     g->rate = (double)t->rate;
     g->swing = (double)t->swing;

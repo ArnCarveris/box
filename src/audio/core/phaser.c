@@ -26,8 +26,8 @@
 /** Turns per unit of the phase of the LFO */
 #define BOX_AUDIO_PHASER_TURN (1.0 / 4294967296.0)
 
-/** Decode the params of an effect into the target of its phaser and set the step of the LFO,
- * so a change of the rate keeps its phase.
+/** Set the step of the LFO of a phaser from its target, so a change of the rate keeps its
+ * phase.
  *
  * @param core The core
  * @param fx The effect
@@ -37,7 +37,6 @@ static void box_audio_phaser_target(
     box_audio_effect_t *fx)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_PHASER, (float*)&ph->target);
     ph->step = (uint32_t)((double)ph->target.rate / (double)core->sample_rate * 4294967296.0);
 }
 

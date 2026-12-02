@@ -1395,20 +1395,6 @@ void box_audio_effect_feed_in(
     const box_audio_core_t *core,
     box_audio_effect_t *fx);
 
-/** Decode the params of an effect into the floats of the params struct of a kind, each by
- * the row of the param table of the kind.
- *
- * @param core The core
- * @param fx The effect
- * @param kind The kind that runs it, a box_audio_effect_kind_t
- * @param out Receives the param count of the kind floats
- */
-void box_audio_effect_decode(
-    const box_audio_core_t *core,
-    const box_audio_effect_t *fx,
-    uint32_t kind,
-    float *out);
-
 /** Get the samples of the key bus of an effect that line up with a stretch of its bus, when
  * the key bus renders before it.
  *

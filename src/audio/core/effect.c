@@ -4,14 +4,20 @@
  * in the insert slots of the buses, their moves and their tails.
  *
  * A kind of effect is a row of the table below and a file of its own: it starts on the memory
- * of its slot, smooths its params, renders its wet signal in place and tells when it decayed.
+ * of its slot, renders its wet signal in place and tells when it decayed. This file decodes its
+ * params into its target by its param table and aims and settles the ramps of its ramp table.
  *
- * This file fades the input of a kind with lines in and its wet signal around a reshape, mixes
- * the dry signal, delayed by the latency of a kind, at the wet level, blends a move of an effect
- * out of its bus and into its new place, and fades a tail into the master.
+ * It fades the input of a kind with lines in and its wet signal around a reshape, mixes the dry
+ * signal, delayed by the latency of a kind, at the wet level, blends a move of an effect out of
+ * its bus and into its new place, and fades a tail into the master.
  */
 
 #include "internal.h"
+
+/** A ramp of a kind that aims at a param, a step per frame or per control block of frames */
+#define BOX_AUDIO_EFFECT_RAMP(member, T, param, seconds, control, flags) \
+    { BOX_AUDIO_EFFECT_RAMP_AT(member), BOX_AUDIO_EFFECT_PARAM(T, param), seconds, control, \
+        flags }
 
 /** Decodes to 0 or 1 at 0.5 */
 #define BOX_AUDIO_EFFECT_SWITCH { 0, 1, 0, BOX_AUDIO_EFFECT_PARAM_SWITCH }
@@ -59,6 +65,12 @@ static const box_audio_effect_param_t box_audio_filter_param_table[
     { 0, 1 }
 };
 
+/** Ramps of a filter */
+static const box_audio_effect_ramp_def_t box_audio_filter_ramp_table[] = {
+    BOX_AUDIO_EFFECT_RAMP(filter.drive, box_audio_filter_params_t, drive,
+        BOX_AUDIO_FILTER_RAMP, 1, 0)
+};
+
 /** Params of a compressor */
 static const box_audio_effect_param_t box_audio_compressor_param_table[
     BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_compressor_params_t)] =
@@ -94,6 +106,14 @@ static const box_audio_effect_param_t box_audio_delay_param_table[
     { 0, 1 }
 };
 
+/** Ramps of a delay */
+static const box_audio_effect_ramp_def_t box_audio_delay_ramp_table[] = {
+    BOX_AUDIO_EFFECT_RAMP(delay.feedback, box_audio_delay_params_t, feedback,
+        BOX_AUDIO_DELAY_RAMP, 1, 0),
+    BOX_AUDIO_EFFECT_RAMP(delay.pong, box_audio_delay_params_t, ping_pong,
+        BOX_AUDIO_DELAY_RAMP, 1, 0)
+};
+
 /** Params of a phaser */
 static const box_audio_effect_param_t box_audio_phaser_param_table[
     BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_phaser_params_t)] =
@@ -121,6 +141,18 @@ static const box_audio_effect_param_t box_audio_chorus_param_table[
         BOX_AUDIO_EFFECT_PARAM_NAN_ZERO }
 };
 
+/** Ramps of a chorus */
+static const box_audio_effect_ramp_def_t box_audio_chorus_ramp_table[] = {
+    BOX_AUDIO_EFFECT_RAMP(chorus.depth, box_audio_chorus_params_t, depth,
+        BOX_AUDIO_MODULATION_RAMP, BOX_AUDIO_MODULATION_CONTROL, BOX_AUDIO_EFFECT_RAMP_MS),
+    BOX_AUDIO_EFFECT_RAMP(chorus.delay, box_audio_chorus_params_t, delay,
+        BOX_AUDIO_MODULATION_RAMP, BOX_AUDIO_MODULATION_CONTROL, BOX_AUDIO_EFFECT_RAMP_MS),
+    BOX_AUDIO_EFFECT_RAMP(chorus.spread, box_audio_chorus_params_t, spread,
+        BOX_AUDIO_MODULATION_RAMP, BOX_AUDIO_MODULATION_CONTROL, 0),
+    BOX_AUDIO_EFFECT_RAMP(chorus.feedback, box_audio_chorus_params_t, feedback,
+        BOX_AUDIO_MODULATION_RAMP, 1, 0)
+};
+
 /** Params of a saturator; a rate under BOX_AUDIO_SATURATOR_RATE_MIN other than 0 rises to it
  * in saturator.c */
 static const box_audio_effect_param_t box_audio_saturator_param_table[
@@ -143,6 +175,14 @@ static const box_audio_effect_param_t box_audio_transient_shaper_param_table[
 {
     { -1, 1 },
     { -1, 1 }
+};
+
+/** Ramps of a transient shaper */
+static const box_audio_effect_ramp_def_t box_audio_transient_shaper_ramp_table[] = {
+    BOX_AUDIO_EFFECT_RAMP(transient_shaper.attack, box_audio_transient_shaper_params_t, attack,
+        BOX_AUDIO_TRANSIENT_RAMP, 1, 0),
+    BOX_AUDIO_EFFECT_RAMP(transient_shaper.sustain, box_audio_transient_shaper_params_t,
+        sustain, BOX_AUDIO_TRANSIENT_RAMP, 1, 0)
 };
 
 /** Params of a vocoder; vocoder.c keeps the low band an octave under the high one */
@@ -169,6 +209,18 @@ static const box_audio_effect_param_t box_audio_frequency_shifter_param_table[
     { 0, 1 },
     { -BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX },
     { 0, 1 }
+};
+
+/** Ramps of a frequency shifter */
+static const box_audio_effect_ramp_def_t box_audio_frequency_shifter_ramp_table[] = {
+    BOX_AUDIO_EFFECT_RAMP(frequency_shifter.shift, box_audio_frequency_shifter_params_t, shift,
+        BOX_AUDIO_FREQUENCY_SHIFTER_RAMP, 1, 0),
+    BOX_AUDIO_EFFECT_RAMP(frequency_shifter.ring, box_audio_frequency_shifter_params_t, mode,
+        BOX_AUDIO_FREQUENCY_SHIFTER_RAMP, 1, 0),
+    BOX_AUDIO_EFFECT_RAMP(frequency_shifter.stereo, box_audio_frequency_shifter_params_t,
+        stereo, BOX_AUDIO_FREQUENCY_SHIFTER_RAMP, 1, 0),
+    BOX_AUDIO_EFFECT_RAMP(frequency_shifter.feedback, box_audio_frequency_shifter_params_t,
+        feedback, BOX_AUDIO_FREQUENCY_SHIFTER_RAMP, 1, 0)
 };
 
 /** Params of a pitch shifter */
@@ -253,6 +305,10 @@ static const box_audio_effect_param_t box_audio_tape_stop_param_table[
 #define BOX_AUDIO_EFFECT_PARAMS_OF(table) \
     .params = table, .param_count = (int32_t)(sizeof(table) / sizeof(table[0]))
 
+/** The ramp table of a kind, for its row of the kinds */
+#define BOX_AUDIO_EFFECT_RAMPS_OF(table) \
+    .ramps = table, .ramp_count = (int32_t)(sizeof(table) / sizeof(table[0]))
+
 /** The kinds of effects by box_audio_effect_kind_t */
 static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KINDS] = {
     [BOX_AUDIO_EFFECT_NONE] = { 0 },
@@ -279,6 +335,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_FILTER] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_filter_param_table),
+        BOX_AUDIO_EFFECT_RAMPS_OF(box_audio_filter_ramp_table),
         .swap = BOX_AUDIO_FILTER_RAMP,
         .swap_dry = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_filter_params_t, mix),
@@ -303,6 +360,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_delay_param_table),
+        BOX_AUDIO_EFFECT_RAMPS_OF(box_audio_delay_ramp_table),
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_delay_params_t, mix),
         .floats = box_audio_delay_floats,
@@ -326,6 +384,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_CHORUS] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_chorus_param_table),
+        BOX_AUDIO_EFFECT_RAMPS_OF(box_audio_chorus_ramp_table),
         .feed = true,
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_chorus_params_t, mix),
@@ -350,9 +409,9 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_TRANSIENT_SHAPER] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_transient_shaper_param_table),
+        BOX_AUDIO_EFFECT_RAMPS_OF(box_audio_transient_shaper_ramp_table),
         .mix = -1,
         .start = box_audio_transient_shaper_start,
-        .command = box_audio_transient_shaper_command,
         .render = box_audio_transient_shaper_render,
         .decay = box_audio_transient_shaper_decay,
         .rest = box_audio_transient_shaper_rest
@@ -369,9 +428,9 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_frequency_shifter_param_table),
+        BOX_AUDIO_EFFECT_RAMPS_OF(box_audio_frequency_shifter_ramp_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_frequency_shifter_params_t, mix),
         .start = box_audio_frequency_shifter_start,
-        .command = box_audio_frequency_shifter_command,
         .render = box_audio_frequency_shifter_render,
         .decay = box_audio_frequency_shifter_decay,
         .rest = box_audio_frequency_shifter_rest
@@ -481,16 +540,98 @@ done:
     return v;
 }
 
-void box_audio_effect_decode(
+/** Get the frames a ramp of a kind moves over, in its steps.
+ *
+ * @param core The core
+ * @param row The row of the ramp
+ * @return The steps
+ */
+static int32_t box_audio_effect_ramp_steps(
     const box_audio_core_t *core,
-    const box_audio_effect_t *fx,
-    uint32_t kind,
-    float *out)
+    const box_audio_effect_ramp_def_t *row)
 {
-    const box_audio_effect_def_t *k = box_audio_effect_kind(kind);
+    return (int32_t)(row->seconds * core->sample_rate) / row->control;
+}
+
+/** Get the value a ramp of a kind aims at for its decoded param.
+ *
+ * @param core The core
+ * @param row The row of the ramp
+ * @param v The param
+ * @return The aim
+ */
+static float box_audio_effect_ramp_aim(
+    const box_audio_core_t *core,
+    const box_audio_effect_ramp_def_t *row,
+    float v)
+{
+    if (row->flags & BOX_AUDIO_EFFECT_RAMP_MS) {
+        v *= 0.001f * core->sample_rate;
+    } else if (row->flags & BOX_AUDIO_EFFECT_RAMP_MS_SECONDS) {
+        v = v * 0.001f * core->sample_rate;
+    }
+
+    return v;
+}
+
+/** Get a ramp of the state of an effect by its row.
+ *
+ * @param fx The effect
+ * @param row The row of the ramp
+ * @return The ramp
+ */
+static box_audio_ramp_t* box_audio_effect_ramp(
+    box_audio_effect_t *fx,
+    const box_audio_effect_ramp_def_t *row)
+{
+    return (box_audio_ramp_t*)(void*)((uint8_t*)&fx->data + row->at);
+}
+
+/** Decode the params of an effect into the target of its kind and aim the ramps of the kind at
+ * it.
+ *
+ * @param core The core
+ * @param fx The effect
+ * @param k Its kind
+ * @param jump Whether the ramps jump to their aims rather than move
+ */
+static void box_audio_effect_target(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx,
+    const box_audio_effect_def_t *k,
+    bool jump)
+{
+    float *target = (float*)(void*)&fx->data;
     int32_t i;
     for (i = 0; i < k->param_count; i ++) {
-        out[i] = box_audio_effect_param(core, &k->params[i], fx->params[i]);
+        target[i] = box_audio_effect_param(core, &k->params[i], fx->params[i]);
+    }
+
+    for (i = 0; i < k->ramp_count; i ++) {
+        const box_audio_effect_ramp_def_t *row = &k->ramps[i];
+        box_audio_ramp_t *ramp = box_audio_effect_ramp(fx, row);
+        float aim = box_audio_effect_ramp_aim(core, row, target[row->param]);
+        if (jump) {
+            box_audio_ramp_set(ramp, aim);
+        } else {
+            box_audio_ramp_to(ramp, aim, box_audio_effect_ramp_steps(core, row));
+        }
+    }
+}
+
+/** Settle the ramps of the kind of an effect at their aims.
+ *
+ * @param fx The effect
+ * @param k Its kind
+ */
+static void box_audio_effect_settle(
+    box_audio_effect_t *fx,
+    const box_audio_effect_def_t *k)
+{
+    int32_t i;
+    for (i = 0; i < k->ramp_count; i ++) {
+        box_audio_ramp_t *ramp = box_audio_effect_ramp(fx, &k->ramps[i]);
+        box_audio_ramp_set(ramp, ramp->target);
     }
 }
 
@@ -557,20 +698,17 @@ static bool box_audio_effect_ready(
     return !need || (fx->memory && fx->floats >= need);
 }
 
-/** Get the wet level the params of an effect ask for.
+/** Get the wet level of the target of an effect.
  *
- * @param core The core
  * @param k Its kind
  * @param fx The effect
  * @return The level, 0..1, 1 for a kind without one
  */
 static float box_audio_effect_mix(
-    const box_audio_core_t *core,
     const box_audio_effect_def_t *k,
     const box_audio_effect_t *fx)
 {
-    return k->mix >= 0 ?
-        box_audio_effect_param(core, &k->params[k->mix], fx->params[k->mix]) : 1.0f;
+    return k->mix >= 0 ? ((const float*)(const void*)&fx->data)[k->mix] : 1.0f;
 }
 
 void box_audio_effect_feed_in(
@@ -652,7 +790,8 @@ static void box_audio_effect_begin(
 {
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
     int32_t i;
-    box_audio_ramp_set(&fx->mix, box_audio_effect_mix(core, k, fx));
+    box_audio_effect_target(core, fx, k, true);
+    box_audio_ramp_set(&fx->mix, box_audio_effect_mix(k, fx));
     box_audio_ramp_set(&fx->feed, 1);
     box_audio_ramp_set(&fx->fade, 1);
     fx->swap = false;
@@ -679,9 +818,12 @@ static void box_audio_effect_aim(
     box_audio_effect_t *fx)
 {
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
-    box_audio_ramp_to(&fx->mix, box_audio_effect_mix(core, k, fx),
+    box_audio_effect_target(core, fx, k, false);
+    box_audio_ramp_to(&fx->mix, box_audio_effect_mix(k, fx),
         (int32_t)(BOX_AUDIO_EFFECT_MIX_RAMP * core->sample_rate));
-    k->command(core, fx);
+    if (k->command) {
+        k->command(core, fx);
+    }
 }
 
 /** Put an effect in the mask of the bus it renders on, or of the tails, or in none.
@@ -1222,7 +1364,11 @@ static void box_audio_effect_run(
 
     blend = fx->blend.left > 0 || fx->blend.value != 1.0f;
     if (fx->idle && silent) {
-        k->rest(core, fx, frames);
+        box_audio_effect_settle(fx, k);
+        if (k->rest) {
+            k->rest(core, fx, frames);
+        }
+
         box_audio_ramp_set(&fx->mix, fx->mix.target);
         box_audio_ramp_set(&fx->feed, fx->feed.target);
         box_audio_ramp_skip(&fx->blend, frames);

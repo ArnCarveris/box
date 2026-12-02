@@ -238,18 +238,6 @@ static void box_audio_reverb_apply(
     rv->damp = rv->damp_target;
 }
 
-/** Decode the params of an effect into the target of its reverb.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_reverb_target(
-    const box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_REVERB, (float*)&fx->data.reverb.target);
-}
-
 /** Get the pitch ratio of the shimmer of the target.
  *
  * @param rv The reverb
@@ -266,7 +254,6 @@ void box_audio_reverb_start(
     box_audio_effect_t *fx)
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
-    box_audio_reverb_target(core, fx);
     box_audio_reverb_apply(core, fx);
     box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
     box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
@@ -278,7 +265,6 @@ void box_audio_reverb_command(
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
     int32_t i;
-    box_audio_reverb_target(core, fx);
     box_audio_reverb_gains(core, rv);
     for (i = 0; fx->idle && i < BOX_AUDIO_REVERB_LINES; i ++) {
         rv->gain[i] = rv->gain_target[i];

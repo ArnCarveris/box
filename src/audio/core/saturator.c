@@ -37,18 +37,15 @@ static inline float box_audio_saturator_abs(
     return v < 0 ? -v : v;
 }
 
-/** Decode the params of an effect into the target of its saturator; a rate under
- * BOX_AUDIO_SATURATOR_RATE_MIN other than 0 rises to it.
+/** Raise a rate of the target of a saturator under BOX_AUDIO_SATURATOR_RATE_MIN other than 0
+ * to it.
  *
- * @param core The core
  * @param fx The effect
  */
 static void box_audio_saturator_target(
-    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_saturator_t *s = &fx->data.saturator;
-    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_SATURATOR, (float*)&s->target);
     if (s->target.rate > 0 && s->target.rate < BOX_AUDIO_SATURATOR_RATE_MIN) {
         s->target.rate = BOX_AUDIO_SATURATOR_RATE_MIN;
     }
@@ -351,7 +348,7 @@ void box_audio_saturator_start(
     box_audio_saturator_t *s = &fx->data.saturator;
     float low, high, rate;
     int32_t c;
-    box_audio_saturator_target(core, fx);
+    box_audio_saturator_target(fx);
     s->high_off = BOX_AUDIO_SATURATOR_CUT_NYQUIST * core->sample_rate;
     s->rate_off = core->sample_rate;
     s->mode = (int32_t)s->target.mode;
@@ -393,7 +390,7 @@ void box_audio_saturator_command(
     box_audio_saturator_t *s = &fx->data.saturator;
     int32_t ramp = (int32_t)(BOX_AUDIO_SATURATOR_RAMP * core->sample_rate);
     float low, high, rate;
-    box_audio_saturator_target(core, fx);
+    box_audio_saturator_target(fx);
     box_audio_saturator_filters(s, &low, &high, &rate);
     if ((int32_t)s->target.mode != s->mode) {
         s->mode = (int32_t)s->target.mode;
