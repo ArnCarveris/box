@@ -137,7 +137,7 @@ static void OreBlinkUpdate(
     ecs_iter_t *it)
 {
     const OreClock *clock = ecs_field(it, OreClock, 0);
-    OreBlink *blink = ecs_field(it, OreBlink, 1);
+    const OreBlink *blink = ecs_field(it, OreBlink, 1);
     float t = clock->elapsed;
     float lamp = t * ORE_CFG(it->world, "lampRate");
     OreBlink next = {
@@ -147,8 +147,7 @@ static void OreBlinkUpdate(
     };
 
     if (next.fast != blink->fast || next.slow != blink->slow || next.lamp != blink->lamp) {
-        *blink = next;
-        ecs_singleton_modified(it->stage, OreBlink);
+        ecs_singleton_set_ptr(it->stage, OreBlink, &next);
     }
 }
 
@@ -392,7 +391,7 @@ void ore_flow_import(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
-            { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsInOut },
+            { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
         .callback = OreBlinkUpdate

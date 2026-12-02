@@ -8,19 +8,13 @@
  * ORE_POWER_LEVELS, at most cfg.powerBars in total. The multiplier of a category is its level
  * times cfg.powerStep; a building without a category has multiplier 1.
  *
- * The status lamps are written only when the power state, the allocation, the blink signals, a
- * building or a lamp changed (OreLamps), and only the values that differ.
+ * The status lamps are written only when the work of their building, the blink signals or the
+ * lamp changed (change detection), and only the values that differ.
  */
 
 #include "game.h"
 
-/** Get the level of a category.
- *
- * @param alloc The allocation, NULL for none
- * @param cat The category of a building, NULL for none
- * @return The level, -1 without a category or allocation
- */
-static int32_t ore_power_kind_level(
+int32_t ore_power_kind_level(
     const OrePowerAlloc *alloc,
     const OrePowerCategory *cat)
 {
@@ -225,42 +219,6 @@ static void OreDrillMine(
     }
 }
 
-/** Count a change the status lamps have to show.
- *
- * @param it Iterator over the entities whose component changed
- */
-static void OreLampsTouch(
-    ecs_iter_t *it)
-{
-    OreLamps *lamps = ecs_singleton_get_mut(it->world, OreLamps);
-    if (lamps) {
-        lamps->version ++;
-    }
-}
-
-/** Find the building a lamp is part of: the nearest ancestor with OreBuilding. The lamps of a
- * ghost or of a model that is not placed have none.
- *
- * @param world The world
- * @param e The bulb of the lamp
- * @return The building, 0 for none
- */
-static ecs_entity_t ore_lamp_owner(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    while (e && !result && !ecs_has_id(world, e, OreGhost)) {
-        if (ecs_owns(world, e, OreBuilding)) {
-            result = e;
-        } else {
-            e = ecs_get_parent(world, e);
-        }
-    }
-
-    return result;
-}
-
 /** Show the state of a lamp; only the values that differ are written.
  *
  * @param stage The stage of the system
@@ -302,58 +260,36 @@ static void ore_lamp_show(
     }
 }
 
-/** Color the status lamps by the power of their buildings: dead in a blackout (a consumer) or
- * at level 0, blinking with the lamp signal, else by the level of the category.
+/** Color the status lamps by the power of their buildings: dead for a starved consumer or at
+ * level 0, blinking with the lamp signal, else by the level of the category. Change detection
+ * skips the lamps whose building's work, blink signal and own values did not change.
  *
- * Only runs through the lamps when OreLamps counted a change since the last time.
- *
- * @param it Iterator with OreLamps, OrePowerState, OrePowerAlloc and OreBlink, while playing;
- * its context is the query of the lamps
+ * @param it Iterator over the lamps, with the work rate of their building and OreBlink, while
+ * playing
  */
 static void OreStatusLamps(
     ecs_iter_t *it)
 {
-    OreLamps *lamps = ecs_field(it, OreLamps, 0);
-    const OrePowerState *power = ecs_field(it, OrePowerState, 1);
-    const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 2);
-    const OreBlink *blink = ecs_field(it, OreBlink, 3);
-    int32_t i, level, version = lamps->version;
-    ecs_iter_t qit;
-    ecs_entity_t owner;
-    bool dead;
-    if (version == lamps->applied) {
+    const OreStatusLamp *lamp = ecs_field(it, OreStatusLamp, 0);
+    const Rgb *rgb = ecs_field(it, Rgb, 1);
+    const Emissive *em = ecs_field(it, Emissive, 2);
+    const PointLight *pl = ecs_field(it, PointLight, 3);
+    const OreWorkRate *rate = ecs_field(it, OreWorkRate, 4);
+    const OreBlink *blink = ecs_field(it, OreBlink, 5);
+    bool dead = rate->starved || rate->level == 0;
+    int32_t i;
+    if (!ecs_iter_changed(it)) {
         goto done;
     }
 
-    qit = ecs_query_iter(it->world, it->ctx);
-    while (ecs_query_next(&qit)) {
-        OreStatusLamp *lamp = ecs_field(&qit, OreStatusLamp, 0);
-        const Rgb *rgb = ecs_field(&qit, Rgb, 1);
-        const Emissive *em = ecs_field(&qit, Emissive, 2);
-        const PointLight *pl = ecs_field(&qit, PointLight, 3);
-        for (i = 0; i < qit.count; i ++) {
-            if (!lamp[i].owner) {
-                owner = ore_lamp_owner(it->world, qit.entities[i]);
-                lamp[i].owner = owner;
-                lamp[i].consumer = owner && ecs_has(it->world, owner, OrePowerConsumer);
-            }
-
-            owner = lamp[i].owner;
-            if (!owner || !ecs_is_alive(it->world, owner)) {
-                continue;
-            }
-
-            level = ore_power_kind_level(alloc, ecs_get(it->world, owner, OrePowerCategory));
-            dead = (power->blackout && lamp[i].consumer) || level == 0;
-            ore_lamp_show(it->stage, qit.entities[i], &rgb[i], em ? &em[i] : NULL,
-                pl ? &pl[i] : NULL,
-                dead ? lamp[i].dead : (level == 1 ? lamp[i].warn :
-                    (level == 2 ? lamp[i].ok : lamp[i].live)),
-                !dead || blink->lamp, &lamp[i]);
-        }
+    for (i = 0; i < it->count; i ++) {
+        ore_lamp_show(it->stage, it->entities[i], &rgb[i], em ? &em[i] : NULL,
+            pl ? &pl[i] : NULL,
+            dead ? lamp[i].dead : (rate->level == 1 ? lamp[i].warn :
+                (rate->level == 2 ? lamp[i].ok : lamp[i].live)),
+            !dead || blink->lamp, &lamp[i]);
     }
 
-    lamps->applied = version;
 done:
     return;
 }
@@ -376,38 +312,13 @@ static void ore_power_set_function(
         ore_power_set(ctx->world, *(int32_t*)argv[0].ptr, *(int32_t*)argv[1].ptr);
 }
 
-/** Register the observers that count the changes the status lamps show.
- *
- * @param world The world
- */
-static void ore_lamps_observe(
-    ecs_world_t *world)
-{
-    const char *names[] = {
-        "OreLampsPower", "OreLampsAlloc", "OreLampsBlink", "OreLampsBuilding", "OreLampsLamp"
-    };
-    ecs_id_t ids[] = {
-        ecs_id(OrePowerState), ecs_id(OrePowerAlloc), ecs_id(OreBlink), ecs_id(OreBuilding),
-        ecs_id(OreStatusLamp)
-    };
-    int32_t i;
-    for (i = 0; i < 5; i ++) {
-        ecs_observer(world, {
-            .entity = ecs_entity(world, { .name = names[i] }),
-            .query.terms = {{ .id = ids[i], .src.id = EcsSelf, .inout = EcsInOutNone }},
-            .events = { EcsOnSet },
-            .callback = OreLampsTouch
-        });
-    }
-}
-
 void ore_power_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
-    ecs_query_t *buildings, *lamps;
+    ecs_query_t *buildings;
 
     ecs_add_pair(world, ecs_id(OrePowerConsumer), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OrePowerProducer), EcsOnInstantiate, EcsInherit);
@@ -415,7 +326,6 @@ void ore_power_import(
     ecs_add_pair(world, ecs_id(OreWorker), EcsOnInstantiate, EcsInherit);
     ecs_singleton_ensure(world, OrePowerAlloc);
     ecs_singleton_ensure(world, OrePowerState);
-    ecs_singleton_ensure(world, OreLamps);
 
     buildings = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "OrePowerBuildings" }),
@@ -425,18 +335,6 @@ void ore_power_import(
               .inout = EcsIn, .oper = EcsOptional },
             { .id = ecs_id(OrePowerConsumer), .src.id = EcsSelf | EcsUp, .trav = EcsIsA,
               .inout = EcsIn, .oper = EcsOptional }
-        },
-        .cache_kind = EcsQueryCacheAuto
-    });
-
-    lamps = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "OreStatusLampQuery" }),
-        .terms = {
-            { .id = ecs_id(OreStatusLamp), .src.id = EcsSelf },
-            { .id = ecs_id(Rgb), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(Emissive), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsIn,
-              .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
@@ -451,8 +349,6 @@ void ore_power_import(
         .events = { EcsOnSet },
         .callback = OreWorkerPlace
     });
-
-    ore_lamps_observe(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "OrePowerUpdate" }),
@@ -505,14 +401,18 @@ void ore_power_import(
         .entity = ecs_entity(world, { .name = "OreStatusLamps" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreLamps), .src.id = ecs_id(OreLamps), .inout = EcsInOut },
-            { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
-            { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
+            { .id = ecs_id(OreStatusLamp), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(Rgb), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(Emissive), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional },
+            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsIn,
+              .oper = EcsOptional },
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
-        .callback = OreStatusLamps,
-        .ctx = lamps
+        .query.cache_kind = EcsQueryCacheAuto,
+        .query.flags = EcsQueryDetectChanges,
+        .callback = OreStatusLamps
     });
 
     ecs_function(world, {

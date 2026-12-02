@@ -479,17 +479,18 @@ ECS_STRUCT(OreStatusLamp, {
     Rgb ok;              /**< Color at level 2 */
     float strength;      /**< Emissive strength while lit */
     float light;         /**< Intensity of the bulb's point light while lit */
-    ecs_entity_t owner;  /**< The building, found by OrePower, 0 until then */
-    bool consumer;       /**< The building draws power, so a blackout kills the lamp */
 });
 
-/** The status lamps to update, a singleton: observers count version up when the power state,
- * the allocation, the blink signals, a building or a lamp change, and OreStatusLamps updates
- * every lamp while applied lags behind.
+/** The work of a placed building, added with OreBuilding, which its animated parts, work lights
+ * and status lamps read: OreWorkRates computes it while playing and marks it changed only when
+ * it changes.
  */
-ECS_STRUCT(OreLamps, {
-    int32_t version; /**< Changes counted */
-    int32_t applied; /**< The version the lamps show */
+ECS_STRUCT(OreWorkRate, {
+    float value;   /**< The original's oreWorkRate: 0 for a starved consumer, a drill that does
+                    *   not mine and an idle crafter, else the multiplier of its category, 1
+                    *   without one */
+    int32_t level; /**< Level of its category, -1 without one */
+    bool starved;  /**< It draws power in a blackout */
 });
 
 /** A part of a building that spins about its y while the building works, the original's Spinner
@@ -498,7 +499,6 @@ ECS_STRUCT(OreLamps, {
  */
 ECS_STRUCT(OreSpinner, {
     float speed;        /**< Radians a second at work rate 1 */
-    ecs_entity_t owner; /**< The building, found by OreSpinners, 0 until then */
 });
 
 /** A part of a building that strokes while the building works, the original's Piston (the
@@ -517,7 +517,6 @@ ECS_STRUCT(OrePiston, {
     float impact;       /**< Height of the plays at the bottom of the stroke above the part */
     ecs_entity_t burst; /**< One shot effect played at the bottom of the stroke, 0 for none */
     ecs_entity_t spark; /**< Second one shot effect played with it, 0 for none */
-    ecs_entity_t owner; /**< The building, found by OrePistons, 0 until then */
     bool slide;         /**< The part moves along z instead of y */
 });
 
@@ -530,7 +529,6 @@ ECS_STRUCT(OreShake, {
     float frequency;    /**< Shakes a second at work rate 1 */
     float phase;        /**< Phase of the shake in radians */
     float rest;         /**< Position.y of the part at rest, taken when it first runs */
-    ecs_entity_t owner; /**< The building, found by OreShakes, 0 until then */
     bool ready;         /**< rest was taken */
 });
 
@@ -542,16 +540,13 @@ ECS_STRUCT(OreVent, {
     float interval;     /**< Seconds between two puffs at work rate 1, 0.5 for 0 or less */
     float timer;        /**< Seconds to the next puff at work rate 1 */
     ecs_entity_t burst; /**< The one shot effect, SmokePuff */
-    ecs_entity_t owner; /**< The building, found by OreVents, 0 until then */
 });
 
 /** An emitter of a building that plays while the building works, the original's WorkEmitter
  * (the factory's vent steam, the drill's dust): OreWorkEmitters plays its ParticlePlayback while
  * the work rate is above 0 and stops it otherwise.
  */
-ECS_STRUCT(OreWorkEmitter, {
-    ecs_entity_t owner; /**< The building, found by OreWorkEmitters, 0 until then */
-});
+extern ECS_TAG_DECLARE(OreWorkEmitter);
 
 /** An emissive part of a building that glows while the building works, the original's
  * WorkLight (the factory's hot plate and work glow, the bulbs of the work lamps).
@@ -572,7 +567,6 @@ ECS_STRUCT(OreWorkLight, {
     float hold;          /**< Seconds it stays lit after the work stops */
     float hot;           /**< Seconds of hold left */
     float level;         /**< How lit it is, 0 to 1 */
-    ecs_entity_t owner;  /**< The building, found by OreWorkLights, 0 until then */
     ecs_entity_t piston; /**< The piston of the building the pulse follows, 0 until found */
     bool power;          /**< It lights while the building has power, working or not */
 });
@@ -1877,6 +1871,16 @@ void ore_inventory_screen_import(
  */
 void ore_rocket_import(
     ecs_world_t *world);
+
+/** Get the level of a power category.
+ *
+ * @param alloc The allocation, NULL for none
+ * @param cat The category of a building, NULL for none
+ * @return The level, -1 without a category or allocation
+ */
+int32_t ore_power_kind_level(
+    const OrePowerAlloc *alloc,
+    const OrePowerCategory *cat);
 
 /** Get the multiplier of a power category: its level times step. A system over many
  * buildings reads OrePowerAlloc and cfg.powerStep once.
