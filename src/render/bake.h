@@ -80,8 +80,28 @@ typedef void (*box_bake_light_mark_t)(
     void *ctx,
     const box_render_light_t *light);
 
-/** Weight of a new measurement in the GPU time per probe */
-#define BOX_BAKE_SMOOTHING (0.5f)
+/** Weight of a new measurement in the GPU time per probe capture */
+#define BOX_RENDER_PROBE_SMOOTHING (0.5f)
+
+/** GPU milliseconds per probe capture assumed until the backend measured one */
+#define BOX_RENDER_PROBE_MS (1.0f)
+
+/** The GPU time per probe capture of the bake or the reflection extract, which sizes the
+ * captures a frame budget holds */
+typedef struct box_render_probe_time_t {
+    float ms;               /**< GPU milliseconds per probe capture */
+    bool measured;          /**< ms comes from a measurement */
+} box_render_probe_time_t;
+
+/** Take the GPU time of the captures the backend measured into the time per probe capture,
+ * smoothed by BOX_RENDER_PROBE_SMOOTHING once it was measured.
+ *
+ * @param t The time per probe capture
+ * @param timing The measurement, ignored without probes
+ */
+void box_render_probe_time_measure(
+    box_render_probe_time_t *t,
+    const box_render_bake_timing_t *timing);
 
 /** A probe waiting for its capture and its squared distance to the nearest camera */
 typedef struct box_bake_pick_t {
@@ -197,13 +217,11 @@ typedef struct box_render_bake_t {
     ecs_query_t *blends;    /**< Shapes with a TextureBlend, owned or inherited, whose layers
                              *   a change of a layer entity reaches */
     ecs_vec_t volumes;      /**< box_bake_volume_t */
-    ecs_vec_t free_handles; /**< uint32_t, volume handles to reuse */
-    uint32_t next_handle;   /**< Next volume handle */
+    box_render_handles_t handles; /**< Volume handles */
     ecs_vec_t hits;         /**< ecs_entity_t, scratch of the overlap queries */
     ecs_vec_t picks;        /**< box_bake_pick_t, scratch of the choice of the next probes */
     ecs_vec_t captured;     /**< box_render_bake_result_t, scratch of the reported captures */
-    float probe_ms;         /**< GPU milliseconds per probe capture */
-    bool measured;          /**< probe_ms comes from a measurement */
+    box_render_probe_time_t time; /**< GPU time per probe capture */
     int32_t pending;        /**< Probes left in the volumes that can progress */
     ecs_vec_t changes;      /**< box_bake_change_t, shapes changed since the last extract */
     ecs_vec_t layered;      /**< ecs_entity_t, entities whose PbrTextures or TextureTransform

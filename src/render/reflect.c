@@ -38,12 +38,6 @@
 /** Cubemap faces of a probe, each a layer of the cubemap array */
 #define BOX_REFLECT_FACES (6)
 
-/** GPU milliseconds per probe capture assumed until the backend measured one */
-#define BOX_REFLECT_PROBE_MS (1.0f)
-
-/** Weight of a new measurement in the GPU time per probe capture */
-#define BOX_REFLECT_SMOOTHING (0.5f)
-
 /** Probes captured per scene and frame at most outside a headless run */
 #define BOX_REFLECT_FRAME_MAX (64)
 
@@ -62,12 +56,10 @@ typedef struct box_render_reflect_t {
     ecs_query_t *bakes;     /**< Entities with ReflectionBake and their scene */
     ecs_query_t *probes;    /**< Entities with ReflectionProbe, their transform and scene */
     ecs_vec_t scenes;       /**< box_reflect_scene_t */
-    ecs_vec_t free_buffers; /**< uint32_t, reflection probe buffer handles to reuse */
-    uint32_t next_buffer;   /**< Next reflection probe buffer handle */
+    box_render_handles_t buffers; /**< Reflection probe buffer handles */
     ecs_vec_t ranks;        /**< box_reflect_rank_t, scratch of the rankings */
     ecs_vec_t results;      /**< box_render_bake_result_t, scratch of the reported captures */
-    float probe_ms;         /**< GPU milliseconds per probe capture */
-    bool measured;          /**< probe_ms comes from a measurement */
+    box_render_probe_time_t time; /**< GPU time per probe capture */
     int32_t pending;        /**< Probes left in the scenes whose captures can progress */
     int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
@@ -163,11 +155,8 @@ static void box_reflect_handle(
     box_render_reflect_t *r,
     box_reflect_scene_t *s)
 {
-    if (!s->buffer && ecs_vec_count(&r->free_buffers)) {
-        s->buffer = *ecs_vec_last_t(&r->free_buffers, uint32_t);
-        ecs_vec_remove_last(&r->free_buffers);
-    } else if (!s->buffer) {
-        s->buffer = r->next_buffer ++;
+    if (!s->buffer) {
+        s->buffer = box_render_handles_take(&r->buffers);
     }
 }
 
@@ -193,7 +182,7 @@ static void box_reflect_release(
             s->cubes = 0;
         }
 
-        *ecs_vec_append_t(NULL, &r->free_buffers, uint32_t) = s->buffer;
+        box_render_handles_release(&r->buffers, s->buffer);
         s->buffer = 0;
         s->capacity = 0;
         s->sent = false;
@@ -1325,7 +1314,7 @@ static int32_t box_reflect_budget(
     const box_render_reflect_t *r,
     const box_reflect_scene_t *s)
 {
-    float probes = floorf(s->budget_ms / r->probe_ms);
+    float probes = floorf(s->budget_ms / r->time.ms);
     int32_t result = BOX_REFLECT_FRAME_MAX;
     if (probes < (float)BOX_REFLECT_FRAME_MAX) {
         result = probes < 1.0f ? 1 : (int32_t)probes;
@@ -1410,18 +1399,9 @@ static void box_reflect_timing(
     box_render_reflect_t *r)
 {
     box_render_bake_timing_t timing;
-    if (!box_render_gpu_reflect_timing(world, &timing) || timing.probes <= 0) {
-        goto done;
+    if (box_render_gpu_reflect_timing(world, &timing)) {
+        box_render_probe_time_measure(&r->time, &timing);
     }
-
-    float per = (float)(timing.ms / (double)timing.probes);
-    r->probe_ms = r->measured
-        ? r->probe_ms + (per - r->probe_ms) * BOX_REFLECT_SMOOTHING
-        : per;
-    r->probe_ms = glm_max(r->probe_ms, 1e-3f);
-    r->measured = true;
-done:
-    return;
 }
 
 /** Make the cubemap array of a scene hold its resident probes and capture the next ones.
@@ -1570,7 +1550,7 @@ static void box_reflect_free(
     }
 
     ecs_vec_fini_t(NULL, &r->scenes, box_reflect_scene_t);
-    ecs_vec_fini_t(NULL, &r->free_buffers, uint32_t);
+    box_render_handles_fini(&r->buffers);
     ecs_vec_fini_t(NULL, &r->ranks, box_reflect_rank_t);
     ecs_vec_fini_t(NULL, &r->results, box_render_bake_result_t);
     ecs_map_fini(&r->light_map);
@@ -1621,12 +1601,11 @@ void box_render_reflect_init(
 {
     box_render_reflect_t *r = ecs_os_calloc_t(box_render_reflect_t);
     ecs_vec_init_t(NULL, &r->scenes, box_reflect_scene_t, 0);
-    ecs_vec_init_t(NULL, &r->free_buffers, uint32_t, 0);
+    box_render_handles_init(&r->buffers, BOX_RENDER_BUFFER_REFLECT_FIRST);
     ecs_vec_init_t(NULL, &r->ranks, box_reflect_rank_t, 0);
     ecs_vec_init_t(NULL, &r->results, box_render_bake_result_t, 0);
     ecs_map_init(&r->light_map, NULL);
-    r->next_buffer = BOX_RENDER_BUFFER_REFLECT_FIRST;
-    r->probe_ms = BOX_REFLECT_PROBE_MS;
+    r->time.ms = BOX_RENDER_PROBE_MS;
     r->bakes = box_reflect_query(world, ecs_id(ReflectionBake), false, "ReflectionBakes");
     r->probes = box_reflect_query(world, ecs_id(ReflectionProbe), true, "ReflectionProbes");
 

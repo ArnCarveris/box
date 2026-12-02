@@ -304,6 +304,41 @@ static uint32_t box_render_view_features(
     return result;
 }
 
+void box_render_handles_init(
+    box_render_handles_t *h,
+    uint32_t first)
+{
+    ecs_vec_init_t(NULL, &h->free, uint32_t, 0);
+    h->next = first;
+}
+
+void box_render_handles_fini(
+    box_render_handles_t *h)
+{
+    ecs_vec_fini_t(NULL, &h->free, uint32_t);
+}
+
+uint32_t box_render_handles_take(
+    box_render_handles_t *h)
+{
+    uint32_t result;
+    if (ecs_vec_count(&h->free)) {
+        result = *ecs_vec_last_t(&h->free, uint32_t);
+        ecs_vec_remove_last(&h->free);
+    } else {
+        result = h->next ++;
+    }
+
+    return result;
+}
+
+void box_render_handles_release(
+    box_render_handles_t *h,
+    uint32_t handle)
+{
+    *ecs_vec_append_t(NULL, &h->free, uint32_t) = handle;
+}
+
 void box_render_view_init(
     const ecs_world_t *world,
     box_render_view_t *v,

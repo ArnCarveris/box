@@ -157,10 +157,8 @@ typedef struct box_render_lights_t {
                                  *   the lights that transition, NULL without it */
     ecs_vec_t scenes;           /**< box_light_scene_t */
     ecs_map_t lookup;           /**< Scene root plus one to the index of its scene plus one */
-    ecs_vec_t free_buffers;     /**< uint32_t, light buffer handles to reuse */
-    uint32_t next_buffer;       /**< Next light buffer handle */
-    ecs_vec_t free_atlases;     /**< uint32_t, shadow atlas handles to reuse */
-    uint32_t next_atlas;        /**< Next shadow atlas handle */
+    box_render_handles_t buffers; /**< Light buffer handles */
+    box_render_handles_t atlas_handles; /**< Shadow atlas handles */
     ecs_vec_t requests;         /**< box_render_shadow_request_t, scratch of the allocation */
     ecs_vec_t places;           /**< box_render_shadow_place_t, scratch of the allocation */
     ecs_vec_t order;            /**< box_render_shadow_order_t, scratch of the allocation */

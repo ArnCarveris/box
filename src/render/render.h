@@ -2596,6 +2596,45 @@ uint32_t box_render_terrain_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
+/** A pool of backend handles of one kind: released handles are taken again before new ones */
+typedef struct box_render_handles_t {
+    ecs_vec_t free;         /**< uint32_t, released handles */
+    uint32_t next;          /**< Handle given out next while none is released */
+} box_render_handles_t;
+
+/** Initialize a pool of handles.
+ *
+ * @param h The pool
+ * @param first First handle it gives out
+ */
+void box_render_handles_init(
+    box_render_handles_t *h,
+    uint32_t first);
+
+/** Free the storage of a pool of handles.
+ *
+ * @param h The pool
+ */
+void box_render_handles_fini(
+    box_render_handles_t *h);
+
+/** Take a handle from a pool, a released one first.
+ *
+ * @param h The pool
+ * @return The handle
+ */
+uint32_t box_render_handles_take(
+    box_render_handles_t *h);
+
+/** Give a handle back to its pool.
+ *
+ * @param h The pool
+ * @param handle The handle, no longer used
+ */
+void box_render_handles_release(
+    box_render_handles_t *h,
+    uint32_t handle);
+
 /** Initialize a view of a packet with the settings of its View, or with the defaults of a view
  * without one: culling by frustum and size, the features of its scene and no debug drawing.
  *

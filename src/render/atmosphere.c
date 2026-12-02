@@ -82,8 +82,7 @@ typedef struct box_render_atmos_t {
                                  *   without box.atmosphere */
     ecs_vec_t planet_luts;      /**< box_atmos_planet_t */
     ecs_vec_t planet_order;     /**< box_atmos_planet_order_t, scratch: the planets of a view */
-    ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
-    uint32_t next_handle;       /**< Next handle */
+    box_render_handles_t handles; /**< Handles of the BOX_RENDER_ATMOSPHERE */
     int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_atmos_t;
 
@@ -221,25 +220,6 @@ static void box_atmos_luts_build(
     l->version = version + 1;
 }
 
-/** Take a handle of a BOX_RENDER_ATMOSPHERE, a released one first.
- *
- * @param a The state
- * @return The handle
- */
-static uint32_t box_atmos_handle(
-    box_render_atmos_t *a)
-{
-    uint32_t result;
-    if (ecs_vec_count(&a->free_handles)) {
-        result = *ecs_vec_last_t(&a->free_handles, uint32_t);
-        ecs_vec_remove_last(&a->free_handles);
-    } else {
-        result = a->next_handle ++;
-    }
-
-    return result;
-}
-
 /** Destroy LUTs on the backend and release their handle.
  *
  * @param a The state
@@ -255,7 +235,7 @@ static void box_atmos_luts_release(
         box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE, BOX_RENDER_DESTROY, l->handle, 0);
     }
 
-    *ecs_vec_append_t(NULL, &a->free_handles, uint32_t) = l->handle;
+    box_render_handles_release(&a->handles, l->handle);
 }
 
 /** Add the LUTs of a scene that got a valid atmosphere.
@@ -271,7 +251,7 @@ static box_atmos_scene_t* box_atmos_add(
     box_atmos_scene_t *result = ecs_vec_append_t(NULL, &a->scenes, box_atmos_scene_t);
     ecs_os_memset_t(result, 0, box_atmos_scene_t);
     result->scene = scene;
-    result->luts.handle = box_atmos_handle(a);
+    result->luts.handle = box_render_handles_take(&a->handles);
 
     return result;
 }
@@ -474,7 +454,7 @@ static void box_atmos_collect_planets(
                     l = ecs_vec_append_t(NULL, &a->planet_luts, box_atmos_planet_t);
                     ecs_os_memset_t(l, 0, box_atmos_planet_t);
                     l->entity = e;
-                    l->luts.handle = box_atmos_handle(a);
+                    l->luts.handle = box_render_handles_take(&a->handles);
                     l->luts.version = version;
                 }
 
@@ -1183,7 +1163,7 @@ static void box_atmos_free(
     ecs_vec_fini_t(NULL, &a->scenes, box_atmos_scene_t);
     ecs_vec_fini_t(NULL, &a->planet_luts, box_atmos_planet_t);
     ecs_vec_fini_t(NULL, &a->planet_order, box_atmos_planet_order_t);
-    ecs_vec_fini_t(NULL, &a->free_handles, uint32_t);
+    box_render_handles_fini(&a->handles);
     ecs_os_free(a);
 }
 
@@ -1194,8 +1174,7 @@ void box_render_atmosphere_init(
     ecs_vec_init_t(NULL, &a->scenes, box_atmos_scene_t, 0);
     ecs_vec_init_t(NULL, &a->planet_luts, box_atmos_planet_t, 0);
     ecs_vec_init_t(NULL, &a->planet_order, box_atmos_planet_order_t, 0);
-    ecs_vec_init_t(NULL, &a->free_handles, uint32_t, 0);
-    a->next_handle = BOX_ATMOS_HANDLE_FIRST;
+    box_render_handles_init(&a->handles, BOX_ATMOS_HANDLE_FIRST);
 
     ECS_COMPONENT_DEFINE(world, RenderAtmosphere);
     ecs_system(world, {

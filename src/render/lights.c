@@ -851,25 +851,6 @@ static void box_lights_collect_bakes(
     }
 }
 
-/** Get a light buffer handle.
- *
- * @param l The state
- * @return The handle
- */
-static uint32_t box_lights_buffer_new(
-    box_render_lights_t *l)
-{
-    uint32_t result;
-    if (ecs_vec_count(&l->free_buffers)) {
-        result = *ecs_vec_last_t(&l->free_buffers, uint32_t);
-        ecs_vec_remove_last(&l->free_buffers);
-    } else {
-        result = l->next_buffer ++;
-    }
-
-    return result;
-}
-
 /** Create a light buffer on the backend.
  *
  * @param p The packet
@@ -929,7 +910,7 @@ static void box_lights_send_list(
     uint32_t size = (uint32_t)count * (uint32_t)sizeof(box_render_light_t);
     bool transitions = box_lights_list_transitions(l, s);
     if (!s->buffer) {
-        s->buffer = box_lights_buffer_new(l);
+        s->buffer = box_render_handles_take(&l->buffers);
     }
 
     if (!s->capacity || (uint32_t)count > s->capacity) {
@@ -981,7 +962,7 @@ static void box_lights_release(
 {
     if (list->buffer) {
         box_render_packet_resource(p, BOX_RENDER_BUFFER, BOX_RENDER_DESTROY, list->buffer, 0);
-        *ecs_vec_append_t(NULL, &l->free_buffers, uint32_t) = list->buffer;
+        box_render_handles_release(&l->buffers, list->buffer);
         list->buffer = 0;
         list->capacity = 0;
         ecs_vec_clear(&list->sent);
@@ -1012,7 +993,7 @@ static void box_lights_atlas_release(
         box_render_packet_resource(p, BOX_RENDER_BUFFER, BOX_RENDER_DESTROY, a->handle, 0);
     }
 
-    *ecs_vec_append_t(NULL, &l->free_atlases, uint32_t) = a->handle;
+    box_render_handles_release(&l->atlas_handles, a->handle);
     a->handle = 0;
     a->resolution = 0;
     a->buffer = false;
@@ -1403,12 +1384,7 @@ static void box_lights_atlas_send(
     }
 
     if (!a->handle) {
-        if (ecs_vec_count(&l->free_atlases)) {
-            a->handle = *ecs_vec_last_t(&l->free_atlases, uint32_t);
-            ecs_vec_remove_last(&l->free_atlases);
-        } else {
-            a->handle = l->next_atlas ++;
-        }
+        a->handle = box_render_handles_take(&l->atlas_handles);
     }
 
     if (a->resolution != a->settings.resolution) {
@@ -1545,8 +1521,8 @@ static void box_lights_free(
     }
 
     ecs_vec_fini_t(NULL, &l->scenes, box_light_scene_t);
-    ecs_vec_fini_t(NULL, &l->free_buffers, uint32_t);
-    ecs_vec_fini_t(NULL, &l->free_atlases, uint32_t);
+    box_render_handles_fini(&l->buffers);
+    box_render_handles_fini(&l->atlas_handles);
     ecs_vec_fini_t(NULL, &l->requests, box_render_shadow_request_t);
     ecs_vec_fini_t(NULL, &l->order, box_render_shadow_order_t);
     ecs_vec_fini_t(NULL, &l->places, box_render_shadow_place_t);
@@ -1633,8 +1609,8 @@ void box_render_lights_init(
     box_render_lights_t *l = ecs_os_calloc_t(box_render_lights_t);
     box_lights_table_init();
     ecs_vec_init_t(NULL, &l->scenes, box_light_scene_t, 0);
-    ecs_vec_init_t(NULL, &l->free_buffers, uint32_t, 0);
-    ecs_vec_init_t(NULL, &l->free_atlases, uint32_t, 0);
+    box_render_handles_init(&l->buffers, BOX_LIGHTS_DEFAULT_BUFFER + 1);
+    box_render_handles_init(&l->atlas_handles, BOX_RENDER_BUFFER_SHADOW_FIRST);
     ecs_vec_init_t(NULL, &l->requests, box_render_shadow_request_t, 0);
     ecs_vec_init_t(NULL, &l->order, box_render_shadow_order_t, 0);
     ecs_vec_init_t(NULL, &l->places, box_render_shadow_place_t, 0);
@@ -1642,8 +1618,6 @@ void box_render_lights_init(
     ecs_vec_init_t(NULL, &l->views, int32_t, 0);
     ecs_vec_init_t(NULL, &l->cull_views, box_light_cull_view_t, 0);
     ecs_map_init(&l->lookup, NULL);
-    l->next_buffer = BOX_LIGHTS_DEFAULT_BUFFER + 1;
-    l->next_atlas = BOX_RENDER_BUFFER_SHADOW_FIRST;
     l->directional = box_lights_query(world, ecs_id(DirectionalLight), "DirectionalLights",
         false);
     l->point = box_lights_query(world, ecs_id(PointLight), "PointLights", true);

@@ -38,9 +38,8 @@ typedef struct box_env_t {
 typedef struct box_render_env_t {
     ecs_query_t *environments;  /**< Environment and EnvironmentStatus */
     ecs_map_t sources;          /**< Entity to box_env_t* */
-    ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
+    box_render_handles_t handles; /**< Cubemap handles */
     ecs_vec_t gone;             /**< ecs_entity_t, records of this frame without Environment */
-    uint32_t next_handle;       /**< Next handle */
     int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_env_t;
 
@@ -151,7 +150,7 @@ static void box_env_release(
     }
 
     if (env->handle) {
-        *ecs_vec_append_t(NULL, &state->free_handles, uint32_t) = env->handle;
+        box_render_handles_release(&state->handles, env->handle);
     }
 
     env->handle = 0;
@@ -305,7 +304,7 @@ static void box_env_free(
     }
 
     ecs_map_fini(&state->sources);
-    ecs_vec_fini_t(NULL, &state->free_handles, uint32_t);
+    box_render_handles_fini(&state->handles);
     ecs_vec_fini_t(NULL, &state->gone, ecs_entity_t);
     ecs_os_free(state);
 }
@@ -315,9 +314,8 @@ void box_render_environment_init(
 {
     box_render_env_t *state = ecs_os_calloc_t(box_render_env_t);
     ecs_map_init(&state->sources, NULL);
-    ecs_vec_init_t(NULL, &state->free_handles, uint32_t, 0);
+    box_render_handles_init(&state->handles, BOX_ENV_HANDLE_FIRST);
     ecs_vec_init_t(NULL, &state->gone, ecs_entity_t, 0);
-    state->next_handle = BOX_ENV_HANDLE_FIRST;
     state->environments = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Environments" }),
         .terms = {
@@ -355,12 +353,7 @@ uint32_t box_render_environment_handle(
     box_env_t *env = box_env_ensure(state, e);
     env->seen = true;
     if (!env->handle) {
-        if (ecs_vec_count(&state->free_handles)) {
-            env->handle = *ecs_vec_last_t(&state->free_handles, uint32_t);
-            ecs_vec_remove_last(&state->free_handles);
-        } else {
-            env->handle = state->next_handle ++;
-        }
+        env->handle = box_render_handles_take(&state->handles);
     }
 
     bool create = !env->created || env->resolution != value->resolution;
