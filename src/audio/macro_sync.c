@@ -87,6 +87,7 @@ static void box_audio_macros_values(
     while (ecs_query_next(&it)) {
         const AudioMacro *m = ecs_field(&it, AudioMacro, 0);
         AudioMacroState *ms = ecs_field(&it, AudioMacroState, 1);
+        bool disabled = ecs_table_has_id(world, it.table, EcsDisabled);
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             box_audio_macro_sent_t *sent;
@@ -97,7 +98,7 @@ static void box_audio_macros_values(
             }
 
             ms[i].maps = 0;
-            if (ecs_has_id(world, e, EcsDisabled)) {
+            if (disabled) {
                 ms[i].status = BOX_AUDIO_MACRO_STATUS_DISABLED;
                 continue;
             }
@@ -152,118 +153,6 @@ static void box_audio_macros_values(
     }
 }
 
-/** Build the command of a map, its slot aside.
- *
- * @param world The world
- * @param state The state
- * @param map The map
- * @param macro Slot of its macro
- * @param cmd Receives the command
- * @param error Receives the reason it cannot run, to free with ecs_os_free, else NULL
- * @return Whether the command can be sent: false with an error, or while its target is not in
- *         the output
- */
-static bool box_audio_macro_map_build(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    const AudioMacroMap *map,
-    int32_t macro,
-    box_audio_cmd_macro_map_t *cmd,
-    char **error)
-{
-    const AudioSettings *settings;
-    const AudioEffectState *es;
-    box_audio_target_t spec;
-    const void *ptr;
-    int32_t index = -1, param;
-    float min = map->min, max = map->max, gain;
-    bool result = false, frequency = false;
-    ecs_os_zeromem(cmd);
-    *error = box_audio_target_resolve(world, state, map->target, map->component, map->member,
-        &spec);
-    if (*error) {
-        goto done;
-    }
-
-    if (!(min == min) || !(max == max)) {
-        *error = flecs_asprintf("min and max must be numbers");
-        goto done;
-    }
-
-    if (spec.kind == BOX_AUDIO_TARGET_MACRO) {
-        *error = flecs_asprintf("a map cannot move the value of a macro");
-        goto done;
-    }
-
-    if (spec.kind == BOX_AUDIO_TARGET_BUS) {
-        if (map->scale == AudioModOctaves) {
-            *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s' of "
-                "Bus", map->member);
-            goto done;
-        }
-
-        index = box_audio_target_bus(world, state, map->target);
-        if (index < 0 || ecs_has_id(world, map->target, EcsDisabled)) {
-            goto done;
-        }
-
-        cmd->target = BOX_AUDIO_MOD_TARGET_BUS;
-        cmd->param = spec.param;
-        cmd->scale = BOX_AUDIO_MOD_LINEAR;
-        if (map->target == state->master && spec.param == BOX_AUDIO_PARAM_VOLUME) {
-            settings = ecs_singleton_get(world, AudioSettings);
-            gain = settings ? settings->master_volume : 1.0f;
-            min *= gain;
-            max *= gain;
-        }
-    } else {
-        ptr = ecs_get_id(world, map->target, map->component);
-        param = ptr ? box_audio_effect_member_param(world, map->component, ptr, map->member,
-            &frequency) : -1;
-        if (param < 0) {
-            *error = flecs_asprintf("member '%s' does not reach the output as the component "
-                "is, such as the time of a Delay with a sync", map->member);
-            goto done;
-        }
-
-        if (map->scale == AudioModOctaves && !frequency) {
-            *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
-                map->member);
-            goto done;
-        }
-
-        if (map->scale == AudioModOctaves && !(min > 0 && max > 0)) {
-            *error = flecs_asprintf("ModOctaves needs a min and a max above 0, not %g "
-                "and %g", (double)min, (double)max);
-            goto done;
-        }
-
-        index = box_audio_module_effect_slot(world, map->target);
-        es = ecs_get(world, map->target, AudioEffectState);
-        if (index < 0 || !es || ecs_has_id(world, map->target, EcsDisabled) ||
-            box_audio_module_effect_component(world, map->target) != map->component)
-        {
-            goto done;
-        }
-
-        cmd->target = BOX_AUDIO_MOD_TARGET_EFFECT;
-        cmd->param = (uint32_t)param;
-        cmd->kind = box_audio_module_effect_params(world, map->component, NULL, NULL);
-        cmd->scale = map->scale == AudioModOctaves ? BOX_AUDIO_MOD_OCTAVES :
-            BOX_AUDIO_MOD_LINEAR;
-    }
-
-    cmd->index = (uint32_t)index;
-    cmd->macro = (uint32_t)macro;
-    cmd->min = min;
-    cmd->max = max;
-    cmd->curve = map->curve == map->curve ? (map->curve < -1 ? -1.0f :
-        (map->curve > 1 ? 1.0f : map->curve)) : 0.0f;
-    result = true;
-done:
-    return result;
-}
-
 /** Log the error of a map once, until it changes.
  *
  * @param world The world
@@ -287,6 +176,131 @@ static void box_audio_macro_map_error(
         ms->logged = true;
         state->macros.stats.errors ++;
     }
+}
+
+/** Resolve the target of a map into its state, and log why one that cannot run cannot.
+ *
+ * @param world The world
+ * @param state The state
+ * @param e The map
+ * @param map The map
+ * @param ms Its state
+ */
+static void box_audio_macro_map_resolve(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t e,
+    const AudioMacroMap *map,
+    AudioMacroMapState *ms)
+{
+    box_audio_target_t spec;
+    const void *ptr;
+    int32_t param = 0;
+    float min = map->min, max = map->max;
+    bool frequency = false;
+    char *error = box_audio_target_resolve(world, state, map->target, map->component,
+        map->member, &spec);
+    ms->resolved = true;
+    ms->kind = 0;
+    if (error) {
+        goto done;
+    }
+
+    if (!(min == min) || !(max == max)) {
+        error = flecs_asprintf("min and max must be numbers");
+    } else if (spec.kind == BOX_AUDIO_TARGET_MACRO) {
+        error = flecs_asprintf("a map cannot move the value of a macro");
+    } else if (spec.kind == BOX_AUDIO_TARGET_BUS) {
+        if (map->scale == AudioModOctaves) {
+            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s' of "
+                "Bus", map->member);
+        }
+
+        param = (int32_t)spec.param;
+    } else {
+        ptr = ecs_get_id(world, map->target, map->component);
+        param = box_audio_effect_member_param(map->component, ptr, spec.member, &frequency);
+        if (param < 0) {
+            error = flecs_asprintf("member '%s' does not reach the output as the component "
+                "is, such as the time of a Delay with a sync", map->member);
+        } else if (map->scale == AudioModOctaves && !frequency) {
+            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
+                map->member);
+        } else if (map->scale == AudioModOctaves && !(min > 0 && max > 0)) {
+            error = flecs_asprintf("ModOctaves needs a min and a max above 0, not %g "
+                "and %g", (double)min, (double)max);
+        }
+
+        ms->effect = (uint8_t)box_audio_module_effect_params(world, map->component, NULL,
+            NULL);
+    }
+
+    if (!error) {
+        ms->kind = (uint8_t)spec.kind;
+        ms->param = (uint32_t)param;
+    }
+
+done:
+    if (error) {
+        box_audio_macro_map_error(world, state, e, ms, error);
+        ecs_os_free(error);
+    }
+}
+
+/** Build the command of a map with a resolved target, its slot aside.
+ *
+ * @param world The world
+ * @param state The state
+ * @param map The map
+ * @param ms Its state
+ * @param macro Slot of its macro
+ * @param cmd Receives the command
+ * @return Whether the command can be sent: false while its target is not in the output
+ */
+static bool box_audio_macro_map_build(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const AudioMacroMap *map,
+    const AudioMacroMapState *ms,
+    int32_t macro,
+    box_audio_cmd_macro_map_t *cmd)
+{
+    const AudioSettings *settings;
+    int32_t index, bus;
+    float min = map->min, max = map->max, gain;
+    bool result = false;
+    ecs_os_zeromem(cmd);
+    index = box_audio_target_index(world, state, ms->kind, map->target, map->component, &bus);
+    if (index < 0) {
+        goto done;
+    }
+
+    cmd->param = ms->param;
+    cmd->scale = BOX_AUDIO_MOD_LINEAR;
+    if (ms->kind == BOX_AUDIO_TARGET_BUS) {
+        cmd->target = BOX_AUDIO_MOD_TARGET_BUS;
+        if (map->target == state->master && ms->param == BOX_AUDIO_PARAM_VOLUME) {
+            settings = ecs_singleton_get(world, AudioSettings);
+            gain = settings ? settings->master_volume : 1.0f;
+            min *= gain;
+            max *= gain;
+        }
+    } else {
+        cmd->target = BOX_AUDIO_MOD_TARGET_EFFECT;
+        cmd->kind = ms->effect;
+        cmd->scale = map->scale == AudioModOctaves ? BOX_AUDIO_MOD_OCTAVES :
+            BOX_AUDIO_MOD_LINEAR;
+    }
+
+    cmd->index = (uint32_t)index;
+    cmd->macro = (uint32_t)macro;
+    cmd->min = min;
+    cmd->max = max;
+    cmd->curve = map->curve == map->curve ? (map->curve < -1 ? -1.0f :
+        (map->curve > 1 ? 1.0f : map->curve)) : 0.0f;
+    result = true;
+done:
+    return result;
 }
 
 /** Find a slot for a map: its own, else the first free one.
@@ -376,16 +390,17 @@ static int32_t box_audio_macro_maps_collect(
     ecs_iter_t it = ecs_query_iter(world, macros->map_query);
     box_audio_cmd_macro_map_t cmd;
     int32_t i, macro, count = 0;
-    char *error, *path, *map_path;
+    char *path, *map_path;
     while (ecs_query_next(&it)) {
         const AudioMacroMap *m = ecs_field(&it, AudioMacroMap, 0);
         AudioMacroMapState *ms = ecs_field(&it, AudioMacroMapState, 1);
+        bool disabled = ecs_table_has_id(world, it.table, EcsDisabled);
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i], parent;
             AudioMacroState *owner;
             box_audio_map_candidate_t *cand;
             ms[i].frame = macros->frame;
-            if (ecs_has_id(world, e, EcsDisabled)) {
+            if (disabled) {
                 ms[i].status = BOX_AUDIO_MACRO_STATUS_DISABLED;
                 continue;
             }
@@ -406,14 +421,17 @@ static int32_t box_audio_macro_maps_collect(
                 continue;
             }
 
-            if (!box_audio_macro_map_build(world, state, &m[i], macro, &cmd, &error)) {
-                ms[i].status = error ? BOX_AUDIO_MACRO_STATUS_ERROR :
-                    BOX_AUDIO_MACRO_STATUS_WAITS;
-                if (error) {
-                    box_audio_macro_map_error(world, state, e, &ms[i], error);
-                    ecs_os_free(error);
-                }
+            if (!ms[i].resolved) {
+                box_audio_macro_map_resolve(world, state, e, &m[i], &ms[i]);
+            }
 
+            if (!ms[i].kind) {
+                ms[i].status = BOX_AUDIO_MACRO_STATUS_ERROR;
+                continue;
+            }
+
+            if (!box_audio_macro_map_build(world, state, &m[i], &ms[i], macro, &cmd)) {
+                ms[i].status = BOX_AUDIO_MACRO_STATUS_WAITS;
                 continue;
             }
 
@@ -597,8 +615,8 @@ const char* box_audio_macro_status(
     return result;
 }
 
-/** Forget that the error or the warning of a map was logged when it changes, so a new one
- * logs.
+/** Resolve a map again when it changes, and forget that its error or its warning was logged,
+ * so a new one logs.
  *
  * @param it The iterator of the observer
  */
@@ -612,8 +630,41 @@ static void BoxAudioMacroMapSet(
         if (ms) {
             ms->logged = false;
             ms->warned = false;
+            ms->resolved = false;
         }
     }
+}
+
+/** Resolve again the maps whose target gains or loses its component, or whose effect target
+ * changes.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioMacroMapTarget(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    ecs_iter_t qit;
+    int32_t i, j;
+    if (ecs_is_fini(it->world)) {
+        goto done;
+    }
+
+    qit = ecs_query_iter(it->world, state->macros.map_query);
+    while (ecs_query_next(&qit)) {
+        const AudioMacroMap *m = ecs_field(&qit, AudioMacroMap, 0);
+        AudioMacroMapState *ms = ecs_field(&qit, AudioMacroMapState, 1);
+        for (i = 0; i < qit.count; i ++) {
+            for (j = 0; j < it->count; j ++) {
+                if (m[i].target == it->entities[j] && m[i].component == it->event_id) {
+                    ms[i].resolved = false;
+                }
+            }
+        }
+    }
+
+done:
+    return;
 }
 
 void box_audio_macros_init(
@@ -647,6 +698,8 @@ void box_audio_macros_init(
         .events = { EcsOnSet },
         .callback = BoxAudioMacroMapSet
     });
+
+    box_audio_target_observers(world, BoxAudioMacroMapTarget, true);
 }
 
 void box_audio_macros_fini(

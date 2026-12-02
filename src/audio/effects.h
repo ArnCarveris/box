@@ -111,19 +111,17 @@ const box_audio_effect_desc_t* box_audio_effect_desc(
  * component is: a member another one replaces, such as the time of a Delay with a sync, is
  * none.
  *
- * @param world The world
  * @param component The effect component
  * @param ptr The value of the component
- * @param member The path of the member
+ * @param offset Byte offset of the member in the component
  * @param frequency Receives whether the parameter is a frequency, which AudioModOctaves
  *  applies to
  * @return The index of the parameter, -1 when the member reaches none
  */
 int32_t box_audio_effect_member_param(
-    const ecs_world_t *world,
     ecs_entity_t component,
     const void *ptr,
-    const char *member,
+    int32_t offset,
     bool *frequency);
 
 /** Get the effect component of an entity: the first of box_audio_effect_descs it has, which

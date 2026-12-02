@@ -10,120 +10,153 @@
 
 #include "module.h"
 
-/** Build the command of a modulator, its slot aside.
+/** Log the error of a modulator once, until it changes.
+ *
+ * @param world The world
+ * @param state The state
+ * @param e The modulator
+ * @param ms Its state
+ * @param error The reason
+ */
+static void box_audio_modulator_error(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t e,
+    AudioModulatorState *ms,
+    const char *error)
+{
+    char *path;
+    if (!ms->logged) {
+        path = ecs_get_path(world, e);
+        ecs_err("box.audio: modulator '%s' does nothing: %s", path, error);
+        ecs_os_free(path);
+        ms->logged = true;
+        state->modulators.stats.errors ++;
+    }
+}
+
+/** Resolve the target and the key of a modulator into its state, and log why one that cannot
+ * run cannot.
+ *
+ * @param world The world
+ * @param state The state
+ * @param e The modulator
+ * @param mod The modulator
+ * @param ms Its state
+ */
+static void box_audio_modulator_resolve(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t e,
+    const AudioModulator *mod,
+    AudioModulatorState *ms)
+{
+    box_audio_target_t spec;
+    const void *ptr;
+    int32_t param = 0;
+    bool frequency = false;
+    char *path, *error = box_audio_target_resolve(world, state, mod->target, mod->component,
+        mod->member, &spec);
+    ms->resolved = true;
+    ms->kind = 0;
+    if (error) {
+        goto done;
+    }
+
+    if (spec.kind == BOX_AUDIO_TARGET_MACRO) {
+        if (mod->scale == AudioModOctaves) {
+            error = flecs_asprintf("ModOctaves applies to a frequency, not to the value "
+                "of a macro");
+        } else if (mod->source == AudioModFollower && !mod->key) {
+            error = flecs_asprintf("a follower of a macro needs a key bus");
+        }
+    } else if (spec.kind == BOX_AUDIO_TARGET_BUS) {
+        if (mod->scale == AudioModOctaves) {
+            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s' of "
+                "Bus", mod->member);
+        }
+
+        param = (int32_t)spec.param;
+    } else {
+        ptr = ecs_get_id(world, mod->target, mod->component);
+        param = box_audio_effect_member_param(mod->component, ptr, spec.member, &frequency);
+        if (param < 0) {
+            error = flecs_asprintf("member '%s' does not reach the output as the component "
+                "is, such as the time of a Delay with a sync", mod->member);
+        } else if (mod->scale == AudioModOctaves && !frequency) {
+            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
+                mod->member);
+        }
+
+        ms->effect = (uint8_t)box_audio_module_effect_params(world, mod->component, NULL,
+            NULL);
+    }
+
+    if (!error && mod->source == AudioModFollower && mod->key && mod->key != state->master &&
+        !(ecs_is_alive(world, mod->key) && ecs_has(world, mod->key, AudioBus)))
+    {
+        path = ecs_is_alive(world, mod->key) ? ecs_get_path(world, mod->key) : NULL;
+        error = flecs_asprintf("the key '%s' is no bus", path ? path : "(deleted)");
+        ecs_os_free(path);
+    }
+
+    if (!error) {
+        ms->kind = (uint8_t)spec.kind;
+        ms->param = (uint32_t)param;
+    }
+
+done:
+    if (error) {
+        box_audio_modulator_error(world, state, e, ms, error);
+        ecs_os_free(error);
+    }
+}
+
+/** Build the command of a modulator with a resolved target, its slot aside.
  *
  * @param world The world
  * @param state The state
  * @param mod The modulator
+ * @param ms Its state
  * @param cmd Receives the command
- * @param error Receives the reason it cannot run, to free with ecs_os_free, else NULL
- * @return Whether the command can be sent: false with an error, or while its target is not in
- *         the output
+ * @return Whether the command can be sent: false while its target or key is not in the output
  */
 static bool box_audio_modulator_build(
     ecs_world_t *world,
     box_audio_module_t *state,
     const AudioModulator *mod,
-    box_audio_cmd_modulator_t *cmd,
-    char **error)
+    const AudioModulatorState *ms,
+    box_audio_cmd_modulator_t *cmd)
 {
     const AudioSettings *settings;
-    const AudioEffectState *es;
-    box_audio_target_t spec;
-    const void *ptr;
-    int32_t index = -1, key = -1, param, i;
-    bool result = false, frequency = false;
-    char *path;
+    int32_t index, key, i;
+    bool result = false;
     ecs_os_zeromem(cmd);
-    *error = box_audio_target_resolve(world, state, mod->target, mod->component, mod->member,
-        &spec);
-    if (*error) {
+    index = box_audio_target_index(world, state, ms->kind, mod->target, mod->component, &key);
+    if (index < 0) {
         goto done;
     }
 
     cmd->depth = mod->depth;
-    if (spec.kind == BOX_AUDIO_TARGET_MACRO) {
-        if (mod->scale == AudioModOctaves) {
-            *error = flecs_asprintf("ModOctaves applies to a frequency, not to the value "
-                "of a macro");
-            goto done;
-        }
-
-        if (mod->source == AudioModFollower && !mod->key) {
-            *error = flecs_asprintf("a follower of a macro needs a key bus");
-            goto done;
-        }
-
-        index = box_audio_macro_slot(world, mod->target);
-        if (index < 0) {
-            goto done;
-        }
-
+    cmd->param = ms->param;
+    cmd->scale = BOX_AUDIO_MOD_LINEAR;
+    if (ms->kind == BOX_AUDIO_TARGET_MACRO) {
         cmd->target = BOX_AUDIO_MOD_TARGET_MACRO;
-        cmd->param = 0;
-        cmd->scale = BOX_AUDIO_MOD_LINEAR;
-    } else if (spec.kind == BOX_AUDIO_TARGET_BUS) {
-        if (mod->scale == AudioModOctaves) {
-            *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s' of "
-                "Bus", mod->member);
-            goto done;
-        }
-
-        index = box_audio_target_bus(world, state, mod->target);
-        if (index < 0 || ecs_has_id(world, mod->target, EcsDisabled)) {
-            goto done;
-        }
-
+    } else if (ms->kind == BOX_AUDIO_TARGET_BUS) {
         cmd->target = BOX_AUDIO_MOD_TARGET_BUS;
-        cmd->param = spec.param;
-        cmd->scale = BOX_AUDIO_MOD_LINEAR;
-        if (mod->target == state->master && spec.param == BOX_AUDIO_PARAM_VOLUME) {
+        if (mod->target == state->master && ms->param == BOX_AUDIO_PARAM_VOLUME) {
             settings = ecs_singleton_get(world, AudioSettings);
             cmd->depth *= settings ? settings->master_volume : 1.0f;
         }
-
-        key = index;
     } else {
-        ptr = ecs_get_id(world, mod->target, mod->component);
-        param = ptr ? box_audio_effect_member_param(world, mod->component, ptr, mod->member,
-            &frequency) : -1;
-        if (param < 0) {
-            *error = flecs_asprintf("member '%s' does not reach the output as the component "
-                "is, such as the time of a Delay with a sync", mod->member);
-            goto done;
-        }
-
-        if (mod->scale == AudioModOctaves && !frequency) {
-            *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
-                mod->member);
-            goto done;
-        }
-
-        index = box_audio_module_effect_slot(world, mod->target);
-        es = ecs_get(world, mod->target, AudioEffectState);
-        if (index < 0 || !es || ecs_has_id(world, mod->target, EcsDisabled) ||
-            box_audio_module_effect_component(world, mod->target) != mod->component)
-        {
-            goto done;
-        }
-
         cmd->target = BOX_AUDIO_MOD_TARGET_EFFECT;
-        cmd->param = (uint32_t)param;
-        cmd->kind = box_audio_module_effect_params(world, mod->component, NULL, NULL);
+        cmd->kind = ms->effect;
         cmd->scale = mod->scale == AudioModOctaves ? BOX_AUDIO_MOD_OCTAVES :
             BOX_AUDIO_MOD_LINEAR;
-        key = es->bus;
     }
 
     if (mod->source == AudioModFollower && mod->key) {
         key = box_audio_target_bus(world, state, mod->key);
-        if (key < 0 && !(ecs_is_alive(world, mod->key) && ecs_has(world, mod->key, AudioBus))) {
-            path = ecs_is_alive(world, mod->key) ? ecs_get_path(world, mod->key) : NULL;
-            *error = flecs_asprintf("the key '%s' is no bus", path ? path : "(deleted)");
-            ecs_os_free(path);
-            goto done;
-        }
-
         if (key < 0) {
             goto done;
         }
@@ -151,31 +184,6 @@ static bool box_audio_modulator_build(
     result = true;
 done:
     return result;
-}
-
-/** Log the error of a modulator once, until it changes.
- *
- * @param world The world
- * @param state The state
- * @param e The modulator
- * @param ms Its state
- * @param error The reason
- */
-static void box_audio_modulator_error(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    ecs_entity_t e,
-    AudioModulatorState *ms,
-    const char *error)
-{
-    char *path;
-    if (!ms->logged) {
-        path = ecs_get_path(world, e);
-        ecs_err("box.audio: modulator '%s' does nothing: %s", path, error);
-        ecs_os_free(path);
-        ms->logged = true;
-        state->modulators.stats.errors ++;
-    }
 }
 
 /** Find a slot for a modulator: its own, else the first free one.
@@ -269,21 +277,26 @@ void box_audio_modulators_sync(
     while (ecs_query_next(&it)) {
         const AudioModulator *m = ecs_field(&it, AudioModulator, 0);
         AudioModulatorState *ms = ecs_field(&it, AudioModulatorState, 1);
+        bool disabled = ecs_table_has_id(world, it.table, EcsDisabled);
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             ms[i].frame = mods->frame;
-            if (ecs_has_id(world, e, EcsDisabled)) {
+            if (disabled) {
                 ms[i].status = BOX_AUDIO_MOD_STATUS_DISABLED;
                 continue;
             }
 
-            if (!box_audio_modulator_build(world, state, &m[i], &cmd, &error)) {
-                ms[i].status = error ? BOX_AUDIO_MOD_STATUS_ERROR : BOX_AUDIO_MOD_STATUS_WAITS;
-                if (error) {
-                    box_audio_modulator_error(world, state, e, &ms[i], error);
-                    ecs_os_free(error);
-                }
+            if (!ms[i].resolved) {
+                box_audio_modulator_resolve(world, state, e, &m[i], &ms[i]);
+            }
 
+            if (!ms[i].kind) {
+                ms[i].status = BOX_AUDIO_MOD_STATUS_ERROR;
+                continue;
+            }
+
+            if (!box_audio_modulator_build(world, state, &m[i], &ms[i], &cmd)) {
+                ms[i].status = BOX_AUDIO_MOD_STATUS_WAITS;
                 continue;
             }
 
@@ -387,7 +400,8 @@ const char* box_audio_modulator_status(
     return result;
 }
 
-/** Forget that the error of a modulator was logged when it changes, so a new error logs.
+/** Resolve a modulator again when it changes, and forget that its error was logged, so a new
+ * error logs.
  *
  * @param it The iterator of the observer
  */
@@ -400,8 +414,44 @@ static void BoxAudioModulatorSet(
             AudioModulatorState);
         if (ms) {
             ms->logged = false;
+            ms->resolved = false;
         }
     }
+}
+
+/** Resolve again the modulators whose target or key gains or loses its component, or whose
+ * effect target changes.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioModulatorTarget(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    ecs_iter_t qit;
+    int32_t i, j;
+    if (ecs_is_fini(it->world)) {
+        goto done;
+    }
+
+    qit = ecs_query_iter(it->world, state->modulators.query);
+    while (ecs_query_next(&qit)) {
+        const AudioModulator *m = ecs_field(&qit, AudioModulator, 0);
+        AudioModulatorState *ms = ecs_field(&qit, AudioModulatorState, 1);
+        for (i = 0; i < qit.count; i ++) {
+            for (j = 0; j < it->count; j ++) {
+                ecs_entity_t e = it->entities[j];
+                if ((m[i].target == e && m[i].component == it->event_id) ||
+                    (m[i].key == e && it->event_id == ecs_id(AudioBus)))
+                {
+                    ms[i].resolved = false;
+                }
+            }
+        }
+    }
+
+done:
+    return;
 }
 
 void box_audio_modulators_init(
@@ -425,6 +475,8 @@ void box_audio_modulators_init(
         .events = { EcsOnSet },
         .callback = BoxAudioModulatorSet
     });
+
+    box_audio_target_observers(world, BoxAudioModulatorTarget, true);
 }
 
 void box_audio_modulators_fini(

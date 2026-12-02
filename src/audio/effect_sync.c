@@ -297,29 +297,15 @@ uint32_t box_audio_module_effect_params(
 }
 
 int32_t box_audio_effect_member_param(
-    const ecs_world_t *world,
     ecs_entity_t component,
     const void *ptr,
-    const char *member,
+    int32_t offset,
     bool *frequency)
 {
     const box_audio_effect_desc_t *desc = box_audio_effect_desc(component);
-    uint64_t copy[BOX_AUDIO_AUTOMATION_COMPONENT / 8] = {0};
-    ecs_meta_cursor_t cur;
-    char *error = NULL;
-    int32_t i, offset, result = -1;
+    int32_t i, result = -1;
     *frequency = false;
-    if (!desc) {
-        goto done;
-    }
-
-    error = box_audio_member_cursor(world, component, copy, member, &cur);
-    if (error) {
-        goto done;
-    }
-
-    offset = (int32_t)((char*)ecs_meta_get_ptr(&cur) - (char*)copy);
-    for (i = 0; i < desc->count && result < 0; i ++) {
+    for (i = 0; desc && i < desc->count && result < 0; i ++) {
         const box_audio_effect_param_desc_t *p = &desc->params[i];
         if (p->offset == offset && p->value == BOX_AUDIO_EFFECT_FLOAT &&
             (!desc->reaches || desc->reaches(ptr, i)))
@@ -328,9 +314,6 @@ int32_t box_audio_effect_member_param(
             *frequency = p->frequency;
         }
     }
-
-done:
-    ecs_os_free(error);
 
     return result;
 }

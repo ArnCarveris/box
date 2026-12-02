@@ -67,6 +67,13 @@ typedef struct AudioModulatorState {
     uint8_t slot;           /**< Slot of the core plus 1, 0 for none */
     uint8_t status;         /**< A box_audio_mod_status_t */
     bool logged;            /**< Its error was logged, until it changes */
+    bool resolved;          /**< kind, effect and param hold its resolved target, until it,
+                             *   its key or the component of its target changes */
+    uint8_t kind;           /**< The box_audio_target_kind_t of its target, 0 for one that
+                             *   cannot run */
+    uint8_t effect;         /**< The box_audio_effect_kind_t of an effect target */
+    uint32_t param;         /**< The box_audio_param_t of a bus, or the parameter of an
+                             *   effect */
     uint32_t frame;         /**< Frame of the module it was looked at last */
 } AudioModulatorState;
 
@@ -130,6 +137,13 @@ typedef struct AudioMacroMapState {
     bool logged;            /**< Its error was logged, until it changes */
     bool warned;            /**< The warning of a member a newer map takes was logged, until
                              *   it changes */
+    bool resolved;          /**< kind, effect and param hold its resolved target, until it or
+                             *   the component of its target changes */
+    uint8_t kind;           /**< The box_audio_target_kind_t of its target, 0 for one that
+                             *   cannot run */
+    uint8_t effect;         /**< The box_audio_effect_kind_t of an effect target */
+    uint32_t param;         /**< The box_audio_param_t of a bus, or the parameter of an
+                             *   effect */
     uint32_t frame;         /**< Frame of the module it was looked at last */
 } AudioMacroMapState;
 
@@ -218,6 +232,40 @@ char* box_audio_target_resolve(
     ecs_entity_t component,
     const char *member,
     box_audio_target_t *out);
+
+/** Find where a resolved target is in the output: the index of a bus, the slot of an effect
+ * that is in an insert slot and still has the component, or the slot of a macro that runs.
+ *
+ * @param world The world
+ * @param state The state
+ * @param kind The kind of the target
+ * @param target The bus, the effect entity or the macro
+ * @param component The component of the target
+ * @param bus Receives the index of the bus, or the one of the bus of the effect, else -1
+ * @return The bus index, effect slot or macro slot, -1 while the target is not in the output
+ *         or is disabled
+ */
+int32_t box_audio_target_index(
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    box_audio_target_kind_t kind,
+    ecs_entity_t target,
+    ecs_entity_t component,
+    int32_t *bus);
+
+/** Create an observer per component a target can have: AudioBus, AudioMacro and every effect
+ * component. Each passes the state as it->ctx.
+ *
+ * @param world The world
+ * @param callback The callback
+ * @param structure Whether to observe what decides the resolution of a target: the add and
+ *                  remove of the components and the set of the effect components, whose
+ *                  values decide which members reach the output; else the set of every one
+ */
+void box_audio_target_observers(
+    ecs_world_t *world,
+    ecs_iter_action_t callback,
+    bool structure);
 
 /** Send the AudioModulator entities to the modulators of the core: resolve their target, give
  * them a slot, send what changed and release what no longer runs.
