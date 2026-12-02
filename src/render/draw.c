@@ -287,6 +287,7 @@ static void box_draws_on_moved(
     int32_t i;
     for (i = 0; i < count; i ++) {
         box_draws_mark(world, ctx, entities[i], BOX_DRAW_TRANSFORM | BOX_DRAW_KEY);
+        box_draws_clip_stale(ctx, entities[i]);
     }
 }
 
@@ -307,6 +308,7 @@ static void BoxDrawsOnHierarchy(
         d->order_dirty = ecs_map_get(&d->paths, it->entities[i]) != NULL;
     }
 
+    d->clips.all_stale = true;
     box_draws_on_move(it, BOX_DRAW_BOTH | BOX_DRAW_KEY);
 }
 
@@ -357,6 +359,7 @@ static void BoxDrawsOnLayoutFloat(
         }
 
         d->order_dirty |= it->event != EcsOnSet || (flags & 1u) != (was & 1u);
+        d->clips.all_stale = true;
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
             .root = e, .kinds = BOX_DRAW_BOTH | BOX_DRAW_KEY
         };
@@ -364,6 +367,31 @@ static void BoxDrawsOnLayoutFloat(
 
 done:
     return;
+}
+
+/** Compute the clip record of a ClipChildren element again whose bounds, Border or transform
+ * changed.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsOnClipArea(
+    ecs_iter_t *it)
+{
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        box_draws_clip_stale(it->ctx, it->entities[i]);
+    }
+}
+
+/** Make the slice records check the size of their texture again after a Texture changed.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxDrawsOnSliceTexture(
+    ecs_iter_t *it)
+{
+    box_render_draws_t *d = it->ctx;
+    d->clips.slices_stale = true;
 }
 
 /** Follow an element that got or lost ClipChildren: its descendants take the clip index of
@@ -1312,6 +1340,17 @@ static void BoxDrawsOnPlanetAtmosphere(
     box_draws_on_move(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
+void box_render_texture_observers(
+    ecs_world_t *world)
+{
+    box_render_draws_t *d = box_draws_state(world);
+    if (d && ecs_id(Texture)) {
+        box_draws_observer(world, d, "DrawsOnSliceTexture", (ecs_observer_desc_t){
+            .query.terms = {{ .id = ecs_id(Texture) }},
+            .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSliceTexture);
+    }
+}
+
 void box_render_planet_observers(
     ecs_world_t *world)
 {
@@ -1524,6 +1563,19 @@ static void box_draws_observers(
     box_draws_observer(world, d, "DrawsOnClipChildren", (ecs_observer_desc_t){
         .query.terms = {{ .id = ClipChildren }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnClip);
+    ecs_entity_t clip_inputs[4] = {
+        ecs_id(LayoutBounds), ecs_id(Rect), ecs_id(Border), ecs_id(WorldTransform)
+    };
+    const char *clip_names[4] = {
+        "DrawsOnClipLayoutBounds", "DrawsOnClipRect", "DrawsOnClipBorder", "DrawsOnClipTransform"
+    };
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        box_draws_observer(world, d, clip_names[i], (ecs_observer_desc_t){
+            .query.terms = {{ .id = clip_inputs[i] }, { .id = ClipChildren }},
+            .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnClipArea);
+    }
+
     box_draws_observer(world, d, "DrawsOnLayoutFloat", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(LayoutFloat) }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove } }, BoxDrawsOnLayoutFloat);

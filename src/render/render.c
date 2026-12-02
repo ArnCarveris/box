@@ -662,6 +662,7 @@ void BoxRenderImport(
     ECS_IMPORT(world, BoxLight);
     ECS_IMPORT(world, BoxEffects);
     ECS_IMPORT(world, BoxText);
+    ECS_IMPORT(world, BoxLayout);
     ECS_IMPORT(world, BoxTransition);
     ECS_IMPORT(world, BoxAnimation);
 

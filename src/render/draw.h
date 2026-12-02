@@ -657,6 +657,8 @@ typedef struct box_draw_slice_t {
     int32_t width;          /**< Texture size the record was computed with, 0 without one */
     int32_t height;         /**< Texture height the record was computed with */
     bool dirty;             /**< The shape changed since the record was computed */
+    bool polled;            /**< The texture has no Texture, as the image of a Surface, so its
+                             *   size is checked every send */
 } box_draw_slice_t;
 
 /** The polygon record of a Polygon2D (box_draws_polygon_of): consecutive records of the clip
@@ -689,6 +691,8 @@ typedef struct box_draw_clips_t {
                              *   once the float is gone or no longer hides */
     ecs_vec_t entities;     /**< ecs_entity_t per clip index, 0 for a free index */
     ecs_vec_t records;      /**< box_render_clip_t per clip index, as the backend has them */
+    ecs_vec_t stale;        /**< bool per clip index: the record of its ClipChildren element is
+                             *   computed again in the next send */
     ecs_vec_t free;         /**< int32_t, clip indices to reuse */
     ecs_map_t slices;       /**< Sliced 2D shape to its entry in slice_entries */
     ecs_vec_t slice_entries; /**< box_draw_slice_t, the slice records */
@@ -702,7 +706,12 @@ typedef struct box_draw_clips_t {
     int32_t changed_first;  /**< First record of the polygon records that changed since the
                              *   last upload, uploaded alone when no other record changed */
     int32_t changed_end;    /**< End of the changed polygon records, changed_first for none */
+    double origin[3];       /**< Render origin the clip records were computed for */
     bool dirty;             /**< A record changed since the last upload */
+    bool all_stale;         /**< Every clip record is computed again in the next send: the
+                             *   hierarchy, a ClipChildren or a LayoutFloat changed */
+    bool slices_stale;      /**< A Texture changed, so the slice records check its size */
+    bool slices_dirty;      /**< A slice entry is dirty */
 } box_draw_clips_t;
 
 /** Consecutive records of the material table one send uploaded */
@@ -3204,6 +3213,16 @@ void box_draws_clips_fini(
  */
 int32_t box_draws_clip_of(
     const ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e);
+
+/** Compute the clip record of an element again in the next send, when it has ClipChildren:
+ * its transform, its bounds or its Border changed.
+ *
+ * @param d The state
+ * @param e The element
+ */
+void box_draws_clip_stale(
     box_render_draws_t *d,
     ecs_entity_t e);
 

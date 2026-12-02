@@ -1316,6 +1316,7 @@ void BoxTextureImport(
     ECS_IMPORT(world, BoxCurve);
 
     box_texture_register(world);
+    box_render_texture_observers(world);
     box_owned_hooks(world, TexturePath, BOX_OWNED_STR(TexturePath, path));
     box_owned_hooks(world, TextureGen, BOX_OWNED_VEC(TextureGen, layers, TextureGenLayer),
         BOX_OWNED_VEC(TextureGen, colors, TextureGenKey),

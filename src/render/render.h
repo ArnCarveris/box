@@ -1910,6 +1910,14 @@ void box_render_shadow_touched(
     const box_render_shadow_region_t *regions,
     int32_t region_count);
 
+/** Make the draw extract follow Texture: the slice records of the 2D shapes whose image is a
+ * Texture check its size again when it changes. Called by box.texture.
+ *
+ * @param world The world
+ */
+void box_render_texture_observers(
+    ecs_world_t *world);
+
 /** Make the draw extract follow PlanetAtmosphere: a mesh shape whose nearest PlanetAtmosphere
  * at or above it changes, by an added or removed PlanetAtmosphere or by a new parent, takes the
  * planet light slot of the new one in its batch key. Called by box.atmosphere.
