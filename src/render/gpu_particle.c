@@ -64,9 +64,6 @@ _Static_assert(sizeof(box_render_particle_block_t) <= BOX_GPU_PARTICLE_STRIDE,
 /** Workgroups of one dispatch at most, the default maxComputeWorkgroupsPerDimension */
 #define BOX_GPU_PARTICLE_DISPATCH_MAX (65535u)
 
-/** Draw pipelines, one per color format and ParticleBlend */
-#define BOX_GPU_PARTICLE_DRAWS (BOX_GPU_BLIT_FORMATS * 2)
-
 /** The draw of a pool in the views of its scene, valid for the packet that simulated it */
 typedef struct box_gpu_particle_draw_t {
     ecs_entity_t scene;             /**< Scene root of the pool */
@@ -92,13 +89,6 @@ typedef struct box_gpu_particle_group_t {
     WGPUTextureView texture;        /**< Sprite it binds */
     WGPUBindGroup group;            /**< The group */
 } box_gpu_particle_group_t;
-
-/** A draw pipeline of a color format and a blend */
-typedef struct box_gpu_particle_pipeline_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    uint32_t blend;                 /**< ParticleBlend */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_particle_pipeline_t;
 
 /** A draw of a view in the order it is recorded */
 typedef struct box_gpu_particle_order_t {
@@ -157,9 +147,7 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
     WGPUPipelineLayout draw_pipeline_layout; /**< View uniforms, the draw, the depth */
-    box_gpu_particle_pipeline_t draws[BOX_GPU_PARTICLE_DRAWS]; /**< Draw pipelines */
-    int32_t draw_count;             /**< Draw pipelines created */
-    int32_t draw_revision;          /**< Revision of the shader the draw pipelines use */
+    box_gpu_pipeline_set_t draws;   /**< Draw pipeline per ParticleBlend and color format */
     WGPUBuffer blocks;              /**< box_render_particle_block_t per pool of the packet */
     uint64_t blocks_size;           /**< Bytes of the block buffer */
     WGPUBuffer slots;               /**< Spawn slots of every pool of the packet */
@@ -406,21 +394,6 @@ void box_gpu_particles_init(
     gpu->particles = s;
 }
 
-/** Release the draw pipelines, which are created again with the current draw shader.
- *
- * @param s The particle state
- */
-static void box_gpu_particle_draw_reset(
-    box_gpu_particles_t *s)
-{
-    int32_t i;
-    for (i = 0; i < s->draw_count; i ++) {
-        wgpuRenderPipelineRelease(s->draws[i].pipeline);
-    }
-
-    s->draw_count = 0;
-}
-
 /** Release the pipelines, layouts, buffers and lists of the cull.
  *
  * @param s The particle state
@@ -454,7 +427,7 @@ void box_gpu_particles_fini(
 
     box_gpu_particle_groups_clear(s);
     box_gpu_groups_fini(&s->depth_groups);
-    box_gpu_particle_draw_reset(s);
+    box_gpu_pipeline_set_fini(&s->draws);
     box_gpu_compute_set_release(&s->sim);
     box_gpu_particle_cull_fini(s);
     BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -549,20 +522,19 @@ static bool box_gpu_particle_cull_pipelines(
         BOX_GPU_PARTICLE_CULLS);
 }
 
-/** Create the draw pipeline of a color format and a blend.
+/** Get the draw pipeline of a color format and a blend, made again when the draw shader was
+ * recompiled. It tests the depth of the view with Greater and does not write it.
  *
  * Alpha blends the color by its opacity over the image; additive adds the color the shader
  * premultiplied by its opacity and keeps the alpha of the image.
  *
  * @param gpu The backend
- * @param module The module of the draw shader
  * @param format The format of the color target
  * @param blend_mode The ParticleBlend
- * @return The pipeline
+ * @return The pipeline, NULL until the draw shader and the pipeline exist
  */
-static WGPURenderPipeline box_gpu_particle_draw_create(
+static WGPURenderPipeline box_gpu_particle_draw_pipeline(
     box_gpu_t *gpu,
-    WGPUShaderModule module,
     WGPUTextureFormat format,
     uint32_t blend_mode)
 {
@@ -578,31 +550,6 @@ static WGPURenderPipeline box_gpu_particle_draw_create(
             .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
         }
     };
-    if (blend_mode == ParticleAdditive) {
-        blend.color.srcFactor = WGPUBlendFactor_One;
-        blend.color.dstFactor = WGPUBlendFactor_One;
-        blend.alpha.srcFactor = WGPUBlendFactor_Zero;
-        blend.alpha.dstFactor = WGPUBlendFactor_One;
-    }
-
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Greater,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
     WGPUVertexAttribute item = { .format = WGPUVertexFormat_Uint32 };
     WGPUVertexBufferLayout visible = {
         .stepMode = WGPUVertexStepMode_Instance,
@@ -610,74 +557,18 @@ static WGPURenderPipeline box_gpu_particle_draw_create(
         .attributeCount = 1,
         .attributes = &item
     };
-    WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->particles->draw_pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN },
-            .bufferCount = 1,
-            .buffers = &visible
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
 
-    return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Get the draw pipeline of a color format and a blend, created on first use and again after
- * the draw shader recompiled.
- *
- * @param gpu The backend
- * @param format The format of the color target
- * @param blend The ParticleBlend
- * @return The pipeline, NULL without a draw shader or when too many formats are in use
- */
-static WGPURenderPipeline box_gpu_particle_draw_pipeline(
-    box_gpu_t *gpu,
-    WGPUTextureFormat format,
-    uint32_t blend)
-{
-    box_gpu_particles_t *s = gpu->particles;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PARTICLE_DRAW);
-    WGPURenderPipeline result = NULL;
-    int32_t i;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (s->draw_revision != shader->revision) {
-        box_gpu_particle_draw_reset(s);
-        s->draw_revision = shader->revision;
-    }
-
-    for (i = 0; i < s->draw_count; i ++) {
-        if (s->draws[i].format == format && s->draws[i].blend == blend) {
-            result = s->draws[i].pipeline;
-            goto done;
-        }
-    }
-
-    if (s->draw_count < BOX_GPU_PARTICLE_DRAWS) {
-        result = box_gpu_particle_draw_create(gpu, shader->module, format, blend);
-    }
-
-    if (result) {
-        s->draws[s->draw_count].format = format;
-        s->draws[s->draw_count].blend = blend;
-        s->draws[s->draw_count].pipeline = result;
-        s->draw_count ++;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->particles->draws, blend_mode,
+        &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_PARTICLE_DRAW,
+            .layout = gpu->particles->draw_pipeline_layout,
+            .format = format,
+            .blend = blend_mode == ParticleAdditive ? &box_gpu_blend_add : &blend,
+            .depth = WGPUCompareFunction_Greater,
+            .cull = WGPUCullMode_None,
+            .buffers = &visible,
+            .buffer_count = 1
+        });
 }
 
 /** Get a buffer of the packet that the passes bind, forgetting the bind groups when it is not

@@ -95,9 +95,8 @@ struct box_gpu_planar_t {
     WGPUBindGroupLayout layout;     /**< Source image and sampler of a pyramid pass */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the pyramid passes */
     WGPUSampler sampler;            /**< Linear clamp sampler of the downsample */
-    WGPURenderPipeline copy;        /**< Pipeline that writes mip 0, NULL until the shader exists */
-    WGPURenderPipeline down;        /**< Pipeline that writes the mips above */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
+    box_gpu_render_stage_t copy;    /**< Pipeline that writes mip 0 */
+    box_gpu_render_stage_t down;    /**< Pipeline that writes the mips above */
     WGPUTextureView none_view;      /**< One texel transparent array of the views without
                                      *   reflections */
 };
@@ -178,53 +177,7 @@ static void box_gpu_planar_array_release(
     BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 }
 
-/** Release the pyramid pipelines.
- *
- * @param p The planar reflection state
- */
-static void box_gpu_planar_pipelines_free(
-    box_gpu_planar_t *p)
-{
-    BOX_GPU_RELEASE(p->copy, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(p->down, wgpuRenderPipelineRelease);
-}
-
-/** Create a pyramid pipeline of the planar shader into the HDR format.
- *
- * @param gpu The backend
- * @param module The shader module
- * @param entry Its fragment entry point
- * @return The pipeline, NULL while it is being created
- */
-static WGPURenderPipeline box_gpu_planar_pipeline_new(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    WGPUColorTargetState target = {
-        .format = BOX_GPU_HDR_FORMAT,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-
-    return box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = gpu->planar->pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-}
-
-/** Get whether the pyramid pipelines exist, created on first use and again when the shader was
+/** Get whether the pyramid pipelines into the HDR format exist, made again when the shader was
  * recompiled.
  *
  * @param gpu The backend
@@ -234,29 +187,16 @@ static bool box_gpu_planar_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_planar_t *p = gpu->planar;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PLANAR);
-    bool result = false;
-    if (!shader || !shader->module) {
-        goto done;
-    }
+    box_gpu_pass_desc_t desc = {
+        .shader = BOX_RENDER_SHADER_PLANAR,
+        .layout = p->pipeline_layout,
+        .fragment = "fs_copy",
+        .format = BOX_GPU_HDR_FORMAT
+    };
+    bool result = box_gpu_render_stage(gpu, &p->copy, &desc) != NULL;
+    desc.fragment = "fs_down";
 
-    if (p->revision != shader->revision) {
-        box_gpu_planar_pipelines_free(p);
-        p->revision = shader->revision;
-    }
-
-    if (!p->copy) {
-        p->copy = box_gpu_planar_pipeline_new(gpu, shader->module, "fs_copy");
-    }
-
-    if (!p->down) {
-        p->down = box_gpu_planar_pipeline_new(gpu, shader->module, "fs_down");
-    }
-
-    result = p->copy && p->down;
-done:
-    return result;
+    return box_gpu_render_stage(gpu, &p->down, &desc) != NULL && result;
 }
 
 /** Release the textures of a reflection image.
@@ -294,7 +234,8 @@ void box_gpu_planar_fini(
         ecs_os_free(a);
     }
 
-    box_gpu_planar_pipelines_free(p);
+    box_gpu_render_stage_release(&p->copy);
+    box_gpu_render_stage_release(&p->down);
     wgpuPipelineLayoutRelease(p->pipeline_layout);
     wgpuBindGroupLayoutRelease(p->layout);
     ecs_vec_fini_t(NULL, &p->images, box_gpu_planar_image_t*);
@@ -737,12 +678,12 @@ static void box_gpu_planar_pyramid(
 {
     box_gpu_planar_t *p = gpu->planar;
     uint32_t m, width = img->width, height = img->height;
-    box_gpu_planar_pyramid_pass(gpu, encoder, p->copy, a->mips[layer][0], img->copy_group,
+    box_gpu_planar_pyramid_pass(gpu, encoder, p->copy.pipeline, a->mips[layer][0], img->copy_group,
         width, height);
     for (m = 1; m < a->mip_count; m ++) {
         width = width > 1 ? width >> 1 : 1;
         height = height > 1 ? height >> 1 : 1;
-        box_gpu_planar_pyramid_pass(gpu, encoder, p->down, a->mips[layer][m],
+        box_gpu_planar_pyramid_pass(gpu, encoder, p->down.pipeline, a->mips[layer][m],
             a->down_groups[layer][m], width, height);
     }
 }
@@ -925,7 +866,7 @@ void box_gpu_planar_render(
 
         wgpuRenderPassEncoderEnd(rp);
         wgpuRenderPassEncoderRelease(rp);
-        if (!pass->sampled || !p->copy || !p->down) {
+        if (!pass->sampled || !p->copy.pipeline || !p->down.pipeline) {
             continue;
         }
 
