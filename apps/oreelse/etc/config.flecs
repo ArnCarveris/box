@@ -1,11 +1,7 @@
 // Constants of the game: the config singletons, which the oreelse systems read and scripts read
-// as OreWaveConfig[OreWaveConfig], and the constants cfg.<name>.
+// as OreWaveConfig[OreWaveConfig].
 
-using box.types
-using box.material
 using oreelse
-
-cfg {}
 
 $ {
   OreMapConfig: {

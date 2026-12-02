@@ -128,9 +128,9 @@ ECS_STRUCT(OreCritterConfig, {
 
 /** Styles of a wave, one draw per wave: the mix of tiers its budget is spent on */
 ECS_ENUM(OreWaveStyle, {
-    OreWaveStyleMixed, /**< Every tier alike, cfg.mixedMix */
-    OreWaveStyleSwarm, /**< Mostly mites, cfg.swarmMix */
-    OreWaveStyleElite  /**< Mostly brutes and behemoths, cfg.eliteMix */
+    OreWaveStyleMixed, /**< Every tier alike, OreWaveConfig.mixed_mix */
+    OreWaveStyleSwarm, /**< Mostly mites, OreWaveConfig.swarm_mix */
+    OreWaveStyleElite  /**< Mostly brutes and behemoths, OreWaveConfig.elite_mix */
 });
 
 /** The waves of a run, a singleton run.flecs resets. Modified every frame of play, the HUD
@@ -141,8 +141,8 @@ ECS_STRUCT(OreWaveState, {
                           *   deletes them */
     int32_t wave;        /**< The last wave that started, 0 before the first */
     float timer;         /**< Seconds to the next wave, counted down only while left is 0 */
-    float gap;           /**< Seconds the timer started from: cfg.firstWaveAt, then
-                          *   cfg.waveGap */
+    float gap;           /**< Seconds the timer started from: OreWaveConfig.first_wave_at,
+                          *   then OreWaveConfig.wave_gap */
     float frac;          /**< Part of the gap to the next wave that passed, 1 - timer / gap,
                           *   1 while a wave spawns */
     int32_t left;        /**< Critters of the wave still to spawn */
@@ -162,7 +162,8 @@ ECS_STRUCT(OreWaveState, {
 ECS_STRUCT(OreCritter, {
     float retarget;  /**< Seconds to the next acquisition of a target */
     float jitter;    /**< Heading jitter from -1 to 1, drawn at the spawn: the critter walks
-                      *   jitter * cfg.critterJitter radians off the direction to its goal */
+                      *   jitter * OreCritterConfig.critter_jitter radians off the direction to
+                      *   its goal */
     bool attacking;  /**< Its target is in range and it chews it */
     float anim;      /**< Phase of the walk cycle in radians, drawn from U(0, 2 PI) at the spawn
                       *   and advanced while it walks (OreCritterFx) */
@@ -172,8 +173,9 @@ ECS_STRUCT(OreCritter, {
  * (no OreCritter, so no AI, no target, no separation and not in OreCritterIndex), tipped over and
  * charred, with the CorpseEmbers on it.
  *
- * It lies cfg.corpseTime seconds of play, sinks at cfg.corpseSink units a second and is deleted
- * depth below the ground; at most cfg.corpseCap corpses, the oldest goes first (OreCorpses).
+ * It lies OreCritterConfig.corpse_time seconds of play, sinks at OreCritterConfig.corpse_sink
+ * units a second and is deleted depth below the ground; at most OreCritterConfig.corpse_cap
+ * corpses, the oldest goes first (OreCorpses).
  */
 ECS_STRUCT(OreCorpse, {
     float age;   /**< Seconds of play since the critter died */
@@ -202,14 +204,14 @@ ECS_STRUCT(OreHurt, {
 });
 
 /** The critter spatial index, a singleton: the critters with hit points left in a uniform grid of
- * cells of cfg.crowdCell over the map. OreCrowd rebuilds it every frame of play after the
- * separation, so the systems after it find critters near a point (ore_critter_each).
+ * cells of OreCritterConfig.crowd_cell over the map. OreCrowd rebuilds it every frame of play
+ * after the separation, so the systems after it find critters near a point (ore_critter_each).
  */
 ECS_STRUCT(OreCritterIndex, {
     int32_t count;          /**< Critters indexed */
     int32_t dim_x;          /**< Cells along X */
     int32_t dim_z;          /**< Cells along Z */
-    float cell;             /**< Edge of a cell, cfg.crowdCell */
+    float cell;             /**< Edge of a cell, OreCritterConfig.crowd_cell */
     float x0;               /**< X of the west edge of the map, the first cell */
     float z0;               /**< Z of the north edge of the map, the first cell */
 ECS_PRIVATE                 /**< The cells are not reflected */
@@ -228,8 +230,8 @@ ECS_PRIVATE                 /**< The cells are not reflected */
 });
 
 /** Spawn a critter: an instance of its prefab under the root of OreWaveState at full health,
- * without a target, its retarget timer at cfg.retargetInterval * U(0, 1), its heading jitter
- * drawn from U(-1, 1) and its walk cycle from U(0, 2 PI).
+ * without a target, its retarget timer at OreCritterConfig.retarget_interval * U(0, 1), its
+ * heading jitter drawn from U(-1, 1) and its walk cycle from U(0, 2 PI).
  *
  * @param world The world or a stage
  * @param prefab The critter prefab (Mite, Skitter, Brute, Behemoth)
@@ -256,7 +258,8 @@ void ore_critter_kill(
 
 /** Play the death of a critter and leave its corpse (ore_corpse_spawn), the original's
  * oreDamageCritter at 0 hit points: its OreDeathBurst at its position and radius (ore_combust),
- * or OreArsenal.splat cfg.splatLift above it without one. ore_critter_kill deletes it after.
+ * or OreArsenal.splat OreCritterConfig.splat_lift above it without one. ore_critter_kill deletes
+ * it after.
  *
  * @param world The world or the stage of a system
  * @param critter The critter
@@ -267,10 +270,11 @@ void ore_critter_remains(
 
 /** Lay the corpse of a critter: a new instance of its prefab with OreCorpse under the root of
  * OreWaveState, on the ground, tipped over in the original's pose turned by the critter's heading,
- * squashed to cfg.corpseSquash and charred with the Tint cfg.corpseColor (OreCorpseChar).
+ * squashed to OreCritterConfig.corpse_squash and charred with the Tint
+ * OreCritterConfig.corpse_color (OreCorpseChar).
  *
  * An instance of OreArsenal.embers on it is scaled by its radius. Nothing is laid when
- * cfg.corpseTime is 0 or less.
+ * OreCritterConfig.corpse_time is 0 or less.
  *
  * @param world The world or the stage of a system
  * @param prefab The critter prefab

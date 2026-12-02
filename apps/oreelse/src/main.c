@@ -48,7 +48,7 @@ static int ore_seed_parse(
  * @param argc Argument count, the remaining arguments on return
  * @param argv Argument array, compacted to the remaining arguments
  * @param enabled Receives whether the command line asks for the stress test
- * @param minutes Receives n, 0 without it (cfg.stressMinutes)
+ * @param minutes Receives n, 0 without it (OreStressConfig.stress_minutes)
  * @return 0 on success, nonzero when the value of --stresstest is not a number
  */
 static int ore_stresstest_parse(

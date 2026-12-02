@@ -5,8 +5,8 @@
  * oreelse.cycleQuality() the pause screen's button calls, and the script function oreelse.srgb()
  * of the colors computed in script.
  *
- * The settings of every tier are the OreQualityTiers singleton (etc/config.flecs). The tier starts High at every
- * start of the app (oreelse.flecs) and a restart keeps it.
+ * The settings of every tier are the OreQualityTiers singleton (etc/config.flecs). The tier
+ * starts High at every start of the app (oreelse.flecs) and a restart keeps it.
  *
  * The world colors of the port are the sRGB encoding of the original's linear ones (README.md,
  * Colors); a world color computed in script (the tints of the flora) computes the original's

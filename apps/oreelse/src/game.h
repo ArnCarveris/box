@@ -3,8 +3,8 @@
  * @brief The oreelse module: the game flow, the components and functions every area shares and
  * the headers of the areas (map.h, player.h, ..., rocket.h, stresstest.h, look.h).
  *
- * The scene (apps/oreelse/etc) holds the constants cfg.*, the models, the items, the singletons
- * and the entities of a run.
+ * The scene (apps/oreelse/etc) holds the config singletons (OreMapConfig, OrePlayerConfig, ...),
+ * the models, the items, the singletons and the entities of a run.
  *
  * The systems of each area (flow.c, map.c, player.c, ..., power.c, critters.c, critter_fx.c,
  * buildings.c, drones.c, flora.c, placement.c, rocket.c, look.c, particles.c) play the game.
@@ -20,12 +20,6 @@
 #else
 #define ECS_META_IMPL EXTERN
 #endif
-
-/** Read the float constant cfg.<name> of the scene (etc/config.flecs) */
-#define ORE_CFG(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_f32_t)
-
-/** Read the integer constant cfg.<name> of the scene (etc/config.flecs) */
-#define ORE_CFG_I32(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_i32_t)
 
 /** State of the game, an exclusive relationship on its own singleton entity: scripts test it
  * with `OreGameState?[(OreGameState, Paused)]`. The game boots into Title and restart()
