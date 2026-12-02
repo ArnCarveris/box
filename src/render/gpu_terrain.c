@@ -1013,38 +1013,6 @@ done:
     return;
 }
 
-/** Make a buffer hold at least a number of bytes, made again at least twice as large when it is
- * too small.
- *
- * @param gpu The backend
- * @param buffer The buffer, NULL for none
- * @param size Its bytes
- * @param bytes Bytes it must hold
- * @param usage Its usage, besides CopyDst
- */
-static void box_gpu_terrain_bake_buffer(
-    box_gpu_t *gpu,
-    WGPUBuffer *buffer,
-    uint64_t *size,
-    uint64_t bytes,
-    WGPUBufferUsage usage)
-{
-    if (*buffer && *size >= bytes) {
-        goto done;
-    }
-
-    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
-
-    *size = bytes > *size * 2u ? bytes : *size * 2u;
-    *size = (*size + 255u) & ~(uint64_t)255u;
-    *buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = usage | WGPUBufferUsage_CopyDst,
-        .size = *size
-    });
-done:
-    return;
-}
-
 /** Get the key of the sun of a view: its direction quantized, 0 without a directional light.
  *
  * @param v The view
@@ -1498,8 +1466,8 @@ void box_gpu_terrain_bake(
         words += indices[i].count;
     }
 
-    box_gpu_terrain_bake_buffer(gpu, &gpu->terrain_bake_index, &gpu->terrain_bake_index_size,
-        (uint64_t)words * sizeof(uint32_t), WGPUBufferUsage_Storage);
+    box_gpu_buffer_reserve(gpu, &gpu->terrain_bake_index, &gpu->terrain_bake_index_size,
+        (uint64_t)words * sizeof(uint32_t), WGPUBufferUsage_Storage, 256);
     for (i = 0; i < index_count; i ++) {
         wgpuQueueWriteBuffer(gpu->queue, gpu->terrain_bake_index,
             (uint64_t)bases[i] * sizeof(uint32_t),
@@ -1510,10 +1478,10 @@ void box_gpu_terrain_bake(
     params = ecs_os_calloc((ecs_size_t)((size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE));
     slots = ecs_os_malloc_n(uint32_t, draws);
     box_gpu_terrain_bake_params(gpu, v, list, draws, bases, params, slots);
-    box_gpu_terrain_bake_buffer(gpu, &gpu->terrain_bake_params, &gpu->terrain_bake_params_size,
-        (uint64_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE, WGPUBufferUsage_Uniform);
-    box_gpu_terrain_bake_buffer(gpu, &gpu->terrain_bake_slots, &gpu->terrain_bake_slots_size,
-        (uint64_t)draws * sizeof(uint32_t), WGPUBufferUsage_Vertex);
+    box_gpu_buffer_reserve(gpu, &gpu->terrain_bake_params, &gpu->terrain_bake_params_size,
+        (uint64_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE, WGPUBufferUsage_Uniform, 256);
+    box_gpu_buffer_reserve(gpu, &gpu->terrain_bake_slots, &gpu->terrain_bake_slots_size,
+        (uint64_t)draws * sizeof(uint32_t), WGPUBufferUsage_Vertex, 256);
     wgpuQueueWriteBuffer(gpu->queue, gpu->terrain_bake_params, 0, params,
         (size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE);
     wgpuQueueWriteBuffer(gpu->queue, gpu->terrain_bake_slots, 0, slots,

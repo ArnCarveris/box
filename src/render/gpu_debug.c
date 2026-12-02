@@ -120,11 +120,8 @@ struct box_gpu_debug_t {
     WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
     ecs_map_t probe_pipelines;      /**< Color format to box_gpu_probe_pipelines_t */
     int32_t probe_revision;         /**< Revision of the probe shader of the pipelines */
-    WGPUBuffer probe_buffer;        /**< Uniforms of the probe draws of the packet, NULL until
-                                     *   the first draw */
-    WGPUBindGroup probe_group;      /**< Binds the whole probe buffer at a dynamic offset */
-    uint64_t probe_size;            /**< Bytes of the probe buffer */
-    uint64_t probe_used;            /**< Bytes of the probe buffer the draws of the packet took */
+    box_gpu_uniform_ring_t probe_ring; /**< Uniforms of the probe draws of the packet */
+    box_gpu_group_t probe_group;    /**< Binds the probe ring at a dynamic offset */
     WGPUBindGroupLayout overdraw_map_layout; /**< Overdraw count texture of the heat map */
     WGPUPipelineLayout overdraw_map_pipeline_layout; /**< View and overdraw count groups */
     int32_t overdraw_revision;      /**< Revision of the overdraw shader of the pipelines */
@@ -326,8 +323,8 @@ void box_gpu_debug_fini(
 
     box_gpu_debug_probe_pipelines_free(d);
     ecs_map_fini(&d->probe_pipelines);
-    BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
+    box_gpu_group_release(&d->probe_group);
+    box_gpu_ring_fini(&d->probe_ring);
 
     wgpuPipelineLayoutRelease(d->probe_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->probe_layout);
@@ -359,7 +356,7 @@ void box_gpu_debug_begin(
 {
     if (gpu->debug) {
         gpu->debug->ring.used = 0;
-        gpu->debug->probe_used = 0;
+        gpu->debug->probe_ring.used = 0;
         gpu->debug->bvh_used = 0;
     }
 
@@ -1053,36 +1050,18 @@ static uint32_t box_gpu_debug_probe_uniform(
     const box_render_view_t *v)
 {
     box_gpu_debug_t *d = gpu->debug;
-    uint64_t offset = d->probe_used;
     box_gpu_probe_uniforms_t u;
-    if (!d->probe_buffer || offset + BOX_GPU_DEBUG_UNIFORM_STRIDE > d->probe_size) {
-        uint64_t size = d->probe_size ? d->probe_size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
-
-        d->probe_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        WGPUBindGroupEntry entry = {
-            .binding = 0,
-            .buffer = d->probe_buffer,
-            .offset = 0,
-            .size = sizeof(box_gpu_probe_uniforms_t)
-        };
-        d->probe_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = d->probe_layout,
-            .entryCount = 1,
-            .entries = &entry
-        });
-        d->probe_size = size;
-        offset = 0;
-    }
-
-    d->probe_used = offset + BOX_GPU_DEBUG_UNIFORM_STRIDE;
+    uint64_t offset = box_gpu_ring_reserve(gpu, &d->probe_ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        BOX_GPU_DEBUG_BUFFER_MIN);
+    WGPUBindGroupEntry entry = {
+        .binding = 0,
+        .buffer = d->probe_ring.buffer,
+        .size = sizeof(box_gpu_probe_uniforms_t)
+    };
+    box_gpu_group_get(gpu, &d->probe_group, d->probe_layout, &entry, 1);
     ecs_os_memset_t(&u, 0, box_gpu_probe_uniforms_t);
     u.params[0] = v->debug.probe_size > 0 ? v->debug.probe_size : 0;
-    wgpuQueueWriteBuffer(gpu->queue, d->probe_buffer, offset, &u, sizeof(u));
+    wgpuQueueWriteBuffer(gpu->queue, d->probe_ring.buffer, offset, &u, sizeof(u));
 
     return (uint32_t)offset;
 }
@@ -1626,7 +1605,7 @@ void box_gpu_debug_record(
     }
 
     if (lights || reflections) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->probe_group, 1, &probe_offset);
+        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->probe_group.group, 1, &probe_offset);
         wgpuRenderPassEncoderSetBindGroup(pass, 2, gpu->prepass_empty, 0, NULL);
         wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
