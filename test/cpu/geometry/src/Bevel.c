@@ -403,14 +403,15 @@ void Bevel_cache_shared(void) {
     test_uint(m1->mesh, m2->mesh);
     test_uint(m1->mesh, m3->mesh);
     test_flt(m3->scale[0], 4.0f);
+    uint32_t mesh = m1->mesh;
 
     ecs_entity_t e4 = bevel_entity(world, (Box){ 2, 1, 1.5f },
         (Bevel){ .top_front = 0.2f + 1e-6f, .front_left = 0.1f, .segments = 4 });
-    test_uint(bevel_shape(world, e4)->mesh, m1->mesh);
+    test_uint(bevel_shape(world, e4)->mesh, mesh);
 
     ecs_entity_t e5 = bevel_entity(world, (Box){ 2, 1, 1.5f },
         (Bevel){ .top_front = 0.2f, .front_left = 0.1f, .segments = 8 });
-    test_assert(bevel_shape(world, e5)->mesh != m1->mesh);
+    test_assert(bevel_shape(world, e5)->mesh != mesh);
     ecs_fini(world);
 }
 
