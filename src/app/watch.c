@@ -1,11 +1,12 @@
 /**
  * @file app/watch.c
- * @brief The file watch of box.app: stamps of the files modules loaded, checked by a pass on a
- * watch thread about once per FileWatch.interval (inline when the thread cannot start), and the
+ * @brief The file watch of box.app: stamps of the files modules loaded, checked by a pass that
+ * runs as a box.jobs job about once per FileWatch.interval (inline at interval 0), and the
  * owners told when one changed.
  */
 
 #include "watch.h"
+#include "../jobs/jobs.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -18,12 +19,8 @@
 /** Longest path of a folder that a file is searched in */
 #define BOX_FILE_PATH_MAX (4096)
 
-/** What the pass of a registry is doing */
-typedef enum box_watch_pass_state_t {
-    BoxWatchIdle,               /**< No pass in flight */
-    BoxWatchRunning,            /**< The watch thread stats the files of the pass */
-    BoxWatchDone                /**< The stamps of the pass wait for the poll */
-} box_watch_pass_state_t;
+/** Seconds a headless frame waits for the pass in flight before its completion runs */
+#define BOX_FILE_WATCH_HEADLESS_WAIT (10.0)
 
 /** An owner of a kind, that watches a file or is told about a change */
 typedef struct box_watch_ref_t {
@@ -33,11 +30,12 @@ typedef struct box_watch_ref_t {
 
 /** A distinct file the registry watches */
 typedef struct box_watch_file_t {
-    char *path;                 /**< The file as it was read, read by the watch thread */
+    char *path;                 /**< The file as it was read */
+    uint64_t hash;              /**< Hash of the path, its key in box_file_watch_t::paths */
+    struct box_watch_file_t *next; /**< Next file whose path has the same hash */
     box_file_stamp_t stamp;     /**< Stamp of the last check, the first registration before */
     ecs_vec_t watchers;         /**< box_watch_ref_t, the owners with an entry for the file */
     bool queued;                /**< An owner saw another stamp, the next pass tells it */
-    bool in_pass;               /**< In the pass in flight, which frees it once nobody watches */
 } box_watch_file_t;
 
 /** A file an owner watches */
@@ -59,27 +57,29 @@ typedef struct box_watch_kind_t {
     ecs_map_t owners;           /**< Owner entity to box_watch_owner_t* */
 } box_watch_kind_t;
 
-/** A pass over the watched files and the thread that runs it */
+/** A pass over the watched files: a copy of their paths, stat-ed by the work of a job */
 typedef struct box_watch_pass_t {
-    ecs_os_mutex_t lock;        /**< Guards state and quit */
-    ecs_os_cond_t wake;         /**< Wakes the thread for a pass or to quit */
-    ecs_os_cond_t done;         /**< Wakes the poll that waits for a pass */
-    ecs_os_thread_t thread;     /**< The watch thread, 0 before the first pass on it */
-    box_watch_pass_state_t state; /**< What the pass is doing */
-    bool quit;                  /**< The thread stops */
-    ecs_vec_t files;            /**< box_watch_file_t*, the files of the pass, in order */
+    ecs_vec_t paths;            /**< char*, the files of the pass */
     ecs_vec_t stamps;           /**< box_file_stamp_t, the stamp of each file of the pass */
+    int32_t revision;           /**< box_file_watch_t::revision the paths were copied at */
+    bool kept;                  /**< The registry keeps the pass for the next one */
 } box_watch_pass_t;
 
 /** The watched files of a world */
 typedef struct box_file_watch_t {
     ecs_vec_t kinds;            /**< box_watch_kind_t */
-    ecs_vec_t files;            /**< box_watch_file_t*, distinct files with watchers, in order */
-    ecs_vec_t notify;           /**< box_watch_ref_t, scratch of a poll */
+    ecs_map_t paths;            /**< Hash of a path to the first box_watch_file_t* with it */
+    int32_t file_count;         /**< Distinct files with watchers */
+    int32_t revision;           /**< Changes to the distinct files */
+    box_watch_pass_t *spare;    /**< The last pass, whose paths the next one reuses */
+    ecs_vec_t notify;           /**< box_watch_ref_t, the owners the next poll tells */
     int32_t queued;             /**< Files an owner registered with another stamp */
     double since;               /**< Unscaled seconds since the last pass started, -1 before */
-    bool no_thread;             /**< The watch thread failed to start, passes run inline */
-    box_watch_pass_t pass;      /**< The pass in flight */
+    bool running;               /**< A pass is in flight as a job */
+    box_job_group_t group;      /**< Job group of the passes */
+    int32_t passes;             /**< Passes applied since the last poll */
+    int32_t changes;            /**< Files whose stamp changed since the last poll */
+    char *last;                 /**< The file that changed last since the last poll, or NULL */
 } box_file_watch_t;
 
 /** Singleton that holds the file watch of a world */
@@ -296,10 +296,44 @@ static void box_watch_file_free(
     ecs_os_free(file);
 }
 
-/** Drop an owner from the watchers of a file, and the file once nobody watches it anymore.
+/** Hash a path, FNV-1a.
  *
- * A file in the pass in flight stays allocated, the thread may read its path; applying the
- * pass frees it.
+ * @param path The path
+ * @return The hash
+ */
+static uint64_t box_watch_path_hash(
+    const char *path)
+{
+    uint64_t result = 14695981039346656037ull;
+    const unsigned char *ch;
+    for (ch = (const unsigned char*)path; *ch; ch ++) {
+        result = (result ^ *ch) * 1099511628211ull;
+    }
+
+    return result;
+}
+
+/** Find the distinct file of a path.
+ *
+ * @param w The registry
+ * @param path The path
+ * @param hash Hash of the path
+ * @return The file, NULL when the registry does not watch the path
+ */
+static box_watch_file_t* box_watch_file_find(
+    const box_file_watch_t *w,
+    const char *path,
+    uint64_t hash)
+{
+    box_watch_file_t *result = ecs_map_get_deref(&w->paths, box_watch_file_t, hash);
+    while (result && strcmp(result->path, path)) {
+        result = result->next;
+    }
+
+    return result;
+}
+
+/** Drop an owner from the watchers of a file, and the file once nobody watches it anymore.
  *
  * @param w The registry
  * @param file The file
@@ -325,22 +359,28 @@ static void box_watch_file_release(
         goto done;
     }
 
-    box_watch_file_t **files = ecs_vec_first(&w->files);
-    for (i = 0; i < ecs_vec_count(&w->files); i ++) {
-        if (files[i] == file) {
-            ecs_vec_remove_t(&w->files, box_watch_file_t*, i);
-            break;
-        }
+    ecs_map_val_t *head = ecs_map_get(&w->paths, file->hash);
+    box_watch_file_t *prev = NULL, *cur = (box_watch_file_t*)(uintptr_t)*head;
+    while (cur != file) {
+        prev = cur;
+        cur = cur->next;
     }
 
+    if (prev) {
+        prev->next = file->next;
+    } else if (file->next) {
+        *head = (ecs_map_val_t)(uintptr_t)file->next;
+    } else {
+        ecs_map_remove(&w->paths, file->hash);
+    }
+
+    w->file_count --;
+    w->revision ++;
     if (file->queued) {
-        file->queued = false;
         w->queued --;
     }
 
-    if (!file->in_pass) {
-        box_watch_file_free(file);
-    }
+    box_watch_file_free(file);
 done:
     return;
 }
@@ -368,65 +408,32 @@ static void box_watch_owner_free(
     ecs_os_free(o);
 }
 
-/** Stat the files of a pass.
+/** Free a pass.
  *
  * @param pass The pass
  */
-static void box_watch_pass_run(
+static void box_watch_pass_free(
     box_watch_pass_t *pass)
 {
     int32_t i;
-    box_watch_file_t **files = ecs_vec_first(&pass->files);
-    box_file_stamp_t *stamps = ecs_vec_first(&pass->stamps);
-    for (i = 0; i < ecs_vec_count(&pass->files); i ++) {
-        box_file_stamp(files[i]->path, &stamps[i]);
-    }
-}
-
-/** Run the passes the poll requests until the registry stops.
- *
- * @param arg The pass
- * @return NULL
- */
-static void* box_watch_thread(
-    void *arg)
-{
-    box_watch_pass_t *pass = arg;
-    ecs_os_mutex_lock(pass->lock);
-    while (!pass->quit) {
-        if (pass->state == BoxWatchRunning) {
-            ecs_os_mutex_unlock(pass->lock);
-            box_watch_pass_run(pass);
-            ecs_os_mutex_lock(pass->lock);
-            pass->state = BoxWatchDone;
-            ecs_os_cond_signal(pass->done);
-        } else {
-            ecs_os_cond_wait(pass->wake, pass->lock);
-        }
+    char **paths = ecs_vec_first(&pass->paths);
+    for (i = 0; i < ecs_vec_count(&pass->paths); i ++) {
+        ecs_os_free(paths[i]);
     }
 
-    ecs_os_mutex_unlock(pass->lock);
-
-    return NULL;
+    ecs_vec_fini_t(NULL, &pass->paths, char*);
+    ecs_vec_fini_t(NULL, &pass->stamps, box_file_stamp_t);
+    ecs_os_free(pass);
 }
 
-/** Free a registry, stopping its watch thread.
+/** Free a registry.
  *
  * @param w The registry
  */
 static void box_file_watch_free(
     box_file_watch_t *w)
 {
-    box_watch_pass_t *pass = &w->pass;
     int32_t i;
-    if (pass->thread) {
-        ecs_os_mutex_lock(pass->lock);
-        pass->quit = true;
-        ecs_os_cond_signal(pass->wake);
-        ecs_os_mutex_unlock(pass->lock);
-        ecs_os_thread_join(pass->thread);
-    }
-
     box_watch_kind_t *kinds = ecs_vec_first(&w->kinds);
     for (i = 0; i < ecs_vec_count(&w->kinds); i ++) {
         ecs_map_iter_t it = ecs_map_iter(&kinds[i].owners);
@@ -440,26 +447,23 @@ static void box_file_watch_free(
         ecs_os_free(kinds[i].name);
     }
 
-    box_watch_file_t **files = ecs_vec_first(&pass->files);
-    for (i = 0; i < ecs_vec_count(&pass->files); i ++) {
-        if (!ecs_vec_count(&files[i]->watchers)) {
-            box_watch_file_free(files[i]);
+    ecs_map_iter_t it = ecs_map_iter(&w->paths);
+    while (ecs_map_next(&it)) {
+        box_watch_file_t *file = ecs_map_ptr(&it), *next;
+        for (; file; file = next) {
+            next = file->next;
+            box_watch_file_free(file);
         }
     }
 
-    files = ecs_vec_first(&w->files);
-    for (i = 0; i < ecs_vec_count(&w->files); i ++) {
-        box_watch_file_free(files[i]);
+    if (w->spare) {
+        box_watch_pass_free(w->spare);
     }
 
+    ecs_map_fini(&w->paths);
     ecs_vec_fini_t(NULL, &w->kinds, box_watch_kind_t);
-    ecs_vec_fini_t(NULL, &w->files, box_watch_file_t*);
     ecs_vec_fini_t(NULL, &w->notify, box_watch_ref_t);
-    ecs_vec_fini_t(NULL, &pass->files, box_watch_file_t*);
-    ecs_vec_fini_t(NULL, &pass->stamps, box_file_stamp_t);
-    ecs_os_cond_free(pass->done);
-    ecs_os_cond_free(pass->wake);
-    ecs_os_mutex_free(pass->lock);
+    ecs_os_free(w->last);
     ecs_os_free(w);
 }
 
@@ -562,7 +566,6 @@ void box_file_watch_add(
 {
     box_file_watch_t *w = box_file_watch_get(world);
     box_watch_kind_t *k = box_watch_kind_get(w, kind);
-    box_watch_file_t *file = NULL;
     int32_t i;
     if (!k || !owner || !path) {
         goto done;
@@ -575,29 +578,27 @@ void box_file_watch_add(
         ecs_map_insert_ptr(&k->owners, owner, o);
     }
 
+    uint64_t hash = box_watch_path_hash(path);
+    box_watch_file_t *file = box_watch_file_find(w, path, hash);
     box_watch_entry_t *entries = ecs_vec_first(&o->entries);
-    for (i = 0; i < ecs_vec_count(&o->entries); i ++) {
-        if (!strcmp(entries[i].file->path, path)) {
+    for (i = 0; file && i < ecs_vec_count(&o->entries); i ++) {
+        if (entries[i].file == file) {
             entries[i].stamp = *stamp;
-            file = entries[i].file;
             goto queue;
-        }
-    }
-
-    box_watch_file_t **files = ecs_vec_first(&w->files);
-    for (i = 0; i < ecs_vec_count(&w->files); i ++) {
-        if (!strcmp(files[i]->path, path)) {
-            file = files[i];
-            break;
         }
     }
 
     if (!file) {
         file = ecs_os_calloc_t(box_watch_file_t);
         file->path = ecs_os_strdup(path);
+        file->hash = hash;
         file->stamp = *stamp;
         ecs_vec_init_t(NULL, &file->watchers, box_watch_ref_t, 0);
-        *ecs_vec_append_t(NULL, &w->files, box_watch_file_t*) = file;
+        ecs_map_val_t *head = ecs_map_ensure(&w->paths, hash);
+        file->next = (box_watch_file_t*)(uintptr_t)*head;
+        *head = (ecs_map_val_t)(uintptr_t)file;
+        w->file_count ++;
+        w->revision ++;
     }
 
     box_watch_ref_t *ref = ecs_vec_append_t(NULL, &file->watchers, box_watch_ref_t);
@@ -688,115 +689,112 @@ static void box_watch_collect(
     }
 }
 
-/** What a pass found, added to FileWatchStatus */
-typedef struct box_watch_found_t {
-    int32_t passes;             /**< Passes applied */
-    int32_t changes;            /**< Files whose stamp changed */
-    const char *last;           /**< The file that changed last, NULL for none */
-} box_watch_found_t;
-
-/** Start a pass over every watched file, on the watch thread or inline.
+/** Free a pass that the registry did not keep, the ctx_free of its job.
  *
- * When the watch thread cannot start, the registry remembers it and the pass runs inline.
- *
- * @param w The registry
- * @param threaded Whether the watch thread runs the pass, else it runs before this returns and
- * the caller applies it
- * @return Whether the watch thread runs the pass, false when the caller applies it
+ * @param ctx The pass
  */
-static bool box_watch_pass_start(
-    box_file_watch_t *w,
-    bool threaded)
+static void box_watch_pass_drop(
+    void *ctx)
 {
-    box_watch_pass_t *pass = &w->pass;
-    int32_t i, count = ecs_vec_count(&w->files);
-    box_watch_file_t **files = ecs_vec_first(&w->files);
-    ecs_vec_set_count_t(NULL, &pass->files, box_watch_file_t*, count);
-    ecs_vec_set_count_t(NULL, &pass->stamps, box_file_stamp_t, count);
-    box_watch_file_t **in_pass = ecs_vec_first(&pass->files);
-    for (i = 0; i < count; i ++) {
-        in_pass[i] = files[i];
-        files[i]->in_pass = true;
+    box_watch_pass_t *pass = ctx;
+    if (!pass->kept) {
+        box_watch_pass_free(pass);
     }
-
-    w->since = 0;
-    if (threaded) {
-        ecs_os_mutex_lock(pass->lock);
-        pass->state = BoxWatchRunning;
-        if (pass->thread) {
-            ecs_os_cond_signal(pass->wake);
-        } else {
-            pass->thread = ecs_os_thread_new(box_watch_thread, pass);
-        }
-
-        if (!pass->thread) {
-            pass->state = BoxWatchIdle;
-        }
-
-        ecs_os_mutex_unlock(pass->lock);
-        if (!pass->thread) {
-            ecs_warn("file watch: cannot start the watch thread, "
-                "checking files on the main thread");
-            w->no_thread = true;
-            threaded = false;
-        }
-    }
-
-    if (!threaded) {
-        box_watch_pass_run(pass);
-    }
-
-    return threaded;
 }
 
-/** Get what the pass is doing, waiting for a pass the thread runs when asked to.
+/** Take the pass the registry kept, or a new one, with the paths of every watched file. The
+ * paths are copied again only when the distinct files changed.
  *
- * @param pass The pass
- * @param wait Whether to wait for a pass the thread runs
- * @return The state of the pass
+ * @param w The registry
+ * @return The pass
  */
-static box_watch_pass_state_t box_watch_pass_get(
-    box_watch_pass_t *pass,
-    bool wait)
+static box_watch_pass_t* box_watch_pass_take(
+    box_file_watch_t *w)
 {
-    ecs_os_mutex_lock(pass->lock);
-    while (wait && pass->state == BoxWatchRunning) {
-        ecs_os_cond_wait(pass->done, pass->lock);
+    box_watch_pass_t *result = w->spare;
+    int32_t i;
+    if (!result) {
+        result = ecs_os_calloc_t(box_watch_pass_t);
+        ecs_vec_init_t(NULL, &result->paths, char*, w->file_count);
+        ecs_vec_init_t(NULL, &result->stamps, box_file_stamp_t, w->file_count);
+        result->revision = w->revision - 1;
     }
 
-    box_watch_pass_state_t result = pass->state;
-    ecs_os_mutex_unlock(pass->lock);
+    w->spare = NULL;
+    result->kept = false;
+    if (result->revision != w->revision) {
+        char **paths = ecs_vec_first(&result->paths);
+        for (i = 0; i < ecs_vec_count(&result->paths); i ++) {
+            ecs_os_free(paths[i]);
+        }
+
+        ecs_vec_clear(&result->paths);
+        ecs_map_iter_t it = ecs_map_iter(&w->paths);
+        while (ecs_map_next(&it)) {
+            box_watch_file_t *file;
+            for (file = ecs_map_ptr(&it); file; file = file->next) {
+                *ecs_vec_append_t(NULL, &result->paths, char*) = ecs_os_strdup(file->path);
+            }
+        }
+
+        result->revision = w->revision;
+    }
+
+    ecs_vec_set_count_t(NULL, &result->stamps, box_file_stamp_t,
+        ecs_vec_count(&result->paths));
 
     return result;
 }
 
-/** Apply the stamps of a finished pass: record the changed files and queue their owners, and
- * the owners of queued files whose entry differs. Frees the files nobody watches anymore.
+/** Stat the files of a pass, the work of its job.
  *
- * @param w The registry
- * @param found Receives the pass and the changes
+ * @param ctx The pass
+ */
+static void box_watch_pass_run(
+    void *ctx)
+{
+    box_watch_pass_t *pass = ctx;
+    int32_t i;
+    char **paths = ecs_vec_first(&pass->paths);
+    box_file_stamp_t *stamps = ecs_vec_first(&pass->stamps);
+    for (i = 0; i < ecs_vec_count(&pass->paths); i ++) {
+        box_file_stamp(paths[i], &stamps[i]);
+    }
+}
+
+/** Apply the stamps of a finished pass, the completion of its job: record the changed files
+ * and queue their owners, and the owners of queued files whose entry differs. A file nobody
+ * watches anymore is skipped.
+ *
+ * @param world The world
+ * @param ctx The pass
  */
 static void box_watch_pass_apply(
-    box_file_watch_t *w,
-    box_watch_found_t *found)
+    ecs_world_t *world,
+    void *ctx)
 {
-    box_watch_pass_t *pass = &w->pass;
+    box_watch_pass_t *pass = ctx;
+    box_file_watch_t *w = box_file_watch_get(world);
     int32_t i;
-    box_watch_file_t **files = ecs_vec_first(&pass->files);
+    if (!w) {
+        goto done;
+    }
+
+    char **paths = ecs_vec_first(&pass->paths);
     box_file_stamp_t *stamps = ecs_vec_first(&pass->stamps);
-    for (i = 0; i < ecs_vec_count(&pass->files); i ++) {
-        box_watch_file_t *file = files[i];
-        bool collect = file->queued;
-        file->in_pass = false;
-        if (!ecs_vec_count(&file->watchers)) {
-            box_watch_file_free(file);
+    for (i = 0; i < ecs_vec_count(&pass->paths); i ++) {
+        box_watch_file_t *file = box_watch_file_find(w, paths[i],
+            box_watch_path_hash(paths[i]));
+        bool collect = file && file->queued;
+        if (!file) {
             continue;
         }
 
         if (!box_file_stamp_equals(&stamps[i], &file->stamp)) {
             file->stamp = stamps[i];
-            found->changes ++;
-            found->last = file->path;
+            w->changes ++;
+            ecs_os_free(w->last);
+            w->last = ecs_os_strdup(file->path);
             ecs_trace("file watch: '%s' changed%s", file->path,
                 stamps[i].sec < 0 ? ", it is missing" : "");
             collect = true;
@@ -812,16 +810,44 @@ static void box_watch_pass_apply(
         }
     }
 
-    ecs_vec_clear(&pass->files);
-    ecs_os_mutex_lock(pass->lock);
-    pass->state = BoxWatchIdle;
-    ecs_os_mutex_unlock(pass->lock);
-    found->passes ++;
+    w->running = false;
+    w->passes ++;
+    pass->kept = true;
+    w->spare = pass;
+done:
+    return;
 }
 
-/** Apply the pass the watch thread finished, start the next pass when one is due, tell the
- * owners of the changed files and update FileWatchStatus when a pass ended or the number of
- * files changed.
+/** Start a pass over every watched file: a job, or inline before this returns at interval 0,
+ * without files or when the job cannot be queued.
+ *
+ * @param world The world
+ * @param w The registry
+ * @param interval FileWatch.interval
+ */
+static void box_watch_pass_start(
+    ecs_world_t *world,
+    box_file_watch_t *w,
+    float interval)
+{
+    box_watch_pass_t *pass = box_watch_pass_take(w);
+    w->since = 0;
+    w->running = true;
+    if (interval <= 0 || !w->file_count || box_job_submit(world, &(box_job_desc_t){
+        .work = box_watch_pass_run,
+        .complete = box_watch_pass_apply,
+        .ctx_free = box_watch_pass_drop,
+        .ctx = pass,
+        .group = w->group
+    }))
+    {
+        box_watch_pass_run(pass);
+        box_watch_pass_apply(world, pass);
+    }
+}
+
+/** Start the next pass when one is due, tell the owners of the changed files and update
+ * FileWatchStatus when a pass was applied or the number of files changed.
  *
  * @param it The iterator of the system
  */
@@ -832,23 +858,10 @@ static void BoxFileWatchPoll(
     box_file_watch_t *w = box_file_watch_get(world);
     const FileWatch *settings = ecs_singleton_get(world, FileWatch);
     float interval = settings ? settings->interval : BOX_FILE_WATCH_INTERVAL;
-    box_watch_found_t found = {0};
     const App *app = ecs_singleton_get(world, App);
     int32_t i;
     if (!w || interval < 0 || (app && app->benchmark)) {
         goto done;
-    }
-
-#ifdef __EMSCRIPTEN__
-    bool threaded = false;
-#else
-    bool threaded = interval > 0 && !w->no_thread && ecs_os_has_threading();
-#endif
-    bool wait = !threaded || (app && app->headless && !app->async_loads);
-    box_watch_pass_state_t state = box_watch_pass_get(&w->pass, wait);
-    if (state == BoxWatchDone) {
-        box_watch_pass_apply(w, &found);
-        state = BoxWatchIdle;
     }
 
     if (w->since >= 0) {
@@ -856,29 +869,29 @@ static void BoxFileWatchPoll(
     }
 
     bool due = w->since < 0 || w->since >= (double)interval || w->queued;
-    if (state == BoxWatchIdle && due) {
-        if (!box_watch_pass_start(w, threaded)) {
-            box_watch_pass_apply(w, &found);
-        }
+    if (!w->running && due) {
+        box_watch_pass_start(world, w, interval);
     }
 
-    int32_t files = ecs_vec_count(&w->files);
     const FileWatchStatus *current = ecs_singleton_get(world, FileWatchStatus);
-    FileWatchStatus *status = current && (found.passes || current->files != files)
+    FileWatchStatus *status = current && (w->passes || current->files != w->file_count)
         ? ecs_singleton_get_mut(world, FileWatchStatus)
         : NULL;
     if (status) {
-        status->files = files;
-        status->polls += found.passes;
-        status->changes += found.changes;
-        if (found.last) {
+        status->files = w->file_count;
+        status->polls += w->passes;
+        status->changes += w->changes;
+        if (w->last) {
             ecs_os_free(status->last);
-            status->last = ecs_os_strdup(found.last);
+            status->last = w->last;
+            w->last = NULL;
         }
 
         ecs_singleton_modified(world, FileWatchStatus);
     }
 
+    w->passes = 0;
+    w->changes = 0;
     for (i = 0; i < ecs_vec_count(&w->notify); i ++) {
         box_watch_ref_t *n = ecs_vec_get_t(&w->notify, box_watch_ref_t, i);
         box_watch_kind_t *kind = ecs_vec_get_t(&w->kinds, box_watch_kind_t, n->kind);
@@ -903,14 +916,13 @@ void box_file_watch_init(
 
     box_file_watch_t *w = ecs_os_calloc_t(box_file_watch_t);
     ecs_vec_init_t(NULL, &w->kinds, box_watch_kind_t, 0);
-    ecs_vec_init_t(NULL, &w->files, box_watch_file_t*, 0);
+    ecs_map_init(&w->paths, NULL);
     ecs_vec_init_t(NULL, &w->notify, box_watch_ref_t, 0);
-    ecs_vec_init_t(NULL, &w->pass.files, box_watch_file_t*, 0);
-    ecs_vec_init_t(NULL, &w->pass.stamps, box_file_stamp_t, 0);
-    w->pass.lock = ecs_os_mutex_new();
-    w->pass.wake = ecs_os_cond_new();
-    w->pass.done = ecs_os_cond_new();
     w->since = -1;
+    w->group = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "file watch",
+        .headless_wait = BOX_FILE_WATCH_HEADLESS_WAIT
+    });
     ecs_singleton_ensure(world, FileWatchRegistry)->watch = w;
 
     ecs_singleton_set(world, FileWatch, { .interval = BOX_FILE_WATCH_INTERVAL });

@@ -8,6 +8,7 @@
 #include "benchmark.h"
 #include "watch.h"
 #include "assign.h"
+#include "../jobs/jobs.h"
 #include "../render/render.h"
 #include "../transform/transform_version.h"
 #include "../audio/output.h"
@@ -1182,7 +1183,6 @@ void BoxAppImport(
     ecs_singleton_set(world, AppStatus, {0});
     ecs_singleton_set(world, FrameTiming, {0});
     ecs_singleton_add(world, FrameSamples);
-    box_file_watch_init(world);
     box_app_assign_init(world);
 
     ecs_observer(world, {
@@ -1253,6 +1253,8 @@ void BoxAppImport(
     });
 
     box_app_benchmark_init(world);
+    ECS_IMPORT(world, BoxJobs);
+    box_file_watch_init(world);
 
     ecs_singleton_set(world, App, {
         .cpu_budget = 100,
