@@ -55,7 +55,8 @@ static void tr_rendered_bounds(
     int32_t slot = ecs_get(world, e, DrawSlot)->slot;
     test_assert(tr_rendered(world, null, e, &t));
     test_assert(box_draws_caster(b));
-    test_assert(box_draws_shadow_bounds(world, b, NULL, &t, &t, box_draws_slot_surface(b, slot), out));
+    test_assert(box_draws_shadow_bounds(world, b, NULL, &t, &t,
+        box_draws_slot_surface(b, slot), out));
 }
 
 /** Check that the regions recorded since they were cleared are each within an x range, which
@@ -321,16 +322,19 @@ void TransitionShadow_group_parent(void) {
  * the regions of each frame hold the pose the caster renders and stay within -5.5 to 5.5, which
  * no region of the NoShadow child is. The parent has OrderedChildren, so the walk, which lists
  * children with ecs_children, meets them in the order they were created; without it both
- * children would be listed table by table and the caster would always come first.
+ * children would be listed table by table and the caster would always come first. The parent is
+ * deleted at the end.
  *
+ * @param world The world
+ * @param null The backend
  * @param no_shadow_first Whether the NoShadow child is created before the caster
  */
 static void tr_shadow_mixed(
+    ecs_world_t *world,
+    const box_render_null_t *null,
     bool no_shadow_first)
 {
-    box_render_null_t *null;
     box_render_shadow_region_t bounds, last;
-    ecs_world_t *world = tr_scene(&null);
     ecs_vec_t *regions = tr_regions(world);
     ecs_entity_t parent = ecs_new(world);
     ecs_entity_t caster = 0, hidden = 0;
@@ -391,7 +395,8 @@ static void tr_shadow_mixed(
     tr_test_within(regions, -5.5f, 5.5f);
     tr_test_static(world, null, caster);
     tr_test_static(world, null, hidden);
-    tr_fini(world, null);
+    ecs_delete(world, parent);
+    tr_frame(world);
 }
 
 /* A turning parent with a caster child and a NoShadow child, walked in either order: the mark
@@ -399,8 +404,11 @@ static void tr_shadow_mixed(
  * child adds no region */
 void TransitionShadow_mixed_children(void) {
     // engine_core/transition
-    tr_shadow_mixed(true);
-    tr_shadow_mixed(false);
+    box_render_null_t *null;
+    ecs_world_t *world = tr_scene(&null);
+    tr_shadow_mixed(world, null, true);
+    tr_shadow_mixed(world, null, false);
+    tr_fini(world, null);
 }
 
 /** Get the world bounds of the local bounds of the ShapeMesh of an entity at the transform the
