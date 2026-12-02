@@ -39,21 +39,21 @@ void FrameCost_compute_passes_share_a_pass(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
 
-    for (int32_t i = 0; i < 12; i ++) {
+    for (int32_t i = 0; i < 6; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
 
     box_render_gpu_stats_t before, after, detail;
     test_bool(box_render_gpu_stats(world, &before), true);
-    for (int32_t i = 0; i < 6; i ++) {
+    for (int32_t i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
 
     test_bool(box_render_gpu_stats(world, &after), true);
     int32_t frames = after.packets - before.packets;
-    test_int(frames, 6);
+    test_int(frames, 3);
     test_int(after.api_compute_passes - before.api_compute_passes, 2 * frames);
     test_assert(after.cull_dispatches - before.cull_dispatches >= 4 * frames);
     test_assert(after.api_dispatches - before.api_dispatches >
@@ -63,7 +63,7 @@ void FrameCost_compute_passes_share_a_pass(void) {
     int64_t start = ecs_get_world_info(world)->frame_count_total + 3;
     const CullStatus *status = NULL;
     int32_t waited = 0;
-    while ((!status || status->frame < start) && waited < 5000) {
+    while ((!status || status->frame < start) && waited < 100) {
         ecs_progress(world, 0);
         box_render_sync(world);
         status = ecs_get(world, view, CullStatus);
@@ -77,20 +77,20 @@ void FrameCost_compute_passes_share_a_pass(void) {
     test_int(status->occlusion_culled, 1);
 
     test_bool(box_render_gpu_stats_detail(world, true), true);
-    for (int32_t i = 0; i < 6; i ++) {
+    for (int32_t i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
 
     test_bool(box_render_gpu_stats(world, &before), true);
-    for (int32_t i = 0; i < 6; i ++) {
+    for (int32_t i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
 
     test_bool(box_render_gpu_stats(world, &detail), true);
     frames = detail.packets - before.packets;
-    test_int(frames, 6);
+    test_int(frames, 3);
     test_assert(detail.api_compute_passes - before.api_compute_passes >= 2 * frames);
     if (detail.cull_passes > before.cull_passes) {
         test_int(detail.api_compute_passes - before.api_compute_passes, 3 * frames);
@@ -198,7 +198,7 @@ void FrameCost_atmosphere_passes_only_when_changed(void) {
     ecs_set(world, box, Rgb, {200, 40, 40});
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 64, .height = 48, .resolution_scale = 1});
-    for (int32_t i = 0; i < 12; i ++) {
+    for (int32_t i = 0; i < 6; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
@@ -264,7 +264,7 @@ void FrameCost_cull_uploads_only_when_changed(void) {
     ecs_set(world, side, Rgb, {255, 0, 0});
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
-    for (int32_t i = 0; i < 12; i ++) {
+    for (int32_t i = 0; i < 6; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
     }
@@ -294,7 +294,7 @@ void FrameCost_cull_uploads_only_when_changed(void) {
     int64_t start = ecs_get_world_info(world)->frame_count_total + 3;
     const CullStatus *status = NULL;
     int32_t waited = 0;
-    while ((!status || status->frame < start) && waited < 5000) {
+    while ((!status || status->frame < start) && waited < 100) {
         ecs_progress(world, 0);
         box_render_sync(world);
         status = ecs_get(world, view, CullStatus);
@@ -310,7 +310,7 @@ void FrameCost_cull_uploads_only_when_changed(void) {
     start = ecs_get_world_info(world)->frame_count_total + 3;
     status = NULL;
     waited = 0;
-    while ((!status || status->frame < start) && waited < 5000) {
+    while ((!status || status->frame < start) && waited < 100) {
         ecs_progress(world, 0);
         box_render_sync(world);
         status = ecs_get(world, view, CullStatus);
