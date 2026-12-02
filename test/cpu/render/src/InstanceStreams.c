@@ -133,13 +133,12 @@ static const box_render_shading_t* shading_of(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
+    box_render_draws_t *d = box_draws_state(world);
     const DrawSlot *slot = ecs_get(world, e, DrawSlot);
-    test_assert(s != NULL && s->ctx != NULL);
+    test_assert(d != NULL);
     test_assert(slot != NULL && slot->batch >= 0);
 
-    return box_draws_slot_shading(box_draws_batch(s->ctx, slot->batch), slot->slot);
+    return box_draws_slot_shading(box_draws_batch(d, slot->batch), slot->slot);
 }
 
 /** Find the clip index the last packet scattered into a shading stream.
@@ -524,8 +523,8 @@ void InstanceStreams_disabled_delete_frees_slot(void) {
     }
 
     frame(world);
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    box_render_draws_t *d = ecs_system_get(world, system)->ctx;
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     const DrawSlot *slot = ecs_get(world, boxes[0], DrawSlot);
     box_draw_batch_t *b = box_draws_batch(d, slot->batch);
     test_int(ecs_vec_count(&b->entities), 3);
@@ -556,13 +555,12 @@ static float slot_x(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
+    box_render_draws_t *d = box_draws_state(world);
     const DrawSlot *slot = ecs_get(world, e, DrawSlot);
-    test_assert(s != NULL && s->ctx != NULL);
+    test_assert(d != NULL);
     test_assert(slot != NULL && slot->batch >= 0);
 
-    return box_draws_slot_transform(box_draws_batch(s->ctx, slot->batch), slot->slot)->rows[0][3];
+    return box_draws_slot_transform(box_draws_batch(d, slot->batch), slot->slot)->rows[0][3];
 }
 
 /** Create a headless world for texts: its frames wait for the font and glyph jobs in flight,
@@ -988,9 +986,8 @@ void InstanceStreams_glyph_packed_color(void) {
     frame(world);
     frame(world);
 
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL && s->ctx != NULL);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     const TextSlots *ts = ecs_get(world, text, TextSlots);
     test_assert(ts != NULL);
     test_int(ecs_vec_count(&ts->slots), 6);
@@ -998,7 +995,7 @@ void InstanceStreams_glyph_packed_color(void) {
     for (i = 0; i < ecs_vec_count(&ts->slots); i ++) {
         const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
         const box_render_shading_t *shading = box_draws_slot_shading(
-            box_draws_batch(s->ctx, at->batch), at->slot);
+            box_draws_batch(d, at->batch), at->slot);
         test_packed_color(shading, srgb_linear(20), srgb_linear(200), srgb_linear(40), 0.25f);
         test_flt(shading->emissive[3], 0);
     }

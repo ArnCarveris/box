@@ -102,10 +102,8 @@ static const box_render_material_t* record_of(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL && s->ctx != NULL);
-    box_render_draws_t *d = s->ctx;
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     const MaterialId *id = ecs_get(world, e, MaterialId);
     test_assert(id != NULL);
     test_assert(id->value < (uint32_t)ecs_vec_count(&d->materials.records));

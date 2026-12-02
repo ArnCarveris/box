@@ -27,8 +27,7 @@ void MeshShader_mapping_blend_change_moves_shape(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -81,8 +80,7 @@ void MeshShader_frame_mapping_batch(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -150,8 +148,7 @@ void MeshShader_add_sheen_moves_to_extended(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -192,8 +189,7 @@ void MeshShader_remove_clear_coat_moves_to_mesh_shader(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -235,8 +231,7 @@ void MeshShader_prefab_anisotropy_change_moves_instances(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -297,8 +292,7 @@ void MeshShader_scene_features_change_moves_shapes(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.clear_coat = true});
     ecs_entity_t shape = ecs_new(world);
     ecs_set(world, shape, Position, {0, 0, 0});
@@ -357,8 +351,7 @@ void MeshShader_scene_root_features(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_entity_t scene = ecs_new(world);
     ecs_set(world, scene, Scene, {.shader_features.Extended.sheen = true});
     ecs_entity_t inside = ecs_new_w_pair(world, EcsChildOf, scene);
@@ -545,8 +538,7 @@ void MeshShader_add_fresnel_moves_to_extended(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.sheen = true,
         .shader_features.Extended.fresnel = true});
     ecs_entity_t shape = ecs_new(world);
@@ -779,8 +771,7 @@ void MeshShader_feature_matrix(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.transmission = true,
         .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
@@ -1005,8 +996,7 @@ void MeshShader_distortion_feature_costs_nothing(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera});
-    box_render_draws_t *d = ecs_system_get(world,
-        ecs_lookup(world, "box.render.extract.Draws"))->ctx;
+    box_render_draws_t *d = box_draws_state(world);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.distortion = true});
     test_uint(box_render_scene_features(world, 0), BOX_RENDER_FEATURE_DISTORTION);
     ecs_entity_t shape = ecs_new(world);
