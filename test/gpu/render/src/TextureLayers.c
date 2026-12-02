@@ -11,6 +11,7 @@
 #include <bake_test.h>
 #include <stdlib.h>
 #include "render.h"
+#include "gpu.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
@@ -573,4 +574,101 @@ void TextureLayers_water_ripples(void) {
     test_assert(diff > 64);
     stbi_image_free(calm);
     stbi_image_free(ring);
+}
+
+/** A plain layered binding that samples the image of a surface it draws into keeps a layers
+ * group for that surface, with the image bound to its default, apart from the layers group of
+ * the other surface, and makes neither again in later frames */
+void TextureLayers_samples_own_target(void) {
+    // materials/texture_layers
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.texture_blend = true,
+        .shader_features.Extended.texture_layers = true});
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 6});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t mirror_root = ecs_new(world);
+    ecs_entity_t main_root = ecs_new(world);
+    ecs_entity_t mirror_view = ecs_new_w_pair(world, EcsChildOf, mirror_root);
+    ecs_set(world, mirror_view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t main_view = ecs_new_w_pair(world, EcsChildOf, main_root);
+    ecs_set(world, main_view, View, {
+        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+    ecs_entity_t light = ecs_new(world);
+    ecs_set(world, light, Rotation, {0, (float)GLM_PI, 0});
+    ecs_set(world, light, DirectionalLight, {.intensity = GLM_PIf});
+
+    ecs_entity_t mirror = ecs_new(world);
+    ecs_set(world, mirror, Surface, {.texture = mirror, .width = 32, .height = 32,
+        .view_root = mirror_root, .resolution_scale = 1});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {.width = 32, .height = 32, .view_root = main_root,
+        .resolution_scale = 1});
+
+    ecs_entity_t layer = ecs_new(world);
+    ecs_set(world, layer, TextureLayer, {.amount = 1, .direction = {0, 1, 0}, .contrast = 8,
+        .albedo = LayerMix, .roughness = LayerKeep, .metallic = LayerKeep,
+        .occlusion = LayerKeep});
+    ecs_set(world, layer, Rgb, {200, 40, 30});
+    ecs_entity_t quad = ecs_new(world);
+    ecs_set(world, quad, Position, {0, 0, 0});
+    ecs_set(world, quad, Quad, {3, 3});
+    ecs_set(world, quad, Rgb, {255, 255, 255});
+    ecs_set(world, quad, PbrMaterial, {.roughness = 1});
+    ecs_set(world, quad, PbrTextures, {.albedo = mirror});
+    ecs_set(world, quad, TextureLayers, {.layers = {layer}});
+
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    box_render_sync(world);
+    box_render_gpu_stats_t stats;
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.count.errors, 0);
+
+    box_gpu_t *gpu = box_gpu_inspect(world, "TextureLayers_samples_own_target");
+    test_assert(gpu != NULL);
+    box_gpu_binding_t *binding = NULL;
+    ecs_map_iter_t it = ecs_map_iter(&gpu->bindings);
+    while (ecs_map_next(&it)) {
+        box_gpu_binding_t *e = ecs_map_ptr(&it);
+        if (e->desc.texture_layers && (e->desc.textures[0] & BOX_RENDER_TEXTURE_TARGET)) {
+            test_assert(binding == NULL);
+            binding = e;
+        }
+    }
+
+    test_assert(binding != NULL);
+    uint32_t image = binding->desc.textures[0];
+    WGPUBindGroup layers = binding->layers.group, self = binding->self_layers.group;
+    test_assert(layers != NULL);
+    test_assert(self != NULL);
+    test_assert(layers != self);
+    test_uint(binding->layers.textures[0], image);
+    test_uint(binding->self_layers.textures[0], 0);
+
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.count.errors, 0);
+    test_uint(binding->desc.textures[0], image);
+    test_assert(binding->layers.group == layers);
+    test_assert(binding->self_layers.group == self);
+    test_uint(binding->layers.textures[0], image);
+    test_uint(binding->self_layers.textures[0], 0);
+
+    ecs_fini(world);
 }

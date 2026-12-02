@@ -578,7 +578,8 @@
                     "altitude_below_above",
                     "altitude_below_band",
                     "water",
-                    "water_ripples"
+                    "water_ripples",
+                    "samples_own_target"
                 ]
             },
             {
