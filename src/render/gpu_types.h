@@ -627,6 +627,12 @@ typedef struct box_gpu_view_state_t {
     box_gpu_group_t group;          /**< View group of its passes (view_layout) */
     box_gpu_group_t planar_group;   /**< View group of its planar reflection passes */
     box_gpu_group_t cluster_group;  /**< Group of its light cluster pass (cluster_layout) */
+    struct box_gpu_cluster_t *cluster; /**< Light index list of its cluster pass, NULL until
+                                     *   the view is lit by point or spot lights or probes */
+    struct box_gpu_cull_history_t *history; /**< Visibility history of its occlusion culling,
+                                     *   NULL until it culls against a depth pyramid */
+    struct box_gpu_froxels_t *froxels; /**< Froxel grid of its fog volumes, NULL until it draws
+                                     *   fog volumes */
 } box_gpu_view_state_t;
 
 /** A surface on the GPU: the image it presents and the image views render into */
@@ -1460,7 +1466,6 @@ typedef struct box_gpu_cull_t {
                                      *   pyramid by a dispatch of BOX_GPU_HIZ_STEP levels */
     WGPUTextureView hiz_spares[BOX_GPU_HIZ_STEP - 1]; /**< View of each spare layer */
     WGPUBindGroup empty_group;      /**< Binds the empty history and pyramid */
-    ecs_map_t histories;            /**< View and target key to box_gpu_cull_history_t */
     ecs_map_t pyramids;             /**< Render size to box_gpu_hiz_t */
     ecs_map_t frozen;               /**< Frozen view to its box_gpu_hiz_t */
     int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
@@ -1975,7 +1980,6 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
     WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
     box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
-    ecs_map_t clusters;             /**< View and target key to box_gpu_cluster_t */
     uint64_t cluster_entries;       /**< Index entries of the cluster buffers alive */
     WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
     WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */

@@ -21,6 +21,8 @@
 #include "gpu_fog_volume.h"
 #include "gpu_grass.h"
 #include "gpu_history.h"
+#include "gpu_light.h"
+#include "gpu_cull.h"
 #include "gpu_impostor.h"
 #include "gpu_particle.h"
 #include "gpu_planar.h"
@@ -890,13 +892,18 @@ void box_gpu_groups_fini(
     ecs_vec_fini_t(NULL, cache, box_gpu_cached_group_t);
 }
 
-/** Release the groups of a view state and free it.
+/** Release the groups and parts of a view state and free it.
  *
+ * @param gpu The backend
  * @param s The state
  */
 static void box_gpu_view_state_free(
+    box_gpu_t *gpu,
     box_gpu_view_state_t *s)
 {
+    box_gpu_cluster_purge(gpu, s, true);
+    box_gpu_hiz_history_purge(gpu, s, true);
+    box_gpu_froxels_purge(gpu, s, true);
     box_gpu_group_release(&s->group);
     box_gpu_group_release(&s->planar_group);
     box_gpu_group_release(&s->cluster_group);
@@ -938,11 +945,14 @@ void box_gpu_view_states_purge(
     while (i < ecs_vec_count(&t->views)) {
         box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
         if (idle >= 0 && gpu->cull.stamp - s[0]->stamp <= idle) {
+            box_gpu_cluster_purge(gpu, s[0], false);
+            box_gpu_hiz_history_purge(gpu, s[0], false);
+            box_gpu_froxels_purge(gpu, s[0], false);
             i ++;
             continue;
         }
 
-        box_gpu_view_state_free(s[0]);
+        box_gpu_view_state_free(gpu, s[0]);
         ecs_vec_remove_t(&t->views, box_gpu_view_state_t*, i);
     }
 

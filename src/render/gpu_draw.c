@@ -863,7 +863,7 @@ static bool box_gpu_target_has_view(
  */
 static int32_t box_gpu_view_write(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_packet_t *packet,
     const box_render_target_t *frame)
 {
@@ -1170,7 +1170,7 @@ static void box_gpu_draw_glass(
  */
 static bool box_gpu_draw_particles(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     box_gpu_view_pass_t *vp,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
@@ -1241,7 +1241,7 @@ static bool box_gpu_draw_particles(
  */
 static void box_gpu_draw_fog_front(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     box_gpu_view_pass_t *vp,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
@@ -1322,7 +1322,7 @@ static void box_gpu_draw_snapshot(
  */
 static void box_gpu_draw_batches(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     box_gpu_view_pass_t *vp,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,

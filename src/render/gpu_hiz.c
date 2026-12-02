@@ -105,7 +105,6 @@ void box_gpu_hiz_init(
         .entryCount = 2,
         .entries = entries
     });
-    ecs_map_init(&c->histories, NULL);
     ecs_map_init(&c->pyramids, NULL);
     ecs_map_init(&c->frozen, NULL);
 }
@@ -175,14 +174,8 @@ void box_gpu_hiz_fini(
         box_gpu_hiz_free(ecs_map_ptr(&it));
     }
 
-    it = ecs_map_iter(&c->histories);
-    while (ecs_map_next(&it)) {
-        box_gpu_hiz_history_free(ecs_map_ptr(&it));
-    }
-
     ecs_map_fini(&c->pyramids);
     ecs_map_fini(&c->frozen);
-    ecs_map_fini(&c->histories);
     BOX_GPU_RELEASE(c->hiz_first, wgpuComputePipelineRelease);
     BOX_GPU_RELEASE(c->hiz_reduce, wgpuComputePipelineRelease);
     wgpuBindGroupRelease(c->empty_group);
@@ -365,21 +358,19 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
 
 box_gpu_cull_history_t* box_gpu_hiz_history(
     box_gpu_t *gpu,
-    ecs_entity_t view,
-    uint32_t target)
+    box_gpu_target_t *t,
+    const box_render_view_t *v)
 {
-    box_gpu_cull_t *c = &gpu->cull;
-    uint64_t key = (uint64_t)view ^ ((uint64_t)target * 0x9E3779B97F4A7C15ull);
-    box_gpu_cull_history_t *result = ecs_map_get_deref(
-        &c->histories, box_gpu_cull_history_t, key);
+    box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
+    box_gpu_cull_history_t *result = state->history;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_cull_history_t);
         ecs_vec_init_t(NULL, &result->pages, box_gpu_hiz_page_t, 0);
         ecs_map_init(&result->ranges, NULL);
-        ecs_map_insert_ptr(&c->histories, key, result);
+        state->history = result;
     }
 
-    result->stamp = c->stamp;
+    result->stamp = gpu->cull.stamp;
 
     return result;
 }
@@ -654,15 +645,17 @@ void box_gpu_hiz_purge(
             it = ecs_map_iter(&c->frozen);
         }
     }
+}
 
-    it = ecs_map_iter(&c->histories);
-    while (ecs_map_next(&it)) {
-        box_gpu_cull_history_t *h = ecs_map_ptr(&it);
-        if (c->stamp - h->stamp > BOX_GPU_HIZ_IDLE) {
-            box_gpu_hiz_history_free(h);
-            ecs_map_remove(&c->histories, ecs_map_key(&it));
-            it = ecs_map_iter(&c->histories);
-        }
+void box_gpu_hiz_history_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
+{
+    box_gpu_cull_history_t *h = s->history;
+    if (h && (all || gpu->cull.stamp - h->stamp > BOX_GPU_HIZ_IDLE)) {
+        box_gpu_hiz_history_free(h);
+        s->history = NULL;
     }
 }
 

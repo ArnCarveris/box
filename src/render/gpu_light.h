@@ -58,18 +58,22 @@ void box_gpu_light_uniforms(
  */
 void box_gpu_light_cluster(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_view_t *v,
     int32_t slot,
     box_gpu_group_t *group);
 
-/** Release the cluster buffers of the views no target rendered for a while.
+/** Release the cluster state of a view when it went unused for a while.
  *
  * @param gpu The backend
+ * @param s The state of the view
+ * @param all Release it whether or not it was used
  */
-void box_gpu_light_purge(
-    box_gpu_t *gpu);
+void box_gpu_cluster_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all);
 
 /** Get the cluster buffer of a view in a target, holding at least the budget of the view's
  * lights and probes.
@@ -84,7 +88,7 @@ void box_gpu_light_purge(
  */
 WGPUBuffer box_gpu_cluster_buffer(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v);
 
 /** Get the light buffer a view binds.
@@ -131,7 +135,7 @@ void box_gpu_cookie_uniforms(
  */
 WGPUBindGroup box_gpu_light_group_with(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     WGPUBuffer uniforms,
     WGPUBuffer clusters,
@@ -155,7 +159,7 @@ WGPUBindGroup box_gpu_light_group_with(
  */
 WGPUBindGroup box_gpu_light_group(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     box_gpu_group_t *slot,
     WGPUTextureView ao,

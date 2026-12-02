@@ -780,7 +780,7 @@ WGPUTextureView box_gpu_planar_view(
  */
 static void box_gpu_planar_sky(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPURenderPassEncoder rp,
     const box_render_view_t *v,
     const box_gpu_planar_pass_t *pass,
@@ -814,7 +814,7 @@ static void box_gpu_planar_sky(
  */
 static void box_gpu_planar_draws(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPURenderPassEncoder rp,
     const box_render_packet_t *packet,
     const box_render_view_t *v,

@@ -446,7 +446,6 @@ void box_gpu_cull_begin(
     box_gpu_cull_readback_poll(gpu);
     if (!(c->stamp % BOX_GPU_CULL_PURGE)) {
         box_gpu_hiz_purge(gpu);
-        box_gpu_light_purge(gpu);
         ecs_map_iter_t it = ecs_map_iter(&gpu->targets);
         while (ecs_map_next(&it)) {
             box_gpu_view_states_purge(gpu, ecs_map_ptr(&it), BOX_GPU_VIEW_STATE_IDLE);

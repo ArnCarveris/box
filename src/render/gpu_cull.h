@@ -129,7 +129,7 @@ void box_gpu_cull_begin(
  */
 void box_gpu_cull_add(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_packet_t *packet,
     int32_t index,
     int32_t slot,
@@ -445,14 +445,14 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
 /** Get the history of a view in a target, created on first use.
  *
  * @param gpu The backend
- * @param view Entity of the view
- * @param target Handle of the target
+ * @param t The target
+ * @param v The view
  * @return The history
  */
 box_gpu_cull_history_t* box_gpu_hiz_history(
     box_gpu_t *gpu,
-    ecs_entity_t view,
-    uint32_t target);
+    box_gpu_target_t *t,
+    const box_render_view_t *v);
 
 /** Give every instance page a view draws opaque batches from a range of its history.
  *
@@ -511,12 +511,23 @@ void box_gpu_hiz_build(
     box_gpu_hiz_t *hiz,
     WGPUTextureView depth);
 
-/** Release the histories and pyramids that no cull pass used for a while.
+/** Release the pyramids that no cull pass used for a while.
  *
  * @param gpu The backend
  */
 void box_gpu_hiz_purge(
     box_gpu_t *gpu);
+
+/** Release the history of a view when no cull pass used it for a while.
+ *
+ * @param gpu The backend
+ * @param s The state of the view
+ * @param all Release it whether or not it was used
+ */
+void box_gpu_hiz_history_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all);
 
 /** Get the cull view of a view or of one of its cascades.
  *

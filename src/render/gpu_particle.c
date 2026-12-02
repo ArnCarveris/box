@@ -1435,7 +1435,7 @@ done:
 
 bool box_gpu_particles_draw(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPURenderPassEncoder pass,
     WGPUTextureFormat format,
     const box_render_view_t *v,

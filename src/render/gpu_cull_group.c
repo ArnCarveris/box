@@ -1371,7 +1371,7 @@ static void box_gpu_cull_lod_end(
 
 void box_gpu_cull_add(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_packet_t *packet,
     int32_t index,
     int32_t slot,
@@ -1406,7 +1406,7 @@ void box_gpu_cull_add(
     }
 
     if (hiz) {
-        history = box_gpu_hiz_history(gpu, v->view, t->handle);
+        history = box_gpu_hiz_history(gpu, t, v);
         box_gpu_hiz_ranges(gpu, history, packet, index);
         glm_mat4_copy(ECS_CONST_CAST(vec4*, lens->view_proj), base.view_proj);
         base.hiz[0] = hiz->width;

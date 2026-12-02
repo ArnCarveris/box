@@ -92,7 +92,6 @@ struct box_gpu_fog_volumes_t {
     WGPUPipelineLayout apply_pipeline_layout; /**< View group and apply_layout */
     box_gpu_compute_set_t compute;  /**< Pipelines of the inject and integrate entry points */
     box_gpu_pipeline_set_t pipelines; /**< Apply pipeline per color format */
-    ecs_map_t grids;                /**< View and target to box_gpu_froxels_t */
     uint64_t packet;                /**< Packets begun */
     box_gpu_uniform_ring_t ring;    /**< Uniforms of the passes of the packet */
     WGPUBuffer records;             /**< The fog volume records of the packet, written once */
@@ -239,6 +238,20 @@ static void box_gpu_froxels_free(
     ecs_os_free(g);
 }
 
+void box_gpu_froxels_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
+{
+    box_gpu_froxels_t *g = s->froxels;
+    if (g && (all || !gpu->fog_volumes ||
+        gpu->fog_volumes->packet - g->used > BOX_GPU_FROXELS_IDLE))
+    {
+        box_gpu_froxels_free(g);
+        s->froxels = NULL;
+    }
+}
+
 void box_gpu_fog_volumes_init(
     box_gpu_t *gpu)
 {
@@ -342,7 +355,6 @@ void box_gpu_fog_volumes_init(
             sampled);
     }
 
-    ecs_map_init(&f->grids, NULL);
     gpu->fog_volumes = f;
 }
 
@@ -355,12 +367,6 @@ void box_gpu_fog_volumes_fini(
     }
 
     box_gpu_pipeline_set_fini(&f->pipelines);
-    ecs_map_iter_t it = ecs_map_iter(&f->grids);
-    while (ecs_map_next(&it)) {
-        box_gpu_froxels_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&f->grids);
     box_gpu_compute_set_release(&f->compute);
     box_gpu_ring_fini(&f->ring);
     BOX_GPU_RELEASE(f->records, wgpuBufferRelease);
@@ -411,16 +417,6 @@ void box_gpu_fog_volumes_begin(
     if (records) {
         wgpuQueueWriteBuffer(gpu->queue, f->records, 0, ecs_vec_first(&packet->fog_volumes),
             (size_t)records);
-    }
-
-    ecs_map_iter_t it = ecs_map_iter(&f->grids);
-    while (ecs_map_next(&it)) {
-        box_gpu_froxels_t *g = ecs_map_ptr(&it);
-        if (f->packet - g->used > BOX_GPU_FROXELS_IDLE) {
-            box_gpu_froxels_free(g);
-            ecs_map_remove(&f->grids, ecs_map_key(&it));
-            it = ecs_map_iter(&f->grids);
-        }
     }
 
 done:
@@ -488,7 +484,7 @@ bool box_gpu_fog_volumes_ready(
  * @param u Receives the uniform
  */
 static void box_gpu_fog_uniforms(
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     box_gpu_fog_uniforms_t *u)
 {
@@ -560,19 +556,6 @@ static WGPUTexture box_gpu_froxel_texture(
     return result;
 }
 
-/** Key of the grid of a view in a target.
- *
- * @param t The target
- * @param v The view
- * @return The key
- */
-static uint64_t box_gpu_froxels_key(
-    const box_gpu_target_t *t,
-    const box_render_view_t *v)
-{
-    return (uint64_t)v->view ^ ((uint64_t)t->handle * 0x9E3779B97F4A7C15ull);
-}
-
 /** Get the grid of a view in a target with its size, its textures created again when the size
  * changed.
  *
@@ -584,17 +567,16 @@ static uint64_t box_gpu_froxels_key(
  */
 static box_gpu_froxels_t* box_gpu_froxels_get(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     const uint32_t *size)
 {
-    box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    uint64_t key = box_gpu_froxels_key(t, v);
-    box_gpu_froxels_t *result = ecs_map_get_deref(&f->grids, box_gpu_froxels_t, key);
+    box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
+    box_gpu_froxels_t *result = state->froxels;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_froxels_t);
         result->frame = -1;
-        ecs_map_insert_ptr(&f->grids, key, result);
+        state->froxels = result;
     }
 
     if (!result->integrated || memcmp(result->size, size, sizeof(result->size))) {
@@ -619,12 +601,11 @@ static box_gpu_froxels_t* box_gpu_froxels_get(
  */
 static box_gpu_froxels_t* box_gpu_froxels_of(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    box_gpu_froxels_t *result = ecs_map_get_deref(
-        &f->grids, box_gpu_froxels_t, box_gpu_froxels_key(t, v));
+    box_gpu_froxels_t *result = box_gpu_view_state(gpu, t, v)->froxels;
     box_gpu_fog_uniforms_t u;
     if (result && result->derived == f->packet) {
         goto done;
@@ -648,7 +629,7 @@ done:
  */
 static bool box_gpu_fog_blends(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     return t && v->lights.enabled && !v->impostor && box_gpu_fog_volumes_ready(gpu, v);
@@ -656,7 +637,7 @@ static bool box_gpu_fog_blends(
 
 void box_gpu_fog_volumes_uniforms(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v,
     box_gpu_view_uniforms_t *u)
 {
@@ -680,7 +661,7 @@ done:
 
 WGPUTextureView box_gpu_fog_volumes_grid_view(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
@@ -779,7 +760,7 @@ static void box_gpu_froxels_history(
 
 void box_gpu_fog_volumes_inject(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -904,7 +885,7 @@ done:
 bool box_gpu_fog_volumes_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -916,9 +897,7 @@ bool box_gpu_fog_volumes_draw(
     WGPURenderPipeline pipeline = box_gpu_fog_volumes_ready(gpu, v)
         ? box_gpu_fog_pipeline(gpu, format)
         : NULL;
-    box_gpu_froxels_t *g = f
-        ? ecs_map_get_deref(&f->grids, box_gpu_froxels_t, box_gpu_froxels_key(t, v))
-        : NULL;
+    box_gpu_froxels_t *g = f ? box_gpu_view_state(gpu, t, v)->froxels : NULL;
     box_gpu_fog_uniforms_t u;
     box_gpu_height_fog_t height;
     WGPUTextureView sky = f ? f->no_sky_view : NULL;
@@ -986,13 +965,11 @@ done:
 
 bool box_gpu_fog_volumes_height_fog(
     box_gpu_t *gpu,
-    const box_gpu_target_t *t,
+    box_gpu_target_t *t,
     const box_render_view_t *v)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    const box_gpu_froxels_t *g = f
-        ? ecs_map_get_deref(&f->grids, box_gpu_froxels_t, box_gpu_froxels_key(t, v))
-        : NULL;
+    const box_gpu_froxels_t *g = f ? box_gpu_view_state(gpu, t, v)->froxels : NULL;
 
     return g && g->height_fog == f->packet;
 }
