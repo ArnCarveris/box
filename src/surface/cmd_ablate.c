@@ -11,6 +11,7 @@
 #include "../render/render.h"
 #include "../render/stats.h"
 #include "../app/stats.h"
+#include "../app/timed.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -70,8 +71,7 @@ typedef enum box_cmd_ablate_comp_t {
 /** Where a run is */
 typedef enum box_cmd_ablate_phase_t {
     BoxCmdAblateIdle = 0,  /**< No run started */
-    BoxCmdAblateSettle,    /**< Waiting for the step to settle */
-    BoxCmdAblateMeasure,   /**< Timing the frames of the step */
+    BoxCmdAblateRunning,   /**< Settling or timing a step */
     BoxCmdAblateDone,      /**< Finished, the report is ready */
     BoxCmdAblateStopped    /**< Stopped before it finished */
 } box_cmd_ablate_phase_t;
@@ -142,19 +142,12 @@ typedef struct box_cmd_ablate_t {
     ecs_vec_t steps;                /**< box_cmd_ablate_step_t, the schedule */
     ecs_vec_t results;              /**< box_cmd_ablate_round_t of [variant][round] */
     ecs_vec_t baselines;            /**< box_cmd_ablate_measure_t of every baseline */
-    ecs_vec_t samples;              /**< Frame intervals of the step in ms */
     int32_t current;                /**< Step being settled or timed */
-    int32_t stable;                 /**< Settled frames in a row */
-    int32_t waited;                 /**< Frames since the step was applied */
-    bool unsettled;                 /**< The step is timed without settling */
-    int32_t pipelines;              /**< Pipelines the GPU created at the last frame */
-    int32_t compiles;               /**< Shader modules the GPU compiled at the last frame */
-    box_render_bake_progress_t bake; /**< Progress of the bakes */
+    box_timed_t timed;              /**< Settling and timing of the step */
     int32_t stalls;                 /**< RenderStatus.stalls when the timing began */
     int32_t frames;                 /**< Frames each step is timed over */
     int32_t settle;                 /**< Settled frames in a row before a step is timed */
     int32_t rounds;                 /**< Times every variant is timed */
-    double mark;                    /**< Clock at the end of the last frame */
     double started;                 /**< Clock when the run started */
     double elapsed;                 /**< Seconds the run took */
 } box_cmd_ablate_t;
@@ -331,7 +324,6 @@ static void box_cmd_ablate_clear(
     ecs_vec_clear(&abl->steps);
     ecs_vec_clear(&abl->results);
     ecs_vec_clear(&abl->baselines);
-    ecs_vec_clear(&abl->samples);
 }
 
 /** Free the state.
@@ -347,7 +339,7 @@ static void box_cmd_ablate_free(
     ecs_vec_fini_t(NULL, &abl->steps, box_cmd_ablate_step_t);
     ecs_vec_fini_t(NULL, &abl->results, box_cmd_ablate_round_t);
     ecs_vec_fini_t(NULL, &abl->baselines, box_cmd_ablate_measure_t);
-    ecs_vec_fini_t(NULL, &abl->samples, double);
+    box_timed_fini(&abl->timed);
     ecs_os_free(abl);
 }
 
@@ -864,32 +856,6 @@ static void box_cmd_ablate_plan(
     box_cmd_ablate_schedule(abl);
 }
 
-/** Check whether the frame rendered the scene as it settled: no blocking task such as a shader
- * compile or a load, no pipeline created or being created, no shader compiled, no bake.
- *
- * @param world The world
- * @param abl The state
- * @return Whether the frame is settled
- */
-static bool box_cmd_ablate_stable(
-    ecs_world_t *world,
-    box_cmd_ablate_t *abl)
-{
-    const InProgressTask *tasks = ecs_singleton_get(world, InProgressTask);
-    box_render_gpu_stats_t stats;
-    bool result = !tasks || !tasks->blocking;
-    if (box_render_gpu_stats(world, &stats)) {
-        result = result && !stats.pipelines_building && stats.pipelines == abl->pipelines &&
-            stats.compiles == abl->compiles;
-        abl->pipelines = stats.pipelines;
-        abl->compiles = stats.compiles;
-    }
-
-    result = box_render_bake_progress(world, &abl->bake) != BoxRenderBakeBusy && result;
-
-    return result;
-}
-
 /** Get the frames since the start that waited for a free render packet.
  *
  * @param world The world
@@ -934,12 +900,13 @@ static void box_cmd_ablate_store(
     const box_cmd_ablate_step_t *step)
 {
     box_cmd_ablate_measure_t *m = box_cmd_ablate_measure(abl, step);
-    int32_t count = ecs_vec_count(&abl->samples);
+    int32_t count = ecs_vec_count(&abl->timed.samples);
     if (m) {
         m->frames = count;
-        m->median_ms = box_cmd_ablate_median(ecs_vec_first_t(&abl->samples, double), count);
+        m->median_ms = box_cmd_ablate_median(ecs_vec_first_t(&abl->timed.samples, double),
+            count);
         m->stalls = box_cmd_ablate_stalls(world) - abl->stalls;
-        m->unsettled = abl->unsettled;
+        m->unsettled = abl->timed.unsettled;
         m->done = true;
     }
 }
@@ -963,6 +930,24 @@ static int32_t box_cmd_ablate_frames(
     return result;
 }
 
+/** Start settling and timing the current step of a run.
+ *
+ * @param abl The state
+ */
+static void box_cmd_ablate_time(
+    box_cmd_ablate_t *abl)
+{
+    const box_cmd_ablate_step_t *step = ecs_vec_get_t(
+        &abl->steps, box_cmd_ablate_step_t, abl->current);
+    box_timed_start(&abl->timed, &(box_timed_desc_t){
+        .settle = abl->settle,
+        .frames = box_cmd_ablate_frames(abl, step),
+        .timeout = BOX_CMD_ABLATE_TIMEOUT,
+        .loads = true,
+        .strict = true
+    });
+}
+
 /** Finish the step that was timed and apply the next, or end the run after the last.
  *
  * @param world The world
@@ -984,10 +969,7 @@ static void box_cmd_ablate_next(
     } else {
         box_cmd_ablate_apply(world, abl, box_cmd_ablate_variant(abl, &steps[abl->current - 1]),
             box_cmd_ablate_variant(abl, &steps[abl->current]));
-        abl->phase = BoxCmdAblateSettle;
-        abl->stable = 0;
-        abl->waited = 0;
-        abl->bake.stalled = 0;
+        box_cmd_ablate_time(abl);
     }
 }
 
@@ -1007,8 +989,9 @@ static bool box_cmd_ablate_alive(
         ecs_is_alive(world, abl->camera);
 }
 
-/** Settle and time the step of a run at the end of every frame. A frame of the timing that is
- * not settled starts the settling over, until the step waited BOX_CMD_ABLATE_TIMEOUT frames.
+/** Settle and time the step of a run at the end of every frame, over the frame intervals box.app
+ * measured. A frame of the timing that is not settled starts the settling over, until the step
+ * waited BOX_CMD_ABLATE_TIMEOUT frames.
  *
  * @param it The iterator of the system
  */
@@ -1017,12 +1000,9 @@ static void BoxCmdAblate(
 {
     ecs_world_t *world = it->world;
     box_cmd_ablate_t *abl = it->ctx;
-    double now = box_app_wall_time();
-    double interval = abl->mark > 0 ? (now - abl->mark) * 1000.0 : 0;
-    const box_cmd_ablate_step_t *step;
-    bool stable;
-    abl->mark = now;
-    if (abl->phase != BoxCmdAblateSettle && abl->phase != BoxCmdAblateMeasure) {
+    const FrameTiming *timing;
+    box_timed_event_t event;
+    if (abl->phase != BoxCmdAblateRunning) {
         goto done;
     }
 
@@ -1033,25 +1013,12 @@ static void BoxCmdAblate(
         goto done;
     }
 
-    step = ecs_vec_get_t(&abl->steps, box_cmd_ablate_step_t, abl->current);
-    stable = box_cmd_ablate_stable(world, abl);
-    abl->waited ++;
-    if (abl->phase == BoxCmdAblateSettle) {
-        abl->stable = stable ? abl->stable + 1 : 0;
-        if (abl->stable >= abl->settle || abl->waited >= BOX_CMD_ABLATE_TIMEOUT) {
-            abl->unsettled = abl->stable < abl->settle;
-            abl->phase = BoxCmdAblateMeasure;
-            abl->stalls = box_cmd_ablate_stalls(world);
-            ecs_vec_clear(&abl->samples);
-        }
-    } else if (!stable && abl->waited < BOX_CMD_ABLATE_TIMEOUT) {
-        abl->phase = BoxCmdAblateSettle;
-        abl->stable = 0;
-    } else {
-        ecs_vec_append_t(NULL, &abl->samples, double)[0] = interval;
-        if (ecs_vec_count(&abl->samples) >= box_cmd_ablate_frames(abl, step)) {
-            box_cmd_ablate_next(world, abl);
-        }
+    timing = ecs_id(FrameTiming) ? ecs_singleton_get(world, FrameTiming) : NULL;
+    event = box_timed_frame(world, &abl->timed, timing ? timing->interval_ms : 0);
+    if (event == BoxTimedBegin) {
+        abl->stalls = box_cmd_ablate_stalls(world);
+    } else if (event == BoxTimedEnd) {
+        box_cmd_ablate_next(world, abl);
     }
 
 done:
@@ -1216,11 +1183,9 @@ static char* box_cmd_ablate_start(
         box_cmd_ablate_write(world, abl, BoxCmdAblateCompSurface, NULL);
     }
 
-    abl->phase = BoxCmdAblateSettle;
+    abl->phase = BoxCmdAblateRunning;
     abl->current = 0;
-    abl->stable = 0;
-    abl->waited = 0;
-    abl->bake = (box_render_bake_progress_t){0};
+    box_cmd_ablate_time(abl);
     abl->started = box_app_wall_time();
     result = flecs_asprintf("ablate: started on %s, %d variants in %d rounds, %d steps of %d "
         "frames; run ablate for the progress and the report, ablate stop to stop\n",
@@ -1248,12 +1213,12 @@ static char* box_cmd_ablate_progress(
     ecs_strbuf_append(&buf, "ablate: step %d of %d, round %d of %d, %s: ", abl->current + 1,
         ecs_vec_count(&abl->steps), step->round + 1, abl->rounds,
         variant ? variant->label : step->baseline >= 0 ? "baseline" : "warmup");
-    if (abl->phase == BoxCmdAblateMeasure) {
-        ecs_strbuf_append(&buf, "timing frame %d of %d", ecs_vec_count(&abl->samples),
-            box_cmd_ablate_frames(abl, step));
+    if (abl->timed.phase != BoxTimedSettle) {
+        ecs_strbuf_append(&buf, "timing frame %d of %d", ecs_vec_count(&abl->timed.samples),
+            abl->timed.desc.frames);
     } else {
         ecs_strbuf_append(&buf, "settling, %d of %d frames settled, waited %d",
-            abl->stable, abl->settle, abl->waited);
+            abl->timed.stable, abl->settle, abl->timed.waited);
         if (tasks && tasks->count && tasks->tasks[0].name) {
             ecs_strbuf_append(&buf, " (%s)", tasks->tasks[0].name);
         }
@@ -1495,7 +1460,7 @@ static void box_cmd_ablate(
         goto done;
     }
 
-    running = abl->phase == BoxCmdAblateSettle || abl->phase == BoxCmdAblateMeasure;
+    running = abl->phase == BoxCmdAblateRunning;
     if (stop) {
         if (running) {
             box_cmd_ablate_restore(world, abl);
@@ -1538,7 +1503,6 @@ void box_cmd_ablate_init(
     ecs_vec_init_t(NULL, &abl->steps, box_cmd_ablate_step_t, 0);
     ecs_vec_init_t(NULL, &abl->results, box_cmd_ablate_round_t, 0);
     ecs_vec_init_t(NULL, &abl->baselines, box_cmd_ablate_measure_t, 0);
-    ecs_vec_init_t(NULL, &abl->samples, double, 0);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Ablate" }),

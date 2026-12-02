@@ -33,7 +33,6 @@ static double box_perf_now(void)
 static box_perf_t* box_perf_new(void)
 {
     box_perf_t *result = ecs_os_calloc_t(box_perf_t);
-    ecs_vec_init_t(NULL, &result->intervals, double, 0);
     ecs_vec_init_t(NULL, &result->grass_samples, double, 0);
     ecs_vec_init_t(NULL, &result->grass_ms, double, 0);
     ecs_vec_init_t(NULL, &result->grass_drawn, double, 0);
@@ -49,7 +48,7 @@ static void box_perf_free(
     void *ctx)
 {
     box_perf_t *perf = ctx;
-    ecs_vec_fini_t(NULL, &perf->intervals, double);
+    box_timed_fini(&perf->timed);
     ecs_vec_fini_t(NULL, &perf->grass_samples, double);
     ecs_vec_fini_t(NULL, &perf->grass_ms, double);
     ecs_vec_fini_t(NULL, &perf->grass_drawn, double);
@@ -137,13 +136,11 @@ static void BoxPerfOnSet(
     perf->warmup = run->warmup < BOX_PERF_MIN_WARMUP ? BOX_PERF_MIN_WARMUP : run->warmup;
     status.warmup = perf->warmup;
     status.period = run->period;
-    perf->run = 0;
     perf->mark = 0;
     perf->begin = 0;
     perf->has_last = false;
     status.checks.fly = run->fly;
     status.checks.delta_tolerance_ms = BOX_FRAME_TOLERANCE_MS;
-    perf->bake = (box_render_bake_progress_t){0};
     perf->bounds = false;
     perf->cull_frame = -1;
     ecs_os_memset(perf->cull_last, 0, ECS_SIZEOF(perf->cull_last));
@@ -151,7 +148,10 @@ static void BoxPerfOnSet(
     perf->graph_sampled = false;
     ecs_os_memset(perf->graph_sum, 0, ECS_SIZEOF(perf->graph_sum));
     perf->grass_sampled = false;
-    ecs_vec_clear(&perf->intervals);
+    box_timed_start(&perf->timed, &(box_timed_desc_t){
+        .settle = perf->warmup,
+        .frames = perf->frames
+    });
     ecs_vec_clear(&perf->grass_samples);
     ecs_vec_clear(&perf->grass_ms);
     ecs_vec_clear(&perf->grass_drawn);
@@ -291,7 +291,7 @@ static void BoxPerfOrbit(
     }
 
     camera = box_perf_camera(it->world, run);
-    if (!perf->bounds && perf->run > 0) {
+    if (!perf->bounds && (perf->timed.stable > 0 || perf->timed.phase != BoxTimedSettle)) {
         box_perf_measure_bounds(it->world, perf, camera);
     }
 
@@ -332,18 +332,15 @@ static void box_perf_begin(
 
 /** Count one measured frame interval.
  *
- * @param perf The state of the module
  * @param status The status to update
  * @param interval Seconds since the previous frame started
  */
 static void box_perf_count(
-    box_perf_t *perf,
     PerfStatus *status,
     double interval)
 {
     double ms = interval * 1000.0;
     double target = status->target_ms;
-    ecs_vec_append_t(NULL, &perf->intervals, double)[0] = ms;
     status->frame ++;
     if (ms > target * (1.0 + BOX_PERF_TOLERANCE)) {
         status->slow ++;
@@ -697,8 +694,8 @@ static void box_perf_end(
     const AppStatus *app = ecs_singleton_get(world, AppStatus);
     const RenderStatus *render = ecs_singleton_get(world, RenderStatus);
     box_series_stats_t frames;
-    box_series_stats(ecs_vec_first_t(&perf->intervals, double), ecs_vec_count(&perf->intervals),
-        &frames);
+    box_series_stats(ecs_vec_first_t(&perf->timed.samples, double),
+        ecs_vec_count(&perf->timed.samples), &frames);
     status->min_ms = frames.min;
     status->mean_ms = frames.mean;
     status->p50_ms = frames.p50;
@@ -781,7 +778,7 @@ static void box_perf_measure(
     const AudioStatus *audio = ecs_id(AudioStatus) ?
         ecs_singleton_get(world, AudioStatus) : NULL;
     box_perf_check_delta(world, status);
-    box_perf_count(perf, status, now - perf->mark);
+    box_perf_count(status, now - perf->mark);
     box_perf_sample_cull(world, perf, status, camera);
     box_perf_sample_graphs(world, perf, status);
     box_perf_sample_grass(world, perf);
@@ -792,28 +789,11 @@ static void box_perf_measure(
     box_perf_travel(world, perf, status, camera);
 }
 
-/** Check whether a light or reflection bake that can progress is still baking, which a run
- * waits for. A bake given up on is reported with an error and the run measures without it.
- *
- * @param world The world
- * @param perf The state of the module
- * @return Whether the warmup starts again
- */
-static bool box_perf_baking(
-    ecs_world_t *world,
-    box_perf_t *perf)
-{
-    box_render_bake_state_t state = box_render_bake_progress(world, &perf->bake);
-    if (state == BoxRenderBakeStalled) {
-        ecs_err("PerfRun: the bakes left %d probes for %d frames, measuring without them",
-            perf->bake.left, BOX_RENDER_BAKE_STALL);
-    }
-
-    return state == BoxRenderBakeBusy;
-}
-
 /** Measure the frame, the interval between its start and the start of the previous frame, which
  * flecs caps at box_app_fps, and advance the run.
+ *
+ * The warmup starts over while a bake that can progress is baking. A bake given up on is
+ * reported with an error and the run measures without it.
  *
  * @param it The iterator of the system
  */
@@ -824,24 +804,27 @@ static void BoxPerfFrame(
     const PerfRun *run = ecs_singleton_get(it->world, PerfRun);
     PerfStatus *status = ecs_singleton_get_mut(it->world, PerfStatus);
     double now = perf->begin;
+    box_timed_event_t event;
     if (!run || !status || (perf->state != PerfWarmup && perf->state != PerfMeasure)) {
         goto done;
     }
 
-    if (perf->mark > 0 && now > 0 && perf->state == PerfMeasure) {
+    event = box_timed_frame(it->world, &perf->timed,
+        perf->mark > 0 && now > 0 ? (now - perf->mark) * 1000.0 : 0);
+    if (perf->timed.stalled) {
+        ecs_err("PerfRun: the bakes left %d probes for %d frames, measuring without them",
+            perf->timed.bake.left, BOX_RENDER_BAKE_STALL);
+    }
+
+    if (event == BoxTimedSample || event == BoxTimedEnd) {
         box_perf_measure(it->world, perf, run, status, now);
     }
 
     perf->mark = now;
-    perf->run ++;
-    if (perf->state == PerfWarmup && box_perf_baking(it->world, perf)) {
-        perf->run = 0;
-    }
-
-    if (perf->state == PerfWarmup && perf->run >= perf->warmup) {
+    if (event == BoxTimedBegin) {
         box_perf_begin(it->world, perf);
         status->state = PerfMeasure;
-    } else if (perf->state == PerfMeasure && status->frame >= perf->frames) {
+    } else if (event == BoxTimedEnd) {
         box_perf_end(it->world, perf, run, status);
     }
 

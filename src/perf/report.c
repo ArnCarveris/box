@@ -180,7 +180,7 @@ int box_perf_report(
     box_perf_report_grass(&buf, status);
     box_perf_report_series(&buf, "grass_ms", &perf->grass_ms, false);
     box_perf_report_series(&buf, "grass_drawn", &perf->grass_drawn, false);
-    box_perf_report_series(&buf, "intervals_ms", &perf->intervals, true);
+    box_perf_report_series(&buf, "intervals_ms", &perf->timed.samples, true);
     ecs_strbuf_appendstr(&buf, "}\n");
     json = ecs_strbuf_get(&buf);
     f = fopen(run->report, "w");
