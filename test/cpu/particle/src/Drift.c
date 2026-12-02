@@ -695,11 +695,10 @@ typedef struct burst_ctx_t {
     ecs_entity_t effect;    /**< The template */
     ecs_entity_t root;      /**< Root of the instance the burst returned */
     int32_t frames;         /**< Frames the system ran */
-    bool stage;             /**< Burst on the stage of the system, else on its world */
 } burst_ctx_t;
 
-/** Play the template at (2, 0, 1) in the first frame the system runs and again in the frame
- * BURST_AGAIN, after the first play went back to the pool.
+/** Play the template at (2, 0, 1) on the stage of the system in the first frame it runs and
+ * on its world in the frame BURST_AGAIN, after the first play went back to the pool.
  *
  * @param it The iterator of the system
  */
@@ -710,7 +709,7 @@ static void BurstTwice(
     dvec3 at = {2, 0, 1};
     if (!ctx->frames || ctx->frames == BURST_AGAIN) {
         ctx->root = box_particle_burst_at(
-            ctx->stage ? it->stage : it->world, ctx->effect, at, 1);
+            ctx->frames ? it->world : it->stage, ctx->effect, at, 1);
     }
 
     ctx->frames ++;
@@ -743,21 +742,15 @@ static void check_same_pool(
     }
 }
 
-/** Check that bursts from an EcsOnUpdate system play as those outside a system, a new
- * instance and one that went back to the pool.
- *
- * @param stage Burst on the stage of the system, else on its world
- */
-static void burst_from_system(
-    bool stage)
-{
+void Drift_burst_from_system(void) {
+    // particle/effect
     box_render_null_t *a_null, *b_null;
     ecs_world_t *a = world_new(&a_null);
     ecs_world_t *b = world_new(&b_null);
     test_assert(ecs_script_run(a, "templates", TEMPLATES, NULL) == 0);
     test_assert(ecs_script_run(b, "templates", TEMPLATES, NULL) == 0);
 
-    burst_ctx_t ctx = { .effect = ecs_lookup(b, "Puff"), .stage = stage };
+    burst_ctx_t ctx = { .effect = ecs_lookup(b, "Puff") };
     test_assert(ctx.effect != 0);
     ecs_system(b, {
         .entity = ecs_entity(b, { .name = "BurstTwice" }),
@@ -823,14 +816,4 @@ static void burst_from_system(
     box_render_null_free(a_null);
     ecs_fini(b);
     box_render_null_free(b_null);
-}
-
-void Drift_burst_from_system(void) {
-    // particle/effect
-    burst_from_system(true);
-}
-
-void Drift_burst_from_system_world(void) {
-    // particle/effect
-    burst_from_system(false);
 }

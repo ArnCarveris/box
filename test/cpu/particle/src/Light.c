@@ -525,59 +525,76 @@ static float hump_three_quarters(
 void Light_curve_kinds_once(void) {
     // particle/light
     CurveKind kinds[3] = { CurveLinear, CurveCatmullRom, CurveBezier };
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    CurveKey keys[3][3];
+    ecs_entity_t e[3];
     int32_t k;
     for (k = 0; k < 3; k ++) {
-        box_render_null_t *null;
-        ecs_world_t *world = world_new(&null);
-        CurveKey keys[3];
-        ecs_entity_t e = emitter_new(world, hump(kinds[k], false, keys));
-
-        frame(world);
-        near(intensity_of(world, e), 2 * hump_quarter(kinds[k]));
-        frame(world);
-        near(intensity_of(world, e), 2);
-        frame(world);
-        near(intensity_of(world, e), 2 * hump_three_quarters(kinds[k]));
-        frame(world);
-        near(intensity_of(world, e), 0);
-        frames(world, 3);
-        near(intensity_of(world, e), 0);
-
-        ecs_fini(world);
-        box_render_null_free(null);
+        e[k] = emitter_new(world, hump(kinds[k], false, keys[k]));
     }
+
+    frame(world);
+    for (k = 0; k < 3; k ++) {
+        near(intensity_of(world, e[k]), 2 * hump_quarter(kinds[k]));
+    }
+
+    frame(world);
+    for (k = 0; k < 3; k ++) {
+        near(intensity_of(world, e[k]), 2);
+    }
+
+    frame(world);
+    for (k = 0; k < 3; k ++) {
+        near(intensity_of(world, e[k]), 2 * hump_three_quarters(kinds[k]));
+    }
+
+    frame(world);
+    for (k = 0; k < 3; k ++) {
+        near(intensity_of(world, e[k]), 0);
+    }
+
+    frames(world, 3);
+    for (k = 0; k < 3; k ++) {
+        near(intensity_of(world, e[k]), 0);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 /* Looping, Catmull-Rom takes the slope 0 of the peak across the wrap at its ends. */
 void Light_curve_kinds_loop(void) {
     // particle/light
     CurveKind kinds[3] = { CurveLinear, CurveCatmullRom, CurveBezier };
-    int32_t k;
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    CurveKey keys[3][3];
+    ecs_entity_t e[3];
+    float expect[3][6];
+    int32_t k, f;
     for (k = 0; k < 3; k ++) {
-        box_render_null_t *null;
-        ecs_world_t *world = world_new(&null);
-        CurveKey keys[3];
-        ecs_entity_t e = emitter_new(world, hump(kinds[k], true, keys));
+        e[k] = emitter_new(world, hump(kinds[k], true, keys[k]));
         float quarter = kinds[k] == CurveCatmullRom ? 0.5f : hump_quarter(kinds[k]);
         float three_quarters = kinds[k] == CurveCatmullRom
             ? 0.5f : hump_three_quarters(kinds[k]);
-
-        frame(world);
-        near(intensity_of(world, e), 2 * quarter);
-        frame(world);
-        near(intensity_of(world, e), 2);
-        frame(world);
-        near(intensity_of(world, e), 2 * three_quarters);
-        frame(world);
-        near(intensity_of(world, e), 0);
-        frame(world);
-        near(intensity_of(world, e), 2 * quarter);
-        frame(world);
-        near(intensity_of(world, e), 2);
-
-        ecs_fini(world);
-        box_render_null_free(null);
+        expect[k][0] = 2 * quarter;
+        expect[k][1] = 2;
+        expect[k][2] = 2 * three_quarters;
+        expect[k][3] = 0;
+        expect[k][4] = 2 * quarter;
+        expect[k][5] = 2;
     }
+
+    for (f = 0; f < 6; f ++) {
+        frame(world);
+        for (k = 0; k < 3; k ++) {
+            near(intensity_of(world, e[k]), expect[k][f]);
+        }
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 /** Get a looping ParticleLight at intensity 2 over a second with a Catmull-Rom curve of uneven

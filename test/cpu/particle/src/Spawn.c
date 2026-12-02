@@ -306,32 +306,37 @@ void Spawn_zero_lifetime_takes_no_slot(void) {
 
 void Spawn_same_seed_same_accounting(void) {
     // particle/spawn
-    box_render_null_t *null[2];
-    ecs_world_t *world[2];
-    int32_t w, i, live[2][40];
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e[2];
+    int32_t w, i;
     for (w = 0; w < 2; w ++) {
-        world[w] = world_new(&null[w]);
-        ecs_entity_t e = ecs_new(world[w]);
-        ecs_add(world[w], e, ParticleEmitter);
-        ParticleEmitter *p = ecs_get_mut(world[w], e, ParticleEmitter);
+        e[w] = ecs_new(world);
+        ecs_add(world, e[w], ParticleEmitter);
+        ParticleEmitter *p = ecs_get_mut(world, e[w], ParticleEmitter);
         p->rate = 300;
         p->lifetime = (ParticleRange){0.1f, 0.4f};
         p->seed = 11;
-        ecs_modified(world[w], e, ParticleEmitter);
-        ecs_set(world[w], e, Position, {0, 0, 0});
-        for (i = 0; i < 40; i ++) {
-            live[w][i] = frame(world[w], DELTA).particles;
+        ecs_modified(world, e[w], ParticleEmitter);
+        ecs_set(world, e[w], Position, {0, 0, 0});
+    }
+
+    ParticleStats stats = {0};
+    for (i = 0; i < 40; i ++) {
+        stats = frame(world, DELTA);
+        const box_render_particle_pool_t *pa = pool_of(null, e[0]);
+        const box_render_particle_pool_t *pb = pool_of(null, e[1]);
+        test_assert((pa != NULL) == (pb != NULL));
+        if (pa) {
+            test_uint(pa->block.count, pb->block.count);
+            test_uint(pa->block.first, pb->block.first);
+            test_uint(pa->block.used, pb->block.used);
         }
     }
 
-    for (i = 0; i < 40; i ++) {
-        test_int(live[0][i], live[1][i]);
-    }
+    test_int(stats.particles % 2, 0);
+    test_assert(stats.particles / 2 > 30 && stats.particles / 2 < 120);
 
-    test_assert(live[0][39] > 30 && live[0][39] < 120);
-
-    for (w = 0; w < 2; w ++) {
-        ecs_fini(world[w]);
-        box_render_null_free(null[w]);
-    }
+    ecs_fini(world);
+    box_render_null_free(null);
 }

@@ -282,11 +282,24 @@ void CurveRange_other_fields_unchanged(void) {
     static const char *base =
         "opacity: {keys: [{0, 1}, {1, 0}], max_keys: [{0, 0.5}, {1, 0.2}]}, "
         "rotation: {keys: [{0, 0}, {1, 1}]}";
-    char more[1024];
-    snprintf(more, sizeof(more), "%s, %s", base, SIZES);
+    char code[2048];
+    snprintf(code, sizeof(code),
+        "using box.curve\n"
+        "using box.particle\n"
+        "using box.transform\n"
+        "more {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Emitter: {rate: 20, lifetime: {1, 1}, seed: %u}\n"
+        "  Curves: {%s, %s}\n"
+        "}\n", SEED, base, SIZES);
     range_t a, b;
     range_init(&a, base);
-    range_init(&b, more);
+    test_int(ecs_script_run(a.world, "more", code, NULL), 0);
+    frame(a.world);
+    range_read(&a);
+    b = a;
+    b.e = ecs_lookup(a.world, "more");
+    range_read(&b);
     test_uint(a.block->curve_rows[0], BOX_PARTICLE_CURVE_CONSTANT);
     test_uint(a.block->curve_max_rows[0], BOX_PARTICLE_CURVE_CONSTANT);
     test_assert(b.block->curve_max_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
@@ -295,10 +308,8 @@ void CurveRange_other_fields_unchanged(void) {
     int32_t k, same = 0;
     for (i = 0; i < 100; i ++) {
         box_particle_sample_t sa, sb;
-        const ParticleEmitter *ea = ecs_get(a.world, a.e, ParticleEmitter);
-        const ParticleEmitter *eb = ecs_get(b.world, b.e, ParticleEmitter);
-        box_particle_sample(ea, i, &sa);
-        box_particle_sample(eb, i, &sb);
+        box_particle_sample(ecs_get(a.world, a.e, ParticleEmitter), i, &sa);
+        box_particle_sample(ecs_get(a.world, b.e, ParticleEmitter), i, &sb);
         test_assert(!memcmp(&sa, &sb, sizeof(sa)));
         for (k = 0; k <= 8; k ++) {
             float t = (float)k / 8.0f;
@@ -314,7 +325,6 @@ void CurveRange_other_fields_unchanged(void) {
 
     test_int(same, 0);
     range_fini(&a);
-    range_fini(&b);
 }
 
 void CurveRange_streams_new(void) {

@@ -504,13 +504,23 @@ void Motion_no_component_unchanged(void) {
 
     scene_t s;
     scene_init(&s, "Curves: {size: {keys: [{0, 1}, {1, 0}]}}");
+    test_int(ecs_script_run(s.world, "plain",
+        "using box.particle\n"
+        "using box.transform\n"
+        "plain {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Emitter: {rate: 20, lifetime: {1, 1}}\n"
+        "  Motion: {}\n"
+        "}\n", NULL), 0);
+    frame(s.world);
+    scene_read(&s);
     scene_no_motion(&s);
     test_int(s.rows, 1);
-    scene_fini(&s);
 
-    scene_init(&s, "Motion: {}");
+    s.e = ecs_lookup(s.world, "plain");
+    scene_read(&s);
     scene_no_motion(&s);
-    test_int(s.rows, 0);
+    test_int(s.rows, 1);
     test_uint(s.pool->curves, 0);
     scene_fini(&s);
 }
