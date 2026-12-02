@@ -855,21 +855,6 @@ static double box_audio_seq_swing(
     return origin + p;
 }
 
-/** Mix a value into a hash, splitmix64.
- *
- * @param x The value
- * @return The hash
- */
-static uint64_t box_audio_seq_mix(
-    uint64_t x)
-{
-    x += 0x9E3779B97F4A7C15ull;
-    x = (x ^ (x >> 30)) * 0xBF58476D1CE4E5B9ull;
-    x = (x ^ (x >> 27)) * 0x94D049BB133111EBull;
-
-    return x ^ (x >> 31);
-}
-
 /** Get a uniform value in [-1, 1) from a hash.
  *
  * @param h The hash
@@ -878,7 +863,7 @@ static uint64_t box_audio_seq_mix(
 static double box_audio_seq_uniform(
     uint64_t h)
 {
-    return (double)(h >> 11) * (1.0 / 9007199254740992.0) * 2.0 - 1.0;
+    return box_random_double(h) * 2.0 - 1.0;
 }
 
 /** What a placement plays in a segment, gathered once per visit */
@@ -1050,10 +1035,10 @@ static void box_audio_seq_pass(
         }
 
         if (v->timing > 0 || v->vary > 0) {
-            h = box_audio_seq_mix((uint64_t)v->track);
-            h = box_audio_seq_mix(h ^ (uint64_t)v->placement);
-            h = box_audio_seq_mix(h ^ (uint64_t)pass);
-            h = box_audio_seq_mix(h ^ (uint64_t)i);
+            h = box_random_mix((uint64_t)v->track + BOX_RANDOM_GOLDEN);
+            h = box_random_mix((h ^ (uint64_t)v->placement) + BOX_RANDOM_GOLDEN);
+            h = box_random_mix((h ^ (uint64_t)pass) + BOX_RANDOM_GOLDEN);
+            h = box_random_mix((h ^ (uint64_t)i) + BOX_RANDOM_GOLDEN);
             if (v->timing > 0) {
                 f += (int64_t)llround(box_audio_seq_uniform(h) * v->timing);
                 first = box_audio_anchor_frame(&v->seg->anchor,
@@ -1065,7 +1050,7 @@ static void box_audio_seq_pass(
             }
 
             if (v->vary > 0) {
-                r = box_audio_seq_uniform(box_audio_seq_mix(h ^ 0x5EEDull));
+                r = box_audio_seq_uniform(box_random_mix((h ^ 0x5EEDull) + BOX_RANDOM_GOLDEN));
                 r = (double)velocity * (1.0 + r * v->vary);
                 velocity = (float)(r > 0 ? (r < 1 ? r : 1) : 0);
             }

@@ -22,21 +22,6 @@ static bool yeon_state_is(
     return ecs_has_pair(world, ecs_id(YeonGameState), ecs_id(YeonGameState), s);
 }
 
-/** Draw a random number from the splitmix64 generator of the game.
- *
- * @param g The game, whose seed the draw advances
- * @return A number in [0, 1)
- */
-static float yeon_random01(
-    YeonGame *g)
-{
-    uint64_t z = (g->seed += 0x9e3779b97f4a7c15ull);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-
-    return (float)((z ^ (z >> 31)) >> 40) / (float)(1u << 24);
-}
-
 /** Draw a random number in a range.
  *
  * @param g The game, whose seed the draw advances
@@ -49,7 +34,7 @@ static float yeon_random_range(
     float min,
     float max)
 {
-    return min + (max - min) * yeon_random01(g);
+    return min + (max - min) * box_random01(&g->seed);
 }
 
 /** Test whether an action is held.
@@ -262,7 +247,7 @@ static void YeonSpawn(
     g->distance_since_lantern += step;
 
     if (g->distance_since_rival >= g->next_rival_distance) {
-        float pick = yeon_random01(g);
+        float pick = box_random01(&g->seed);
         ecs_entity_t prefab = pick < 0.34f ? g->rival_red
             : pick < 0.67f ? g->rival_blue : g->rival_yellow;
         float amplitude = yeon_random_range(g, 0.4f, 2.2f);

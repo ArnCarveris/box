@@ -12,9 +12,6 @@
 #include <math.h>
 #include <stdarg.h>
 
-/** Increment of the splitmix64 generators, the golden ratio in 64 bits */
-#define ORE_GOLDEN (0x9e3779b97f4a7c15ull)
-
 /** One step of the cancel chain: back out of one thing.
  *
  * @param world The world
@@ -56,21 +53,6 @@ void ore_resolve(
     ecs_script_future_release(future);
 }
 
-/** Mix a number into a well spread one, the output function of splitmix64.
- *
- * @param x The number
- * @return The mixed number
- */
-static uint64_t ore_mix(
-    uint64_t x)
-{
-    uint64_t z = x + ORE_GOLDEN;
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-
-    return z ^ (z >> 31);
-}
-
 uint64_t ore_seed_get(
     const ecs_world_t *world,
     int32_t stream)
@@ -78,7 +60,8 @@ uint64_t ore_seed_get(
     const OreSeed *s = ecs_singleton_get(world, OreSeed);
     uint64_t seed = s ? s->seed : 0;
     uint64_t run = s ? (uint64_t)s->run : 0;
-    uint64_t result = ore_mix(ore_mix(ore_mix(seed) + run) + (uint64_t)stream);
+    uint64_t result = box_random_mix(box_random_mix(box_random_mix(seed + BOX_RANDOM_GOLDEN) +
+        run + BOX_RANDOM_GOLDEN) + (uint64_t)stream + BOX_RANDOM_GOLDEN);
 
     return result ? result : 1;
 }
@@ -87,13 +70,8 @@ float ore_random01(
     ecs_world_t *world)
 {
     OreRandom *r = ecs_singleton_get_mut(world, OreRandom);
-    uint64_t z = 0;
-    if (r) {
-        z = ore_mix(r->state);
-        r->state += ORE_GOLDEN;
-    }
 
-    return (float)(z >> 40) / (float)(1u << 24);
+    return r ? box_random01(&r->state) : 0.0f;
 }
 
 void ore_toast(

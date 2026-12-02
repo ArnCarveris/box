@@ -32,23 +32,6 @@ ECS_COMPONENT_DECLARE(AudioEmitterState);
 /** Pi, which math.h of a strict C11 build does not define */
 #define BOX_AUDIO_EMITTER_PI 3.14159265358979323846
 
-/** Mix the bits of a value, the finalizer of splitmix64.
- *
- * @param x The value
- * @return The mixed value
- */
-static uint64_t box_audio_emitter_mix(
-    uint64_t x)
-{
-    x ^= x >> 30;
-    x *= 0xBF58476D1CE4E5B9ull;
-    x ^= x >> 27;
-    x *= 0x94D049BB133111EBull;
-    x ^= x >> 31;
-
-    return x;
-}
-
 /** A uniform number of a draw of a play of an emitter.
  *
  * @param seed AudioEmitter.seed
@@ -63,12 +46,12 @@ static double box_audio_emitter_uniform(
     int64_t count,
     uint32_t draw)
 {
-    uint64_t h = box_audio_emitter_mix((uint64_t)seed + 0x9E3779B97F4A7C15ull);
-    h = box_audio_emitter_mix(h ^ (uint64_t)e);
-    h = box_audio_emitter_mix(h ^ (uint64_t)count);
-    h = box_audio_emitter_mix(h + ((uint64_t)draw + 1) * 0x9E3779B97F4A7C15ull);
+    uint64_t h = box_random_mix((uint64_t)seed + BOX_RANDOM_GOLDEN);
+    h = box_random_mix(h ^ (uint64_t)e);
+    h = box_random_mix(h ^ (uint64_t)count);
+    h = box_random_mix(h + ((uint64_t)draw + 1) * BOX_RANDOM_GOLDEN);
 
-    return (double)(h >> 11) * (1.0 / 9007199254740992.0);
+    return box_random_double(h);
 }
 
 /** Clamp a value, a NaN to a value of its own.

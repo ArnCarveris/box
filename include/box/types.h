@@ -152,6 +152,61 @@ static inline float box_srgb8_to_linear(
     return box_srgb_to_linear((float)value / 255.0f);
 }
 
+/** Increment of the splitmix64 generator, the golden ratio in 64 bits */
+#define BOX_RANDOM_GOLDEN (0x9E3779B97F4A7C15ull)
+
+/** Mix the bits of a 64 bit value with the splitmix64 finalizer, a hash of the value.
+ *
+ * @param x The value
+ * @return The mixed value
+ */
+static inline uint64_t box_random_mix(
+    uint64_t x)
+{
+    x ^= x >> 30;
+    x *= 0xBF58476D1CE4E5B9ull;
+    x ^= x >> 27;
+    x *= 0x94D049BB133111EBull;
+    x ^= x >> 31;
+
+    return x;
+}
+
+/** Advance a splitmix64 generator and get its next number.
+ *
+ * @param state The state of the generator, advanced by the draw
+ * @return The number
+ */
+static inline uint64_t box_random_next(
+    uint64_t *state)
+{
+    *state += BOX_RANDOM_GOLDEN;
+
+    return box_random_mix(*state);
+}
+
+/** Get a double from 0 up to but not including 1 from the top 53 bits of a random number.
+ *
+ * @param bits The random number
+ * @return The double
+ */
+static inline double box_random_double(
+    uint64_t bits)
+{
+    return (double)(bits >> 11) * (1.0 / 9007199254740992.0);
+}
+
+/** Draw the next number of a splitmix64 generator as a float from its top 24 bits.
+ *
+ * @param state The state of the generator, advanced by the draw
+ * @return A number from 0 up to but not including 1
+ */
+static inline float box_random01(
+    uint64_t *state)
+{
+    return (float)(box_random_next(state) >> 40) * (1.0f / 16777216.0f);
+}
+
 /** Display encoded color with 8 bit channels */
 ECS_STRUCT(rgb, {
     uint8_t r; /**< Red */

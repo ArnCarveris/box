@@ -49,21 +49,6 @@ static bool bunny_state_is(
     return ecs_has_pair(world, ecs_id(BunnyGameState), ecs_id(BunnyGameState), s);
 }
 
-/** Draw the next number of the carrot generator, a splitmix64 step of BunnyGame.seed.
- *
- * @param g The game, whose seed run.flecs sets at the start of every run
- * @return A number from 0 up to but not including 1
- */
-static float bunny_random01(
-    BunnyGame *g)
-{
-    uint64_t z = (g->seed += 0x9e3779b97f4a7c15ull);
-    z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
-    z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
-
-    return (float)((z ^ (z >> 31)) >> 40) / (float)(1u << 24);
-}
-
 /** Move the bunny with gravity, land it on the ground and tilt it with its velocity while
  * playing. A landing after a jump while playing plays the dust at its feet, the high dust when it
  * was hard. The bunny template rolls a dead bunny on its back.
@@ -209,13 +194,13 @@ static void BunnySpawn(
     g->distance_since_spawn += g->speed * it->delta_time;
     if (g->distance_since_spawn >= g->next_spawn_distance) {
         bool large = g->carrots >= BUNNY_SPEED_UP_CARROTS &&
-            bunny_random01(g) < cfg->large_carrot_chance;
+            box_random01(&g->seed) < cfg->large_carrot_chance;
         ecs_entity_t e = ecs_new_w_pair(it->stage, EcsChildOf, g->carrot_parent);
         ecs_add(it->stage, e, DynamicTransform);
         ecs_add_pair(it->stage, e, EcsIsA, large ? g->large_carrot : g->small_carrot);
         ecs_set(it->stage, e, Position, { cfg->spawn_x, cfg->ground_y, 0.0f });
         g->distance_since_spawn = 0.0f;
-        g->next_spawn_distance = g->speed * (1.0f + bunny_random01(g));
+        g->next_spawn_distance = g->speed * (1.0f + box_random01(&g->seed));
         ecs_singleton_modified(it->stage, BunnyGame);
     }
 }
