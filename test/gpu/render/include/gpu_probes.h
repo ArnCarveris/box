@@ -85,29 +85,30 @@ static inline bool box_render_gpu_cull_tile(
     ecs_vec_init_t(NULL, &args, uint32_t, 0);
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_tile");
-    if (!gpu || !gpu->atlas_counts) {
+    const box_gpu_shadows_t *s = gpu ? gpu->shadows : NULL;
+    if (!s || !s->atlas_counts) {
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&gpu->atlas_reads); i ++) {
-        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
+    for (i = 0; i < ecs_vec_count(&s->atlas_reads); i ++) {
+        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&s->atlas_reads, box_gpu_atlas_read_t, i);
         if (r->tile == tile && (r->args + 1) * BOX_GPU_DRAW_ARGS > words) {
             words = (r->args + 1) * BOX_GPU_DRAW_ARGS;
         }
     }
 
-    if (!words || words * sizeof(uint32_t) > gpu->atlas_counts_size) {
+    if (!words || words * sizeof(uint32_t) > s->atlas_counts_size) {
         goto done;
     }
 
     ecs_vec_set_count_t(NULL, &args, uint32_t, (int32_t)words);
     uint32_t *counts = ecs_vec_first(&args);
-    if (!box_gpu_read(gpu, gpu->atlas_counts, 0, words * (uint32_t)sizeof(uint32_t), counts)) {
+    if (!box_gpu_read(gpu, s->atlas_counts, 0, words * (uint32_t)sizeof(uint32_t), counts)) {
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&gpu->atlas_reads); i ++) {
-        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
+    for (i = 0; i < ecs_vec_count(&s->atlas_reads); i ++) {
+        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&s->atlas_reads, box_gpu_atlas_read_t, i);
         if (r->tile == tile) {
             out->tested += (int32_t)r->count;
             out->visible += (int32_t)counts[r->args * BOX_GPU_DRAW_ARGS + 1];

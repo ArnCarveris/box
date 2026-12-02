@@ -38,7 +38,7 @@ static void box_gpu_shadow_variants_release(
     uint32_t key;
     for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
         if (!box_gpu_shadow_base(key) && !(key & BOX_GPU_SHADOW_POINT) == !point) {
-            BOX_GPU_RELEASE(gpu->shadow_pipelines[key], wgpuRenderPipelineRelease);
+            BOX_GPU_RELEASE(gpu->shadows->pipelines[key], wgpuRenderPipelineRelease);
         }
     }
 }
@@ -48,11 +48,11 @@ void box_gpu_shadow_pipelines_fini(
 {
     uint32_t key;
     for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
-        BOX_GPU_RELEASE(gpu->shadow_pipelines[key], wgpuRenderPipelineRelease);
+        BOX_GPU_RELEASE(gpu->shadows->pipelines[key], wgpuRenderPipelineRelease);
     }
 
-    BOX_GPU_RELEASE(gpu->shadow_clear, wgpuRenderPipelineRelease);
-    gpu->shadow_point_shader = 0;
+    BOX_GPU_RELEASE(gpu->shadows->clear, wgpuRenderPipelineRelease);
+    gpu->shadows->point_shader = 0;
 }
 
 uint32_t box_gpu_shadow_key(
@@ -120,13 +120,13 @@ static WGPURenderPipeline box_gpu_shadow_create(
     const char *fs = point
         ? (cutout ? "fs_point_cutout" : (clip ? "fs" : "fs_point"))
         : (cutout ? "fs_cutout" : (range ? "fs_range" : "fs"));
-    WGPUPipelineLayout layout = gpu->shadow_pipeline_layout;
+    WGPUPipelineLayout layout = gpu->shadows->pipeline_layout;
     if (key & BOX_GPU_SHADOW_BLEND) {
         WGPUBindGroupLayout groups[3] = {
-            gpu->shadow_layout, gpu->instance_layout, gpu->blend_layout
+            gpu->shadows->layout, gpu->instance_layout, gpu->blend_layout
         };
-        if (!gpu->shadow_blend_layout) {
-            gpu->shadow_blend_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
+        if (!gpu->shadows->blend_layout) {
+            gpu->shadows->blend_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
                 &(WGPUPipelineLayoutDescriptor){
                     .bindGroupLayoutCount = 3,
                     .bindGroupLayouts = groups
@@ -134,7 +134,7 @@ static WGPURenderPipeline box_gpu_shadow_create(
         }
 
         fs = point ? "fs_point_cutout_blend" : "fs_cutout_blend";
-        layout = gpu->shadow_blend_layout;
+        layout = gpu->shadows->blend_layout;
     }
 
     if (key & BOX_GPU_SHADOW_IMPOSTOR) {
@@ -200,7 +200,7 @@ static WGPURenderPipeline box_gpu_shadow_clear_create(
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
     WGPURenderPipelineDescriptor desc = {
-        .layout = gpu->shadow_clear_layout,
+        .layout = gpu->shadows->clear_layout,
         .vertex = {
             .module = module,
             .entryPoint = { .data = "vs_clear", .length = WGPU_STRLEN }
@@ -226,13 +226,13 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
         goto done;
     }
 
-    WGPURenderPipeline *plain = &gpu->shadow_pipelines[0];
-    if (*plain && gpu->shadow_revision == s->revision) {
+    WGPURenderPipeline *plain = &gpu->shadows->pipelines[0];
+    if (*plain && gpu->shadows->revision == s->revision) {
         goto done;
     }
 
     WGPURenderPipeline *current[3] = {
-        plain, &gpu->shadow_pipelines[BOX_GPU_SHADOW_CUTOUT], &gpu->shadow_clear
+        plain, &gpu->shadows->pipelines[BOX_GPU_SHADOW_CUTOUT], &gpu->shadows->clear
     };
     WGPURenderPipeline next[3] = {
         box_gpu_shadow_create(gpu, s->module, 0, false),
@@ -244,9 +244,9 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
     }
 
     box_gpu_shadow_variants_release(gpu, false);
-    gpu->shadow_revision = s->revision;
+    gpu->shadows->revision = s->revision;
 done:
-    return s && s->module ? gpu->shadow_pipelines[0] : NULL;
+    return s && s->module ? gpu->shadows->pipelines[0] : NULL;
 }
 
 WGPURenderPipeline box_gpu_shadow_point_pipeline(
@@ -268,16 +268,16 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
         goto done;
     }
 
-    WGPURenderPipeline *plain = &gpu->shadow_pipelines[BOX_GPU_SHADOW_POINT];
-    if (*plain && gpu->shadow_point_shader == handle &&
-        gpu->shadow_point_revision == s->revision)
+    WGPURenderPipeline *plain = &gpu->shadows->pipelines[BOX_GPU_SHADOW_POINT];
+    if (*plain && gpu->shadows->point_shader == handle &&
+        gpu->shadows->point_revision == s->revision)
     {
         goto done;
     }
 
     bool clip = handle == BOX_RENDER_SHADER_SHADOW_CLIP;
     uint32_t cutout = BOX_GPU_SHADOW_POINT | BOX_GPU_SHADOW_CUTOUT;
-    WGPURenderPipeline *current[2] = { plain, &gpu->shadow_pipelines[cutout] };
+    WGPURenderPipeline *current[2] = { plain, &gpu->shadows->pipelines[cutout] };
     WGPURenderPipeline next[2] = {
         box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POINT, clip),
         box_gpu_shadow_create(gpu, s->module, cutout, clip)
@@ -287,10 +287,10 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
     }
 
     box_gpu_shadow_variants_release(gpu, true);
-    gpu->shadow_point_shader = handle;
-    gpu->shadow_point_revision = s->revision;
+    gpu->shadows->point_shader = handle;
+    gpu->shadows->point_revision = s->revision;
 done:
-    return s && s->module ? gpu->shadow_pipelines[BOX_GPU_SHADOW_POINT] : NULL;
+    return s && s->module ? gpu->shadows->pipelines[BOX_GPU_SHADOW_POINT] : NULL;
 }
 
 /** Get the shadow pipeline of a key. One that is not a base pipeline is created on first use
@@ -305,9 +305,9 @@ static WGPURenderPipeline box_gpu_shadow_variant(
     box_gpu_t *gpu,
     uint32_t key)
 {
-    WGPURenderPipeline *slot = &gpu->shadow_pipelines[key];
-    uint32_t handle = (key & BOX_GPU_SHADOW_POINT) && gpu->shadow_point_shader
-        ? gpu->shadow_point_shader : BOX_RENDER_SHADER_SHADOW;
+    WGPURenderPipeline *slot = &gpu->shadows->pipelines[key];
+    uint32_t handle = (key & BOX_GPU_SHADOW_POINT) && gpu->shadows->point_shader
+        ? gpu->shadows->point_shader : BOX_RENDER_SHADER_SHADOW;
     box_gpu_shader_t *s = NULL;
     if (*slot || box_gpu_shadow_base(key)) {
         goto done;
@@ -387,7 +387,7 @@ static bool box_gpu_shadow_resolve(
         BOX_GPU_SHADOW_RANGE | BOX_GPU_SHADOW_IMPOSTOR)))
     {
         key = plain;
-        out->pipeline = gpu->shadow_pipelines[plain];
+        out->pipeline = gpu->shadows->pipelines[plain];
     }
 
     bool cutout = key & BOX_GPU_SHADOW_CUTOUT;
@@ -415,7 +415,7 @@ bool box_gpu_shadow_draw(
 {
     uint32_t cutout = (point ? BOX_GPU_SHADOW_POINT : 0) | BOX_GPU_SHADOW_CUTOUT;
     box_gpu_shadow_run_t run = {
-        .alpha = gpu->shadow_pipelines[cutout] != NULL, .point = point, .complete = true
+        .alpha = gpu->shadows->pipelines[cutout] != NULL, .point = point, .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
     int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,

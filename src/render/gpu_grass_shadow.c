@@ -15,6 +15,7 @@
 #include "packet_terrain.h"
 #include "wind.h"
 #include "gpu_grass.h"
+#include "gpu_shadow.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

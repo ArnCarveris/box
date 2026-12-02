@@ -28,9 +28,9 @@ void box_gpu_atlas_apply(
     uint32_t handle,
     const box_render_shadow_atlas_desc_t *desc)
 {
-    box_gpu_atlas_t *a = ecs_map_get_deref(&gpu->atlases, box_gpu_atlas_t, handle);
+    box_gpu_atlas_t *a = ecs_map_get_deref(&gpu->shadows->atlases, box_gpu_atlas_t, handle);
     if (a) {
-        ecs_map_remove(&gpu->atlases, handle);
+        ecs_map_remove(&gpu->shadows->atlases, handle);
         box_gpu_atlas_free(a);
     }
 
@@ -56,7 +56,7 @@ void box_gpu_atlas_apply(
         .arrayLayerCount = 1,
         .aspect = WGPUTextureAspect_DepthOnly
     });
-    ecs_map_insert_ptr(&gpu->atlases, handle, a);
+    ecs_map_insert_ptr(&gpu->shadows->atlases, handle, a);
 done:
     return;
 }
@@ -73,7 +73,7 @@ const box_gpu_atlas_t* box_gpu_atlas_of(
         goto done;
     }
 
-    result = ecs_map_get_deref(&gpu->atlases, box_gpu_atlas_t, v->shadows.atlas);
+    result = ecs_map_get_deref(&gpu->shadows->atlases, box_gpu_atlas_t, v->shadows.atlas);
     b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, v->shadows.atlas);
     if (!result || !b || b->size < BOX_GPU_ATLAS_TILES_SIZE ||
         !(b->usage & BOX_RENDER_BUFFER_UNIFORM))
@@ -118,30 +118,30 @@ static void box_gpu_atlas_matrices(
     const box_render_packet_t *packet)
 {
     int32_t i, o, count = ecs_vec_count(&packet->shadow_tiles), blocks = 0;
-    ecs_vec_set_count_t(NULL, &gpu->atlas_blocks, int32_t, count);
+    ecs_vec_set_count_t(NULL, &gpu->shadows->atlas_blocks, int32_t, count);
     for (i = 0; i < count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
             &packet->shadow_tiles, box_render_shadow_tile_t, i);
-        *ecs_vec_get_t(&gpu->atlas_blocks, int32_t, i) = blocks;
+        *ecs_vec_get_t(&gpu->shadows->atlas_blocks, int32_t, i) = blocks;
         blocks += tile->projection == BOX_RENDER_SHADOW_OCTAHEDRAL
             ? BOX_RENDER_SHADOW_OCTANTS
             : 1;
     }
 
-    ecs_vec_clear(&gpu->tile_blocks.data);
+    ecs_vec_clear(&gpu->shadows->tile_blocks.data);
     for (i = 0; i < count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
             &packet->shadow_tiles, box_render_shadow_tile_t, i);
-        int32_t first = *ecs_vec_get_t(&gpu->atlas_blocks, int32_t, i);
+        int32_t first = *ecs_vec_get_t(&gpu->shadows->atlas_blocks, int32_t, i);
         if (tile->projection != BOX_RENDER_SHADOW_OCTAHEDRAL) {
-            uint8_t *block = box_gpu_shadow_block(&gpu->tile_blocks, first);
+            uint8_t *block = box_gpu_shadow_block(&gpu->shadows->tile_blocks, first);
             ecs_os_memcpy(block, tile->matrix, sizeof(mat4));
             box_gpu_shadow_origin(packet->origin, block);
             continue;
         }
 
         for (o = 0; o < BOX_RENDER_SHADOW_OCTANTS; o ++) {
-            float *u = (float*)box_gpu_shadow_block(&gpu->tile_blocks, first + o);
+            float *u = (float*)box_gpu_shadow_block(&gpu->shadows->tile_blocks, first + o);
             u[16] = tile->position[0];
             u[17] = tile->position[1];
             u[18] = tile->position[2];
@@ -152,7 +152,7 @@ static void box_gpu_atlas_matrices(
         }
     }
 
-    box_gpu_shadow_blocks_upload(gpu, &gpu->tile_blocks, blocks, BOX_RENDER_SHADOW_TILES);
+    box_gpu_shadow_blocks_upload(gpu, &gpu->shadows->tile_blocks, blocks, BOX_RENDER_SHADOW_TILES);
 }
 
 /** Get the backend atlas a packet atlas renders into.
@@ -165,7 +165,7 @@ static box_gpu_atlas_t* box_gpu_atlas_target(
     box_gpu_t *gpu,
     const box_render_shadow_atlas_t *a)
 {
-    box_gpu_atlas_t *result = ecs_map_get_deref(&gpu->atlases, box_gpu_atlas_t, a->handle);
+    box_gpu_atlas_t *result = ecs_map_get_deref(&gpu->shadows->atlases, box_gpu_atlas_t, a->handle);
 
     return result && result->resolution == a->resolution ? result : NULL;
 }
@@ -187,8 +187,8 @@ static bool box_gpu_atlas_renders(
 {
     int32_t i, j, count = ecs_vec_count(&packet->shadow_tiles);
     bool result = false;
-    ecs_vec_set_count_t(NULL, &gpu->atlas_renders, bool, count);
-    bool *renders = ecs_vec_first(&gpu->atlas_renders);
+    ecs_vec_set_count_t(NULL, &gpu->shadows->atlas_renders, bool, count);
+    bool *renders = ecs_vec_first(&gpu->shadows->atlas_renders);
     for (i = 0; i < count; i ++) {
         renders[i] = false;
     }
@@ -208,9 +208,9 @@ static bool box_gpu_atlas_renders(
             point = point || tiles[j].projection == BOX_RENDER_SHADOW_OCTAHEDRAL;
         }
 
-        all = !atlas->valid || !gpu->shadow_clear || atlas->revision != gpu->shadow_revision ||
-            (point && (atlas->point_shader != gpu->shadow_point_shader ||
-            atlas->point_revision != gpu->shadow_point_revision));
+        all = !atlas->valid || !gpu->shadows->clear || atlas->revision != gpu->shadows->revision ||
+            (point && (atlas->point_shader != gpu->shadows->point_shader ||
+            atlas->point_revision != gpu->shadows->point_revision));
         all = all || box_gpu_grass_lights(gpu, packet, a->scene);
         for (j = 0; j < a->count; j ++) {
             renders[a->first + j] = all || tiles[j].render;
@@ -229,7 +229,7 @@ static bool box_gpu_atlas_renders(
  * octant without any. No pass when no tile renders.
  *
  * When every tile renders the pass clears the atlas, else it loads it and clears each tile it
- * renders with gpu->shadow_clear, so the other tiles stay. The atlas then remembers the shadow
+ * renders with gpu->shadows->clear, so the other tiles stay. The atlas then remembers the shadow
  * pipelines its tiles rendered with, and whether every tile that was to render did.
  *
  * @param gpu The backend
@@ -252,7 +252,7 @@ static void box_gpu_atlas_pass(
         &packet->shadow_atlases, box_render_shadow_atlas_t, index);
     box_gpu_atlas_t *atlas = box_gpu_atlas_target(gpu, a);
     WGPURenderPipeline point = box_gpu_shadow_point_pipeline(gpu);
-    const bool *renders = ecs_vec_get_t(&gpu->atlas_renders, bool, a->first);
+    const bool *renders = ecs_vec_get_t(&gpu->shadows->atlas_renders, bool, a->first);
     int32_t i, o, rendered = 0;
     bool every = true, kept = true;
     if (!atlas) {
@@ -280,7 +280,7 @@ static void box_gpu_atlas_pass(
     for (i = 0; i < a->count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
             &packet->shadow_tiles, box_render_shadow_tile_t, a->first + i);
-        int32_t block = *ecs_vec_get_t(&gpu->atlas_blocks, int32_t, a->first + i);
+        int32_t block = *ecs_vec_get_t(&gpu->shadows->atlas_blocks, int32_t, a->first + i);
         bool octahedral = tile->projection == BOX_RENDER_SHADOW_OCTAHEDRAL;
         if (!renders[i]) {
             continue;
@@ -302,7 +302,7 @@ static void box_gpu_atlas_pass(
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)tile->x, (uint32_t)tile->y,
             (uint32_t)tile->size, (uint32_t)tile->size);
         if (!every) {
-            box_gpu_pass_bind_pipeline(pass, gpu->shadow_clear);
+            box_gpu_pass_bind_pipeline(pass, gpu->shadows->clear);
             box_gpu_pass_draw(pass, 3, 1, 0, 0);
         }
 
@@ -334,9 +334,9 @@ static void box_gpu_atlas_pass(
     wgpuRenderPassEncoderRelease(pass);
     box_gpu_grass_atlas(gpu, encoder, packet, a, renders, atlas->view, atlas->resolution);
     atlas->valid = kept;
-    atlas->revision = gpu->shadow_revision;
-    atlas->point_shader = point ? gpu->shadow_point_shader : 0;
-    atlas->point_revision = point ? gpu->shadow_point_revision : 0;
+    atlas->revision = gpu->shadows->revision;
+    atlas->point_shader = point ? gpu->shadows->point_shader : 0;
+    atlas->point_revision = point ? gpu->shadows->point_revision : 0;
 done:
     return;
 }
@@ -357,7 +357,7 @@ static void box_gpu_atlas_counts(
     box_gpu_cull_t *c = gpu->cull;
     uint64_t size = (uint64_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t);
     int32_t i, j, o, d;
-    ecs_vec_clear(&gpu->atlas_reads);
+    ecs_vec_clear(&gpu->shadows->atlas_reads);
     if (!size || !c->args) {
         goto done;
     }
@@ -376,24 +376,24 @@ static void box_gpu_atlas_counts(
                         continue;
                     }
 
-                    *ecs_vec_append_t(NULL, &gpu->atlas_reads, box_gpu_atlas_read_t) =
+                    *ecs_vec_append_t(NULL, &gpu->shadows->atlas_reads, box_gpu_atlas_read_t) =
                         (box_gpu_atlas_read_t){ a->first + j, draw->args, draw->count };
                 }
             }
         }
     }
 
-    if (!gpu->atlas_counts || gpu->atlas_counts_size < size) {
-        BOX_GPU_RELEASE(gpu->atlas_counts, wgpuBufferRelease);
+    if (!gpu->shadows->atlas_counts || gpu->shadows->atlas_counts_size < size) {
+        BOX_GPU_RELEASE(gpu->shadows->atlas_counts, wgpuBufferRelease);
 
-        gpu->atlas_counts = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        gpu->shadows->atlas_counts = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc,
             .size = size
         });
-        gpu->atlas_counts_size = size;
+        gpu->shadows->atlas_counts_size = size;
     }
 
-    box_gpu_encoder_copy_buffer(encoder, c->args, 0, gpu->atlas_counts, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, c->args, 0, gpu->shadows->atlas_counts, 0, size);
 done:
     return;
 }
@@ -405,7 +405,7 @@ void box_gpu_atlas_render(
     int32_t i, count = ecs_vec_count(&packet->shadow_atlases);
     WGPURenderPipeline pipeline = NULL;
     bool detail;
-    ecs_vec_clear(&gpu->atlas_reads);
+    ecs_vec_clear(&gpu->shadows->atlas_reads);
     if (!count || !ecs_vec_count(&packet->shadow_tiles)) {
         goto done;
     }
@@ -429,12 +429,12 @@ void box_gpu_atlas_render(
         if (box_gpu_atlas_target(gpu, a)) {
             box_gpu_cull_casters_add(gpu, packet, a->scene, i, ecs_vec_get_t(
                 &packet->shadow_tiles, box_render_shadow_tile_t, a->first),
-                ecs_vec_get_t(&gpu->atlas_renders, bool, a->first), a->count);
+                ecs_vec_get_t(&gpu->shadows->atlas_renders, bool, a->first), a->count);
         }
     }
 
     box_gpu_cull_upload(gpu);
-    WGPUBindGroup group = gpu->tile_blocks.group.group;
+    WGPUBindGroup group = gpu->shadows->tile_blocks.group.group;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder);
     bool culled = !ecs_vec_count(&gpu->cull->views) || (gpu->cull->bound && gpu->cull->parallel);

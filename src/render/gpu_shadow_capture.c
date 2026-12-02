@@ -68,19 +68,20 @@ WGPUTextureView box_gpu_shadow_capture(
 {
     WGPURenderPipeline pipeline = box_gpu_shadow_pipeline(gpu);
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, 0);
-    WGPUTextureView result = gpu->shadow_empty_view;
+    WGPUTextureView result = gpu->shadows->empty_view;
     uint32_t offset = 0;
     if (!pipeline) {
         goto done;
     }
 
-    box_gpu_shadow_map_ensure(gpu, &gpu->capture_shadow, BOX_GPU_CAPTURE_SHADOW_RESOLUTION, 1);
-    uint8_t *block = box_gpu_shadow_block(&gpu->capture_blocks, 0);
+    box_gpu_shadow_map_ensure(gpu, &gpu->shadows->capture_map, BOX_GPU_CAPTURE_SHADOW_RESOLUTION,
+        1);
+    uint8_t *block = box_gpu_shadow_block(&gpu->shadows->capture_blocks, 0);
     ecs_os_memcpy(block, cascade->matrix, sizeof(mat4));
     box_gpu_shadow_origin(packet->origin, block);
-    WGPUBindGroup group = box_gpu_shadow_blocks_upload(gpu, &gpu->capture_blocks, 1, 1);
+    WGPUBindGroup group = box_gpu_shadow_blocks_upload(gpu, &gpu->shadows->capture_blocks, 1, 1);
     WGPURenderPassDepthStencilAttachment depth = {
-        .view = gpu->capture_shadow.layers[0],
+        .view = gpu->shadows->capture_map.layers[0],
         .depthLoadOp = WGPULoadOp_Clear,
         .depthStoreOp = WGPUStoreOp_Store,
         .depthClearValue = 0.0f
@@ -95,7 +96,7 @@ WGPUTextureView box_gpu_shadow_capture(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    result = gpu->capture_shadow.array;
+    result = gpu->shadows->capture_map.array;
 done:
     return result;
 }

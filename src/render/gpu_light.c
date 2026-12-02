@@ -834,7 +834,7 @@ static void box_gpu_light_entries(
         { .binding = 1, .buffer = lights, .size = size },
         { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) },
         { .binding = 3, .textureView = shadow },
-        { .binding = 4, .sampler = gpu->shadow_sampler },
+        { .binding = 4, .sampler = gpu->shadows->sampler },
         {
             .binding = 5,
             .buffer = p ? p->buffer : gpu->lights->no_probes,
@@ -851,11 +851,11 @@ static void box_gpu_light_entries(
         [14] = { .binding = 14, .textureView = ao ? ao : box_gpu_gtao_white(gpu) },
         [15] = {
             .binding = 15,
-            .textureView = atlas ? atlas->view : gpu->no_atlas_view
+            .textureView = atlas ? atlas->view : gpu->shadows->no_atlas_view
         },
         [16] = {
             .binding = 16,
-            .buffer = atlas ? tiles : gpu->no_tiles,
+            .buffer = atlas ? tiles : gpu->shadows->no_tiles,
             .size = BOX_GPU_ATLAS_TILES_SIZE
         },
         [17] = { .binding = 17, .textureView = box_gpu_cookie_view(gpu, t, v) },

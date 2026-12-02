@@ -554,9 +554,9 @@ static void box_gpu_origin(
     {
         box_dvec3_copy(packet->origin, gpu->origin);
         box_gpu_volumes_origin(gpu);
-        for (i = 0; i < ecs_vec_count(&gpu->cascade_stores); i ++) {
+        for (i = 0; i < ecs_vec_count(&gpu->shadows->cascade_stores); i ++) {
             box_gpu_cascade_store_t *store = ecs_vec_get_t(
-                &gpu->cascade_stores, box_gpu_cascade_store_t, i);
+                &gpu->shadows->cascade_stores, box_gpu_cascade_store_t, i);
             for (k = 0; k < BOX_RENDER_SHADOW_CASCADES; k ++) {
                 glm_translate(store->fits[k].matrix, moved);
             }

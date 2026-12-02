@@ -1362,7 +1362,7 @@ static void box_gpu_bake_chunk_capture(
 
     timed = timed && timer->begun && last;
     box_gpu_bake_faces_render(gpu, b, &b->sets[pass->kind], encoder, &pass->rv, faces,
-        *shadow ? *shadow : gpu->shadow_empty_view, pass->ambient);
+        *shadow ? *shadow : gpu->shadows->empty_view, pass->ambient);
     if (pass->bake) {
         box_gpu_bake_project(gpu, b, encoder, pipeline, pass, probes, count,
             timed ? box_gpu_bake_writes(b, timer->readback, false, true, &end) : NULL);
@@ -1590,7 +1590,7 @@ static void box_gpu_bake_shadow_keep(
     WGPUTextureView shadow)
 {
     if (shadow && shadow != before) {
-        b->kept_shadow = pass->bake && shadow != gpu->shadow_empty_view ? shadow : NULL;
+        b->kept_shadow = pass->bake && shadow != gpu->shadows->empty_view ? shadow : NULL;
         if (b->kept_shadow) {
             b->kept_volume = pass->bake->volume;
             b->kept_generation = pass->bake->generation;

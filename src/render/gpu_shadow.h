@@ -15,6 +15,179 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Bytes between the matrices of two cascades, the dynamic offset alignment of webgpu */
+#define BOX_GPU_CASCADE_STRIDE (256)
+
+/** Bytes of the uniforms of one cascade, tile or octant of the shadow pass, Cascade of
+ * etc/shaders/shadow.wgsl: the matrix, the light of a point light tile and its octant, its near
+ * and far plane, then the render origin (BOX_GPU_SHADOW_ORIGIN) */
+#define BOX_GPU_SHADOW_UNIFORM_SIZE (sizeof(mat4) + 3 * sizeof(vec4))
+
+/** Byte offset of the render origin in the uniforms of a cascade, tile
+ * or octant, as box_gpu_origin_split packs it */
+#define BOX_GPU_SHADOW_ORIGIN (sizeof(mat4) + 2 * sizeof(vec4))
+
+/** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
+#define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
+
+/** Bits of the key of a shadow pipeline (box_gpu_shadow_key): an alpha tested caster */
+#define BOX_GPU_SHADOW_CUTOUT (1u << 0)
+
+/** An alpha tested caster that blends the layers of a TextureBlend */
+#define BOX_GPU_SHADOW_BLEND (1u << 1)
+
+/** A parametric surface */
+#define BOX_GPU_SHADOW_SURFACE (1u << 2)
+
+/** A caster whose vertex stage moves the vertices by the WindSway of their material (the
+ * material_wind constant), as the mesh shaders do */
+#define BOX_GPU_SHADOW_WIND (1u << 3)
+
+/** An alpha tested or swaying caster that reads the per vertex data of its mesh for its
+ * VertexReveal or the pivots of its WindSway (the _data entry points, a third vertex buffer) */
+#define BOX_GPU_SHADOW_DATA (1u << 4)
+
+/** A caster with a DrawRange: both stages have the draw_range constant and a plain caster
+ * discards with fs_range. Not of the point light octants */
+#define BOX_GPU_SHADOW_RANGE (1u << 5)
+
+/** An impostor card, drawn with vs_impostor and fs_impostor from the frame of its atlases
+ * nearest the light. Not of the point light octants */
+#define BOX_GPU_SHADOW_IMPOSTOR (1u << 6)
+
+/** A caster of the octants of a point light tile */
+#define BOX_GPU_SHADOW_POINT (1u << 7)
+
+/** Shadow pipeline keys */
+#define BOX_GPU_SHADOW_KEYS (256)
+
+/** Edge in texels of the shadow map of the probe captures */
+#define BOX_GPU_CAPTURE_SHADOW_RESOLUTION (2048)
+
+/** Texels the capture cascade reaches beyond the bounding sphere of the static bounds, at least
+ * the filter footprint and normal offset of the capture lookup (box_gpu_shadow_margin) */
+#define BOX_GPU_CAPTURE_SHADOW_MARGIN (8)
+
+/** The shadow atlas of a scene: the depth texture its spot and point light tiles render into */
+typedef struct box_gpu_atlas_t {
+    WGPUTexture texture;            /**< BOX_GPU_SHADOW_FORMAT, resolution squared */
+    WGPUTextureView view;           /**< 2D view, sampled by the forward pass and rendered into */
+    int32_t resolution;             /**< Edge of the atlas in texels */
+    bool valid;                     /**< Every tile of the last pass rendered, so the tiles that
+                                     *   did not change may be kept; false once created */
+    int32_t revision;               /**< Revision of the shadow shader its tiles rendered with */
+    uint32_t point_shader;          /**< Shadow shader variant its point light tiles rendered
+                                     *   with, 0 for none */
+    int32_t point_revision;         /**< Revision of that variant */
+} box_gpu_atlas_t;
+
+/** Packets a cascade store outlives the last packet that rendered its view */
+#define BOX_GPU_CASCADE_STORE_FRAMES (16)
+
+/** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
+typedef struct box_gpu_shadow_map_t {
+    WGPUTexture texture;            /**< The texture, NULL before it exists */
+    WGPUTextureView array;          /**< Array view, which the shadow lookups sample */
+    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each layer, which the
+                                     *   casters render into */
+    int32_t resolution;             /**< Edge of a layer in texels, 0 before it exists */
+    int32_t cascades;               /**< Layers */
+} box_gpu_shadow_map_t;
+
+/** Uniform blocks of BOX_GPU_CASCADE_STRIDE bytes the shadow passes bind one of through
+ * box_gpu_shadows_t.layout at a dynamic offset (box_gpu_shadow_blocks_upload) */
+typedef struct box_gpu_shadow_blocks_t {
+    WGPUBuffer buffer;              /**< The blocks, NULL before the first upload */
+    box_gpu_group_t group;          /**< Binds a block of the buffer */
+    ecs_vec_t data;                 /**< uint8_t, the bytes of the blocks of the packet */
+    int32_t capacity;               /**< Blocks the buffer holds */
+    box_gpu_written_t written;      /**< Bytes last written to the buffer */
+} box_gpu_shadow_blocks_t;
+
+/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
+ * its own, so no other view renders into it, with the cascade each layer was rendered with */
+typedef struct box_gpu_cascade_store_t {
+    ecs_entity_t view;              /**< The view entity */
+    box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
+    WGPUTexture casters;            /**< Copy of the layers the grass casts into with only the
+                                     *   casters, restored before the grass draws again */
+    box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
+                                     *   with, or renders with in the packet, relative to the
+                                     *   render origin of the backend */
+    uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
+    uint32_t casters_valid;         /**< Mask of the layers whose casters the copy holds */
+    mat4 proj;                      /**< Projection of the view the fits were made with */
+    int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
+    int64_t frame;                  /**< Frame of the last packet that rendered the view */
+} box_gpu_cascade_store_t;
+
+/** The cascades of a view of the target being drawn */
+typedef struct box_gpu_cascade_slot_t {
+    int32_t store;                  /**< Index of its cascade store, -1 for the shared map */
+    uint32_t renders;               /**< Mask of the cascades that render in the packet */
+    uint32_t live;                  /**< Mask of the cascades the grass casts into */
+    uint32_t grass;                 /**< Mask of the cascades that keep their casters, restored
+                                     *   from the copy of the store, and render only the grass */
+} box_gpu_cascade_slot_t;
+
+#define BOX_GPU_ATLAS_FRUSTUM(tile, octant) ((tile) * BOX_RENDER_SHADOW_OCTANTS + (octant))
+
+/** A draw of the casters of a tile of the last packet, read by box_render_gpu_cull_tile */
+typedef struct box_gpu_atlas_read_t {
+    int32_t tile;                   /**< Index of the tile in the shadow tiles of the packet */
+    uint32_t args;                  /**< Index of its draw arguments */
+    uint32_t count;                 /**< Instances it tested */
+} box_gpu_atlas_read_t;
+
+/** Bytes of the tile records of a shadow atlas, the uniform array the forward pass binds */
+#define BOX_GPU_ATLAS_TILES_SIZE \
+    ((uint64_t)BOX_RENDER_SHADOW_TILES * sizeof(box_render_shadow_record_t))
+
+/** The shadow pass, the shadow maps of the views and the probe captures and the shadow atlases
+ * of the scenes */
+typedef struct box_gpu_shadows_t {
+    WGPUBindGroupLayout layout;     /**< Bind group layout of the shadow pass */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the shadow pass: the
+                                     *   cascade, the instance and the material group */
+    WGPURenderPipeline pipelines[BOX_GPU_SHADOW_KEYS]; /**< Shadow pipeline of each
+                                     *   key: the plain and alpha tested ones of the cascades and
+                                     *   of the point light octants once the shader exists, the
+                                     *   others made on first use by box_gpu_shadow_variant */
+    int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    WGPUPipelineLayout blend_layout; /**< Pipeline layout of the alpha tested casters
+                                     *   with a TextureBlend: the shadow pass groups and the blend
+                                     *   group, NULL until the first one draws */
+    uint32_t point_shader;          /**< Handle of the shadow shader variant they were made
+                                     *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */
+    int32_t point_revision;         /**< Revision of that shader */
+    WGPUSampler sampler;            /**< Comparison sampler of the shadow lookups */
+    WGPUTextureView empty_view;     /**< Shadow map bound by views without shadows */
+    box_gpu_shadow_map_t map;       /**< Shadow map the views render their cascades into */
+    ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
+                                     *   that keep cascades between frames */
+    ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
+    box_gpu_shadow_blocks_t cascade_blocks; /**< Cascade matrices of the views of a target,
+                                     *   BOX_RENDER_SHADOW_CASCADES blocks per view slot */
+    box_gpu_shadow_map_t capture_map; /**< Shadow map of the probe captures, one cascade */
+    box_gpu_shadow_blocks_t capture_blocks; /**< Matrix of the cascade of the captures */
+    ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
+    WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
+    WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
+    box_gpu_shadow_blocks_t tile_blocks; /**< Tile matrices of the atlases of a packet, one
+                                     *   block per spot light tile and one per octant of a point
+                                     *   light tile */
+    ecs_vec_t atlas_blocks;         /**< int32_t, the first block of each tile of a packet */
+    ecs_vec_t atlas_renders;        /**< bool, whether each tile of a packet renders: its render
+                                     *   flag, or every tile of an atlas that cannot keep them */
+    WGPUPipelineLayout clear_layout; /**< Pipeline layout without bind groups */
+    WGPURenderPipeline clear;       /**< Writes depth 0 over the viewport with compare always,
+                                     *   which clears a tile of an atlas the pass loads */
+    WGPUBuffer atlas_counts;        /**< Copy of the draw arguments the cull of the tiles of the
+                                     *   last packet wrote, for box_render_gpu_cull_tile */
+    uint64_t atlas_counts_size;     /**< Bytes of that copy */
+    ecs_vec_t atlas_reads;          /**< box_gpu_atlas_read_t, the draws of those tiles */
+} box_gpu_shadows_t;
+
 /** Write the render origin into the uniforms of a cascade, tile or
  * octant of the shadow pass at BOX_GPU_SHADOW_ORIGIN (box_gpu_origin_split).
  *
@@ -95,7 +268,7 @@ void box_gpu_shadow_pipelines_fini(
  * @param b The batch of the caster
  * @param point Whether the caster draws into the octants of a point light tile
  * @param alpha Whether its alpha tested casters draw alpha tested
- * @return The key, an index of gpu->shadow_pipelines
+ * @return The key, an index of gpu->shadows->pipelines
  */
 uint32_t box_gpu_shadow_key(
     box_gpu_t *gpu,
@@ -109,7 +282,7 @@ uint32_t box_gpu_shadow_key(
  * @param gpu The backend
  * @return The plain pipeline, NULL while the shader has no module or the first ones are being
  * created; the alpha tested one has key BOX_GPU_SHADOW_CUTOUT, the one that clears a tile is
- * gpu->shadow_clear
+ * gpu->shadows->clear
  */
 WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_t *gpu);
