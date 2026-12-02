@@ -169,6 +169,23 @@ bool box_text_caret(
     int32_t offset,
     TextCaret *caret);
 
+/** Get the caret lines at several byte offsets of a Text from one lookup of its layout, as
+ * box_text_caret gets each.
+ *
+ * @param world The world
+ * @param text The entity with the Text
+ * @param offsets Byte offsets in Text.value
+ * @param count Number of offsets
+ * @param carets Receives the caret line of every offset
+ * @return False while the font is not loaded or when the entity has no Text
+ */
+bool box_text_carets(
+    ecs_world_t *world,
+    ecs_entity_t text,
+    const int32_t *offsets,
+    int32_t count,
+    TextCaret *carets);
+
 /** Get the caret offset of a Text closest to a point in the local space of the entity.
  *
  * The line comes from y, clamped to the first and last line, then the nearest caret of that

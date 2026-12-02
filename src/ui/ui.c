@@ -46,6 +46,7 @@ static void box_ui_state_dtor(
         ecs_vec_fini_t(NULL, &st->text, char);
         ecs_vec_fini_t(NULL, &st->paste, char);
         ecs_vec_fini_t(NULL, &st->edit_list, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &st->edit_dirty, ecs_entity_t);
         ecs_os_free(st);
     }
 }

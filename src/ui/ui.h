@@ -65,11 +65,15 @@ typedef struct TextEditState {
     ecs_entity_t caret;     /**< The caret Rect */
     double blink;           /**< Frame clock seconds the caret blink last restarted */
     bool focused;           /**< The entity had the focus at the last sync */
+    bool dirty;             /**< The entity waits in box_ui_state_t.edit_dirty for a sync */
     bool added_layout;      /**< The engine added the Layout of the entity */
     bool added_cursor;      /**< The engine added the Cursor of the entity */
 } TextEditState;
 
 extern ECS_COMPONENT_DECLARE(TextEditState);
+
+/** Tag of the content and the text part of a TextEdit, whose layout and glyphs it syncs to */
+extern ECS_TAG_DECLARE(TextEditPart);
 
 /** Private state of the module, kept on the heap behind the UiState singleton */
 struct box_ui_state_t {
@@ -96,6 +100,9 @@ struct box_ui_state_t {
     ecs_entity_t theme;          /**< The box.ui.theme entity */
     ecs_query_t *edits;          /**< Entities with a TextEdit */
     ecs_vec_t edit_list;         /**< ecs_entity_t scratch of the TextEdit update */
+    ecs_vec_t edit_dirty;        /**< ecs_entity_t of the TextEdits that changed since the last
+                                 *   update */
+    ecs_entity_t edit_focus;     /**< Entity that had the focus at the last TextEdit update */
     ecs_entity_t edit_press;     /**< TextEdit a held left press selects in, 0 for none */
     int32_t edit_clicks;         /**< Clicks of that press: 1, 2 for words, 3 for everything */
     int32_t edit_word[2];        /**< Byte range of the word a double click selected */

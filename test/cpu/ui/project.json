@@ -480,6 +480,7 @@
                     "tab_between_fields",
                     "placeholder",
                     "caret_blink",
+                    "unfocused_sync",
                     "word_move_function"
                 ]
             },

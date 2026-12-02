@@ -87,18 +87,27 @@ bool box_text_caret(
     int32_t offset,
     TextCaret *caret)
 {
+    return box_text_carets(world, text, &offset, 1, caret);
+}
+
+bool box_text_carets(
+    ecs_world_t *world,
+    ecs_entity_t text,
+    const int32_t *offsets,
+    int32_t count,
+    TextCaret *carets)
+{
     const TextGlyphs *glyphs = box_text_current(world, text);
-    if (!glyphs) {
-        goto done;
+    int32_t i;
+    for (i = 0; glyphs && i < count; i ++) {
+        const box_text_caret_t *c = ecs_vec_get_t(&glyphs->carets, box_text_caret_t,
+            box_text_caret_find(glyphs, offsets[i]));
+        carets[i].x = c->x;
+        carets[i].y = glyphs->top - (float)(c->line + 1) * glyphs->line_height;
+        carets[i].height = glyphs->line_height;
+        carets[i].line = c->line;
     }
 
-    const box_text_caret_t *c = ecs_vec_get_t(&glyphs->carets, box_text_caret_t,
-        box_text_caret_find(glyphs, offset));
-    caret->x = c->x;
-    caret->y = glyphs->top - (float)(c->line + 1) * glyphs->line_height;
-    caret->height = glyphs->line_height;
-    caret->line = c->line;
-done:
     return glyphs != NULL;
 }
 
