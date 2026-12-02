@@ -2,6 +2,7 @@
 // irradiance of the probe (Ramamoorthi and Hanrahan).
 
 #include "include/instance.wgsl"
+#include "include/cull_instance.wgsl"
 #include "include/cube.wgsl"
 #include "include/sh.wgsl"
 #include "include/attenuation.wgsl"
@@ -58,7 +59,7 @@ struct CullBounds {
 
 // The instances of one batch the cull tests.
 struct CullJob {
-    // First slot of the run of the batch in its instance page, or first entry of lists when
+    // First slot of the run of the batch in its instance page, or first entry of slot_lists when
     // list is 1
     first: u32,
     count: u32,
@@ -88,7 +89,7 @@ struct CullJob {
 @group(0) @binding(5) var<uniform> run: CullRun;
 @group(0) @binding(6) var<storage, read_write> slots: array<u32>;
 @group(0) @binding(7) var<storage, read_write> args: array<u32>;
-@group(0) @binding(8) var<storage, read> lists: array<u32>;
+@group(0) @binding(8) var<storage, read> slot_lists: array<u32>;
 @group(0) @binding(9) var<storage, read_write> visibility: array<u32>;
 @group(0) @binding(10) var cube_store: texture_storage_2d_array<rgba16float, write>;
 @group(0) @binding(11) var cube_source: texture_2d_array<f32>;
@@ -347,28 +348,8 @@ fn project(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
 }
 
 // World box around an instance of a batch.
-struct CullBox {
-    center: vec3f,
-    extent: vec3f,
-};
-
-fn cull_box(job: CullJob, slot: u32) -> CullBox {
-    let m = instance_model(transforms[slot], run.origin);
-    let c0 = m[0].xyz;
-    let c1 = m[1].xyz;
-    let c2 = m[2].xyz;
-    return CullBox(
-        c0 * job.center.x + c1 * job.center.y + c2 * job.center.z + m[3].xyz,
-        abs(c0) * job.extent.x + abs(c1) * job.extent.y + abs(c2) * job.extent.z);
-}
-
-// Slot of an instance of a batch.
-fn cull_slot(job: CullJob, i: u32) -> u32 {
-    if (job.list != 0u) {
-        return lists[job.first + i];
-    }
-
-    return job.first + i;
+fn cull_box(job: CullJob, slot: u32) -> InstanceBox {
+    return instance_box(instance_model(transforms[slot], run.origin), job.center, job.extent);
 }
 
 // One invocation per block: the block is small, and the invocations share nothing.
@@ -381,7 +362,7 @@ fn cull_bounds(@builtin(global_invocation_id) id: vec3u) {
     var high = vec3f(-1e30);
     var radius = 0.0;
     for (var i = 0u; i < block.count; i++) {
-        let box = cull_box(job, cull_slot(job, block.start + i));
+        let box = cull_box(job, listed_slot(job.first, job.list, block.start + i));
         low = min(low, box.center);
         high = max(high, box.center);
         radius = max(radius, length(box.extent));
@@ -401,7 +382,7 @@ fn cull_block_small(b: CullBounds, eye: vec3f) -> bool {
 // Faces of a probe that draw an instance, one bit per face in the order of face_axes. Face f
 // sees along axis a = f / 2 where the depth along a is at least the distance along the other
 // two axes; the box reaches into it when it does so for each of them on its nearest corner.
-fn cull_faces(box: CullBox, eye: vec3f) -> u32 {
+fn cull_faces(box: InstanceBox, eye: vec3f) -> u32 {
     let e = box.extent;
     let q = box.center - eye;
     let a = abs(q);
@@ -448,7 +429,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
         var slot = 0u;
         var mask = 0u;
         if (i < job.count) {
-            slot = cull_slot(job, i);
+            slot = listed_slot(job.first, job.list, i);
             mask = cull_faces(cull_box(job, slot), eye);
         }
 
