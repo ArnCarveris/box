@@ -55,12 +55,16 @@ static double box_audio_seq_beat(
     return result;
 }
 
-/** A note of a clip and its place in the clip, for a stable sort.
+/** Get the beats a note sounds.
+ *
+ * @param n The note
+ * @return Its duration, 0 when it is not finite or not positive
  */
-typedef struct box_audio_seq_sort_t {
-    Note note;              /**< The note */
-    int32_t index;          /**< Its index in NoteClip.notes */
-} box_audio_seq_sort_t;
+static double box_audio_note_beats(
+    const Note *n)
+{
+    return isfinite(n->duration) && n->duration > 0 ? (double)n->duration : 0.0;
+}
 
 /** Order notes by start, then by their index in the clip.
  *
@@ -72,122 +76,48 @@ static int box_audio_seq_compare(
     const void *a,
     const void *b)
 {
-    const box_audio_seq_sort_t *na = a, *nb = b;
+    const box_audio_clip_note_t *na = a, *nb = b;
     int result = na->index < nb->index ? -1 : (na->index > nb->index);
-    if (na->note.start != nb->note.start) {
-        result = na->note.start < nb->note.start ? -1 : 1;
+    if (na->start != nb->start) {
+        result = na->start < nb->start ? -1 : 1;
     }
 
     return result;
 }
 
-/** Rebuild the sorted copy of the notes of a clip from its NoteClip. Notes with a start that
- * is not finite or negative, or a pitch that is not finite, are left out.
+/** Build what the sequencer plays of a clip from its NoteClip and AudioClip. Notes with a start
+ * that is not finite or negative, or a pitch that is not finite, are left out.
  *
- * @param world The world
- * @param seq The sequencer
- * @param clip The copy
+ * @param nc The NoteClip, NULL for none
+ * @param ac The AudioClip, NULL for none
+ * @param out The state
  */
 static void box_audio_clip_build(
-    const ecs_world_t *world,
-    box_audio_sequencer_t *seq,
-    box_audio_clip_t *clip)
+    const NoteClip *nc,
+    const AudioClip *ac,
+    AudioClipState *out)
 {
-    bool alive = ecs_is_alive(world, clip->entity);
-    const NoteClip *nc = alive ? ecs_get(world, clip->entity, NoteClip) : NULL;
-    const AudioClip *ac = alive ? ecs_get(world, clip->entity, AudioClip) : NULL;
     const Note *notes = nc ? ecs_vec_first(&nc->notes) : NULL;
-    int32_t i, count = nc ? ecs_vec_count(&nc->notes) : 0, kept = 0;
-    box_audio_seq_sort_t *sorted = count ?
-        ecs_os_malloc_n(box_audio_seq_sort_t, count) : NULL;
-    Note *dst;
-    clip->generation = seq->generation;
-    clip->length = nc && isfinite(nc->length) && nc->length > 0 ? (double)nc->length : 0.0;
-    clip->sound = ac ? ac->sound : 0;
-    clip->offset = ac && isfinite(ac->offset) && ac->offset > 0 ? (double)ac->offset : 0.0;
+    int32_t i, count = nc ? ecs_vec_count(&nc->notes) : 0;
+    out->length = nc && isfinite(nc->length) && nc->length > 0 ? (double)nc->length : 0.0;
+    out->sound = ac ? ac->sound : 0;
+    out->offset = ac && isfinite(ac->offset) && ac->offset > 0 ? (double)ac->offset : 0.0;
     if (ac && !nc) {
-        clip->length = isfinite(ac->length) && ac->length > 0 ? (double)ac->length : 0.0;
+        out->length = isfinite(ac->length) && ac->length > 0 ? (double)ac->length : 0.0;
     }
 
+    ecs_vec_clear(&out->order);
     for (i = 0; i < count; i ++) {
         if (isfinite(notes[i].start) && notes[i].start >= 0 && isfinite(notes[i].pitch)) {
-            sorted[kept].note = notes[i];
-            sorted[kept].note.duration = isfinite(notes[i].duration) &&
-                notes[i].duration > 0 ? notes[i].duration : 0.0f;
-            sorted[kept].index = i;
-            kept ++;
+            ecs_vec_append_t(NULL, &out->order, box_audio_clip_note_t)[0] =
+                (box_audio_clip_note_t){ .start = notes[i].start, .index = i };
         }
     }
 
-    if (kept > 1) {
-        qsort(sorted, (size_t)kept, sizeof(box_audio_seq_sort_t), box_audio_seq_compare);
+    if (ecs_vec_count(&out->order) > 1) {
+        qsort(ecs_vec_first(&out->order), (size_t)ecs_vec_count(&out->order),
+            sizeof(box_audio_clip_note_t), box_audio_seq_compare);
     }
-
-    dst = ecs_vec_first(&clip->notes);
-    for (i = 0; i < ecs_vec_count(&clip->notes); i ++) {
-        box_audio_note_fini(&dst[i]);
-    }
-
-    ecs_vec_set_count_t(NULL, &clip->notes, Note, kept);
-    dst = ecs_vec_first(&clip->notes);
-    for (i = 0; i < kept; i ++) {
-        dst[i] = sorted[i].note;
-        box_audio_note_dup(&dst[i]);
-    }
-
-    ecs_os_free(sorted);
-    seq->stats.clips ++;
-}
-
-/** Get the sorted copy of the notes of a clip, rebuilt when a clip changed since.
- *
- * @param world The world
- * @param seq The sequencer
- * @param entity The clip
- * @return The copy, NULL for no entity
- */
-static box_audio_clip_t* box_audio_clip_get(
-    const ecs_world_t *world,
-    box_audio_sequencer_t *seq,
-    ecs_entity_t entity)
-{
-    box_audio_clip_t *clip = NULL;
-    if (!entity) {
-        goto done;
-    }
-
-    clip = ecs_map_get_ptr(&seq->clips, entity);
-    if (!clip) {
-        clip = ecs_os_calloc_t(box_audio_clip_t);
-        clip->entity = entity;
-        clip->generation = seq->generation - 1;
-        ecs_vec_init_t(NULL, &clip->notes, Note, 0);
-        ecs_map_insert_ptr(&seq->clips, entity, clip);
-    }
-
-    if (clip->generation != seq->generation) {
-        box_audio_clip_build(world, seq, clip);
-    }
-
-done:
-    return clip;
-}
-
-/** Free the copy of a clip.
- *
- * @param clip The copy
- */
-static void box_audio_clip_free(
-    box_audio_clip_t *clip)
-{
-    Note *notes = ecs_vec_first(&clip->notes);
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&clip->notes); i ++) {
-        box_audio_note_fini(&notes[i]);
-    }
-
-    ecs_vec_fini_t(NULL, &clip->notes, Note);
-    ecs_os_free(clip);
 }
 
 bool box_audio_placement_bounds(
@@ -245,7 +175,7 @@ static void box_audio_placement_pass(
             continue;
         }
 
-        stop = at + (isfinite(n->duration) && n->duration > 0 ? (double)n->duration : 0.0);
+        stop = at + box_audio_note_beats(n);
         stop = stop < pass_end ? stop : pass_end;
         stop = stop < end ? stop : end;
         *ecs_vec_append_t(NULL, out, box_audio_placed_note_t) = (box_audio_placed_note_t){
@@ -410,13 +340,14 @@ static bool box_audio_sequencer_index(
             const Track *tk = track ? ecs_get(world, track, Track) : NULL;
             const box_audio_placement_t *prev;
             box_audio_placement_t *e;
-            const box_audio_clip_t *clip;
+            const AudioClipState *clip;
             double start, end;
             if (!tk) {
                 continue;
             }
 
-            clip = box_audio_clip_get(world, seq, p[i].clip);
+            clip = p[i].clip && ecs_is_alive(world, p[i].clip) ?
+                ecs_get(world, p[i].clip, AudioClipState) : NULL;
             if (!box_audio_placement_bounds(&p[i], clip ? clip->length : 0.0, &start, &end)) {
                 continue;
             }
@@ -453,19 +384,19 @@ done:
 
 /** Find the first note of a clip that starts at or after a beat of the clip.
  *
- * @param clip The sorted copy
+ * @param clip The state of the clip
  * @param from Beat of the clip
- * @return Index of the note, the count when there is none
+ * @return Index of the note in the order, the count when there is none
  */
 static int32_t box_audio_clip_find(
-    const box_audio_clip_t *clip,
+    const AudioClipState *clip,
     double from)
 {
-    const Note *notes = ecs_vec_first(&clip->notes);
-    int32_t lo = 0, hi = ecs_vec_count(&clip->notes);
+    const box_audio_clip_note_t *order = ecs_vec_first(&clip->order);
+    int32_t lo = 0, hi = ecs_vec_count(&clip->order);
     while (lo < hi) {
         int32_t mid = lo + (hi - lo) / 2;
-        if ((double)notes[mid].start < from) {
+        if ((double)order[mid].start < from) {
             lo = mid + 1;
         } else {
             hi = mid;
@@ -956,7 +887,9 @@ typedef struct box_audio_seq_visit_t {
     ecs_entity_t placement; /**< The placement */
     box_audio_player_t player; /**< The instrument of the track */
     const ClipPlacement *p; /**< The placement */
-    const box_audio_clip_t *clip; /**< The sorted notes of its clip */
+    const AudioClipState *clip; /**< The state of its clip */
+    const Note *notes;      /**< The notes of its NoteClip, NULL for none */
+    int32_t note_count;     /**< Number of notes of its NoteClip */
     const box_audio_segment_t *seg; /**< The segment */
     double start;           /**< Start of the placement */
     double lo;              /**< First beat of the timeline it schedules */
@@ -1006,7 +939,7 @@ static void box_audio_seq_express(
     box_audio_seq_ramp_t *r;
     int32_t c, k, p, count, pieces;
     float value;
-    length = length < (double)n->duration ? length : (double)n->duration;
+    length = length < box_audio_note_beats(n) ? length : box_audio_note_beats(n);
     step = BOX_AUDIO_EXPRESS_STEP * (double)state->timeline.rate /
         v->seg->anchor.frames_per_beat;
     for (c = 0; c < 3; c ++) {
@@ -1079,9 +1012,9 @@ static void box_audio_seq_pass(
     int64_t pass)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
-    const Note *notes = ecs_vec_first(&v->clip->notes);
+    const box_audio_clip_note_t *order = ecs_vec_first(&v->clip->order);
     int32_t i = box_audio_clip_find(v->clip, v->lo - base - BOX_AUDIO_SEQ_SEAM);
-    int32_t count = ecs_vec_count(&v->clip->notes);
+    int32_t count = ecs_vec_count(&v->clip->order);
     float transpose = isfinite(v->p->transpose) ? v->p->transpose : 0.0f;
     box_audio_scheduled_t *sch;
     box_audio_sounding_t *s;
@@ -1091,7 +1024,11 @@ static void box_audio_seq_pass(
     uint64_t when, h;
     uint32_t handle;
     for (; i < count; i ++) {
-        const Note *n = &notes[i];
+        const Note *n = order[i].index < v->note_count ? &v->notes[order[i].index] : NULL;
+        if (!n) {
+            continue;
+        }
+
         beat = base + (double)n->start;
         if (beat >= v->hi || (double)n->start >= limit) {
             break;
@@ -1136,7 +1073,7 @@ static void box_audio_seq_pass(
         }
 
         when = (uint64_t)f > v->seg->frame ? (uint64_t)f : v->seg->frame;
-        end = at + (double)n->duration;
+        end = at + box_audio_note_beats(n);
         end = end < pass_end ? end : pass_end;
         end = end < v->end ? end : v->end;
         end = beat < v->loop_end && end > v->loop_end ? v->loop_end : end;
@@ -1239,7 +1176,7 @@ static uint32_t box_audio_seq_sound(
 
     if (!result && ts && !ts->audio_warned) {
         char *path = ecs_get_path(world, v->track);
-        char *clip = ecs_get_path(world, v->clip->entity);
+        char *clip = ecs_get_path(world, v->p->clip);
         ecs_warn("box.audio: the sound of audio clip '%s' on track '%s' is not ready, its "
             "passes are skipped", clip, path);
         ecs_os_free(clip);
@@ -1419,6 +1356,7 @@ static void box_audio_seq_visit(
     box_audio_seq_visit_t v = { .track = pl->track, .placement = pl->entity, .seg = seg,
         .jump = jump };
     box_audio_seq_visit_t nv;
+    const NoteClip *nc;
     const Track *tk;
     seq->stats.visits ++;
     if (!pl->on) {
@@ -1426,9 +1364,16 @@ static void box_audio_seq_visit(
     }
 
     v.p = ecs_get(world, pl->entity, ClipPlacement);
-    v.clip = box_audio_clip_get(world, seq, v.p->clip);
-    if (!v.clip || (!ecs_vec_count(&v.clip->notes) && !v.clip->sound)) {
+    v.clip = v.p->clip && ecs_is_alive(world, v.p->clip) ?
+        ecs_get(world, v.p->clip, AudioClipState) : NULL;
+    if (!v.clip || (!ecs_vec_count(&v.clip->order) && !v.clip->sound)) {
         goto done;
+    }
+
+    nc = ecs_get(world, v.p->clip, NoteClip);
+    if (nc) {
+        v.notes = ecs_vec_first(&nc->notes);
+        v.note_count = ecs_vec_count(&nc->notes);
     }
 
     v.start = pl->start;
@@ -1466,7 +1411,7 @@ static void box_audio_seq_visit(
         goto done;
     }
 
-    if (ecs_vec_count(&v.clip->notes) && nv.lo < nv.hi) {
+    if (ecs_vec_count(&v.clip->order) && nv.lo < nv.hi) {
         if (box_audio_seq_instrument(world, state, pl->track, tk, &nv.player)) {
             box_audio_seq_passes(world, state, &nv, false);
         }
@@ -1623,8 +1568,8 @@ static void BoxAudioPlacementChange(
     }
 }
 
-/** Mark the sorted notes of every clip for a rebuild when a NoteClip or an AudioClip changes,
- * and forget the copy of a clip that is removed.
+/** Build the state of the clips whose NoteClip or AudioClip is set or removed, without the
+ * removed one, and mark the index for a rebuild.
  *
  * @param it The iterator of the observer
  */
@@ -1633,20 +1578,25 @@ static void BoxAudioClipChange(
 {
     box_audio_module_t *state = it->ctx;
     box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_clip_t *clip;
+    bool removed = it->event == EcsOnRemove;
     int32_t i;
     if (ecs_is_fini(it->world)) {
         goto done;
     }
 
-    seq->generation ++;
     seq->dirty = true;
-    for (i = 0; it->event == EcsOnRemove && i < it->count; i ++) {
-        clip = ecs_map_get_ptr(&seq->clips, it->entities[i]);
-        if (clip) {
-            ecs_map_remove(&seq->clips, it->entities[i]);
-            box_audio_clip_free(clip);
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        AudioClipState *cs = ecs_get_mut(it->world, e, AudioClipState);
+        if (!cs) {
+            continue;
         }
+
+        box_audio_clip_build(
+            removed && it->event_id == ecs_id(NoteClip) ? NULL : ecs_get(it->world, e, NoteClip),
+            removed && it->event_id == ecs_id(AudioClip) ? NULL : ecs_get(it->world, e, AudioClip),
+            cs);
+        seq->stats.clips ++;
     }
 
 done:
@@ -1668,7 +1618,6 @@ void box_audio_sequencer_init(
     ecs_vec_init_t(NULL, &seq->voices, box_audio_clip_voice_t, 0);
     ecs_vec_init_t(NULL, &seq->ramps, box_audio_seq_ramp_t, 0);
     ecs_vec_init_t(NULL, &seq->expressed, box_audio_seq_expressed_t, 0);
-    ecs_map_init(&seq->clips, NULL);
     seq->dirty = true;
     seq->expect = NAN;
     seq->placements = ecs_query(world, {
@@ -1760,12 +1709,6 @@ void box_audio_sequencer_fini(
     box_audio_module_t *state)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
-    ecs_map_iter_t it = ecs_map_iter(&seq->clips);
-    while (ecs_map_next(&it)) {
-        box_audio_clip_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&seq->clips);
     ecs_vec_fini_t(NULL, &seq->index, box_audio_placement_t);
     ecs_vec_fini_t(NULL, &seq->scans, box_audio_placement_t);
     ecs_vec_fini_t(NULL, &seq->sounding, box_audio_sounding_t);

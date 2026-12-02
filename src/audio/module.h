@@ -146,6 +146,7 @@ typedef struct AudioTrackState {
 
 extern ECS_COMPONENT_DECLARE(AudioSoundId);
 extern ECS_COMPONENT_DECLARE(AudioTrackState);
+extern ECS_COMPONENT_DECLARE(AudioClipState);
 extern ECS_COMPONENT_DECLARE(AudioSynth);
 extern ECS_COMPONENT_DECLARE(AudioWavetable);
 extern ECS_COMPONENT_DECLARE(AudioInstrumentState);
@@ -541,17 +542,22 @@ typedef struct box_audio_meter_job_t {
 /** Shortest pass of a looping placement in beats; a shorter clip loops at this length */
 #define BOX_AUDIO_CLIP_LENGTH_MIN (1.0 / 64.0)
 
-/** The notes of a NoteClip sorted by start, or the sound of an AudioClip, rebuilt when the
- * clip changes */
-typedef struct box_audio_clip_t {
-    ecs_entity_t entity;    /**< The clip */
-    uint32_t generation;    /**< Generation of the clips it was built at */
+/** A note of a NoteClip in the order the sequencer plays them */
+typedef struct box_audio_clip_note_t {
+    float start;            /**< Its start */
+    int32_t index;          /**< Its index in NoteClip.notes */
+} box_audio_clip_note_t;
+
+/** What the sequencer plays of a clip: the order of the notes of its NoteClip and the sound of
+ * its AudioClip, built when one of them is set or removed */
+typedef struct AudioClipState {
     double length;          /**< NoteClip.length, else AudioClip.length, 0 when not finite or
                              *   not positive */
-    ecs_vec_t notes;        /**< Note, sorted by start, with finite values */
+    ecs_vec_t order;        /**< box_audio_clip_note_t, the notes of NoteClip with a finite
+                             *   start of at least 0 and a finite pitch, by start, then index */
     ecs_entity_t sound;     /**< AudioClip.sound, 0 for a clip without AudioClip */
     double offset;          /**< AudioClip.offset in seconds, at least 0 */
-} box_audio_clip_t;
+} AudioClipState;
 
 /** A placement in the index of the sequencer */
 typedef struct box_audio_placement_t {
@@ -644,8 +650,6 @@ typedef struct box_audio_sequencer_t {
     ecs_vec_t scans;        /**< box_audio_placement_t, the index before a rebuild sorted by
                              *   entity, which carries scanned over */
     bool dirty;             /**< The index needs a rebuild */
-    ecs_map_t clips;        /**< Clip entity to box_audio_clip_t* */
-    uint32_t generation;    /**< Changes with every change of a NoteClip */
     ecs_vec_t sounding;     /**< box_audio_sounding_t */
     ecs_vec_t voices;       /**< box_audio_clip_voice_t, the voices of audio clips */
     ecs_vec_t ramps;        /**< box_audio_seq_ramp_t, the ramps of the expression of notes

@@ -42,6 +42,7 @@ ECS_COMPONENT_DECLARE(AudioSynth);
 ECS_COMPONENT_DECLARE(AudioWavetable);
 ECS_COMPONENT_DECLARE(AudioInstrumentState);
 ECS_COMPONENT_DECLARE(AudioTrackState);
+ECS_COMPONENT_DECLARE(AudioClipState);
 
 /** Define a component whose name is not its C name without the Audio prefix. */
 #define BOX_AUDIO_COMPONENT_NAMED(world, T, name_)\
@@ -1014,6 +1015,9 @@ static void box_audio_state_register(
     ECS_COMPONENT_DEFINE(world, AudioMusic);
     ECS_COMPONENT_DEFINE(world, AudioInstrumentState);
     ECS_COMPONENT_DEFINE(world, AudioTrackState);
+    ECS_COMPONENT_DEFINE(world, AudioClipState);
+    box_owned_hooks(world, AudioClipState, BOX_OWNED_VEC(AudioClipState, order,
+        box_audio_clip_note_t));
     ECS_COMPONENT_DEFINE(world, AudioEmitterState);
     ecs_set_hooks(world, AudioEmitterState, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioTrackState, { .copy = box_audio_track_copy });
@@ -1057,6 +1061,8 @@ static void box_audio_state_register(
     ecs_add_pair(world, ecs_id(Instrument), EcsWith, ecs_id(AudioInstrumentState));
     ecs_add_pair(world, ecs_id(Track), EcsWith, ecs_id(AudioBus));
     ecs_add_pair(world, ecs_id(Track), EcsWith, ecs_id(AudioTrackState));
+    ecs_add_pair(world, ecs_id(NoteClip), EcsWith, ecs_id(AudioClipState));
+    ecs_add_pair(world, ecs_id(AudioClip), EcsWith, ecs_id(AudioClipState));
 }
 
 void BoxAudioImport(
