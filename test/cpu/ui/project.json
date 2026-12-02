@@ -722,6 +722,65 @@
                     "kerning_pairs",
                     "line_break_edges"
                 ]
+            },
+            {
+                "id": "ConsoleBasics",
+                "testcases": [
+                    "toggle_opens",
+                    "toggle_closes",
+                    "escape_closes",
+                    "toggle_remapped",
+                    "typing_goes_to_input",
+                    "typing_fires_no_actions",
+                    "close_restores_actions",
+                    "enter_runs_line",
+                    "line_logged_in_session",
+                    "error_output",
+                    "history",
+                    "cursor_editing",
+                    "scroll",
+                    "rebuilt_after_delete",
+                    "look_from_script",
+                    "run_from_script",
+                    "covers_left_half",
+                    "width_fraction",
+                    "follows_resize",
+                    "scrollback_follows_height",
+                    "panel_keeps_fraction_with_long_text",
+                    "paste_long",
+                    "null_text",
+                    "cursor_ill_formed",
+                    "caret_steps_match_glyphs",
+                    "paste_drops_line_breaks",
+                    "paste_closed_not_taken",
+                    "cls_clears_scrollback",
+                    "cls_kept_in_history",
+                    "cls_with_args_error",
+                    "cls_not_in_session",
+                    "cls_from_run",
+                    "cls_unknown_over_session"
+                ]
+            },
+            {
+                "id": "ConsoleSyntax",
+                "testcases": [
+                    "command_name_known",
+                    "command_name_unknown",
+                    "console_command",
+                    "entity_found_and_missing",
+                    "entity_param_type",
+                    "type_from_parameters",
+                    "numbers_and_booleans",
+                    "strings",
+                    "value_expression",
+                    "extra_arguments",
+                    "updates_while_typing",
+                    "cursor_split_and_history",
+                    "echoed_keeps_colors",
+                    "output_lines_by_type",
+                    "color_change_no_relayout",
+                    "session_plain_text"
+                ]
             }
         ]
     }
