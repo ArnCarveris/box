@@ -430,8 +430,10 @@ ECS_STRUCT(SurfaceMaterials, {
 
 /** Places the entity on the parametric surface of the shape of another entity.
  *
- * The entity gets a ManualTransform and the engine writes its WorldTransform each frame: its Z
- * axis is the surface normal and its X axis the u tangent, followed by rotation and its Scale.
+ * The entity gets a ManualTransform and the engine writes its WorldTransform when the
+ * attachment, its Scale, the target's shape or the target's transform change, and every frame
+ * for a dynamic target: its Z axis is the surface normal and its X axis the u tangent, followed
+ * by rotation and its Scale.
  */
 ECS_STRUCT(SurfaceAttachment, {
     ecs_entity_t target;   /**< Entity with the parametric shape */

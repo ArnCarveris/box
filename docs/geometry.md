@@ -104,7 +104,8 @@ jar { Lathe: {profile: assets.JarProfile, cap_start: true, cap_end: true, segmen
 - `SurfaceRegion`: `SurfaceOuter`, `SurfaceInner`, `SurfaceStart`, `SurfaceEnd`, `SurfaceUMin`,
   `SurfaceUMax`, `SurfaceVMin`, `SurfaceVMax`; u, v in 0..1 per region.
 - `SurfaceAttachment {target, region, u, v, offset, rotation}`: places the entity on the target's
-  parametric surface each frame (system `SurfacePlacement`). The entity gets `ManualTransform`;
+  parametric surface when it, the target's shape or transform change, and each frame for a
+  dynamic target (system `SurfacePlacement`). The entity gets `ManualTransform`;
   Z = surface normal, X = u tangent, then rotation and Scale.
 - `SurfaceMaterials {outer, inner, rim, cap}`, each `SurfaceMaterial {color rgba (x shape
   color), metallic, roughness}` (replace the shape's); constructed white with default PBR.

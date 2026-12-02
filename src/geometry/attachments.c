@@ -7,135 +7,122 @@
 #include <math.h>
 
 static ECS_TAG_DECLARE(SurfaceOwnsManual);
+static ECS_DECLARE(SurfaceAttachedTo);
+static ECS_TAG_DECLARE(SurfaceFollowsDynamic);
 
-static bool box_attachment_update(ecs_world_t *world, ecs_entity_t e, int depth, mat4 output);
-
-/** Compute the world transform of an entity without relying on the transform system.
- *
- * @param world The world.
- * @param e The entity.
- * @param m Output matrix.
- * @param depth Current recursion depth, used to break attachment cycles.
- * @return True if the transform could be computed, false otherwise.
- */
-static bool box_attachment_transform(
+static void box_attachment_place(
     ecs_world_t *world,
     ecs_entity_t e,
-    mat4 m,
-    int depth)
+    const WorldTransform *target,
+    int32_t depth);
+
+/** Compute the world transform of an attachment from the transform of its target.
+ *
+ * @param world The world
+ * @param e The attached entity
+ * @param attachment The attachment of the entity
+ * @param target The world transform of the target
+ * @param out Receives the world transform of the attached entity
+ * @return True when the target has a surface at the attachment and an invertible transform
+ */
+static bool box_attachment_pose(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const SurfaceAttachment *attachment,
+    const WorldTransform *target,
+    WorldTransform *out)
 {
-    if (depth > 64 || !ecs_is_alive(world, e)) {
+    box_surface_sample_t sample;
+    mat3 basis, inverse, frame, rotation;
+    mat4 euler;
+    memcpy(basis, target->basis, sizeof(mat3));
+    if (!box_surface_evaluate(world, attachment->target, attachment->region,
+        attachment->u, attachment->v, &sample) || fabsf(glm_mat3_det(basis)) < 0.00000001f)
+    {
         goto error;
     }
 
-    if (ecs_has(world, e, SurfaceAttachment)) {
-        if (!box_attachment_update(world, e, depth + 1, m)) {
-            goto error;
-        }
+    glm_mat3_inv(basis, inverse);
+    glm_mat3_transpose(inverse);
+    glm_vec3_muladds(sample.normal, attachment->offset, sample.position);
+    box_transform_point(target, sample.position, out->position);
+    glm_mat3_mulv(inverse, sample.normal, frame[2]);
+    glm_vec3_normalize(frame[2]);
+    glm_mat3_mulv(basis, sample.tangent, frame[0]);
+    glm_vec3_muladds(frame[2], -glm_vec3_dot(frame[0], frame[2]), frame[0]);
+    glm_vec3_normalize(frame[0]);
+    glm_vec3_cross(frame[2], frame[0], frame[1]);
+    glm_euler_yxz((float*)attachment->rotation, euler);
+    glm_mat4_pick3(euler, rotation);
+    glm_mat3_mul(frame, rotation, out->basis);
 
-        goto done;
-    }
-
-    if (ecs_has_id(world, e, ManualTransform)) {
-        const WorldTransform *t = ecs_get(world, e, WorldTransform);
-        if (!t) {
-            goto error;
-        }
-
-        box_transform_mat4(t, NULL, m);
-        goto done;
-    }
-
-    ecs_entity_t parent = ecs_get_parent(world, e);
-    mat4 base, local;
-    glm_mat4_identity(base);
-    if (parent && !box_attachment_transform(world, parent, base, depth + 1)) {
-        goto error;
-    }
-
-    const Position *position = ecs_get(world, e, Position);
-    const Rotation *rotation = ecs_get(world, e, Rotation);
     const Scale *scale = ecs_get(world, e, Scale);
-    glm_mat4_identity(local);
-    if (rotation) {
-        glm_euler_yxz((vec3){rotation->x, rotation->y, rotation->z}, local);
-    }
-
     if (scale) {
-        glm_scale(local, (vec3){scale->x, scale->y, scale->z});
+        glm_vec3_scale(out->basis[0], scale->x, out->basis[0]);
+        glm_vec3_scale(out->basis[1], scale->y, out->basis[1]);
+        glm_vec3_scale(out->basis[2], scale->z, out->basis[2]);
     }
 
-    if (position) {
-        glm_vec3_copy((vec3){position->x, position->y, position->z}, local[3]);
-    }
-
-    glm_mat4_mul(base, local, m);
-
-done:
     return true;
 error:
     return false;
 }
 
-/** Compute and store the world transform of an attached entity.
+/** Place the attachments of a target.
  *
- * @param world The world.
- * @param e The attached entity.
- * @param depth Current recursion depth, used to break attachment cycles.
- * @param output Optional output for the computed transform.
- * @return True if the attachment could be resolved, false otherwise.
+ * @param world The world
+ * @param target The target
+ * @param transform The world transform of the target, NULL to read it
+ * @param depth Number of attachments placed above, which breaks attachment cycles
  */
-static bool box_attachment_update(
+static void box_attachment_place_all(
+    ecs_world_t *world,
+    ecs_entity_t target,
+    const WorldTransform *transform,
+    int32_t depth)
+{
+    ecs_iter_t it = ecs_each_id(world, ecs_pair(SurfaceAttachedTo, target));
+    while (ecs_each_next(&it)) {
+        for (int32_t i = 0; i < it.count; i ++) {
+            box_attachment_place(world, it.entities[i], transform, depth);
+        }
+    }
+}
+
+/** Place an attached entity and, when its world transform changes, its own attachments.
+ *
+ * @param world The world
+ * @param e The attached entity
+ * @param target The world transform of the target, NULL to read it
+ * @param depth Number of attachments placed above, which breaks attachment cycles
+ */
+static void box_attachment_place(
     ecs_world_t *world,
     ecs_entity_t e,
-    int depth,
-    mat4 output)
+    const WorldTransform *target,
+    int32_t depth)
 {
-    const SurfaceAttachment *value = ecs_get(world, e, SurfaceAttachment);
-    if (!value || !value->target || value->target == e || depth > 64 ||
-        !ecs_is_alive(world, value->target))
+    const SurfaceAttachment *attachment = ecs_get(world, e, SurfaceAttachment);
+    if (!attachment || !attachment->target || attachment->target == e || depth > 64 ||
+        !ecs_is_alive(world, attachment->target))
     {
-        goto error;
+        goto done;
     }
 
-    SurfaceAttachment attachment = *value;
-    box_surface_sample_t sample;
-    if (!box_surface_evaluate(world, attachment.target, attachment.region,
-        attachment.u, attachment.v, &sample))
-    {
-        goto error;
+    WorldTransform buf, result = {0};
+    if (!target) {
+        target = box_transform_world(world, attachment->target, &buf);
     }
 
-    mat4 target, inverse, frame, rotation;
-    if (!box_attachment_transform(world, attachment.target, target, depth + 1) ||
-        fabsf(glm_mat4_det(target)) < 0.00000001f)
-    {
-        goto error;
+    if (!target) {
+        buf = (WorldTransform){ .basis = GLM_MAT3_IDENTITY_INIT };
+        target = &buf;
     }
 
-    glm_mat4_inv(target, inverse);
-    glm_mat4_transpose(inverse);
-    glm_mat4_identity(frame);
-    vec3 point;
-    glm_vec3_muladds(sample.normal, attachment.offset, sample.position);
-    glm_mat4_mulv3(target, sample.position, 1, point);
-    glm_mat4_mulv3(inverse, sample.normal, 0, frame[2]);
-    glm_vec3_normalize(frame[2]);
-    glm_mat4_mulv3(target, sample.tangent, 0, frame[0]);
-    glm_vec3_muladds(frame[2], -glm_vec3_dot(frame[0], frame[2]), frame[0]);
-    glm_vec3_normalize(frame[0]);
-    glm_vec3_cross(frame[2], frame[0], frame[1]);
-    glm_vec3_copy(point, frame[3]);
-    glm_euler_yxz(attachment.rotation, rotation);
-    mat4 pose;
-    glm_mat4_mul(frame, rotation, pose);
-    const Scale *scale = ecs_get(world, e, Scale);
-    if (scale) {
-        glm_scale(pose, (vec3){scale->x, scale->y, scale->z});
+    if (!box_attachment_pose(world, e, attachment, target, &result)) {
+        goto done;
     }
 
-    WorldTransform result = {0};
-    box_transform_from_mat4(pose, NULL, &result);
     const WorldTransform *old = ecs_get(world, e, WorldTransform);
     bool changed = !old;
     for (int i = 0; old && i < 3; i ++) {
@@ -145,62 +132,163 @@ static bool box_attachment_update(
         }
     }
 
-    if (output) {
-        glm_mat4_copy(pose, output);
-    }
-
     if (changed) {
         ecs_set_ptr(world, e, WorldTransform, &result);
+        box_attachment_place_all(world, e, &result, depth + 1);
     }
-
-    return true;
-error:
-    return false;
+done:
+    return;
 }
 
-/** Observer that takes over ManualTransform for entities that get a SurfaceAttachment.
+/** Set whether an attachment follows a dynamic target every frame.
  *
- * @param it The iterator.
+ * @param world The world
+ * @param e The attached entity
+ * @param dynamic Whether the target is dynamic
+ */
+static void box_attachment_follow(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    bool dynamic)
+{
+    if (dynamic != ecs_has_id(world, e, SurfaceFollowsDynamic)) {
+        if (dynamic) {
+            ecs_add_id(world, e, SurfaceFollowsDynamic);
+        } else {
+            ecs_remove_id(world, e, SurfaceFollowsDynamic);
+        }
+    }
+}
+
+/** Observer that takes over ManualTransform for entities that get a SurfaceAttachment, links
+ * them to their target and places them.
+ *
+ * @param it The iterator
  */
 static void box_attachment_set(
     ecs_iter_t *it)
 {
+    const SurfaceAttachment *attachments = ecs_field(it, SurfaceAttachment, 0);
     for (int i = 0; i < it->count; i ++) {
-        ecs_entity_t e = it->entities[i];
+        ecs_entity_t e = it->entities[i], target = attachments[i].target;
         if (!ecs_has_id(it->world, e, ManualTransform)) {
             ecs_add_id(it->stage, e, SurfaceOwnsManual);
             ecs_add_id(it->stage, e, ManualTransform);
         }
 
-        box_attachment_update(it->stage, e, 0, NULL);
+        if (target && target != e && ecs_is_alive(it->world, target)) {
+            ecs_add_pair(it->stage, e, SurfaceAttachedTo, target);
+            box_attachment_follow(it->stage, e,
+                box_transform_dynamic(it->world, ecs_get_table(it->world, target)));
+        } else {
+            ecs_remove_pair(it->stage, e, SurfaceAttachedTo, EcsWildcard);
+            box_attachment_follow(it->stage, e, false);
+        }
+
+        box_attachment_place(it->stage, e, NULL, 0);
     }
 }
 
-/** Observer that releases ManualTransform when a SurfaceAttachment is removed.
+/** Observer that releases ManualTransform and the target link when a SurfaceAttachment is
+ * removed.
  *
- * @param it The iterator.
+ * @param it The iterator
  */
 static void box_attachment_remove(
     ecs_iter_t *it)
 {
-    for (int i = 0; i < it->count; i ++) {
+    for (int i = 0; it->other_table && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        if (it->other_table && ecs_has_id(it->world, e, SurfaceOwnsManual)) {
+        if (ecs_has_id(it->world, e, SurfaceOwnsManual)) {
             ecs_remove_id(it->stage, e, SurfaceOwnsManual);
             ecs_remove_id(it->stage, e, ManualTransform);
+        }
+
+        ecs_remove_pair(it->stage, e, SurfaceAttachedTo, EcsWildcard);
+        ecs_remove_id(it->stage, e, SurfaceFollowsDynamic);
+    }
+}
+
+/** Observer that places attached entities whose Scale is set.
+ *
+ * @param it The iterator
+ */
+static void box_attachment_scale(
+    ecs_iter_t *it)
+{
+    for (int i = 0; i < it->count; i ++) {
+        box_attachment_place(it->stage, it->entities[i], NULL, 0);
+    }
+}
+
+/** Observer that places the attachments of targets whose ShapeMesh is set.
+ *
+ * @param it The iterator
+ */
+static void box_attachment_target_shape(
+    ecs_iter_t *it)
+{
+    int32_t count = ecs_id_in_use(it->world, ecs_pair(SurfaceAttachedTo, EcsWildcard)) ?
+        it->count : 0;
+    for (int32_t i = 0; i < count; i ++) {
+        box_attachment_place_all(it->stage, it->entities[i], NULL, 0);
+    }
+}
+
+/** Place the attachments of targets whose static transform changed.
+ *
+ * @param world The world
+ * @param entities The moved entities
+ * @param count Number of entities
+ * @param ctx Unused
+ */
+static void box_attachment_targets_moved(
+    ecs_world_t *world,
+    const ecs_entity_t *entities,
+    int32_t count,
+    void *ctx)
+{
+    (void)ctx;
+    ecs_world_t *stage = ecs_get_stage(world, 0);
+    if (!ecs_id_in_use(world, ecs_pair(SurfaceAttachedTo, EcsWildcard))) {
+        count = 0;
+    }
+
+    for (int32_t i = 0; i < count; i ++) {
+        box_attachment_place_all(stage, entities[i], NULL, 0);
+    }
+}
+
+/** Mark the attachments of targets that gain or lose DynamicTransform.
+ *
+ * @param it The iterator of the box.transform dynamic observer
+ */
+static void box_attachment_targets_dynamic(
+    ecs_iter_t *it)
+{
+    int32_t count = ecs_id_in_use(it->world, ecs_pair(SurfaceAttachedTo, EcsWildcard)) ?
+        it->count : 0;
+    bool dynamic = it->event == EcsOnAdd ||
+        box_transform_dynamic(it->world, it->other_table);
+    for (int32_t i = 0; i < count; i ++) {
+        ecs_iter_t each = ecs_each_id(it->world, ecs_pair(SurfaceAttachedTo, it->entities[i]));
+        while (ecs_each_next(&each)) {
+            for (int32_t j = 0; j < each.count; j ++) {
+                box_attachment_follow(it->stage, each.entities[j], dynamic);
+            }
         }
     }
 }
 
-/** System that updates the transforms of all attached entities.
+/** System that places the attachments of dynamic targets.
  *
- * @param it The iterator.
+ * @param it The iterator
  */
-static void box_attachments_update(
+static void box_attachments_follow(
     ecs_iter_t *it)
 {
     for (int i = 0; i < it->count; i ++) {
-        box_attachment_update(it->world, it->entities[i], 0, NULL);
+        box_attachment_place(it->stage, it->entities[i], NULL, 0);
     }
 }
 
@@ -209,11 +297,24 @@ void box_geometry_attachments_init(
 {
     ECS_IMPORT(world, BoxTransform);
     ECS_TAG_DEFINE(world, SurfaceOwnsManual);
+    ECS_TAG_DEFINE(world, SurfaceAttachedTo);
+    ecs_add_id(world, SurfaceAttachedTo, EcsRelationship);
+    ecs_add_id(world, SurfaceAttachedTo, EcsExclusive);
+    ECS_TAG_DEFINE(world, SurfaceFollowsDynamic);
     ecs_observer(world, {.query.terms = {{.id = ecs_id(SurfaceAttachment)}},
         .events = {EcsOnSet}, .callback = box_attachment_set});
     ecs_observer(world, {.query.terms = {{.id = ecs_id(SurfaceAttachment)}},
         .events = {EcsOnRemove}, .callback = box_attachment_remove});
+    ecs_observer(world, {.query.terms = {{.id = ecs_id(Scale), .src.id = EcsSelf},
+        {.id = ecs_id(SurfaceAttachment), .inout = EcsInOutFilter}},
+        .events = {EcsOnSet}, .callback = box_attachment_scale});
+    ecs_observer(world, {.query.terms = {{.id = ecs_id(ShapeMesh), .src.id = EcsSelf}},
+        .events = {EcsOnSet}, .callback = box_attachment_target_shape});
+    box_transform_on_moved(world, box_attachment_targets_moved, NULL, NULL);
+    box_transform_on_dynamic(world, box_attachment_targets_dynamic, NULL, NULL);
     ecs_system(world, {.entity = ecs_entity(world, {.name = "SurfacePlacement"}),
-        .phase = EcsPostUpdate, .query.terms = {{.id = ecs_id(SurfaceAttachment)}},
-        .callback = box_attachments_update});
+        .phase = EcsPreStore, .query.terms = {
+            {.id = ecs_id(SurfaceAttachment), .inout = EcsIn},
+            {.id = SurfaceFollowsDynamic}},
+        .callback = box_attachments_follow});
 }
