@@ -296,23 +296,6 @@ static void box_watch_file_free(
     ecs_os_free(file);
 }
 
-/** Hash a path, FNV-1a.
- *
- * @param path The path
- * @return The hash
- */
-static uint64_t box_watch_path_hash(
-    const char *path)
-{
-    uint64_t result = 14695981039346656037ull;
-    const unsigned char *ch;
-    for (ch = (const unsigned char*)path; *ch; ch ++) {
-        result = (result ^ *ch) * 1099511628211ull;
-    }
-
-    return result;
-}
-
 /** Find the distinct file of a path.
  *
  * @param w The registry
@@ -541,7 +524,7 @@ void box_file_watch_add(
         ecs_map_insert_ptr(&k->owners, owner, o);
     }
 
-    uint64_t hash = box_watch_path_hash(path);
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, path, ecs_os_strlen(path));
     box_watch_file_t *file = box_watch_file_find(w, path, hash);
     box_watch_entry_t *entries = ecs_vec_first(&o->entries);
     for (i = 0; file && i < ecs_vec_count(&o->entries); i ++) {
@@ -747,7 +730,7 @@ static void box_watch_pass_apply(
     box_file_stamp_t *stamps = ecs_vec_first(&pass->stamps);
     for (i = 0; i < ecs_vec_count(&pass->paths); i ++) {
         box_watch_file_t *file = box_watch_file_find(w, paths[i],
-            box_watch_path_hash(paths[i]));
+            box_hash_bytes(BOX_HASH_SEED, paths[i], ecs_os_strlen(paths[i])));
         bool collect = file && file->queued;
         if (!file) {
             continue;
