@@ -138,7 +138,8 @@ int32_t box_render_shadow_allocate(
     int32_t *dropped,
     ecs_vec_t *scratch)
 {
-    ecs_vec_t local = {0};
+    ecs_vec_t local;
+    ecs_vec_init_t(NULL, &local, box_render_shadow_order_t, 0);
     ecs_vec_t *vec = scratch ? scratch : &local;
     int64_t left = (int64_t)atlas->resolution * atlas->resolution, cursor = 0;
     int32_t i, tiles = 0, lost = 0, min_tile = glm_max(atlas->min_tile, 1);

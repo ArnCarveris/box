@@ -456,8 +456,9 @@ static void box_cmd_audio_render_scripts(
     box_cmd_audio_render_job_t *job)
 {
     ecs_iter_t it = ecs_each(world, EcsScript);
-    ecs_vec_t entities = {0};
+    ecs_vec_t entities;
     int32_t i, j;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     while (ecs_each_next(&it)) {
         const EcsScript *s = ecs_field(&it, EcsScript, 0);
         for (i = 0; i < it.count; i ++) {
@@ -679,8 +680,9 @@ static void box_cmd_audio_render_quiet(
     ecs_world_t *world)
 {
     ecs_id_t ids[] = { ecs_id(AudioSource), ecs_id(AudioStream), ecs_id(AudioEmitter) };
-    ecs_vec_t entities = {0};
+    ecs_vec_t entities;
     int32_t i, k;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     for (k = 0; k < 3; k ++) {
         ecs_iter_t it = ecs_each_id(world, ids[k]);
         while (ecs_each_next(&it)) {

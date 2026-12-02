@@ -746,13 +746,16 @@ static void box_cmd_check_track(
     ecs_entity_t inst = tk->instrument;
     const Instrument *in = inst && ecs_is_alive(world, inst) ?
         ecs_get(world, inst, Instrument) : NULL;
-    ecs_vec_t places = {0}, notes = {0}, clips = {0};
+    ecs_vec_t places, notes, clips;
     box_cmd_check_place_t *p;
     box_cmd_check_sound_t sound;
     box_cmd_check_cap_t caps[3] = {{0}};
     char where[512];
     int32_t i, k;
     bool has_notes = false;
+    ecs_vec_init_t(NULL, &places, box_cmd_check_place_t, 0);
+    ecs_vec_init_t(NULL, &notes, box_audio_placed_note_t, 0);
+    ecs_vec_init_t(NULL, &clips, ecs_entity_t, 0);
     box_cmd_check_places(c, e, &places);
     p = ecs_vec_first(&places);
     for (i = 0; i < ecs_vec_count(&places); i ++) {
@@ -810,9 +813,10 @@ static void box_cmd_check_instruments(
     box_cmd_check_t *c)
 {
     ecs_world_t *world = c->world;
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
     int32_t i;
     char where[512];
+    ecs_vec_init_t(NULL, &list, box_cmd_check_entity_t, 0);
     box_cmd_check_entities(world, ecs_id(Instrument), &list);
     box_cmd_check_entity_t *e = ecs_vec_first(&list);
     for (i = 0; i < ecs_vec_count(&list); i ++) {
@@ -977,9 +981,10 @@ static void box_cmd_check_buses(
 {
     ecs_world_t *world = c->world;
     ecs_entity_t master = box_audio_module_get(world)->master;
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
     int32_t i;
     char where[512];
+    ecs_vec_init_t(NULL, &list, box_cmd_check_entity_t, 0);
     box_cmd_check_entities(world, ecs_id(AudioBus), &list);
     box_cmd_check_entity_t *e = ecs_vec_first(&list);
     for (i = 0; i < ecs_vec_count(&list); i ++) {
@@ -1006,7 +1011,8 @@ static void box_cmd_check_effects(
     ecs_world_t *world = c->world;
     int32_t i, k, count;
     const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
+    ecs_vec_init_t(NULL, &list, box_cmd_check_entity_t, 0);
     const ecs_entity_t *named = ecs_vec_first(&c->named);
     char where[512];
     for (i = 0; i < count; i ++) {
@@ -1204,7 +1210,8 @@ static void box_cmd_check_play_init(
 {
     ecs_world_t *world = c->world;
     ecs_entity_t master = box_audio_module_get(world)->master;
-    ecs_vec_t list = {0};
+    ecs_vec_t list;
+    ecs_vec_init_t(NULL, &list, box_cmd_check_entity_t, 0);
     char **sounding = ecs_vec_first(&c->sounding);
     int32_t i, k;
     *p = (box_cmd_check_play_t){ .from = c->from, .steal_beat = -1, .refuse_beat = -1,
@@ -1513,10 +1520,11 @@ char* box_cmd_audio_check(
 {
     box_cmd_check_t c;
     ecs_strbuf_t summary = ECS_STRBUF_INIT, out = ECS_STRBUF_INIT;
-    ecs_vec_t tracks = {0};
+    ecs_vec_t tracks;
     char *result = NULL, *text;
     bool dynamic = true;
     int32_t i;
+    ecs_vec_init_t(NULL, &tracks, box_cmd_check_entity_t, 0);
     box_cmd_check_init(world, &c);
     if (box_cmd_check_args(&c, argc, argv, &dynamic)) {
         goto done;

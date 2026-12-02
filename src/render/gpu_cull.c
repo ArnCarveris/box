@@ -1503,8 +1503,9 @@ static bool box_gpu_cull_stats_read(
     box_render_cull_stats_t *out)
 {
     bool result = false;
-    ecs_vec_t args = {0};
+    ecs_vec_t args;
     int32_t i, d, l;
+    ecs_vec_init_t(NULL, &args, uint32_t, 0);
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_stats");
     if (!gpu) {
@@ -1517,7 +1518,6 @@ static bool box_gpu_cull_stats_read(
         goto done;
     }
 
-    ecs_vec_init_t(NULL, &args, uint32_t, words);
     ecs_vec_set_count_t(NULL, &args, uint32_t, words);
     uint32_t *counts = ecs_vec_first(&args);
     if (!box_gpu_read(gpu, c->args, 0, (uint32_t)words * sizeof(uint32_t), counts)) {

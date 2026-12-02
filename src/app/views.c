@@ -470,7 +470,8 @@ static void box_design_lighting(
         ecs_id(AmbientLight), ecs_id(LightBake), ecs_id(ReflectionBake),
         ecs_id(Atmosphere), ecs_id(TimeOfDay)
     };
-    ecs_vec_t entities = {0};
+    ecs_vec_t entities;
+    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
     for (int32_t c = 0; c < 8; c ++) {
         ecs_iter_t it = ecs_each_id(world, components[c]);
         while (ecs_each_next(&it)) {

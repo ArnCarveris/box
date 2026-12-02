@@ -783,10 +783,11 @@ static void box_cmd_action_list(
     (void)argv;
     ecs_world_t *world = ctx->world;
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
-    ecs_vec_t lines = {0};
+    ecs_vec_t lines;
     ecs_query_t *q;
     ecs_iter_t it;
     int32_t i;
+    ecs_vec_init_t(NULL, &lines, char*, 0);
     q = box_cmd_input_actions(world);
     it = ecs_query_iter(world, q);
     while (ecs_query_next(&it)) {

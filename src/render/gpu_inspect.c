@@ -223,9 +223,10 @@ bool box_render_gpu_cull_tile(
     box_render_cull_stats_t *out)
 {
     bool result = false;
-    ecs_vec_t args = {0};
+    ecs_vec_t args;
     uint32_t words = 0;
     int32_t i;
+    ecs_vec_init_t(NULL, &args, uint32_t, 0);
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_tile");
     if (!gpu || !gpu->atlas_counts) {
@@ -243,7 +244,6 @@ bool box_render_gpu_cull_tile(
         goto done;
     }
 
-    ecs_vec_init_t(NULL, &args, uint32_t, (int32_t)words);
     ecs_vec_set_count_t(NULL, &args, uint32_t, (int32_t)words);
     uint32_t *counts = ecs_vec_first(&args);
     if (!box_gpu_read(gpu, gpu->atlas_counts, 0, words * (uint32_t)sizeof(uint32_t), counts)) {

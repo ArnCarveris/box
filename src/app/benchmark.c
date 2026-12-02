@@ -604,10 +604,11 @@ static void box_benchmark_report_gpu(
     double frame_mean)
 {
     box_benchmark_label_t labels[BOX_RENDER_GPU_TIMING_LABELS];
-    ecs_vec_t series = {0};
+    ecs_vec_t series;
     int32_t l, count = 0;
     double busy = 0;
     char label[64];
+    ecs_vec_init_t(NULL, &series, double, 0);
     box_benchmark_gpu_series(b, NULL, false, &series);
     count = ecs_vec_count(&series);
     busy = box_benchmark_sum(&series);

@@ -128,9 +128,10 @@ static void box_cmd_notes_collect(
     int32_t index,
     ecs_vec_t *out)
 {
-    ecs_vec_t placed = {0};
+    ecs_vec_t placed;
     const box_audio_placed_note_t *p;
     int32_t i;
+    ecs_vec_init_t(NULL, &placed, box_audio_placed_note_t, 0);
     box_audio_track_notes(world, track, &placed, BOX_CMD_NOTES_MAX - ecs_vec_count(out));
     p = ecs_vec_first(&placed);
     for (i = 0; i < ecs_vec_count(&placed); i ++) {
