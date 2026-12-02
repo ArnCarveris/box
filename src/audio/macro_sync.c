@@ -173,12 +173,11 @@ static bool box_audio_macro_map_build(
 {
     const AudioSettings *settings;
     const AudioEffectState *es;
-    const EcsComponent *c;
     box_audio_target_t spec;
     const void *ptr;
     int32_t index = -1, param;
     float min = map->min, max = map->max, gain;
-    bool result = false;
+    bool result = false, frequency = false;
     ecs_os_zeromem(cmd);
     *error = box_audio_target_resolve(world, state, map->target, map->component, map->member,
         &spec);
@@ -219,18 +218,15 @@ static bool box_audio_macro_map_build(
         }
     } else {
         ptr = ecs_get_id(world, map->target, map->component);
-        c = ecs_get(world, map->component, EcsComponent);
-        param = ptr && c ? box_audio_effect_member_param(world, map->component, ptr, c->size,
-            map->member) : -1;
+        param = ptr ? box_audio_effect_member_param(world, map->component, ptr, map->member,
+            &frequency) : -1;
         if (param < 0) {
             *error = flecs_asprintf("member '%s' does not reach the output as the component "
                 "is, such as the time of a Delay with a sync", map->member);
             goto done;
         }
 
-        if (map->scale == AudioModOctaves &&
-            !box_audio_member_frequency(map->component, map->member))
-        {
+        if (map->scale == AudioModOctaves && !frequency) {
             *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
                 map->member);
             goto done;

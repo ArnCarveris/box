@@ -12,6 +12,32 @@
 
 typedef struct box_audio_module_t box_audio_module_t;
 
+/** Type of the member an effect parameter is copied from */
+typedef enum box_audio_effect_value_t {
+    BOX_AUDIO_EFFECT_FLOAT = 0,  /**< A float */
+    BOX_AUDIO_EFFECT_INT = 1,    /**< An int32_t or an enum */
+    BOX_AUDIO_EFFECT_BOOL = 2    /**< A bool, 1 or 0 */
+} box_audio_effect_value_t;
+
+/** A parameter of an effect: the member of its component it is copied from */
+typedef struct box_audio_effect_param_desc_t {
+    uint16_t offset;      /**< Offset of the member in the component */
+    uint8_t value;        /**< A box_audio_effect_value_t */
+    bool frequency;       /**< It is a frequency, which AudioModOctaves applies to */
+} box_audio_effect_param_desc_t;
+
+/** An effect component: its kind in the core and the member of each of its parameters */
+typedef struct box_audio_effect_desc_t {
+    const ecs_entity_t *component; /**< Id of the component */
+    uint32_t kind;        /**< A box_audio_effect_kind_t */
+    int32_t count;        /**< Parameters, the others are 0 */
+    box_audio_effect_param_desc_t params[BOX_AUDIO_EFFECT_PARAMS]; /**< Member of each */
+    void (*derive)(const ecs_world_t *world, const void *ptr, float *params); /**< Set the
+                           * parameters that are no copy of their member, NULL for none */
+    bool (*reaches)(const void *ptr, int32_t param); /**< Whether a float parameter is a copy
+                           * of its member as the component is, NULL when every one is */
+} box_audio_effect_desc_t;
+
 /** What box.audio did with an effect entity, one with an effect component such as Reverb */
 typedef struct AudioEffectState {
     uint8_t slot;           /**< Slot of the effect in the core plus 1, 0 when it has none */
@@ -63,23 +89,44 @@ uint32_t box_audio_module_effect_kind(
     ecs_entity_t e,
     float *params);
 
-/** Largest number of effect components */
-#define BOX_AUDIO_EFFECT_COMPONENTS (17)
-
 /** Get the effect components, in the order an entity that has several takes the first of.
+ * A new effect is added to this table only.
  *
- * Reverb, Equalizer, AudioFilter, Compressor, Gate, Delay, Phaser, Chorus, Saturator,
- * TransientShaper, FrequencyShifter, PitchShifter, PatternGate, Rotary, BeatRepeat, TapeStop and
- * Vocoder. A new effect is added here and to box_audio_module_effect_params.
- *
- * @param out Receives up to BOX_AUDIO_EFFECT_COMPONENTS components
- * @return Number of components
+ * @param count Receives the number of components
+ * @return The descriptions of the components
  */
-int32_t box_audio_module_effect_components(
-    ecs_entity_t *out);
+const box_audio_effect_desc_t* box_audio_effect_descs(
+    int32_t *count);
 
-/** Get the effect component of an entity: the first of box_audio_module_effect_components it
- * has, which gives its kind.
+/** Get the description of an effect component.
+ *
+ * @param component The component
+ * @return The description, NULL for a component that is no effect
+ */
+const box_audio_effect_desc_t* box_audio_effect_desc(
+    ecs_entity_t component);
+
+/** Find the parameter of an effect a float member of its component is copied to as the
+ * component is: a member another one replaces, such as the time of a Delay with a sync, is
+ * none.
+ *
+ * @param world The world
+ * @param component The effect component
+ * @param ptr The value of the component
+ * @param member The path of the member
+ * @param frequency Receives whether the parameter is a frequency, which AudioModOctaves
+ *  applies to
+ * @return The index of the parameter, -1 when the member reaches none
+ */
+int32_t box_audio_effect_member_param(
+    const ecs_world_t *world,
+    ecs_entity_t component,
+    const void *ptr,
+    const char *member,
+    bool *frequency);
+
+/** Get the effect component of an entity: the first of box_audio_effect_descs it has, which
+ * gives its kind.
  *
  * @param world The world
  * @param e The entity

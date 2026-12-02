@@ -6,67 +6,9 @@
  *
  * The module sends a modulator once, and again only when what it sends changes. The core runs
  * the modulator from there on, on a bus, an effect slot or a macro before its maps shape it.
- *
- * The index of the parameter of an effect is found by writing two marks into a copy of its
- * component and looking for them in the params its builder makes, so no table is needed.
  */
 
 #include "module.h"
-#include <string.h>
-
-/** Two values written into a member to find its parameter, which no builder makes up */
-#define BOX_AUDIO_MOD_MARK_A 0.1234567f
-#define BOX_AUDIO_MOD_MARK_B 0.8765433f
-
-int32_t box_audio_effect_member_param(
-    const ecs_world_t *world,
-    ecs_entity_t component,
-    const void *ptr,
-    ecs_size_t size,
-    const char *member)
-{
-    uint64_t copy[BOX_AUDIO_AUTOMATION_COMPONENT / 8];
-    float a[BOX_AUDIO_EFFECT_PARAMS], b[BOX_AUDIO_EFFECT_PARAMS];
-    ecs_meta_cursor_t cur;
-    char *error;
-    int32_t i, result = -1;
-    ecs_os_memcpy(copy, ptr, size);
-    error = box_audio_member_cursor(world, component, copy, member, &cur);
-    if (error) {
-        ecs_os_free(error);
-        goto done;
-    }
-
-    ecs_meta_set_float(&cur, (double)BOX_AUDIO_MOD_MARK_A);
-    box_audio_module_effect_params(world, component, copy, a);
-    ecs_os_memcpy(copy, ptr, size);
-    error = box_audio_member_cursor(world, component, copy, member, &cur);
-    if (error) {
-        ecs_os_free(error);
-        goto done;
-    }
-
-    ecs_meta_set_float(&cur, (double)BOX_AUDIO_MOD_MARK_B);
-    box_audio_module_effect_params(world, component, copy, b);
-    for (i = 0; i < BOX_AUDIO_EFFECT_PARAMS && result < 0; i ++) {
-        if (a[i] == BOX_AUDIO_MOD_MARK_A && b[i] == BOX_AUDIO_MOD_MARK_B) {
-            result = i;
-        }
-    }
-
-done:
-    return result;
-}
-
-bool box_audio_member_frequency(
-    ecs_entity_t component,
-    const char *member)
-{
-    const char *dot = strrchr(member, '.'), *name = dot ? dot + 1 : member;
-
-    return !strcmp(name, "cutoff") || !strcmp(name, "center") ||
-        !strcmp(name, "frequency") || (component == ecs_id(Delay) && !strcmp(name, "damping"));
-}
 
 /** Build the command of a modulator, its slot aside.
  *
@@ -87,11 +29,10 @@ static bool box_audio_modulator_build(
 {
     const AudioSettings *settings;
     const AudioEffectState *es;
-    const EcsComponent *c;
     box_audio_target_t spec;
     const void *ptr;
     int32_t index = -1, key = -1, param, i;
-    bool result = false;
+    bool result = false, frequency = false;
     char *path;
     ecs_os_zeromem(cmd);
     *error = box_audio_target_resolve(world, state, mod->target, mod->component, mod->member,
@@ -144,18 +85,15 @@ static bool box_audio_modulator_build(
         key = index;
     } else {
         ptr = ecs_get_id(world, mod->target, mod->component);
-        c = ecs_get(world, mod->component, EcsComponent);
-        param = ptr && c ? box_audio_effect_member_param(world, mod->component, ptr, c->size,
-            mod->member) : -1;
+        param = ptr ? box_audio_effect_member_param(world, mod->component, ptr, mod->member,
+            &frequency) : -1;
         if (param < 0) {
             *error = flecs_asprintf("member '%s' does not reach the output as the component "
                 "is, such as the time of a Delay with a sync", mod->member);
             goto done;
         }
 
-        if (mod->scale == AudioModOctaves &&
-            !box_audio_member_frequency(mod->component, mod->member))
-        {
+        if (mod->scale == AudioModOctaves && !frequency) {
             *error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
                 mod->member);
             goto done;

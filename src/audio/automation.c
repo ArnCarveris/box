@@ -1111,9 +1111,9 @@ void box_audio_automation_init(
         .window = box_audio_automation_window,
         .reset = box_audio_automation_reset
     };
-    ecs_entity_t components[BOX_AUDIO_EFFECT_COMPONENTS + 2] = { ecs_id(AudioBus),
-        ecs_id(AudioMacro) };
-    int32_t i, count = 2 + box_audio_module_effect_components(components + 2);
+    const ecs_entity_t targets[] = { ecs_id(AudioBus), ecs_id(AudioMacro) };
+    int32_t i, count;
+    const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
     ecs_vec_init_t(NULL, &a->lanes, box_audio_lane_t, 0);
     ecs_vec_init_t(NULL, &a->targets, box_audio_target_t, 0);
     ecs_vec_init_t(NULL, &a->past, box_audio_segment_t, 0);
@@ -1132,10 +1132,11 @@ void box_audio_automation_init(
         .ctx = state
     });
 
-    for (i = 0; i < count; i ++) {
+    for (i = 0; i < 2 + count; i ++) {
         ecs_observer(world, {
             .query.flags = EcsQueryMatchDisabled,
-            .query.terms = {{ .id = components[i], .src.id = EcsSelf }},
+            .query.terms = {{ .id = i < 2 ? targets[i] : *effects[i - 2].component,
+                .src.id = EcsSelf }},
             .events = { EcsOnSet },
             .callback = BoxAudioAutomationTarget,
             .ctx = state

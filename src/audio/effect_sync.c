@@ -4,7 +4,8 @@
  * their slots of the pool of the core, their memory and their commands.
  *
  * An effect entity is any entity with an effect component, the first of them in the order of
- * box_audio_module_effect_components.
+ * the table of the effect components, which also maps each parameter to the member of its
+ * component it is read from.
  *
  * The module sends an EFFECT command when the kind, the channel, the slot or a parameter of an
  * effect changes and takes it off when no slot names it. A compressor and a vocoder get the key
@@ -12,6 +13,7 @@
  */
 
 #include "module.h"
+#include <stddef.h>
 
 /** Tempo of a synced delay without a Transport, in quarter notes per minute */
 #define BOX_AUDIO_DELAY_TEMPO 120.0f
@@ -66,241 +68,197 @@ done:
     return result;
 }
 
-/** Get the kind and the parameters of a Reverb, Equalizer, AudioFilter, Compressor, Gate,
- * Delay, Phaser or Chorus.
+/** Set the parameters of an AudioFilter that are no copy of a member: its kind, the kind of
+ * the core, with a formant filter as a lowpass.
  *
  * @param world The world
- * @param component The component
- * @param ptr The value of the component, may be NULL
- * @param params Receives the parameters when not NULL
- * @return The kind of the effect, BOX_AUDIO_EFFECT_NONE for another component
+ * @param ptr The AudioFilter
+ * @param params The parameters, with the members copied
  */
-static uint32_t box_audio_effect_params_first(
+static void box_audio_filter_derive(
     const ecs_world_t *world,
-    ecs_entity_t component,
     const void *ptr,
     float *params)
 {
-    uint32_t result = BOX_AUDIO_EFFECT_NONE;
-    int32_t i;
-    if (component == ecs_id(Reverb)) {
-        const Reverb *reverb = ptr;
-        result = BOX_AUDIO_EFFECT_REVERB;
-        if (params && ptr) {
-            params[0] = reverb->decay;
-            params[1] = reverb->damping;
-            params[2] = reverb->predelay;
-            params[3] = reverb->size;
-            params[4] = reverb->mix;
-            params[5] = reverb->shimmer;
-            params[6] = reverb->shimmer_pitch;
-        }
-    } else if (component == ecs_id(Equalizer)) {
-        const Equalizer *eq = ptr;
-        result = BOX_AUDIO_EFFECT_EQ;
-        for (i = 0; params && ptr && i < BOX_AUDIO_EQ_BANDS; i ++) {
-            params[i * 4] = (float)eq->bands[i].kind;
-            params[i * 4 + 1] = eq->bands[i].frequency;
-            params[i * 4 + 2] = eq->bands[i].gain;
-            params[i * 4 + 3] = eq->bands[i].q;
-        }
-    } else if (component == ecs_id(AudioFilter)) {
-        const AudioFilter *filter = ptr;
-        result = BOX_AUDIO_EFFECT_FILTER;
-        if (params && ptr) {
-            params[0] = filter->kind >= SynthFormant ? (float)BOX_AUDIO_SYNTH_LOWPASS :
-                (float)((uint32_t)filter->kind + 1);
-            params[1] = filter->cutoff;
-            params[2] = filter->resonance;
-            params[3] = (float)filter->slope;
-            params[4] = filter->mix;
-            params[5] = filter->drive;
-        }
-    } else if (component == ecs_id(Compressor)) {
-        const Compressor *comp = ptr;
-        result = BOX_AUDIO_EFFECT_COMPRESSOR;
-        if (params && ptr) {
-            params[0] = comp->threshold;
-            params[1] = comp->ratio;
-            params[2] = comp->attack;
-            params[3] = comp->release;
-            params[4] = comp->knee;
-            params[5] = comp->makeup;
-            params[6] = comp->mix;
-        }
-    } else if (component == ecs_id(Gate)) {
-        const Gate *gate = ptr;
-        result = BOX_AUDIO_EFFECT_GATE;
-        if (params && ptr) {
-            params[0] = gate->threshold;
-            params[1] = gate->attack;
-            params[2] = gate->hold;
-            params[3] = gate->release;
-            params[4] = gate->range;
-        }
-    } else if (component == ecs_id(Delay)) {
-        const Delay *delay = ptr;
-        result = BOX_AUDIO_EFFECT_DELAY;
-        if (params && ptr) {
-            params[0] = box_audio_delay_time(world, delay);
-            params[1] = delay->feedback;
-            params[2] = delay->damping;
-            params[3] = delay->ping_pong ? 1.0f : 0.0f;
-            params[4] = delay->mix;
-        }
-    } else if (component == ecs_id(Phaser)) {
-        const Phaser *phaser = ptr;
-        result = BOX_AUDIO_EFFECT_PHASER;
-        if (params && ptr) {
-            params[0] = (float)phaser->stages;
-            params[1] = phaser->rate;
-            params[2] = phaser->depth;
-            params[3] = phaser->center;
-            params[4] = phaser->feedback;
-            params[5] = phaser->mix;
-            params[6] = phaser->stereo;
-        }
-    } else if (component == ecs_id(Chorus)) {
-        const Chorus *chorus = ptr;
-        result = BOX_AUDIO_EFFECT_CHORUS;
-        if (params && ptr) {
-            params[0] = (float)chorus->voices;
-            params[1] = chorus->rate;
-            params[2] = chorus->depth;
-            params[3] = chorus->delay;
-            params[4] = chorus->mix;
-            params[5] = chorus->spread;
-            params[6] = chorus->feedback;
-        }
-    }
-
-    return result;
+    const AudioFilter *filter = ptr;
+    (void)world;
+    params[0] = filter->kind >= SynthFormant ? (float)BOX_AUDIO_SYNTH_LOWPASS :
+        (float)((uint32_t)filter->kind + 1);
 }
 
-/** Get the kind and the parameters of a Saturator, TransientShaper, Vocoder, FrequencyShifter,
- * PitchShifter, PatternGate, Rotary, BeatRepeat or TapeStop.
+/** Set the parameters of a Delay that are no copy of a member: its time, from the sync at the
+ * tempo of the Transport when the sync is positive.
  *
- * @param component The component
- * @param ptr The value of the component, may be NULL
- * @param params Receives the parameters when not NULL
- * @return The kind of the effect, BOX_AUDIO_EFFECT_NONE for another component
+ * @param world The world
+ * @param ptr The Delay
+ * @param params The parameters, with the members copied
  */
-static uint32_t box_audio_effect_params_second(
-    ecs_entity_t component,
+static void box_audio_delay_derive(
+    const ecs_world_t *world,
     const void *ptr,
     float *params)
 {
-    uint32_t result = BOX_AUDIO_EFFECT_NONE;
-    int32_t i;
-    if (component == ecs_id(Saturator)) {
-        const Saturator *saturator = ptr;
-        result = BOX_AUDIO_EFFECT_SATURATOR;
-        if (params && ptr) {
-            params[0] = saturator->drive;
-            params[1] = saturator->asymmetry;
-            params[2] = saturator->bits;
-            params[3] = saturator->mix;
-            params[4] = (float)saturator->mode;
-            params[5] = saturator->low_cut;
-            params[6] = saturator->high_cut;
-            params[7] = saturator->tone;
-            params[8] = saturator->rate;
-        }
-    } else if (component == ecs_id(TransientShaper)) {
-        const TransientShaper *shaper = ptr;
-        result = BOX_AUDIO_EFFECT_TRANSIENT_SHAPER;
-        if (params && ptr) {
-            params[0] = shaper->attack;
-            params[1] = shaper->sustain;
-        }
-    } else if (component == ecs_id(Vocoder)) {
-        const Vocoder *vocoder = ptr;
-        result = BOX_AUDIO_EFFECT_VOCODER;
-        if (params && ptr) {
-            params[0] = (float)vocoder->bands;
-            params[1] = vocoder->low;
-            params[2] = vocoder->high;
-            params[3] = vocoder->q;
-            params[4] = vocoder->attack;
-            params[5] = vocoder->release;
-            params[6] = vocoder->shift;
-            params[7] = vocoder->unvoiced;
-            params[8] = vocoder->mix;
-        }
-    } else if (component == ecs_id(FrequencyShifter)) {
-        const FrequencyShifter *shifter = ptr;
-        result = BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER;
-        if (params && ptr) {
-            params[0] = shifter->shift;
-            params[1] = shifter->mode == FrequencyRing ? 1.0f : 0.0f;
-            params[2] = shifter->stereo;
-            params[3] = shifter->feedback;
-            params[4] = shifter->mix;
-        }
-    } else if (component == ecs_id(PitchShifter)) {
-        const PitchShifter *shifter = ptr;
-        result = BOX_AUDIO_EFFECT_PITCH_SHIFTER;
-        if (params && ptr) {
-            params[0] = shifter->semitones;
-            params[1] = shifter->cents;
-            params[2] = shifter->stereo;
-            params[3] = shifter->window;
-            params[4] = shifter->feedback;
-            params[5] = shifter->mix;
-        }
-    } else if (component == ecs_id(PatternGate)) {
-        const PatternGate *gate = ptr;
-        result = BOX_AUDIO_EFFECT_PATTERN_GATE;
-        for (i = 0; params && ptr && i < BOX_AUDIO_PATTERN_GATE_STEPS; i ++) {
-            params[i] = gate->steps[i];
-        }
+    params[0] = box_audio_delay_time(world, ptr);
+}
 
-        if (params && ptr) {
-            params[BOX_AUDIO_PATTERN_GATE_STEPS] = (float)gate->length;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 1] = gate->rate;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 2] = gate->swing;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 3] = gate->attack;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 4] = gate->release;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 5] = gate->gate;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 6] = gate->floor;
-            params[BOX_AUDIO_PATTERN_GATE_STEPS + 7] = gate->mix;
-        }
-    } else if (component == ecs_id(Rotary)) {
-        const Rotary *rotary = ptr;
-        result = BOX_AUDIO_EFFECT_ROTARY;
-        if (params && ptr) {
-            params[0] = rotary->speed;
-            params[1] = rotary->horn_slow;
-            params[2] = rotary->horn_fast;
-            params[3] = rotary->drum_slow;
-            params[4] = rotary->drum_fast;
-            params[5] = rotary->acceleration;
-            params[6] = rotary->balance;
-            params[7] = rotary->spread;
-            params[8] = rotary->drive;
-            params[9] = rotary->mix;
-        }
-    } else if (component == ecs_id(BeatRepeat)) {
-        const BeatRepeat *repeat = ptr;
-        result = BOX_AUDIO_EFFECT_BEAT_REPEAT;
-        if (params && ptr) {
-            params[0] = repeat->active;
-            params[1] = repeat->slice;
-            params[2] = repeat->grid;
-            params[3] = repeat->decay;
-            params[4] = repeat->pitch;
-            params[5] = repeat->reverse;
-            params[6] = repeat->gate;
-            params[7] = repeat->mix;
-        }
-    } else if (component == ecs_id(TapeStop)) {
-        const TapeStop *stop = ptr;
-        result = BOX_AUDIO_EFFECT_TAPE_STOP;
-        if (params && ptr) {
-            params[0] = stop->active;
-            params[1] = stop->stop_time;
-            params[2] = stop->start_time;
-            params[3] = stop->curve;
+/** Check whether a parameter of a Delay is a copy of its member as the Delay is: the time is
+ * not while the sync is positive.
+ *
+ * @param ptr The Delay
+ * @param param Index of the parameter
+ * @return Whether the parameter follows its member
+ */
+static bool box_audio_delay_reaches(
+    const void *ptr,
+    int32_t param)
+{
+    const Delay *delay = ptr;
+
+    return param != 0 || !(delay->sync > 0);
+}
+
+/** Set the parameters of a FrequencyShifter that are no copy of a member: its mode, 1 for a
+ * ring modulator.
+ *
+ * @param world The world
+ * @param ptr The FrequencyShifter
+ * @param params The parameters, with the members copied
+ */
+static void box_audio_frequency_shifter_derive(
+    const ecs_world_t *world,
+    const void *ptr,
+    float *params)
+{
+    const FrequencyShifter *shifter = ptr;
+    (void)world;
+    params[1] = shifter->mode == FrequencyRing ? 1.0f : 0.0f;
+}
+
+/** A parameter copied from a float member */
+#define BOX_AUDIO_FLOAT(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, false }
+
+/** A parameter copied from a float member that is a frequency */
+#define BOX_AUDIO_HZ(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_FLOAT, true }
+
+/** A parameter copied from an int32_t or an enum member */
+#define BOX_AUDIO_INT(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_INT, false }
+
+/** A parameter copied from a bool member, 1 or 0 */
+#define BOX_AUDIO_BOOL(T, m) { (uint16_t)offsetof(T, m), BOX_AUDIO_EFFECT_BOOL, false }
+
+/** The parameters of a band of an Equalizer */
+#define BOX_AUDIO_EQ_BAND(i) BOX_AUDIO_INT(Equalizer, bands[i].kind), \
+    BOX_AUDIO_HZ(Equalizer, bands[i].frequency), BOX_AUDIO_FLOAT(Equalizer, bands[i].gain), \
+    BOX_AUDIO_FLOAT(Equalizer, bands[i].q)
+
+/** The parameters of four steps of a PatternGate */
+#define BOX_AUDIO_GATE_STEPS(i) BOX_AUDIO_FLOAT(PatternGate, steps[i]), \
+    BOX_AUDIO_FLOAT(PatternGate, steps[i + 1]), BOX_AUDIO_FLOAT(PatternGate, steps[i + 2]), \
+    BOX_AUDIO_FLOAT(PatternGate, steps[i + 3])
+
+/** The effect components, in the order an entity that has several takes the first of */
+static const box_audio_effect_desc_t box_audio_effect_table[] = {
+    { &ecs_id(Reverb), BOX_AUDIO_EFFECT_REVERB, 7, {
+        BOX_AUDIO_FLOAT(Reverb, decay), BOX_AUDIO_FLOAT(Reverb, damping),
+        BOX_AUDIO_FLOAT(Reverb, predelay), BOX_AUDIO_FLOAT(Reverb, size),
+        BOX_AUDIO_FLOAT(Reverb, mix), BOX_AUDIO_FLOAT(Reverb, shimmer),
+        BOX_AUDIO_FLOAT(Reverb, shimmer_pitch) }, NULL, NULL },
+    { &ecs_id(Equalizer), BOX_AUDIO_EFFECT_EQ, 4 * BOX_AUDIO_EQ_BANDS, {
+        BOX_AUDIO_EQ_BAND(0), BOX_AUDIO_EQ_BAND(1), BOX_AUDIO_EQ_BAND(2),
+        BOX_AUDIO_EQ_BAND(3) }, NULL, NULL },
+    { &ecs_id(AudioFilter), BOX_AUDIO_EFFECT_FILTER, 6, {
+        BOX_AUDIO_INT(AudioFilter, kind), BOX_AUDIO_HZ(AudioFilter, cutoff),
+        BOX_AUDIO_FLOAT(AudioFilter, resonance), BOX_AUDIO_INT(AudioFilter, slope),
+        BOX_AUDIO_FLOAT(AudioFilter, mix), BOX_AUDIO_FLOAT(AudioFilter, drive) },
+        box_audio_filter_derive, NULL },
+    { &ecs_id(Compressor), BOX_AUDIO_EFFECT_COMPRESSOR, 7, {
+        BOX_AUDIO_FLOAT(Compressor, threshold), BOX_AUDIO_FLOAT(Compressor, ratio),
+        BOX_AUDIO_FLOAT(Compressor, attack), BOX_AUDIO_FLOAT(Compressor, release),
+        BOX_AUDIO_FLOAT(Compressor, knee), BOX_AUDIO_FLOAT(Compressor, makeup),
+        BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL },
+    { &ecs_id(Gate), BOX_AUDIO_EFFECT_GATE, 5, {
+        BOX_AUDIO_FLOAT(Gate, threshold), BOX_AUDIO_FLOAT(Gate, attack),
+        BOX_AUDIO_FLOAT(Gate, hold), BOX_AUDIO_FLOAT(Gate, release),
+        BOX_AUDIO_FLOAT(Gate, range) }, NULL, NULL },
+    { &ecs_id(Delay), BOX_AUDIO_EFFECT_DELAY, 5, {
+        BOX_AUDIO_FLOAT(Delay, time), BOX_AUDIO_FLOAT(Delay, feedback),
+        BOX_AUDIO_HZ(Delay, damping), BOX_AUDIO_BOOL(Delay, ping_pong),
+        BOX_AUDIO_FLOAT(Delay, mix) }, box_audio_delay_derive, box_audio_delay_reaches },
+    { &ecs_id(Phaser), BOX_AUDIO_EFFECT_PHASER, 7, {
+        BOX_AUDIO_INT(Phaser, stages), BOX_AUDIO_FLOAT(Phaser, rate),
+        BOX_AUDIO_FLOAT(Phaser, depth), BOX_AUDIO_HZ(Phaser, center),
+        BOX_AUDIO_FLOAT(Phaser, feedback), BOX_AUDIO_FLOAT(Phaser, mix),
+        BOX_AUDIO_FLOAT(Phaser, stereo) }, NULL, NULL },
+    { &ecs_id(Chorus), BOX_AUDIO_EFFECT_CHORUS, 7, {
+        BOX_AUDIO_INT(Chorus, voices), BOX_AUDIO_FLOAT(Chorus, rate),
+        BOX_AUDIO_FLOAT(Chorus, depth), BOX_AUDIO_FLOAT(Chorus, delay),
+        BOX_AUDIO_FLOAT(Chorus, mix), BOX_AUDIO_FLOAT(Chorus, spread),
+        BOX_AUDIO_FLOAT(Chorus, feedback) }, NULL, NULL },
+    { &ecs_id(Saturator), BOX_AUDIO_EFFECT_SATURATOR, 9, {
+        BOX_AUDIO_FLOAT(Saturator, drive), BOX_AUDIO_FLOAT(Saturator, asymmetry),
+        BOX_AUDIO_FLOAT(Saturator, bits), BOX_AUDIO_FLOAT(Saturator, mix),
+        BOX_AUDIO_INT(Saturator, mode), BOX_AUDIO_FLOAT(Saturator, low_cut),
+        BOX_AUDIO_FLOAT(Saturator, high_cut), BOX_AUDIO_FLOAT(Saturator, tone),
+        BOX_AUDIO_FLOAT(Saturator, rate) }, NULL, NULL },
+    { &ecs_id(TransientShaper), BOX_AUDIO_EFFECT_TRANSIENT_SHAPER, 2, {
+        BOX_AUDIO_FLOAT(TransientShaper, attack), BOX_AUDIO_FLOAT(TransientShaper, sustain) },
+        NULL, NULL },
+    { &ecs_id(FrequencyShifter), BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER, 5, {
+        BOX_AUDIO_FLOAT(FrequencyShifter, shift), BOX_AUDIO_INT(FrequencyShifter, mode),
+        BOX_AUDIO_FLOAT(FrequencyShifter, stereo), BOX_AUDIO_FLOAT(FrequencyShifter, feedback),
+        BOX_AUDIO_FLOAT(FrequencyShifter, mix) }, box_audio_frequency_shifter_derive, NULL },
+    { &ecs_id(PitchShifter), BOX_AUDIO_EFFECT_PITCH_SHIFTER, 6, {
+        BOX_AUDIO_FLOAT(PitchShifter, semitones), BOX_AUDIO_FLOAT(PitchShifter, cents),
+        BOX_AUDIO_FLOAT(PitchShifter, stereo), BOX_AUDIO_FLOAT(PitchShifter, window),
+        BOX_AUDIO_FLOAT(PitchShifter, feedback), BOX_AUDIO_FLOAT(PitchShifter, mix) },
+        NULL, NULL },
+    { &ecs_id(PatternGate), BOX_AUDIO_EFFECT_PATTERN_GATE, BOX_AUDIO_PATTERN_GATE_STEPS + 8, {
+        BOX_AUDIO_GATE_STEPS(0), BOX_AUDIO_GATE_STEPS(4), BOX_AUDIO_GATE_STEPS(8),
+        BOX_AUDIO_GATE_STEPS(12), BOX_AUDIO_INT(PatternGate, length),
+        BOX_AUDIO_FLOAT(PatternGate, rate), BOX_AUDIO_FLOAT(PatternGate, swing),
+        BOX_AUDIO_FLOAT(PatternGate, attack), BOX_AUDIO_FLOAT(PatternGate, release),
+        BOX_AUDIO_FLOAT(PatternGate, gate), BOX_AUDIO_FLOAT(PatternGate, floor),
+        BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL },
+    { &ecs_id(Rotary), BOX_AUDIO_EFFECT_ROTARY, 10, {
+        BOX_AUDIO_FLOAT(Rotary, speed), BOX_AUDIO_FLOAT(Rotary, horn_slow),
+        BOX_AUDIO_FLOAT(Rotary, horn_fast), BOX_AUDIO_FLOAT(Rotary, drum_slow),
+        BOX_AUDIO_FLOAT(Rotary, drum_fast), BOX_AUDIO_FLOAT(Rotary, acceleration),
+        BOX_AUDIO_FLOAT(Rotary, balance), BOX_AUDIO_FLOAT(Rotary, spread),
+        BOX_AUDIO_FLOAT(Rotary, drive), BOX_AUDIO_FLOAT(Rotary, mix) }, NULL, NULL },
+    { &ecs_id(BeatRepeat), BOX_AUDIO_EFFECT_BEAT_REPEAT, 8, {
+        BOX_AUDIO_FLOAT(BeatRepeat, active), BOX_AUDIO_FLOAT(BeatRepeat, slice),
+        BOX_AUDIO_FLOAT(BeatRepeat, grid), BOX_AUDIO_FLOAT(BeatRepeat, decay),
+        BOX_AUDIO_FLOAT(BeatRepeat, pitch), BOX_AUDIO_FLOAT(BeatRepeat, reverse),
+        BOX_AUDIO_FLOAT(BeatRepeat, gate), BOX_AUDIO_FLOAT(BeatRepeat, mix) }, NULL, NULL },
+    { &ecs_id(TapeStop), BOX_AUDIO_EFFECT_TAPE_STOP, 4, {
+        BOX_AUDIO_FLOAT(TapeStop, active), BOX_AUDIO_FLOAT(TapeStop, stop_time),
+        BOX_AUDIO_FLOAT(TapeStop, start_time), BOX_AUDIO_FLOAT(TapeStop, curve) },
+        NULL, NULL },
+    { &ecs_id(Vocoder), BOX_AUDIO_EFFECT_VOCODER, 9, {
+        BOX_AUDIO_INT(Vocoder, bands), BOX_AUDIO_FLOAT(Vocoder, low),
+        BOX_AUDIO_FLOAT(Vocoder, high), BOX_AUDIO_FLOAT(Vocoder, q),
+        BOX_AUDIO_FLOAT(Vocoder, attack), BOX_AUDIO_FLOAT(Vocoder, release),
+        BOX_AUDIO_FLOAT(Vocoder, shift), BOX_AUDIO_FLOAT(Vocoder, unvoiced),
+        BOX_AUDIO_FLOAT(Vocoder, mix) }, NULL, NULL }
+};
+
+const box_audio_effect_desc_t* box_audio_effect_descs(
+    int32_t *count)
+{
+    *count = (int32_t)(sizeof(box_audio_effect_table) / sizeof(box_audio_effect_table[0]));
+
+    return box_audio_effect_table;
+}
+
+const box_audio_effect_desc_t* box_audio_effect_desc(
+    ecs_entity_t component)
+{
+    const box_audio_effect_desc_t *result = NULL;
+    int32_t i, count;
+    const box_audio_effect_desc_t *descs = box_audio_effect_descs(&count);
+    for (i = 0; i < count && component && !result; i ++) {
+        if (*descs[i].component == component) {
+            result = &descs[i];
         }
     }
 
@@ -313,58 +271,85 @@ uint32_t box_audio_module_effect_params(
     const void *ptr,
     float *params)
 {
-    uint32_t result = BOX_AUDIO_EFFECT_NONE;
+    const box_audio_effect_desc_t *desc = box_audio_effect_desc(component);
     int32_t i;
     for (i = 0; params && i < BOX_AUDIO_EFFECT_PARAMS; i ++) {
         params[i] = 0;
     }
 
-    if (!component) {
+    for (i = 0; desc && params && ptr && i < desc->count; i ++) {
+        const box_audio_effect_param_desc_t *p = &desc->params[i];
+        const void *member = (const char*)ptr + p->offset;
+        if (p->value == BOX_AUDIO_EFFECT_INT) {
+            params[i] = (float)*(const int32_t*)member;
+        } else if (p->value == BOX_AUDIO_EFFECT_BOOL) {
+            params[i] = *(const bool*)member ? 1.0f : 0.0f;
+        } else {
+            params[i] = *(const float*)member;
+        }
+    }
+
+    if (desc && params && ptr && desc->derive) {
+        desc->derive(world, ptr, params);
+    }
+
+    return desc ? desc->kind : BOX_AUDIO_EFFECT_NONE;
+}
+
+int32_t box_audio_effect_member_param(
+    const ecs_world_t *world,
+    ecs_entity_t component,
+    const void *ptr,
+    const char *member,
+    bool *frequency)
+{
+    const box_audio_effect_desc_t *desc = box_audio_effect_desc(component);
+    uint64_t copy[BOX_AUDIO_AUTOMATION_COMPONENT / 8] = {0};
+    ecs_meta_cursor_t cur;
+    char *error = NULL;
+    int32_t i, offset, result = -1;
+    *frequency = false;
+    if (!desc) {
         goto done;
     }
 
-    result = box_audio_effect_params_first(world, component, ptr, params);
-    if (result == BOX_AUDIO_EFFECT_NONE) {
-        result = box_audio_effect_params_second(component, ptr, params);
+    error = box_audio_member_cursor(world, component, copy, member, &cur);
+    if (error) {
+        goto done;
+    }
+
+    offset = (int32_t)((char*)ecs_meta_get_ptr(&cur) - (char*)copy);
+    for (i = 0; i < desc->count && result < 0; i ++) {
+        const box_audio_effect_param_desc_t *p = &desc->params[i];
+        if (p->offset == offset && p->value == BOX_AUDIO_EFFECT_FLOAT &&
+            (!desc->reaches || desc->reaches(ptr, i)))
+        {
+            result = i;
+            *frequency = p->frequency;
+        }
     }
 
 done:
+    ecs_os_free(error);
+
     return result;
-}
-
-int32_t box_audio_module_effect_components(
-    ecs_entity_t *out)
-{
-    const ecs_entity_t components[] = {
-        ecs_id(Reverb), ecs_id(Equalizer), ecs_id(AudioFilter), ecs_id(Compressor),
-        ecs_id(Gate), ecs_id(Delay), ecs_id(Phaser), ecs_id(Chorus), ecs_id(Saturator),
-        ecs_id(TransientShaper), ecs_id(FrequencyShifter), ecs_id(PitchShifter),
-        ecs_id(PatternGate), ecs_id(Rotary), ecs_id(BeatRepeat), ecs_id(TapeStop),
-        ecs_id(Vocoder)
-    };
-    int32_t i, count = (int32_t)(sizeof(components) / sizeof(components[0]));
-    count = count < BOX_AUDIO_EFFECT_COMPONENTS ? count : BOX_AUDIO_EFFECT_COMPONENTS;
-    for (i = 0; i < count; i ++) {
-        out[i] = components[i];
-    }
-
-    return count;
 }
 
 ecs_entity_t box_audio_module_effect_component(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
-    ecs_entity_t components[BOX_AUDIO_EFFECT_COMPONENTS], result = 0;
+    const box_audio_effect_desc_t *descs;
+    ecs_entity_t result = 0;
     int32_t i, count;
     if (!e || !ecs_is_alive(world, e)) {
         goto done;
     }
 
-    count = box_audio_module_effect_components(components);
+    descs = box_audio_effect_descs(&count);
     for (i = 0; i < count && !result; i ++) {
-        if (ecs_has_id(world, e, components[i])) {
-            result = components[i];
+        if (ecs_has_id(world, e, *descs[i].component)) {
+            result = *descs[i].component;
         }
     }
 

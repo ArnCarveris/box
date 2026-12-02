@@ -261,35 +261,6 @@ const char* box_audio_modulator_status(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Find the index of the parameter of an effect a float member of its component becomes, by
- * writing two marks into copies of the component and looking for them in the params its
- * builder makes.
- *
- * @param world The world
- * @param component The effect component
- * @param ptr The value of the component
- * @param size Bytes of the component, at most BOX_AUDIO_AUTOMATION_COMPONENT
- * @param member The path of the member
- * @return The index, -1 when the member reaches no parameter as it is
- */
-int32_t box_audio_effect_member_param(
-    const ecs_world_t *world,
-    ecs_entity_t component,
-    const void *ptr,
-    ecs_size_t size,
-    const char *member);
-
-/** Check whether a member of an effect is a frequency, which AudioModOctaves applies to: a
- * cutoff, a center, the frequency of a band or the damping of a Delay.
- *
- * @param component The effect component
- * @param member The path of the member
- * @return Whether it is a frequency
- */
-bool box_audio_member_frequency(
-    ecs_entity_t component,
-    const char *member);
-
 /** Get the macro slot of the core of an AudioMacro, as of the last box_audio_macros_sync.
  *
  * @param world The world

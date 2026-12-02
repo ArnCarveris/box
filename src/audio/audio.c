@@ -1054,6 +1054,20 @@ static void box_audio_music_register(
     box_types_default(world, ClipPlacement, { .gain = 1.0f });
 }
 
+/** Give every effect component the AudioEffectState of its slot.
+ *
+ * @param world The world
+ */
+static void box_audio_effects_with_state(
+    ecs_world_t *world)
+{
+    int32_t i, count;
+    const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
+    for (i = 0; i < count; i ++) {
+        ecs_add_pair(world, *effects[i].component, EcsWith, ecs_id(AudioEffectState));
+    }
+}
+
 /** Register the components the module keeps its state in, and add them with the
  * With trait to the components they belong to.
  *
@@ -1095,24 +1109,8 @@ static void box_audio_state_register(
     ecs_add_pair(world, ecs_id(AudioBus), EcsWith, ecs_id(AudioBusState));
     ecs_add_pair(world, ecs_id(AudioSource), EcsWith, ecs_id(AudioVoice));
     ecs_add_pair(world, ecs_id(AudioEmitter), EcsWith, ecs_id(AudioEmitterState));
-    ecs_add_pair(world, ecs_id(Reverb), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Equalizer), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(AudioFilter), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Compressor), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Gate), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Delay), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Phaser), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Chorus), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Saturator), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(TransientShaper), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Vocoder), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(FrequencyShifter), EcsWith, ecs_id(AudioEffectState));
+    box_audio_effects_with_state(world);
     ecs_add_pair(world, ecs_id(AudioModulator), EcsWith, ecs_id(AudioModulatorState));
-    ecs_add_pair(world, ecs_id(PitchShifter), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(PatternGate), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(Rotary), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(BeatRepeat), EcsWith, ecs_id(AudioEffectState));
-    ecs_add_pair(world, ecs_id(TapeStop), EcsWith, ecs_id(AudioEffectState));
     ecs_add_pair(world, ecs_id(SoundFile), EcsWith, ecs_id(AudioSample));
     ecs_add_pair(world, ecs_id(AudioStream), EcsWith, ecs_id(AudioMusic));
     ecs_add_pair(world, ecs_id(SynthSound), EcsWith, ecs_id(AudioSoundId));
