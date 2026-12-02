@@ -182,29 +182,70 @@ void box_gpu_materials_clear(
     ecs_map_clear(&gpu->materials);
 }
 
-void box_gpu_texture_init(
-    box_gpu_t *gpu)
+int32_t box_gpu_material_layout_entries(
+    WGPUBindGroupLayoutEntry *out)
 {
-    WGPUBindGroupLayoutEntry entries[BOX_RENDER_TEXTURE_SLOTS + 3];
-    WGPUBindGroupLayoutEntry kind = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING,
-        WGPUShaderStage_Fragment, 4 * sizeof(uint32_t));
-    uint32_t kinds[BOX_GPU_DRAW_KINDS * BOX_GPU_DRAW_KIND_STRIDE / sizeof(uint32_t)] = {0};
-    int32_t i;
+    int32_t i, n = 0;
     for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        entries[i] = box_gpu_entry_texture((uint32_t)i, WGPUShaderStage_Fragment,
+        out[n ++] = box_gpu_entry_texture((uint32_t)i, WGPUShaderStage_Fragment,
             WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     }
 
-    entries[BOX_RENDER_TEXTURE_SLOTS] = box_gpu_entry_sampler(BOX_RENDER_TEXTURE_SLOTS,
-        WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering);
-    entries[BOX_RENDER_TEXTURE_SLOTS + 1] = kind;
-    entries[BOX_RENDER_TEXTURE_SLOTS + 2] = box_gpu_entry_texture(BOX_GPU_MATERIAL_FOAM_BINDING,
-        WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
-    WGPUBindGroupLayoutDescriptor layout = {
-        .entryCount = BOX_RENDER_TEXTURE_SLOTS + 3,
-        .entries = entries
-    };
-    gpu->material_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    out[n ++] = box_gpu_entry_sampler(BOX_RENDER_TEXTURE_SLOTS, WGPUShaderStage_Fragment,
+        WGPUSamplerBindingType_Filtering);
+    out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
+        4 * sizeof(uint32_t));
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_MATERIAL_FOAM_BINDING, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+
+    return n;
+}
+
+int32_t box_gpu_blend_layout_entries(
+    WGPUBindGroupLayoutEntry *out)
+{
+    int32_t i, n = 0;
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_EMISSIVE, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_sampler(BOX_GPU_BLEND_SAMPLER, WGPUShaderStage_Fragment,
+        WGPUSamplerBindingType_Filtering);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_MASK, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
+    out[n ++] = box_gpu_entry_uniform(BOX_GPU_BLEND_UNIFORMS, WGPUShaderStage_Fragment,
+        sizeof(box_gpu_blend_uniforms_t));
+    for (i = 0; i < BOX_RENDER_BLEND_MAPS; i ++) {
+        out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_ARRAYS + (uint32_t)i,
+            WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2DArray);
+    }
+
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_HEIGHTS, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_texture(BOX_GPU_BLEND_BAKE, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
+    out[n ++] = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING, WGPUShaderStage_Fragment,
+        4 * sizeof(uint32_t));
+
+    return n;
+}
+
+void box_gpu_texture_init(
+    box_gpu_t *gpu)
+{
+    WGPUBindGroupLayoutEntry entries[BOX_GPU_BLEND_ENTRIES > BOX_GPU_MATERIAL_ENTRIES
+        ? BOX_GPU_BLEND_ENTRIES : BOX_GPU_MATERIAL_ENTRIES];
+    uint32_t kinds[BOX_GPU_DRAW_KINDS * BOX_GPU_DRAW_KIND_STRIDE / sizeof(uint32_t)] = {0};
+    int32_t i;
+    gpu->material_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+        &(WGPUBindGroupLayoutDescriptor){
+            .entryCount = (size_t)box_gpu_material_layout_entries(entries),
+            .entries = entries
+        });
+    gpu->blend_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+        &(WGPUBindGroupLayoutDescriptor){
+            .entryCount = (size_t)box_gpu_blend_layout_entries(entries),
+            .entries = entries
+        });
     for (i = 0; i < BOX_GPU_DRAW_KINDS; i ++) {
         uint32_t *k = &kinds[i * BOX_GPU_DRAW_KIND_STRIDE / sizeof(uint32_t)];
         k[0] = (uint32_t)i & 15u;
@@ -217,31 +258,6 @@ void box_gpu_texture_init(
         .size = sizeof(kinds)
     });
     wgpuQueueWriteBuffer(gpu->queue, gpu->draw_kinds, 0, kinds, sizeof(kinds));
-    WGPUBindGroupLayoutEntry blend[BOX_GPU_BLEND_ENTRIES] = {
-        box_gpu_entry_texture(BOX_GPU_BLEND_EMISSIVE, WGPUShaderStage_Fragment,
-            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
-        box_gpu_entry_sampler(BOX_GPU_BLEND_SAMPLER, WGPUShaderStage_Fragment,
-            WGPUSamplerBindingType_Filtering),
-        box_gpu_entry_texture(BOX_GPU_BLEND_MASK, WGPUShaderStage_Fragment,
-            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
-        box_gpu_entry_uniform(BOX_GPU_BLEND_UNIFORMS, WGPUShaderStage_Fragment,
-            sizeof(box_gpu_blend_uniforms_t))
-    };
-    blend[BOX_GPU_BLEND_ENTRIES - 1] = kind;
-    blend[BOX_GPU_BLEND_ENTRIES - 2] = box_gpu_entry_texture(BOX_GPU_BLEND_BAKE,
-        WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
-    for (i = 0; i < BOX_RENDER_BLEND_SOURCES; i ++) {
-        uint32_t binding = i == BOX_RENDER_BLEND_HEIGHT
-            ? BOX_GPU_BLEND_HEIGHTS : BOX_GPU_BLEND_ARRAYS + (uint32_t)i;
-        blend[4 + i] = box_gpu_entry_texture(binding, WGPUShaderStage_Fragment,
-            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2DArray);
-    }
-
-    gpu->blend_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){
-            .entryCount = BOX_GPU_BLEND_ENTRIES,
-            .entries = blend
-        });
     gpu->white = box_gpu_texture_new(gpu, 1, 1, box_gpu_white, false);
     WGPUTextureViewDescriptor heights = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     heights.format = BOX_GPU_TEXTURE_FORMAT;
@@ -976,13 +992,97 @@ WGPUTextureView box_gpu_texture_cookie(
     return tex && box_gpu_texture_filterable(tex) ? tex->linear : NULL;
 }
 
+int32_t box_gpu_material_entries(
+    box_gpu_t *gpu,
+    const uint32_t *textures,
+    uint32_t wrap,
+    uint32_t anisotropy,
+    WGPUBindGroupEntry *out)
+{
+    int32_t i, n = 0;
+    box_gpu_material_mips(gpu, textures);
+    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
+        out[n ++] = (WGPUBindGroupEntry){
+            .binding = (uint32_t)i,
+            .textureView = box_gpu_material_view(gpu, textures[i], i)
+        };
+    }
+
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_RENDER_TEXTURE_SLOTS,
+        .sampler = box_gpu_texture_sampler(gpu, wrap, anisotropy)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_DRAW_KIND_BINDING,
+        .buffer = gpu->draw_kinds,
+        .size = 4 * sizeof(uint32_t)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_MATERIAL_FOAM_BINDING,
+        .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS],
+            BOX_RENDER_TEXTURE_SLOTS)
+    };
+
+    return n;
+}
+
+int32_t box_gpu_blend_entries(
+    box_gpu_t *gpu,
+    const box_gpu_blend_group_t *g,
+    WGPUTextureView heights,
+    WGPUBindGroupEntry *out)
+{
+    uint32_t bake_layout, bake_serial;
+    int32_t i, n = 0;
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_EMISSIVE,
+        .textureView = box_gpu_material_view(gpu, g->emissive, 1)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_SAMPLER,
+        .sampler = box_gpu_texture_sampler(gpu, g->wrap, g->anisotropy)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_MASK,
+        .textureView = box_gpu_blend_mask_view(gpu, &g->blend)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_UNIFORMS,
+        .buffer = g->uniforms,
+        .offset = 0,
+        .size = sizeof(box_gpu_blend_uniforms_t)
+    };
+    for (i = 0; i < BOX_RENDER_BLEND_MAPS; i ++) {
+        out[n ++] = (WGPUBindGroupEntry){
+            .binding = BOX_GPU_BLEND_ARRAYS + (uint32_t)i,
+            .textureView = g->arrays[i]->view
+        };
+    }
+
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_HEIGHTS,
+        .textureView = heights
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_BLEND_BAKE,
+        .textureView = box_gpu_terrain_bake_view(gpu, &g->blend, &bake_layout, &bake_serial)
+    };
+    out[n ++] = (WGPUBindGroupEntry){
+        .binding = BOX_GPU_DRAW_KIND_BINDING,
+        .buffer = gpu->draw_kinds,
+        .size = 4 * sizeof(uint32_t)
+    };
+
+    return n;
+}
+
 WGPUBindGroup box_gpu_material_group(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b)
 {
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES];
-    WGPUBindGroupEntry entries[BOX_RENDER_TEXTURE_SLOTS + 3];
+    WGPUBindGroupEntry entries[BOX_GPU_MATERIAL_ENTRIES];
     uint32_t anisotropy = packet->anisotropy;
     WGPUBindGroup result = NULL;
     box_gpu_material_t *m = NULL;
@@ -1025,31 +1125,10 @@ WGPUBindGroup box_gpu_material_group(
         m = m->next;
     }
 
-    box_gpu_material_mips(gpu, textures);
-    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        entries[i] = (WGPUBindGroupEntry){
-            .binding = (uint32_t)i,
-            .textureView = box_gpu_material_view(gpu, textures[i], i)
-        };
-    }
-
-    entries[BOX_RENDER_TEXTURE_SLOTS] = (WGPUBindGroupEntry){
-        .binding = BOX_RENDER_TEXTURE_SLOTS,
-        .sampler = box_gpu_texture_sampler(gpu, b->wrap, anisotropy)
-    };
-    entries[BOX_RENDER_TEXTURE_SLOTS + 1] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_DRAW_KIND_BINDING,
-        .buffer = gpu->draw_kinds,
-        .size = 4 * sizeof(uint32_t)
-    };
-    entries[BOX_RENDER_TEXTURE_SLOTS + 2] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_MATERIAL_FOAM_BINDING,
-        .textureView = box_gpu_material_view(gpu, textures[BOX_RENDER_TEXTURE_SLOTS],
-            BOX_RENDER_TEXTURE_SLOTS)
-    };
     WGPUBindGroupDescriptor desc = {
         .layout = gpu->material_layout,
-        .entryCount = BOX_RENDER_TEXTURE_SLOTS + 3,
+        .entryCount = (size_t)box_gpu_material_entries(gpu, textures, b->wrap, anisotropy,
+            entries),
         .entries = entries
     };
     m = ecs_os_calloc_t(box_gpu_material_t);
@@ -1444,7 +1523,7 @@ static void box_gpu_blend_group_bind(
     u.grass = g->grass;
     u.terrain = terrain
         ? terrain->terrain_mask_texels | (terrain->terrain_mask_columns << 16) : 0;
-    WGPUTextureView bake = box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
+    box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
     for (m = 0; g->arrays[BOX_RENDER_BLEND_HEIGHT] && m < (int32_t)u.count; m ++) {
         uint32_t serial = g->arrays[BOX_RENDER_BLEND_HEIGHT]->serials[m];
         if (serial && serial != UINT32_MAX) {
@@ -1461,57 +1540,19 @@ static void box_gpu_blend_group_bind(
 
     wgpuQueueWriteBuffer(gpu->queue, g->uniforms, 0, &u, sizeof(u));
     box_gpu_material_mips(gpu, textures);
-    WGPUBindGroupEntry entries[BOX_GPU_BLEND_ENTRIES] = {
-        {
-            .binding = BOX_GPU_BLEND_EMISSIVE,
-            .textureView = box_gpu_material_view(gpu, g->emissive, 1)
-        },
-        {
-            .binding = BOX_GPU_BLEND_SAMPLER,
-            .sampler = box_gpu_texture_sampler(gpu, g->wrap, g->anisotropy)
-        },
-        {
-            .binding = BOX_GPU_BLEND_MASK,
-            .textureView = box_gpu_blend_mask_view(gpu, &g->blend)
-        },
-        {
-            .binding = BOX_GPU_BLEND_UNIFORMS,
-            .buffer = g->uniforms,
-            .offset = 0,
-            .size = sizeof(box_gpu_blend_uniforms_t)
-        }
-    };
-    entries[BOX_GPU_BLEND_ENTRIES - 1] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_DRAW_KIND_BINDING,
-        .buffer = gpu->draw_kinds,
-        .size = 4 * sizeof(uint32_t)
-    };
-    entries[BOX_GPU_BLEND_ENTRIES - 2] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_BLEND_BAKE,
-        .textureView = bake
-    };
-    for (m = 0; m < BOX_RENDER_BLEND_MAPS; m ++) {
-        entries[4 + m] = (WGPUBindGroupEntry){
-            .binding = BOX_GPU_BLEND_ARRAYS + (uint32_t)m,
-            .textureView = g->arrays[m]->view
-        };
-        g->versions[m] = g->arrays[m]->version;
+    WGPUBindGroupEntry entries[BOX_GPU_BLEND_ENTRIES];
+    int32_t count = box_gpu_blend_entries(gpu, g, g->arrays[BOX_RENDER_BLEND_HEIGHT]
+        ? g->arrays[BOX_RENDER_BLEND_HEIGHT]->view : gpu->blend_flat_heights, entries);
+    for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
+        g->versions[m] = g->arrays[m] ? g->arrays[m]->version : 0;
     }
-
-    entries[4 + BOX_RENDER_BLEND_HEIGHT] = (WGPUBindGroupEntry){
-        .binding = BOX_GPU_BLEND_HEIGHTS,
-        .textureView = g->arrays[BOX_RENDER_BLEND_HEIGHT]
-            ? g->arrays[BOX_RENDER_BLEND_HEIGHT]->view : gpu->blend_flat_heights
-    };
-    g->versions[BOX_RENDER_BLEND_HEIGHT] = g->arrays[BOX_RENDER_BLEND_HEIGHT]
-        ? g->arrays[BOX_RENDER_BLEND_HEIGHT]->version : 0;
 
     g->mask_serial = box_gpu_blend_mask_serial(gpu, &g->blend);
     g->emissive_serial = box_gpu_blend_serial(gpu, g->emissive);
     g->bound = gpu->blend_frame;
     g->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = gpu->blend_layout,
-        .entryCount = BOX_GPU_BLEND_ENTRIES,
+        .entryCount = (size_t)count,
         .entries = entries
     });
 }

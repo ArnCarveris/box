@@ -69,6 +69,72 @@ typedef struct box_gpu_blend_uniforms_t {
                          *   without one */
 } box_gpu_blend_uniforms_t;
 
+/** Binding of the texture array of the layer maps in the layers group of the plain variant
+ * (layer_maps of mesh_layers.wgsl); the blend variant binds them in the heights after the
+ * heights of its layers */
+#define BOX_GPU_LAYER_MAPS_BINDING (13)
+
+/** Binding of the uniform buffer of the first layer, the others follow */
+#define BOX_GPU_LAYER_UNIFORMS_BINDING (14)
+
+/** Entries of the material group that box_gpu_texture_init makes material_layout of: the
+ * texture slots, the sampler, the draw kind and the foam */
+#define BOX_GPU_MATERIAL_ENTRIES (BOX_RENDER_TEXTURE_SLOTS + 3)
+
+/** Entries of the layers group of the plain variant: the material group, the array and the four
+ * layer buffers */
+#define BOX_GPU_LAYER_ENTRIES (BOX_GPU_MATERIAL_ENTRIES + 1 + BOX_RENDER_LAYERS)
+
+/** Entries of the layers group of the blend variant: the blend group and the four layer
+ * buffers */
+#define BOX_GPU_BLEND_LAYER_ENTRIES (BOX_GPU_BLEND_ENTRIES + BOX_RENDER_LAYERS)
+
+/** Describe the bindings of the material group.
+ *
+ * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_material_layout_entries(
+    WGPUBindGroupLayoutEntry *out);
+
+/** Describe the bindings of the blend group.
+ *
+ * @param out Receives BOX_GPU_BLEND_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_blend_layout_entries(
+    WGPUBindGroupLayoutEntry *out);
+
+/** Write the entries of a material group of textures, queueing the mips of its color layers.
+ *
+ * @param gpu The backend
+ * @param textures Texture handles of the slots and the foam, 0 for the default
+ * @param wrap TextureWrap of the sampler
+ * @param anisotropy Anisotropic samples of the sampler
+ * @param out Receives BOX_GPU_MATERIAL_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_material_entries(
+    box_gpu_t *gpu,
+    const uint32_t *textures,
+    uint32_t wrap,
+    uint32_t anisotropy,
+    WGPUBindGroupEntry *out);
+
+/** Write the entries of the group of a blend.
+ *
+ * @param gpu The backend
+ * @param g The blend group, with its arrays and uniforms
+ * @param heights View bound at BOX_GPU_BLEND_HEIGHTS
+ * @param out Receives BOX_GPU_BLEND_ENTRIES entries
+ * @return The number of entries
+ */
+int32_t box_gpu_blend_entries(
+    box_gpu_t *gpu,
+    const box_gpu_blend_group_t *g,
+    WGPUTextureView heights,
+    WGPUBindGroupEntry *out);
+
 /** Queue the textures a new bind group binds in a color layer whose levels average stored values.
  *
  * @param gpu The backend
