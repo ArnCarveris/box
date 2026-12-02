@@ -16,15 +16,16 @@
     },
     "lang.c": {
         "c-standard": "c11",
+        "defines": [
+            "BOX_RENDER_WGPU"
+        ],
         "${os Darwin}": {
             "defines": [
-                "BOX_PLATFORM_GLFW",
-                "BOX_RENDER_WGPU"
+                "BOX_PLATFORM_GLFW"
             ]
         },
         "${os Emscripten}": {
             "defines": [
-                "BOX_RENDER_WGPU",
                 "_GNU_SOURCE"
             ],
             "cflags": [
@@ -34,7 +35,6 @@
         },
         "${os Linux}": {
             "defines": [
-                "BOX_RENDER_WGPU",
                 "_GNU_SOURCE"
             ],
             "cflags": [
@@ -44,7 +44,6 @@
         "${os Windows}": {
             "defines": [
                 "BOX_PLATFORM_GLFW",
-                "BOX_RENDER_WGPU",
                 "flecs_STATIC",
                 "box_STATIC",
                 "_CRT_SECURE_NO_WARNINGS"
@@ -130,15 +129,29 @@
             "repository": "https://github.com/nothings/stb.git",
             "commit": "28d546d5eb77d4585506a20480f4de2e706dff4c",
             "header-only": true
+        },
+        "miniaudio": {
+            "repository": "https://github.com/mackron/miniaudio.git",
+            "tag": "0.11.26",
+            "header-only": true
+        },
+        "resvg": {
+            "repository": "https://github.com/linebender/resvg.git",
+            "tag": "v0.47.0",
+            "subdir": "crates/c-api",
+            "build-system": "cargo",
+            "library": "resvg",
+            "cargo-args": [
+                "--no-default-features",
+                "--features=text,system-fonts,memmap-fonts"
+            ],
+            "include": [
+                "."
+            ]
         }
     },
     "${os Darwin}": {
         "bundle": {
-            "miniaudio": {
-                "repository": "https://github.com/mackron/miniaudio.git",
-                "tag": "0.11.26",
-                "header-only": true
-            },
             "glfw": {
                 "repository": "https://github.com/glfw/glfw.git",
                 "tag": "3.4",
@@ -158,20 +171,6 @@
                     "ffi",
                     "ffi/webgpu-headers"
                 ]
-            },
-            "resvg": {
-                "repository": "https://github.com/linebender/resvg.git",
-                "tag": "v0.47.0",
-                "subdir": "crates/c-api",
-                "build-system": "cargo",
-                "library": "resvg",
-                "cargo-args": [
-                    "--no-default-features",
-                    "--features=text,system-fonts,memmap-fonts"
-                ],
-                "include": [
-                    "."
-                ]
             }
         }
     },
@@ -179,36 +178,10 @@
         "rules": [{
             "ext": "src/audio/core/core.c",
             "command": "python3 {project}/tools/audio_core.py {input} {out_dir} {project}"
-        }],
-        "bundle": {
-            "miniaudio": {
-                "repository": "https://github.com/mackron/miniaudio.git",
-                "tag": "0.11.26",
-                "header-only": true
-            },
-            "resvg": {
-                "repository": "https://github.com/linebender/resvg.git",
-                "tag": "v0.47.0",
-                "subdir": "crates/c-api",
-                "build-system": "cargo",
-                "library": "resvg",
-                "cargo-args": [
-                    "--no-default-features",
-                    "--features=text,system-fonts,memmap-fonts"
-                ],
-                "include": [
-                    "."
-                ]
-            }
-        }
+        }]
     },
     "${os Linux}": {
         "bundle": {
-            "miniaudio": {
-                "repository": "https://github.com/mackron/miniaudio.git",
-                "tag": "0.11.26",
-                "header-only": true
-            },
             "wgpu_native": {
                 "repository": "https://github.com/gfx-rs/wgpu-native.git",
                 "tag": "v29.0.1.1",
@@ -218,30 +191,11 @@
                     "ffi",
                     "ffi/webgpu-headers"
                 ]
-            },
-            "resvg": {
-                "repository": "https://github.com/linebender/resvg.git",
-                "tag": "v0.47.0",
-                "subdir": "crates/c-api",
-                "build-system": "cargo",
-                "library": "resvg",
-                "cargo-args": [
-                    "--no-default-features",
-                    "--features=text,system-fonts,memmap-fonts"
-                ],
-                "include": [
-                    "."
-                ]
             }
         }
-        },
+    },
     "${os Windows}": {
         "bundle": {
-            "miniaudio": {
-                "repository": "https://github.com/mackron/miniaudio.git",
-                "tag": "0.11.26",
-                "header-only": true
-            },
             "glfw": {
                 "repository": "https://github.com/glfw/glfw.git",
                 "tag": "3.4",
@@ -261,20 +215,6 @@
                 "include": [
                     "ffi",
                     "ffi/webgpu-headers"
-                ]
-            },
-            "resvg": {
-                "repository": "https://github.com/linebender/resvg.git",
-                "tag": "v0.47.0",
-                "subdir": "crates/c-api",
-                "build-system": "cargo",
-                "library": "resvg",
-                "cargo-args": [
-                    "--no-default-features",
-                    "--features=text,system-fonts,memmap-fonts"
-                ],
-                "include": [
-                    "."
                 ]
             }
         }
