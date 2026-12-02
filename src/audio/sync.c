@@ -208,11 +208,12 @@ uint32_t box_audio_sound_id(
     return id;
 }
 
-/** Give a sound an id of the core and hand its frames to the output, which copies them.
+/** Give a sound an id of the core and hand its frames to the output, which takes a reference
+ * or copies them.
  *
  * @param state The state
  * @param t The transport
- * @param data Frames, interleaved when stereo
+ * @param buffer Frames, interleaved when stereo, may be NULL
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param sample_rate Frames per second, 0 for the rate of the output
@@ -221,13 +222,13 @@ uint32_t box_audio_sound_id(
 static uint32_t box_audio_sound_send(
     box_audio_module_t *state,
     box_audio_transport_t *t,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels,
     float sample_rate)
 {
-    uint32_t id = box_audio_sound_id(state), result = 0;
-    if (id && t->sound(t, id, data, frames, channels, sample_rate)) {
+    uint32_t id = buffer ? box_audio_sound_id(state) : 0, result = 0;
+    if (id && t->sound(t, id, buffer, frames, channels, sample_rate)) {
         state->sound_used[id] = 1;
         result = id;
     }
@@ -285,8 +286,8 @@ static void box_audio_synths(
     }
 }
 
-/** Build the wavetables the output does not have yet and hand them over as sounds; the copy
- * the transport takes is the only one, so a new output builds them again. A table whose sound
+/** Build the wavetables the output does not have yet and hand them over as sounds; the
+ * transport keeps the only reference, so a new output builds them again. A table whose sound
  * still decodes stays without frames, and is checked again each frame until it is ready.
  *
  * @param world The world
@@ -304,6 +305,7 @@ static void box_audio_wavetables(
         const Wavetable *table = ecs_field(&it, Wavetable, 0);
         AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
         for (i = 0; i < it.count; i ++) {
+            box_audio_buffer_t *buffer;
             float *data;
             bool loading = false;
             if (w[i].serial == state->serial) {
@@ -312,10 +314,11 @@ static void box_audio_wavetables(
 
             data = box_audio_wavetable_of(world, it.entities[i], &table[i], &w[i], &frames,
                 &floats, &loading);
-            w[i].id = data ? box_audio_sound_send(state, t, data, floats, 1, 0) : 0;
+            buffer = box_audio_buffer_take(data, floats);
+            w[i].id = box_audio_sound_send(state, t, buffer, floats, 1, 0);
             w[i].frames = w[i].id ? frames : 0;
             w[i].serial = loading ? 0 : state->serial;
-            ecs_os_free(data);
+            box_audio_buffer_release(buffer);
         }
     }
 }
@@ -347,8 +350,11 @@ static void box_audio_sounds(
                 continue;
             }
 
-            s[i].id = box_audio_sound_send(state, t, ecs_vec_first_t(&pcm[i].samples, float),
-                frames, channels, pcm[i].sample_rate);
+            box_audio_buffer_t *buffer = box_audio_buffer_copy(
+                ecs_vec_first_t(&pcm[i].samples, float), frames * channels);
+            s[i].id = box_audio_sound_send(state, t, buffer, frames, channels,
+                pcm[i].sample_rate);
+            box_audio_buffer_release(buffer);
             s[i].serial = state->serial;
             state->sources_dirty |= s[i].id != 0;
         }
@@ -360,7 +366,7 @@ static void box_audio_sounds(
             continue;
         }
 
-        sample->id = box_audio_sound_send(state, t, sample->data, sample->frames,
+        sample->id = box_audio_sound_send(state, t, sample->buffer, sample->frames,
             sample->channels, sample->sample_rate);
         sample->serial = state->serial;
         state->sources_dirty |= sample->id != 0;

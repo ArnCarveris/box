@@ -11,7 +11,7 @@
 /** Chunks of a stream the main thread holds for the core, oldest first */
 #define BOX_AUDIO_HOST_CHUNKS (BOX_AUDIO_STREAM_CHUNKS * 2)
 
-/** The chunks of a stream that the main thread copied for the core, in the order it sent them */
+/** The chunks of a stream that the main thread holds for the core, in the order it sent them */
 typedef struct box_audio_host_stream_t {
     uint32_t voice;                        /**< Voice the chunks were sent for */
     float *chunks[BOX_AUDIO_HOST_CHUNKS];  /**< A ring of the chunks */
@@ -22,7 +22,8 @@ typedef struct box_audio_host_stream_t {
 
 /** What the main thread owns for a core that may run elsewhere */
 typedef struct box_audio_host_t {
-    float *sounds[BOX_AUDIO_SOUND_MAX];  /**< Frames of the sounds, freed on SOUND_FREE */
+    box_audio_buffer_t *sounds[BOX_AUDIO_SOUND_MAX]; /**< Frames of the sounds, released on
+                                          *   SOUND_FREE */
     box_audio_host_stream_t streams[BOX_AUDIO_STREAM_MAX]; /**< Chunks of the streams */
     int32_t chunks;                      /**< Chunks held by all streams */
     float *effects[BOX_AUDIO_EFFECT_MAX]; /**< Memory of the effect slots, freed at the end */
@@ -90,19 +91,19 @@ int box_audio_host_init(
 void box_audio_host_fini(
     box_audio_host_t *host);
 
-/** Copy the frames of a sound that is not in use.
+/** Take a reference to the frames of a sound that is not in use.
  *
  * @param host The host
  * @param id Id of the sound
- * @param data The frames
+ * @param buffer The frames
  * @param frames Number of frames
  * @param channels 1 or 2
- * @return The copy, owned by the host, NULL when the sound is in use or invalid
+ * @return Whether the host keeps the buffer, false when the sound is in use or invalid
  */
-float* box_audio_host_sound(
+bool box_audio_host_sound(
     box_audio_host_t *host,
     uint32_t id,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels);
 
@@ -129,7 +130,7 @@ void box_audio_host_effect_drop(
     box_audio_host_t *host,
     uint32_t slot);
 
-/** Free the frames of a sound.
+/** Release the frames of a sound.
  *
  * @param host The host
  * @param id Id of the sound
@@ -138,24 +139,25 @@ void box_audio_host_sound_free(
     box_audio_host_t *host,
     uint32_t id);
 
-/** Copy a chunk of a stream and keep it, after the chunks sent before it. The chunks of an
- * earlier voice of the stream, which the core no longer reads, are freed.
+/** Keep a chunk of a stream after the chunks sent before it, and own its frames. The chunks
+ * of an earlier voice of the stream, which the core no longer reads, are freed.
  *
  * @param host The host
  * @param stream Index of the stream
  * @param voice Voice that reads the stream
- * @param data The frames
+ * @param data The frames, allocated with ecs_os_malloc
  * @param count Number of floats, frames times channels
- * @return The copy, owned by the host, NULL when the host holds too many or it is invalid
+ * @return Whether the host keeps the chunk, false when it holds too many or it is invalid
  */
-float* box_audio_host_chunk(
+bool box_audio_host_chunk(
     box_audio_host_t *host,
     uint32_t stream,
     uint32_t voice,
-    const float *data,
+    float *data,
     int32_t count);
 
-/** Free the chunk that box_audio_host_chunk kept last, which the core refused.
+/** Give back the chunk that box_audio_host_chunk kept last, which the core refused; the
+ * caller owns its frames again.
  *
  * @param host The host
  * @param stream Index of the stream

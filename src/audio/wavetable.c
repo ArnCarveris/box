@@ -394,7 +394,7 @@ float* box_audio_wavetable_of(
     }
 
     if (sample && sample->state == LoadReady) {
-        data = sample->data;
+        data = sample->buffer->data;
         length = sample->frames;
         channels = sample->channels;
     } else if (sample) {

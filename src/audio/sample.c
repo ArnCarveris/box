@@ -20,7 +20,7 @@ static void box_audio_sample_free(
 {
     ecs_os_free(sample->path);
     ecs_os_free(sample->error);
-    ecs_os_free(sample->data);
+    box_audio_buffer_release(sample->buffer);
     ecs_os_free(sample);
 }
 
@@ -101,6 +101,14 @@ static void box_audio_sample_complete(
         goto done;
     }
 
+    if (!job->error) {
+        sample->buffer = box_audio_buffer_take(job->data, job->frames * job->channels);
+        job->data = NULL;
+        if (!sample->buffer) {
+            job->error = flecs_asprintf("out of memory decoding sound '%s'", job->path);
+        }
+    }
+
     if (job->error) {
         ecs_err("box.audio: %s", job->error);
         sample->state = LoadFailed;
@@ -108,11 +116,9 @@ static void box_audio_sample_complete(
         job->error = NULL;
     } else {
         sample->state = LoadReady;
-        sample->data = job->data;
         sample->frames = job->frames;
         sample->channels = job->channels;
         sample->sample_rate = job->sample_rate;
-        job->data = NULL;
     }
 
     ecs_vec_t users;
@@ -272,7 +278,7 @@ const float* box_audio_sample_frames(
     const box_audio_sample_t *sample = box_audio_sample_of(world, sound);
     const float *result = NULL;
     if (sample && sample->state == LoadReady) {
-        result = sample->data;
+        result = sample->buffer->data;
         *frames = sample->frames;
         *channels = sample->channels;
         *sample_rate = sample->sample_rate;

@@ -11,6 +11,58 @@
 #include <math.h>
 #include <string.h>
 
+box_audio_buffer_t* box_audio_buffer_take(
+    float *data,
+    int32_t count)
+{
+    box_audio_buffer_t *result = data ? ecs_os_malloc_t(box_audio_buffer_t) : NULL;
+    if (!result) {
+        ecs_os_free(data);
+        goto done;
+    }
+
+    result->data = data;
+    result->count = count;
+    result->refs = 1;
+done:
+    return result;
+}
+
+box_audio_buffer_t* box_audio_buffer_copy(
+    const float *data,
+    int32_t count)
+{
+    float *copy = NULL;
+    if (!data || count <= 0) {
+        goto done;
+    }
+
+    copy = ecs_os_malloc_n(float, count);
+    if (copy) {
+        memcpy(copy, data, (size_t)count * sizeof(float));
+    }
+
+done:
+    return box_audio_buffer_take(copy, count);
+}
+
+box_audio_buffer_t* box_audio_buffer_keep(
+    box_audio_buffer_t *buffer)
+{
+    buffer->refs ++;
+
+    return buffer;
+}
+
+void box_audio_buffer_release(
+    box_audio_buffer_t *buffer)
+{
+    if (buffer && !-- buffer->refs) {
+        ecs_os_free(buffer->data);
+        ecs_os_free(buffer);
+    }
+}
+
 int box_audio_host_init(
     box_audio_host_t *host)
 {
@@ -41,15 +93,15 @@ static void box_audio_host_chunks_free(
     }
 }
 
-float* box_audio_host_chunk(
+bool box_audio_host_chunk(
     box_audio_host_t *host,
     uint32_t stream,
     uint32_t voice,
-    const float *data,
+    float *data,
     int32_t count)
 {
     box_audio_host_stream_t *s;
-    float *result = NULL;
+    bool result = false;
     if (stream >= BOX_AUDIO_STREAM_MAX || !data || count <= 0 ||
         count > BOX_AUDIO_STREAM_CHUNK * 2)
     {
@@ -67,15 +119,10 @@ float* box_audio_host_chunk(
         goto done;
     }
 
-    result = ecs_os_malloc_n(float, count);
-    if (!result) {
-        goto done;
-    }
-
-    memcpy(result, data, (size_t)count * sizeof(float));
-    s->chunks[(s->first + s->count) % BOX_AUDIO_HOST_CHUNKS] = result;
+    s->chunks[(s->first + s->count) % BOX_AUDIO_HOST_CHUNKS] = data;
     s->count ++;
     host->chunks ++;
+    result = true;
 done:
     return result;
 }
@@ -92,7 +139,6 @@ void box_audio_host_chunk_drop(
 
     s = &host->streams[stream];
     at = (s->first + s->count - 1) % BOX_AUDIO_HOST_CHUNKS;
-    ecs_os_free(s->chunks[at]);
     s->chunks[at] = NULL;
     s->count --;
     host->chunks --;
@@ -160,27 +206,22 @@ void box_audio_host_fini(
     host->event_count = 0;
 }
 
-float* box_audio_host_sound(
+bool box_audio_host_sound(
     box_audio_host_t *host,
     uint32_t id,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels)
 {
-    float *result = NULL;
-    if (id >= BOX_AUDIO_SOUND_MAX || host->sounds[id] || !data || frames <= 0 ||
-        (channels != 1 && channels != 2) || frames > INT32_MAX / 4 / channels)
+    bool result = false;
+    if (id >= BOX_AUDIO_SOUND_MAX || host->sounds[id] || !buffer || frames <= 0 ||
+        (channels != 1 && channels != 2) || frames > buffer->count / channels)
     {
         goto done;
     }
 
-    result = ecs_os_malloc((ecs_size_t)frames * channels * (ecs_size_t)sizeof(float));
-    if (!result) {
-        goto done;
-    }
-
-    memcpy(result, data, (size_t)frames * (size_t)channels * sizeof(float));
-    host->sounds[id] = result;
+    host->sounds[id] = box_audio_buffer_keep(buffer);
+    result = true;
 done:
     return result;
 }
@@ -235,7 +276,7 @@ void box_audio_host_sound_free(
     uint32_t id)
 {
     if (id < BOX_AUDIO_SOUND_MAX && host->sounds[id]) {
-        ecs_os_free(host->sounds[id]);
+        box_audio_buffer_release(host->sounds[id]);
         host->sounds[id] = NULL;
     }
 }
@@ -395,7 +436,7 @@ static bool box_audio_null_commands(
  *
  * @param t The transport
  * @param id Id of the sound
- * @param data Frames, interleaved when stereo
+ * @param buffer Frames, interleaved when stereo
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param sample_rate Frames per second of the sound
@@ -404,19 +445,18 @@ static bool box_audio_null_commands(
 static bool box_audio_null_sound(
     box_audio_transport_t *t,
     uint32_t id,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels,
     float sample_rate)
 {
     box_audio_null_t *n = (box_audio_null_t*)t;
-    float *copy = box_audio_host_sound(&n->host, id, data, frames, channels);
     bool result = false;
-    if (!copy) {
+    if (!box_audio_host_sound(&n->host, id, buffer, frames, channels)) {
         goto done;
     }
 
-    result = box_audio_core_sound(n->core, id, copy, frames, channels, sample_rate);
+    result = box_audio_core_sound(n->core, id, buffer->data, frames, channels, sample_rate);
     if (!result) {
         box_audio_host_sound_free(&n->host, id);
     }
@@ -425,12 +465,12 @@ done:
     return result;
 }
 
-/** Copy a chunk of a stream and give it to the core.
+/** Keep a chunk of a stream and give it to the core.
  *
  * @param t The transport
  * @param stream Index of the stream
  * @param voice Voice that reads the stream
- * @param data Frames, interleaved when stereo
+ * @param data Frames, interleaved when stereo, owned by the host when the core takes them
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param last Whether the stream ends with it
@@ -440,19 +480,18 @@ static bool box_audio_null_stream_chunk(
     box_audio_transport_t *t,
     uint32_t stream,
     uint32_t voice,
-    const float *data,
+    float *data,
     int32_t frames,
     int32_t channels,
     bool last)
 {
     box_audio_null_t *n = (box_audio_null_t*)t;
-    float *copy = box_audio_host_chunk(&n->host, stream, voice, data, frames * channels);
     bool result = false;
-    if (!copy) {
+    if (!box_audio_host_chunk(&n->host, stream, voice, data, frames * channels)) {
         goto done;
     }
 
-    result = box_audio_core_stream_chunk(n->core, stream, copy, frames, last);
+    result = box_audio_core_stream_chunk(n->core, stream, data, frames, last);
     if (!result) {
         box_audio_host_chunk_drop(&n->host, stream);
     }
@@ -906,7 +945,7 @@ static bool box_audio_webt_commands(
  *
  * @param t The transport
  * @param id Id of the sound
- * @param data Frames, interleaved when stereo
+ * @param buffer Frames, interleaved when stereo, copied
  * @param frames Number of frames
  * @param channels 1 or 2
  * @param sample_rate Frames per second of the sound
@@ -915,19 +954,23 @@ static bool box_audio_webt_commands(
 static bool box_audio_webt_sound(
     box_audio_transport_t *t,
     uint32_t id,
-    const float *data,
+    box_audio_buffer_t *buffer,
     int32_t frames,
     int32_t channels,
     float sample_rate)
 {
     (void)t;
-    box_audio_web_sound(id, data, frames, channels, sample_rate);
+    bool result = buffer && frames > 0 && (channels == 1 || channels == 2) &&
+        frames <= buffer->count / channels;
+    if (result) {
+        box_audio_web_sound(id, buffer->data, frames, channels, sample_rate);
+    }
 
-    return data && frames > 0 && (channels == 1 || channels == 2);
+    return result;
 }
 
 /** Post a chunk of a stream to the worklet, which copies it into the heap of its core and frees
- * it there once the core consumed it.
+ * it there once the core consumed it; the frames are freed once posted.
  *
  * @param t The transport
  * @param stream Index of the stream
@@ -942,7 +985,7 @@ static bool box_audio_webt_stream_chunk(
     box_audio_transport_t *t,
     uint32_t stream,
     uint32_t voice,
-    const float *data,
+    float *data,
     int32_t frames,
     int32_t channels,
     bool last)
@@ -953,6 +996,7 @@ static bool box_audio_webt_stream_chunk(
         (channels == 1 || channels == 2) && stream < BOX_AUDIO_STREAM_MAX;
     if (result) {
         box_audio_web_chunk(stream, data, frames, channels, last);
+        ecs_os_free(data);
     }
 
     return result;

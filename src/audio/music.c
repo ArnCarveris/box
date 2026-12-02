@@ -794,7 +794,6 @@ void box_audio_music_send(
                 break;
             }
 
-            ecs_os_free(c.data);
             c.data = NULL;
             m->sent[(m->sent_first + m->sent_count) % BOX_AUDIO_STREAM_CHUNKS] = c;
             m->sent_count ++;

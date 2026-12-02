@@ -169,7 +169,8 @@ typedef struct box_audio_sample_t {
     char *path;             /**< SoundFile.path as written */
     LoadState state;        /**< Progress of the decode */
     char *error;            /**< Why the decode failed, NULL unless it failed */
-    float *data;            /**< Frames, interleaved when stereo, NULL until ready */
+    box_audio_buffer_t *buffer; /**< Frames, interleaved when stereo, shared with the output,
+                             *   NULL until ready */
     int32_t frames;         /**< Number of frames */
     int32_t channels;       /**< 1 or 2 */
     float sample_rate;      /**< Frames per second of the file */
