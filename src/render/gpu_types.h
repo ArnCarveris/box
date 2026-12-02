@@ -393,15 +393,20 @@ typedef struct box_gpu_texture_t {
 /** Textures of the key of a material group: the layers, then the foam texture of a water batch */
 #define BOX_GPU_MATERIAL_TEXTURES (BOX_RENDER_TEXTURE_SLOTS + 1)
 
-/** Bind group of the texture layers and sampler of a batch, cached by its key */
-typedef struct box_gpu_material_t {
-    uint32_t textures[BOX_GPU_MATERIAL_TEXTURES]; /**< Texture handles of the layers, then of
-                                     *   the foam texture of a water batch, 0 for the default */
-    uint32_t wrap;                  /**< TextureWrap of the sampler */
-    uint32_t anisotropy;            /**< Anisotropic samples of the sampler */
-    WGPUBindGroup group;            /**< The bind group */
-    struct box_gpu_material_t *next; /**< Next material with the same hash */
-} box_gpu_material_t;
+/** A BOX_RENDER_BINDING: the textures and sampler of the batches with its handle, and the bind
+ * groups of them made on first use */
+typedef struct box_gpu_binding_t {
+    box_render_binding_t desc;      /**< What it binds */
+    WGPUBindGroup group;            /**< Bind group of desc, NULL until it is first bound */
+    uint32_t anisotropy;            /**< Anisotropic samples of the sampler of group */
+    WGPUBindGroup self;             /**< Bind group of desc with the layers that sample the
+                                     *   image of self_target bound to their defaults, for
+                                     *   the draws into that target */
+    uint32_t self_target;           /**< Target self was made for, 0 for none */
+    uint32_t self_anisotropy;       /**< Anisotropic samples of the sampler of self */
+    int64_t sampled;                /**< Frame of the last packet that marked its texture graphs
+                                     *   sampled */
+} box_gpu_binding_t;
 
 /** Slices a texture array of the blends and layers holds at most: the heights of the kinds of
  * a TileTerrain followed by the maps of the layers of a TextureLayers */
@@ -778,7 +783,8 @@ typedef struct box_gpu_t {
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
                                      *   views without one */
     ecs_map_t textures;             /**< Handle to box_gpu_texture_t */
-    ecs_map_t materials;            /**< Key hash to the first box_gpu_material_t */
+    ecs_map_t bindings;             /**< BOX_RENDER_BINDING handle to box_gpu_binding_t */
+    box_gpu_binding_t binding_none; /**< Binding of the batches that bind no textures */
     ecs_vec_t mips;                 /**< uint32_t, textures whose mip levels are not generated */
     uint32_t texture_serial;        /**< Serial of the last image written into a texture */
     uint32_t texture_generation;    /**< Generation of the last texture object created or

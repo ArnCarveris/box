@@ -23,6 +23,7 @@
 #include "gpu_grass.h"
 #include "gpu_history.h"
 #include "gpu_light.h"
+#include "gpu_material.h"
 #include "gpu_cull.h"
 #include "gpu_impostor.h"
 #include "gpu_particle.h"
@@ -629,6 +630,9 @@ static void box_gpu_render(
         } else if (r->kind == BOX_RENDER_TEXTURE_GRAPH) {
             box_gpu_texture_graph_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_texture_graph_t) ? data : NULL, r->size);
+        } else if (r->kind == BOX_RENDER_BINDING) {
+            box_gpu_binding_apply(gpu, r->op, r->handle,
+                r->size >= sizeof(box_render_binding_t) ? data : NULL);
         }
 
         if (r->kind != BOX_RENDER_TARGET) {

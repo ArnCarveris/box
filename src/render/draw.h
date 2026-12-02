@@ -552,6 +552,15 @@ typedef struct box_draw_frame_pose_t {
     float scale;            /**< Its uniform world scale */
 } box_draw_frame_pose_t;
 
+/** A BOX_RENDER_BINDING the batches hold: one per distinct set of textures, foam and wrap they
+ * bind, which the backend keeps the bind group of */
+typedef struct box_draw_binding_t {
+    box_render_binding_t desc; /**< What its batches bind */
+    int32_t refs;           /**< Batches holding it, 0 while it is free */
+    uint32_t next;          /**< Handle of the next binding with the same hash, 0 for none */
+    bool sent;              /**< The backend of the packet generation has it */
+} box_draw_binding_t;
+
 /** A batch: the entities of its slots, their instance data and what the GPU still needs */
 typedef struct box_draw_batch_t {
     box_draw_key_t key;     /**< Key of the batch */
@@ -571,6 +580,7 @@ typedef struct box_draw_batch_t {
     uint32_t from_serial;   /**< Serial of that page when the batch moved, see
                              *   box_draw_page_t */
     bool ready;             /**< The backend has the mesh and the instances this frame */
+    uint32_t binding;       /**< Handle of the binding it holds, 0 for none */
     bool was_ready;         /**< It had them in the last frame, so a caster batch that gets
                              *   them records the regions of its slots */
     uint32_t shadow_texture; /**< Revision of the albedo image an alpha tested caster batch had
@@ -855,6 +865,10 @@ typedef struct box_render_draws_t {
     ecs_vec_t batches;          /**< box_draw_batch_t by index */
     ecs_vec_t free_batches;     /**< int32_t, indices of batches not in use */
     ecs_map_t lookup;           /**< Key hash to the index of the first batch plus one */
+    ecs_vec_t bindings;         /**< box_draw_binding_t by handle minus one */
+    ecs_vec_t free_bindings;    /**< uint32_t, handles of bindings not in use */
+    ecs_map_t binding_lookup;   /**< Hash of a binding description to the handle of the first
+                                 *   binding with it */
     ecs_vec_t dirty;            /**< ecs_entity_t, entities whose instance may have changed */
     ecs_vec_t moved;            /**< box_draw_moved_t, roots of changed subtrees */
     ecs_map_t pending;          /**< Root of a changed subtree to its index in moved plus one,

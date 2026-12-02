@@ -102,6 +102,7 @@
                     "texture_blend_height_record",
                     "texture_blend_height_key",
                     "texture_blend_every_shape",
+                    "texture_binding_shared",
                     "texture_scroll_wrap",
                     "water_shore_wrap",
                     "distortion_phase"

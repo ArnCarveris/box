@@ -2158,6 +2158,57 @@ void Material_texture_blend_every_shape(void) {
     box_render_null_free(null);
 }
 
+/** Batches that bind the same textures share one binding, a batch without textures binds none,
+ * and the binding is destroyed once the last batch that holds it is gone. */
+void Material_texture_binding_shared(void) {
+    // materials/pbr
+    box_render_null_t *null;
+    ecs_world_t *world = blend_world(&null);
+    ecs_entity_t a = blend_texture(world, BLEND_RGB_PNG);
+    ecs_entity_t five = cutout_shape(world, 5);
+    ecs_entity_t seven = cutout_shape(world, 7);
+    ecs_entity_t plain = cutout_shape(world, 6);
+    ecs_set(world, five, PbrTextures, {.albedo = a});
+    ecs_set(world, seven, PbrTextures, {.albedo = a});
+    blend_wait(world, &a, 1);
+
+    const box_render_batch_t *found[2];
+    test_int(blend_batches(null, cutout_mesh(world, five), found, 2), 1);
+    uint32_t binding = found[0]->binding;
+    test_assert(binding != 0);
+    test_uint(found[0]->textures[0], blend_handle(world, a));
+    test_int(blend_batches(null, cutout_mesh(world, seven), found, 2), 1);
+    test_uint(found[0]->binding, binding);
+    test_int(blend_batches(null, cutout_mesh(world, plain), found, 2), 1);
+    test_uint(found[0]->binding, 0);
+
+    ecs_delete(world, five);
+    mapping_frame(world);
+    int32_t destroyed = 0, frames, i;
+    for (i = 0; i < ecs_vec_count(&null->last.resources); i ++) {
+        const box_render_resource_t *r = ecs_vec_get_t(
+            &null->last.resources, box_render_resource_t, i);
+        destroyed += r->kind == BOX_RENDER_BINDING && r->op == BOX_RENDER_DESTROY;
+    }
+
+    test_int(destroyed, 0);
+    ecs_delete(world, seven);
+    for (frames = 0; frames < 3; frames ++) {
+        mapping_frame(world);
+        for (i = 0; i < ecs_vec_count(&null->last.resources); i ++) {
+            const box_render_resource_t *r = ecs_vec_get_t(
+                &null->last.resources, box_render_resource_t, i);
+            destroyed += r->kind == BOX_RENDER_BINDING && r->op == BOX_RENDER_DESTROY &&
+                r->handle == binding;
+        }
+    }
+
+    test_int(destroyed, 1);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 /** The offsets wrap to 0..2, stay positive and keep their precision after hours: two frames
  * 1/60 s apart at 10^6 s differ by velocity / 60, and the wrap does not jump. */
 void Material_texture_scroll_wrap(void) {

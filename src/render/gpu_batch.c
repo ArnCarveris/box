@@ -4,6 +4,7 @@
  */
 
 #include "gpu_batch.h"
+#include "gpu_material.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -43,6 +44,7 @@ void box_gpu_batches_begin(
         records[i].ready = false;
         records[i].data = false;
         records[i].reduced = 0;
+        records[i].binding = NULL;
         ecs_os_memset_t(&records[i].pipelines, 0, box_gpu_batch_pipelines_t);
     }
 
@@ -139,6 +141,7 @@ void box_gpu_batches_resolve(
         r->page = page && (page->usage & BOX_RENDER_BUFFER_STORAGE) ? page : NULL;
         r->ready = r->mesh && r->page;
         r->data = r->mesh && r->mesh->data_size && box_render_is_mesh(b->pipeline);
+        r->binding = box_gpu_binding_get(gpu, b->binding);
         if (r->mesh) {
             box_gpu_batch_levels_resolve(gpu, b, r);
         }

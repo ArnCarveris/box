@@ -263,7 +263,7 @@ void box_gpu_texture_init(
     gpu->flat = box_gpu_texture_new(gpu, 1, 1, box_gpu_flat, false);
     gpu->no_cookie = box_gpu_texture_new(gpu, 1, 1, box_gpu_white, true);
     ecs_map_init(&gpu->textures, NULL);
-    ecs_map_init(&gpu->materials, NULL);
+    ecs_map_init(&gpu->bindings, NULL);
     ecs_vec_init_t(NULL, &gpu->mips, uint32_t, 0);
     box_gpu_blends_init(gpu);
 }
@@ -275,7 +275,7 @@ void box_gpu_texture_fini(
     box_gpu_materials_clear(gpu);
     box_gpu_blends_fini(gpu);
     box_gpu_layer_layouts_fini(gpu);
-    ecs_map_fini(&gpu->materials);
+    ecs_map_fini(&gpu->bindings);
     ecs_map_iter_t it = ecs_map_iter(&gpu->textures);
     while (ecs_map_next(&it)) {
         box_gpu_texture_free(ecs_map_ptr(&it));

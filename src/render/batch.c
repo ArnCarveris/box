@@ -346,6 +346,7 @@ static void box_draws_batch_free(
         box_draws_store_free(box_draws_batch_store(d, b), p, b->page, b->first, b->capacity);
     }
 
+    box_draws_binding_release(p, d, b);
     ecs_vec_clear(&b->entities);
     ecs_vec_clear(&b->glyphs);
     ecs_vec_clear(&b->frame_srcs);
@@ -690,6 +691,7 @@ void box_draws_reset_backend(
     }
 
     d->changes_size = 0;
+    box_draws_bindings_reset(d);
     box_draws_movers_reset(d);
     box_draws_clips_reset(d);
     box_draws_materials_reset(d);
@@ -1199,6 +1201,7 @@ static void box_draws_send_batch(
     b->record = ecs_vec_count(&p->batches) - 1;
     box_draws_batch_record(d, b, out);
     if (shape2d) {
+        box_draws_batch_binding(p, d, b, out);
         box_render_packet_batch_use(p, out);
         out->ordered = true;
         out->instances = box_draws_store_handle(store, b->page, BOX_RENDER_STREAM_TRANSFORM);
@@ -1210,6 +1213,7 @@ static void box_draws_send_batch(
     out->impostor = b->key.impostor != 0;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     box_draws_batch_blend(p, d, b, out);
+    box_draws_batch_binding(p, d, b, out);
     box_render_packet_batch_use(p, out);
     box_draws_batch_page(d, b, out);
     out->instance_count = count;
@@ -1345,6 +1349,7 @@ static void box_draws_send_blended(
             box_draws_batch_record(d, b, out);
             out->atmosphere = sorted[i].atmosphere;
             box_draws_batch_blend(p, d, b, out);
+            box_draws_batch_binding(p, d, b, out);
             box_render_packet_batch_use(p, out);
             box_draws_batch_page(d, b, out);
             out->first_instance = 0;

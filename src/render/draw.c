@@ -104,6 +104,7 @@ static void box_draws_free(
 {
     box_render_draws_t *d = ctx;
     box_draws_batches_fini(d);
+    box_draws_bindings_fini(d);
     ecs_map_fini(&d->meshes);
     ecs_vec_fini_t(NULL, &d->released, uint32_t);
     ecs_vec_fini_t(NULL, &d->blended, int32_t);
@@ -1776,6 +1777,9 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->shadow_materials, uint32_t, 0);
     ecs_vec_init_t(NULL, &d->planets, ecs_entity_t, 0);
     ecs_map_init(&d->lookup, NULL);
+    ecs_vec_init_t(NULL, &d->bindings, box_draw_binding_t, 0);
+    ecs_vec_init_t(NULL, &d->free_bindings, uint32_t, 0);
+    ecs_map_init(&d->binding_lookup, NULL);
     ecs_map_init(&d->meshes, NULL);
     box_draws_order_init(d);
     box_draws_clips_init(d);

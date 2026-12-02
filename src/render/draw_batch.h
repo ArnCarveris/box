@@ -1,7 +1,7 @@
 /**
  * @file render/draw_batch.h
  * @brief The batches of the draw extract: their keys, slots and streams (batch.c), mesh records
- * (batch_mesh.c) and bounds (batch_bounds.c).
+ * (batch_mesh.c), bounds (batch_bounds.c) and bindings (batch_binding.c).
  */
 
 #ifndef BOX_RENDER_DRAW_BATCH_H
@@ -407,6 +407,46 @@ void box_draws_meshes_release(
     box_render_packet_t *p,
     box_render_draws_t *d,
     box_mesh_cache_t *cache);
+
+/** Make the record of a batch bind the binding of its textures, foam and wrap: the one the batch
+ * holds while they stay the same, else the one of the packet with them, created and sent on
+ * first use. A record that binds no texture with the default wrap binds none.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ * @param out Its record, with its textures, foam, water and wrap
+ */
+void box_draws_batch_binding(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_draw_batch_t *b,
+    box_render_batch_t *out);
+
+/** Let go of the binding of a batch, destroying it when no other batch holds it.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ */
+void box_draws_binding_release(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_draw_batch_t *b);
+
+/** Send the bindings the batches hold again, to a new backend.
+ *
+ * @param d The state
+ */
+void box_draws_bindings_reset(
+    box_render_draws_t *d);
+
+/** Free the bindings.
+ *
+ * @param d The state
+ */
+void box_draws_bindings_fini(
+    box_render_draws_t *d);
 
 /** Forget what an earlier backend received, so meshes and buffers are sent again.
  *

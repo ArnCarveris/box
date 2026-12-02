@@ -35,6 +35,7 @@ typedef struct box_gpu_batch_t {
     bool ready;                     /**< The backend has the mesh and the storage instance page,
                                      *   so the cull pass can draw it */
     box_gpu_batch_pipelines_t pipelines; /**< Its pipelines found in the packet */
+    box_gpu_binding_t *binding;     /**< Its binding (box_render_batch_t.binding) */
     WGPUBindGroup material;         /**< Material group found by box_gpu_forward_group */
     uint64_t material_stamp;        /**< gpu->forward_stamp when it was found */
     uint32_t material_rendering;    /**< Target being rendered then, whose image no batch samples */
