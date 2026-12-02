@@ -20,17 +20,12 @@
 /** Mip levels a copy is scaled down by at most */
 #define BOX_RENDER_READBACK_LEVEL_MAX (16)
 
-/** Store a delivered readback into the copy that requested it, unless a newer one was
- * requested since.
- *
- * @param t The registry
- * @param r The readback
- */
-static void box_render_readback_deliver(
-    box_textures_t *t,
+void box_render_texture_readback_deliver(
+    ecs_world_t *world,
     box_render_texture_read_t *r)
 {
-    box_texture_readback_t *rb = box_texture_readback_get(t, r->texture);
+    box_textures_t *t = box_textures_get(world);
+    box_texture_readback_t *rb = t ? box_texture_readback_get(t, r->texture) : NULL;
     if (!rb || rb->ticket != r->ticket) {
         goto done;
     }
@@ -46,29 +41,6 @@ static void box_render_readback_deliver(
     r->texels = NULL;
 done:
     return;
-}
-
-void box_render_texture_readbacks_filter(
-    ecs_world_t *world,
-    ecs_vec_t *out,
-    int32_t first)
-{
-    box_textures_t *t = box_textures_get(world);
-    int32_t i, kept = first, count = ecs_vec_count(out);
-    for (i = first; i < count; i ++) {
-        box_render_texture_read_t *r = ecs_vec_get_t(out, box_render_texture_read_t, i);
-        if ((r->ticket & BOX_RENDER_READBACK_TICKET_MASK) == BOX_RENDER_READBACK_TICKET) {
-            if (t) {
-                box_render_readback_deliver(t, r);
-            }
-
-            ecs_os_free(r->texels);
-        } else {
-            *ecs_vec_get_t(out, box_render_texture_read_t, kept ++) = *r;
-        }
-    }
-
-    ecs_vec_set_count_t(NULL, out, box_render_texture_read_t, kept);
 }
 
 /** Copy the pixels of an image made on the CPU into a copy.
@@ -186,21 +158,6 @@ done:
     return;
 }
 
-/** Take the delivered readbacks of the copies, giving the others back to the previews and
- * the callers of box_render_texture_graph_reads.
- *
- * @param world The world
- */
-static void box_render_readbacks_take(
-    ecs_world_t *world)
-{
-    ecs_vec_t reads;
-    ecs_vec_init_t(NULL, &reads, box_render_texture_read_t, 0);
-    box_render_texture_graph_reads_take(world, &reads);
-    box_render_texture_previews_return(world, &reads);
-    ecs_vec_fini_t(NULL, &reads, box_render_texture_read_t);
-}
-
 /** Store the delivered copies, request the copies of new image revisions and write the
  * statuses of the textures with a TextureReadback.
  *
@@ -215,7 +172,6 @@ static void BoxRenderTextureReadbacks(
     ecs_world_t *world = it->world;
     box_textures_t *t = box_textures_get(world);
     double now = (double)ecs_get_world_info(world)->world_time_total;
-    bool inflight = false;
     ecs_vec_t dirty;
     int32_t i, count = t ? ecs_vec_count(&t->readback_dirty) : 0;
     if (!count || !ecs_id(TextureReadback)) {
@@ -229,12 +185,7 @@ static void BoxRenderTextureReadbacks(
             *ecs_vec_get_t(&dirty, ecs_entity_t, i));
         if (rb) {
             rb->listed = false;
-            inflight = inflight || rb->ticket != 0;
         }
-    }
-
-    if (inflight) {
-        box_render_readbacks_take(world);
     }
 
     for (i = 0; i < count; i ++) {

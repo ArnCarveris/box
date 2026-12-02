@@ -59,39 +59,8 @@ uint32_t box_render_texture_target_handle(
 void box_render_textures_init(
     ecs_world_t *world);
 
-/** Take the texture graph readbacks the GPU backend delivered since the last call, with their
- * texture and node entities, without the ones the previews kept for
- * box_render_texture_graph_reads.
- *
- * @param world The world
- * @param out Receives box_render_texture_read_t
- * @return Whether the world renders with the GPU backend
- */
-bool box_render_texture_graph_reads_take(
-    ecs_world_t *world,
-    ecs_vec_t *out);
-
-/** Move the readbacks of other callers that the previews took along with theirs to the end of
- * a vector.
- *
- * @param world The world
- * @param out Receives box_render_texture_read_t
- */
-void box_render_texture_previews_kept(
-    ecs_world_t *world,
-    ecs_vec_t *out);
-
-/** Move the readbacks of the previews among the ones a caller of
- * box_render_texture_graph_reads took to the previews, which encode them in their next frame.
- *
- * @param world The world
- * @param out The readbacks, compacted
- * @param first Index of the first readback the caller took
- */
-void box_render_texture_previews_filter(
-    ecs_world_t *world,
-    ecs_vec_t *out,
-    int32_t first);
+/** Bit set in the tickets of the readbacks of the previews */
+#define BOX_RENDER_PREVIEW_TICKET (0x80000000u)
 
 /** Bit set in the tickets of the readbacks of the TextureReadback copies */
 #define BOX_RENDER_READBACK_TICKET (0x40000000u)
@@ -99,27 +68,27 @@ void box_render_texture_previews_filter(
 /** Bits of a ticket that tell its owner: the readback bit and the bit of the previews */
 #define BOX_RENDER_READBACK_TICKET_MASK (0xC0000000u)
 
-/** Move the readbacks of the previews in a vector to the previews, which encode them in their
- * next frame, and the others to the readbacks kept for box_render_texture_graph_reads.
+/** Store a delivered readback with a BOX_RENDER_READBACK_TICKET into the copy that requested
+ * it, unless a newer one was requested since.
  *
  * @param world The world
- * @param reads The readbacks, cleared
+ * @param r The readback, its texels are taken when the copy keeps them
  */
-void box_render_texture_previews_return(
+void box_render_texture_readback_deliver(
     ecs_world_t *world,
-    ecs_vec_t *reads);
+    box_render_texture_read_t *r);
 
-/** Store the readbacks of the TextureReadback copies among the ones a caller took into their
- * copies, removing them from the vector.
+/** Encode a delivered readback with a BOX_RENDER_PREVIEW_TICKET into the
+ * TextureNodePreviewStatus of the node whose preview requested it.
  *
  * @param world The world
- * @param out The readbacks, compacted
- * @param first Index of the first readback the caller took
+ * @param stage The stage to write with
+ * @param r The readback
  */
-void box_render_texture_readbacks_filter(
+void box_render_texture_preview_deliver(
     ecs_world_t *world,
-    ecs_vec_t *out,
-    int32_t first);
+    ecs_world_t *stage,
+    const box_render_texture_read_t *r);
 
 /** Register the system that keeps the CPU copies of the textures with a TextureReadback after
  * every new revision of their image and writes TextureReadbackStatus. It runs after the texture

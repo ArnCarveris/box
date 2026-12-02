@@ -6,8 +6,7 @@
  * scaled down to its size and written to TextureNodePreviewStatus as a base64 PNG, which a REST
  * client such as tools/texgraph reads.
  *
- * The readbacks of other callers taken along with the ones of the previews wait for
- * box_render_texture_graph_reads. TextureGraphStats is written from the GPU backend counters.
+ * TextureGraphStats is written from the GPU backend counters.
  */
 
 #include "render.h"
@@ -27,9 +26,6 @@
 
 /** Seconds after which a readback that was not delivered is given up */
 #define BOX_RENDER_PREVIEW_TIMEOUT (2.0)
-
-/** Bit set in the tickets of the readbacks of the previews */
-#define BOX_RENDER_PREVIEW_TICKET (0x80000000u)
 
 /** Offset basis of the 64 bit FNV-1a hash of the texels of a preview */
 #define BOX_RENDER_PREVIEW_FNV_BASIS (14695981039346656037ull)
@@ -52,10 +48,6 @@ static ECS_COMPONENT_DECLARE(RenderTextureNodePreview);
 typedef struct box_render_previews_t {
     ecs_query_t *nodes;         /**< TextureNodePreview with its record, NULL until box.texture
                                  *   is imported */
-    ecs_vec_t kept;             /**< box_render_texture_read_t, readbacks of other callers taken
-                                 *   with the ones of the previews */
-    ecs_vec_t delivered;        /**< box_render_texture_read_t, readbacks of the previews that
-                                 *   box_render_texture_graph_reads took */
     uint32_t next_ticket;       /**< Number of the next ticket, without the preview bit */
     TextureGraphStats stats;    /**< Statistics written last */
     bool stats_written;         /**< stats was written */
@@ -75,25 +67,7 @@ static ECS_COMPONENT_DECLARE(RenderTexturePreviews);
 static void box_render_previews_free(
     void *ptr)
 {
-    box_render_previews_t *p = ptr;
-    int32_t i;
-    if (!p) {
-        goto done;
-    }
-
-    for (i = 0; i < ecs_vec_count(&p->kept); i ++) {
-        ecs_os_free(ecs_vec_get_t(&p->kept, box_render_texture_read_t, i)->texels);
-    }
-
-    ecs_vec_fini_t(NULL, &p->kept, box_render_texture_read_t);
-    for (i = 0; i < ecs_vec_count(&p->delivered); i ++) {
-        ecs_os_free(ecs_vec_get_t(&p->delivered, box_render_texture_read_t, i)->texels);
-    }
-
-    ecs_vec_fini_t(NULL, &p->delivered, box_render_texture_read_t);
-    ecs_os_free(p);
-done:
-    return;
+    ecs_os_free(ptr);
 }
 
 /** Get the state of the previews of a world.
@@ -109,63 +83,6 @@ static box_render_previews_t* box_render_previews_get(
         : NULL;
 
     return p ? p->previews : NULL;
-}
-
-void box_render_texture_previews_kept(
-    ecs_world_t *world,
-    ecs_vec_t *out)
-{
-    box_render_previews_t *p = box_render_previews_get(world);
-    int32_t i;
-    for (i = 0; p && i < ecs_vec_count(&p->kept); i ++) {
-        *ecs_vec_append_t(NULL, out, box_render_texture_read_t) =
-            *ecs_vec_get_t(&p->kept, box_render_texture_read_t, i);
-    }
-
-    if (p) {
-        ecs_vec_clear(&p->kept);
-    }
-}
-
-void box_render_texture_previews_filter(
-    ecs_world_t *world,
-    ecs_vec_t *out,
-    int32_t first)
-{
-    box_render_previews_t *p = box_render_previews_get(world);
-    int32_t i, kept = first, count = ecs_vec_count(out);
-    for (i = first; p && i < count; i ++) {
-        box_render_texture_read_t *r = ecs_vec_get_t(out, box_render_texture_read_t, i);
-        if (r->ticket & BOX_RENDER_PREVIEW_TICKET) {
-            *ecs_vec_append_t(NULL, &p->delivered, box_render_texture_read_t) = *r;
-        } else {
-            *ecs_vec_get_t(out, box_render_texture_read_t, kept ++) = *r;
-        }
-    }
-
-    if (p) {
-        ecs_vec_set_count_t(NULL, out, box_render_texture_read_t, kept);
-    }
-}
-
-void box_render_texture_previews_return(
-    ecs_world_t *world,
-    ecs_vec_t *reads)
-{
-    box_render_previews_t *p = box_render_previews_get(world);
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(reads); i ++) {
-        box_render_texture_read_t *r = ecs_vec_get_t(reads, box_render_texture_read_t, i);
-        if (!p) {
-            ecs_os_free(r->texels);
-        } else if (r->ticket & BOX_RENDER_PREVIEW_TICKET) {
-            *ecs_vec_append_t(NULL, &p->delivered, box_render_texture_read_t) = *r;
-        } else {
-            *ecs_vec_append_t(NULL, &p->kept, box_render_texture_read_t) = *r;
-        }
-    }
-
-    ecs_vec_clear(reads);
 }
 
 /** Find the index of a node in the compiled graph of a texture.
@@ -493,13 +410,12 @@ done:
     return;
 }
 
-/** Find the preview whose readback in flight has a ticket, or any readback in flight for a
- * ticket of 0.
+/** Find the preview whose readback in flight has a ticket.
  *
  * @param world The world
  * @param p The state of the previews
- * @param ticket The ticket, 0 for any
- * @param node Receives the node entity of the preview, may be NULL
+ * @param ticket The ticket
+ * @param node Receives the node entity of the preview
  * @return The preview, NULL when none waits for the ticket
  */
 static RenderTextureNodePreview* box_render_preview_of_ticket(
@@ -514,11 +430,9 @@ static RenderTextureNodePreview* box_render_preview_of_ticket(
         RenderTextureNodePreview *previews = ecs_field(&it, RenderTextureNodePreview, 1);
         int32_t i;
         for (i = 0; previews && !result && i < it.count; i ++) {
-            if (ticket ? previews[i].ticket == ticket : previews[i].ticket != 0) {
+            if (previews[i].ticket == ticket) {
                 result = &previews[i];
-                if (node) {
-                    *node = it.entities[i];
-                }
+                *node = it.entities[i];
             }
         }
     }
@@ -552,51 +466,29 @@ static ecs_entity_t box_render_preview_node_of(
     return result;
 }
 
-/** Take the delivered readbacks: the ones of the previews are encoded, the others are kept for
- * box_render_texture_graph_reads.
- *
- * @param world The world
- * @param stage The stage to write with
- * @param t The registry
- * @param p The state of the previews
- */
-static void box_render_previews_deliver(
+void box_render_texture_preview_deliver(
     ecs_world_t *world,
     ecs_world_t *stage,
-    box_textures_t *t,
-    box_render_previews_t *p)
+    const box_render_texture_read_t *r)
 {
-    ecs_vec_t reads;
-    int32_t i;
-    ecs_vec_init_t(NULL, &reads, box_render_texture_read_t, 0);
-    for (i = 0; i < ecs_vec_count(&p->delivered); i ++) {
-        *ecs_vec_append_t(NULL, &reads, box_render_texture_read_t) =
-            *ecs_vec_get_t(&p->delivered, box_render_texture_read_t, i);
+    box_render_previews_t *p = box_render_previews_get(world);
+    box_textures_t *t = box_textures_get(world);
+    RenderTextureNodePreview *preview;
+    ecs_entity_t node = 0;
+    if (!p || !t || !p->nodes) {
+        goto done;
     }
 
-    ecs_vec_clear(&p->delivered);
-    box_render_texture_graph_reads_take(world, &reads);
-    for (i = 0; i < ecs_vec_count(&reads); i ++) {
-        box_render_texture_read_t *r = ecs_vec_get_t(&reads, box_render_texture_read_t, i);
-        RenderTextureNodePreview *preview = NULL;
-        ecs_entity_t node = 0;
-        if (!(r->ticket & BOX_RENDER_PREVIEW_TICKET)) {
-            *ecs_vec_append_t(NULL, &p->kept, box_render_texture_read_t) = *r;
-            continue;
+    preview = box_render_preview_of_ticket(world, p, r->ticket, &node);
+    if (preview) {
+        preview->ticket = 0;
+        if (r->texels && box_render_preview_node_of(t, r) == node) {
+            box_render_preview_encode(stage, t, node, preview, r);
         }
-
-        preview = box_render_preview_of_ticket(world, p, r->ticket, &node);
-        if (preview) {
-            preview->ticket = 0;
-            if (r->texels && box_render_preview_node_of(t, r) == node) {
-                box_render_preview_encode(stage, t, node, preview, r);
-            }
-        }
-
-        ecs_os_free(r->texels);
     }
 
-    ecs_vec_fini_t(NULL, &reads, box_render_texture_read_t);
+done:
+    return;
 }
 
 /** Request a readback for a preview whose last one was delivered or given up and whose rate
@@ -723,8 +615,8 @@ done:
     return;
 }
 
-/** Deliver the readbacks of the previews and request the next ones. A node that got its
- * TextureNodePreview before box.texture was imported gets its record at the end of the extract.
+/** Request the next readbacks of the previews. A node that got its TextureNodePreview before
+ * box.texture was imported gets its record at the end of the extract.
  *
  * @param it The iterator of the system
  * @param t The registry
@@ -739,10 +631,6 @@ static int32_t box_render_previews_update(
     ecs_world_t *world = it->world;
     double now = (double)ecs_get_world_info(world)->world_time_total;
     int32_t i, count = 0;
-    if (ecs_vec_count(&p->delivered) || box_render_preview_of_ticket(world, p, 0, NULL)) {
-        box_render_previews_deliver(world, it->stage, t, p);
-    }
-
     ecs_iter_t qit = ecs_query_iter(world, p->nodes);
     while (ecs_query_next(&qit)) {
         const TextureNodePreview *desc = ecs_field(&qit, TextureNodePreview, 0);
@@ -763,7 +651,7 @@ static int32_t box_render_previews_update(
 }
 
 /** Update the previews and write the statistics of the texture graphs. The previews are only
- * looked at while a node has a TextureNodePreview or a readback is delivered.
+ * looked at while a node has a TextureNodePreview.
  *
  * @param it The iterator of the system
  */
@@ -777,7 +665,7 @@ static void BoxRenderTexturePreviews(
         goto done;
     }
 
-    if (t->previews > 0 || ecs_vec_count(&p->delivered)) {
+    if (t->previews > 0) {
         count = box_render_previews_update(it, t, p);
     }
 
@@ -794,8 +682,6 @@ void box_render_texture_previews_init(
     ECS_COMPONENT_DEFINE(world, RenderTexturePreviews);
     ecs_set_name_prefix(world, NULL);
     box_state_hooks(world, RenderTexturePreviews, box_render_previews_free);
-    ecs_vec_init_t(NULL, &p->kept, box_render_texture_read_t, 0);
-    ecs_vec_init_t(NULL, &p->delivered, box_render_texture_read_t, 0);
     p->next_ticket = 1;
     ecs_singleton_set(world, RenderTexturePreviews, { .previews = p });
     ecs_system(world, {

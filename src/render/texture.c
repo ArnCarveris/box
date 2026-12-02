@@ -37,6 +37,30 @@ typedef struct RenderTargetTextures {
 
 static ECS_COMPONENT_DECLARE(RenderTargetTextures);
 
+/** Singleton with the texture graph readbacks that are not of a copy or a preview */
+typedef struct RenderTextureReads {
+    ecs_vec_t *reads;       /**< box_render_texture_read_t, for box_render_texture_graph_reads */
+} RenderTextureReads;
+
+static ECS_COMPONENT_DECLARE(RenderTextureReads);
+
+/** Free the readbacks no caller took.
+ *
+ * @param ptr The ecs_vec_t of box_render_texture_read_t
+ */
+static void box_render_texture_reads_free(
+    void *ptr)
+{
+    ecs_vec_t *reads = ptr;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(reads); i ++) {
+        ecs_os_free(ecs_vec_get_t(reads, box_render_texture_read_t, i)->texels);
+    }
+
+    ecs_vec_fini_t(NULL, reads, box_render_texture_read_t);
+    ecs_os_free(reads);
+}
+
 /** Free the maps of the singletons.
  *
  * @param ptr The components
@@ -603,37 +627,75 @@ done:
     return result;
 }
 
-bool box_render_texture_graph_reads(
+/** Take the texture graph readbacks the GPU backend delivered and route them by the class of
+ * their ticket: to the copies, to the previews, or to the readbacks that
+ * box_render_texture_graph_reads returns.
+ *
+ * @param world The world
+ * @param stage The stage the previews write with
+ * @return Whether the world renders with the GPU backend
+ */
+static bool box_render_texture_reads_drain(
     ecs_world_t *world,
-    ecs_vec_t *out)
+    ecs_world_t *stage)
 {
-    int32_t first = ecs_vec_count(out);
+    box_textures_t *t = box_textures_get(world);
+    ecs_vec_t *queue = box_state(world, RenderTextureReads);
+    ecs_vec_t reads;
+    int32_t i;
     bool result;
-    box_render_texture_previews_kept(world, out);
-    result = box_render_texture_graph_reads_take(world, out);
-    box_render_texture_previews_filter(world, out, first);
+    ecs_vec_init_t(NULL, &reads, box_render_texture_read_t, 0);
+    result = box_render_gpu_texture_graph_reads(world, &reads);
+    for (i = 0; i < ecs_vec_count(&reads); i ++) {
+        box_render_texture_read_t *r = ecs_vec_get_t(&reads, box_render_texture_read_t, i);
+        const box_texture_t *tex = t ? box_render_texture_graph_of(t, r->handle) : NULL;
+        r->texture = tex ? tex->entity : 0;
+        r->node = tex && r->index >= 0 && r->index < tex->graph->node_count
+            ? tex->graph->nodes[r->index].entity : 0;
+        if ((r->ticket & BOX_RENDER_READBACK_TICKET_MASK) == BOX_RENDER_READBACK_TICKET) {
+            box_render_texture_readback_deliver(world, r);
+        } else if (r->ticket & BOX_RENDER_PREVIEW_TICKET) {
+            box_render_texture_preview_deliver(world, stage, r);
+        } else if (queue) {
+            *ecs_vec_append_t(NULL, queue, box_render_texture_read_t) = *r;
+            continue;
+        }
+
+        ecs_os_free(r->texels);
+    }
+
+    ecs_vec_fini_t(NULL, &reads, box_render_texture_read_t);
 
     return result;
 }
 
-bool box_render_texture_graph_reads_take(
+bool box_render_texture_graph_reads(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_textures_t *t = box_textures_get(world);
-    int32_t i, first = ecs_vec_count(out);
-    bool result = box_render_gpu_texture_graph_reads(world, out);
-    for (i = first; t && i < ecs_vec_count(out); i ++) {
-        box_render_texture_read_t *r = ecs_vec_get_t(out, box_render_texture_read_t, i);
-        const box_texture_t *tex = box_render_texture_graph_of(t, r->handle);
-        r->texture = tex ? tex->entity : 0;
-        r->node = tex && r->index >= 0 && r->index < tex->graph->node_count
-            ? tex->graph->nodes[r->index].entity : 0;
+    ecs_vec_t *queue = box_state(world, RenderTextureReads);
+    bool result = box_render_texture_reads_drain(world, world);
+    int32_t i;
+    for (i = 0; queue && i < ecs_vec_count(queue); i ++) {
+        *ecs_vec_append_t(NULL, out, box_render_texture_read_t) =
+            *ecs_vec_get_t(queue, box_render_texture_read_t, i);
     }
 
-    box_render_texture_readbacks_filter(world, out, first);
+    if (queue) {
+        ecs_vec_clear(queue);
+    }
 
     return result;
+}
+
+/** Route the texture graph readbacks the GPU backend delivered since the last frame.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxRenderTextureReads(
+    ecs_iter_t *it)
+{
+    box_render_texture_reads_drain(it->world, it->stage);
 }
 
 /** Queue every graph and node kind for a restarted backend.
@@ -825,11 +887,23 @@ void box_render_textures_init(
     });
     ecs_map_init(targets, NULL);
     ecs_singleton_set(world, RenderTargetTextures, { .targets = targets, .epoch = 1 });
+    ecs_vec_t *reads = ecs_os_calloc_t(ecs_vec_t);
+    ecs_set_name_prefix(world, "Render");
+    ECS_COMPONENT_DEFINE(world, RenderTextureReads);
+    ecs_set_name_prefix(world, NULL);
+    box_state_hooks(world, RenderTextureReads, box_render_texture_reads_free);
+    ecs_vec_init_t(NULL, reads, box_render_texture_read_t, 0);
+    ecs_singleton_set(world, RenderTextureReads, { .reads = reads });
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Textures" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractTextures,
         .ctx = state,
         .ctx_free = ecs_os_api.free_
+    });
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "extract.TextureReads" }),
+        .phase = RenderExtract,
+        .run = BoxRenderTextureReads
     });
 }
