@@ -592,9 +592,9 @@ static ecs_entity_t box_chunk_create(
     }
 
     ecs_set(world, result, Position, {
-        (float)(corner[0] - anchor[0]),
-        (float)(corner[1] - anchor[1]),
-        (float)(corner[2] - anchor[2])
+        corner[0] - anchor[0],
+        corner[1] - anchor[1],
+        corner[2] - anchor[2]
     });
 
     ecs_set(world, result, ChunkGridCell, {
