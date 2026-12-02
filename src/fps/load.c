@@ -31,6 +31,13 @@ typedef struct box_fps_load_t {
     double jobs[BOX_JOBS_MAX_WORKERS]; /**< Seconds of every job worker at the last read */
 } box_fps_load_t;
 
+/** Singleton that owns the state of the load samples of a world */
+typedef struct FpsLoadState {
+    box_fps_load_t *state;      /**< The state */
+} FpsLoadState;
+
+static ECS_COMPONENT_DECLARE(FpsLoadState);
+
 /** Get the milliseconds a total grew since the last read and remember the total.
  *
  * @param now The total in seconds
@@ -187,17 +194,14 @@ static void BoxFpsLoadIdle(
     }
 }
 
-/** Free the state of the samples when the world is deleted.
+/** Free the state of the samples.
  *
- * @param world The world
  * @param ctx The state
  */
 static void box_fps_load_free(
-    ecs_world_t *world,
     void *ctx)
 {
     box_fps_load_t *load = ctx;
-    (void)world;
     if (load->bound) {
         box_load_restore(load->prev);
     }
@@ -306,7 +310,9 @@ void box_fps_load_init(
 {
     box_fps_load_t *load = ecs_os_calloc_t(box_fps_load_t);
     box_load_clock_init(&load->main);
-    ecs_atfini(world, box_fps_load_free, load);
+    ECS_COMPONENT_DEFINE(world, FpsLoadState);
+    box_state_hooks(world, FpsLoadState, box_fps_load_free);
+    ecs_singleton_set(world, FpsLoadState, { load });
 
     ecs_entity_t end = ecs_entity(world, { .name = "LoadEnd" });
     ecs_add_id(world, end, EcsPhase);

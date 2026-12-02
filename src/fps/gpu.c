@@ -432,16 +432,13 @@ static void box_fps_bytes_function(
     *(char**)result->ptr = text;
 }
 
-/** Free the state when the world is deleted.
+/** Free the state of the sample system.
  *
- * @param world The world
  * @param ctx The state
  */
 static void box_fps_gpu_free(
-    ecs_world_t *world,
     void *ctx)
 {
-    (void)world;
     ecs_os_free(ctx);
 }
 
@@ -450,7 +447,6 @@ void box_fps_gpu_init(
     ecs_entity_t module)
 {
     box_fps_gpu_t *g = ecs_os_calloc_t(box_fps_gpu_t);
-    ecs_atfini(world, box_fps_gpu_free, g);
     box_types_default(world, GpuPanel, { .interval = BOX_GPU_INTERVAL });
     ecs_set_hooks(world, GpuStats, { .ctor = flecs_default_ctor });
     ecs_singleton_add(world, GpuPanel);
@@ -483,6 +479,7 @@ void box_fps_gpu_init(
         .phase = EcsPreFrame,
         .run = BoxFpsGpuSample,
         .ctx = g,
+        .ctx_free = box_fps_gpu_free,
         .immediate = true
     });
 }
