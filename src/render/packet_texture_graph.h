@@ -208,8 +208,9 @@ static inline const char* box_render_texture_node_kind_source(
 
 /** Texture layers (Scene.texture_layers): the batches of the shapes with TextureLayers
  * (box_render_batch_t.texture_layers) draw with the layers entry points of the layers modules
- * of the mesh shaders (box_render_mesh_layers) and their own bind group layouts; the other
- * batches keep the modules and pipelines of a scene without it */
+ * of the mesh shaders (box_render_mesh_layers) and their own bind group layouts.
+ *
+ * The other batches keep the modules and pipelines of a scene without it */
 #define BOX_RENDER_FEATURE_TEXTURE_LAYERS (1u << 23)
 
 /** The textures and transforms of a TextureBlend or a TileTerrain as a batch draws them, in the
@@ -255,11 +256,9 @@ typedef struct box_render_texture_layer_t {
                              *   the wrapped offset of its TextureScroll */
     uint32_t modes[4];      /**< TextureLayerBlend of the albedo, roughness, metallic and
                              *   occlusion */
-    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_* and BOX_RENDER_LAYER_UV, then the
-                             *   bits of the f32 local world height of TextureLayer.altitude
-                             *   and of its altitude_fade (0 for none, negative to cover
-                             *   below the altitude), then the whole repeats of the origin
-                             *   modulo BOX_RENDER_LAYER_PERIOD (box_render_origin_repeats) */
+    uint32_t flags[4];      /**< BOX_RENDER_LAYER_HAS_* and BOX_RENDER_LAYER_UV, then f32 bits of
+                             *   the local TextureLayer.altitude and of altitude_fade (0 for none,
+                             *   < 0 covers below), origin repeats mod BOX_RENDER_LAYER_PERIOD */
     float origin[4];        /**< Wrapped offset of the world projection for the render
                              *   origin (box_render_origin_mapping); 0 with
                              *   BOX_RENDER_LAYER_UV */

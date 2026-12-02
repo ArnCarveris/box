@@ -10,8 +10,10 @@
 
 /** Buffer handle of the wave table: BOX_RENDER_WATER_WAVE_SETS box_render_water_waves_t, the
  * travelling waves of the Water materials with WaterWaves by the set their record names
- * (BOX_RENDER_WATER_WAVES_SHIFT), set 0 unused. Bound as uniforms by the view group of the
- * forward pass, which the Water fragments read it from. */
+ * (BOX_RENDER_WATER_WAVES_SHIFT), set 0 unused.
+ *
+ * Bound as uniforms by the view group of the forward pass, which the Water fragments read it
+ * from. */
 #define BOX_RENDER_BUFFER_WATER_WAVES (5)
 
 /** Water (Scene.water): its shapes draw transmissive with the water override of the extended
@@ -139,9 +141,10 @@ typedef struct box_render_water_waves_t {
 #define BOX_RENDER_RIPPLE_FLOW_REACH (2.0f)
 
 /** The oriented XZ rectangle of a Water shape with a WaterFlow over a field of WaterRipples,
- * FlowRect of water_ripples.wgsl. Positions and sizes are in cells from the corner of the window of
- * the frame (or in world units, for box_render_ripples_flow_at, as long as all are in the same
- * units). */
+ * FlowRect of water_ripples.wgsl.
+ *
+ * Positions and sizes are in cells from the corner of the window of the frame (or in world units,
+ * for box_render_ripples_flow_at, as long as all are in the same units). */
 typedef struct box_render_ripple_flow_t {
     float center[2];        /**< Center of the rectangle */
     float axis[2];          /**< Its first axis in world XZ, normalized; the second is
@@ -243,10 +246,9 @@ typedef struct box_render_water_spectrum_t {
     uint32_t seed;          /**< WaterSpectrum.seed */
     float sizes[BOX_RENDER_SPECTRUM_CASCADES]; /**< World units of the tile of each cascade, 0
                              *   for the ones it lacks */
-    float cuts[BOX_RENDER_SPECTRUM_CASCADES + 1]; /**< Wave numbers between the cascades:
-                             *   cascade c holds cuts[c] <= |k| < cuts[c + 1], cuts[0] is 0 and
-                             *   cuts[cascades] BOX_RENDER_SPECTRUM_NYQUIST times the Nyquist
-                             *   wave number of the last cascade */
+    float cuts[BOX_RENDER_SPECTRUM_CASCADES + 1]; /**< Cascade c holds cuts[c] <= |k| < cuts[c + 1];
+                             *   cuts[0] is 0 and cuts[cascades] BOX_RENDER_SPECTRUM_NYQUIST times
+                             *   the Nyquist wave number of the last cascade */
     float wind[2];          /**< Normalized direction the wind blows toward, world XZ */
     float wind_speed;       /**< Wind speed, 0 for no waves */
     float directionality;   /**< WaterSpectrum.directionality clamped to 0..1 */

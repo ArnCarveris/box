@@ -12,11 +12,9 @@
  * mesh, which the vertex stages of the tile read (terrain.wgsl), and of its masks into the mask
  * atlas of the grid mesh, which the fragment stages of a terrain TextureBlend read.
  *
- * The backend copies the R32Float image of the texture into the slot when the image changed since
- * it last copied it there, after the texture graphs evaluated and before the views render. A
- * slot holds the rows of the image, each aligned to 256 bytes (box_terrain_row_bytes), and
- * after them the rows of the rough heights as long; the assets grow to hold the highest slot,
- * which copies every slot again.
+ * The backend copies the R32Float image into the slot when it changed, between the texture graphs
+ * and the views. A slot holds the image rows, each aligned to 256 bytes (box_terrain_row_bytes),
+ * then the rough height rows; the assets grow to the highest slot, recopying all slots.
  *
  * The RGBA8 masks of slot s go to the cell s of the atlas, s % columns across and s / columns
  * down, a cell twice as wide as the masks image: the masks at its left, the coarse masks in the
@@ -33,10 +31,11 @@ typedef struct box_render_terrain_height_t {
                              *   at every second texel, 0 for none */
 } box_render_terrain_height_t;
 
-/** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh:
- * the albedo, normal, roughness, metallic and occlusion of its TextureBlend and TextureLayers,
- * with the light of the sun that the heights of the terrain let through and their ambient
- * occlusion, in a cell of the tile and a cell of half its texels for the next coarser level.
+/** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh.
+ *
+ * It bakes the albedo, normal, roughness, metallic and occlusion of its TextureBlend and
+ * TextureLayers, with the sunlight the terrain heights let through and their ambient occlusion,
+ * into a cell of the tile and a cell of half its texels for the next coarser level.
  *
  * The backend bakes a tile when its heights or masks, its material or the sun changed since it
  * baked it, after the heights are copied and before the views render, by drawing the tile with
@@ -55,10 +54,11 @@ typedef struct box_render_terrain_bake_t {
 
 /** The tiles of a Terrain that draw, which a bake reads the heights of beyond its own tile.
  *
- * The records are uint32_t in the packet data: the levels, the edge of a tile of level 0 in
- * meters (f32 bits) and two zero words; then per level the column and row of its first cell
- * (i32), its columns | rows << 16 and the word offset of its cells from the first record; then
- * the cells, the slot of the tile plus one, 0 where no tile of the level draws. */
+ * The records are uint32_t in the packet data: the levels, the edge of a tile of level 0 in meters
+ * (f32 bits) and two zero words; then per level the column and row of its first cell (i32), its
+ * columns | rows << 16 and the word offset of its cells from the first record.
+ *
+ * Then the cells, the slot of the tile plus one, 0 where no tile of the level draws. */
 typedef struct box_render_terrain_index_t {
     ecs_entity_t terrain;   /**< The terrain entity */
     uint32_t data;          /**< Offset of the records in the packet data */
@@ -75,9 +75,11 @@ typedef struct box_render_terrain_index_t {
  * world position (terrain_sample.wgsl).
  *
  * The grid holds a window of cells by cells per level, the finest first, rows from -z, a cell per
- * tile of the level from the tile first; each cell the slot of the tile of its node that draws
- * plus one, 0 where none does. The backend binds the cells, the surface assets and the mask atlas
- * of the grid mesh of the tiles, filled by the terrain_heights of the same packet. */
+ * tile of the level from the tile first; each cell the slot of the tile of its node that draws plus
+ * one, 0 where none does.
+ *
+ * The backend binds the cells, the surface assets and the mask atlas of the grid mesh of the tiles,
+ * filled by the terrain_heights of the same packet. */
 typedef struct box_render_terrain_sample_t {
     ecs_entity_t terrain;   /**< The terrain entity, the key of its bindings in the backend */
     uint32_t mesh;          /**< Handle of the grid mesh of the tiles, 0 before one draws */
@@ -125,9 +127,10 @@ typedef struct box_render_grass_t {
 } box_render_grass_t;
 
 /** The far field of a Grass as the fragments of the tiles of its Terrain shade it (the grass_*
- * of BlendUniforms in blend.wgsl, terrain_grass of terrain.wgsl), all zero for a terrain without
- * a Grass: beyond its blades the terrain takes the colors, the variation and the waves of the
- * wind of the grass where its mask channel has density. 112 bytes. */
+ * of BlendUniforms in blend.wgsl, terrain_grass of terrain.wgsl), 112 bytes.
+ *
+ * Beyond its blades the terrain takes the colors, the variation and the waves of the wind of the
+ * grass where its mask channel has density. All zero for a terrain without a Grass. */
 typedef struct box_render_grass_far_t {
     float base[4];          /**< Linear color at the base of the blades, then the variation over
                              *   the world */

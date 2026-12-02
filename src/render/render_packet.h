@@ -15,8 +15,10 @@
 
 /** The engine shaders: X(id, name, file, defines) for each, the shader BOX_RENDER_SHADER_id
  * named name under the builtin scope of box.shader, preprocessed from etc/shaders/file.wgsl with
- * the macros defines (NULL for none). Their handles follow the order of the rows from 1; the
- * blit shader is sent right away, the others once a packet uses them (box_render_packet_use).
+ * the macros defines (NULL for none).
+ *
+ * Their handles follow the order of the rows from 1; the blit shader is sent right away, the
+ * others once a packet uses them (box_render_packet_use).
  */
 #define BOX_RENDER_SHADERS(X) \
     /** The engine shader that scales a scene texture to the presented image */ \
@@ -24,11 +26,9 @@
     /** The engine shader of the forward pass that draws the opaque meshes without \
      * the material features of BOX_RENDER_SHADER_MESH_EXTENDED */ \
     X(MESH, "mesh", "mesh", NULL) \
-    /** The engine shader of the forward pass that draws the meshes with a feature \
-     * the mesh shader lacks. \
-     * \
-     * Those are Transmission, a triplanar TextureMapping, Sheen, ClearCoat, SpecularAnisotropy, \
-     * DiffuseTransmission or Fresnel. */ \
+    /** The engine shader of the forward pass that draws the meshes with a feature the mesh \
+     * shader lacks: Transmission, a triplanar TextureMapping, Sheen, ClearCoat, \
+     * SpecularAnisotropy, DiffuseTransmission or Fresnel. */ \
     X(MESH_EXTENDED, "mesh_extended", "mesh_extended", NULL) \
     /** The mesh shader compiled with BOX_TEXTURE_LAYERS: the layers entry points \
      * the batches with TextureLayers draw with (box_render_mesh_layers). A module apart, so the \
@@ -218,10 +218,9 @@ static inline bool box_render_is_mesh_layers(
 
 /** Buffer handle of the first instance page, the first handle of the instance pages.
  *
- * Every batch draws a run of slots of one instance page: a storage buffer per stream of at most
- * the chunk of its store (box_draws_layout_chunk). Plain mesh and 2D pages have no surface
- * stream (BOX_RENDER_INSTANCE_STREAMS_PLAIN), for which the backend binds a zero record; only
- * frame pages have the frame stream, for which the other pages bind a zero record too.
+ * Every batch draws a run of slots of one instance page: a storage buffer per stream of at most its
+ * store's chunk (box_draws_layout_chunk). Only frame pages have the frame stream and plain mesh and
+ * 2D pages no surface stream (BOX_RENDER_INSTANCE_STREAMS_PLAIN); zero records bind instead.
  *
  * box_render_batch_t.instances is the transform stream of the page, first_instance its slot.
  * Page p has the handle BOX_RENDER_BUFFER_FIRST + p * BOX_RENDER_INSTANCE_STREAMS + s for stream
@@ -268,10 +267,13 @@ static inline bool box_render_is_mesh_layers(
     (BOX_RENDER_BUFFER_FIRST + BOX_RENDER_INSTANCE_STREAMS * BOX_RENDER_PAGE_RANGE * 4u)
 
 /** Buffer handle of the first mover page: the plain mesh pages of the shapes that move with a
- * mover, an ancestor that owns DynamicTransform. Their transform stream holds the transforms
- * relative to the mover and their mover stream the index of the mover; the compose pass writes
- * their world transforms into a buffer the passes bind in place of the transform stream. The
- * mover pages with a surface, a frame or both follow at BOX_RENDER_PAGE_RANGE pages each. */
+ * mover, an ancestor that owns DynamicTransform.
+ *
+ * Their transform stream holds the transforms relative to the mover and their mover stream the
+ * index of the mover; the compose pass writes their world transforms into a buffer the passes
+ * bind in place of the transform stream.
+ *
+ * The mover pages with a surface, a frame or both follow at BOX_RENDER_PAGE_RANGE pages each. */
 #define BOX_RENDER_BUFFER_FIRST_MOVER \
     (BOX_RENDER_BUFFER_FIRST + BOX_RENDER_INSTANCE_STREAMS * BOX_RENDER_PAGE_RANGE * 5u)
 
@@ -301,10 +303,11 @@ static inline bool box_render_is_mesh_layers(
 
 /** Stream of the transforms relative to the texture frame of a frame page, the pages of the
  * MappingFrame materials and of the MappingObject materials under a TextureFrame:
- * box_render_transform_t per slot. For MappingFrame the inverse of the world transform of the
- * nearest TextureFrame, its scale included, times the model matrix (the model matrix without a
- * frame); for MappingObject the model matrix with its axes divided by the uniform world scale of
- * the frame. Every other page has none */
+ * box_render_transform_t per slot. Every other page has none.
+ *
+ * For MappingFrame the inverse of the world transform of the nearest TextureFrame, its scale
+ * included, times the model matrix (the model matrix without a frame); for MappingObject the model
+ * matrix with its axes divided by the uniform world scale of the frame. */
 #define BOX_RENDER_STREAM_FRAME (3)
 
 /** Stream of the movers of a mover page, uint32_t per slot: the index of the mover in the mover
@@ -582,7 +585,7 @@ typedef struct box_render_debug_box_t {
     uint32_t depth;     /**< Depth of the box in its tree, 0 for the root */
     uint32_t pose;      /**< Index of the matrix that places the box in the debug poses of the
                          *   view, 0 for the identity of the boxes in world space */
-    uint32_t padding[3];
+    uint32_t padding[3]; /**< Pads the box to the 48 bytes of BvhBox */
 } box_render_debug_box_t;
 
 /** Tree of box_render_debug_box_t.kind of the tree of a mover in its frame */
@@ -817,8 +820,7 @@ typedef struct box_render_mesh_desc_t {
     uint32_t index_count;   /**< Indices after the vertices */
     uint32_t data;          /**< 1 when BOX_RENDER_DATA_VECS vec4 of per vertex data per vertex
                              *   (box_mesh_t.data and data_upper) follow the surface assets,
-                             *   uploaded as a vertex stream of its own; 0 for a mesh without
-                             *   data, which uploads and binds none */
+                             *   uploaded as their own vertex stream; else 0 and none is bound */
 } box_render_mesh_desc_t;
 
 /** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, or its
@@ -922,16 +924,17 @@ typedef struct box_render_buffer_desc_t {
     uint32_t usage;         /**< box_render_buffer_usage_t flags */
 } box_render_buffer_desc_t;
 
-/** Transform of an instance, the hot stream of an instance page that moved instances upload.
- *
- * The three rows of the affine model matrix, the world transform with the instance scale:
- * row r is (m[0][r], m[1][r], m[2][r], m[3][r]). The shaders derive the normal matrix from it.
+/** Transform of an instance, the hot stream of an instance page that moved instances upload: the
+ * three rows of the affine model matrix, the world transform with the instance scale, row r is
+ * (m[0][r], m[1][r], m[2][r], m[3][r]). The shaders derive the normal matrix from it.
  *
  * A world record (cell[3] 1) has its translation relative to the corner of a cell of the grid of
- * BOX_RENDER_ORIGIN_CELL, so it stays precise anywhere in a large world and does not depend on
- * the render origin: the shaders add cell * BOX_RENDER_ORIGIN_CELL minus the origin of the pass
- * (instance_model of instance.wgsl). Other records (cell[3] 0), such as transforms relative to
- * a mover or a texture frame, are used as they are.
+ * BOX_RENDER_ORIGIN_CELL, so it stays precise anywhere in a large world and does not depend on the
+ * render origin.
+ *
+ * The shaders add cell * BOX_RENDER_ORIGIN_CELL minus the origin of the pass (instance_model of
+ * instance.wgsl). Other records (cell[3] 0), such as transforms relative to a mover or a texture
+ * frame, are used as they are.
  */
 typedef struct box_render_transform_t {
     vec4 rows[3];           /**< Rows of the model matrix, the fourth row is (0, 0, 0, 1) */
@@ -986,9 +989,10 @@ typedef struct box_render_scatter_t {
     uint32_t count;         /**< Instances the segment holds */
 } box_render_scatter_t;
 
-/** Placement of the instances of a mover page in the world, after the scatters: the compose
- * pass writes the transform of every slot times the transform of its mover (and the frame
- * record of the slots with BOX_RENDER_MOVER_FRAME) into the buffers the passes bind for the
+/** Placement of the instances of a mover page in the world, after the scatters.
+ *
+ * The compose pass writes the transform of every slot times the transform of its mover (and the
+ * frame record of the slots with BOX_RENDER_MOVER_FRAME) into the buffers the passes bind for the
  * page. */
 typedef struct box_render_compose_t {
     uint32_t page;          /**< Handle of the transform stream of the mover page */
@@ -1055,8 +1059,10 @@ typedef struct box_render_target_t {
  *
  * Opaque batches come first in a packet; the blended instances follow as draws of one view,
  * sorted back to front, so they draw after the opaque ones in the order of the packet. Alpha
- * tested opaque batches (cutout) are opaque batches. The batches of 2D shapes and glyphs are
- * ordered: the views of their scene draw them as the runs of the packet (box_render_run_t).
+ * tested opaque batches (cutout) are opaque batches.
+ *
+ * The batches of 2D shapes and glyphs are ordered: the views of their scene draw them as the runs
+ * of the packet (box_render_run_t).
  */
 typedef struct box_render_batch_t {
     int32_t view;               /**< Index of the view that draws it, -1 for every view */
@@ -1075,10 +1081,9 @@ typedef struct box_render_batch_t {
     bool water;                 /**< The instances have Water: transmissive too, drawn with the
                                  *   water override of the extended mesh shader, which binds
                                  *   foam as its foam texture */
-    bool atmosphere;            /**< Blended instances that are layers around the ground of a
-                                 *   planet, such as clouds, sorted before the other blended
-                                 *   instances of the view: they draw before the atmosphere
-                                 *   shells, which haze them with the ground, the others after */
+    bool atmosphere;            /**< Blended layers around a planet's ground, such as clouds, that
+                                 *   draw before the atmosphere shells, which haze them with the
+                                 *   ground; the other blended instances of the view draw after */
     bool shadow;                /**< The instances cast shadows, false for NoShadow */
     bool fixture;               /**< The instances are LightFixture shapes: the cull keeps them
                                  *   out of the tile of a light inside their world bounds. Only
@@ -1100,28 +1105,22 @@ typedef struct box_render_batch_t {
     bool surface;               /**< The instances are parametric surfaces, drawn with the
                                  *   surface variants of the vertex stages of the mesh and shadow
                                  *   shaders */
-    bool wind;                  /**< The instances have a WindSway in a scene with Scene.wind:
-                                 *   every pass draws them with the material_wind override of its
-                                 *   vertex stage, which moves the vertices by the WindSway of
-                                 *   their material */
+    bool wind;                  /**< The instances have a WindSway in a scene with Scene.wind: every
+                                 *   pass draws them with the material_wind override of its vertex
+                                 *   stage, moving the vertices by the WindSway of their material */
     float wind_reach;           /**< Largest world distance the WindSway of an instance moves a
                                  *   vertex in the wind of the frame, which the cull pass grows
                                  *   the world box of each instance by; 0 without wind */
-    float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for
-                                 *   none: the cull pass drops the instances out of range and
-                                 *   every pass draws them with the draw_range override, which
-                                 *   dithers the fades */
-    bool impostor;              /**< The instances are the cards of an Impostor (ImpostorDraw):
-                                 *   every pass draws them with the _impostor entry points of
-                                 *   the mesh and shadow shaders, which read the card from the
-                                 *   per vertex data of the mesh and the albedo, depth and
-                                 *   normal atlases from textures 0, 2 and 3 */
+    float range[3];             /**< DrawRange near, far and fade of the instances, all 0 for none:
+                                 *   the cull pass drops those out of range and every pass draws
+                                 *   them with the draw_range override, which dithers the fades */
+    bool impostor;              /**< Impostor cards (ImpostorDraw), drawn by every pass with the
+                                 *   _impostor entry points of its shader: the card from per vertex
+                                 *   data, albedo, depth and normal atlases from textures 0, 2, 3 */
     uint32_t mesh;              /**< Mesh handle */
-    uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle of each level of detail of an opaque 3D
-                                 *   batch, lods[0] being mesh and a level that does not reduce
-                                 *   the level before having its handle; 0 past the levels the
-                                 *   views of the packet use (LodSettings) and for every other
-                                 *   batch, which draws at level 0 */
+    uint32_t lods[BOX_LOD_LEVELS_MAX]; /**< Mesh handle per level of detail of an opaque 3D batch,
+                                 *   else 0: lods[0] is mesh, a level that does not reduce repeats
+                                 *   the one before; 0 past the levels in use (LodSettings) */
     uint32_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture handles of the layers, 0 for none */
     uint32_t foam;              /**< Texture handle of the Water.foam_texture of a water batch,
                                  *   0 for none */
@@ -1161,9 +1160,11 @@ typedef struct box_render_batch_t {
 } box_render_batch_t;
 
 /** Consecutive slots of an ordered batch (box_render_batch_t.ordered) that draw one after
- * another. The runs of a packet are the draw order of the 2D shapes and glyphs of each scene,
- * the runs of one scene consecutive, which every view of the scene draws after its opaque
- * batches and before its blended draws. */
+ * another.
+ *
+ * The runs of a packet are the draw order of the 2D shapes and glyphs of each scene, the runs of
+ * one scene consecutive, which every view of the scene draws after its opaque batches and before
+ * its blended draws. */
 typedef struct box_render_run_t {
     int32_t batch;              /**< Index of the ordered batch in the packet */
     uint32_t first;             /**< First slot in the instance page of the batch */

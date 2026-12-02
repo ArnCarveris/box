@@ -66,9 +66,8 @@ typedef enum box_render_transition_op_t {
                                          *   shadow of a 2D shape, resolved again from the
                                          *   box_draw_transition_box_shadow_t and its node */
     BOX_RENDER_TRANSITION_LIGHT         /**< A box_render_light_t of a light buffer upload in
-                                         *   the packet data, written again from the
-                                         *   box_render_transition_light_t and the rendered
-                                         *   light and Rgb of its nodes */
+                                         *   the packet data, rewritten from its nodes' rendered
+                                         *   light and Rgb and its box_render_transition_light_t */
 } box_render_transition_op_t;
 
 /** What a light record points at in the packet data: the target of a light whose light
@@ -109,13 +108,14 @@ typedef struct box_render_transition_fade_t {
  *
  * The rendered world matrix of the node is W_r(parent) * rel * L_r, or rel * L_r without a
  * parent node, where L_r is the local matrix (box_transform_local) of the rendered position
- * minus offset, rotation and scale. The world matrices are relative to the render origin of the
- * packet: a root has the render origin as offset, which the position loses in f64. */
+ * minus offset, rotation and scale.
+ *
+ * The world matrices are relative to the render origin of the packet: a root has the render
+ * origin as offset, which the position loses in f64. */
 typedef struct box_render_transition_pose_t {
-    float rel[4][4];        /**< Column major: the target locals from the parent node down to
-                             *   the parent of the node, or without a parent node the target
-                             *   world matrix of its parent relative to the render origin
-                             *   (identity for a root) */
+    float rel[4][4];        /**< Column major: the target locals from the parent node down to the
+                             *   node's parent, or without a parent node the target world matrix of
+                             *   its parent relative to the render origin (identity for a root) */
     double offset[3];       /**< Subtracted from the position, the render origin for a root */
     double position[3];     /**< Target Position */
     float rotation[3];      /**< Target Rotation, 0 without one */
@@ -128,24 +128,21 @@ typedef struct box_render_transition_pose_t {
  * the value without a transition; any other start transitions from the value the node renders
  * at the start time to the target. The records of a packet apply in the order they were made.
  *
- * Pose and slot records come every frame a node moves, parent nodes first; fade records every
- * frame a Tint or Opacity runs, parent nodes first; material, shading and box shadow records
- * every frame they run, one per record, box shadows after the poses they read; light records
- * every frame a light transitions, one per light of an uploaded light buffer.
+ * A frame has pose and slot records for a moving node and fade records for a running Tint or
+ * Opacity, parent nodes first; a material, shading or box shadow record per running one, box
+ * shadows after the poses they read; a light record per transitioning light of an uploaded buffer.
  */
 typedef struct box_render_transition_record_t {
     box_render_transition_op_t op;  /**< What the record does */
     uint32_t node;                  /**< Node id, from 1 */
     uint32_t parent;                /**< Parent node of a pose or a fade, or the node that
                                      *   moves the shape of a box shadow, 0 for none */
-    uint32_t data;                  /**< Packet data offset of the pose of a pose, the rel
-                                     *   matrix of a slot, the box_render_transition_fade_t of a
-                                     *   fade, the box_render_transition_light_t of a light,
-                                     *   else the box_draw_transition_*_t of its op */
-    uint32_t offset;                /**< Packet data offset of the box_render_transform_t a
-                                     *   slot patches, or of the record a material or shading
-                                     *   record patches, the shading of a box shadow, the
-                                     *   box_render_light_t of a light */
+    uint32_t data;                  /**< Packet data offset of a pose's pose, a slot's rel matrix,
+                                     *   the box_render_transition_*_t of a fade or a light, else
+                                     *   the box_draw_transition_*_t of its op */
+    uint32_t offset;                /**< Packet data offset of what it patches: a slot's
+                                     *   box_render_transform_t, the record of a material or shading
+                                     *   record, box shadow shading, a light's box_render_light_t */
     box_render_transition_component_t component; /**< Component of a start */
     TimingFunction timing_function; /**< Curve of a start */
     TransitionBezier bezier;        /**< Handles of a CubicBezier start, zero for the others */

@@ -765,21 +765,17 @@ static inline void box_gpu_encoder_copy_texture(
 /** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
 #define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
 
-/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant): the alpha
- * tested one with a TextureBlend and the three of the parametric surfaces, then the same six of
- * the casters with a WindSway (plain, alpha tested, with a TextureBlend, of meshes then of
- * surfaces).
+/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant): the alpha tested
+ * one with a TextureBlend and the three of the parametric surfaces, then the same six of the
+ * casters with a WindSway (plain, alpha tested, with a TextureBlend, of meshes then of surfaces).
  *
- * Then those twelve of the casters with a DrawRange (draw_range).
+ * Then those twelve of the casters with a DrawRange (draw_range). Then the alpha tested ones of the
+ * meshes with per vertex data, which read it for a VertexReveal (with and without a TextureBlend,
+ * of meshes then of surfaces, without then with a WindSway), without then with a DrawRange.
  *
- * Then the alpha tested ones of the meshes with per vertex data, which read it for a
- * VertexReveal (with and without a TextureBlend, of meshes then of surfaces, without then with
- * a WindSway), without then with a DrawRange.
- *
- * Then the plain ones of the swaying meshes with per vertex data, which read it for the pivots of
- * a WindSway (of meshes then of surfaces, without then with a DrawRange).
- *
- * Then those of the impostor cards, without then with a DrawRange */
+ * Then the plain ones of the swaying meshes with per vertex data, which read it for the pivots of a
+ * WindSway (of meshes then of surfaces, without then with a DrawRange). Then those of the impostor
+ * cards, without then with a DrawRange */
 #define BOX_GPU_SHADOW_VARIANTS (44)
 
 /** Color format of the HDR target a view with effects renders into */
@@ -1277,7 +1273,8 @@ typedef struct box_gpu_buffer_t {
     WGPUBindGroup transforms;       /**< The same without the shading stream, for the passes
                                      *   that read no material (transform_layout) */
     WGPUBindGroup materials;        /**< The same without the frame stream, for the wire draws
-                                     *   of the batches with a WindSway (material_instance_layout) */
+                                     *   of the batches with a WindSway
+                                     *   (material_instance_layout) */
     ecs_vec_t mesh_groups;          /**< box_gpu_instance_group_t, binds the page with the
                                      *   surface assets of a mesh that has them, made on use */
     int64_t counted;                /**< History ranges pass that last counted its words */
@@ -1447,18 +1444,15 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t first;                 /**< First slot of the instances it tests in the instance
                                      *   page, unused when its batch is listed */
     uint32_t count;                 /**< Instances it tests */
-    bool skip;                      /**< Its cull view skips the batch by its bounds: a pass
-                                     *   records no draw but requests its pipelines, as when it
-                                     *   draws no instance. Only the frustum with a history has
-                                     *   arguments for it, else args and late are UINT32_MAX */
-    uint32_t lod;                   /**< First draw arguments of its levels of detail,
-                                     *   UINT32_MAX for a draw at level 0 only: levels for the
-                                     *   early or only phase, then with a late phase levels for
-                                     *   the late phase and levels for both (merged) */
-    uint32_t lod_base;              /**< First entry of its levels in the visible slots of the
-                                     *   page: levels runs of lod_stride entries for the early
-                                     *   or only phase, then with a late phase levels runs of
-                                     *   count entries for the late phase */
+    bool skip;                      /**< Its cull view skips the batch by bounds: passes request its
+                                     *   pipelines but record no draw. Only a frustum with a history
+                                     *   has its arguments, else args and late are UINT32_MAX */
+    uint32_t lod;                   /**< First draw arguments of its levels, UINT32_MAX for level 0
+                                     *   only: levels for the early or only phase, then with a late
+                                     *   phase levels for the late and levels for both (merged) */
+    uint32_t lod_base;              /**< First entry of its levels in the visible slots: levels runs
+                                     *   of lod_stride entries for the early or only phase; with a
+                                     *   late phase levels runs of count entries for it follow */
     uint32_t lod_stride;            /**< Entries of a run of the early or only phase, count, or
                                      *   twice count with a late phase, which appends to it */
     int32_t levels;                 /**< Levels it draws, 0 for none */
@@ -1529,10 +1523,9 @@ typedef struct box_gpu_cull_job_t {
     uint32_t reach;                 /**< Bits of the float world distance the vertices of a
                                      *   batch with a WindSway move at most, which the world box
                                      *   of each instance grows by; 0 for other batches */
-    float range[4];                 /**< DrawRange near, far and fade of the batch, all 0 for
-                                     *   none: the instances out of range from the camera of the
-                                     *   uniforms are culled; w: levels a level job adds to the
-                                     *   level the camera picks, without a crossfade */
+    float range[4];                 /**< DrawRange near, far and fade, all 0 for none: instances out
+                                     *   of range of the uniforms' camera are culled; w: levels a
+                                     *   level job adds to the camera's level, without crossfade */
 } box_gpu_cull_job_t;
 
 /** Workgroups along x of a cull_lod dispatch at most; each one strides over the instances */
@@ -1541,16 +1534,17 @@ typedef struct box_gpu_cull_job_t {
 /** Jobs of a cull_lod dispatch at most, its workgroups along y: the WebGPU dispatch size limit */
 #define BOX_GPU_CULL_LOD_JOBS (65535)
 
-/** A job of the cull_lod dispatch: sorts the instances one draw of a cull view kept in a phase
- * into the runs of its levels (cull_lod of cull.wgsl). Uses the fields of a job as follows.
+/** A job of the cull_lod dispatch: sorts the instances one draw of a cull view kept in a phase into
+ * the runs of its levels (cull_lod of cull.wgsl). Uses the fields of its job as follows. range is 0
+ * or the DrawRange of the batch, whose passes dither to crossfade levels (LodSettings.fade).
  *
- * first is the first visible entry of the draw, count its instances at most, args its draw
- * arguments, center and extent the bounds of its mesh, mask its levels; base is the first
- * visible entry of its level runs, history the entries of a run and list the first draw
- * arguments of its levels. fixture is the first merged arguments plus one, 0 for none, and for
- * a late job exclude is the first entry of the early runs plus one and reach their entries, which
- * it appends to at the merged count. range is the DrawRange of a batch with one, whose passes
- * dither, so its instances crossfade between levels (LodSettings.fade); 0 for the others. */
+ * first is the draw's first visible entry, count its instances at most, args its draw arguments,
+ * center and extent its mesh bounds, mask its levels; base is the first visible entry of its level
+ * runs, history the entries of a run and list the first draw arguments of its levels.
+ *
+ * fixture is the first merged arguments plus one, 0 for none, and for a late job exclude is the
+ * first entry of the early runs plus one and reach their entries, which it appends to at the merged
+ * count. */
 typedef struct box_gpu_cull_lod_job_t {
     box_gpu_cull_job_t job;         /**< The job as the shader reads it */
     int32_t group;                  /**< Index of its cull group */
@@ -1602,9 +1596,8 @@ typedef struct box_gpu_cull_uniforms_t {
     uint32_t hiz[4];                /**< Pyramid width, height and levels, 0 levels for none */
     uint32_t scan[4];               /**< Table entries, their count, workgroup list, workgroups */
     float camera[4];                /**< World position of the camera that picks the levels of
-                                     *   detail and that the draw ranges are measured from, w 1,
-                                     *   w 0 for a group without a camera, which culls no
-                                     *   instance by its range */
+                                     *   detail and measures the draw ranges, w 1; w 0 for a group
+                                     *   without a camera, which culls no instance by its range */
     float lod[4];                   /**< LodSettings.fade, then the distance at which level i
                                      *   starts for levels 1 to 3, LodSettings.distances */
     int32_t origin[4];              /**< The render origin, which the world positions are
@@ -2021,22 +2014,28 @@ typedef struct box_gpu_atlas_read_t {
 #define BOX_GPU_RIPPLES_FOAM_BINDING (26)
 
 /** Binding of the view group of the velocity of the field of WaterRipples of the scene of the
- * view, a read-only rgba32float storage texture in the addressing of the heights, water_ripple_flow of
- * mesh_extended.wgsl: the world velocity of the water of a cell (xy) and its velocity relative
- * to the frame of the field (zw); the 1x1 zero texture without one. */
+ * view, a read-only rgba32float storage texture in the addressing of the heights,
+ * water_ripple_flow of mesh_extended.wgsl.
+ *
+ * The world velocity of the water of a cell (xy) and its velocity relative to the frame of the
+ * field (zw); the 1x1 zero texture without one. */
 #define BOX_GPU_RIPPLES_FLOW_BINDING (27)
 
 /** Binding of the view group of the slopes of the spectrum of WaterSpectrum of the scene of the
  * view, an rgba16float 2D array with mips sampled through the cookie sampler (binding 18),
- * water_spectrum of mesh_extended.wgsl: a layer per cascade of the slope along X and Z, the
- * height and the square of the slope; a 1x1 zero array without one. Its record is in the View
- * uniform (spectrum_a, spectrum_b, spectrum_c). */
+ * water_spectrum of mesh_extended.wgsl.
+ *
+ * A layer per cascade of the slope along X and Z, the height and the square of the slope; a 1x1
+ * zero array without one. Its record is in the View uniform (spectrum_a, spectrum_b,
+ * spectrum_c). */
 #define BOX_GPU_SPECTRUM_BINDING (28)
 
 /** Binding of the view group of the integrated froxel grid of the fog volumes of the view
  * (gpu_fog_volume.c), a 3D texture sampled through the aerial perspective sampler (binding 10),
- * fog_grid of fog_blend.wgsl, which blended draws fog themselves with; a texel of no light and
- * full transmittance without one. Its slicing is in the View uniform (fog_grid, fog_range). */
+ * fog_grid of fog_blend.wgsl, which blended draws fog themselves with.
+ *
+ * A texel of no light and full transmittance without one. Its slicing is in the View uniform
+ * (fog_grid, fog_range). */
 #define BOX_GPU_FOG_GRID_BINDING (29)
 
 /** Bindings of the view group, the highest binding plus one */
@@ -2301,10 +2300,9 @@ typedef struct box_gpu_t {
     WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */
     ecs_vec_t lenses;               /**< box_gpu_lens_t per view slot of the target */
-    ecs_vec_t view_unfogged;        /**< int32_t per view slot, the slot of a copy of its
-                                     *   uniforms whose blended draws are not fogged, which the
-                                     *   draws before the fog in front of its glass bind, -1 for
-                                     *   a view without fog volumes */
+    ecs_vec_t view_unfogged;        /**< int32_t per view slot: the slot of a copy of its uniforms
+                                     *   with unfogged blended draws, which the draws before the fog
+                                     *   in front of its glass bind; -1 without fog volumes */
     WGPUBindGroupLayout shadow_layout; /**< Bind group layout of the shadow pass */
     WGPUPipelineLayout shadow_pipeline_layout; /**< Pipeline layout of the shadow pass: the
                                      *   cascade, the instance and the material group */
@@ -2350,10 +2348,9 @@ typedef struct box_gpu_t {
                                      *   last packet wrote, for box_render_gpu_cull_tile */
     uint64_t atlas_counts_size;     /**< Bytes of that copy */
     ecs_vec_t atlas_reads;          /**< box_gpu_atlas_read_t, the draws of those tiles */
-    WGPUBindGroupLayout instance_layout; /**< Binds the streams of an instance page: 0
-                                     *   transforms, 1 surface assets, 2 shading, 3 surfaces,
-                                     *   4 material table, 5 frames; forward pass and alpha
-                                     *   tested casters */
+    WGPUBindGroupLayout instance_layout; /**< Binds instance page streams: 0 transforms, 1 surface
+                                     *   assets, 2 shading, 3 surfaces, 4 material table, 5 frames;
+                                     *   forward pass and alpha tested casters */
     WGPUBindGroupLayout transform_layout; /**< instance_layout without the shading stream: the
                                      *   cull, the shadow casters and the capture cull */
     WGPUBindGroupLayout material_instance_layout; /**< instance_layout without the frame
@@ -2438,10 +2435,9 @@ typedef struct box_gpu_t {
     uint32_t rendering;             /**< Target that is rendering, materials cannot sample it */
     bool timestamps;                /**< The device has timestamp queries */
     bool clip_distances;            /**< The device has clip distances */
-    bool first_instance;            /**< The device has indirect-first-instance: the arguments of
-                                     *   an indirect draw hold the first visible entry of its
-                                     *   run, so a pass binds the visible slots of a page once
-                                     *   for all its draws instead of once per draw */
+    bool first_instance;            /**< The device has indirect-first-instance: indirect draw
+                                     *   arguments hold the first visible entry of their run, so a
+                                     *   pass binds a page's visible slots once, not per draw */
     box_gpu_bake_t *bake;           /**< Probe captures, created on the first capture */
     box_gpu_atmos_t *atmosphere;    /**< Atmosphere passes */
     ecs_map_t environments;         /**< Handle to box_gpu_environment_t* */

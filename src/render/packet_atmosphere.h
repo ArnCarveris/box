@@ -167,8 +167,7 @@ typedef struct box_render_atmosphere_env_t {
     int32_t cloud_count;    /**< Layers in clouds */
     box_render_cloud_layer_t clouds[BOX_CLOUD_LAYER_MAX]; /**< The cloud layers with a loaded
                              *   texture by ascending altitude, seen from the capture point of
-                             *   the cubemap: world X and Z 0 at the sea_level of the
-                             *   Atmosphere */
+                             *   the cubemap: world X and Z 0 at the sea_level of the Atmosphere */
 } box_render_atmosphere_env_t;
 
 #endif

@@ -45,8 +45,9 @@
  * of the extended mesh shader offset the snapshot by its noise (material_distortion override) */
 #define BOX_RENDER_FEATURE_DISTORTION (1u << 21)
 
-/** Wind (Scene.wind): the materials pack their WindSway with the Wind of the frame, and the
- * batches of the shapes with one (box_render_batch_t.wind) draw with the material_wind
+/** Wind (Scene.wind): the materials pack their WindSway with the Wind of the frame.
+ *
+ * The batches of the shapes with one (box_render_batch_t.wind) draw with the material_wind
  * override of every vertex stage, which moves their vertices; the other batches keep the
  * pipelines of a scene without it */
 #define BOX_RENDER_FEATURE_WIND (1u << 22)
@@ -60,8 +61,9 @@
  * transmission override follows the transmissive pipelines instead */
 #define BOX_RENDER_FEATURE_OVERRIDES (0xFFFu)
 
-/** Overrides of the extended mesh shader, bit i the override box_render_mesh_override_key(i):
- * the lighting ones, material_texture_scroll, scene_planet_light, the material ones,
+/** Overrides of the extended mesh shader, bit i the override box_render_mesh_override_key(i).
+ *
+ * In order: the lighting ones, material_texture_scroll, scene_planet_light, the material ones,
  * scene_planar, transmissive, water and material_distortion; the mesh shader has the first
  * PLAIN ones. */
 #define BOX_RENDER_MESH_OVERRIDES (18)
@@ -116,9 +118,11 @@ static inline const char* box_render_mesh_override_key(
  *
  * The mesh shader takes the lighting features, the TextureScroll and the planet light ones,
  * the terrain shader those and material_triplanar (box_render_terrain_override_count), the
- * extended mesh shader all of them, transmissive for the pipelines of transmissive shapes,
- * water for those of transmissive Water shapes and material_distortion for the transmissive
- * ones of a scene with Scene.distortion.
+ * extended mesh shader all of them.
+ *
+ * Transmissive is on for the pipelines of transmissive shapes, water for those of transmissive
+ * Water shapes and material_distortion for the transmissive ones of a scene with
+ * Scene.distortion.
  *
  * @param shader The shader handle, 0 overrides for one that is not a mesh shader
  * @param features BOX_RENDER_FEATURE_* features of the scene the pipeline draws
@@ -284,9 +288,8 @@ typedef struct box_render_material_t {
         struct {            /**< The WaterCaustics of a record with Water, which ignores
                              *   Fresnel */
             float caustics_offset[2]; /**< Offset of the water frame of the WaterCaustics in
-                                     *   cells, the integral of the WaterFlow velocity over
-                                     *   1 / scale wrapped to 0..BOX_RENDER_CAUSTICS_PERIOD, 0
-                                     *   without one */
+                                     *   cells: integral of WaterFlow velocity over 1 / scale,
+                                     *   wrapped to 0..BOX_RENDER_CAUSTICS_PERIOD, 0 without one */
             float caustics_strength; /**< WaterCaustics.strength, 0 without one or when
                                      *   negative or not finite, which tells a record without
                                      *   caustics */
@@ -316,10 +319,8 @@ typedef struct box_render_material_t {
     float water_ripple_scale; /**< Water.ripple_scale, 0 without one, when negative or not
                              *   finite */
     uint32_t water_flags;   /**< BOX_RENDER_WATER_* flags in bit 0, the set of its waves in
-                             *   bits 1..7 (BOX_RENDER_WATER_WAVES_SHIFT, 0 without WaterWaves),
-                             *   Water.absorption display encoded above them
-                             *   (BOX_RENDER_WATER_ABSORPTION_SHIFT): r << 8 | g << 16 | b << 24;
-                             *   0 without one */
+                             *   bits 1..7 (0 without WaterWaves), display encoded Water.absorption
+                             *   as r << 8 | g << 16 | b << 24; 0 without one */
     union {                 /**< The Distortion of a record without Water, the flow mapping of
                              *   the textures of one with Water */
         struct {            /**< The Distortion of a record without Water */
@@ -352,16 +353,9 @@ typedef struct box_render_material_t {
                              *   without one */
     float wind_flutter_phase; /**< WindSway.flutter_frequency times the wind clock wrapped
                              *   to 0..1, 0 without one */
-    uint32_t flags;         /**< BOX_RENDER_WIND_PRESENT with a WindSway, and
-                             *   BOX_RENDER_WIND_PIVOTS with WindSway.pivots (and
-                             *   BOX_RENDER_WIND_FOLIAGE with WindSway.foliage), and
-                             *   BOX_RENDER_WIND_LOCAL with WindSway.local_base; with a VertexReveal
-                             *   whose channel is 0..7 BOX_RENDER_REVEAL_PRESENT, maybe
-                             *   BOX_RENDER_REVEAL_INVERT, the channel at
-                             *   BOX_RENDER_REVEAL_CHANNEL_SHIFT and its softness (0 when
-                             *   negative or not finite) as a half float in the high 16 bits;
-                             *   with a VertexOcclusion BOX_RENDER_OCCLUSION_PRESENT and its
-                             *   channel at BOX_RENDER_OCCLUSION_CHANNEL_SHIFT; 0 without any */
+    uint32_t flags;         /**< BOX_RENDER_WIND_* of a WindSway, BOX_RENDER_REVEAL_* of a
+                             *   VertexReveal with channel 0..7 (softness 0 when negative or not
+                             *   finite), BOX_RENDER_OCCLUSION_* of a VertexOcclusion; 0 without */
     float reveal_threshold; /**< VertexReveal.threshold, 0 without one or when not finite */
     float wind_branch;      /**< WindSway.branch of a record with BOX_RENDER_WIND_PIVOTS, 0
                              *   without pivots or when not finite */
@@ -394,10 +388,11 @@ typedef struct box_render_material_t {
 } box_render_material_t;
 
 /** The clock of a frame, which the 16 motion words of record 0 of the material table hold on
- * the GPU (the default material never moves): the words of a record that change with the time
- * are packed for the epoch of the table, and material_fetch of material.wgsl moves them on by
- * their motion words times the seconds since. It is uploaded every frame, so a frame in which no
- * material changed uploads no record. */
+ * the GPU (the default material never moves).
+ *
+ * The words of a record that change with the time are packed for the epoch of the table, and
+ * material_fetch of material.wgsl moves them on by their motion words times the seconds since.
+ * It is uploaded every frame, so a frame in which no material changed uploads no record. */
 typedef struct box_render_material_clock_t {
     float time;             /**< Seconds of render time since the epoch of the table */
     float clock;            /**< Seconds of the wind clock (WindStatus.clock) since the epoch */
