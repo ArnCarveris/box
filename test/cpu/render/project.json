@@ -1301,6 +1301,24 @@
                     "validity",
                     "follows_changes"
                 ]
+            },
+            {
+                "id": "Reconfigure",
+                "testcases": [
+                    "surface_status"
+                ]
+            },
+            {
+                "id": "Polygon2D",
+                "testcases": [
+                    "one_batch"
+                ]
+            },
+            {
+                "id": "OrthoPlanes",
+                "testcases": [
+                    "equal_planes_projection_is_finite"
+                ]
             }
         ]
     }

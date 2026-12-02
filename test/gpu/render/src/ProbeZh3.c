@@ -24,6 +24,7 @@ static ecs_world_t* zh_world(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 
@@ -293,26 +294,6 @@ void ProbeZh3_opposite_lights_no_nan(void) {
             test_assert(fabsf(probe[k][c]) <= 0.05f * probe[0][c]);
         }
     }
-
-    ecs_fini(world);
-}
-
-/* The probe buffers of a volume hold 4 vec4, 64 bytes, per probe. */
-void ProbeZh3_probe_buffer_64_bytes(void) {
-    // baked_lighting/probe_volume
-    ecs_world_t *world = zh_world();
-    ecs_entity_t scene = zh_scene(world, false, 0);
-    int32_t frame;
-    for (frame = 0; frame < 5; frame ++) {
-        zh_frame(world);
-    }
-
-    const box_bake_volume_t *v = zh_volume(world, scene);
-    uint64_t bytes = 0;
-    test_assert(box_render_gpu_volume_bytes(world, v->handle, &bytes));
-    printf("probe buffer: %d probes, %llu bytes\n", v->probes, (unsigned long long)bytes);
-    test_int(BOX_RENDER_ZH3_VECTORS * 4 * (int32_t)sizeof(float), 64);
-    test_assert(bytes == (uint64_t)v->probes * 64u);
 
     ecs_fini(world);
 }

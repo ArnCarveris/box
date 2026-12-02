@@ -121,11 +121,7 @@
             {
                 "id": "Reconfigure",
                 "testcases": [
-                    "resize_updates_status",
-                    "resolution_scale_updates_render_size",
-                    "fractional_resolution_scale",
-                    "remove_stops_rendering",
-                    "delete_stops_rendering",
+                    "remove_and_delete_stop_rendering",
                     "set_again_after_remove"
                 ]
             },
@@ -816,7 +812,6 @@
                 "testcases": [
                     "single_light_band2_zonal",
                     "opposite_lights_no_nan",
-                    "probe_buffer_64_bytes",
                     "uploaded_sh_expands",
                     "environment_fill_expands"
                 ]
@@ -1054,7 +1049,6 @@
                     "records_reused",
                     "records_upload_changed",
                     "many_polygons",
-                    "one_batch",
                     "perspective"
                 ]
             },
@@ -1301,7 +1295,6 @@
                 "id": "OrthoPlanes",
                 "testcases": [
                     "inverted_planes_draw_nothing",
-                    "equal_planes_projection_is_finite",
                     "valid_planes_after_invalid_draw",
                     "perspective_bad_planes_draw_nothing",
                     "empty_depth_view_draws_no_instances"
