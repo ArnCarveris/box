@@ -72,13 +72,9 @@
                     "shadow",
                     "camera_drawn",
                     "camera_hidden",
-                    "camera_drawn_orthographic",
-                    "camera_drawn_no_far_plane",
                     "camera_unmoved",
                     "camera_thaw",
                     "particles_frustum",
-                    "particles_straddle",
-                    "particles_culling_disabled",
                     "particles_thaw"
                 ]
             },
