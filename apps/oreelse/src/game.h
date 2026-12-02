@@ -59,13 +59,22 @@ ECS_STRUCT(OreClock, {
     float elapsed; /**< Seconds played, the survival time of the end screen */
 });
 
+/** Constants of the game flow: the toasts and the blink signals, a singleton config.flecs sets */
+ECS_STRUCT(OreFlowConfig, {
+    float warn_toast; /**< Seconds of play a warning toast is shown */
+    float info_toast; /**< Seconds of play any other toast is shown */
+    float blink_fast; /**< Radians a second of the fast blink signal */
+    float blink_slow; /**< Radians a second of the slow blink signal */
+    float lamp_rate;  /**< Blinks a second of the lamp signal */
+});
+
 /** Blink signals of the UI and the building lamps, computed from OreClock.elapsed, so they
  * freeze while paused. Modified only when one of them flips.
  */
 ECS_STRUCT(OreBlink, {
-    bool fast; /**< sin(elapsed * cfg.blinkFast) > 0 */
-    bool slow; /**< sin(elapsed * cfg.blinkSlow) > 0 */
-    bool lamp; /**< On for the first half of every 1 / cfg.lampRate seconds */
+    bool fast; /**< sin(elapsed * OreFlowConfig.blink_fast) > 0 */
+    bool slow; /**< sin(elapsed * OreFlowConfig.blink_slow) > 0 */
+    bool lamp; /**< On for the first half of every 1 / OreFlowConfig.lamp_rate seconds */
 });
 
 /** How fast the animations of the UI run, a singleton the UI scripts read: 1 in play, 0 shows
@@ -80,7 +89,8 @@ ECS_STRUCT(OreUiMotion, {
  */
 ECS_STRUCT(OreToast, {
     char *text; /**< The message, empty when none is shown */
-    bool warn;  /**< The message is a warning, shown cfg.warnToast instead of cfg.infoToast */
+    bool warn;  /**< The message is a warning, shown OreFlowConfig.warn_toast instead of
+                 *   OreFlowConfig.info_toast */
     float age;  /**< Seconds the message was shown while playing */
 });
 
@@ -155,7 +165,8 @@ float ore_random01(
 
 /** Show a one line message at the bottom of the screen, replacing the current one.
  *
- * Warnings last cfg.warnToast seconds of play, other messages cfg.infoToast.
+ * Warnings last OreFlowConfig.warn_toast seconds of play, other messages
+ * OreFlowConfig.info_toast.
  *
  * @param world The world, or the stage of a system
  * @param warn Whether the message is a warning

@@ -100,18 +100,19 @@ static void OreClockUpdate(
 
 /** Compute the blink signals from the play time and signal those that flipped.
  *
- * @param it Iterator with OreClock and OreBlink, while playing
+ * @param it Iterator with OreClock, OreBlink and OreFlowConfig, while playing
  */
 static void OreBlinkUpdate(
     ecs_iter_t *it)
 {
     const OreClock *clock = ecs_field(it, OreClock, 0);
     const OreBlink *blink = ecs_field(it, OreBlink, 1);
+    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 3);
     float t = clock->elapsed;
-    float lamp = t * ORE_CFG(it->world, "lampRate");
+    float lamp = t * cfg->lamp_rate;
     OreBlink next = {
-        .fast = sinf(t * ORE_CFG(it->world, "blinkFast")) > 0.0f,
-        .slow = sinf(t * ORE_CFG(it->world, "blinkSlow")) > 0.0f,
+        .fast = sinf(t * cfg->blink_fast) > 0.0f,
+        .slow = sinf(t * cfg->blink_slow) > 0.0f,
         .lamp = lamp - floorf(lamp) < 0.5f
     };
 
@@ -120,19 +121,19 @@ static void OreBlinkUpdate(
     }
 }
 
-/** Age the toast and clear it once it was shown cfg.warnToast (a warning) or cfg.infoToast
- * seconds of play.
+/** Age the toast and clear it once it was shown OreFlowConfig.warn_toast (a warning) or
+ * OreFlowConfig.info_toast seconds of play.
  *
- * @param it Iterator with the OreToast singleton, while playing
+ * @param it Iterator with the OreToast and OreFlowConfig singletons, while playing
  */
 static void OreToastUpdate(
     ecs_iter_t *it)
 {
     OreToast *toast = ecs_field(it, OreToast, 0);
+    const OreFlowConfig *cfg = ecs_field(it, OreFlowConfig, 2);
     float duration = 0;
     if (toast->text && toast->text[0]) {
-        duration = ecs_const_var_get_t(it->world,
-            toast->warn ? "cfg.warnToast" : "cfg.infoToast", ecs_f32_t);
+        duration = toast->warn ? cfg->warn_toast : cfg->info_toast;
         toast->age += it->delta_time;
         if (toast->age >= duration) {
             ecs_os_free(toast->text);
@@ -291,6 +292,7 @@ void ore_flow_import(
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
     ecs_id_t title = ore_state_pair(world, OreGameStateTitle);
+    ecs_entity_t config = ecs_id(OreFlowConfig);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "OreClockUpdate" }),
@@ -308,7 +310,8 @@ void ore_flow_import(
         .query.terms = {
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = ecs_id(OreBlink), .src.id = ecs_id(OreBlink), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreBlinkUpdate
     });
@@ -318,7 +321,8 @@ void ore_flow_import(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreToast), .src.id = ecs_id(OreToast), .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreToastUpdate
     });

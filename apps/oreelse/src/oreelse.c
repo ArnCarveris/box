@@ -34,6 +34,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreSeed);
     ECS_META_COMPONENT(world, OreRandom);
     ECS_META_COMPONENT(world, OreClock);
+    ECS_META_COMPONENT(world, OreFlowConfig);
     ECS_META_COMPONENT(world, OreBlink);
     ECS_META_COMPONENT(world, OreUiMotion);
     ECS_META_COMPONENT(world, OreToast);
@@ -87,6 +88,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OrePiston);
     ECS_META_COMPONENT(world, OreShake);
     ECS_META_COMPONENT(world, OreVent);
+    ECS_META_COMPONENT(world, OreLampConfig);
     ECS_META_COMPONENT(world, OreWorkLight);
     ECS_META_COMPONENT(world, OreBuilding);
     ECS_META_COMPONENT(world, OreModelBox);

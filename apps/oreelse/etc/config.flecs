@@ -75,26 +75,6 @@ cfg {
   // Units a batch order (shift) asks for
   export const craftBatch: i32 = 5
 
-  // Seconds of play a warning toast and any other toast are shown
-  export const warnToast: f32 = 2.5
-  export const infoToast: f32 = 4
-
-  // The blink signals: fast is sin(elapsed * blinkFast) > 0, slow sin(elapsed * blinkSlow) > 0,
-  // and the lamp is on for the first half of every 1 / lampRate seconds
-  export const blinkFast: f32 = 8
-  export const blinkSlow: f32 = 6
-  export const lampRate: f32 = 1.4
-
-  // The point light of a status lamp's bulb (the Light template), at statusLampLight while the
-  // bulb is lit and 0 in the off half of its blink, reaching statusLampRange. The original's
-  // lamps have none; it is kept small, as box's falloff is much brighter close to a light
-  export const statusLampLight: f32 = 0.35
-  export const statusLampRange: f32 = 1.8
-
-  // The work lights of the buildings (OreWorkLight) cover workLightRate * dt of the distance to
-  // their level every frame
-  export const workLightRate: f32 = 7
-
   // The health bar of a damaged building (etc/ui/health_bar.flecs): hpBarHeight pixels tall,
   // hpBarMargin above the top of the projection of the building's model box and as wide as it,
   // not shown when narrower than hpBarMinWidth. A hpBarBack plate with a 1 pixel hpBarEdge and a
@@ -172,6 +152,35 @@ $ {
 
     // The camera covers camera_glide * dt of the distance to its target every frame
     camera_glide: 5
+  }
+}
+
+$ {
+  OreFlowConfig: {
+    // Seconds of play a warning toast and any other toast are shown
+    warn_toast: 2.5,
+    info_toast: 4,
+
+    // The blink signals: fast is sin(elapsed * blink_fast) > 0, slow sin(elapsed * blink_slow) >
+    // 0, and the lamp is on for the first half of every 1 / lamp_rate seconds
+    blink_fast: 8,
+    blink_slow: 6,
+    lamp_rate: 1.4
+  }
+}
+
+$ {
+  OreLampConfig: {
+    // The point light of a status lamp's bulb (the Light template), at status_lamp_light while
+    // the bulb is lit and 0 in the off half of its blink, reaching status_lamp_range. The
+    // original's lamps have none; it is kept small, as box's falloff is much brighter close to a
+    // light
+    status_lamp_light: 0.35,
+    status_lamp_range: 1.8,
+
+    // The work lights of the buildings (OreWorkLight) cover work_light_rate * dt of the distance
+    // to their level every frame
+    work_light_rate: 7
   }
 }
 
