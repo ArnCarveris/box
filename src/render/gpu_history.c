@@ -251,26 +251,6 @@ void box_gpu_history_sweep(
     box_render_history_sweep(&gpu->histories, packet->frame);
 }
 
-bool box_render_gpu_view_history(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    box_render_history_t *out)
-{
-    box_render_gpu_device_t device;
-    const box_render_history_t *h = NULL;
-    ecs_os_memset_t(out, 0, box_render_history_t);
-    if (box_render_gpu_device(world, &device) && device.ready) {
-        box_gpu_t *gpu = box_render_gpu(world);
-        h = box_render_history_find(&gpu->histories, 0, view);
-    }
-
-    if (h) {
-        *out = *h;
-    }
-
-    return h != NULL;
-}
-
 int32_t box_render_gpu_history_pairs(
     ecs_world_t *world,
     box_render_gpu_history_pair_t *out,
@@ -307,18 +287,6 @@ int32_t box_render_gpu_history_pairs(
 }
 
 #else
-
-bool box_render_gpu_view_history(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    box_render_history_t *out)
-{
-    (void)world;
-    (void)view;
-    ecs_os_memset_t(out, 0, box_render_history_t);
-
-    return false;
-}
 
 int32_t box_render_gpu_history_pairs(
     ecs_world_t *world,

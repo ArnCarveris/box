@@ -555,26 +555,4 @@ done:
     return result;
 }
 
-bool box_render_gpu_volume_bytes(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint64_t *out)
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_volume_bytes");
-    if (!gpu) {
-        goto done;
-    }
-
-    const box_gpu_volume_t *v = ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, volume);
-    if (!v) {
-        goto done;
-    }
-
-    *out = wgpuBufferGetSize(v->probes[0]);
-    result = true;
-done:
-    return result;
-}
-
 #endif

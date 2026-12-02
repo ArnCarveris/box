@@ -1592,15 +1592,6 @@ int32_t box_render_gpu_timings(
     return result;
 }
 
-bool box_render_gpu_capture_pending(
-    ecs_world_t *world,
-    const char *path)
-{
-    box_gpu_t *gpu = box_render_gpu(world);
-
-    return gpu && box_gpu_capture_pending(gpu, path);
-}
-
 void box_render_gpu_lose_device(
     ecs_world_t *world)
 {
@@ -1699,16 +1690,6 @@ int32_t box_render_gpu_timings(
     (void)count;
 
     return 0;
-}
-
-bool box_render_gpu_capture_pending(
-    ecs_world_t *world,
-    const char *path)
-{
-    (void)world;
-    (void)path;
-
-    return false;
 }
 
 void box_render_gpu_lose_device(

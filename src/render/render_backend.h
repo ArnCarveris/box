@@ -337,20 +337,6 @@ bool box_render_gpu_spectrum_fft(
 /** Length of the luminance of band 1 below which a ZH3 probe takes +z as its axis */
 #define BOX_RENDER_ZH3_AXIS_EPSILON (1e-8f)
 
-/** Get the bytes of each of the two probe buffers of a volume on the GPU,
- * BOX_RENDER_ZH3_VECTORS vec4 per probe. Only call this when the main thread renders, after
- * box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param volume Handle of the BOX_RENDER_VOLUME
- * @param out Receives the bytes of a probe buffer
- * @return Whether the volume exists
- */
-bool box_render_gpu_volume_bytes(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint64_t *out);
-
 /** What the cull pass of a view tested and kept in the last target the GPU backend rendered */
 typedef struct box_render_cull_stats_t {
     int32_t tested;             /**< Instances the view tested */
@@ -553,17 +539,6 @@ int32_t box_render_gpu_timings(
     ecs_world_t *world,
     box_render_gpu_timing_t *out,
     int32_t count);
-
-/** Check whether the GPU backend of a world may still write the capture of a file: its packet
- * rendered and the readback of the image is still mapping.
- *
- * @param world The world
- * @param path The file
- * @return Whether a capture of the file is mapping
- */
-bool box_render_gpu_capture_pending(
-    ecs_world_t *world,
-    const char *path);
 
 /** Destroy the device of the GPU backend of a world before its next packet, which loses it the
  * way a driver reset or a removed GPU does, to test the recovery.
@@ -810,18 +785,5 @@ const box_render_history_t* box_render_history_find(
 void box_render_history_sweep(
     ecs_vec_t *histories,
     int64_t frame);
-
-/** Get the history of a view the GPU backend keeps, for tests. Only call this after
- * box_render_sync, while the render thread is idle.
- *
- * @param world The world
- * @param view The view entity
- * @param out Receives the history of the first target that renders the view
- * @return Whether the world renders with the GPU backend and the view has a history
- */
-bool box_render_gpu_view_history(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    box_render_history_t *out);
 
 #endif

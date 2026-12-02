@@ -371,21 +371,4 @@ void box_gpu_capture_flush(
     ecs_os_mutex_unlock(gpu->lock);
 }
 
-bool box_gpu_capture_pending(
-    box_gpu_t *gpu,
-    const char *path)
-{
-    bool result = false;
-    int32_t i;
-    ecs_os_mutex_lock(gpu->lock);
-    for (i = 0; i < ecs_vec_count(&gpu->captures) && !result; i ++) {
-        box_gpu_capture_t *capture = ecs_vec_get_t(&gpu->captures, box_gpu_capture_t*, i)[0];
-        result = !strcmp(capture->path, path);
-    }
-
-    ecs_os_mutex_unlock(gpu->lock);
-
-    return result;
-}
-
 #endif

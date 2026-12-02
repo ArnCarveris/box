@@ -1057,16 +1057,6 @@ void box_gpu_capture_fini(
 void box_gpu_capture_flush(
     void *ctx);
 
-/** Check whether the capture of a file is still mapping, so the file may still be written.
- *
- * @param gpu The backend
- * @param path The file
- * @return Whether a capture of the file is mapping
- */
-bool box_gpu_capture_pending(
-    box_gpu_t *gpu,
-    const char *path);
-
 #endif
 
 #endif

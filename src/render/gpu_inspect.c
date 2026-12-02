@@ -914,18 +914,6 @@ bool box_render_gpu_read_reflection_sh(
     return false;
 }
 
-bool box_render_gpu_volume_bytes(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint64_t *out)
-{
-    (void)world;
-    (void)volume;
-    (void)out;
-
-    return false;
-}
-
 bool box_render_gpu_read_volume_sh(
     ecs_world_t *world,
     uint32_t volume,
