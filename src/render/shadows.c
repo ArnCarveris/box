@@ -272,8 +272,8 @@ static bool box_shadows_key_equal(
  * was not resolved in the last one or what its cascades are fitted to changed.
  *
  * While casters with a WindSway sway in its scene the interval of a cascade is at most its
- * ShadowSettings.sway_interval, 1 by default: every frame. A history the extract adds to a view
- * lands at the end of the extract, so a new view is new in every view of the packet.
+ * ShadowSettings.sway_interval, 1 by default: every frame. A view gets its history with its
+ * View; one made before box.render was imported gets it at the end of its first extract.
  *
  * @param world The stage of the extract
  * @param state The state of the extract
@@ -311,7 +311,7 @@ static void box_shadows_schedule(
         h = ecs_ensure(world, v->view, RenderShadowHistory);
         ecs_os_memset_t(h, 0, RenderShadowHistory);
         h->count = -1;
-    } else if (h->seen != state->extract - 1) {
+    } else if (!h->seen || h->seen != state->extract - 1) {
         h->count = -1;
     }
 
@@ -449,6 +449,7 @@ void box_render_shadows_init(
     ECS_COMPONENT_DEFINE(world, RenderShadows);
     ECS_COMPONENT_DEFINE(world, RenderShadowHistory);
     ecs_add_pair(world, ecs_id(RenderShadowHistory), EcsOnInstantiate, EcsDontInherit);
+    ecs_add_pair(world, ecs_id(View), EcsWith, ecs_id(RenderShadowHistory));
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Shadows" }),
         .phase = RenderExtract,
