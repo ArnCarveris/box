@@ -159,7 +159,7 @@ void box_audio_filter_render(
     int32_t frames)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&f->drive, frames);
     for (i = 0; i < frames; i ++) {
         float drive;
         if (f->moving && -- f->control <= 0) {
@@ -167,7 +167,7 @@ void box_audio_filter_render(
             box_audio_filter_smooth(core, f);
         }
 
-        drive = box_audio_ramp_next(&f->drive);
+        drive = box_audio_ramp_at(&f->drive, i, run);
         l[i] = box_audio_filter_next(f, f->svf, l[i], drive);
         r[i] = box_audio_filter_next(f, f->svf_r, r[i], drive);
     }

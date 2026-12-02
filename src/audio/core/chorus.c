@@ -247,9 +247,9 @@ static int32_t box_audio_chorus_block(
     int32_t frames)
 {
     float *bl = ch->line[0], *br = ch->line[1];
-    int32_t i, v, still = 0;
+    int32_t i, v, still = 0, run = box_audio_ramp_run(&ch->feedback, frames);
     for (i = 0; i < frames; i ++) {
-        float fb = box_audio_ramp_next(&ch->feedback);
+        float fb = box_audio_ramp_at(&ch->feedback, i, run);
         float wl = 0, wr = 0, xl = l[i], xr = r[i];
         if (ch->control == 0) {
             box_audio_chorus_control(ch);

@@ -150,17 +150,20 @@ void box_audio_compressor_render(
     box_audio_compressor_t *c = &fx->data.compressor;
     const float *key[2] = { l, r };
     float most = 0;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&c->threshold, frames);
     box_audio_effect_key(core, fx, l, key);
+    run = box_audio_ramp_join(&c->knee, run, frames);
+    run = box_audio_ramp_join(&c->slope, run, frames);
+    run = box_audio_ramp_join(&c->makeup, run, frames);
 
     for (i = 0; i < frames; i ++) {
         float x = box_audio_peak_next(&c->peak, key[0][i], key[1][i]);
         float db = x > BOX_AUDIO_DYNAMICS_TINY ?
             BOX_AUDIO_DYNAMICS_DB * box_audio_log2f(x) : BOX_AUDIO_DYNAMICS_FLOOR;
-        float threshold = box_audio_ramp_next(&c->threshold);
-        float knee = box_audio_ramp_next(&c->knee);
-        float slope = box_audio_ramp_next(&c->slope);
-        float makeup = box_audio_ramp_next(&c->makeup);
+        float threshold = box_audio_ramp_at(&c->threshold, i, run);
+        float knee = box_audio_ramp_at(&c->knee, i, run);
+        float slope = box_audio_ramp_at(&c->slope, i, run);
+        float makeup = box_audio_ramp_at(&c->makeup, i, run);
         float lo = threshold - 0.5f * knee, change, gain;
         double to = db > lo ? db : lo, d;
         c->level = c->level > lo ? c->level : lo;
@@ -336,12 +339,13 @@ void box_audio_transient_shaper_render(
     int32_t frames)
 {
     box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_join(&t->sustain, box_audio_ramp_run(&t->attack, frames),
+        frames);
     (void)core;
     for (i = 0; i < frames; i ++) {
         float x = box_audio_peak_next(&t->peak, l[i], r[i]);
-        float attack = box_audio_ramp_next(&t->attack);
-        float sustain = box_audio_ramp_next(&t->sustain);
+        float attack = box_audio_ramp_at(&t->attack, i, run);
+        float sustain = box_audio_ramp_at(&t->sustain, i, run);
         float fast, slow, held, diff, up, down, gain;
         double to, d;
         x = x >= BOX_AUDIO_EFFECT_FLOOR ? x : 0;

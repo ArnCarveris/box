@@ -446,15 +446,24 @@ void box_audio_saturator_render(
     float *io[2] = { l, r };
     float driven = 0, clipped = 0, gain, slope;
     float rate_hz = core->sample_rate;
-    int32_t i, c;
+    int32_t i, c, run = box_audio_ramp_run(&s->drive, frames);
+    run = box_audio_ramp_join(&s->asymmetry, run, frames);
+    run = box_audio_ramp_join(&s->bits, run, frames);
+    run = box_audio_ramp_join(&s->low_cut, run, frames);
+    run = box_audio_ramp_join(&s->high_cut, run, frames);
+    run = box_audio_ramp_join(&s->tone, run, frames);
+    run = box_audio_ramp_join(&s->rate, run, frames);
     for (i = 0; i < frames; i ++) {
-        box_audio_ramp_next(&s->drive);
-        box_audio_ramp_next(&s->asymmetry);
-        box_audio_ramp_next(&s->bits);
-        box_audio_ramp_next(&s->low_cut);
-        box_audio_ramp_next(&s->high_cut);
-        box_audio_ramp_next(&s->tone);
-        box_audio_ramp_next(&s->rate);
+        if (i < run) {
+            box_audio_ramp_next(&s->drive);
+            box_audio_ramp_next(&s->asymmetry);
+            box_audio_ramp_next(&s->bits);
+            box_audio_ramp_next(&s->low_cut);
+            box_audio_ramp_next(&s->high_cut);
+            box_audio_ramp_next(&s->tone);
+            box_audio_ramp_next(&s->rate);
+        }
+
         int32_t mode = s->mode;
         bool hold, take = true, low, high, tone;
         if (-- s->control <= 0) {

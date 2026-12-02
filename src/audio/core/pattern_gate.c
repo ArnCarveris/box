@@ -100,10 +100,10 @@ static float box_audio_pattern_gate_run(
     double steps = box_audio_core_beat(core, core->now) / g->rate;
     double per = core->beat_tempo / ((double)core->sample_rate * g->rate);
     float least = 1;
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&g->floor, frames);
     for (i = 0; i < frames; i ++) {
         float to = box_audio_pattern_gate_level(g, steps + (double)i * per);
-        float low = box_audio_ramp_next(&g->floor);
+        float low = box_audio_ramp_at(&g->floor, i, run);
         float gain;
         if (g->open < to) {
             g->open += g->up;

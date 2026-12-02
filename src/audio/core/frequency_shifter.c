@@ -259,13 +259,16 @@ void box_audio_frequency_shifter_render(
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     float *io[2] = { l, r };
-    int32_t i, c;
+    int32_t i, c, run = box_audio_ramp_run(&fs->shift, frames);
     (void)core;
+    run = box_audio_ramp_join(&fs->ring, run, frames);
+    run = box_audio_ramp_join(&fs->stereo, run, frames);
+    run = box_audio_ramp_join(&fs->feedback, run, frames);
     for (i = 0; i < frames; i ++) {
-        float shift = box_audio_ramp_next(&fs->shift);
-        float ring = box_audio_ramp_next(&fs->ring);
-        float stereo = box_audio_ramp_next(&fs->stereo);
-        float fb = box_audio_ramp_next(&fs->feedback);
+        float shift = box_audio_ramp_at(&fs->shift, i, run);
+        float ring = box_audio_ramp_at(&fs->ring, i, run);
+        float stereo = box_audio_ramp_at(&fs->stereo, i, run);
+        float fb = box_audio_ramp_at(&fs->feedback, i, run);
         float hz[2];
         hz[0] = shift;
         hz[1] = shift * (1 - 2 * stereo);

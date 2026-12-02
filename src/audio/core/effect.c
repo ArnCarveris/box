@@ -1047,10 +1047,11 @@ static void box_audio_effect_mix_out(
     int32_t frames,
     bool blend)
 {
-    int32_t i;
+    int32_t i, run = k->mix >= 0 ? box_audio_ramp_run(&fx->mix, frames) : 0;
+    run = blend ? box_audio_ramp_join(&fx->blend, run, frames) : run;
     for (i = 0; i < frames; i ++) {
-        float w = k->mix >= 0 ? box_audio_ramp_next(&fx->mix) : 1.0f;
-        float b = blend ? box_audio_ramp_next(&fx->blend) : 1.0f;
+        float w = k->mix >= 0 ? box_audio_ramp_at(&fx->mix, i, run) : 1.0f;
+        float b = blend ? box_audio_ramp_at(&fx->blend, i, run) : 1.0f;
         float a = dry_l ? dry_l[i] : 0.0f, c = dry_r ? dry_r[i] : 0.0f;
         if (w != 1.0f) {
             l[i] = a * (1 - w) + l[i] * w;

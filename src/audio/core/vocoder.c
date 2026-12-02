@@ -312,7 +312,7 @@ void box_audio_vocoder_render(
     float *io[2] = { l, r };
     float xn[2][BOX_AUDIO_VOCODER_CONTROL], wet[2][BOX_AUDIO_VOCODER_CONTROL];
     const float *key[2], *x[2], *m[2];
-    int32_t i, j, c, n;
+    int32_t i, j, c, n, run = box_audio_ramp_run(&v->unvoiced, frames);
     if (!box_audio_effect_key(core, fx, l, key)) {
         goto done;
     }
@@ -339,8 +339,8 @@ void box_audio_vocoder_render(
         }
 
         for (j = 0; j < n; j ++) {
-            float noise = box_audio_noise(&v->rng) * box_audio_ramp_next(&v->unvoiced) *
-                BOX_AUDIO_VOCODER_NOISE;
+            float noise = box_audio_noise(&v->rng) *
+                box_audio_ramp_at(&v->unvoiced, i + j, run) * BOX_AUDIO_VOCODER_NOISE;
             for (c = 0; c < 2; c ++) {
                 xn[c][j] = x[c][j] + noise;
             }

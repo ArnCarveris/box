@@ -395,9 +395,11 @@ static void box_audio_rotary_block(
 {
     float *drum_line = rt->line[BOX_AUDIO_ROTARY_DRUM];
     float *horn_line = rt->line[BOX_AUDIO_ROTARY_HORN];
-    int32_t i;
+    int32_t i, run = box_audio_ramp_run(&rt->drive, frames);
+    run = box_audio_ramp_join(&rt->drum, run, frames);
+    run = box_audio_ramp_join(&rt->horn, run, frames);
     for (i = 0; i < frames; i ++) {
-        float drive = box_audio_ramp_next(&rt->drive);
+        float drive = box_audio_ramp_at(&rt->drive, i, run);
         float x = 0.5f * (l[i] + r[i]), d, y, pre, low, high, dg, hg, wl, wr;
         uint32_t at = rt->dry_pos & 15, from = (rt->dry_pos + 1) & 15;
         if (rt->control == 0) {
@@ -421,8 +423,8 @@ static void box_audio_rotary_block(
             box_audio_svf_next(&rt->low[0], BOX_AUDIO_SYNTH_LOWPASS, pre));
         high = box_audio_svf_next(&rt->high[1], BOX_AUDIO_SYNTH_HIGHPASS,
             box_audio_svf_next(&rt->high[0], BOX_AUDIO_SYNTH_HIGHPASS, pre));
-        dg = box_audio_ramp_next(&rt->drum);
-        hg = box_audio_ramp_next(&rt->horn);
+        dg = box_audio_ramp_at(&rt->drum, i, run);
+        hg = box_audio_ramp_at(&rt->horn, i, run);
         wl = dg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_DRUM, 0) +
             hg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_HORN, 0);
         wr = dg * box_audio_rotary_mic(rt, BOX_AUDIO_ROTARY_DRUM, 1) +

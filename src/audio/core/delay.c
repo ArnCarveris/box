@@ -176,7 +176,8 @@ static int32_t box_audio_delay_block(
 {
     float *bl = dl->line[0], *br = dl->line[1];
     float damp = dl->damp;
-    int32_t i, still = 0;
+    int32_t i, still = 0, run = box_audio_ramp_join(&dl->pong,
+        box_audio_ramp_run(&dl->feedback, frames), frames);
     for (i = 0; i < frames; i ++) {
         float xl = l[i], xr = r[i];
         float yl = box_audio_line_linear(&dl->head, bl, dl->to.frames, dl->to.frac);
@@ -201,8 +202,8 @@ static int32_t box_audio_delay_block(
 
         dl->lp[0] = box_audio_clean(dl->lp[0] + damp * (yl - dl->lp[0]));
         dl->lp[1] = box_audio_clean(dl->lp[1] + damp * (yr - dl->lp[1]));
-        fb = box_audio_ramp_next(&dl->feedback);
-        pong = box_audio_ramp_next(&dl->pong);
+        fb = box_audio_ramp_at(&dl->feedback, i, run);
+        pong = box_audio_ramp_at(&dl->pong, i, run);
         wl = xl + fb * dl->lp[0];
         wr = xr + fb * dl->lp[1];
         pl = (xl + xr) * 0.5f + fb * dl->lp[1];

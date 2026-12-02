@@ -127,12 +127,15 @@ static int32_t box_audio_pitch_shifter_block(
     float *r,
     int32_t frames)
 {
-    int32_t i, still = 0;
+    int32_t i, still = 0, run = box_audio_ramp_run(&ps->feedback, frames);
+    run = box_audio_ramp_join(&ps->window, run, frames);
+    run = box_audio_ramp_join(&ps->ratio[0], run, frames);
+    run = box_audio_ramp_join(&ps->ratio[1], run, frames);
     for (i = 0; i < frames; i ++) {
-        float fb = box_audio_ramp_next(&ps->feedback);
-        double window = (double)box_audio_ramp_next(&ps->window);
-        double rl = (double)box_audio_ramp_next(&ps->ratio[0]);
-        double rr = (double)box_audio_ramp_next(&ps->ratio[1]);
+        float fb = box_audio_ramp_at(&ps->feedback, i, run);
+        double window = (double)box_audio_ramp_at(&ps->window, i, run);
+        double rl = (double)box_audio_ramp_at(&ps->ratio[0], i, run);
+        double rr = (double)box_audio_ramp_at(&ps->ratio[1], i, run);
         float wl = box_audio_shift_next(&ps->shift[0], l[i] + fb * ps->back[0], rl,
             window);
         float wr = box_audio_shift_next(&ps->shift[1], r[i] + fb * ps->back[1], rr,

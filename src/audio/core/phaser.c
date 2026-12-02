@@ -173,7 +173,7 @@ static void box_audio_phaser_block(
     int32_t frames)
 {
     float *io[2] = { l, r };
-    int32_t i, c, k;
+    int32_t i, c, k, run = box_audio_ramp_run(&ph->feedback, frames);
     for (i = 0; i < frames; i ++) {
         float fb;
         if (ph->control == 0) {
@@ -185,7 +185,7 @@ static void box_audio_phaser_block(
         }
 
         ph->control --;
-        fb = box_audio_ramp_next(&ph->feedback);
+        fb = box_audio_ramp_at(&ph->feedback, i, run);
         for (c = 0; c < 2; c ++) {
             float a = ph->coef[c], x = io[c][i], v = x + fb * ph->last[c];
             float *s = ph->state[c];
