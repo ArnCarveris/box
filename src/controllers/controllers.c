@@ -179,6 +179,26 @@ static void BoxControllerActionsActivate(
     map->active = used;
 }
 
+/** Construct controller scratch with initialized vectors.
+ *
+ * @param ptr The scratch
+ * @param count Number of scratch values
+ * @param ti Type info
+ */
+static void box_controller_scratch_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    ControllerScratch *s = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        s[i] = (ControllerScratch){0};
+        ecs_vec_init_t(NULL, &s[i].found, box_spatial_shape_t, 0);
+    }
+}
+
 /** Free the vectors of controller scratch.
  *
  * @param ptr The scratch
@@ -242,7 +262,7 @@ void BoxControllersImport(
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, ControllerScratch);
     ecs_set_hooks(world, ControllerScratch, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_controller_scratch_ctor,
         .dtor = box_controller_scratch_dtor,
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
