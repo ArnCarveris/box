@@ -93,28 +93,16 @@ void box_gpu_planar_init(
 {
     box_gpu_planar_t *result = ecs_os_calloc_t(box_gpu_planar_t);
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     ecs_vec_init_t(NULL, &result->images, box_gpu_planar_image_t*, 0);
     ecs_vec_init_t(NULL, &result->arrays, box_gpu_planar_array_t*, 0);
     ecs_vec_init_t(NULL, &result->passes, box_gpu_planar_pass_t, 0);
     result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
-    result->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result->layout });
+    result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
     result->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,

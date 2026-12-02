@@ -25,58 +25,26 @@ void box_gpu_hiz_init(
 {
     box_gpu_cull_t *c = &gpu->cull;
     WGPUBindGroupLayoutEntry first[2 + BOX_GPU_HIZ_STEP] = {
-        {
-            .binding = 8,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 14,
-            .visibility = WGPUShaderStage_Compute,
-            .sampler = { .type = WGPUSamplerBindingType_NonFiltering }
-        }
+        box_gpu_entry_texture(8, WGPUShaderStage_Compute, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(14, WGPUShaderStage_Compute, WGPUSamplerBindingType_NonFiltering)
     };
     WGPUBindGroupLayoutEntry reduce[1 + BOX_GPU_HIZ_STEP] = {
-        {
-            .binding = 9,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        }
+        box_gpu_entry_texture(9, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     int32_t i;
     for (i = 0; i < BOX_GPU_HIZ_STEP; i ++) {
-        first[2 + i] = (WGPUBindGroupLayoutEntry){
-            .binding = 10 + (uint32_t)i,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        };
+        first[2 + i] = box_gpu_entry_storage_texture(10 + (uint32_t)i, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D);
         reduce[1 + i] = first[2 + i];
     }
 
     WGPUBindGroupLayoutEntry history[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        }
+        box_gpu_entry_storage(0, WGPUShaderStage_Compute),
+        box_gpu_entry_texture(1, WGPUShaderStage_Compute, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     c->hiz_first_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2 + BOX_GPU_HIZ_STEP, .entries = first });
@@ -87,16 +55,8 @@ void box_gpu_hiz_init(
         });
     c->history_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = history });
-    c->hiz_first_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &c->hiz_first_layout
-        });
-    c->hiz_reduce_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &c->hiz_reduce_layout
-        });
+    c->hiz_first_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->hiz_first_layout);
+    c->hiz_reduce_pipeline_layout = box_gpu_pipeline_layout1(gpu, c->hiz_reduce_layout);
     c->hiz_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,

@@ -41,55 +41,18 @@ static void box_gpu_grass_layouts(
     box_gpu_grass_t *s)
 {
     WGPUBindGroupLayoutEntry place[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_grass_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_grass_params_t)),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(3, WGPUShaderStage_Compute)
     };
     WGPUBindGroupLayoutEntry draw[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_grass_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Vertex,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_grass_params_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0)
     };
-    WGPUBindGroupLayoutEntry hiz = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Compute,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    WGPUBindGroupLayoutEntry hiz = box_gpu_entry_texture(0, WGPUShaderStage_Compute,
+        WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     s->place_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = place });
     s->hiz_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,

@@ -140,31 +140,14 @@ void box_gpu_instance_layouts_init(
         .diffuse_transmission = 0u,
         .thickness = 0.0f
     };
-    WGPUBindGroupLayoutEntry entries[6] = {{
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 1,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 3,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 2,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 4,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }, {
-        .binding = 5,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    }};
+    WGPUBindGroupLayoutEntry entries[6] = {
+        box_gpu_entry_readonly(0, WGPUShaderStage_Vertex | WGPUShaderStage_Compute, 0),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(2, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(4, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Vertex, 0)
+    };
     gpu->instance_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
     gpu->transform_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,

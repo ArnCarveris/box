@@ -32,24 +32,12 @@ void box_gpu_scatter_init(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
+        box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(1, WGPUShaderStage_Compute)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
     gpu->scatter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->scatter_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->scatter_layout
-        });
+    gpu->scatter_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->scatter_layout);
 }
 
 void box_gpu_scatter_fini(

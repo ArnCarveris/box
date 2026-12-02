@@ -63,22 +63,11 @@ void box_gpu_frustum_init(
     box_gpu_t *gpu)
 {
     box_gpu_frustum_t *f = ecs_os_calloc_t(box_gpu_frustum_t);
-    WGPUBindGroupLayoutEntry entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .hasDynamicOffset = true,
-            .minBindingSize = sizeof(box_gpu_frustum_uniforms_t)
-        }
-    };
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex,
+        sizeof(box_gpu_frustum_uniforms_t));
     f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
-    f->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &f->layout
-        });
+    f->pipeline_layout = box_gpu_pipeline_layout1(gpu, f->layout);
     ecs_map_init(&f->pipelines, NULL);
     gpu->frustum = f;
 }

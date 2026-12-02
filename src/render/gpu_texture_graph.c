@@ -132,36 +132,15 @@ box_gpu_tg_layout_t* box_gpu_tg_layout(
     }
 
     ecs_os_memset(entries, 0, ECS_SIZEOF(entries));
-    entries[0] = (WGPUBindGroupLayoutEntry){
-        .binding = 0,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-    };
-    entries[1] = (WGPUBindGroupLayoutEntry){
-        .binding = 1,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = { .type = WGPUBufferBindingType_Uniform }
-    };
-    entries[2] = (WGPUBindGroupLayoutEntry){
-        .binding = 2,
-        .visibility = WGPUShaderStage_Compute,
-        .storageTexture = {
-            .access = WGPUStorageTextureAccess_WriteOnly,
-            .format = format,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    entries[0] = box_gpu_entry_readonly(0, WGPUShaderStage_Compute, 0);
+    entries[1] = box_gpu_entry_uniform(1, WGPUShaderStage_Compute, 0);
+    entries[2] = box_gpu_entry_storage_texture(2, WGPUShaderStage_Compute,
+        WGPUStorageTextureAccess_WriteOnly, format, WGPUTextureViewDimension_2D);
     for (i = 3; i < count; i ++) {
         int32_t binding = i < BOX_GPU_TG_FIRST_INPUT + inputs ? i
             : BOX_GPU_TG_FIRST_TEXTURE + i - BOX_GPU_TG_FIRST_INPUT - inputs;
-        entries[i] = (WGPUBindGroupLayoutEntry){
-            .binding = (uint32_t)binding,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        };
+        entries[i] = box_gpu_entry_texture((uint32_t)binding, WGPUShaderStage_Compute,
+            WGPUTextureSampleType_UnfilterableFloat, WGPUTextureViewDimension_2D);
     }
 
     result = ecs_os_calloc_t(box_gpu_tg_layout_t);
@@ -173,11 +152,7 @@ box_gpu_tg_layout_t* box_gpu_tg_layout(
             .entryCount = (size_t)count,
             .entries = entries
         });
-    result->pipeline = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result->group
-        });
+    result->pipeline = box_gpu_pipeline_layout1(gpu, result->group);
     *ecs_vec_append_t(NULL, &tg->layouts, box_gpu_tg_layout_t*) = result;
 done:
     return result;

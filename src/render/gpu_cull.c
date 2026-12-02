@@ -54,54 +54,14 @@ void box_gpu_cull_init(
 {
     box_gpu_cull_t *c = &gpu->cull;
     WGPUBindGroupLayoutEntry entries[8] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_cull_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 5,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 6,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 7,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = BOX_GPU_CULL_FRUSTUMS_SIZE
-            }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_cull_uniforms_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(3, WGPUShaderStage_Compute),
+        box_gpu_entry_storage(4, WGPUShaderStage_Compute),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(6, WGPUShaderStage_Compute),
+        box_gpu_entry_dynamic(7, WGPUShaderStage_Compute, BOX_GPU_CULL_FRUSTUMS_SIZE)
     };
     int32_t i;
     box_gpu_instance_layouts_init(gpu);

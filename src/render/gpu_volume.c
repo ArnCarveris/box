@@ -425,32 +425,11 @@ void box_gpu_volume_init(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_volume_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = BOX_GPU_VOLUME_PROBE_SIZE
-            }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        }
+        box_gpu_entry_uniform(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_volume_uniforms_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Fragment, BOX_GPU_VOLUME_PROBE_SIZE),
+        box_gpu_entry_readonly(2, WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Fragment, 0)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 4, .entries = entries };
     box_gpu_volume_uniforms_t none = { .size = { 1, 1, 1, 0 } };

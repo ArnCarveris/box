@@ -20,14 +20,8 @@ void box_gpu_cascades_init(
     box_gpu_t *gpu)
 {
     box_gpu_cascades_t *c = ecs_os_calloc_t(box_gpu_cascades_t);
-    WGPUBindGroupLayoutEntry entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Fragment,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_Depth,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_texture(0, WGPUShaderStage_Fragment,
+        WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2D);
     c->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
     WGPUBindGroupLayout groups[2] = { gpu->view_layout, c->layout };

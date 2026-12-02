@@ -167,19 +167,9 @@ static void box_gpu_blit_init(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(1, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
     WGPUSamplerDescriptor sampler = {
@@ -193,11 +183,7 @@ static void box_gpu_blit_init(
         .maxAnisotropy = 1
     };
     gpu->blit_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->blit_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->blit_layout
-        });
+    gpu->blit_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->blit_layout);
     gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
@@ -819,6 +805,106 @@ void box_gpu_submit(
     wgpuQueueSubmit(gpu->queue, 1, &commands);
     wgpuCommandBufferRelease(commands);
     wgpuCommandEncoderRelease(encoder);
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_Uniform, .minBindingSize = min_size }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_dynamic(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = {
+            .type = WGPUBufferBindingType_Uniform,
+            .hasDynamicOffset = true,
+            .minBindingSize = min_size
+        }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_readonly(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage, .minBindingSize = min_size }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_storage(
+    uint32_t binding,
+    WGPUShaderStage visibility)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .buffer = { .type = WGPUBufferBindingType_Storage }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUTextureSampleType type,
+    WGPUTextureViewDimension dimension)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .texture = { .sampleType = type, .viewDimension = dimension }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_storage_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUStorageTextureAccess access,
+    WGPUTextureFormat format,
+    WGPUTextureViewDimension dimension)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .storageTexture = { .access = access, .format = format, .viewDimension = dimension }
+    };
+}
+
+WGPUBindGroupLayoutEntry box_gpu_entry_sampler(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUSamplerBindingType type)
+{
+    return (WGPUBindGroupLayoutEntry){
+        .binding = binding,
+        .visibility = visibility,
+        .sampler = { .type = type }
+    };
+}
+
+WGPUPipelineLayout box_gpu_pipeline_layout1(
+    box_gpu_t *gpu,
+    WGPUBindGroupLayout layout)
+{
+    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
+        .bindGroupLayoutCount = 1,
+        .bindGroupLayouts = &layout
+    });
 }
 
 void box_gpu_frame_submit(

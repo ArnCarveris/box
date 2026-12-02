@@ -62,42 +62,18 @@ static box_gpu_env_image_t* box_gpu_env_image_get(
     }
 
     WGPUBindGroupLayoutEntry entries[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Uniform }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = BOX_GPU_ENVIRONMENT_FORMAT,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        }
+        box_gpu_entry_uniform(0, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_texture(1, WGPUShaderStage_Compute, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(2, WGPUShaderStage_Compute, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_storage_texture(3, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ENVIRONMENT_FORMAT,
+            WGPUTextureViewDimension_2DArray)
     };
     s = ecs_os_calloc_t(box_gpu_env_image_t);
     s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = entries });
-    s->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &s->layout
-        });
+    s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
     s->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_Repeat,
         .addressModeV = WGPUAddressMode_ClampToEdge,

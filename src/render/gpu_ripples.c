@@ -186,62 +186,6 @@ static WGPUTexture box_gpu_ripples_texture(
     return box_gpu_ripples_texture_format(gpu, size, WGPUTextureFormat_R32Float);
 }
 
-/** Get the layout entry of a storage texture of a compute pass.
- *
- * @param binding The binding
- * @param access Its access
- * @param format Its format
- * @return The entry
- */
-static WGPUBindGroupLayoutEntry box_gpu_ripples_storage(
-    uint32_t binding,
-    WGPUStorageTextureAccess access,
-    WGPUTextureFormat format)
-{
-    return (WGPUBindGroupLayoutEntry){
-        .binding = binding,
-        .visibility = WGPUShaderStage_Compute,
-        .storageTexture = {
-            .access = access,
-            .format = format,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
-}
-
-/** Get the layout entry of the step uniform of a compute pass.
- *
- * @return The entry
- */
-static WGPUBindGroupLayoutEntry box_gpu_ripples_step_entry(void)
-{
-    return (WGPUBindGroupLayoutEntry){
-        .binding = 2,
-        .visibility = WGPUShaderStage_Compute,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .hasDynamicOffset = true,
-            .minBindingSize = sizeof(box_gpu_ripple_step_t)
-        }
-    };
-}
-
-/** Create a pipeline layout of one bind group layout.
- *
- * @param gpu The backend
- * @param layout The bind group layout
- * @return The pipeline layout
- */
-static WGPUPipelineLayout box_gpu_ripples_pipeline_layout(
-    box_gpu_t *gpu,
-    WGPUBindGroupLayout layout)
-{
-    return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){
-        .bindGroupLayoutCount = 1,
-        .bindGroupLayouts = &layout
-    });
-}
-
 /** Create a buffer that receives copies.
  *
  * @param gpu The backend
@@ -317,87 +261,49 @@ void box_gpu_ripples_init(
 {
     box_gpu_ripples_t *s = ecs_os_calloc_t(box_gpu_ripples_t);
     WGPUBindGroupLayoutEntry entries[6] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_ReadOnly,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_ReadWrite,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_ripple_step_t)
-            }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_ReadOnly,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 5,
-            .visibility = WGPUShaderStage_Compute,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        }
+        box_gpu_entry_storage_texture(0, WGPUShaderStage_Compute, WGPUStorageTextureAccess_ReadOnly,
+            WGPUTextureFormat_R32Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(1, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_ReadWrite, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_dynamic(2, WGPUShaderStage_Compute, sizeof(box_gpu_ripple_step_t)),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage_texture(4, WGPUShaderStage_Compute, WGPUStorageTextureAccess_ReadOnly,
+            WGPUTextureFormat_R32Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(5, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D)
     };
     s->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    s->pipeline_layout = box_gpu_ripples_pipeline_layout(gpu, s->layout);
+    s->pipeline_layout = box_gpu_pipeline_layout1(gpu, s->layout);
 
     WGPUBindGroupLayoutEntry flow_entries[3] = {
-        box_gpu_ripples_step_entry(),
-        {
-            .binding = 6,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        box_gpu_ripples_storage(7, WGPUStorageTextureAccess_WriteOnly,
-            WGPUTextureFormat_RGBA32Float)
+        box_gpu_entry_dynamic(2, WGPUShaderStage_Compute, sizeof(box_gpu_ripple_step_t)),
+        box_gpu_entry_readonly(6, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage_texture(7, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_RGBA32Float,
+            WGPUTextureViewDimension_2D)
     };
     s->flow_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = flow_entries });
-    s->flow_pipeline_layout = box_gpu_ripples_pipeline_layout(gpu, s->flow_layout);
+    s->flow_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->flow_layout);
 
     WGPUBindGroupLayoutEntry advect_entries[4] = {
-        box_gpu_ripples_step_entry(),
-        box_gpu_ripples_storage(8, WGPUStorageTextureAccess_ReadOnly,
-            WGPUTextureFormat_R32Float),
-        box_gpu_ripples_storage(9, WGPUStorageTextureAccess_WriteOnly,
-            WGPUTextureFormat_R32Float),
-        box_gpu_ripples_storage(10, WGPUStorageTextureAccess_ReadOnly,
-            WGPUTextureFormat_RGBA32Float)
+        box_gpu_entry_dynamic(2, WGPUShaderStage_Compute, sizeof(box_gpu_ripple_step_t)),
+        box_gpu_entry_storage_texture(8, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(9, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_WriteOnly, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_storage_texture(10, WGPUShaderStage_Compute,
+            WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_RGBA32Float,
+            WGPUTextureViewDimension_2D)
     };
     s->advect_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = advect_entries });
-    s->advect_pipeline_layout = box_gpu_ripples_pipeline_layout(gpu, s->advect_layout);
+    s->advect_pipeline_layout = box_gpu_pipeline_layout1(gpu, s->advect_layout);
 
     s->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = WGPUTextureFormat_R32Float,
@@ -1023,26 +929,15 @@ void box_gpu_ripples_layout(
     uint32_t bindings[2] = { BOX_GPU_RIPPLES_HEIGHTS_BINDING, BOX_GPU_RIPPLES_FOAM_BINDING };
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        entries[bindings[i]] = (WGPUBindGroupLayoutEntry){
-            .binding = bindings[i],
-            .visibility = WGPUShaderStage_Fragment,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_ReadOnly,
-                .format = WGPUTextureFormat_R32Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        };
+        entries[bindings[i]] = box_gpu_entry_storage_texture(bindings[i], WGPUShaderStage_Fragment,
+            WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_R32Float,
+            WGPUTextureViewDimension_2D);
     }
 
-    entries[BOX_GPU_RIPPLES_FLOW_BINDING] = (WGPUBindGroupLayoutEntry){
-        .binding = BOX_GPU_RIPPLES_FLOW_BINDING,
-        .visibility = WGPUShaderStage_Fragment,
-        .storageTexture = {
-            .access = WGPUStorageTextureAccess_ReadOnly,
-            .format = WGPUTextureFormat_RGBA32Float,
-            .viewDimension = WGPUTextureViewDimension_2D
-        }
-    };
+    entries[BOX_GPU_RIPPLES_FLOW_BINDING] = box_gpu_entry_storage_texture(
+        BOX_GPU_RIPPLES_FLOW_BINDING, WGPUShaderStage_Fragment,
+        WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_RGBA32Float,
+        WGPUTextureViewDimension_2D);
 }
 
 void box_gpu_ripples_bindings(

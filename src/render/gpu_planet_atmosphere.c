@@ -112,43 +112,15 @@ void box_gpu_planets_init(
 {
     box_gpu_planets_t *f = ecs_os_calloc_t(box_gpu_planets_t);
     WGPUBindGroupLayoutEntry entries[5] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_planet_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        }
+        box_gpu_entry_uniform(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_planet_uniforms_t)),
+        box_gpu_entry_texture(1, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(2, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(3, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(4, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
     };
     f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = entries });

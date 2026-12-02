@@ -41,14 +41,8 @@ static WGPUBindGroupLayoutEntry box_gpu_layer_texture_entry(
     uint32_t binding,
     WGPUTextureViewDimension dimension)
 {
-    return (WGPUBindGroupLayoutEntry){
-        .binding = binding,
-        .visibility = WGPUShaderStage_Fragment,
-        .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = dimension
-        }
-    };
+    return box_gpu_entry_texture(binding, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+        dimension);
 }
 
 /** Make the bind group layouts and pipeline layouts of the layers variants, once. A scene
@@ -61,20 +55,10 @@ static void box_gpu_layer_layouts(
 {
     WGPUBindGroupLayoutEntry plain[BOX_GPU_LAYER_ENTRIES];
     WGPUBindGroupLayoutEntry blend[BOX_GPU_BLEND_LAYER_ENTRIES];
-    WGPUBindGroupLayoutEntry kind = {
-        .binding = BOX_GPU_DRAW_KIND_BINDING,
-        .visibility = WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .hasDynamicOffset = true,
-            .minBindingSize = 4 * sizeof(uint32_t)
-        }
-    };
-    WGPUBindGroupLayoutEntry sampler = {
-        .binding = BOX_RENDER_TEXTURE_SLOTS,
-        .visibility = WGPUShaderStage_Fragment,
-        .sampler = { .type = WGPUSamplerBindingType_Filtering }
-    };
+    WGPUBindGroupLayoutEntry kind = box_gpu_entry_dynamic(BOX_GPU_DRAW_KIND_BINDING,
+        WGPUShaderStage_Fragment, 4 * sizeof(uint32_t));
+    WGPUBindGroupLayoutEntry sampler = box_gpu_entry_sampler(BOX_RENDER_TEXTURE_SLOTS,
+        WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering);
     int32_t i, n = 0;
     if (gpu->layer_layout) {
         goto done;
@@ -91,14 +75,8 @@ static void box_gpu_layer_layouts(
     plain[n ++] = box_gpu_layer_texture_entry(BOX_GPU_LAYER_MAPS_BINDING,
         WGPUTextureViewDimension_2DArray);
     for (i = 0; i < BOX_RENDER_LAYERS; i ++) {
-        plain[n ++] = (WGPUBindGroupLayoutEntry){
-            .binding = BOX_GPU_LAYER_UNIFORMS_BINDING + (uint32_t)i,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_render_texture_layer_t)
-            }
-        };
+        plain[n ++] = box_gpu_entry_uniform(BOX_GPU_LAYER_UNIFORMS_BINDING + (uint32_t)i,
+            WGPUShaderStage_Fragment, sizeof(box_render_texture_layer_t));
     }
 
     ecs_assert(n == BOX_GPU_LAYER_ENTRIES, ECS_INTERNAL_ERROR, NULL);
@@ -108,14 +86,8 @@ static void box_gpu_layer_layouts(
     sampler.binding = BOX_GPU_BLEND_SAMPLER;
     blend[n ++] = sampler;
     blend[n ++] = box_gpu_layer_texture_entry(BOX_GPU_BLEND_MASK, WGPUTextureViewDimension_2D);
-    blend[n ++] = (WGPUBindGroupLayoutEntry){
-        .binding = BOX_GPU_BLEND_UNIFORMS,
-        .visibility = WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_blend_uniforms_t)
-        }
-    };
+    blend[n ++] = box_gpu_entry_uniform(BOX_GPU_BLEND_UNIFORMS, WGPUShaderStage_Fragment,
+        sizeof(box_gpu_blend_uniforms_t));
     for (i = 0; i < BOX_RENDER_BLEND_MAPS; i ++) {
         blend[n ++] = box_gpu_layer_texture_entry(BOX_GPU_BLEND_ARRAYS + (uint32_t)i,
             WGPUTextureViewDimension_2DArray);

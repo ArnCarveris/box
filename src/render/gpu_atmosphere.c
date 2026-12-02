@@ -234,73 +234,50 @@ static void box_gpu_atmos_layout(
     box_render_atmos_pass_t pass)
 {
     WGPUShaderStage comp = WGPUShaderStage_Compute;
-    WGPUTextureBindingLayout sampled = {
-        .sampleType = WGPUTextureSampleType_Float,
-        .viewDimension = WGPUTextureViewDimension_2D
-    };
     bool sky = pass == BOX_RENDER_ATMOS_SKY || pass == BOX_RENDER_ATMOS_SCENE_SKY;
     WGPUBindGroupLayoutEntry entries[7 + BOX_CLOUD_LAYER_MAX];
     uint32_t count = 0;
     int32_t i;
-    entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 0, .visibility = comp,
-        .buffer = { .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_atmos_uniforms_t) } };
+    entries[count ++] = box_gpu_entry_uniform(0, comp, sizeof(box_gpu_atmos_uniforms_t));
     if (pass != BOX_RENDER_ATMOS_TRANSMITTANCE) {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 1, .visibility = comp,
-            .texture = sampled };
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 2, .visibility = comp,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering } };
+        entries[count ++] = box_gpu_entry_texture(1, comp, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D);
+        entries[count ++] = box_gpu_entry_sampler(2, comp, WGPUSamplerBindingType_Filtering);
     }
 
     if (sky || pass == BOX_RENDER_ATMOS_AERIAL || pass == BOX_RENDER_ATMOS_IRRADIANCE) {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 3, .visibility = comp,
-            .texture = sampled };
+        entries[count ++] = box_gpu_entry_texture(3, comp, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D);
     }
 
     if (pass == BOX_RENDER_ATMOS_AERIAL || pass == BOX_RENDER_ATMOS_FOG ||
         pass == BOX_RENDER_ATMOS_ENVIRONMENT)
     {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 4, .visibility = comp,
-            .texture = sampled };
+        entries[count ++] = box_gpu_entry_texture(4, comp, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D);
     }
 
     if (pass == BOX_RENDER_ATMOS_ENVIRONMENT) {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 7, .visibility = comp,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = BOX_GPU_ENVIRONMENT_FORMAT,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            } };
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 8, .visibility = comp,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering } };
+        entries[count ++] = box_gpu_entry_storage_texture(7, comp,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ENVIRONMENT_FORMAT,
+            WGPUTextureViewDimension_2DArray);
+        entries[count ++] = box_gpu_entry_sampler(8, comp, WGPUSamplerBindingType_Filtering);
         for (i = 0; i < BOX_CLOUD_LAYER_MAX; i ++) {
-            entries[count ++] = (WGPUBindGroupLayoutEntry){
-                .binding = (uint32_t)(BOX_GPU_ATMOS_CLOUD_BINDING + i),
-                .visibility = comp,
-                .texture = sampled
-            };
+            entries[count ++] = box_gpu_entry_texture(
+                (uint32_t)(BOX_GPU_ATMOS_CLOUD_BINDING + i), comp, WGPUTextureSampleType_Float,
+                WGPUTextureViewDimension_2D);
         }
     } else if (pass == BOX_RENDER_ATMOS_AERIAL) {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 6, .visibility = comp,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = BOX_GPU_ATMOS_FORMAT,
-                .viewDimension = WGPUTextureViewDimension_3D
-            } };
+        entries[count ++] = box_gpu_entry_storage_texture(6, comp,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ATMOS_FORMAT, WGPUTextureViewDimension_3D);
     } else {
-        entries[count ++] = (WGPUBindGroupLayoutEntry){ .binding = 5, .visibility = comp,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_WriteOnly,
-                .format = BOX_GPU_ATMOS_FORMAT,
-                .viewDimension = WGPUTextureViewDimension_2D
-            } };
+        entries[count ++] = box_gpu_entry_storage_texture(5, comp,
+            WGPUStorageTextureAccess_WriteOnly, BOX_GPU_ATMOS_FORMAT, WGPUTextureViewDimension_2D);
     }
 
     a->layouts[pass] = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = count, .entries = entries });
-    a->pipeline_layouts[pass] = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &a->layouts[pass] });
+    a->pipeline_layouts[pass] = box_gpu_pipeline_layout1(gpu, a->layouts[pass]);
 }
 
 /** Create the bind group layout and pipeline layout of the sky draw: the uniforms of the view
@@ -319,39 +296,22 @@ static void box_gpu_atmos_sky_layout(
 {
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
     WGPUBindGroupLayoutEntry entries[5 + BOX_CLOUD_LAYER_MAX] = {
-        { .binding = 0, .visibility = frag, .buffer = { .type = WGPUBufferBindingType_Uniform,
-            .minBindingSize = sizeof(box_gpu_atmos_uniforms_t) } },
-        { .binding = 1, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D
-        } },
-        { .binding = 2, .visibility = frag,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering } },
-        { .binding = 4, .visibility = frag, .texture = {
-            .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_2D
-        } },
-        { .binding = 8, .visibility = frag,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering } }
+        box_gpu_entry_uniform(0, frag, sizeof(box_gpu_atmos_uniforms_t)),
+        box_gpu_entry_texture(1, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(2, frag, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_texture(4, frag, WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(8, frag, WGPUSamplerBindingType_Filtering)
     };
     int32_t i;
     for (i = 0; i < BOX_CLOUD_LAYER_MAX; i ++) {
-        entries[5 + i] = (WGPUBindGroupLayoutEntry){
-            .binding = (uint32_t)(BOX_GPU_ATMOS_CLOUD_BINDING + i),
-            .visibility = frag,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        };
+        entries[5 + i] = box_gpu_entry_texture((uint32_t)(BOX_GPU_ATMOS_CLOUD_BINDING + i), frag,
+            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D);
     }
 
     a->sky_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5 + BOX_CLOUD_LAYER_MAX,
             .entries = entries });
-    a->sky_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &a->sky_layout });
+    a->sky_pipeline_layout = box_gpu_pipeline_layout1(gpu, a->sky_layout);
 }
 
 /** Release the sky pipelines of every color format.

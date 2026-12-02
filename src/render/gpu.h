@@ -102,6 +102,104 @@ void box_gpu_submit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder);
 
+/** Describe a uniform buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a uniform buffer binding with a dynamic offset of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_dynamic(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a read only storage buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that read it
+ * @param min_size Smallest size of the bound range in bytes, 0 for any
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_readonly(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    uint64_t min_size);
+
+/** Describe a read write storage buffer binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that access it
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_storage(
+    uint32_t binding,
+    WGPUShaderStage visibility);
+
+/** Describe a sampled texture binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that sample it
+ * @param type Sample type of the texture
+ * @param dimension Dimension of the view
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUTextureSampleType type,
+    WGPUTextureViewDimension dimension);
+
+/** Describe a storage texture binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that access it
+ * @param access Access of the stages
+ * @param format Format of the view
+ * @param dimension Dimension of the view
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_storage_texture(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUStorageTextureAccess access,
+    WGPUTextureFormat format,
+    WGPUTextureViewDimension dimension);
+
+/** Describe a sampler binding of a bind group layout.
+ *
+ * @param binding The binding
+ * @param visibility Stages that sample with it
+ * @param type Kind of the sampler
+ * @return The entry
+ */
+WGPUBindGroupLayoutEntry box_gpu_entry_sampler(
+    uint32_t binding,
+    WGPUShaderStage visibility,
+    WGPUSamplerBindingType type);
+
+/** Create a pipeline layout of one bind group layout.
+ *
+ * @param gpu The backend
+ * @param layout The bind group layout
+ * @return The pipeline layout
+ */
+WGPUPipelineLayout box_gpu_pipeline_layout1(
+    box_gpu_t *gpu,
+    WGPUBindGroupLayout layout);
+
 /** Submit the commands recorded into the shared encoder of the packet, if any.
  *
  * @param gpu The backend

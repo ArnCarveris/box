@@ -20,15 +20,8 @@
 void box_gpu_shadow_init(
     box_gpu_t *gpu)
 {
-    WGPUBindGroupLayoutEntry entry = {
-        .binding = 0,
-        .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-        .buffer = {
-            .type = WGPUBufferBindingType_Uniform,
-            .hasDynamicOffset = true,
-            .minBindingSize = BOX_GPU_SHADOW_UNIFORM_SIZE
-        }
-    };
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0,
+        WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, BOX_GPU_SHADOW_UNIFORM_SIZE);
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 1, .entries = &entry };
     WGPUSamplerDescriptor sampler = {
         .addressModeU = WGPUAddressMode_ClampToEdge,

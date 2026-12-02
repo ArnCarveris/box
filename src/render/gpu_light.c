@@ -178,30 +178,10 @@ void box_gpu_light_init(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[4] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_view_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Compute, sizeof(box_gpu_view_uniforms_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Compute, 0),
+        box_gpu_entry_storage(2, WGPUShaderStage_Compute),
+        box_gpu_entry_readonly(3, WGPUShaderStage_Compute, 0)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 4, .entries = entries };
     WGPUBufferDescriptor empty = {
@@ -213,11 +193,7 @@ void box_gpu_light_init(
         .size = sizeof(box_render_reflection_probe_t)
     };
     gpu->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->cluster_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->cluster_layout
-        });
+    gpu->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->cluster_layout);
     gpu->no_lights = wgpuDeviceCreateBuffer(gpu->device, &empty);
     gpu->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
     gpu->no_clips = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
@@ -759,189 +735,50 @@ WGPUBindGroupLayout box_gpu_light_layout(
     box_gpu_t *gpu)
 {
     WGPUBindGroupLayoutEntry entries[BOX_GPU_VIEW_BINDINGS] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_view_uniforms_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 3,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        },
-        {
-            .binding = 4,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Comparison }
-        },
-        {
-            .binding = 5,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 6,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_CubeArray
-            }
-        },
-        {
-            .binding = 7,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        {
-            .binding = 8,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 9,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_3D
-            }
-        },
-        {
-            .binding = 10,
-            .visibility = WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        {
-            .binding = 11,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 12,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_Cube
-            }
-        },
-        {
-            .binding = 13,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = BOX_GPU_PROBE_SIZE
-            }
-        },
-        {
-            .binding = 14,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 15,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 16,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = BOX_GPU_ATLAS_TILES_SIZE
-            }
-        },
-        {
-            .binding = 17,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 18,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .sampler = { .type = WGPUSamplerBindingType_Filtering }
-        },
-        {
-            .binding = 19,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 20,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Depth,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 21,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        },
-        {
-            .binding = BOX_GPU_PLANET_LIGHTS_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = BOX_GPU_PLANET_LIGHTS_SIZE
-            }
-        },
-        {
-            .binding = BOX_GPU_PLANET_LUTS_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .storageTexture = {
-                .access = WGPUStorageTextureAccess_ReadOnly,
-                .format = WGPUTextureFormat_RGBA16Float,
-                .viewDimension = WGPUTextureViewDimension_2DArray
-            }
-        },
-        {
-            .binding = BOX_GPU_WATER_WAVES_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t)
-            }
-        },
-        [BOX_GPU_FOG_GRID_BINDING] = {
-            .binding = BOX_GPU_FOG_GRID_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_3D
-            }
-        }
+        box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_view_uniforms_t)),
+        box_gpu_entry_readonly(1, WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_readonly(2, WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_texture(3, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            WGPUTextureSampleType_Depth, WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_sampler(4, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            WGPUSamplerBindingType_Comparison),
+        box_gpu_entry_readonly(5, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_texture(6, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_CubeArray),
+        box_gpu_entry_sampler(7, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_readonly(8, WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_texture(9, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_3D),
+        box_gpu_entry_sampler(10, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_readonly(11, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment, 0),
+        box_gpu_entry_texture(12, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_Cube),
+        box_gpu_entry_uniform(13, WGPUShaderStage_Fragment, BOX_GPU_PROBE_SIZE),
+        box_gpu_entry_texture(14, WGPUShaderStage_Fragment, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(15, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_uniform(16, WGPUShaderStage_Fragment, BOX_GPU_ATLAS_TILES_SIZE),
+        box_gpu_entry_texture(17, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            WGPUTextureSampleType_Float, WGPUTextureViewDimension_2D),
+        box_gpu_entry_sampler(18, WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            WGPUSamplerBindingType_Filtering),
+        box_gpu_entry_texture(19, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(20, WGPUShaderStage_Fragment, WGPUTextureSampleType_Depth,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_texture(21, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_uniform(BOX_GPU_PLANET_LIGHTS_BINDING, WGPUShaderStage_Fragment,
+            BOX_GPU_PLANET_LIGHTS_SIZE),
+        box_gpu_entry_storage_texture(BOX_GPU_PLANET_LUTS_BINDING, WGPUShaderStage_Fragment,
+            WGPUStorageTextureAccess_ReadOnly, WGPUTextureFormat_RGBA16Float,
+            WGPUTextureViewDimension_2DArray),
+        box_gpu_entry_uniform(BOX_GPU_WATER_WAVES_BINDING, WGPUShaderStage_Fragment,
+            BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t)),
+        [BOX_GPU_FOG_GRID_BINDING] = box_gpu_entry_texture(BOX_GPU_FOG_GRID_BINDING,
+            WGPUShaderStage_Fragment, WGPUTextureSampleType_Float, WGPUTextureViewDimension_3D)
     };
     WGPUBindGroupLayoutDescriptor layout = {
         .entryCount = BOX_GPU_VIEW_BINDINGS, .entries = entries };

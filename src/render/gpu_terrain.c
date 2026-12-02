@@ -430,32 +430,11 @@ void box_gpu_terrain_init(
     WGPUShaderStage stages = WGPUShaderStage_Compute | WGPUShaderStage_Vertex |
         WGPUShaderStage_Fragment;
     WGPUBindGroupLayoutEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
-        {
-            .binding = 0,
-            .visibility = stages,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_terrain_sample_params_t)
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = stages,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 2,
-            .visibility = stages,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 3,
-            .visibility = stages,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_UnfilterableFloat,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        }
+        box_gpu_entry_uniform(0, stages, sizeof(box_gpu_terrain_sample_params_t)),
+        box_gpu_entry_readonly(1, stages, 0),
+        box_gpu_entry_readonly(2, stages, 0),
+        box_gpu_entry_texture(3, stages, WGPUTextureSampleType_UnfilterableFloat,
+            WGPUTextureViewDimension_2D)
     };
     gpu->terrain_sample_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){
@@ -1004,31 +983,13 @@ static void box_gpu_terrain_bake_layouts(
     }
 
     WGPUBindGroupLayoutEntry entries[3] = {
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
-            .visibility = WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .hasDynamicOffset = true,
-                .minBindingSize = sizeof(box_gpu_terrain_bake_params_t)
-            }
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_INDEX_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = 4 * sizeof(uint32_t)
-            }
-        },
-        {
-            .binding = BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_ReadOnlyStorage,
-                .minBindingSize = 4 * sizeof(float)
-            }
-        }
+        box_gpu_entry_dynamic(BOX_GPU_TERRAIN_BAKE_PARAMS_BINDING,
+            WGPUShaderStage_Vertex | WGPUShaderStage_Fragment,
+            sizeof(box_gpu_terrain_bake_params_t)),
+        box_gpu_entry_readonly(BOX_GPU_TERRAIN_BAKE_INDEX_BINDING, WGPUShaderStage_Fragment,
+            4 * sizeof(uint32_t)),
+        box_gpu_entry_readonly(BOX_GPU_TERRAIN_BAKE_HEIGHTS_BINDING, WGPUShaderStage_Fragment,
+            4 * sizeof(float))
     };
     gpu->terrain_bake_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){

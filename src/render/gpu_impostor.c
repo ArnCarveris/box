@@ -54,30 +54,13 @@ static box_gpu_impostor_t* box_gpu_impostor_get(
     result = gpu->impostor = ecs_os_calloc_t(box_gpu_impostor_t);
     ecs_vec_init_t(NULL, &result->frames, box_gpu_impostor_frame_t, 0);
     WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Fragment,
-            .texture = {
-                .sampleType = WGPUTextureSampleType_Float,
-                .viewDimension = WGPUTextureViewDimension_2D
-            }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Fragment,
-            .buffer = {
-                .type = WGPUBufferBindingType_Uniform,
-                .minBindingSize = sizeof(box_gpu_impostor_params_t)
-            }
-        }
+        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
+            WGPUTextureViewDimension_2D),
+        box_gpu_entry_uniform(1, WGPUShaderStage_Fragment, sizeof(box_gpu_impostor_params_t))
     };
     result->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
-    result->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &result->layout
-        });
+    result->pipeline_layout = box_gpu_pipeline_layout1(gpu, result->layout);
 done:
     return result;
 }

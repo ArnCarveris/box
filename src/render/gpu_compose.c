@@ -56,11 +56,7 @@ void box_gpu_compose_init(
 
     gpu->compose_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = entries });
-    gpu->compose_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 1,
-            .bindGroupLayouts = &gpu->compose_layout
-        });
+    gpu->compose_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->compose_layout);
     gpu->compose_sink = box_gpu_compose_buffer(gpu, sizeof(box_render_transform_t));
 }
 
