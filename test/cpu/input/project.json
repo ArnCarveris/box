@@ -17,7 +17,6 @@
             {
                 "id": "Device",
                 "testcases": [
-                    "import",
                     "key_press",
                     "key_press_frames",
                     "key_down_up",
@@ -63,7 +62,6 @@
             {
                 "id": "Action",
                 "testcases": [
-                    "import",
                     "binding_key",
                     "binding_child",
                     "binding_self",

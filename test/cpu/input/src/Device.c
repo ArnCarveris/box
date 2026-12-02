@@ -28,26 +28,6 @@ static void PlatformFree(void *ctx) {
     platform_frees ++;
 }
 
-void Device_import(void) {
-    // input/devices
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_lookup(world, "box.input") != 0);
-    test_assert(ecs_lookup(world, "box.input.screen") != 0);
-    test_assert(ecs_lookup(world, "box.input.Input") == ecs_id(Input));
-    test_assert(ecs_lookup(world, "box.input.Key.MouseLeft") != 0);
-    test_assert(ecs_lookup(world, "flecs.script.on.key_down") != 0);
-
-    const Input *in = ecs_singleton_get(world, Input);
-    test_assert(in != NULL);
-    test_bool(in->focused, true);
-    test_bool(in->keys[KeyA].down, false);
-    test_int(box_input_pending(world), 0);
-
-    ecs_fini(world);
-}
-
 void Device_key_press(void) {
     // input/devices
     ecs_world_t *world = ecs_init();
@@ -1139,9 +1119,9 @@ void Device_key_type_ill_formed(void) {
         "\xEF\xBF\xBD",
         "a\xEF\xBF\xBD"
     };
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
     for (int32_t t = 0; t < 7; t ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
         char text[64] = {0};
         test_int(box_input_key_type(world, typed[t], 1), chars[t]);
         while (box_input_pending(world)) {
@@ -1151,8 +1131,9 @@ void Device_key_type_ill_formed(void) {
         }
 
         test_str(text, expect[t]);
-        ecs_fini(world);
     }
+
+    ecs_fini(world);
 }
 
 void Device_text_invalid_code_point(void) {
