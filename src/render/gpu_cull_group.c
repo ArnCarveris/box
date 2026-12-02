@@ -765,13 +765,13 @@ static void box_gpu_cull_batch_part(
 
     const box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, draws[0]);
     uint32_t page = d->page;
-    uint32_t offset = late ? box_gpu_hiz_offset(history, b->instances) : UINT32_MAX;
+    uint32_t offset = UINT32_MAX, history_page = 0;
     WGPUBindGroup group_history = NULL;
     if (late) {
         const box_gpu_cull_view_t *cv = ecs_vec_get_t(
             &c->views, box_gpu_cull_view_t, g->first_view + hist);
-        group_history = box_gpu_hiz_group(gpu, history, cv->hiz,
-            box_gpu_hiz_page(history, b->instances));
+        box_gpu_hiz_words_of(history, b->instances, &offset, &history_page);
+        group_history = box_gpu_hiz_group(gpu, history, cv->hiz, history_page);
     }
 
     uint32_t early = view && !late ? mask & ~(1u << hist) : mask;

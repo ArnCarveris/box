@@ -467,25 +467,19 @@ void box_gpu_hiz_ranges(
     const box_render_packet_t *packet,
     int32_t index);
 
-/** Get the first history word of an instance page in its history page.
+/** Get the history words of an instance page: the history page that holds them and the first
+ * word in it.
  *
  * @param h The history
  * @param buffer Handle of the instance page
- * @return The offset, UINT32_MAX when the buffer has no range
+ * @param offset Receives the first word, UINT32_MAX when the buffer has no range
+ * @param page Receives the page, 0 when the buffer has no range
  */
-uint32_t box_gpu_hiz_offset(
+void box_gpu_hiz_words_of(
     const box_gpu_cull_history_t *h,
-    uint32_t buffer);
-
-/** Get the history page of the history words of an instance page.
- *
- * @param h The history
- * @param buffer Handle of the instance page
- * @return The page, 0 when the instance page has no range
- */
-uint32_t box_gpu_hiz_page(
-    const box_gpu_cull_history_t *h,
-    uint32_t buffer);
+    uint32_t buffer,
+    uint32_t *offset,
+    uint32_t *page);
 
 /** Get the bind group of a history page and a pyramid, created again when either changed.
  *

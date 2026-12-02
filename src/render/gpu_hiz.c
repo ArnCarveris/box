@@ -557,22 +557,15 @@ void box_gpu_hiz_ranges(
     }
 }
 
-uint32_t box_gpu_hiz_offset(
+void box_gpu_hiz_words_of(
     const box_gpu_cull_history_t *h,
-    uint32_t buffer)
+    uint32_t buffer,
+    uint32_t *offset,
+    uint32_t *page)
 {
     const ecs_map_val_t *range = ecs_map_get(&h->ranges, buffer);
-
-    return range ? (uint32_t)((*range >> 22) & ((1u << 26) - 1)) : UINT32_MAX;
-}
-
-uint32_t box_gpu_hiz_page(
-    const box_gpu_cull_history_t *h,
-    uint32_t buffer)
-{
-    const ecs_map_val_t *range = ecs_map_get(&h->ranges, buffer);
-
-    return range ? (uint32_t)(*range >> 48) : 0;
+    *offset = range ? (uint32_t)((*range >> 22) & ((1u << 26) - 1)) : UINT32_MAX;
+    *page = range ? (uint32_t)(*range >> 48) : 0;
 }
 
 WGPUBindGroup box_gpu_hiz_group(
