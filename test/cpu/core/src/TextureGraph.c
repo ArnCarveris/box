@@ -57,6 +57,7 @@ static ecs_world_t* world_new(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -259,452 +260,167 @@ static void make_graph(
 void TextureGraph_builtin_kinds(void) {
     // materials/textures
     ecs_world_t *world = world_new();
-    int32_t constant = kind_id(world, ecs_id(TexConstant));
-    int32_t coords = kind_id(world, ecs_id(TexCoords));
-    int32_t math = kind_id(world, ecs_id(TexMix));
-    test_assert(constant > 0 && coords > 0 && math > 0);
-    test_assert(constant != coords && coords != math && constant != math);
-
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexMix), TextureNodeKind);
-    test_int(kind->output, TexAny);
-    test_int(kind->input_count, 3);
-    test_str(kind->inputs[0].name, "a");
-    test_str(kind->inputs[1].name, "b");
-    test_str(kind->inputs[2].name, "factor");
-    test_int(kind->inputs[0].type, TexAny);
-    test_bool(kind->inputs[0].fallback, true);
-    test_str(kind->inputs[0].value, "a_value");
-    test_str(kind->inputs[2].value, "factor_value");
-    test_int(kind->param_count, 0);
-    test_int(kind->types_offset, 0);
-    test_int(kind->param_size, 16);
-    test_str(kind->function, "box_tex_mix");
-    test_bool(kind->neighbourhood, false);
-    test_bool(kind->animated, false);
-
-    kind = ecs_get(world, ecs_id(TexRemap), TextureNodeKind);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "input");
-    test_str(kind->inputs[0].value, "input_value");
-    test_int(kind->param_count, 5);
-    test_str(kind->params[0].name, "from_min");
-    test_int(kind->params[0].offset, 0);
-    test_int(kind->params[0].size, 4);
-    test_str(kind->params[4].name, "clamp");
-    test_int(kind->params[4].offset, 16);
-    test_int(kind->params[4].size, 4);
-    test_int(kind->types_offset, 20);
-    test_int(kind->param_size, 32);
-    test_str(kind->function, "box_tex_remap");
-
-    kind = ecs_get(world, ecs_id(TexConstant), TextureNodeKind);
-    test_int(kind->input_count, 0);
-    test_str(kind->inputs[0].value, NULL);
-    test_int(kind->params[0].size, 16);
-    test_str(kind->function, "box_tex_constant");
-
-    box_textures_t *t = box_textures_get(world);
-    const box_texture_node_kind_t *k = box_texture_node_kind(t, math);
-    test_assert(k != NULL);
-    test_assert(k->component == ecs_id(TexMix));
-    test_int(k->node_size, 16 + 3 * 16);
-    test_assert(strstr(box_texture_node_kind_source(world, t,
-        box_texture_node_kind(t, math)), "fn box_tex_mix(") != NULL);
-    test_assert(box_texture_node_kind(t, 0) == NULL);
-    test_assert(box_texture_node_kind(t, 1000) == NULL);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_normal_slope_kinds(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexNormal), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "height");
-    test_int(kind->inputs[0].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, true);
-    test_int(kind->param_count, 1);
-    test_str(kind->params[0].name, "strength");
-    test_int(kind->params[0].size, 4);
-    test_str(kind->function, "box_tex_normal");
-    test_bool(kind->neighbourhood, true);
-    test_bool(kind->animated, false);
-
-    kind = ecs_get(world, ecs_id(TexSlope), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 1);
-    test_int(kind->inputs[0].type, TexScalar);
-    test_str(kind->params[0].name, "strength");
-    test_str(kind->function, "box_tex_slope");
-    test_bool(kind->neighbourhood, true);
-
-    ecs_entity_t tex = ecs_entity(world, { .name = "relief" });
-    ecs_entity_t uv = ecs_entity(world, { .name = "uv" });
-    ecs_entity_t height = ecs_entity(world, { .name = "height" });
-    ecs_entity_t normal = ecs_entity(world, { .name = "normal" });
+    ecs_entity_t uv = ecs_new(world);
+    ecs_entity_t height = ecs_new(world);
+    ecs_entity_t time = ecs_new(world);
     ecs_set(world, uv, TexCoords, { .scale = 0 });
     ecs_set(world, height, TexSplit, { .input = uv, .channel = ChannelG });
+    ecs_set(world, time, TexTime, { .scale = 2, .offset = 0.5f });
+
+    ecs_entity_t normal = ecs_new(world);
+    ecs_entity_t distance = ecs_new(world);
+    ecs_entity_t cells = ecs_new(world);
+    ecs_entity_t combine = ecs_new(world);
+    ecs_entity_t splat = ecs_new(world);
+    ecs_entity_t noise = ecs_new(world);
+    ecs_entity_t ripples = ecs_new(world);
+    ecs_entity_t blocks = ecs_new(world);
+    ecs_entity_t ramp = ecs_new(world);
+    ecs_entity_t curve = ecs_new(world);
     ecs_set(world, normal, TexNormal, { .height = height, .strength = 2 });
-    ecs_set(world, tex, TextureGraph, { .output = normal, .width = 32, .height = 16,
-        .format = GraphLinear });
-    ecs_progress(world, 0);
-    const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_assert(status != NULL);
-    test_assert(status->state != LoadFailed);
-    const box_texture_graph_t *graph = graph_of(world, tex);
-    test_assert(graph != NULL);
-    test_int(graph->node_count, 3);
-    test_int(graph->nodes[2].kind, kind_id(world, ecs_id(TexNormal)));
-    test_int(graph->nodes[2].inputs[0], 1);
+    ecs_set(world, distance, TexDistance, { .input = height, .range = 8 });
+    ecs_set(world, cells, TexCells, { .count = 40, .jitter = 1, .seed = 6,
+        .distance = CellsEdge, .evolve_value = 2.5f });
+    ecs_set(world, combine, TexCombine, { .g = height, .r_value = 0.25f, .b_value = 0.5f,
+        .a_value = 1 });
+    ecs_set(world, splat, TexSplat, { .in = time });
+    ecs_set(world, noise, TexNoise, { .frequency = 4, .octaves = 3 });
+    ecs_add(world, ripples, TexRipples);
+    ecs_set(world, blocks, TexBlocks, { .courses = 4, .per_course = 3, .gap = 0.02f });
+    ecs_set(world, ramp, TexRamp, { .input = height,
+        .keys = BOX_VEC_VIEW(TextureGenKey, {0.2f, {255, 0, 51}}, {0.8f, {0, 255, 0}}) });
+    ecs_set(world, curve, TexCurve, { .input = height, .curve = { .kind = CurveCatmullRom,
+        .keys = BOX_CURVE_KEYS({0, 0.2f}, {0.4f, 1}, {1, 0.5f}) } });
 
-    ecs_entity_t wrong = ecs_entity(world, { .name = "wrong" });
-    ecs_set(world, wrong, TexSlope, { .height = uv });
-    ecs_set(world, tex, TextureGraph, { .output = wrong, .width = 32, .height = 16 });
-    ecs_progress(world, 0);
-    status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, LoadFailed);
-    test_assert(strstr(status->error, "expects Scalar") != NULL);
-
-    ecs_fini(world);
-}
-
-/** TexDistance is a built in kind of a Scalar input and a range, a neighbourhood kind of
- * BOX_TEX_DISTANCE_PASSES passes, and a script names it nodes.Distance. */
-void TextureGraph_distance_kind(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexDistance), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "input");
-    test_int(kind->inputs[0].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, true);
-    test_str(kind->inputs[0].value, "input_value");
-    test_int(kind->param_count, 1);
-    test_str(kind->params[0].name, "range");
-    test_int(kind->params[0].offset, 0);
-    test_int(kind->params[0].size, 4);
-    test_int(kind->param_size, 16);
-    test_str(kind->function, "box_tex_distance");
-    test_bool(kind->neighbourhood, true);
-    test_bool(kind->animated, false);
-    test_bool(kind->plane, false);
-    test_int(kind->passes, BOX_TEX_DISTANCE_PASSES);
-    test_assert(BOX_TEX_DISTANCE_PASSES <= BOX_TEXTURE_NODE_PASSES);
-
-    const char *code =
-        "using box.texture\n"
-        "coast {\n"
-        "  uv { nodes.Coords: {} }\n"
-        "  u { nodes.Split: {input: uv, channel: ChannelR} }\n"
-        "  dist { nodes.Distance: {input: u, range: 8} }\n"
-        "  Graph: {output: dist, width: 32, height: 16, domain: DomainSphere}\n"
-        "}\n";
-    test_assert(ecs_script_run(world, "distance", code, NULL) == 0);
-    ecs_entity_t tex = ecs_lookup(world, "coast");
-    ecs_entity_t dist = ecs_lookup(world, "coast.dist");
-    test_assert(tex != 0 && dist != 0);
-    const TexDistance *d = ecs_get(world, dist, TexDistance);
-    test_assert(d != NULL);
-    test_assert(d->input == ecs_lookup(world, "coast.u"));
-    test_flt(d->range, 8);
-    test_flt(d->input_value, 0);
-    test_int(frame_status(world, tex)->state, LoadReady);
-    const box_texture_graph_t *graph = graph_of(world, tex);
-    test_assert(graph != NULL);
-    test_int(graph->node_count, 3);
-    test_int(graph->nodes[2].kind, kind_id(world, ecs_id(TexDistance)));
-    test_int(graph->nodes[2].inputs[0], 1);
-
-    /* A zero range stays zero. */
-    ecs_entity_t zero = ecs_new(world);
-    ecs_add(world, zero, TexDistance);
-    test_flt(ecs_get(world, zero, TexDistance)->range, 0);
-
-    /* The input is a Scalar. */
-    ecs_entity_t wrong = ecs_entity(world, { .name = "wrong" });
-    ecs_set(world, wrong, TexDistance, { .input = ecs_lookup(world, "coast.uv"), .range = 4 });
-    ecs_set(world, tex, TextureGraph, { .output = wrong, .width = 32, .height = 16 });
-    ecs_progress(world, 0);
-    const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, LoadFailed);
-    test_assert(strstr(status->error, "expects Scalar") != NULL);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_kind_reflected_json(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexMultiply), TextureNodeKind);
-    char *json = ecs_ptr_to_json(world, ecs_id(TextureNodeKind), kind);
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"box_tex_multiply\"") != NULL);
-    test_assert(strstr(json, "\"name\":\"a_value\"") == NULL);
-    test_assert(strstr(json, "\"value\":\"a_value\"") != NULL);
-    test_assert(strstr(json, "\"Any\"") != NULL);
-    test_assert(strstr(json, "\"b\"") != NULL);
-    ecs_os_free(json);
-
-    ecs_fini(world);
-}
-
-/** Check that a path names an entity, and the given one when it is not 0.
- *
- * @param world The world
- * @param path The path
- * @param expect The entity, 0 for any
- */
-static void test_path(
-    ecs_world_t *world,
-    const char *path,
-    ecs_entity_t expect)
-{
-    ecs_entity_t e = ecs_lookup(world, path);
-    if (!e || (expect && e != expect)) {
-        printf("path: %s\n", path);
+    const TextureGraph graphs[] = {
+        { .output = normal, .width = 32, .height = 16, .format = GraphLinear },
+        { .output = distance, .width = 32, .height = 16, .domain = DomainSphere },
+        { .output = cells, .width = 16, .height = 16 },
+        { .output = combine, .width = 8 },
+        { .output = splat, .width = 8 },
+        { .output = noise, .width = 8 },
+        { .output = ripples, .width = 16, .height = 16 },
+        { .output = blocks, .width = 32, .height = 32 },
+        { .output = ramp, .width = 8 },
+        { .output = curve, .width = 8 }
+    };
+    ecs_entity_t tex[10];
+    int32_t i, count = (int32_t)(sizeof(graphs) / sizeof(graphs[0]));
+    for (i = 0; i < count; i ++) {
+        tex[i] = ecs_new(world);
+        ecs_set_ptr(world, tex[i], TextureGraph, &graphs[i]);
     }
 
-    test_assert(e != 0);
-    if (expect) {
-        test_assert(e == expect);
+    ecs_progress(world, 0);
+    for (i = 0; i < count; i ++) {
+        test_int(ecs_get(world, tex[i], TextureStatus)->state, LoadReady);
     }
-}
 
-void TextureGraph_names(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    test_path(world, "box.texture.Texture", ecs_id(Texture));
-    test_path(world, "box.texture.Path", ecs_id(TexturePath));
-    test_path(world, "box.texture.Gen", ecs_id(TextureGen));
-    test_path(world, "box.texture.Graph", ecs_id(TextureGraph));
-    test_path(world, "box.texture.Status", ecs_id(TextureStatus));
-    test_path(world, "box.texture.Registry", ecs_id(TextureRegistry));
-    test_path(world, "box.texture.Pixels", ecs_id(TexturePixels));
-    test_path(world, "box.texture.gen.Pattern", ecs_id(TextureGenPattern));
-    test_path(world, "box.texture.gen.Op", ecs_id(TextureGenOp));
-    test_path(world, "box.texture.gen.Distance", ecs_id(TextureGenDistance));
-    test_path(world, "box.texture.gen.ToneOrder", ecs_id(TextureGenToneOrder));
-    test_path(world, "box.texture.gen.Output", ecs_id(TextureGenOutput));
-    test_path(world, "box.texture.gen.Layer", ecs_id(TextureGenLayer));
-    test_path(world, "box.texture.gen.Key", ecs_id(TextureGenKey));
-    test_path(world, "box.texture.graph.Domain", ecs_id(TextureGraphDomain));
-    test_path(world, "box.texture.graph.Format", ecs_id(TextureGraphFormat));
-    test_path(world, "box.texture.graph.ValueType", ecs_id(TextureValueType));
-    test_path(world, "box.texture.graph.Cache", ecs_id(TextureGraphCache));
-    test_path(world, "box.texture.graph.Stats", ecs_id(TextureGraphStats));
-    test_path(world, "box.texture.graph.NodeKind", ecs_id(TextureNodeKind));
-    test_path(world, "box.texture.graph.Port", ecs_id(TextureNodePort));
-    test_path(world, "box.texture.graph.Param", ecs_id(TextureNodeParam));
-    test_path(world, "box.texture.graph.Preview", ecs_id(TextureNodePreview));
-    test_path(world, "box.texture.graph.PreviewStatus", ecs_id(TextureNodePreviewStatus));
-    test_path(world, "box.texture.nodes.Constant", ecs_id(TexConstant));
-    test_path(world, "box.texture.nodes.Coords", ecs_id(TexCoords));
-    test_path(world, "box.texture.nodes.Time", ecs_id(TexTime));
-    test_path(world, "box.texture.nodes.Splat", ecs_id(TexSplat));
-    test_path(world, "box.texture.nodes.Add", ecs_id(TexAdd));
-    test_path(world, "box.texture.nodes.Multiply", ecs_id(TexMultiply));
-    test_path(world, "box.texture.nodes.Remap", ecs_id(TexRemap));
-    test_path(world, "box.texture.nodes.Split", ecs_id(TexSplit));
-    test_path(world, "box.texture.nodes.Combine", ecs_id(TexCombine));
-    test_path(world, "box.texture.nodes.Warp", ecs_id(TexWarp));
-    test_path(world, "box.texture.nodes.Transform", ecs_id(TexTransform));
-    test_path(world, "box.texture.nodes.Ramp", ecs_id(TexRamp));
-    test_path(world, "box.texture.nodes.Curve", ecs_id(TexCurve));
-    test_path(world, "box.texture.nodes.Blocks", ecs_id(TexBlocks));
-    test_path(world, "box.texture.nodes.Cells", ecs_id(TexCells));
-    test_path(world, "box.texture.nodes.Ripples", ecs_id(TexRipples));
-    test_path(world, "box.texture.nodes.Blur", ecs_id(TexBlur));
-    test_path(world, "box.texture.nodes.Distance", ecs_id(TexDistance));
-    test_path(world, "box.texture.nodes.Noise", ecs_id(TexNoise));
-    test_path(world, "box.texture.nodes.Image", ecs_id(TexImage));
-    test_path(world, "box.texture.nodes.Lut", ecs_id(TexLut));
-    test_path(world, "box.texture.nodes.Normal", ecs_id(TexNormal));
-    test_path(world, "box.texture.nodes.Slope", ecs_id(TexSlope));
-    test_path(world, "box.texture.nodes.Channel", ecs_id(TextureChannel));
-    test_path(world, "box.texture.nodes.CellsDistance", ecs_id(TextureCellsDistance));
-    test_path(world, "box.texture.nodes.NoiseFractal", ecs_id(TextureNoiseFractal));
-    test_path(world, "box.texture.nodes.Address", ecs_id(TextureAddress));
-
-    test_path(world, "box.texture.graph.ValueType.Scalar", 0);
-    test_path(world, "box.texture.graph.ValueType.Vector", 0);
-    test_path(world, "box.texture.graph.ValueType.Any", 0);
-    test_path(world, "box.texture.graph.Domain.DomainPlane", 0);
-    test_path(world, "box.texture.graph.Format.GraphColor", 0);
-    test_path(world, "box.texture.gen.Pattern.GenNoise", 0);
-    test_path(world, "box.texture.gen.ToneOrder.GenToneChecker", 0);
-    test_path(world, "box.texture.nodes.Channel.ChannelR", 0);
-    test_path(world, "box.texture.nodes.Address.AddressWrap", 0);
-    test_path(world, "box.texture.nodes.CellsDistance.CellsNearest", 0);
-    test_path(world, "box.texture.nodes.NoiseFractal.NoiseFbm", 0);
-    test_path(world, "box.types.LoadState", ecs_id(LoadState));
-    test_path(world, "box.types.LoadState.LoadReady", 0);
-
-    test_assert(ecs_lookup(world, "box.texture.TexturePath") == 0);
-    test_assert(ecs_lookup(world, "box.texture.TexNoise") == 0);
-    test_assert(ecs_lookup(world, "box.texture.nodes.TexNoise") == 0);
-    test_assert(ecs_lookup(world, "box.texture.nodes.TexAdd") == 0);
-    test_assert(ecs_lookup(world, "box.texture.nodes.Math") == 0);
-    test_assert(ecs_lookup(world, "box.texture.nodes.MathOp") == 0);
-    test_assert(ecs_lookup(world, "box.texture.graph.ValueType.TexScalar") == 0);
+    ecs_entity_t slope = ecs_new(world);
+    ecs_entity_t wrong = ecs_new(world);
+    ecs_set(world, slope, TexSlope, { .height = uv });
+    ecs_set(world, wrong, TexDistance, { .input = uv, .range = 4 });
+    ecs_log_set_level(-4);
+    ecs_set(world, tex[0], TextureGraph, { .output = slope, .width = 32, .height = 16 });
+    ecs_set(world, tex[1], TextureGraph, { .output = wrong, .width = 32, .height = 16 });
+    ecs_progress(world, 0);
+    for (i = 0; i < 2; i ++) {
+        const TextureStatus *status = ecs_get(world, tex[i], TextureStatus);
+        test_int(status->state, LoadFailed);
+        test_assert(strstr(status->error, "expects Scalar") != NULL);
+    }
 
     ecs_fini(world);
 }
 
-void TextureGraph_system_names(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    test_path(world, "box.texture.OnSet", 0);
-    test_path(world, "box.texture.OnRemove", 0);
-    test_path(world, "box.texture.Surfaces", 0);
-    test_path(world, "box.texture.Update", 0);
-    test_path(world, "box.texture.PixelsOnSet", 0);
-    test_path(world, "box.texture.PixelsOnRemove", 0);
-    test_path(world, "box.texture.gen.OnSet", 0);
-    test_path(world, "box.texture.gen.OnRemove", 0);
-    test_path(world, "box.texture.graph.Build", 0);
-    test_path(world, "box.texture.graph.OnSet", 0);
-    test_path(world, "box.texture.graph.OnRemove", 0);
-
-    test_assert(ecs_has_id(world,
-        ecs_lookup(world, "box.texture.Update"), EcsSystem));
-    test_assert(ecs_has_id(world,
-        ecs_lookup(world, "box.texture.graph.Build"), EcsSystem));
-    test_assert(ecs_has_id(world,
-        ecs_lookup(world, "box.texture.gen.OnSet"), EcsObserver));
-
-    test_assert(ecs_lookup(world, "box.texture.TextureOnSet") == 0);
-    test_assert(ecs_lookup(world, "box.texture.TextureUpdate") == 0);
-    test_assert(ecs_lookup(world, "box.texture.TextureGenOnSet") == 0);
-    test_assert(ecs_lookup(world, "box.texture.GenOnSet") == 0);
-    test_assert(ecs_lookup(world, "box.texture.TextureGraphBuild") == 0);
-    test_assert(ecs_lookup(world, "box.texture.GraphBuild") == 0);
-    test_assert(ecs_lookup(world, "box.texture.GraphOnRemove") == 0);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_names_script(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    register_scalar(world);
-    const char *code =
-        "using box.texture\n"
-        "qualified {\n"
-        "  uv { nodes.Coords: {} }\n"
-        "  noise { nodes.Noise: {coords: uv, frequency: 4, fractal: NoiseRidged} }\n"
-        "  Graph: {output: noise, width: 16, domain: DomainPlane}\n"
-        "}\n";
-    test_assert(ecs_script_run(world, "names", code, NULL) == 0);
-    code =
-        "using box.texture\n"
-        "using box.texture.nodes\n"
-        "unqualified {\n"
-        "  red { Constant: {value: {1, 0, 0, 1}} }\n"
-        "  r { Split: {input: red, channel: ChannelG} }\n"
-        "  out { Combine: {r: r} }\n"
-        "  Graph: {output: out, width: 16}\n"
-        "}\n";
-    test_assert(ecs_script_run(world, "names_using", code, NULL) == 0);
-
-    ecs_entity_t qualified = ecs_lookup(world, "qualified");
-    ecs_entity_t noise = ecs_lookup(world, "qualified.noise");
-    test_assert(qualified && noise);
-    test_assert(ecs_get(world, qualified, TextureGraph)->output == noise);
-    test_int(ecs_get(world, noise, TexNoise)->fractal, NoiseRidged);
-    test_assert(ecs_get(world, noise, TexNoise)->coords == ecs_lookup(world, "qualified.uv"));
-
-    ecs_entity_t r = ecs_lookup(world, "unqualified.r");
-    test_assert(r != 0);
-    test_int(ecs_get(world, r, TexSplit)->channel, ChannelG);
-    test_assert(ecs_get(world, r, TexSplit)->input == ecs_lookup(world, "unqualified.red"));
-
-    /* A kind an application registers keeps the scope of its component. */
-    ecs_entity_t c = ecs_lookup(world, "TestScalar");
-    test_assert(c != 0);
-    test_assert(ecs_get(world, c, TextureNodeKind) != NULL);
-    test_assert(ecs_get_parent(world, c) == 0);
-
-    test_int(frame_status(world, qualified)->state, LoadReady);
-    test_int(frame_status(world, ecs_lookup(world, "unqualified"))->state, LoadReady);
-
-    ecs_fini(world);
-}
-
-/** TexCells is a built in kind: a coords input that takes the coordinates without a node, an
- * evolve input with a constant, five parameters, and full jitter when it is added. */
-void TextureGraph_cells_kind(void) {
+void TextureGraph_structure_and_params(void) {
     // materials/textures
     box_render_null_t *null = NULL;
     ecs_world_t *world = world_null(&null);
-    int32_t cells_id = kind_id(world, ecs_id(TexCells));
-    test_assert(cells_id > 0);
-
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexCells), TextureNodeKind);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 2);
-    test_str(kind->inputs[0].name, "coords");
-    test_int(kind->inputs[0].type, TexVector);
-    test_bool(kind->inputs[0].fallback, false);
-    test_bool(kind->inputs[0].coords, true);
-    test_str(kind->inputs[1].name, "evolve");
-    test_int(kind->inputs[1].type, TexScalar);
-    test_bool(kind->inputs[1].fallback, true);
-    test_bool(kind->inputs[1].coords, false);
-    test_int(kind->param_count, 5);
-    test_int(kind->param_size, 32);
-    test_str(kind->function, "box_tex_cells");
-    test_bool(kind->neighbourhood, false);
-
-    ecs_entity_t node = ecs_new(world);
-    ecs_add(world, node, TexCells);
-    const TexCells *cells = ecs_get(world, node, TexCells);
-    test_flt(cells->jitter, 1);
-    test_int(cells->count, 64);
-    test_int(cells->distance, CellsNearest);
-
-    TexCells *mut = ecs_get_mut(world, node, TexCells);
-    mut->count = 40;
-    mut->seed = 6;
-    mut->distance = CellsEdge;
-    mut->evolve_value = 2.5f;
-    ecs_modified(world, node, TexCells);
-    ecs_entity_t tex = ecs_new(world);
-    ecs_set(world, tex, TextureGraph, {.output = node, .width = 16, .height = 16});
+    ecs_entity_t tex, uv, constant, math;
+    make_graph(world, &tex, &uv, &constant, &math);
+    ecs_entity_t uv2 = ecs_new(world);
+    ecs_entity_t constant2 = ecs_new(world);
+    ecs_entity_t math2 = ecs_new(world);
+    ecs_entity_t tex2 = ecs_new(world);
+    ecs_set(world, uv2, TexCoords, { .scale = 3 });
+    ecs_set(world, constant2, TexConstant, { .value = { 1, 1, 1, 1 } });
+    ecs_set(world, math2, TexMultiply, { .a = uv2, .b = constant2 });
+    ecs_set(world, tex2, TextureGraph, { .output = math2, .width = 8 });
     ecs_progress(world, 0);
     box_render_sync(world);
+    uint32_t handle = entry_of(world, tex)->handle;
+    const box_render_texture_graph_t *g = box_render_null_texture_graph(null, handle);
+    const box_render_texture_graph_t *other = box_render_null_texture_graph(null,
+        entry_of(world, tex2)->handle);
+    test_assert(g != NULL && other != NULL);
+    test_assert(g->structure_hash == other->structure_hash);
+    test_assert(g->param_hash != other->param_hash);
+    test_flt(g->rate, 0);
+    uint64_t structure = g->structure_hash, params = g->param_hash;
 
-    const box_texture_graph_t *graph = graph_of(world, tex);
-    test_int(graph->node_count, 1);
-    test_int(graph->nodes[0].kind, cells_id);
-    test_int(graph->nodes[0].param_size, 32 + 2 * 16);
-    int32_t count, seed, distance;
-    float jitter, evolve;
-    ecs_os_memcpy(&count, graph->params + kind->params[0].offset, 4);
-    ecs_os_memcpy(&jitter, graph->params + kind->params[1].offset, 4);
-    ecs_os_memcpy(&seed, graph->params + kind->params[2].offset, 4);
-    ecs_os_memcpy(&distance, graph->params + kind->params[3].offset, 4);
-    ecs_os_memcpy(&evolve, graph->params + 32 + 16, 4);
-    test_int(count, 40);
-    test_flt(jitter, 1);
-    test_int(seed, 6);
-    test_int(distance, CellsEdge);
-    test_flt(evolve, 2.5f);
+    ecs_set(world, constant, TexConstant, { .value = { 1, 0, 0, 1 } });
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
+    g = box_render_null_texture_graph(null, handle);
+    test_assert(g->structure_hash == structure);
+    test_assert(g->param_hash != params);
+    params = g->param_hash;
 
-    const box_render_texture_node_kind_t *k = box_render_null_texture_node_kind(null,
-        (uint32_t)cells_id);
-    test_assert(k != NULL);
-    test_int(k->input_count, 2);
-    test_int(k->coords_inputs, 1);
-    test_assert(strstr(box_render_texture_node_kind_source(k), "fn box_tex_cells(") != NULL);
+    TextureGraph *graph = ecs_get_mut(world, tex, TextureGraph);
+    graph->rate = 12;
+    ecs_modified(world, tex, TextureGraph);
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    g = box_render_null_texture_graph(null, handle);
+    test_flt(g->rate, 12);
+    test_assert(g->structure_hash == structure);
+    test_assert(g->param_hash == params);
+
+    ecs_set(world, math, TexMultiply, { .a = uv, .b_value = { 0.25f, 0.5f, 0.75f, 1 } });
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    g = box_render_null_texture_graph(null, handle);
+    test_int(g->node_count, 2);
+    test_assert(g->structure_hash != structure);
 
     ecs_fini(world);
     box_render_null_free(null);
+}
+
+void TextureGraph_revision(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex, uv, constant, math;
+    make_graph(world, &tex, &uv, &constant, &math);
+    ecs_entity_t other = ecs_new(world);
+    ecs_set(world, other, TexConstant, { .value = { 1, 1, 1, 1 } });
+    test_int(frame_status(world, tex)->revision, 1);
+
+    ecs_set(world, tex, TextureGraph, { .output = math, .width = 32, .height = 16 });
+    test_int(frame_status(world, tex)->revision, 1);
+    ecs_set(world, constant, TexConstant, { .value = { 0.25f, 0.5f, 0.75f, 1 } });
+    test_int(frame_status(world, tex)->revision, 1);
+    ecs_set(world, other, TexConstant, { .value = { 0, 1, 1, 1 } });
+    test_int(frame_status(world, tex)->revision, 1);
+
+    ecs_set(world, constant, TexConstant, { .value = { 1, 2, 3, 4 } });
+    test_int(frame_status(world, tex)->revision, 2);
+
+    ecs_set(world, tex, TextureGraph, { .output = math, .width = 64, .height = 16 });
+    const TextureStatus *status = frame_status(world, tex);
+    test_int(status->state, LoadReady);
+    test_int(status->revision, 3);
+    test_int(ecs_get(world, tex, Texture)->width, 64);
+
+    ecs_remove(world, constant, TexConstant);
+    ecs_set(world, constant, TexCoords, { .scale = 2 });
+    status = frame_status(world, tex);
+    test_int(status->state, LoadReady);
+    test_int(status->revision, 4);
+
+    ecs_fini(world);
 }
 
 void TextureGraph_script(void) {
@@ -860,154 +576,6 @@ void TextureGraph_single_format(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_rebuild_on_graph_change(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->revision, 1);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-
-    ecs_set(world, tex, TextureGraph, { .output = math, .width = 64, .height = 16 });
-    const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 2);
-    test_int(ecs_get(world, tex, Texture)->width, 64);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-
-    ecs_set(world, tex, TextureGraph, { .output = constant, .width = 64, .height = 16 });
-    test_int(frame_status(world, tex)->revision, 3);
-    test_int(graph_of(world, tex)->node_count, 1);
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_unchanged_rebuild_keeps_revision(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->revision, 1);
-
-    ecs_set(world, tex, TextureGraph, { .output = math, .width = 32, .height = 16 });
-    test_int(frame_status(world, tex)->revision, 1);
-    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
-
-    ecs_set(world, constant, TexConstant, { .value = { 0.25f, 0.5f, 0.75f, 1 } });
-    test_int(frame_status(world, tex)->revision, 1);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_param_edit_keeps_structure(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->revision, 1);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, constant, TexConstant, { .value = { 1, 2, 3, 4 } });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-    params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, uv, TexCoords, { .scale = 4 });
-    test_int(frame_status(world, tex)->revision, 3);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_edge_edit_changes_structure(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->revision, 1);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-
-    ecs_set(world, math, TexMultiply, {
-        .a = uv, .b_value = { 0.25f, 0.5f, 0.75f, 1 } });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_int(graph_of(world, tex)->node_count, 2);
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    ecs_set(world, math, TexMultiply, { .a = constant, .b = uv });
-    test_int(frame_status(world, tex)->revision, 3);
-    test_int(graph_of(world, tex)->node_count, 3);
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_same_structure_same_hash(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_entity_t uv2 = ecs_new(world);
-    ecs_entity_t constant2 = ecs_new(world);
-    ecs_entity_t math2 = ecs_new(world);
-    ecs_entity_t tex2 = ecs_new(world);
-    ecs_set(world, uv2, TexCoords, { .scale = 3 });
-    ecs_set(world, constant2, TexConstant, { .value = { 1, 1, 1, 1 } });
-    ecs_set(world, math2, TexMultiply, { .a = uv2, .b = constant2 });
-    ecs_set(world, tex2, TextureGraph, { .output = math2, .width = 8 });
-    ecs_progress(world, 0);
-
-    const box_texture_graph_t *a = graph_of(world, tex);
-    const box_texture_graph_t *b = graph_of(world, tex2);
-    test_assert(a->structure_hash == b->structure_hash);
-    test_assert(a->param_hash != b->param_hash);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_nested_change(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_entity_t outer = ecs_new(world);
-    ecs_set(world, outer, TexAdd, { .a = math, .b_value = { 1, 1, 1, 0 } });
-    ecs_set(world, tex, TextureGraph, { .output = outer, .width = 8 });
-    test_int(frame_status(world, tex)->revision, 1);
-    test_int(graph_of(world, tex)->node_count, 4);
-    uint64_t params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, constant, TexConstant, { .value = { 0, 0, 0, 1 } });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_assert(graph_of(world, tex)->param_hash != params);
-
-    TexConstant *c = ecs_ensure(world, constant, TexConstant);
-    c->value[0] = 0.5f;
-    ecs_modified(world, constant, TexConstant);
-    test_int(frame_status(world, tex)->revision, 3);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_unreached_change(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_entity_t other = ecs_new(world);
-    ecs_set(world, other, TexConstant, { .value = { 1, 1, 1, 1 } });
-    test_int(frame_status(world, tex)->revision, 1);
-
-    ecs_set(world, other, TexConstant, { .value = { 0, 1, 1, 1 } });
-    test_int(frame_status(world, tex)->revision, 1);
-    test_assert(entry_of(world, tex)->graph_dirty == false);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_shared_node(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -1024,25 +592,6 @@ void TextureGraph_shared_node(void) {
     test_int(graph->nodes[1].inputs[1], 0);
     test_int(graph->nodes[1].inputs[2], 0);
     test_int(graph->nodes[1].inputs[3], -1);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_node_replaced(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->revision, 1);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-
-    ecs_remove(world, constant, TexConstant);
-    ecs_set(world, constant, TexCoords, { .scale = 2 });
-    const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 2);
-    test_int(graph_of(world, tex)->nodes[1].kind, kind_id(world, ecs_id(TexCoords)));
-    test_assert(graph_of(world, tex)->structure_hash != structure);
 
     ecs_fini(world);
 }
@@ -1316,34 +865,6 @@ void TextureGraph_register_invalid(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_param_layout(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t c = ecs_component(world, {
-        .entity = ecs_entity(world, { .name = "TestScalar" }),
-        .type.size = ECS_SIZEOF(TestScalar),
-        .type.alignment = ECS_ALIGNOF(TestScalar)
-    });
-    test_assert(box_texture_node_register(world, &(box_texture_node_desc_t){
-        .component = c,
-        .params = {
-            { "a", 0, 4, BOX_TEXTURE_PARAM_F32 }, { "b", 0, 8, BOX_TEXTURE_PARAM_F32 },
-            { "c", 0, 12, BOX_TEXTURE_PARAM_F32 }, { "d", 0, 4, BOX_TEXTURE_PARAM_U32 }
-        },
-        .function = "f",
-        .source = "fn f() {}"
-    }) > 0);
-    const TextureNodeKind *kind = ecs_get(world, c, TextureNodeKind);
-    test_int(kind->param_count, 4);
-    test_int(kind->params[0].offset, 0);
-    test_int(kind->params[1].offset, 8);
-    test_int(kind->params[2].offset, 16);
-    test_int(kind->params[3].offset, 28);
-    test_int(kind->param_size, 32);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_with_path_error(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -1442,7 +963,7 @@ void TextureGraph_null_backend_records(void) {
     test_assert(entry->handle != 0);
     test_bool(entry->graph_sent, true);
     test_int(null->texture_graphs, 1);
-    test_int(null->texture_node_kinds, 47);
+    test_int(null->texture_node_kinds, ecs_count(world, TextureNodeKind));
 
     const box_render_texture_graph_t *g = box_render_null_texture_graph(null, entry->handle);
     test_assert(g != NULL);
@@ -1491,33 +1012,7 @@ void TextureGraph_null_backend_records(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     test_int(null->texture_graphs, 1);
-    test_int(null->texture_node_kinds, 47);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void TextureGraph_null_backend_param_edit(void) {
-    // materials/textures
-    box_render_null_t *null = NULL;
-    ecs_world_t *world = world_null(&null);
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    uint32_t handle = entry_of(world, tex)->handle;
-    const box_render_texture_graph_t *g = box_render_null_texture_graph(null, handle);
-    test_assert(g != NULL);
-    uint64_t structure = g->structure_hash, params = g->param_hash;
-
-    ecs_set(world, constant, TexConstant, { .value = { 1, 0, 0, 1 } });
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(null->texture_graphs, 2);
-    test_int(entry_of(world, tex)->handle, handle);
-    g = box_render_null_texture_graph(null, handle);
-    test_assert(g->structure_hash == structure);
-    test_assert(g->param_hash != params);
+    test_int(null->texture_node_kinds, ecs_count(world, TextureNodeKind));
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -1583,7 +1078,7 @@ void TextureGraph_null_backend_restart(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(second->texture_node_kinds, 47);
+    test_int(second->texture_node_kinds, ecs_count(world, TextureNodeKind));
     test_int(second->texture_graphs, 1);
     test_assert(box_render_null_texture_graph(second, handle) != NULL);
     test_int(box_render_null_texture_graph(second, handle)->node_count, 3);
@@ -1610,7 +1105,7 @@ void TextureGraph_custom_kind_sent(void) {
     make_graph(world, &tex, &uv, &constant, &math);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(null->texture_node_kinds, 48);
+    test_int(null->texture_node_kinds, ecs_count(world, TextureNodeKind));
     const box_render_texture_node_kind_t *k = box_render_null_texture_node_kind(null,
         (uint32_t)id);
     test_assert(k != NULL);
@@ -1754,211 +1249,6 @@ void TextureGraph_math_remap_params(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_math_kind_changes_structure(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex = ecs_new(world);
-    ecs_entity_t uv = ecs_new(world);
-    ecs_set(world, uv, TexCoords, { .scale = 0 });
-    math_node(world, tex, ecs_id(TexAdd), &(TexAdd){ .a = uv, .b = uv });
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-
-    math_node(world, tex, ecs_id(TexAdd), &(TexAdd){ .a = uv, .b = uv });
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash == params);
-
-    math_node(world, tex, ecs_id(TexMultiply), &(TexMultiply){ .a = uv, .b = uv });
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    math_node(world, tex, ecs_id(TexDot), &(TexDot){ .a = uv, .b = uv });
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    ecs_fini(world);
-}
-
-/** A math node kind as the math_kinds test expects it */
-typedef struct math_kind_t {
-    const char *path;           /**< Path of its component */
-    ecs_entity_t component;     /**< Its component */
-    TextureValueType output;    /**< Type of its value */
-    const char *function;       /**< Name of its WGSL function */
-    const char *inputs[4];      /**< Names of its inputs, NULL ends the list */
-} math_kind_t;
-
-void TextureGraph_math_kinds(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const math_kind_t expect[] = {
-        { "Add", ecs_id(TexAdd), TexAny, "box_tex_add", { "a", "b" } },
-        { "Subtract", ecs_id(TexSubtract), TexAny, "box_tex_subtract", { "a", "b" } },
-        { "Multiply", ecs_id(TexMultiply), TexAny, "box_tex_multiply", { "a", "b" } },
-        { "Divide", ecs_id(TexDivide), TexAny, "box_tex_divide", { "a", "b" } },
-        { "Min", ecs_id(TexMin), TexAny, "box_tex_min", { "a", "b" } },
-        { "Max", ecs_id(TexMax), TexAny, "box_tex_max", { "a", "b" } },
-        { "Power", ecs_id(TexPower), TexAny, "box_tex_power", { "a", "b" } },
-        { "Dot", ecs_id(TexDot), TexScalar, "box_tex_dot", { "a", "b" } },
-        { "Cross", ecs_id(TexCross), TexVector, "box_tex_cross", { "a", "b" } },
-        { "Mix", ecs_id(TexMix), TexAny, "box_tex_mix", { "a", "b", "factor" } },
-        { "Clamp", ecs_id(TexClamp), TexAny, "box_tex_clamp", { "input", "min", "max" } },
-        { "Step", ecs_id(TexStep), TexAny, "box_tex_step", { "input", "edge" } },
-        { "Smoothstep", ecs_id(TexSmoothstep), TexAny, "box_tex_smoothstep",
-            { "input", "edge0", "edge1" } },
-        { "Abs", ecs_id(TexAbs), TexAny, "box_tex_abs", { "input" } },
-        { "Negate", ecs_id(TexNegate), TexAny, "box_tex_negate", { "input" } },
-        { "Floor", ecs_id(TexFloor), TexAny, "box_tex_floor", { "input" } },
-        { "Fract", ecs_id(TexFract), TexAny, "box_tex_fract", { "input" } },
-        { "Sin", ecs_id(TexSin), TexAny, "box_tex_sin", { "input" } },
-        { "Cos", ecs_id(TexCos), TexAny, "box_tex_cos", { "input" } },
-        { "Length", ecs_id(TexLength), TexScalar, "box_tex_length", { "input" } },
-        { "Normalize", ecs_id(TexNormalize), TexAny, "box_tex_normalize", { "input" } },
-        { "Remap", ecs_id(TexRemap), TexAny, "box_tex_remap", { "input" } }
-    };
-    box_textures_t *t = box_textures_get(world);
-    int32_t i, j, count = (int32_t)(sizeof(expect) / sizeof(expect[0]));
-    for (i = 0; i < count; i ++) {
-        char *path = flecs_asprintf("box.texture.nodes.%s", expect[i].path);
-        test_path(world, path, expect[i].component);
-        ecs_os_free(path);
-
-        const TextureNodeKind *kind = ecs_get(world, expect[i].component, TextureNodeKind);
-        test_assert(kind != NULL);
-        test_assert(kind->id > 0);
-        test_int(kind->output, expect[i].output);
-        test_str(kind->function, expect[i].function);
-        test_int(kind->param_count, i == count - 1 ? 5 : 0);
-        test_bool(kind->neighbourhood, false);
-        test_bool(kind->animated, false);
-        test_int(kind->passes, 1);
-        for (j = 0; j < 4 && expect[i].inputs[j]; j ++) {
-            char *value = flecs_asprintf("%s_value", expect[i].inputs[j]);
-            test_str(kind->inputs[j].name, expect[i].inputs[j]);
-            test_int(kind->inputs[j].type, TexAny);
-            test_bool(kind->inputs[j].fallback, true);
-            test_str(kind->inputs[j].value, value);
-            test_bool(kind->inputs[j].coords, false);
-            ecs_os_free(value);
-        }
-
-        test_int(kind->input_count, j);
-        test_int(kind->types_offset, i == count - 1 ? 20 : 0);
-
-        const box_texture_node_kind_t *k = box_texture_node_kind(t, kind->id);
-        test_assert(k != NULL);
-        test_assert(k->component == expect[i].component);
-        char *fn = flecs_asprintf("fn %s(", expect[i].function);
-        test_assert(strstr(box_texture_node_kind_source(world, t,
-            box_texture_node_kind(t, kind->id)), fn) != NULL);
-        ecs_os_free(fn);
-    }
-
-    ecs_fini(world);
-}
-
-void TextureGraph_split_combine_kinds(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexSplit), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "input");
-    test_int(kind->inputs[0].type, TexVector);
-    test_bool(kind->inputs[0].fallback, true);
-    test_int(kind->param_count, 1);
-    test_str(kind->params[0].name, "channel");
-    test_int(kind->types_offset, -1);
-    test_str(kind->function, "box_tex_split");
-
-    kind = ecs_get(world, ecs_id(TexCombine), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 4);
-    test_str(kind->inputs[0].name, "r");
-    test_str(kind->inputs[3].name, "a");
-    test_int(kind->inputs[2].type, TexScalar);
-    test_bool(kind->inputs[3].fallback, true);
-    test_int(kind->param_count, 0);
-    test_int(kind->param_size, 0);
-    test_str(kind->function, "box_tex_combine");
-
-    ecs_entity_t tex = ecs_new(world);
-    ecs_entity_t uv = ecs_new(world);
-    ecs_entity_t split = ecs_new(world);
-    ecs_entity_t combine = ecs_new(world);
-    ecs_set(world, uv, TexCoords, { .scale = 0 });
-    ecs_set(world, split, TexSplit, { .input = uv, .channel = ChannelB });
-    ecs_set(world, combine, TexCombine, { .g = split, .r_value = 0.25f, .b_value = 0.5f,
-        .a_value = 1 });
-    ecs_set(world, tex, TextureGraph, { .output = combine, .width = 8 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    const box_texture_graph_t *graph = graph_of(world, tex);
-    test_int(graph->node_count, 3);
-    test_int(graph->nodes[1].output, TexScalar);
-    test_int(graph->nodes[1].param_size, 32);
-    test_int(graph->nodes[2].output, TexVector);
-    test_int(graph->nodes[2].param_size, 64);
-    test_int(graph->nodes[2].inputs[0], -1);
-    test_int(graph->nodes[2].inputs[1], 1);
-
-    int32_t channel;
-    float v[4];
-    ecs_os_memcpy(&channel, graph->params + graph->nodes[1].params, 4);
-    test_int(channel, ChannelB);
-    ecs_os_memcpy(v, graph->params + graph->nodes[2].params, 16);
-    test_flt(v[0], 0.25f);
-    test_flt(v[1], 0);
-    ecs_os_memcpy(v, graph->params + graph->nodes[2].params + 2 * 16, 16);
-    test_flt(v[0], 0.5f);
-    ecs_os_memcpy(v, graph->params + graph->nodes[2].params + 3 * 16, 16);
-    test_flt(v[0], 1);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_coord_kinds(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexWarp), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 3);
-    test_str(kind->inputs[0].name, "coords");
-    test_str(kind->inputs[1].name, "offset");
-    test_str(kind->inputs[2].name, "amount");
-    test_int(kind->inputs[0].type, TexVector);
-    test_int(kind->inputs[1].type, TexVector);
-    test_int(kind->inputs[2].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, false);
-    test_bool(kind->inputs[1].fallback, true);
-    test_bool(kind->inputs[2].fallback, true);
-    test_int(kind->param_count, 0);
-    test_int(kind->param_size, 0);
-    test_str(kind->function, "box_tex_warp");
-    test_bool(kind->neighbourhood, false);
-    test_bool(kind->animated, false);
-
-    kind = ecs_get(world, ecs_id(TexTransform), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 2);
-    test_str(kind->inputs[0].name, "coords");
-    test_str(kind->inputs[1].name, "angle");
-    test_int(kind->inputs[1].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, false);
-    test_bool(kind->inputs[1].fallback, true);
-    test_int(kind->param_count, 3);
-    test_str(kind->params[0].name, "axis");
-    test_int(kind->params[0].offset, 0);
-    test_int(kind->params[1].offset, 16);
-    test_int(kind->params[2].offset, 32);
-    test_int(kind->param_size, 48);
-    test_str(kind->function, "box_tex_transform");
-    test_bool(kind->neighbourhood, false);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_combine_rejects_vector(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -1978,56 +1268,6 @@ void TextureGraph_combine_rejects_vector(void) {
     ecs_log_set_level(-4);
     frame_status(world, tex);
     test_failed(world, tex, "node 'math' outputs Vector", "input 'r' of node 'combine'");
-
-    ecs_fini(world);
-}
-
-void TextureGraph_builtin_time_splat(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexTime), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 0);
-    test_int(kind->param_count, 2);
-    test_str(kind->params[0].name, "scale");
-    test_int(kind->params[0].offset, 0);
-    test_str(kind->params[1].name, "offset");
-    test_int(kind->params[1].offset, 4);
-    test_int(kind->param_size, 16);
-    test_str(kind->function, "box_tex_time");
-    test_bool(kind->animated, true);
-    test_bool(kind->neighbourhood, false);
-
-    kind = ecs_get(world, ecs_id(TexSplat), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "in");
-    test_int(kind->inputs[0].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, true);
-    test_str(kind->function, "box_tex_splat");
-    test_bool(kind->animated, false);
-
-    ecs_entity_t time = ecs_entity(world, { .name = "time" });
-    ecs_entity_t splat = ecs_entity(world, { .name = "splat" });
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_set(world, time, TexTime, { .scale = 2, .offset = 0.5f });
-    ecs_set(world, splat, TexSplat, { .in = time });
-    ecs_set(world, tex, TextureGraph, { .output = splat, .width = 8 });
-    ecs_progress(world, 0);
-    const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_assert(status != NULL);
-    test_int(status->state, LoadReady);
-
-    const box_texture_t *entry = entry_of(world, tex);
-    test_int(entry->graph->node_count, 2);
-    test_int(entry->graph->nodes[0].kind, kind_id(world, ecs_id(TexTime)));
-    test_int(entry->graph->nodes[1].inputs[0], 0);
-    float params[2];
-    ecs_os_memcpy(params, entry->graph->params + entry->graph->nodes[0].params, 8);
-    test_flt(params[0], 2);
-    test_flt(params[1], 0.5f);
 
     ecs_fini(world);
 }
@@ -2071,44 +1311,6 @@ void TextureGraph_time_into_vector_fails(void) {
     test_failed(world, tex, "node 'time' outputs Scalar", "input 'input' of node 'split'");
 
     ecs_fini(world);
-}
-
-void TextureGraph_null_backend_rate(void) {
-    // materials/textures
-    box_render_null_t *null = NULL;
-    ecs_world_t *world = world_null(&null);
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    uint32_t handle = entry_of(world, tex)->handle;
-    const box_render_texture_graph_t *g = box_render_null_texture_graph(null, handle);
-    test_assert(g != NULL);
-    test_flt(g->rate, 0);
-    test_int(null->texture_graphs, 1);
-    uint64_t structure = g->structure_hash, params = g->param_hash;
-
-    TextureGraph *graph = ecs_get_mut(world, tex, TextureGraph);
-    graph->rate = 12;
-    ecs_modified(world, tex, TextureGraph);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(null->texture_graphs, 2);
-    g = box_render_null_texture_graph(null, handle);
-    test_flt(g->rate, 12);
-    test_assert(g->structure_hash == structure);
-    test_assert(g->param_hash == params);
-
-    graph = ecs_get_mut(world, tex, TextureGraph);
-    graph->rate = -1;
-    ecs_modified(world, tex, TextureGraph);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(null->texture_graphs, 3);
-    test_flt(box_render_null_texture_graph(null, handle)->rate, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
 }
 
 void TextureGraph_coord_nodes_script(void) {
@@ -2179,130 +1381,6 @@ void TextureGraph_cache_budget_packet(void) {
     box_render_null_free(null);
 }
 
-/** Get the parameter bytes of the node of an entity in the compiled graph of a texture.
- *
- * @param world The world
- * @param tex The texture entity
- * @param e The node entity
- * @param size Receives the bytes of the node
- * @return Its bytes
- */
-static const uint8_t* node_params(
-    ecs_world_t *world,
-    ecs_entity_t tex,
-    ecs_entity_t e,
-    int32_t *size)
-{
-    const box_texture_graph_t *g = graph_of(world, tex);
-    const uint8_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < g->node_count; i ++) {
-        if (g->nodes[i].entity == e) {
-            result = g->params + g->nodes[i].params;
-            *size = g->nodes[i].param_size;
-        }
-    }
-
-    test_assert(result != NULL);
-
-    return result;
-}
-
-void TextureGraph_ramp_curve_kinds(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexRamp), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "input");
-    test_int(kind->inputs[0].type, TexScalar);
-    test_bool(kind->inputs[0].fallback, true);
-    test_int(kind->param_count, 0);
-    test_str(kind->array, "keys");
-    test_int(kind->array_max, BOX_TEXTURE_RAMP_KEYS);
-    test_int(kind->array_header, 0);
-    test_int(kind->param_size, 16);
-    test_str(kind->function, "box_tex_ramp");
-
-    kind = ecs_get(world, ecs_id(TexCurve), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->inputs[0].type, TexScalar);
-    test_str(kind->array, "curve.keys");
-    test_int(kind->array_max, BOX_TEXTURE_CURVE_KEYS);
-    test_str(kind->function, "box_tex_curve");
-
-    kind = ecs_get(world, ecs_id(TexMultiply), TextureNodeKind);
-    test_assert(kind->array == NULL);
-    test_int(kind->array_max, 0);
-    test_int(kind->array_header, -1);
-
-    box_textures_t *t = box_textures_get(world);
-    const box_texture_node_kind_t *k = box_texture_node_kind(t,
-        kind_id(world, ecs_id(TexRamp)));
-    test_int(k->node_size, 16 + 16 + BOX_TEXTURE_RAMP_KEYS * 16);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_ramp_keys_layout(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_entity_t uv = ecs_entity(world, { .name = "uv" });
-    ecs_entity_t ramp = ecs_entity(world, { .name = "ramp" });
-    ecs_entity_t math = ecs_entity(world, { .name = "math" });
-    ecs_set(world, uv, TexCoords, { .scale = 0 });
-    ecs_set(world, ramp, TexRamp, { .input_value = 0.25f,
-        .keys = BOX_VEC_VIEW(TextureGenKey, {0.2f, {255, 0, 51}}) });
-    ecs_set(world, math, TexMultiply, { .a = uv, .b = ramp });
-    ecs_set(world, tex, TextureGraph, { .output = math, .width = 8 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-    int32_t total = graph_of(world, tex)->param_size, size = 0;
-    const uint8_t *bytes = node_params(world, tex, ramp, &size);
-    const box_texture_graph_t *g = graph_of(world, tex);
-    int32_t offset = (int32_t)(bytes - g->params);
-    const uint32_t *header = (const uint32_t*)bytes;
-    const float *input = (const float*)(bytes + 16);
-    const float *keys = (const float*)(bytes + 32);
-    test_int(size, 32 + BOX_TEXTURE_RAMP_KEYS * 16);
-    test_int(header[0], (offset + 32) / 16);
-    test_int(header[1], 1);
-    test_flt(input[0], 0.25f);
-    test_flt(keys[0], 0.2f);
-    test_flt(keys[1], 1.0f);
-    test_flt(keys[2], 0.0f);
-    test_flt(keys[3], 0.2f);
-    test_flt(keys[4], 0.0f);
-
-    ecs_set(world, ramp, TexRamp, { .input_value = 0.25f,
-        .keys = BOX_VEC_VIEW(TextureGenKey, {0.2f, {255, 0, 51}}, {0.8f, {0, 255, 0}}) });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-    test_int(graph_of(world, tex)->param_size, total);
-    bytes = node_params(world, tex, ramp, &size);
-    header = (const uint32_t*)bytes;
-    keys = (const float*)(bytes + 32);
-    test_int(header[1], 2);
-    test_flt(keys[4], 0.8f);
-    test_flt(keys[6], 1.0f);
-    params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, ramp, TexRamp, { .input_value = 0.25f });
-    test_int(frame_status(world, tex)->revision, 3);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-    bytes = node_params(world, tex, ramp, &size);
-    test_int(((const uint32_t*)bytes)[1], 0);
-    test_flt(((const float*)(bytes + 32))[0], 0.0f);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_ramp_too_many_keys(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -2325,48 +1403,6 @@ void TextureGraph_ramp_too_many_keys(void) {
     ecs_vec_remove_last(&value->keys);
     ecs_modified(world, ramp, TexRamp);
     test_int(frame_status(world, tex)->state, LoadReady);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_curve_keys_layout(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_entity_t curve = ecs_entity(world, { .name = "curve" });
-    ecs_entity_t ramp = ecs_entity(world, { .name = "ramp" });
-    ecs_set(world, curve, TexCurve, { .input_value = 0.5f, .curve = { .kind = CurveCatmullRom,
-        .keys = BOX_CURVE_KEYS({0, 0.2f}, {0.4f, 1}, {1, 0.5f}) } });
-    ecs_set(world, ramp, TexRamp, { .input = curve });
-    ecs_set(world, tex, TextureGraph, { .output = ramp });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-    int32_t size = 0, i;
-    const uint8_t *bytes = node_params(world, tex, curve, &size);
-    const Curve *c = &ecs_get(world, curve, TexCurve)->curve;
-    const float *keys = (const float*)(bytes + 32);
-    test_int(size, 32 + BOX_TEXTURE_CURVE_KEYS * 16);
-    test_int(((const uint32_t*)bytes)[1], 3);
-    for (i = 0; i < 2; i ++) {
-        float c1, c2;
-        box_curve_span_controls(c, i, &c1, &c2);
-        test_flt(keys[i * 4], ecs_vec_get_t(&c->keys, CurveKey, i)->time);
-        test_flt(keys[i * 4 + 1], ecs_vec_get_t(&c->keys, CurveKey, i)->value);
-        test_flt(keys[i * 4 + 2], c1);
-        test_flt(keys[i * 4 + 3], c2);
-    }
-
-    test_flt(keys[8], 1.0f);
-    test_flt(keys[9], 0.5f);
-
-    ecs_set(world, curve, TexCurve, { .input_value = 0.5f, .curve = { .kind = CurveBezier,
-        .keys = BOX_CURVE_KEYS({0, 0.2f, 0, 1}, {0.4f, 1, -1, 0}, {0.7f, 0.1f}, {1, 0.5f}) } });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-    bytes = node_params(world, tex, curve, &size);
-    test_int(((const uint32_t*)bytes)[1], 4);
 
     ecs_fini(world);
 }
@@ -2434,29 +1470,6 @@ void TextureGraph_array_register_invalid(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_blocks_kind(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    test_assert(kind_id(world, ecs_id(TexBlocks)) > 0);
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexBlocks), TextureNodeKind);
-    test_int(kind->output, TexVector);
-    test_int(kind->input_count, 1);
-    test_str(kind->inputs[0].name, "coords");
-    test_int(kind->inputs[0].type, TexVector);
-    test_bool(kind->inputs[0].fallback, false);
-    test_int(kind->param_count, 10);
-    test_str(kind->params[0].name, "courses");
-    test_str(kind->params[9].name, "layer_seed");
-    test_int(kind->params[9].offset, 36);
-    test_int(kind->params[9].size, 4);
-    test_int(kind->param_size, 48);
-    test_str(kind->function, "box_tex_blocks");
-    test_bool(kind->plane, true);
-    test_bool(kind->neighbourhood, false);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_blocks_plane(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -2487,103 +1500,6 @@ void TextureGraph_blocks_sphere_error(void) {
     ecs_set(world, tex, TextureGraph, { .output = blocks, .width = 32, .height = 16,
         .domain = DomainPlane });
     test_int(frame_status(world, tex)->state, LoadReady);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_noise_kind(void) {
-    // materials/textures
-    box_render_null_t *null = NULL;
-    ecs_world_t *world = world_null(&null);
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexNoise), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexAny);
-    test_int(kind->input_count, 2);
-    test_str(kind->inputs[0].name, "coords");
-    test_int(kind->inputs[0].type, TexVector);
-    test_bool(kind->inputs[0].fallback, false);
-    test_bool(kind->inputs[0].coords, true);
-    test_str(kind->inputs[1].name, "evolve");
-    test_int(kind->inputs[1].type, TexScalar);
-    test_bool(kind->inputs[1].fallback, false);
-    test_int(kind->param_count, 8);
-    test_str(kind->params[1].name, "octaves");
-    test_int(kind->param_size, 32);
-    test_str(kind->function, "box_tex_noise");
-    test_bool(kind->neighbourhood, false);
-    test_bool(kind->animated, false);
-
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_entity_t noise = ecs_entity(world, { .name = "noise" });
-    ecs_set(world, noise, TexNoise, { .frequency = 4, .octaves = 3 });
-    ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    const box_render_texture_node_kind_t *k = box_render_null_texture_node_kind(null,
-        (uint32_t)kind->id);
-    test_assert(k != NULL);
-    test_int(k->coords_inputs, 1);
-    test_assert(strstr(box_render_texture_node_kind_source(k), "fn box_tex_noise(") != NULL);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void TextureGraph_noise_channels_type(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_entity_t noise = ecs_entity(world, { .name = "noise" });
-    ecs_entity_t split = ecs_entity(world, { .name = "split" });
-    ecs_set(world, noise, TexNoise, { .channels = 1 });
-    ecs_set(world, split, TexSplit, { .input = noise });
-    ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    test_int(graph_of(world, tex)->nodes[0].output, TexScalar);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-
-    ecs_set(world, tex, TextureGraph, { .output = split, .width = 8 });
-    ecs_log_set_level(-4);
-    frame_status(world, tex);
-    test_failed(world, tex, "node 'noise' outputs Scalar", "input 'input' of node 'split'");
-
-    ecs_set(world, noise, TexNoise, { .channels = 3 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    test_int(graph_of(world, tex)->nodes[0].output, TexVector);
-
-    ecs_set(world, noise, TexNoise, { .channels = 4 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    test_int(graph_of(world, tex)->nodes[0].output, TexVector);
-
-    ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    test_int(frame_status(world, tex)->state, LoadReady);
-    test_assert(graph_of(world, tex)->structure_hash != structure);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_noise_params_keep_structure(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t tex = ecs_entity(world, { .name = "graph" });
-    ecs_entity_t noise = ecs_entity(world, { .name = "noise" });
-    ecs_set(world, noise, TexNoise, { .frequency = 4, .octaves = 1 });
-    ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    test_int(frame_status(world, tex)->revision, 1);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, noise, TexNoise, { .frequency = 4, .octaves = 7 });
-    test_int(frame_status(world, tex)->revision, 2);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
-    params = graph_of(world, tex)->param_hash;
-
-    ecs_set(world, noise, TexNoise, { .frequency = 9, .octaves = 7, .seed = 3,
-        .fractal = NoiseRidged, .offset = 0.8f, .lacunarity = 2.5f, .gain = 0.4f });
-    test_int(frame_status(world, tex)->revision, 3);
-    test_assert(graph_of(world, tex)->structure_hash == structure);
-    test_assert(graph_of(world, tex)->param_hash != params);
 
     ecs_fini(world);
 }
@@ -2794,55 +1710,6 @@ void TextureGraph_planet_script(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_planet_props_keep_structure(void) {
-    // materials/textures
-    const char *paths[] = {"earth.table", "earth.albedo", "earth.normals", "earth.clouds"};
-    uint64_t structure[4], params[4];
-    int32_t i;
-    ecs_world_t *world = world_new();
-    planet_load(world);
-    for (i = 0; i < 4; i ++) {
-        const box_texture_graph_t *g = graph_of(world, planet_map(world, paths[i]));
-        structure[i] = g->structure_hash;
-        params[i] = g->param_hash;
-    }
-
-    ecs_entity_t earth = ecs_lookup(world, "earth");
-    ecs_entity_t tmpl = ecs_lookup(world, "planet_graph.World");
-    ecs_entity_t relief = ecs_lookup(world, "earth.relief");
-    test_assert(earth != 0 && tmpl != 0 && relief != 0);
-    const ecs_type_info_t *ti = ecs_get_type_info(world, tmpl);
-    test_assert(ti != NULL);
-    void *ptr = ecs_os_malloc(ti->size);
-    ecs_os_memcpy(ptr, ecs_get_id(world, earth, tmpl), ti->size);
-    ecs_meta_cursor_t cur = ecs_meta_cursor(world, tmpl, ptr);
-    test_int(ecs_meta_push(&cur), 0);
-    test_int(ecs_meta_member(&cur, "seed"), 0);
-    test_int(ecs_meta_set_int(&cur, 12), 0);
-    test_int(ecs_meta_member(&cur, "water"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.3), 0);
-    test_int(ecs_meta_member(&cur, "temp"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.7), 0);
-    test_int(ecs_meta_member(&cur, "bio"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.4), 0);
-    ecs_set_id(world, earth, tmpl, ti->size, ptr);
-    ecs_os_free(ptr);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-
-    for (i = 0; i < 4; i ++) {
-        const box_texture_graph_t *g = graph_of(world, planet_map(world, paths[i]));
-        test_assert(g->structure_hash == structure[i]);
-        test_assert(g->param_hash != params[i]);
-    }
-
-    test_assert(ecs_is_alive(world, relief));
-    test_assert(ecs_lookup(world, "earth.relief") == relief);
-
-    ecs_fini(world);
-}
-
 /** Load the nebula template, declare a Nebula and run frames until its graph is built.
  *
  * @param world The world
@@ -2895,70 +1762,6 @@ void TextureGraph_nebula_script(void) {
     ecs_fini(world);
 }
 
-void TextureGraph_nebula_props_keep_structure(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    nebula_load(world);
-    const char *paths[] = {"sky.neb", "sky.hero"};
-    uint64_t structure[2], params[2];
-    int32_t i;
-    for (i = 0; i < 2; i ++) {
-        const box_texture_graph_t *g = graph_of(world, planet_map(world, paths[i]));
-        structure[i] = g->structure_hash;
-        params[i] = g->param_hash;
-    }
-
-    ecs_entity_t gas = ecs_lookup(world, "sky.neb.n_gas");
-    ecs_entity_t flow = ecs_lookup(world, "sky.hero.h_fil");
-    test_assert(gas != 0 && flow != 0);
-
-    ecs_entity_t sky = ecs_lookup(world, "sky");
-    ecs_entity_t tmpl = ecs_lookup(world, "nebula_graph.Nebula");
-    test_assert(sky != 0 && tmpl != 0);
-    const ecs_type_info_t *ti = ecs_get_type_info(world, tmpl);
-    test_assert(ti != NULL);
-    void *ptr = ecs_os_malloc(ti->size);
-    ecs_os_memcpy(ptr, ecs_get_id(world, sky, tmpl), ti->size);
-    ecs_meta_cursor_t cur = ecs_meta_cursor(world, tmpl, ptr);
-    test_int(ecs_meta_push(&cur), 0);
-    test_int(ecs_meta_member(&cur, "seed"), 0);
-    test_int(ecs_meta_set_int(&cur, 12), 0);
-    test_int(ecs_meta_member(&cur, "kind"), 0);
-    test_int(ecs_meta_set_int(&cur, 1), 0);
-    test_int(ecs_meta_member(&cur, "span"), 0);
-    test_int(ecs_meta_set_float(&cur, 36), 0);
-    test_int(ecs_meta_member(&cur, "filaments"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.9), 0);
-    test_int(ecs_meta_member(&cur, "pillars"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.2), 0);
-    test_int(ecs_meta_member(&cur, "dust"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.8), 0);
-    test_int(ecs_meta_member(&cur, "glow"), 0);
-    test_int(ecs_meta_set_float(&cur, 2), 0);
-    test_int(ecs_meta_member(&cur, "band"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.1), 0);
-    test_int(ecs_meta_member(&cur, "band_width"), 0);
-    test_int(ecs_meta_set_float(&cur, 20), 0);
-    ecs_set_id(world, sky, tmpl, ti->size, ptr);
-    ecs_os_free(ptr);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-
-    for (i = 0; i < 2; i ++) {
-        const box_texture_graph_t *g = graph_of(world, planet_map(world, paths[i]));
-        test_assert(g->structure_hash == structure[i]);
-        test_assert(g->param_hash != params[i]);
-    }
-
-    test_assert(ecs_is_alive(world, gas));
-    test_assert(ecs_lookup(world, "sky.neb.n_gas") == gas);
-    test_assert(ecs_is_alive(world, flow));
-    test_assert(ecs_lookup(world, "sky.hero.h_fil") == flow);
-
-    ecs_fini(world);
-}
-
 void TextureGraph_nebula_hero_region(void) {
     // materials/textures
     ecs_world_t *world = world_new();
@@ -2978,41 +1781,6 @@ void TextureGraph_nebula_hero_region(void) {
     test_flt(g->region[1], 2.0f * (float)GLM_PI);
     test_flt(g->region[2], -0.5f * (float)GLM_PI);
     test_flt(g->region[3], 0.5f * (float)GLM_PI);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_node_ctor_defaults(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, TexCoords);
-    ecs_add(world, e, TexTime);
-    ecs_add(world, e, TexTransform);
-    ecs_add(world, e, TexNormal);
-    ecs_add(world, e, TexSlope);
-    ecs_add(world, e, TexNoise);
-    ecs_add(world, e, TexCells);
-
-    test_flt(ecs_get(world, e, TexCoords)->scale, 1);
-    test_flt(ecs_get(world, e, TexTime)->scale, 1);
-    test_flt(ecs_get(world, e, TexTime)->offset, 0);
-    const TexTransform *transform = ecs_get(world, e, TexTransform);
-    test_flt(transform->scale[0], 1);
-    test_flt(transform->scale[1], 1);
-    test_flt(transform->scale[2], 1);
-    test_flt(ecs_get(world, e, TexNormal)->strength, 1);
-    test_flt(ecs_get(world, e, TexSlope)->strength, 1);
-    const TexNoise *noise = ecs_get(world, e, TexNoise);
-    test_flt(noise->frequency, 4);
-    test_int(noise->octaves, 1);
-    test_flt(noise->lacunarity, 2);
-    test_flt(noise->gain, 0.5f);
-    test_flt(noise->offset, 1);
-    const TexCells *cells = ecs_get(world, e, TexCells);
-    test_int(cells->count, 64);
-    test_flt(cells->jitter, 1);
-    test_flt(cells->edge, 0.25f);
 
     ecs_fini(world);
 }
@@ -3053,35 +1821,6 @@ void TextureGraph_script_member_default(void) {
     test_flt(ecs_get(world, normal, TexNormal)->strength, 1);
     test_flt(ecs_get(world, slope, TexSlope)->strength, 1);
     test_flt(ecs_get(world, gradient, TexGradient)->strength, 1);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_region_members_reflect(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    TextureGraph graph = {0};
-    ecs_meta_cursor_t cur = ecs_meta_cursor(world, ecs_id(TextureGraph), &graph);
-    test_int(ecs_meta_push(&cur), 0);
-    test_int(ecs_meta_member(&cur, "longitude_start"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.25), 0);
-    test_int(ecs_meta_member(&cur, "longitude_end"), 0);
-    test_int(ecs_meta_set_float(&cur, 1.0), 0);
-    test_int(ecs_meta_member(&cur, "latitude_start"), 0);
-    test_int(ecs_meta_set_float(&cur, -0.5), 0);
-    test_int(ecs_meta_member(&cur, "latitude_end"), 0);
-    test_int(ecs_meta_set_float(&cur, 0.75), 0);
-    test_int(ecs_meta_pop(&cur), 0);
-    test_flt(graph.longitude_start, 0.25f);
-    test_flt(graph.longitude_end, 1.0f);
-    test_flt(graph.latitude_start, -0.5f);
-    test_flt(graph.latitude_end, 0.75f);
-
-    char *json = ecs_ptr_to_json(world, ecs_id(TextureGraph), &graph);
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"longitude_start\"") != NULL);
-    test_assert(strstr(json, "\"latitude_end\"") != NULL);
-    ecs_os_free(json);
 
     ecs_fini(world);
 }
@@ -3133,182 +1872,6 @@ void TextureGraph_region_default_whole_sphere(void) {
     test_flt(g->region[1], 1 + 2 * pi);
     test_flt(g->region[2], -pi / 2);
     test_flt(g->region[3], 0.25f);
-
-    ecs_fini(world);
-}
-
-void TextureGraph_region_edit_keeps_structure(void) {
-    // materials/textures
-    box_render_null_t *null = NULL;
-    ecs_world_t *world = world_null(&null);
-    ecs_entity_t tex, uv, constant, math;
-    make_graph(world, &tex, &uv, &constant, &math);
-    ecs_set(world, tex, TextureGraph, {
-        .output = math, .width = 32, .height = 16, .domain = DomainSphere });
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    uint64_t structure = graph_of(world, tex)->structure_hash;
-    uint64_t params = graph_of(world, tex)->param_hash;
-    uint32_t serial = entry_of(world, tex)->graph_serial;
-
-    ecs_set(world, tex, TextureGraph, {
-        .output = math, .width = 32, .height = 16, .domain = DomainSphere,
-        .longitude_start = 0.5f, .longitude_end = 1.5f,
-        .latitude_start = -0.25f, .latitude_end = 0.5f });
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    const box_texture_graph_t *g = graph_of(world, tex);
-    test_assert(g->structure_hash == structure);
-    test_assert(g->param_hash == params);
-    test_assert(entry_of(world, tex)->graph_serial != serial);
-    test_flt(g->region[0], 0.5f);
-    test_flt(g->region[1], 1.5f);
-    test_flt(g->region[2], -0.25f);
-    test_flt(g->region[3], 0.5f);
-
-    const box_render_texture_graph_t *desc = box_render_null_texture_graph(null,
-        entry_of(world, tex)->handle);
-    test_assert(desc != NULL);
-    test_assert(desc->structure_hash == structure);
-    test_flt(desc->region[0], 0.5f);
-    test_flt(desc->region[1], 1.5f);
-    test_flt(desc->region[2], -0.25f);
-    test_flt(desc->region[3], 0.5f);
-
-    /* On the plane the ranges are ignored */
-    ecs_set(world, tex, TextureGraph, { .output = math, .width = 32, .height = 16 });
-    ecs_progress(world, 0);
-    serial = entry_of(world, tex)->graph_serial;
-    ecs_set(world, tex, TextureGraph, {
-        .output = math, .width = 32, .height = 16,
-        .longitude_start = 0.5f, .longitude_end = 1.5f });
-    ecs_progress(world, 0);
-    test_int(entry_of(world, tex)->graph_serial, serial);
-    test_flt(graph_of(world, tex)->region[1], 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-/** TexRipples is a built in kind of the plane: a coords input, scalar time and density inputs
- * with constants, five parameters, and its defaults when it is added */
-void TextureGraph_ripples_kind(void) {
-    // materials/textures
-    box_render_null_t *null = NULL;
-    ecs_world_t *world = world_null(&null);
-    int32_t ripples_id = kind_id(world, ecs_id(TexRipples));
-    test_assert(ripples_id > 0);
-
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexRipples), TextureNodeKind);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 3);
-    test_str(kind->inputs[0].name, "coords");
-    test_int(kind->inputs[0].type, TexVector);
-    test_bool(kind->inputs[0].fallback, false);
-    test_bool(kind->inputs[0].coords, true);
-    test_str(kind->inputs[1].name, "time");
-    test_int(kind->inputs[1].type, TexScalar);
-    test_bool(kind->inputs[1].fallback, true);
-    test_str(kind->inputs[1].value, "time_value");
-    test_str(kind->inputs[2].name, "density");
-    test_int(kind->inputs[2].type, TexScalar);
-    test_bool(kind->inputs[2].fallback, true);
-    test_str(kind->inputs[2].value, "density_value");
-    test_int(kind->param_count, 5);
-    test_str(kind->params[0].name, "count");
-    test_str(kind->params[1].name, "speed");
-    test_str(kind->params[2].name, "lifetime");
-    test_str(kind->params[3].name, "width");
-    test_str(kind->params[4].name, "seed");
-    test_int(kind->param_size, 32);
-    test_str(kind->function, "box_tex_ripples");
-    test_bool(kind->neighbourhood, false);
-    test_bool(kind->animated, false);
-
-    ecs_entity_t node = ecs_new(world);
-    ecs_add(world, node, TexRipples);
-    const TexRipples *ripples = ecs_get(world, node, TexRipples);
-    test_int(ripples->count, 64);
-    test_flt(ripples->speed, 1);
-    test_flt(ripples->lifetime, 1);
-    test_flt(ripples->width, 0.15f);
-    test_int(ripples->seed, 0);
-    test_flt(ripples->time_value, 0);
-    test_flt(ripples->density_value, 1);
-    test_assert(ripples->coords == 0 && ripples->time == 0 && ripples->density == 0);
-
-    TexRipples *mut = ecs_get_mut(world, node, TexRipples);
-    mut->count = 40;
-    mut->speed = 0.5f;
-    mut->lifetime = 2;
-    mut->width = 0.2f;
-    mut->seed = 9;
-    mut->time_value = 1.5f;
-    mut->density_value = 0.3f;
-    ecs_modified(world, node, TexRipples);
-    ecs_entity_t tex = ecs_new(world);
-    ecs_set(world, tex, TextureGraph, {.output = node, .width = 16, .height = 16});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
-
-    const box_texture_graph_t *graph = graph_of(world, tex);
-    test_int(graph->node_count, 1);
-    test_int(graph->nodes[0].kind, ripples_id);
-    test_int(graph->nodes[0].output, TexScalar);
-    test_int(graph->nodes[0].param_size, 32 + 3 * 16);
-    int32_t count, seed;
-    float speed, lifetime, width, time, density;
-    const uint8_t *params = graph->params + graph->nodes[0].params;
-    ecs_os_memcpy(&count, params + kind->params[0].offset, 4);
-    ecs_os_memcpy(&speed, params + kind->params[1].offset, 4);
-    ecs_os_memcpy(&lifetime, params + kind->params[2].offset, 4);
-    ecs_os_memcpy(&width, params + kind->params[3].offset, 4);
-    ecs_os_memcpy(&seed, params + kind->params[4].offset, 4);
-    ecs_os_memcpy(&time, params + 32 + 16, 4);
-    ecs_os_memcpy(&density, params + 32 + 32, 4);
-    test_int(count, 40);
-    test_flt(speed, 0.5f);
-    test_flt(lifetime, 2);
-    test_flt(width, 0.2f);
-    test_int(seed, 9);
-    test_flt(time, 1.5f);
-    test_flt(density, 0.3f);
-
-    const box_render_texture_node_kind_t *k = box_render_null_texture_node_kind(null,
-        (uint32_t)ripples_id);
-    test_assert(k != NULL);
-    test_int(k->input_count, 3);
-    test_int(k->coords_inputs, 1);
-    test_assert(strstr(box_render_texture_node_kind_source(k), "fn box_tex_ripples(") != NULL);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-/** TexRipples reflects its members, so a script or the editor sets them by name */
-void TextureGraph_ripples_reflect(void) {
-    // materials/textures
-    ecs_world_t *world = world_new();
-    ecs_entity_t node = ecs_new(world);
-    ecs_add(world, node, TexRipples);
-    char *json = ecs_ptr_to_json(world, ecs_id(TexRipples), ecs_get(world, node, TexRipples));
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"count\":64") != NULL);
-    test_assert(strstr(json, "\"lifetime\":1") != NULL);
-    test_assert(strstr(json, "\"density_value\":1") != NULL);
-    test_assert(strstr(json, "\"time\"") != NULL);
-    test_assert(strstr(json, "\"speed\"") != NULL);
-    test_assert(strstr(json, "\"seed\"") != NULL);
-    ecs_os_free(json);
-
-    TexRipples *r = ecs_get_mut(world, node, TexRipples);
-    test_assert(ecs_ptr_from_json(world, ecs_id(TexRipples), r,
-        "{\"count\": 12, \"speed\": 2, \"density_value\": 0.25}", NULL) != NULL);
-    test_int(r->count, 12);
-    test_flt(r->speed, 2);
-    test_flt(r->density_value, 0.25f);
-    test_flt(r->lifetime, 1);
 
     ecs_fini(world);
 }

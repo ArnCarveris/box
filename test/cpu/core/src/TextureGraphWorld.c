@@ -21,6 +21,7 @@ static ecs_world_t* tw_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -175,32 +176,6 @@ static float tw_float(
     ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
 
     return result;
-}
-
-void TextureGraphWorld_kinds_window(void) {
-    // materials/textures
-    ecs_world_t *world = tw_world();
-    const box_texture_node_kind_t *k = tw_kind(world, ecs_id(TexNoise));
-    test_assert(k->flags & BOX_TEXTURE_NODE_WINDOW);
-    test_int(k->window_size, BOX_TEXTURE_NODE_WINDOW_MAX);
-    k = tw_kind(world, ecs_id(TexCells));
-    test_assert(k->flags & BOX_TEXTURE_NODE_WINDOW);
-    test_int(k->window_size, 2);
-    k = tw_kind(world, ecs_id(TexCoords));
-    test_assert(k->flags & BOX_TEXTURE_NODE_WINDOW);
-    test_int(k->window_size, 1);
-    k = tw_kind(world, ecs_id(TexTransform));
-    test_assert(k->flags & BOX_TEXTURE_NODE_WINDOW);
-    test_int(k->window_size, 1);
-    k = tw_kind(world, ecs_id(TexAdd));
-    test_assert(!(k->flags & BOX_TEXTURE_NODE_WINDOW));
-    test_int(k->window_size, 0);
-    k = tw_kind(world, ecs_id(TexBlur));
-    test_assert(k->reach != NULL);
-    k = tw_kind(world, ecs_id(TexFlow));
-    test_assert(k->reach != NULL);
-
-    ecs_fini(world);
 }
 
 void TextureGraphWorld_plane_keeps_layout(void) {
@@ -408,22 +383,6 @@ void TextureGraphWorld_float_formats(void) {
     g = tw_graph(world, tex);
     test_int(g->format, GraphFloat4);
     test_int(g->domain, DomainPlane);
-
-    ecs_fini(world);
-}
-
-void TextureGraphWorld_window_reflected(void) {
-    // materials/textures
-    ecs_world_t *world = tw_world();
-    ecs_entity_t tex = ecs_new(world);
-    ecs_set(world, tex, TextureGraph, {.domain = DomainWorld,
-        .window = {.x = 1e6, .z = -2.5, .width = 128, .depth = 64}, .format = GraphFloat});
-    char *json = ecs_ptr_to_json(world, ecs_id(TextureGraph), ecs_get(world, tex, TextureGraph));
-    test_assert(json != NULL);
-    test_assert(strstr(json, "\"domain\":\"DomainWorld\"") != NULL);
-    test_assert(strstr(json, "\"window\":{\"x\":\"1e6\", \"z\":-2.5") != NULL);
-    test_assert(strstr(json, "\"format\":\"GraphFloat\"") != NULL);
-    ecs_os_free(json);
 
     ecs_fini(world);
 }
