@@ -934,6 +934,8 @@ typedef struct box_gpu_view_state_t {
                                      *   NULL until it culls against a depth pyramid */
     struct box_gpu_froxels_t *froxels; /**< Froxel grid of its fog volumes, NULL until it draws
                                      *   fog volumes */
+    struct box_gpu_gtao_view_t *gtao; /**< Ambient occlusion images, NULL until it applies Gtao */
+    ecs_vec_t effects;              /**< box_gpu_fx_state_t* of the effects of its chain */
 } box_gpu_view_state_t;
 
 /** A surface on the GPU: the image it presents and the image views render into */
@@ -958,6 +960,8 @@ typedef struct box_gpu_target_t {
                                      *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
                                      *   until a view draws a transmissive shape in that format */
     ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
+    struct box_gpu_fx_target_t *effects; /**< HDR images of the effect chains of its views,
+                                     *   NULL until a view runs effects */
 } box_gpu_target_t;
 
 /** A compiled shader module */

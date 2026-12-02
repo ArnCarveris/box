@@ -670,7 +670,6 @@ static void box_gpu_render(
     box_gpu_frame_submit(gpu);
     box_gpu_pace(gpu);
 
-    box_gpu_effects_sweep(gpu, packet);
     box_gpu_history_sweep(gpu, packet);
     box_gpu_atmosphere_sweep(gpu, packet);
     box_gpu_planar_sweep(gpu, packet);
@@ -904,6 +903,8 @@ static void box_gpu_view_state_free(
     box_gpu_cluster_purge(gpu, s, true);
     box_gpu_hiz_history_purge(gpu, s, true);
     box_gpu_froxels_purge(gpu, s, true);
+    box_gpu_gtao_purge(gpu, s, true);
+    box_gpu_fx_states_purge(gpu, s, true);
     box_gpu_group_release(&s->group);
     box_gpu_group_release(&s->planar_group);
     box_gpu_group_release(&s->cluster_group);
@@ -948,6 +949,8 @@ void box_gpu_view_states_purge(
             box_gpu_cluster_purge(gpu, s[0], false);
             box_gpu_hiz_history_purge(gpu, s[0], false);
             box_gpu_froxels_purge(gpu, s[0], false);
+            box_gpu_gtao_purge(gpu, s[0], false);
+            box_gpu_fx_states_purge(gpu, s[0], false);
             i ++;
             continue;
         }
@@ -956,6 +959,7 @@ void box_gpu_view_states_purge(
         ecs_vec_remove_t(&t->views, box_gpu_view_state_t*, i);
     }
 
+    box_gpu_fx_target_purge(gpu, t, idle < 0);
     if (idle < 0) {
         ecs_vec_fini_t(NULL, &t->views, box_gpu_view_state_t*);
     }

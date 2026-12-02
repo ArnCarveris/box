@@ -65,6 +65,10 @@
 /** Kind of state of the pass that copies an HDR image into its target */
 #define BOX_GPU_FX_COPY (101)
 
+/** Packets the effect states and Gtao images of a view and the HDR images of a target are kept
+ * unused before the purge of the view states releases them */
+#define BOX_GPU_FX_IDLE (8)
+
 /** How a pass writes its output */
 typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_REPLACE,     /**< Replace the output */
@@ -81,10 +85,9 @@ typedef struct box_gpu_fx_pipeline_t {
     box_gpu_render_stage_t stage;   /**< The pipeline */
 } box_gpu_fx_pipeline_t;
 
-/** State of an effect of a view in a target, kept while the effect runs every frame */
+/** State of an effect of a view in a target, part of the state of the view, kept until the
+ * effect went unused for BOX_GPU_FX_IDLE packets */
 typedef struct box_gpu_fx_state_t {
-    uint32_t target;                /**< Handle of the target */
-    ecs_entity_t view;              /**< View entity */
     ecs_entity_t effect;            /**< Effect entity */
     int32_t kind;                   /**< box_render_effect_kind_t or a BOX_GPU_FX_ kind */
     int64_t frame;                  /**< Frame of the last packet that used the state */
@@ -109,9 +112,9 @@ typedef struct box_gpu_fx_state_t {
                                      *   dispatches of a bloom */
 } box_gpu_fx_state_t;
 
-/** HDR images of a target, the size it renders at */
+/** HDR images of a target, the size it renders at, kept until no view of the target ran
+ * effects for BOX_GPU_FX_IDLE packets */
 typedef struct box_gpu_fx_target_t {
-    uint32_t target;                /**< Handle of the target */
     int64_t frame;                  /**< Frame of the last packet that used the images */
     int32_t width;                  /**< Render width */
     int32_t height;                 /**< Render height */
@@ -152,8 +155,6 @@ struct box_gpu_effects_t {
     WGPUBuffer unit_exposure;       /**< Exposure of 0 stops, bound where a pass scales nothing */
     WGPUBuffer no_uniforms;         /**< Uniforms bound where a pass has none */
     ecs_vec_t pipelines;            /**< box_gpu_fx_pipeline_t */
-    ecs_vec_t states;               /**< box_gpu_fx_state_t* */
-    ecs_vec_t targets;              /**< box_gpu_fx_target_t* */
     box_gpu_fx_target_t *current;   /**< HDR images of the view being rendered */
 };
 
@@ -177,6 +178,7 @@ typedef struct box_gpu_fx_pass_t {
 typedef struct box_gpu_fx_ctx_t {
     box_gpu_target_t *t;            /**< The target */
     box_gpu_fx_target_t *ft;        /**< HDR images of the target */
+    box_gpu_view_state_t *state;    /**< State of the view in the target */
     WGPUCommandEncoder encoder;     /**< The encoder of the frame */
     const box_render_packet_t *packet; /**< The packet */
     const box_render_view_t *v;     /**< The view */
@@ -455,15 +457,28 @@ void box_gpu_effects_run(
     int32_t slot,
     WGPUTextureView color);
 
-/** Release the HDR targets and effect state that the targets of a packet did not use, and the
- * Gtao state (box_gpu_gtao_sweep).
+/** Release the effect states of a view that went unused for BOX_GPU_FX_IDLE packets.
  *
  * @param gpu The backend
- * @param packet The packet that rendered
+ * @param s The state of the view
+ * @param all Release every effect state whether or not it was used
  */
-void box_gpu_effects_sweep(
+void box_gpu_fx_states_purge(
     box_gpu_t *gpu,
-    const box_render_packet_t *packet);
+    box_gpu_view_state_t *s,
+    bool all);
+
+/** Release the HDR images of a target when no view of it ran effects for BOX_GPU_FX_IDLE
+ * packets.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param all Release them whether or not they were used
+ */
+void box_gpu_fx_target_purge(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    bool all);
 
 /** Create the layouts of the Gtao passes and the white image of views without Gtao.
  *
@@ -520,14 +535,16 @@ void box_gpu_gtao_record(
     WGPUCommandEncoder encoder,
     const box_render_view_t *v);
 
-/** Release the Gtao images of the views the targets of a packet did not render with Gtao.
+/** Release the Gtao images of a view when it did not apply Gtao for BOX_GPU_FX_IDLE packets.
  *
  * @param gpu The backend
- * @param packet The packet that rendered
+ * @param s The state of the view
+ * @param all Release them whether or not they were used
  */
-void box_gpu_gtao_sweep(
+void box_gpu_gtao_purge(
     box_gpu_t *gpu,
-    const box_render_packet_t *packet);
+    box_gpu_view_state_t *s,
+    bool all);
 
 /** Create the area texture of SMAA from the data of the reference: 160 x 560 RG8Unorm.
  *

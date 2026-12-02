@@ -107,8 +107,9 @@ box_gpu_view_state_t* box_gpu_view_state(
     box_gpu_target_t *t,
     const box_render_view_t *v);
 
-/** Free the states of the views of a target, or only the ones not used for idle cull passes
- * and the parts of the others that went unused for the idle time of their kind.
+/** Free the states of the views of a target and its effect images, or only the states not used
+ * for idle cull passes and the parts of the others and the effect images that went unused for
+ * the idle time of their kind.
  *
  * @param gpu The backend
  * @param t The target

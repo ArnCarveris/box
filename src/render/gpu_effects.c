@@ -241,8 +241,6 @@ void box_gpu_effects_init(
     fx->no_uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
     box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
     ecs_vec_init_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t, 0);
-    ecs_vec_init_t(NULL, &fx->states, box_gpu_fx_state_t*, 0);
-    ecs_vec_init_t(NULL, &fx->targets, box_gpu_fx_target_t*, 0);
     gpu->effects = fx;
 }
 
@@ -300,13 +298,35 @@ static void box_gpu_fx_state_free(
     ecs_os_free(s);
 }
 
-/** Release the HDR images of a target.
- *
- * @param ft The images
- */
-static void box_gpu_fx_target_free(
-    box_gpu_fx_target_t *ft)
+void box_gpu_fx_states_purge(
+    box_gpu_t *gpu,
+    box_gpu_view_state_t *s,
+    bool all)
 {
+    int32_t i;
+    for (i = ecs_vec_count(&s->effects) - 1; i >= 0; i --) {
+        box_gpu_fx_state_t *fs = *ecs_vec_get_t(&s->effects, box_gpu_fx_state_t*, i);
+        if (all || gpu->cull.frame - fs->frame > BOX_GPU_FX_IDLE) {
+            box_gpu_fx_state_free(fs);
+            ecs_vec_remove_t(&s->effects, box_gpu_fx_state_t*, i);
+        }
+    }
+
+    if (all) {
+        ecs_vec_fini_t(NULL, &s->effects, box_gpu_fx_state_t*);
+    }
+}
+
+void box_gpu_fx_target_purge(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    bool all)
+{
+    box_gpu_fx_target_t *ft = t->effects;
+    if (!ft || (!all && gpu->cull.frame - ft->frame <= BOX_GPU_FX_IDLE)) {
+        goto done;
+    }
+
     box_gpu_texture_release(&ft->hdr[0], &ft->hdr_views[0]);
     box_gpu_texture_release(&ft->hdr[1], &ft->hdr_views[1]);
     box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
@@ -314,6 +334,9 @@ static void box_gpu_fx_target_free(
     box_gpu_fx_dof_release(ft);
     box_gpu_groups_fini(&ft->groups);
     ecs_os_free(ft);
+    t->effects = NULL;
+done:
+    return;
 }
 
 /** Release the effect pipelines.
@@ -343,18 +366,8 @@ void box_gpu_effects_fini(
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&fx->states); i ++) {
-        box_gpu_fx_state_free(*ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i));
-    }
-
-    for (i = 0; i < ecs_vec_count(&fx->targets); i ++) {
-        box_gpu_fx_target_free(*ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i));
-    }
-
     box_gpu_fx_pipelines_free(fx);
     ecs_vec_fini_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t);
-    ecs_vec_fini_t(NULL, &fx->states, box_gpu_fx_state_t*);
-    ecs_vec_fini_t(NULL, &fx->targets, box_gpu_fx_target_t*);
     box_gpu_texture_release(&fx->tony, &fx->tony_view);
     box_gpu_texture_release(&fx->smaa_area, &fx->smaa_area_view);
     box_gpu_texture_release(&fx->smaa_search, &fx->smaa_search_view);
@@ -502,14 +515,12 @@ box_gpu_fx_state_t* box_gpu_fx_state(
     ecs_entity_t effect,
     int32_t kind)
 {
-    box_gpu_effects_t *fx = gpu->effects;
+    ecs_vec_t *states = &ctx->state->effects;
     box_gpu_fx_state_t *result = NULL;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&fx->states); i ++) {
-        box_gpu_fx_state_t *s = *ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i);
-        if (s->target == ctx->t->handle && s->view == ctx->v->view && s->effect == effect &&
-            s->kind == kind)
-        {
+    for (i = 0; i < ecs_vec_count(states); i ++) {
+        box_gpu_fx_state_t *s = *ecs_vec_get_t(states, box_gpu_fx_state_t*, i);
+        if (s->effect == effect && s->kind == kind) {
             result = s;
             break;
         }
@@ -517,15 +528,16 @@ box_gpu_fx_state_t* box_gpu_fx_state(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_state_t);
-        result->target = ctx->t->handle;
-        result->view = ctx->v->view;
         result->effect = effect;
         result->kind = kind;
         result->uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
-        *ecs_vec_append_t(NULL, &fx->states, box_gpu_fx_state_t*) = result;
+        *ecs_vec_append_t(NULL, states, box_gpu_fx_state_t*) = result;
     }
 
-    result->frame = ctx->packet->frame;
+    if (result->frame != ctx->packet->frame) {
+        box_gpu_groups_sweep(&result->groups, result->frame);
+        result->frame = ctx->packet->frame;
+    }
 
     return result;
 }
@@ -1265,31 +1277,30 @@ done:
     return result;
 }
 
-/** Get the HDR images of a target, created or resized to its render size.
+/** Get the HDR images of a target, created or resized to its render size, and mark them as
+ * used by the packet. The bind groups the passes of the last packet that used them did not use
+ * are released.
  *
  * @param gpu The backend
  * @param t The target
+ * @param packet The packet
  * @return The images
  */
 static box_gpu_fx_target_t* box_gpu_fx_target(
     box_gpu_t *gpu,
-    box_gpu_target_t *t)
+    box_gpu_target_t *t,
+    const box_render_packet_t *packet)
 {
-    box_gpu_effects_t *fx = gpu->effects;
-    box_gpu_fx_target_t *result = NULL;
+    box_gpu_fx_target_t *result = t->effects;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&fx->targets); i ++) {
-        box_gpu_fx_target_t *ft = *ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i);
-        if (ft->target == t->handle) {
-            result = ft;
-            break;
-        }
-    }
-
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_target_t);
-        result->target = t->handle;
-        *ecs_vec_append_t(NULL, &fx->targets, box_gpu_fx_target_t*) = result;
+        t->effects = result;
+    }
+
+    if (result->frame != packet->frame) {
+        box_gpu_groups_sweep(&result->groups, result->frame);
+        result->frame = packet->frame;
     }
 
     if (result->hdr[0] && result->width == t->desc.render_width &&
@@ -1336,8 +1347,7 @@ WGPUTextureView box_gpu_effects_begin(
         goto done;
     }
 
-    fx->current = box_gpu_fx_target(gpu, t);
-    fx->current->frame = packet->frame;
+    fx->current = box_gpu_fx_target(gpu, t, packet);
     result = fx->current->hdr_views[0];
 done:
     return result;
@@ -1516,6 +1526,7 @@ void box_gpu_effects_run(
     box_gpu_fx_ctx_t ctx = {
         .t = t,
         .ft = ft,
+        .state = box_gpu_view_state(gpu, t, v),
         .encoder = encoder,
         .packet = packet,
         .v = v,
@@ -1563,40 +1574,6 @@ void box_gpu_effects_run(
     fx->current = NULL;
 done:
     return;
-}
-
-void box_gpu_effects_sweep(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet)
-{
-    box_gpu_effects_t *fx = gpu->effects;
-    int32_t i;
-    if (!fx) {
-        goto done;
-    }
-
-    for (i = ecs_vec_count(&fx->states) - 1; i >= 0; i --) {
-        box_gpu_fx_state_t *s = *ecs_vec_get_t(&fx->states, box_gpu_fx_state_t*, i);
-        if (s->frame != packet->frame) {
-            box_gpu_fx_state_free(s);
-            ecs_vec_remove_t(&fx->states, box_gpu_fx_state_t*, i);
-        } else {
-            box_gpu_groups_sweep(&s->groups, packet->frame);
-        }
-    }
-
-    for (i = ecs_vec_count(&fx->targets) - 1; i >= 0; i --) {
-        box_gpu_fx_target_t *ft = *ecs_vec_get_t(&fx->targets, box_gpu_fx_target_t*, i);
-        if (ft->frame != packet->frame) {
-            box_gpu_fx_target_free(ft);
-            ecs_vec_remove_t(&fx->targets, box_gpu_fx_target_t*, i);
-        } else {
-            box_gpu_groups_sweep(&ft->groups, packet->frame);
-        }
-    }
-
-done:
-    box_gpu_gtao_sweep(gpu, packet);
 }
 
 #endif
