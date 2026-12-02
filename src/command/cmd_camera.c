@@ -125,7 +125,6 @@ static void box_cmd_camera_switch(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    const char *state = argc > 0 ? *(const char**)argv[0].ptr : NULL;
     ecs_entity_t camera = box_cmd_render_camera(world, argc - 1, &argv[1]), view;
     bool enabled;
     if (!camera) {
@@ -140,17 +139,7 @@ static void box_cmd_camera_switch(
         goto done;
     }
 
-    if (!state || !state[0] || !ecs_os_strcmp(state, "-")) {
-        enabled = !get(world, view);
-    } else if (!ecs_os_strcmp(state, "on")) {
-        enabled = true;
-    } else if (!ecs_os_strcmp(state, "off")) {
-        enabled = false;
-    } else {
-        ecs_err("invalid state '%s', expected on or off", state);
-        goto done;
-    }
-
+    enabled = box_cmd_switch_apply(box_cmd_switch_arg(argc, argv, 0), get(world, view));
     box_cmd_camera_views(world, camera, set, enabled);
     *(bool*)result->ptr = enabled;
 done:
@@ -245,7 +234,7 @@ static void box_cmd_camera_sub(
         .parent = parent,
         .return_type = ecs_id(ecs_bool_t),
         .params = {
-            { .name = "state", .type = ecs_id(ecs_string_t), .optional = true,
+            { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
               .brief = "on or off (default: toggle)" },
             { .name = "camera", .type = ecs_id(ecs_entity_t), .optional = true,
               .brief = camera }

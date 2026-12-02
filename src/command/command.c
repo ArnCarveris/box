@@ -6,6 +6,63 @@
 #include "command.h"
 #include <string.h>
 
+ECS_COMPONENT_DECLARE(box_cmd_switch_t);
+
+box_cmd_switch_t box_cmd_switch_arg(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index)
+{
+    return argc > index ? (box_cmd_switch_t)*(const int32_t*)argv[index].ptr :
+        BoxCmdSwitchToggle;
+}
+
+bool box_cmd_switch_apply(
+    box_cmd_switch_t state,
+    bool current)
+{
+    return state == BoxCmdSwitchToggle ? !current : state == BoxCmdSwitchOn;
+}
+
+bool box_cmd_flip_open(
+    ecs_world_t *world,
+    const char *path,
+    bool *open)
+{
+    ecs_entity_t comp = ecs_lookup(world, path);
+    void *ptr = comp && ecs_has_id(world, comp, ecs_id(EcsComponent)) ?
+        ecs_get_mut_id(world, comp, comp) : NULL;
+    ecs_meta_cursor_t cur;
+    bool result = false;
+    if (!ptr) {
+        ecs_err("the world has no %s, is its module imported?", path);
+        goto done;
+    }
+
+    cur = ecs_meta_cursor(world, comp, ptr);
+    if (ecs_meta_push(&cur) || ecs_meta_member(&cur, "open")) {
+        goto done;
+    }
+
+    *open = !ecs_meta_get_bool(&cur);
+    ecs_meta_set_bool(&cur, *open);
+    ecs_modified_id(world, comp, comp);
+    result = true;
+done:
+    return result;
+}
+
+void box_cmd_toggle_open(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    (void)argv;
+    box_cmd_flip_open(ctx->world, ctx->ctx, result->ptr);
+}
+
 #ifdef __EMSCRIPTEN__
 #include <emscripten/emscripten.h>
 
@@ -294,6 +351,14 @@ void BoxCommandImport(
     ECS_IMPORT(world, FlecsScriptShell);
 
     box_command_path_prepend(world, ecs_entity(world, { .name = "commands" }));
+    ecs_id(box_cmd_switch_t) = ecs_enum_init(world, &(ecs_enum_desc_t){
+        .entity = ecs_entity(world, { .name = "Switch" }),
+        .constants = {
+            { .name = "off", .value = BoxCmdSwitchOff },
+            { .name = "on", .value = BoxCmdSwitchOn },
+            { .name = "toggle", .value = BoxCmdSwitchToggle }
+        }
+    });
 
     box_logs_init(world);
     box_cmd_input_init(world);

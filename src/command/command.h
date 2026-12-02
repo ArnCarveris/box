@@ -10,6 +10,64 @@
 #include "../app/app.h"
 #include "../geometry/mesh_cache.h"
 
+/** State argument of an on/off command such as edit or audio.mute, box.command.Switch */
+typedef enum box_cmd_switch_t {
+    BoxCmdSwitchOff = 0,   /**< Turn off */
+    BoxCmdSwitchOn = 1,    /**< Turn on */
+    BoxCmdSwitchToggle = 2 /**< Flip the current state, also when no argument is given */
+} box_cmd_switch_t;
+
+extern ECS_COMPONENT_DECLARE(box_cmd_switch_t);
+
+/** Get a Switch argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @return The state, BoxCmdSwitchToggle when the argument is missing
+ */
+box_cmd_switch_t box_cmd_switch_arg(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index);
+
+/** Get the new state of a switch.
+ *
+ * @param state On, off or toggle
+ * @param current The current state, which a toggle inverts
+ * @return The new state
+ */
+bool box_cmd_switch_apply(
+    box_cmd_switch_t state,
+    bool current);
+
+/** Toggle the bool member open of a singleton, such as box.fps.LoadPanel.
+ *
+ * @param world The world
+ * @param path Path of the singleton component, looked up because the module of the component
+ * is imported after box.command
+ * @param open Receives whether the singleton is now open
+ * @return Whether it was toggled, false with an error logged when the world has no such singleton
+ */
+bool box_cmd_flip_open(
+    ecs_world_t *world,
+    const char *path,
+    bool *open);
+
+/** A command that toggles the bool member open of a singleton with box_cmd_flip_open, such as
+ * load for box.fps.LoadPanel. Its ctx is the path of the singleton component.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv No arguments
+ * @param result Receives whether the singleton is now open
+ */
+void box_cmd_toggle_open(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result);
+
 /** Register a command as a script function in box.command.commands.
  *
  * @param world The world
@@ -125,13 +183,6 @@ char* box_cmd_render_resource(
     ecs_world_t *world,
     const char *content_type,
     ecs_shell_resource_t *resource);
-
-/** State argument of an on/off command such as audio.mute */
-typedef enum box_cmd_switch_t {
-    BoxCmdSwitchOff = 0,   /**< Turn off */
-    BoxCmdSwitchOn = 1,    /**< Turn on */
-    BoxCmdSwitchToggle = 2 /**< Flip the current state, when no argument is given */
-} box_cmd_switch_t;
 
 /** Register the audio command that prints the status of the audio and its subcommands, such
  * as audio.volume, audio.capture and audio.plot.

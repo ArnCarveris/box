@@ -861,7 +861,7 @@ static char* box_cmd_audio_mute(
     box_cmd_switch_t state)
 {
     AudioSettings *settings = ecs_singleton_ensure(world, AudioSettings);
-    bool mute = state == BoxCmdSwitchToggle ? !settings->mute : state == BoxCmdSwitchOn;
+    bool mute = box_cmd_switch_apply(state, settings->mute);
     settings->mute = mute;
     ecs_singleton_modified(world, AudioSettings);
 
@@ -961,22 +961,6 @@ static const char* box_cmd_audio_arg(
     const char *result = argc > index ? *(const char**)argv[index].ptr : NULL;
 
     return result ? result : "";
-}
-
-/** Get a Switch argument of a command.
- *
- * @param argc Number of arguments
- * @param argv The arguments
- * @param index Index of the argument
- * @return The state, BoxCmdSwitchToggle when the argument is missing
- */
-static box_cmd_switch_t box_cmd_audio_arg_switch(
-    int32_t argc,
-    const ecs_value_t *argv,
-    int32_t index)
-{
-    return argc > index ? (box_cmd_switch_t)*(const int32_t*)argv[index].ptr :
-        BoxCmdSwitchToggle;
 }
 
 /** Get a number argument of a command.
@@ -1107,7 +1091,7 @@ static void box_cmd_audio_mute_cmd(
 {
     if (box_cmd_audio_ready(ctx->world)) {
         *(char**)result->ptr = box_cmd_audio_mute(ctx->world,
-            box_cmd_audio_arg_switch(argc, argv, 0));
+            box_cmd_switch_arg(argc, argv, 0));
     }
 }
 
@@ -1126,7 +1110,7 @@ static void box_cmd_audio_mute_bus_cmd(
 {
     if (box_cmd_audio_ready(ctx->world)) {
         *(char**)result->ptr = box_cmd_audio_bus_mute(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg_switch(argc, argv, 1));
+            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
     }
 }
 
@@ -1145,7 +1129,7 @@ static void box_cmd_audio_solo_cmd(
 {
     if (box_cmd_audio_ready(ctx->world)) {
         *(char**)result->ptr = box_cmd_audio_solo(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg_switch(argc, argv, 1));
+            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
     }
 }
 
@@ -1164,7 +1148,7 @@ static void box_cmd_audio_bypass_cmd(
 {
     if (box_cmd_audio_ready(ctx->world)) {
         *(char**)result->ptr = box_cmd_audio_bypass(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg_switch(argc, argv, 1));
+            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
     }
 }
 
@@ -1538,12 +1522,10 @@ static void box_cmd_audio_sub(
  *
  * @param world The world
  * @param audio The audio command
- * @param sw The Switch enum of on and off
  */
 static void box_cmd_audio_init_mixer(
     ecs_world_t *world,
-    ecs_entity_t audio,
-    ecs_entity_t sw)
+    ecs_entity_t audio)
 {
     box_cmd_audio_sub(world, audio, "Set the master volume",
         (ecs_function_desc_t){
@@ -1560,7 +1542,7 @@ static void box_cmd_audio_init_mixer(
             .name = "mute",
             .return_type = ecs_id(ecs_string_t),
             .params = {
-                { .name = "state", .type = sw, .optional = true,
+                { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
             .callback = box_cmd_audio_mute_cmd
@@ -1573,7 +1555,7 @@ static void box_cmd_audio_init_mixer(
             .params = {
                 { .name = "bus", .type = ecs_id(ecs_string_t),
                   .brief = "Path of the bus, master for the master bus" },
-                { .name = "state", .type = sw, .optional = true,
+                { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
             .callback = box_cmd_audio_mute_bus_cmd
@@ -1586,7 +1568,7 @@ static void box_cmd_audio_init_mixer(
             .params = {
                 { .name = "bus", .type = ecs_id(ecs_string_t),
                   .brief = "Path of the bus, none clears every solo" },
-                { .name = "state", .type = sw, .optional = true,
+                { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
             .callback = box_cmd_audio_solo_cmd
@@ -1599,7 +1581,7 @@ static void box_cmd_audio_init_mixer(
             .params = {
                 { .name = "effect", .type = ecs_id(ecs_string_t),
                   .brief = "Path of the effect entity" },
-                { .name = "state", .type = sw, .optional = true,
+                { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
             .callback = box_cmd_audio_bypass_cmd
@@ -1825,15 +1807,6 @@ void box_cmd_audio_init(
     ECS_IMPORT(world, BoxAudio);
     box_cmd_audio_render_init(world);
 
-    ecs_entity_t sw = ecs_enum_init(world, &(ecs_enum_desc_t){
-        .entity = ecs_entity(world, {
-            .name = "Switch", .parent = ecs_lookup(world, "box.command") }),
-        .constants = {
-            { .name = "off", .value = BoxCmdSwitchOff },
-            { .name = "on", .value = BoxCmdSwitchOn }
-        }
-    });
-
     ecs_entity_t audio = box_command_register(world,
         "Print the audio state, transport, song, buses, instruments, tracks, emitters and "
         "macros; the audio.* commands change and inspect it",
@@ -1843,7 +1816,7 @@ void box_cmd_audio_init(
             .callback = box_cmd_audio_status_cmd
         });
 
-    box_cmd_audio_init_mixer(world, audio, sw);
+    box_cmd_audio_init_mixer(world, audio);
     box_cmd_audio_init_transport(world, audio);
     box_cmd_audio_init_wav(world, audio);
     box_cmd_audio_init_sequencer(world, audio);
