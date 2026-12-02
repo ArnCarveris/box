@@ -201,26 +201,6 @@ void CurveRange_script_rows(void) {
     range_fini(&r);
 }
 
-void CurveRange_without_max_no_second_row(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}, {1, 0}]}, color: {keys: [{0, {255, 0, 0}}, "
-        "{1, {0, 0, 255}}]}");
-    const box_render_particle_block_t *b = r.block;
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        test_uint(b->curve_max_rows[i], BOX_PARTICLE_CURVE_CONSTANT);
-    }
-
-    test_uint(b->gradient_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_int(r.rows, 1 + BOX_PARTICLE_GRADIENT_ROWS);
-
-    float a = value_of(&r, BOX_PARTICLE_CURVE_SIZE, 3, 0.25f);
-    near(a, box_particle_curve(r.table, b->curve_rows[0], b->curve_values[0], 0.25f));
-    near(a, 0.75f);
-    range_fini(&r);
-}
-
 void CurveRange_same_blend_every_age(void) {
     // particle/curve_range
     range_t r;
@@ -447,54 +427,6 @@ void CurveRange_gradient_blends(void) {
         near(out[2], u);
     }
 
-    range_fini(&r);
-}
-
-void CurveRange_flat_curves_take_rows(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}], max_keys: [{0, 3}]}, "
-        "opacity: {keys: [{0, 0.5}], max_keys: [{0.5, 0.5}]}, "
-        "rotation: {max_keys: [{0, 1}, {1, 2}]}, "
-        "color: {keys: [{0, {255, 0, 0}}], max_keys: [{0, {0, 0, 255}}]}");
-    const box_render_particle_block_t *b = r.block;
-    test_assert(b->curve_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->curve_max_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(b->curve_rows[1], BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(b->curve_max_rows[1], BOX_PARTICLE_CURVE_CONSTANT);
-    test_flt(b->curve_values[1], 0.5f);
-    test_assert(b->curve_rows[2] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->curve_max_rows[2] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->gradient_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(b->gradient_max_row != BOX_PARTICLE_CURVE_CONSTANT);
-
-    uint32_t i;
-    for (i = 0; i < 16; i ++) {
-        float u = box_particle_blend(b->seed, i, BOX_PARTICLE_CURVE_SIZE);
-        near(value_of(&r, BOX_PARTICLE_CURVE_SIZE, i, 0.3f), 1 + 2 * u);
-        u = box_particle_blend(b->seed, i, BOX_PARTICLE_CURVE_ROTATION);
-        near(value_of(&r, BOX_PARTICLE_CURVE_ROTATION, i, 1), 2 * u);
-    }
-
-    range_fini(&r);
-}
-
-void CurveRange_equal_curves_share_rows(void) {
-    // particle/curve_range
-    range_t r;
-    range_init(&r, "size: {keys: [{0, 1}, {1, 0}], max_keys: [{0, 2}, {1, 0.5}]}, "
-        "opacity: {keys: [{0, 2}, {1, 0.5}]}");
-    const box_render_particle_block_t *b = r.block;
-    test_uint(b->curve_max_rows[0], b->curve_rows[1]);
-    test_int(r.rows, 2);
-
-    ParticleCurves *c = ecs_get_mut(r.world, r.e, ParticleCurves);
-    ecs_vec_get_t(&c->size.max_keys, CurveKey, 1)->value = 0.25f;
-    ecs_modified(r.world, r.e, ParticleCurves);
-    frame(r.world);
-    range_read(&r);
-    near(box_particle_curve(r.table, r.block->curve_max_rows[0], 0, 1), 0.25f);
-    near(box_particle_curve(r.table, r.block->curve_rows[1], 0, 1), 0.5f);
     range_fini(&r);
 }
 

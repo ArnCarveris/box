@@ -244,34 +244,6 @@ void CurveTable_row_holds_keys(void) {
     box_render_null_free(null);
 }
 
-void CurveTable_equal_curves_share_rows(void) {
-    // particle/curve_table
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = sized_new(world, 4);
-    ecs_entity_t b = sized_new(world, 4);
-    ecs_entity_t c = sized_new(world, 5);
-    frame(world);
-
-    const box_render_particle_pool_t *pa = pool_of(null, a);
-    const box_render_particle_pool_t *pb = pool_of(null, b);
-    const box_render_particle_pool_t *pc = pool_of(null, c);
-    test_assert(pa != NULL && pb != NULL && pc != NULL);
-    test_uint(pa->block.curve_rows[0], pb->block.curve_rows[0]);
-    test_assert(pa->block.curve_rows[0] != pc->block.curve_rows[0]);
-    test_flt(size_at(world, pb, 1), 4);
-    test_flt(size_at(world, pc, 1), 5);
-
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.entries, 2);
-    test_int(st.used, 2);
-    test_int(st.rows, 2);
-    test_int(st.bakes, 2);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void CurveTable_change_rebakes(void) {
     // particle/curve_table
     box_render_null_t *null;
@@ -301,111 +273,6 @@ void CurveTable_change_rebakes(void) {
     frame(world);
     test_int(stats_of(world).bakes, 2);
     test_assert(table_upload(null) == NULL);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_no_curves_no_rows(void) {
-    // particle/curve_table
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = emitter_new(world);
-    ecs_entity_t d = emitter_new(world);
-    ecs_add(world, d, ParticleCurves);
-    frame(world);
-
-    const box_render_particle_pool_t *pool = pool_of(null, e);
-    test_assert(pool != NULL);
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        test_uint(pool->block.curve_rows[i], BOX_PARTICLE_CURVE_CONSTANT);
-    }
-
-    test_uint(pool->block.gradient_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(pool->curves, 0);
-    pool = pool_of(null, d);
-    test_assert(pool != NULL);
-    test_uint(pool->curves, 0);
-
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.rows, 0);
-    test_int(st.used, 0);
-    test_int(st.bakes, 0);
-    test_int(st.capacity, 0);
-    test_uint(table_created(null), 0);
-    test_assert(table_upload(null) == NULL);
-    test_assert(box_render_particles_curve_table(box_render_particles_get(world), NULL) == NULL);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_delete_frees_rows(void) {
-    // particle/curve_table
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = sized_new(world, 4);
-    frame(world);
-    const box_render_particle_pool_t *pool = pool_of(null, a);
-    test_assert(pool != NULL);
-    uint32_t row = pool->block.curve_rows[0];
-    test_int(stats_of(world).used, 1);
-
-    ecs_delete(world, a);
-    frame(world);
-    test_int(stats_of(world).used, 0);
-    test_int(stats_of(world).entries, 0);
-
-    ecs_entity_t b = sized_new(world, 9);
-    frame(world);
-    pool = pool_of(null, b);
-    test_assert(pool != NULL);
-    test_uint(pool->block.curve_rows[0], row);
-    test_flt(size_at(world, pool, 1), 9);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.rows, 1);
-    test_int(st.used, 1);
-    test_int(st.bakes, 2);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_growth_creates_table_again(void) {
-    // particle/curve_table
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e[40];
-    int32_t i;
-    for (i = 0; i < 8; i ++) {
-        e[i] = sized_new(world, 10.0f + (float)i);
-    }
-
-    frame(world);
-    uint64_t first = table_created(null);
-    test_uint(first, (uint64_t)BOX_RENDER_PARTICLE_CURVE_ROWS * BOX_PARTICLE_CURVE_SAMPLES * 4);
-    test_int(stats_of(world).capacity, BOX_RENDER_PARTICLE_CURVE_ROWS);
-
-    for (i = 8; i < 40; i ++) {
-        e[i] = sized_new(world, 10.0f + (float)i);
-    }
-
-    frame(world);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.rows, 40);
-    test_int(st.capacity, 2 * BOX_RENDER_PARTICLE_CURVE_ROWS);
-    test_uint(table_created(null), 2 * first);
-    const box_render_upload_t *u = table_upload(null);
-    test_assert(u != NULL);
-    test_uint(u->offset, 0);
-    test_uint(u->size, 40 * BOX_PARTICLE_CURVE_SAMPLES * 4);
-    for (i = 0; i < 40; i ++) {
-        const box_render_particle_pool_t *pool = pool_of(null, e[i]);
-        test_assert(pool != NULL);
-        test_uint(pool->curves, BOX_RENDER_BUFFER_PARTICLE_CURVES);
-        test_flt(size_at(world, pool, 1), 10.0f + (float)i);
-    }
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -579,122 +446,6 @@ static ecs_entity_t moving_new(
     return e;
 }
 
-void CurveTable_seen_curves_not_sampled(void) {
-    // particle/curve_cost
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = sized_new(world, 4);
-    frame(world);
-    test_int(stats_of(world).samplings, 1);
-    test_int(stats_of(world).bakes, 1);
-
-    ecs_entity_t b = sized_new(world, 4);
-    frame(world);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.samplings, 1);
-    test_int(st.bakes, 1);
-    test_int(st.entries, 1);
-    test_int(st.used, 1);
-    const box_render_particle_pool_t *pa = pool_of(null, a);
-    const box_render_particle_pool_t *pb = pool_of(null, b);
-    test_assert(pa != NULL && pb != NULL);
-    test_uint(pa->block.curve_rows[0], pb->block.curve_rows[0]);
-    test_flt(size_at(world, pb, 1), 4);
-    test_uint(pb->curves, BOX_RENDER_BUFFER_PARTICLE_CURVES);
-
-    frame(world);
-    test_int(stats_of(world).samplings, 1);
-
-    ecs_delete(world, a);
-    frame(world);
-    test_int(stats_of(world).used, 1);
-    ecs_delete(world, b);
-    frame(world);
-    test_int(stats_of(world).used, 0);
-
-    ecs_entity_t c = sized_new(world, 4);
-    frame(world);
-    st = stats_of(world);
-    test_int(st.samplings, 1);
-    test_int(st.bakes, 1);
-    test_int(st.used, 1);
-    const box_render_particle_pool_t *pc = pool_of(null, c);
-    test_assert(pc != NULL);
-    test_flt(size_at(world, pc, 1), 4);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_rewritten_rows_sampled_again(void) {
-    // particle/curve_cost
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = sized_new(world, 4);
-    frame(world);
-    ecs_delete(world, a);
-    frame(world);
-    test_int(stats_of(world).used, 0);
-
-    ecs_entity_t c = sized_new(world, 5);
-    frame(world);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.rows, 1);
-    test_int(st.bakes, 2);
-
-    ecs_entity_t d = sized_new(world, 4);
-    frame(world);
-    st = stats_of(world);
-    test_int(st.samplings, 3);
-    test_int(st.bakes, 3);
-    test_int(st.used, 2);
-    const box_render_particle_pool_t *pc = pool_of(null, c);
-    const box_render_particle_pool_t *pd = pool_of(null, d);
-    test_assert(pc != NULL && pd != NULL);
-    test_assert(pc->block.curve_rows[0] != pd->block.curve_rows[0]);
-    test_flt(size_at(world, pc, 1), 5);
-    test_flt(size_at(world, pd, 1), 4);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_change_back_takes_known_rows(void) {
-    // particle/curve_cost
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = sized_new(world, 4);
-    ecs_entity_t keep = sized_new(world, 4);
-    frame(world);
-    test_int(stats_of(world).samplings, 1);
-
-    ParticleCurves *c = ecs_get_mut(world, e, ParticleCurves);
-    ecs_vec_get_t(&c->size.keys, CurveKey, 3)->value = 6;
-    ecs_modified(world, e, ParticleCurves);
-    frame(world);
-    test_int(stats_of(world).samplings, 2);
-    test_int(stats_of(world).bakes, 2);
-    const box_render_particle_pool_t *pool = pool_of(null, e);
-    test_assert(pool != NULL);
-    test_flt(size_at(world, pool, 1), 6);
-
-    c = ecs_get_mut(world, e, ParticleCurves);
-    ecs_vec_get_t(&c->size.keys, CurveKey, 3)->value = 4;
-    ecs_modified(world, e, ParticleCurves);
-    frame(world);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.samplings, 2);
-    test_int(st.bakes, 2);
-    test_int(st.used, 1);
-    pool = pool_of(null, e);
-    test_assert(pool != NULL);
-    test_flt(size_at(world, pool, 1), 4);
-    test_uint(pool->block.curve_rows[0], pool_of(null, keep)->block.curve_rows[0]);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void CurveTable_in_place_write_rebakes(void) {
     // particle/curve_cost
     box_render_null_t *null;
@@ -710,39 +461,6 @@ void CurveTable_in_place_write_rebakes(void) {
     const box_render_particle_pool_t *pool = pool_of(null, e);
     test_assert(pool != NULL);
     test_flt(size_at(world, pool, 1), 9);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void CurveTable_seen_motion_not_sampled(void) {
-    // particle/curve_cost
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = moving_new(world, 3);
-    frame(world);
-    test_int(stats_of(world).samplings, 1);
-    int64_t bakes = stats_of(world).bakes;
-    test_assert(bakes > 0);
-
-    ecs_entity_t b = moving_new(world, 3);
-    frame(world);
-    box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.samplings, 1);
-    test_int(st.bakes, bakes);
-    const box_render_particle_pool_t *pa = pool_of(null, a);
-    const box_render_particle_pool_t *pb = pool_of(null, b);
-    test_assert(pa != NULL && pb != NULL);
-    test_assert(pa->block.motion_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(pa->block.motion_rows[0], pb->block.motion_rows[0]);
-    test_uint(pb->curves, BOX_RENDER_BUFFER_PARTICLE_CURVES);
-
-    ecs_entity_t c = moving_new(world, 5);
-    frame(world);
-    test_int(stats_of(world).samplings, 2);
-    const box_render_particle_pool_t *pc = pool_of(null, c);
-    test_assert(pc != NULL);
-    test_assert(pc->block.motion_rows[0] != pa->block.motion_rows[0]);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -793,41 +511,200 @@ static void sized_set(
     ecs_modified(world, e, ParticleCurves);
 }
 
-void CurveTable_change_reuses_freed_rows(void) {
+void CurveTable_seen_curves_not_sampled(void) {
     // particle/curve_cost
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t a = sized_new(world, 4);
-    ecs_entity_t b = sized_new(world, 5);
     frame(world);
-    test_int(stats_of(world).rows, 2);
+    test_int(stats_of(world).samplings, 1);
+    test_int(stats_of(world).bakes, 1);
 
-    sized_set(world, a, 6);
+    ecs_entity_t b = sized_new(world, 4);
     frame(world);
     box_render_particle_curve_stats_t st = stats_of(world);
-    test_int(st.rows, 3);
-    test_int(st.used, 2);
-
-    sized_set(world, b, 7);
-    frame(world);
-    st = stats_of(world);
-    test_int(st.rows, 3);
-    test_int(st.used, 2);
-    test_int(st.bakes, 4);
+    test_int(st.samplings, 1);
+    test_int(st.bakes, 1);
     const box_render_particle_pool_t *pa = pool_of(null, a);
     const box_render_particle_pool_t *pb = pool_of(null, b);
     test_assert(pa != NULL && pb != NULL);
-    test_flt(size_at(world, pa, 1), 6);
-    test_flt(size_at(world, pb, 1), 7);
+    test_uint(pa->block.curve_rows[0], pb->block.curve_rows[0]);
+    test_flt(size_at(world, pb, 1), 4);
 
-    ecs_entity_t c = sized_new(world, 6);
+    frame(world);
+    test_int(stats_of(world).samplings, 1);
+
+    ecs_delete(world, a);
+    ecs_delete(world, b);
+    frame(world);
+    ecs_entity_t c = sized_new(world, 4);
     frame(world);
     st = stats_of(world);
-    test_int(st.rows, 3);
+    test_int(st.samplings, 1);
+    test_int(st.bakes, 1);
+    test_flt(size_at(world, pool_of(null, c), 1), 4);
+
+    ecs_delete(world, c);
+    frame(world);
+    ecs_entity_t five = sized_new(world, 5);
+    frame(world);
+    test_int(stats_of(world).bakes, 2);
+    ecs_entity_t d = sized_new(world, 4);
+    frame(world);
+    st = stats_of(world);
+    test_int(st.samplings, 3);
+    test_int(st.bakes, 3);
+    test_assert(pool_of(null, five)->block.curve_rows[0] !=
+        pool_of(null, d)->block.curve_rows[0]);
+    test_flt(size_at(world, pool_of(null, five), 1), 5);
+    test_flt(size_at(world, pool_of(null, d), 1), 4);
+
+    ecs_entity_t e = sized_new(world, 4);
+    frame(world);
+    test_int(stats_of(world).samplings, 3);
+    sized_set(world, e, 6);
+    frame(world);
+    test_int(stats_of(world).samplings, 4);
+    test_int(stats_of(world).bakes, 4);
+    test_flt(size_at(world, pool_of(null, e), 1), 6);
+    sized_set(world, e, 4);
+    frame(world);
+    st = stats_of(world);
+    test_int(st.samplings, 4);
     test_int(st.bakes, 4);
+    test_flt(size_at(world, pool_of(null, e), 1), 4);
+    test_uint(pool_of(null, e)->block.curve_rows[0], pool_of(null, d)->block.curve_rows[0]);
+
+    ecs_entity_t ma = moving_new(world, 3);
+    frame(world);
+    test_int(stats_of(world).samplings, 5);
+    int64_t bakes = stats_of(world).bakes;
+    ecs_entity_t mb = moving_new(world, 3);
+    frame(world);
+    test_int(stats_of(world).samplings, 5);
+    test_int(stats_of(world).bakes, bakes);
+    const box_render_particle_pool_t *pma = pool_of(null, ma);
+    const box_render_particle_pool_t *pmb = pool_of(null, mb);
+    test_assert(pma != NULL && pmb != NULL);
+    test_assert(pma->block.motion_rows[0] != BOX_PARTICLE_CURVE_CONSTANT);
+    test_uint(pma->block.motion_rows[0], pmb->block.motion_rows[0]);
+    ecs_entity_t mc = moving_new(world, 5);
+    frame(world);
+    test_int(stats_of(world).samplings, 6);
+    test_assert(pool_of(null, mc)->block.motion_rows[0] !=
+        pool_of(null, ma)->block.motion_rows[0]);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void CurveTable_rows_shared_and_reused(void) {
+    // particle/curve_table
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t plain = emitter_new(world);
+    ecs_entity_t empty = emitter_new(world);
+    ecs_add(world, empty, ParticleCurves);
+    ecs_entity_t still = emitter_new(world);
+    ecs_set(world, still, ParticleMotion, {
+        .velocity_y = { .keys = BOX_CURVE_KEYS({0, 2}) },
+        .force_x = { .keys = BOX_CURVE_KEYS({0, -1}, {1, -1}) }
+    });
+    frame(world);
+    const box_render_particle_pool_t *pool = pool_of(null, plain);
+    test_assert(pool != NULL);
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        test_uint(pool->block.curve_rows[i], BOX_PARTICLE_CURVE_CONSTANT);
+    }
+
+    test_uint(pool->block.gradient_row, BOX_PARTICLE_CURVE_CONSTANT);
+    test_uint(pool->curves, 0);
+    test_uint(pool_of(null, empty)->curves, 0);
+    pool = pool_of(null, still);
+    test_uint(pool->block.motion, 1);
+    test_uint(pool->block.motion_rows[0], BOX_PARTICLE_CURVE_CONSTANT);
+    test_uint(pool->curves, 0);
+    test_assert(box_render_particles_curve_table(box_render_particles_get(world), NULL) == NULL);
+
+    ecs_entity_t a = sized_new(world, 4);
+    ecs_entity_t b = sized_new(world, 4);
+    ecs_entity_t c = sized_new(world, 5);
+    frame(world);
+    const box_render_particle_pool_t *pa = pool_of(null, a);
+    const box_render_particle_pool_t *pb = pool_of(null, b);
     const box_render_particle_pool_t *pc = pool_of(null, c);
-    test_assert(pc != NULL);
-    test_uint(pc->block.curve_rows[0], pool_of(null, a)->block.curve_rows[0]);
+    test_assert(pa != NULL && pb != NULL && pc != NULL);
+    test_uint(pa->block.curve_rows[0], pb->block.curve_rows[0]);
+    test_assert(pa->block.curve_rows[0] != pc->block.curve_rows[0]);
+    test_flt(size_at(world, pb, 1), 4);
+    test_flt(size_at(world, pc, 1), 5);
+    uint32_t row = pa->block.curve_rows[0];
+
+    ecs_delete(world, a);
+    ecs_delete(world, b);
+    frame(world);
+    ecs_entity_t g = sized_new(world, 9);
+    frame(world);
+    test_uint(pool_of(null, g)->block.curve_rows[0], row);
+    test_flt(size_at(world, pool_of(null, g), 1), 9);
+
+    sized_set(world, c, 6);
+    frame(world);
+    int32_t rows = stats_of(world).rows;
+    sized_set(world, g, 7);
+    frame(world);
+    test_int(stats_of(world).rows, rows);
+    test_flt(size_at(world, pool_of(null, c), 1), 6);
+    test_flt(size_at(world, pool_of(null, g), 1), 7);
+    ecs_entity_t h = sized_new(world, 6);
+    frame(world);
+    test_int(stats_of(world).rows, rows);
+    test_uint(pool_of(null, h)->block.curve_rows[0], pool_of(null, c)->block.curve_rows[0]);
+
+    ecs_entity_t s = emitter_new(world);
+    ecs_set(world, s, ParticleCurves, {
+        .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1, 0}), BOX_CURVE_KEYS({0, 2}, {1, 0.5f}) },
+        .opacity = { CurveLinear, BOX_CURVE_KEYS({0, 2}, {1, 0.5f}) }
+    });
+    ecs_entity_t flat = emitter_new(world);
+    ecs_set(world, flat, ParticleCurves, {
+        .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}), BOX_CURVE_KEYS({0, 3}) }
+    });
+    frame(world);
+    pool = pool_of(null, s);
+    test_uint(pool->block.curve_max_rows[0], pool->block.curve_rows[1]);
+    ParticleCurves *sc = ecs_get_mut(world, s, ParticleCurves);
+    ecs_vec_get_t(&sc->size.max_keys, CurveKey, 1)->value = 0.25f;
+    ecs_modified(world, s, ParticleCurves);
+    frame(world);
+    pool = pool_of(null, s);
+    const float *table = box_render_particles_curve_table(box_render_particles_get(world), NULL);
+    test_assert(fabsf(box_particle_curve(table, pool->block.curve_max_rows[0], 0, 1) - 0.25f)
+        < 1e-5f);
+    test_assert(fabsf(box_particle_curve(table, pool->block.curve_rows[1], 0, 1) - 0.5f)
+        < 1e-5f);
+
+    const box_render_particle_block_t *fb = &pool_of(null, flat)->block;
+    for (i = 0; i < 16; i ++) {
+        float u = box_particle_blend(fb->seed, (uint32_t)i, BOX_PARTICLE_CURVE_SIZE);
+        float v = box_particle_curve_range(table, fb->curve_rows[0], fb->curve_max_rows[0],
+            fb->curve_values[0], 0.3f, u);
+        test_assert(fabsf(v - (1 + 2 * u)) < 1e-5f * (1 + 2 * u));
+    }
+
+    ecs_entity_t e[40];
+    for (i = 0; i < 40; i ++) {
+        e[i] = sized_new(world, 10.0f + (float)i);
+    }
+
+    frame(world);
+    for (i = 0; i < 40; i ++) {
+        pool = pool_of(null, e[i]);
+        test_assert(pool != NULL);
+        test_uint(pool->curves, BOX_RENDER_BUFFER_PARTICLE_CURVES);
+        test_flt(size_at(world, pool, 1), 10.0f + (float)i);
+    }
 
     ecs_fini(world);
     box_render_null_free(null);

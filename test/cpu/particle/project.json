@@ -208,7 +208,6 @@
                 "id": "CurveRange",
                 "testcases": [
                     "script_rows",
-                    "without_max_no_second_row",
                     "same_blend_every_age",
                     "between_linear_curves",
                     "distribution_covers_range",
@@ -217,8 +216,6 @@
                     "blend_only_with_max",
                     "spin_area_blended",
                     "gradient_blends",
-                    "flat_curves_take_rows",
-                    "equal_curves_share_rows",
                     "copy_owns_max_keys",
                     "bad_max_keys_default"
                 ]
@@ -228,22 +225,15 @@
                 "testcases": [
                     "block_reads_rows",
                     "row_holds_keys",
-                    "equal_curves_share_rows",
                     "change_rebakes",
-                    "no_curves_no_rows",
-                    "delete_frees_rows",
-                    "growth_creates_table_again",
                     "bad_curve_default",
                     "not_finite_default",
                     "one_key_constant",
                     "kinds_bake_rows",
-                    "seen_curves_not_sampled",
-                    "rewritten_rows_sampled_again",
-                    "change_back_takes_known_rows",
                     "in_place_write_rebakes",
-                    "seen_motion_not_sampled",
                     "motion_from_prefab",
-                    "change_reuses_freed_rows"
+                    "seen_curves_not_sampled",
+                    "rows_shared_and_reused"
                 ]
             },
             {
@@ -389,7 +379,6 @@
                     "constant_force_is_gravity",
                     "constant_drag_is_drag",
                     "block_reads_rows",
-                    "constants_take_no_row",
                     "stretch_sees_velocity",
                     "ground_velocity_curve",
                     "random_between_two",

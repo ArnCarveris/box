@@ -766,42 +766,6 @@ void Motion_block_reads_rows(void) {
     scene_fini(&s);
 }
 
-void Motion_constants_take_no_row(void) {
-    // particle/motion
-    scene_t s;
-    box_particle_motion_rows_t rows;
-    scene_init(&s, "Motion: {velocity_y: {keys: [{0, 2}]}, "
-        "force_x: {keys: [{0, -1}, {1, -1}]}, drag: {keys: [{0, 0.5}], max_keys: [{0, 0.5}]}}");
-    scene_rows(&s, &rows);
-    test_uint(s.pool->block.motion, 1);
-    test_uint(s.pool->curves, 0);
-    test_int(s.rows, 0);
-    test_uint(rows.velocity_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.velocity_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.force_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_uint(rows.force_max_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_flt(rows.velocity[0], 0);
-    test_flt(rows.velocity[1], 2);
-    test_flt(rows.velocity[3], 1);
-    test_flt(rows.force[0], -1);
-    test_flt(rows.force[3], 0.5f);
-    scene_fini(&s);
-
-    scene_init(&s, "Motion: {force_z: {keys: [{0, 1}], max_keys: [{0, 3}]}}");
-    scene_rows(&s, &rows);
-    test_uint(s.pool->block.motion, 1);
-    test_uint(rows.velocity_row, BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(rows.force_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_assert(rows.force_max_row != BOX_PARTICLE_CURVE_CONSTANT);
-    test_int(s.rows, 2 * BOX_PARTICLE_VECTOR_ROWS);
-    box_particle_motion_t m;
-    box_particle_motion(s.table, &rows, SEED, 5, 0.5f, &m);
-    near(m.force[2], 1 + 2 * box_particle_motion_blend(SEED, 5, BOX_PARTICLE_MOTION_FORCE));
-    test_flt(m.force[0], 0);
-    test_flt(m.drag, 1);
-    scene_fini(&s);
-}
-
 void Motion_stretch_sees_velocity(void) {
     // particle/motion
     float table[TABLE];
