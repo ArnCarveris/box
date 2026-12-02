@@ -2228,6 +2228,33 @@ uint8_t box_draws_scene_blend(
 float box_draws_alpha(
     const box_draw_material_t *material);
 
+/** Add a shape to the changed entities, as box_draws_mark.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The entity
+ * @param kinds box_draw_kind_t, the streams the change writes
+ * @return Its DrawSlot, NULL when it has none
+ */
+DrawSlot* box_draws_mark_slot(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    uint8_t kinds);
+
+/** Mark every entity of the changed subtrees, the roots included, once per subtree a walk does
+ * not cover.
+ *
+ * The walk carries the Opacity and Tint of the ancestors down, so each shape gets its fade
+ * (BOX_DRAW_FADE in DrawSlot.changed) without walking up the hierarchy again.
+ *
+ * @param world The world
+ * @param d The state
+ */
+void box_draws_walk(
+    ecs_world_t *world,
+    box_render_draws_t *d);
+
 /** Add a shape to the changed entities unless it is in the list, with the streams its change
  * writes.
  *
