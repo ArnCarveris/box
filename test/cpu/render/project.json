@@ -1340,6 +1340,17 @@
                     "one_batch_is_few_draws",
                     "interleaved_batches_one_draw_per_run"
                 ]
+            },
+            {
+                "id": "EffectsSettings",
+                "testcases": [
+                    "gtao_settings_clamped",
+                    "smaa_settings_clamped",
+                    "color_grading_settings_clamped",
+                    "vignette_settings_clamped",
+                    "chromatic_aberration_settings_clamped",
+                    "script_entry_enabled_by_default"
+                ]
             }
         ]
     }
