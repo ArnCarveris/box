@@ -13,6 +13,7 @@
 #include <math.h>
 #include "texture.h"
 #include "terrain.h"
+#include "../../../../src/world/world.h"
 
 /** Create a world with box and the templates of the tests.
  *

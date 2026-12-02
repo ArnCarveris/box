@@ -40,6 +40,49 @@ static float bench_random(
     return (float)(*seed >> 8) / 16777216.0f;
 }
 
+/** Get half the surface area of a box.
+ *
+ * @param min Minimum corner
+ * @param max Maximum corner
+ * @return The area
+ */
+static float bench_bvh_area(
+    const vec3 min,
+    const vec3 max)
+{
+    float x = max[0] - min[0], y = max[1] - min[1], z = max[2] - min[2];
+
+    return x * y + y * z + z * x;
+}
+
+/** Get the surface area heuristic cost of a hierarchy: the summed area of its nodes over the
+ * area of its root, the number of nodes a random ray through the root visits.
+ *
+ * @param tree The tree
+ * @return The cost, 0 for a tree without nodes
+ */
+static float bench_bvh_cost(
+    const box_bvh_t *tree)
+{
+    int32_t i, k, count = ecs_vec_count(&tree->nodes);
+    float result = 0;
+    float area = tree->root != BOX_BVH_NULL ? bench_bvh_area(tree->min, tree->max) : 0;
+    for (i = 0; i < count && area > 0; i ++) {
+        const box_bvh_node_t *n = ecs_vec_get_t(&tree->nodes, box_bvh_node_t, i);
+        if (n->height > 0) {
+            vec3 min, max;
+            for (k = 0; k < 3; k ++) {
+                min[k] = n->min[0][k] < n->min[1][k] ? n->min[0][k] : n->min[1][k];
+                max[k] = n->max[0][k] > n->max[1][k] ? n->max[0][k] : n->max[1][k];
+            }
+
+            result += bench_bvh_area(min, max) / area;
+        }
+    }
+
+    return result;
+}
+
 /** Create a world with the static shapes of the grid and run its first frame.
  *
  * @param shapes Receives the shapes, NULL when not needed
@@ -350,7 +393,7 @@ void Spatial_update_dynamic_100k_1pct(
     ecs_progress(world, 0);
     bench_spatial_manual(world);
     box_spatial_update(world);
-    float cost = box_bvh_cost(&box_spatial_of(world)->root->trees[1]);
+    float cost = bench_bvh_cost(&box_spatial_of(world)->root->trees[1]);
     bench_set_items(b, 100000);
     while (bench_iter(b)) {
         bench_pause(b);
@@ -543,10 +586,10 @@ static void bench_spatial_rebuilt_cost(
     bench_t *b,
     ecs_world_t *world)
 {
-    bench_counter(b, "sah_cost", box_bvh_cost(&box_spatial_of(world)->root->trees[0]));
+    bench_counter(b, "sah_cost", bench_bvh_cost(&box_spatial_of(world)->root->trees[0]));
     box_spatial_rebuild(world);
     bench_counter(b, "sah_cost_rebuilt",
-        box_bvh_cost(&box_spatial_of(world)->root->trees[0]));
+        bench_bvh_cost(&box_spatial_of(world)->root->trees[0]));
 }
 
 /** Cast 1000 rays down onto a grid of 100k shapes.

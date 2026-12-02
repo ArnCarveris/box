@@ -176,15 +176,6 @@ void box_bvh_build(
     box_bvh_leaf_t *leaves,
     int32_t count);
 
-/** Get the surface area heuristic cost of a hierarchy: the summed area of its nodes over the
- * area of its root, the number of nodes a random ray through the root visits.
- *
- * @param tree The tree
- * @return The cost, 0 for a tree without nodes
- */
-float box_bvh_cost(
-    const box_bvh_t *tree);
-
 /** Visit the boxes of every node and item of a hierarchy, depth first from the root.
  *
  * @param tree The tree
