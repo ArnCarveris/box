@@ -224,43 +224,6 @@ static void dist_surface(
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
 }
 
-/** Render frames into a capture and load it.
- *
- * @param world The world
- * @param file Name of the PNG
- * @return The pixels, RGBA, freed with stbi_image_free
- */
-static unsigned char* dist_render(
-    ecs_world_t *world,
-    const char *file)
-{
-    dist_surface(world, file);
-    dist_frames(world, 4);
-
-    return dist_load(world, file);
-}
-
-/** Render a scene in a fresh world into a capture.
- *
- * @param distortion Whether the scene enables Distortion
- * @param kind What the box has
- * @param d Its Distortion, for the kinds with one
- * @param file Name of the PNG
- * @return The pixels, RGBA, freed with stbi_image_free
- */
-static unsigned char* dist_capture(
-    bool distortion,
-    dist_kind_t kind,
-    const Distortion *d,
-    const char *file)
-{
-    ecs_world_t *world = dist_scene(distortion, kind, d, NULL);
-    unsigned char *px = dist_render(world, file);
-    ecs_fini(world);
-
-    return px;
-}
-
 /** Compare a square of two captures, the second moved by a number of columns.
  *
  * @param a The first capture
@@ -310,8 +273,16 @@ static int32_t dist_diff(
 static const Distortion dist_haze = { .strength = 0.05f, .scale = 1, .speed = 0 };
 
 void Distortion_moves_stripes(void) {
-    unsigned char *haze = dist_capture(true, DIST_ALONE, &dist_haze, "distortion_haze.png");
-    unsigned char *stripes = dist_capture(true, DIST_NONE, NULL, "distortion_stripes.png");
+    ecs_world_t *world = dist_world(true);
+    ecs_entity_t root = ecs_new(world);
+    dist_stripes(world, root);
+    ecs_entity_t box = dist_box(world, root, DIST_ALONE, &dist_haze);
+    dist_surface(world, "distortion_haze.png");
+    dist_frames(world, 4);
+    unsigned char *haze = dist_load(world, "distortion_haze.png");
+    ecs_delete(world, box);
+    dist_frames(world, 4);
+    unsigned char *stripes = dist_load(world, "distortion_haze.png");
 
     /* The distorted box bends the stripes behind it */
     int32_t max = 0;
@@ -335,16 +306,23 @@ void Distortion_moves_stripes(void) {
     test_int(outside, 0);
     stbi_image_free(haze);
     stbi_image_free(stripes);
+    ecs_fini(world);
 }
 
 void Distortion_without_scene_transmission(void) {
-    ecs_world_t *world = dist_scene(true, DIST_ALONE, &dist_haze, NULL);
+    ecs_world_t *world = dist_world(true);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true,
         .shader_features.Extended.blend_modes = true, .shader_features.Extended.fresnel = true,
         .shader_features.Extended.distortion = true});
-    unsigned char *haze = dist_render(world, "distortion_alone.png");
-    ecs_fini(world);
-    unsigned char *stripes = dist_capture(true, DIST_NONE, NULL, "distortion_stripes.png");
+    ecs_entity_t root = ecs_new(world);
+    dist_stripes(world, root);
+    ecs_entity_t box = dist_box(world, root, DIST_ALONE, &dist_haze);
+    dist_surface(world, "distortion_alone.png");
+    dist_frames(world, 4);
+    unsigned char *haze = dist_load(world, "distortion_alone.png");
+    ecs_delete(world, box);
+    dist_frames(world, 4);
+    unsigned char *stripes = dist_load(world, "distortion_alone.png");
 
     /* Scene.distortion alone takes the snapshot and bends it */
     int32_t max = 0;
@@ -354,49 +332,76 @@ void Distortion_without_scene_transmission(void) {
     test_assert(max > 100);
     stbi_image_free(haze);
     stbi_image_free(stripes);
+    ecs_fini(world);
 }
 
 void Distortion_with_transmission_moves_stripes(void) {
-    unsigned char *glass = dist_capture(true, DIST_GLASS, NULL, "distortion_glass.png");
-    unsigned char *haze = dist_capture(true, DIST_GLASS_DISTORT, &dist_haze,
-        "distortion_glass_haze.png");
+    ecs_world_t *world = dist_world(true);
+    ecs_entity_t root = ecs_new(world);
+    dist_stripes(world, root);
+    ecs_entity_t box = dist_box(world, root, DIST_GLASS_DISTORT, &dist_haze);
+    dist_surface(world, "distortion_glass.png");
+    dist_frames(world, 4);
+    unsigned char *haze = dist_load(world, "distortion_glass.png");
+    ecs_remove(world, box, Distortion);
+    dist_frames(world, 4);
+    unsigned char *glass = dist_load(world, "distortion_glass.png");
     int32_t max = 0;
     int32_t moved = dist_diff(glass, haze, DIST_LO, DIST_HI, 0, &max);
     printf("distorted glass against glass: %d pixels differ, max %d\n", moved, max);
     test_assert(moved > (DIST_HI - DIST_LO) * (DIST_HI - DIST_LO) / 10);
     stbi_image_free(glass);
     stbi_image_free(haze);
+    ecs_fini(world);
 }
 
 void Distortion_zero_strength_matches(void) {
     Distortion zero = dist_haze;
     zero.strength = 0;
-    unsigned char *stripes = dist_capture(true, DIST_NONE, NULL, "distortion_stripes.png");
-    unsigned char *glass = dist_capture(true, DIST_GLASS, NULL, "distortion_glass.png");
-    unsigned char *alone = dist_capture(true, DIST_ALONE, &zero, "distortion_zero.png");
-    unsigned char *both = dist_capture(true, DIST_GLASS_DISTORT, &zero,
-        "distortion_glass_zero.png");
+    dist_kind_t kinds[2] = {DIST_ALONE, DIST_GLASS_DISTORT};
+    int32_t limits[2] = {3, 1};
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        ecs_world_t *world = dist_world(true);
+        ecs_entity_t root = ecs_new(world);
+        dist_stripes(world, root);
+        ecs_entity_t box = dist_box(world, root, kinds[i], &zero);
+        dist_surface(world, "distortion_zero.png");
+        dist_frames(world, 4);
+        unsigned char *with = dist_load(world, "distortion_zero.png");
+        if (i) {
+            ecs_remove(world, box, Distortion);
+        } else {
+            ecs_delete(world, box);
+        }
 
-    /* Without Transmission the box shows the sharp snapshot, so without light it disappears */
-    int32_t max = 0;
-    int32_t differ = dist_diff(stripes, alone, 0, DIST_SIZE, 0, &max);
-    printf("zero strength alone against stripes: %d pixels differ, max %d\n", differ, max);
-    test_int(differ, 0);
-    test_assert(max <= 3);
-    differ = dist_diff(glass, both, 0, DIST_SIZE, 0, &max);
-    printf("zero strength glass against glass: %d pixels differ, max %d\n", differ, max);
-    test_int(differ, 0);
-    test_assert(max <= 1);
-    stbi_image_free(stripes);
-    stbi_image_free(glass);
-    stbi_image_free(alone);
-    stbi_image_free(both);
+        dist_frames(world, 4);
+        unsigned char *without = dist_load(world, "distortion_zero.png");
+
+        /* Without Transmission the box shows the sharp snapshot, so without light it
+         * disappears */
+        int32_t max = 0;
+        int32_t differ = dist_diff(without, with, 0, DIST_SIZE, 0, &max);
+        printf("zero strength %d: %d pixels differ, max %d\n", i, differ, max);
+        test_int(differ, 0);
+        test_assert(max <= limits[i]);
+        stbi_image_free(with);
+        stbi_image_free(without);
+        ecs_fini(world);
+    }
 }
 
 void Distortion_off_matches_without_distortion(void) {
-    unsigned char *glass = dist_capture(false, DIST_GLASS, NULL, "distortion_off_glass.png");
-    unsigned char *haze = dist_capture(false, DIST_GLASS_DISTORT, &dist_haze,
-        "distortion_off_haze.png");
+    ecs_world_t *world = dist_world(false);
+    ecs_entity_t root = ecs_new(world);
+    dist_stripes(world, root);
+    ecs_entity_t box = dist_box(world, root, DIST_GLASS_DISTORT, &dist_haze);
+    dist_surface(world, "distortion_off.png");
+    dist_frames(world, 4);
+    unsigned char *haze = dist_load(world, "distortion_off.png");
+    ecs_remove(world, box, Distortion);
+    dist_frames(world, 4);
+    unsigned char *glass = dist_load(world, "distortion_off.png");
     int32_t max = 0;
     int32_t differ = dist_diff(glass, haze, 0, DIST_SIZE, 0, &max);
     printf("off: %d pixels differ, max %d\n", differ, max);
@@ -404,6 +409,7 @@ void Distortion_off_matches_without_distortion(void) {
     test_assert(max <= 1);
     stbi_image_free(glass);
     stbi_image_free(haze);
+    ecs_fini(world);
 }
 
 void Distortion_changes_over_time(void) {

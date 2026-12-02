@@ -342,27 +342,32 @@ static unsigned char* dt_front(
 void DiffuseTransmission_factor_zero_unchanged(void) {
     // materials/pbr
     DiffuseTransmission zero = {.factor = 0, .color = {255, 255, 255}, .thickness = 0.5f};
-    dt_expect_same(dt_backlit(NULL, true, "dt_zero_back_plain.png"),
-        dt_backlit(&zero, true, "dt_zero_back.png"));
-    dt_expect_same(dt_front(NULL, DT_GRAY, 0.4f, "dt_zero_front_plain.png"),
-        dt_front(&zero, DT_GRAY, 0.4f, "dt_zero_front.png"));
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_world_t *world = dt_world(true, false);
+        ecs_entity_t q;
+        if (i == 1) {
+            dt_sun(world, false, 0);
+            q = dt_quad(world, 0, 2, DT_GRAY, NULL);
+            ecs_set(world, q, PbrMaterial, {.metallic = 0, .roughness = 0.4f});
+            ecs_entity_t light = ecs_new(world);
+            ecs_set(world, light, Position, {0, 0, 3});
+            ecs_set(world, light, PointLight, {.intensity = 9 * GLM_PIf, .range = 20});
+        } else {
+            if (i == 2) {
+                ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255},
+                    .ground = {60, 50, 40}, .intensity = 1});
+            }
 
-    ecs_world_t *world = dt_world(true, false);
-    ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255}, .ground = {60, 50, 40},
-        .intensity = 1});
-    dt_sun(world, true, GLM_PIf);
-    dt_quad(world, 0, 2, DT_GRAY, NULL);
-    unsigned char *plain = dt_render(world, "dt_zero_ambient_plain.png");
-    ecs_fini(world);
+            dt_sun(world, true, GLM_PIf);
+            q = dt_quad(world, 0, 2, DT_GRAY, NULL);
+        }
 
-    world = dt_world(true, false);
-    ecs_singleton_set(world, AmbientLight, {.sky = {80, 120, 255}, .ground = {60, 50, 40},
-        .intensity = 1});
-    dt_sun(world, true, GLM_PIf);
-    dt_quad(world, 0, 2, DT_GRAY, &zero);
-    unsigned char *with = dt_render(world, "dt_zero_ambient.png");
-    ecs_fini(world);
-    dt_expect_same(plain, with);
+        unsigned char *plain = dt_render(world, "dt_zero_plain.png");
+        ecs_set_ptr(world, q, DiffuseTransmission, &zero);
+        dt_expect_same(plain, dt_render(world, "dt_zero.png"));
+        ecs_fini(world);
+    }
 }
 
 void DiffuseTransmission_backlit_by_directional(void) {
