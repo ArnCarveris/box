@@ -15,6 +15,7 @@ using box.transform
 using oreelse
 
 const waves = OreWaveConfig[OreWaveConfig]
+const combat = OreCombatConfig[OreCombatConfig]
 
 astronaut {
   box.app.Restartable
@@ -23,13 +24,13 @@ astronaut {
   Astronaut: {}
   OrePlayer: {moving: false, running: false}
   OreCrafter: {speed: 1}
-  OreHealth: {value: cfg.playerHp, max: cfg.playerHp}
+  OreHealth: {value: combat.player_hp, max: combat.player_hp}
   OreHurt: {since: 0}
   // The automatic pistol (OrePistol): its OreAttackTimer comes with the interval, at 0
-  OreDamage: {value: cfg.pistolDamage}
-  OreRange: {value: cfg.pistolRange}
-  OreAttackInterval: {value: cfg.pistolInterval}
-  OreMuzzle: {speed: cfg.pistolSpeed, height: cfg.pistolY, forward: 0}
+  OreDamage: {value: combat.pistol_damage}
+  OreRange: {value: combat.pistol_range}
+  OreAttackInterval: {value: combat.pistol_interval}
+  OreMuzzle: {speed: combat.pistol_speed, height: combat.pistol_y, forward: 0}
   OreAmmo: {projectile: Tracer}
 }
 

@@ -105,6 +105,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreQualityTiers);
     ECS_META_COMPONENT(world, OreLook);
     ECS_META_COMPONENT(world, OreCloudShadow);
+    ECS_META_COMPONENT(world, OreBlastConfig);
     ECS_META_COMPONENT(world, OreBlastFlash);
     ECS_META_COMPONENT(world, OreLaunchPhase);
     ECS_META_COMPONENT(world, OreLaunchPad);
@@ -134,6 +135,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreCorpse);
     ECS_META_COMPONENT(world, OreHurt);
     ECS_META_COMPONENT(world, OreCritterIndex);
+    ECS_META_COMPONENT(world, OreCombatConfig);
     ECS_META_COMPONENT(world, OreArmory);
     ECS_META_COMPONENT(world, OreAttackInterval);
     ECS_META_COMPONENT(world, OreAttackTimer);

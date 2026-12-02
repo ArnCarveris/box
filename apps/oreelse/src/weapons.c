@@ -23,11 +23,7 @@ typedef struct ore_weapons_ctx_t {
     const OreCritterIndex *index; /**< The critter spatial index */
     ecs_entity_t root;            /**< Parent of the projectiles, 0 for none */
     float dt;                     /**< Seconds of the frame */
-    float aim_y;                  /**< cfg.turretAimY */
-    float aim_per_radius;         /**< cfg.turretAimPerRadius */
-    float lead_cap;               /**< cfg.leadCap */
-    float turn_rate;              /**< cfg.missileTurnRate */
-    float reacquire;              /**< cfg.missileReacquire */
+    const OreCombatConfig *cfg;   /**< The constants of combat */
 } ore_weapons_ctx_t;
 
 /** The search for the nearest live critter */
@@ -46,13 +42,8 @@ typedef struct ore_splash_t {
 
 /** The effects of combat and their constants, read once per system run (ore_combat_fx_get) */
 typedef struct ore_combat_fx_t {
-    const OreEffects *effects; /**< The one shot effects the C plays, NULL for none */
-    float hit_inset;           /**< cfg.turretHitInset */
-    float blast_per;           /**< cfg.splashBlastPer */
-    float blast_min;           /**< cfg.splashBlastMin */
-    float blast_max;           /**< cfg.splashBlastMax */
-    float blast_lift;          /**< cfg.splashBlastLift */
-    float impact_y;            /**< cfg.impactY */
+    const OreEffects *effects;  /**< The one shot effects the C plays, NULL for none */
+    const OreCombatConfig *cfg; /**< The constants of combat */
 } ore_combat_fx_t;
 
 /** Read the constants of the weapons.
@@ -60,12 +51,14 @@ typedef struct ore_combat_fx_t {
  * @param it The iterator of the system
  * @param index The critter spatial index
  * @param armory The projectiles of the run, NULL for none
+ * @param cfg The constants of combat
  * @return The context
  */
 static ore_weapons_ctx_t ore_weapons_ctx(
     ecs_iter_t *it,
     const OreCritterIndex *index,
-    const OreArmory *armory)
+    const OreArmory *armory,
+    const OreCombatConfig *cfg)
 {
     ore_weapons_ctx_t result = {
         .world = it->world,
@@ -74,11 +67,7 @@ static ore_weapons_ctx_t ore_weapons_ctx(
         .root = armory && armory->root && ecs_is_alive(it->world, armory->root) ?
             armory->root : 0,
         .dt = it->delta_time,
-        .aim_y = ORE_CFG(it->world, "turretAimY"),
-        .aim_per_radius = ORE_CFG(it->world, "turretAimPerRadius"),
-        .lead_cap = ORE_CFG(it->world, "leadCap"),
-        .turn_rate = ORE_CFG(it->world, "missileTurnRate"),
-        .reacquire = ORE_CFG(it->world, "missileReacquire")
+        .cfg = cfg
     };
 
     return result;
@@ -255,12 +244,12 @@ static void ore_projectile_fire(
 }
 
 /** Fire the astronaut's pistol: every interval at the nearest live critter within its range,
- * aimed cfg.turretAimY above it without lead, from its muzzle height above the astronaut (the
- * hover included), in a blackout too, not while it is aboard the rocket.
+ * aimed OreCombatConfig.turret_aim_y above it without lead, from its muzzle height above the
+ * astronaut (the hover included), in a blackout too, not while it is aboard the rocket.
  *
  * Its timer counts down and is held at 0 while there is no target, so it fires at once.
  *
- * @param it Iterator over the astronaut with its weapon, while playing
+ * @param it Iterator over the astronaut with its weapon and OreCombatConfig, while playing
  */
 static void OrePistol(
     ecs_iter_t *it)
@@ -274,7 +263,7 @@ static void OrePistol(
     const OreAmmo *ammo = ecs_field(it, OreAmmo, 7);
     const Position *p = ecs_field(it, Position, 8);
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 9),
-        ecs_field(it, OreArmory, 10));
+        ecs_field(it, OreArmory, 10), ecs_field(it, OreCombatConfig, 12));
     const Position *tp;
     ecs_entity_t target;
     int32_t i, shots;
@@ -298,7 +287,7 @@ static void OrePistol(
             from[1] = p[i].y + muzzle[i].height;
             from[2] = p[i].z;
             to[0] = tp->x;
-            to[1] = tp->y + ctx.aim_y;
+            to[1] = tp->y + ctx.cfg->turret_aim_y;
             to[2] = tp->z;
             ore_projectile_fire(&ctx, ammo[i].projectile, from, to, muzzle[i].speed,
                 damage[i].value, 0, target);
@@ -479,7 +468,7 @@ static const Position* ore_turret_target(
 
 /** Lead a shot: with the target's velocity v not 0, estimate the time of flight from the
  * muzzle's height above the turret's center to the aim twice, the second time to the first lead
- * point, capped at cfg.leadCap, and aim at the target's XZ plus v times that time.
+ * point, capped at OreCombatConfig.lead_cap, and aim at the target's XZ plus v times that time.
  *
  * @param ctx The context of the system run
  * @param target The target
@@ -500,7 +489,7 @@ static void ore_turret_lead(
 {
     const OreVelocity *v = ecs_get(ctx->world, target, OreVelocity);
     float speed = muzzle->speed > 0 ? muzzle->speed : 1.0f;
-    float ay = tp->y + ctx->aim_y - (p->y + muzzle->height);
+    float ay = tp->y + ctx->cfg->turret_aim_y - (p->y + muzzle->height);
     float ax = tp->x - p->x, az = tp->z - p->z, t;
     *lx = tp->x;
     *lz = tp->z;
@@ -508,7 +497,7 @@ static void ore_turret_lead(
         t = sqrtf(ax * ax + ay * ay + az * az) / speed;
         ax = tp->x + v->x * t - p->x;
         az = tp->z + v->z * t - p->z;
-        t = glm_min(sqrtf(ax * ax + ay * ay + az * az) / speed, ctx->lead_cap);
+        t = glm_min(sqrtf(ax * ax + ay * ay + az * az) / speed, ctx->cfg->lead_cap);
         *lx = tp->x + v->x * t;
         *lz = tp->z + v->z * t;
     }
@@ -533,22 +522,19 @@ static void ore_turret_aim(
     }
 }
 
-/** Read the effects of combat and their constants, once per system run.
+/** Read the effects of combat, once per system run.
  *
  * @param world The world
+ * @param cfg The constants of combat
  * @return The effects and the constants
  */
 static ore_combat_fx_t ore_combat_fx_get(
-    const ecs_world_t *world)
+    const ecs_world_t *world,
+    const OreCombatConfig *cfg)
 {
     ore_combat_fx_t result = {
         .effects = ecs_singleton_get(world, OreEffects),
-        .hit_inset = ORE_CFG(world, "turretHitInset"),
-        .blast_per = ORE_CFG(world, "splashBlastPer"),
-        .blast_min = ORE_CFG(world, "splashBlastMin"),
-        .blast_max = ORE_CFG(world, "splashBlastMax"),
-        .blast_lift = ORE_CFG(world, "splashBlastLift"),
-        .impact_y = ORE_CFG(world, "impactY")
+        .cfg = cfg
     };
 
     return result;
@@ -633,7 +619,7 @@ static void ore_turret_fx_resume(
  * (BeamGlow) and the sparks (BeamSparks) of hit_fx, whose ParticleLight lights while they play.
  *
  * hit_fx moves to the end of the beam, set back toward the muzzle by the target's radius (0.5
- * without one) times cfg.turretHitInset, at most halfway.
+ * without one) times OreCombatConfig.turret_hit_inset, at most halfway.
  *
  * @param fx The effects of combat
  * @param world The world
@@ -658,7 +644,7 @@ static void ore_beam_fx(
     ecs_entity_t sparks = ore_fx_part(world, turret->hit_fx);
     float bx = to[0] - from[0], by = to[1] - from[1], bz = to[2] - from[2];
     float len = sqrtf(bx * bx + by * by + bz * bz);
-    float inset = (radius > 0 ? radius : 0.5f) * fx->hit_inset;
+    float inset = (radius > 0 ? radius : 0.5f) * fx->cfg->turret_hit_inset;
     float back = len > 0.001f ? glm_min(inset / len, 0.5f) : 0;
     Position at = {
         from[0] + bx * (1.0f - back) - p->x,
@@ -712,11 +698,12 @@ static void ore_turret_shot_fx(
 }
 
 /** Play the effects of the end of a projectile, the original's: one with splash explodes
- * (BoomBurst cfg.splashBlastLift above it, scaled clamp(splash / cfg.splashBlastPer,
- * cfg.splashBlastMin, cfg.splashBlastMax)).
+ * (BoomBurst OreCombatConfig.splash_blast_lift above it, scaled clamp(splash /
+ * OreCombatConfig.splash_blast_per, OreCombatConfig.splash_blast_min,
+ * OreCombatConfig.splash_blast_max)).
  *
- * One that hit a critter bursts into a SparkBurst and a HitPuff; one at cfg.impactY or below
- * throws up ImpactDust and a SparkBurst at that height.
+ * One that hit a critter bursts into a SparkBurst and a HitPuff; one at OreCombatConfig.impact_y
+ * or below throws up ImpactDust and a SparkBurst at that height.
  *
  * @param fx The effects of combat
  * @param stage The stage of the system
@@ -732,21 +719,22 @@ static void ore_shot_end_fx(
     bool hit)
 {
     const OreEffects *effects = fx->effects;
-    float per = fx->blast_per > 0 ? fx->blast_per : 1.0f;
+    const OreCombatConfig *cfg = fx->cfg;
+    float per = cfg->splash_blast_per > 0 ? cfg->splash_blast_per : 1.0f;
     vec3 at = { p->x, p->y, p->z };
     if (!effects) {
         goto done;
     }
 
     if (splash > 0) {
-        at[1] += fx->blast_lift;
+        at[1] += cfg->splash_blast_lift;
         ore_explosion(stage, effects->boom_burst, at,
-            glm_clamp(splash / per, fx->blast_min, fx->blast_max));
+            glm_clamp(splash / per, cfg->splash_blast_min, cfg->splash_blast_max));
     } else if (hit) {
         ore_burst(stage, effects->spark_burst, at, 1.0f);
         ore_burst(stage, effects->hit_puff, at, 1.0f);
-    } else if (p->y <= fx->impact_y) {
-        at[1] = fx->impact_y;
+    } else if (p->y <= cfg->impact_y) {
+        at[1] = cfg->impact_y;
         ore_burst(stage, effects->impact_dust, at, 1.0f);
         ore_burst(stage, effects->spark_burst, at, 1.0f);
     }
@@ -765,7 +753,7 @@ done:
  * The gun and the missile turret count their timer down while they have a target and fire at 0
  * or below, adding interval / multiplier to it, so they keep that rate whatever the frame rate.
  *
- * @param it Iterator over the placed turrets, while playing
+ * @param it Iterator over the placed turrets, with OreCombatConfig, while playing
  */
 static void OreTurrets(
     ecs_iter_t *it)
@@ -784,9 +772,10 @@ static void OreTurrets(
     bool consumer = ecs_field_is_set(it, 12);
     const OrePowerState *power = ecs_field(it, OrePowerState, 14);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 15);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 19);
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 16),
-        ecs_field(it, OreArmory, 17));
-    ore_combat_fx_t fx = ore_combat_fx_get(it->world);
+        ecs_field(it, OreArmory, 17), cfg);
+    ore_combat_fx_t fx = ore_combat_fx_get(it->world, cfg);
     float step = ORE_CFG(it->world, "powerStep");
     bool ranged = interval && timer && ammo;
     bool lead = !beam && ranged && ammo->projectile &&
@@ -823,7 +812,8 @@ static void OreTurrets(
             ore_critter_hurt(it->world, it->stage, target[i].value,
                 damage[i].value * ctx.dt * mul);
             radius = ecs_get(it->world, target[i].value, OreRadius);
-            r = radius && radius->value > 0 ? radius->value * ctx.aim_per_radius : ctx.aim_y;
+            r = radius && radius->value > 0 ? radius->value * cfg->turret_aim_per_radius :
+                cfg->turret_aim_y;
             to[0] = tp->x;
             to[1] = tp->y + r;
             to[2] = tp->z;
@@ -839,7 +829,7 @@ static void OreTurrets(
         }
 
         to[0] = lx;
-        to[1] = tp->y + ctx.aim_y;
+        to[1] = tp->y + cfg->turret_aim_y;
         to[2] = lz;
         timer[i].value -= ctx.dt;
         for (shots = 0; timer[i].value <= 0 && shots < ORE_SHOTS_MAX; shots ++) {
@@ -852,7 +842,8 @@ static void OreTurrets(
 }
 
 /** Steer a homing projectile: when its target is gone it takes the nearest live critter within
- * cfg.missileReacquire, then it turns toward the target by at most cfg.missileTurnRate * dt, or
+ * OreCombatConfig.missile_reacquire, then it turns toward the target by at most
+ * OreCombatConfig.missile_turn_rate * dt, or
  * straight at it within speed / turn rate. Its speed stays, its rotation follows its velocity.
  *
  * @param ctx The context of the system run
@@ -876,14 +867,14 @@ static void ore_projectile_home(
     }
 
     tp = ore_live_critter(ctx->world, target->value);
-    if (!tp && ctx->reacquire > 0) {
-        target->value = ore_nearest_live(ctx, p->x, p->z, ctx->reacquire);
+    if (!tp && ctx->cfg->missile_reacquire > 0) {
+        target->value = ore_nearest_live(ctx, p->x, p->z, ctx->cfg->missile_reacquire);
         tp = ore_live_critter(ctx->world, target->value);
     }
 
     if (tp) {
         dx = tp->x - p->x;
-        dy = tp->y + ctx->aim_y - p->y;
+        dy = tp->y + ctx->cfg->turret_aim_y - p->y;
         dz = tp->z - p->z;
         dist = sqrtf(dx * dx + dy * dy + dz * dz);
         if (dist > 0.0001f) {
@@ -893,9 +884,9 @@ static void ore_projectile_home(
             hx = shot->vx / sp;
             hy = shot->vy / sp;
             hz = shot->vz / sp;
-            lock = ctx->turn_rate > 0 ? sp / ctx->turn_rate : 0;
-            if (ctx->turn_rate > 0 && dist > lock) {
-                turn = ctx->turn_rate * ctx->dt;
+            lock = ctx->cfg->missile_turn_rate > 0 ? sp / ctx->cfg->missile_turn_rate : 0;
+            if (ctx->cfg->missile_turn_rate > 0 && dist > lock) {
+                turn = ctx->cfg->missile_turn_rate * ctx->dt;
                 dot = glm_clamp(hx * tx + hy * ty + hz * tz, -1.0f, 1.0f);
                 if (acosf(dot) > turn) {
                     ox = tx - hx * dot;
@@ -930,7 +921,7 @@ done:
  * radius on XZ with its full damage, one without the critter it hit; then it plays the effects
  * of its end (the explosion, the hit, the impact on the ground) and is deleted.
  *
- * @param it Iterator over the projectiles, while playing
+ * @param it Iterator over the projectiles, with OreCombatConfig, while playing
  */
 static void OreProjectileFly(
     ecs_iter_t *it)
@@ -942,9 +933,10 @@ static void OreProjectileFly(
     const OreSplash *splash = ecs_field(it, OreSplash, 4);
     OreTarget *target = ecs_field(it, OreTarget, 5);
     bool homing = ecs_field_is_set(it, 6) && target;
-    ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 7), NULL);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 9);
+    ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 7), NULL, cfg);
     ore_splash_t blast = { .world = it->world, .stage = it->stage };
-    ore_combat_fx_t fx = ore_combat_fx_get(it->world);
+    ore_combat_fx_t fx = ore_combat_fx_get(it->world, cfg);
     ecs_entity_t hit;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1030,6 +1022,7 @@ void ore_weapons_import(
 {
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t config = ecs_id(OreCombatConfig);
 
     ecs_add_pair(world, ecs_id(OreAttackInterval), EcsWith, ecs_id(OreAttackTimer));
     ecs_add_pair(world, ecs_id(OreTurret), EcsWith, ecs_id(OreTarget));
@@ -1052,7 +1045,8 @@ void ore_weapons_import(
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
             { .id = ecs_id(OreArmory), .src.id = ecs_id(OreArmory), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePistol
     });
@@ -1085,7 +1079,8 @@ void ore_weapons_import(
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
             { .id = ecs_id(OreArmory), .src.id = ecs_id(OreArmory), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreTurrets
     });
@@ -1106,7 +1101,8 @@ void ore_weapons_import(
               .oper = EcsOptional },
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreProjectileFly
     });

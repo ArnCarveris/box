@@ -193,8 +193,9 @@ ECS_STRUCT(OreVelocity, {
     float z; /**< Along Z */
 });
 
-/** The time since the astronaut was last hurt, on the astronaut: after cfg.playerRegenDelay
- * seconds it regenerates cfg.playerRegen hit points a second
+/** The time since the astronaut was last hurt, on the astronaut: after
+ * OreCombatConfig.player_regen_delay seconds it regenerates OreCombatConfig.player_regen hit
+ * points a second
  */
 ECS_STRUCT(OreHurt, {
     float since; /**< Seconds of play since the last damage */

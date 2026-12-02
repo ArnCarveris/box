@@ -7,6 +7,31 @@
 #ifndef OREELSE_WEAPONS_H
 #define OREELSE_WEAPONS_H
 
+/** Constants of combat, a singleton config.flecs sets */
+ECS_STRUCT(OreCombatConfig, {
+    float player_hp;             /**< Hit points of the astronaut */
+    float player_regen;          /**< Hit points a second the astronaut regenerates */
+    float player_regen_delay;    /**< Seconds without damage before it regenerates */
+    float pistol_damage;         /**< Damage of a shot of the pistol */
+    float pistol_range;          /**< Range of the pistol */
+    float pistol_interval;       /**< Seconds between two shots of the pistol */
+    float pistol_speed;          /**< Speed of a shot of the pistol */
+    float pistol_y;              /**< Height above the astronaut the pistol fires from */
+    float turret_aim_y;          /**< Height above a critter shots and missiles aim at */
+    float turret_aim_per_radius; /**< Times its radius above a critter the laser aims at */
+    float lead_cap;              /**< Most seconds of its walk the gun turret leads a target */
+    float missile_turn_rate;     /**< Radians a second a missile turns at most */
+    float missile_reacquire;     /**< Range a missile without a target takes a new one in */
+    float turret_hit_inset;      /**< Times the target's radius the laser sparks sit back */
+    float splash_blast_per;      /**< Splash radius of an explosion of scale 1 */
+    float splash_blast_min;      /**< Smallest scale of the explosion of a missile */
+    float splash_blast_max;      /**< Largest scale of the explosion of a missile */
+    float splash_blast_lift;     /**< Height above its end a missile explodes */
+    float impact_y;              /**< Height at or below which a shot hits the ground */
+    float wreck_blast_y;         /**< Height above the ground a destroyed building explodes */
+    float wreck_blast_scale;     /**< Scale of the explosion of a destroyed building */
+});
+
 /** The projectiles of a run, a singleton run.flecs resets */
 ECS_STRUCT(OreArmory, {
     ecs_entity_t root; /**< Parent of the projectiles, an entity of the run, so a restart
@@ -95,8 +120,8 @@ ECS_STRUCT(OreProjectile, {
 });
 
 /** Marks a projectile prefab that homes in on its target (OreTarget, set when it is fired),
- * turning at cfg.missileTurnRate; without a target it takes the nearest live critter within
- * cfg.missileReacquire
+ * turning at OreCombatConfig.missile_turn_rate; without a target it takes the nearest live
+ * critter within OreCombatConfig.missile_reacquire
  */
 extern ECS_TAG_DECLARE(OreHoming);
 

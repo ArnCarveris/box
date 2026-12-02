@@ -104,65 +104,6 @@ cfg {
   // their level every frame
   export const workLightRate: f32 = 7
 
-  // The flash light of an explosion (ore_explosion, BoomBurst) at scale 1: its peak intensity
-  // and its range, both times the scale of the blast. It fades to 0 over 1 / 4.5 s, the
-  // EffectFlash of BoomBurst, so it fades at 9 * 4.5 times the scale a second as the original's
-  export const explosionPeak: f32 = 9
-  export const explosionRange: f32 = 13
-
-  // The combust of a critter of body radius r (ore_combust, CombustBurst), r clamped to
-  // [combustRadiusMin, combustRadiusMax]: it plays combustLift * r above the critter's position,
-  // scaled by r, its sizes, speeds, spawn volumes and offsets. Its flash light peaks at
-  // combustPeak * sqrt(r) and reaches combustRange + combustRangeRadius * r; it fades to 0 over
-  // 1 / 7 s, the EffectFlash of CombustBurst
-  export const combustRadiusMin: f32 = 0.1
-  export const combustRadiusMax: f32 = 4
-  export const combustLift: f32 = 0.9
-  export const combustPeak: f32 = 4.5
-  export const combustRange: f32 = 3
-  export const combustRangeRadius: f32 = 4
-
-  // The astronaut's hit points. Any damage starts its hurt timer over; after playerRegenDelay
-  // seconds without damage it regenerates playerRegen hit points a second up to the maximum
-  export const playerHp: f32 = 100
-  export const playerRegen: f32 = 2
-  export const playerRegenDelay: f32 = 5
-
-  // The astronaut's pistol: fully automatic, it fires a Tracer of pistolDamage at pistolSpeed
-  // every pistolInterval seconds at the nearest live critter within pistolRange, from pistolY
-  // above the astronaut
-  export const pistolDamage: f32 = 6
-  export const pistolRange: f32 = 9
-  export const pistolInterval: f32 = 0.45
-  export const pistolSpeed: f32 = 30
-  export const pistolY: f32 = 1.3
-
-  // The aim of the weapons: shots and missiles aim turretAimY above a critter's position, the
-  // laser beam turretAimPerRadius times the critter's radius above it. The gun turret leads its
-  // shots by at most leadCap seconds of the target's walk. A missile turns at most
-  // missileTurnRate radians a second (straight at its target within speed / missileTurnRate)
-  // and, when its target is gone, takes the nearest live critter within missileReacquire
-  export const turretAimY: f32 = 0.6
-  export const turretAimPerRadius: f32 = 0.9
-  export const leadCap: f32 = 2
-  export const missileTurnRate: f32 = 6
-  export const missileReacquire: f32 = 6
-
-  // The effects of combat (src/weapons.c, src/buildings.c). The sparks of a laser beam sit back
-  // from its end toward the turret by the target's radius (0.5 without one) times
-  // turretHitInset, at most halfway. A missile explodes splashBlastLift above where it ends, its BoomBurst scaled
-  // clamp(splash radius / splashBlastPer, splashBlastMin, splashBlastMax). A shot that reaches
-  // impactY or below throws up its dust and sparks at that height. A destroyed building
-  // explodes wreckBlastY above the ground at scale wreckBlastScale
-  export const turretHitInset: f32 = 0.9
-  export const splashBlastPer: f32 = 5
-  export const splashBlastMin: f32 = 0.65
-  export const splashBlastMax: f32 = 1.25
-  export const splashBlastLift: f32 = 0.2
-  export const impactY: f32 = 0.05
-  export const wreckBlastY: f32 = 0.55
-  export const wreckBlastScale: f32 = 0.8
-
   // The health bar of a damaged building (etc/ui/health_bar.flecs): hpBarHeight pixels tall,
   // hpBarMargin above the top of the projection of the building's model box and as wide as it,
   // not shown when narrower than hpBarMinWidth. A hpBarBack plate with a 1 pixel hpBarEdge and a
@@ -240,6 +181,75 @@ $ {
 
     // The camera covers camera_glide * dt of the distance to its target every frame
     camera_glide: 5
+  }
+}
+
+$ {
+  OreCombatConfig: {
+    // The astronaut's hit points. Any damage starts its hurt timer over; after player_regen_delay
+    // seconds without damage it regenerates player_regen hit points a second up to the maximum
+    player_hp: 100,
+    player_regen: 2,
+    player_regen_delay: 5,
+
+    // The astronaut's pistol: fully automatic, it fires a Tracer of pistol_damage at pistol_speed
+    // every pistol_interval seconds at the nearest live critter within pistol_range, from pistol_y
+    // above the astronaut
+    pistol_damage: 6,
+    pistol_range: 9,
+    pistol_interval: 0.45,
+    pistol_speed: 30,
+    pistol_y: 1.3,
+
+    // The aim of the weapons: shots and missiles aim turret_aim_y above a critter's position, the
+    // laser beam turret_aim_per_radius times the critter's radius above it. The gun turret leads
+    // its shots by at most lead_cap seconds of the target's walk. A missile turns at most
+    // missile_turn_rate radians a second (straight at its target within speed /
+    // missile_turn_rate) and, when its target is gone, takes the nearest live critter within
+    // missile_reacquire
+    turret_aim_y: 0.6,
+    turret_aim_per_radius: 0.9,
+    lead_cap: 2,
+    missile_turn_rate: 6,
+    missile_reacquire: 6,
+
+    // The effects of combat (src/weapons.c, src/buildings.c). The sparks of a laser beam sit back
+    // from its end toward the turret by the target's radius (0.5 without one) times
+    // turret_hit_inset, at most halfway. A missile explodes splash_blast_lift above where it
+    // ends, its BoomBurst scaled clamp(splash radius / splash_blast_per, splash_blast_min,
+    // splash_blast_max). A shot that reaches impact_y or below throws up its dust and sparks at
+    // that height. A destroyed building explodes wreck_blast_y above the ground at scale
+    // wreck_blast_scale
+    turret_hit_inset: 0.9,
+    splash_blast_per: 5,
+    splash_blast_min: 0.65,
+    splash_blast_max: 1.25,
+    splash_blast_lift: 0.2,
+    impact_y: 0.05,
+    wreck_blast_y: 0.55,
+    wreck_blast_scale: 0.8
+  }
+}
+
+$ {
+  OreBlastConfig: {
+    // The flash light of an explosion (ore_explosion, BoomBurst) at scale 1: its peak intensity
+    // and its range, both times the scale of the blast. It fades to 0 over 1 / 4.5 s, the
+    // EffectFlash of BoomBurst, so it fades at 9 * 4.5 times the scale a second as the original's
+    explosion_peak: 9,
+    explosion_range: 13,
+
+    // The combust of a critter of body radius r (ore_combust, CombustBurst), r clamped to
+    // [combust_radius_min, combust_radius_max]: it plays combust_lift * r above the critter's
+    // position, scaled by r, its sizes, speeds, spawn volumes and offsets. Its flash light peaks
+    // at combust_peak * sqrt(r) and reaches combust_range + combust_range_radius * r; it fades to
+    // 0 over 1 / 7 s, the EffectFlash of CombustBurst
+    combust_radius_min: 0.1,
+    combust_radius_max: 4,
+    combust_lift: 0.9,
+    combust_peak: 4.5,
+    combust_range: 3,
+    combust_range_radius: 4
   }
 }
 

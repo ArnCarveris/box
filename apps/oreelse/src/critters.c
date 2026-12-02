@@ -809,18 +809,20 @@ static void OreWaves(
 }
 
 /** Kill the astronaut when it has no hit points left (ore_player_die: the splat, the fall and
- * the lost game), else count the time since it was hurt and after cfg.playerRegenDelay seconds
- * regenerate cfg.playerRegen hit points a second, not while aboard a rocket.
+ * the lost game), else count the time since it was hurt and after
+ * OreCombatConfig.player_regen_delay seconds regenerate OreCombatConfig.player_regen hit points a
+ * second, not while aboard a rocket.
  *
- * @param it Iterator over the astronaut with its health, while playing
+ * @param it Iterator over the astronaut with its health, with OreCombatConfig, while playing
  */
 static void OrePlayerHealth(
     ecs_iter_t *it)
 {
     OreHealth *health = ecs_field(it, OreHealth, 1);
     OreHurt *hurt = ecs_field(it, OreHurt, 2);
-    float regen = ORE_CFG(it->world, "playerRegen");
-    float delay = ORE_CFG(it->world, "playerRegenDelay");
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 4);
+    float regen = cfg->player_regen;
+    float delay = cfg->player_regen_delay;
     bool aboard = ore_rocket_aboard(it->world);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1271,7 +1273,8 @@ void ore_critters_import(
             { .id = ecs_id(OrePlayer), .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreHurt), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OreCombatConfig), .src.id = ecs_id(OreCombatConfig), .inout = EcsIn }
         },
         .callback = OrePlayerHealth
     });

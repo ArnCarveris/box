@@ -352,7 +352,7 @@ prefab BoomBurst {
 
   // The flash light of oreExplosion 0.45 above the blast, warm white: it starts at its peak and
   // fades linearly to 0 over 1 / 4.5 s. ore_explosion sets the peak and the range of a play to
-  // cfg.explosionPeak and cfg.explosionRange times the scale of the blast
+  // OreBlastConfig.explosion_peak and OreBlastConfig.explosion_range times the scale of the blast
   light {
     Position: {0, 0.45, 0}
     Rgb: {255, 224, 181}
