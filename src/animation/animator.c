@@ -15,6 +15,16 @@ typedef struct animator_binding_t {
     ecs_ref_t ref;              /**< AnimationTrack of the track */
 } animator_binding_t;
 
+/** The bindings of an animator that write one component of one entity */
+typedef struct animator_group_t {
+    ecs_entity_t target;        /**< Entity the bindings write */
+    ecs_entity_t component;     /**< Component the bindings write */
+    ecs_size_t size;            /**< Size of the component */
+    int32_t first;              /**< Index of the first binding of the group */
+    int32_t count;              /**< Bindings in the group */
+    ecs_ref_t ref;              /**< The component of the target, 0 until the first write */
+} animator_group_t;
+
 /** Private state of an entity with Animator: the resolved tracks of its clip */
 typedef struct AnimatorState {
     ecs_entity_t clip;      /**< Clip the bindings were built for */
@@ -32,6 +42,7 @@ typedef struct AnimatorState {
     AnimationMode mode;     /**< Animator.mode of the previous frame */
     ecs_vec_t bindings;     /**< animator_binding_t, the valid tracks with a target */
     ecs_vec_t previous;     /**< animator_binding_t, the bindings before the last build */
+    ecs_vec_t groups;       /**< animator_group_t, the bindings by target and component */
     ecs_vec_t warned;       /**< ecs_entity_t, tracks whose missing target was reported */
 } AnimatorState;
 
@@ -46,6 +57,7 @@ static void box_animator_state_free(
 {
     ecs_vec_fini_t(NULL, &s->bindings, animator_binding_t);
     ecs_vec_fini_t(NULL, &s->previous, animator_binding_t);
+    ecs_vec_fini_t(NULL, &s->groups, animator_group_t);
     ecs_vec_fini_t(NULL, &s->warned, ecs_entity_t);
 }
 
@@ -226,6 +238,60 @@ static bool box_animator_rebound(
     return result;
 }
 
+/** Order bindings by target, then component, then track.
+ *
+ * @param a The first binding
+ * @param b The second binding
+ * @return Negative, zero or positive as the first orders before, with or after the second
+ */
+static int box_animator_binding_compare(
+    const void *a,
+    const void *b)
+{
+    const animator_binding_t *x = a, *y = b;
+    int result = (x->target > y->target) - (x->target < y->target);
+    if (!result) {
+        result = (x->state.component > y->state.component) -
+            (x->state.component < y->state.component);
+    }
+
+    if (!result) {
+        result = (x->track > y->track) - (x->track < y->track);
+    }
+
+    return result;
+}
+
+/** Sort the bindings of an animator and group them by the component of the entity they write.
+ *
+ * @param s The state
+ */
+static void box_animator_group(
+    AnimatorState *s)
+{
+    animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
+    int32_t i, count = ecs_vec_count(&s->bindings);
+    animator_group_t *g = NULL;
+    ecs_vec_clear(&s->groups);
+    if (count > 1) {
+        qsort(b, (size_t)count, sizeof(animator_binding_t), box_animator_binding_compare);
+    }
+
+    for (i = 0; i < count; i ++) {
+        if (!g || g->target != b[i].target || g->component != b[i].state.component) {
+            g = ecs_vec_append_t(NULL, &s->groups, animator_group_t);
+            *g = (animator_group_t){
+                .target = b[i].target,
+                .component = b[i].state.component,
+                .size = b[i].state.size,
+                .first = i
+            };
+        }
+
+        g->count ++;
+    }
+}
+
 /** Rebuild the bindings of an animator: the target of each track of its clip.
  *
  * @param world The world
@@ -270,6 +336,8 @@ static bool box_animator_build(
             box_animator_bind(world, e, s, it.entities[i]);
         }
     }
+
+    box_animator_group(s);
 
     return result || box_animator_rebound(s);
 }
@@ -329,8 +397,9 @@ static bool box_animator_finished(
     return result;
 }
 
-/** Sample every bound track at a time and write the values into the targets. A track whose
- * value equals what the member already holds writes nothing and emits no OnSet.
+/** Sample every bound track at a time and write the values into the targets, one component at
+ * a time with one OnSet per changed component. A component whose members already hold the
+ * values of its tracks is not written and emits no OnSet.
  *
  * @param world The world
  * @param stage The stage the system writes through
@@ -344,26 +413,49 @@ static void box_animator_write(
     float time)
 {
     animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
-    int32_t i, count = ecs_vec_count(&s->bindings);
+    animator_group_t *g = ecs_vec_first_t(&s->groups, animator_group_t);
+    int32_t i, j, count = ecs_vec_count(&s->groups);
     for (i = 0; i < count; i ++) {
-        const AnimationTrack *t = ecs_ref_get(world, &b[i].ref, AnimationTrack);
-        if (!ecs_is_alive(world, b[i].target)) {
+        if (!ecs_is_alive(world, g[i].target)) {
             s->dirty = true;
-        } else if (t && ecs_vec_count(&t->curve.keys) &&
-            ecs_is_alive(world, b[i].state.component))
-        {
+            continue;
+        }
+
+        if (!ecs_is_alive(world, g[i].component)) {
+            continue;
+        }
+
+        if (!g[i].ref.entity && ecs_get_table(world, g[i].target)) {
+            g[i].ref = ecs_ref_init_id(world, g[i].target, g[i].component);
+        }
+
+        void *ptr = g[i].ref.entity ? ecs_ref_get_id(world, &g[i].ref, g[i].component) : NULL;
+        const void *cur = ptr ? ptr : ecs_get_id(world, g[i].target, g[i].component);
+        bool changed = false;
+        for (j = g[i].first; j < g[i].first + g[i].count; j ++) {
+            const AnimationTrack *t = ecs_ref_get(world, &b[j].ref, AnimationTrack);
+            if (!t || !ecs_vec_count(&t->curve.keys)) {
+                continue;
+            }
+
             float value = box_curve_value(&t->curve, time, 0.0f);
-            const void *cur = ecs_get_id(world, b[i].target, b[i].state.component);
-            if (cur && box_animation_equals(b[i].state.kind,
-                ECS_OFFSET(cur, b[i].state.offset), value))
+            if (cur && box_animation_equals(b[j].state.kind,
+                ECS_OFFSET(cur, b[j].state.offset), value))
             {
                 continue;
             }
 
-            void *ptr = ecs_ensure_id(stage, b[i].target, b[i].state.component,
-                (size_t)b[i].state.size);
-            box_animation_store(b[i].state.kind, ECS_OFFSET(ptr, b[i].state.offset), value);
-            ecs_modified_id(stage, b[i].target, b[i].state.component);
+            if (!ptr) {
+                ptr = ecs_ensure_id(stage, g[i].target, g[i].component, (size_t)g[i].size);
+                cur = ptr;
+            }
+
+            box_animation_store(b[j].state.kind, ECS_OFFSET(ptr, b[j].state.offset), value);
+            changed = true;
+        }
+
+        if (changed) {
+            ecs_modified_id(stage, g[i].target, g[i].component);
         }
     }
 }
@@ -380,13 +472,13 @@ static void box_animator_dynamic(
     ecs_world_t *stage,
     const AnimatorState *s)
 {
-    const animator_binding_t *b = ecs_vec_first_t(&s->bindings, animator_binding_t);
-    int32_t i, count = ecs_vec_count(&s->bindings);
+    const animator_group_t *g = ecs_vec_first_t(&s->groups, animator_group_t);
+    int32_t i, count = ecs_vec_count(&s->groups);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t c = b[i].state.component;
+        ecs_entity_t c = g[i].component;
         bool transform = c == ecs_id(Position) || c == ecs_id(Rotation) || c == ecs_id(Scale);
-        if (transform && !ecs_owns_id(world, b[i].target, DynamicTransform)) {
-            ecs_add_id(stage, b[i].target, DynamicTransform);
+        if (transform && !ecs_owns_id(world, g[i].target, DynamicTransform)) {
+            ecs_add_id(stage, g[i].target, DynamicTransform);
         }
     }
 }
