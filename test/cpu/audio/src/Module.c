@@ -824,6 +824,24 @@ void Module_member_ranges(void) {
     test_uint(ecs_get(world, follow, EcsMember)->unit, EcsSeconds);
     test_assert(!ecs_has(world, depth_mod, EcsMemberRanges));
 
+    ecs_entity_t tempo = ecs_lookup_child(world, ecs_id(Transport), "tempo");
+    ecs_entity_t timing = ecs_lookup_child(world, ecs_id(TrackHumanize), "timing");
+    ecs_entity_t offset = ecs_lookup_child(world, ecs_id(AudioClip), "offset");
+    test_assert(tempo && timing && offset);
+
+    r = ecs_get(world, tempo, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_TEMPO_MIN);
+    test_flt(r->value.max, BOX_AUDIO_TEMPO_MAX);
+
+    r = ecs_get(world, timing, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_SEQ_TIMING_MAX);
+    test_uint(ecs_get(world, timing, EcsMember)->unit, EcsMilliSeconds);
+
+    test_assert(!ecs_has(world, offset, EcsMemberRanges));
+    test_uint(ecs_get(world, offset, EcsMember)->unit, EcsSeconds);
+
     const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
     const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
     int32_t i, found = 0;

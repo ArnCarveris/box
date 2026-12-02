@@ -1044,6 +1044,7 @@ static void box_audio_music_register(
     box_types_default(world, Track, { .priority = BOX_AUDIO_TRACK_PRIORITY });
     ECS_META_COMPONENT(world, ClipPlacement);
     box_types_default(world, ClipPlacement, { .gain = 1.0f });
+    box_audio_sequencer_members_init(world);
 }
 
 /** Copy an AudioEffectState: the copy keeps the effect component and its kind, which the

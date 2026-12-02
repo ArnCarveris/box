@@ -5,6 +5,7 @@
  */
 
 #include "module.h"
+#include <math.h>
 
 /** Get the Flecs unit of a box_audio_unit_t.
  *
@@ -244,4 +245,53 @@ void box_audio_modulator_members_init(
         { "value", 0, 1 });
     box_audio_members(world, AudioMacroMap,
         { "curve", -1, 1 });
+}
+
+void box_audio_sequencer_members_init(
+    ecs_world_t *world)
+{
+    float beat_max = (float)BOX_AUDIO_BEAT_MAX;
+    box_audio_members(world, Transport,
+        { "tempo", BOX_AUDIO_TEMPO_MIN, BOX_AUDIO_TEMPO_MAX },
+        { "beats_per_bar", 1, BOX_AUDIO_SIGNATURE_MAX },
+        { "beat_unit", 1, BOX_AUDIO_SIGNATURE_MAX },
+        { "position", -beat_max, beat_max },
+        { "loop_start", -beat_max, beat_max },
+        { "loop_end", -beat_max, beat_max },
+        { "lookahead", (float)BOX_AUDIO_LOOKAHEAD_MIN, (float)BOX_AUDIO_LOOKAHEAD_MAX,
+            BOX_AUDIO_UNIT_SECONDS });
+    box_audio_members(world, Song,
+        { "tempo", BOX_AUDIO_TEMPO_MIN, BOX_AUDIO_TEMPO_MAX },
+        { "beats_per_bar", 1, BOX_AUDIO_SIGNATURE_MAX },
+        { "beat_unit", 1, BOX_AUDIO_SIGNATURE_MAX },
+        { "beats", 0, beat_max });
+    box_audio_members(world, Instrument,
+        { "velocity_curve", 0, BOX_AUDIO_NOTE_CURVE_MAX },
+        { "release", BOX_AUDIO_RELEASE_FADE_MIN, BOX_AUDIO_RELEASE_FADE_MAX,
+            BOX_AUDIO_UNIT_SECONDS },
+        { "spread", 0, 1 });
+    box_audio_members(world, Note,
+        { "start", 0, beat_max },
+        { "duration", 0, beat_max },
+        { "velocity", 0, 1 },
+        { "pan", -1, 1 });
+    box_audio_members(world, NoteClip,
+        { "length", (float)BOX_AUDIO_CLIP_LENGTH_MIN, beat_max });
+    box_audio_members(world, AudioClip,
+        { "offset", 0, 0, BOX_AUDIO_UNIT_SECONDS },
+        { "length", (float)BOX_AUDIO_CLIP_LENGTH_MIN, beat_max });
+    box_audio_members(world, AutomationClip,
+        { "length", (float)BOX_AUDIO_CLIP_LENGTH_MIN, beat_max });
+    box_audio_members(world, TrackHumanize,
+        { "timing", 0, (float)BOX_AUDIO_SEQ_TIMING_MAX, BOX_AUDIO_UNIT_MILLISECONDS },
+        { "velocity", 0, 1 });
+    box_audio_members(world, Track,
+        { "priority", 0, (float)BOX_AUDIO_PRIORITY_MAX },
+        { "swing", 0, (float)BOX_AUDIO_SEQ_SWING_MAX });
+    box_audio_members(world, ClipPlacement,
+        { "start", -beat_max, beat_max },
+        { "duration", 0, beat_max },
+        { "offset", 0, beat_max },
+        { "gain", 0, BOX_AUDIO_VOLUME_MAX },
+        { "transpose", 12.0f * log2f(BOX_AUDIO_PITCH_MIN), 12.0f * log2f(BOX_AUDIO_PITCH_MAX) });
 }

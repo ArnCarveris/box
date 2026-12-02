@@ -151,6 +151,13 @@ void box_audio_timeline_update(
  * stays well inside int64 and below 2^53, where doubles still count whole beats */
 #define BOX_AUDIO_BEAT_MAX 2147483648.0
 
+/** Shortest and longest lookahead in seconds */
+#define BOX_AUDIO_LOOKAHEAD_MIN 0.05
+#define BOX_AUDIO_LOOKAHEAD_MAX 0.5
+
+/** Largest top and bottom of a time signature */
+#define BOX_AUDIO_SIGNATURE_MAX 64
+
 /** Beats two segments may differ by at their seam and still follow each other */
 #define BOX_AUDIO_SEAM 1e-9
 

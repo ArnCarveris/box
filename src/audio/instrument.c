@@ -18,9 +18,6 @@
 /** Longest duration of a note in beats */
 #define BOX_AUDIO_NOTE_BEATS_MAX 1000000.0
 
-/** Largest exponent of the velocity in the gain of a note */
-#define BOX_AUDIO_NOTE_CURVE_MAX 16.0f
-
 /** The pitch ratio of a note, clamped to the limits of the core with one warning per
  * instrument.
  *

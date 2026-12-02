@@ -12,13 +12,6 @@
 #include <math.h>
 #include <stdio.h>
 
-/** Shortest and longest lookahead in seconds */
-#define BOX_AUDIO_LOOKAHEAD_MIN 0.05
-#define BOX_AUDIO_LOOKAHEAD_MAX 0.5
-
-/** Largest top and bottom of a time signature */
-#define BOX_AUDIO_SIGNATURE_MAX 64
-
 /** Loop wraps a quantized play looks past the window for a boundary before it gives up */
 #define BOX_AUDIO_QUANTIZE_WRAPS 4
 

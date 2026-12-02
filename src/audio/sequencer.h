@@ -35,6 +35,15 @@ extern ECS_COMPONENT_DECLARE(AudioInstrumentState);
 /** Shortest pass of a looping placement in beats; a shorter clip loops at this length */
 #define BOX_AUDIO_CLIP_LENGTH_MIN (1.0 / 64.0)
 
+/** Largest swing of a track */
+#define BOX_AUDIO_SEQ_SWING_MAX 0.75
+
+/** Largest humanized timing of a track, in milliseconds */
+#define BOX_AUDIO_SEQ_TIMING_MAX 50.0
+
+/** Largest exponent of the velocity in the gain of a note */
+#define BOX_AUDIO_NOTE_CURVE_MAX 16.0f
+
 /** A note of a NoteClip in the order the sequencer plays them */
 typedef struct box_audio_clip_note_t {
     float start;            /**< Its start */

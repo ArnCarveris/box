@@ -23,12 +23,6 @@
  * script */
 #define BOX_AUDIO_SEQ_EPSILON 1e-6
 
-/** Largest swing of a track */
-#define BOX_AUDIO_SEQ_SWING_MAX 0.75
-
-/** Largest humanized timing of a track, in milliseconds */
-#define BOX_AUDIO_SEQ_TIMING_MAX 50.0
-
 /** Get the beats a note sounds.
  *
  * @param n The note
@@ -832,7 +826,8 @@ static uint8_t box_audio_track_priority(
 {
     int32_t priority = tk->priority;
 
-    return (uint8_t)(priority > 0 ? (priority < 255 ? priority : 255) : 0);
+    return (uint8_t)(priority > 0 ? (priority < (int32_t)BOX_AUDIO_PRIORITY_MAX ? priority :
+        (int32_t)BOX_AUDIO_PRIORITY_MAX) : 0);
 }
 
 /** Swing a beat of the timeline: within each pair of steps from beat 0 the first step
