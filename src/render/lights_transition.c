@@ -26,7 +26,7 @@ done:
 }
 
 /** Get the uniform world scale the extract applied to the range of a point or spot light, from
- * the range of the light of the list and the range of its target (box_lights_point_light).
+ * the range of the light of the list and the range of its target (box_lights_punctual).
  *
  * @param lt The transition of the light
  * @param light The light of the list
@@ -149,17 +149,18 @@ void box_lights_collect_leaving(
 
         s = box_lights_ensure(l, box_view_scene_of(world, lt->entity));
         s->has_lights = true;
+        PointLight point;
+        SpotLight spot;
         if (lt->kind == 1) {
-            PointLight p;
-            ecs_os_memcpy(&p, lt->value, ECS_SIZEOF(PointLight));
-            box_lights_point_light(s, lt->entity, transform, lt->has_rgb ? &lt->rgb : NULL,
-                &p, lt);
+            ecs_os_memcpy(&point, lt->value, ECS_SIZEOF(PointLight));
         } else if (lt->kind == 2) {
-            SpotLight sp;
-            ecs_os_memcpy(&sp, lt->value, ECS_SIZEOF(SpotLight));
-            box_lights_spot_light(s, lt->entity, transform, lt->has_rgb ? &lt->rgb : NULL,
-                &sp, lt);
+            ecs_os_memcpy(&spot, lt->value, ECS_SIZEOF(SpotLight));
+        } else {
+            continue;
         }
+
+        box_lights_punctual(s, lt->entity, transform, lt->has_rgb ? &lt->rgb : NULL,
+            lt->kind == 1 ? &point : NULL, lt->kind == 2 ? &spot : NULL, lt);
     }
 }
 

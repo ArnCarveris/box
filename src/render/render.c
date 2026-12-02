@@ -724,6 +724,8 @@ void BoxRenderImport(
     box_render_atmosphere_init(world);
     box_render_particles_init(world);
     box_render_lights_init(world);
+    box_render_fog_init(world);
+    box_render_stars_init(world);
     box_render_planar_init(world);
     box_render_water_ripples_init(world);
     box_render_water_spectrum_init(world);

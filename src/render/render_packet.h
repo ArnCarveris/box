@@ -1257,11 +1257,13 @@ typedef struct box_render_view_t {
     int32_t planet_count;       /**< Planet atmospheres the view draws, back to front, filled
                                  *   by the atmosphere extract for a lit view with a depth */
     int32_t star_first;         /**< Index of the first star field of the view in the packet */
-    int32_t star_count;         /**< Star fields the view draws, filled by the light extract
-                                 *   for a lit view with a perspective camera with a depth */
+    int32_t star_count;         /**< Star fields the view draws, filled by the star field
+                                 *   extract for a lit view with a perspective camera with a
+                                 *   depth */
     int32_t fog_first;          /**< Index of the first fog volume of the view in the packet */
     int32_t fog_count;          /**< Fog volumes the view draws, back to front, filled by the
-                                 *   light extract for a lit view with LightSettings.fog_volumes */
+                                 *   fog volume extract for a lit view with
+                                 *   LightSettings.fog_volumes */
     float fog_distance;         /**< LightSettings.fog_distance of the view, filled with its
                                  *   fog volumes, resolved by box_render_fog_distance */
     ViewDebug debug;            /**< View.debug, copied by a capture of the camera of a view;
@@ -1655,8 +1657,8 @@ typedef struct box_render_planet_atmos_t {
     ecs_entity_t entity;    /**< Entity with the PlanetAtmosphere */
 } box_render_planet_atmos_t;
 
-/** The stars of a StarField a view draws, resolved by the light extract (stars.c): its values
- * clamped to their ranges and the rotation of its entity. */
+/** The stars of a StarField a view draws, resolved by the star field extract (stars.c): its
+ * values clamped to their ranges and the rotation of its entity. */
 typedef struct box_render_star_field_t {
     float rotation[3][4];   /**< Unit X, Y and Z axes of the world rotation of the entity, w
                              *   unused; the band is the plane of X and Z */

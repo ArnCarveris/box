@@ -1,6 +1,6 @@
 /**
  * @file render/fog_volumes.c
- * @brief Gives every lit view the FogVolumes of its scene in its frustum, for the light extract.
+ * @brief Gives every lit view the FogVolumes of its scene in its frustum.
  *
  * A lit view gets the volumes of its scene in its frustum and its unbounded ones, back to front,
  * at most BOX_RENDER_FOG_VOLUMES_MAX, unbounded ones before the nearest bounded ones, and its
@@ -34,7 +34,15 @@ struct box_render_fog_t {
     ecs_vec_t fog_over;     /**< ecs_entity_t, the views that saw more fog volumes than they
                              *   draw in the last frame, which were warned about */
     ecs_vec_t fog_over_next; /**< ecs_entity_t, those views of this frame */
+    box_render_fog_stats_t stats; /**< Counters of the last extract */
 };
+
+/** Singleton that owns the state of the fog volume extract */
+typedef struct RenderFog {
+    box_render_fog_t *state; /**< The state */
+} RenderFog;
+
+static ECS_COMPONENT_DECLARE(RenderFog);
 
 /** Seed of the fog volume noise */
 #define BOX_FOG_NOISE_SEED (0x9E3779B9u)
@@ -376,14 +384,29 @@ static bool box_fog_listed(
     return result;
 }
 
-void box_render_fog_views(
-    ecs_world_t *world,
-    box_render_fog_t *l,
-    box_render_packet_t *p,
-    box_render_lights_stats_t *stats)
+/** Give every lit view with LightSettings.fog_volumes the FogVolumes of the scene of its camera
+ * that may be in its frustum and the never culled FogVolumeUnbounded ones, back to front by the
+ * distance of their centers from the camera, and its LightSettings.fog_distance.
+ *
+ * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
+ * nearest, and warns once. Views without a view entity, unlit views and cameras without a depth
+ * range get none.
+ *
+ * The records go after those of the views before, with the noise offsets at the time of the
+ * packet.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxRenderExtractFogVolumes(
+    ecs_iter_t *it)
 {
+    box_render_fog_t *l = it->ctx;
+    ecs_world_t *world = it->world;
+    box_render_packet_t *p = box_render_packet(world);
+    box_render_fog_stats_t *stats = &l->stats;
     const box_fog_volume_t *fogs = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), fog_count = 0;
+    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
     ecs_vec_clear(&l->fog_over_next);
     box_fog_collect(world, l, p);
     fogs = ecs_vec_first_t(&l->fog_volumes, box_fog_volume_t);
@@ -434,7 +457,7 @@ void box_render_fog_views(
             }
 
             *ecs_vec_append_t(NULL, &l->fog_over_next, ecs_entity_t) = v->view;
-            stats->fog_dropped += seen - BOX_RENDER_FOG_VOLUMES_MAX;
+            stats->dropped += seen - BOX_RENDER_FOG_VOLUMES_MAX;
             seen = BOX_RENDER_FOG_VOLUMES_MAX;
         }
 
@@ -446,7 +469,7 @@ void box_render_fog_views(
         }
 
         v->fog_count = seen;
-        stats->fog_volumes += seen;
+        stats->volumes += seen;
     }
 
     ecs_vec_t swap = l->fog_over;
@@ -455,7 +478,22 @@ void box_render_fog_views(
 }
 
 
-box_render_fog_t* box_render_fog_new(
+/** Free the state of the fog volume extract.
+ *
+ * @param ctx The state
+ */
+static void box_fog_free(
+    void *ctx)
+{
+    box_render_fog_t *fog = ctx;
+    ecs_vec_fini_t(NULL, &fog->fog_volumes, box_fog_volume_t);
+    ecs_vec_fini_t(NULL, &fog->fog_order, box_fog_order_t);
+    ecs_vec_fini_t(NULL, &fog->fog_over, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &fog->fog_over_next, ecs_entity_t);
+    ecs_os_free(fog);
+}
+
+void box_render_fog_init(
     ecs_world_t *world)
 {
     box_render_fog_t *result = ecs_os_calloc_t(box_render_fog_t);
@@ -479,18 +517,25 @@ box_render_fog_t* box_render_fog_new(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    return result;
+    ECS_COMPONENT_DEFINE(world, RenderFog);
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "extract.FogVolumes" }),
+        .phase = RenderExtract,
+        .run = BoxRenderExtractFogVolumes,
+        .ctx = result
+    });
+    box_state_hooks(world, RenderFog, box_fog_free);
+    ecs_singleton_set(world, RenderFog, { result });
 }
 
-void box_render_fog_free(
-    box_render_fog_t *fog)
+void box_render_fog_stats(
+    const ecs_world_t *world,
+    box_render_fog_stats_t *stats)
 {
+    const box_render_fog_t *fog = box_state(world, RenderFog);
+    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
     if (fog) {
-        ecs_vec_fini_t(NULL, &fog->fog_volumes, box_fog_volume_t);
-        ecs_vec_fini_t(NULL, &fog->fog_order, box_fog_order_t);
-        ecs_vec_fini_t(NULL, &fog->fog_over, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &fog->fog_over_next, ecs_entity_t);
-        ecs_os_free(fog);
+        *stats = fog->stats;
     }
 }
 

@@ -327,27 +327,38 @@ typedef struct box_render_lights_stats_t {
     int64_t upload_bytes;       /**< Bytes the last extract uploaded into light buffers */
     int32_t shadow_tiles;       /**< Shadow atlas tiles of every scene */
     int32_t shadow_dropped;     /**< Shadow casting lights a view sees that got no tile */
-    int32_t fog_volumes;        /**< Fog volume records of every view */
-    int32_t fog_dropped;        /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
 } box_render_lights_stats_t;
 
-/** Fog volumes the light extract gives the views, see box_render_fog_views */
+/** Counters of the fog volume extract of a world */
+typedef struct box_render_fog_stats_t {
+    int32_t volumes;            /**< Fog volume records of every view */
+    int32_t dropped;            /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
+} box_render_fog_stats_t;
+
+/** State of the fog volume extract */
 typedef struct box_render_fog_t box_render_fog_t;
 
-/** Create the state of the fog volumes of the views and its query.
+/** Create the fog volume extract, which gives every lit view with LightSettings.fog_volumes the
+ * FogVolumes of the scene of its camera that may be in its frustum and the FogVolumeUnbounded
+ * ones, back to front, and its LightSettings.fog_distance.
+ *
+ * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
+ * nearest, and warns once. Views without a view entity, unlit views and cameras without a depth
+ * range get none.
  *
  * @param world The world
- * @return The state
  */
-box_render_fog_t* box_render_fog_new(
+void box_render_fog_init(
     ecs_world_t *world);
 
-/** Free the state of the fog volumes of the views.
+/** Read the counters of the fog volume extract of a world.
  *
- * @param fog The state, NULL for none
+ * @param world The world
+ * @param stats Receives the counters, all zero without the extract
  */
-void box_render_fog_free(
-    box_render_fog_t *fog);
+void box_render_fog_stats(
+    const ecs_world_t *world,
+    box_render_fog_stats_t *stats);
 
 /** Texels along each edge of the fog volume noise texture */
 #define BOX_RENDER_FOG_NOISE_SIZE (BOX_FROXEL_NOISE_SIZE)
@@ -378,27 +389,6 @@ void box_render_fog_noise_mip(
     const uint8_t *src,
     int32_t size,
     uint8_t *dst);
-
-/** Give every lit view with LightSettings.fog_volumes the FogVolumes of the scene of its camera
- * that may be in its frustum and the FogVolumeUnbounded ones, which are never culled, back to
- * front by the distance of their centers from the camera, the unbounded ones last, and its
- * LightSettings.fog_distance.
- *
- * A view that sees more than BOX_RENDER_FOG_VOLUMES_MAX keeps the unbounded ones, then the
- * nearest, and warns once.
- * Views without a view entity, unlit views and cameras without a depth range get none. The
- * records go after those of the views before, with the noise offsets at the time of the packet.
- *
- * @param world The world
- * @param fog The state
- * @param p The packet, whose views are lit
- * @param stats Counters of the light extract, which count the records and dropped volumes
- */
-void box_render_fog_views(
-    ecs_world_t *world,
-    box_render_fog_t *fog,
-    box_render_packet_t *p,
-    box_render_lights_stats_t *stats);
 
 /** Resolve LightSettings.fog_distance: 0 is BOX_FROXEL_DISTANCE_DEFAULT, else at least
  * BOX_FROXEL_DISTANCE_MIN.
@@ -762,27 +752,21 @@ uint32_t box_render_origin_repeats(
  * over this many for foam scales of a few binary decimals */
 #define BOX_RENDER_WATER_ORIGIN_PERIOD (5000.0)
 
-/** Star fields the light extract gives the views, see box_render_star_views */
+/** State of the star field extract */
 typedef struct box_render_stars_t box_render_stars_t;
 
 /** Radius in pixels below which a star is drawn as a point, its energy spread with a tent filter
  * over the at most two by two pixels nearest its center */
 #define BOX_RENDER_STAR_MIN_RADIUS (0.5f)
 
-/** Create the state of the star fields of the views and its query.
+/** Create the star field extract, which gives every lit view with a perspective camera with a
+ * depth range the StarFields of the scene of its camera, by entity id. A StarField with count 0
+ * is left out. Views without a view entity and captures get none.
  *
  * @param world The world
- * @return The state
  */
-box_render_stars_t* box_render_stars_new(
+void box_render_stars_init(
     ecs_world_t *world);
-
-/** Free the state of the star fields of the views.
- *
- * @param stars The state, NULL for none
- */
-void box_render_stars_free(
-    box_render_stars_t *stars);
 
 /** Write the record of a StarField: its values clamped to their ranges and the unit axes of the
  * rotation of a world transform, the identity without one.
@@ -797,19 +781,6 @@ void box_render_star_record(
     const WorldTransform *transform,
     ecs_entity_t entity,
     box_render_star_field_t *out);
-
-/** Give every lit view with a perspective camera with a depth range the StarFields of the scene
- * of its camera, by entity id, after the records of the views before. A StarField with count 0
- * is left out. Views without a view entity and captures get none.
- *
- * @param world The world
- * @param stars The state
- * @param p The packet, whose views are lit
- */
-void box_render_star_views(
-    ecs_world_t *world,
-    box_render_stars_t *stars,
-    box_render_packet_t *p);
 
 /** A star of a star field as etc/shaders/star_field.wgsl generates it */
 typedef struct box_render_star_t {

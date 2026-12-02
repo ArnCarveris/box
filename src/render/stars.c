@@ -1,7 +1,7 @@
 /**
  * @file render/stars.c
- * @brief Gives every lit 3D view the StarFields of its scene, for the light extract, and
- * generates the stars as etc/shaders/star_field.wgsl does.
+ * @brief Gives every lit 3D view the StarFields of its scene and generates the stars as
+ * etc/shaders/star_field.wgsl does.
  *
  * The fields are collected once per frame by entity id; a lit view with a perspective camera
  * with a depth range gets those of the scene of its camera.
@@ -31,6 +31,13 @@ struct box_render_stars_t {
     ecs_query_t *query;     /**< Entities with StarField, their transform and scene */
     ecs_vec_t fields;       /**< box_star_field_t, the star fields of this frame */
 };
+
+/** Singleton that owns the state of the star field extract */
+typedef struct RenderStars {
+    box_render_stars_t *state; /**< The state */
+} RenderStars;
+
+static ECS_COMPONENT_DECLARE(RenderStars);
 
 /** Order star fields by the id of their entity.
  *
@@ -131,11 +138,18 @@ static void box_star_collect(
     }
 }
 
-void box_render_star_views(
-    ecs_world_t *world,
-    box_render_stars_t *s,
-    box_render_packet_t *p)
+/** Give every lit view with a perspective camera with a depth range the StarFields of the scene
+ * of its camera, by entity id, after the records of the views before. A StarField with count 0
+ * is left out. Views without a view entity and captures get none.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxRenderExtractStarFields(
+    ecs_iter_t *it)
 {
+    box_render_stars_t *s = it->ctx;
+    ecs_world_t *world = it->world;
+    box_render_packet_t *p = box_render_packet(world);
     const box_star_field_t *fields = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), field_count = 0;
     box_star_collect(world, s);
@@ -256,7 +270,19 @@ void box_render_star_sample(
     }
 }
 
-box_render_stars_t* box_render_stars_new(
+/** Free the state of the star field extract.
+ *
+ * @param ctx The state
+ */
+static void box_stars_free(
+    void *ctx)
+{
+    box_render_stars_t *s = ctx;
+    ecs_vec_fini_t(NULL, &s->fields, box_star_field_t);
+    ecs_os_free(s);
+}
+
+void box_render_stars_init(
     ecs_world_t *world)
 {
     box_render_stars_t *result = ecs_os_calloc_t(box_render_stars_t);
@@ -277,14 +303,13 @@ box_render_stars_t* box_render_stars_new(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    return result;
-}
-
-void box_render_stars_free(
-    box_render_stars_t *s)
-{
-    if (s) {
-        ecs_vec_fini_t(NULL, &s->fields, box_star_field_t);
-        ecs_os_free(s);
-    }
+    ECS_COMPONENT_DEFINE(world, RenderStars);
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "extract.StarFields" }),
+        .phase = RenderExtract,
+        .run = BoxRenderExtractStarFields,
+        .ctx = result
+    });
+    box_state_hooks(world, RenderStars, box_stars_free);
+    ecs_singleton_set(world, RenderStars, { result });
 }

@@ -151,8 +151,6 @@ typedef struct box_render_lights_t {
     ecs_query_t *atlases;       /**< Entities with ShadowAtlas */
     ecs_query_t *atmospheres;   /**< Entities with Atmosphere, NULL without box.atmosphere */
     ecs_query_t *times;         /**< Entities with TimeOfDay, NULL without box.atmosphere */
-    box_render_fog_t *fog;      /**< Fog volumes of the views, see box_render_fog_views */
-    box_render_stars_t *stars;  /**< Star fields of the views, see box_render_star_views */
     box_render_transitions_t *transitions; /**< State of the transition extract, which lists
                                  *   the lights that transition, NULL without it */
     ecs_vec_t scenes;           /**< box_light_scene_t */
@@ -237,40 +235,74 @@ void box_lights_cone(
     float outer,
     box_render_light_t *out);
 
-/** Add a point light to its scene, with its tile when it casts shadows. A light that
- * transitions is added while its target lights nothing, as it renders on its way.
+/** Prepare the empty shadow atlas state of a scene.
  *
  * @param s The scene
- * @param e The light entity
- * @param transform Its world transform
- * @param rgb Its color, NULL for white
- * @param p The light
- * @param lt Its transition in this frame, NULL for none
  */
-void box_lights_point_light(
-    box_light_scene_t *s,
-    ecs_entity_t e,
-    const WorldTransform *transform,
-    const Rgb *rgb,
-    const PointLight *p,
-    const box_render_light_transition_t *lt);
+void box_lights_atlas_init(
+    box_light_scene_t *s);
 
-/** Add a spot light to its scene, with its tile when it casts shadows. A light that
+/** Free the shadow atlas state of a scene; its atlas is released by the caller.
+ *
+ * @param s The scene
+ */
+void box_lights_atlas_fini(
+    box_light_scene_t *s);
+
+/** Destroy the shadow atlas of a scene and its tile buffer when it has them.
+ *
+ * @param l The state
+ * @param s The scene
+ * @param p The packet, receives the destroys
+ */
+void box_lights_atlas_release(
+    box_render_lights_t *l,
+    box_light_scene_t *s,
+    box_render_packet_t *p);
+
+/** Allocate the shadow tiles of every scene and send its atlas, before the light buffers are
+ * sent, since the lights hold the index of their tile records.
+ *
+ * Takes the regions of the shadow casters that changed since the last extract and has the
+ * draw extract record them while a scene has a tile the atlas keeps.
+ *
+ * @param world The world
+ * @param l The state
+ * @param p The packet
+ */
+void box_lights_shadows(
+    ecs_world_t *world,
+    box_render_lights_t *l,
+    box_render_packet_t *p);
+
+/** Find the lights of a scene.
+ *
+ * @param l The state
+ * @param scene The scene root
+ * @return Index of the scene, -1 when it has no entry
+ */
+int32_t box_lights_find(
+    box_render_lights_t *l,
+    ecs_entity_t scene);
+
+/** Add a point or spot light to its scene, with its tile when it casts shadows. A light that
  * transitions is added while its target lights nothing, as it renders on its way.
  *
  * @param s The scene
  * @param e The light entity
  * @param transform Its world transform
  * @param rgb Its color, NULL for white
- * @param sp The light
+ * @param point The light when it is a point light, else NULL
+ * @param spot The light when it is a spot light, else NULL
  * @param lt Its transition in this frame, NULL for none
  */
-void box_lights_spot_light(
+void box_lights_punctual(
     box_light_scene_t *s,
     ecs_entity_t e,
     const WorldTransform *transform,
     const Rgb *rgb,
-    const SpotLight *sp,
+    const PointLight *point,
+    const SpotLight *spot,
     const box_render_light_transition_t *lt);
 
 /** Check whether a light of a list transitions in this frame.
