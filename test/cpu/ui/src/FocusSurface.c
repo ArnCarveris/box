@@ -1,11 +1,12 @@
 /**
- * @file Focus.c
+ * @file FocusSurface.c
  * @brief The keyboard focus with a Surface: the console over a KeyCapture widget, a press through
  * a texture surface and Tab in the views of the focused surface.
  */
 
 #include <box.h>
 #include <bake_test.h>
+#include "render.h"
 
 #define FOCUS_CONSOLE_LINE "console.ui.screen.stack.panel.content.input.line"
 
@@ -21,8 +22,12 @@ static ecs_world_t* focus_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     if (surface) {
         ecs_entity_t s = ecs_new(world);
@@ -79,7 +84,7 @@ static int32_t focus_presses(
     return result;
 }
 
-void Focus_console_over_key_capture(void) {
+void FocusSurface_console_over_key_capture(void) {
     // ui/focus
     ecs_world_t *world = focus_world(
         "using flecs.script\n"
@@ -147,7 +152,7 @@ void Focus_console_over_key_capture(void) {
     ecs_fini(world);
 }
 
-void Focus_render_to_texture(void) {
+void FocusSurface_render_to_texture(void) {
     // ui/focus
     ecs_world_t *world = focus_world(
         "using flecs.script\n"
@@ -202,7 +207,7 @@ void Focus_render_to_texture(void) {
     ecs_fini(world);
 }
 
-void Focus_tab_views_of_focused_surface(void) {
+void FocusSurface_tab_views_of_focused_surface(void) {
     // ui/focus
     ecs_world_t *world = focus_world(
         "using flecs.script\n"

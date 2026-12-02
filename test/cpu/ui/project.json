@@ -826,6 +826,52 @@
                     "dense_mesh_changed_after_pick",
                     "wave_not_placed_by_pick"
                 ]
+            },
+            {
+                "id": "Blocking",
+                "testcases": [
+                    "stops_pass_through",
+                    "press_stays_on_panel",
+                    "mouse_binding",
+                    "camera_look_and_zoom",
+                    "hover_and_wheel",
+                    "render_to_texture"
+                ]
+            },
+            {
+                "id": "Polygon",
+                "testcases": [
+                    "picked"
+                ]
+            },
+            {
+                "id": "FocusSurface",
+                "testcases": [
+                    "console_over_key_capture",
+                    "render_to_texture",
+                    "tab_views_of_focused_surface"
+                ]
+            },
+            {
+                "id": "EditorPick",
+                "testcases": [
+                    "pick_panel_and_console",
+                    "panel_blocks_game"
+                ]
+            },
+            {
+                "id": "FpsPanelInput",
+                "testcases": [
+                    "reaches_game"
+                ]
+            },
+            {
+                "id": "PickClip",
+                "testcases": [
+                    "scrolled_list_picks_row_under_cursor",
+                    "float_takes_click_over_sibling",
+                    "picking_follows_clip"
+                ]
             }
         ]
     }

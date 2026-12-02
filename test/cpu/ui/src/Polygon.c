@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_test.h>
+#include "render.h"
 
 /** A probe that counts the clicks on its entity, an L shaped polygon in front of a Rect, a
  * stroked road and a clipped disc */
@@ -126,15 +127,18 @@ static int32_t polygon_clicks(
     return ((const PolygonMut*)ecs_get_id(world, e, mut))->clicks;
 }
 
-/** A click hits the L inside its outline; in its notch, inside its bounds, the Rect behind it. */
-void Polygon_picked_inside_outline(void) {
+void Polygon_picked(void) {
     // ui/polygon_2d
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     test_assert(ecs_script(world, { .code = POLYGON_SCENE }) != 0);
     ecs_progress(world, 0);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
 
+    /* A click hits the L inside its outline; in its notch, inside its bounds, the Rect behind */
     polygon_click(world, s, 630, 370);
     test_int(polygon_clicks(world, "hud.l_shape"), 1);
     test_int(polygon_clicks(world, "hud.behind"), 0);
@@ -151,20 +155,8 @@ void Polygon_picked_inside_outline(void) {
     test_int(polygon_clicks(world, "hud.l_shape"), 2);
     test_int(polygon_clicks(world, "hud.behind"), 2);
 
-    ecs_fini(world);
-}
-
-/** A click hits the road within half its width of its path, on its straight part and its curved
- * end, not beside it nor inside its bounds away from it.
- */
-void Polygon_picked_on_stroke(void) {
-    // ui/polygon_2d
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script(world, { .code = POLYGON_SCENE }) != 0);
-    ecs_progress(world, 0);
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-
+    /* A click hits the road within half its width of its path, on its straight part and its
+     * curved end, not beside it nor inside its bounds away from it */
     polygon_click(world, s, 640, 464);
     test_int(polygon_clicks(world, "hud.road"), 1);
 
@@ -177,18 +169,7 @@ void Polygon_picked_on_stroke(void) {
     polygon_click(world, s, 790, 310);
     test_int(polygon_clicks(world, "hud.road"), 2);
 
-    ecs_fini(world);
-}
-
-/** A click hits the L where its ClipChildren ancestor shows it, not where the panel cuts it. */
-void Polygon_picked_inside_clip(void) {
-    // ui/polygon_2d
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script(world, { .code = POLYGON_SCENE }) != 0);
-    ecs_progress(world, 0);
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-
+    /* A click hits the L where its ClipChildren ancestor shows it, not where the panel cuts it */
     polygon_click(world, s, 450, 265);
     test_int(polygon_clicks(world, "hud.panel.disc"), 1);
 

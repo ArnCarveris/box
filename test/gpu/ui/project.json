@@ -99,17 +99,6 @@
                 ]
             },
             {
-                "id": "Blocking",
-                "testcases": [
-                    "stops_pass_through",
-                    "press_stays_on_panel",
-                    "mouse_binding",
-                    "camera_look_and_zoom",
-                    "hover_and_wheel",
-                    "render_to_texture"
-                ]
-            },
-            {
                 "id": "TextSpans",
                 "testcases": [
                     "two_words_two_colors",
@@ -128,14 +117,6 @@
                 ]
             },
             {
-                "id": "Polygon",
-                "testcases": [
-                    "picked_inside_outline",
-                    "picked_on_stroke",
-                    "picked_inside_clip"
-                ]
-            },
-            {
                 "id": "Clip",
                 "testcases": [
                     "child_outside_parent_hidden",
@@ -146,7 +127,6 @@
                     "render_to_texture",
                     "remove_shows_full_child",
                     "moving_parent_moves_clip",
-                    "picking_follows_clip",
                     "dynamic_child_moves_out"
                 ]
             },
@@ -154,18 +134,8 @@
                 "id": "ScrollFloat",
                 "testcases": [
                     "scrolled_list_shows_rows_in_view",
-                    "scrolled_list_picks_row_under_cursor",
                     "float_draws_above_and_outside_clip",
-                    "float_takes_click_over_sibling",
                     "clip_overlay_draws_over_content_inside_clip"
-                ]
-            },
-            {
-                "id": "Focus",
-                "testcases": [
-                    "console_over_key_capture",
-                    "render_to_texture",
-                    "tab_views_of_focused_surface"
                 ]
             },
             {
@@ -173,19 +143,13 @@
                 "testcases": [
                     "renders_over_game",
                     "closed_renders_game",
-                    "under_console_editor_first",
-                    "under_console_console_first",
-                    "reopened_under_console",
-                    "pick_panel_and_console",
-                    "panel_blocks_game"
+                    "under_console"
                 ]
             },
             {
                 "id": "FpsPanel",
                 "testcases": [
                     "between_editor_and_console",
-                    "click_reaches_game",
-                    "scroll_reaches_game",
                     "bar_colors"
                 ]
             },
