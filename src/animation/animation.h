@@ -88,23 +88,6 @@ bool box_animation_equals(
     const void *ptr,
     float value);
 
-/** Write a sampled value into the member of a track on the animated entity or its target.
- *
- * Adds the component when the entity does not have it, and signals the change with
- * ecs_modified. Reads no reflection.
- *
- * @param world The world
- * @param track The track
- * @param entity The animated entity, the target of the track is a path relative to it
- * @param value The value, from box_animation_sample
- * @return False for an invalid or deleted track, a deleted component or a missing target
- */
-bool box_animation_write(
-    ecs_world_t *world,
-    ecs_entity_t track,
-    ecs_entity_t entity,
-    float value);
-
 /** World state of the animators, a singleton on its component */
 typedef struct AnimatorWorld {
     uint32_t version;   /**< Bumped when a track or a clip changes, so animators rebuild */

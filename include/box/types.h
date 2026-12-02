@@ -63,22 +63,6 @@ static inline void box_dvec3_rel(
     out[2] = (float)(a[2] - origin[2]);
 }
 
-/** Add an f32 offset to a point: a + offset, in f64.
- *
- * @param a The point
- * @param offset The offset
- * @param out Receives the point
- */
-static inline void box_dvec3_add(
-    const dvec3 a,
-    const vec3 offset,
-    dvec3 out)
-{
-    out[0] = a[0] + (double)offset[0];
-    out[1] = a[1] + (double)offset[1];
-    out[2] = a[2] + (double)offset[2];
-}
-
 /** Display encoded color with 8 bit channels */
 ECS_STRUCT(rgb, {
     uint8_t r; /**< Red */

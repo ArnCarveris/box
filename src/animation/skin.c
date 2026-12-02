@@ -123,13 +123,6 @@ int32_t box_skin_clip(
     return result;
 }
 
-bool box_skin_has(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_has(world, e, Skin);
-}
-
 /** Key of the mesh of a Skin: the hash of its value, the serial of its bake and its size, all
  * zero before the first bake.
  *

@@ -1,7 +1,8 @@
 /**
  * @file AnimationClip.c
  * @brief Tests for box.animation: sampling tracks, resolving and writing members through
- * reflection, the errors of invalid tracks, clips in script and the lifecycle of clips.
+ * reflection, the errors of invalid tracks, clips in script and the lifecycle of clips, played
+ * by a paused Animator at the time of each sample.
  */
 
 #include <box.h>
@@ -232,9 +233,11 @@ static void anim_expect_error(
     test_assert(strstr(anim_errors, reason) != NULL);
     test_assert(strchr(anim_errors, '\n') == strrchr(anim_errors, '\n'));
 
-    float value = -1;
-    test_bool(box_animation_sample(world, track, 0.5f, &value), false);
-    test_flt(value, -1);
+    test_assert(track != 0);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Animator, { .clip = clip, .time = 0.5f, .paused = true });
+    ecs_progress(world, 0);
+    test_assert(!ecs_has_id(world, e, component));
     test_flt(box_animation_clip_duration(world, clip), 0);
 }
 
@@ -243,92 +246,100 @@ static const CurveKey anim_ramp[] = {{0, 0}, {2, 4}};
 
 /* Sampling */
 
+/** Make a clip with one track and play it on an entity with a paused Animator at a time.
+ *
+ * @param world The world
+ * @param e The animated entity
+ * @param component The component
+ * @param member The member path
+ * @param kind The curve kind
+ * @param keys The keys
+ * @param count Number of keys
+ * @param time The time
+ */
+static void anim_apply(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t component,
+    const char *member,
+    CurveKind kind,
+    const CurveKey *keys,
+    int32_t count,
+    float time)
+{
+    ecs_entity_t clip = ecs_new(world);
+    ecs_set(world, clip, AnimationClip, { 0 });
+    anim_track(world, clip, NULL, component, member, kind, keys, count);
+    ecs_set(world, e, Animator, { .clip = clip, .time = time, .paused = true });
+    ecs_progress(world, 0);
+}
+
 void AnimationClip_sample_linear(void) {
     ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveLinear, anim_ramp, 2);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 0, &value));
-    test_flt(value, 0);
-    test_assert(box_animation_sample(world, track, 1, &value));
-    test_flt(value, 2);
-    test_assert(box_animation_sample(world, track, 2, &value));
-    test_flt(value, 4);
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_flt(value, 1);
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 0);
+    test_flt(ecs_get(world, e, Position)->y, 0);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 1);
+    test_flt(ecs_get(world, e, Position)->y, 2);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 2);
+    test_flt(ecs_get(world, e, Position)->y, 4);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 0.5f);
+    test_flt(ecs_get(world, e, Position)->y, 1);
 
     ecs_fini(world);
 }
 
 void AnimationClip_sample_catmull_rom(void) {
     ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
     CurveKey keys[] = {{0, 0}, {1, 2}, {2, 0}};
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveCatmullRom, keys, 3);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 0, &value));
-    test_flt(value, 0);
-    test_assert(box_animation_sample(world, track, 1, &value));
-    test_flt(value, 2);
-    test_assert(box_animation_sample(world, track, 2, &value));
-    test_flt(value, 0);
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_assert(fabsf(value - 1.125f) < 1e-5f);
-    test_assert(box_animation_sample(world, track, 1.5f, &value));
-    test_assert(fabsf(value - 1.125f) < 1e-5f);
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 0);
+    test_flt(ecs_get(world, e, Position)->y, 0);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 1);
+    test_flt(ecs_get(world, e, Position)->y, 2);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 2);
+    test_flt(ecs_get(world, e, Position)->y, 0);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 0.5f);
+    test_assert(fabs(ecs_get(world, e, Position)->y - 1.125) < 1e-5);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 1.5f);
+    test_assert(fabs(ecs_get(world, e, Position)->y - 1.125) < 1e-5);
 
     ecs_fini(world);
 }
 
 void AnimationClip_sample_bezier(void) {
     ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
     CurveKey keys[] = {{0, 0, 0, 3}, {1, 1, 0, 0}};
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveBezier, keys, 2);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 0, &value));
-    test_flt(value, 0);
-    test_assert(box_animation_sample(world, track, 1, &value));
-    test_flt(value, 1);
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_assert(fabsf(value - 0.875f) < 1e-5f);
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 0);
+    test_flt(ecs_get(world, e, Position)->y, 0);
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 1);
+    test_flt(ecs_get(world, e, Position)->y, 1);
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 0.5f);
+    test_assert(fabs(ecs_get(world, e, Position)->y - 0.875) < 1e-5);
 
     ecs_fini(world);
 }
 
 void AnimationClip_sample_before_first(void) {
     ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
     CurveKey keys[] = {{1, 3}, {2, 5}};
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveCatmullRom, keys, 2);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 0, &value));
-    test_flt(value, 3);
-    test_assert(box_animation_sample(world, track, -10, &value));
-    test_flt(value, 3);
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 2, 0);
+    test_flt(ecs_get(world, e, Position)->y, 3);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 2, -10);
+    test_flt(ecs_get(world, e, Position)->y, 3);
 
     ecs_fini(world);
 }
 
 void AnimationClip_sample_after_last(void) {
     ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveLinear, anim_ramp, 2);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 3, &value));
-    test_flt(value, 4);
-    test_assert(box_animation_sample(world, track, 100, &value));
-    test_flt(value, 4);
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 3);
+    test_flt(ecs_get(world, e, Position)->y, 4);
+    anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 100);
+    test_flt(ecs_get(world, e, Position)->y, 4);
 
     ecs_fini(world);
 }
@@ -337,17 +348,16 @@ void AnimationClip_sample_one_key(void) {
     ecs_world_t *world = anim_world();
     ecs_entity_t clip = anim_clip(world, "clip", 0);
     CurveKey keys[] = {{0.5f, 7}};
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveCatmullRom, keys, 1);
-
-    float value;
-    test_assert(box_animation_sample(world, track, 0, &value));
-    test_flt(value, 7);
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_flt(value, 7);
-    test_assert(box_animation_sample(world, track, 3, &value));
-    test_flt(value, 7);
+    anim_track(world, clip, "track", ecs_id(Position), "y", CurveCatmullRom, keys, 1);
     test_flt(box_animation_clip_duration(world, clip), 0.5f);
+
+    ecs_entity_t e = ecs_new(world);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 0);
+    test_flt(ecs_get(world, e, Position)->y, 7);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 0.5f);
+    test_flt(ecs_get(world, e, Position)->y, 7);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 3);
+    test_flt(ecs_get(world, e, Position)->y, 7);
 
     ecs_fini(world);
 }
@@ -379,38 +389,6 @@ void AnimationClip_duration_from_component(void) {
 }
 
 /* Resolving and writing */
-
-/** Make a clip with one track, sample it at a time and write the value into an entity.
- *
- * @param world The world
- * @param e The animated entity
- * @param component The component
- * @param member The member path
- * @param kind The curve kind
- * @param keys The keys
- * @param count Number of keys
- * @param time The time
- * @return The sampled value
- */
-static float anim_apply(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t component,
-    const char *member,
-    CurveKind kind,
-    const CurveKey *keys,
-    int32_t count,
-    float time)
-{
-    ecs_entity_t clip = ecs_new(world);
-    ecs_set(world, clip, AnimationClip, { 0 });
-    ecs_entity_t track = anim_track(world, clip, NULL, component, member, kind, keys, count);
-    float value = 0;
-    test_assert(box_animation_sample(world, track, time, &value));
-    test_assert(box_animation_write(world, track, e, value));
-
-    return value;
-}
 
 void AnimationClip_write_position_y(void) {
     ecs_world_t *world = anim_world();
@@ -506,20 +484,22 @@ void AnimationClip_write_rgb_round_clamp(void) {
     ecs_set(world, e, Rgb, {1, 2, 3});
 
     CurveKey up[] = {{0, 0}, {1, 255}, {2, 255}};
-    float value = anim_apply(world, e, ecs_id(Rgb), "r", CurveCatmullRom, up, 3, 1.5f);
-    test_assert(value > 255);
+    ecs_entity_t over = ecs_new(world);
+    anim_apply(world, over, ecs_id(Position), "y", CurveCatmullRom, up, 3, 1.5f);
+    test_assert(ecs_get(world, over, Position)->y > 255);
+    anim_apply(world, e, ecs_id(Rgb), "r", CurveCatmullRom, up, 3, 1.5f);
     test_int(ecs_get(world, e, Rgb)->r, 255);
 
     CurveKey down[] = {{0, 255}, {1, 0}, {2, 0}};
-    value = anim_apply(world, e, ecs_id(Rgb), "b", CurveCatmullRom, down, 3, 1.5f);
-    test_assert(value < 0);
+    anim_apply(world, over, ecs_id(Position), "y", CurveCatmullRom, down, 3, 1.5f);
+    test_assert(ecs_get(world, over, Position)->y < 0);
+    anim_apply(world, e, ecs_id(Rgb), "b", CurveCatmullRom, down, 3, 1.5f);
     test_int(ecs_get(world, e, Rgb)->b, 0);
 
     CurveKey ramp[] = {{0, 0}, {1, 3}};
-    value = anim_apply(world, e, ecs_id(Rgb), "g", CurveLinear, ramp, 2, 0.5f);
-    test_flt(value, 1.5f);
+    anim_apply(world, e, ecs_id(Rgb), "g", CurveLinear, ramp, 2, 0.5f);
     test_int(ecs_get(world, e, Rgb)->g, 2);
-    value = anim_apply(world, e, ecs_id(Rgb), "g", CurveLinear, ramp, 2, 0.4f);
+    anim_apply(world, e, ecs_id(Rgb), "g", CurveLinear, ramp, 2, 0.4f);
     test_int(ecs_get(world, e, Rgb)->g, 1);
 
     ecs_fini(world);
@@ -534,29 +514,29 @@ void AnimationClip_changed_track(void) {
     ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
         CurveLinear, keys, 2);
 
-    float value;
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_flt(value, 5);
+    ecs_set(world, e, Animator, { .clip = clip, .time = 0.5f, .paused = true });
+    ecs_progress(world, 0);
+    const Position *p = ecs_get(world, e, Position);
+    test_flt(p->x, 1);
+    test_flt(p->y, 5);
     test_flt(box_animation_clip_duration(world, clip), 1);
 
     CurveKey changed[] = {{0, 0}, {2, 40}};
     anim_track_set(world, track, ecs_id(Position), "x", CurveLinear, changed, 2);
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-    test_flt(value, 10);
     test_flt(box_animation_clip_duration(world, clip), 2);
-    test_assert(box_animation_write(world, track, e, value));
-    const Position *p = ecs_get(world, e, Position);
+    ecs_progress(world, 0);
+    p = ecs_get(world, e, Position);
     test_flt(p->x, 10);
-    test_flt(p->y, 2);
+    test_flt(p->y, 5);
 
     AnimationTrack *t = ecs_get_mut(world, track, AnimationTrack);
     ecs_os_free(t->member);
     t->member = ecs_os_strdup("z");
     ecs_modified(world, track, AnimationTrack);
-    test_assert(box_animation_write(world, track, e, 7));
+    ecs_progress(world, 0);
     p = ecs_get(world, e, Position);
     test_flt(p->x, 10);
-    test_flt(p->z, 7);
+    test_flt(p->z, 10);
 
     ecs_fini(world);
 }
@@ -573,12 +553,11 @@ void AnimationClip_write_target(void) {
     t->target = ecs_os_strdup("arm");
     ecs_modified(world, track, AnimationTrack);
 
-    test_assert(box_animation_write(world, track, e, 3));
+    test_assert(track != 0);
+    ecs_set(world, e, Animator, { .clip = clip, .time = 1.5f, .paused = true });
+    ecs_progress(world, 0);
     test_flt(ecs_get(world, arm, Position)->x, 3);
     test_assert(!ecs_has(world, e, Position));
-
-    ecs_entity_t other = ecs_new(world);
-    test_bool(box_animation_write(world, track, other, 3), false);
 
     ecs_fini(world);
 }
@@ -638,13 +617,18 @@ void AnimationClip_error_deleted_component(void) {
     ecs_entity_t track = anim_track(world, clip, "track", temp, "v",
         CurveLinear, anim_ramp, 2);
 
-    float value;
-    test_assert(box_animation_sample(world, track, 1, &value));
-    test_flt(value, 2);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Animator, { .clip = clip, .time = 1, .paused = true });
+    ecs_progress(world, 0);
+    const float *v = ecs_get_id(world, e, temp);
+    test_assert(v != NULL);
+    test_flt(*v, 2);
 
     ecs_delete(world, temp);
-    test_bool(box_animation_sample(world, track, 1, &value), false);
-    test_bool(box_animation_write(world, track, ecs_new(world), 1), false);
+    int32_t components = ecs_get_type(world, e)->count;
+    ecs_get_mut(world, e, Animator)->time = 1.5f;
+    ecs_progress(world, 0);
+    test_int(ecs_get_type(world, e)->count, components);
 
     anim_capture_begin();
     anim_track_set(world, track, temp, "v", CurveLinear, anim_ramp, 2);
@@ -652,7 +636,9 @@ void AnimationClip_error_deleted_component(void) {
     test_assert(strstr(anim_errors, "'clip'") != NULL);
     test_assert(strstr(anim_errors, "'track'") != NULL);
     test_assert(strstr(anim_errors, "is deleted") != NULL);
-    test_bool(box_animation_sample(world, track, 1, &value), false);
+    ecs_get_mut(world, e, Animator)->time = 0.5f;
+    ecs_progress(world, 0);
+    test_int(ecs_get_type(world, e)->count, components);
 
     ecs_fini(world);
 }
@@ -706,18 +692,16 @@ void AnimationClip_script(void) {
     test_str(t->member, "b");
     test_int(ecs_vec_count(&t->curve.keys), 2);
 
-    float value;
-    test_assert(box_animation_sample(world, height, 1, &value));
-    test_flt(value, 2);
-    test_assert(box_animation_sample(world, red, 1, &value));
-    test_flt(value, 127.5f);
-    test_assert(box_animation_sample(world, blue, 2, &value));
-    test_flt(value, 255);
-
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Rgb, {0, 0, 0});
-    test_assert(box_animation_write(world, red, e, 127.5f));
+    ecs_set(world, e, Animator, { .clip = clip, .time = 1, .paused = true });
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, Position)->y, 2);
     test_int(ecs_get(world, e, Rgb)->r, 128);
+
+    ecs_get_mut(world, e, Animator)->time = 2;
+    ecs_progress(world, 0);
+    test_int(ecs_get(world, e, Rgb)->b, 255);
 
     ecs_fini(world);
 }
@@ -763,46 +747,27 @@ void AnimationClip_sample_deleted_track(void) {
         CurveLinear, anim_ramp, 2);
     ecs_entity_t other = anim_track(world, clip, "other", ecs_id(Position), "x",
         CurveLinear, anim_ramp, 2);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Animator, { .clip = clip, .time = 1, .paused = true });
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, Position)->x, 2);
+    test_flt(ecs_get(world, e, Position)->y, 2);
 
-    float value;
-    test_assert(box_animation_sample(world, track, 1, &value));
     ecs_delete(world, track);
-    test_bool(box_animation_sample(world, track, 1, &value), false);
-    test_bool(box_animation_write(world, track, ecs_new(world), 1), false);
-    test_assert(box_animation_sample(world, other, 1, &value));
+    ecs_get_mut(world, e, Animator)->time = 0.5f;
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, Position)->x, 1);
+    test_flt(ecs_get(world, e, Position)->y, 2);
 
     ecs_remove(world, other, AnimationTrack);
-    test_bool(box_animation_sample(world, other, 1, &value), false);
+    ecs_get_mut(world, e, Animator)->time = 1.5f;
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, Position)->x, 1);
 
     ecs_delete(world, clip);
-    test_bool(box_animation_sample(world, other, 1, &value), false);
-
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_no_alloc(void) {
-    ecs_world_t *world = anim_world();
-    ecs_entity_t clip = anim_clip(world, "clip", 0);
-    CurveKey keys[] = {{0, 0}, {1, 2}, {2, 0}, {3, 5}};
-    ecs_entity_t track = anim_track(world, clip, "track", ecs_id(Position), "y",
-        CurveCatmullRom, keys, 4);
-    float value, sum = 0;
-    test_assert(box_animation_sample(world, track, 0.5f, &value));
-
-    int64_t before = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    int32_t i;
-    for (i = 0; i < 1000; i ++) {
-        test_assert(box_animation_sample(world, track, (float)i * 0.004f - 0.5f, &value));
-        sum += value;
-    }
-
-    float duration = box_animation_clip_duration(world, clip);
-    int64_t after = ecs_os_api_malloc_count + ecs_os_api_calloc_count +
-        ecs_os_api_realloc_count;
-    test_int(after, before);
-    test_assert(sum > 0);
-    test_flt(duration, 3);
+    ecs_get_mut(world, e, Animator)->time = 2;
+    ecs_progress(world, 0);
+    test_flt(ecs_get(world, e, Position)->x, 1);
 
     ecs_fini(world);
 }

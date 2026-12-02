@@ -31,11 +31,12 @@ uint32_t box_terrain_row_bytes(
 }
 
 void box_terrain_tile_surface(
-    const TerrainTile *tile,
+    const void *value,
     box_surface_data_t *data,
     vec3 min,
     vec3 max)
 {
+    const TerrainTile *tile = value;
     int32_t resolution = box_terrain_vertices(tile->resolution);
     data->p[0][0] = BOX_TERRAIN_SURFACE;
     data->p[1][0] = (float)tile->slot;
@@ -84,22 +85,6 @@ static void box_terrain_tile_scale(
     const TerrainTile *t = value;
     float size = isfinite(t->size) && t->size > 0.0f ? t->size : 1.0f;
     glm_vec3_copy((vec3){ size, 1.0f, size }, scale);
-}
-
-/** Surface of a TerrainTile.
- *
- * @param value The tile
- * @param data The surface
- * @param min The minimum corner of the local bounds
- * @param max The maximum corner of the local bounds
- */
-static void box_terrain_tile_data(
-    const void *value,
-    box_surface_data_t *data,
-    vec3 min,
-    vec3 max)
-{
-    box_terrain_tile_surface(value, data, min, max);
 }
 
 /** Append the skirt of an edge of the grid: a copy of each vertex of the edge at y -1 and the
@@ -191,6 +176,6 @@ void box_terrain_tile_shape(
         .key = box_terrain_tile_key,
         .generate = box_terrain_tile_generate,
         .scale = box_terrain_tile_scale,
-        .surface = box_terrain_tile_data
+        .surface = box_terrain_tile_surface
     });
 }

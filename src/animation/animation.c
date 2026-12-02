@@ -370,24 +370,6 @@ static const AnimationTrackState* box_animation_state(
     return result;
 }
 
-bool box_animation_sample(
-    const ecs_world_t *world,
-    ecs_entity_t track,
-    float time,
-    float *value)
-{
-    bool result = false;
-    if (box_animation_state(world, track)) {
-        const AnimationTrack *t = ecs_get(world, track, AnimationTrack);
-        if (t && ecs_vec_count(&t->curve.keys)) {
-            *value = box_curve_value(&t->curve, time, 0.0f);
-            result = true;
-        }
-    }
-
-    return result;
-}
-
 /** The child of an instance that was spawned from a child of its prefab.
  *
  * @param world The world
@@ -468,31 +450,6 @@ ecs_entity_t box_animation_lookup(
         ecs_size_t length = dot ? (ecs_size_t)(dot - cur) : ecs_os_strlen(cur);
         result = box_animation_child(world, result, cur, length);
         cur = dot ? dot + 1 : NULL;
-    }
-
-    return result;
-}
-
-bool box_animation_write(
-    ecs_world_t *world,
-    ecs_entity_t track,
-    ecs_entity_t entity,
-    float value)
-{
-    bool result = false;
-    const AnimationTrackState *state = box_animation_state(world, track);
-    const AnimationTrack *t = state ? ecs_get(world, track, AnimationTrack) : NULL;
-    ecs_entity_t target = entity;
-    if (t && t->target && t->target[0]) {
-        target = box_animation_lookup(world, entity, t->target);
-    }
-
-    if (t && target && ecs_is_alive(world, target)) {
-        AnimationTrackState s = *state;
-        void *ptr = ecs_ensure_id(world, target, s.component, (size_t)s.size);
-        box_animation_store(s.kind, ECS_OFFSET(ptr, s.offset), value);
-        ecs_modified_id(world, target, s.component);
-        result = true;
     }
 
     return result;

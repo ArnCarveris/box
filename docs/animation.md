@@ -70,7 +70,6 @@ ecs_modified(world, ball, Animator);
 
 | Function | Does |
 | --- | --- |
-| `box_animation_sample(world, track, time, &value)` | sample a track, no allocation; false for invalid/deleted/keyless track |
 | `box_animation_clip_duration(world, clip)` | explicit duration, or last key of its valid tracks |
 
 `ecs_set(world, e, Animator, {...})` zeroes omitted fields (speed 0 = frozen). Setting a track

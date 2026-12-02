@@ -226,13 +226,13 @@ ecs_entity_t box_terrain_mask_node(
  * p[3].x 1 when the tile has masks; p[4] the size, the skirt depth, the level and 1 when bounded;
  * p[5] the clip rectangle.
  *
- * @param tile The tile
+ * @param value The TerrainTile
  * @param data The surface to fill
  * @param min The minimum corner of the local bounds
  * @param max The maximum corner of the local bounds
  */
 void box_terrain_tile_surface(
-    const TerrainTile *tile,
+    const void *value,
     box_surface_data_t *data,
     vec3 min,
     vec3 max);

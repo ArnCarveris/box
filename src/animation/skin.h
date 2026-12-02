@@ -65,16 +65,6 @@ void box_skin_bake(
 void box_skin_bake_fini(
     box_skin_bake_t *bake);
 
-/** Whether an entity draws a skinned mesh, so its Animator writes no component.
- *
- * @param world The world
- * @param e The entity
- * @return True when it has a Skin, its own or inherited
- */
-bool box_skin_has(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
 /** Register Skin, its shape and the system that bakes it.
  *
  * @param world The world

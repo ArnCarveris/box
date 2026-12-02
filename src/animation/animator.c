@@ -293,7 +293,7 @@ static bool box_animator_build(
     s->built = true;
     s->duration = duration;
 
-    s->skinned = box_skin_has(world, e);
+    s->skinned = ecs_has(world, e, Skin);
     ecs_iter_t it = ecs_children(world, a->clip);
     while (!s->skinned && ecs_children_next(&it)) {
         int32_t i;
