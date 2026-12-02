@@ -7,9 +7,6 @@
 #include "mesh_graph.h"
 #include <math.h>
 
-/** Prime of the FNV-1a step of the hash */
-#define BOX_MG_HASH_PRIME (1099511628211ull)
-
 /** Header of a column of a value, before its elements */
 typedef struct box_mg_column_t {
     int32_t refs;                /**< Values that hold the column, changed atomically */
@@ -417,9 +414,8 @@ uint64_t box_mg_hash(
         hash ^= hash >> 29;
     }
 
-    for (; i < size; i ++) {
-        hash ^= bytes[i];
-        hash *= BOX_MG_HASH_PRIME;
+    if (i < size) {
+        hash = box_hash_bytes(hash, bytes + i, (ecs_size_t)(size - i));
     }
 
     return hash;

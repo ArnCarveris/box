@@ -62,19 +62,13 @@ static box_skin_world_t* box_skin_world(
 static uint64_t box_skin_hash(
     const Skin *skin)
 {
-    const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
-    uint64_t result = 0xCBF29CE484222325ull ^ skin->rig;
     float values[2] = { skin->rate, skin->blend };
-    uint32_t bits[2];
-    int32_t i;
-    ecs_os_memcpy(bits, values, ECS_SIZEOF(bits));
-    result = (result * 0x100000001B3ull) ^ bits[0];
-    result = (result * 0x100000001B3ull) ^ bits[1];
-    for (i = 0; i < ecs_vec_count(&skin->clips); i ++) {
-        result = (result * 0x100000001B3ull) ^ clips[i];
+    uint64_t result = box_hash_bytes(BOX_HASH_SEED, &skin->rig, ECS_SIZEOF(ecs_entity_t));
+    result = box_hash_bytes(result, values, ECS_SIZEOF(values));
+    if (ecs_vec_count(&skin->clips)) {
+        result = box_hash_bytes(result, ecs_vec_first(&skin->clips),
+            ecs_vec_count(&skin->clips) * ECS_SIZEOF(ecs_entity_t));
     }
-
-    result *= 0x100000001B3ull;
 
     return result ? result : 1;
 }
@@ -254,12 +248,12 @@ static uint64_t box_skin_versions(
     const Skin *skin)
 {
     const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
-    uint64_t result = 0xCBF29CE484222325ull;
+    uint64_t result = BOX_HASH_SEED;
     int32_t i;
     for (i = 0; i < ecs_vec_count(&skin->clips); i ++) {
         uint32_t version = clips[i] && ecs_is_alive(world, clips[i])
             ? box_animation_clip_version(world, clips[i]) : 0;
-        result = (result * 0x100000001B3ull) ^ version;
+        result = box_hash_bytes(result, &version, ECS_SIZEOF(version));
     }
 
     return result;
