@@ -783,36 +783,24 @@ typedef struct box_gpu_t {
     uint32_t texture_serial;        /**< Serial of the last image written into a texture */
     uint32_t texture_generation;    /**< Generation of the last texture object created or
                                      *   destroyed, which the bind group caches compare */
-    uint32_t blend_serial;          /**< texture_serial when the blend arrays last compared the
-                                     *   images of their sources */
     WGPUBindGroupLayout blend_layout; /**< Bind group layout of the texture_blend variant */
     WGPUTextureView blend_flat_heights; /**< One slice array view of white, the heights a blend
                                      *   with a contrast of 0 binds and does not sample */
     WGPUPipelineLayout blend_mesh_layout; /**< Pipeline layout of the texture_blend variant of
                                      *   the forward pass: mesh_layout with blend_layout */
-    box_gpu_blend_array_t *blend_arrays; /**< Texture arrays of the TextureBlend layers */
-    box_gpu_blend_group_t *blend_groups; /**< Bind groups of the TextureBlend batches */
+    struct box_gpu_blends_t *blends; /**< Texture arrays, blend and layers groups and layer
+                                     *   buffers of the TextureBlend and TextureLayers batches
+                                     *   (gpu_texture_blend.h) */
     WGPUBindGroupLayout layer_layout; /**< Bind group layout of the layers variant of the
                                      *   plain mesh pipelines, made on first use */
     WGPUBindGroupLayout blend_layer_layout; /**< Bind group layout of the layers variant of the
                                      *   texture_blend pipelines, made on first use */
     WGPUPipelineLayout layer_mesh_layout; /**< mesh_layout with layer_layout */
     WGPUPipelineLayout blend_layer_mesh_layout; /**< mesh_layout with blend_layer_layout */
-    WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer */
-    box_gpu_layer_buffer_t *layer_buffers; /**< Buffers of the layer entities */
-    box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
-    int64_t blend_frame;            /**< Packets the blend caches have seen */
     struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
                                      *   the groups they drew with (gpu_batch.h) */
     uint64_t forward_stamp;         /**< Changes with every packet and whenever a material, blend
                                      *   or layers group is released or bound again */
-    int32_t blend_alive;            /**< Blend groups, layers groups and layer buffers alive */
-    int32_t blend_marks;            /**< Of those, the ones the batches of the packet drew
-                                     *   with, so a packet that drew with all sweeps none */
-    bool blend_arrays_stale;        /**< A group let go of an array since the arrays no group
-                                     *   uses were last released */
-    bool blend_retry;               /**< An array of the packet could not be built yet, so the
-                                     *   groups keep checking their arrays */
     uint32_t mesh_serial;           /**< Mesh creates, replacements and destroys applied, which
                                      *   the caches keyed on a mesh compare */
     WGPUPipelineLayout mesh_layout; /**< Pipeline layout of the forward pass */

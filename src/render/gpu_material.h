@@ -116,7 +116,7 @@ WGPUPipelineLayout box_gpu_layer_pipeline_layout(
     box_gpu_t *gpu,
     bool blend);
 
-/** Release the layers groups, buffers and layouts.
+/** Release the layouts of the layers variants.
  *
  * @param gpu The backend
  */
@@ -133,13 +133,6 @@ void box_gpu_layer_layouts_fini(
  */
 bool box_gpu_texture_blends(
     const box_render_batch_t *b);
-
-/** Release the texture arrays and bind groups of the TextureBlend batches.
- *
- * @param gpu The backend
- */
-void box_gpu_blends_clear(
-    box_gpu_t *gpu);
 
 #endif
 

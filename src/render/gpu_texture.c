@@ -265,6 +265,7 @@ void box_gpu_texture_init(
     ecs_map_init(&gpu->textures, NULL);
     ecs_map_init(&gpu->materials, NULL);
     ecs_vec_init_t(NULL, &gpu->mips, uint32_t, 0);
+    box_gpu_blends_init(gpu);
 }
 
 void box_gpu_texture_fini(
@@ -272,7 +273,7 @@ void box_gpu_texture_fini(
 {
     int32_t i;
     box_gpu_materials_clear(gpu);
-    box_gpu_blends_clear(gpu);
+    box_gpu_blends_fini(gpu);
     box_gpu_layer_layouts_fini(gpu);
     ecs_map_fini(&gpu->materials);
     ecs_map_iter_t it = ecs_map_iter(&gpu->textures);
