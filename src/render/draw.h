@@ -857,9 +857,7 @@ typedef struct box_render_draws_t {
     ecs_map_t overlays;         /**< Clipped overlays (LayoutFloat.clip) to 1 and floats with
                                  *   hide_clipped to 2, so a set LayoutFloat changes the order or
                                  *   the clip indices of the subtree only when these changed */
-    const void *backend;        /**< Context of the backend the GPU state was sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_draws_stats_t stats; /**< Counters of the last extract */
     box_draw_clips_t clips;     /**< The clip areas of the 2D draws */
     const ecs_table_t *scene_table; /**< Table whose entities share scene_of while processing */

@@ -171,9 +171,7 @@ typedef struct box_render_lights_t {
                                  *   the last extract, NULL without the draw extract */
     bool uncached;              /**< Every tile renders every frame, see box_render_shadow_cache */
     bool default_sent;          /**< The backend has the buffer of the default sun */
-    const void *backend;        /**< Context of the backend the buffers were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     ecs_vec_t cull_views;       /**< box_light_cull_view_t, the views of this frame */
     bool cull;                  /**< Lights are culled in this frame: no reflection probe or
                                  *   planar reflection renders the lights of a scene beyond its

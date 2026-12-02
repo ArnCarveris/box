@@ -1522,14 +1522,9 @@ static void BoxRenderExtractLights(
     box_render_lights_t *l = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    if (backend->ctx != l->backend || backend->render != l->render ||
-        backend->generation != l->generation)
-    {
+    if (p->generation != l->generation) {
         box_lights_reset_backend(l);
-        l->backend = backend->ctx;
-        l->render = backend->render;
-        l->generation = backend->generation;
+        l->generation = p->generation;
     }
 
     ecs_os_memset_t(&l->stats, 0, box_render_lights_stats_t);

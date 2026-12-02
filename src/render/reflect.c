@@ -93,9 +93,7 @@ typedef struct box_render_reflect_t {
     float probe_ms;         /**< GPU milliseconds per probe capture */
     bool measured;          /**< probe_ms comes from a measurement */
     int32_t pending;        /**< Probes left in the scenes whose captures can progress */
-    const void *backend;    /**< Context of the backend the buffers were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;     /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
@@ -1518,18 +1516,13 @@ static void BoxRenderExtractReflect(
     box_render_reflect_t *r = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
     const App *app = ecs_singleton_get(world, App);
     const RenderStatus *status = ecs_singleton_get(world, RenderStatus);
     box_render_gpu_stats_t stats;
     bool gpu = box_render_gpu_stats(world, &stats) && !stats.failed;
     int32_t i, j, capacity = box_reflect_capacity(world);
-    if (backend->ctx != r->backend || backend->render != r->render ||
-        backend->generation != r->generation)
-    {
-        r->backend = backend->ctx;
-        r->render = backend->render;
-        r->generation = backend->generation;
+    if (p->generation != r->generation) {
+        r->generation = p->generation;
         for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
             box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
             s->sent = false;

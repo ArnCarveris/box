@@ -106,9 +106,7 @@ typedef struct box_render_atmos_t {
     ecs_vec_t planet_order;     /**< box_atmos_planet_order_t, scratch: the planets of a view */
     ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
     uint32_t next_handle;       /**< Next handle */
-    const void *backend;        /**< Context of the backend the LUTs were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_atmos_t;
 
 /** Decode a display encoded channel to linear.
@@ -573,7 +571,6 @@ static void BoxRenderExtractAtmosphere(
 {
     box_render_atmos_t *a = it->ctx;
     ecs_world_t *world = it->world;
-    const box_render_backend_t *backend = box_render_get_backend(world);
     box_render_packet_t *p = NULL;
     int32_t i;
     a->time += (double)it->delta_time;
@@ -582,9 +579,7 @@ static void BoxRenderExtractAtmosphere(
     }
 
     p = box_render_packet(world);
-    if (backend->ctx != a->backend || backend->render != a->render ||
-        backend->generation != a->generation)
-    {
+    if (p->generation != a->generation) {
         for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {
             ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->sent = false;
         }
@@ -593,9 +588,7 @@ static void BoxRenderExtractAtmosphere(
             ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->sent = false;
         }
 
-        a->backend = backend->ctx;
-        a->render = backend->render;
-        a->generation = backend->generation;
+        a->generation = p->generation;
     }
 
     for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {

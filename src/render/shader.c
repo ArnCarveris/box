@@ -50,9 +50,7 @@ typedef struct box_shader_state_t {
     ecs_map_t shaders;          /**< Entity to box_shader_t */
     ecs_vec_t destroyed;        /**< uint32_t, handles of removed shaders the backend has */
     uint32_t last_handle;       /**< Last handle given to an application shader */
-    const void *backend;        /**< Context of the backend the shaders were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;         /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     int32_t watch;              /**< Kind of the shaders in the file watch */
     int32_t refs;               /**< Observers and systems that use the state */
     box_task_id_t task;         /**< Report of the compiles in flight, 0 while there are none */
@@ -432,15 +430,13 @@ static void box_shader_send(
 /** Send every shader again when the world renders with another backend.
  *
  * @param state The module state
- * @param backend The backend of the world
+ * @param generation Generation of the packet being built
  */
 static void box_shader_backend(
     box_shader_state_t *state,
-    const box_render_backend_t *backend)
+    int32_t generation)
 {
-    if (backend->ctx == state->backend && backend->render == state->render &&
-        backend->generation == state->generation)
-    {
+    if (generation == state->generation) {
         goto done;
     }
 
@@ -454,9 +450,7 @@ static void box_shader_backend(
 
     state->waiting = 0;
     ecs_vec_clear(&state->destroyed);
-    state->backend = backend->ctx;
-    state->render = backend->render;
-    state->generation = backend->generation;
+    state->generation = generation;
 done:
     return;
 }
@@ -886,7 +880,7 @@ static void BoxShaderExtract(
     box_shader_batches_t use = {0};
     bool gpu = box_render_gpu_stats(world, &stats);
     int32_t i, count, kept = 0;
-    box_shader_backend(state, box_render_get_backend(world));
+    box_shader_backend(state, box_render_packet(world)->generation);
     box_shader_results(world, state);
     for (i = 0; i < ecs_vec_count(&state->destroyed); i ++) {
         box_render_packet_resource(box_render_packet(world), BOX_RENDER_SHADER,

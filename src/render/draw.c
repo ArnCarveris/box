@@ -1417,18 +1417,13 @@ static void BoxRenderExtractDraws(
     ecs_world_t *world = it->world;
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     box_render_packet_t *p = box_render_packet(world);
-    const box_render_backend_t *backend = box_render_get_backend(world);
     if (!cache) {
         goto done;
     }
 
-    if (backend->ctx != d->backend || backend->render != d->render ||
-        backend->generation != d->generation)
-    {
+    if (p->generation != d->generation) {
         box_draws_reset_backend(d, cache);
-        d->backend = backend->ctx;
-        d->render = backend->render;
-        d->generation = backend->generation;
+        d->generation = p->generation;
     }
 
     d->tick ++;

@@ -159,9 +159,7 @@ typedef struct box_render_particles_t {
     ecs_vec_t tables;       /**< box_particle_table_t, a slot of the table buffer each */
     uint32_t table_capacity; /**< Tables the table buffer sent to the backend holds */
     ecs_vec_t points;       /**< box_particle_point_t, the table being sampled */
-    const void *backend;    /**< Context of the backend the pages were sent to */
-    void (*render)(void*, const box_render_packet_t*); /**< Render callback of that backend */
-    int32_t generation;     /**< Generation of that backend, see box_render_backend_t */
+    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_particle_rows_t curves; /**< The curve table */
 } box_render_particles_t;
 
@@ -1653,7 +1651,6 @@ static void BoxRenderExtractParticles(
 {
     box_render_particles_t *s = it->ctx;
     ecs_world_t *world = it->world;
-    const box_render_backend_t *backend = box_render_get_backend(world);
     box_render_packet_t *p = NULL;
     ParticleStats stats = {0};
     int32_t i;
@@ -1662,13 +1659,9 @@ static void BoxRenderExtractParticles(
     }
 
     p = box_render_packet(world);
-    if (backend->ctx != s->backend || backend->render != s->render ||
-        backend->generation != s->generation)
-    {
+    if (p->generation != s->generation) {
         box_particles_reset_backend(s);
-        s->backend = backend->ctx;
-        s->render = backend->render;
-        s->generation = backend->generation;
+        s->generation = p->generation;
     }
 
     for (i = 0; i < ecs_vec_count(&s->pools); i ++) {

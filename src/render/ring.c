@@ -424,6 +424,7 @@ box_render_ring_t* box_render_ring_new(void)
     }
 
     result->count = BOX_RENDER_IN_FLIGHT;
+    result->generation = 1;
     box_render_transition_table_init(&result->transitions);
     box_load_clock_init(&result->clock);
     result->main_thread = !ecs_os_has_threading();
@@ -433,6 +434,7 @@ box_render_ring_t* box_render_ring_new(void)
     box_render_null_t *null = box_render_null_new();
     result->backend = box_render_null_backend(null);
     result->backend.free = box_render_null_free;
+    result->backend.generation = result->generation;
 
     return result;
 }
