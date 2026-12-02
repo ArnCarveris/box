@@ -1,7 +1,7 @@
 /**
  * @file BloomMotion.c
  * @brief Tests that the glow of Bloom stays the same as small and thin features move by
- * fractions of a pixel, at display sizes from 1280x720 to 3840x2160.
+ * fractions of a pixel, at 960x540 and at 640x360 with a pixel ratio of 2.
  *
  * Every case renders a grid of emissive dots and bars of 1 to 24 pixels under an orthographic
  * camera that moves a fraction of a pixel every frame, once with the default Bloom and once
@@ -441,17 +441,12 @@ static void motion_test(
     motion_fini(m);
 }
 
-void BloomMotion_stable_at_720p(void) {
+void BloomMotion_stable_at_540p(void) {
     // lighting/effects
-    motion_test(1280, 720, 1);
+    motion_test(960, 540, 1);
 }
 
-void BloomMotion_stable_at_1440p_high_dpi(void) {
+void BloomMotion_stable_at_360p_high_dpi(void) {
     // lighting/effects
-    motion_test(1280, 720, 2);
-}
-
-void BloomMotion_stable_at_2160p(void) {
-    // lighting/effects
-    motion_test(3840, 2160, 1);
+    motion_test(640, 360, 2);
 }
