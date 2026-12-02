@@ -17,6 +17,20 @@ void Movement_linear(void) {
     ecs_set(world, e, Velocity, {2, -4, 8});
     test_assert(ecs_has(world, e, DynamicTransform));
 
+    ecs_entity_t only = ecs_new(world);
+    ecs_set(world, only, Velocity, {2, -1, 4});
+    test_assert(ecs_has(world, only, Position));
+    test_assert(!ecs_has(world, only, Rotation));
+    test_assert(ecs_has(world, only, DynamicTransform));
+    test_flt(ecs_get(world, only, Position)->x, 0);
+
+    ecs_entity_t still = ecs_new(world);
+    ecs_set(world, still, Position, {1, 2, 3});
+    ecs_set(world, still, Velocity, {0, 0, 0});
+    ecs_entity_t bare = ecs_new(world);
+    ecs_set(world, bare, Position, {1, 2, 3});
+    ecs_add(world, bare, DynamicTransform);
+
     for (int i = 0; i < 10; i ++) {
         ecs_progress(world, 0.5f);
     }
@@ -27,6 +41,19 @@ void Movement_linear(void) {
     test_flt(p->z, 43);
     test_flt(ecs_get(world, e, WorldTransform)->position[0], 11);
     test_flt(ecs_get(world, e, WorldTransform)->position[1], -18);
+
+    p = ecs_get(world, only, Position);
+    test_flt(p->x, 10);
+    test_flt(p->y, -5);
+    test_flt(p->z, 20);
+    test_flt(ecs_get(world, only, WorldTransform)->position[0], 10);
+    test_flt(ecs_get(world, only, WorldTransform)->position[2], 20);
+
+    p = ecs_get(world, still, Position);
+    test_flt(p->x, 1);
+    test_flt(p->y, 2);
+    test_flt(p->z, 3);
+    test_flt(ecs_get(world, bare, Position)->x, 1);
 
     ecs_fini(world);
 }
@@ -42,6 +69,18 @@ void Movement_angular(void) {
     ecs_set(world, e, AngularVelocity, {1, 2, -2});
     test_assert(ecs_has(world, e, DynamicTransform));
 
+    ecs_entity_t only = ecs_new(world);
+    ecs_set(world, only, AngularVelocity, {1, 2, -2});
+    test_assert(ecs_has(world, only, Rotation));
+    test_assert(!ecs_has(world, only, Velocity));
+    test_assert(ecs_has(world, only, DynamicTransform));
+    test_flt(ecs_get(world, only, Rotation)->x, 0);
+
+    ecs_entity_t still = ecs_new(world);
+    ecs_set(world, still, Position, {4, 5, 6});
+    ecs_set(world, still, Rotation, {0.1f, 0.2f, 0.3f});
+    ecs_set(world, still, AngularVelocity, {0, 0, 0});
+
     for (int i = 0; i < 8; i ++) {
         ecs_progress(world, 0.25f);
     }
@@ -51,48 +90,16 @@ void Movement_angular(void) {
     test_flt(r->y, 4);
     test_flt(r->z, -4);
 
-    ecs_fini(world);
-}
+    r = ecs_get(world, only, Rotation);
+    test_flt(r->x, 2);
+    test_flt(r->y, 4);
+    test_flt(r->z, -4);
 
-void Movement_zero_velocity(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {1, 2, 3});
-    ecs_set(world, e, Rotation, {0.1f, 0.2f, 0.3f});
-    ecs_set(world, e, Velocity, {0, 0, 0});
-    ecs_set(world, e, AngularVelocity, {0, 0, 0});
-
-    for (int i = 0; i < 5; i ++) {
-        ecs_progress(world, 1.0f);
-    }
-
-    const Position *p = ecs_get(world, e, Position);
-    test_flt(p->x, 1);
-    test_flt(p->y, 2);
-    test_flt(p->z, 3);
-    const Rotation *r = ecs_get(world, e, Rotation);
+    r = ecs_get(world, still, Rotation);
     test_flt(r->x, 0.1f);
     test_flt(r->y, 0.2f);
     test_flt(r->z, 0.3f);
-
-    ecs_fini(world);
-}
-
-void Movement_without_velocity(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {1, 2, 3});
-    ecs_add(world, e, DynamicTransform);
-
-    ecs_progress(world, 1.0f);
-
-    test_flt(ecs_get(world, e, Position)->x, 1);
+    test_flt(ecs_get(world, still, Position)->x, 4);
 
     ecs_fini(world);
 }
@@ -153,120 +160,6 @@ void Movement_moving_child(void) {
 
     test_flt(ecs_get(world, child, WorldTransform)->position[0], 12);
     test_flt(ecs_get(world, child, WorldTransform)->position[1], 6);
-
-    ecs_fini(world);
-}
-
-void Movement_velocity_adds_position(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Velocity, {1, 0, 0});
-    test_assert(ecs_has(world, e, Position));
-    test_assert(!ecs_has(world, e, Rotation));
-    test_assert(ecs_has(world, e, DynamicTransform));
-
-    const Position *p = ecs_get(world, e, Position);
-    test_flt(p->x, 0);
-    test_flt(p->y, 0);
-    test_flt(p->z, 0);
-
-    ecs_fini(world);
-}
-
-void Movement_angular_velocity_adds_rotation(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, AngularVelocity, {1, 0, 0});
-    test_assert(ecs_has(world, e, Rotation));
-    test_assert(!ecs_has(world, e, Velocity));
-    test_assert(ecs_has(world, e, DynamicTransform));
-
-    const Rotation *r = ecs_get(world, e, Rotation);
-    test_flt(r->x, 0);
-    test_flt(r->y, 0);
-    test_flt(r->z, 0);
-
-    ecs_fini(world);
-}
-
-void Movement_velocity_keeps_position(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {1, 2, 3});
-    ecs_set(world, e, Velocity, {0, 0, 0});
-
-    const Position *p = ecs_get(world, e, Position);
-    test_flt(p->x, 1);
-    test_flt(p->y, 2);
-    test_flt(p->z, 3);
-
-    ecs_fini(world);
-}
-
-void Movement_angular_velocity_keeps_rotation(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {4, 5, 6});
-    ecs_set(world, e, Rotation, {0.1f, 0.2f, 0.3f});
-    ecs_set(world, e, AngularVelocity, {0, 0, 0});
-
-    const Rotation *r = ecs_get(world, e, Rotation);
-    test_flt(r->x, 0.1f);
-    test_flt(r->y, 0.2f);
-    test_flt(r->z, 0.3f);
-    test_flt(ecs_get(world, e, Position)->x, 4);
-
-    ecs_fini(world);
-}
-
-void Movement_velocity_only_moves(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Velocity, {2, -1, 4});
-
-    ecs_progress(world, 0.5f);
-
-    const Position *p = ecs_get(world, e, Position);
-    test_assert(p != NULL);
-    test_flt(p->x, 1);
-    test_flt(p->y, -0.5f);
-    test_flt(p->z, 2);
-    test_flt(ecs_get(world, e, WorldTransform)->position[0], 1);
-    test_flt(ecs_get(world, e, WorldTransform)->position[2], 2);
-
-    ecs_fini(world);
-}
-
-void Movement_angular_velocity_only_rotates(void) {
-    // engine_core/movement
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, AngularVelocity, {1, 2, -2});
-
-    ecs_progress(world, 0.25f);
-
-    const Rotation *r = ecs_get(world, e, Rotation);
-    test_assert(r != NULL);
-    test_flt(r->x, 0.25f);
-    test_flt(r->y, 0.5f);
-    test_flt(r->z, -0.5f);
 
     ecs_fini(world);
 }

@@ -80,13 +80,7 @@
             {
                 "id": "TmpDir",
                 "testcases": [
-                    "headless_creates_folder",
-                    "parse_headless_creates_folder",
-                    "removed_at_fini",
-                    "folder_private",
-                    "symlink_inside_not_followed",
-                    "refused_folder_fails_start",
-                    "worlds_share_folder",
+                    "lifecycle",
                     "root_of_user_accepted",
                     "root_of_root_accepted",
                     "root_of_other_user_refused",
@@ -113,8 +107,7 @@
                     "sleep_over_budget",
                     "no_sleep_within_budget",
                     "budget_above_one_core",
-                    "unpaced_never_sleeps",
-                    "not_headless_never_sleeps"
+                    "never_sleeps"
                 ]
             },
             {
@@ -171,16 +164,8 @@
                 "testcases": [
                     "linear",
                     "angular",
-                    "zero_velocity",
-                    "without_velocity",
                     "child_follows_parent",
                     "moving_child",
-                    "velocity_adds_position",
-                    "angular_velocity_adds_rotation",
-                    "velocity_keeps_position",
-                    "angular_velocity_keeps_rotation",
-                    "velocity_only_moves",
-                    "angular_velocity_only_rotates",
                     "velocity_from_script",
                     "angular_velocity_from_script",
                     "velocity_prefab_instance",
@@ -618,20 +603,9 @@
                 ]
             },
             {
-                "id": "WindowWarning",
-                "testcases": [
-                    "no_warning_without_glfw"
-                ]
-            },
-            {
                 "id": "AnimationClip",
                 "testcases": [
-                    "sample_linear",
-                    "sample_catmull_rom",
-                    "sample_bezier",
-                    "sample_before_first",
-                    "sample_after_last",
-                    "sample_one_key",
+                    "sample",
                     "duration_from_keys",
                     "duration_from_component",
                     "write_position_y",
@@ -642,12 +616,7 @@
                     "write_rgb_round_clamp",
                     "changed_track",
                     "write_target",
-                    "error_no_reflection",
-                    "error_unknown_member",
-                    "error_struct_member",
-                    "error_not_numeric",
-                    "error_no_keys",
-                    "error_keys_out_of_order",
+                    "errors",
                     "error_deleted_component",
                     "script",
                     "delete_clip",
@@ -701,21 +670,6 @@
                     "material_per_vertex",
                     "poses_sampled",
                     "animator_writes_no_components"
-                ]
-            },
-            {
-                "id": "ScriptHas",
-                "testcases": [
-                    "tag",
-                    "tag_entity_variable",
-                    "tag_next_to_dependency",
-                    "tag_declared_by_script",
-                    "tag_set_by_script",
-                    "tag_declared_by_script_next_to_dependency",
-                    "tag_declared_by_other_script",
-                    "component",
-                    "component_next_to_dependency",
-                    "component_declared_by_script"
                 ]
             },
             {

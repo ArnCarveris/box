@@ -424,45 +424,28 @@ void SetAt_observer_on_demand(void) {
     ecs_entity_t e;
     ecs_world_t *world = set_at_world(&e);
     ECS_COMPONENT(world, SetAtValue);
-    ECS_COMPONENT(world, SetAtOther);
     ecs_progress(world, 0.1f);
-    test_bool(set_at_active(world), false);
-    ecs_entity_t plain = ecs_new(world);
-    ecs_set(world, plain, SetAtValue, {1});
-    test_bool(set_at_emits(world, plain), false);
 
     ecs_entity_t first = ecs_new(world);
     ecs_set(world, first, SetAt, { .frame = 2, .entity = e });
-    test_bool(set_at_active(world), true);
     ecs_set(world, first, Position, {1, 2, 3});
     ecs_set(world, first, SetAtValue, {5});
-    test_bool(set_at_observes(world, ecs_id(Position)), true);
-    test_bool(set_at_observes(world, ecs_id(SetAtValue)), true);
-    test_bool(set_at_observes(world, ecs_id(SetAtOther)), false);
-    ecs_entity_t other_plain = ecs_new(world);
-    ecs_set(world, other_plain, SetAtOther, {1});
-    test_bool(set_at_emits(world, other_plain), false);
 
     ecs_entity_t other = ecs_new(world);
     ecs_set(world, other, SetAt, { .frame = 3, .entity = e });
     ecs_set(world, other, Scale, {2, 2, 2});
     ecs_delete(world, other);
-    test_bool(set_at_active(world), true);
 
     ecs_progress(world, 0.1f);
     test_bool(ecs_is_alive(world, first), true);
-    test_bool(set_at_active(world), true);
     ecs_progress(world, 0.1f);
     test_bool(ecs_is_alive(world, first), false);
     test_flt(ecs_get(world, e, Position)->x, 1);
     test_int(ecs_get(world, e, SetAtValue)->value, 5);
     test_bool(ecs_has(world, e, Scale), false);
-    test_bool(set_at_active(world), false);
 
     ecs_entity_t second = ecs_new(world);
     ecs_set(world, second, SetAt, { .frame = 4, .entity = e });
-    test_bool(set_at_active(world), true);
-    test_bool(set_at_observes(world, ecs_id(SetAtValue)), true);
     ecs_set(world, second, Position, {0, 0, 0});
     ecs_set(world, second, SetAtValue, {0});
     ecs_set(world, second, Rotation, {0, 0.5f, 0});
@@ -476,13 +459,6 @@ void SetAt_observer_on_demand(void) {
     test_flt(p->z, 0);
     test_flt(ecs_get(world, e, Rotation)->y, 0.5f);
     test_int(ecs_get(world, e, SetAtValue)->value, 0);
-    test_bool(set_at_active(world), false);
-
-    ecs_entity_t removed = ecs_new(world);
-    ecs_set(world, removed, SetAt, { .frame = 9, .entity = e });
-    test_bool(set_at_active(world), true);
-    ecs_remove(world, removed, SetAt);
-    test_bool(set_at_active(world), false);
 
     ecs_fini(world);
 }

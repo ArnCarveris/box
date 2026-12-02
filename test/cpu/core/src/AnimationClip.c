@@ -274,7 +274,7 @@ static void anim_apply(
     ecs_progress(world, 0);
 }
 
-void AnimationClip_sample_linear(void) {
+void AnimationClip_sample(void) {
     ecs_world_t *world = anim_world();
     ecs_entity_t e = ecs_new(world);
     anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 0);
@@ -286,77 +286,46 @@ void AnimationClip_sample_linear(void) {
     anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 0.5f);
     test_flt(ecs_get(world, e, Position)->y, 1);
 
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_catmull_rom(void) {
-    ecs_world_t *world = anim_world();
-    CurveKey keys[] = {{0, 0}, {1, 2}, {2, 0}};
-    ecs_entity_t e = ecs_new(world);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 0);
+    CurveKey catmull[] = {{0, 0}, {1, 2}, {2, 0}};
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, catmull, 3, 0);
     test_flt(ecs_get(world, e, Position)->y, 0);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 1);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, catmull, 3, 1);
     test_flt(ecs_get(world, e, Position)->y, 2);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 2);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, catmull, 3, 2);
     test_flt(ecs_get(world, e, Position)->y, 0);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 0.5f);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, catmull, 3, 0.5f);
     test_assert(fabs(ecs_get(world, e, Position)->y - 1.125) < 1e-5);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 3, 1.5f);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, catmull, 3, 1.5f);
     test_assert(fabs(ecs_get(world, e, Position)->y - 1.125) < 1e-5);
 
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_bezier(void) {
-    ecs_world_t *world = anim_world();
-    CurveKey keys[] = {{0, 0, 0, 3}, {1, 1, 0, 0}};
-    ecs_entity_t e = ecs_new(world);
-    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 0);
+    CurveKey bezier[] = {{0, 0, 0, 3}, {1, 1, 0, 0}};
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, bezier, 2, 0);
     test_flt(ecs_get(world, e, Position)->y, 0);
-    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 1);
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, bezier, 2, 1);
     test_flt(ecs_get(world, e, Position)->y, 1);
-    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, keys, 2, 0.5f);
+    anim_apply(world, e, ecs_id(Position), "y", CurveBezier, bezier, 2, 0.5f);
     test_assert(fabs(ecs_get(world, e, Position)->y - 0.875) < 1e-5);
 
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_before_first(void) {
-    ecs_world_t *world = anim_world();
-    CurveKey keys[] = {{1, 3}, {2, 5}};
-    ecs_entity_t e = ecs_new(world);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 2, 0);
+    CurveKey late[] = {{1, 3}, {2, 5}};
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, late, 2, 0);
     test_flt(ecs_get(world, e, Position)->y, 3);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 2, -10);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, late, 2, -10);
     test_flt(ecs_get(world, e, Position)->y, 3);
 
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_after_last(void) {
-    ecs_world_t *world = anim_world();
-    ecs_entity_t e = ecs_new(world);
     anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 3);
     test_flt(ecs_get(world, e, Position)->y, 4);
     anim_apply(world, e, ecs_id(Position), "y", CurveLinear, anim_ramp, 2, 100);
     test_flt(ecs_get(world, e, Position)->y, 4);
 
-    ecs_fini(world);
-}
-
-void AnimationClip_sample_one_key(void) {
-    ecs_world_t *world = anim_world();
     ecs_entity_t clip = anim_clip(world, "clip", 0);
-    CurveKey keys[] = {{0.5f, 7}};
-    anim_track(world, clip, "track", ecs_id(Position), "y", CurveCatmullRom, keys, 1);
+    CurveKey one[] = {{0.5f, 7}};
+    anim_track(world, clip, "track", ecs_id(Position), "y", CurveCatmullRom, one, 1);
     test_flt(box_animation_clip_duration(world, clip), 0.5f);
-
-    ecs_entity_t e = ecs_new(world);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 0);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, one, 1, 0);
     test_flt(ecs_get(world, e, Position)->y, 7);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 0.5f);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, one, 1, 0.5f);
     test_flt(ecs_get(world, e, Position)->y, 7);
-    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, keys, 1, 3);
+    anim_apply(world, e, ecs_id(Position), "y", CurveCatmullRom, one, 1, 3);
     test_flt(ecs_get(world, e, Position)->y, 7);
 
     ecs_fini(world);
@@ -564,46 +533,31 @@ void AnimationClip_write_target(void) {
 
 /* Errors */
 
-void AnimationClip_error_no_reflection(void) {
+void AnimationClip_errors(void) {
     ecs_world_t *world = anim_world();
-    anim_expect_error(world, ecs_id(AnimPlain), "value", anim_ramp, 2, "has no reflection");
-    ecs_fini(world);
-}
+    CurveKey out_of_order[] = {{0, 0}, {1, 1}, {0.5f, 2}};
+    const struct {
+        ecs_entity_t component;
+        const char *member;
+        const CurveKey *keys;
+        int32_t count;
+        const char *reason;
+    } rows[] = {
+        {ecs_id(AnimPlain), "value", anim_ramp, 2, "has no reflection"},
+        {ecs_id(Position), "w", anim_ramp, 2, "'w' is not a member of"},
+        {ecs_id(Emissive), "color", anim_ramp, 2, "is a struct"},
+        {ecs_id(AnimTest), "flag", anim_ramp, 2, "a bool, not a number"},
+        {ecs_id(AnimTest), "name", anim_ramp, 2, "a string, not a number"},
+        {ecs_id(Position), "y", NULL, 0, "curve has no keys"},
+        {ecs_id(Position), "y", out_of_order, 3, "key 2"}
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(rows) / sizeof(rows[0])); i ++) {
+        anim_expect_error(world, rows[i].component, rows[i].member, rows[i].keys,
+            rows[i].count, rows[i].reason);
+        ecs_delete(world, ecs_lookup(world, "clip"));
+    }
 
-void AnimationClip_error_unknown_member(void) {
-    ecs_world_t *world = anim_world();
-    anim_expect_error(world, ecs_id(Position), "w", anim_ramp, 2,
-        "'w' is not a member of");
-    ecs_fini(world);
-}
-
-void AnimationClip_error_struct_member(void) {
-    ecs_world_t *world = anim_world();
-    anim_expect_error(world, ecs_id(Emissive), "color", anim_ramp, 2, "is a struct");
-    ecs_fini(world);
-}
-
-void AnimationClip_error_not_numeric(void) {
-    ecs_world_t *world = anim_world();
-    anim_expect_error(world, ecs_id(AnimTest), "flag", anim_ramp, 2, "a bool, not a number");
-    ecs_fini(world);
-
-    world = anim_world();
-    anim_expect_error(world, ecs_id(AnimTest), "name", anim_ramp, 2,
-        "a string, not a number");
-    ecs_fini(world);
-}
-
-void AnimationClip_error_no_keys(void) {
-    ecs_world_t *world = anim_world();
-    anim_expect_error(world, ecs_id(Position), "y", NULL, 0, "curve has no keys");
-    ecs_fini(world);
-}
-
-void AnimationClip_error_keys_out_of_order(void) {
-    ecs_world_t *world = anim_world();
-    CurveKey keys[] = {{0, 0}, {1, 1}, {0.5f, 2}};
-    anim_expect_error(world, ecs_id(Position), "y", keys, 3, "key 2");
     ecs_fini(world);
 }
 

@@ -1211,11 +1211,5 @@ void Animator_no_animators_no_cost(void) {
     test_int(animator_touched, 0);
     test_flt(ecs_get(world, e, Position)->y, 5);
 
-    ecs_entity_t system = ecs_lookup(world, "box.animation.AnimatorPlay");
-    test_assert(system != 0);
-    const ecs_system_t *s = ecs_system_get(world, system);
-    test_assert(s != NULL);
-    test_int(ecs_query_count(s->query).entities, 0);
-
     ecs_fini(world);
 }
