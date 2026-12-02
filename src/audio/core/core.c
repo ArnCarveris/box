@@ -13,12 +13,6 @@
 #include <stdlib.h>
 #endif
 
-/** Pi, for the sine approximation */
-#define BOX_AUDIO_CORE_PI 3.14159265358979323846
-
-/** Square root of 2, the gain of a channel at full pan */
-#define BOX_AUDIO_SQRT2 1.41421356237309504880f
-
 #ifndef BOX_AUDIO_CORE_WASM
 
 /** Default allocator of native builds.
@@ -83,44 +77,17 @@ float box_audio_core_sin(
         turns -= 1;
     }
 
-    x = turns * 2 * BOX_AUDIO_CORE_PI;
-    if (x > BOX_AUDIO_CORE_PI * 0.5) {
-        x = BOX_AUDIO_CORE_PI - x;
-    } else if (x < -BOX_AUDIO_CORE_PI * 0.5) {
-        x = -BOX_AUDIO_CORE_PI - x;
+    x = turns * 2 * BOX_AUDIO_PI;
+    if (x > BOX_AUDIO_PI * 0.5) {
+        x = BOX_AUDIO_PI - x;
+    } else if (x < -BOX_AUDIO_PI * 0.5) {
+        x = -BOX_AUDIO_PI - x;
     }
 
     x2 = x * x;
 
     return (float)(x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 *
         (1 - x2 / 110 * (1 - x2 / 156)))))));
-}
-
-/** Equal power gains of a pan, 1 for both channels at the center and sqrt 2 at a side.
- *
- * @param pan Pan, -1..1
- * @param left Receives the gain of the left channel
- * @param right Receives the gain of the right channel
- */
-static void box_audio_pan(
-    float pan,
-    float *left,
-    float *right)
-{
-    if (pan == 0) {
-        *left = 1;
-        *right = 1;
-    } else if (pan <= -1) {
-        *left = BOX_AUDIO_SQRT2;
-        *right = 0;
-    } else if (pan >= 1) {
-        *left = 0;
-        *right = BOX_AUDIO_SQRT2;
-    } else {
-        double turns = (double)(pan + 1) * 0.125;
-        *left = BOX_AUDIO_SQRT2 * box_audio_core_sin(turns + 0.25);
-        *right = BOX_AUDIO_SQRT2 * box_audio_core_sin(turns);
-    }
 }
 
 /** Push an event into the next slot of the ring, which has room.

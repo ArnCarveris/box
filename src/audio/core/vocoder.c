@@ -10,12 +10,6 @@
 
 #include "internal.h"
 
-/** Pi */
-#define BOX_AUDIO_VOCODER_PI 3.14159265358979323846
-
-/** 1 / ln(2) */
-#define BOX_AUDIO_VOCODER_LOG2E 1.4426950408889634
-
 /** Share of the -3 dB width of a bandpass that is left after a second one of the same Q,
  * sqrt(sqrt(2) - 1) */
 #define BOX_AUDIO_VOCODER_CASCADE 0.64359425290558262
@@ -29,9 +23,6 @@
 
 /** Share of the rate under which the bands stay */
 #define BOX_AUDIO_VOCODER_TOP 0.45f
-
-/** Scale of a value of the noise to -1..1, 2^-31 */
-#define BOX_AUDIO_VOCODER_NOISE_SCALE (1.0f / 2147483648.0f)
 
 /** Seed of the noise, never 0 */
 #define BOX_AUDIO_VOCODER_SEED 0x9E3779B9u
@@ -75,9 +66,9 @@ static void box_audio_vocoder_target(
     v->target.shift = box_audio_clamp(p[6], -1, 1);
     v->target.unvoiced = box_audio_clamp(p[7], 0, 1);
     v->target.mix = box_audio_clamp(p[8], 0, 1);
-    v->attack = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_VOCODER_LOG2E /
+    v->attack = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)v->target.attack * rate)));
-    v->release = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_VOCODER_LOG2E /
+    v->release = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)v->target.release * rate)));
 }
 
@@ -114,7 +105,7 @@ static double box_audio_vocoder_width(
     double q,
     double rate)
 {
-    double result = BOX_AUDIO_VOCODER_PI * hz / (4 * q) / (0.5 * rate);
+    double result = BOX_AUDIO_PI * hz / (4 * q) / (0.5 * rate);
 
     return result < 1 ? result : 1.0;
 }
@@ -267,23 +258,6 @@ static inline float box_audio_vocoder_bandpass(
     return x;
 }
 
-/** Get the next value of the noise, xorshift32.
- *
- * @param v The vocoder
- * @return A value in -1..1
- */
-static inline float box_audio_vocoder_noise(
-    box_audio_vocoder_t *v)
-{
-    uint32_t x = v->rng;
-    x ^= x << 13;
-    x ^= x >> 17;
-    x ^= x << 5;
-    v->rng = x;
-
-    return (float)(int32_t)x * BOX_AUDIO_VOCODER_NOISE_SCALE;
-}
-
 /** Sum the scaled carrier bands of a chunk of frames, band by band, with the state of a band
  * in locals over the chunk. A chunk ends at the next update of the coefficients, or where the
  * fade of a swap of the bands ends, never at the end of a block.
@@ -400,7 +374,7 @@ bool box_audio_vocoder_render(
         }
 
         for (j = 0; j < n; j ++) {
-            float noise = box_audio_vocoder_noise(v) * box_audio_ramp_next(&v->unvoiced) *
+            float noise = box_audio_noise(&v->rng) * box_audio_ramp_next(&v->unvoiced) *
                 BOX_AUDIO_VOCODER_NOISE;
             for (c = 0; c < 2; c ++) {
                 xn[c][j] = x[c][j] + noise;

@@ -11,9 +11,6 @@
 
 #include "internal.h"
 
-/** log2(e), for exp by box_audio_synth_exp2 */
-#define BOX_AUDIO_ROTARY_LOG2E 1.4426950408889634074
-
 /** 2 pi */
 #define BOX_AUDIO_ROTARY_TAU 6.28318530717958647692
 
@@ -67,7 +64,7 @@ static double box_audio_rotary_coef(
 {
     double blocks = seconds * (double)sample_rate / BOX_AUDIO_MODULATION_CONTROL;
 
-    return 1.0 - box_audio_synth_exp2(-BOX_AUDIO_ROTARY_LOG2E / blocks);
+    return 1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E / blocks);
 }
 
 /** Clamp the params of an effect into the target of its rotary, and aim the rotors at the
@@ -312,15 +309,15 @@ void box_audio_rotary_start(
     rt->center[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DELAY * ms;
     rt->depth[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DEPTH * ms;
     rt->tone[BOX_AUDIO_ROTARY_DRUM] = (float)(1.0 - box_audio_synth_exp2(
-        -BOX_AUDIO_ROTARY_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_DRUM_TONE /
+        -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_DRUM_TONE /
         (double)core->sample_rate));
     rt->tone[BOX_AUDIO_ROTARY_HORN] = (float)(1.0 - box_audio_synth_exp2(
-        -BOX_AUDIO_ROTARY_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_HORN_TONE /
+        -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_HORN_TONE /
         (double)core->sample_rate));
     g = box_audio_svf_g(BOX_AUDIO_ROTARY_CROSSOVER, core->sample_rate);
     for (i = 0; i < 2; i ++) {
-        rt->low[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SVF_SQRT2 };
-        rt->high[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SVF_SQRT2 };
+        rt->low[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SQRT2 };
+        rt->high[i] = (box_audio_svf_t){ .k = (float)BOX_AUDIO_SQRT2 };
         box_audio_svf_coefs(&rt->low[i], g);
         box_audio_svf_coefs(&rt->high[i], g);
         rt->rotor[i].phase = 0;

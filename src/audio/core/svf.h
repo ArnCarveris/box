@@ -16,10 +16,8 @@
 #define BOX_AUDIO_CORE_SVF_H
 
 #include "core.h"
+#include "dsp.h"
 #include "clean.h"
-
-/** Square root of 2: the damping of a stage at resonance 0, a Butterworth response */
-#define BOX_AUDIO_SVF_SQRT2 1.41421356237309504880
 
 /** Damping of a stage at resonance 1, a Q of 100 that rings without blowing up */
 #define BOX_AUDIO_SVF_DAMPING_MIN 0.02
@@ -67,8 +65,8 @@ static inline int32_t box_audio_svf_damping(
             (BOX_AUDIO_SVF_BUTTERWORTH_2 - BOX_AUDIO_SVF_DAMPING_MIN) * (double)resonance);
     } else {
         result = 1;
-        svf[0].k = (float)(BOX_AUDIO_SVF_SQRT2 -
-            (BOX_AUDIO_SVF_SQRT2 - BOX_AUDIO_SVF_DAMPING_MIN) * (double)resonance);
+        svf[0].k = (float)(BOX_AUDIO_SQRT2 -
+            (BOX_AUDIO_SQRT2 - BOX_AUDIO_SVF_DAMPING_MIN) * (double)resonance);
     }
 
     return result;

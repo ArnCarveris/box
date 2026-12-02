@@ -50,7 +50,7 @@ double box_audio_synth_log2(
     e = (int32_t)((v.u >> 52) & 0x7FF) - 1023;
     v.u = (v.u & 0x000FFFFFFFFFFFFFull) | 0x3FF0000000000000ull;
     m = v.d;
-    if (m > BOX_AUDIO_SYNTH_SQRT2) {
+    if (m > BOX_AUDIO_SQRT2) {
         m *= 0.5;
         e ++;
     }
@@ -316,7 +316,7 @@ void box_audio_synth_coefs(
     int32_t s;
     if (src->filter == BOX_AUDIO_SYNTH_COMB) {
         src->comb_a = src->cutoff < src->cutoff_top ? 1 - box_audio_synth_exp2(
-            -2 * BOX_AUDIO_SYNTH_PI * src->cutoff / ((double)rate * BOX_AUDIO_SYNTH_LN2)) : 1.0;
+            -2 * BOX_AUDIO_PI * src->cutoff / ((double)rate * BOX_AUDIO_SYNTH_LN2)) : 1.0;
         goto done;
     }
 
@@ -453,7 +453,7 @@ static double box_audio_synth_color_root(
     double hz,
     float rate)
 {
-    return box_audio_synth_exp2(-2 * BOX_AUDIO_SYNTH_PI * hz /
+    return box_audio_synth_exp2(-2 * BOX_AUDIO_PI * hz /
         ((double)rate * BOX_AUDIO_SYNTH_LN2));
 }
 void box_audio_synth_color_init(
@@ -515,35 +515,6 @@ void box_audio_synth_color_init(
     f->sections = n;
     f->gain = n && energy > 0 ?
         (float)box_audio_synth_exp2(-0.5 * box_audio_synth_log2(energy)) : 1.0f;
-}
-
-/** Equal power gains of a pan, as those of a voice in the core: 1 for both channels at the
- * center and sqrt 2 at a side.
- *
- * @param pan Pan, -1..1
- * @param left Receives the gain of the left channel
- * @param right Receives the gain of the right channel
- */
-static void box_audio_synth_pan(
-    double pan,
-    float *left,
-    float *right)
-{
-    double turns;
-    if (pan == 0) {
-        *left = 1;
-        *right = 1;
-    } else if (pan <= -1) {
-        *left = (float)BOX_AUDIO_SYNTH_SQRT2;
-        *right = 0;
-    } else if (pan >= 1) {
-        *left = 0;
-        *right = (float)BOX_AUDIO_SYNTH_SQRT2;
-    } else {
-        turns = (pan + 1) * 0.125;
-        *left = (float)(BOX_AUDIO_SYNTH_SQRT2 * box_audio_core_sin(turns + 0.25));
-        *right = (float)(BOX_AUDIO_SYNTH_SQRT2 * box_audio_core_sin(turns));
-    }
 }
 
 /** Value of the source of a route, at the control block that runs.
@@ -825,7 +796,7 @@ static void box_audio_synth_routes(
     }
 
     if (src->panned) {
-        box_audio_synth_pan(pan, &gl, &gr);
+        box_audio_pan(pan, &gl, &gr);
         if (now) {
             src->pan_l = gl;
             src->pan_r = gr;
@@ -1007,7 +978,7 @@ void box_audio_synth_lfo_pass(
         m->smooth = m->wave == BOX_AUDIO_SYNTH_LFO_SQUARE || m->wave == BOX_AUDIO_SYNTH_LFO_SAW ||
             m->wave == BOX_AUDIO_SYNTH_LFO_RANDOM;
         m->held = m->wave == BOX_AUDIO_SYNTH_LFO_RANDOM ?
-            box_audio_synth_noise(&src->lfo_rng) : 0.0f;
+            box_audio_noise(&src->lfo_rng) : 0.0f;
         m->value = box_audio_synth_lfo_wave(m);
     }
 
@@ -1040,7 +1011,7 @@ static int32_t box_audio_synth_walk_hold(
     float rate)
 {
     double t = BOX_AUDIO_SYNTH_DRIFT_HOLD_MIN + (BOX_AUDIO_SYNTH_DRIFT_HOLD_MAX -
-        BOX_AUDIO_SYNTH_DRIFT_HOLD_MIN) * 0.5 * (1.0 + (double)box_audio_synth_noise(rng));
+        BOX_AUDIO_SYNTH_DRIFT_HOLD_MIN) * 0.5 * (1.0 + (double)box_audio_noise(rng));
 
     return box_audio_synth_blocks((int32_t)(t * (double)rate));
 }
@@ -1056,9 +1027,9 @@ static void box_audio_synth_walk_start(
     uint32_t *rng,
     float rate)
 {
-    w->value = box_audio_synth_noise(rng);
+    w->value = box_audio_noise(rng);
     w->a = w->value;
-    w->target = box_audio_synth_noise(rng);
+    w->target = box_audio_noise(rng);
     w->left = box_audio_synth_walk_hold(rng, rate);
 }
 
@@ -1078,7 +1049,7 @@ static void box_audio_synth_walk_next(
     float rate)
 {
     if (-- w->left <= 0) {
-        w->target = box_audio_synth_noise(rng);
+        w->target = box_audio_noise(rng);
         w->left = box_audio_synth_walk_hold(rng, rate);
     }
 
@@ -1097,7 +1068,7 @@ void box_audio_synth_drift_start(
     for (l = 0; l < src->layers; l ++) {
         box_audio_synth_part_t *part = src->part[l];
         part->start = p->free_phase ?
-            0.5 * (1.0 + (double)box_audio_synth_noise(&src->drift_rng)) : 0.0;
+            0.5 * (1.0 + (double)box_audio_noise(&src->drift_rng)) : 0.0;
         part->start = part->start < 1 ? part->start : 0.0;
     }
 

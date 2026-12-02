@@ -25,9 +25,6 @@
  * resonance */
 #define BOX_AUDIO_FILTER_SNAP 1e-5
 
-/** 1 / ln(2) */
-#define BOX_AUDIO_FILTER_LOG2E 1.4426950408889634
-
 /** Clamp the params of an effect into the target of its filter; NaN becomes the low end.
  *
  * @param core The core
@@ -100,7 +97,7 @@ void box_audio_filter_start(
     box_audio_filter_target(core, fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
-    f->smooth = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_FILTER_LOG2E *
+    f->smooth = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E *
         (double)BOX_AUDIO_FILTER_CONTROL /
         ((double)BOX_AUDIO_FILTER_SMOOTH * (double)core->sample_rate)));
     f->control = BOX_AUDIO_FILTER_CONTROL;

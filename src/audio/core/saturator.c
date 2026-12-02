@@ -14,9 +14,6 @@
 /** States that sum to less than this, -140 dB, have decayed to silence */
 #define BOX_AUDIO_SATURATOR_SILENCE 1e-7f
 
-/** Octaves of gain per dB, log2(10) / 20 */
-#define BOX_AUDIO_SATURATOR_OCTAVES 0.16609640474436813
-
 /** dB per octave of level, 20 log10(2) */
 #define BOX_AUDIO_SATURATOR_DB 6.0205999132796239
 
@@ -98,7 +95,7 @@ static void box_audio_saturator_curve(
     float asymmetry)
 {
     float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve(&s->curve, gain, asymmetry * BOX_AUDIO_SATURATOR_BIAS);
     s->curve_at[0] = drive;
     s->curve_at[1] = asymmetry;
@@ -116,7 +113,7 @@ static void box_audio_saturator_shape(
     float asymmetry)
 {
     float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_shape(&s->shape, s->mode, gain,
         s->mode == BOX_AUDIO_SATURATOR_RECTIFY ? asymmetry : asymmetry * BOX_AUDIO_SATURATOR_BIAS,
         BOX_AUDIO_SATURATE_REFERENCE);
@@ -139,7 +136,7 @@ static void box_audio_saturator_tilt(
 {
     double k = (double)box_audio_svf_g(BOX_AUDIO_SATURATOR_TONE_HZ, rate);
     double a = box_audio_synth_exp2((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB) *
-        BOX_AUDIO_SATURATOR_OCTAVES);
+        BOX_AUDIO_DB_OCTAVES);
     double b0 = (a + k) / (1 + a * k), b1 = (k - a) / (1 + a * k);
     double a1 = (a * k - 1) / (1 + a * k);
     s->tilt[0] = (float)b0;
@@ -304,8 +301,8 @@ void box_audio_saturator_start(
     s->rate_off = core->sample_rate;
     s->mode = (int32_t)s->target.mode;
     for (c = 0; c < 2; c ++) {
-        s->low[c].k = (float)BOX_AUDIO_SVF_SQRT2;
-        s->high[c].k = (float)BOX_AUDIO_SVF_SQRT2;
+        s->low[c].k = (float)BOX_AUDIO_SQRT2;
+        s->high[c].k = (float)BOX_AUDIO_SQRT2;
     }
 
     s->shape = (box_audio_saturate_shape_t){0};

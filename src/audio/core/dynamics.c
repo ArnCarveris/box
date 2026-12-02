@@ -11,14 +11,8 @@
 
 #include "internal.h"
 
-/** 1 / ln(2) */
-#define BOX_AUDIO_DYNAMICS_LOG2E 1.4426950408889634
-
 /** dB per octave of level, 20 log10(2) */
 #define BOX_AUDIO_DYNAMICS_DB 6.0205999132796239f
-
-/** Octaves of level per dB, log2(10) / 20 */
-#define BOX_AUDIO_DYNAMICS_OCTAVES 0.16609640474436813f
 
 /** Lowest level the compressor detects, BOX_AUDIO_DYNAMICS_FLOOR in linear */
 #define BOX_AUDIO_DYNAMICS_TINY 1e-6f
@@ -105,7 +99,7 @@ static double box_audio_dynamics_coef(
     const box_audio_core_t *core,
     float seconds)
 {
-    return box_audio_synth_exp2(-BOX_AUDIO_DYNAMICS_LOG2E /
+    return box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)seconds * (double)core->sample_rate));
 }
 
@@ -117,7 +111,7 @@ static double box_audio_dynamics_coef(
 static float box_audio_dynamics_gain(
     float db)
 {
-    return (float)box_audio_synth_exp2((double)db * (double)BOX_AUDIO_DYNAMICS_OCTAVES);
+    return (float)box_audio_synth_exp2((double)db * (double)BOX_AUDIO_DB_OCTAVES);
 }
 
 /** Start a peak detector clear.
@@ -285,7 +279,7 @@ bool box_audio_compressor_render(
         most = -change > most ? -change : most;
         change += makeup;
         gain = change == 0 ? 1.0f :
-            box_audio_dynamics_exp2(change * BOX_AUDIO_DYNAMICS_OCTAVES);
+            box_audio_dynamics_exp2(change * BOX_AUDIO_DB_OCTAVES);
         gain = 1 + (gain - 1) * mix;
         l[i] *= gain;
         r[i] *= gain;
@@ -500,7 +494,7 @@ bool box_audio_transient_shaper_render(
         }
 
         if (t->gain != 0) {
-            gain = box_audio_dynamics_exp2((float)t->gain * BOX_AUDIO_DYNAMICS_OCTAVES);
+            gain = box_audio_dynamics_exp2((float)t->gain * BOX_AUDIO_DB_OCTAVES);
             l[i] *= gain;
             r[i] *= gain;
         }

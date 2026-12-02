@@ -22,9 +22,6 @@
 /** Units of the phase of an oscillator per turn */
 #define BOX_AUDIO_FREQUENCY_SHIFTER_TURN 4294967296.0
 
-/** Pi */
-#define BOX_AUDIO_FREQUENCY_SHIFTER_PI 3.14159265358979323846
-
 /** Sine of a phase in turns in double precision, without libm, for the coefficients.
  *
  * @param turns The phase in turns
@@ -43,11 +40,11 @@ static double box_audio_frequency_shifter_sin(
         turns -= 1;
     }
 
-    x = turns * 2 * BOX_AUDIO_FREQUENCY_SHIFTER_PI;
-    if (x > BOX_AUDIO_FREQUENCY_SHIFTER_PI * 0.5) {
-        x = BOX_AUDIO_FREQUENCY_SHIFTER_PI - x;
-    } else if (x < -BOX_AUDIO_FREQUENCY_SHIFTER_PI * 0.5) {
-        x = -BOX_AUDIO_FREQUENCY_SHIFTER_PI - x;
+    x = turns * 2 * BOX_AUDIO_PI;
+    if (x > BOX_AUDIO_PI * 0.5) {
+        x = BOX_AUDIO_PI - x;
+    } else if (x < -BOX_AUDIO_PI * 0.5) {
+        x = -BOX_AUDIO_PI - x;
     }
 
     x2 = x * x;
@@ -217,7 +214,7 @@ void box_audio_frequency_shifter_start(
     box_audio_frequency_shifter_target(fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
     box_audio_frequency_shifter_clear(fs);
-    fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_FREQUENCY_SHIFTER_PI *
+    fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_PI *
         (double)BOX_AUDIO_FREQUENCY_SHIFTER_LOW / rate);
     fs->turn = BOX_AUDIO_FREQUENCY_SHIFTER_TURN / rate;
     fs->phase[0] = 0;

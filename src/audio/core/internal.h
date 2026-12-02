@@ -28,6 +28,7 @@
 /** Highest frequency or cutoff a patch keeps in Hz, before the clamp to the rate */
 #define BOX_AUDIO_SYNTH_HZ_MAX 1000000.0f
 
+#include "dsp.h"
 #include "clean.h"
 #include "ramp.h"
 #include "svf.h"

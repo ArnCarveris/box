@@ -7,9 +7,6 @@
 
 #include "internal.h"
 
-/** Octaves per dB, log2(10) / 20 */
-#define BOX_AUDIO_SYNTH_DRIVE_OCTAVES 0.16609640474436813
-
 /** Clamp a curve of an envelope; NaN and curves too small to bend a segment are linear.
  *
  * @param v The curve
@@ -336,7 +333,7 @@ void box_audio_synth_drive_curve(
 {
     double db = (double)BOX_AUDIO_SYNTH_DRIVE_DB_MIN +
         (double)drive * (double)(BOX_AUDIO_SYNTH_DRIVE_DB_MAX - BOX_AUDIO_SYNTH_DRIVE_DB_MIN);
-    float gain = (float)box_audio_synth_exp2(db * BOX_AUDIO_SYNTH_DRIVE_OCTAVES);
+    float gain = (float)box_audio_synth_exp2(db * BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve_sine(curve, gain, asymmetry * BOX_AUDIO_SYNTH_DRIVE_BIAS,
         BOX_AUDIO_SYNTH_DRIVE_REFERENCE);
 }

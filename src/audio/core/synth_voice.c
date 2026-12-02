@@ -30,8 +30,8 @@ static void box_audio_synth_unison_init(
         at = (double)k / (double)(u->voices - 1);
         u->detune[k] = box_audio_synth_exp2((double)layer->detune * (at - 0.5) / 1200.0);
         turns = ((double)layer->width * (2 * at - 1) + 1) * 0.125;
-        u->left[k] = (float)(BOX_AUDIO_SYNTH_SQRT2 * gain * box_audio_core_sin(turns + 0.25));
-        u->right[k] = (float)(BOX_AUDIO_SYNTH_SQRT2 * gain * box_audio_core_sin(turns));
+        u->left[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_core_sin(turns + 0.25));
+        u->right[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_core_sin(turns));
     }
 
 done:
@@ -127,8 +127,8 @@ static void box_audio_synth_string_follow(
 
     d = (int32_t)(n - 1.5);
     f = n - 1 - (double)d;
-    a = (float)(BOX_AUDIO_SYNTH_PI * (1 - f) * w);
-    b = (float)(BOX_AUDIO_SYNTH_PI * (1 + f) * w);
+    a = (float)(BOX_AUDIO_PI * (1 - f) * w);
+    b = (float)(BOX_AUDIO_PI * (1 + f) * w);
     a *= a;
     b *= b;
     s->inc = inc;
@@ -196,7 +196,7 @@ static void box_audio_synth_string_pluck(
 
     n = s->delay;
     for (i = 0; i < n; i ++) {
-        y += h * (box_audio_synth_noise(rng) - y);
+        y += h * (box_audio_noise(rng) - y);
         z += b * (y - z);
         s->line[(BOX_AUDIO_SYNTH_STRING_FRAMES + i - n) & mask] = z;
         sum += (double)z;
@@ -241,7 +241,7 @@ static double box_audio_synth_atan(
     a = t * (0.99997726 + t2 * (-0.33262347 + t2 * (0.19354346 + t2 * (-0.11643287 +
         t2 * (0.05265332 + t2 * -0.01172120)))));
 
-    return x > 1 ? 0.5 * BOX_AUDIO_SYNTH_PI - a : a;
+    return x > 1 ? 0.5 * BOX_AUDIO_PI - a : a;
 }
 double box_audio_synth_comb_aim(
     const box_audio_synth_source_t *src,
@@ -260,7 +260,7 @@ double box_audio_synth_comb_aim(
         sn = (double)box_audio_core_sin(w);
         cs = (double)box_audio_core_sin(w + 0.25);
         n -= box_audio_synth_atan(b * sn / (1 - b * cs)) /
-            (2 * BOX_AUDIO_SYNTH_PI * w);
+            (2 * BOX_AUDIO_PI * w);
     }
 
     return n > BOX_AUDIO_SYNTH_COMB_DELAY_MIN ? n : BOX_AUDIO_SYNTH_COMB_DELAY_MIN;
@@ -294,7 +294,7 @@ static void box_audio_synth_bow_tune(
     cut = w * BOX_AUDIO_SYNTH_BOW_HARMONIC * box_audio_synth_exp2((double)s->tone +
         BOX_AUDIO_SYNTH_BOW_PRESSURE_OCTAVES * ((double)pressure - 0.5));
     cut = cut < BOX_AUDIO_SYNTH_BOW_CUTOFF_MAX ? cut : BOX_AUDIO_SYNTH_BOW_CUTOFF_MAX;
-    s->a = (float)(1 - box_audio_synth_exp2(-2 * BOX_AUDIO_SYNTH_PI * cut /
+    s->a = (float)(1 - box_audio_synth_exp2(-2 * BOX_AUDIO_PI * cut /
         BOX_AUDIO_SYNTH_LN2));
     b = 1 - (double)s->a;
     sn = (double)box_audio_core_sin(w);
@@ -302,8 +302,8 @@ static void box_audio_synth_bow_tune(
     s->inc = inc;
     s->period = n;
     s->pressure = pressure;
-    s->lag = box_audio_synth_atan(b * sn / (1 - b * cs)) / (2 * BOX_AUDIO_SYNTH_PI * w) -
-        BOX_AUDIO_SYNTH_BOW_ADVANCE / (2 * BOX_AUDIO_SYNTH_PI * cut);
+    s->lag = box_audio_synth_atan(b * sn / (1 - b * cs)) / (2 * BOX_AUDIO_PI * w) -
+        BOX_AUDIO_SYNTH_BOW_ADVANCE / (2 * BOX_AUDIO_PI * cut);
     s->loop = n - s->lag;
     decay = BOX_AUDIO_SYNTH_BOW_DECAY * n;
     decay = decay < s->decay_frames ? decay : s->decay_frames;
@@ -412,7 +412,7 @@ static void box_audio_synth_bow_start(
     b->slope = BOX_AUDIO_SYNTH_BOW_SLOPE - BOX_AUDIO_SYNTH_BOW_SLOPE_RANGE * b->pressure;
     b->smooth = (float)(1 - box_audio_synth_exp2(-1.0 / (BOX_AUDIO_SYNTH_BOW_SMOOTH *
         (double)rate * BOX_AUDIO_SYNTH_LN2)));
-    b->dc = (float)(1.0 - 2.0 * BOX_AUDIO_SYNTH_PI * BOX_AUDIO_SYNTH_BOW_DC / (double)rate);
+    b->dc = (float)(1.0 - 2.0 * BOX_AUDIO_PI * BOX_AUDIO_SYNTH_BOW_DC / (double)rate);
 }
 void box_audio_synth_pass(
     box_audio_core_t *core,
@@ -479,7 +479,7 @@ void box_audio_synth_pass(
         }
 
         for (n = 0; n < part->unison.voices && part->unison.voices > 1 && !part->string; n ++) {
-            box_audio_synth_noise(&src->rng);
+            box_audio_noise(&src->rng);
             part->unison.phase[n] = (double)(src->rng >> 11) * (1.0 / 2097152.0);
             part->unison.wraps[n] = 0;
         }
@@ -627,7 +627,7 @@ static void box_audio_synth_lfo_start(
         const box_audio_synth_lfo_t *d = &p->lfo[k];
         src->lfo_patch[k] = *d;
         src->lfo[k].start = d->random_phase ?
-            0.5 * (1.0 + (double)box_audio_synth_noise(&src->lfo_rng)) : (double)d->phase;
+            0.5 * (1.0 + (double)box_audio_noise(&src->lfo_rng)) : (double)d->phase;
         if (d->sync > 0) {
             src->lfo_patch[k].rate = tempo / d->sync < BOX_AUDIO_SYNTH_LFO_RATE_MAX ?
                 tempo / d->sync : BOX_AUDIO_SYNTH_LFO_RATE_MAX;
@@ -803,7 +803,7 @@ static void box_audio_synth_routes_start(
     src->route_random = 0;
     if (src->route_sources & (1u << BOX_AUDIO_SYNTH_FROM_RANDOM)) {
         rng = box_audio_synth_hash(p->seed ^ 0x524F5554u, plays);
-        src->route_random = box_audio_synth_noise(&rng);
+        src->route_random = box_audio_noise(&rng);
     }
 
     src->menv_on = (src->route_sources & (1u << BOX_AUDIO_SYNTH_FROM_MOD_ENV)) != 0;
@@ -930,10 +930,10 @@ void box_audio_source_synth(
 
     slot->plays ++;
     src->rng = box_audio_synth_hash(p->seed, slot->plays);
-    src->variance = 1.0f + p->pitch_variance * box_audio_synth_noise(&src->rng);
+    src->variance = 1.0f + p->pitch_variance * box_audio_noise(&src->rng);
     src->variance = src->variance > BOX_AUDIO_SYNTH_VARIANCE_MIN ? src->variance :
         BOX_AUDIO_SYNTH_VARIANCE_MIN;
-    src->amp = 1.0f + p->level_variance * box_audio_synth_noise(&src->rng);
+    src->amp = 1.0f + p->level_variance * box_audio_noise(&src->rng);
     src->amp = src->amp > 0 ? src->amp : 0.0f;
     src->pitch = pitch * src->variance;
     src->loop = loop;

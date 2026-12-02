@@ -14,9 +14,6 @@
 
 #include "internal.h"
 
-/** 1 / ln(2) */
-#define BOX_AUDIO_MOD_LOG2E 1.4426950408889634
-
 /** dB of a factor of 2 in level, 20 log10(2) */
 #define BOX_AUDIO_MOD_DB_PER_OCTAVE 6.020599913279624
 
@@ -366,9 +363,9 @@ static void box_audio_mod_follow_coefs(
     box_audio_mod_t *m)
 {
     double rate = (double)core->sample_rate;
-    m->env_rise = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_MOD_LOG2E /
+    m->env_rise = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.attack * rate)));
-    m->env_fall = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_MOD_LOG2E /
+    m->env_fall = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.release * rate)));
 }
 

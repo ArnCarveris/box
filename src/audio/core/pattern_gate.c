@@ -14,9 +14,6 @@
 
 #include "internal.h"
 
-/** Octaves of level per dB, log2(10) / 20 */
-#define BOX_AUDIO_PATTERN_GATE_OCTAVES 0.16609640474436813
-
 /** dB per octave of level, 20 log10(2) */
 #define BOX_AUDIO_PATTERN_GATE_DB 6.0205999132796239
 
@@ -79,7 +76,7 @@ static void box_audio_pattern_gate_target(
 static float box_audio_pattern_gate_floor_gain(
     const box_audio_pattern_gate_t *g)
 {
-    return (float)box_audio_synth_exp2((double)g->target.floor * BOX_AUDIO_PATTERN_GATE_OCTAVES);
+    return (float)box_audio_synth_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
 }
 
 /** Get the openness a pattern gate moves to at a beat: the level of the step of the beat
