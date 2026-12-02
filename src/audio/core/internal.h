@@ -1100,10 +1100,9 @@ void box_audio_macro_map_command(
  * and keep what they set as points of the buses and effect slots, which the run applies at
  * those frames. Every update falls on the same frame whatever the render sizes.
  *
- * The followers of a bus no other bus feeds measure it here, since the voices already
- * rendered its input (bus_voiced). A follower of a bus another bus feeds measures it in the run of the
- * buses, so a run with one ends at the next update. A run ends after BOX_AUDIO_MOD_POINTS
- * updates too.
+ * Followers of a bus no other bus feeds measure it here (bus_voiced); followers of a fed bus
+ * measure it in the run, which then ends at the next update. A run also ends after
+ * BOX_AUDIO_MOD_POINTS updates.
  *
  * @param core The core
  * @param at First frame of the run in the buffers of the buses
