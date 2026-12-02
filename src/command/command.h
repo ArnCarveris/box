@@ -82,4 +82,207 @@ char* box_command_resource(
     const char *content_type,
     ecs_shell_resource_t *resource);
 
+/** Style of a part of formatted command output, which the console picks a color by */
+typedef enum box_command_style_t {
+    BoxStyleText,       /**< The message of an error */
+    BoxStyleError,      /**< The error: label of an error */
+    BoxStyleDim,        /**< Parent part of a path, tree guides, line numbers, error details */
+    BoxStyleEntity,     /**< Entity name */
+    BoxStyleComponent,  /**< Component or id */
+    BoxStyleKey,        /**< Member name of a value, label of a field */
+    BoxStyleNumber,     /**< Number */
+    BoxStyleString,     /**< String */
+    BoxStyleBoolean,    /**< true or false */
+    BoxStyleKeyword,    /**< null, keyword of flecs script */
+    BoxStyleCommand,    /**< Command name in help */
+    BoxStyleParam,      /**< Parameter in help */
+    BoxStyleType,       /**< Type of a parameter in help */
+    BoxStyleBrief,      /**< Description in help */
+    BoxStyleMatch,      /**< Text a grep matched */
+    BoxStyleAdded,      /**< Added line of a diff */
+    BoxStyleRemoved,    /**< Removed line of a diff */
+    BoxStyleRed,        /**< ANSI red */
+    BoxStyleGreen,      /**< ANSI green */
+    BoxStyleYellow,     /**< ANSI yellow */
+    BoxStyleBlue,       /**< ANSI blue */
+    BoxStyleMagenta,    /**< ANSI magenta */
+    BoxStyleCyan,       /**< ANSI cyan */
+    BoxStyleWhite,      /**< ANSI white */
+    BoxStyleGrey,       /**< ANSI grey */
+    BoxStyleNone        /**< No style of its own, never stored in a span */
+} box_command_style_t;
+
+/** A styled byte range of formatted command output */
+typedef struct box_command_span_t {
+    int32_t start;              /**< First byte */
+    int32_t end;                /**< Byte after the range */
+    box_command_style_t style;  /**< The style */
+} box_command_span_t;
+
+/** State of formatting the results of commands as text.
+ *
+ * Without spans the text is plain: no styles, ANSI codes stay in strings, and a result that is
+ * not a string, entity, collection or command of help is JSON.
+ *
+ * With spans the results of the shell are laid out for reading, like the terminal widgets of the
+ * flecs explorer, and ANSI codes become styles. */
+typedef struct box_command_fmt_t {
+    const ecs_world_t *world;   /**< The world */
+    const BoxCommandTypes *types; /**< The result types of the shell, NULL for none */
+    ecs_strbuf_t buf;           /**< Receives the text */
+    ecs_vec_t *spans;           /**< Receives the box_command_span_t of the text, later ones over
+                                 *   earlier ones, NULL for plain text */
+    ecs_entity_t scope;         /**< Paths are shown relative to it, 0 for full paths */
+    const char *command;        /**< Name of the command, NULL for none */
+    const char *pattern;        /**< First argument of the command, the text a grep looks for */
+    int32_t number_width;       /**< Digits of the widest line number of script lines */
+    bool comment;               /**< Whether the next script line starts inside a block comment */
+} box_command_fmt_t;
+
+/** Called before the result of a command is formatted, to set what the result is shown for.
+ *
+ * @param fmt The formatting state, whose scope, command and pattern it may set
+ * @param index Index of the result
+ * @param ctx Context passed to box_command_fmt_shell
+ */
+typedef void (*box_command_fmt_each_t)(
+    box_command_fmt_t *fmt,
+    int32_t index,
+    void *ctx);
+
+/** Append a command result by its type.
+ *
+ * @param fmt The formatting state
+ * @param type The type
+ * @param ptr The value
+ */
+void box_command_fmt_value(
+    box_command_fmt_t *fmt,
+    ecs_entity_t type,
+    const void *ptr);
+
+/** Append text in which ANSI color codes (ESC[0;31m, or [[0;31m) become styles. Plain text
+ * keeps the codes.
+ *
+ * @param fmt The formatting state
+ * @param base Style of the text outside of a color code, BoxStyleNone for none of its own
+ * @param text The text
+ * @param len Bytes of the text, -1 for all of it
+ */
+void box_command_fmt_ansi(
+    box_command_fmt_t *fmt,
+    box_command_style_t base,
+    const char *text,
+    int32_t len);
+
+/** Append an error: the BOX_COMMAND_ERROR label, the first line and the further lines dimmed.
+ *
+ * @param fmt The formatting state
+ * @param msg The error, with or without the label
+ */
+void box_command_fmt_error(
+    box_command_fmt_t *fmt,
+    const char *msg);
+
+/** Append the output of a command line: every result on its own line, or only the errors, one
+ * per line, when the commands logged errors, as a command that logs an error still returns a
+ * value.
+ *
+ * @param fmt The formatting state
+ * @param r The result of the line
+ * @param each Called before each result, NULL for none
+ * @param ctx Context passed to each
+ * @return Whether the commands logged errors
+ */
+bool box_command_fmt_shell(
+    box_command_fmt_t *fmt,
+    const ecs_shell_result_t *r,
+    box_command_fmt_each_t each,
+    void *ctx);
+
+/** What a lexeme of a value, JSON or flecs script is */
+typedef enum box_command_lexeme_t {
+    BoxLexString,               /**< String in double quotes or backticks */
+    BoxLexNumber,               /**< Number with its sign, fraction, exponent and suffix */
+    BoxLexWord,                 /**< Word: a name, keyword or path */
+    BoxLexComment,              /**< Line or block comment */
+    BoxLexOther                 /**< Any other byte */
+} box_command_lexeme_t;
+
+/** A lexeme of a value, JSON or flecs script */
+typedef struct box_command_lex_t {
+    box_command_lexeme_t kind;  /**< What the lexeme is */
+    int32_t start;              /**< First byte */
+    int32_t end;                /**< Byte after the lexeme */
+} box_command_lex_t;
+
+/** Test whether a byte is white space.
+ *
+ * @param c The byte
+ * @return Whether it is a space, tab, newline, carriage return, vertical tab or form feed
+ */
+bool box_command_is_space(
+    char c);
+
+/** Test whether a byte is a digit.
+ *
+ * @param c The byte
+ * @return Whether it is 0 to 9
+ */
+bool box_command_is_digit(
+    char c);
+
+/** Test whether a byte starts a word.
+ *
+ * @param c The byte
+ * @return Whether it is a letter, an underscore or part of a multibyte character
+ */
+bool box_command_is_alpha(
+    char c);
+
+/** Test whether a byte continues a word.
+ *
+ * @param c The byte
+ * @return Whether it starts a word or is a digit or a dot
+ */
+bool box_command_is_word(
+    char c);
+
+/** Skip a string in double quotes or backticks, a string that is not closed runs to the end.
+ *
+ * @param text The text
+ * @param at The opening quote
+ * @param len Bytes of the text
+ * @return The byte after the closing quote
+ */
+int32_t box_command_lex_string(
+    const char *text,
+    int32_t at,
+    int32_t len);
+
+/** Find the next lexeme of a value, JSON or flecs script.
+ *
+ * @param text The text
+ * @param at The first byte of the lexeme
+ * @param len Bytes of the text
+ * @param out Receives the lexeme
+ */
+void box_command_lex_next(
+    const char *text,
+    int32_t at,
+    int32_t len,
+    box_command_lex_t *out);
+
+/** Test whether a lexeme is a word.
+ *
+ * @param text The text of the lexeme
+ * @param lex The lexeme
+ * @param word The word
+ * @return Whether the lexeme is the word
+ */
+bool box_command_lex_is(
+    const char *text,
+    const box_command_lex_t *lex,
+    const char *word);
+
 #endif

@@ -7,6 +7,7 @@
 #define BOX_CONSOLE_INTERNAL_H
 
 #include <box.h>
+#include "../command/command.h"
 
 /** Lines of input history the console keeps */
 #define BOX_CONSOLE_HISTORY_MAX (256)
@@ -105,36 +106,6 @@ typedef struct box_console_arg_t {
                                  *   script function of a command has a callback */
     bool command;               /**< The text is the name of a command */
 } box_console_arg_t;
-
-/** What a lexeme of a value, JSON or flecs script is */
-typedef enum box_console_lexeme_t {
-    BoxLexString,               /**< String in double quotes or backticks */
-    BoxLexNumber,               /**< Number with its sign, fraction, exponent and suffix */
-    BoxLexWord,                 /**< Word: a name, keyword or path */
-    BoxLexComment,              /**< Line or block comment */
-    BoxLexOther                 /**< Any other byte */
-} box_console_lexeme_t;
-
-/** A lexeme of a value, JSON or flecs script */
-typedef struct box_console_lex_t {
-    box_console_lexeme_t kind;  /**< What the lexeme is */
-    int32_t start;              /**< First byte */
-    int32_t end;                /**< Byte after the lexeme */
-} box_console_lex_t;
-
-/** Get the color of a lexeme.
- *
- * @param ctx Context passed to box_console_lex
- * @param text The text
- * @param len Bytes of the text
- * @param lex The lexeme
- * @return The color, BoxSpanNone for none
- */
-typedef box_console_syntax_t (*box_console_classify_t)(
-    void *ctx,
-    const char *text,
-    int32_t len,
-    const box_console_lex_t *lex);
 
 /** One line of the scrollback */
 typedef struct box_console_line_t {
@@ -346,69 +317,6 @@ char* box_console_exec(
     box_console_t *con,
     const char *line,
     bool *error);
-
-/** Test whether a byte separates tokens.
- *
- * @param c The byte
- * @return Whether it is a space, tab or line break
- */
-bool box_console_is_space(
-    char c);
-
-/** Test whether a byte is a decimal digit.
- *
- * @param c The byte
- * @return Whether it is 0 to 9
- */
-bool box_console_is_digit(
-    char c);
-
-/** Test whether a byte starts a word.
- *
- * @param c The byte
- * @return Whether it is a letter, an underscore or part of a multibyte character
- */
-bool box_console_is_alpha(
-    char c);
-
-/** Test whether a byte continues a word.
- *
- * @param c The byte
- * @return Whether it starts a word or is a digit or a dot
- */
-bool box_console_is_word(
-    char c);
-
-/** Color the strings, numbers, words and comments of a value, JSON or flecs script.
- *
- * @param text The text
- * @param at First byte to color
- * @param len Bytes of the text, the byte after the last byte to color
- * @param offset Added to the bytes of the spans
- * @param spans Receives the box_console_span_t of the lexemes the classifier colors
- * @param classify Gets the color of each lexeme
- * @param ctx Context passed to classify
- */
-void box_console_lex(
-    const char *text,
-    int32_t at,
-    int32_t len,
-    int32_t offset,
-    ecs_vec_t *spans,
-    box_console_classify_t classify,
-    void *ctx);
-
-/** Test whether a lexeme is a word.
- *
- * @param text The text of the lexeme
- * @param lex The lexeme
- * @param word The word
- * @return Whether the lexeme is the word
- */
-bool box_console_lex_is(
-    const char *text,
-    const box_console_lex_t *lex,
-    const char *word);
 
 /** Test whether a word is the name of a console command.
  *
@@ -663,28 +571,19 @@ void box_console_out_mark(
 char* box_console_out_text(
     box_console_out_t *out);
 
-/** Append an error: the error: label, the first line of the message and its further lines
- * dimmed. ANSI color codes in the message become colors.
+/** Append the text a console command returned: an error, the error: label, its first line and
+ * its further lines dimmed, or output, in both of which ANSI color codes become colors.
  *
+ * @param world The world
  * @param out The output
- * @param msg The message, with or without the BOX_COMMAND_ERROR prefix
- */
-void box_console_out_error(
-    box_console_out_t *out,
-    const char *msg);
-
-/** Append text in which ANSI color codes (ESC[0;31m, or [[0;31m) become colors.
- *
- * @param out The output
- * @param base What text outside of a color code is, BoxSpanNone for no color of its own
  * @param text The text
- * @param len Bytes of the text, -1 for all of it
+ * @param error Whether the text is an error
  */
-void box_console_out_ansi(
+void box_console_out_message(
+    const ecs_world_t *world,
     box_console_out_t *out,
-    box_console_syntax_t base,
     const char *text,
-    int32_t len);
+    bool error);
 
 /** Run a line in a shell session and append its result as the console shows it: laid out and
  * colored by the type of the result, like the terminal widgets of the flecs explorer, or the

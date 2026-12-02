@@ -150,39 +150,6 @@ bool box_command_param_repeats(
         !ecs_os_strcmp(params[i].name, params[i - 1].name);
 }
 
-/** Append a command that help returned: its usage, its brief and the briefs of its parameters.
- * Optional parameters that repeat a name print once, as [name...].
- *
- * @param info The command
- * @param buf The buffer
- */
-static void box_command_format_info(
-    const ecs_shell_info_t *info,
-    ecs_strbuf_t *buf)
-{
-    const ecs_shell_param_info_t *params = ecs_vec_first(&info->params);
-    int32_t i, count = ecs_vec_count(&info->params);
-    ecs_strbuf_appendstr(buf, info->name);
-    for (i = 0; i < count; i ++) {
-        if (box_command_param_repeats(params, i)) {
-            continue;
-        }
-
-        ecs_strbuf_append(buf, params[i].optional ? " [%s%s]" : " <%s%s>", params[i].name,
-            i + 1 < count && box_command_param_repeats(params, i + 1) ? "..." : "");
-    }
-
-    if (info->brief) {
-        ecs_strbuf_append(buf, "  %s", info->brief);
-    }
-
-    for (i = 0; i < count; i ++) {
-        if (params[i].brief && !box_command_param_repeats(params, i)) {
-            ecs_strbuf_append(buf, "\n    %s: %s", params[i].name, params[i].brief);
-        }
-    }
-}
-
 char* box_command_resource_file(
     const ecs_world_t *world,
     ecs_entity_t session,
@@ -295,65 +262,21 @@ done:
     return path;
 }
 
-/** Append a value to a buffer as box_command_format formats it, a vector or array as one
- * element per line.
- *
- * @param world The world
- * @param types The result types of the shell, NULL for none
- * @param type The type of the value
- * @param ptr The value
- * @param buf The buffer
- */
-static void box_command_format_buf(
-    const ecs_world_t *world,
-    const BoxCommandTypes *types,
-    ecs_entity_t type,
-    const void *ptr,
-    ecs_strbuf_t *buf)
-{
-    const EcsVector *vt = ecs_get(world, type, EcsVector);
-    const EcsArray *at = ecs_get(world, type, EcsArray);
-    const ecs_type_info_t *ti = NULL;
-    const void *elems = NULL;
-    int32_t i, count = 0;
-    if (box_command_type(types, type) == BoxCommandInfo) {
-        box_command_format_info(ptr, buf);
-    } else if (type == ecs_id(ecs_string_t)) {
-        const char *str = *(char* const*)ptr;
-        ecs_strbuf_appendstr(buf, str ? str : "");
-    } else if (type == ecs_id(ecs_entity_t)) {
-        ecs_entity_t e = *(const ecs_entity_t*)ptr;
-        char *path = e ? ecs_get_path(world, e) : ecs_os_strdup("#0");
-        ecs_strbuf_appendstr(buf, path);
-        ecs_os_free(path);
-    } else if (vt || at) {
-        type = vt ? vt->type : at->type;
-        ti = ecs_get_type_info(world, type);
-        elems = vt ? ((const ecs_vec_t*)ptr)->array : ptr;
-        count = vt ? ((const ecs_vec_t*)ptr)->count : at->count;
-        for (i = 0; ti && i < count; i ++) {
-            if (i) {
-                ecs_strbuf_appendch(buf, '\n');
-            }
-
-            box_command_format_buf(world, types, type, ECS_ELEM(elems, ti->size, i), buf);
-        }
-    } else if (ecs_ptr_to_json_buf(world, type, ptr, buf)) {
-        ecs_strbuf_appendlit(buf, "null");
-    }
-}
-
 char* box_command_format(
     const ecs_world_t *world,
     const ecs_value_t *value)
 {
-    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    box_command_fmt_t fmt = {
+        .world = world,
+        .types = ecs_singleton_get(world, BoxCommandTypes),
+        .buf = ECS_STRBUF_INIT
+    };
+
     if (value->type && value->ptr) {
-        box_command_format_buf(world, ecs_singleton_get(world, BoxCommandTypes),
-            value->type, value->ptr, &buf);
+        box_command_fmt_value(&fmt, value->type, value->ptr);
     }
 
-    char *result = ecs_strbuf_get(&buf);
+    char *result = ecs_strbuf_get(&fmt.buf);
 
     return result ? result : ecs_os_strdup("");
 }
@@ -373,38 +296,19 @@ char* box_command_run(
     bool *error)
 {
     ecs_shell_result_t r = ecs_shell_run(world, session, line);
-    ecs_strbuf_t buf = ECS_STRBUF_INIT;
-    char **errors = ecs_vec_first(&r.errors);
-    ecs_value_t *results = ecs_vec_first(&r.results);
-    int32_t i, count = ecs_vec_count(&r.errors);
-    int32_t result_count = count ? 0 : ecs_vec_count(&r.results);
-    const BoxCommandTypes *types = ecs_singleton_get(world, BoxCommandTypes);
-    for (i = 0; i < result_count; i ++) {
-        if (!results[i].type || !results[i].ptr) {
-            continue;
-        }
+    box_command_fmt_t fmt = {
+        .world = world,
+        .types = ecs_singleton_get(world, BoxCommandTypes),
+        .buf = ECS_STRBUF_INIT
+    };
 
-        if (ecs_strbuf_written(&buf)) {
-            ecs_strbuf_appendch(&buf, '\n');
-        }
-
-        box_command_format_buf(world, types, results[i].type, results[i].ptr, &buf);
-    }
-
-    for (i = 0; i < count; i ++) {
-        if (ecs_strbuf_written(&buf)) {
-            ecs_strbuf_appendch(&buf, '\n');
-        }
-
-        ecs_strbuf_append(&buf, BOX_COMMAND_ERROR "%s", errors[i]);
-    }
-
+    bool failed = box_command_fmt_shell(&fmt, &r, NULL, NULL);
     if (error) {
-        error[0] = count != 0;
+        error[0] = failed;
     }
 
     ecs_shell_result_fini(world, &r);
-    char *result = ecs_strbuf_get(&buf);
+    char *result = ecs_strbuf_get(&fmt.buf);
 
     return result ? result : ecs_os_strdup("");
 }
