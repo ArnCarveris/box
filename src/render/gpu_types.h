@@ -1282,7 +1282,8 @@ typedef struct box_gpu_buffer_t {
                                      *   (material_instance_layout) */
     ecs_vec_t mesh_groups;          /**< box_gpu_instance_group_t, binds the page with the
                                      *   surface assets of a mesh that has them, made on use */
-    int64_t counted;                /**< History ranges pass that last counted its words */
+    int64_t counted;                /**< Resolve of the batches that last listed the page
+                                     *   (box_gpu_batches_t.mark) */
     uint64_t version;               /**< Write that last changed it, unique across buffers */
     WGPUBuffer composed;            /**< World records the compose pass writes from a transform
                                      *   or frame stream of a mover page, which the passes bind in
@@ -1454,7 +1455,6 @@ typedef struct box_gpu_cull_draw_t {
     int32_t levels;                 /**< Levels it draws, 0 for none */
     bool merged;                    /**< The late phase ran, so the merged arguments draw what
                                      *   both phases kept */
-    uint32_t meshes[BOX_LOD_LEVELS_MAX]; /**< Mesh handle of each of its levels */
 } box_gpu_cull_draw_t;
 
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
@@ -1695,13 +1695,6 @@ typedef struct box_gpu_forward_entry_t {
     box_gpu_pipeline_t *request;    /**< The held request while it is created, else NULL */
 } box_gpu_forward_entry_t;
 
-/** The material group of a batch found earlier in a packet (box_gpu_forward_group) */
-typedef struct box_gpu_forward_memo_t {
-    uint64_t stamp;                 /**< gpu->forward_stamp when it was found */
-    uint32_t rendering;             /**< Target being rendered then, whose image no batch samples */
-    WGPUBindGroup group;            /**< The group */
-} box_gpu_forward_memo_t;
-
 /** The bytes the backend last wrote to a range of a buffer that only it writes, kept so that
  * writing the same bytes again is skipped: every write on the queue allocates a staging buffer */
 typedef struct box_gpu_written_t {
@@ -1820,7 +1813,6 @@ typedef struct box_gpu_cull_t {
     uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
                                      *   being added leave out, 0 for none */
     uint32_t exclude_slot;          /**< Its slot in the page */
-    int64_t counting;               /**< History ranges passes, marks the pages counted */
     WGPURenderPassEncoder mesh_pass; /**< Pass the mesh buffers below were bound in */
     WGPUBuffer mesh_vertices;       /**< Vertex buffer bound at slot 0 of mesh_pass */
     uint64_t mesh_vertex_offset;    /**< Its offset */
@@ -2249,13 +2241,8 @@ typedef struct box_gpu_t {
     box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
     uint64_t blend_bytes;           /**< Bytes of the blend arrays */
     int64_t blend_frame;            /**< Packets the blend caches have seen */
-    ecs_vec_t blend_hints;          /**< box_gpu_blend_group_t*, the blend group the batch at
-                                     *   each index of the last packets drew with, compared
-                                     *   before the groups are searched */
-    ecs_vec_t layer_hints;          /**< box_gpu_layer_group_t*, the same for the layers groups */
-    ecs_vec_t forward_memo;         /**< box_gpu_forward_memo_t per batch of the packet: the
-                                     *   group box_gpu_forward_group found for it, valid while its
-                                     *   stamp is forward_stamp */
+    struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
+                                     *   the groups they drew with (gpu_batch.h) */
     uint64_t forward_stamp;         /**< Changes with every packet and whenever a material, blend
                                      *   or layers group is released or bound again */
     int32_t blend_alive;            /**< Blend groups, layers groups and layer buffers alive */

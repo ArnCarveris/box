@@ -10,6 +10,7 @@
 #include "../app/load.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "gpu_batch.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
 #include "reflect.h"
@@ -575,6 +576,7 @@ static void box_gpu_render(
     int32_t i, count = ecs_vec_count(&packet->resources);
     gpu->polled = false;
     gpu->forward_stamp ++;
+    box_gpu_batches_begin(gpu, packet);
     box_gpu_packet_count(gpu, packet);
     box_gpu_origin(gpu, packet);
     box_gpu_pipelines_deliver(gpu, packet);
@@ -648,6 +650,7 @@ static void box_gpu_render(
     box_gpu_upload(gpu, packet);
     box_gpu_scatter(gpu, packet);
     box_gpu_compose(gpu, packet);
+    box_gpu_batches_resolve(gpu, packet);
     box_gpu_atmosphere_build(gpu, packet);
     box_gpu_planet_lights_prepare(gpu, packet);
     box_gpu_environment_image_render(gpu, packet);
@@ -673,6 +676,7 @@ static void box_gpu_render(
     box_gpu_history_sweep(gpu, packet);
     box_gpu_atmosphere_sweep(gpu, packet);
     box_gpu_planar_sweep(gpu, packet);
+    box_gpu_batches_end(gpu);
     box_gpu_stats_publish(gpu);
 }
 

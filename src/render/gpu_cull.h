@@ -72,6 +72,26 @@ WGPUBindGroup box_gpu_instance_group(
     const box_gpu_mesh_t *m,
     bool shading);
 
+/** Get the bind group of an instance page with the surface assets of a mesh like
+ * box_gpu_instance_group, from the transform stream of the page the batch resolved.
+ *
+ * @param gpu The backend
+ * @param b The transform stream of the page (box_gpu_batch_t.page), NULL for none
+ * @param page Handle of the transform stream of the page
+ * @param handle Handle of the mesh
+ * @param m The mesh, NULL for a pass that reads no surface assets
+ * @param shading Bind the shading stream too (instance_layout), else transform_layout
+ * @return The bind group, NULL without a page or when a stream of the page is missing or not a
+ * storage buffer
+ */
+WGPUBindGroup box_gpu_page_group(
+    box_gpu_t *gpu,
+    box_gpu_buffer_t *b,
+    uint32_t page,
+    uint32_t handle,
+    const box_gpu_mesh_t *m,
+    bool shading);
+
 /** Get the bind group of an instance page without its frame stream
  * (material_instance_layout), for the wire draws of the batches with a WindSway, as
  * box_gpu_instance_group does.

@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
 #include "render_test.h"
@@ -1254,7 +1255,8 @@ done:
  * @param gpu The backend
  * @param pass The render pass
  * @param b The batch
- * @param handle Handle of the mesh
+ * @param r The record of the batch
+ * @param level Level of detail of the mesh, 0 for the mesh of the batch
  * @param page Page of the visible slots
  * @param base First visible entry of the run
  * @param count Entries of the run
@@ -1268,7 +1270,8 @@ static bool box_gpu_cull_draw_mesh(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
     const box_render_batch_t *b,
-    uint32_t handle,
+    const box_gpu_batch_t *r,
+    int32_t level,
     uint32_t page,
     uint32_t base,
     uint32_t count,
@@ -1278,11 +1281,10 @@ static bool box_gpu_cull_draw_mesh(
     WGPUBindGroup *bound)
 {
     box_gpu_cull_t *c = &gpu->cull;
-    box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, handle);
-    WGPUBindGroup instances = m
-        ? box_gpu_instance_group(gpu, b->instances, handle, m, shading) : NULL;
-    bool result = m && instances && args != UINT32_MAX &&
-        (m->data_size || !box_gpu_vertex_data(gpu, b));
+    box_gpu_mesh_t *m = level ? r->level_meshes[level] : r->mesh;
+    WGPUBindGroup instances = box_gpu_page_group(gpu, r->page, b->instances,
+        level ? r->levels[level] : b->mesh, m, shading);
+    bool result = instances && args != UINT32_MAX && (m->data_size || !r->data);
     if (!result) {
         goto done;
     }
@@ -1348,19 +1350,24 @@ bool box_gpu_cull_draw(
 {
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, draw->batch);
+    const box_gpu_batch_t *r = box_gpu_batch_at(gpu, draw->batch);
     uint32_t args = late ? draw->late : draw->args;
     uint32_t base = late ? draw->base + draw->count : draw->base;
     bool result = false;
     int32_t l;
+    if (!r->ready) {
+        goto done;
+    }
+
     if (!draw->levels || args == UINT32_MAX) {
-        result = box_gpu_cull_draw_mesh(gpu, pass, b, b->mesh, draw->page, base, draw->count,
+        result = box_gpu_cull_draw_mesh(gpu, pass, b, r, 0, draw->page, base, draw->count,
             args, group, shading, bound);
         goto done;
     }
 
     for (l = 0; l < draw->levels; l ++) {
         uint32_t count, level = box_gpu_cull_lod_args(draw, l, late, &base, &count);
-        result |= box_gpu_cull_draw_mesh(gpu, pass, b, draw->meshes[l], draw->page, base,
+        result |= box_gpu_cull_draw_mesh(gpu, pass, b, r, l, draw->page, base,
             count, level, group, shading, bound);
     }
 

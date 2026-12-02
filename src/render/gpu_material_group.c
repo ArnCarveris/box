@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
 #include "wind.h"
@@ -161,7 +162,7 @@ static void box_gpu_layer_group_free(
 {
     gpu->blend_alive --;
     gpu->blend_arrays_stale = true;
-    ecs_vec_clear(&gpu->layer_hints);
+    box_gpu_batches_forget(gpu, false);
     if (g->array) {
         g->array->refs --;
     }
@@ -280,9 +281,8 @@ WGPUBindGroup box_gpu_layer_group(
     ecs_os_memcpy(key.maps, l->maps, ECS_SIZEOF(key.maps));
     key.count = l->count < 1 ? 1 : l->count > BOX_RENDER_LAYERS ? BOX_RENDER_LAYERS : l->count;
     key.quality = l->quality;
-    box_gpu_layer_group_t **hint = (box_gpu_layer_group_t**)box_gpu_batch_hint(
-        &gpu->layer_hints, packet, b);
-    g = hint ? *hint : NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
+    g = rec ? rec->layers : NULL;
     if (g && !ecs_os_memcmp(&g->key, &key, ECS_SIZEOF(key))) {
         goto found;
     }
@@ -303,8 +303,8 @@ WGPUBindGroup box_gpu_layer_group(
         gpu->blend_alive ++;
     }
 
-    if (hint) {
-        *hint = g;
+    if (rec) {
+        rec->layers = g;
     }
 
 found:
@@ -368,24 +368,14 @@ WGPUBindGroup box_gpu_forward_group(
     const box_render_packet_t *packet,
     const box_render_batch_t *b)
 {
-    const box_render_batch_t *first = ecs_vec_first(&packet->batches);
-    int32_t count = ecs_vec_count(&packet->batches);
-    box_gpu_forward_memo_t *memo = NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
     WGPUBindGroup result = NULL;
     int32_t i;
-    if (first && b >= first && b < first + count) {
-        int32_t have = ecs_vec_count(&gpu->forward_memo);
-        if (have < count) {
-            ecs_vec_set_count_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t, count);
-            ecs_os_memset_n(ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, have), 0,
-                box_gpu_forward_memo_t, count - have);
-        }
-
-        memo = ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, (int32_t)(b - first));
-        if (memo->stamp == gpu->forward_stamp && memo->rendering == gpu->rendering) {
-            result = memo->group;
-            goto found;
-        }
+    if (rec && rec->material_stamp == gpu->forward_stamp &&
+        rec->material_rendering == gpu->rendering)
+    {
+        result = rec->material;
+        goto found;
     }
 
     if (!box_gpu_layered(b)) {
@@ -403,11 +393,10 @@ WGPUBindGroup box_gpu_forward_group(
 
     result = box_gpu_layer_group(gpu, packet, b);
 done:
-    if (memo) {
-        memo = ecs_vec_get_t(&gpu->forward_memo, box_gpu_forward_memo_t, (int32_t)(b - first));
-        memo->stamp = gpu->forward_stamp;
-        memo->rendering = gpu->rendering;
-        memo->group = result;
+    if (rec) {
+        rec->material_stamp = gpu->forward_stamp;
+        rec->material_rendering = gpu->rendering;
+        rec->material = result;
     }
 
 found:
@@ -928,7 +917,7 @@ static void box_gpu_blend_group_free(
     int32_t m;
     gpu->blend_alive --;
     gpu->blend_arrays_stale = true;
-    ecs_vec_clear(&gpu->blend_hints);
+    box_gpu_batches_forget(gpu, true);
     for (m = 0; m < BOX_RENDER_BLEND_SOURCES; m ++) {
         if (g->arrays[m]) {
             g->arrays[m]->refs --;
@@ -1015,28 +1004,6 @@ static void box_gpu_blend_group_bind(
     });
 }
 
-void** box_gpu_batch_hint(
-    ecs_vec_t *hints,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b)
-{
-    const box_render_batch_t *first = ecs_vec_first(&packet->batches);
-    int32_t count = ecs_vec_count(&packet->batches), have = ecs_vec_count(hints);
-    void **result = NULL;
-    if (!first || b < first || b >= first + count) {
-        goto done;
-    }
-
-    if (have < count) {
-        ecs_vec_set_count_t(NULL, hints, void*, count);
-        ecs_os_memset_n(ecs_vec_get_t(hints, void*, have), 0, void*, count - have);
-    }
-
-    result = ecs_vec_get_t(hints, void*, (int32_t)(b - first));
-done:
-    return result;
-}
-
 /** Get the blend group of a TextureBlend batch, created on first use. Once per packet it writes
  * the far field of the Grass on the terrain of a terrain blend into its uniforms when it
  * changed and, after a texture or mesh changed, binds its arrays and images again if they did.
@@ -1062,9 +1029,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     box_render_grass_far_t grass;
     bool heights = false;
     bool stale, moved;
-    box_gpu_blend_group_t **hint = (box_gpu_blend_group_t**)box_gpu_batch_hint(
-        &gpu->blend_hints, packet, b);
-    g = hint ? *hint : NULL;
+    box_gpu_batch_t *rec = box_gpu_batch_get(gpu, b);
+    g = rec ? rec->blend : NULL;
     if (g && g->emissive == emissive && g->wrap == b->wrap &&
         g->anisotropy == packet->anisotropy &&
         !ecs_os_memcmp(&g->blend, r, ECS_SIZEOF(box_render_texture_blend_t)))
@@ -1094,8 +1060,8 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
         gpu->blend_alive ++;
     }
 
-    if (hint) {
-        *hint = g;
+    if (rec) {
+        rec->blend = g;
     }
 
 found:

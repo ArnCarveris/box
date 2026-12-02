@@ -224,19 +224,6 @@ box_gpu_blend_group_t* box_gpu_blend_group_get(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get where the group the batch at an index of the last packets drew with is remembered, so a
- * batch that did not change finds its group without a search.
- *
- * @param hints The groups by batch index, grown to the batches of the packet
- * @param packet The packet
- * @param b The batch
- * @return The slot of the batch, NULL when the batch is not one of the packet
- */
-void** box_gpu_batch_hint(
-    ecs_vec_t *hints,
-    const box_render_packet_t *packet,
-    const box_render_batch_t *b);
-
 /** Get the bind group of a TextureLayers batch, created on first use, and write changed layer
  * buffers. Once per packet, when a texture, its blend group or buffers changed, it checks its
  * array and the blend group or images of the batch, and binds them again when one changed.

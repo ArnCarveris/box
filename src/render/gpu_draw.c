@@ -14,6 +14,7 @@
 #include "gpu_forward.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
@@ -251,30 +252,26 @@ static WGPUBindGroup box_gpu_instance_group_new(
     });
 }
 
-/** Get the bind group of an instance page with the surface assets of a mesh, made on use.
+/** Get the streams of an instance page.
  *
  * @param gpu The backend
  * @param page Handle of the transform stream of the page
- * @param handle Handle of the mesh
- * @param m The mesh, NULL for a pass that reads no surface assets
- * @param binds The streams to bind, box_gpu_instance_binds_t
- * @return The bind group, NULL when a stream of the page is missing or not a storage buffer
+ * @param streams Receives the buffer of each stream, NULL for a stream the page does not have
+ * @return Whether every stream of the page exists and is a storage buffer
  */
-static WGPUBindGroup box_gpu_instance_group_binds(
+static bool box_gpu_instance_streams(
     box_gpu_t *gpu,
     uint32_t page,
-    uint32_t handle,
-    const box_gpu_mesh_t *m,
-    int32_t binds)
+    box_gpu_buffer_t **streams)
 {
-    WGPUBindGroup result = NULL;
-    box_gpu_buffer_t *streams[BOX_RENDER_INSTANCE_STREAMS] = {0};
     uint32_t kind = box_render_page_kind(page);
     bool surface = kind & BOX_RENDER_PAGE_SURFACE;
     bool frame = kind & BOX_RENDER_PAGE_FRAME;
     bool mover = kind & BOX_RENDER_PAGE_MOVER;
+    bool result = true;
     int32_t i;
     for (i = 0; i < BOX_RENDER_INSTANCE_STREAMS; i ++) {
+        streams[i] = NULL;
         if ((i == BOX_RENDER_STREAM_SURFACE && !surface) ||
             (i == BOX_RENDER_STREAM_FRAME && !frame) ||
             (i == BOX_RENDER_STREAM_MOVER && !mover))
@@ -284,15 +281,40 @@ static WGPUBindGroup box_gpu_instance_group_binds(
 
         streams[i] = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, page + (uint32_t)i);
         if (!streams[i] || !(streams[i]->usage & BOX_RENDER_BUFFER_STORAGE)) {
-            goto done;
+            result = false;
         }
     }
 
-    box_gpu_buffer_t *b = streams[BOX_RENDER_STREAM_TRANSFORM];
+    return result;
+}
+
+/** Get the bind group of an instance page with the surface assets of a mesh, made on use. A
+ * group the page has is returned without a lookup of its streams.
+ *
+ * @param gpu The backend
+ * @param b The transform stream of the page
+ * @param page Handle of the transform stream of the page
+ * @param handle Handle of the mesh
+ * @param m The mesh, NULL for a pass that reads no surface assets
+ * @param binds The streams to bind, box_gpu_instance_binds_t
+ * @return The bind group, NULL when a stream of the page is missing or not a storage buffer
+ */
+static WGPUBindGroup box_gpu_instance_group_binds(
+    box_gpu_t *gpu,
+    box_gpu_buffer_t *b,
+    uint32_t page,
+    uint32_t handle,
+    const box_gpu_mesh_t *m,
+    int32_t binds)
+{
+    WGPUBindGroup result = NULL;
+    box_gpu_buffer_t *streams[BOX_RENDER_INSTANCE_STREAMS];
+    box_gpu_instance_group_t *g = NULL;
+    int32_t i;
     if (!m || !m->assets) {
         WGPUBindGroup *groups[3] = { &b->transforms, &b->instances, &b->materials };
         WGPUBindGroup *group = groups[binds];
-        if (!*group) {
+        if (!*group && box_gpu_instance_streams(gpu, page, streams)) {
             *group = box_gpu_instance_group_new(gpu, streams, gpu->no_assets, sizeof(vec4),
                 binds);
         }
@@ -301,7 +323,6 @@ static WGPUBindGroup box_gpu_instance_group_binds(
         goto done;
     }
 
-    box_gpu_instance_group_t *g = NULL;
     for (i = 0; i < ecs_vec_count(&b->mesh_groups); i ++) {
         g = ecs_vec_get_t(&b->mesh_groups, box_gpu_instance_group_t, i);
         if (g->mesh == handle && g->binds == binds) {
@@ -311,12 +332,18 @@ static WGPUBindGroup box_gpu_instance_group_binds(
         g = NULL;
     }
 
-    if (g && g->assets != m->surface_assets) {
-        wgpuBindGroupRelease(g->group);
-        wgpuBufferRelease(g->assets);
-    } else if (g) {
+    if (g && g->assets == m->surface_assets) {
         result = g->group;
         goto done;
+    }
+
+    if (!box_gpu_instance_streams(gpu, page, streams)) {
+        goto done;
+    }
+
+    if (g) {
+        wgpuBindGroupRelease(g->group);
+        wgpuBufferRelease(g->assets);
     } else {
         g = ecs_vec_append_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
         g->mesh = handle;
@@ -332,6 +359,33 @@ done:
     return result;
 }
 
+/** Get the transform stream of an instance page.
+ *
+ * @param gpu The backend
+ * @param page Handle of the transform stream of the page
+ * @return The stream, NULL when it is missing or not a storage buffer
+ */
+static box_gpu_buffer_t* box_gpu_instance_page(
+    box_gpu_t *gpu,
+    uint32_t page)
+{
+    box_gpu_buffer_t *result = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, page);
+
+    return result && (result->usage & BOX_RENDER_BUFFER_STORAGE) ? result : NULL;
+}
+
+WGPUBindGroup box_gpu_page_group(
+    box_gpu_t *gpu,
+    box_gpu_buffer_t *b,
+    uint32_t page,
+    uint32_t handle,
+    const box_gpu_mesh_t *m,
+    bool shading)
+{
+    return b ? box_gpu_instance_group_binds(gpu, b, page, handle, m,
+        shading ? BOX_GPU_INSTANCE_ALL : BOX_GPU_INSTANCE_TRANSFORMS) : NULL;
+}
+
 WGPUBindGroup box_gpu_instance_group(
     box_gpu_t *gpu,
     uint32_t page,
@@ -339,8 +393,7 @@ WGPUBindGroup box_gpu_instance_group(
     const box_gpu_mesh_t *m,
     bool shading)
 {
-    return box_gpu_instance_group_binds(gpu, page, handle, m,
-        shading ? BOX_GPU_INSTANCE_ALL : BOX_GPU_INSTANCE_TRANSFORMS);
+    return box_gpu_page_group(gpu, box_gpu_instance_page(gpu, page), page, handle, m, shading);
 }
 
 WGPUBindGroup box_gpu_instance_group_material(
@@ -349,7 +402,10 @@ WGPUBindGroup box_gpu_instance_group_material(
     uint32_t handle,
     const box_gpu_mesh_t *m)
 {
-    return box_gpu_instance_group_binds(gpu, page, handle, m, BOX_GPU_INSTANCE_MATERIALS);
+    box_gpu_buffer_t *b = box_gpu_instance_page(gpu, page);
+
+    return b ? box_gpu_instance_group_binds(gpu, b, page, handle, m,
+        BOX_GPU_INSTANCE_MATERIALS) : NULL;
 }
 
 void box_gpu_instance_groups_release(
@@ -516,6 +572,7 @@ void box_gpu_draw_fini(
     ecs_vec_fini_t(NULL, &gpu->lenses, box_gpu_lens_t);
     ecs_vec_fini_t(NULL, &gpu->view_unfogged, int32_t);
     box_gpu_forward_reset(gpu, false);
+    box_gpu_batches_fini(gpu);
     ecs_map_fini(&gpu->forward);
     ecs_map_fini(&gpu->forward_previous);
     ecs_map_fini(&gpu->forward_prewarmed);

@@ -8,6 +8,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
 #include "gpu_cull.h"
 #include "gpu_texture.h"
 
@@ -375,42 +376,6 @@ box_gpu_cull_history_t* box_gpu_hiz_history(
     return result;
 }
 
-/** Get the history words the instance page of a batch needs, one per slot it holds.
- *
- * Many batches share a page, so a page counts once per mark: the first batch of the page in
- * a pass with that mark gets its words, the others none.
- *
- * @param gpu The backend
- * @param packet The packet
- * @param index Index of the view in the packet
- * @param b The batch
- * @param mark Pass that counts the pages
- * @return The words, 0 when the view does not draw the batch with a history or the page was
- * counted in this pass
- */
-static uint32_t box_gpu_hiz_words(
-    box_gpu_t *gpu,
-    const box_render_packet_t *packet,
-    int32_t index,
-    const box_render_batch_t *b,
-    int64_t mark)
-{
-    const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
-    uint32_t result = 0;
-    if (b->view != -1 || b->scene != v->scene || !box_render_is_mesh(b->pipeline)) {
-        goto done;
-    }
-
-    box_gpu_buffer_t *inst = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, b->instances);
-    if (inst && (inst->usage & BOX_RENDER_BUFFER_STORAGE) && inst->counted != mark) {
-        inst->counted = mark;
-        result = (uint32_t)(inst->size / sizeof(box_render_transform_t));
-    }
-
-done:
-    return result;
-}
-
 /** Pack the page, first word and words of a history range.
  *
  * @param page The page
@@ -491,17 +456,21 @@ void box_gpu_hiz_ranges(
     const box_render_packet_t *packet,
     int32_t index)
 {
-    int32_t i, count = ecs_vec_count(&packet->batches);
+    const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
+    const ecs_vec_t *pages = &gpu->batches->pages;
+    const box_gpu_batch_page_t *list = ecs_vec_first(pages);
+    int32_t i, count = ecs_vec_count(pages);
     uint64_t missing = 0, total = 0;
-    int64_t mark = ++ gpu->cull.counting;
     box_gpu_hiz_page_t *page = ecs_vec_count(&h->pages) ? ecs_vec_last_t(
         &h->pages, box_gpu_hiz_page_t) : NULL;
     for (i = 0; i < count; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t words = box_gpu_hiz_words(gpu, packet, index, b, mark);
-        total += words;
-        if (words && !box_gpu_hiz_fits(h, b->instances, words)) {
-            missing += words;
+        if (list[i].scene != v->scene) {
+            continue;
+        }
+
+        total += list[i].words;
+        if (!box_gpu_hiz_fits(h, list[i].handle, list[i].words)) {
+            missing += list[i].words;
         }
     }
 
@@ -511,11 +480,9 @@ void box_gpu_hiz_ranges(
         missing = total;
     }
 
-    mark = ++ gpu->cull.counting;
     for (i = 0; i < count; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t words = box_gpu_hiz_words(gpu, packet, index, b, mark);
-        if (!words || box_gpu_hiz_fits(h, b->instances, words)) {
+        uint32_t words = list[i].words;
+        if (list[i].scene != v->scene || box_gpu_hiz_fits(h, list[i].handle, words)) {
             continue;
         }
 
@@ -523,7 +490,7 @@ void box_gpu_hiz_ranges(
             page = box_gpu_hiz_page_new(gpu, h, missing, words);
         }
 
-        ecs_map_ensure(&h->ranges, b->instances)[0] = box_gpu_hiz_range(
+        ecs_map_ensure(&h->ranges, list[i].handle)[0] = box_gpu_hiz_range(
             (uint32_t)ecs_vec_count(&h->pages) - 1, page->used, words);
         page->used += words;
         missing -= words;

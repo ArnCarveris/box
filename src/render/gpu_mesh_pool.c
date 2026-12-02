@@ -8,6 +8,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_batch.h"
 #include "gpu_draw.h"
 #include "packet_light.h"
 #include "packet_material.h"
@@ -176,10 +177,19 @@ bool box_gpu_vertex_data(
     const box_gpu_t *gpu,
     const box_render_batch_t *b)
 {
-    const box_gpu_mesh_t *m = box_render_is_mesh(b->pipeline)
-        ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh) : NULL;
+    const box_gpu_batch_t *r = box_gpu_batch_resolved(gpu, b);
+    const box_gpu_mesh_t *m = NULL;
+    bool result;
+    if (r) {
+        result = r->data;
+        goto done;
+    }
 
-    return m && m->data_size;
+    m = box_render_is_mesh(b->pipeline)
+        ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh) : NULL;
+    result = m && m->data_size;
+done:
+    return result;
 }
 
 /** Attributes of the vertex stream of a mesh: position, normal and uv (box_vertex_t) */

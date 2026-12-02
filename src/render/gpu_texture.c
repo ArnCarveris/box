@@ -200,9 +200,6 @@ void box_gpu_texture_init(
     ecs_map_init(&gpu->textures, NULL);
     ecs_map_init(&gpu->materials, NULL);
     ecs_vec_init_t(NULL, &gpu->mips, uint32_t, 0);
-    ecs_vec_init_t(NULL, &gpu->blend_hints, box_gpu_blend_group_t*, 0);
-    ecs_vec_init_t(NULL, &gpu->layer_hints, box_gpu_layer_group_t*, 0);
-    ecs_vec_init_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t, 0);
 }
 
 void box_gpu_texture_fini(
@@ -220,9 +217,6 @@ void box_gpu_texture_fini(
 
     ecs_map_fini(&gpu->textures);
     ecs_vec_fini_t(NULL, &gpu->mips, uint32_t);
-    ecs_vec_fini_t(NULL, &gpu->blend_hints, box_gpu_blend_group_t*);
-    ecs_vec_fini_t(NULL, &gpu->layer_hints, box_gpu_layer_group_t*);
-    ecs_vec_fini_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t);
     for (i = 0; i < ecs_vec_count(&gpu->samplers); i ++) {
         wgpuSamplerRelease(ecs_vec_get_t(&gpu->samplers, box_gpu_sampler_t, i)->sampler);
     }

@@ -11,6 +11,7 @@
  */
 
 #include "gpu_bake.h"
+#include "gpu_batch.h"
 #include "../app/load.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
@@ -410,7 +411,7 @@ static void box_gpu_bake_jobs(
 
             const box_render_batch_t *rb = ecs_vec_get_t(
                 &packet->batches, box_render_batch_t, draw->batch);
-            box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, rb->mesh);
+            const box_gpu_mesh_t *m = box_gpu_batch_at(gpu, draw->batch)->mesh;
             box_gpu_bake_job_t *job = ecs_vec_get_t(&b->job_data, box_gpu_bake_job_t,
                 (int32_t)written);
             ecs_os_memset_t(job, 0, box_gpu_bake_job_t);
@@ -467,7 +468,8 @@ static void box_gpu_bake_draws(
     for (i = 0; i < count; i ++) {
         const box_render_batch_t *rb = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
         if (box_gpu_cull_capture_draws(gpu, rb, scene, -1)) {
-            box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, rb->mesh);
+            const box_gpu_batch_t *r = box_gpu_batch_at(gpu, i);
+            const box_gpu_mesh_t *m = r->mesh;
             *ecs_vec_append_t(NULL, &b->draws, box_gpu_bake_draw_t) = (box_gpu_bake_draw_t){
                 .batch = i,
                 .region = b->stride,
@@ -475,8 +477,9 @@ static void box_gpu_bake_draws(
                 .pipeline = box_gpu_forward_pipeline(gpu, BOX_GPU_HDR_FORMAT, rb, false),
                 .material = box_gpu_forward_group(gpu, packet, rb),
                 .kind = box_gpu_draw_kind(rb, false),
-                .instances = box_gpu_instance_group(gpu, rb->instances, rb->mesh, m, true),
-                .page = box_gpu_instance_group(gpu, rb->instances, 0, NULL, false),
+                .instances = box_gpu_page_group(gpu, r->page, rb->instances, rb->mesh, m,
+                    true),
+                .page = box_gpu_page_group(gpu, r->page, rb->instances, 0, NULL, false),
                 .buffer = m->buffer,
                 .mesh = m->id,
                 .vertex_offset = m->offset,

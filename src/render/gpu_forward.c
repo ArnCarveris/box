@@ -7,6 +7,7 @@
  */
 
 #include "gpu_forward.h"
+#include "gpu_batch.h"
 #include "gpu_draw.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
@@ -676,11 +677,18 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     bool equal,
     bool mirrored)
 {
+    box_gpu_batch_t *r = box_gpu_batch_get(gpu, b);
+    box_gpu_batch_pipelines_t *p = r ? &r->pipelines : NULL;
     WGPURenderPipeline result = NULL;
     box_gpu_forward_state_t state;
     box_gpu_forward_entry_t *e;
     WGPUShaderModule shader;
     uint64_t key;
+    if (p && p->format == format && p->forward[equal][mirrored]) {
+        result = p->forward[equal][mirrored];
+        goto done;
+    }
+
     if (!box_gpu_forward_state(gpu, b, format, equal, mirrored, &state)) {
         goto done;
     }
@@ -698,6 +706,15 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     }
 
     result = box_gpu_forward_settle(gpu, key, e);
+    if (p && result && result == e->pipeline) {
+        if (p->format != format) {
+            ecs_os_memset(p->forward, 0, ECS_SIZEOF(p->forward));
+            p->format = format;
+        }
+
+        p->forward[equal][mirrored] = result;
+    }
+
 done:
     return result;
 }
@@ -807,11 +824,17 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     const box_render_batch_t *b,
     WGPUTextureFormat count)
 {
-    WGPURenderPipeline result = NULL;
+    box_gpu_batch_t *r = count == WGPUTextureFormat_Undefined
+        ? box_gpu_batch_get(gpu, b) : NULL;
+    WGPURenderPipeline result = r ? r->pipelines.prepass : NULL;
     box_gpu_forward_state_t state;
     box_gpu_forward_entry_t *e;
     WGPUShaderModule shader;
     uint64_t key;
+    if (result) {
+        goto done;
+    }
+
     box_gpu_prepass_state(gpu, b, count, &state);
     key = box_gpu_forward_key(&state);
     e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
@@ -825,6 +848,10 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     }
 
     result = box_gpu_forward_settle(gpu, key, e);
+    if (r && result == e->pipeline) {
+        r->pipelines.prepass = result;
+    }
+
 done:
     return result;
 }
