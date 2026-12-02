@@ -222,22 +222,22 @@ void Card_shape_change_empties_pool(void) {
     frame(world);
     frame(world);
     box_render_particles_t *s = box_render_particles_get(world);
-    test_int(box_render_particles_live(s, e), 4);
+    test_int(box_render_particles_live(world, s, e), 4);
 
     ecs_set(world, e, ParticleAppearance, { .shape = ParticleCard });
     frame(world);
-    test_int(box_render_particles_live(s, e), 2);
+    test_int(box_render_particles_live(world, s, e), 2);
     const box_render_particle_pool_t *pool = pool_of(null, e);
     test_assert(pool != NULL);
     test_assert(pool->clear);
     test_uint(pool->capacity, CARD_SLOTS);
 
     frame(world);
-    test_int(box_render_particles_live(s, e), 4);
+    test_int(box_render_particles_live(world, s, e), 4);
 
     ecs_set(world, e, ParticleAppearance, { .shape = ParticleSprite });
     frame(world);
-    test_int(box_render_particles_live(s, e), 2);
+    test_int(box_render_particles_live(world, s, e), 2);
     pool = pool_of(null, e);
     test_assert(pool != NULL);
     test_uint(pool->capacity, 1024);

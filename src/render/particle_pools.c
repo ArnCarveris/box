@@ -314,7 +314,6 @@ box_particle_pool_t* box_particles_pool_new(
     ecs_vec_init_t(NULL, &result->deaths, box_particle_death_t, 0);
     ecs_vec_init_t(NULL, &result->free_slots, uint32_t, 0);
     *ecs_vec_append_t(NULL, &s->pools, box_particle_pool_t*) = result;
-    ecs_map_insert_ptr(&s->by_entity, e, result);
 
     return result;
 }
@@ -333,11 +332,6 @@ void box_particles_pool_free(
     box_particle_rows_release(&s->curves, &pool->curves.head);
     box_particle_rows_release(&s->curves, &pool->motion.head);
     pool->motion.active = false;
-
-    if (!pool->lingering) {
-        ecs_map_remove(&s->by_entity, pool->entity);
-    }
-
     ecs_vec_remove_t(&s->pools, box_particle_pool_t*, index);
     ecs_vec_fini_t(NULL, &pool->deaths, box_particle_death_t);
     ecs_vec_fini_t(NULL, &pool->free_slots, uint32_t);

@@ -38,6 +38,47 @@ typedef struct RenderParticles {
 
 static ECS_COMPONENT_DECLARE(RenderParticles);
 
+/** Private component of a ParticleEmitter that holds its pool, added with it */
+typedef struct RenderParticleEmitter {
+    box_particle_pool_t *pool; /**< The pool, NULL for none */
+} RenderParticleEmitter;
+
+static ECS_COMPONENT_DECLARE(RenderParticleEmitter);
+
+/** Take a pool from the record of its emitter, before the pool is freed.
+ *
+ * @param world The world
+ * @param pool The pool
+ */
+static void box_particles_unrecord(
+    ecs_world_t *world,
+    const box_particle_pool_t *pool)
+{
+    if (!pool->orphan && ecs_is_alive(world, pool->entity)) {
+        RenderParticleEmitter *r = ecs_get_mut(world, pool->entity, RenderParticleEmitter);
+        if (r && r->pool == pool) {
+            r->pool = NULL;
+        }
+    }
+}
+
+/** Free a pool and take it from the record of its emitter.
+ *
+ * @param world The world
+ * @param s The state
+ * @param p The packet
+ * @param index Index of the pool
+ */
+static void box_particles_pool_drop(
+    ecs_world_t *world,
+    box_render_particles_t *s,
+    box_render_packet_t *p,
+    int32_t index)
+{
+    box_particles_unrecord(world, *ecs_vec_get_t(&s->pools, box_particle_pool_t*, index));
+    box_particles_pool_free(s, p, index);
+}
+
 /** Add what an emitter owes for a frame to its pool and take the whole particles, carrying the
  * fraction; what a full pool has no slots for is dropped, not owed.
  *
@@ -753,6 +794,7 @@ static void box_particles_pool_playback(
  * @param p The packet
  * @param f The values of the frame
  * @param e The emitter
+ * @param record Its record, which holds its pool
  * @param emitter The emitter values
  * @param transform Its world transform
  * @param scene Its scene
@@ -772,6 +814,7 @@ static void box_particles_emitter(
     box_render_packet_t *p,
     const box_particle_frame_t *f,
     ecs_entity_t e,
+    RenderParticleEmitter *record,
     const ParticleEmitter *emitter,
     const WorldTransform *transform,
     ecs_entity_t scene,
@@ -789,7 +832,7 @@ static void box_particles_emitter(
     int32_t limit = card ? BOX_PARTICLE_MAX / 2 : BOX_PARTICLE_MAX;
     const double *origin = f->origin;
     int32_t max = emitter->max > limit ? limit : emitter->max;
-    box_particle_pool_t *pool = ecs_map_get_deref(&s->by_entity, box_particle_pool_t, e);
+    box_particle_pool_t *pool = record->pool;
     uint32_t life_min = box_particle_us(emitter->lifetime.min);
     uint32_t life_max = box_particle_us(emitter->lifetime.max);
     uint32_t first, count = 0, slots = 0, delta_us = f->delta_us, age_us;
@@ -809,7 +852,7 @@ static void box_particles_emitter(
     }
 
     if (!pool) {
-        pool = box_particles_pool_new(s, e, max, card);
+        pool = record->pool = box_particles_pool_new(s, e, max, card);
         box_particles_clocks(pool, timeline, lights->light);
     } else if (pool->max != max || pool->card != card) {
         box_particles_range_free(s, pool);
@@ -1039,6 +1082,10 @@ static void BoxRenderExtractParticles(
     frame.delta_us = box_particle_us(p->delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
     if (p->generation != s->generation) {
+        for (i = 0; i < ecs_vec_count(&s->pools); i ++) {
+            box_particles_unrecord(world, *ecs_vec_get_t(&s->pools, box_particle_pool_t*, i));
+        }
+
         box_particles_reset_backend(s);
         s->generation = p->generation;
     }
@@ -1063,6 +1110,7 @@ static void BoxRenderExtractParticles(
         const ParticleMotion *motions = ecs_field(&qit, ParticleMotion, 10);
         const ParticleForces *forces = ecs_field(&qit, ParticleForces, 11);
         const ParticleCollision *collisions = ecs_field(&qit, ParticleCollision, 12);
+        RenderParticleEmitter *records = ecs_field(&qit, RenderParticleEmitter, 13);
         bool forces_shared = forces && !ecs_field_is_self(&qit, 11);
         bool collisions_shared = collisions && !ecs_field_is_self(&qit, 12);
         bool lights_shared = lights && !ecs_field_is_self(&qit, 6);
@@ -1082,7 +1130,8 @@ static void BoxRenderExtractParticles(
                 .spot = spots ? &spots[i] : NULL
             };
             stats.emitters ++;
-            box_particles_emitter(world, s, p, &frame, qit.entities[i], &emitters[i], t,
+            box_particles_emitter(world, s, p, &frame, qit.entities[i], &records[i],
+                &emitters[i], t,
                 box_view_scene_field(&qit, 2, i),
                 forces && qit.entities[i] != ecs_id(ParticleForces)
                     ? &forces[forces_shared ? 0 : i] : NULL,
@@ -1103,7 +1152,7 @@ static void BoxRenderExtractParticles(
         }
 
         if (!pool->lingering) {
-            if (box_particles_keeps(world, pool->entity)) {
+            if (!pool->orphan && box_particles_keeps(world, pool->entity)) {
                 pool->kept = true;
                 continue;
             }
@@ -1111,16 +1160,15 @@ static void BoxRenderExtractParticles(
             if (!pool->linger || pool->kept || !pool->live ||
                 ecs_is_alive(world, pool->entity))
             {
-                box_particles_pool_free(s, p, i);
+                box_particles_pool_drop(world, s, p, i);
                 continue;
             }
 
-            ecs_map_remove(&s->by_entity, pool->entity);
             pool->lingering = true;
         }
 
         if (!box_particles_linger(world, p, &frame, pool, &stats)) {
-            box_particles_pool_free(s, p, i);
+            box_particles_pool_drop(world, s, p, i);
         }
     }
 
@@ -1154,7 +1202,6 @@ static void box_particles_free(
     box_render_particles_t *s = ctx;
     box_particles_reset_backend(s);
     ecs_vec_fini_t(NULL, &s->pools, box_particle_pool_t*);
-    ecs_map_fini(&s->by_entity);
     ecs_vec_fini_t(NULL, &s->free_ranges, box_particle_range_t);
     ecs_vec_fini_t(NULL, &s->tables, box_particle_table_t);
     ecs_vec_fini_t(NULL, &s->points, box_particle_point_t);
@@ -1179,7 +1226,6 @@ void box_render_particles_init(
 {
     box_render_particles_t *s = ecs_os_calloc_t(box_render_particles_t);
     ecs_vec_init_t(NULL, &s->pools, box_particle_pool_t*, 0);
-    ecs_map_init(&s->by_entity, NULL);
     ecs_vec_init_t(NULL, &s->free_ranges, box_particle_range_t, 0);
     ecs_vec_init_t(NULL, &s->tables, box_particle_table_t, 0);
     ecs_vec_init_t(NULL, &s->points, box_particle_point_t, 0);
@@ -1205,15 +1251,50 @@ void box_render_particles_init(
 static void box_particles_clocks_set(
     ecs_iter_t *it)
 {
-    box_render_particles_t *s = box_particles_state(it->world);
     int32_t i;
-    for (i = 0; s && i < it->count; i ++) {
-        box_particle_pool_t *pool = ecs_map_get_deref(
-            &s->by_entity, box_particle_pool_t, it->entities[i]);
-        if (pool) {
-            pool->clocks_stale = true;
+    for (i = 0; i < it->count; i ++) {
+        const RenderParticleEmitter *r = ecs_get(
+            it->world, it->entities[i], RenderParticleEmitter);
+        if (r && r->pool) {
+            r->pool->clocks_stale = true;
         }
     }
+}
+
+/** Mark the pools of the emitters that lose their record, which the next extract frees or lets
+ * run out their particles.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_particles_record_on_remove(
+    ecs_iter_t *it)
+{
+    const RenderParticleEmitter *r = ecs_field(it, RenderParticleEmitter, 0);
+    int32_t i;
+    for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
+        if (r[i].pool) {
+            r[i].pool->orphan = true;
+        }
+    }
+}
+
+/** Give the copy of an emitter record no pool, as the pool belongs to the emitter it was copied
+ * from.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_particles_record_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderParticleEmitter));
 }
 
 void box_render_particles_import(
@@ -1223,6 +1304,13 @@ void box_render_particles_import(
     if (s && !s->emitters) {
         const ecs_entity_t clocks[] = { ecs_id(ParticleTimeline), ecs_id(ParticleLight) };
         int32_t i;
+        ECS_COMPONENT_DEFINE(world, RenderParticleEmitter);
+        ecs_set_hooks(world, RenderParticleEmitter, {
+            .ctor = flecs_default_ctor,
+            .copy = box_particles_record_copy,
+            .on_remove = box_particles_record_on_remove
+        });
+        box_types_status(world, ecs_id(ParticleEmitter), ecs_id(RenderParticleEmitter));
         for (i = 0; i < 2; i ++) {
             ecs_observer(world, {
                 .query.terms = {{ .id = clocks[i] }},
@@ -1268,7 +1356,8 @@ void box_render_particles_import(
                 { .id = ecs_id(ParticleTimeline), .inout = EcsIn, .oper = EcsOptional },
                 { .id = ecs_id(ParticleMotion), .inout = EcsIn, .oper = EcsOptional },
                 { .id = ecs_id(ParticleForces), .inout = EcsIn, .oper = EcsOptional },
-                { .id = ecs_id(ParticleCollision), .inout = EcsIn, .oper = EcsOptional }
+                { .id = ecs_id(ParticleCollision), .inout = EcsIn, .oper = EcsOptional },
+                { .id = ecs_id(RenderParticleEmitter), .src.id = EcsSelf, .inout = EcsInOut }
             },
             .cache_kind = EcsQueryCacheAuto
         });
@@ -1297,12 +1386,14 @@ box_render_particles_t* box_render_particles_get(
 }
 
 int32_t box_render_particles_live(
+    const ecs_world_t *world,
     const box_render_particles_t *s,
     ecs_entity_t emitter)
 {
-    const box_particle_pool_t *pool = s
-        ? ecs_map_get_deref(&s->by_entity, box_particle_pool_t, emitter)
+    const RenderParticleEmitter *r = s && ecs_is_alive(world, emitter)
+        ? ecs_get(world, emitter, RenderParticleEmitter)
         : NULL;
+    const box_particle_pool_t *pool = r ? r->pool : NULL;
 
     return pool && !pool->kept ? pool->live : 0;
 }

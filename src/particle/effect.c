@@ -978,7 +978,7 @@ static void box_particle_layers(
             }
 
             if (!layer[i].stopped ||
-                box_render_particles_live(s->extract, it.entities[i]) > 0)
+                box_render_particles_live(world, s->extract, it.entities[i]) > 0)
             {
                 play->busy = true;
             }

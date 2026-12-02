@@ -189,11 +189,13 @@ box_render_particles_t* box_render_particles_get(
 
 /** Get the particles alive in the pool of an emitter after the last extract.
  *
+ * @param world The world
  * @param s The state of the extract, NULL for none
  * @param emitter The emitter
  * @return The particles, 0 for an emitter without a pool or with a kept one
  */
 int32_t box_render_particles_live(
+    const ecs_world_t *world,
     const box_render_particles_t *s,
     ecs_entity_t emitter);
 

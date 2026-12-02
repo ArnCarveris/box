@@ -68,8 +68,8 @@ typedef struct box_particle_pool_t {
     bool has_last;          /**< last_position holds a position */
     bool linger;            /**< ParticleEmitter.linger of the last frame the emitter was seen */
     bool local;             /**< ParticleEmitter.local its particles were spawned with */
-    bool lingering;         /**< The emitter was deleted and the pool runs out its particles,
-                             *   no longer in by_entity */
+    bool lingering;         /**< The emitter was deleted and the pool runs out its particles */
+    bool orphan;            /**< The emitter lost the record that held the pool */
     uint64_t faded;         /**< Microseconds of stopped frames since the emitter stopped, the
                              *   fade of its ParticleLight */
     double frame[3];        /**< World displacement of the frame of reference since the last
@@ -99,14 +99,14 @@ typedef struct box_particle_table_t {
 
 /** Main thread state of the particle extract */
 typedef struct box_render_particles_t {
-    ecs_query_t *emitters;  /**< ParticleEmitter, WorldTransform, Scene(self|up), Playback,
-                             *   Curves, Appearance, ParticleLight, Point and SpotLight(self),
+    ecs_query_t *emitters;  /**< ParticleEmitter, its record, WorldTransform, Scene(self|up),
+                             *   Playback, Curves, Appearance, ParticleLight, Point/SpotLight(self),
                              *   Timeline, Motion, Forces, Collision; NULL without box.particle */
     ecs_query_t *burst_query; /**< ParticleBurst and ParticleEmitter(self|up), NULL without
                              *   box.particle */
     ecs_vec_t bursts;       /**< box_particle_burst_t of the frame, sorted by emitter */
-    ecs_vec_t pools;        /**< box_particle_pool_t* */
-    ecs_map_t by_entity;    /**< Entity to box_particle_pool_t* */
+    ecs_vec_t pools;        /**< box_particle_pool_t*, held by the record of their emitter
+                             *   until it is removed */
     ecs_vec_t free_ranges;  /**< box_particle_range_t, the free ranges of the arena by base,
                              *   none adjacent */
     uint32_t arena_used;    /**< Slots of the arena the ranges of the pools take */
@@ -201,7 +201,7 @@ box_particle_pool_t* box_particles_pool_new(
     int32_t max,
     bool card);
 
-/** Free a pool, its range and its table.
+/** Free a pool, its range and its table, which the record of its emitter no longer holds.
  *
  * @param s The state
  * @param p The packet, NULL when the backend lost them anyway
