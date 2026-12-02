@@ -1333,6 +1333,13 @@
                     "wind_frame",
                     "wind_pack_base"
                 ]
+            },
+            {
+                "id": "BlendedBatches",
+                "testcases": [
+                    "one_batch_is_few_draws",
+                    "interleaved_batches_one_draw_per_run"
+                ]
             }
         ]
     }
