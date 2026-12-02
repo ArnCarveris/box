@@ -78,13 +78,13 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
                 this.chunksFreed = [];
                 this.streamVoice = [];
                 this.streamPosted = [];
-                this.streamKeys = [];
+                this.streamLast = [];
                 for (var s = 0; s < STREAMS; s++) {
                     this.chunks.push([]);
                     this.chunksFreed.push(0);
                     this.streamVoice.push(0);
-                    this.streamPosted.push(String());
-                    this.streamKeys.push(String());
+                    this.streamPosted.push(null);
+                    this.streamLast.push(new Int32Array(STREAM_FIELDS.length));
                 }
                 this.views();
                 var self = this;
@@ -102,6 +102,8 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
                         this.quantum);
                     this.events = new Int32Array(buffer, this.core.box_audio_core_wasm_events(),
                         EVENTS * 3);
+                    this.statusWords = null;
+                    this.meterWords = null;
                 }
             }
 
@@ -190,15 +192,14 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
                         memory: this.buffer.byteLength,
                         lost: core.box_audio_core_wasm_events_lost(),
                         chunks: this.chunks.reduce(function(n, c) { return n + c.length; }, 0),
-                        streams: this.streamPosted.map(function(p) {
-                            return p ? JSON.parse(p) : null; }) });
+                        streams: this.streamPosted.slice() });
                 }
             }
 
             // Sounds the core no longer uses are freed here, on the side that owns them. Reads
             // until the core has no events left, so no backlog builds up across quanta
             receive() {
-                var list = [], n;
+                var list = null, n;
                 while ((n = this.core.box_audio_core_wasm_read_events()) > 0) {
                     this.views();
                     for (var i = 0; i < n; i++) {
@@ -208,10 +209,13 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
                             this.core.box_audio_core_wasm_free(this.sounds.get(e.id));
                             this.sounds.delete(e.id);
                         }
+                        if (!list) {
+                            list = [];
+                        }
                         list.push(e);
                     }
                 }
-                if (list.length) {
+                if (list) {
                     this.port.postMessage({ type: 'events', events: list });
                 }
             }
@@ -220,36 +224,42 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
             // status of a stream when it changed, and its position every few quanta
             streams() {
                 for (var s = 0; s < STREAMS; s++) {
-                    var p = this.core.box_audio_core_wasm_stream_status(s) >> 2;
-                    var words = new Int32Array(this.buffer, p << 2, STREAM_FIELDS.length);
-                    var st = { stream: s };
-                    for (var i = 0; i < STREAM_FIELDS.length; i++) {
-                        st[STREAM_FIELDS[i]] = STREAM_FIELDS[i] === 'voice' ||
-                            STREAM_FIELDS[i] === 'consumed' ? words[i] >>> 0 : words[i];
+                    var p = this.core.box_audio_core_wasm_stream_status(s);
+                    if (!this.statusWords || p !== this.statusAt) {
+                        this.statusAt = p;
+                        this.statusWords = new Int32Array(this.buffer, p, STREAM_FIELDS.length);
                     }
+                    var words = this.statusWords, last = this.streamLast[s];
+                    var voice = words[0] >>> 0, open = words[1], consumed = words[3] >>> 0;
                     var list = this.chunks[s];
-                    if (st.voice !== this.streamVoice[s]) {
-                        this.streamVoice[s] = st.voice;
+                    if (voice !== this.streamVoice[s]) {
+                        this.streamVoice[s] = voice;
                         this.chunksFreed[s] = 0;
                     }
-                    if (!st.open) {
+                    if (!open) {
                         while (list.length) {
                             this.core.box_audio_core_wasm_free(list.shift());
                         }
                         this.chunksFreed[s] = 0;
                     } else {
-                        while (this.chunksFreed[s] < st.consumed && list.length) {
+                        while (this.chunksFreed[s] < consumed && list.length) {
                             this.core.box_audio_core_wasm_free(list.shift());
                             this.chunksFreed[s]++;
                         }
                     }
-                    var key = JSON.stringify([st.voice, st.open, st.ended, st.consumed,
-                        st.underruns, st.starved]);
-                    if (st.voice && (key !== this.streamKeys[s] ||
-                        (st.open && this.quanta % 8 === 0)))
-                    {
-                        this.streamKeys[s] = key;
-                        this.streamPosted[s] = JSON.stringify(st);
+                    if (!voice) {
+                        continue;
+                    }
+                    var changed = words[0] !== last[0] || words[1] !== last[1] ||
+                        words[2] !== last[2] || words[3] !== last[3] ||
+                        words[5] !== last[5] || words[6] !== last[6];
+                    if (changed || (open && this.quanta % 8 === 0)) {
+                        last.set(words);
+                        var st = { stream: s };
+                        for (var i = 0; i < STREAM_FIELDS.length; i++) {
+                            st[STREAM_FIELDS[i]] = i === 0 || i === 3 ? words[i] >>> 0 : words[i];
+                        }
+                        this.streamPosted[s] = st;
                         this.port.postMessage({ type: 'stream', status: st });
                     }
                 }
@@ -278,32 +288,39 @@ EM_JS(int, box_audio_web_create, (const unsigned char *core, int size, int quant
             // while any bus is active: it had a signal within the hold
             meters() {
                 var at = this.core.box_audio_core_wasm_meters();
-                var fx = this.core.box_audio_core_wasm_effect_meters();
                 this.views();
-                var words = new Uint32Array(this.buffer, at, this.buses * 8);
-                var floats = new Float32Array(this.buffer, at, this.buses * 8);
-                var doubles = new Float64Array(this.buffer, at, this.buses * 4);
-                var reduction = new Float32Array(this.buffer, fx, this.effectCount).slice();
-                var peaks = new Float32Array(this.buses * 2);
-                var squares = new Float64Array(this.buses * 2);
-                var loudness = new Float64Array(this.buses);
-                var frames = new Uint32Array(this.buses);
-                var signal = false, most = 0;
-                for (var i = 0; i < this.buses; i++) {
-                    peaks[i * 2] = floats[i * 8];
-                    peaks[i * 2 + 1] = floats[i * 8 + 1];
-                    squares[i * 2] = doubles[i * 4 + 1];
-                    squares[i * 2 + 1] = doubles[i * 4 + 2];
-                    frames[i] = words[i * 8 + 6];
-                    loudness[i] = floats[i * 8 + 7];
-                    most = Math.max(most, frames[i]);
-                    signal = signal || peaks[i * 2] > 0 || peaks[i * 2 + 1] > 0;
+                if (!this.meterWords || at !== this.meterAt) {
+                    var fx = this.core.box_audio_core_wasm_effect_meters();
+                    this.meterAt = at;
+                    this.meterWords = new Uint32Array(this.buffer, at, this.buses * 8);
+                    this.meterFloats = new Float32Array(this.buffer, at, this.buses * 8);
+                    this.meterDoubles = new Float64Array(this.buffer, at, this.buses * 4);
+                    this.meterReduction = new Float32Array(this.buffer, fx, this.effectCount);
+                }
+                var words = this.meterWords, floats = this.meterFloats;
+                var doubles = this.meterDoubles, signal = false, most = 0, i;
+                for (i = 0; i < this.buses; i++) {
+                    most = Math.max(most, words[i * 8 + 6]);
+                    signal = signal || floats[i * 8] > 0 || floats[i * 8 + 1] > 0;
                 }
                 for (var k = 0; k < this.effectCount; k++) {
-                    signal = signal || reduction[k] > 0;
+                    signal = signal || this.meterReduction[k] > 0;
                 }
                 this.meterSilent = signal ? 0 : this.meterSilent + most;
                 if (this.meterSilent <= this.meterHold) {
+                    var reduction = this.meterReduction.slice();
+                    var peaks = new Float32Array(this.buses * 2);
+                    var squares = new Float64Array(this.buses * 2);
+                    var loudness = new Float64Array(this.buses);
+                    var frames = new Uint32Array(this.buses);
+                    for (i = 0; i < this.buses; i++) {
+                        peaks[i * 2] = floats[i * 8];
+                        peaks[i * 2 + 1] = floats[i * 8 + 1];
+                        squares[i * 2] = doubles[i * 4 + 1];
+                        squares[i * 2 + 1] = doubles[i * 4 + 2];
+                        frames[i] = words[i * 8 + 6];
+                        loudness[i] = floats[i * 8 + 7];
+                    }
                     this.port.postMessage({ type: 'meters', peaks: peaks, squares: squares,
                         loudness: loudness, frames: frames, reduction: reduction },
                         [peaks.buffer, squares.buffer, loudness.buffer, frames.buffer,
