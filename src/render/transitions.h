@@ -9,6 +9,32 @@
 
 #include "draw.h"
 
+/** Components a slot of the material table reads */
+#define BOX_TRANSITION_MASK_TABLE \
+    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_ALPHA_CUTOFF) | \
+     (1u << BOX_RENDER_TRANSITION_PBR_MATERIAL) | (1u << BOX_RENDER_TRANSITION_EMISSIVE) | \
+     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM) | \
+     (1u << BOX_RENDER_TRANSITION_TRANSMISSION) | (1u << BOX_RENDER_TRANSITION_CLEAR_COAT) | \
+     (1u << BOX_RENDER_TRANSITION_ANISOTROPY) | (1u << BOX_RENDER_TRANSITION_SHEEN) | \
+     (1u << BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION) | \
+     (1u << BOX_RENDER_TRANSITION_FRESNEL) | (1u << BOX_RENDER_TRANSITION_DISTORTION))
+
+/** Components the shading of a 2D shape reads: a 2D shape has no alpha test, transmission,
+ * coat, anisotropy, sheen, diffuse transmission nor fresnel and its material words hold its
+ * shape and its Border, which a Line does not draw */
+#define BOX_TRANSITION_MASK_SHAPE \
+    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_EMISSIVE) | \
+     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM) | (1u << BOX_RENDER_TRANSITION_BORDER))
+
+/** Components the shading of a glyph reads */
+#define BOX_TRANSITION_MASK_GLYPH \
+    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_EMISSIVE))
+
+/** Components whose change an alpha tested shadow caster reads through the material table */
+#define BOX_TRANSITION_MASK_SHADOW \
+    ((1u << BOX_RENDER_TRANSITION_ALPHA_CUTOFF) | \
+     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM))
+
 /** Fields of a component whose range of targets a slot keeps: the three of Position, Rotation
  * and Scale, offset_x, offset_y, blur and spread of BoxShadow, intensity and range of PointLight,
  * intensity, range, inner and outer angle of SpotLight */
@@ -88,6 +114,28 @@ typedef struct box_transition_box_shadow_t {
     mat4 rel;                       /**< The target chain from that node down to the entity */
 } box_transition_box_shadow_t;
 
+/** What the entities of a table read for the material walks, resolved once per table: where
+ * each material component comes from and what their 2D shading reads */
+typedef struct box_transition_table_t {
+    const ecs_table_t *table;       /**< The table, NULL before one is resolved */
+    uint32_t owned;                 /**< 1 << component per material component or Border the
+                                     *   table owns, which an entity reads from its own node */
+    uint32_t absent;                /**< 1 << component per material component its entities
+                                     *   have no value of, owned or inherited */
+    uint32_t nodes[BOX_RENDER_TRANSITION_COMPONENTS]; /**< Node of the IsA base an inherited
+                                     *   component comes from, or of the base that leaves an
+                                     *   absent one, 0 for none */
+    const Shape2D *shape;           /**< The Shape2D its drawn entities inherit, NULL for none */
+    bool shape_owned;               /**< Its drawn entities own Shape2D */
+    bool glyphs;                    /**< Its entities have the glyphs of a Text to shade */
+    bool claims;                    /**< Its entities are mesh shapes that own a MaterialId, so
+                                     *   the walk gives them a slot when they have none yet */
+    bool reads;                     /**< Its entities own a slot of the material table
+                                     *   (MaterialId) or have the shading of a 2D shape or text;
+                                     *   a mesh shape that inherits its material reads the slot
+                                     *   of its base and has nothing to patch */
+} box_transition_table_t;
+
 /** Main thread state of the transition extract */
 struct box_render_transitions_t {
     ecs_query_t *query;             /**< Transition(self|up IsA), prefabs included, whose
@@ -140,6 +188,8 @@ struct box_render_transitions_t {
                                      *   extract that kept it */
     ecs_map_t visited;              /**< Entity to 1, entities the walk of IsA instances saw */
     ecs_vec_t instances;            /**< ecs_entity_t, stack of the walk of IsA instances */
+    ecs_vec_t instance_tables;      /**< ecs_table_t*, the tables of the IsA instances of the
+                                     *   entity the walk of IsA instances expands */
     ecs_map_t fading;               /**< Entity to node id, nodes with an active Tint or Opacity
                                      *   transition in this frame */
     ecs_vec_t fade_items;           /**< box_transition_item_t of the walk of Tint and Opacity
@@ -470,6 +520,91 @@ void box_transitions_lights(
     ecs_world_t *world,
     box_render_transitions_t *s,
     const box_render_packet_t *p);
+
+/** Check whether a node leaves a component (box_transition_slot_t leaving).
+ *
+ * @param s The state of the extract
+ * @param node The node id
+ * @param component The component
+ * @return Whether the slot of the component leaves
+ */
+bool box_transitions_slot_leaving(
+    const box_render_transitions_t *s,
+    uint32_t node,
+    box_render_transition_component_t component);
+
+/** Resolve what the entities of a table read for the material walks.
+ *
+ * A material component they inherit comes from the node of the base that has it. One they have
+ * no value of comes, while slots leave, from the nearest IsA base that left it. Prefabs have no
+ * 2D shading.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param table The table
+ * @param t Receives the resolved table
+ */
+void box_transitions_table_resolve(
+    const ecs_world_t *world,
+    const box_render_transitions_t *s,
+    const ecs_table_t *table,
+    box_transition_table_t *t);
+
+/** Get the components the 2D shading of an entity reads, 0 for an entity without 2D shading:
+ * its 2D shape, without Border for a Line, and the glyphs of its Text.
+ *
+ * @param t The resolved table of the entity
+ * @param shape The Shape2D of the entity, NULL for none
+ * @return 1 << box_render_transition_component_t per component
+ */
+uint32_t box_transitions_table_shading(
+    const box_transition_table_t *t,
+    const Shape2D *shape);
+
+/** Get the Shape2D of an entity that the 2D shading of its resolved table reads.
+ *
+ * @param world The world
+ * @param t The resolved table of the entity
+ * @param e The entity
+ * @return The shape, NULL for none
+ */
+const Shape2D* box_transitions_table_shape(
+    const ecs_world_t *world,
+    const box_transition_table_t *t,
+    ecs_entity_t e);
+
+/** Find the nodes whose running transitions a record of an entity reads: for each component of
+ * a mask, the node the value comes from (box_transitions_owner) when its transition runs.
+ *
+ * @param s The state of the extract
+ * @param t The resolved table of the entity
+ * @param own The node of the entity, 0 for none
+ * @param mask 1 << box_render_transition_component_t per component the record reads
+ * @param time World time, the time of the packet
+ * @param out Receives the nodes, 0 for a component at its target
+ * @return 1 << component per component with a node, 0 for none
+ */
+uint32_t box_transitions_table_nodes(
+    const box_render_transitions_t *s,
+    const box_transition_table_t *t,
+    uint32_t own,
+    uint32_t mask,
+    double time,
+    uint32_t *out);
+
+/** Get the node of an entity from the TransitionNode column of its table.
+ *
+ * @param s The state of the extract
+ * @param ids The TransitionNode column, NULL when the table has none
+ * @param row The row of the entity
+ * @param e The entity
+ * @return The node id, 0 for none
+ */
+uint32_t box_transitions_table_own(
+    const box_render_transitions_t *s,
+    const TransitionNode *ids,
+    int32_t row,
+    ecs_entity_t e);
 
 /** Find the node of the value of a component an entity renders: the node of the entity or the
  * IsA base that owns the value, or while no entity owns one, the node that leaves it.

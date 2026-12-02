@@ -42,33 +42,6 @@ static const box_render_transition_component_t box_transition_material_component
     ((int32_t)(sizeof(box_transition_material_components) / \
         sizeof(box_transition_material_components[0])))
 
-/** Components a slot of the material table reads */
-#define BOX_TRANSITION_MASK_TABLE \
-    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_ALPHA_CUTOFF) | \
-     (1u << BOX_RENDER_TRANSITION_PBR_MATERIAL) | (1u << BOX_RENDER_TRANSITION_EMISSIVE) | \
-     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM) | \
-     (1u << BOX_RENDER_TRANSITION_TRANSMISSION) | (1u << BOX_RENDER_TRANSITION_CLEAR_COAT) | \
-     (1u << BOX_RENDER_TRANSITION_ANISOTROPY) | (1u << BOX_RENDER_TRANSITION_SHEEN) | \
-     (1u << BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION) | \
-     (1u << BOX_RENDER_TRANSITION_FRESNEL) | (1u << BOX_RENDER_TRANSITION_DISTORTION))
-
-/** Components the shading of a 2D shape reads: a 2D shape has no alpha test, transmission,
- * coat, anisotropy, sheen, diffuse transmission nor fresnel and its material words hold its
- * shape and its Border, which a Line does not draw */
-#define BOX_TRANSITION_MASK_SHAPE \
-    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_EMISSIVE) | \
-     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM) | (1u << BOX_RENDER_TRANSITION_BORDER))
-
-/** Components the shading of a glyph reads */
-#define BOX_TRANSITION_MASK_GLYPH \
-    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_EMISSIVE))
-
-/** Components whose change an alpha tested shadow caster reads through the material table */
-#define BOX_TRANSITION_MASK_SHADOW \
-    ((1u << BOX_RENDER_TRANSITION_ALPHA_CUTOFF) | \
-     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM))
-
-
 ecs_entity_t box_transitions_id(
     box_render_transition_component_t component)
 {
@@ -380,117 +353,6 @@ done:
     return;
 }
 
-/** Check whether a node leaves a component (box_transition_slot_t leaving).
- *
- * @param s The state of the extract
- * @param node The node id
- * @param component The component
- * @return Whether the slot of the component leaves
- */
-static bool box_transition_leaving(
-    const box_render_transitions_t *s,
-    uint32_t node,
-    box_render_transition_component_t component)
-{
-    const box_transition_node_t *n = box_transitions_node_state(s, node);
-
-    return n && (n->live & (1u << component)) && n->slots[component].present &&
-        n->slots[component].leaving;
-}
-
-/** Find the node that leaves a component an entity no longer has, owned or inherited: the
- * node of the entity itself, or of the nearest IsA base that left it.
- *
- * @param world The world
- * @param s The state of the extract
- * @param e The entity
- * @param component The component
- * @param depth Levels of IsA walked, which bounds the walk
- * @return The node, 0 for none
- */
-static uint32_t box_transition_leaving_node(
-    const ecs_world_t *world,
-    const box_render_transitions_t *s,
-    ecs_entity_t e,
-    box_render_transition_component_t component,
-    int32_t depth)
-{
-    uint32_t result = box_render_transitions_node(s, e);
-    ecs_entity_t base;
-    int32_t i;
-    if (result && box_transition_leaving(s, result, component)) {
-        goto done;
-    }
-
-    result = 0;
-    for (i = 0; !result && depth < 32 && (base = ecs_get_target(world, e, EcsIsA, i)); i ++) {
-        result = box_transition_leaving_node(world, s, base, component, depth + 1);
-    }
-done:
-    return result;
-}
-
-uint32_t box_transitions_owner(
-    const ecs_world_t *world,
-    const box_render_transitions_t *s,
-    ecs_entity_t e,
-    box_render_transition_component_t component)
-{
-    ecs_entity_t owner = ecs_get_target_for_id(world, e, EcsIsA, box_transitions_id(component));
-    uint32_t result = owner ? box_render_transitions_node(s, owner) : 0;
-    if (!owner && s->leaving) {
-        result = box_transition_leaving_node(world, s, e, component, 0);
-    }
-
-    return result;
-}
-
-/** Find the nodes whose running transitions a record reads: for each material component of
- * a mask, the node the value comes from (box_transitions_owner) when its transition runs.
- *
- * @param world The world
- * @param s The state of the extract
- * @param e The entity the record is encoded from
- * @param mask 1 << box_render_transition_component_t per component the record reads
- * @param time World time, the time of the packet
- * @param out Receives the nodes, 0 for a component at its target
- * @return 1 << component per component with a node, 0 for none
- */
-static uint32_t box_transition_material_nodes(
-    const ecs_world_t *world,
-    const box_render_transitions_t *s,
-    ecs_entity_t e,
-    uint32_t mask,
-    double time,
-    uint32_t *out)
-{
-    uint32_t result = 0;
-    int32_t i;
-    ecs_os_memset(out, 0, ECS_SIZEOF(uint32_t) * BOX_RENDER_TRANSITION_COMPONENTS);
-    for (i = 0; i < BOX_TRANSITION_MATERIALS; i ++) {
-        box_render_transition_component_t c = box_transition_material_components[i];
-        if (!(mask & (1u << c))) {
-            continue;
-        }
-
-        uint32_t node = box_transitions_owner(world, s, e, c);
-        if (node && box_render_transitions_active(s, node, c, time)) {
-            out[c] = node;
-            result |= 1u << c;
-        }
-    }
-
-    if ((mask & (1u << BOX_RENDER_TRANSITION_BORDER)) && ecs_owns(world, e, Border)) {
-        uint32_t node = box_render_transitions_node(s, e);
-        if (node && box_render_transitions_active(s, node, BOX_RENDER_TRANSITION_BORDER, time)) {
-            out[BOX_RENDER_TRANSITION_BORDER] = node;
-            result |= 1u << BOX_RENDER_TRANSITION_BORDER;
-        }
-    }
-
-    return result;
-}
-
 /** Check whether a node has an active transition of a material component.
  *
  * @param s The state of the extract
@@ -515,85 +377,61 @@ static bool box_transition_material_active(
     return result;
 }
 
-/** Get the components the shading of a drawn 2D entity reads, 0 for an entity without 2D
- * shading: its 2D shape and the glyphs of its Text.
+/** Patch what reads a material value of an entity the walk visits: its slot of the material
+ * table, made private to it for this frame (box_draws_material_private), and its 2D shading.
+ *
+ * A mesh shape without a slot yet, as one added with a material component in this frame
+ * (With), takes it first, so an added component patches its slot from the first frame.
  *
  * @param world The world
+ * @param s The state of the extract
+ * @param d The draws, with the material table
+ * @param t The resolved table of the entity
  * @param e The entity
- * @return 1 << box_render_transition_component_t per component
+ * @param own The node of the entity, 0 for none
+ * @param shape The Shape2D of the entity, NULL for none
+ * @param time World time, the time of the packet
  */
-static uint32_t box_transition_shading_mask(
-    const ecs_world_t *world,
-    ecs_entity_t e)
+static void box_transition_material_visit(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_render_draws_t *d,
+    const box_transition_table_t *t,
+    ecs_entity_t e,
+    uint32_t own,
+    const Shape2D *shape,
+    double time)
 {
-    uint32_t result = 0;
-    if (ecs_has_id(world, e, EcsPrefab)) {
-        goto done;
+    uint32_t mask = box_transitions_table_shading(t, shape);
+    box_transition_material_t item = { .entity = e };
+    if (t->claims && !box_draws_material_owns(d, e)) {
+        box_draws_material_id(world, d, e, true, false);
     }
 
-    const Shape2D *shape = ecs_has(world, e, DrawSlot) ? ecs_get(world, e, Shape2D) : NULL;
-    if (shape) {
-        result |= BOX_TRANSITION_MASK_SHAPE;
-        if (shape->kind == BOX_SHAPE2D_LINE) {
-            result &= ~(1u << BOX_RENDER_TRANSITION_BORDER);
+    if (box_draws_material_owns(d, e)) {
+        box_transition_material_t owned = { .entity = e };
+        uint32_t found = box_transitions_table_nodes(s, t, own, BOX_TRANSITION_MASK_TABLE, time,
+            owned.nodes);
+        if (found) {
+            owned.slot = box_draws_material_private(world, d, e);
+            owned.shadow = (found & BOX_TRANSITION_MASK_SHADOW) != 0;
+            *ecs_vec_append_t(NULL, &s->material_slots, box_transition_material_t) = owned;
         }
     }
 
-    if (ecs_has(world, e, TextSlots)) {
-        result |= BOX_TRANSITION_MASK_GLYPH;
+    if (mask && box_transitions_table_nodes(s, t, own, mask, time, item.nodes)) {
+        *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = item;
+        box_transitions_keep(s, &s->tagged_material, e);
     }
-done:
-    return result;
-}
-
-/** Check whether the entities of a table of IsA instances own a slot of the material table
- * (MaterialId) or have the shading of a 2D shape or text. A mesh shape that inherits its
- * material reads the slot of its base and has nothing to patch.
- *
- * @param world The world
- * @param table The table
- * @return Whether its entities are visited
- */
-static bool box_transition_material_reads(
-    const ecs_world_t *world,
-    const ecs_table_t *table)
-{
-    return ecs_table_has_id(world, table, ecs_id(MaterialId)) ||
-        ecs_search_relation(world, table, 0, ecs_id(TextSlots), EcsIsA, EcsSelf | EcsUp,
-            NULL, NULL, NULL) != -1 ||
-        (ecs_search_relation(world, table, 0, ecs_id(DrawSlot), EcsIsA, EcsSelf | EcsUp,
-            NULL, NULL, NULL) != -1 &&
-         ecs_search_relation(world, table, 0, ecs_id(Shape2D), EcsIsA, EcsSelf | EcsUp,
-            NULL, NULL, NULL) != -1);
-}
-
-/** Check whether an entity is a mesh shape that owns a MaterialId the extract of the batches
- * has not given a slot yet, as one added with a material component in this frame (With). The
- * walk takes the slot first, so an added component patches its slot from the first frame.
- *
- * @param world The world
- * @param e The entity
- * @return Whether it takes its slot in the walk
- */
-static bool box_transition_material_claims(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_owns(world, e, MaterialId) && ecs_has(world, e, DrawSlot) &&
-        ecs_has(world, e, ShapeMesh) && !ecs_has(world, e, Shape2D) &&
-        !ecs_has_id(world, e, EcsPrefab);
 }
 
 /** Add what reads a material value of an entity: the entity and its IsA instances, down
- * every level. The ones that own a slot of the material table patch it, made private to them
- * for this frame (box_draws_material_private); the drawn 2D entities patch their shading.
+ * every level, which reaches every affected slot as Transition is inherited over IsA. The ones
+ * that own a slot of the material table patch it, the drawn 2D entities their shading.
  *
- * A slot reads its value from its owner or an IsA base of it, and Transition is inherited over
- * IsA, so this reaches every affected slot and visits only entities with Transition.
- *
- * The instances are checked per table: a table whose entities own no slot and have no 2D or
- * text shading is skipped, but for its entities that are IsA bases themselves, so one prefab
- * with many mesh instances that inherit its material visits the prefab alone.
+ * The instances are walked per table, which resolves where their material values come from
+ * once. A table without a slot or 2D or text shading is skipped but for its IsA bases, so a
+ * prefab whose mesh instances inherit its material visits the prefab alone.
  *
  * @param world The world
  * @param s The state of the extract
@@ -608,49 +446,54 @@ static void box_transition_material_walk(
     ecs_entity_t e,
     double time)
 {
-    int32_t i;
+    box_transition_table_t t;
+    int32_t i, row;
     ecs_vec_clear(&s->instances);
-    *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
+    if (!ecs_map_get(&s->visited, e)) {
+        ecs_map_insert(&s->visited, e, 1);
+        box_transitions_table_resolve(world, s, ecs_get_table(world, e), &t);
+        box_transition_material_visit(world, s, d, &t, e, box_render_transitions_node(s, e),
+            box_transitions_table_shape(world, &t, e), time);
+        *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
+    }
+
     while (ecs_vec_count(&s->instances)) {
         ecs_entity_t cur = *ecs_vec_last_t(&s->instances, ecs_entity_t);
         ecs_vec_remove_last(&s->instances);
-        if (ecs_map_get(&s->visited, cur)) {
-            continue;
-        }
-
-        ecs_map_insert(&s->visited, cur, 1);
-        if (!box_draws_material_owns(d, cur) && box_transition_material_claims(world, cur)) {
-            box_draws_material_id(world, d, cur, true, false);
-        }
-
-        if (box_draws_material_owns(d, cur)) {
-            box_transition_material_t owned = { .entity = cur };
-            uint32_t found = box_transition_material_nodes(world, s, cur,
-                BOX_TRANSITION_MASK_TABLE, time, owned.nodes);
-            if (found) {
-                owned.slot = box_draws_material_private(world, d, cur);
-                owned.shadow = (found & BOX_TRANSITION_MASK_SHADOW) != 0;
-                *ecs_vec_append_t(NULL, &s->material_slots, box_transition_material_t) = owned;
-            }
-        }
-
-        uint32_t mask = box_transition_shading_mask(world, cur);
-        box_transition_material_t item = { .entity = cur };
-        if (mask && box_transition_material_nodes(world, s, cur, mask, time, item.nodes)) {
-            *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = item;
-            box_transitions_keep(s, &s->tagged_material, cur);
-        }
-
+        ecs_vec_clear(&s->instance_tables);
         ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, cur));
         while (ecs_each_next(&it)) {
-            bool reads = box_transition_material_reads(world, it.table);
-            if (!reads && !ecs_table_has_flags(it.table, EcsTableHasTraversable)) {
+            *ecs_vec_append_t(NULL, &s->instance_tables, ecs_table_t*) = it.table;
+        }
+
+        for (i = 0; i < ecs_vec_count(&s->instance_tables); i ++) {
+            ecs_table_t *table = *ecs_vec_get_t(&s->instance_tables, ecs_table_t*, i);
+            bool bases = ecs_table_has_flags(table, EcsTableHasTraversable);
+            box_transitions_table_resolve(world, s, table, &t);
+            if (!t.reads && !bases) {
                 continue;
             }
 
-            for (i = 0; i < it.count; i ++) {
-                ecs_entity_t inst = it.entities[i];
-                if (reads || ecs_id_in_use(world, ecs_pair(EcsIsA, inst))) {
+            const ecs_entity_t *entities = ecs_table_entities(table);
+            const TransitionNode *ids = ecs_table_get_id(
+                world, table, ecs_id(TransitionNode), 0);
+            const Shape2D *shapes = t.shape_owned
+                ? ecs_table_get_id(world, table, ecs_id(Shape2D), 0) : NULL;
+            for (row = 0; row < ecs_table_count(table); row ++) {
+                ecs_entity_t inst = entities[row];
+                bool base = bases && ecs_id_in_use(world, ecs_pair(EcsIsA, inst));
+                if ((!t.reads && !base) || ecs_map_get(&s->visited, inst)) {
+                    continue;
+                }
+
+                ecs_map_insert(&s->visited, inst, 1);
+                if (t.reads) {
+                    box_transition_material_visit(world, s, d, &t, inst,
+                        box_transitions_table_own(s, ids, row, inst),
+                        shapes ? &shapes[row] : t.shape, time);
+                }
+
+                if (base) {
                     *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = inst;
                 }
             }
@@ -675,15 +518,19 @@ static void box_transition_border_add(
     ecs_entity_t e,
     double time)
 {
-    uint32_t mask = box_transition_shading_mask(world, e);
+    box_transition_table_t t;
     box_transition_material_t item = { .entity = e };
+    uint32_t mask;
     if (ecs_map_get(&s->visited, e)) {
         goto done;
     }
 
     ecs_map_insert(&s->visited, e, 1);
+    box_transitions_table_resolve(world, s, ecs_get_table(world, e), &t);
+    mask = box_transitions_table_shading(&t, box_transitions_table_shape(world, &t, e));
     if ((mask & (1u << BOX_RENDER_TRANSITION_BORDER)) &&
-        box_transition_material_nodes(world, s, e, mask, time, item.nodes))
+        box_transitions_table_nodes(s, &t, box_render_transitions_node(s, e), mask, time,
+            item.nodes))
     {
         *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = item;
         box_transitions_keep(s, &s->tagged_material, e);
@@ -740,6 +587,7 @@ static void box_transition_fades(
     box_render_transitions_t *s,
     const box_render_packet_t *p)
 {
+    box_transition_table_t t = {0};
     int32_t r, i, count = ecs_vec_count(&s->running);
     ecs_vec_clear(&s->fade_items);
     if (ecs_map_count(&s->fading)) {
@@ -786,11 +634,18 @@ static void box_transition_fades(
 
         const ecs_map_val_t *stamp = ecs_map_get(&s->tagged_material, e);
         bool listed = stamp && *stamp == (ecs_map_val_t)s->stamp;
-        uint32_t mask = box_transition_shading_mask(world, e);
+        const ecs_table_t *table = ecs_get_table(world, e);
+        if (table != t.table) {
+            box_transitions_table_resolve(world, s, table, &t);
+        }
+
+        uint32_t mask = box_transitions_table_shading(
+            &t, box_transitions_table_shape(world, &t, e));
         box_transitions_keep(s, &s->tagged_material, e);
         if (!listed && mask) {
             box_transition_material_t shading = { .entity = e };
-            box_transition_material_nodes(world, s, e, mask, p->time, shading.nodes);
+            box_transitions_table_nodes(s, &t, box_render_transitions_node(s, e), mask, p->time,
+                shading.nodes);
             *ecs_vec_append_t(NULL, &s->shadings, box_transition_material_t) = shading;
         }
     }
@@ -1283,7 +1138,7 @@ void box_transitions_leaving_target(
         const box_transition_node_t *n = box_transitions_node_state(s, target->nodes[c]);
         void *value = box_draws_transition_value(target, component);
         if (!n || !value || (target->present & (1u << c)) ||
-            !box_transition_leaving(s, target->nodes[c], component))
+            !box_transitions_slot_leaving(s, target->nodes[c], component))
         {
             continue;
         }
@@ -1417,8 +1272,9 @@ static void box_transition_send_fades(
 
         if (item->is_node) {
             const box_transition_node_t *node = box_transitions_node_state(s, item->node);
-            bool tint = box_transition_leaving(s, item->node, BOX_RENDER_TRANSITION_TINT);
-            bool opacity = box_transition_leaving(s, item->node, BOX_RENDER_TRANSITION_OPACITY);
+            bool tint = box_transitions_slot_leaving(s, item->node, BOX_RENDER_TRANSITION_TINT);
+            bool opacity = box_transitions_slot_leaving(
+                s, item->node, BOX_RENDER_TRANSITION_OPACITY);
             Tint leaving_tint = {0};
             Opacity leaving_opacity = {0};
             if (tint) {
@@ -1748,6 +1604,7 @@ void box_transitions_release(
     ecs_vec_fini_t(NULL, &s->material_slots, box_transition_material_t);
     ecs_vec_fini_t(NULL, &s->shadings, box_transition_material_t);
     ecs_vec_fini_t(NULL, &s->instances, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &s->instance_tables, ecs_table_t*);
     ecs_vec_fini_t(NULL, &s->nodes, box_transition_node_t);
     ecs_vec_fini_t(NULL, &s->free, uint32_t);
     ecs_vec_fini_t(NULL, &s->dirty, ecs_entity_t);
@@ -1786,15 +1643,6 @@ uint32_t box_render_transitions_node(
     const box_transition_node_t *node = own ? box_transitions_node_state(s, own->id) : NULL;
 
     return node && node->entity == entity ? own->id : 0;
-}
-
-bool box_render_transitions_leaving(
-    const ecs_world_t *world,
-    const box_render_transitions_t *s,
-    ecs_entity_t entity,
-    box_render_transition_component_t component)
-{
-    return s && s->leaving && box_transition_leaving_node(world, s, entity, component, 0) != 0;
 }
 
 bool box_render_transitions_active(
@@ -1873,6 +1721,7 @@ void box_render_transitions_init(
     ecs_vec_init_t(NULL, &s->material_slots, box_transition_material_t, 0);
     ecs_vec_init_t(NULL, &s->shadings, box_transition_material_t, 0);
     ecs_vec_init_t(NULL, &s->instances, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &s->instance_tables, ecs_table_t*, 0);
     ecs_vec_init_t(NULL, &s->nodes, box_transition_node_t, 0);
     ecs_vec_init_t(NULL, &s->free, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->dirty, ecs_entity_t, 0);
