@@ -1255,7 +1255,7 @@ void box_gpu_particles_cull_begin(
         ecs_vec_clear(&s->cull_data);
         ecs_vec_clear(&s->run_data);
         ecs_vec_clear(&s->arg_data);
-        box_gpu_groups_sweep(&s->depth_groups, gpu->cull.frame - 1);
+        box_gpu_groups_sweep(&s->depth_groups, gpu->cull->frame - 1);
     }
 }
 
@@ -1465,7 +1465,7 @@ bool box_gpu_particles_draw(
                 { .binding = 1, .buffer = lights, .size = size },
                 { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) }
             };
-            depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull.frame,
+            depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull->frame,
                 s->depth_layout, entries, 3);
             box_gpu_pass_bind_group(pass, 2, depth_group, 0, NULL);
         }

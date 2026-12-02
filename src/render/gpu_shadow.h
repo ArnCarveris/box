@@ -11,6 +11,7 @@
 #include "shadows.h"
 #include "packet_light.h"
 #include "gpu_forward.h"
+#include "gpu_cull.h"
 
 #ifdef BOX_RENDER_WGPU
 

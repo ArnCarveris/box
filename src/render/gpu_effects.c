@@ -11,6 +11,7 @@
  */
 
 #include "gpu_effects.h"
+#include "gpu_cull.h"
 #include "gpu_fog_volume.h"
 #include "gpu_history.h"
 #include "gpu_texture.h"
@@ -306,7 +307,7 @@ void box_gpu_fx_states_purge(
     int32_t i;
     for (i = ecs_vec_count(&s->effects) - 1; i >= 0; i --) {
         box_gpu_fx_state_t *fs = *ecs_vec_get_t(&s->effects, box_gpu_fx_state_t*, i);
-        if (all || gpu->cull.frame - fs->frame > BOX_GPU_FX_IDLE) {
+        if (all || gpu->cull->frame - fs->frame > BOX_GPU_FX_IDLE) {
             box_gpu_fx_state_free(fs);
             ecs_vec_remove_t(&s->effects, box_gpu_fx_state_t*, i);
         }
@@ -323,7 +324,7 @@ void box_gpu_fx_target_purge(
     bool all)
 {
     box_gpu_fx_target_t *ft = t->effects;
-    if (!ft || (!all && gpu->cull.frame - ft->frame <= BOX_GPU_FX_IDLE)) {
+    if (!ft || (!all && gpu->cull->frame - ft->frame <= BOX_GPU_FX_IDLE)) {
         goto done;
     }
 

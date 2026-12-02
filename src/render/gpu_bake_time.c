@@ -8,6 +8,7 @@
  */
 
 #include "gpu_bake.h"
+#include "gpu_cull.h"
 #include "environment.h"
 
 #ifdef BOX_RENDER_WGPU
@@ -246,7 +247,7 @@ void box_gpu_bake_resolve(
                 i * sizeof(uint64_t), sizeof(uint64_t));
         }
 
-        box_gpu_readback_copied(&rb->copy, 2 * sizeof(uint64_t), gpu->cull.frame);
+        box_gpu_readback_copied(&rb->copy, 2 * sizeof(uint64_t), gpu->cull->frame);
     }
 
     for (r = 0; r < BOX_GPU_BAKE_READBACKS; r ++) {

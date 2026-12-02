@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
 #include "gpu_environment.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
@@ -366,7 +367,7 @@ static box_gpu_cluster_t* box_gpu_cluster_get(
         state->cluster = result;
     }
 
-    result->stamp = gpu->cull.stamp;
+    result->stamp = gpu->cull->stamp;
 
     return result;
 }
@@ -468,7 +469,7 @@ static void box_gpu_cluster_fit(
         c->oversized = -1;
     } else if (allocated * 4 < c->entries) {
         if (c->oversized < 0) {
-            c->oversized = gpu->cull.frame;
+            c->oversized = gpu->cull->frame;
             c->peak = 0;
         }
 
@@ -476,7 +477,7 @@ static void box_gpu_cluster_fit(
             c->peak = allocated;
         }
 
-        if (gpu->cull.frame - c->oversized >= BOX_GPU_CLUSTER_SHRINK_FRAMES) {
+        if (gpu->cull->frame - c->oversized >= BOX_GPU_CLUSTER_SHRINK_FRAMES) {
             uint64_t shrunk = box_gpu_cluster_round(c->peak * 2, limit);
             shrunk = shrunk > budget ? shrunk : budget;
             if (shrunk < c->entries) {
@@ -524,7 +525,7 @@ static void box_gpu_cluster_poll(
         box_gpu_cluster_fit(gpu, c, value, lights, probes);
     } else if (c->state == BOX_GPU_CLUSTER_FAILED) {
         c->state = BOX_GPU_CLUSTER_FREE;
-    } else if (c->state == BOX_GPU_CLUSTER_COPIED && gpu->cull.frame > c->frame) {
+    } else if (c->state == BOX_GPU_CLUSTER_COPIED && gpu->cull->frame > c->frame) {
         c->state = BOX_GPU_CLUSTER_MAPPING;
         wgpuBufferMapAsync(c->readback, WGPUMapMode_Read, 0, sizeof(uint32_t),
             (WGPUBufferMapCallbackInfo){
@@ -716,7 +717,7 @@ void box_gpu_light_cluster(
     box_gpu_encoder_copy_buffer(encoder, c->buffer, 0, c->readback, 0,
         sizeof(uint32_t));
     c->state = BOX_GPU_CLUSTER_COPIED;
-    c->frame = gpu->cull.frame;
+    c->frame = gpu->cull->frame;
     c->copied = c->entries;
 done:
     return;
@@ -924,7 +925,7 @@ void box_gpu_cluster_purge(
 {
     box_gpu_cluster_t *c = s->cluster;
     if (c && (all || (c->state != BOX_GPU_CLUSTER_MAPPING &&
-        gpu->cull.stamp - c->stamp > BOX_GPU_CLUSTER_IDLE)))
+        gpu->cull->stamp - c->stamp > BOX_GPU_CLUSTER_IDLE)))
     {
         box_gpu_cluster_free(gpu, c);
         s->cluster = NULL;

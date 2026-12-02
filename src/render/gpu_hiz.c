@@ -26,7 +26,7 @@
 void box_gpu_hiz_init(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     WGPUBindGroupLayoutEntry first[2 + BOX_GPU_HIZ_STEP] = {
         box_gpu_entry_texture(8, WGPUShaderStage_Compute, WGPUTextureSampleType_Depth,
             WGPUTextureViewDimension_2D),
@@ -164,7 +164,7 @@ static void box_gpu_hiz_history_free(
 void box_gpu_hiz_fini(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_map_iter_t it = ecs_map_iter(&c->pyramids);
     while (ecs_map_next(&it)) {
         box_gpu_hiz_free(ecs_map_ptr(&it));
@@ -201,7 +201,7 @@ void box_gpu_hiz_pipelines(
     WGPUComputePipeline *next,
     WGPUComputePipeline **current)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     current[0] = &c->hiz_first;
     current[1] = &c->hiz_reduce;
     next[0] = box_gpu_compute_entry(gpu, c->hiz_first_pipeline_layout, module, "hiz_first");
@@ -260,7 +260,7 @@ static box_gpu_hiz_t* box_gpu_hiz_create(
     uint32_t width,
     uint32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_hiz_t *hiz = ecs_os_calloc_t(box_gpu_hiz_t);
     uint32_t i, size = width > height ? width : height;
     hiz->width = width;
@@ -312,7 +312,7 @@ box_gpu_hiz_t* box_gpu_hiz_get(
     int32_t width,
     int32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     uint32_t w = box_gpu_hiz_floor_pow2(width > 0 ? (uint32_t)width : 1);
     uint32_t h = box_gpu_hiz_floor_pow2(height > 0 ? (uint32_t)height : 1);
     uint64_t key = ((uint64_t)w << 32) | h;
@@ -334,7 +334,7 @@ box_gpu_hiz_t* box_gpu_hiz_frozen(
     int32_t width,
     int32_t height)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     bool first = v->freeze.frame == frame;
     box_gpu_hiz_t *result = ecs_map_get_deref(&c->frozen, box_gpu_hiz_t, v->view);
     if (result && (result->freeze != v->freeze.frame || (!first && !result->built))) {
@@ -371,7 +371,7 @@ box_gpu_cull_history_t* box_gpu_hiz_history(
         state->history = result;
     }
 
-    result->stamp = gpu->cull.stamp;
+    result->stamp = gpu->cull->stamp;
 
     return result;
 }
@@ -527,7 +527,7 @@ WGPUBindGroup box_gpu_hiz_group(
         { .binding = 1, .textureView = hiz->view }
     };
 
-    return box_gpu_group_get(gpu, &p->group, gpu->cull.history_layout, entries, 2);
+    return box_gpu_group_get(gpu, &p->group, gpu->cull->history_layout, entries, 2);
 }
 
 /** Record one dispatch of a pyramid shader over the texels of a level.
@@ -562,7 +562,7 @@ void box_gpu_hiz_build(
     box_gpu_hiz_t *hiz,
     WGPUTextureView depth)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     uint32_t i;
     if (!c->hiz_first || !c->hiz_reduce) {
         goto done;
@@ -591,7 +591,7 @@ done:
 void box_gpu_hiz_purge(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_map_iter_t it = ecs_map_iter(&c->pyramids);
     while (ecs_map_next(&it)) {
         box_gpu_hiz_t *hiz = ecs_map_ptr(&it);
@@ -619,7 +619,7 @@ void box_gpu_hiz_history_purge(
     bool all)
 {
     box_gpu_cull_history_t *h = s->history;
-    if (h && (all || gpu->cull.stamp - h->stamp > BOX_GPU_HIZ_IDLE)) {
+    if (h && (all || gpu->cull->stamp - h->stamp > BOX_GPU_HIZ_IDLE)) {
         box_gpu_hiz_history_free(h);
         s->history = NULL;
     }

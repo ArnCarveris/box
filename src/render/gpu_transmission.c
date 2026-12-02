@@ -243,7 +243,7 @@ static bool box_gpu_transmission_draws(
     int32_t i;
     for (i = 0; cv && i < cv->draw_count && !result; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         result = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch)->transmissive;
     }
 
@@ -464,7 +464,7 @@ int32_t box_gpu_transmission_plan(
     box_gpu_transmission_visible(t, v, visible);
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         bool mesh = b->view == -1 && box_render_is_mesh(b->pipeline);

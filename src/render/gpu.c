@@ -938,7 +938,7 @@ box_gpu_view_state_t* box_gpu_view_state(
         ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
     }
 
-    result->stamp = gpu->cull.stamp;
+    result->stamp = gpu->cull->stamp;
 
     return result;
 }
@@ -951,7 +951,7 @@ void box_gpu_view_states_purge(
     int32_t i = 0;
     while (i < ecs_vec_count(&t->views)) {
         box_gpu_view_state_t **s = ecs_vec_get_t(&t->views, box_gpu_view_state_t*, i);
-        if (idle >= 0 && gpu->cull.stamp - s[0]->stamp <= idle) {
+        if (idle >= 0 && gpu->cull->stamp - s[0]->stamp <= idle) {
             box_gpu_cluster_purge(gpu, s[0], false);
             box_gpu_hiz_history_purge(gpu, s[0], false);
             box_gpu_froxels_purge(gpu, s[0], false);

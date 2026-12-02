@@ -123,7 +123,7 @@ bool box_gpu_cull_glass_hidden(
     const box_render_packet_t *packet,
     int32_t slot)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     bool result = false;
     int32_t i, draws, tested;

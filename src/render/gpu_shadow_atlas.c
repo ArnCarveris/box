@@ -356,7 +356,7 @@ static void box_gpu_atlas_counts(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     uint64_t size = (uint64_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t);
     int32_t i, j, o, d;
     ecs_vec_clear(&gpu->atlas_reads);
@@ -439,7 +439,7 @@ void box_gpu_atlas_render(
     WGPUBindGroup group = gpu->tile_blocks.group.group;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder);
-    bool culled = !ecs_vec_count(&gpu->cull.views) || (gpu->cull.bound && gpu->cull.parallel);
+    bool culled = !ecs_vec_count(&gpu->cull->views) || (gpu->cull->bound && gpu->cull->parallel);
     if (detail) {
         box_gpu_atlas_counts(gpu, encoder, packet);
     }

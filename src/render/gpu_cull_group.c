@@ -234,7 +234,7 @@ static void box_gpu_cull_lod_add(
     bool late,
     bool casters)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
     box_gpu_cull_lod_job_t *lj = ecs_vec_append_t(NULL, late ? &c->lod_late : &c->lod_jobs,
         box_gpu_cull_lod_job_t);
@@ -382,7 +382,7 @@ static uint32_t box_gpu_cull_job(
     uint32_t history,
     uint32_t mask)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, draw->batch);
     uint32_t result = (uint32_t)ecs_vec_count(&c->job_data);
@@ -533,7 +533,7 @@ static void box_gpu_cull_ordered(
     int32_t frustum,
     uint32_t phase)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     const box_gpu_cull_view_t *cv = ecs_vec_get_t(
         &c->views, box_gpu_cull_view_t, g->first_view + frustum);
@@ -612,7 +612,7 @@ static void box_gpu_cull_batch_part(
     box_gpu_cull_history_t *history,
     int32_t hist)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     int32_t batch = range->batch;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, batch);
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
@@ -759,7 +759,7 @@ static void box_gpu_cull_batch_skip(
     uint32_t mask,
     int32_t *filled)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
     int32_t f;
     for (f = 0; f < g->view_count; f ++) {
@@ -812,7 +812,7 @@ static void box_gpu_cull_batch_add(
     box_gpu_cull_history_t *history,
     int32_t hist)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, range->batch);
     const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, group);
@@ -943,7 +943,7 @@ static void box_gpu_cull_order(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_run_t *runs = ecs_vec_first(&packet->runs);
     int32_t i, batches = ecs_vec_count(&packet->batches), count = ecs_vec_count(&packet->runs);
     if (c->batch_order_mark == gpu->batches->mark) {
@@ -1036,7 +1036,7 @@ static void box_gpu_cull_group_add(
     box_gpu_cull_history_t *history,
     box_gpu_hiz_t *hiz)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_frustum_t block[BOX_GPU_CULL_GROUP_VIEWS];
     int32_t counts[BOX_GPU_CULL_GROUP_VIEWS] = {0}, filled[BOX_GPU_CULL_GROUP_VIEWS] = {0};
     int32_t group = ecs_vec_count(&c->groups), hist = -1, total = 0, f, i;
@@ -1355,7 +1355,7 @@ void box_gpu_cull_add(
     const box_gpu_lens_t *lens,
     const box_gpu_view_uniforms_t *u)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t view;
@@ -1431,7 +1431,7 @@ void box_gpu_cull_reflect_add(
     uint32_t exclude_page,
     uint32_t exclude_slot)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t f;
@@ -1460,7 +1460,7 @@ void box_gpu_cull_casters_add(
     const bool *renders,
     int32_t count)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     box_gpu_cull_uniforms_t base;
     uint32_t bounds = box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0;
     int32_t i, o;
@@ -1496,7 +1496,7 @@ void box_gpu_cull_casters_add(
 void box_gpu_cull_reset(
     box_gpu_t *gpu)
 {
-    box_gpu_cull_t *c = &gpu->cull;
+    box_gpu_cull_t *c = gpu->cull;
     ecs_vec_clear(&c->views);
     ecs_map_clear(&c->view_index);
     ecs_vec_clear(&c->groups);

@@ -1350,7 +1350,7 @@ static void box_gpu_draw_batches(
         : 0;
     for (i = 0; vp->fog && vp->snapshot && cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         if (ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch)->transmissive) {
             vp->front = i + 1;
         }
@@ -1363,7 +1363,7 @@ static void box_gpu_draw_batches(
 
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         const box_render_batch_t *b = ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch);
         if (i == vp->front && vp->glass) {
@@ -1564,7 +1564,7 @@ static bool box_gpu_draw_prepasses(
     cv = box_gpu_cull_view(gpu, slot, -1);
     for (i = 0; cv && i < cv->draw_count && !result; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+            &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
         result = box_gpu_prepass_draws(ecs_vec_get_t(
             &packet->batches, box_render_batch_t, d->batch));
     }

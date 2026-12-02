@@ -10,6 +10,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
 #include "gpu_effects.h"
 #include "gpu_texture.h"
 
@@ -280,7 +281,7 @@ void box_gpu_gtao_purge(
     bool all)
 {
     box_gpu_gtao_view_t *g = s->gtao;
-    if (!g || (!all && gpu->cull.frame - g->frame <= BOX_GPU_FX_IDLE)) {
+    if (!g || (!all && gpu->cull->frame - g->frame <= BOX_GPU_FX_IDLE)) {
         goto done;
     }
 

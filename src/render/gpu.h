@@ -9,6 +9,7 @@
 #define BOX_RENDER_GPU_H
 
 #include "gpu_types.h"
+#include "gpu_api.h"
 #include "packet_probe.h"
 
 #ifdef BOX_RENDER_WGPU
