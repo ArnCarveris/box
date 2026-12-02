@@ -8,32 +8,67 @@
 
 #include <box.h>
 
-/** The actions a camera controller reads, the index of their name in the action table */
-typedef enum box_camera_action_t {
-    BoxCameraForward,    /**< Move along the yaw in the XZ plane */
-    BoxCameraBack,       /**< Move against the yaw in the XZ plane */
-    BoxCameraLeft,       /**< Strafe left in the XZ plane */
-    BoxCameraRight,      /**< Strafe right in the XZ plane */
-    BoxCameraUp,         /**< Move up along Y */
-    BoxCameraDown,       /**< Move down along Y */
-    BoxCameraFast,       /**< Multiply the speed by the boost while held */
-    BoxCameraLook,       /**< Turn with the cursor while held */
-    BoxCameraTurnLeft,   /**< Turn left while held */
-    BoxCameraTurnRight,  /**< Turn right while held */
-    BoxCameraTurnUp,     /**< Look up while held */
-    BoxCameraTurnDown,   /**< Look down while held */
-    BoxCameraActionCount /**< Number of camera actions */
-} box_camera_action_t;
+/** The actions of the controllers, the index of their entry in box_controller_actions. A camera
+ * controller reads the actions before BoxControllerJump, a first person controller all of them.
+ */
+typedef enum box_controller_action_id_t {
+    BoxControllerForward,    /**< Move along the yaw in the XZ plane */
+    BoxControllerBack,       /**< Move against the yaw in the XZ plane */
+    BoxControllerLeft,       /**< Strafe left in the XZ plane */
+    BoxControllerRight,      /**< Strafe right in the XZ plane */
+    BoxControllerUp,         /**< Move up along Y */
+    BoxControllerDown,       /**< Move down along Y */
+    BoxControllerFast,       /**< Move faster while held */
+    BoxControllerLook,       /**< Turn with the cursor while held */
+    BoxControllerTurnLeft,   /**< Turn left while held */
+    BoxControllerTurnRight,  /**< Turn right while held */
+    BoxControllerTurnUp,     /**< Look up while held */
+    BoxControllerTurnDown,   /**< Look down while held */
+    BoxControllerJump,       /**< Leave the ground when pressed */
+    BoxControllerCrouch,     /**< Lower the eye and walk slower while held */
+    BoxControllerFly,        /**< Toggle free flight when pressed */
+    BoxControllerActionCount /**< Number of controller actions */
+} box_controller_action_id_t;
 
-/** Name, description and default keys of one controller action */
+/** The kinds of controller that read default actions */
+typedef enum box_controller_kind_t {
+    BoxControllerCamera,      /**< CameraController */
+    BoxControllerFirstPerson, /**< FirstPersonController */
+    BoxControllerKindCount    /**< Number of controller kinds */
+} box_controller_kind_t;
+
+/** Name, descriptions and default keys of one controller action */
 typedef struct box_controller_action_t {
-    const char *name;        /**< Name of the action entity under its scope */
-    const char *description; /**< What the action does */
-    Key key;                 /**< Key of the default binding on the action */
-    Key alt;                 /**< Key of a child binding named after it, KeyNone for none */
+    const char *name;                           /**< Name of the action entity under its scope */
+    const char *description[BoxControllerKindCount]; /**< What it does per kind, NULL for none */
+    Key key;                                    /**< Key of the default binding on the action */
+    Key alt;                                    /**< Key of a child binding named after it */
 } box_controller_action_t;
 
-/** The turn of a controller over one frame, as its settings and actions ask for it */
+/** The controller actions, indexed by box_controller_action_id_t */
+extern const box_controller_action_t box_controller_actions[BoxControllerActionCount];
+
+/** The default actions of one kind of controller */
+typedef struct box_controller_map_t {
+    ecs_entity_t scope;                            /**< box.controllers.camera or first_person */
+    int32_t count;                                 /**< Actions the kind reads */
+    ecs_entity_t actions[BoxControllerActionCount]; /**< The actions, by action id */
+    ecs_entity_t alts[BoxControllerActionCount];   /**< Their child bindings, 0 for none */
+    bool active;                                   /**< The actions are enabled */
+} box_controller_map_t;
+
+/** The default actions of the controllers, a private singleton.
+ *
+ * The actions of a kind are disabled while no controller of the kind uses them, so they neither
+ * bind nor show up as actions in a world without one.
+ */
+typedef struct ControllerActionMap {
+    box_controller_map_t maps[BoxControllerKindCount]; /**< By box_controller_kind_t */
+} ControllerActionMap;
+
+extern ECS_COMPONENT_DECLARE(ControllerActionMap);
+
+/** The turn settings of a controller over one frame */
 typedef struct box_controller_turn_t {
     float speed;        /**< Radians per second the turn actions reach */
     float acceleration; /**< Rate the turn follows held turn actions, per second */
@@ -41,64 +76,16 @@ typedef struct box_controller_turn_t {
     float sensitivity;  /**< Radians per point of cursor movement */
     float yaw_scale;    /**< Multiplier of the yaw rate */
     bool invert_y;      /**< Moving the cursor down looks up */
-    float yaw;          /**< Turn actions: 1 turns left, -1 right */
-    float pitch;        /**< Turn actions: 1 looks up, -1 down */
-    bool look;          /**< Look is held, the cursor turns */
-    vec2 delta;         /**< Cursor movement of the frame */
 } box_controller_turn_t;
 
-/** The camera actions, indexed by box_camera_action_t */
-extern const box_controller_action_t box_camera_actions[BoxCameraActionCount];
-
-/** The default camera actions, a private singleton.
- *
- * The actions are disabled while no camera controller uses them, so they neither bind nor
- * show up as actions in a world without a camera controller.
- */
-typedef struct CameraActionMap {
-    ecs_entity_t scope;                          /**< box.controllers.camera */
-    ecs_entity_t actions[BoxCameraActionCount];  /**< The actions, by box_camera_action_t */
-    ecs_entity_t alts[BoxCameraActionCount];     /**< Their child bindings, 0 for none */
-    bool active;                                 /**< The actions are enabled */
-} CameraActionMap;
-
-extern ECS_COMPONENT_DECLARE(CameraActionMap);
-
-/** The actions a first person controller reads, the index of their name in the action table */
-typedef enum box_first_person_action_t {
-    BoxFirstPersonForward,    /**< Walk along the yaw in the XZ plane */
-    BoxFirstPersonBack,       /**< Walk against the yaw in the XZ plane */
-    BoxFirstPersonLeft,       /**< Strafe left in the XZ plane */
-    BoxFirstPersonRight,      /**< Strafe right in the XZ plane */
-    BoxFirstPersonUp,         /**< Move up along Y in free flight */
-    BoxFirstPersonDown,       /**< Move down along Y in free flight */
-    BoxFirstPersonFast,       /**< Run, or multiply the flight speed by the boost, while held */
-    BoxFirstPersonLook,       /**< Turn with the cursor while held */
-    BoxFirstPersonJump,       /**< Leave the ground when pressed */
-    BoxFirstPersonCrouch,     /**< Lower the eye and walk slower while held */
-    BoxFirstPersonFly,        /**< Toggle free flight when pressed */
-    BoxFirstPersonTurnLeft,   /**< Turn left while held */
-    BoxFirstPersonTurnRight,  /**< Turn right while held */
-    BoxFirstPersonTurnUp,     /**< Look up while held */
-    BoxFirstPersonTurnDown,   /**< Look down while held */
-    BoxFirstPersonActionCount /**< Number of first person actions */
-} box_first_person_action_t;
-
-/** The first person actions, indexed by box_first_person_action_t */
-extern const box_controller_action_t box_first_person_actions[BoxFirstPersonActionCount];
-
-/** The default first person actions, a private singleton.
- *
- * The actions are disabled while no first person controller uses them.
- */
-typedef struct FirstPersonActionMap {
-    ecs_entity_t scope;                              /**< box.controllers.first_person */
-    ecs_entity_t actions[BoxFirstPersonActionCount]; /**< The actions, by index */
-    ecs_entity_t alts[BoxFirstPersonActionCount];    /**< Their child bindings, 0 for none */
-    bool active;                                     /**< The actions are enabled */
-} FirstPersonActionMap;
-
-extern ECS_COMPONENT_DECLARE(FirstPersonActionMap);
+/** What the actions of one scope ask a controller for this frame */
+typedef struct box_controller_input_t {
+    ecs_entity_t scope;                     /**< Scope of the actions, 0 for none */
+    bool held[BoxControllerActionCount];    /**< Which actions are down */
+    bool pressed[BoxControllerActionCount]; /**< Which actions went down this frame */
+    vec2 look;                              /**< Cursor movement of the Look action */
+    float wheel;                            /**< Vertical wheel offset of the frame */
+} box_controller_input_t;
 
 /** Longest frame a controller simulates: a longer frame, such as a stall, counts as this long */
 #define BOX_CONTROLLER_DT_MAX (0.5f)
@@ -342,38 +329,34 @@ bool box_controller_ground_below(
     const box_controller_body_t *body,
     const Position *feet);
 
-/** Create the default actions of a controller under a scope, disabled and bound to their keys.
+/** Create the default actions of a kind of controller under a scope, disabled and bound to
+ * their keys.
  *
  * @param world The world
  * @param name Name of the scope
- * @param table The actions
- * @param count Number of actions
- * @param actions The action entities, written
- * @param alts The child bindings of the actions, written, 0 for none
- * @return The scope
+ * @param kind The kind of controller
+ * @param count Number of actions the kind reads
+ * @param map The map, written
  */
-ecs_entity_t box_controller_actions_create(
+void box_controller_actions_create(
     ecs_world_t *world,
     const char *name,
-    const box_controller_action_t *table,
+    box_controller_kind_t kind,
     int32_t count,
-    ecs_entity_t *actions,
-    ecs_entity_t *alts);
+    box_controller_map_t *map);
 
-/** Enable or disable default actions and their child bindings, releasing their state.
+/** Read the state of the actions of a controller and the wheel of the frame.
  *
  * @param world The world
- * @param actions The action entities
- * @param alts The child bindings of the actions, 0 for none
- * @param count Number of actions
- * @param enabled Whether the actions bind
+ * @param map The default actions of the kind of the controller
+ * @param scope Scope of the actions of the controller, 0 for none
+ * @param out The input, written
  */
-void box_controller_actions_enable(
+void box_controller_read(
     ecs_world_t *world,
-    const ecs_entity_t *actions,
-    const ecs_entity_t *alts,
-    int32_t count,
-    bool enabled);
+    const box_controller_map_t *map,
+    ecs_entity_t scope,
+    box_controller_input_t *out);
 
 /** Turn an entity over one frame like the flecs-engine camera controller.
  *
@@ -384,7 +367,8 @@ void box_controller_actions_enable(
  * angular velocity, so the turn stops when the cursor does. The pitch stops short of vertical,
  * dropping the angular velocity towards it, and the yaw wraps to [-pi, pi].
  *
- * @param turn What the frame asks for
+ * @param turn The turn settings
+ * @param in The input of the frame
  * @param angular_velocity Pitch (x) and yaw (y) rate in radians per second, written in place
  * @param r The rotation, written in place
  * @param dt Seconds the frame took
@@ -392,6 +376,7 @@ void box_controller_actions_enable(
  */
 bool box_controller_turn(
     const box_controller_turn_t *turn,
+    const box_controller_input_t *in,
     vec2 angular_velocity,
     Rotation *r,
     float dt);
@@ -406,13 +391,6 @@ void box_camera_controller_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti);
-
-/** Enable the default camera actions while a controller uses them, else disable them.
- *
- * @param it Iterator of the system, which has no terms
- */
-void BoxCameraActionsActivate(
-    ecs_iter_t *it);
 
 /** Move and turn the entities that have a camera controller.
  *
@@ -431,13 +409,6 @@ void box_first_person_controller_ctor(
     void *ptr,
     int32_t count,
     const ecs_type_info_t *ti);
-
-/** Enable the default first person actions while a controller uses them, else disable them.
- *
- * @param it Iterator over FirstPersonController
- */
-void BoxFirstPersonActionsActivate(
-    ecs_iter_t *it);
 
 /** Walk, jump, fly and turn the entities that have a first person controller.
  *

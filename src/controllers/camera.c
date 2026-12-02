@@ -40,14 +40,6 @@
 /** Radius of the colliding sphere of a constructed controller */
 #define BOX_CAMERA_RADIUS (0.25f)
 
-/** What the actions of one scope ask a camera for this frame */
-typedef struct box_camera_input_t {
-    ecs_entity_t scope;                 /**< Scope of the actions, 0 for none */
-    bool held[BoxCameraActionCount];    /**< Which actions are down */
-    vec2 look;                          /**< Cursor movement of the Look action this frame */
-    float wheel;                        /**< Vertical wheel offset of the frame */
-} box_camera_input_t;
-
 void box_camera_controller_ctor(
     void *ptr,
     int32_t count,
@@ -74,43 +66,6 @@ void box_camera_controller_ctor(
     }
 }
 
-/** Read the state of the camera actions of a controller and the wheel of the frame.
- *
- * @param world The world
- * @param map The default action map
- * @param scope Scope of the actions, 0 for none
- * @param out The input, written
- */
-static void box_camera_read(
-    ecs_world_t *world,
-    const CameraActionMap *map,
-    ecs_entity_t scope,
-    box_camera_input_t *out)
-{
-    int32_t i;
-    const Input *input = ecs_singleton_get(world, Input);
-    ecs_os_zeromem(out);
-    out->scope = scope;
-    out->wheel = input ? input->mouse.scroll[1] : 0;
-    for (i = 0; i < BoxCameraActionCount; i ++) {
-        ecs_entity_t action = scope == map->scope
-            ? map->actions[i]
-            : (scope ? ecs_lookup_child(world, scope, box_camera_actions[i].name) : 0);
-        const ActionState *state = action && ecs_is_alive(world, action)
-            ? ecs_get(world, action, ActionState)
-            : NULL;
-        if (!state) {
-            continue;
-        }
-
-        out->held[i] = state->down;
-        if (i == BoxCameraLook) {
-            out->look[0] = state->delta[0];
-            out->look[1] = state->delta[1];
-        }
-    }
-}
-
 /** Turn a camera with the turn actions and the cursor movement of the Look action.
  *
  * @param cc The controller, its angular velocity is written
@@ -121,25 +76,20 @@ static void box_camera_read(
  */
 static bool box_camera_turn(
     CameraController *cc,
-    const box_camera_input_t *in,
+    const box_controller_input_t *in,
     Rotation *r,
     float dt)
 {
-    const bool *held = in->held;
     box_controller_turn_t turn = {
         .speed = cc->turn_speed,
         .acceleration = cc->turn_acceleration,
         .deceleration = cc->turn_deceleration,
         .sensitivity = cc->sensitivity,
-        .yaw_scale = held[BoxCameraFast] ? cc->boost_yaw : 1.0f,
-        .invert_y = cc->invert_y,
-        .yaw = (float)(held[BoxCameraTurnLeft] - held[BoxCameraTurnRight]),
-        .pitch = (float)(held[BoxCameraTurnUp] - held[BoxCameraTurnDown]),
-        .look = held[BoxCameraLook],
-        .delta = { in->look[0], in->look[1] }
+        .yaw_scale = in->held[BoxControllerFast] ? cc->boost_yaw : 1.0f,
+        .invert_y = cc->invert_y
     };
 
-    return box_controller_turn(&turn, cc->angular_velocity, r, dt);
+    return box_controller_turn(&turn, in, cc->angular_velocity, r, dt);
 }
 
 /** Move the velocity of a controller towards what the movement actions ask for.
@@ -154,14 +104,14 @@ static bool box_camera_turn(
  */
 static void box_camera_accelerate(
     CameraController *cc,
-    const box_camera_input_t *in,
+    const box_controller_input_t *in,
     const Rotation *r,
     float dt)
 {
     const bool *held = in->held;
-    float forward = (float)(held[BoxCameraForward] - held[BoxCameraBack]);
-    float right = (float)(held[BoxCameraRight] - held[BoxCameraLeft]);
-    float up = (float)(held[BoxCameraUp] - held[BoxCameraDown]);
+    float forward = (float)(held[BoxControllerForward] - held[BoxControllerBack]);
+    float right = (float)(held[BoxControllerRight] - held[BoxControllerLeft]);
+    float up = (float)(held[BoxControllerUp] - held[BoxControllerDown]);
     float s = sinf(r->y), c = cosf(r->y);
     float sp = sinf(r->x), cp = cosf(r->x);
     vec3 dir = { right * c - forward * s, up, -forward * c - right * s };
@@ -172,7 +122,7 @@ static void box_camera_accelerate(
     float alpha = 1.0f - expf(-rate * dt);
     float push = in->wheel * cc->zoom;
     int32_t i;
-    if (held[BoxCameraFast]) {
+    if (held[BoxControllerFast]) {
         speed *= cc->boost;
     }
 
@@ -215,42 +165,22 @@ static bool box_camera_move(
     return result;
 }
 
-void BoxCameraActionsActivate(
-    ecs_iter_t *it)
-{
-    ecs_world_t *world = it->world;
-    CameraActionMap *map = ecs_singleton_get_mut(world, CameraActionMap);
-    bool used = false;
-    int32_t i;
-    while (ecs_iter_next(it)) {
-        const CameraController *cc = ecs_field(it, CameraController, 0);
-        for (i = 0; i < it->count; i ++) {
-            used = used || cc[i].actions == map->scope;
-        }
-    }
-
-    if (used != map->active) {
-        box_controller_actions_enable(world, map->actions, map->alts, BoxCameraActionCount, used);
-    }
-
-    map->active = used;
-}
-
 void BoxCameraControllerUpdate(
     ecs_iter_t *it)
 {
     CameraController *cc = ecs_field(it, CameraController, 0);
     Position *p = ecs_field(it, Position, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
-    const CameraActionMap *map = ecs_singleton_get(it->world, CameraActionMap);
-    box_camera_input_t in = { 0 };
+    const ControllerActionMap *maps = ecs_singleton_get(it->world, ControllerActionMap);
+    const box_controller_map_t *map = &maps->maps[BoxControllerCamera];
+    box_controller_input_t in = { 0 };
     float dt = fminf(it->delta_time, BOX_CONTROLLER_DT_MAX);
     bool read = false;
     int32_t i;
     for (i = 0; dt > 0 && i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         if (!read || in.scope != cc[i].actions) {
-            box_camera_read(it->world, map, cc[i].actions, &in);
+            box_controller_read(it->world, map, cc[i].actions, &in);
             read = true;
         }
 
