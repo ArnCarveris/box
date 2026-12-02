@@ -477,51 +477,32 @@ static const box_mg_output_t* box_mesh_graph_output_of(
         : NULL;
 }
 
-/** Key of a MeshGraph: the content hash of the levels delivered for its output and the size of
+/** Key of a level of a MeshGraph.
+ *
+ * The key of level 0 is the content hash of the levels delivered for its output and the size of
  * the mesh of level 0, all zero before the first, and the levels of detail of the graph in f[1],
  * as the mesh cache keeps the MeshGraph of the first shape of a key to make its levels from.
  *
- * @param world The world
- * @param value The MeshGraph
+ * The key of a later level is the content hash and the size of the mesh of the level, and the
+ * level in f[0]. A level the output does not have, or whose mesh is the mesh of the level
+ * before, has the key of the level before.
+ *
+ * @param in The MeshGraph and the level
  * @param key The key
  */
 static void box_mesh_graph_key(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const MeshGraph *graph = value;
-    const box_mg_output_t *out = box_mesh_graph_output_of(world, graph);
-    if (out && out->value) {
-        int32_t levels = graph->levels > 1 ? graph->levels : 1;
-        key->i[0] = (int32_t)(uint32_t)(out->hash & 0xFFFFFFFFu);
-        key->i[1] = (int32_t)(uint32_t)(out->hash >> 32);
-        key->i[2] = out->value->mesh.vertex_count;
-        key->i[3] = out->value->mesh.index_count;
-        key->f[1] = (float)(levels < BOX_LOD_LEVELS_MAX ? levels : BOX_LOD_LEVELS_MAX);
-    }
-}
-
-/** Key of a level of detail of a MeshGraph: the content hash and the size of the mesh of the
- * level, and the level in f[0]. A level the output does not have, or whose mesh is the mesh of
- * the level before, has the key of the level before.
- *
- * @param world The world
- * @param value The MeshGraph
- * @param level The level, from 1
- * @param key The key
- */
-static void box_mesh_graph_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    const MeshGraph *graph = value;
-    const box_mg_output_t *out = box_mesh_graph_output_of(world, graph);
+    const MeshGraph *graph = in->value;
+    const box_mg_output_t *out = box_mesh_graph_output_of(in->world, graph);
     int32_t levels = graph->levels > 1 ? graph->levels : 1;
-    levels = out && out->levels < levels ? out->levels : levels;
-    level = level < levels ? level : levels - 1;
+    int32_t level = in->level;
+    if (level > 0) {
+        int32_t count = out && out->levels < levels ? out->levels : levels;
+        level = level < count ? level : count - 1;
+    }
+
     while (out && level > 0 && (!out->lods[level] ||
         out->lod_hashes[level] == out->lod_hashes[level - 1]))
     {
@@ -529,7 +510,14 @@ static void box_mesh_graph_lod(
     }
 
     if (!out || level <= 0) {
-        box_mesh_graph_key(world, value, key);
+        if (out && out->value) {
+            key->i[0] = (int32_t)(uint32_t)(out->hash & 0xFFFFFFFFu);
+            key->i[1] = (int32_t)(uint32_t)(out->hash >> 32);
+            key->i[2] = out->value->mesh.vertex_count;
+            key->i[3] = out->value->mesh.index_count;
+            key->f[1] = (float)(levels < BOX_LOD_LEVELS_MAX ? levels : BOX_LOD_LEVELS_MAX);
+        }
+
         goto done;
     }
 
@@ -578,18 +566,16 @@ static void box_mesh_graph_data(
 
 /** Generate the mesh of a MeshGraph from the value delivered for its output.
  *
- * @param world The world
- * @param value The MeshGraph
+ * @param in The MeshGraph
  * @param key The key
  * @param mesh The mesh
  */
 static void box_mesh_graph_generate(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    const box_mg_output_t *out = box_mesh_graph_output_of(world, value);
+    const box_mg_output_t *out = box_mesh_graph_output_of(in->world, in->value);
     int32_t level = (int32_t)key->f[0], i;
     level = level > 0 && level < BOX_LOD_LEVELS_MAX ? level : 0;
     const box_mg_value_t *v = out ? (level ? out->lods[level] : out->value) : NULL;
@@ -780,9 +766,9 @@ void box_mesh_graph_shape_init(
 
     box_shape_register(world, &(box_shape_desc_t){
         .component = ecs_id(MeshGraph),
-        .key_world = box_mesh_graph_key,
-        .generate_world = box_mesh_graph_generate,
-        .lod_world = box_mesh_graph_lod
+        .key = box_mesh_graph_key,
+        .generate = box_mesh_graph_generate,
+        .lod = true
     });
 
     ecs_entity_t sources[] = {

@@ -170,10 +170,12 @@ box_shape_register(world, &(box_shape_desc_t){
 });
 ```
 
-`key` fills `box_shape_key_t` (`i[4]` topology, `f[4]` proportions); values with equal keys share
-a mesh. `generate` builds the unit mesh with `box_mesh_vertex` and `box_mesh_triangle`
+Each callback gets a `box_shape_input_t` with the world, the value, the level of detail, the
+surface and the `ctx` of the desc. `key` fills `box_shape_key_t` (`i[4]` topology, `f[4]`
+proportions); values with equal keys share a mesh, and a NULL `key` shares one mesh between all
+values. `generate` builds the unit mesh with `box_mesh_vertex` and `box_mesh_triangle`
 (counter-clockwise). `scale` writes the instance scale (NULL for 1).
 
-Register before the component is first used. `*_world` variants read other entities; `lod` /
-`lod_world` add LOD keys; `surface` adds a parametric surface. Use `box_shape_quantize` for
-float key members. Examples: `src/geometry/star.c`, `src/terrain/terrain.c`.
+Register before the component is first used. With `lod` set, `key` also computes the keys of the
+levels of detail (`in->level` from 1); `surface` adds a parametric surface, computed before the
+key. Use `box_shape_quantize` for float key members. Examples: `src/geometry/star.c`, `src/terrain/terrain.c`.

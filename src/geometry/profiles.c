@@ -967,125 +967,96 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     mesh->surface_asset_count = d.asset_count;
 }
 
-#define BOX_ASSET_SHAPE(NAME, KIND) \
-static void box_##NAME##_key(const ecs_world_t *world, const void *value, box_shape_key_t *key) \
-{ \
-    box_asset_key(world, value, KIND, NULL, key); \
-} \
-static void box_##NAME##_generate(const ecs_world_t *world, const void *value, \
-    const box_shape_key_t *key, box_mesh_t *mesh) \
-{ \
-    box_asset_generate(world, value, KIND, key, mesh); \
-} \
-static void box_##NAME##_surface(const ecs_world_t *world, const void *value, \
-    box_surface_data_t *d, vec3 min, vec3 max) \
-{ \
-    box_resolve(world, value, KIND, d, min, max); \
+/** Value of a Sweep, Loft or Lathe at a level of detail */
+typedef union box_asset_value_t {
+    Sweep sweep; /**< Sweep */
+    Loft loft;   /**< Loft */
+    Lathe lathe; /**< Lathe */
+} box_asset_value_t;
+
+/** Get the value of a Sweep, Loft, Lathe or ProfileExtrusion at a level of detail. Per level the
+ * steps of the curved profile segments of a Sweep and a Loft halve down to 1, those around the
+ * axis of a Lathe down to 3, and the rings down to 3.
+ *
+ * @param in The value, the level, and the kind of the shape as context
+ * @param buf Storage for the value of a level
+ * @return The value of the level
+ */
+static const void* box_asset_level(
+    const box_shape_input_t *in,
+    box_asset_value_t *buf)
+{
+    int kind = (int)(intptr_t)in->ctx;
+    const void *result = in->value;
+    if (in->level > 0 && kind == 1) {
+        buf->sweep = *(const Sweep*)in->value;
+        buf->sweep.segments = box_shape_lod_count(
+            box_path_steps(buf->sweep.segments), 1, in->level);
+        buf->sweep.rings = box_shape_lod_count(
+            box_shape_steps(buf->sweep.rings, 24), 3, in->level);
+        result = &buf->sweep;
+    } else if (in->level > 0 && kind == 2) {
+        buf->loft = *(const Loft*)in->value;
+        buf->loft.segments = box_shape_lod_count(
+            box_path_steps(buf->loft.segments), 1, in->level);
+        buf->loft.rings = box_shape_lod_count(
+            box_shape_steps(buf->loft.rings, 24), 3, in->level);
+        result = &buf->loft;
+    } else if (in->level > 0 && kind == 3) {
+        buf->lathe = *(const Lathe*)in->value;
+        buf->lathe.segments = box_shape_lod_count(
+            box_shape_steps(buf->lathe.segments, 32), 3, in->level);
+        buf->lathe.rings = box_shape_lod_count(
+            box_shape_steps(buf->lathe.rings, 24), 3, in->level);
+        result = &buf->lathe;
+    }
+
+    return result;
 }
 
-BOX_ASSET_SHAPE(sweep, 1)
-BOX_ASSET_SHAPE(loft, 2)
-BOX_ASSET_SHAPE(lathe, 3)
-BOX_ASSET_SHAPE(profile, 7)
-
-/** Surface of the mesh of a key of a Sweep or a Loft: its profile resolved with the steps of
- * the key, as box_asset_generate resolves it.
+/** Key of a level of a Sweep, Loft, Lathe or ProfileExtrusion.
  *
- * @param world The world
- * @param value The Sweep or Loft
- * @param kind 1 for a Sweep, 2 for a Loft
- * @param key The key of the mesh
+ * @param in The value, the level, and the kind of the shape as context
+ * @param key The key
+ */
+static void box_asset_shape_key(
+    const box_shape_input_t *in,
+    box_shape_key_t *key)
+{
+    box_asset_value_t buf;
+    box_asset_key(in->world, box_asset_level(in, &buf), (int)(intptr_t)in->ctx, NULL, key);
+}
+
+/** Generate the mesh of a key of a Sweep, Loft, Lathe or ProfileExtrusion.
+ *
+ * @param in The value, and the kind of the shape as context
+ * @param key The key
+ * @param mesh The mesh
+ */
+static void box_asset_shape_generate(
+    const box_shape_input_t *in,
+    const box_shape_key_t *key,
+    box_mesh_t *mesh)
+{
+    box_asset_generate(in->world, in->value, (int)(intptr_t)in->ctx, key, mesh);
+}
+
+/** Surface of a level of a Sweep, Loft, Lathe or ProfileExtrusion: its profile resolved with
+ * the steps of the level, as box_asset_generate resolves it.
+ *
+ * @param in The value, the level, and the kind of the shape as context
  * @param d The surface to fill
  * @param min The minimum corner of the bounds to fill
  * @param max The maximum corner of the bounds to fill
  */
-static void box_asset_surface_key(const ecs_world_t *world, const void *value, int kind,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
+static void box_asset_shape_surface(
+    const box_shape_input_t *in,
+    box_surface_data_t *d,
+    vec3 min,
+    vec3 max)
 {
-    Sweep sweep;
-    Loft loft;
-    if (kind == 1) {
-        sweep = *(const Sweep*)value;
-        sweep.segments = key->i[0];
-        value = &sweep;
-    } else {
-        loft = *(const Loft*)value;
-        loft.segments = key->i[0];
-        value = &loft;
-    }
-    box_resolve(world, value, kind, d, min, max);
-}
-
-static void box_sweep_surface_key(const ecs_world_t *world, const void *value,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
-{
-    box_asset_surface_key(world, value, 1, key, d, min, max);
-}
-
-static void box_loft_surface_key(const ecs_world_t *world, const void *value,
-    const box_shape_key_t *key, box_surface_data_t *d, vec3 min, vec3 max)
-{
-    box_asset_surface_key(world, value, 2, key, d, min, max);
-}
-
-/** Key of a level of detail of a Sweep: the steps of the curved profile segments, at least 1,
- * and the rings along the path, at least 3, halved per level.
- *
- * @param world The world
- * @param value The Sweep
- * @param level The level
- * @param key The key
- */
-static void box_sweep_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Sweep v = *(const Sweep*)value;
-    v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 1, NULL, key);
-}
-
-/** Key of a level of detail of a Loft: the steps of the curved profile segments, at least 1,
- * and the rings between the sections, at least 3, halved per level.
- *
- * @param world The world
- * @param value The Loft
- * @param level The level
- * @param key The key
- */
-static void box_loft_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Loft v = *(const Loft*)value;
-    v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 2, NULL, key);
-}
-
-/** Key of a level of detail of a Lathe: the steps around the axis and along the profile, at
- * least 3, halved per level.
- *
- * @param world The world
- * @param value The Lathe
- * @param level The level
- * @param key The key
- */
-static void box_lathe_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    Lathe v = *(const Lathe*)value;
-    v.segments = box_shape_lod_count(box_shape_steps(v.segments, 32), 3, level);
-    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
-    box_asset_key(world, &v, 3, NULL, key);
+    box_asset_value_t buf;
+    box_resolve(in->world, box_asset_level(in, &buf), (int)(intptr_t)in->ctx, d, min, max);
 }
 
 /** Copy a Loft kept to generate its levels of detail from, with its own sections.
@@ -1137,62 +1108,44 @@ static void box_profile_bevel_of(
     out->steps = box_bevel_segments(bevel);
 }
 
-/** Key of a beveled ProfileExtrusion: the key of the extrusion with its rims and
- * the steps per rim in i[0], which the generator reads.
+/** Key of a level of a beveled ProfileExtrusion: the key of the extrusion with its rims and
+ * the steps per rim in i[0], which the generator reads, at least 2 and halved per level.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel, and the level
  * @param key The key
  */
 static void box_profile_bevel_key(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
+    box_bevel_extrusion_t v = *(const box_bevel_extrusion_t*)in->value;
     box_profile_bevel_t bevel;
-    box_profile_bevel_of(value, &bevel);
-    box_asset_key(world, value, 7, &bevel, key);
-    key->i[0] = bevel.steps;
-}
+    if (in->level > 0) {
+        v.bevel.segments = box_shape_lod_count(box_bevel_segments(&v.bevel), 2, in->level);
+    }
 
-/** Key of a level of detail of a beveled ProfileExtrusion: the steps per rim, at least 2,
- * halved per level.
- *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
- * @param level The level
- * @param key The key
- */
-static void box_profile_bevel_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    box_bevel_extrusion_t v = *(const box_bevel_extrusion_t*)value;
-    v.bevel.segments = box_shape_lod_count(box_bevel_segments(&v.bevel), 2, level);
-    box_profile_bevel_key(world, &v, key);
+    box_profile_bevel_of(&v, &bevel);
+    box_asset_key(in->world, &v, 7, &bevel, key);
+    key->i[0] = bevel.steps;
 }
 
 /** Surface of a beveled ProfileExtrusion: the surface of the extrusion without the bevel, with
  * the rim radii in p[2] so that picking hits the rounded caps through their triangles.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel
  * @param d The surface parameters to fill
  * @param min The minimum corner of the bounds to fill
  * @param max The maximum corner of the bounds to fill
  */
 static void box_profile_bevel_surface(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *d,
     vec3 min,
     vec3 max)
 {
-    if (box_resolve(world, value, 7, d, min, max)) {
+    if (box_resolve(in->world, in->value, 7, d, min, max)) {
         box_profile_bevel_t bevel;
-        box_profile_bevel_of(value, &bevel);
+        box_profile_bevel_of(in->value, &bevel);
         d->p[2][0] = bevel.bottom;
         d->p[2][1] = bevel.top;
     }
@@ -1201,12 +1154,15 @@ static void box_profile_bevel_surface(
 /** Check whether the Bevel of a ProfileExtrusion rounds no cap edge.
  *
  * @param value The ProfileExtrusion and the Bevel
+ * @param ctx Unused
  * @return True when the extrusion resolves as a plain extrusion
  */
 static bool box_profile_bevel_flat(
-    const void *value)
+    const void *value,
+    void *ctx)
 {
     const box_bevel_extrusion_t *v = value;
+    (void)ctx;
     box_profile_bevel_t bevel;
     box_profile_bevel_of(v, &bevel);
 
@@ -1390,17 +1346,17 @@ static void box_profile_bevel_cap(
  * The rims belong to the wall of their contour. Their normals blend from the wall normal to the
  * cap normal and keep a small horizontal part at the cap, which only caps lack.
  *
- * @param world The world
- * @param value The ProfileExtrusion and the Bevel
+ * @param in The ProfileExtrusion and the Bevel
  * @param key The key
  * @param mesh The mesh
  */
 static void box_profile_bevel_generate(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
+    const ecs_world_t *world = in->world;
+    const void *value = in->value;
     const box_bevel_extrusion_t *v = value;
     box_profile_bevel_t bevel;
     box_surface_data_t d = {0};
@@ -1809,18 +1765,19 @@ void box_geometry_profiles_init(
     box_owned_hooks(world, Loft, BOX_OWNED_VEC(Loft, sections, LoftSection));
     box_owned_hooks(world, Profile2D, BOX_OWNED_VEC(Profile2D, holes, ecs_entity_t));
     ecs_add_pair(world, ecs_id(Profile2D), EcsOnInstantiate, EcsInherit);
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Sweep),
-        .key_world = box_sweep_key, .generate_world = box_sweep_generate,
-        .surface_world = box_sweep_surface, .lod_world = box_sweep_lod,
-        .surface_key_world = box_sweep_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Loft),
-        .key_world = box_loft_key, .generate_world = box_loft_generate,
-        .surface_world = box_loft_surface, .lod_world = box_loft_lod,
-        .surface_key_world = box_loft_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Lathe),
-        .key_world = box_lathe_key, .generate_world = box_lathe_generate,
-        .surface_world = box_lathe_surface, .lod_world = box_lathe_lod,
-        .key_size = ECS_SIZEOF(box_asset_key_t)});
+    const struct {
+        ecs_entity_t component;
+        int kind;
+    } shapes[] = {
+        { ecs_id(Sweep), 1 }, { ecs_id(Loft), 2 }, { ecs_id(Lathe), 3 },
+        { ecs_id(ProfileExtrusion), 7 }
+    };
+    for (int i = 0; i < 4; i ++) {
+        box_shape_register(world, &(box_shape_desc_t){.component = shapes[i].component,
+            .key = box_asset_shape_key, .generate = box_asset_shape_generate,
+            .surface = box_asset_shape_surface, .ctx = (void*)(intptr_t)shapes[i].kind,
+            .lod = shapes[i].kind != 7, .key_size = ECS_SIZEOF(box_asset_key_t)});
+    }
 
     box_shape_t *loft = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Loft));
     if (loft) {
@@ -1828,13 +1785,9 @@ void box_geometry_profiles_init(
         loft->value_fini = box_loft_value_fini;
     }
 
-    box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(ProfileExtrusion),
-        .key_world = box_profile_key, .generate_world = box_profile_generate,
-        .surface_world = box_profile_surface,
-        .key_size = ECS_SIZEOF(box_asset_key_t)});
-    box_geometry_bevel_host(world, &(box_shape_desc_t){.key_world = box_profile_bevel_key,
-        .generate_world = box_profile_bevel_generate, .surface_world = box_profile_bevel_surface,
-        .lod_world = box_profile_bevel_lod, .key_size = ECS_SIZEOF(box_asset_key_t)},
+    box_geometry_bevel_host(world, &(box_shape_desc_t){.key = box_profile_bevel_key,
+        .generate = box_profile_bevel_generate, .surface = box_profile_bevel_surface,
+        .lod = true, .key_size = ECS_SIZEOF(box_asset_key_t)},
         ecs_id(ProfileExtrusion), ECS_SIZEOF(ProfileExtrusion),
         (ecs_size_t)offsetof(box_bevel_extrusion_t, bevel), ECS_SIZEOF(box_bevel_extrusion_t),
         box_profile_bevel_flat);

@@ -460,8 +460,8 @@ void BevelShapes_cone_top_ignored(void) {
     box_bevel_cylinder_t b = a;
     b.bevel.top = 0.3f;
     box_shape_key_buf_t ka = {0}, kb = {0};
-    variant->desc.key(&a, &ka.key);
-    variant->desc.key(&b, &kb.key);
+    variant->desc.key(&(box_shape_input_t){ .value = &a, .ctx = variant->desc.ctx }, &ka.key);
+    variant->desc.key(&(box_shape_input_t){ .value = &b, .ctx = variant->desc.ctx }, &kb.key);
     test_assert(!ecs_os_memcmp(&ka, &kb, variant->desc.key_size));
     ecs_fini(world);
 }

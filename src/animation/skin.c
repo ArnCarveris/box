@@ -108,51 +108,28 @@ int32_t box_skin_clip(
     return result;
 }
 
-/** Key of the mesh of a Skin: the hash of its value, the serial of its bake and its size, all
- * zero before the first bake.
+/** Key of the mesh of a level of a Skin: the hash of its value, the serial of its bake and the
+ * size of the mesh of the level, with the level in f[0] from level 1, all zero before the first
+ * bake. A level no shape of the rig has a mesh of its own at has the key of the level before.
  *
- * @param world The world
- * @param value The Skin
+ * @param in The Skin and the level
  * @param key The key
  */
 static void box_skin_key(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const box_skin_bake_t *bake = box_skin_bake_of(world, value);
-    if (bake && bake->levels[0].vertex_count) {
-        uint64_t hash = box_skin_hash(value);
-        key->i[0] = (int32_t)(uint32_t)(hash & 0xFFFFFFFFu);
-        key->i[1] = (int32_t)(uint32_t)(hash >> 32);
-        key->i[2] = (int32_t)bake->serial;
-        key->i[3] = bake->levels[0].vertex_count;
-    }
-}
-
-/** Key of a level of detail of a Skin: the key of the Skin with the size of the mesh of the
- * level and the level in f[0]. A level no shape of the rig has a mesh of its own at has the key
- * of the level before.
- *
- * @param world The world
- * @param value The Skin
- * @param level The level, from 1
- * @param key The key
- */
-static void box_skin_lod(
-    const ecs_world_t *world,
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    const box_skin_bake_t *bake = box_skin_bake_of(world, value);
-    level = level < BOX_LOD_LEVELS_MAX ? level : BOX_LOD_LEVELS_MAX - 1;
+    const box_skin_bake_t *bake = box_skin_bake_of(in->world, in->value);
+    int32_t level = in->level < BOX_LOD_LEVELS_MAX ? in->level : BOX_LOD_LEVELS_MAX - 1;
     while (bake && level > 0 && (bake->levels[level].same || !bake->levels[level].vertex_count)) {
         level --;
     }
 
-    box_skin_key(world, value, key);
-    if (bake && level > 0 && bake->levels[0].vertex_count) {
+    if (bake && bake->levels[0].vertex_count) {
+        uint64_t hash = box_skin_hash(in->value);
+        key->i[0] = (int32_t)(uint32_t)(hash & 0xFFFFFFFFu);
+        key->i[1] = (int32_t)(uint32_t)(hash >> 32);
+        key->i[2] = (int32_t)bake->serial;
         key->i[3] = bake->levels[level].vertex_count;
         key->f[0] = (float)level;
     }
@@ -187,18 +164,16 @@ static void box_skin_value_fini(
 /** Generate the mesh of a level of detail of a Skin from its bake: the bind pose, the bones and
  * the material of each vertex as its data, and the poses of the clips as its surface assets.
  *
- * @param world The world
- * @param value The Skin
+ * @param in The Skin
  * @param key The key
  * @param mesh The mesh
  */
 static void box_skin_generate(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    const box_skin_bake_t *bake = box_skin_bake_of(world, value);
+    const box_skin_bake_t *bake = box_skin_bake_of(in->world, in->value);
     int32_t i, at = (int32_t)key->f[0];
     const box_skin_level_t *level = bake && at >= 0 && at < BOX_LOD_LEVELS_MAX
         ? &bake->levels[at] : NULL;
@@ -225,20 +200,18 @@ done:
 /** Surface of a Skin: its kind and its bounds over every pose. The animation state of an
  * instance is written into its record by the renderer.
  *
- * @param world The world
- * @param value The Skin
+ * @param in The Skin
  * @param data The surface
  * @param min The minimum of the bounds
  * @param max The maximum of the bounds
  */
 static void box_skin_surface(
-    const ecs_world_t *world,
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *data,
     vec3 min,
     vec3 max)
 {
-    const box_skin_bake_t *bake = box_skin_bake_of(world, value);
+    const box_skin_bake_t *bake = box_skin_bake_of(in->world, in->value);
     if (bake && bake->levels[0].vertex_count) {
         data->p[0][0] = BOX_SKIN_SURFACE;
         data->p[2][0] = -1.0f;
@@ -456,10 +429,10 @@ void box_skin_import(
 
     box_shape_register(world, &(box_shape_desc_t){
         .component = ecs_id(Skin),
-        .key_world = box_skin_key,
-        .generate_world = box_skin_generate,
-        .surface_world = box_skin_surface,
-        .lod_world = box_skin_lod
+        .key = box_skin_key,
+        .generate = box_skin_generate,
+        .surface = box_skin_surface,
+        .lod = true
     });
 
     box_shape_t *shape = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Skin));

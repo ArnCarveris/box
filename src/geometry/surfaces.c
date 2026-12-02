@@ -15,16 +15,16 @@ int box_shape_steps(
 
 /** Generate a grid of (u, v, region) vertices for each enabled surface region.
  *
- * @param value The shape component (unused).
+ * @param in The shape component (unused).
  * @param key The cache key with step counts and the enabled region mask.
  * @param mesh Output mesh.
  */
 static void box_surface_grid(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    (void)value;
+    (void)in;
     int nu = key->i[0], nv = key->i[1], regions = key->i[2];
     for (int region = 0; region < 8; region ++) {
         if (!(regions & (1 << region))) {
@@ -86,79 +86,46 @@ static void box_shell_key(box_shape_key_t *key, int segments, int rings,
     }
 }
 
-/** Reduce the steps of a shell key to a level of detail, at least 3 each.
+/** Compute the mesh cache key of a level of an EllipsoidShell or a TorusShell: the steps
+ * halve per level, at least 3 each.
  *
- * @param key The key of level 0, reduced in place
- * @param level The level
- */
-static void box_shell_lod(
-    box_shape_key_t *key,
-    int32_t level)
-{
-    key->i[0] = box_shape_lod_count(key->i[0], 3, level);
-    key->i[1] = box_shape_lod_count(key->i[1], 3, level);
-}
-
-/** Compute the mesh cache key of a level of detail of an ellipsoid shell.
- *
- * @param value The EllipsoidShell component.
- * @param level The level.
+ * @param in The shell and the level, its context nonzero for a TorusShell
  * @param key Output cache key.
  */
-static void box_ellipsoid_lod(
-    const void *value,
-    int32_t level,
+static void box_shell_key_of(
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const EllipsoidShell *s = value;
-    box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
-    box_shell_lod(key, level);
-}
+    if (in->ctx) {
+        const TorusShell *s = in->value;
+        box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
+    } else {
+        const EllipsoidShell *s = in->value;
+        box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
+    }
 
-/** Compute the mesh cache key of a level of detail of a torus shell.
- *
- * @param value The TorusShell component.
- * @param level The level.
- * @param key Output cache key.
- */
-static void box_torus_shell_lod(
-    const void *value,
-    int32_t level,
-    box_shape_key_t *key)
-{
-    const TorusShell *s = value;
-    box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
-    box_shell_lod(key, level);
-}
-
-/** Compute the mesh cache key for a ellipsoid shell.
- *
- * @param value The EllipsoidShell component.
- * @param key Output cache key.
- */
-static void box_ellipsoid_key(
-    const void *value,
-    box_shape_key_t *key)
-{
-    const EllipsoidShell *s = value;
-    box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
+    key->i[0] = box_shape_lod_count(key->i[0], 3, in->level);
+    key->i[1] = box_shape_lod_count(key->i[1], 3, in->level);
 }
 
 /** Fill the surface parameters and local bounds for a ellipsoid shell.
  *
- * @param value The EllipsoidShell component.
+ * @param in The EllipsoidShell component.
  * @param d Output surface parameters.
  * @param min Output minimum bound.
  * @param max Output maximum bound.
  */
 static void box_ellipsoid_data(
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *d,
     vec3 min,
     vec3 max)
 {
-    const EllipsoidShell *s = value;
+    const EllipsoidShell *s = in->value;
+    box_shape_key_t key = {0};
+    box_shell_key(&key, s->segments, s->rings, s->thickness, s->rims);
     d->p[0][0] = 4;
+    d->p[3][3] = (float)key.i[2];
     float smallest = fminf(fabsf(s->radius[0]), fminf(fabsf(s->radius[1]), fabsf(s->radius[2])));
     d->p[1][0] = glm_clamp(s->thickness, 0, smallest);
     glm_vec4_copy((vec4){s->longitude_start, s->longitude_end, s->latitude_start,
@@ -169,34 +136,24 @@ static void box_ellipsoid_data(
     }
 }
 
-/** Compute the mesh cache key for a torus shell.
- *
- * @param value The TorusShell component.
- * @param key Output cache key.
- */
-static void box_torus_shell_key(
-    const void *value,
-    box_shape_key_t *key)
-{
-    const TorusShell *s = value;
-    box_shell_key(key, s->segments, s->rings, s->thickness, s->rims);
-}
-
 /** Fill the surface parameters and local bounds for a torus shell.
  *
- * @param value The TorusShell component.
+ * @param in The TorusShell component.
  * @param d Output surface parameters.
  * @param min Output minimum bound.
  * @param max Output maximum bound.
  */
 static void box_torus_shell_data(
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *d,
     vec3 min,
     vec3 max)
 {
-    const TorusShell *s = value;
+    const TorusShell *s = in->value;
+    box_shape_key_t key = {0};
+    box_shell_key(&key, s->segments, s->rings, s->thickness, s->rims);
     d->p[0][0] = 5;
+    d->p[3][3] = (float)key.i[2];
     d->p[1][0] = glm_clamp(s->thickness, 0, fabsf(s->tube));
     glm_vec4_copy((vec4){s->ring_start, s->ring_end, s->tube_start, s->tube_end}, d->p[2]);
     d->p[3][0] = fabsf(s->radius);
@@ -234,14 +191,14 @@ done:
 
 /** Compute the mesh cache key for a beveled prism.
  *
- * @param value The BeveledPrism component.
+ * @param in The BeveledPrism component.
  * @param key Output cache key.
  */
 static void box_prism_key(
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const BeveledPrism *s = value;
+    const BeveledPrism *s = in->value;
     int count = ecs_vec_count(&s->footprint);
     box_surface_key(key, count * 8, 12, false, true, true);
     if (box_prism_footprint_error(s)) {
@@ -251,18 +208,18 @@ static void box_prism_key(
 
 /** Fill the surface parameters and local bounds for a beveled prism.
  *
- * @param value The BeveledPrism component.
+ * @param in The BeveledPrism component.
  * @param d Output surface parameters.
  * @param min Output minimum bound.
  * @param max Output maximum bound.
  */
 static void box_prism_data(
-    const void *value,
+    const box_shape_input_t *in,
     box_surface_data_t *d,
     vec3 min,
     vec3 max)
 {
-    const BeveledPrism *s = value;
+    const BeveledPrism *s = in->value;
     int count = ecs_vec_count(&s->footprint);
     if (box_prism_footprint_error(s)) {
         goto done;
@@ -271,6 +228,7 @@ static void box_prism_data(
     const vec2 *points = ecs_vec_first(&s->footprint);
     d->p[0][0] = 6;
     d->p[0][2] = count;
+    d->p[3][3] = 1 | 4 | 8;
     d->p[1][0] = glm_clamp(s->bevel, 0, fabsf(s->depth) * 0.5f);
     d->p[1][1] = fabsf(s->depth);
     d->p[1][2] = fmaxf(s->inset, 0);
@@ -354,11 +312,11 @@ void box_geometry_surfaces_init(
 {
     box_owned_hooks(world, BeveledPrism, BOX_OWNED_VEC(BeveledPrism, footprint, vec2));
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(EllipsoidShell),
-        .key = box_ellipsoid_key, .generate = box_surface_grid, .surface = box_ellipsoid_data,
-        .lod = box_ellipsoid_lod});
+        .key = box_shell_key_of, .generate = box_surface_grid, .surface = box_ellipsoid_data,
+        .lod = true});
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(TorusShell),
-        .key = box_torus_shell_key, .generate = box_surface_grid, .surface = box_torus_shell_data,
-        .lod = box_torus_shell_lod});
+        .key = box_shell_key_of, .generate = box_surface_grid, .surface = box_torus_shell_data,
+        .ctx = (void*)(intptr_t)1, .lod = true});
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(BeveledPrism),
         .key = box_prism_key, .generate = box_surface_grid, .surface = box_prism_data});
 }

@@ -15,32 +15,19 @@
 ECS_COMPONENT_DECLARE(Shape2D);
 ECS_COMPONENT_DECLARE(Polygon2DEdges);
 
-/** Key of the 2D quad, which has one mesh for every shape.
- *
- * @param value The shape value
- * @param key The key
- */
-static void box_shape2d_key(
-    const void *value,
-    box_shape_key_t *key)
-{
-    (void)value;
-    (void)key;
-}
-
 /** Generate a unit quad in the XY plane facing +Z, v 0 at the top.
  *
- * @param value The shape value
+ * @param in The shape value
  * @param key The key
  * @param mesh The mesh
  */
 static void box_shape2d_generate(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
     vec3 normal = { 0.0f, 0.0f, 1.0f };
-    (void)value;
+    (void)in;
     (void)key;
     int32_t a = box_mesh_vertex(mesh, (vec3){ -0.5f, -0.5f, 0.0f }, normal, 0.0f, 1.0f);
     int32_t b = box_mesh_vertex(mesh, (vec3){ 0.5f, -0.5f, 0.0f }, normal, 1.0f, 1.0f);
@@ -726,7 +713,6 @@ void box_geometry_shapes2d_init(
     box_shape_t *quad = box_mesh_cache_add_shape(box_mesh_cache_of(world),
         &(box_shape_desc_t){
             .component = ecs_id(Rect),
-            .key = box_shape2d_key,
             .generate = box_shape2d_generate
         });
     for (i = 0; i < 4; i ++) {

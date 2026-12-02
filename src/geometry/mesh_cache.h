@@ -18,10 +18,12 @@ typedef struct box_mesh_cache_t box_mesh_cache_t;
 /** Check whether the Bevel of the value of a Bevel variant rounds no edge of its host.
  *
  * @param value The host value followed by the Bevel
+ * @param ctx The context of the registration of the variant
  * @return True when the host resolves as a plain host
  */
 typedef bool (*box_bevel_flat_fn)(
-    const void *value);
+    const void *value,
+    void *ctx);
 
 /** Copy a shape value into memory of the size of the shape, deep copying what it owns.
  *
@@ -41,7 +43,7 @@ typedef void (*box_shape_value_fini_fn)(
 
 /** Registered shape */
 typedef struct box_shape_t {
-    const ecs_world_t *world; /**< World passed to the world-aware shape callbacks */
+    const ecs_world_t *world; /**< World passed to the shape callbacks */
     box_shape_desc_t desc;   /**< Registration */
     ecs_size_t size;         /**< Size of the shape component */
     box_mesh_cache_t *cache; /**< Cache the shape resolves through */
@@ -232,7 +234,7 @@ int32_t box_mesh_cache_users(
 /** Get the mesh of a level of detail of a mesh, generating it on the first request.
  *
  * Level 0 is the mesh itself. Each level halves the segment counts of the level before it
- * (box_shape_desc_t.lod); a level whose key does not change is the mesh of the level before,
+ * (box_shape_desc_t.key); a level whose key does not change is the mesh of the level before,
  * and equal keys share one mesh.
  *
  * A mesh baked from a surface has levels baked from the surface of each level. The mesh holds a

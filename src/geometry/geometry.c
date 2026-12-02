@@ -106,12 +106,12 @@ static void box_shape_mesh_move(
 static bool box_shape_has_surface(
     const box_shape_t *shape)
 {
-    return shape->desc.surface || shape->desc.surface_world;
+    return shape->desc.surface != NULL;
 }
 
 /** Resolve one shape value to a mesh and an instance scale, taking a reference to the mesh.
  *
- * A shape generated from the world resolves to no mesh when its mesh has no triangles.
+ * A value whose mesh has no triangles resolves to no mesh.
  *
  * @param shape The shape
  * @param value The shape value
@@ -127,17 +127,17 @@ static void box_shape_resolve_value(
     resolved->mesh.mesh = box_mesh_cache_acquire_surface(shape->cache, shape, value,
         &surface->surface, surface->min, surface->max);
     glm_vec3_one(resolved->mesh.scale);
-    if (shape->desc.generate_world) {
-        const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh.mesh);
-        if (!mesh || !mesh->vertex_count || !mesh->index_count) {
-            box_shape_mesh_release(shape->cache, &resolved->mesh);
-            *resolved = (box_shape_resolved_t){0};
-            glm_vec3_one(resolved->mesh.scale);
-        }
+    const box_mesh_t *mesh = box_mesh_cache_get(shape->cache, resolved->mesh.mesh);
+    if (!mesh || !mesh->vertex_count || !mesh->index_count) {
+        box_shape_mesh_release(shape->cache, &resolved->mesh);
+        *resolved = (box_shape_resolved_t){0};
+        glm_vec3_one(resolved->mesh.scale);
     }
 
     if (shape->desc.scale) {
-        shape->desc.scale(value, resolved->mesh.scale);
+        shape->desc.scale(&(box_shape_input_t){
+            .world = shape->world, .value = value, .ctx = shape->desc.ctx
+        }, resolved->mesh.scale);
     }
 }
 
@@ -289,7 +289,7 @@ static void box_bevel_resolve(
     ecs_entity_t e,
     const void *value)
 {
-    if (bevel->flat(value)) {
+    if (bevel->flat(value, bevel->desc.ctx)) {
         const box_shape_t *host = box_mesh_cache_shape(bevel->cache, bevel->host);
         box_shape_apply(world, stage, host, e, value);
     } else {
@@ -557,8 +557,7 @@ int box_shape_register(
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const ecs_type_info_t *ti = NULL;
     box_shape_t *shape = NULL;
-    if (!cache || !desc || !desc->component || (!desc->key && !desc->key_world) ||
-        (!desc->generate && !desc->generate_world) || desc->key_size < 0 ||
+    if (!cache || !desc || !desc->component || !desc->generate || desc->key_size < 0 ||
         (desc->key_size && desc->key_size < ECS_SIZEOF(box_shape_key_t)) ||
         desc->key_size > BOX_SHAPE_KEY_SIZE_MAX)
     {

@@ -241,7 +241,7 @@ static void box_mesh_cache_bake(
  *
  * @param cache The cache
  * @param shape The shape
- * @param value The shape value to generate the mesh from
+ * @param in The shape value to generate the mesh from, its level and surface
  * @param key The key, of the key size of the shape, followed by the surface vectors of a baked
  * mesh
  * @param surface The surface to bake the mesh from, NULL for a mesh that is not baked
@@ -250,7 +250,7 @@ static void box_mesh_cache_bake(
 static uint32_t box_mesh_cache_insert(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     const box_surface_data_t *surface)
 {
@@ -262,11 +262,7 @@ static uint32_t box_mesh_cache_insert(
         box_mesh_t mesh = {0};
         ecs_time_t start;
         ecs_os_get_time(&start);
-        if (shape->desc.generate_world) {
-            shape->desc.generate_world(shape->world, value, key, &mesh);
-        } else {
-            shape->desc.generate(value, key, &mesh);
-        }
+        shape->desc.generate(in, key, &mesh);
 
         if (ecs_vec_count(&cache->free_list)) {
             handle = *ecs_vec_last_t(&cache->free_list, uint32_t);
@@ -309,38 +305,38 @@ static uint32_t box_mesh_cache_insert(
     return handle;
 }
 
-/** Get the surface of a shape value for the key of a level of its mesh, its assets owned by the
- * caller.
+/** Get the surface and the key of a level of a shape value, the assets of the surface owned by
+ * the caller.
  *
  * @param shape The shape
- * @param value The shape value
- * @param key The key of the shape for the level
- * @param level The level of detail
- * @param out Receives the surface, p[0][0] 0 for none
+ * @param in Receives the input of the callbacks, with the value and the level set
+ * @param surface Receives the surface, p[0][0] 0 for none
  * @param min Receives the minimum of the local bounds
  * @param max Receives the maximum of the local bounds
+ * @param key Receives the key
  */
-static void box_mesh_cache_surface(
+static void box_mesh_cache_prepare(
     const box_shape_t *shape,
-    const void *value,
-    const box_shape_key_t *key,
-    int32_t level,
-    box_surface_data_t *out,
+    box_shape_input_t *in,
+    box_surface_data_t *surface,
     vec3 min,
-    vec3 max)
+    vec3 max,
+    box_shape_key_buf_t *key)
 {
-    ecs_os_memset_t(out, 0, box_surface_data_t);
+    in->world = shape->world;
+    in->ctx = shape->desc.ctx;
+    in->surface = NULL;
+    ecs_os_memset_t(surface, 0, box_surface_data_t);
+    ecs_os_memset_t(key, 0, box_shape_key_buf_t);
     glm_vec3_zero(min);
     glm_vec3_zero(max);
-    if (level && shape->desc.surface_key_world) {
-        shape->desc.surface_key_world(shape->world, value, key, out, min, max);
-    } else if (shape->desc.surface_world) {
-        shape->desc.surface_world(shape->world, value, out, min, max);
+    if (shape->desc.surface) {
+        shape->desc.surface(in, surface, min, max);
+        in->surface = surface;
     }
 
-    if (shape->desc.surface) {
-        shape->desc.surface(value, out, min, max);
-        out->p[3][3] = (float)key->i[2];
+    if (shape->desc.key) {
+        shape->desc.key(in, &key->key);
     }
 }
 
@@ -373,27 +369,21 @@ uint32_t box_mesh_cache_acquire_surface(
     surface = surface ? surface : &local;
     min = min ? min : lmin;
     max = max ? max : lmax;
-    ecs_os_memset_t(&key, 0, box_shape_key_buf_t);
-    if (shape->desc.key_world) {
-        shape->desc.key_world(shape->world, value, &key.key);
-    } else {
-        shape->desc.key(value, &key.key);
-    }
-
-    box_mesh_cache_surface(shape, value, &key.key, 0, surface, min, max);
-    ecs_os_free(surface->assets);
-    surface->assets = NULL;
-    surface->asset_count = 0;
+    box_shape_input_t in = { .value = value };
+    box_mesh_cache_prepare(shape, &in, surface, min, max, &key);
     bool bake = box_mesh_cache_bakes(surface);
     if (bake) {
         box_mesh_cache_bake_key(shape, &key, surface);
     }
 
-    uint32_t handle = box_mesh_cache_insert(cache, shape, value, &key.key,
+    uint32_t handle = box_mesh_cache_insert(cache, shape, &in, &key.key,
         bake ? surface : NULL);
+    ecs_os_free(surface->assets);
+    surface->assets = NULL;
+    surface->asset_count = 0;
     cache->stats.acquired ++;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
-    if (!entry->value && (shape->desc.lod || shape->desc.lod_world) && shape->size > 0) {
+    if (!entry->value && shape->desc.lod && shape->size > 0) {
         entry->value = ecs_os_malloc(shape->size);
         if (shape->value_copy) {
             shape->value_copy(entry->value, value);
@@ -630,17 +620,9 @@ uint32_t box_mesh_cache_lod(
     box_shape_key_buf_t key;
     box_surface_data_t surface;
     vec3 min, max;
-    ecs_os_memset_t(&key, 0, box_shape_key_buf_t);
-    if (shape->desc.lod_world) {
-        shape->desc.lod_world(shape->world, value, level, &key.key);
-    } else {
-        shape->desc.lod(value, level, &key.key);
-    }
-
+    box_shape_input_t in = { .value = value, .level = level };
+    box_mesh_cache_prepare(shape, &in, &surface, min, max, &key);
     if (baked) {
-        box_mesh_cache_surface(shape, value, &key.key, level, &surface, min, max);
-        ecs_os_free(surface.assets);
-        surface.assets = NULL;
         baked = box_mesh_cache_bakes(&surface);
         if (baked) {
             box_mesh_cache_bake_key(shape, &key, &surface);
@@ -654,7 +636,7 @@ uint32_t box_mesh_cache_lod(
     if (baked == entry->baked && (before->key_size != key_size ||
         ecs_os_memcmp(before->key, &key, key_size)))
     {
-        result = box_mesh_cache_insert(cache, shape, value, &key.key,
+        result = box_mesh_cache_insert(cache, shape, &in, &key.key,
             baked ? &surface : NULL);
         if (result == handle) {
             box_mesh_cache_release(cache, result);
@@ -664,6 +646,7 @@ uint32_t box_mesh_cache_lod(
         }
     }
 
+    ecs_os_free(surface.assets);
     box_mesh_cache_entry(cache, handle)->lod[level] = result;
 done:
     return result;

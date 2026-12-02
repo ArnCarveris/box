@@ -157,10 +157,13 @@ void ArcLength_mesh_uvs(void) {
     const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
     box_shape_key_buf_t key;
     memset(&key, 0, sizeof(key));
-    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    box_shape_input_t in = {
+        .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
+    };
+    sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
-    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    sweep->desc.generate(&in, &key.key, &grid);
     const box_mesh_t *mesh = &grid;
     /* The wall vertices: u by the length around the profile, v by the length along the path,
      * and the rings at the path parameter of their length */
@@ -245,10 +248,13 @@ void ArcLength_corner_ring(void) {
     const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
     box_shape_key_buf_t key;
     memset(&key, 0, sizeof(key));
-    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    box_shape_input_t in = {
+        .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
+    };
+    sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
-    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    sweep->desc.generate(&in, &key.key, &grid);
     const box_mesh_t *mesh = &grid;
     int corner = 0, walls = 0;
     float previous[2] = {-1, -1};
@@ -301,10 +307,13 @@ void ArcLength_smooth_rows(void) {
     const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
     box_shape_key_buf_t key;
     memset(&key, 0, sizeof(key));
-    sweep->desc.key_world(sweep->world, ecs_get(world, e, Sweep), &key.key);
+    box_shape_input_t in = {
+        .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
+    };
+    sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
-    sweep->desc.generate_world(sweep->world, ecs_get(world, e, Sweep), &key.key, &grid);
+    sweep->desc.generate(&in, &key.key, &grid);
     const box_mesh_t *mesh = &grid;
     int walls = 0;
     for (int i = 0; i < mesh->vertex_count; i ++) {

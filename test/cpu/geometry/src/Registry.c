@@ -15,14 +15,14 @@ typedef struct Pyramid {
     float size;    /**< Base radius, the height is twice the size */
 } Pyramid;
 
-static void PyramidKey(const void *value, box_shape_key_t *key) {
-    key->i[0] = ((const Pyramid*)value)->sides;
+static void PyramidKey(const box_shape_input_t *in, box_shape_key_t *key) {
+    key->i[0] = box_shape_lod_count(((const Pyramid*)in->value)->sides, 3, in->level);
 }
 
 static void PyramidGenerate(
-    const void *value, const box_shape_key_t *key, box_mesh_t *mesh)
+    const box_shape_input_t *in, const box_shape_key_t *key, box_mesh_t *mesh)
 {
-    (void)value;
+    (void)in;
     int32_t sides = key->i[0];
     for (int32_t i = 0; i < sides; i ++) {
         float a0 = 6.2831853f * (float)i / (float)sides;
@@ -47,8 +47,8 @@ static void PyramidGenerate(
     }
 }
 
-static void PyramidScale(const void *value, vec3 scale) {
-    float size = ((const Pyramid*)value)->size;
+static void PyramidScale(const box_shape_input_t *in, vec3 scale) {
+    float size = ((const Pyramid*)in->value)->size;
     scale[0] = size;
     scale[1] = size * 2.0f;
     scale[2] = size;
@@ -176,10 +176,6 @@ void Registry_register_invalid(void) {
         .key = PyramidKey
     }) != 0);
     test_assert(box_shape_register(world, &(box_shape_desc_t){
-        .component = ecs_id(Pyramid),
-        .generate = PyramidGenerate
-    }) != 0);
-    test_assert(box_shape_register(world, &(box_shape_desc_t){
         .key = PyramidKey,
         .generate = PyramidGenerate
     }) != 0);
@@ -292,16 +288,6 @@ void Registry_custom_without_lod(void) {
     ecs_fini(world);
 }
 
-/** Key of a level of detail of a Pyramid: half the sides per level, at least 3.
- *
- * @param value The Pyramid
- * @param level The level
- * @param key The key
- */
-static void PyramidLod(const void *value, int32_t level, box_shape_key_t *key) {
-    key->i[0] = box_shape_lod_count(((const Pyramid*)value)->sides, 3, level);
-}
-
 void Registry_custom_lod(void) {
     // renderer/meshes
     ecs_world_t *world = ecs_init();
@@ -313,7 +299,7 @@ void Registry_custom_lod(void) {
         .key = PyramidKey,
         .generate = PyramidGenerate,
         .scale = PyramidScale,
-        .lod = PyramidLod
+        .lod = true
     }), 0);
 
     ecs_entity_t e = ecs_new(world);
@@ -331,14 +317,14 @@ void Registry_custom_lod(void) {
 /** Generate a Pyramid whose vertices carry per vertex data: data0.x the side of the face and
  * data1.w the height of the vertex.
  *
- * @param value The Pyramid
+ * @param in The Pyramid
  * @param key The key
  * @param mesh The mesh
  */
 static void PyramidGenerateData(
-    const void *value, const box_shape_key_t *key, box_mesh_t *mesh)
+    const box_shape_input_t *in, const box_shape_key_t *key, box_mesh_t *mesh)
 {
-    PyramidGenerate(value, key, mesh);
+    PyramidGenerate(in, key, mesh);
     for (int32_t v = 0; v < mesh->vertex_count; v ++) {
         vec4 data0 = { (float)(v / 3), 1.0f, 2.0f, 3.0f };
         vec4 data1 = { 4.0f, 5.0f, 6.0f, mesh->vertices[v].position[1] };
@@ -357,7 +343,7 @@ void Registry_custom_data(void) {
         .key = PyramidKey,
         .generate = PyramidGenerateData,
         .scale = PyramidScale,
-        .lod = PyramidLod
+        .lod = true
     }), 0);
 
     ecs_entity_t e = ecs_new(world);

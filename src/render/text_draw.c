@@ -99,32 +99,19 @@ static void box_text_slots_copy(
     }
 }
 
-/** Key of the glyph quad, which has one mesh.
- *
- * @param value Unused
- * @param key The key
- */
-static void box_text_quad_key(
-    const void *value,
-    box_shape_key_t *key)
-{
-    (void)value;
-    (void)key;
-}
-
 /** Generate a unit quad in the XY plane facing +Z, v 0 at the top.
  *
- * @param value Unused
+ * @param in Unused
  * @param key Unused
  * @param mesh The mesh
  */
 static void box_text_quad_generate(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
     vec3 normal = { 0.0f, 0.0f, 1.0f };
-    (void)value;
+    (void)in;
     (void)key;
     int32_t a = box_mesh_vertex(mesh, (vec3){ -0.5f, -0.5f, 0.0f }, normal, 0.0f, 1.0f);
     int32_t b = box_mesh_vertex(mesh, (vec3){ 0.5f, -0.5f, 0.0f }, normal, 1.0f, 1.0f);
@@ -633,7 +620,6 @@ void box_draws_text_init(
     if (cache) {
         box_shape_t *quad = box_mesh_cache_add_shape(cache, &(box_shape_desc_t){
             .component = ecs_id(TextSlots),
-            .key = box_text_quad_key,
             .generate = box_text_quad_generate
         });
         d->text_mesh = quad ? box_mesh_cache_acquire(cache, quad, NULL) : 0;

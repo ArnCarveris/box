@@ -60,29 +60,45 @@ void box_terrain_tile_surface(
     glm_vec3_copy((vec3){ 0.5f, tile->max_height, 0.5f }, max);
 }
 
+/** Surface of a TerrainTile, as box_terrain_tile_surface fills it.
+ *
+ * @param in The tile
+ * @param data The surface to fill
+ * @param min The minimum corner of the local bounds
+ * @param max The maximum corner of the local bounds
+ */
+static void box_terrain_tile_shape_surface(
+    const box_shape_input_t *in,
+    box_surface_data_t *data,
+    vec3 min,
+    vec3 max)
+{
+    box_terrain_tile_surface(in->value, data, min, max);
+}
+
 /** Key of the mesh of a TerrainTile: its vertices per edge.
  *
- * @param value The tile
+ * @param in The tile
  * @param key The key
  */
 static void box_terrain_tile_key(
-    const void *value,
+    const box_shape_input_t *in,
     box_shape_key_t *key)
 {
-    const TerrainTile *t = value;
+    const TerrainTile *t = in->value;
     key->i[0] = box_terrain_vertices(t->resolution);
 }
 
 /** Scale of a TerrainTile: its edge along x and z.
  *
- * @param value The tile
+ * @param in The tile
  * @param scale The scale
  */
 static void box_terrain_tile_scale(
-    const void *value,
+    const box_shape_input_t *in,
     vec3 scale)
 {
-    const TerrainTile *t = value;
+    const TerrainTile *t = in->value;
     float size = isfinite(t->size) && t->size > 0.0f ? t->size : 1.0f;
     glm_vec3_copy((vec3){ size, 1.0f, size }, scale);
 }
@@ -132,18 +148,18 @@ static void box_terrain_skirt(
  * from its lower to its higher corner as the morphed cells are, skirts at y -1 below the edges,
  * and one surface asset, so its draws bind the heights the backend copies into the assets.
  *
- * @param value The tile
+ * @param in The tile
  * @param key The key
  * @param mesh The mesh
  */
 static void box_terrain_tile_generate(
-    const void *value,
+    const box_shape_input_t *in,
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
     int32_t n = box_terrain_vertices(key->i[0]), i, j;
     float last = (float)(n - 1);
-    (void)value;
+    (void)in;
     for (j = 0; j < n; j ++) {
         for (i = 0; i < n; i ++) {
             float u = (float)i / last, v = (float)j / last;
@@ -176,6 +192,6 @@ void box_terrain_tile_shape(
         .key = box_terrain_tile_key,
         .generate = box_terrain_tile_generate,
         .scale = box_terrain_tile_scale,
-        .surface = box_terrain_tile_surface
+        .surface = box_terrain_tile_shape_surface
     });
 }
