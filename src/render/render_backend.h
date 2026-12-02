@@ -89,25 +89,25 @@ typedef struct box_render_gpu_stats_t {
     int32_t scatters;           /**< Scatter dispatches recorded */
     int32_t scattered;          /**< Instances the scatter dispatches copied */
     int32_t probes;             /**< Probes captured */
-    int64_t cull_ns;            /**< GPU time of the cull passes of views read back, 0 without
-                                 *   timestamp queries */
+    int64_t cull_ns;            /**< GPU time of the cull passes of views the GPU profile
+                                 *   measured, 0 without timestamp queries */
     int32_t cull_passes;        /**< Cull passes whose GPU time cull_ns holds */
     int32_t atmosphere_luts;    /**< Atmospheres whose transmittance and multi scattering LUTs
                                  *   exist */
     int32_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
                                  *   exist */
     int32_t atmosphere_builds;  /**< Times the LUTs of an atmosphere were built */
-    int64_t atmosphere_ns[BOX_RENDER_ATMOS_PASSES]; /**< GPU time of each atmosphere pass read
-                                 *   back, by box_render_atmos_pass_t, 0 without timestamp
-                                 *   queries */
+    int64_t atmosphere_ns[BOX_RENDER_ATMOS_PASSES]; /**< GPU time of each atmosphere pass the
+                                 *   GPU profile measured, by box_render_atmos_pass_t, 0 without
+                                 *   timestamp queries */
     int32_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
                                  *   atmosphere_ns holds */
     int32_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
                                  *   view with a Grass, one before the depth pyramid of an occlusion
                                  *   culled view for its cascades, and those for light tiles */
     int64_t grass_ns;           /**< GPU time of the grass compute passes and of the passes that
-                                 *   draw the blades into the shadows read back, 0 without
-                                 *   timestamp queries */
+                                 *   draw the blades into the shadows the GPU profile measured,
+                                 *   0 without timestamp queries */
     int32_t grass_timed;        /**< Grass passes whose GPU time grass_ns holds */
     int32_t grass_cascades;     /**< Cascades of the directional light the grass blades cast
                                  *   into, one per pass that drew them */

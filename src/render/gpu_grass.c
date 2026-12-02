@@ -94,8 +94,7 @@ static void box_gpu_grass_layouts(
         });
 }
 
-/** Create the timestamp queries and their resolve buffer when the device has the feature, and
- * the readbacks of the counts.
+/** Create the readbacks of the counts.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -106,18 +105,8 @@ static void box_gpu_grass_readbacks_init(
 {
     int32_t i;
     s->current = -1;
-    if (gpu->timestamps) {
-        s->queries = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
-            .type = WGPUQueryType_Timestamp,
-            .count = BOX_GPU_GRASS_STAMPS * BOX_GPU_GRASS_READBACKS
-        });
-        s->resolve = box_gpu_grass_buffer(gpu,
-            BOX_GPU_GRASS_STAMP_BYTES * BOX_GPU_GRASS_READBACKS,
-            WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc);
-    }
-
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        s->readbacks[i].buffer = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_READBACK_BYTES,
+        s->readbacks[i].buffer = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,
             WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
     }
 }
@@ -195,8 +184,6 @@ void box_gpu_grass_fini(
         BOX_GPU_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
     }
 
-    BOX_GPU_RELEASE(s->queries, wgpuQuerySetRelease);
-    BOX_GPU_RELEASE(s->resolve, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
     box_gpu_groups_fini(&s->hiz_groups);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
@@ -215,8 +202,7 @@ done:
     return;
 }
 
-/** Add the counts and the times of the passes of a mapped readback to the counters of the
- * backend.
+/** Add the counts of a mapped readback to the counters of the backend.
  *
  * @param gpu The backend
  * @param r The readback
@@ -225,9 +211,7 @@ static void box_gpu_grass_measured(
     box_gpu_t *gpu,
     box_gpu_grass_readback_t *r)
 {
-    const uint32_t *counts = wgpuBufferGetConstMappedRange(r->buffer, 0,
-        BOX_GPU_GRASS_READBACK_BYTES);
-    double period = box_gpu_timestamp_period(gpu);
+    const uint32_t *counts = wgpuBufferGetConstMappedRange(r->buffer, 0, BOX_GPU_GRASS_STATS);
     uint32_t i;
     if (!counts) {
         goto done;
@@ -242,38 +226,19 @@ static void box_gpu_grass_measured(
     gpu->pending.grass_culled_blades += counts[2 * BOX_GRASS_LODS + 1];
 
     gpu->pending.grass_reads ++;
-    const uint64_t *t = (const uint64_t*)ECS_OFFSET(counts, BOX_GPU_GRASS_STATS);
-    for (i = 0; i + 1 < r->stamps; i += 2) {
-        double ns = (double)(t[i + 1] - t[i]) * period;
-        if (t[i + 1] > t[i] && ns < BOX_GPU_GRASS_MEASURE_MAX) {
-            gpu->pending.grass_ns += (int64_t)ns;
-            gpu->pending.grass_timed ++;
-        }
-    }
-
 done:
     return;
 }
 
-/** Advance a readback by a packet: publish a mapped one, map a copied one and resolve the
- * timestamps of one the packet before wrote into it.
- *
- * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
- * the next command buffer does not wait for, so the resolve waits for one more packet.
+/** Advance a readback by a packet: publish a mapped one and map a copied one.
  *
  * @param gpu The backend
- * @param s The grass passes
- * @param i Index of the readback
- * @param encoder The encoder of the resolves, created by the first
+ * @param r The readback
  */
 static void box_gpu_grass_readback_step(
     box_gpu_t *gpu,
-    box_gpu_grass_t *s,
-    int32_t i,
-    WGPUCommandEncoder *encoder)
+    box_gpu_grass_readback_t *r)
 {
-    box_gpu_grass_readback_t *r = &s->readbacks[i];
-    uint64_t offset = (uint64_t)i * BOX_GPU_GRASS_STAMP_BYTES;
     if (r->state == BOX_GPU_READBACK_MAPPED) {
         box_gpu_grass_measured(gpu, r);
         wgpuBufferUnmap(r->buffer);
@@ -281,20 +246,7 @@ static void box_gpu_grass_readback_step(
     } else if (r->state == BOX_GPU_READBACK_FAILED) {
         r->state = BOX_GPU_READBACK_FREE;
     } else if (r->state == BOX_GPU_READBACK_COPIED) {
-        box_gpu_readback_map(r->buffer, BOX_GPU_GRASS_READBACK_BYTES, &r->state);
-    } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
-        if (r->stamps && s->queries) {
-            if (!*encoder) {
-                *encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-            }
-
-            box_gpu_encoder_resolve_queries(*encoder, s->queries,
-                (uint32_t)i * BOX_GPU_GRASS_STAMPS, r->stamps, s->resolve, offset);
-            box_gpu_encoder_copy_buffer(*encoder, s->resolve, offset, r->buffer,
-                BOX_GPU_GRASS_STATS, (uint64_t)r->stamps * sizeof(uint64_t));
-        }
-
-        r->state = BOX_GPU_READBACK_COPIED;
+        box_gpu_readback_map(r->buffer, BOX_GPU_GRASS_STATS, &r->state);
     }
 }
 
@@ -309,7 +261,6 @@ static void box_gpu_grass_readbacks(
     box_gpu_t *gpu,
     box_gpu_grass_t *s)
 {
-    WGPUCommandEncoder encoder = NULL;
     int32_t i;
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
@@ -321,18 +272,13 @@ static void box_gpu_grass_readbacks(
 #endif
 
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        box_gpu_grass_readback_step(gpu, s, i, &encoder);
-    }
-
-    if (encoder) {
-        box_gpu_submit(gpu, encoder);
+        box_gpu_grass_readback_step(gpu, &s->readbacks[i]);
     }
 
     s->current = -1;
     for (i = 0; s->active && box_gpu_profile_timed(gpu) && i < BOX_GPU_GRASS_READBACKS; i ++) {
         if (s->readbacks[i].state == BOX_GPU_READBACK_FREE) {
             s->readbacks[i].state = BOX_GPU_READBACK_RECORDING;
-            s->readbacks[i].stamps = 0;
             s->current = i;
             break;
         }
@@ -568,7 +514,7 @@ void box_gpu_grass_end(
     box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
-    r->state = BOX_GPU_READBACK_WRITTEN;
+    r->state = BOX_GPU_READBACK_COPIED;
     s->current = -1;
 done:
     return;
@@ -817,36 +763,14 @@ static uint32_t box_gpu_grass_view_params(
     return n;
 }
 
-const WGPUPassTimestampWrites* box_gpu_grass_writes(
-    box_gpu_grass_t *s,
-    WGPUPassTimestampWrites *writes)
-{
-    box_gpu_grass_readback_t *r = s->current != -1 ? &s->readbacks[s->current] : NULL;
-    const WGPUPassTimestampWrites *result = NULL;
-    if (r && s->queries && r->stamps + 2 <= BOX_GPU_GRASS_STAMPS) {
-        uint32_t first = (uint32_t)s->current * BOX_GPU_GRASS_STAMPS + r->stamps;
-        *writes = (WGPUPassTimestampWrites){
-            .querySet = s->queries,
-            .beginningOfPassWriteIndex = first,
-            .endOfPassWriteIndex = first + 1
-        };
-        result = writes;
-        r->stamps += 2;
-    }
-
-    return result;
-}
-
 WGPUComputePassEncoder box_gpu_grass_pass(
     box_gpu_t *gpu,
-    box_gpu_grass_t *s,
     WGPUCommandEncoder encoder)
 {
-    WGPUPassTimestampWrites writes;
     gpu->pending.grass_passes ++;
+    box_gpu_profile_sum(gpu, &gpu->pending.grass_ns, &gpu->pending.grass_timed);
 
-    return box_gpu_compute_pass(gpu, encoder,
-        box_gpu_profile_timed(gpu) ? box_gpu_grass_writes(s, &writes) : NULL, "grass");
+    return box_gpu_compute_pass(gpu, encoder, NULL, "grass");
 }
 
 bool box_gpu_grass_dispatch(
@@ -975,7 +899,7 @@ void box_gpu_grass_record(
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         if (!late) {
@@ -1019,7 +943,7 @@ void box_gpu_grass_record_late(
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         box_gpu_grass_place_blades(gpu, s, pass, packet, e, v, lens, u, cv->hiz);

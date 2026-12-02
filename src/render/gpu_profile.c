@@ -1,7 +1,10 @@
 /**
  * @file render/gpu_profile.c
  * @brief GPU time of the passes of the webgpu backend, measured with timestamp queries while
- * box_render_gpu_options_t.timing is on or the BOX_GPU_PROFILE environment variable is set.
+ * box_render_gpu_options_t.timing is on or the BOX_GPU_PROFILE environment variable is set. It is
+ * the only timer of the passes: the cull, atmosphere and grass passes name the stats their GPU
+ * time adds to with box_gpu_profile_sum, and only those are timed while just the detailed stats
+ * (box_render_gpu_options_t.stats_detail) are on.
  *
  * The passes of a tiled GPU overlap: a pass begins while the fragments of the one before it
  * still run. A pass counts the time from where the passes before it ended to where it ends, so
@@ -33,6 +36,9 @@
 /** Alignment of the destination offset of a query resolve */
 #define BOX_GPU_PROFILE_ALIGN (256)
 
+/** Nanoseconds above which a pass adds nothing to its sum, a stale timestamp */
+#define BOX_GPU_PROFILE_MEASURE_MAX (1e9)
+
 /** Bytes of the timestamps of the passes of a slot */
 #define BOX_GPU_PROFILE_SLOT_BYTES (2 * BOX_GPU_PROFILE_PASSES * sizeof(uint64_t))
 
@@ -47,6 +53,8 @@ typedef struct box_gpu_profile_slot_t {
                                  *   timestamps, NULL for a pass that writes into the slot */
     uint32_t begin[BOX_GPU_PROFILE_PASSES]; /**< Query of the start of a borrowed pass */
     uint32_t end[BOX_GPU_PROFILE_PASSES]; /**< Query of the end of a borrowed pass */
+    int64_t *ns[BOX_GPU_PROFILE_PASSES]; /**< Stat the GPU time of a pass adds to, or NULL */
+    int32_t *timed[BOX_GPU_PROFILE_PASSES]; /**< Stat counting the passes ns holds */
 } box_gpu_profile_slot_t;
 
 /** A timed pass of a mapped slot */
@@ -64,7 +72,11 @@ typedef struct box_gpu_profile_t {
                                  *   BOX_GPU_PROFILE_ALIGN bytes */
     box_gpu_profile_slot_t slots[BOX_GPU_PROFILE_SLOTS]; /**< The ring */
     int32_t current;            /**< Slot the frame being rendered records into, -1 for none */
+    int64_t *next_ns;           /**< Stat the next pass adds its GPU time to, or NULL */
+    int32_t *next_timed;        /**< Stat counting the passes next_ns holds */
     bool on;                    /**< Passes of the frame being rendered are timed */
+    bool stats;                 /**< The passes that add to a stat (box_gpu_profile_sum) are
+                                 *   timed, for the detailed stats */
     bool log;                   /**< BOX_GPU_PROFILE is set, the means are logged */
     const char *labels[BOX_GPU_PROFILE_LABELS]; /**< Labels logged so far */
     double sums[BOX_GPU_PROFILE_LABELS]; /**< Milliseconds of each label since the last log */
@@ -129,14 +141,15 @@ done:
  * first pass of the frame.
  *
  * @param p The profile
- * @return The slot, NULL when the profile is off, every slot is in use or the slot is full
+ * @return The slot, NULL when the profile does not time the next pass, every slot is in use or
+ * the slot is full
  */
 static box_gpu_profile_slot_t* box_gpu_profile_slot(
     box_gpu_profile_t *p)
 {
     box_gpu_profile_slot_t *result = NULL;
     int32_t i;
-    if (!p || !p->on) {
+    if (!p || (!p->on && !(p->stats && p->next_ns))) {
         goto done;
     }
 
@@ -156,6 +169,44 @@ done:
     return result;
 }
 
+/** Add a pass to the slot of the frame being rendered, with the stats box_gpu_profile_sum named
+ * for it.
+ *
+ * @param p The profile
+ * @param s The slot
+ * @param label Label of the pass
+ * @param borrowed Query set of a pass that writes its own timestamps, NULL for none
+ * @param begin Query of its start in borrowed
+ * @param end Query of its end in borrowed
+ */
+static void box_gpu_profile_add(
+    box_gpu_profile_t *p,
+    box_gpu_profile_slot_t *s,
+    const char *label,
+    WGPUQuerySet borrowed,
+    uint32_t begin,
+    uint32_t end)
+{
+    s->borrowed[s->passes] = borrowed;
+    s->begin[s->passes] = begin;
+    s->end[s->passes] = end;
+    s->ns[s->passes] = p->next_ns;
+    s->timed[s->passes] = p->next_timed;
+    s->labels[s->passes ++] = label ? label : "other";
+}
+
+void box_gpu_profile_sum(
+    box_gpu_t *gpu,
+    int64_t *ns,
+    int32_t *timed)
+{
+    box_gpu_profile_t *p = gpu->profile;
+    if (p) {
+        p->next_ns = ns;
+        p->next_timed = timed;
+    }
+}
+
 const WGPUPassTimestampWrites* box_gpu_profile_writes(
     box_gpu_t *gpu,
     const char *label,
@@ -169,8 +220,7 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
     }
 
     uint32_t query = (uint32_t)(p->current * BOX_GPU_PROFILE_PASSES + s->passes) * 2u;
-    s->borrowed[s->passes] = NULL;
-    s->labels[s->passes ++] = label ? label : "other";
+    box_gpu_profile_add(p, s, label, NULL, 0, 0);
     *out = (WGPUPassTimestampWrites){
         .querySet = p->queries,
         .beginningOfPassWriteIndex = query,
@@ -178,6 +228,11 @@ const WGPUPassTimestampWrites* box_gpu_profile_writes(
     };
     result = out;
 done:
+    if (p) {
+        p->next_ns = NULL;
+        p->next_timed = NULL;
+    }
+
     return result;
 }
 
@@ -186,7 +241,8 @@ void box_gpu_profile_borrow(
     const char *label,
     const WGPUPassTimestampWrites *writes)
 {
-    box_gpu_profile_slot_t *s = box_gpu_profile_slot(gpu->profile);
+    box_gpu_profile_t *p = gpu->profile;
+    box_gpu_profile_slot_t *s = box_gpu_profile_slot(p);
     if (!s || !writes || !writes->querySet ||
         writes->beginningOfPassWriteIndex == WGPU_QUERY_SET_INDEX_UNDEFINED ||
         writes->endOfPassWriteIndex == WGPU_QUERY_SET_INDEX_UNDEFINED)
@@ -194,11 +250,14 @@ void box_gpu_profile_borrow(
         goto done;
     }
 
-    s->borrowed[s->passes] = writes->querySet;
-    s->begin[s->passes] = writes->beginningOfPassWriteIndex;
-    s->end[s->passes] = writes->endOfPassWriteIndex;
-    s->labels[s->passes ++] = label ? label : "other";
+    box_gpu_profile_add(p, s, label, writes->querySet, writes->beginningOfPassWriteIndex,
+        writes->endOfPassWriteIndex);
 done:
+    if (p) {
+        p->next_ns = NULL;
+        p->next_timed = NULL;
+    }
+
     return;
 }
 
@@ -313,7 +372,8 @@ static void box_gpu_profile_label(
 }
 
 /** Compute the timing of a mapped slot: its passes in the order they started, each counting
- * from where the passes before it ended.
+ * from where the passes before it ended. The whole time of each pass adds to the stat
+ * box_gpu_profile_sum named for it.
  *
  * @param gpu The backend
  * @param s The slot
@@ -326,7 +386,7 @@ static void box_gpu_profile_timing(
 {
     const uint64_t *stamps = wgpuBufferGetConstMappedRange(s->readback, 0,
         BOX_GPU_PROFILE_SLOT_BYTES);
-    double period = (double)wgpuQueueGetTimestampPeriod(gpu->queue) * 1e-6;
+    double period = box_gpu_timestamp_period(gpu) * 1e-6;
     box_gpu_profile_pass_t passes[BOX_GPU_PROFILE_PASSES];
     uint64_t first = UINT64_MAX, last = 0;
     int32_t i, count = 0;
@@ -334,8 +394,15 @@ static void box_gpu_profile_timing(
     t->frame = s->frame;
     for (i = 0; stamps && i < s->passes; i ++) {
         if (stamps[2 * i] && stamps[2 * i + 1] >= stamps[2 * i]) {
+            double ns = (double)(stamps[2 * i + 1] - stamps[2 * i]) * period * 1e6;
             passes[count ++] = (box_gpu_profile_pass_t){
                 stamps[2 * i], stamps[2 * i + 1], s->labels[i] };
+            if (s->ns[i] && stamps[2 * i + 1] > stamps[2 * i] &&
+                ns < BOX_GPU_PROFILE_MEASURE_MAX)
+            {
+                *s->ns[i] += (int64_t)ns;
+                (*s->timed[i]) ++;
+            }
         }
     }
 
@@ -483,7 +550,8 @@ void box_gpu_profile_frame(
     const box_render_packet_t *packet)
 {
     bool on = gpu->options.timing;
-    box_gpu_profile_t *p = box_gpu_profile_get(gpu, on);
+    bool stats = gpu->options.stats_detail;
+    box_gpu_profile_t *p = box_gpu_profile_get(gpu, on || stats);
     if (!p) {
         goto done;
     }
@@ -503,6 +571,7 @@ void box_gpu_profile_frame(
     wgpuDevicePoll(gpu->device, false, NULL);
     box_gpu_profile_read(gpu, p, on);
     p->on = on || p->log;
+    p->stats = stats;
 done:
     return;
 }
@@ -510,7 +579,7 @@ done:
 bool box_gpu_profile_timed(
     box_gpu_t *gpu)
 {
-    return gpu->options.stats_detail || (gpu->profile && gpu->profile->on);
+    return gpu->profile && (gpu->profile->on || gpu->profile->stats);
 }
 
 void box_gpu_profile_fini(

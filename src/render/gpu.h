@@ -729,7 +729,8 @@ WGPURenderPipeline box_gpu_blit_pipeline(
 #define BOX_GPU_VISIBILITY_OPEN (0x44004000u)
 
 /** Get the timestamp writes of a pass to measure with the GPU profile (gpu_profile.c), on
- * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on.
+ * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on,
+ * and for a pass that adds to a stat (box_gpu_profile_sum) while .stats_detail is on.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -753,12 +754,25 @@ void box_gpu_profile_borrow(
     const char *label,
     const WGPUPassTimestampWrites *writes);
 
-/** Check whether the passes that time themselves write timestamps: while the detailed stats
- * (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A timed pass is a pass of its
- * own, so without them the compute passes of a frame share one (box_gpu_compute_pass_begin).
+/** Add the GPU time of the next pass the profile measures to a stat of the backend, once the
+ * profile reads its timestamps back. Nothing is added when the profile does not measure the pass.
  *
  * @param gpu The backend
- * @return Whether the cull, atmosphere and grass compute passes are timed
+ * @param ns Nanoseconds the pass adds to, a member of gpu->pending
+ * @param timed Passes ns holds, a member of gpu->pending
+ */
+void box_gpu_profile_sum(
+    box_gpu_t *gpu,
+    int64_t *ns,
+    int32_t *timed);
+
+/** Check whether the GPU profile measures the passes: while the detailed stats
+ * (box_render_gpu_options_t.stats_detail), the timing or BOX_GPU_PROFILE are on. A timed pass is
+ * a pass of its own, so without them the compute passes of a frame share one
+ * (box_gpu_compute_pass_begin).
+ *
+ * @param gpu The backend
+ * @return Whether the passes are timed
  */
 bool box_gpu_profile_timed(
     box_gpu_t *gpu);

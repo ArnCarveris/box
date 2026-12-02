@@ -1658,14 +1658,12 @@ typedef struct box_gpu_cull_readback_t {
     int32_t state;                  /**< box_gpu_readback_state_t */
     int64_t frame;                  /**< Frame of the packet */
     ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
-    uint64_t stamp_offset;          /**< Byte offset of the timestamps after the counters */
-    uint32_t stamps;                /**< Timestamp pairs of its cull passes, 0 for none */
     ecs_vec_t view_args;            /**< uint32_t, draw arguments the views drew with */
     ecs_vec_t shadow_args;          /**< uint32_t, draw arguments the cascades drew with */
     ecs_vec_t glass;                /**< box_gpu_cull_glass_t of the views with transmissive
                                      *   draws, visible not yet counted */
     ecs_vec_t glass_args;           /**< uint32_t, draw arguments of those draws, by view */
-    uint64_t args_offset;           /**< Byte offset of the draw arguments after the timestamps */
+    uint64_t args_offset;           /**< Byte offset of the draw arguments after the counters */
     uint32_t args_words;            /**< Words of draw arguments copied, 0 for none */
 } box_gpu_cull_readback_t;
 
@@ -1812,10 +1810,6 @@ typedef struct box_gpu_cull_t {
                                      *   being added leave out, 0 for none */
     uint32_t exclude_slot;          /**< Its slot in the page */
     int64_t counting;               /**< History ranges passes, marks the pages counted */
-    WGPUQuerySet stamps;            /**< Begin and end of the cull passes of a target, NULL
-                                     *   without timestamp queries */
-    WGPUBuffer stamp_resolve;       /**< Resolved timestamps, copied into the readback */
-    uint32_t stamp_count;           /**< Timestamps the passes of the target wrote */
     WGPURenderPassEncoder mesh_pass; /**< Pass the mesh buffers below were bound in */
     WGPUBuffer mesh_vertices;       /**< Vertex buffer bound at slot 0 of mesh_pass */
     uint64_t mesh_vertex_offset;    /**< Its offset */

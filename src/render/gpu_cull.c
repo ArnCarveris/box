@@ -23,9 +23,6 @@
 /** Smallest size of a cull buffer in bytes */
 #define BOX_GPU_CULL_MIN_SIZE (4096)
 
-/** Timestamps of the cull passes of one target at most, a begin and an end per pass */
-#define BOX_GPU_CULL_STAMPS (64)
-
 /** Workgroups along x of a cull_write dispatch at most, the WebGPU dispatch size limit */
 #define BOX_GPU_CULL_WRITE_ROW (65535)
 
@@ -112,17 +109,6 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t, 0);
     ecs_vec_init_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t, 0);
     ecs_vec_init_t(NULL, &c->lods, box_gpu_cull_lod_t, 0);
-    if (gpu->timestamps) {
-        c->stamps = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
-            .type = WGPUQueryType_Timestamp,
-            .count = BOX_GPU_CULL_STAMPS
-        });
-        c->stamp_resolve = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc,
-            .size = BOX_GPU_CULL_STAMPS * sizeof(uint64_t)
-        });
-    }
-
     ecs_vec_init_t(NULL, &c->arg_data, uint32_t, 0);
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
@@ -185,8 +171,6 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lods, box_gpu_cull_lod_t);
-    BOX_GPU_RELEASE(c->stamps, wgpuQuerySetRelease);
-    BOX_GPU_RELEASE(c->stamp_resolve, wgpuBufferRelease);
     c->bound = false;
     BOX_GPU_RELEASE(c->uniforms, wgpuBufferRelease);
     BOX_GPU_RELEASE(c->jobs, wgpuBufferRelease);
@@ -335,17 +319,6 @@ static void box_gpu_cull_publish(
             c->triangle_frame = r->frame;
         }
     }
-
-    if (counters && r->stamps) {
-        const uint64_t *t = (const uint64_t*)ECS_OFFSET(counters, r->stamp_offset);
-        uint64_t ticks = 0;
-        for (i = 0; i < (int32_t)r->stamps; i ++) {
-            ticks += t[i * 2 + 1] > t[i * 2] ? t[i * 2 + 1] - t[i * 2] : 0;
-        }
-
-        gpu->pending.cull_ns += (int64_t)((double)ticks * box_gpu_timestamp_period(gpu));
-        gpu->pending.cull_passes += (int32_t)r->stamps;
-    }
 }
 
 /** Map the counter copies that were submitted and publish the ones that arrived.
@@ -406,7 +379,6 @@ void box_gpu_cull_begin(
     box_gpu_cull_t *c = &gpu->cull;
     c->frame = packet->frame;
     c->stamp ++;
-    c->stamp_count = 0;
     box_gpu_cull_readback_poll(gpu);
     if (!(c->stamp % BOX_GPU_CULL_PURGE)) {
         box_gpu_hiz_purge(gpu);
@@ -835,16 +807,20 @@ done:
  * @param gpu The backend
  * @param encoder The encoder of the frame
  * @param pass The pass, set when it begins
- * @param writes Timestamps the compute pass writes, NULL for none
+ * @param views The pass culls views, whose GPU time the profile adds to the cull time
  */
 static void box_gpu_cull_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     WGPUComputePassEncoder *pass,
-    const WGPUPassTimestampWrites *writes)
+    bool views)
 {
     if (!*pass) {
-        *pass = box_gpu_compute_pass(gpu, encoder, writes, "cull");
+        if (views) {
+            box_gpu_profile_sum(gpu, &gpu->pending.cull_ns, &gpu->pending.cull_passes);
+        }
+
+        *pass = box_gpu_compute_pass(gpu, encoder, NULL, "cull");
     }
 }
 
@@ -891,14 +867,12 @@ static bool box_gpu_cull_slot(
  * @param encoder The encoder of the frame
  * @param slot Slot of the view in the view buffer, -1 for every cull group
  * @param late Record the late dispatches instead of the others
- * @param writes Timestamps the compute pass writes, NULL for none
  */
 static void box_gpu_cull_dispatches(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     int32_t slot,
-    bool late,
-    const WGPUPassTimestampWrites *writes)
+    bool late)
 {
     box_gpu_cull_t *c = &gpu->cull;
     WGPUComputePassEncoder pass = NULL;
@@ -925,7 +899,7 @@ static void box_gpu_cull_dispatches(
             }
 
             box_gpu_cull_rows(dp->groups, groups);
-            box_gpu_cull_pass(gpu, encoder, &pass, writes);
+            box_gpu_cull_pass(gpu, encoder, &pass, views);
             if (c->ordered != bound) {
                 box_gpu_compute_bind_pipeline(pass, c->ordered);
                 bound = c->ordered;
@@ -949,7 +923,7 @@ static void box_gpu_cull_dispatches(
         }
 
         box_gpu_cull_rows(r->groups, groups);
-        box_gpu_cull_pass(gpu, encoder, &pass, writes);
+        box_gpu_cull_pass(gpu, encoder, &pass, views);
         if (c->parallel != bound) {
             box_gpu_compute_bind_pipeline(pass, c->parallel);
             bound = c->parallel;
@@ -975,7 +949,7 @@ static void box_gpu_cull_dispatches(
             }
 
             box_gpu_cull_rows(stage ? (t->entries ? t->groups : 0) : t->entries, groups);
-            box_gpu_cull_pass(gpu, encoder, &pass, writes);
+            box_gpu_cull_pass(gpu, encoder, &pass, views);
             if (pipeline != bound) {
                 box_gpu_compute_bind_pipeline(pass, pipeline);
                 bound = pipeline;
@@ -998,7 +972,7 @@ static void box_gpu_cull_dispatches(
             continue;
         }
 
-        box_gpu_cull_pass(gpu, encoder, &pass, writes);
+        box_gpu_cull_pass(gpu, encoder, &pass, views);
         if (c->lod != bound) {
             box_gpu_compute_bind_pipeline(pass, c->lod);
             bound = c->lod;
@@ -1019,67 +993,19 @@ done:
     return;
 }
 
-/** Get the timestamps of the next cull pass of a slot and phase, when it records one.
- *
- * @param gpu The backend
- * @param slot Slot of the view in the view buffer
- * @param late The phase
- * @param out Receives the timestamps
- * @return The timestamps, NULL without timestamp queries, room or dispatches to time, and
- * while the passes are not timed (box_gpu_profile_timed)
- */
-static const WGPUPassTimestampWrites* box_gpu_cull_timed(
-    box_gpu_t *gpu,
-    int32_t slot,
-    bool late,
-    WGPUPassTimestampWrites *out)
-{
-    box_gpu_cull_t *c = &gpu->cull;
-    const WGPUPassTimestampWrites *result = NULL;
-    int32_t i, d;
-    if (!c->stamps || !c->bound || !c->parallel || c->stamp_count + 2 > BOX_GPU_CULL_STAMPS ||
-        !box_gpu_profile_timed(gpu))
-    {
-        goto done;
-    }
-
-    for (i = 0; !result && i < ecs_vec_count(&c->groups); i ++) {
-        const box_gpu_cull_group_t *g = ecs_vec_get_t(&c->groups, box_gpu_cull_group_t, i);
-        for (d = 0; g->slot == slot && !result && d < g->dispatch_count; d ++) {
-            if (ecs_vec_get_t(&c->dispatches, box_gpu_cull_dispatch_t,
-                g->first_dispatch + d)->late == late)
-            {
-                *out = (WGPUPassTimestampWrites){
-                    .querySet = c->stamps,
-                    .beginningOfPassWriteIndex = c->stamp_count,
-                    .endOfPassWriteIndex = c->stamp_count + 1
-                };
-                c->stamp_count += 2;
-                result = out;
-            }
-        }
-    }
-
-done:
-    return result;
-}
-
 void box_gpu_cull_record(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     int32_t slot)
 {
-    WGPUPassTimestampWrites writes;
-    box_gpu_cull_dispatches(gpu, encoder, slot, false,
-        box_gpu_cull_timed(gpu, slot, false, &writes));
+    box_gpu_cull_dispatches(gpu, encoder, slot, false);
 }
 
 bool box_gpu_cull_record_all(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes)
+    WGPUCommandEncoder encoder)
 {
-    box_gpu_cull_dispatches(gpu, encoder, -1, false, writes);
+    box_gpu_cull_dispatches(gpu, encoder, -1, false);
 
     return ecs_vec_count(&gpu->cull.dispatches) && gpu->cull.bound && gpu->cull.parallel;
 }
@@ -1126,14 +1052,12 @@ void box_gpu_cull_record_late(
         goto done;
     }
 
-    WGPUPassTimestampWrites writes;
     int32_t d;
     if (!cv->hiz->freeze || !cv->hiz->built) {
         box_gpu_hiz_build(gpu, encoder, cv->hiz, depth);
     }
 
-    box_gpu_cull_dispatches(gpu, encoder, slot, true,
-        box_gpu_cull_timed(gpu, slot, true, &writes));
+    box_gpu_cull_dispatches(gpu, encoder, slot, true);
     for (d = cv->first_draw; d < cv->first_draw + cv->draw_count; d ++) {
         box_gpu_cull_draw_t *draw = ecs_vec_get_t(&gpu->cull.draws, box_gpu_cull_draw_t, d);
         draw->merged = draw->levels && draw->late != UINT32_MAX;
@@ -1268,8 +1192,7 @@ void box_gpu_cull_finish(
         goto done;
     }
 
-    uint64_t stamp_offset = (size + 7) & ~(uint64_t)7;
-    uint64_t args_offset = stamp_offset + c->stamp_count * sizeof(uint64_t);
+    uint64_t args_offset = size;
     bool glass = box_gpu_cull_glass_list(c, packet, NULL) != 0;
     uint32_t args_words = (gpu->options.stats_detail || glass) && c->args
         ? (uint32_t)ecs_vec_count(&c->arg_data) : 0;
@@ -1325,16 +1248,6 @@ void box_gpu_cull_finish(
 
     box_gpu_encoder_copy_buffer(encoder, c->counters, 0, r->buffer, 0, size);
     r->used = size;
-    r->stamps = 0;
-    if (c->stamp_count) {
-        box_gpu_encoder_resolve_queries(encoder, c->stamps, 0, c->stamp_count,
-            c->stamp_resolve, 0);
-        box_gpu_encoder_copy_buffer(encoder, c->stamp_resolve, 0, r->buffer,
-            stamp_offset, c->stamp_count * sizeof(uint64_t));
-        r->stamp_offset = stamp_offset;
-        r->stamps = c->stamp_count / 2;
-        r->used = stamp_offset + c->stamp_count * sizeof(uint64_t);
-    }
 
     if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args) ||
         ecs_vec_count(&r->glass_args)))

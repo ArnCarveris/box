@@ -288,13 +288,11 @@ bool box_gpu_cull_capture_draws(
  *
  * @param gpu The backend
  * @param encoder The encoder
- * @param writes Timestamps the compute pass writes, NULL for none
  * @return Whether the pass was recorded
  */
 bool box_gpu_cull_record_all(
     box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes);
+    WGPUCommandEncoder encoder);
 
 /** Record the cull dispatches of a view and its cascades that run before the view draws.
  *

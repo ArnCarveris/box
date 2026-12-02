@@ -34,26 +34,6 @@
 /** Invocations per axis of a workgroup, along x and y */
 #define BOX_GPU_ATMOS_GROUP (8)
 
-/** Timestamp copies in flight at most */
-#define BOX_GPU_ATMOS_READBACKS (4)
-
-/** Timestamps of the atmosphere passes of a packet at most, a begin and an end per pass */
-#define BOX_GPU_ATMOS_STAMPS (64)
-
-/** Bytes of the resolved timestamps of a packet, a multiple of the resolve alignment */
-#define BOX_GPU_ATMOS_STAMP_BYTES (BOX_GPU_ATMOS_STAMPS * sizeof(uint64_t))
-
-/** Nanoseconds above which a measured pass is dropped as a stale timestamp */
-#define BOX_GPU_ATMOS_MEASURE_MAX (1e9)
-
-/** The timestamps of the atmosphere passes of a packet */
-typedef struct box_gpu_atmos_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the resolved timestamps */
-    int32_t state;                  /**< box_gpu_readback_state_t */
-    uint32_t count;                 /**< Timestamps the passes wrote */
-    uint8_t kinds[BOX_GPU_ATMOS_STAMPS / 2]; /**< box_render_atmos_pass_t of each pass */
-} box_gpu_atmos_readback_t;
-
 /** A cloud layer of the sky draw, as CloudLayer in etc/shaders/atmosphere.wgsl */
 typedef struct box_gpu_atmos_cloud_t {
     float plane[4];                 /**< Height above the camera, one over the size, texture
@@ -143,10 +123,6 @@ struct box_gpu_atmos_t {
     WGPUSampler sampler;            /**< Linear clamp sampler of the LUTs */
     ecs_map_t luts;                 /**< Handle to box_gpu_atmos_luts_t */
     ecs_vec_t views;                /**< box_gpu_atmos_view_t* */
-    WGPUQuerySet queries;           /**< Timestamps per readback, NULL without the feature */
-    WGPUBuffer resolve;             /**< Resolved timestamps */
-    box_gpu_atmos_readback_t readbacks[BOX_GPU_ATMOS_READBACKS]; /**< Timestamp copies */
-    int32_t current;                /**< Readback of the packet being rendered, -1 for none */
     WGPUBindGroupLayout sky_layout; /**< Bindings of the sky draw */
     WGPUPipelineLayout sky_pipeline_layout; /**< Layout of the sky draw */
     box_gpu_pipeline_set_t sky_pipelines; /**< The sky draw per color format */
@@ -311,40 +287,6 @@ static void box_gpu_atmos_sky_layout(
     a->sky_pipeline_layout = box_gpu_pipeline_layout1(gpu, a->sky_layout);
 }
 
-/** Create the timestamp queries and their readbacks when the device has the feature.
- *
- * @param gpu The backend
- * @param a The atmosphere state
- */
-static void box_gpu_atmos_queries_init(
-    box_gpu_t *gpu,
-    box_gpu_atmos_t *a)
-{
-    int32_t i;
-    a->current = -1;
-    if (!gpu->timestamps) {
-        goto done;
-    }
-
-    a->queries = wgpuDeviceCreateQuerySet(gpu->device, &(WGPUQuerySetDescriptor){
-        .type = WGPUQueryType_Timestamp,
-        .count = BOX_GPU_ATMOS_STAMPS * BOX_GPU_ATMOS_READBACKS
-    });
-    a->resolve = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_QueryResolve | WGPUBufferUsage_CopySrc,
-        .size = BOX_GPU_ATMOS_STAMP_BYTES * BOX_GPU_ATMOS_READBACKS
-    });
-    for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        a->readbacks[i].buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-            .size = BOX_GPU_ATMOS_STAMP_BYTES
-        });
-    }
-
-done:
-    return;
-}
-
 void box_gpu_atmosphere_init(
     box_gpu_t *gpu)
 {
@@ -372,7 +314,6 @@ void box_gpu_atmosphere_init(
         .format = BOX_GPU_ATMOS_FORMAT,
         .dimension = WGPUTextureViewDimension_3D
     });
-    box_gpu_atmos_queries_init(gpu, a);
     gpu->atmosphere = a;
 }
 
@@ -445,23 +386,11 @@ void box_gpu_atmosphere_fini(
         box_gpu_atmos_view_free(gpu, *ecs_vec_get_t(&a->views, box_gpu_atmos_view_t*, i));
     }
 
-    for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        box_gpu_atmos_readback_t *r = &a->readbacks[i];
-        if (r->state == BOX_GPU_READBACK_MAPPED) {
-            wgpuBufferUnmap(r->buffer);
-        }
-
-        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
-    }
-
     box_gpu_compute_set_release(&a->pipelines);
     for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {
         wgpuPipelineLayoutRelease(a->pipeline_layouts[i]);
         wgpuBindGroupLayoutRelease(a->layouts[i]);
     }
-
-    BOX_GPU_RELEASE(a->queries, wgpuQuerySetRelease);
-    BOX_GPU_RELEASE(a->resolve, wgpuBufferRelease);
 
     box_gpu_pipeline_set_fini(&a->sky_pipelines);
     wgpuPipelineLayoutRelease(a->sky_pipeline_layout);
@@ -542,103 +471,8 @@ static bool box_gpu_atmos_pipelines(
         BOX_RENDER_ATMOS_PASSES);
 }
 
-/** Add the times of the passes of a mapped readback to the counters of the backend.
- *
- * @param gpu The backend
- * @param r The readback
- */
-static void box_gpu_atmos_measured(
-    box_gpu_t *gpu,
-    box_gpu_atmos_readback_t *r)
-{
-    const uint64_t *t = wgpuBufferGetConstMappedRange(r->buffer, 0, BOX_GPU_ATMOS_STAMP_BYTES);
-    double period = box_gpu_timestamp_period(gpu);
-    uint32_t i;
-    for (i = 0; t && i + 1 < r->count; i += 2) {
-        double ns = (double)(t[i + 1] - t[i]) * period;
-        if (t[i + 1] > t[i] && ns < BOX_GPU_ATMOS_MEASURE_MAX) {
-            gpu->pending.atmosphere_ns[r->kinds[i / 2]] += (int64_t)ns;
-            gpu->pending.atmosphere_passes[r->kinds[i / 2]] ++;
-        }
-    }
-}
-
-/** Advance the timestamp readbacks by a packet: publish the mapped ones, map the copied ones,
- * resolve the ones the packet before the last one wrote and pick one for this packet.
- *
- * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
- * the next command buffer does not wait for, so the resolve waits for one more packet.
- *
- * @param gpu The backend
- * @param a The atmosphere state
- */
-static void box_gpu_atmos_stamps(
-    box_gpu_t *gpu,
-    box_gpu_atmos_t *a)
-{
-    WGPUCommandEncoder encoder = NULL;
-    int32_t i;
-    if (!a->queries) {
-        goto done;
-    }
-
-#ifndef __EMSCRIPTEN__
-    for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        if (a->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
-            box_gpu_poll(gpu);
-            break;
-        }
-    }
-#endif
-
-    for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        box_gpu_atmos_readback_t *r = &a->readbacks[i];
-        uint64_t offset = (uint64_t)i * BOX_GPU_ATMOS_STAMP_BYTES;
-        if (r->state == BOX_GPU_READBACK_MAPPED) {
-            box_gpu_atmos_measured(gpu, r);
-            wgpuBufferUnmap(r->buffer);
-            r->state = BOX_GPU_READBACK_FREE;
-        } else if (r->state == BOX_GPU_READBACK_FAILED) {
-            r->state = BOX_GPU_READBACK_FREE;
-        } else if (r->state == BOX_GPU_READBACK_COPIED) {
-            box_gpu_readback_map(r->buffer, BOX_GPU_ATMOS_STAMP_BYTES, &r->state);
-        } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
-            if (!encoder) {
-                encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-            }
-
-            box_gpu_encoder_resolve_queries(encoder, a->queries,
-                (uint32_t)i * BOX_GPU_ATMOS_STAMPS, r->count, a->resolve, offset);
-            box_gpu_encoder_copy_buffer(encoder, a->resolve, offset, r->buffer, 0,
-                (uint64_t)r->count * sizeof(uint64_t));
-            r->state = BOX_GPU_READBACK_COPIED;
-        }
-    }
-
-    if (encoder) {
-        box_gpu_submit(gpu, encoder);
-    }
-
-    if (a->current != -1) {
-        box_gpu_atmos_readback_t *r = &a->readbacks[a->current];
-        r->state = r->count ? BOX_GPU_READBACK_WRITTEN : BOX_GPU_READBACK_FREE;
-        a->current = -1;
-    }
-
-    for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        if (a->readbacks[i].state == BOX_GPU_READBACK_FREE) {
-            a->readbacks[i].state = BOX_GPU_READBACK_RECORDING;
-            a->readbacks[i].count = 0;
-            a->current = i;
-            break;
-        }
-    }
-
-done:
-    return;
-}
-
-/** Begin a compute pass of the atmosphere, timed when there is room for its timestamps.
+/** Begin a compute pass of the atmosphere, whose GPU time the profile adds to the time of its
+ * kind of pass.
  *
  * @param gpu The backend
  * @param a The atmosphere state
@@ -652,22 +486,9 @@ static WGPUComputePassEncoder box_gpu_atmos_begin(
     WGPUCommandEncoder encoder,
     box_render_atmos_pass_t pass)
 {
-    box_gpu_atmos_readback_t *r = a->current != -1 ? &a->readbacks[a->current] : NULL;
-    WGPUPassTimestampWrites writes;
-    const WGPUPassTimestampWrites *timed = NULL;
-    if (r && r->count + 2 <= BOX_GPU_ATMOS_STAMPS && box_gpu_profile_timed(gpu)) {
-        uint32_t first = (uint32_t)a->current * BOX_GPU_ATMOS_STAMPS + r->count;
-        writes = (WGPUPassTimestampWrites){
-            .querySet = a->queries,
-            .beginningOfPassWriteIndex = first,
-            .endOfPassWriteIndex = first + 1
-        };
-        timed = &writes;
-        r->kinds[r->count / 2] = (uint8_t)pass;
-        r->count += 2;
-    }
-
-    WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, timed, "atmosphere");
+    box_gpu_profile_sum(gpu, &gpu->pending.atmosphere_ns[pass],
+        &gpu->pending.atmosphere_passes[pass]);
+    WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, NULL, "atmosphere");
     box_gpu_compute_bind_pipeline(result, a->pipelines.pipelines[pass]);
 
     return result;
@@ -762,7 +583,6 @@ void box_gpu_atmosphere_build(
         goto done;
     }
 
-    box_gpu_atmos_stamps(gpu, a);
     if (!ecs_map_count(&a->luts) || !box_gpu_atmos_pipelines(gpu, a)) {
         goto done;
     }

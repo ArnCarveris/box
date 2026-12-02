@@ -1353,7 +1353,7 @@ static void box_gpu_bake_chunk_capture(
     }
 
     if (caster) {
-        box_gpu_cull_record_all(gpu, encoder, NULL);
+        box_gpu_cull_record_all(gpu, encoder);
         *shadow = box_gpu_shadow_capture(gpu, encoder, packet, 0, cascade);
     }
 

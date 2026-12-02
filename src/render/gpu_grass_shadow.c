@@ -190,7 +190,7 @@ static void box_gpu_grass_cast_params(
 }
 
 /** Begin a render pass that draws the blades that cast shadows into a shadow map, which it
- * loads, timed with the grass passes when there is room for its timestamps.
+ * loads, whose GPU time the profile adds to the grass time.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -204,16 +204,15 @@ static WGPURenderPassEncoder box_gpu_grass_shadow_pass(
     WGPUCommandEncoder encoder,
     WGPUTextureView target)
 {
-    WGPUPassTimestampWrites writes;
     WGPURenderPassDepthStencilAttachment depth = {
         .view = target,
         .depthLoadOp = WGPULoadOp_Load,
         .depthStoreOp = WGPUStoreOp_Store
     };
     WGPURenderPassDescriptor desc = {
-        .depthStencilAttachment = &depth,
-        .timestampWrites = box_gpu_grass_writes(s, &writes)
+        .depthStencilAttachment = &depth
     };
+    box_gpu_profile_sum(gpu, &gpu->pending.grass_ns, &gpu->pending.grass_timed);
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "grass shadow");
     box_gpu_pass_bind_group(pass, 0, s->empty_group, 0, NULL);
@@ -456,7 +455,7 @@ static bool box_gpu_grass_atlas_place(
         }
 
         if (!pass) {
-            pass = box_gpu_grass_pass(gpu, s, encoder);
+            pass = box_gpu_grass_pass(gpu, encoder);
         }
 
         uint32_t n = box_gpu_grass_params(packet, e, camera, e->grass.shadow,
