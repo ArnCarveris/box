@@ -195,7 +195,6 @@ ECS_STRUCT(LightBake, {
     int32_t capture_size; /**< Face edge of a probe capture in texels, 1 to 256, default 16 */
     float budget_ms;     /**< Render time per frame spent baking in milliseconds, default 2 */
     float bounds_padding; /**< World units added around the static bounds, default 1 */
-    char *cache;         /**< Cache folder path, default ".box/bake", empty for none */
     ecs_entity_t environment; /**< Environment source the captures see where no shape covers
                           *   them and the probes start as, default 0 for the hemisphere of
                           *   the AmbientLight */
@@ -218,7 +217,6 @@ ECS_STRUCT(LightBakeStatus, {
                           *   direct light and emission, each later one a bounce; bounces + 1
                           *   when converged */
     bool converged;      /**< All bounces + 1 passes are baked and no change is queued */
-    bool cache_hit;      /**< The volume was loaded from the cache */
     bool held;           /**< Work is left but LightBake.compute is false, so nothing new is
                           *   captured until it is true again */
     char *error;         /**< Why nothing is baked, such as an invalid setting, NULL for none */

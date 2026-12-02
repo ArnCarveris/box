@@ -136,7 +136,7 @@ static void box_shadow_atlas_ctor(
 
 ECS_TAG_DECLARE(NoBake);
 
-/** Construct LightBake values with the default probe grid and cache folder.
+/** Construct LightBake values with the default probe grid.
  *
  * @param ptr The components
  * @param count Number of components
@@ -157,7 +157,6 @@ static void box_light_bake_ctor(
             .capture_size = 16,
             .budget_ms = 2.0f,
             .bounds_padding = 1.0f,
-            .cache = ecs_os_strdup(".box/bake"),
             .light_threshold = 2.0f,
             .color_threshold = 0.05f,
             .compute = true
@@ -439,7 +438,6 @@ void BoxLightImport(
     ECS_META_COMPONENT(world, LightBake);
     ECS_META_COMPONENT(world, LightBakeStatus);
     ecs_set_name_prefix(world, NULL);
-    box_owned_hooks(world, LightBake, BOX_OWNED_STR(LightBake, cache));
     ecs_set_hooks(world, LightBake, { .ctor = box_light_bake_ctor });
     box_owned_hooks(world, LightBakeStatus, BOX_OWNED_STR(LightBakeStatus, error));
     ECS_TAG_DEFINE(world, NoBake);
