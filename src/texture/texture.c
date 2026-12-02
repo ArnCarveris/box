@@ -1386,6 +1386,39 @@ static void BoxTextureUpdate(
     ECS_META_COMPONENT(world, T);\
     ecs_set_name(world, ecs_id(T), name)
 
+/** Install the owned hooks of TextureNodeKind, listing the strings of every input and parameter
+ * slot so the hooks follow the shape of the struct.
+ *
+ * @param world The world
+ */
+static void box_texture_node_kind_hooks(
+    ecs_world_t *world)
+{
+    const TextureNodeKind *kind = NULL;
+    int32_t input_count = (int32_t)(sizeof(kind->inputs) / sizeof(kind->inputs[0]));
+    int32_t param_count = (int32_t)(sizeof(kind->params) / sizeof(kind->params[0]));
+    box_owned_t owned[3 + 2 * BOX_TEXTURE_NODE_INPUTS + BOX_TEXTURE_NODE_PARAMS];
+    int32_t count = 0, i;
+    ecs_assert(input_count == BOX_TEXTURE_NODE_INPUTS, ECS_INTERNAL_ERROR, NULL);
+    ecs_assert(param_count == BOX_TEXTURE_NODE_PARAMS, ECS_INTERNAL_ERROR, NULL);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, function);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, texture);
+    owned[count ++] = (box_owned_t)BOX_OWNED_STR(TextureNodeKind, array);
+    for (i = 0; i < input_count; i ++) {
+        ecs_size_t port = (ecs_size_t)offsetof(TextureNodeKind, inputs) +
+            ECS_SIZEOF(TextureNodePort) * i;
+        owned[count ++] = (box_owned_t){ port + (ecs_size_t)offsetof(TextureNodePort, name) };
+        owned[count ++] = (box_owned_t){ port + (ecs_size_t)offsetof(TextureNodePort, value) };
+    }
+
+    for (i = 0; i < param_count; i ++) {
+        owned[count ++] = (box_owned_t){ (ecs_size_t)offsetof(TextureNodeKind, params) +
+            ECS_SIZEOF(TextureNodeParam) * i + (ecs_size_t)offsetof(TextureNodeParam, name) };
+    }
+
+    box_types_owned_hooks(world, ecs_id(TextureNodeKind), owned, count);
+}
+
 /** Register the components of box.texture. The C types keep their prefixes, the entities do
  * not: box.texture.Path, box.texture.gen.Layer, box.texture.graph.NodeKind, nodes.Noise.
  *
@@ -1541,25 +1574,7 @@ void BoxTextureImport(
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));
     box_owned_hooks(world, TextureNodeParam, BOX_OWNED_STR(TextureNodeParam, name));
-    box_owned_hooks(world, TextureNodeKind, BOX_OWNED_STR(TextureNodeKind, function),
-        BOX_OWNED_STR(TextureNodeKind, texture),
-        BOX_OWNED_STR(TextureNodeKind, inputs[0].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[0].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[1].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[1].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[2].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[2].value),
-        BOX_OWNED_STR(TextureNodeKind, inputs[3].name),
-        BOX_OWNED_STR(TextureNodeKind, inputs[3].value),
-        BOX_OWNED_STR(TextureNodeKind, params[0].name),
-        BOX_OWNED_STR(TextureNodeKind, params[1].name),
-        BOX_OWNED_STR(TextureNodeKind, params[2].name),
-        BOX_OWNED_STR(TextureNodeKind, params[3].name),
-        BOX_OWNED_STR(TextureNodeKind, params[4].name),
-        BOX_OWNED_STR(TextureNodeKind, params[5].name),
-        BOX_OWNED_STR(TextureNodeKind, params[6].name),
-        BOX_OWNED_STR(TextureNodeKind, params[7].name),
-        BOX_OWNED_STR(TextureNodeKind, array));
+    box_texture_node_kind_hooks(world);
     box_owned_hooks(world, TextureNodePreviewStatus,
         BOX_OWNED_STR(TextureNodePreviewStatus, png));
 
