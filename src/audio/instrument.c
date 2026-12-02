@@ -2,7 +2,7 @@
  * @file audio/instrument.c
  * @brief Notes of instruments: a synth or a sampler that plays a sound at a pitch, a velocity,
  * a pan and a duration, ad hoc with box_audio_play_note and from later parts of box.audio
- * through box_audio_instrument_note.
+ * through box_audio_instrument_voice.
  *
  * A note is a PLAY at its start frame and, with a gate, a RELEASE at its end frame, both
  * scheduled by the core. A gated synth sustains until the release and releases with its
@@ -217,22 +217,6 @@ done:
     return result;
 }
 
-uint32_t box_audio_instrument_note(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    ecs_entity_t instrument,
-    float pitch,
-    float velocity,
-    float pan,
-    uint64_t start,
-    uint64_t end,
-    uint8_t bus,
-    uint32_t handle)
-{
-    return box_audio_instrument_voice(world, state, instrument, pitch, velocity, 1.0f, pan,
-        start, end, bus, handle, true, 0);
-}
-
 void box_audio_notes_send(
     ecs_world_t *world,
     box_audio_module_t *state,
@@ -267,8 +251,9 @@ void box_audio_notes_send(
         beats = note->duration > 0 ? (double)note->duration : 0.0;
         beats = beats < BOX_AUDIO_NOTE_BEATS_MAX ? beats : BOX_AUDIO_NOTE_BEATS_MAX;
         frames = beats * 60.0 / tempo * (double)state->rate;
-        if (box_audio_instrument_note(world, state, note->instrument, note->pitch,
-            note->velocity, 0.0f, start, start + (uint64_t)llround(frames), bus, 0))
+        if (box_audio_instrument_voice(world, state, note->instrument, note->pitch,
+            note->velocity, 1.0f, 0.0f, start, start + (uint64_t)llround(frames), bus, 0,
+            true, 0))
         {
             state->stats.notes ++;
         }

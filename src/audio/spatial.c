@@ -55,15 +55,6 @@ done:
     return result;
 }
 
-float box_audio_spatial_gain(
-    const AudioSpatial *spatial,
-    const WorldTransform *listener,
-    const dvec3 position,
-    float *pan)
-{
-    return box_audio_spatial_place(spatial, listener, position, pan, NULL);
-}
-
 float box_audio_spatial_place(
     const AudioSpatial *spatial,
     const WorldTransform *listener,

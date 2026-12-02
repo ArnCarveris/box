@@ -91,15 +91,6 @@ typedef struct box_audio_kweight_t {
     box_audio_biquad_t high_pass; /**< The RLB high pass at about 38 Hz */
 } box_audio_kweight_t;
 
-/** Taps of each phase of the true peak interpolator */
-#define BOX_AUDIO_TRUE_PEAK_TAPS (16)
-
-/** The 4x oversampling interpolator of the true peak: windowed sinc taps of the 3 points
- * between two samples */
-typedef struct box_audio_true_peak_t {
-    float taps[3][BOX_AUDIO_TRUE_PEAK_TAPS]; /**< Taps of the points at 1/4, 2/4 and 3/4 */
-} box_audio_true_peak_t;
-
 /** An onset: where a sound starts */
 typedef struct box_audio_onset_t {
     float time;             /**< Seconds from the start of the span */
@@ -308,32 +299,6 @@ float box_audio_loudness_meter_integrated(
  */
 void box_audio_loudness_meter_fini(
     box_audio_loudness_meter_t *m);
-
-/** Set up the interpolator of the true peak.
- *
- * @param tp The interpolator
- */
-void box_audio_true_peak_init(
-    box_audio_true_peak_t *tp);
-
-/** Get the oversampled peak between two samples of a channel: the largest absolute value of
- * the 3 points between frame i and frame i + 1, 4x oversampled. Does not allocate.
- *
- * @param tp The interpolator
- * @param data Interleaved frames
- * @param frames Number of frames
- * @param channels Number of channels
- * @param channel The channel
- * @param i The frame
- * @return The largest absolute value of the points between frame i and i + 1
- */
-float box_audio_true_peak_between(
-    const box_audio_true_peak_t *tp,
-    const float *data,
-    int32_t frames,
-    int32_t channels,
-    int32_t channel,
-    int32_t i);
 
 /** Analyze interleaved frames.
  *

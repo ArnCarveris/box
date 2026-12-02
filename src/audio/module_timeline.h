@@ -242,48 +242,21 @@ bool box_audio_legato_of(
     int32_t *channel);
 
 /** Write a note of an Instrument, in instrument.c: the PLAY of its sound at the pitch ratio
- * 2^((pitch - root) / 12) and the gain velocity^velocity_curve from the start frame, and with
- * a gate its RELEASE at the end frame.
+ * 2^((pitch - root) / 12) and the gain velocity^velocity_curve times gain from the start
+ * frame, and with a gate and release its RELEASE at the end frame. When release is false the
+ * caller sends the RELEASE.
  *
  * A synth plays with BOX_AUDIO_PLAY_GATE when gated, a sampler with BOX_AUDIO_PLAY_ATTACK. A
  * note of a legato synth sound follows the voice of its channel with a LEGATO at the start
  * frame, which glides that voice on when it holds.
  *
- * The note is a one shot of the module, so a deleted bus reroutes it and its end is read. The
- * transport does not cancel it.
+ * A note of priority 0 is a one shot of the module, so a deleted bus reroutes it and its end is
+ * read. The transport does not cancel it.
  *
  * @param world The world
  * @param state The state
  * @param instrument The entity with Instrument
  * @param pitch MIDI note number, fractions for microtones
- * @param velocity Velocity, 0..1
- * @param pan Pan of the voice, -1..1
- * @param start Frame of the core clock the note starts at
- * @param end Frame its release starts at, ignored without a gate
- * @param bus Bus index of the voice
- * @param handle Handle of the voice, 0 to pick a new one
- * @return The handle, 0 when the note did not go out: no instrument, a sound the output does
- *     not have or a full batch
- */
-uint32_t box_audio_instrument_note(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    ecs_entity_t instrument,
-    float pitch,
-    float velocity,
-    float pan,
-    uint64_t start,
-    uint64_t end,
-    uint8_t bus,
-    uint32_t handle);
-
-/** Write a note of an Instrument as box_audio_instrument_note does, with a gain on the gain
- * of the velocity and, when release is false, without the RELEASE, which the caller sends.
- *
- * @param world The world
- * @param state The state
- * @param instrument The entity with Instrument
- * @param pitch MIDI note number
  * @param velocity Velocity, 0..1
  * @param gain Linear gain times the gain of the velocity
  * @param pan Pan of the voice, -1..1
@@ -294,7 +267,8 @@ uint32_t box_audio_instrument_note(
  * @param release Whether a gated note writes its RELEASE at end
  * @param priority Priority of the voice, 0 for a one shot, the priority of a Track for its
  *     notes
- * @return The handle, 0 when the note did not go out
+ * @return The handle, 0 when the note did not go out: no instrument, a sound the output does
+ *     not have or a full batch
  */
 uint32_t box_audio_instrument_voice(
     ecs_world_t *world,

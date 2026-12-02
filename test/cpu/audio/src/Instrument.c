@@ -574,8 +574,8 @@ void Instrument_pan(void) {
     uint64_t start;
     audio_run(world, 1);
     start = box_audio_module_clock(world) + 1600;
-    test_assert(box_audio_instrument_note(world, state, inst, 60, 0.5f, 1, start,
-        start + 4800, 0, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, inst, 60, 0.5f, 1, 1, start,
+        start + 4800, 0, 0, true, 0) != 0);
     audio_run(world, 4);
     test_flt(audio_level(AUDIO_FRAME), 0);
     test_assert(fabsf(audio_level_right(AUDIO_FRAME) - 0.25f * 1.41421356f) < 1e-4f);
@@ -658,10 +658,10 @@ void Instrument_legato_notes(void) {
     test_assert(line != 0);
     audio_run(world, 1);
     start = box_audio_module_clock(world) + 1600;
-    test_assert(box_audio_instrument_note(world, state, line, 69, 1, 0, start,
-        start + 24000, 0, 0) != 0);
-    test_assert(box_audio_instrument_note(world, state, line, 76, 1, 0, start + 24000,
-        start + 48000, 0, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, line, 69, 1, 1, 0, start,
+        start + 24000, 0, 0, true, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, line, 76, 1, 1, 0, start + 24000,
+        start + 48000, 0, 0, true, 0) != 0);
     for (k = 0; k < 75; k ++) {
         audio_run(world, 1);
         if (k >= 4 && k <= 60) {
@@ -706,10 +706,10 @@ void Instrument_legato_after_release(void) {
     test_assert(line != 0);
     audio_run(world, 1);
     start = box_audio_module_clock(world) + 1600;
-    test_assert(box_audio_instrument_note(world, state, line, 69, 1, 0, start,
-        start + 9600, 0, 0) != 0);
-    test_assert(box_audio_instrument_note(world, state, line, 76, 1, 0, start + 16800,
-        start + 28800, 0, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, line, 69, 1, 1, 0, start,
+        start + 9600, 0, 0, true, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, line, 76, 1, 1, 0, start + 16800,
+        start + 28800, 0, 0, true, 0) != 0);
     audio_run(world, 60);
     s = (int32_t)start;
     test_flt(audio_peak(audio_tap_l, s + 14400 + INSTRUMENT_MS, s + 16800), 0);
@@ -786,8 +786,8 @@ static float instrument_spread_pan(
     box_audio_module_t *state = box_audio_module_get(world);
     uint64_t start = box_audio_module_clock(world) + 1600;
     const box_audio_oneshot_t *shot;
-    test_assert(box_audio_instrument_note(world, state, inst, pitch, 0.5f, pan, start,
-        start + 4800, 0, 0) != 0);
+    test_assert(box_audio_instrument_voice(world, state, inst, pitch, 0.5f, 1, pan, start,
+        start + 4800, 0, 0, true, 0) != 0);
     shot = ecs_vec_last_t(&state->oneshots, box_audio_oneshot_t);
     test_assert(shot != NULL);
 
