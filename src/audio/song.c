@@ -77,24 +77,6 @@ static bool box_audio_song_owns(
     return result;
 }
 
-/** Free the title and the lanes of a Song value and give it the defaults.
- *
- * @param value The value
- */
-static void box_audio_song_value_reset(
-    Song *value)
-{
-    SongLane *lanes = ecs_vec_first(&value->lanes);
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&value->lanes); i ++) {
-        ecs_os_free(lanes[i].name);
-    }
-
-    ecs_vec_fini_t(NULL, &value->lanes, SongLane);
-    ecs_os_free(value->title);
-    *value = (Song){ .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4, .loop = true };
-}
-
 /** Construct Song values: no title, 120 quarter notes per minute in 4/4, of unknown length,
  * looping, without lanes.
  *
@@ -116,100 +98,13 @@ static void box_audio_song_ctor(
     }
 }
 
-/** Free Song values, their title and the names of their lanes.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_song_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Song *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_audio_song_value_reset(&values[i]);
-    }
-}
-
-/** Copy Song values: the destination gets copies of the title, the lanes and their names.
- *
- * @param dst_ptr The destination components
- * @param src_ptr The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_song_copy(
-    void *dst_ptr,
-    const void *src_ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Song *dst = dst_ptr;
-    const Song *src = src_ptr;
-    SongLane *lanes;
-    int32_t i, k;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (&dst[i] == &src[i]) {
-            continue;
-        }
-
-        box_audio_song_value_reset(&dst[i]);
-        dst[i] = src[i];
-        dst[i].title = src[i].title ? ecs_os_strdup(src[i].title) : NULL;
-        if (src[i].lanes.array) {
-            dst[i].lanes = ecs_vec_copy_t(NULL, &src[i].lanes, SongLane);
-        } else {
-            ecs_os_memset_t(&dst[i].lanes, 0, ecs_vec_t);
-        }
-
-        lanes = ecs_vec_first(&dst[i].lanes);
-        for (k = 0; k < ecs_vec_count(&dst[i].lanes); k ++) {
-            lanes[k].name = lanes[k].name ? ecs_os_strdup(lanes[k].name) : NULL;
-        }
-    }
-}
-
-/** Move Song values: the destination takes the title and the lanes of the source.
- *
- * @param dst_ptr The destination components
- * @param src_ptr The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_song_move(
-    void *dst_ptr,
-    void *src_ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Song *dst = dst_ptr, *src = src_ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (&dst[i] != &src[i]) {
-            box_audio_song_value_reset(&dst[i]);
-            dst[i] = src[i];
-            src[i].title = NULL;
-            ecs_os_memset_t(&src[i].lanes, 0, ecs_vec_t);
-        }
-    }
-}
-
 void box_audio_song_hooks(
     ecs_world_t *world)
 {
     box_owned_hooks(world, SongLane, BOX_OWNED_STR(SongLane, name));
-    ecs_set_hooks(world, Song, {
-        .ctor = box_audio_song_ctor,
-        .dtor = box_audio_song_dtor,
-        .copy = box_audio_song_copy,
-        .move = box_audio_song_move
-    });
+    box_owned_hooks(world, Song, BOX_OWNED_STR(Song, title),
+        BOX_OWNED_VEC_OF(Song, lanes, SongLane));
+    ecs_set_hooks(world, Song, { .ctor = box_audio_song_ctor });
     box_owned_hooks(world, AudioSong, BOX_OWNED_STR(AudioSong, file));
     box_owned_hooks(world, AudioSongStatus, BOX_OWNED_STR(AudioSongStatus, file),
         BOX_OWNED_STR(AudioSongStatus, error));
@@ -268,7 +163,6 @@ static void box_audio_song_entity_reset(
     const ecs_type_t *type = ecs_get_type(world, ecs_id(Song));
     const ecs_id_t *base = ecs_vec_first(&song->baseline);
     ecs_vec_t extra;
-    Song *value;
     int32_t i, k;
     ecs_vec_init_t(NULL, &extra, ecs_id_t, 0);
     for (i = 0; type && ecs_vec_count(&song->baseline) && i < type->count; i ++) {
@@ -283,9 +177,8 @@ static void box_audio_song_entity_reset(
         }
     }
 
-    value = ecs_singleton_ensure(world, Song);
-    box_audio_song_value_reset(value);
-    ecs_singleton_modified(world, Song);
+    ecs_singleton_set(world, Song, { .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4,
+        .loop = true });
     for (i = 0; i < ecs_vec_count(&extra); i ++) {
         ecs_remove_id(world, ecs_id(Song), ecs_vec_get_t(&extra, ecs_id_t, i)[0]);
     }

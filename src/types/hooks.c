@@ -5,10 +5,16 @@
 
 #include <box.h>
 
+/** An owned member of a component and the type info of its elements */
+typedef struct box_owned_member_t {
+    box_owned_t m;              /**< The owned member */
+    const ecs_type_info_t *ti;  /**< Type info of its elements, NULL when trivially copyable */
+} box_owned_member_t;
+
 /** Owned members of a component, stored as the lifecycle context of its hooks */
 typedef struct box_owned_hooks_t {
     int32_t count;              /**< Number of owned members */
-    box_owned_t members[];      /**< The owned members */
+    box_owned_member_t members[]; /**< The owned members */
 } box_owned_hooks_t;
 
 /** Free the owned members of one value.
@@ -22,10 +28,16 @@ static void box_owned_free(
 {
     int32_t i;
     for (i = 0; i < owned->count; i ++) {
-        const box_owned_t *m = &owned->members[i];
+        const box_owned_t *m = &owned->members[i].m;
+        const ecs_type_info_t *ti = owned->members[i].ti;
         void *ptr = ECS_OFFSET(value, m->offset);
         if (m->elem_size) {
-            ecs_vec_fini(NULL, ptr, m->elem_size);
+            ecs_vec_t *v = ptr;
+            if (ti && ti->hooks.dtor && v->count) {
+                ti->hooks.dtor(v->array, v->count, ti);
+            }
+
+            ecs_vec_fini(NULL, v, m->elem_size);
         } else {
             ecs_os_free(*(char**)ptr);
         }
@@ -43,7 +55,7 @@ static void box_owned_clear(
 {
     int32_t i;
     for (i = 0; i < owned->count; i ++) {
-        const box_owned_t *m = &owned->members[i];
+        const box_owned_t *m = &owned->members[i].m;
         void *ptr = ECS_OFFSET(value, m->offset);
         if (m->elem_size) {
             ecs_os_memset_t(ptr, 0, ecs_vec_t);
@@ -64,11 +76,17 @@ static void box_owned_dup(
 {
     int32_t i;
     for (i = 0; i < owned->count; i ++) {
-        const box_owned_t *m = &owned->members[i];
+        const box_owned_t *m = &owned->members[i].m;
+        const ecs_type_info_t *ti = owned->members[i].ti;
         void *ptr = ECS_OFFSET(value, m->offset);
         if (m->elem_size) {
             ecs_vec_t *v = ptr;
-            if (v->array) {
+            if (v->array && ti && ti->hooks.copy_ctor) {
+                ecs_vec_t src = *v;
+                ecs_vec_init(NULL, v, m->elem_size, src.count);
+                ecs_vec_set_count(NULL, v, m->elem_size, src.count);
+                ti->hooks.copy_ctor(v->array, src.array, src.count, ti);
+            } else if (v->array) {
                 *v = ecs_vec_copy(NULL, v, m->elem_size);
             } else {
                 ecs_os_memset_t(v, 0, ecs_vec_t);
@@ -166,10 +184,17 @@ void box_types_owned_hooks(
     int32_t count)
 {
     ecs_assert(count > 0, ECS_INVALID_PARAMETER, NULL);
-    ecs_size_t size = ECS_SIZEOF(box_owned_t) * count;
+    ecs_size_t size = ECS_SIZEOF(box_owned_member_t) * count;
     box_owned_hooks_t *owned = ecs_os_malloc(ECS_SIZEOF(box_owned_hooks_t) + size);
+    int32_t i;
     owned->count = count;
-    ecs_os_memcpy(owned->members, members, size);
+    for (i = 0; i < count; i ++) {
+        owned->members[i].m = members[i];
+        owned->members[i].ti = members[i].elem_type ?
+            ecs_get_type_info(world, members[i].elem_type) : NULL;
+        ecs_assert(!members[i].elem_type || owned->members[i].ti, ECS_INVALID_PARAMETER,
+            "element component of an owned vec is not registered");
+    }
 
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
         .ctor = flecs_default_ctor,
