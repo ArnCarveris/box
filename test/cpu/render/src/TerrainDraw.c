@@ -13,6 +13,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "render_test.h"
 #include "terrain.h"
 
 void TerrainDraw_tiles_one_batch(void) {

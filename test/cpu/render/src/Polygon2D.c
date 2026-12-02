@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "render_test.h"
 
 /** Polygons of different outlines share a batch, their outlines are in their records. */
 void Polygon2D_one_batch(void) {

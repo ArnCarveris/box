@@ -16,6 +16,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 #include "water.h"
 
 #define STB_IMAGE_IMPLEMENTATION

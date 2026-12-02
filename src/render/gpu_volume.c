@@ -10,6 +10,7 @@
 #include "gpu_environment.h"
 #include "gpu_bake.h"
 #include "gpu_draw.h"
+#include "render_test.h"
 
 /** The zonal band 2 pattern y_m = sqrt(4 pi / 5) Y_2m(a) of an axis, m in the order of the
  * band 2 coefficients of mesh.wgsl.

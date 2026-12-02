@@ -14,6 +14,7 @@
 #include "gpu.h"
 #include "../app/load.h"
 #include "gpu_draw.h"
+#include "render_test.h"
 
 #ifdef BOX_RENDER_WGPU
 

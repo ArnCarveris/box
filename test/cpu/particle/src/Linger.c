@@ -9,6 +9,7 @@
 #include "render.h"
 #include "lights.h"
 #include "particles.h"
+#include "render_test.h"
 
 /** Frame delta of the tests, a fixed clock of a whole number of microseconds */
 #define DELTA (0.1f)

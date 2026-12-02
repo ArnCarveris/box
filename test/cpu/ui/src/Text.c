@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "render_test.h"
 #include "stats.h"
 #include "../app/watch.h"
 

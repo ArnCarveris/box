@@ -29,6 +29,7 @@
 #include "render.h"
 #include "bake.h"
 #include "reflect.h"
+#include "render_test.h"
 #include "stats.h"
 
 #define STB_IMAGE_IMPLEMENTATION

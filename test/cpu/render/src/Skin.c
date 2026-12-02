@@ -12,6 +12,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_mover.h"
+#include "render_test.h"
 #include "stats.h"
 
 static const char *skin_scene =

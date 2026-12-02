@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 #include "shadows.h"
 
 void ShadowSplits_splits_uniform(void) {

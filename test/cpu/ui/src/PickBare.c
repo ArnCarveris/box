@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include "picking.h"
 #include "render.h"
+#include "render_test.h"
 
 /** A screen UI scene with two full-window layout roots, main below and top above. main centers
  * a tab, 120 by 32 points, that handles pointer events. The argument is the content of top. */

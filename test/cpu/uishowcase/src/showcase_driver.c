@@ -11,6 +11,7 @@
 #include <string.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "render_test.h"
 
 /** Path of the showcase scene in the repository */
 #define SHOWCASE_SCENE "test/assets/scenes/ui_showcase.flecs"

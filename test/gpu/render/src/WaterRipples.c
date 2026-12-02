@@ -13,6 +13,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Seconds of a frame */
 #define RIPPLES_DT (1.0f / 60)

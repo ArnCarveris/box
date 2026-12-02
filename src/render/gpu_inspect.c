@@ -12,6 +12,7 @@
 #include "preprocess.h"
 #include "gpu_atmosphere.h"
 #include "gpu_draw.h"
+#include "render_test.h"
 #include "gpu_terrain.h"
 
 #ifdef BOX_RENDER_WGPU

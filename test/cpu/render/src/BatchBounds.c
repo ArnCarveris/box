@@ -13,6 +13,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "render_test.h"
 
 /** Create a world that renders with a null backend and has a view.
  *

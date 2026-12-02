@@ -16,6 +16,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_store.h"
+#include "render_test.h"
 #include "shadows.h"
 #include "wind.h"
 

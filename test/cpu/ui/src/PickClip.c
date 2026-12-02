@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <stdlib.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Script of the picking tests: a hud scene with a click counting template */
 #define SF_PROBE \

@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "render_test.h"
 #include "gpu_history.h"
 
 #ifdef BOX_RENDER_WGPU

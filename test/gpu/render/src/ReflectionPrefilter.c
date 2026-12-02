@@ -8,6 +8,7 @@
 #include <math.h>
 #include "render.h"
 #include "reflect.h"
+#include "render_test.h"
 
 /** E_00 of a uniform radiance of 1: pi times the integral of Y_00, 2 sqrt(pi) */
 #define BAND0 (GLM_PI * 2.0 * 1.7724538509)

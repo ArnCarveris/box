@@ -11,6 +11,7 @@
 #include <math.h>
 #include "texture.h"
 #include "render.h"
+#include "render_test.h"
 
 /** Fixed descriptions whose bytes are hashed, one per pattern */
 #define GEN_NOISE "test/assets/textures/gen/noise.flecs"

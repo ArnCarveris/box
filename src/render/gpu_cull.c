@@ -14,6 +14,7 @@
 #include "gpu.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "render_test.h"
 #include "gpu_light.h"
 #include <stdlib.h>
 

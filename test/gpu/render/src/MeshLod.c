@@ -12,6 +12,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 #include "mesh_cache.h"
 
 /** Levels of detail of the views with levels */

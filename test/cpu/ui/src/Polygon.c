@@ -10,6 +10,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 
 /** A probe that counts the clicks on its entity, an L shaped polygon in front of a Rect, a
  * stroked road and a clipped disc */

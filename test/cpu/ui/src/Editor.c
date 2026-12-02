@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Path of the title label the script template creates in the panel */
 #define EDITOR_TITLE BOX_EDITOR_PANEL ".title_bar.label"

@@ -23,6 +23,7 @@
 #include "gpu_planar.h"
 #include "gpu_texture.h"
 #include "reflect.h"
+#include "render_test.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

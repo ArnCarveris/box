@@ -10,6 +10,7 @@
 #include <string.h>
 #include "render.h"
 #include "reflect.h"
+#include "render_test.h"
 #include "stats.h"
 
 /** Create a world that renders with the GPU, optionally headless and on the main thread.

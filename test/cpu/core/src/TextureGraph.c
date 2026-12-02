@@ -9,6 +9,7 @@
 #include <string.h>
 #include "texture.h"
 #include "render.h"
+#include "render_test.h"
 
 /** The authoring example of TextureGraph */
 #define GRAPH_PLATING "test/assets/textures/graph/plating.flecs"

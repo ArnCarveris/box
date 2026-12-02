@@ -14,6 +14,7 @@
 #include <string.h>
 #include "render.h"
 #include "particles.h"
+#include "render_test.h"
 #include "simulate.h"
 
 /** Frame delta of the tests, a fixed clock */

@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "render_test.h"
 
 void MaterialUploads_change_uploads_only_changed(void) {
     // materials/pbr

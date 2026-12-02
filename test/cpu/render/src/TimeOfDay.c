@@ -11,6 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Check that two values are within a tolerance of each other.
  *

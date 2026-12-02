@@ -6,6 +6,7 @@
  */
 
 #include "render.h"
+#include "render_test.h"
 
 /** Remember the thread of the backend and count the call.
  *

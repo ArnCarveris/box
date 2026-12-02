@@ -10,6 +10,7 @@
 #include "render.h"
 #include "render_backend.h"
 #include "bake.h"
+#include "render_test.h"
 #include "stats.h"
 
 #define STB_IMAGE_IMPLEMENTATION

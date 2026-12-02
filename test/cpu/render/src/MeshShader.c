@@ -15,6 +15,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "render_test.h"
 
 void MeshShader_mapping_blend_change_moves_shape(void) {
     // render/mesh_shader

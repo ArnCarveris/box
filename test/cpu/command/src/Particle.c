@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Frame delta of the test, exact in a float and in microseconds */
 #define DELTA (0.25f)

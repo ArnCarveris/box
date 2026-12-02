@@ -16,6 +16,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_store.h"
+#include "render_test.h"
 #include "stats.h"
 
 /** Frames a case runs at most for a bake */

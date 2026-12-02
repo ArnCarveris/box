@@ -11,6 +11,7 @@
 #include <float.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 
 /** Entity a counter watches and the number of times it was seen */
 typedef struct projection_count_t {

@@ -293,140 +293,6 @@ bool box_render_gpu_reflect_timing(
     ecs_world_t *world,
     box_render_bake_timing_t *out);
 
-/** Copy mip 0 of one face of a reflection probe cubemap into memory, waiting for the copy.
- *
- * Texel (x, y) of the face, y down, follows the WebGPU cubemap convention. Only call this when
- * the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param texture Handle of the BOX_RENDER_REFLECTION
- * @param slot Cubemap slot
- * @param face Face, 0 to 5 for +x, -x, +y, -y, +z, -z
- * @param out Receives resolution squared linear RGBA texels, four floats each
- * @param count Floats out holds
- * @return Whether the texture exists and the texels were copied
- */
-bool box_render_gpu_read_reflection(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    uint32_t face,
-    float *out,
-    int32_t count);
-
-/** Copy the image of a planar reflection of a view into memory, waiting for the copy, for
- * tests. Texel (x, y), y down, lines up with the screen of the view.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_read_buffer. A view rendered by several targets has one image per target;
- * the first one found is read.
- *
- * @param world The world
- * @param view The view entity
- * @param slot Slot of the plane in the view, 0 for the nearest
- * @param width Receives the width of the image, NULL for none
- * @param height Receives the height of the image, NULL for none
- * @param out Receives width times height linear RGBA texels, four floats each, NULL to only
- * check the image exists and get its size
- * @param count Floats out holds
- * @return Whether the image exists and, with out, its texels were copied
- */
-bool box_render_gpu_read_planar(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t slot,
-    int32_t *width,
-    int32_t *height,
-    float *out,
-    int32_t count);
-
-/** The window of a field of WaterRipples the backend last stepped */
-typedef struct box_render_ripples_read_t {
-    int32_t resolution;     /**< Cells per side */
-    float cell;             /**< World units of a cell */
-    float corner[2];        /**< World XZ of the corner of the window: cell x, z covers
-                             *   corner + (x, z) * cell .. corner + (x + 1, z + 1) * cell */
-    float height;           /**< World Y of the Water */
-} box_render_ripples_read_t;
-
-/** Copy the heights of the field of WaterRipples of a Water into memory, waiting for the copy,
- * in the order of its window: cell x, z of the window at out[z * resolution + x]. Only call this
- * when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param water The Water entity
- * @param info Receives the window, NULL for none
- * @param out Receives resolution squared heights in world units, NULL to only get the window
- * @param count Floats out holds
- * @return Whether the field exists and, with out, its heights were copied
- */
-bool box_render_gpu_read_ripples(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count);
-
-/** Copy the foam of the field of WaterRipples of a Water into memory like
- * box_render_gpu_read_ripples copies its heights: cell x, z of the window at
- * out[z * resolution + x], 0..1.
- *
- * @param world The world
- * @param water The Water entity
- * @param info Receives the window, NULL for none
- * @param out Receives resolution squared foam values, NULL to only get the window
- * @param count Floats out holds
- * @return Whether the field exists and, with out, its foam was copied
- */
-bool box_render_gpu_read_ripple_foam(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count);
-
-/** Copy the velocity of the water of the field of WaterRipples of a Water into memory like
- * box_render_gpu_read_ripples copies its heights, two floats per cell: the world velocity X and Z
- * of cell x, z of the window at out[(z * resolution + x) * 2], world units per second, as the
- * flow pass last wrote it.
- *
- * @param world The world
- * @param water The Water entity
- * @param info Receives the window, NULL for none
- * @param out Receives twice resolution squared floats, NULL to only get the window
- * @param count Floats out holds
- * @return Whether the field exists and, with out, its velocity was copied
- */
-bool box_render_gpu_read_ripple_flow(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count);
-
-/** Copy a cascade of the spectrum of the WaterSpectrum owned by an entity into memory, waiting
- * for the copy, as the backend last evolved it: four floats per texel of its largest mip, the
- * slope along X and Z, the height and the square of the slope of texel x, z at
- * out[(z * resolution + x) * 4]. Texel x, z covers the world XZ
- * (x, z) * size / resolution - offset of the tile of the cascade. Only call this when the main
- * thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param water The entity that owns the WaterSpectrum
- * @param cascade The cascade
- * @param resolution Receives the texels per side, NULL for none
- * @param out Receives four times resolution squared floats, NULL to only get the resolution
- * @param count Floats out holds
- * @return Whether the spectrum and the cascade exist and, with out, it was copied
- */
-bool box_render_gpu_read_spectrum(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    int32_t cascade,
-    int32_t *resolution,
-    float *out,
-    int32_t count);
-
 /** Run the inverse FFT of the spectrum shader on a square grid of complex values and copy the
  * result into memory, waiting for it, for tests: two complex values per texel, in[(z *
  * resolution + x) * 4] the first (real, imaginary) and in[... + 2] the second; out receives,
@@ -450,25 +316,6 @@ bool box_render_gpu_spectrum_fft(
     const float *in,
     float *out);
 
-/** Copy the L2 SH irradiance of a reflection probe cubemap slot into memory, waiting for the
- * copy.
- *
- * The coefficients E_lm = A_l * L_lm of the capture are in the basis and order of mesh.wgsl, as
- * the probes of a volume; a slot gets them with its prefiltered mips. Only call this when the
- * main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param texture Handle of the BOX_RENDER_REFLECTION
- * @param slot Cubemap slot
- * @param out Receives the linear rgb coefficients, w unused
- * @return Whether the texture exists and the coefficients were copied
- */
-bool box_render_gpu_read_reflection_sh(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
-
 /** vec4 of a probe of a BOX_RENDER_VOLUME on the GPU, which stores its irradiance as ZH3
  * (Roughton et al., "ZH3: Quadratic Zonal Harmonics"): (E0, z.r), (E1, z.g), (E2, z.b),
  * (E3, 0), with bands 0 and 1 of the L2 coefficients and z the zonal band 2 coefficient along
@@ -477,55 +324,6 @@ bool box_render_gpu_read_reflection_sh(
 
 /** Length of the luminance of band 1 below which a ZH3 probe takes +z as its axis */
 #define BOX_RENDER_ZH3_AXIS_EPSILON (1e-8f)
-
-/** Axis of a ZH3 probe: the normalized luminance (0.2126, 0.7152, 0.0722) of its band 1
- * coefficients E1..E3 in Sloan's order (y, z, x), +z when its length is below
- * BOX_RENDER_ZH3_AXIS_EPSILON, as zh3_axis() of etc/shaders/include/sh.wgsl.
- *
- * @param band1 E1, E2 and E3, linear rgb: 3 rows
- * @param out Receives the axis
- */
-void box_render_zh3_axis(
-    const float band1[][4],
-    float out[3]);
-
-/** Pack L2 SH irradiance into ZH3: bands 0 and 1 as they are, and per channel the projection
- * z = sum_m E_2m y_m of band 2 onto y_m = sqrt(4 pi / 5) Y_2m(axis).
- *
- * @param sh The L2 coefficients, linear rgb, w unused
- * @param out Receives the ZH3 probe
- */
-void box_render_sh_to_zh3(
-    const float sh[BOX_RENDER_SH_COEFFICIENTS][4],
-    float out[BOX_RENDER_ZH3_VECTORS][4]);
-
-/** Expand a ZH3 probe into L2 SH irradiance: bands 0 and 1 as stored, band 2 as z y_m along
- * the axis of band 1.
- *
- * @param zh3 The ZH3 probe
- * @param out Receives the L2 coefficients, w 0
- */
-void box_render_zh3_to_sh(
-    const float zh3[BOX_RENDER_ZH3_VECTORS][4],
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
-
-/** Copy the L2 SH irradiance of a probe of a probe buffer of a volume into memory, waiting for
- * the copy: the ZH3 the probe is stored as, expanded by box_render_zh3_to_sh. Only call this
- * when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param volume Handle of the BOX_RENDER_VOLUME
- * @param buffer Probe buffer, 0 or 1
- * @param probe Index of the probe
- * @param out Receives the linear rgb coefficients, w unused
- * @return Whether the volume has the probe and the coefficients were copied
- */
-bool box_render_gpu_read_volume_sh(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint32_t buffer,
-    uint32_t probe,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
 
 /** Get the bytes of each of the two probe buffers of a volume on the GPU,
  * BOX_RENDER_ZH3_VECTORS vec4 per probe. Only call this when the main thread renders, after
@@ -567,28 +365,6 @@ typedef struct box_render_cull_status_t {
 
 /** Packet ring between the main thread and the consumer of the packets */
 typedef struct box_render_ring_t box_render_ring_t;
-
-/** Get the last texture graph a null backend received for a texture handle, for tests; call
- * after box_render_sync.
- *
- * @param null The null backend
- * @param handle The texture handle
- * @return The description followed by its nodes and parameters, NULL when it has none
- */
-const box_render_texture_graph_t* box_render_null_texture_graph(
-    const box_render_null_t *null,
-    uint32_t handle);
-
-/** Get the last description of a node kind a null backend received, for tests; call after
- * box_render_sync.
- *
- * @param null The null backend
- * @param id The id of the kind
- * @return The description followed by its function name and source, NULL when it has none
- */
-const box_render_texture_node_kind_t* box_render_null_texture_node_kind(
-    const box_render_null_t *null,
-    uint32_t id);
 
 /** Outcome of the first evaluation of a graph the GPU backend received, or why it failed */
 typedef struct box_render_texture_graph_result_t {
@@ -681,27 +457,6 @@ bool box_render_texture_graph_read(
 bool box_render_texture_graph_reads(
     ecs_world_t *world,
     ecs_vec_t *out);
-
-/** Create a null backend.
- *
- * @return The backend state, freed by box_render_null_free
- */
-box_render_null_t* box_render_null_new(void);
-
-/** Free a null backend.
- *
- * @param ctx The backend state
- */
-void box_render_null_free(
-    void *ctx);
-
-/** Get the backend interface of a null backend that the caller keeps ownership of.
- *
- * @param null The backend state
- * @return The backend interface, with a NULL free
- */
-box_render_backend_t box_render_null_backend(
-    box_render_null_t *null);
 
 /** Create the backend that renders with webgpu, available when built with BOX_RENDER_WGPU.
  *
@@ -881,29 +636,6 @@ bool box_render_gpu_set_options(
     ecs_world_t *world,
     const box_render_gpu_options_t *options);
 
-/** Build the depth pyramid of the GPU backend from a depth image and read back its levels,
- * for tests. Only call this when the main thread renders (RenderSettings.main_thread), after
- * box_render_sync and a cull pass with occlusion, which makes the pyramid shaders.
- *
- * The first level is the largest powers of two not larger than the image, each next level
- * half the one before down to one texel, as the pyramid of a view of that render size.
- *
- * @param world The world
- * @param width Width of the image
- * @param height Height of the image
- * @param depth The width * height depths, row by row
- * @param out Receives the levels one after the other, each row by row
- * @param capacity Texels out holds
- * @return The levels, 0 without the GPU backend or the pyramid shaders
- */
-int32_t box_render_gpu_hiz_levels(
-    ecs_world_t *world,
-    int32_t width,
-    int32_t height,
-    const float *depth,
-    float *out,
-    int32_t capacity);
-
 /** Take the oldest shader compile result the GPU backend of a world has not handed out yet.
  *
  * @param world The world
@@ -952,75 +684,6 @@ bool box_render_gpu_read_buffer(
     uint32_t size,
     void *out);
 
-/** Get the bytes of a buffer the GPU backend of a world created for a handle.
- *
- * Only call this when the main thread renders (RenderSettings.main_thread), after
- * box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param handle Handle of the buffer
- * @return The bytes, 0 when the backend has no buffer for the handle or is not the GPU backend
- */
-uint64_t box_render_gpu_buffer_size(
-    ecs_world_t *world,
-    uint32_t handle);
-
-/** A grass blade the GPU backend placed, read back for tests */
-typedef struct box_render_grass_blade_t {
-    float position[3];          /**< Local world position of its base in the packet that
-                                 *   placed it */
-    float yaw;                  /**< Angle of its facing around the vertical in radians */
-    float height;               /**< Height in meters, shrunk where it fades out */
-    float width;                /**< Width at its base in meters, widened with distance and
-                                 *   to about a pixel */
-    float tint[3];              /**< Factor of its color from the variation over the world */
-    float stiffness;            /**< How stiffly it resists the wind, 0 to 1, in sixteenths */
-    float phase;                /**< Phase of the swing of its clump in the wind, 0 to 1, in
-                                 *   sixteenths */
-    int32_t level;              /**< Level of detail it is drawn with */
-} box_render_grass_blade_t;
-
-/** Read back the blades of a Grass as the last view that placed them left them, waiting for the
- * copy, for tests. Only call this when the main thread renders, after box_render_sync.
- *
- * @param world The world
- * @param grass The Grass entity
- * @param out Receives box_render_grass_blade_t, the blades of level 0 first
- * @return Whether the backend placed blades of the Grass and they were read
- */
-bool box_render_gpu_grass_blades(
-    ecs_world_t *world,
-    ecs_entity_t grass,
-    ecs_vec_t *out);
-
-/** Run a compute shader that reads a terrain with TerrainSampled (terrain_sample.wgsl) and copy
- * what it wrote into memory, waiting for the copy, for tests.
- *
- * The shader file is preprocessed as the engine shaders are; its entry point main gets the
- * bindings of the terrain of the last packet at group 0, its input as a read only storage buffer
- * at group 1 binding 0 and its output as a read write storage buffer at group 1 binding 1. Only
- * call this when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param terrain The terrain entity, with TerrainSampled
- * @param path The WGSL file
- * @param in The input, NULL when in_size is 0
- * @param in_size Bytes of the input, a multiple of 4, 0 for an empty buffer
- * @param out Receives the output
- * @param out_size Bytes of the output, a multiple of 4
- * @param groups Workgroups dispatched along x
- * @return Whether the last packet sampled the terrain and the output was copied
- */
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups);
-
 /** Read back what the cull pass of a view kept in the last target the GPU backend rendered.
  *
  * Only call this when the main thread renders (RenderSettings.main_thread), after
@@ -1035,24 +698,6 @@ bool box_render_gpu_terrain_compute(
 bool box_render_gpu_cull_stats(
     ecs_world_t *world,
     ecs_entity_t view,
-    box_render_cull_stats_t *out);
-
-/** Read back what one frustum of the cull pass of a view kept in the last target the GPU
- * backend rendered: the view itself or one of its cascades.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_cull_stats.
- *
- * @param world The world
- * @param view Entity with the View
- * @param cascade Cascade, -1 for the view itself
- * @param out Receives the counts in tested and visible
- * @return Whether the last rendered target culled the frustum
- */
-bool box_render_gpu_cull_frustum(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t cascade,
     box_render_cull_stats_t *out);
 
 /** Read back what the cull pass kept of the shadow casters of one tile of the shadow atlases of
@@ -1160,22 +805,6 @@ void box_render_history_sweep(
     ecs_vec_t *histories,
     int64_t frame);
 
-/** A history texture pair of the GPU backend, for tests */
-typedef struct box_render_gpu_history_pair_t {
-    uint32_t target;            /**< Handle of the target */
-    ecs_entity_t view;          /**< View entity */
-    uint32_t consumer;          /**< Consumer kind, BOX_GPU_HISTORY_* */
-    ecs_entity_t entity;        /**< Entity of the consumer, such as the Bloom effect */
-    uint32_t width;             /**< Width of the textures */
-    uint32_t height;            /**< Height of the textures */
-    uint32_t depth;             /**< Depth of 3D textures, 1 for 2D */
-    uint32_t format;            /**< WGPUTextureFormat of the textures */
-    const void *read;           /**< Texture view read in the last frame it was used */
-    const void *write;          /**< Texture view written in that frame */
-    bool valid;                 /**< The read view held the frame before */
-    int64_t frame;              /**< Packet frame it was last used in */
-} box_render_gpu_history_pair_t;
-
 /** Get the history of a view the GPU backend keeps, for tests. Only call this after
  * box_render_sync, while the render thread is idle.
  *
@@ -1188,18 +817,5 @@ bool box_render_gpu_view_history(
     ecs_world_t *world,
     ecs_entity_t view,
     box_render_history_t *out);
-
-/** Get the history texture pairs of the GPU backend, for tests. Only call this after
- * box_render_sync, while the render thread is idle.
- *
- * @param world The world
- * @param out Receives the pairs, NULL to only count them
- * @param capacity Pairs out holds
- * @return The pairs of the backend, 0 without the GPU backend
- */
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity);
 
 #endif

@@ -9,6 +9,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_water.h"
+#include "render_test.h"
 #include <math.h>
 #include <stddef.h>
 

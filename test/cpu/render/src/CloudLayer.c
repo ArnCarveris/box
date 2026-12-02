@@ -9,6 +9,7 @@
 #include <math.h>
 #include "render.h"
 #include "draw.h"
+#include "render_test.h"
 #include "atmosphere.h"
 #include "shadows.h"
 
