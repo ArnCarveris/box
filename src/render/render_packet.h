@@ -1102,6 +1102,10 @@ typedef struct box_render_view_t {
     box_render_view_freeze_t freeze; /**< Frozen camera of the view, read what culls through
                                  *   box_render_view_cull_camera and its siblings */
     ClearSettings clear;        /**< Clear settings of the view */
+    LightSettings light_settings; /**< View.lighting with its scene resolved to the scene whose
+                                 *   lights light the view; all zero but the scene, which is
+                                 *   the scene of the view, without a View */
+    ShadowSettings shadow_settings; /**< View.shadows, all zero without a View */
     uint32_t target;            /**< Handle of the only target that renders the view, 0 for any */
     bool claimed;               /**< A surface has the parent of the view as its view_root, so
                                  *   surfaces without a view_root skip the view */

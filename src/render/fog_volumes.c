@@ -450,13 +450,11 @@ void box_render_fog_views(
     fog_count = ecs_vec_count(&l->fog_volumes);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         v->fog_first = ecs_vec_count(&p->fog_volumes);
         v->fog_count = 0;
-        v->fog_distance = box_render_fog_distance(view ? view->lighting.fog_distance : 0);
-        if (!fog_count || !view || !view->lighting.enabled || !view->lighting.fog_volumes ||
+        v->fog_distance = box_render_fog_distance(v->light_settings.fog_distance);
+        if (!fog_count || !v->view || !v->light_settings.enabled ||
+            !v->light_settings.fog_volumes ||
             !box_camera_has_depth(&v->camera_data))
         {
             continue;

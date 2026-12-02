@@ -99,12 +99,9 @@ void box_lights_cull_views(
 
     for (i = 0; l->cull && i < count; i ++) {
         const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         box_light_cull_view_t *out = ecs_vec_append_t(NULL, &l->cull_views,
             box_light_cull_view_t);
-        out->scene = view && view->lighting.scene ? view->lighting.scene : v->scene;
+        out->scene = v->light_settings.scene;
         box_lights_cull_view(v, height, out);
     }
 }

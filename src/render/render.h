@@ -2663,18 +2663,23 @@ uint32_t box_render_terrain_features(
     const ecs_world_t *world,
     ecs_entity_t scene);
 
-/** Get the features of a view: those of its scene without the lighting ones its LightSettings
- * turn off (baked, reflections, atmosphere), and the depth prepass.
+/** Initialize a view of a packet with the settings of its View, or with the defaults of a view
+ * without one: culling by frustum and size, the features of its scene and no debug drawing.
+ *
+ * The camera, its transforms and the target are left zero for the caller.
  *
  * @param world The world
+ * @param v The view, all of which is overwritten
+ * @param e The entity with the View, 0 for none
+ * @param view The View of e, NULL for none
  * @param scene The scene the view draws
- * @param lighting The LightSettings of the view, NULL for a capture without a view
- * @return The features
  */
-uint32_t box_render_view_features(
+void box_render_view_init(
     const ecs_world_t *world,
-    ecs_entity_t scene,
-    const LightSettings *lighting);
+    box_render_view_t *v,
+    ecs_entity_t e,
+    const View *view,
+    ecs_entity_t scene);
 
 /** Append a view to a packet.
  *

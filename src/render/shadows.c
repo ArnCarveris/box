@@ -367,24 +367,21 @@ static void box_shadows_view(
     box_render_view_t *v)
 {
     box_render_view_shadows_t *out = &v->shadows;
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
     const Camera *c = box_render_view_cull_camera(v);
     ShadowSettings s;
     ecs_os_memset_t(out, 0, box_render_view_shadows_t);
-    if (!view || !view->shadows.enabled || !v->lights.enabled ||
-        view->debug.wireframe == WireframeOnly)
+    if (!v->view || !v->shadow_settings.enabled || !v->lights.enabled ||
+        v->debug.wireframe == WireframeOnly)
     {
         goto done;
     }
 
-    box_render_shadow_settings(&view->shadows, &s);
+    box_render_shadow_settings(&v->shadow_settings, &s);
     out->filter_size = s.filter_size;
     out->depth_bias = s.depth_bias;
     out->normal_offset = s.normal_offset;
     out->tiles = box_render_lights_atlas(box_render_lights_state(world),
-        view->lighting.scene ? view->lighting.scene : v->scene, &out->atlas);
+        v->light_settings.scene, &out->atlas);
     out->spots = out->tiles > 0 && (v->features & BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS);
     if (!v->lights.directional || glm_vec3_norm(v->lights.sun) < 1e-6f) {
         goto done;

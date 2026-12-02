@@ -738,9 +738,6 @@ static void box_atmos_view(
     box_render_view_t *v)
 {
     const Atmosphere *value = &s->value;
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
     box_render_view_atmos_t *out = &v->atmos;
     float camera_y = (float)(origin[1] + (double)v->camera_transform[3][1]);
     float scale = value->night_intensity;
@@ -778,7 +775,7 @@ static void box_atmos_view(
     out->aerial_intensity = value->aerial_intensity;
     out->km_per_unit = 1.0f / value->units_per_km;
     box_atmos_view_fog(lights, v->scene, out);
-    out->sky = view ? view->lighting.atmosphere : true;
+    out->sky = v->view ? v->light_settings.atmosphere : true;
     out->entity = s->entity;
     if (out->sky) {
         box_atmos_view_clouds(world, s, origin, v);
@@ -848,26 +845,21 @@ static void box_atmos_planet_record(
 /** Give a view the shells of the planets of its scene that may be in its frustum, back to front:
  * a lit view of a View entity with a depth.
  *
- * @param world The world
  * @param lights The state of the light extract
  * @param a The state
  * @param p The packet
  * @param v The view
  */
 static void box_atmos_view_planets(
-    const ecs_world_t *world,
     const void *lights,
     box_render_atmos_t *a,
     box_render_packet_t *p,
     box_render_view_t *v)
 {
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
     int32_t i, count;
     v->planet_first = ecs_vec_count(&p->planet_atmospheres);
     v->planet_count = 0;
-    if (!view || !view->lighting.enabled || !box_camera_has_depth(&v->camera_data)) {
+    if (!v->view || !v->light_settings.enabled || !box_camera_has_depth(&v->camera_data)) {
         goto done;
     }
 
@@ -980,7 +972,7 @@ static void BoxRenderExtractAtmosphereViews(
             box_atmos_view(it->world, lights, s, p->origin, v);
         }
 
-        box_atmos_view_planets(it->world, lights, a, p, v);
+        box_atmos_view_planets(lights, a, p, v);
     }
 
 done:

@@ -221,12 +221,9 @@ static void box_env_view(
     ecs_world_t *world,
     box_render_view_t *v)
 {
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
-    const EnvironmentSettings *settings = view ? &view->lighting.environment : NULL;
+    const EnvironmentSettings *settings = &v->light_settings.environment;
     ecs_os_memset_t(&v->environment, 0, box_render_view_env_t);
-    if (!settings || !view->lighting.enabled || !settings->source ||
+    if (!v->view || !v->light_settings.enabled || !settings->source ||
         !ecs_is_alive(world, settings->source))
     {
         goto done;

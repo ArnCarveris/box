@@ -1033,13 +1033,11 @@ static void box_impostor_send(
         desc->width = desc->render_width = res;
         desc->height = desc->render_height = res;
 
-        box_render_view_t v = {0};
+        box_render_view_t v;
+        box_render_view_init(world, &v, 0, NULL, imp->scene);
         v.camera_data = camera;
-        v.scene = imp->scene;
-        v.cull.enabled = true;
         v.cull.bounds = true;
-        v.features = box_render_view_features(world, imp->scene, NULL);
-        v.scene_features = box_render_scene_features(world, imp->scene);
+        v.cull.min_dimension = 0;
         glm_mat4_copy(view_matrix, v.view_matrix);
         glm_mat4_inv(view_matrix, v.camera_transform);
         v.target = handle;

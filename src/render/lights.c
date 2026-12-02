@@ -1119,15 +1119,11 @@ static void box_lights_views(
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         box_render_view_lights_t *out = &v->lights;
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
-        ecs_entity_t scene = view && view->lighting.scene ? view->lighting.scene : v->scene;
-        int32_t index = box_lights_find(l, scene);
+        int32_t index = box_lights_find(l, v->light_settings.scene);
         box_light_scene_t *s = index != -1
             ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
             : NULL;
-        out->enabled = !v->impostor && (view ? view->lighting.enabled : true);
+        out->enabled = !v->impostor && (!v->view || v->light_settings.enabled);
         ecs_os_memset_t(&out->cookie, 0, box_render_view_cookie_t);
         const box_light_list_t *list = s ? &s->lists[BOX_LIGHTS_VIEW] : NULL;
         if (s && (s->has_lights || s->atmos_unlit)) {
@@ -1226,22 +1222,16 @@ static void box_lights_collect_atlases(
  * scene: it is lit by the lights of the scene, renders shadows, has
  * LightSettings.punctual_shadows and its camera has a depth range.
  *
- * @param world The world
  * @param v The view
  * @param scene The scene of the lights
  * @return Whether the view samples the shadow atlas of the scene
  */
 static bool box_lights_shadow_view(
-    ecs_world_t *world,
     const box_render_view_t *v,
     ecs_entity_t scene)
 {
-    const View *view = v->view && ecs_is_alive(world, v->view)
-        ? ecs_get(world, v->view, View)
-        : NULL;
-    ecs_entity_t lit = view && view->lighting.scene ? view->lighting.scene : v->scene;
-
-    return view && view->lighting.enabled && view->shadows.enabled && lit == scene &&
+    return v->view && v->light_settings.enabled && v->shadow_settings.enabled &&
+        v->light_settings.scene == scene &&
         (v->features & BOX_RENDER_FEATURE_PUNCTUAL_SHADOWS) &&
         box_camera_has_depth(&v->camera_data);
 }
@@ -1301,9 +1291,7 @@ static void box_lights_shadow_tiles(
     ecs_vec_clear(&l->candidates);
     ecs_vec_clear(&l->views);
     for (i = 0; count && i < ecs_vec_count(&p->views); i ++) {
-        if (box_lights_shadow_view(world,
-            ecs_vec_get_t(&p->views, box_render_view_t, i), s->scene))
-        {
+        if (box_lights_shadow_view(ecs_vec_get_t(&p->views, box_render_view_t, i), s->scene)) {
             *ecs_vec_append_t(NULL, &l->views, int32_t) = i;
         }
     }

@@ -274,13 +274,10 @@ static void BoxRenderExtractPlanar(
     int32_t entry_count = ecs_vec_count(&l->entries);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         int32_t picked[BOX_PLANAR_REFLECTION_MAX], n;
         v->planar_first = ecs_vec_count(&p->planar_reflections);
         v->planar_count = 0;
-        if (!entry_count || !view || !view->lighting.enabled || v->camera_data.ortho ||
+        if (!entry_count || !v->view || !v->light_settings.enabled || v->camera_data.ortho ||
             !(v->scene_features & BOX_RENDER_FEATURE_PLANAR) ||
             !box_camera_has_depth(&v->camera_data))
         {

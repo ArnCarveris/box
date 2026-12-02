@@ -131,8 +131,8 @@ static const box_render_view_t* box_render_capture_view_of(
 /** Fill the view of a capture from its camera entity or its description.
  *
  * A camera that a view renders is captured with the settings of that view: its lighting,
- * shadows and effects, which the later extracts resolve from the view entity, and its culling
- * and debug drawing, copied together so that a WireframeOnly capture also skips occlusion.
+ * shadows, effects, levels of detail, culling and debug drawing, so that a WireframeOnly capture
+ * also skips occlusion.
  *
  * A camera without a view, or the camera of a description, draws no debug pass and has the
  * features of its scene.
@@ -140,7 +140,7 @@ static const box_render_view_t* box_render_capture_view_of(
  * @param world The world
  * @param p The packet
  * @param d The capture
- * @param v The zeroed view
+ * @param v The view, overwritten
  * @return 0 when the view was filled, -1 when the camera entity has no Camera
  */
 static int box_render_capture_camera(
@@ -155,12 +155,8 @@ static int box_render_capture_camera(
     WorldTransform buf;
     const WorldTransform *transform = NULL;
     if (!d->camera) {
+        box_render_view_init(world, v, 0, NULL, d->scene);
         v->camera_data = d->camera_data;
-        v->scene = d->scene;
-        v->cull.enabled = true;
-        v->cull.min_dimension = BOX_RENDER_CULL_MIN_DIMENSION;
-        v->features = box_render_view_features(world, v->scene, NULL);
-        v->scene_features = box_render_scene_features(world, v->scene);
         WorldTransform t;
         box_transform_from_mat4(d->transform, NULL, &t);
         box_transform_mat4(&t, p->origin, v->camera_transform);
@@ -174,31 +170,20 @@ static int box_render_capture_camera(
     }
 
     source = box_render_capture_view_of(p, d->camera);
+    box_render_view_init(world, v, source ? source->view : 0,
+        source ? ecs_get(world, source->view, View) : NULL,
+        box_view_scene_of(world, d->camera));
     if (source) {
-        v->view = source->view;
-        v->cull = source->cull;
         v->freeze = source->freeze;
-        v->debug = source->debug;
         v->debug_box_first = source->debug_box_first;
         v->debug_box_count = source->debug_box_count;
         v->debug_pose_first = source->debug_pose_first;
         v->debug_pose_count = source->debug_pose_count;
-        v->features = source->features;
-        v->scene_features = source->scene_features;
-    } else {
-        v->cull.enabled = true;
-        v->cull.min_dimension = BOX_RENDER_CULL_MIN_DIMENSION;
     }
 
     transform = box_transform_world(world, d->camera, &buf);
     v->camera = d->camera;
     v->camera_data = *data;
-    v->scene = box_view_scene_of(world, d->camera);
-    if (!source) {
-        v->features = box_render_view_features(world, v->scene, NULL);
-        v->scene_features = box_render_scene_features(world, v->scene);
-    }
-
     if (transform) {
         box_transform_mat4(transform, p->origin, v->camera_transform);
     } else {

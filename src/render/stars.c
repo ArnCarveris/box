@@ -142,12 +142,9 @@ void box_render_star_views(
     field_count = ecs_vec_count(&s->fields);
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        const View *view = v->view && ecs_is_alive(world, v->view)
-            ? ecs_get(world, v->view, View)
-            : NULL;
         v->star_first = ecs_vec_count(&p->star_fields);
         v->star_count = 0;
-        if (!field_count || !view || !view->lighting.enabled || v->camera_data.ortho ||
+        if (!field_count || !v->view || !v->light_settings.enabled || v->camera_data.ortho ||
             !box_camera_has_depth(&v->camera_data))
         {
             continue;
