@@ -28,6 +28,7 @@ static const box_render_packet_vec_t box_render_packet_vecs[BOX_RENDER_PACKET_VE
     BOX_RENDER_PACKET_VEC(copies, box_render_copy_t),
     BOX_RENDER_PACKET_VEC(views, box_render_view_t),
     BOX_RENDER_PACKET_VEC(batches, box_render_batch_t),
+    BOX_RENDER_PACKET_VEC(runs, box_render_run_t),
     BOX_RENDER_PACKET_VEC(targets, box_render_target_t),
     BOX_RENDER_PACKET_VEC(effects, box_render_effect_t),
     BOX_RENDER_PACKET_VEC(bakes, box_render_bake_batch_t),

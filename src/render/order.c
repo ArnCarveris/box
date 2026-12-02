@@ -6,7 +6,7 @@
  * ancestors and themselves, floating elements (LayoutFloat) and their descendants after the
  * rest, a clipped overlay (LayoutFloat.clip) after its siblings of the same z.
  *
- * Their slots are drawn per view as runs of consecutive slots. The shapes and glyphs of a tree,
+ * Their slots are sent as runs of consecutive slots by scene. The shapes and glyphs of a tree,
  * the descendants of a topmost entity below the scene roots, are ranked in that order, so the 2D
  * shader lifts the depth of every one over the coplanar elements of its tree drawn before it.
  */
@@ -363,6 +363,40 @@ done:
     return;
 }
 
+/** Group the runs by scene, keeping the order of the runs of each scene.
+ *
+ * @param d The state
+ */
+static void box_draws_runs_group(
+    box_render_draws_t *d)
+{
+    int32_t i, j, out = 0, count = ecs_vec_count(&d->runs);
+    box_draw_run_t *runs = ecs_vec_first_t(&d->runs, box_draw_run_t), *copy;
+    bool mixed = false;
+    for (i = 1; i < count && !mixed; i ++) {
+        mixed = runs[i].scene != runs[0].scene;
+    }
+
+    if (!mixed) {
+        goto done;
+    }
+
+    copy = ecs_os_memdup_n(runs, box_draw_run_t, count);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t scene = copy[i].scene;
+        for (j = i; copy[i].count && j < count; j ++) {
+            if (copy[j].count && copy[j].scene == scene) {
+                runs[out ++] = copy[j];
+                copy[j].count = 0;
+            }
+        }
+    }
+
+    ecs_os_free(copy);
+done:
+    return;
+}
+
 /** Give the next shape or glyphs of a tree a rank: the rank it had while that is above the
  * ranks before it and at most twice their count plus BOX_DRAWS_RANK_SLACK, else the next one.
  * Keeping ranks leaves the shading of the rest of a tree as it is when a slot leaves it.
@@ -456,6 +490,7 @@ static void box_draws_order_runs(
         }
     }
 
+    box_draws_runs_group(d);
     d->stats.runs = ecs_vec_count(&d->runs);
 }
 
@@ -527,24 +562,17 @@ void box_draws_send_ordered(
     box_render_packet_t *p,
     box_render_draws_t *d)
 {
-    int32_t v, i, count = ecs_vec_count(&d->runs);
+    int32_t i, count = ecs_vec_count(&d->runs);
     const box_draw_run_t *runs = ecs_vec_first_t(&d->runs, box_draw_run_t);
-    for (v = 0; v < ecs_vec_count(&p->views); v ++) {
-        const box_render_view_t *view = ecs_vec_get_t(&p->views, box_render_view_t, v);
-        for (i = 0; i < count; i ++) {
-            const box_draw_run_t *run = &runs[i];
-            box_draw_batch_t *b = box_draws_batch(d, run->batch);
-            if (run->scene != view->scene || !b->ready) {
-                continue;
-            }
-
-            box_render_batch_t *out = box_render_packet_batch(p);
-            out->view = v;
-            box_draws_batch_record(d, b, out);
-            out->instances = box_draws_store_handle(box_draws_batch_store(d, b), b->page,
-                BOX_RENDER_STREAM_TRANSFORM);
-            out->first_instance = b->first + run->first;
-            out->instance_count = run->count;
+    for (i = 0; i < count; i ++) {
+        const box_draw_batch_t *b = box_draws_batch(d, runs[i].batch);
+        if (!b->ready || b->record_frame != p->frame) {
+            continue;
         }
+
+        box_render_run_t *out = ecs_vec_append_t(NULL, &p->runs, box_render_run_t);
+        out->batch = b->record;
+        out->first = b->first + runs[i].first;
+        out->count = runs[i].count;
     }
 }

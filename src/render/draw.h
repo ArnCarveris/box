@@ -2906,7 +2906,8 @@ void box_draws_order_position(
     box_render_draws_t *d,
     ecs_entity_t e);
 
-/** Add the 2D draws of every view in draw order, as runs of consecutive slots.
+/** Add the runs of the draw order to the packet, pointing at the ordered records of their
+ * batches.
  *
  * @param p The packet
  * @param d The state

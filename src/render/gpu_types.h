@@ -1043,6 +1043,8 @@ typedef struct box_gpu_cull_draw_t {
     uint32_t late;                  /**< Arguments of its late phase, UINT32_MAX for none */
     uint32_t page;                  /**< Page that holds its visible slots */
     uint32_t base;                  /**< First of its entries in the visible slots of the page */
+    uint32_t first;                 /**< First slot of the instances it tests in the instance
+                                     *   page, unused when its batch is listed */
     uint32_t count;                 /**< Instances it tests */
     bool skip;                      /**< Its cull view skips the batch by its bounds: a pass
                                      *   records no draw but requests its pipelines, as when it
@@ -1324,6 +1326,8 @@ typedef struct box_gpu_cull_page_t {
 typedef struct box_gpu_cull_sort_t {
     int32_t phase;                  /**< Phase of the batch, see box_gpu_cull_phase */
     int32_t batch;                  /**< Index of the batch in the packet */
+    int32_t run;                    /**< Index of the run of an ordered batch in the packet, -1
+                                     *   for a batch drawn whole */
     uint64_t state;                 /**< Pipeline state of an opaque mesh batch, else 0 */
     uint64_t material;              /**< Hash of its material group, else 0 */
 } box_gpu_cull_sort_t;

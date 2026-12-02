@@ -2751,10 +2751,13 @@ typedef struct box_render_texture_layers_t {
  *
  * Opaque batches come first in a packet; the blended instances follow as draws of one view,
  * sorted back to front, so they draw after the opaque ones in the order of the packet. Alpha
- * tested opaque batches (cutout) are opaque batches.
+ * tested opaque batches (cutout) are opaque batches. The batches of 2D shapes and glyphs are
+ * ordered: the views of their scene draw them as the runs of the packet (box_render_run_t).
  */
 typedef struct box_render_batch_t {
     int32_t view;               /**< Index of the view that draws it, -1 for every view */
+    bool ordered;               /**< The instances are 2D shapes or glyphs, drawn only as the
+                                 *   runs of the packet that point at the batch, in their order */
     ecs_entity_t scene;         /**< Scene root of the instances, 0 for the default scene */
     uint32_t pipeline;          /**< Shader handle of the pipeline */
     uint32_t blend;             /**< BlendMode of the pipeline, Opaque writes depth */
@@ -2852,6 +2855,16 @@ typedef struct box_render_batch_t {
                                  *   view space x and y over -z for a perspective camera, of view
                                  *   space x and y for an orthographic one */
 } box_render_batch_t;
+
+/** Consecutive slots of an ordered batch (box_render_batch_t.ordered) that draw one after
+ * another. The runs of a packet are the draw order of the 2D shapes and glyphs of each scene,
+ * the runs of one scene consecutive, which every view of the scene draws after its opaque
+ * batches and before its blended draws. */
+typedef struct box_render_run_t {
+    int32_t batch;              /**< Index of the ordered batch in the packet */
+    uint32_t first;             /**< First slot in the instance page of the batch */
+    uint32_t count;             /**< Slots of the run */
+} box_render_run_t;
 
 /** Check whether the instances of a batch have a DrawRange: a near or a far distance.
  *
@@ -3014,7 +3027,7 @@ typedef struct box_render_transition_record_t {
 } box_render_transition_record_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */
-#define BOX_RENDER_PACKET_VECS (35)
+#define BOX_RENDER_PACKET_VECS (36)
 
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
@@ -3051,6 +3064,8 @@ typedef struct box_render_packet_t {
                                      *   the uploads */
             ecs_vec_t views;        /**< box_render_view_t in render order */
             ecs_vec_t batches;      /**< box_render_batch_t */
+            ecs_vec_t runs;         /**< box_render_run_t, the runs of the ordered batches in
+                                     *   draw order, grouped by scene */
             ecs_vec_t targets;      /**< box_render_target_t in the order they render */
             ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
             ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */

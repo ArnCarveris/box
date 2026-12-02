@@ -1119,7 +1119,8 @@ done:
     return;
 }
 
-/** Upload the instances of a batch it needs this frame and add its draw.
+/** Upload the instances of a batch it needs this frame and add the record of an opaque or 2D
+ * batch, the 2D one ordered: the runs of the draw order draw it (box_draws_send_ordered).
  *
  * A stream the batch uploads every frame, or every instance of, uploads its run. Any other
  * stream of a batch that moved to a new run copies the instances of its old run on the GPU
@@ -1178,7 +1179,8 @@ static void box_draws_send_batch(
     b->from_count = 0;
     b->sent = count;
     b->ready = true;
-    if (b->key.blend != Opaque || b->key.pipeline == BOX_RENDER_SHADER_SHAPE2D) {
+    bool shape2d = b->key.pipeline == BOX_RENDER_SHADER_SHAPE2D;
+    if (b->key.blend != Opaque && !shape2d) {
         goto done;
     }
 
@@ -1186,6 +1188,14 @@ static void box_draws_send_batch(
     b->record_frame = p->frame;
     b->record = ecs_vec_count(&p->batches) - 1;
     box_draws_batch_record(d, b, out);
+    if (shape2d) {
+        out->ordered = true;
+        out->instances = box_draws_store_handle(store, b->page, BOX_RENDER_STREAM_TRANSFORM);
+        out->first_instance = b->first;
+        out->instance_count = count;
+        goto done;
+    }
+
     out->impostor = b->key.impostor != 0;
     ecs_os_memcpy_n(out->lods, b->lods, uint32_t, BOX_LOD_LEVELS_MAX);
     box_draws_batch_blend(p, d, b, out);
