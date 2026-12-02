@@ -19,18 +19,20 @@ bool box_ui_can_focus(
         !ecs_has_id(world, e, EcsDisabled) && !ecs_has_id(world, e, EcsPrefab);
 }
 
-ecs_entity_t box_ui_up(
+bool box_ui_is_up(
     const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_id_t id)
+    ecs_entity_t ancestor,
+    ecs_entity_t e)
 {
     int32_t depth = 0;
-    while (e && depth < BOX_UI_DEPTH_MAX && !ecs_has_id(world, e, id)) {
+    bool result = false;
+    while (e && ecs_is_alive(world, e) && !result && depth < BOX_UI_DEPTH_MAX) {
+        result = e == ancestor;
         e = ecs_get_parent(world, e);
         depth ++;
     }
 
-    return depth < BOX_UI_DEPTH_MAX ? e : 0;
+    return result;
 }
 
 /** Write the focus of the state to the FocusStatus singleton when it changed.
@@ -145,7 +147,7 @@ static ecs_entity_t box_ui_scope_of(
 {
     ecs_entity_t parent = e ? ecs_get_parent(world, e) : 0;
 
-    return parent ? box_ui_up(world, parent, FocusScope) : 0;
+    return parent ? ecs_get_target_for_id(world, parent, EcsChildOf, FocusScope) : 0;
 }
 
 /** Check whether an entity is below another one.
@@ -160,16 +162,7 @@ static bool box_ui_below(
     ecs_entity_t e,
     ecs_entity_t ancestor)
 {
-    int32_t depth = 0;
-    bool result = false;
-    e = ecs_get_parent(world, e);
-    while (e && !result && depth < BOX_UI_DEPTH_MAX) {
-        result = e == ancestor;
-        e = ecs_get_parent(world, e);
-        depth ++;
-    }
-
-    return result;
+    return box_ui_is_up(world, ancestor, ecs_get_parent(world, e));
 }
 
 /** Check whether Tab, the entity with the focus kept, can move to an entity of a scope: it is

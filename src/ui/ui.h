@@ -130,17 +130,17 @@ bool box_ui_can_focus(
     const ecs_world_t *world,
     ecs_entity_t e);
 
-/** Check whether an entity or one of its ancestors has an id.
+/** Check whether an entity is an entity or one of its ancestors.
  *
  * @param world The world
- * @param e The entity
- * @param id The id
- * @return The first entity on the way up with the id, 0 when there is none
+ * @param ancestor The entity that may be an ancestor
+ * @param e The entity, 0 for none
+ * @return Whether ancestor is e or above it
  */
-ecs_entity_t box_ui_up(
+bool box_ui_is_up(
     const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_id_t id);
+    ecs_entity_t ancestor,
+    ecs_entity_t e);
 
 /** Move the focus through ecs_script_set_focus, whose to_focus hook publishes Focused and
  * FocusStatus before flecs sends on.blur and on.focus.
