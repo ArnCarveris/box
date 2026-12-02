@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_analyze.c
+ * @file audio/commands/audio_analyze.c
  * @brief The audio.analyze action: a text report of a WAV, a resource of the session or a
  * file, with loudness, peaks, bands, stereo, onsets, tail, silence, clicks, discontinuities
  * and pitch, and a table per bar for a capture of a song.
@@ -8,9 +8,9 @@
  * prints them. The same WAV and span give the same text.
  */
 
-#include "command.h"
-#include "../audio/analyze.h"
-#include "../app/watch.h"
+#include "commands.h"
+#include "../analyze.h"
+#include "../../app/watch.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

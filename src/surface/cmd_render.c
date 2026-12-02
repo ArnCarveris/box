@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_render.c
+ * @file surface/cmd_render.c
  * @brief Render commands: capture cameras and render entities, prefabs or templates on their own.
  *
  * Both commands create an empty PNG resource in the shell session and return it right away.
@@ -11,10 +11,10 @@
  * shadows or effects, so the image does not depend on the views of the world.
  */
 
-#include "command.h"
+#include "commands.h"
 #include "../geometry/shape2d.h"
 #include "../render/render.h"
-#include "../surface/surface.h"
+#include "surface.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
@@ -44,9 +44,6 @@ typedef struct box_cmd_render_job_t {
 /** State of the render commands of a world */
 typedef struct box_cmd_render_t {
     ecs_vec_t jobs;         /**< box_cmd_render_job_t */
-    char *tmp_dir;          /**< Temporary folder of the process the images go in, NULL when
-                             *   none was opened */
-    bool tmp_opened;        /**< The temporary folder was opened, or failed to open */
 } box_cmd_render_t;
 
 /** Free the state of the render commands.
@@ -63,117 +60,7 @@ static void box_cmd_render_free(
     }
 
     ecs_vec_fini_t(NULL, &state->jobs, box_cmd_render_job_t);
-    ecs_os_free(state->tmp_dir);
     ecs_os_free(state);
-}
-
-#ifndef __EMSCRIPTEN__
-
-/** Give a session without resources its resource folder in the temporary folder of the process,
- * shell/<session> in /tmp/box/<pid>.
- *
- * flecs puts the folder in .flecs/shell/<session> of the working directory and deletes it with
- * the session. Session ids repeat between processes, so processes in one directory would share
- * the folder, and the first to close its session would delete the images of the others.
- *
- * Without a temporary folder the session keeps the folder of flecs.
- *
- * @param world The world
- * @param state The state of the render commands
- * @param session The session
- */
-static void box_cmd_render_folder(
-    ecs_world_t *world,
-    box_cmd_render_t *state,
-    ecs_entity_t session)
-{
-    EcsCommandSession *s = ecs_get_mut(world, session, EcsCommandSession);
-    char *shell = NULL, *path = NULL;
-    if (!s || s->resource_path) {
-        goto done;
-    }
-
-    if (!state->tmp_opened) {
-        state->tmp_dir = box_app_tmp_open(world);
-        state->tmp_opened = true;
-    }
-
-    if (!state->tmp_dir) {
-        goto done;
-    }
-
-    shell = flecs_asprintf("%s/shell", state->tmp_dir);
-    path = flecs_asprintf("%s/%llu", shell, (unsigned long long)session);
-    if (ecs_os_mkdir(shell) || ecs_os_mkdir(path)) {
-        ecs_err("cannot create the resource folder '%s'", path);
-        goto done;
-    }
-
-    s->resource_path = path;
-    path = NULL;
-done:
-    ecs_os_free(shell);
-    ecs_os_free(path);
-}
-
-#endif
-
-/** Create a resource in the session of the command that runs and get its file.
- *
- * @param world The world
- * @param state The state of the render commands
- * @param content_type The content type of the resource
- * @param resource Receives the resource
- * @return The file of the resource, NULL in the browser or when the command runs outside of a
- * session; the caller frees it
- */
-static char* box_cmd_render_resource_new(
-    ecs_world_t *world,
-    box_cmd_render_t *state,
-    const char *content_type,
-    ecs_shell_resource_t *resource)
-{
-    ecs_entity_t session = ecs_shell_get_session(world);
-    char *path = NULL;
-#ifdef __EMSCRIPTEN__
-    (void)session;
-    (void)state;
-    (void)content_type;
-    (void)resource;
-    goto done;
-#else
-    if (!session) {
-        ecs_err("resources are only written by commands that run in a shell session");
-        goto done;
-    }
-
-    box_cmd_render_folder(world, state, session);
-    if (ecs_shell_resource_create(world, session, content_type, NULL, 0, resource)) {
-        goto done;
-    }
-
-    path = box_command_resource_file(world, session, resource->name);
-#endif
-done:
-    return path;
-}
-
-char* box_cmd_render_resource(
-    ecs_world_t *world,
-    const char *content_type,
-    ecs_shell_resource_t *resource)
-{
-    ecs_entity_t system = ecs_lookup(world, "box.command.RenderCommands");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-    char *result = NULL;
-    if (!s || !s->ctx) {
-        ecs_err("box.command is not imported");
-        goto done;
-    }
-
-    result = box_cmd_render_resource_new(world, s->ctx, content_type, resource);
-done:
-    return result;
 }
 
 /** Create the PNG resource of an image in the session of the command and get its file.
@@ -193,7 +80,7 @@ static char* box_cmd_render_file(
     (void)resource;
     ecs_err("captures are not available in the browser");
 #else
-    path = box_cmd_render_resource_new(ctx->world, ctx->ctx, "image/png", resource);
+    path = box_command_resource(ctx->world, "image/png", resource);
 #endif
 
     return path;
@@ -776,7 +663,6 @@ static void BoxRenderCommands(
 void box_cmd_render_init(
     ecs_world_t *world)
 {
-    ECS_IMPORT(world, BoxSurface);
     ECS_COMPONENT_DEFINE(world, BoxCommandQueries);
     ecs_singleton_set(world, BoxCommandQueries, {
         .shapes = ecs_query(world, {
@@ -840,4 +726,15 @@ void box_cmd_render_init(
             .callback = box_cmd_render,
             .ctx = state
         });
+}
+
+void box_surface_commands_init(
+    ecs_world_t *world)
+{
+    box_cmd_render_init(world);
+    box_cmd_fit_init(world);
+    box_cmd_camera_init(world);
+    box_cmd_counts_init(world);
+    box_cmd_geometry_init(world);
+    box_cmd_ablate_init(world);
 }

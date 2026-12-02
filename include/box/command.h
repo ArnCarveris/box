@@ -1,7 +1,9 @@
 /**
  * @file box/command.h
- * @brief Box commands for the flecs script shell: input, captures, frame timing, the editor
- * and the log, as script functions in box.command.commands.
+ * @brief Box commands for the flecs script shell, as script functions in box.command.commands.
+ *
+ * box.command registers the logs command; box.input, box.picking, box.surface, box.fps,
+ * box.editor and box.audio import it and register their own commands.
  *
  * Sessions, parsing and the builtin commands (ls, get, set, query, ...) are the flecs shell's.
  * box.command.commands is searched first, so a box command overrides a builtin of its name.

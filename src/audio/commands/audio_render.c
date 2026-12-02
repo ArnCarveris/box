@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_render.c
+ * @file audio/commands/audio_render.c
  * @brief audio.render: a sound, an instrument, a bus stem or a section of the song rendered on
  * its own and faster than real time to a WAV resource, without touching the world that plays.
  *
@@ -12,10 +12,10 @@
  * per frame, so the live sequencer keeps its lookahead.
  */
 
-#include "command.h"
-#include "../audio/module.h"
-#include "../audio/output.h"
-#include "../audio/transport.h"
+#include "commands.h"
+#include "../module.h"
+#include "../output.h"
+#include "../transport.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -112,9 +112,9 @@ typedef struct box_cmd_audio_render_job_t {
 } box_cmd_audio_render_job_t;
 
 /** State of the audio.render command of a world */
-typedef struct box_cmd_audio_render_state_t {
+struct box_cmd_audio_render_state_t {
     ecs_vec_t jobs;         /**< box_cmd_audio_render_job_t*, oldest first */
-} box_cmd_audio_render_state_t;
+};
 
 /** The render whose offline world runs, which receives its log */
 static box_cmd_audio_render_job_t *box_cmd_audio_render_logging;
@@ -1211,21 +1211,14 @@ done:
 
 char* box_cmd_audio_render(
     ecs_world_t *world,
+    box_cmd_audio_render_state_t *state,
     const char *subject,
     int32_t argc,
     const char **options,
     ecs_shell_resource_t *resource)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.command.AudioRenderCommands");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-    box_cmd_audio_render_state_t *state = s ? s->ctx : NULL;
     box_cmd_audio_render_job_t *job = NULL;
     char *result = NULL;
-    if (!state) {
-        ecs_err("box.command is not imported");
-        goto done;
-    }
-
     if (!subject || !subject[0]) {
         ecs_err("missing subject, expected song, a sound, an instrument or a bus");
         goto done;
@@ -1244,7 +1237,7 @@ char* box_cmd_audio_render(
     result = ecs_os_strdup(job->path);
     (void)resource;
 #else
-    job->path = box_cmd_render_resource(world, "audio/wav", resource);
+    job->path = box_command_resource(world, "audio/wav", resource);
     if (job->path) {
         result = ecs_os_strdup(resource->name);
     }
@@ -1331,16 +1324,18 @@ done:
     return result;
 }
 
-void box_cmd_audio_render_init(
+box_cmd_audio_render_state_t* box_cmd_audio_render_init(
     ecs_world_t *world)
 {
     box_cmd_audio_render_state_t *state = ecs_os_calloc_t(box_cmd_audio_render_state_t);
     ecs_vec_init_t(NULL, &state->jobs, box_cmd_audio_render_job_t*, 0);
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "AudioRenderCommands" }),
+        .entity = ecs_entity(world, { .name = "RenderCommands" }),
         .phase = EcsOnStore,
         .run = BoxAudioRenderCommands,
         .ctx = state,
         .ctx_free = box_cmd_audio_render_free
     });
+
+    return state;
 }

@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_meter.c
+ * @file audio/commands/audio_meter.c
  * @brief The audio.meter action: per bus the peak, RMS and loudness over a span of the live
  * output, the gain reduction of its effects and the headroom, for gain staging.
  *
@@ -8,8 +8,8 @@
  * A measurement leaves the AudioMeter of the entities, and which ones have it, alone.
  */
 
-#include "command.h"
-#include "../audio/module.h"
+#include "commands.h"
+#include "../module.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -432,9 +432,7 @@ char* box_cmd_audio_meter_span(
         any = any || (argv[i] && argv[i][0]);
     }
 
-    if (!job) {
-        ecs_err("box.audio is not imported");
-    } else if (any) {
+    if (any) {
         result = box_cmd_meter_start(world, argc, argv);
     } else if (job->done) {
         result = box_cmd_meter_table(world, job);

@@ -902,7 +902,7 @@ void Input_not_imported(void) {
     bool error = false;
     char *out = box_command_run(world, s, "key_press W", &error);
     test_bool(error, true);
-    test_str(out, "error: box.input is not imported");
+    test_str(out, "error: unknown command 'key_press'");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "action_list", &error);

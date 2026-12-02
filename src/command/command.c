@@ -9,6 +9,15 @@
 ECS_COMPONENT_DECLARE(box_cmd_switch_t);
 ECS_COMPONENT_DECLARE(BoxCommandTypes);
 
+/** The temporary folder of the process that the resources of the sessions of a world go in */
+typedef struct BoxCommandFolder {
+    char *path;     /**< The folder, NULL when none was opened */
+    bool opened;    /**< The folder was opened, or failed to open */
+} BoxCommandFolder;
+
+/** The BoxCommandFolder component */
+static ECS_COMPONENT_DECLARE(BoxCommandFolder);
+
 /** Names of the result types of the flecs shell, in the order of box_command_type_t */
 static const char *box_command_type_names[BoxCommandTypeCount] = {
     "CommandInfo", "TreeNode", "ComponentValue", "EntityInfo", "DocInfo", "QueryRow",
@@ -45,45 +54,6 @@ bool box_cmd_switch_apply(
     bool current)
 {
     return state == BoxCmdSwitchToggle ? !current : state == BoxCmdSwitchOn;
-}
-
-bool box_cmd_flip_open(
-    ecs_world_t *world,
-    const char *path,
-    bool *open)
-{
-    ecs_entity_t comp = ecs_lookup(world, path);
-    void *ptr = comp && ecs_has_id(world, comp, ecs_id(EcsComponent)) ?
-        ecs_get_mut_id(world, comp, comp) : NULL;
-    ecs_meta_cursor_t cur;
-    bool result = false;
-    if (!ptr) {
-        ecs_err("the world has no %s, is its module imported?", path);
-        goto done;
-    }
-
-    cur = ecs_meta_cursor(world, comp, ptr);
-    if (ecs_meta_push(&cur) || ecs_meta_member(&cur, "open")) {
-        goto done;
-    }
-
-    *open = !ecs_meta_get_bool(&cur);
-    ecs_meta_set_bool(&cur, *open);
-    ecs_modified_id(world, comp, comp);
-    result = true;
-done:
-    return result;
-}
-
-void box_cmd_toggle_open(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    (void)argc;
-    (void)argv;
-    box_cmd_flip_open(ctx->world, ctx->ctx, result->ptr);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -228,6 +198,103 @@ char* box_command_resource_file(
     return result;
 }
 
+/** Free the path of BoxCommandFolder.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info of the component
+ */
+static void box_command_folder_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    BoxCommandFolder *folders = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(folders[i].path);
+    }
+}
+
+#ifndef __EMSCRIPTEN__
+
+/** Give a session without resources its resource folder in the temporary folder of the process,
+ * shell/<session> in /tmp/box/<pid>.
+ *
+ * flecs puts the folder in .flecs/shell/<session> of the working directory and deletes it with
+ * the session. Session ids repeat between processes, so processes in one directory would share
+ * the folder, and the first to close its session would delete the resources of the others.
+ *
+ * Without a temporary folder the session keeps the folder of flecs.
+ *
+ * @param world The world
+ * @param session The session
+ */
+static void box_command_folder(
+    ecs_world_t *world,
+    ecs_entity_t session)
+{
+    EcsCommandSession *s = ecs_get_mut(world, session, EcsCommandSession);
+    BoxCommandFolder *folder = ecs_singleton_ensure(world, BoxCommandFolder);
+    char *shell = NULL, *path = NULL;
+    if (!s || s->resource_path) {
+        goto done;
+    }
+
+    if (!folder->opened) {
+        folder->path = box_app_tmp_open(world);
+        folder->opened = true;
+    }
+
+    if (!folder->path) {
+        goto done;
+    }
+
+    shell = flecs_asprintf("%s/shell", folder->path);
+    path = flecs_asprintf("%s/%llu", shell, (unsigned long long)session);
+    if (ecs_os_mkdir(shell) || ecs_os_mkdir(path)) {
+        ecs_err("cannot create the resource folder '%s'", path);
+        goto done;
+    }
+
+    s->resource_path = path;
+    path = NULL;
+done:
+    ecs_os_free(shell);
+    ecs_os_free(path);
+}
+
+#endif
+
+char* box_command_resource(
+    ecs_world_t *world,
+    const char *content_type,
+    ecs_shell_resource_t *resource)
+{
+    ecs_entity_t session = ecs_shell_get_session(world);
+    char *path = NULL;
+#ifdef __EMSCRIPTEN__
+    (void)session;
+    (void)content_type;
+    (void)resource;
+#else
+    if (!session) {
+        ecs_err("resources are only written by commands that run in a shell session");
+        goto done;
+    }
+
+    box_command_folder(world, session);
+    if (ecs_shell_resource_create(world, session, content_type, NULL, 0, resource)) {
+        goto done;
+    }
+
+    path = box_command_resource_file(world, session, resource->name);
+done:
+#endif
+    return path;
+}
+
 /** Append a value to a buffer as box_command_format formats it, a vector or array as one
  * element per line.
  *
@@ -367,6 +434,12 @@ void BoxCommandImport(
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, FlecsScriptShell);
     ECS_COMPONENT_DEFINE(world, BoxCommandTypes);
+    ECS_COMPONENT_DEFINE(world, BoxCommandFolder);
+    ecs_set_hooks(world, BoxCommandFolder, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_command_folder_dtor,
+        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
+    });
     BoxCommandTypes *types = ecs_singleton_ensure(world, BoxCommandTypes);
     int32_t i;
     for (i = 0; i < BoxCommandTypeCount; i ++) {
@@ -388,16 +461,6 @@ void BoxCommandImport(
     });
 
     box_logs_init(world);
-    box_cmd_input_init(world);
-    box_cmd_render_init(world);
-    box_cmd_fit_init(world);
-    box_cmd_camera_init(world);
-    box_cmd_audio_init(world);
-    box_cmd_frames_init(world);
-    box_cmd_counts_init(world);
-    box_cmd_edit_init(world);
-    box_cmd_geometry_init(world);
-    box_cmd_ablate_init(world);
 #ifdef __EMSCRIPTEN__
     if (!box_command_web_world) {
         box_command_web_world = world;

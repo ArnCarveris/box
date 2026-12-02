@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_fit.c
+ * @file surface/cmd_fit.c
  * @brief The fit command: move a camera to a tight fit of the scene it draws.
  *
  * The camera keeps its direction and moves to the closest position where the corners of every
@@ -7,7 +7,7 @@
  * corners of the local bounds of the meshes set the fit, so the content fills the view.
  */
 
-#include "command.h"
+#include "commands.h"
 #include "../render/render.h"
 #include <float.h>
 #include <math.h>

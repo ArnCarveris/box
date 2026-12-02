@@ -8,6 +8,7 @@
 
 #define BOX_SURFACE_IMPL
 #include "surface.h"
+#include "commands.h"
 #include "../render/render.h"
 #include "../posix.h"
 #include <math.h>
@@ -830,6 +831,7 @@ void BoxSurfaceImport(
     ECS_MODULE(world, BoxSurface);
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, BoxRender);
+    ECS_IMPORT(world, BoxCommand);
 
     ECS_META_COMPONENT(world, Anisotropy);
     ECS_META_COMPONENT(world, TextureQuality);
@@ -898,4 +900,6 @@ void BoxSurfaceImport(
         .run = BoxSurfaceExtract,
         .ctx = state
     });
+
+    box_surface_commands_init(world);
 }

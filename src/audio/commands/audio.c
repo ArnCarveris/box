@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio.c
+ * @file audio/commands/audio.c
  * @brief The audio command: the status of the audio, its transport, its buses and their insert
  * slots, its instruments, its tracks with their note and audio placements, sounding notes and
  * playing audio clips, its emitters with their plays and skips, its macros with their maps, the
@@ -15,8 +15,8 @@
  * it works with every output; in the browser it goes to the file system of the page.
  */
 
-#include "command.h"
-#include "../audio/module.h"
+#include "commands.h"
+#include "../module.h"
 #include <stdlib.h>
 #include <math.h>
 
@@ -903,45 +903,13 @@ static char* box_cmd_audio_capture(
         path = NULL;
     }
 #else
-    path = box_cmd_render_resource(world, "audio/wav", resource);
+    path = box_command_resource(world, "audio/wav", resource);
     if (path && !box_audio_capture(world, (float)seconds, path)) {
         result = ecs_os_strdup(resource->name);
     }
 #endif
 done:
     ecs_os_free(path);
-
-    return result;
-}
-
-/** Tell whether box.audio is imported, logging an error when it is not.
- *
- * @param world The world
- * @return Whether box.audio is imported
- */
-static bool box_cmd_audio_ready(
-    ecs_world_t *world)
-{
-    bool result = ecs_id(AudioSettings) && box_audio_module_get(world);
-    if (!result) {
-        ecs_err("box.audio is not imported");
-    }
-
-    return result;
-}
-
-/** Tell whether the sequencer of box.audio is imported, logging an error when it is not.
- *
- * @param world The world
- * @return Whether Track is registered
- */
-static bool box_cmd_audio_sequencer_ready(
-    ecs_world_t *world)
-{
-    bool result = ecs_id(Track) != 0;
-    if (!result) {
-        ecs_err("box.audio is not imported");
-    }
 
     return result;
 }
@@ -1052,9 +1020,7 @@ static void box_cmd_audio_status_cmd(
 {
     (void)argc;
     (void)argv;
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_print(ctx->world);
-    }
+    *(char**)result->ptr = box_cmd_audio_print(ctx->world);
 }
 
 /** The audio.volume command: set the master volume.
@@ -1071,9 +1037,7 @@ static void box_cmd_audio_volume_cmd(
     ecs_value_t *result)
 {
     (void)argc;
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_volume(ctx->world, *(const float*)argv[0].ptr);
-    }
+    *(char**)result->ptr = box_cmd_audio_volume(ctx->world, *(const float*)argv[0].ptr);
 }
 
 /** The audio.mute command: set or toggle the mute of everything.
@@ -1089,10 +1053,8 @@ static void box_cmd_audio_mute_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_mute(ctx->world,
-            box_cmd_switch_arg(argc, argv, 0));
-    }
+    *(char**)result->ptr = box_cmd_audio_mute(ctx->world,
+        box_cmd_switch_arg(argc, argv, 0));
 }
 
 /** The audio.mute_bus command: set or toggle the mute of a bus.
@@ -1108,10 +1070,8 @@ static void box_cmd_audio_mute_bus_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_bus_mute(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
-    }
+    *(char**)result->ptr = box_cmd_audio_bus_mute(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
 }
 
 /** The audio.solo command: set or toggle the solo of a bus.
@@ -1127,10 +1087,8 @@ static void box_cmd_audio_solo_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_solo(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
-    }
+    *(char**)result->ptr = box_cmd_audio_solo(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
 }
 
 /** The audio.bypass command: bypass an effect, or stop bypassing it.
@@ -1146,10 +1104,8 @@ static void box_cmd_audio_bypass_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_bypass(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
-    }
+    *(char**)result->ptr = box_cmd_audio_bypass(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
 }
 
 /** The audio.note command: play one note of a sound or an instrument now.
@@ -1165,12 +1121,10 @@ static void box_cmd_audio_note_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_note(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg(argc, argv, 1),
-            argc > 2 ? (double)*(const float*)argv[2].ptr : 1.0,
-            argc > 3 ? (double)*(const float*)argv[3].ptr : BOX_CMD_AUDIO_NOTE_DUR);
-    }
+    *(char**)result->ptr = box_cmd_audio_note(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg(argc, argv, 1),
+        argc > 2 ? (double)*(const float*)argv[2].ptr : 1.0,
+        argc > 3 ? (double)*(const float*)argv[3].ptr : BOX_CMD_AUDIO_NOTE_DUR);
 }
 
 /** The audio.play command: play the transport.
@@ -1188,12 +1142,10 @@ static void box_cmd_audio_play_cmd(
 {
     (void)argc;
     (void)argv;
-    if (box_cmd_audio_ready(ctx->world)) {
-        Transport *tr = ecs_singleton_ensure(ctx->world, Transport);
-        tr->playing = true;
-        *(char**)result->ptr = flecs_asprintf("playing from %.3f", tr->position);
-        ecs_singleton_modified(ctx->world, Transport);
-    }
+    Transport *tr = ecs_singleton_ensure(ctx->world, Transport);
+    tr->playing = true;
+    *(char**)result->ptr = flecs_asprintf("playing from %.3f", tr->position);
+    ecs_singleton_modified(ctx->world, Transport);
 }
 
 /** The audio.stop command: stop the transport.
@@ -1211,11 +1163,9 @@ static void box_cmd_audio_stop_cmd(
 {
     (void)argc;
     (void)argv;
-    if (box_cmd_audio_ready(ctx->world)) {
-        ecs_singleton_ensure(ctx->world, Transport)->playing = false;
-        ecs_singleton_modified(ctx->world, Transport);
-        *(char**)result->ptr = ecs_os_strdup("stopped");
-    }
+    ecs_singleton_ensure(ctx->world, Transport)->playing = false;
+    ecs_singleton_modified(ctx->world, Transport);
+    *(char**)result->ptr = ecs_os_strdup("stopped");
 }
 
 /** The audio.seek command: move the transport to a position in beats.
@@ -1232,10 +1182,6 @@ static void box_cmd_audio_seek_cmd(
     ecs_value_t *result)
 {
     double beats = box_cmd_audio_arg_number(argc, argv, 0, 0);
-    if (!box_cmd_audio_ready(ctx->world)) {
-        goto done;
-    }
-
     if (!isfinite(beats)) {
         ecs_err("invalid position %g, expected beats", beats);
         goto done;
@@ -1262,10 +1208,6 @@ static void box_cmd_audio_tempo_cmd(
     ecs_value_t *result)
 {
     double bpm = box_cmd_audio_arg_number(argc, argv, 0, 0);
-    if (!box_cmd_audio_ready(ctx->world)) {
-        goto done;
-    }
-
     if (!(bpm >= 20) || bpm > 999) {
         ecs_err("invalid tempo %g, expected 20 to 999", bpm);
         goto done;
@@ -1291,10 +1233,8 @@ static void box_cmd_audio_song_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_song_set(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0));
-    }
+    *(char**)result->ptr = box_cmd_audio_song_set(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0));
 }
 
 /** The audio.capture command: record the master output to a WAV resource.
@@ -1311,10 +1251,8 @@ static void box_cmd_audio_capture_cmd(
     ecs_value_t *result)
 {
     (void)argc;
-    if (box_cmd_audio_ready(ctx->world)) {
-        box_cmd_audio_resource_set(result, box_cmd_audio_capture(ctx->world,
-            (double)*(const float*)argv[0].ptr, box_cmd_audio_resource(result)));
-    }
+    box_cmd_audio_resource_set(result, box_cmd_audio_capture(ctx->world,
+        (double)*(const float*)argv[0].ptr, box_cmd_audio_resource(result)));
 }
 
 /** The audio.render command: render a subject on its own to a WAV resource.
@@ -1332,11 +1270,9 @@ static void box_cmd_audio_render_cmd(
 {
     const char *options[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 1, options);
-    if (box_cmd_audio_ready(ctx->world)) {
-        box_cmd_audio_resource_set(result, box_cmd_audio_render(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), count, options,
-            box_cmd_audio_resource(result)));
-    }
+    box_cmd_audio_resource_set(result, box_cmd_audio_render(ctx->world, ctx->ctx,
+        box_cmd_audio_arg(argc, argv, 0), count, options,
+        box_cmd_audio_resource(result)));
 }
 
 /** The audio.analyze command: print the analysis of a WAV.
@@ -1352,11 +1288,9 @@ static void box_cmd_audio_analyze_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_analyze(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg_number(argc, argv, 1, 0),
-            box_cmd_audio_arg_number(argc, argv, 2, -1));
-    }
+    *(char**)result->ptr = box_cmd_audio_analyze(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg_number(argc, argv, 1, 0),
+        box_cmd_audio_arg_number(argc, argv, 2, -1));
 }
 
 /** The audio.diff command: print how one WAV differs from another.
@@ -1372,12 +1306,10 @@ static void box_cmd_audio_diff_cmd(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_diff(ctx->world,
-            box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg(argc, argv, 1),
-            box_cmd_audio_arg_number(argc, argv, 2, 0),
-            box_cmd_audio_arg_number(argc, argv, 3, -1));
-    }
+    *(char**)result->ptr = box_cmd_audio_diff(ctx->world,
+        box_cmd_audio_arg(argc, argv, 0), box_cmd_audio_arg(argc, argv, 1),
+        box_cmd_audio_arg_number(argc, argv, 2, 0),
+        box_cmd_audio_arg_number(argc, argv, 3, -1));
 }
 
 /** The audio.plot command: draw a PNG resource of a WAV.
@@ -1395,10 +1327,8 @@ static void box_cmd_audio_plot_cmd(
 {
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 0, args);
-    if (box_cmd_audio_ready(ctx->world)) {
-        box_cmd_audio_resource_set(result, box_cmd_audio_plot(ctx->world, count, args,
-            box_cmd_audio_resource(result)));
-    }
+    box_cmd_audio_resource_set(result, box_cmd_audio_plot(ctx->world, count, args,
+        box_cmd_audio_resource(result)));
 }
 
 /** The audio.meter command: measure the levels of the buses over a span of the live output.
@@ -1416,9 +1346,7 @@ static void box_cmd_audio_meter_cmd(
 {
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 0, args);
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_meter_span(ctx->world, count, args);
-    }
+    *(char**)result->ptr = box_cmd_audio_meter_span(ctx->world, count, args);
 }
 
 /** The audio.check command: lint the song or the tracks of the scene.
@@ -1436,9 +1364,7 @@ static void box_cmd_audio_check_cmd(
 {
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 0, args);
-    if (box_cmd_audio_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_check(ctx->world, count, args);
-    }
+    *(char**)result->ptr = box_cmd_audio_check(ctx->world, count, args);
 }
 
 /** The audio.notes command: print the notes of a track per bar, or as a piano roll.
@@ -1456,9 +1382,7 @@ static void box_cmd_audio_notes_cmd(
 {
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 0, args);
-    if (box_cmd_audio_sequencer_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_notes(ctx->world, count, args);
-    }
+    *(char**)result->ptr = box_cmd_audio_notes(ctx->world, count, args);
 }
 
 /** The audio.chords command: print the chords and the key of a section.
@@ -1476,9 +1400,7 @@ static void box_cmd_audio_chords_cmd(
 {
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_audio_arg_list(argc, argv, 0, args);
-    if (box_cmd_audio_sequencer_ready(ctx->world)) {
-        *(char**)result->ptr = box_cmd_audio_chords(ctx->world, count, args);
-    }
+    *(char**)result->ptr = box_cmd_audio_chords(ctx->world, count, args);
 }
 
 /** Add the optional string parameters of a command that takes a list of options.
@@ -1665,10 +1587,12 @@ static void box_cmd_audio_init_transport(
  *
  * @param world The world
  * @param audio The audio command
+ * @param renders The state of the renders of audio.render
  */
 static void box_cmd_audio_init_wav(
     ecs_world_t *world,
-    ecs_entity_t audio)
+    ecs_entity_t audio,
+    box_cmd_audio_render_state_t *renders)
 {
     box_cmd_audio_sub(world, audio, "Record the master output to a 16 bit stereo WAV resource",
         (ecs_function_desc_t){
@@ -1688,7 +1612,8 @@ static void box_cmd_audio_init_wav(
             { .name = "subject", .type = ecs_id(ecs_string_t),
               .brief = "song, or the path of a sound, an instrument or a bus" }
         },
-        .callback = box_cmd_audio_render_cmd
+        .callback = box_cmd_audio_render_cmd,
+        .ctx = renders
     };
     box_cmd_audio_options(&render, 1, "options",
         "key=value: note, vel, dur, tail, bars, beats, solo or mute");
@@ -1804,9 +1729,7 @@ static void box_cmd_audio_init_sequencer(
 void box_cmd_audio_init(
     ecs_world_t *world)
 {
-    ECS_IMPORT(world, BoxAudio);
-    box_cmd_audio_render_init(world);
-
+    box_cmd_audio_render_state_t *renders = box_cmd_audio_render_init(world);
     ecs_entity_t audio = box_command_register(world,
         "Print the audio state, transport, song, buses, instruments, tracks, emitters and "
         "macros; the audio.* commands change and inspect it",
@@ -1818,6 +1741,6 @@ void box_cmd_audio_init(
 
     box_cmd_audio_init_mixer(world, audio);
     box_cmd_audio_init_transport(world, audio);
-    box_cmd_audio_init_wav(world, audio);
+    box_cmd_audio_init_wav(world, audio, renders);
     box_cmd_audio_init_sequencer(world, audio);
 }

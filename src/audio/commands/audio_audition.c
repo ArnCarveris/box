@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_audition.c
+ * @file audio/commands/audio_audition.c
  * @brief The audition actions of the audio command: solo and mute a bus, bypass an effect and
  * play one note of a sound or an instrument.
  *
@@ -11,8 +11,8 @@
  * box.command.audition, at the default root of A4.
  */
 
-#include "command.h"
-#include "../audio/module.h"
+#include "commands.h"
+#include "../module.h"
 #include <stdlib.h>
 #include <ctype.h>
 #include <math.h>

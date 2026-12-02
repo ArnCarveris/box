@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_audio_check.c
+ * @file audio/commands/audio_check.c
  * @brief audio.check: a lint of the loaded song, or of the tracks of the scene, that lists the
  * problems visible in its data and in how the engine plays it, each with where it occurs.
  *
@@ -11,9 +11,9 @@
  * programmed ones, before swing and humanize.
  */
 
-#include "command.h"
-#include "../audio/module.h"
-#include "../audio/analyze.h"
+#include "commands.h"
+#include "../module.h"
+#include "../analyze.h"
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>

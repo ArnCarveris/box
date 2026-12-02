@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_ablate.c
+ * @file surface/cmd_ablate.c
  * @brief The ablate command: times the uncapped frames of a view with each of its features off,
  * or at another quality, one at a time, to find what the frames of a scene spend their time on.
  *
@@ -7,7 +7,7 @@
  * and the bakes settled before its frames are timed. A baseline is timed between the sections.
  */
 
-#include "command.h"
+#include "commands.h"
 #include "../render/render.h"
 #include "../app/stats.h"
 #include <math.h>
@@ -537,21 +537,21 @@ done:
 /** Test whether any entity has a component.
  *
  * @param world The world
- * @param id The component, 0 when its module is not imported
+ * @param id The component
  * @return Whether an entity has it
  */
 static bool box_cmd_ablate_any(
     ecs_world_t *world,
     ecs_id_t id)
 {
-    return id && ecs_count_id(world, id) > 0;
+    return ecs_count_id(world, id) > 0;
 }
 
 /** Test whether the view has an enabled effect with a component.
  *
  * @param world The world
  * @param view The view
- * @param id The component, 0 when its module is not imported
+ * @param id The component
  * @return Whether an enabled effect of the view has it
  */
 static bool box_cmd_ablate_has_effect(
@@ -561,7 +561,7 @@ static bool box_cmd_ablate_has_effect(
 {
     bool result = false;
     int32_t i;
-    for (i = 0; id && i < ecs_vec_count(&view->effects); i ++) {
+    for (i = 0; i < ecs_vec_count(&view->effects); i ++) {
         const ViewEffect *e = ecs_vec_get_t(&view->effects, ViewEffect, i);
         result = result || (e->enabled && e->effect && ecs_is_alive(world, e->effect) &&
             ecs_has_id(world, e->effect, id));
@@ -858,20 +858,17 @@ static bool box_cmd_ablate_stable(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    const InProgressTask *tasks = ecs_id(InProgressTask) ?
-        ecs_singleton_get(world, InProgressTask) : NULL;
+    const InProgressTask *tasks = ecs_singleton_get(world, InProgressTask);
     box_render_gpu_stats_t stats;
     bool result = !tasks || !tasks->blocking;
-    if (ecs_id(RenderStatus) && box_render_gpu_stats(world, &stats)) {
+    if (box_render_gpu_stats(world, &stats)) {
         result = result && !stats.pipelines_building && stats.pipelines == abl->pipelines &&
             stats.compiles == abl->compiles;
         abl->pipelines = stats.pipelines;
         abl->compiles = stats.compiles;
     }
 
-    if (ecs_id(RenderStatus)) {
-        result = box_render_bake_progress(world, &abl->bake) != BoxRenderBakeBusy && result;
-    }
+    result = box_render_bake_progress(world, &abl->bake) != BoxRenderBakeBusy && result;
 
     return result;
 }
@@ -879,13 +876,12 @@ static bool box_cmd_ablate_stable(
 /** Get the frames since the start that waited for a free render packet.
  *
  * @param world The world
- * @return The frames, 0 without box.render
+ * @return The frames, 0 before the renderer wrote RenderStatus
  */
 static int32_t box_cmd_ablate_stalls(
     ecs_world_t *world)
 {
-    const RenderStatus *r = ecs_id(RenderStatus) ?
-        ecs_singleton_get(world, RenderStatus) : NULL;
+    const RenderStatus *r = ecs_singleton_get(world, RenderStatus);
 
     return r ? r->stalls : 0;
 }
@@ -1221,8 +1217,7 @@ static char* box_cmd_ablate_progress(
 {
     const box_cmd_ablate_step_t *step = ecs_vec_get_t(
         &abl->steps, box_cmd_ablate_step_t, abl->current);
-    const InProgressTask *tasks = ecs_id(InProgressTask) ?
-        ecs_singleton_get(world, InProgressTask) : NULL;
+    const InProgressTask *tasks = ecs_singleton_get(world, InProgressTask);
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     ecs_strbuf_append(&buf, "ablate: step %d of %d, round %d of %d, %s: ", abl->current + 1,
         ecs_vec_count(&abl->steps), step->round + 1, abl->rounds, step->label);
@@ -1481,18 +1476,11 @@ static void box_cmd_ablate(
     ecs_value_t *result)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t system = ecs_lookup(world, "box.command.Ablate");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-    box_cmd_ablate_t *abl = s ? s->ctx : NULL;
+    box_cmd_ablate_t *abl = ctx->ctx;
     box_cmd_ablate_t opts = {0};
     ecs_entity_t view = 0;
     bool stop = false;
     bool running;
-    if (!abl || !ecs_id(View) || !ecs_id(Scene) || !ecs_id(Surface)) {
-        ecs_err("ablate: box.view and box.surface are not imported");
-        goto done;
-    }
-
     if (box_cmd_ablate_options(world, argc, argv, &opts, &view, &stop)) {
         goto done;
     }
@@ -1532,7 +1520,8 @@ void box_cmd_ablate_init(
     ecs_function_desc_t desc = {
         .name = "ablate",
         .return_type = ecs_id(ecs_string_t),
-        .callback = box_cmd_ablate
+        .callback = box_cmd_ablate,
+        .ctx = abl
     };
     int32_t i;
     abl->world = world;

@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_geometry.c
+ * @file surface/cmd_geometry.c
  * @brief The geometry command and geometry.check: a lint of the 3D shapes of the scene that
  * lists the pairs of shapes with faces that z-fight.
  *
@@ -11,7 +11,7 @@
  * seen when another shape covers it, or when both faces are flat shaded with the same look.
  */
 
-#include "command.h"
+#include "commands.h"
 #include "../geometry/shape2d.h"
 #include <math.h>
 #include <stdio.h>

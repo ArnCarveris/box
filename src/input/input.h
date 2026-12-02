@@ -340,4 +340,11 @@ void box_input_trigger_cursor(
 void BoxInputUpdate(
     ecs_iter_t *it);
 
+/** Register the key, mouse, input, clipboard and action commands.
+ *
+ * @param world The world
+ */
+void box_input_commands_init(
+    ecs_world_t *world);
+
 #endif

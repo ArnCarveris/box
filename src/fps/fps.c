@@ -18,6 +18,7 @@
 #include <box.h>
 #include "load.h"
 #include "gpu.h"
+#include "commands.h"
 #include "../app/clock.h"
 
 /** Frames the update system keeps running after a change, for content that follows it late */
@@ -879,6 +880,7 @@ void BoxFpsImport(
     ECS_IMPORT(world, BoxSpatial);
     ECS_IMPORT(world, BoxTask);
     ECS_IMPORT(world, BoxRender);
+    ECS_IMPORT(world, BoxCommand);
 
     ecs_set_name_prefix(world, "Fps");
     ECS_META_COMPONENT(world, FpsPanel);
@@ -1024,6 +1026,7 @@ void BoxFpsImport(
 
     box_fps_load_init(world);
     box_fps_gpu_init(world, module);
+    box_fps_commands_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),

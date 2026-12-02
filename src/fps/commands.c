@@ -1,5 +1,5 @@
 /**
- * @file command/cmd_frames.c
+ * @file fps/commands.c
  * @brief The fps, load, gpu_stats and frames commands: the fps, load and GPU stats panels, the
  * frame rate cap and the timing of the recent frames.
  *
@@ -10,12 +10,70 @@
  * against the wall time, the presents and the late and dropped frames.
  */
 
-#include "command.h"
+#include "commands.h"
+#include "../command/command.h"
 #include <float.h>
+#include <stddef.h>
 #include <math.h>
 
-/** Path of the FpsPanel singleton, looked up because box.fps is imported after box.command */
-#define BOX_CMD_FPS_COMPONENT "box.fps.Panel"
+/** Flip the bool open of a panel singleton, adding the singleton when the world has none.
+ *
+ * @param world The world
+ * @param panel The panel component, FpsPanel, LoadPanel or GpuPanel
+ * @param size Size of the component
+ * @param offset Offset of the open member in the component
+ * @return Whether the panel is now open
+ */
+static bool box_cmd_panel_flip(
+    ecs_world_t *world,
+    ecs_entity_t panel,
+    size_t size,
+    size_t offset)
+{
+    bool *open = ECS_OFFSET(ecs_ensure_id(world, panel, panel, size), offset);
+    open[0] = !open[0];
+    ecs_modified_id(world, panel, panel);
+
+    return open[0];
+}
+
+/** The load command: show or hide the load panel.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv No arguments
+ * @param result Receives whether the panel is now open
+ */
+static void box_cmd_load(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    (void)argv;
+    *(bool*)result->ptr = box_cmd_panel_flip(ctx->world, ecs_id(LoadPanel),
+        sizeof(LoadPanel), offsetof(LoadPanel, open));
+}
+
+/** The gpu_stats command: show or hide the GPU stats panel.
+ *
+ * @param ctx The call context
+ * @param argc Number of arguments
+ * @param argv No arguments
+ * @param result Receives whether the panel is now open
+ */
+static void box_cmd_gpu_stats(
+    const ecs_function_ctx_t *ctx,
+    int32_t argc,
+    const ecs_value_t *argv,
+    ecs_value_t *result)
+{
+    (void)argc;
+    (void)argv;
+    *(bool*)result->ptr = box_cmd_panel_flip(ctx->world, ecs_id(GpuPanel),
+        sizeof(GpuPanel), offsetof(GpuPanel, open));
+}
 
 /** Append the line of a range of frame times.
  *
@@ -38,7 +96,7 @@ static void box_cmd_frames_range(
  *
  * @param buf The output
  * @param timing The frame timing
- * @param render The render status, NULL when box.render is not imported
+ * @param render The render status, NULL before the renderer wrote it
  */
 static void box_cmd_frames_rate(
     ecs_strbuf_t *buf,
@@ -141,11 +199,9 @@ static void box_cmd_fps(
     double fps;
     App *app;
     if (argc < 1) {
-        bool open;
-        if (box_cmd_flip_open(ctx->world, BOX_CMD_FPS_COMPONENT, &open)) {
-            *(char**)result->ptr = ecs_os_strdup(open ? "true" : "false");
-        }
-
+        bool open = box_cmd_panel_flip(ctx->world, ecs_id(FpsPanel), sizeof(FpsPanel),
+            offsetof(FpsPanel, open));
+        *(char**)result->ptr = ecs_os_strdup(open ? "true" : "false");
         goto done;
     }
 
@@ -155,12 +211,7 @@ static void box_cmd_fps(
         goto done;
     }
 
-    app = ecs_singleton_get_mut(ctx->world, App);
-    if (!app) {
-        ecs_err("box.app is not imported");
-        goto done;
-    }
-
+    app = ecs_singleton_ensure(ctx->world, App);
     app->fps = (float)fps;
     ecs_singleton_modified(ctx->world, App);
     fps = box_app_fps(ctx->world);
@@ -174,7 +225,7 @@ done:
     return;
 }
 
-void box_cmd_frames_init(
+void box_fps_commands_init(
     ecs_world_t *world)
 {
     box_command_register(world,
@@ -194,8 +245,7 @@ void box_cmd_frames_init(
         (ecs_function_desc_t){
             .name = "load",
             .return_type = ecs_id(ecs_bool_t),
-            .callback = box_cmd_toggle_open,
-            .ctx = ECS_CONST_CAST(void*, "box.fps.LoadPanel")
+            .callback = box_cmd_load
         });
 
     box_command_register(world,
@@ -205,8 +255,7 @@ void box_cmd_frames_init(
         (ecs_function_desc_t){
             .name = "gpu_stats",
             .return_type = ecs_id(ecs_bool_t),
-            .callback = box_cmd_toggle_open,
-            .ctx = ECS_CONST_CAST(void*, "box.fps.GpuPanel")
+            .callback = box_cmd_gpu_stats
         });
 
     box_command_register(world,

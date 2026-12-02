@@ -2,7 +2,9 @@
 
 Box commands for the flecs script shell: captures, renders, camera fit, frame timing, the editor,
 logs, geometry and audio inspection, and synthetic input. Module `box.command`
-(`BoxCommandImport`); commands are script functions in `box.command.commands`, which is put at
+(`BoxCommandImport`) holds `logs` and the shell plumbing; `box.input`, `box.picking`,
+`box.surface`, `box.fps`, `box.editor` and `box.audio` register their own commands when they are
+imported. Commands are script functions in `box.command.commands`, which is put at
 the front of `EcsScriptShell.command_paths`, so a box command overrides a flecs builtin of the
 same name. Everything else (`ls`, `get`, `set`, `query`, `tree`, `help`, `quit`, ...) is the
 flecs shell's own. `help` lists every command, `help <cmd>` its parameters.
@@ -41,7 +43,7 @@ curl localhost:27760/shell/session/<id>/resource/<name> -o out.png   # empty unt
 
 ## Input commands
 
-All queue onto the synthetic input queue of `box.input` (fail when it is not imported) and return
+All queue onto the synthetic input queue of `box.input`, which registers them, and return
 the frames until the queue is drained. `dur` is in frames (default 1, max 36000); walks take at
 most 1000 steps.
 

@@ -1,10 +1,10 @@
 /**
- * @file command/cmd_camera.c
+ * @file surface/cmd_camera.c
  * @brief The camera command, camera.freeze, which freezes what the views of a camera cull, shed
  * detail and render shadows for, and camera.cascades, which shows their shadow cascades.
  */
 
-#include "command.h"
+#include "commands.h"
 
 typedef void (*box_cmd_camera_set_t)(
     ecs_world_t *world,

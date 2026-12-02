@@ -122,6 +122,7 @@ void BoxInputImport(
 #else
     ECS_IMPORT(world, FlecsScriptEvent);
 #endif
+    ECS_IMPORT(world, BoxCommand);
 
     ECS_META_COMPONENT(world, Key);
     ECS_META_COMPONENT(world, KeyState);
@@ -175,4 +176,5 @@ void BoxInputImport(
 
     box_input_actions_import(world);
     box_input_focus_screen(world, screen);
+    box_input_commands_init(world);
 }

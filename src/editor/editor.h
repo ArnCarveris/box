@@ -38,4 +38,11 @@ void box_editor_ui_sync(
     const OverlayStatus *status,
     const Editor *editor);
 
+/** Register the edit command that opens and closes the editor.
+ *
+ * @param world The world
+ */
+void box_editor_commands_init(
+    ecs_world_t *world);
+
 #endif

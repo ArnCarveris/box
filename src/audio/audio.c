@@ -8,6 +8,7 @@
 #define BOX_AUDIO_IMPL
 #include "module.h"
 #include "../jobs/jobs.h"
+#include "commands/commands.h"
 #include <stdio.h>
 #include <math.h>
 #include "../posix.h"
@@ -1068,6 +1069,7 @@ void BoxAudioImport(
     ECS_IMPORT(world, BoxView);
     ECS_IMPORT(world, BoxJobs);
     ECS_IMPORT(world, BoxCurve);
+    ECS_IMPORT(world, BoxCommand);
 
     ecs_set_name_prefix(world, "Audio");
 
@@ -1111,4 +1113,5 @@ void BoxAudioImport(
     box_audio_functions_init(world);
 
     ecs_set_name_prefix(world, NULL);
+    box_cmd_audio_init(world);
 }

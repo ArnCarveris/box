@@ -696,6 +696,7 @@ void BoxPickingImport(
     ECS_IMPORT(world, BoxInput);
     ECS_IMPORT(world, BoxRender);
     ECS_IMPORT(world, BoxSpatial);
+    ECS_IMPORT(world, BoxCommand);
 
     ECS_TAG_DEFINE(world, Interactive);
     ECS_TAG_DEFINE(world, InputBlocker);
@@ -748,4 +749,6 @@ void BoxPickingImport(
         .cancel = box_pick_scroll_cancel,
         .ctx = st
     });
+
+    box_picking_commands_init(world);
 }

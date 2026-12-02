@@ -86,6 +86,7 @@ void BoxEditorImport(
     ECS_IMPORT(world, BoxInput);
     ECS_IMPORT(world, BoxPicking);
     ECS_IMPORT(world, BoxUi);
+    ECS_IMPORT(world, BoxCommand);
 
     ecs_set_name_prefix(world, "Editor");
     ECS_META_COMPONENT(world, EditorSide);
@@ -121,6 +122,8 @@ void BoxEditorImport(
         .callback = box_editor_on_set,
         .ctx = ed
     });
+
+    box_editor_commands_init(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),
