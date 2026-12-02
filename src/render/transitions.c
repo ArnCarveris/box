@@ -378,13 +378,70 @@ static void box_transition_material_visit(
     }
 }
 
-/** Add what reads a material value of an entity: the entity and its IsA instances, down
- * every level, which reaches every affected slot as Transition is inherited over IsA. The ones
- * that own a slot of the material table patch it, the drawn 2D entities their shading.
+/** A walk of the IsA instances of an entity with a material transition */
+typedef struct box_transition_material_walk_t {
+    box_render_draws_t *d;          /**< The draws, with the material table */
+    double time;                    /**< World time, the time of the packet */
+    box_transition_table_t t;       /**< What the entities of the table of the walk read */
+    const TransitionNode *ids;      /**< TransitionNode column of that table, NULL for none */
+    const Shape2D *shapes;          /**< Shape2D column of that table when it owns one */
+} box_transition_material_walk_t;
+
+/** Resolve what the entities of a table read for a walk of material instances.
  *
- * The instances are walked per table, which resolves where their material values come from
- * once. A table without a slot or 2D or text shading is skipped but for its IsA bases, so a
- * prefab whose mesh instances inherit its material visits the prefab alone.
+ * A table without a slot or 2D or text shading is skipped but for its IsA bases, so a prefab
+ * whose mesh instances inherit its material visits the prefab alone.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param table The table
+ * @param ctx The walk, a box_transition_material_walk_t
+ * @return Whether its entities read a material value
+ */
+static bool box_transition_material_table(
+    const ecs_world_t *world,
+    const box_render_transitions_t *s,
+    const ecs_table_t *table,
+    void *ctx)
+{
+    box_transition_material_walk_t *w = ctx;
+    box_transitions_table_resolve(world, s, table, &w->t);
+    w->ids = ecs_table_get_id(world, table, ecs_id(TransitionNode), 0);
+    w->shapes = w->t.shape_owned ? ecs_table_get_id(world, table, ecs_id(Shape2D), 0) : NULL;
+
+    return w->t.reads;
+}
+
+/** Add what reads a material value of an entity of a walk: the ones that own a slot of the
+ * material table patch it, the drawn 2D entities their shading.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param e The entity
+ * @param row Its row in the table of the walk, -1 for the entity the walk starts at
+ * @param ctx The walk, a box_transition_material_walk_t
+ */
+static void box_transition_material_instance(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    ecs_entity_t e,
+    int32_t row,
+    void *ctx)
+{
+    box_transition_material_walk_t *w = ctx;
+    if (row < 0) {
+        box_transition_material_visit(world, s, w->d, &w->t, e, box_render_transitions_node(s, e),
+            box_transitions_table_shape(world, &w->t, e), w->time);
+    } else {
+        box_transition_material_visit(world, s, w->d, &w->t, e,
+            box_transitions_table_own(s, w->ids, row, e),
+            w->shapes ? &w->shapes[row] : w->t.shape, w->time);
+    }
+}
+
+/** Add what reads a material value of an entity: the entity and its IsA instances, down
+ * every level, which reaches every affected slot as Transition is inherited over IsA. The
+ * instances are walked per table, which resolves where their material values come from once.
  *
  * @param world The world
  * @param s The state of the extract
@@ -399,59 +456,9 @@ static void box_transition_material_walk(
     ecs_entity_t e,
     double time)
 {
-    box_transition_table_t t;
-    int32_t i, row;
-    ecs_vec_clear(&s->instances);
-    if (!ecs_map_get(&s->visited, e)) {
-        ecs_map_insert(&s->visited, e, 1);
-        box_transitions_table_resolve(world, s, ecs_get_table(world, e), &t);
-        box_transition_material_visit(world, s, d, &t, e, box_render_transitions_node(s, e),
-            box_transitions_table_shape(world, &t, e), time);
-        *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
-    }
-
-    while (ecs_vec_count(&s->instances)) {
-        ecs_entity_t cur = *ecs_vec_last_t(&s->instances, ecs_entity_t);
-        ecs_vec_remove_last(&s->instances);
-        ecs_vec_clear(&s->instance_tables);
-        ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, cur));
-        while (ecs_each_next(&it)) {
-            *ecs_vec_append_t(NULL, &s->instance_tables, ecs_table_t*) = it.table;
-        }
-
-        for (i = 0; i < ecs_vec_count(&s->instance_tables); i ++) {
-            ecs_table_t *table = *ecs_vec_get_t(&s->instance_tables, ecs_table_t*, i);
-            bool bases = ecs_table_has_flags(table, EcsTableHasTraversable);
-            box_transitions_table_resolve(world, s, table, &t);
-            if (!t.reads && !bases) {
-                continue;
-            }
-
-            const ecs_entity_t *entities = ecs_table_entities(table);
-            const TransitionNode *ids = ecs_table_get_id(
-                world, table, ecs_id(TransitionNode), 0);
-            const Shape2D *shapes = t.shape_owned
-                ? ecs_table_get_id(world, table, ecs_id(Shape2D), 0) : NULL;
-            for (row = 0; row < ecs_table_count(table); row ++) {
-                ecs_entity_t inst = entities[row];
-                bool base = bases && ecs_id_in_use(world, ecs_pair(EcsIsA, inst));
-                if ((!t.reads && !base) || ecs_map_get(&s->visited, inst)) {
-                    continue;
-                }
-
-                ecs_map_insert(&s->visited, inst, 1);
-                if (t.reads) {
-                    box_transition_material_visit(world, s, d, &t, inst,
-                        box_transitions_table_own(s, ids, row, inst),
-                        shapes ? &shapes[row] : t.shape, time);
-                }
-
-                if (base) {
-                    *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = inst;
-                }
-            }
-        }
-    }
+    box_transition_material_walk_t w = { .d = d, .time = time };
+    box_transitions_each_instance(world, s, e, &s->visited, box_transition_material_table,
+        box_transition_material_instance, &w);
 }
 
 /** Add the drawn 2D shape of a node with an active Border transition that no walk of a

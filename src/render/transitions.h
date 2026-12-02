@@ -241,46 +241,59 @@ bool box_transitions_opts(
     const TransitionSpec *spec,
     bool remove);
 
-/** Whether the instances of a table take part in a walk of IsA instances.
+/** Whether the instances of a table take part in a walk of IsA instances. It is called for
+ * the table of the entity the walk starts at and before the entities of each table of
+ * instances, so it may resolve what the entities of the table read into the context.
  *
  * @param world The world
  * @param s The state of the extract
  * @param table A table of IsA instances
+ * @param ctx The context of the walk
  * @return Whether the walk visits its entities
  */
 typedef bool (*box_transitions_table_filter_t)(
     const ecs_world_t *world,
     const box_render_transitions_t *s,
-    const ecs_table_t *table);
+    const ecs_table_t *table,
+    void *ctx);
 
 /** What a walk of IsA instances does with each entity it visits.
  *
  * @param world The world
  * @param s The state of the extract
  * @param e The entity
+ * @param row Row of the entity in the table the filter saw last, -1 for the entity the walk
+ *            starts at
  * @param ctx The context of the walk
  */
 typedef void (*box_transitions_instance_action_t)(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    int32_t row,
     void *ctx);
 
-/** Visit an entity and its IsA instances, down every level. The instances of a table the filter
- * rejects are visited only when they are IsA bases themselves, so the walk reaches their
- * instances.
+/** Visit an entity and its IsA instances, down every level. The entity is visited whatever the
+ * filter returns; the instances of a table the filter rejects are not visited, but the walk
+ * passes through the ones that are IsA bases themselves to reach their instances.
+ *
+ * The tables of the instances of an entity are listed before they are visited, so an action may
+ * move an entity to another table.
  *
  * @param world The world
- * @param s The state of the extract, whose instances vector holds the walk
+ * @param s The state of the extract, whose instances and instance_tables vectors hold the walk
  * @param e The entity
+ * @param visited Entities to skip, which receives the visited ones, NULL to visit an entity that
+ *                two bases reach twice
  * @param filter The tables whose instances are visited, NULL for every table
  * @param action What to do with each visited entity
- * @param ctx The context of the action
+ * @param ctx The context of the filter and the action
  */
 void box_transitions_each_instance(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    ecs_map_t *visited,
     box_transitions_table_filter_t filter,
     box_transitions_instance_action_t action,
     void *ctx);

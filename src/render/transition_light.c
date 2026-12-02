@@ -146,13 +146,17 @@ done:
  * @param world The world
  * @param s The state of the extract
  * @param table The table
+ * @param ctx Unused
  * @return Whether the walk adds the entities of the table
  */
 static bool box_transition_light_reads(
     const ecs_world_t *world,
     const box_render_transitions_t *s,
-    const ecs_table_t *table)
+    const ecs_table_t *table,
+    void *ctx)
 {
+    (void)ctx;
+
     return s->leaving || ecs_table_has_id(world, table, ecs_id(PointLight)) ||
         ecs_table_has_id(world, table, ecs_id(SpotLight)) ||
         ecs_table_has_id(world, table, ecs_id(DirectionalLight));
@@ -163,14 +167,17 @@ static bool box_transition_light_reads(
  * @param world The world
  * @param s The state of the extract
  * @param e The entity
+ * @param row Unused
  * @param ctx World time, the time of the packet, a double
  */
 static void box_transition_light_visit(
     ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
+    int32_t row,
     void *ctx)
 {
+    (void)row;
     box_transition_light_add(world, s, e, *(const double*)ctx);
 }
 
@@ -200,8 +207,8 @@ void box_transitions_lights(
             ecs_is_alive(world, node->entity))
         {
             double time = p->time;
-            box_transitions_each_instance(world, s, node->entity, box_transition_light_reads,
-                box_transition_light_visit, &time);
+            box_transitions_each_instance(world, s, node->entity, NULL,
+                box_transition_light_reads, box_transition_light_visit, &time);
         }
     }
 }
