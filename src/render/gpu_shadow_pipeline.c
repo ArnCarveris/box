@@ -360,6 +360,66 @@ done:
     return;
 }
 
+/** The shadow pipelines and state of a box_gpu_shadow_draw */
+typedef struct box_gpu_shadow_run_t {
+    WGPURenderPipeline plain;       /**< Pipeline of the plain meshes */
+    WGPURenderPipeline alpha;       /**< Pipeline of the alpha tested meshes, NULL for none */
+    bool point;                     /**< Whether it renders a face of a point light */
+    WGPUBindGroup untextured;       /**< Material group of the meshes not alpha tested */
+    bool complete;                  /**< Every variant pipeline the draws need exists */
+} box_gpu_shadow_run_t;
+
+/** Get what a mesh binds in a shadow pass.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch
+ * @param ctx The box_gpu_shadow_run_t
+ * @param out Receives what the draw binds
+ * @return Whether the pass draws the batch
+ */
+static bool box_gpu_shadow_resolve(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out)
+{
+    box_gpu_shadow_run_t *run = ctx;
+    bool result = !b->impostor || (!run->point && run->alpha);
+    if (!result) {
+        goto done;
+    }
+
+    bool cutout = b->cutout && run->alpha;
+    bool blend = cutout && box_gpu_texture_blends(b);
+    bool data = (cutout || b->wind) && box_gpu_vertex_data(gpu, b);
+    bool range = !run->point && box_render_batch_ranged(b);
+    out->pipeline = cutout ? run->alpha : run->plain;
+    if (blend || b->surface || b->wind || data || range || b->impostor) {
+        out->pipeline = box_gpu_shadow_variant(gpu, run->point, cutout, blend, b->surface,
+            b->wind, data, range, b->impostor);
+        run->complete = run->complete && out->pipeline != NULL;
+    }
+
+    if (!out->pipeline && !b->surface && !b->wind && !range && !b->impostor) {
+        cutout = false;
+        out->pipeline = run->plain;
+    }
+
+    if (!out->pipeline) {
+        goto done;
+    }
+
+    if (!cutout && !run->untextured) {
+        run->untextured = box_gpu_material_group(gpu, packet, &(box_render_batch_t){0});
+    }
+
+    out->material = cutout ? box_gpu_material_group(gpu, packet, b) : run->untextured;
+done:
+    return result;
+}
+
 bool box_gpu_shadow_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
@@ -370,63 +430,17 @@ bool box_gpu_shadow_draw(
     bool point,
     bool counted)
 {
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup instances = NULL, material = NULL, untextured = NULL;
-    bool result = true;
-    int32_t i, sweep;
-    for (sweep = 0; sweep < BOX_GPU_DEPTH_SWEEPS; sweep ++) {
-        for (i = 0; i < cv->draw_count; i ++) {
-            const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-                &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
-            const box_render_batch_t *b = ecs_vec_get_t(
-                &packet->batches, box_render_batch_t, d->batch);
-            if (box_gpu_depth_sweep(b) != sweep || (b->impostor && (point || !alpha))) {
-                continue;
-            }
-
-            bool cutout = b->cutout && alpha;
-            bool blend = cutout && box_gpu_texture_blends(b);
-            bool data = (cutout || b->wind) && box_gpu_vertex_data(gpu, b);
-            bool range = !point && box_render_batch_ranged(b);
-            WGPURenderPipeline pipeline = cutout ? alpha : plain;
-
-            if (blend || b->surface || b->wind || data || range || b->impostor) {
-                pipeline = box_gpu_shadow_variant(gpu, point, cutout, blend, b->surface, b->wind,
-                    data, range, b->impostor);
-                result = result && pipeline != NULL;
-            }
-
-            if (!pipeline && !b->surface && !b->wind && !range && !b->impostor) {
-                cutout = false;
-                pipeline = plain;
-            }
-
-            if (!pipeline || d->skip) {
-                continue;
-            }
-
-            if (pipeline != bound) {
-                wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-                bound = pipeline;
-            }
-
-            if (!cutout && !untextured) {
-                untextured = box_gpu_material_group(gpu, packet, &(box_render_batch_t){0});
-            }
-
-            WGPUBindGroup group = cutout ? box_gpu_material_group(gpu, packet, b) : untextured;
-            if (group != material) {
-                wgpuRenderPassEncoderSetBindGroup(pass, 2, group, 1, &(uint32_t){0});
-                material = group;
-            }
-
-            if (box_gpu_cull_draw(gpu, pass, packet, d, 1, false, true, &instances) && counted) {
-                gpu->pending.shadow_draws ++;
-            }
-        }
+    box_gpu_shadow_run_t run = {
+        .plain = plain, .alpha = alpha, .point = point, .complete = true
+    };
+    box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
+    int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,
+        &run);
+    if (counted) {
+        gpu->pending.shadow_draws += draws;
     }
 
-    return result;
+    return run.complete;
 }
 
 #endif

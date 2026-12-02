@@ -1568,6 +1568,65 @@ done:
     return result;
 }
 
+void box_gpu_draw_state_reset(
+    box_gpu_draw_state_t *state)
+{
+    state->pipeline = NULL;
+    state->material = NULL;
+    state->kind = 0;
+    state->instances = NULL;
+}
+
+bool box_gpu_draw_bound(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *draw,
+    const box_gpu_draw_bind_t *bind)
+{
+    if (bind->pipeline != state->pipeline) {
+        wgpuRenderPassEncoderSetPipeline(pass, bind->pipeline);
+        state->pipeline = bind->pipeline;
+    }
+
+    if (bind->material != state->material || bind->kind != state->kind) {
+        wgpuRenderPassEncoderSetBindGroup(pass, state->material_group, bind->material, 1,
+            &bind->kind);
+        state->material = bind->material;
+        state->kind = bind->kind;
+    }
+
+    return box_gpu_cull_draw(gpu, pass, packet, draw, state->instance_group, state->late, true,
+        &state->instances);
+}
+
+int32_t box_gpu_draw_run(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_view_t *cv,
+    box_gpu_draw_state_t *state,
+    box_gpu_draw_resolve_t resolve,
+    void *ctx)
+{
+    int32_t i, result = 0;
+    for (i = 0; cv && i < cv->draw_count; i ++) {
+        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
+            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
+        const box_render_batch_t *b = ecs_vec_get_t(
+            &packet->batches, box_render_batch_t, d->batch);
+        box_gpu_draw_bind_t bind = {0};
+        if (!resolve(gpu, packet, b, ctx, &bind) || !bind.pipeline || d->skip) {
+            continue;
+        }
+
+        result += box_gpu_draw_bound(gpu, pass, packet, state, d, &bind);
+    }
+
+    return result;
+}
+
 bool box_gpu_cull_draw_wire(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,

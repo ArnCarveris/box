@@ -557,6 +557,86 @@ bool box_gpu_cull_draw(
     bool shading,
     WGPUBindGroup *bound);
 
+/** What a pass bound for the draws of a cull view, so that a draw binds what changed */
+typedef struct box_gpu_draw_state_t {
+    uint32_t material_group;        /**< Bind group index of the material group */
+    uint32_t instance_group;        /**< Bind group index of the instance page */
+    bool late;                      /**< Draw what the late phase kept */
+    WGPURenderPipeline pipeline;    /**< Pipeline bound last, NULL for none */
+    WGPUBindGroup material;         /**< Material group bound last, NULL for none */
+    uint32_t kind;                  /**< Dynamic offset the material group was bound with */
+    WGPUBindGroup instances;        /**< Instance group bound last, NULL for none */
+} box_gpu_draw_state_t;
+
+/** The pipeline and material group a draw binds */
+typedef struct box_gpu_draw_bind_t {
+    WGPURenderPipeline pipeline;    /**< The pipeline, NULL to leave the draw out */
+    WGPUBindGroup material;         /**< The material group */
+    uint32_t kind;                  /**< Dynamic offset of the material group */
+} box_gpu_draw_bind_t;
+
+/** Get what a draw of a box_gpu_draw_run binds.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch of the draw
+ * @param ctx The context of the run
+ * @param out Receives what the draw binds
+ * @return Whether the run draws the batch
+ */
+typedef bool (*box_gpu_draw_resolve_t)(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out);
+
+/** Forget what a pass bound, after something else was drawn in it.
+ *
+ * @param state The state
+ */
+void box_gpu_draw_state_reset(
+    box_gpu_draw_state_t *state);
+
+/** Bind the pipeline and material group of a draw where they changed and record its indirect
+ * draw (box_gpu_cull_draw).
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param state What the pass bound, updated
+ * @param draw The draw
+ * @param bind What the draw binds
+ * @return Whether the draw was recorded
+ */
+bool box_gpu_draw_bound(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    box_gpu_draw_state_t *state,
+    const box_gpu_cull_draw_t *draw,
+    const box_gpu_draw_bind_t *bind);
+
+/** Record the draws of a cull view that a resolve function keeps, in order.
+ *
+ * @param gpu The backend
+ * @param pass The render pass
+ * @param packet The packet
+ * @param cv The cull view, NULL for none
+ * @param state What the pass bound, updated
+ * @param resolve Picks the draws and what they bind
+ * @param ctx Context passed to resolve
+ * @return Draws recorded
+ */
+int32_t box_gpu_draw_run(
+    box_gpu_t *gpu,
+    WGPURenderPassEncoder pass,
+    const box_render_packet_t *packet,
+    const box_gpu_cull_view_t *cv,
+    box_gpu_draw_state_t *state,
+    box_gpu_draw_resolve_t resolve,
+    void *ctx);
+
 /** Record the wire draw of a batch of a cull view (debug_wire.wgsl): the indirect draw of
  * box_gpu_cull_draw with its arguments unchanged, the shared sequence 0, 1, 2, ... as the index
  * buffer and the visible slots at vertex slot 0; the shader loads index and vertex itself.

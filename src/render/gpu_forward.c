@@ -586,12 +586,6 @@ bool box_gpu_prepass_draws(
     return b->view == -1 && box_render_is_mesh(b->pipeline) && b->blend == Opaque;
 }
 
-int32_t box_gpu_depth_sweep(
-    const box_render_batch_t *b)
-{
-    return b->impostor ? 2 : (b->cutout ? 1 : 0);
-}
-
 /** Keep a requested forward pipeline in the cache. Until it exists, a draw of its key uses the
  * pipeline of the module a recompile replaced, which it then releases.
  *

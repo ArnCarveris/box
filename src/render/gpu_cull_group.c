@@ -896,11 +896,11 @@ static void box_gpu_cull_batch_add(
 }
 
 /** Get the phase a batch draws in: plain opaque meshes, then alpha tested opaque meshes, then
- * the runs of the 2D shapes and glyphs, then blended.
+ * impostors, then the runs of the 2D shapes and glyphs, then blended.
  *
- * The alpha tested meshes discard fragments, which turns off early depth rejection for their
- * pipelines, so they draw after the plain ones and are rejected by the depth those wrote. The 2D
- * shapes blend their anti-aliased edges, so they draw over the opaque meshes behind.
+ * The alpha tested meshes and impostor cards discard fragments, so a tiled GPU shades every
+ * fragment of theirs that passes the depth before: they draw after the plain ones and the
+ * cards, the farthest, last. The 2D shapes blend their edges, so they draw over the meshes.
  *
  * @param b The batch
  * @return The phase
@@ -908,13 +908,13 @@ static void box_gpu_cull_batch_add(
 static int32_t box_gpu_cull_phase(
     const box_render_batch_t *b)
 {
-    int32_t result = b->cutout ? 1 : 0;
+    int32_t result = b->impostor ? 2 : (b->cutout ? 1 : 0);
     if (b->pipeline == BOX_RENDER_SHADER_SHAPE2D) {
-        result = 2;
+        result = 3;
     }
 
     if (b->view != -1) {
-        result = 3;
+        result = 4;
     }
 
     return result;
@@ -970,7 +970,7 @@ static void box_gpu_cull_sort_key(
     out->run = -1;
     out->state = 0;
     out->material = 0;
-    if (out->phase > 1) {
+    if (out->phase > 2) {
         goto done;
     }
 

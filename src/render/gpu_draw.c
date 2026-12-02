@@ -1057,6 +1057,56 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
     return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
 }
 
+/** Get what a transmissive mesh binds in the glass depth pass.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch
+ * @param ctx Unused
+ * @param out Receives what the draw binds
+ * @return Whether the pass draws the batch
+ */
+static bool box_gpu_draw_glass_resolve(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out)
+{
+    (void)ctx;
+    if (b->transmissive) {
+        out->pipeline = box_gpu_prepass_pipeline(gpu, b, WGPUTextureFormat_Undefined);
+        out->material = box_gpu_forward_group(gpu, packet, b);
+    }
+
+    return b->transmissive;
+}
+
+/** Get what an opaque mesh binds in a depth prepass.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ * @param b The batch
+ * @param ctx The WGPUTextureFormat of the overdraw count target, Undefined for none
+ * @param out Receives what the draw binds
+ * @return Whether the prepass draws the batch
+ */
+static bool box_gpu_draw_prepass_resolve(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    void *ctx,
+    box_gpu_draw_bind_t *out)
+{
+    bool result = box_gpu_prepass_draws(b);
+    if (result) {
+        out->pipeline = box_gpu_prepass_pipeline(gpu, b, *(const WGPUTextureFormat*)ctx);
+        out->material = box_gpu_forward_group(gpu, packet, b);
+    }
+
+    return result;
+}
+
 /** Record the transmissive draws of a view depth only into the glass depth of its snapshot, a
  * copy of its opaque depth (box_gpu_transmission_glass), so it holds the nearest transmissive
  * surface in front of the opaque depth. Called between two passes, before the fog volumes.
@@ -1080,10 +1130,8 @@ static void box_gpu_draw_glass(
     int32_t slot)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup material = NULL, instances = NULL;
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
-    int32_t i;
     vp->glass = box_gpu_transmission_glass(gpu, vp->snapshot, vp->encoder, vp->depth_texture);
     WGPURenderPassDepthStencilAttachment depth = {
         .view = vp->glass,
@@ -1094,37 +1142,8 @@ static void box_gpu_draw_glass(
         &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "forward glass");
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    for (i = 0; cv && i < cv->draw_count; i ++) {
-        const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-            &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
-        const box_render_batch_t *b = ecs_vec_get_t(
-            &packet->batches, box_render_batch_t, d->batch);
-        if (!b->transmissive) {
-            continue;
-        }
-
-        WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b,
-            WGPUTextureFormat_Undefined);
-        if (!pipeline || d->skip) {
-            continue;
-        }
-
-        if (pipeline != bound) {
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-            bound = pipeline;
-        }
-
-        WGPUBindGroup layers = box_gpu_forward_group(gpu, packet, b);
-        if (layers != material) {
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, layers, 1, &(uint32_t){0});
-            material = layers;
-        }
-
-        if (box_gpu_cull_draw(gpu, pass, packet, d, 2, false, true, &instances)) {
-            gpu->pending.draws ++;
-        }
-    }
-
+    gpu->pending.draws += box_gpu_draw_run(gpu, pass, packet, cv, &state,
+        box_gpu_draw_glass_resolve, NULL);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 }
@@ -1316,9 +1335,7 @@ static void box_gpu_draw_batches(
     int32_t phase)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup material = NULL, instances = NULL;
-    uint32_t material_kind = 0;
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     uint32_t fogged = offset;
     bool sky = phase == 1 || !box_gpu_atmosphere_sky(gpu, v);
@@ -1352,9 +1369,7 @@ static void box_gpu_draw_batches(
         if (i == vp->front && vp->glass) {
             offset = fogged;
             box_gpu_draw_fog_front(gpu, t, vp, format, packet, v, group, offset);
-            bound = NULL;
-            material = NULL;
-            instances = NULL;
+            box_gpu_draw_state_reset(&state);
         }
 
         WGPURenderPipeline pipeline = box_gpu_forward_pipeline(gpu, format, b, phase == 3);
@@ -1362,18 +1377,14 @@ static void box_gpu_draw_batches(
         if (!sky && !mesh) {
             sky = true;
             if (box_gpu_draw_sky(gpu, t, vp->pass, format, v, group, offset)) {
-                bound = NULL;
-                material = NULL;
-                instances = NULL;
+                box_gpu_draw_state_reset(&state);
             }
         }
 
         if (!stars && !mesh) {
             stars = true;
             if (box_gpu_star_fields_draw(gpu, vp->pass, format, packet, v)) {
-                bound = NULL;
-                material = NULL;
-                instances = NULL;
+                box_gpu_draw_state_reset(&state);
             }
         }
 
@@ -1381,17 +1392,13 @@ static void box_gpu_draw_batches(
             particles = true;
             if (box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset,
                 false)) {
-                bound = NULL;
-                material = NULL;
-                instances = NULL;
+                box_gpu_draw_state_reset(&state);
             }
         }
 
         if (vp->snapshots < vp->planned && i == vp->plan[vp->snapshots]) {
             box_gpu_draw_snapshot(gpu, vp, v, group, offset);
-            bound = NULL;
-            material = NULL;
-            instances = NULL;
+            box_gpu_draw_state_reset(&state);
         }
 
         if (!pipeline || (phase == 1 && !mesh) || (wired && box_render_is_mesh(b->pipeline))) {
@@ -1402,24 +1409,13 @@ static void box_gpu_draw_batches(
             continue;
         }
 
-        if (pipeline != bound) {
-            wgpuRenderPassEncoderSetPipeline(vp->pass, pipeline);
-            bound = pipeline;
-        }
-
-        WGPUBindGroup group = box_gpu_forward_group(gpu, packet, b);
-        uint32_t kind = box_gpu_draw_kind(b, phase == 3);
-        if (group != material || kind != material_kind) {
-            wgpuRenderPassEncoderSetBindGroup(vp->pass, 1, group, 1, &kind);
-            material = group;
-            material_kind = kind;
-        }
-
-        if (box_gpu_cull_draw(gpu, vp->pass, packet, d, 2, phase == 2 && mesh, true,
-            &instances))
-        {
-            gpu->pending.draws ++;
-        }
+        state.late = phase == 2 && mesh;
+        gpu->pending.draws += box_gpu_draw_bound(gpu, vp->pass, packet, &state, d,
+            &(box_gpu_draw_bind_t){
+                .pipeline = pipeline,
+                .material = box_gpu_forward_group(gpu, packet, b),
+                .kind = box_gpu_draw_kind(b, phase == 3)
+            });
     }
 
     if (cv && vp->front == cv->draw_count && vp->glass) {
@@ -1607,43 +1603,12 @@ static void box_gpu_draw_prepass_draws(
     int32_t *counter)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup material = NULL, instances = NULL;
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
-    int32_t i, sweep;
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    for (sweep = 0; cv && sweep < BOX_GPU_DEPTH_SWEEPS; sweep ++) {
-        for (i = 0; i < cv->draw_count; i ++) {
-            const box_gpu_cull_draw_t *d = ecs_vec_get_t(
-                &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
-            const box_render_batch_t *b = ecs_vec_get_t(
-                &packet->batches, box_render_batch_t, d->batch);
-            if (!box_gpu_prepass_draws(b) || box_gpu_depth_sweep(b) != sweep) {
-                continue;
-            }
-
-            WGPURenderPipeline pipeline = box_gpu_prepass_pipeline(gpu, b, count);
-            if (!pipeline || d->skip) {
-                continue;
-            }
-
-            if (pipeline != bound) {
-                wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-                bound = pipeline;
-            }
-
-            WGPUBindGroup layers = box_gpu_forward_group(gpu, packet, b);
-            if (layers != material) {
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, layers, 1, &(uint32_t){0});
-                material = layers;
-            }
-
-            if (box_gpu_cull_draw(gpu, pass, packet, d, 2, late, true, &instances)) {
-                (*counter) ++;
-            }
-        }
-    }
+    *counter += box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_draw_prepass_resolve,
+        &count);
 }
 
 /** Record a depth prepass of a view: its opaque and alpha tested mesh draws, depth only. The

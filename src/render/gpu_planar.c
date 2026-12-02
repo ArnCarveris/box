@@ -823,9 +823,7 @@ static void box_gpu_planar_draws(
     WGPUBindGroup group)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, pass->slot, -1);
-    WGPURenderPipeline bound = NULL;
-    WGPUBindGroup material = NULL, instances = NULL;
-    uint32_t material_kind = 0;
+    box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2 };
     uint32_t lit = (uint32_t)(pass->slot * BOX_GPU_VIEW_STRIDE);
     uint32_t mirrored = (uint32_t)((pass->slot + 1) * BOX_GPU_VIEW_STRIDE);
     bool sky = false;
@@ -841,9 +839,7 @@ static void box_gpu_planar_draws(
         if (!sky && b->view != -1) {
             sky = true;
             box_gpu_planar_sky(gpu, t, rp, v, pass, mirror, group);
-            bound = NULL;
-            material = NULL;
-            instances = NULL;
+            box_gpu_draw_state_reset(&state);
         }
 
         WGPURenderPipeline pipeline = box_gpu_forward_pipeline_mirrored(
@@ -852,20 +848,11 @@ static void box_gpu_planar_draws(
             continue;
         }
 
-        if (pipeline != bound) {
-            wgpuRenderPassEncoderSetPipeline(rp, pipeline);
-            bound = pipeline;
-        }
-
-        WGPUBindGroup layers = box_gpu_forward_group(gpu, packet, b);
-        uint32_t kind = box_gpu_draw_kind(b, false);
-        if (layers != material || kind != material_kind) {
-            wgpuRenderPassEncoderSetBindGroup(rp, 1, layers, 1, &kind);
-            material = layers;
-            material_kind = kind;
-        }
-
-        box_gpu_cull_draw(gpu, rp, packet, d, 2, false, true, &instances);
+        box_gpu_draw_bound(gpu, rp, packet, &state, d, &(box_gpu_draw_bind_t){
+            .pipeline = pipeline,
+            .material = box_gpu_forward_group(gpu, packet, b),
+            .kind = box_gpu_draw_kind(b, false)
+        });
     }
 
     if (!sky) {
