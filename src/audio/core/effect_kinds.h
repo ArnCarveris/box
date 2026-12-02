@@ -16,13 +16,6 @@
 int32_t box_audio_reverb_floats(
     float sample_rate);
 
-/** The reverb kind: the smoothing of a core.
- *
- * @param core The core
- */
-void box_audio_reverb_init(
-    box_audio_core_t *core);
-
 /** The reverb kind: start on clear memory.
  *
  * @param core The core

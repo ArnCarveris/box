@@ -732,8 +732,6 @@ struct box_audio_core_t {
     float effect_l[BOX_AUDIO_CORE_BLOCK]; /**< Left input of an effect that blends, or output of
                            * a tail */
     float effect_r[BOX_AUDIO_CORE_BLOCK]; /**< Right input or output */
-    float reverb_smooth;  /**< Share of the way to their targets a decay and a damping move
-                           * per block */
     box_audio_meter_t meters[BOX_AUDIO_BUS_MAX]; /**< Levels of each bus since the last read */
     double kweight[2][5]; /**< Coefficients of the K-weighting at the rate: of the shelf and
                            * the high pass, b0, b1, b2, a1 and a2 */
@@ -973,7 +971,7 @@ void box_audio_effect_changed(
     box_audio_core_t *core,
     uint32_t slot);
 
-/** Set the effects of a new core to no kind and no memory, and the constants of the kinds.
+/** Set the effects of a new core to no kind and no memory.
  *
  * @param core The core, zeroed
  */

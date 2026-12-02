@@ -576,7 +576,6 @@ typedef struct box_audio_effect_def_t {
                                * silence rule: a block of silent input after it decayed is not
                                * rendered, which costs a scan of the input */
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
-    void (*init)(box_audio_core_t *core);  /**< Constants of a new core, NULL for none */
     void (*start)(box_audio_core_t *core, box_audio_effect_t *fx, bool fade_in); /**< Start
                               * on clear memory at the params of fx, fading its input in when
                               * fade_in, as after a move */

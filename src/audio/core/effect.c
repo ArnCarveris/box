@@ -19,7 +19,6 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_REVERB] = {
         .tail = true,
         .floats = box_audio_reverb_floats,
-        .init = box_audio_reverb_init,
         .start = box_audio_reverb_start,
         .command = box_audio_reverb_command,
         .render = box_audio_reverb_render,
@@ -273,12 +272,6 @@ void box_audio_effects_init(
 {
     int32_t i;
     core->effect_fade = (int32_t)(BOX_AUDIO_EFFECT_FADE * 0.5f * core->sample_rate);
-    for (i = 0; i < BOX_AUDIO_EFFECT_KINDS; i ++) {
-        if (box_audio_effect_kinds[i].init) {
-            box_audio_effect_kinds[i].init(core);
-        }
-    }
-
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
         box_audio_effect_t *fx = &core->effects[i];
         fx->bus = BOX_AUDIO_BUS_NONE;
