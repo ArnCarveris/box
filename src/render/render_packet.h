@@ -1412,16 +1412,18 @@ typedef struct box_render_effect_t {
     ecs_entity_t entity;        /**< Effect entity, keys the state the pass keeps across frames */
     ecs_entity_t exposure;      /**< AutoExposure entity whose adapted exposure scales, 0 none */
     AutoExposure auto_exposure; /**< Resolved exposure settings when exposure is set */
-    TonemapOperator tonemap;    /**< Operator of a tone map pass */
-    Bloom bloom;                /**< Resolved settings of a bloom pass */
-    HeightFog fog;              /**< Resolved settings of a fog pass */
-    DepthOfField depth_of_field; /**< Resolved settings of a depth of field pass */
-    Smaa smaa;                  /**< Resolved settings of an anti aliasing pass */
-    Fxaa fxaa;                  /**< Resolved settings of a fast anti aliasing pass */
-    box_render_grading_t grading; /**< Resolved settings of a color grading pass */
-    Vignette vignette;          /**< Resolved settings of a vignette pass */
-    ChromaticAberration chromatic_aberration; /**< Resolved settings of a chromatic aberration
-                                               *   pass */
+    union {                     /**< Resolved settings of the pass, which the kind selects */
+        TonemapOperator tonemap;    /**< Operator of a tone map pass */
+        Bloom bloom;                /**< Settings of a bloom pass */
+        HeightFog fog;              /**< Settings of a fog pass */
+        DepthOfField depth_of_field; /**< Settings of a depth of field pass */
+        Smaa smaa;                  /**< Settings of an anti aliasing pass */
+        Fxaa fxaa;                  /**< Settings of a fast anti aliasing pass */
+        box_render_grading_t grading; /**< Settings of a color grading pass */
+        Vignette vignette;          /**< Settings of a vignette pass */
+        ChromaticAberration chromatic_aberration; /**< Settings of a chromatic aberration
+                                                   *   pass */
+    };
 } box_render_effect_t;
 
 /** Description of a BOX_RENDER_TARGET create or update: the size and kind of a surface */

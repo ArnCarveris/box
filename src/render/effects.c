@@ -53,6 +53,32 @@ typedef struct box_effects_state_t {
                              *   height, so each shape logs once */
 } box_effects_state_t;
 
+/** An effect component and the pass it adds to a view */
+typedef struct box_effects_desc_t {
+    const ecs_entity_t *component;  /**< Id of the component */
+    box_render_effect_kind_t kind;  /**< Kind of the pass */
+    uint32_t shader;                /**< Engine shader that runs the pass */
+} box_effects_desc_t;
+
+/** The effect components, in the order their passes run when an entity holds several */
+static const box_effects_desc_t box_effects_descs[] = {
+    { &ecs_id(HeightFog), BOX_RENDER_EFFECT_FOG, BOX_RENDER_SHADER_FOG },
+    { &ecs_id(DepthOfField), BOX_RENDER_EFFECT_DEPTH_OF_FIELD, BOX_RENDER_SHADER_DEPTH_OF_FIELD },
+    { &ecs_id(Bloom), BOX_RENDER_EFFECT_BLOOM, BOX_RENDER_SHADER_BLOOM },
+    { &ecs_id(AutoExposure), BOX_RENDER_EFFECT_EXPOSURE, BOX_RENDER_SHADER_EXPOSURE },
+    { &ecs_id(Tonemap), BOX_RENDER_EFFECT_TONEMAP, BOX_RENDER_SHADER_TONEMAP },
+    { &ecs_id(ColorGrading), BOX_RENDER_EFFECT_GRADING, BOX_RENDER_SHADER_GRADING },
+    { &ecs_id(ChromaticAberration), BOX_RENDER_EFFECT_CHROMATIC_ABERRATION,
+        BOX_RENDER_SHADER_CHROMATIC_ABERRATION },
+    { &ecs_id(Vignette), BOX_RENDER_EFFECT_VIGNETTE, BOX_RENDER_SHADER_VIGNETTE },
+    { &ecs_id(Smaa), BOX_RENDER_EFFECT_SMAA, BOX_RENDER_SHADER_SMAA },
+    { &ecs_id(Fxaa), BOX_RENDER_EFFECT_FXAA, BOX_RENDER_SHADER_FXAA }
+};
+
+/** Number of effect components */
+#define BOX_EFFECTS_DESC_COUNT \
+    ((int32_t)(sizeof(box_effects_descs) / sizeof(box_effects_descs[0])))
+
 void box_render_bloom_settings(
     const Bloom *in,
     Bloom *out)
@@ -279,8 +305,95 @@ static box_render_effect_t* box_effects_append(
     return result;
 }
 
+/** Resolve a tone map pass: its operator, and the AutoExposure that scales it, of the entity the
+ * Tonemap names or else of the effect entity.
+ *
+ * @param world The world
+ * @param e The effect entity
+ * @param tonemap The Tonemap
+ * @param pass The pass
+ */
+static void box_effects_tonemap(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Tonemap *tonemap,
+    box_render_effect_t *pass)
+{
+    const AutoExposure *own = ecs_get(world, e, AutoExposure);
+    ecs_entity_t source = tonemap->auto_exposure;
+    const AutoExposure *settings = source && ecs_is_alive(world, source)
+        ? ecs_get(world, source, AutoExposure)
+        : own;
+    pass->tonemap = tonemap->operator_ == TonemapOperatorTonyMcMapface
+        ? TonemapOperatorTonyMcMapface
+        : TonemapOperatorPbrNeutral;
+    if (settings) {
+        pass->exposure = settings == own ? e : source;
+        box_render_exposure_settings(settings, &pass->auto_exposure);
+    }
+}
+
+/** Resolve the settings of an effect component into its pass.
+ *
+ * @param world The world
+ * @param state The state of the extract
+ * @param p The packet
+ * @param e The effect entity
+ * @param value The value of the component of the pass
+ * @param pass The pass, its kind set
+ */
+static void box_effects_resolve(
+    ecs_world_t *world,
+    box_effects_state_t *state,
+    const box_render_packet_t *p,
+    ecs_entity_t e,
+    const void *value,
+    box_render_effect_t *pass)
+{
+    switch (pass->kind) {
+    case BOX_RENDER_EFFECT_FOG:
+        box_render_fog_settings(value, &pass->fog);
+        if (p->origin[1] != 0.0) {
+            pass->fog.base_height = (float)(
+                (double)((const HeightFog*)value)->base_height - p->origin[1]);
+        }
+
+        break;
+    case BOX_RENDER_EFFECT_DEPTH_OF_FIELD:
+        box_render_depth_of_field_settings(value, &pass->depth_of_field);
+        break;
+    case BOX_RENDER_EFFECT_BLOOM:
+        box_render_bloom_settings(value, &pass->bloom);
+        break;
+    case BOX_RENDER_EFFECT_EXPOSURE:
+        pass->exposure = e;
+        box_render_exposure_settings(value, &pass->auto_exposure);
+        break;
+    case BOX_RENDER_EFFECT_TONEMAP:
+        box_effects_tonemap(world, e, value, pass);
+        break;
+    case BOX_RENDER_EFFECT_GRADING:
+        box_render_grading_settings(value, &pass->grading.settings);
+        box_effects_grading_lut(world, state, &pass->grading);
+        break;
+    case BOX_RENDER_EFFECT_CHROMATIC_ABERRATION:
+        box_render_chromatic_aberration_settings(value, &pass->chromatic_aberration);
+        break;
+    case BOX_RENDER_EFFECT_VIGNETTE:
+        box_render_vignette_settings(value, &pass->vignette);
+        break;
+    case BOX_RENDER_EFFECT_SMAA:
+        box_render_smaa_settings(value, &pass->smaa);
+        break;
+    case BOX_RENDER_EFFECT_FXAA:
+        box_render_fxaa_settings(value, &pass->fxaa);
+        break;
+    }
+}
+
 /** Add the passes of one effect entity to a view, in a fixed order when the entity holds
- * the settings of several effects.
+ * the settings of several effects. An AutoExposure next to a Tonemap scales the tone map pass
+ * instead of adding its own.
  *
  * @param world The world
  * @param state The state of the extract
@@ -295,82 +408,21 @@ static void box_effects_entity(
     box_render_view_t *v,
     ecs_entity_t e)
 {
-    const HeightFog *fog = ecs_get(world, e, HeightFog);
-    const DepthOfField *dof = ecs_get(world, e, DepthOfField);
-    const Bloom *bloom = ecs_get(world, e, Bloom);
-    const AutoExposure *exposure = ecs_get(world, e, AutoExposure);
-    const Tonemap *tonemap = ecs_get(world, e, Tonemap);
-    const ColorGrading *grading = ecs_get(world, e, ColorGrading);
-    const ChromaticAberration *ca = ecs_get(world, e, ChromaticAberration);
-    const Vignette *vignette = ecs_get(world, e, Vignette);
-    const Smaa *smaa = ecs_get(world, e, Smaa);
-    const Fxaa *fxaa = ecs_get(world, e, Fxaa);
-    if (fog) {
-        HeightFog *out = &box_effects_append(p, v, BOX_RENDER_EFFECT_FOG, e)->fog;
-        box_render_fog_settings(fog, out);
-        if (p->origin[1] != 0.0) {
-            out->base_height = (float)((double)fog->base_height - p->origin[1]);
+    int32_t i;
+    for (i = 0; i < BOX_EFFECTS_DESC_COUNT; i ++) {
+        const box_effects_desc_t *d = &box_effects_descs[i];
+        const void *value = ecs_get_id(world, e, *d->component);
+        box_render_effect_t *pass;
+        if (!value || (d->kind == BOX_RENDER_EFFECT_EXPOSURE && ecs_has(world, e, Tonemap))) {
+            continue;
         }
-    }
 
-    if (dof) {
-        box_render_depth_of_field_settings(dof, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_DEPTH_OF_FIELD, e)->depth_of_field);
-    }
-
-    if (bloom) {
-        box_render_bloom_settings(bloom, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_BLOOM, e)->bloom);
-    }
-
-    if (exposure && !tonemap) {
-        box_render_effect_t *pass = box_effects_append(p, v, BOX_RENDER_EFFECT_EXPOSURE, e);
-        pass->exposure = e;
-        box_render_exposure_settings(exposure, &pass->auto_exposure);
-    }
-
-    if (tonemap) {
-        box_render_effect_t *pass = box_effects_append(p, v, BOX_RENDER_EFFECT_TONEMAP, e);
-        ecs_entity_t source = tonemap->auto_exposure;
-        pass->tonemap = tonemap->operator_ == TonemapOperatorTonyMcMapface
-            ? TonemapOperatorTonyMcMapface
-            : TonemapOperatorPbrNeutral;
-        const AutoExposure *settings = source && ecs_is_alive(world, source)
-            ? ecs_get(world, source, AutoExposure)
-            : exposure;
-        if (settings) {
-            pass->exposure = settings == exposure ? e : source;
-            box_render_exposure_settings(settings, &pass->auto_exposure);
+        pass = box_effects_append(p, v, d->kind, e);
+        if (d->kind == BOX_RENDER_EFFECT_GRADING) {
+            pass->grading.display = box_effects_tonemapped(p, v);
         }
-    }
 
-    if (grading) {
-        bool display = box_effects_tonemapped(p, v);
-        box_render_grading_t *g = &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_GRADING, e)->grading;
-        box_render_grading_settings(grading, &g->settings);
-        g->display = display;
-        box_effects_grading_lut(world, state, g);
-    }
-
-    if (ca) {
-        box_render_chromatic_aberration_settings(ca, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_CHROMATIC_ABERRATION, e)->chromatic_aberration);
-    }
-
-    if (vignette) {
-        box_render_vignette_settings(vignette, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_VIGNETTE, e)->vignette);
-    }
-
-    if (smaa) {
-        box_render_smaa_settings(smaa, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_SMAA, e)->smaa);
-    }
-
-    if (fxaa) {
-        box_render_fxaa_settings(fxaa, &box_effects_append(
-            p, v, BOX_RENDER_EFFECT_FXAA, e)->fxaa);
+        box_effects_resolve(world, state, p, e, value, pass);
     }
 }
 
@@ -461,42 +513,13 @@ bool box_render_effects_use(
     uint32_t handle)
 {
     bool result = false;
-    int32_t i, count = ecs_vec_count(&p->effects);
+    int32_t i, k, count = ecs_vec_count(&p->effects);
     for (i = 0; i < count && !result; i ++) {
         const box_render_effect_t *e = ecs_vec_get_t(&p->effects, box_render_effect_t, i);
-        switch (handle) {
-        case BOX_RENDER_SHADER_TONEMAP:
-            result = true;
-            break;
-        case BOX_RENDER_SHADER_EXPOSURE:
-            result = e->exposure != 0;
-            break;
-        case BOX_RENDER_SHADER_BLOOM:
-            result = e->kind == BOX_RENDER_EFFECT_BLOOM;
-            break;
-        case BOX_RENDER_SHADER_FOG:
-            result = e->kind == BOX_RENDER_EFFECT_FOG;
-            break;
-        case BOX_RENDER_SHADER_SMAA:
-            result = e->kind == BOX_RENDER_EFFECT_SMAA;
-            break;
-        case BOX_RENDER_SHADER_FXAA:
-            result = e->kind == BOX_RENDER_EFFECT_FXAA;
-            break;
-        case BOX_RENDER_SHADER_GRADING:
-            result = e->kind == BOX_RENDER_EFFECT_GRADING;
-            break;
-        case BOX_RENDER_SHADER_VIGNETTE:
-            result = e->kind == BOX_RENDER_EFFECT_VIGNETTE;
-            break;
-        case BOX_RENDER_SHADER_CHROMATIC_ABERRATION:
-            result = e->kind == BOX_RENDER_EFFECT_CHROMATIC_ABERRATION;
-            break;
-        case BOX_RENDER_SHADER_DEPTH_OF_FIELD:
-            result = e->kind == BOX_RENDER_EFFECT_DEPTH_OF_FIELD;
-            break;
-        default:
-            break;
+        result = handle == BOX_RENDER_SHADER_TONEMAP ||
+            (handle == BOX_RENDER_SHADER_EXPOSURE && e->exposure);
+        for (k = 0; k < BOX_EFFECTS_DESC_COUNT && !result; k ++) {
+            result = box_effects_descs[k].kind == e->kind && box_effects_descs[k].shader == handle;
         }
     }
 
