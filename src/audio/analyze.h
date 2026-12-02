@@ -72,6 +72,16 @@ typedef struct box_audio_fft_t {
     float *im;              /**< Scratch of the half size complex FFT */
 } box_audio_fft_t;
 
+/** The scratch of a spectrum: an FFT, its window and the summed power per bin */
+typedef struct box_audio_spectrum_t {
+    box_audio_fft_t fft;    /**< The FFT */
+    float *window;          /**< Hann window of the size of the FFT */
+    float *frame;           /**< Windowed samples */
+    float *re;              /**< Real parts of the bins */
+    float *im;              /**< Imaginary parts of the bins */
+    double *power;          /**< Power per bin summed over the frames and channels */
+} box_audio_spectrum_t;
+
 /** A biquad in direct form 1, in double */
 typedef struct box_audio_biquad_t {
     double b0;              /**< Feed forward coefficient of x[n] */
@@ -232,6 +242,42 @@ void box_audio_fft_real(
     const float *in,
     float *re,
     float *im);
+
+/** Set up the scratch of a spectrum, with no power summed.
+ *
+ * @param s The scratch
+ * @param size Size of the FFT, a power of two
+ * @return 0 on success, -1 when out of memory
+ */
+int box_audio_spectrum_init(
+    box_audio_spectrum_t *s,
+    int32_t size);
+
+/** Free the scratch of a spectrum.
+ *
+ * @param s The scratch
+ */
+void box_audio_spectrum_fini(
+    box_audio_spectrum_t *s);
+
+/** Add the power per bin of a frame of every channel to s->power: width samples from start,
+ * Hann windowed over width and zero padded to the size of the FFT. Samples outside 0..frames
+ * are 0. Does not allocate.
+ *
+ * @param s The scratch
+ * @param data Interleaved frames
+ * @param frames Number of frames
+ * @param channels Number of channels
+ * @param start First frame, may be outside the frames
+ * @param width Samples of the frame, at most the size of the FFT
+ */
+void box_audio_spectrum_add(
+    box_audio_spectrum_t *s,
+    const float *data,
+    int64_t frames,
+    int32_t channels,
+    int64_t start,
+    int32_t width);
 
 /** Set up the K-weighting of BS.1770 for a sample rate.
  *

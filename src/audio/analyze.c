@@ -58,16 +58,6 @@ static const char *box_audio_band_names[BOX_AUDIO_ANALYZE_BANDS] = {
     "sub", "low", "low-mid", "mid", "presence", "brilliance", "air"
 };
 
-/** The scratch of a spectrum: an FFT, its window and the summed power per bin */
-typedef struct box_audio_spectrum_t {
-    box_audio_fft_t fft;    /**< The FFT */
-    float *window;          /**< Hann window of the size of the FFT */
-    float *frame;           /**< Windowed samples */
-    float *re;              /**< Real parts of the bins */
-    float *im;              /**< Imaginary parts of the bins */
-    double *power;          /**< Power per bin summed over the frames and channels */
-} box_audio_spectrum_t;
-
 /** The measures of a spectrum */
 typedef struct box_audio_spectrum_result_t {
     double bands[BOX_AUDIO_ANALYZE_BANDS]; /**< Power per band */
@@ -526,13 +516,7 @@ static float box_audio_true_peak_between(
     return result;
 }
 
-/** Set up the scratch of a spectrum.
- *
- * @param s The scratch
- * @param size Size of the FFT
- * @return 0 on success, -1 when out of memory
- */
-static int box_audio_spectrum_init(
+int box_audio_spectrum_init(
     box_audio_spectrum_t *s,
     int32_t size)
 {
@@ -547,7 +531,7 @@ static int box_audio_spectrum_init(
     s->frame = malloc(sizeof(float) * (size_t)size);
     s->re = malloc(sizeof(float) * (size_t)bins);
     s->im = malloc(sizeof(float) * (size_t)bins);
-    s->power = malloc(sizeof(double) * (size_t)bins);
+    s->power = calloc((size_t)bins, sizeof(double));
     if (!s->window || !s->frame || !s->re || !s->im || !s->power) {
         goto done;
     }
@@ -558,11 +542,7 @@ done:
     return result;
 }
 
-/** Free the scratch of a spectrum.
- *
- * @param s The scratch
- */
-static void box_audio_spectrum_fini(
+void box_audio_spectrum_fini(
     box_audio_spectrum_t *s)
 {
     box_audio_fft_fini(&s->fft);
@@ -572,6 +552,36 @@ static void box_audio_spectrum_fini(
     free(s->im);
     free(s->power);
     memset(s, 0, sizeof(*s));
+}
+
+void box_audio_spectrum_add(
+    box_audio_spectrum_t *s,
+    const float *data,
+    int64_t frames,
+    int32_t channels,
+    int64_t start,
+    int32_t width)
+{
+    int32_t size = s->fft.size, bins = size / 2 + 1, c, n, k;
+    width = width < size ? width : size;
+    for (c = 0; c < channels; c ++) {
+        for (n = 0; n < size; n ++) {
+            int64_t i = start + n;
+            float w = 0;
+            if (n < width && i >= 0 && i < frames) {
+                w = width == size ? s->window[n] :
+                    (float)(0.5 - 0.5 * cos(2.0 * M_PI * n / width));
+                w *= data[i * channels + c];
+            }
+
+            s->frame[n] = w;
+        }
+
+        box_audio_fft_real(&s->fft, s->frame, s->re, s->im);
+        for (k = 0; k < bins; k ++) {
+            s->power[k] += (double)s->re[k] * s->re[k] + (double)s->im[k] * s->im[k];
+        }
+    }
 }
 
 /** Sum the power per bin of frames of a part of a recording, Hann windowed with half
@@ -592,27 +602,11 @@ static void box_audio_spectrum_power(
 {
     int32_t size = s->fft.size, bins = size / 2 + 1, len = end - start;
     int32_t count = len >= size ? (len - size) / (size / 2) + 1 : 1;
-    int32_t width = len >= size ? size : len, f, c, n, k;
+    int32_t width = len >= size ? size : len, f;
     memset(s->power, 0, sizeof(double) * (size_t)bins);
     for (f = 0; f < count; f ++) {
-        int64_t off = (int64_t)start + (int64_t)f * (size / 2);
-        for (c = 0; c < channels; c ++) {
-            for (n = 0; n < size; n ++) {
-                float w = 0;
-                if (n < width) {
-                    w = width == size ? s->window[n] :
-                        (float)(0.5 - 0.5 * cos(2.0 * M_PI * n / width));
-                    w *= data[(off + n) * channels + c];
-                }
-
-                s->frame[n] = w;
-            }
-
-            box_audio_fft_real(&s->fft, s->frame, s->re, s->im);
-            for (k = 0; k < bins; k ++) {
-                s->power[k] += (double)s->re[k] * s->re[k] + (double)s->im[k] * s->im[k];
-            }
-        }
+        box_audio_spectrum_add(s, data, end, channels,
+            (int64_t)start + (int64_t)f * (size / 2), width);
     }
 }
 
