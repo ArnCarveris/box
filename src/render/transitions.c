@@ -1087,9 +1087,65 @@ static void box_transition_shadows(
     ecs_vec_clear(&s->shadow_regions);
 }
 
+/** Copy a target material with the nodes of the components that run into the packet data. A
+ * component a node leaves gets its neutral value (box_transitions_leaving_target).
+ *
+ * @param s The state of the extract
+ * @param p The packet
+ * @param material The target material with its nodes
+ * @return Packet data offset of the copy
+ */
+static uint32_t box_transition_material_data(
+    const box_render_transitions_t *s,
+    box_render_packet_t *p,
+    const box_draw_transition_material_t *material)
+{
+    uint32_t result = 0;
+    void *dst = box_render_packet_reserve(p, (uint32_t)sizeof(*material), &result);
+    ecs_os_memcpy(dst, material, ECS_SIZEOF(*material));
+    if (s->leaving) {
+        box_draw_transition_material_t leaving;
+        ecs_os_memcpy(&leaving, material, ECS_SIZEOF(leaving));
+        box_transitions_leaving_target(s, &leaving);
+        ecs_os_memcpy(dst, &leaving, ECS_SIZEOF(leaving));
+    }
+
+    return result;
+}
+
+/** Send a material or shading record that patches a record from a target material in the
+ * packet data, under the first node of a component that runs or else its fade node.
+ *
+ * @param p The packet
+ * @param op BOX_RENDER_TRANSITION_MATERIAL or BOX_RENDER_TRANSITION_SHADING
+ * @param material The target material with its nodes
+ * @param data Packet data offset of the copy of the target (box_transition_material_data)
+ * @param offset Packet data offset of the record to patch
+ */
+static void box_transition_send_record(
+    box_render_packet_t *p,
+    box_render_transition_op_t op,
+    const box_draw_transition_material_t *material,
+    uint32_t data,
+    uint32_t offset)
+{
+    uint32_t node = 0;
+    int32_t c;
+    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !node; c ++) {
+        node = material->nodes[c];
+    }
+
+    if (!node) {
+        node = material->fade_node;
+    }
+
+    box_render_transition_record_t *r = box_render_packet_transition(p, op, node);
+    r->data = data;
+    r->offset = offset;
+}
+
 /** Send a material or shading record: the target material with the nodes of the components
- * that run, copied into the packet data, and the record it patches. A component a node leaves
- * gets its neutral value (box_transitions_leaving_target).
+ * that run, copied into the packet data, and the record it patches.
  *
  * @param s The state of the extract
  * @param p The packet
@@ -1104,28 +1160,8 @@ static void box_transition_send_material(
     const box_draw_transition_material_t *material,
     uint32_t offset)
 {
-    uint32_t data = 0, node = 0;
-    int32_t c;
-    void *dst = box_render_packet_reserve(p, (uint32_t)sizeof(*material), &data);
-    ecs_os_memcpy(dst, material, ECS_SIZEOF(*material));
-    if (s->leaving) {
-        box_draw_transition_material_t leaving;
-        ecs_os_memcpy(&leaving, material, ECS_SIZEOF(leaving));
-        box_transitions_leaving_target(s, &leaving);
-        ecs_os_memcpy(dst, &leaving, ECS_SIZEOF(leaving));
-    }
-
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !node; c ++) {
-        node = material->nodes[c];
-    }
-
-    if (!node) {
-        node = material->fade_node;
-    }
-
-    box_render_transition_record_t *r = box_render_packet_transition(p, op, node);
-    r->data = data;
-    r->offset = offset;
+    box_transition_send_record(p, op, material, box_transition_material_data(s, p, material),
+        offset);
 }
 
 void box_transitions_leaving_target(
@@ -1327,7 +1363,7 @@ static void box_transition_send_glyphs(
     Rgb rgb;
     Opacity opacity;
     int32_t i, count = ts && tg ? ecs_vec_count(&ts->slots) : 0;
-    uint32_t offset;
+    uint32_t offset, data = UINT32_MAX;
     if (!count || !ecs_has(world, item->entity, Text)) {
         goto done;
     }
@@ -1349,14 +1385,21 @@ static void box_transition_send_glyphs(
         }
 
         if (!color) {
-            box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &base, offset);
+            if (data == UINT32_MAX) {
+                data = box_transition_material_data(s, p, &base);
+            }
+
+            box_transition_send_record(p, BOX_RENDER_TRANSITION_SHADING, &base, data, offset);
             continue;
         }
 
         box_draws_glyph_span_material(&material, color, &m, &rgb, &opacity);
         box_draws_transition_target(&span, &m, BOX_DRAW_TRANSITION_GLYPH);
-        ecs_os_memcpy(span.nodes, item->nodes, ECS_SIZEOF(span.nodes));
-        box_transitions_fade_target(s, item->entity, p->time, &span);
+        ecs_os_memcpy(span.nodes, base.nodes, ECS_SIZEOF(span.nodes));
+        span.fade_node = base.fade_node;
+        span.fade_self = base.fade_self;
+        span.fade_rel = base.fade_rel;
+        span.fade_alpha = base.fade_alpha;
         span.nodes[BOX_RENDER_TRANSITION_RGB] = 0;
         span.opacity_scale = (float)color->a / 255.0f;
         box_transition_send_material(s, p, BOX_RENDER_TRANSITION_SHADING, &span, offset);
@@ -1620,6 +1663,7 @@ void box_transitions_release(
     ecs_vec_fini_t(NULL, &s->casting, bool);
     ecs_vec_fini_t(NULL, &s->shadow_regions, box_render_shadow_region_t);
     ecs_vec_fini_t(NULL, &s->shadow_last, box_render_shadow_region_t);
+    flecs_allocator_fini(&s->allocator);
     ecs_os_free(s);
 done:
     return;
@@ -1704,16 +1748,17 @@ void box_render_transitions_init(
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, scope);
     s->world = world;
-    ecs_map_init(&s->moving, NULL);
-    ecs_map_init(&s->tagged, NULL);
-    ecs_map_init(&s->tagged_material, NULL);
-    ecs_map_init(&s->visited, NULL);
-    ecs_map_init(&s->fading, NULL);
-    ecs_map_init(&s->fade_index, NULL);
-    ecs_map_init(&s->tagged_opacity, NULL);
-    ecs_map_init(&s->box_shadow_index, NULL);
-    ecs_map_init(&s->tagged_box_shadow, NULL);
-    ecs_map_init(&s->light_index, NULL);
+    flecs_allocator_init(&s->allocator);
+    ecs_map_init(&s->moving, &s->allocator);
+    ecs_map_init(&s->tagged, &s->allocator);
+    ecs_map_init(&s->tagged_material, &s->allocator);
+    ecs_map_init(&s->visited, &s->allocator);
+    ecs_map_init(&s->fading, &s->allocator);
+    ecs_map_init(&s->fade_index, &s->allocator);
+    ecs_map_init(&s->tagged_opacity, &s->allocator);
+    ecs_map_init(&s->box_shadow_index, &s->allocator);
+    ecs_map_init(&s->tagged_box_shadow, &s->allocator);
+    ecs_map_init(&s->light_index, &s->allocator);
     ecs_vec_init_t(NULL, &s->lights, box_render_light_transition_t, 0);
     ecs_vec_init_t(NULL, &s->box_shadows, box_transition_box_shadow_t, 0);
     ecs_vec_init_t(NULL, &s->fade_items, box_transition_item_t, 0);

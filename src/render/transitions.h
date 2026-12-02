@@ -158,6 +158,8 @@ struct box_render_transitions_t {
     ecs_vec_t running;              /**< int32_t ids of the nodes a transition can run or leave
                                      *   in this frame, so the walks skip idle ones */
     int64_t stamp;                  /**< Extracts run */
+    ecs_allocator_t allocator;      /**< Allocator of the maps the walks fill every frame, so
+                                     *   their entries reuse memory instead of a malloc each */
     ecs_map_t moving;               /**< Entity to node id, nodes with an active transform
                                      *   transition in this frame */
     ecs_vec_t items;                /**< box_transition_item_t of this frame */
