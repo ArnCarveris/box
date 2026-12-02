@@ -811,6 +811,21 @@
                     "press_new_target_drag_zero_delta",
                     "action_through_texture"
                 ]
+            },
+            {
+                "id": "PickingCost",
+                "testcases": [
+                    "moves_in_one_frame_hover_last",
+                    "drag_moves_in_one_frame_keep_delta",
+                    "layout_element_follows_resize",
+                    "text_bounds_element",
+                    "dense_mesh_hits_surface",
+                    "disabled_on_press_not_targeted",
+                    "ui_wins_tie_with_shape",
+                    "moves_around_wheel_and_key",
+                    "dense_mesh_changed_after_pick",
+                    "wave_not_placed_by_pick"
+                ]
             }
         ]
     }
