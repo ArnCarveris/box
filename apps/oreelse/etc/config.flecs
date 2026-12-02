@@ -105,28 +105,6 @@ cfg {
   // Units a batch order (shift) asks for
   export const craftBatch: i32 = 5
 
-  // The rocket: a unit is a cargo bay or the life support. A rocket takes at most maxCargoBays
-  // cargo bays and maxLifeSupport life supports, and launches with enginesPerUnit engines and
-  // one fuel storage per unit; a cargo bay holds cargoCapacity Luminite
-  export const cargoCapacity: i32 = 25
-  export const maxCargoBays: i32 = 4
-  export const maxLifeSupport: i32 = 1
-  export const enginesPerUnit: i32 = 4
-
-  // The launch: the engines fire for ignitionTime seconds, then the rocket climbs, its speed
-  // growing by launchAccel units a second every second, until it is launchAltitude up, where it
-  // arrives (about 3.65 seconds of ascent)
-  export const ignitionTime: f32 = 1.6
-  export const launchAccel: f32 = 9
-  export const launchAltitude: f32 = 60
-
-  // The look of the launch: the rocket shakes by launchShake radians during the ignition, a
-  // FlameBurst and a SmokeBurst play under it every launchFxInterval seconds of the flight, and
-  // the clamps of the pad swing out by clampTilt radians from the launch to the arrival
-  export const launchShake: f32 = 0.045
-  export const launchFxInterval: f32 = 0.08
-  export const clampTilt: f32 = 0.6
-
   // The power allocation: Mining, Weapons and Construction each take a level of 0 to 4 bars,
   // at most powerBars in total; the demand is the consumers' watts times the bars assigned /
   // powerBars, and a category runs at its level times powerStep (0, 0.5, 1, 1.5, 2)
@@ -379,5 +357,31 @@ $ {
     drone_bob_rate: 3.2,
     drone_rotor: 34,
     drone_spin_up: 2.5
+  }
+}
+
+$ {
+  OreRocketConfig: {
+    // The rocket: a unit is a cargo bay or the life support. A rocket takes at most max_cargo_bays
+    // cargo bays and max_life_support life supports, and launches with engines_per_unit engines and
+    // one fuel storage per unit; a cargo bay holds cargo_capacity Luminite
+    cargo_capacity: 25,
+    max_cargo_bays: 4,
+    max_life_support: 1,
+    engines_per_unit: 4,
+
+    // The launch: the engines fire for ignition_time seconds, then the rocket climbs, its speed
+    // growing by launch_accel units a second every second, until it is launch_altitude up, where it
+    // arrives (about 3.65 seconds of ascent)
+    ignition_time: 1.6,
+    launch_accel: 9,
+    launch_altitude: 60,
+
+    // The look of the launch: the rocket shakes by launch_shake radians during the ignition, a
+    // FlameBurst and a SmokeBurst play under it every launch_fx_interval seconds of the flight, and
+    // the clamps of the pad swing out by clamp_tilt radians from the launch to the arrival
+    launch_shake: 0.045,
+    launch_fx_interval: 0.08,
+    clamp_tilt: 0.6
   }
 }

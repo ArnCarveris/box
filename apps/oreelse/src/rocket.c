@@ -19,32 +19,8 @@
  */
 static ECS_TAG_DECLARE(OreRocketModel);
 
-/** The constants of the rocket, read from cfg once per run of a system or a function */
-typedef struct ore_rocket_cfg_t {
-    int32_t per_unit; /**< Engines per unit, cfg.enginesPerUnit */
-    int32_t per_bay;  /**< Luminite per cargo bay, cfg.cargoCapacity */
-    int32_t max_bays; /**< Cargo bays a rocket takes, cfg.maxCargoBays */
-    int32_t max_life; /**< Life supports a rocket takes, cfg.maxLifeSupport */
-} ore_rocket_cfg_t;
-
 /** Most stacks an uninstall returns: the part, engines, fuel storages and Luminite */
 #define ORE_ROCKET_RETURNS (4)
-
-/** Read the constants of the rocket.
- *
- * @param world The world
- * @return The constants
- */
-static ore_rocket_cfg_t ore_rocket_cfg(
-    const ecs_world_t *world)
-{
-    return (ore_rocket_cfg_t){
-        .per_unit = ORE_CFG_I32(world, "enginesPerUnit"),
-        .per_bay = ORE_CFG_I32(world, "cargoCapacity"),
-        .max_bays = ORE_CFG_I32(world, "maxCargoBays"),
-        .max_life = ORE_CFG_I32(world, "maxLifeSupport")
-    };
-}
 
 /** Get the items of a rocket.
  *
@@ -94,17 +70,17 @@ static int32_t ore_rocket_pending(
     const ecs_world_t *world,
     const OreRocketState *rocket,
     const OreRocketKit *kit,
-    const ore_rocket_cfg_t *cfg)
+    const OreRocketConfig *cfg)
 {
-    int32_t room = rocket->cargo * cfg->per_bay - rocket->loaded;
+    int32_t room = rocket->cargo * cfg->cargo_capacity - rocket->loaded;
     int32_t have = kit->luminite ? ore_inventory_count(world, kit->luminite) : 0;
     room = room > 0 ? room : 0;
 
     return have < room ? have : room;
 }
 
-/** Check whether a part can be installed on the rocket, the rocket ready: one is in the
- * inventory and the rocket has room for it. An engine needs fewer than cfg.enginesPerUnit per
+/** Check whether a part can be installed on the rocket, the rocket ready: one is in the inventory
+ * and the rocket has room for it. An engine needs fewer than OreRocketConfig.engines_per_unit per
  * unit, a fuel storage fewer than one per unit.
  *
  * @param world The world or a stage
@@ -120,7 +96,7 @@ static bool ore_rocket_installable(
     const ecs_world_t *world,
     const OreRocketState *rocket,
     const OreRocketKit *kit,
-    const ore_rocket_cfg_t *cfg,
+    const OreRocketConfig *cfg,
     ecs_entity_t item,
     const char **warn)
 {
@@ -135,7 +111,7 @@ static bool ore_rocket_installable(
     }
 
     if (item == kit->engine) {
-        result = rocket->engines < units * cfg->per_unit;
+        result = rocket->engines < units * cfg->engines_per_unit;
         if (!result && warn) {
             *warn = "Engines full for this payload - add a cargo bay (U) first";
         }
@@ -145,9 +121,9 @@ static bool ore_rocket_installable(
             *warn = "Fuel tanks full for this payload - add a cargo bay (U) first";
         }
     } else if (item == kit->cargo) {
-        result = rocket->cargo < cfg->max_bays;
+        result = rocket->cargo < cfg->max_cargo_bays;
     } else if (item == kit->life_support) {
-        result = rocket->life_support < cfg->max_life;
+        result = rocket->life_support < cfg->max_life_support;
     }
 
 done:
@@ -164,20 +140,20 @@ static void ore_rocket_derive(
     const ecs_world_t *world,
     OreRocketState *rocket)
 {
-    ore_rocket_cfg_t cfg = ore_rocket_cfg(world);
+    const OreRocketConfig *cfg = ecs_singleton_get(world, OreRocketConfig);
     OreRocketKit kit = ore_rocket_kit(world);
     bool ready = ore_rocket_ready(world, rocket);
     rocket->units = rocket->cargo + rocket->life_support;
-    rocket->capacity = rocket->cargo * cfg.per_bay;
-    rocket->valid = rocket->units > 0 && rocket->engines == rocket->units * cfg.per_unit &&
+    rocket->capacity = rocket->cargo * cfg->cargo_capacity;
+    rocket->valid = rocket->units > 0 && rocket->engines == rocket->units * cfg->engines_per_unit &&
         rocket->fuel == rocket->units;
     rocket->held = kit.luminite ? ore_inventory_count(world, kit.luminite) : 0;
     rocket->install = (OreRocketParts){
-        .engine = ready && ore_rocket_installable(world, rocket, &kit, &cfg, kit.engine, NULL),
-        .fuel = ready && ore_rocket_installable(world, rocket, &kit, &cfg, kit.fuel, NULL),
-        .cargo = ready && ore_rocket_installable(world, rocket, &kit, &cfg, kit.cargo, NULL),
+        .engine = ready && ore_rocket_installable(world, rocket, &kit, cfg, kit.engine, NULL),
+        .fuel = ready && ore_rocket_installable(world, rocket, &kit, cfg, kit.fuel, NULL),
+        .cargo = ready && ore_rocket_installable(world, rocket, &kit, cfg, kit.cargo, NULL),
         .life_support = ready &&
-            ore_rocket_installable(world, rocket, &kit, &cfg, kit.life_support, NULL)
+            ore_rocket_installable(world, rocket, &kit, cfg, kit.life_support, NULL)
     };
     rocket->uninstall = (OreRocketParts){
         .engine = ready && rocket->engines > 0,
@@ -185,7 +161,7 @@ static void ore_rocket_derive(
         .cargo = ready && rocket->cargo > 0,
         .life_support = ready && rocket->life_support > 0
     };
-    rocket->load = ready && ore_rocket_pending(world, rocket, &kit, &cfg) > 0;
+    rocket->load = ready && ore_rocket_pending(world, rocket, &kit, cfg) > 0;
     rocket->launch = ready && rocket->valid;
 }
 
@@ -237,7 +213,7 @@ static int32_t ore_rocket_fill(
     ecs_world_t *world,
     OreRocketState *rocket,
     const OreRocketKit *kit,
-    const ore_rocket_cfg_t *cfg)
+    const OreRocketConfig *cfg)
 {
     int32_t amount = ore_rocket_pending(world, rocket, kit, cfg);
     if (amount > 0 && ore_inventory_remove(world, kit->luminite, amount)) {
@@ -276,7 +252,7 @@ static bool ore_rocket_install(
     ecs_entity_t item)
 {
     OreRocketState *rocket = ecs_singleton_get_mut(world, OreRocketState);
-    ore_rocket_cfg_t cfg = ore_rocket_cfg(world);
+    const OreRocketConfig *cfg = ecs_singleton_get(world, OreRocketConfig);
     OreRocketKit kit = ore_rocket_kit(world);
     OreRocketState before;
     const char *warn = NULL;
@@ -286,7 +262,7 @@ static bool ore_rocket_install(
     }
 
     before = *rocket;
-    result = ore_rocket_installable(world, rocket, &kit, &cfg, item, &warn) &&
+    result = ore_rocket_installable(world, rocket, &kit, cfg, item, &warn) &&
         ore_inventory_remove(world, item, 1);
     if (warn) {
         ore_toast(world, true, "%s", warn);
@@ -341,7 +317,7 @@ static bool ore_rocket_uninstall(
     ecs_entity_t item)
 {
     OreRocketState *rocket = ecs_singleton_get_mut(world, OreRocketState);
-    ore_rocket_cfg_t cfg = ore_rocket_cfg(world);
+    const OreRocketConfig *cfg = ecs_singleton_get(world, OreRocketConfig);
     OreRocketKit kit = ore_rocket_kit(world);
     OreStack stacks[ORE_ROCKET_RETURNS];
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
@@ -368,10 +344,11 @@ static bool ore_rocket_uninstall(
     }
 
     units = next.cargo + next.life_support;
-    spare_engines = next.engines > units * cfg.per_unit ? next.engines - units * cfg.per_unit : 0;
+    spare_engines = next.engines > units * cfg->engines_per_unit ?
+        next.engines - units * cfg->engines_per_unit : 0;
     spare_fuel = next.fuel > units ? next.fuel - units : 0;
-    spare_luminite = next.loaded > next.cargo * cfg.per_bay ?
-        next.loaded - next.cargo * cfg.per_bay : 0;
+    spare_luminite = next.loaded > next.cargo * cfg->cargo_capacity ?
+        next.loaded - next.cargo * cfg->cargo_capacity : 0;
     next.engines -= spare_engines;
     next.fuel -= spare_fuel;
     next.loaded -= spare_luminite;
@@ -425,13 +402,13 @@ static bool ore_rocket_load(
     ecs_world_t *world)
 {
     OreRocketState *rocket = ecs_singleton_get_mut(world, OreRocketState);
-    ore_rocket_cfg_t cfg = ore_rocket_cfg(world);
+    const OreRocketConfig *cfg = ecs_singleton_get(world, OreRocketConfig);
     OreRocketKit kit = ore_rocket_kit(world);
     OreRocketState before;
     bool result = false;
     if (rocket && ore_rocket_ready(world, rocket)) {
         before = *rocket;
-        result = ore_rocket_fill(world, rocket, &kit, &cfg) > 0;
+        result = ore_rocket_fill(world, rocket, &kit, cfg) > 0;
         ore_rocket_commit(world, rocket, &before);
     }
 
@@ -470,7 +447,7 @@ static bool ore_rocket_launch(
     ecs_world_t *world)
 {
     OreRocketState *rocket = ecs_singleton_get_mut(world, OreRocketState);
-    ore_rocket_cfg_t cfg = ore_rocket_cfg(world);
+    const OreRocketConfig *cfg = ecs_singleton_get(world, OreRocketConfig);
     OreRocketKit kit = ore_rocket_kit(world);
     OreRocketState before;
     bool result = false;
@@ -479,9 +456,9 @@ static bool ore_rocket_launch(
     }
 
     before = *rocket;
-    ore_rocket_fill(world, rocket, &kit, &cfg);
+    ore_rocket_fill(world, rocket, &kit, cfg);
     rocket->phase = OreLaunchPhaseIgnition;
-    rocket->timer = ORE_CFG(world, "ignitionTime");
+    rocket->timer = cfg->ignition_time;
     rocket->speed = 0;
     rocket->altitude = 0;
     if (rocket->life_support > 0) {
@@ -546,12 +523,14 @@ static ecs_entity_t ore_rocket_pad(
 /** Follow the pad and fly the rocket. Without a pad an idle rocket loses its parts and its
  * Luminite; a rocket in flight flies on.
  *
- * @param it Iterator with OreRocketState, its context the query of the pads, while playing
+ * @param it Iterator with OreRocketState and OreRocketConfig, its context the query of the pads,
+ * while playing
  */
 static void OreRocketUpdate(
     ecs_iter_t *it)
 {
     OreRocketState *rocket = ecs_field(it, OreRocketState, 0);
+    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 2);
     OreRocketState before = *rocket;
     vec3 at = { 0, 0, 0 };
     ecs_entity_t pad = ore_rocket_pad(it->world, it->ctx, at);
@@ -577,11 +556,11 @@ static void OreRocketUpdate(
             rocket->phase = OreLaunchPhaseAscent;
         }
     } else if (rocket->phase == OreLaunchPhaseAscent) {
-        rocket->speed += ORE_CFG(it->world, "launchAccel") * it->delta_time;
+        rocket->speed += cfg->launch_accel * it->delta_time;
         step = rocket->speed * it->delta_time;
         rocket->y += step;
         rocket->altitude += step;
-        if (rocket->altitude >= ORE_CFG(it->world, "launchAltitude")) {
+        if (rocket->altitude >= cfg->launch_altitude) {
             ore_rocket_arrive(it->stage, rocket);
         }
     }
@@ -629,11 +608,11 @@ static void ore_rocket_clamped_free(
 }
 
 /** Get the seconds of the flight: the ignition time elapsed, then the ignition time plus the
- * seconds of the ascent, which climbs from speed 0 at cfg.launchAccel.
+ * seconds of the ascent, which climbs from speed 0 at OreRocketConfig.launch_accel.
  *
  * @param rocket The rocket
- * @param ignition Seconds of the ignition, cfg.ignitionTime
- * @param accel Acceleration of the ascent, cfg.launchAccel
+ * @param ignition Seconds of the ignition, OreRocketConfig.ignition_time
+ * @param accel Acceleration of the ascent, OreRocketConfig.launch_accel
  * @return The seconds, 0 on the pad
  */
 static float ore_rocket_flight_time(
@@ -727,16 +706,17 @@ done:
 /** The look of the flight, the original's oreRocketFly and oreRocketFx, from the rocket state.
  *
  * During the ignition the model shakes, turned by (sin(t * 47), 0, cos(t * 39)) times
- * cfg.launchShake at the play time t, and stands straight otherwise. The clamps of the pad are
- * tilted by cfg.clampTilt in flight and stand at 0 on the pad.
+ * OreRocketConfig.launch_shake at the play time t, and stands straight otherwise. The clamps of the
+ * pad are tilted by OreRocketConfig.clamp_tilt in flight and stand at 0 on the pad.
  *
  * Through the ignition and the ascent a FlameBurst and a SmokeBurst play at the bottom of the
- * rocket on the first frame and every cfg.launchFxInterval seconds of the flight after.
+ * rocket on the first frame and every OreRocketConfig.launch_fx_interval seconds of the flight
+ * after.
  *
  * The clamps are only tilted when the pad or whether the rocket flies changes.
  *
- * @param it Iterator over the rocket model with its Rotation, with OreRocketState, OreRocketKit
- * and OreClock, while playing; its context is the ore_rocket_clamped_t
+ * @param it Iterator over the rocket model with its Rotation, with OreRocketState, OreRocketKit,
+ * OreClock and OreRocketConfig, while playing; its context is the ore_rocket_clamped_t
  */
 static void OreRocketFx(
     ecs_iter_t *it)
@@ -746,10 +726,11 @@ static void OreRocketFx(
     const OreRocketKit *kit = ecs_field(it, OreRocketKit, 3);
     const OreClock *clock = ecs_field(it, OreClock, 4);
     ore_rocket_clamped_t *clamped = it->ctx;
-    float shake = ORE_CFG(it->world, "launchShake");
-    float interval = ORE_CFG(it->world, "launchFxInterval");
-    float ignition = ORE_CFG(it->world, "ignitionTime");
-    float accel = ORE_CFG(it->world, "launchAccel");
+    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 6);
+    float shake = cfg->launch_shake;
+    float interval = cfg->launch_fx_interval;
+    float ignition = cfg->ignition_time;
+    float accel = cfg->launch_accel;
     bool flying = rocket->phase != OreLaunchPhaseIdle;
     float t = ore_rocket_flight_time(rocket, ignition, accel), before = t - it->delta_time;
     vec3 at = { rocket->x, rocket->y, rocket->z };
@@ -776,7 +757,7 @@ static void OreRocketFx(
 
     if (clamped->pad != rocket->pad || clamped->flying != flying) {
         ore_rocket_clamps(it->world, it->stage, rocket->pad, kit->clamp,
-            flying ? ORE_CFG(it->world, "clampTilt") : 0.0f);
+            flying ? cfg->clamp_tilt : 0.0f);
         clamped->pad = rocket->pad;
         clamped->flying = flying;
     }
@@ -899,6 +880,8 @@ void ore_rocket_import(
     ecs_query_t *pads;
     int32_t i;
 
+    ecs_entity_t config = ecs_id(OreRocketConfig);
+
     ECS_TAG_DEFINE(world, OreRocketModel);
     ecs_add_pair(world, ecs_id(OreLaunchPad), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, OreRocketModel, EcsWith, ecs_id(Rotation));
@@ -920,7 +903,8 @@ void ore_rocket_import(
         .query.terms = {
             { .id = ecs_id(OreRocketState), .src.id = ecs_id(OreRocketState),
               .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreRocketUpdate,
         .ctx = pads
@@ -936,7 +920,8 @@ void ore_rocket_import(
               .inout = EcsIn },
             { .id = ecs_id(OreRocketKit), .src.id = ecs_id(OreRocketKit), .inout = EcsIn },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreRocketFx,
         .ctx = ecs_os_calloc_t(ore_rocket_clamped_t),

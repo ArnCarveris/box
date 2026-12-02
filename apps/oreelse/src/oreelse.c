@@ -110,6 +110,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreLaunchPad);
     ECS_META_COMPONENT(world, OreRocketKit);
     ECS_META_COMPONENT(world, OreRocketParts);
+    ECS_META_COMPONENT(world, OreRocketConfig);
     ECS_META_COMPONENT(world, OreRocketState);
     ECS_META_COMPONENT(world, OreItemKey);
     ECS_META_COMPONENT(world, OreInventoryScreen);
