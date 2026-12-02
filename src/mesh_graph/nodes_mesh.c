@@ -42,6 +42,7 @@ static void box_mg_flip(
     int32_t from)
 {
     int32_t i;
+    m->indices = box_mg_column_unique(m->indices);
     for (i = from; i + 2 < m->index_count; i += 3) {
         uint32_t t = m->indices[i + 1];
         m->indices[i + 1] = m->indices[i + 2];
@@ -91,6 +92,11 @@ static void box_mg_transform_pivots(
     box_mg_data_find(m->attrs, m->attr_count, data);
     for (k = 0; k < 16; k ++) {
         sway = sway && (k < BOX_MG_SWAY_CHANNEL || data[k]);
+    }
+
+    box_mg_mesh_data_unique(m, BOX_MESH_DATA_PIVOT, 3, data);
+    if (sway) {
+        box_mg_mesh_data_unique(m, BOX_MG_SWAY_CHANNEL, 8, data);
     }
 
     float **pivot = &data[BOX_MESH_DATA_PIVOT];
@@ -149,6 +155,8 @@ static void box_mg_transform_mesh(
     const vec3 position)
 {
     int32_t i;
+    m->positions = box_mg_column_unique(m->positions);
+    m->normals = box_mg_column_unique(m->normals);
     for (i = 0; i < m->vertex_count; i ++) {
         vec3 v;
         glm_vec3_mul(m->positions[i], (float*)s, v);
@@ -179,6 +187,10 @@ static void box_mg_transform_curves(
 {
     float mean = (fabsf(s[0]) + fabsf(s[1]) + fabsf(s[2])) / 3.0f;
     int32_t i;
+    c->positions = box_mg_column_unique(c->positions);
+    c->tangents = box_mg_column_unique(c->tangents);
+    c->normals = box_mg_column_unique(c->normals);
+    c->radii = box_mg_column_unique(c->radii);
     for (i = 0; i < c->point_count; i ++) {
         vec3 v;
         glm_vec3_mul(c->positions[i], (float*)s, v);
@@ -210,6 +222,9 @@ static void box_mg_transform_points(
 {
     versor q;
     int32_t i;
+    p->positions = box_mg_column_unique(p->positions);
+    p->rotations = box_mg_column_unique(p->rotations);
+    p->scales = box_mg_column_unique(p->scales);
     glm_mat3_quat(r, q);
     for (i = 0; i < p->count; i ++) {
         vec3 v;
@@ -246,7 +261,7 @@ static int box_mesh_transform_eval(
     (void)error;
     box_mg_scale(t->scale, s);
     box_mg_euler(rot, r);
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     if (out->type == MeshValueMesh) {
         box_mg_transform_mesh(&out->mesh, r, s, t->position);
     } else if (out->type == MeshValueCurves) {
@@ -445,8 +460,9 @@ static int box_mesh_displace_eval(
     int32_t octaves = d->octaves < 1 ? 1 : (d->octaves > 8 ? 8 : d->octaves), i;
     (void)counts;
     (void)error;
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     box_mg_mesh_t *m = &out->mesh;
+    m->positions = box_mg_column_unique(m->positions);
     for (i = 0; i < m->vertex_count; i ++) {
         vec3 q, offset;
         glm_vec3_scale(m->positions[i], frequency, q);
@@ -519,8 +535,9 @@ static int box_mesh_cut_eval(
     (void)error;
     box_mg_direction(c->normal, normal);
     float plane = glm_vec3_dot(normal, (float*)c->position);
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     box_mg_mesh_t *m = &out->mesh;
+    m->positions = box_mg_column_unique(m->positions);
     for (i = 0; i < m->vertex_count; i ++) {
         float d = glm_vec3_dot(normal, m->positions[i]) - plane;
         if (d <= 0.0f) {
@@ -605,8 +622,9 @@ static int box_mesh_strata_eval(
     box_mg_direction(n->axis, axis);
     box_mg_rand_seed(&rand, n->seed, 0);
     float phase = box_mg_rand_float(&rand);
-    box_mg_value_copy(out, inputs[0]);
+    box_mg_value_share(out, inputs[0]);
     box_mg_mesh_t *m = &out->mesh;
+    m->positions = box_mg_column_unique(m->positions);
     for (i = 0; i < m->vertex_count; i ++) {
         float h = glm_vec3_dot(axis, m->positions[i]);
         float t = h / thickness + phase;
@@ -939,7 +957,7 @@ static int box_mesh_normals_eval(
     (void)counts;
     (void)error;
     if (n->flat) {
-        box_mg_value_copy(out, inputs[0]);
+        box_mg_value_share(out, inputs[0]);
         box_mg_mesh_facet(&out->mesh);
     } else if (src->index_count) {
         vec3 *normals = ecs_os_malloc_n(vec3, src->index_count);

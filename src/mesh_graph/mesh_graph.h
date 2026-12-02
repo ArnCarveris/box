@@ -525,9 +525,33 @@ void box_mg_mesh_data_add(
     int32_t count,
     float **data);
 
-/** Copy the content of a value into an empty value of its type.
+/** Make the data channels of a mesh that it has its own, to write them.
  *
- * @param dst The empty value
+ * @param m The mesh
+ * @param first First channel
+ * @param count Number of channels
+ * @param data Receives the values of each channel, NULL for a channel it does not have
+ */
+void box_mg_mesh_data_unique(
+    box_mg_mesh_t *m,
+    int32_t first,
+    int32_t count,
+    float **data);
+
+/** Copy a value into another value, which shares the columns of the value: an evaluator that
+ * changes a column of the copy calls box_mg_column_unique on it first, or writes it through
+ * box_mg_attr_add or a resize, which do so.
+ *
+ * @param dst The value to replace
+ * @param src The value
+ */
+void box_mg_value_share(
+    box_mg_value_t *dst,
+    const box_mg_value_t *src);
+
+/** Copy a value into another value, which owns the copies of its columns.
+ *
+ * @param dst The value to replace
  * @param src The value
  */
 void box_mg_value_copy(

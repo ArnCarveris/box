@@ -805,7 +805,11 @@ typedef struct box_mg_points_t {
     box_mg_attr_t attrs[BOX_MESH_ATTRS]; /**< Attributes per point */
 } box_mg_points_t;
 
-/** Value of a node, immutable once computed and shared by reference */
+/** Value of a node, immutable once computed and shared by reference.
+ *
+ * Its arrays, attribute values included, are reference counted columns that copies of the
+ * value share (box_mg_value_copy): make a column the value's own with box_mg_column_unique, a
+ * resize or box_mg_attr_add before writing it, and allocate columns only through those. */
 typedef struct box_mg_value_t {
     MeshValueType type;      /**< Which of mesh, curves and points holds the value */
     int32_t refs;            /**< References, changed on the main thread only */
@@ -1027,7 +1031,7 @@ void box_mg_points_resize(
     box_mg_points_t *points,
     int32_t count);
 
-/** Find an attribute by name.
+/** Find an attribute by name, to read: other values may share the values.
  *
  * @param attrs The attributes
  * @param count Number of attributes
@@ -1039,7 +1043,8 @@ float* box_mg_attr_find(
     int32_t count,
     const char *name);
 
-/** Find an attribute or add it zeroed when there is room.
+/** Find an attribute or add it zeroed when there is room, to write: values other values share
+ * are copied first.
  *
  * @param attrs The attributes
  * @param count Number of attributes, incremented when one is added
@@ -1052,6 +1057,15 @@ float* box_mg_attr_add(
     int32_t *count,
     const char *name,
     int32_t elements);
+
+/** Make a column of a value the value's own before writing it: a column other values share is
+ * copied and the copy returned, the column itself otherwise.
+ *
+ * @param column The column, NULL for none
+ * @return The column to write, which replaces the column in the value
+ */
+void* box_mg_column_unique(
+    void *column);
 
 /** Register the box.mesh module.
  *
