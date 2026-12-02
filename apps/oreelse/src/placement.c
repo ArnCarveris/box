@@ -62,15 +62,30 @@ typedef struct ore_preview_t {
     int32_t ghost_count;              /**< Ghosts */
 } ore_preview_t;
 
+/** What the preview reads besides the singletons of OrePlacePreview, which change detection
+ * covers: it is computed again only when one of them or this changes. The hover tile is here as
+ * OreHoverUpdate writes OreHover every frame.
+ */
+typedef struct ore_preview_key_t {
+    ecs_entity_t prefab; /**< The building it shows, 0 for none */
+    bool run;            /**< The run action is held, which fills the bounding box of a drag */
+    bool player;         /**< There is an astronaut */
+    float px;            /**< X of the astronaut */
+    float pz;            /**< Z of the astronaut */
+    OreHover hover;      /**< The tile under the cursor */
+} ore_preview_key_t;
+
 /** The context of OrePlacePreview: the preview of this frame and the one its markers and ghosts
  * show, which it is applied only when it differs from
  */
 typedef struct ore_preview_state_t {
-    ore_preview_t next;  /**< The preview of this frame */
-    ore_preview_t shown; /**< The preview the markers and ghosts show */
-    OrePreview roots;    /**< The singleton the shown preview was applied with */
-    ecs_entity_t prefab; /**< The building of the shown preview, 0 for none */
-    bool applied;        /**< shown was applied */
+    ore_preview_t next;    /**< The preview of this frame */
+    ore_preview_t shown;   /**< The preview the markers and ghosts show */
+    OrePreview roots;      /**< The singleton the shown preview was applied with */
+    ecs_entity_t prefab;   /**< The building of the shown preview, 0 for none */
+    ore_preview_key_t key; /**< What the preview of this frame was computed from */
+    bool computed;         /**< next was computed */
+    bool applied;          /**< shown was applied */
 } ore_preview_state_t;
 
 /** Gather what the placement checks read.
@@ -987,32 +1002,66 @@ static bool ore_preview_equal(
             ECS_SIZEOF(a->ghost_ok[0]) * a->ghost_count);
 }
 
-/** Show the preview of the selected building on the cells of the current region while playing,
- * the cursor is on the grid and the inventory screen is closed, and nothing otherwise. The
- * markers and ghosts are only written when the preview, its building or its roots change.
+/** Check whether two preview keys are the same.
  *
- * @param it Iterator with OrePlacement, OreHover, OreMap, OrePreview and OreActions, in every
+ * @param a A key
+ * @param b Another key
+ * @return Whether they are the same
+ */
+static bool ore_preview_key_equal(
+    const ore_preview_key_t *a,
+    const ore_preview_key_t *b)
+{
+    return a->prefab == b->prefab && a->run == b->run && a->player == b->player &&
+        a->px == b->px && a->pz == b->pz && a->hover.on_grid == b->hover.on_grid &&
+        a->hover.row == b->hover.row && a->hover.col == b->hover.col &&
+        a->hover.fx == b->hover.fx && a->hover.fz == b->hover.fz;
+}
+
+/** Show the preview of the selected building on the cells of the current region while playing,
+ * the cursor is on the grid and the inventory screen is closed, and nothing otherwise.
+ *
+ * The preview is computed only when its singletons changed (change detection) or its key did, and
+ * the markers and ghosts are only written when the preview, its building or its roots change.
+ *
+ * @param it Iterator with OrePlacement, OreMap, OrePreview, OreActions and OreInventory, in every
  * state; its context is the ore_preview_state_t
  */
 static void OrePlacePreview(
     ecs_iter_t *it)
 {
     const OrePlacement *pl = ecs_field(it, OrePlacement, 0);
-    const OreHover *hover = ecs_field(it, OreHover, 1);
-    const OreMap *map = ecs_field(it, OreMap, 2);
-    const OrePreview *preview = ecs_field(it, OrePreview, 3);
-    const OreActions *a = ecs_field(it, OreActions, 4);
+    const OreMap *map = ecs_field(it, OreMap, 1);
+    const OrePreview *preview = ecs_field(it, OrePreview, 2);
+    const OreActions *a = ecs_field(it, OreActions, 3);
+    const OreHover *hover = ecs_singleton_get(it->world, OreHover);
     ore_preview_state_t *state = it->ctx;
     ore_preview_t *out = &state->next;
     ecs_entity_t prefab = pl->selected && ecs_is_alive(it->world, pl->selected) &&
         ore_state_is(it->world, OreGameStatePlaying) &&
         !ore_inventory_screen_open(it->world) ? pl->selected : 0;
+    ecs_entity_t player = prefab ? ore_player(it->world) : 0;
+    const Position *p = player ? ecs_get(it->world, player, Position) : NULL;
+    ore_preview_key_t key = {
+        .prefab = prefab,
+        .run = prefab && a && ore_action_down(it->world, a->run),
+        .player = p != NULL,
+        .px = p ? p->x : 0,
+        .pz = p ? p->z : 0,
+        .hover = hover ? *hover : (OreHover){ .row = -1, .col = -1 }
+    };
     ore_ghost_look_t look;
     ore_place_ctx_t ctx;
+    if (state->computed && ore_preview_key_equal(&key, &state->key) && !ecs_iter_changed(it)) {
+        goto done;
+    }
+
+    state->key = key;
+    state->computed = true;
     out->good_count = out->bad_count = out->ghost_count = 0;
     if (prefab && hover && map && a && hover->on_grid) {
         ore_place_ctx_init(it->world, map, &ctx);
-        ore_preview_compute(&ctx, pl, hover, ore_action_down(it->world, a->run), out);
+        ore_preview_compute(&ctx, pl, hover, key.run, out);
     }
 
     if (state->applied && state->prefab == prefab && ore_preview_equal(out, &state->shown) &&
@@ -1077,14 +1126,16 @@ void ore_placement_import(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlacement), .src.id = ecs_id(OrePlacement), .inout = EcsIn },
-            { .id = ecs_id(OreHover), .src.id = ecs_id(OreHover), .inout = EcsIn,
-              .oper = EcsOptional },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn,
               .oper = EcsOptional },
             { .id = ecs_id(OrePreview), .src.id = ecs_id(OrePreview), .inout = EcsIn },
             { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn,
+              .oper = EcsOptional },
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn,
               .oper = EcsOptional }
         },
+        .query.cache_kind = EcsQueryCacheAuto,
+        .query.flags = EcsQueryDetectChanges,
         .callback = OrePlacePreview,
         .ctx = ecs_os_calloc_t(ore_preview_state_t),
         .ctx_free = ore_preview_state_free
