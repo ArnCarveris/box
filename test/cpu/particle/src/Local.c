@@ -39,7 +39,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);

@@ -36,7 +36,7 @@ static ecs_world_t* world_new(
     box_render_null_t **null)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     *null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(*null);
     box_render_set_backend(world, &backend);
@@ -767,7 +767,7 @@ void Timeline_max_keys_is_one(void) {
 void Timeline_copies_own_keys(void) {
     // particle/timeline
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     ecs_entity_t base = ecs_new_w_id(world, EcsPrefab);
     ecs_set(world, base, ParticleTimeline, {
         .period = 1, .rate = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 1}) }

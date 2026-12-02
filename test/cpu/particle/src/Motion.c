@@ -327,7 +327,7 @@ static void scene_init(
     char code[2048];
     ecs_os_memset_t(s, 0, scene_t);
     s->world = ecs_init();
-    ECS_IMPORT(s->world, Box);
+    ECS_IMPORT(s->world, BoxParticle);
     s->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(s->null);
     box_render_set_backend(s->world, &backend);
@@ -461,7 +461,7 @@ static void has(
 void Motion_error_names_field(void) {
     // particle/motion
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     ecs_entity_t e = ecs_entity(world, { .name = "smoke" });
     errors_begin();
     ecs_set(world, e, ParticleMotion, {

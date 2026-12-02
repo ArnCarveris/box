@@ -122,7 +122,7 @@ static void range_init(
     char code[2048];
     ecs_os_memset_t(r, 0, range_t);
     r->world = ecs_init();
-    ECS_IMPORT(r->world, Box);
+    ECS_IMPORT(r->world, BoxParticle);
     r->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(r->null);
     box_render_set_backend(r->world, &backend);
@@ -443,7 +443,7 @@ void CurveRange_gradient_blends(void) {
 void CurveRange_copy_owns_max_keys(void) {
     // particle/curve_range
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxParticle);
     test_int(ecs_script_run(world, "prefabs",
         "using box.curve\n"
         "using box.particle\n"

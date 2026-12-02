@@ -100,7 +100,7 @@ static void recipe_load(
 {
     int32_t i;
     r->world = ecs_init();
-    ECS_IMPORT(r->world, Box);
+    ECS_IMPORT(r->world, BoxParticle);
     r->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(r->null);
     box_render_set_backend(r->world, &backend);
