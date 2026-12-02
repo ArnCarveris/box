@@ -1030,13 +1030,17 @@ void box_audio_core_kweight_init(
 /** K-weight the output of a bus over a block for its loudness meter, in loudness.c.
  *
  * @param core The core
- * @param b The bus, after its gains
+ * @param b The bus
+ * @param l Left samples of the bus after its gains
+ * @param r Right samples
  * @param frames Frames of the block
  * @return The sum of the K-weighted squares of both channels
  */
 float box_audio_core_kweight(
     box_audio_core_t *core,
     box_audio_bus_t *b,
+    const float *l,
+    const float *r,
     int32_t frames);
 
 /** Set the beat clock and the modulators of a new core.
@@ -1082,12 +1086,13 @@ void box_audio_macro_map_command(
     box_audio_core_t *core,
     const box_audio_cmd_macro_map_t *cmd);
 
-/** Update the modulators when an update is due and limit a block to the next update, so that
- * every update falls on the same frame whatever the render sizes.
+/** Update the modulators when an update is due and limit a run of the buses to the next
+ * update, so that every update falls on the same frame whatever the render sizes. The voices
+ * render the whole block, since no modulator moves them.
  *
  * @param core The core
- * @param frames Frames the block would have
- * @return Frames of the block
+ * @param frames Frames the run of the buses would have
+ * @return Frames of the run
  */
 int32_t box_audio_mods_block(
     box_audio_core_t *core,

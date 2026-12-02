@@ -57,12 +57,14 @@ void box_audio_core_kweight_init(
 float box_audio_core_kweight(
     box_audio_core_t *core,
     box_audio_bus_t *b,
+    const float *l,
+    const float *r,
     int32_t frames)
 {
     double sum = 0;
     int32_t i, c;
     for (c = 0; c < 2; c ++) {
-        const float *x = c ? b->r : b->l;
+        const float *x = c ? r : l;
         double *shelf = b->kweight[c][0], *high_pass = b->kweight[c][1];
         for (i = 0; i < frames; i ++) {
             double y = box_audio_kweight_biquad(core->kweight[1], high_pass,
