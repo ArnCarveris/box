@@ -8,7 +8,6 @@
 #include "fake.h"
 #include <stdio.h>
 #include <string.h>
-#include "../../../../src/posix.h"
 
 void Report_writes_json(void) {
     // testing/perf_flake
@@ -20,9 +19,8 @@ void Report_writes_json(void) {
     box_perf_clock = fake_now;
     fake_os_begin();
 
-    char path[256];
-    snprintf(path, sizeof(path), "/tmp/box_perf_report_%d.json", (int)getpid());
-    remove(path);
+    ecs_singleton_set(world, App, { .headless = true, .unpaced = true, .unguarded = true });
+    char *path = flecs_asprintf("%s/report.json", ecs_singleton_get(world, AppStatus)->tmp_dir);
 
     ecs_entity_t a = ecs_new(world);
     ecs_set(world, a, Position, {0, 0, 0});
@@ -54,7 +52,7 @@ void Report_writes_json(void) {
     }
 
     test_int(commas, 4);
-    remove(path);
+    ecs_os_free(path);
 
     ecs_fini(world);
     box_perf_clock = NULL;
@@ -71,9 +69,8 @@ void Report_failed_run(void) {
     box_perf_clock = fake_now;
     fake_os_begin();
 
-    char path[256];
-    snprintf(path, sizeof(path), "/tmp/box_perf_failed_%d.json", (int)getpid());
-    remove(path);
+    ecs_singleton_set(world, App, { .headless = true, .unpaced = true, .unguarded = true });
+    char *path = flecs_asprintf("%s/failed.json", ecs_singleton_get(world, AppStatus)->tmp_dir);
 
     ecs_singleton_set(world, PerfRun, {
         .fps = 120, .warmup = 2, .frames = 3, .stall = 12, .report = path });
@@ -90,7 +87,7 @@ void Report_failed_run(void) {
     test_assert(strstr(json, "\"errors\": 3") != NULL);
     test_assert(strstr(json, "\"slow\": 3") != NULL);
     test_assert(strstr(json, "\"stall_ms\": 12.000") != NULL);
-    remove(path);
+    ecs_os_free(path);
 
     ecs_fini(world);
     box_perf_clock = NULL;
@@ -174,9 +171,8 @@ void Report_orbit_json(void) {
     box_perf_clock = fake_now;
     fake_os_begin();
 
-    char path[256];
-    snprintf(path, sizeof(path), "/tmp/box_perf_orbit_%d.json", (int)getpid());
-    remove(path);
+    ecs_singleton_set(world, App, { .headless = true, .unpaced = true, .unguarded = true });
+    char *path = flecs_asprintf("%s/orbit.json", ecs_singleton_get(world, AppStatus)->tmp_dir);
 
     ecs_entity_t a = ecs_new(world);
     ecs_set(world, a, Position, {0, 0, 0});
@@ -210,7 +206,7 @@ void Report_orbit_json(void) {
     test_assert(strstr(json, "\"occlusion_culled\": {\"min\": 0, \"max\": 0") != NULL);
     test_assert(strstr(json, "\"batches_skipped\": {\"min\": 0, \"max\": 0") != NULL);
     test_assert(strstr(json, "\"casters_skipped\": {\"min\": 0, \"max\": 0") != NULL);
-    remove(path);
+    ecs_os_free(path);
 
     ecs_fini(world);
     box_perf_clock = NULL;

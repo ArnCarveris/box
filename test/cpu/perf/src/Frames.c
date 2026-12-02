@@ -462,16 +462,16 @@ void Frames_delta_tolerance_edges(void) {
     // testing/town_stutter
     float off[] = { 0.0009f, 0.0011f, -0.0009f, -0.0011f };
     int32_t errors[] = { 0, 10, 0, 10 };
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    fake_time = 100;
+    fake_work_ms = 2;
+    fake_slept_ms = 0;
+    box_perf_clock = fake_now;
+    fake_os_begin();
+    ecs_system(world, { .entity = ecs_entity(world, { .name = "FakeWork" }),
+        .phase = EcsOnUpdate, .run = fake_work });
     for (int c = 0; c < 4; c ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        fake_time = 100;
-        fake_work_ms = 2;
-        fake_slept_ms = 0;
-        box_perf_clock = fake_now;
-        fake_os_begin();
-        ecs_system(world, { .entity = ecs_entity(world, { .name = "FakeWork" }),
-            .phase = EcsOnUpdate, .run = fake_work });
         ecs_singleton_set(world, PerfRun, { .fps = 60, .warmup = 2, .frames = 10 });
         for (int i = 0; i < 12; i ++) {
             ecs_progress(world, 1.0f / 60.0f + off[c]);
@@ -481,11 +481,11 @@ void Frames_delta_tolerance_edges(void) {
         test_int(status->state, PerfDone);
         test_int(status->checks.delta_errors, errors[c]);
         test_bool(status->passed, errors[c] == 0);
-
-        ecs_fini(world);
-            box_perf_clock = NULL;
-        fake_os_end();
     }
+
+    ecs_fini(world);
+    box_perf_clock = NULL;
+    fake_os_end();
 }
 
 void Frames_fly_moves_camera(void) {
