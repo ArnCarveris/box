@@ -2,16 +2,38 @@
 // forward pass and the probe debug view.
 #pragma once
 
+// Factors of Sloan's real SH basis up to band 2: band 0, band 1, the xy, yz and xz terms of
+// band 2, its zonal term and its x^2 - y^2 term.
+const SH_Y0: f32 = 0.2820947918;
+const SH_Y1: f32 = 0.4886025119;
+const SH_Y2: f32 = 1.0925484306;
+const SH_Y20: f32 = 0.3153915653;
+const SH_Y22: f32 = 0.5462742153;
+
+// Sloan's real SH basis up to band 2 in a direction, in the order of the coefficients.
+fn sh_basis(d: vec3f) -> array<f32, 9> {
+    return array<f32, 9>(
+        SH_Y0,
+        SH_Y1 * d.y,
+        SH_Y1 * d.z,
+        SH_Y1 * d.x,
+        SH_Y2 * d.x * d.y,
+        SH_Y2 * d.y * d.z,
+        SH_Y20 * (3.0 * d.z * d.z - 1.0),
+        SH_Y2 * d.x * d.z,
+        SH_Y22 * (d.x * d.x - d.y * d.y));
+}
+
 // Irradiance in a direction from the L2 SH irradiance coefficients E_lm of a probe
 // (Ramamoorthi and Hanrahan, Sloan's real basis), before the division by pi and the clamp.
 fn sh_irradiance(e0: vec3f, e1: vec3f, e2: vec3f, e3: vec3f, e4: vec3f, e5: vec3f,
     e6: vec3f, e7: vec3f, e8: vec3f, d: vec3f) -> vec3f
 {
-    let band0 = e0 * 0.2820947918;
-    let band1 = (e1 * d.y + e2 * d.z + e3 * d.x) * 0.4886025119;
-    let band2 = (e4 * (d.x * d.y) + e5 * (d.y * d.z) + e7 * (d.x * d.z)) * 1.0925484306
-        + e6 * (0.3153915653 * (3.0 * d.z * d.z - 1.0))
-        + e8 * (0.5462742153 * (d.x * d.x - d.y * d.y));
+    let band0 = e0 * SH_Y0;
+    let band1 = (e1 * d.y + e2 * d.z + e3 * d.x) * SH_Y1;
+    let band2 = (e4 * (d.x * d.y) + e5 * (d.y * d.z) + e7 * (d.x * d.z)) * SH_Y2
+        + e6 * (SH_Y20 * (3.0 * d.z * d.z - 1.0))
+        + e8 * (SH_Y22 * (d.x * d.x - d.y * d.y));
     return band0 + band1 + band2;
 }
 
@@ -60,8 +82,8 @@ fn zh3_load(v0: vec4f, v1: vec4f, v2: vec4f, v3: vec4f) -> Zh3 {
 // the axis.
 fn zh3_irradiance(p: Zh3, d: vec3f) -> vec3f {
     let t = dot(p.axis, d);
-    let band0 = p.e0 * 0.2820947918;
-    let band1 = (p.e1 * d.y + p.e2 * d.z + p.e3 * d.x) * 0.4886025119;
-    let band2 = p.z * (0.3153915653 * (3.0 * t * t - 1.0));
+    let band0 = p.e0 * SH_Y0;
+    let band1 = (p.e1 * d.y + p.e2 * d.z + p.e3 * d.x) * SH_Y1;
+    let band2 = p.z * (SH_Y20 * (3.0 * t * t - 1.0));
     return band0 + band1 + band2;
 }

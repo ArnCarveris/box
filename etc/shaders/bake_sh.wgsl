@@ -24,7 +24,7 @@ struct Params {
     near: vec4f,
     // World position of each probe of the chunk
     positions: array<vec4f, 128>,
-    // L2 SH irradiance of the environment, in the basis and order of basis()
+    // L2 SH irradiance of the environment, in the basis and order of sh_basis()
     environment: array<vec4f, 9>,
 };
 
@@ -169,20 +169,6 @@ fn texel_solid_angle(x: u32, y: u32, size: u32) -> f32 {
     return corner(u0, v0) - corner(u0, v1) - corner(u1, v0) + corner(u1, v1);
 }
 
-// Sloan's real SH basis up to band 2, in the order of mesh.wgsl.
-fn basis(d: vec3f) -> array<f32, 9> {
-    return array<f32, 9>(
-        0.2820947918,
-        0.4886025119 * d.y,
-        0.4886025119 * d.z,
-        0.4886025119 * d.x,
-        1.0925484306 * d.x * d.y,
-        1.0925484306 * d.y * d.z,
-        0.3153915653 * (3.0 * d.z * d.z - 1.0),
-        1.0925484306 * d.x * d.z,
-        0.5462742153 * (d.x * d.x - d.y * d.y));
-}
-
 // Vector k of the ZH3 of the L2 coefficients in irradiance, as include/sh.wgsl lays it out.
 fn zh3_vector(k: u32) -> vec4f {
     let a = zh3_axis(irradiance[1], irradiance[2], irradiance[3]);
@@ -294,7 +280,7 @@ fn direct(probe: u32, k: u32) -> vec3f {
             c = vec3f(0.0);
         }
 
-        sum += c * basis(d)[k];
+        sum += c * sh_basis(d)[k];
     }
 
     return sum;
@@ -319,7 +305,7 @@ fn project(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index)
         let d = normalize(axes[0] + right * u + axes[1] * v);
         let texel = textureLoad(captures, tile(probe, face, x, y), 0);
         let radiance = select(sky(d), texel.rgb, covered(texel)) * weight;
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             sum[k] += radiance * y_lm[k];
         }
@@ -478,7 +464,7 @@ fn cull(@builtin(workgroup_id) group: vec3u, @builtin(local_invocation_index) la
 // environment with params.size.z, else the hemisphere ambient.
 fn sky(d: vec3f) -> vec3f {
     if (params.size.z != 0u) {
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         var radiance = vec3f(0.0);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             radiance += params.environment[k].rgb / band(k) * y_lm[k];
@@ -620,7 +606,7 @@ fn environment_sh(@builtin(local_invocation_index) lane: u32) {
         let c = textureLoad(cube_source, texel, face, 0);
         let radiance = select(vec3f(0.0), c.rgb, covered(vec4f(c.rgb, 1.0))) *
             texel_solid_angle(texel.x, texel.y, size);
-        let y_lm = basis(d);
+        let y_lm = sh_basis(d);
         for (var k = 0u; k < SH_COEFFICIENTS; k++) {
             sum[k] += radiance * y_lm[k];
         }
