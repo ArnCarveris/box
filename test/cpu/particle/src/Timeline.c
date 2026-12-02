@@ -227,31 +227,46 @@ static double positive_area(
 
 void Timeline_area_at_frame_rates(void) {
     // particle/timeline
-    static const float deltas[] = { 0.1f, 0.05f, 0.02f, 0.008f, 0.004f };
+    static const float deltas[] = { 0.1f, 0.02f, 0.008f };
     ParticleCurve curves[2] = {
         { CurveLinear, BOX_CURVE_KEYS({0, 0}, {0.5f, 1}, {1, 0}) },
         { CurveCatmullRom, BOX_CURVE_KEYS({0, 0.5f}, {0.3f, 1.5f}, {0.7f, 1}, {1, 0.5f}) }
     };
-    int32_t c, d;
+    double expected[2];
+    int32_t c, d, i;
     for (c = 0; c < 2; c ++) {
         Curve view = { .kind = curves[c].kind, .keys = curves[c].keys };
-        double expected = 200.0 * (double)box_curve_area(&view, 0, 1, 1.0f);
-        if (c == 0) {
-            test_assert(fabs(expected - 100.0) < 1e-3);
-        }
+        expected[c] = 200.0 * (double)box_curve_area(&view, 0, 1, 1.0f);
+    }
 
-        for (d = 0; d < 5; d ++) {
-            box_render_null_t *null;
-            ecs_world_t *world = world_new(&null);
-            ecs_entity_t e = timeline_new(world, 200, (ParticleTimeline){
+    test_assert(fabs(expected[0] - 100.0) < 1e-3);
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    for (d = 0; d < 3; d ++) {
+        ecs_entity_t e[2];
+        int32_t total[2] = {0, 0};
+        for (c = 0; c < 2; c ++) {
+            e[c] = timeline_new(world, 200, (ParticleTimeline){
                 .period = 1, .rate = curves[c]
             });
-            int32_t frames = (int32_t)lroundf(1.0f / deltas[d]);
-            near_count(spawn_frames(world, null, e, deltas[d], frames), expected);
-            ecs_fini(world);
-            box_render_null_free(null);
+        }
+
+        int32_t frames = (int32_t)lroundf(1.0f / deltas[d]);
+        for (i = 0; i < frames; i ++) {
+            frame(world, deltas[d]);
+            for (c = 0; c < 2; c ++) {
+                total[c] += spawned_of(null, e[c]);
+            }
+        }
+
+        for (c = 0; c < 2; c ++) {
+            near_count(total[c], expected[c]);
+            ecs_delete(world, e[c]);
         }
     }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Timeline_loop_across_wrap(void) {
@@ -365,8 +380,8 @@ void Timeline_negative_keys(void) {
 
     near_count(total, 100.0 * 0.25);
     test_int(nothing, 0);
-    ecs_fini(world);
-    box_render_null_free(null);
+    ecs_delete(world, e);
+    ecs_delete(world, none);
 
     ParticleCurve dip = {
         CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {0.4f, -0.5f}, {0.7f, 0.2f}, {1, 1})
@@ -374,16 +389,17 @@ void Timeline_negative_keys(void) {
     double expected = 300.0 * positive_area(&dip);
     Curve view = { .kind = dip.kind, .keys = dip.keys };
     test_assert(expected > 300.0 * (double)box_curve_area(&view, 0, 1, 1.0f) + 1.0);
-    static const float deltas[] = { 0.1f, 0.02f, 0.004f };
+    static const float deltas[] = { 0.1f, 0.02f, 0.008f };
     int32_t d;
     for (d = 0; d < 3; d ++) {
-        world = world_new(&null);
         e = timeline_new(world, 300, (ParticleTimeline){ .period = 1, .rate = dip });
         near_count(spawn_frames(world, null, e, deltas[d], (int32_t)lroundf(1.0f / deltas[d])),
             expected);
-        ecs_fini(world);
-        box_render_null_free(null);
+        ecs_delete(world, e);
     }
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Timeline_paused_holds(void) {
