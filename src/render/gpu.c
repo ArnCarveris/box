@@ -1477,6 +1477,23 @@ void box_gpu_stats_publish(
     ecs_os_memset_t(&box_gpu_api, 0, box_render_gpu_api_t);
 }
 
+/** Flush the backend, its flush callback: write the captures that are mapping, read the GPU
+ * times of the texture graph evaluations submitted so far and publish the stats.
+ *
+ * @param ctx The backend
+ */
+static void box_gpu_flush(
+    void *ctx)
+{
+    box_gpu_t *gpu = ctx;
+    box_gpu_capture_wait(gpu);
+    if (gpu->texture_graphs) {
+        box_gpu_tg_stamps_flush(gpu, gpu->texture_graphs);
+    }
+
+    box_gpu_stats_publish(gpu);
+}
+
 box_render_backend_t box_render_gpu_backend(void)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
@@ -1499,7 +1516,7 @@ box_render_backend_t box_render_gpu_backend(void)
         .render = box_gpu_render,
         .fini = box_gpu_fini,
         .free = box_gpu_free,
-        .flush = box_gpu_capture_flush,
+        .flush = box_gpu_flush,
         .lost = box_gpu_lost
     };
 

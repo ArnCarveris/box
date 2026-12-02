@@ -642,7 +642,8 @@ void box_render_pause(
     bool paused);
 
 /** Wait until the backend rendered every submitted packet, also while the ring is held, and
- * flushed it, so every capture of those packets is written, and bring RenderStatus up to date.
+ * flushed it, so every capture of those packets is written and the GPU time of their texture
+ * graph evaluations is read, and bring RenderStatus up to date.
  *
  * @param world The world
  */

@@ -915,6 +915,18 @@ void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
 
+/** Block on the device until the timestamps of the evaluations submitted so far are read and
+ * added to the counters, the part of the flush of the backend for the texture graphs. The
+ * resolve of the timestamps of the last packet is recorded after a wait for its passes. The
+ * browser maps from its event loop, so there it returns at once.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ */
+void box_gpu_tg_stamps_flush(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg);
+
 /** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *
  * @param tg The graph state

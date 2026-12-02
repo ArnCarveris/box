@@ -1015,14 +1015,14 @@ void box_gpu_capture_texture_write(
 void box_gpu_capture_fini(
     box_gpu_target_t *t);
 
-/** Block on the device until every capture that is mapping wrote its file, the flush callback
- * of the backend; captures a wait does not complete are abandoned, so none outlives the device.
- * The browser maps from its event loop, so there it returns at once.
+/** Block on the device until every capture that is mapping wrote its file; captures a wait
+ * does not complete are abandoned, so none outlives the device. The browser maps from its event
+ * loop, so there it returns at once.
  *
- * @param ctx The backend
+ * @param gpu The backend
  */
-void box_gpu_capture_flush(
-    void *ctx);
+void box_gpu_capture_wait(
+    box_gpu_t *gpu);
 
 #endif
 
