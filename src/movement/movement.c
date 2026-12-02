@@ -24,13 +24,19 @@ typedef struct box_path_follow_table_t {
     float total;     /**< Length of the path */
 } box_path_follow_table_t;
 
-/** Arc length tables of the path owners, shared by the PathFollow system and the observer that
- * drops a table when its Path3D changes */
-typedef struct box_path_follow_cache_t {
-    int32_t refs;     /**< System and observer holding the cache */
-    ecs_map_t tables; /**< Path owner to box_path_follow_table_t* */
+/** Private component added with Path3D: the arc length table of the path, built when a follower
+ * first needs it and dropped when the Path3D changes. Instances share the table of their prefab.
+ */
+typedef struct PathFollowTable {
+    box_path_follow_table_t *table; /**< The table, NULL until built */
+} PathFollowTable;
+
+static ECS_COMPONENT_DECLARE(PathFollowTable);
+
+/** Followers whose missing path was logged, the context of the PathFollow system */
+typedef struct box_path_follow_errors_t {
     ecs_map_t errors; /**< Follower to the path that its error was logged for */
-} box_path_follow_cache_t;
+} box_path_follow_errors_t;
 
 /** Add velocity times delta time to positions.
  *
@@ -83,41 +89,71 @@ static void box_path_follow_table_free(
     }
 }
 
-/** Drop the arc length table of a path owner.
+/** Destruct PathFollowTable values, freeing their tables.
  *
- * @param cache The cache
- * @param owner The entity that owns the Path3D
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
  */
-static void box_path_follow_drop(
-    box_path_follow_cache_t *cache,
-    ecs_entity_t owner)
+static void box_path_follow_table_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
 {
-    box_path_follow_table_t *table = ecs_map_get_deref(
-        &cache->tables, box_path_follow_table_t, owner);
-    if (table) {
-        ecs_map_remove(&cache->tables, owner);
-        box_path_follow_table_free(table);
+    PathFollowTable *t = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_path_follow_table_free(t[i].table);
+        t[i].table = NULL;
     }
 }
 
-/** Release a reference to the cache, freeing it with the last one.
+/** Move PathFollowTable values, leaving the sources empty.
  *
- * @param ptr The cache
+ * @param dst The destination values
+ * @param src The source values
+ * @param count Number of values
+ * @param ti Type info
  */
-static void box_path_follow_cache_release(
+static void box_path_follow_table_move(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_path_follow_table_dtor(dst, count, ti);
+    ecs_os_memcpy(dst, src, ti->size * count);
+    ecs_os_memset(src, 0, ti->size * count);
+}
+
+/** Copy PathFollowTable values: a copy starts empty and builds its own table.
+ *
+ * @param dst The destination values
+ * @param src The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_path_follow_table_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src;
+    box_path_follow_table_dtor(dst, count, ti);
+}
+
+/** Free the context of the PathFollow system.
+ *
+ * @param ptr The context
+ */
+static void box_path_follow_errors_free(
     void *ptr)
 {
-    box_path_follow_cache_t *cache = ptr;
-    if (-- cache->refs == 0) {
-        ecs_map_iter_t it = ecs_map_iter(&cache->tables);
-        while (ecs_map_next(&it)) {
-            box_path_follow_table_free(ecs_map_ptr(&it));
-        }
-
-        ecs_map_fini(&cache->tables);
-        ecs_map_fini(&cache->errors);
-        ecs_os_free(cache);
-    }
+    box_path_follow_errors_t *errors = ptr;
+    ecs_map_fini(&errors->errors);
+    ecs_os_free(errors);
 }
 
 /** Fill the cubics and the arc length samples of a table from a valid path.
@@ -194,27 +230,38 @@ static box_path_follow_table_t* box_path_follow_build(
 /** Find the arc length table of the path of a follower, building it when needed.
  *
  * @param world The world
- * @param cache The cache
  * @param path The entity with the Path3D
+ * @param scratch Receives a table built for this call only when the owner of the path has no
+ *        PathFollowTable, to free with box_path_follow_table_free
  * @return The table, NULL when the entity has no Path3D
  */
 static const box_path_follow_table_t* box_path_follow_table(
     const ecs_world_t *world,
-    box_path_follow_cache_t *cache,
-    ecs_entity_t path)
+    ecs_entity_t path,
+    box_path_follow_table_t **scratch)
 {
-    ecs_entity_t owner = path && ecs_is_alive(world, path) ?
-        ecs_get_target_for_id(world, path, EcsIsA, ecs_id(Path3D)) : 0;
-    box_path_follow_table_t *table = NULL;
-    if (owner) {
-        table = ecs_map_get_deref(&cache->tables, box_path_follow_table_t, owner);
-        if (!table) {
-            table = box_path_follow_build(ecs_get(world, owner, Path3D));
-            ecs_map_insert_ptr(&cache->tables, owner, table);
-        }
+    const PathFollowTable *cached = path && ecs_is_alive(world, path)
+        ? ecs_get(world, path, PathFollowTable) : NULL;
+    const box_path_follow_table_t *result = cached ? cached->table : NULL;
+    ecs_entity_t owner = 0;
+    *scratch = NULL;
+    if (!result && path && ecs_is_alive(world, path)) {
+        owner = ecs_get_target_for_id(world, path, EcsIsA, ecs_id(Path3D));
     }
 
-    return table;
+    if (owner) {
+        box_path_follow_table_t *table = box_path_follow_build(ecs_get(world, owner, Path3D));
+        PathFollowTable *slot = ecs_get_mut(world, owner, PathFollowTable);
+        if (slot) {
+            slot->table = table;
+        } else {
+            *scratch = table;
+        }
+
+        result = table;
+    }
+
+    return result;
 }
 
 /** Log once that a follower has no valid path.
@@ -226,7 +273,7 @@ static const box_path_follow_table_t* box_path_follow_table(
  */
 static void box_path_follow_error(
     const ecs_world_t *world,
-    box_path_follow_cache_t *cache,
+    box_path_follow_errors_t *cache,
     ecs_entity_t follower,
     ecs_entity_t path)
 {
@@ -365,7 +412,7 @@ static void box_path_follow_orient(
 static void BoxPathFollowSystem(
     ecs_iter_t *it)
 {
-    box_path_follow_cache_t *cache = it->ctx;
+    box_path_follow_errors_t *cache = it->ctx;
     Position *p = ecs_field(it, Position, 0);
     PathFollow *f = ecs_field(it, PathFollow, 1);
     Rotation *r = ecs_field(it, Rotation, 2);
@@ -373,10 +420,12 @@ static void BoxPathFollowSystem(
 
     for (int32_t i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
+        box_path_follow_table_t *scratch;
         const box_path_follow_table_t *table =
-            box_path_follow_table(it->world, cache, f[i].path);
+            box_path_follow_table(it->world, f[i].path, &scratch);
         if (!table || !table->valid) {
             box_path_follow_error(it->world, cache, e, f[i].path);
+            box_path_follow_table_free(scratch);
             continue;
         }
 
@@ -402,6 +451,7 @@ static void BoxPathFollowSystem(
         }
 
         box_path_follow_eval(table, distance, point, tangent);
+        box_path_follow_table_free(scratch);
 
         f[i].distance = distance;
         f[i].speed = speed;
@@ -432,9 +482,12 @@ static void BoxPathFollowSystem(
 static void BoxPathFollowInvalidate(
     ecs_iter_t *it)
 {
-    box_path_follow_cache_t *cache = it->ctx;
     for (int32_t i = 0; i < it->count; i ++) {
-        box_path_follow_drop(cache, it->entities[i]);
+        PathFollowTable *t = ecs_get_mut(it->world, it->entities[i], PathFollowTable);
+        if (t) {
+            box_path_follow_table_free(t->table);
+            t->table = NULL;
+        }
     }
 }
 
@@ -457,6 +510,16 @@ void BoxMovementImport(
     ecs_add_pair(world, ecs_id(PathFollow), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(PathFollow), EcsWith, ecs_id(Position));
 
+    ECS_COMPONENT_DEFINE(world, PathFollowTable);
+    ecs_set_hooks(world, PathFollowTable, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_path_follow_table_dtor,
+        .move = box_path_follow_table_move,
+        .copy = box_path_follow_table_copy
+    });
+    ecs_add_pair(world, ecs_id(PathFollowTable), EcsOnInstantiate, EcsInherit);
+    ecs_add_pair(world, ecs_id(Path3D), EcsWith, ecs_id(PathFollowTable));
+
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "IntegrateVelocity" }),
         .query.terms = {
@@ -477,10 +540,8 @@ void BoxMovementImport(
         .callback = BoxIntegrateAngularVelocity
     });
 
-    box_path_follow_cache_t *cache = ecs_os_calloc_t(box_path_follow_cache_t);
-    cache->refs = 2;
-    ecs_map_init(&cache->tables, NULL);
-    ecs_map_init(&cache->errors, NULL);
+    box_path_follow_errors_t *errors = ecs_os_calloc_t(box_path_follow_errors_t);
+    ecs_map_init(&errors->errors, NULL);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "FollowPath" }),
@@ -491,8 +552,8 @@ void BoxMovementImport(
         },
         .phase = EcsOnUpdate,
         .callback = BoxPathFollowSystem,
-        .ctx = cache,
-        .ctx_free = box_path_follow_cache_release
+        .ctx = errors,
+        .ctx_free = box_path_follow_errors_free
     });
 
     ecs_observer(world, {
@@ -500,8 +561,6 @@ void BoxMovementImport(
         .query.terms = {{ .id = ecs_id(Path3D), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxPathFollowInvalidate,
-        .ctx = cache,
-        .ctx_free = box_path_follow_cache_release
+        .callback = BoxPathFollowInvalidate
     });
 }

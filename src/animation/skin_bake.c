@@ -42,6 +42,7 @@ typedef struct skin_channel_t {
     int32_t part;           /**< 0 position, 1 rotation, 2 scale */
     int32_t axis;           /**< 0 x, 1 y, 2 z */
     ecs_entity_t track;     /**< The track */
+    const Curve *curve;     /**< Curve of the track while the clips are sampled, NULL for none */
 } skin_channel_t;
 
 /** The hierarchy of a rig being baked and the mesh merged so far */
@@ -468,15 +469,15 @@ done:
 /** Sample the pose of the bones of a rig at a time of a clip: the bind pose with the values
  * of the channels of the clip, composed down the bones.
  *
- * @param world The world
- * @param rig The rig
- * @param clip Index of the clip in the Skin
+ * @param rig The rig, the curves of its channels resolved
+ * @param first Index of the first channel of the clip
+ * @param end Index after the last channel of the clip
  * @param time Seconds from the start of the clip
  */
 static void box_skin_pose(
-    const ecs_world_t *world,
     skin_rig_t *rig,
-    int32_t clip,
+    int32_t first,
+    int32_t end,
     float time)
 {
     const skin_node_t *nodes = ecs_vec_first(&rig->nodes);
@@ -487,13 +488,11 @@ static void box_skin_pose(
         ecs_os_memcpy(bones[i].pose, nodes[bones[i].node].pose, ECS_SIZEOF(bones[i].pose));
     }
 
-    for (i = 0; i < ecs_vec_count(&rig->channels); i ++) {
+    for (i = first; i < end; i ++) {
         const skin_channel_t *c = &channels[i];
-        const AnimationTrack *t = c->clip == clip
-            ? ecs_get(world, c->track, AnimationTrack) : NULL;
-        if (t && ecs_vec_count(&t->curve.keys)) {
+        if (c->curve) {
             bones[nodes[c->node].bone].pose[c->part][c->axis] =
-                box_curve_value(&t->curve, time, 0.0f);
+                box_curve_value(c->curve, time, 0.0f);
         }
     }
 
@@ -581,9 +580,16 @@ static void box_skin_clips(
 {
     const ecs_entity_t *clips = ecs_vec_first(&skin->clips);
     const skin_bone_t *bones = ecs_vec_first(&rig->bones);
+    skin_channel_t *channels = ecs_vec_first(&rig->channels);
     int32_t c, f, b, r, count = ecs_vec_count(&skin->clips);
     int32_t bone_count = ecs_vec_count(&rig->bones), total = 1 + count;
+    int32_t channel_count = ecs_vec_count(&rig->channels), first = 0, end;
     float rate = skin->rate > 0.0f ? skin->rate : BOX_SKIN_RATE;
+    for (c = 0; c < channel_count; c ++) {
+        const AnimationTrack *t = ecs_get(world, channels[c].track, AnimationTrack);
+        channels[c].curve = t && ecs_vec_count(&t->curve.keys) ? &t->curve : NULL;
+    }
+
     for (c = 0; c < count; c ++) {
         total += box_skin_frames(box_animation_clip_duration(world, clips[c]), rate) *
             bone_count * BOX_SKIN_ROWS;
@@ -601,9 +607,14 @@ static void box_skin_clips(
         out->assets[1 + c][0] = (float)at;
         out->assets[1 + c][1] = (float)frames;
         out->assets[1 + c][2] = frames > 1 ? duration : 0.0f;
+        end = first;
+        while (end < channel_count && channels[end].clip == c) {
+            end ++;
+        }
+
         for (f = 0; f < frames; f ++) {
-            box_skin_pose(world, rig, c, frames > 1 ? duration * (float)f / (float)(frames - 1)
-                : 0.0f);
+            box_skin_pose(rig, first, end,
+                frames > 1 ? duration * (float)f / (float)(frames - 1) : 0.0f);
             box_skin_grow(rig, out->min, out->max);
             for (b = 0; b < bone_count; b ++) {
                 for (r = 0; r < BOX_SKIN_ROWS; r ++, at ++) {
@@ -612,6 +623,8 @@ static void box_skin_clips(
                 }
             }
         }
+
+        first = end;
     }
 }
 
