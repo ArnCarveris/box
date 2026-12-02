@@ -20,7 +20,7 @@ typedef struct animator_binding_t {
 /** Private state of an entity with Animator: the resolved tracks of its clip */
 typedef struct AnimatorState {
     ecs_entity_t clip;      /**< Clip the bindings were built for */
-    uint32_t version;       /**< AnimatorWorld.version of the build */
+    uint32_t version;       /**< Version of the clip at the build */
     float duration;         /**< Duration of the clip at the build */
     float time;             /**< Time of the previous frame */
     bool back;              /**< AnimationPingPong is on its way back */
@@ -142,18 +142,6 @@ static AnimatorWorld* box_animator_world(
     return result;
 }
 
-uint32_t box_animator_changed(
-    ecs_world_t *world)
-{
-    AnimatorWorld *w = box_animator_world(world);
-    uint32_t result = 0;
-    if (w) {
-        result = ++ w->version;
-    }
-
-    return result;
-}
-
 /** Clamp a value to a range.
  *
  * @param value The value
@@ -263,7 +251,7 @@ static bool box_animator_rebound(
  * @param e The animated entity
  * @param a Its animator
  * @param s Its state
- * @param version The current AnimatorWorld.version
+ * @param version The current version of the clip
  * @return True when the clip, its duration or the bindings changed, so the values are written
  */
 static bool box_animator_build(
@@ -427,7 +415,6 @@ static void box_animator_dynamic(
  * @param e The animated entity
  * @param a Its animator
  * @param s Its state
- * @param version The current AnimatorWorld.version
  * @param dt The delta time of the frame
  */
 static void box_animator_play(
@@ -436,11 +423,11 @@ static void box_animator_play(
     ecs_entity_t e,
     Animator *a,
     AnimatorState *s,
-    uint32_t version,
     float dt)
 {
     ecs_entity_t clip = a->clip;
     if (clip && ecs_is_alive(world, clip) && ecs_has(world, clip, AnimationClip)) {
+        uint32_t version = box_animation_clip_version(world, clip);
         bool rebuild = !s->built || s->clip != clip || s->version != version || s->dirty;
         bool changed = false;
         if (rebuild) {
@@ -511,13 +498,11 @@ static void BoxAnimatorPlay(
 {
     Animator *a = ecs_field(it, Animator, 0);
     AnimatorState *s = ecs_field(it, AnimatorState, 1);
-    const AnimatorWorld *w = ecs_singleton_get(it->world, AnimatorWorld);
-    uint32_t version = w ? w->version : 0;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         if (s) {
             box_animator_play(it->world, it->stage, it->entities[i], &a[i], &s[i],
-                version, it->delta_time);
+                it->delta_time);
         } else {
             ecs_add(it->stage, it->entities[i], AnimatorState);
         }
@@ -599,16 +584,6 @@ static void BoxAnimatorOnName(
             box_animator_mark(world, ecs_get_parent(world, it->entities[i]));
         }
     }
-}
-
-/** Signal that a clip changed, so that its duration is read again.
- *
- * @param it The iterator
- */
-static void BoxAnimatorOnClip(
-    ecs_iter_t *it)
-{
-    box_animator_changed(it->world);
 }
 
 /** Add the private state to an instance that gained Animator without it, remove it with
@@ -700,8 +675,6 @@ void box_animator_import(
 
     box_animator_observer(world, "AnimatorOnState", ecs_id(AnimatorState),
         EcsOnAdd, EcsOnRemove, BoxAnimatorOnState);
-    box_animator_observer(world, "AnimatorOnClip", ecs_id(AnimationClip),
-        EcsOnSet, EcsOnRemove, BoxAnimatorOnClip);
     box_animator_observer(world, "AnimatorOnChildOf", ecs_pair(EcsChildOf, EcsWildcard),
         EcsOnAdd, EcsOnRemove, BoxAnimatorOnChildOf);
     box_animator_observer(world, "AnimatorOnParent", ecs_id(EcsParent),

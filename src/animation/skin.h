@@ -34,7 +34,7 @@ typedef struct box_skin_level_t {
 /** The meshes and the poses baked for a Skin value */
 typedef struct box_skin_bake_t {
     uint32_t serial;        /**< Bumped by every bake, part of the key of the mesh */
-    uint32_t version;       /**< AnimatorWorld.version of the bake */
+    uint64_t clips;         /**< Hash of the versions of the clips at the bake */
     bool dirty;             /**< A Skin with the value was set since the bake */
     box_skin_level_t levels[BOX_LOD_LEVELS_MAX]; /**< The mesh of each level of detail */
     vec4 *assets;           /**< The clip table and the poses of the bones, see skin.wgsl */
@@ -64,6 +64,13 @@ void box_skin_bake(
  */
 void box_skin_bake_fini(
     box_skin_bake_t *bake);
+
+/** Signal that a clip changed, so the system checks the bakes of the skins.
+ *
+ * @param world The world
+ */
+void box_skin_clip_changed(
+    ecs_world_t *world);
 
 /** Register Skin, its shape and the system that bakes it.
  *

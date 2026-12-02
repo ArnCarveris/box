@@ -14,6 +14,7 @@
 #define BOX_ANIMATION_SEGMENT (128)
 
 ECS_COMPONENT_DECLARE(AnimationTrackState);
+ECS_COMPONENT_DECLARE(AnimationClipState);
 
 /** Name of a primitive kind that is not a number.
  *
@@ -506,8 +507,36 @@ static void box_animation_report(
     ecs_os_free(clip_path);
 }
 
+uint32_t box_animation_clip_changed(
+    ecs_world_t *world,
+    ecs_entity_t clip)
+{
+    const ecs_world_t *real = ecs_get_world(world);
+    AnimationClipState *state = NULL;
+    uint32_t result = 0;
+    if (!ecs_is_fini(real) && clip && ecs_is_alive(world, clip)) {
+        state = ecs_get_mut(world, clip, AnimationClipState);
+    }
+
+    if (state) {
+        result = ++ state->version;
+        box_skin_clip_changed(world);
+    }
+
+    return result;
+}
+
+uint32_t box_animation_clip_version(
+    const ecs_world_t *world,
+    ecs_entity_t clip)
+{
+    const AnimationClipState *state = ecs_get(world, clip, AnimationClipState);
+
+    return state ? state->version : 0;
+}
+
 /** Resolve tracks when their AnimationTrack is set, and log the invalid ones. Each resolved
- * track carries the new AnimatorWorld.version, so an animator sees a key edit of its own tracks.
+ * track carries the new version of its clip, so an animator sees a key edit of its own tracks.
  *
  * @param it The iterator
  */
@@ -515,7 +544,6 @@ static void BoxAnimationTrackResolve(
     ecs_iter_t *it)
 {
     const AnimationTrack *tracks = ecs_field(it, AnimationTrack, 0);
-    uint32_t version = box_animator_changed(it->world);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         AnimationTrackState state;
@@ -525,7 +553,8 @@ static void BoxAnimationTrackResolve(
             ecs_os_free(reason);
         }
 
-        state.version = version;
+        state.version = box_animation_clip_changed(it->world,
+            ecs_get_parent(it->world, it->entities[i]));
         ecs_set_ptr(it->stage, it->entities[i], AnimationTrackState, &state);
     }
 }
@@ -540,9 +569,21 @@ static void BoxAnimationTrackRemove(
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         ecs_remove(it->stage, it->entities[i], AnimationTrackState);
+        box_animation_clip_changed(it->world, ecs_get_parent(it->world, it->entities[i]));
     }
+}
 
-    box_animator_changed(it->world);
+/** Signal that a clip was set or removed, so that its duration is read again.
+ *
+ * @param it The iterator
+ */
+static void BoxAnimationClipChanged(
+    ecs_iter_t *it)
+{
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        box_animation_clip_changed(it->world, it->entities[i]);
+    }
 }
 
 void BoxAnimationImport(
@@ -561,6 +602,10 @@ void BoxAnimationImport(
         BOX_OWNED_CURVE(AnimationTrack, curve));
     ECS_META_COMPONENT(world, AnimationClip);
     ECS_COMPONENT_DEFINE(world, AnimationTrackState);
+    ECS_COMPONENT_DEFINE(world, AnimationClipState);
+    ecs_set_hooks(world, AnimationClipState, { .ctor = flecs_default_ctor });
+    ecs_add_pair(world, ecs_id(AnimationClipState), EcsOnInstantiate, EcsDontInherit);
+    ecs_add_pair(world, ecs_id(AnimationClip), EcsWith, ecs_id(AnimationClipState));
     ECS_META_COMPONENT(world, AnimationMode);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Animator);
@@ -582,5 +627,13 @@ void BoxAnimationImport(
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnRemove },
         .callback = BoxAnimationTrackRemove
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "ClipChanged" }),
+        .query.terms = {{ .id = ecs_id(AnimationClip), .src.id = EcsSelf }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxAnimationClipChanged
     });
 }
