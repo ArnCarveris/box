@@ -584,9 +584,9 @@ static void box_gpu_hiz_dispatch(
     uint32_t tile = BOX_GPU_HIZ_GROUP * texels;
     w = w ? w : 1;
     h = h ? h : 1;
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, (w + tile - 1) / tile, (h + tile - 1) / tile, 1);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, (w + tile - 1) / tile, (h + tile - 1) / tile, 1);
 }
 
 void box_gpu_hiz_build(
@@ -615,8 +615,7 @@ void box_gpu_hiz_build(
         box_gpu_hiz_dispatch(pass, c->hiz_reduce, hiz->reduce[i], hiz, i, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
     hiz->built = true;
 done:
     return;

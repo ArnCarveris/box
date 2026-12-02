@@ -147,7 +147,7 @@ static WGPUTexture box_gpu_fog_texture(
         };
         WGPUTexelCopyBufferLayout layout = { .bytesPerRow = size, .rowsPerImage = size };
         WGPUExtent3D extent = { size, size, size };
-        wgpuQueueWriteTexture(gpu->queue, &dst, level, (size_t)size * size * size, &layout,
+        box_gpu_queue_write_texture(gpu->queue, &dst, level, (size_t)size * size * size, &layout,
             &extent);
         if (i + 1 < levels) {
             box_render_fog_noise_mip(level, (int32_t)size, mip);
@@ -415,7 +415,7 @@ void box_gpu_fog_volumes_begin(
     }
 
     if (records) {
-        wgpuQueueWriteBuffer(gpu->queue, f->records, 0, ecs_vec_first(&packet->fog_volumes),
+        box_gpu_queue_write_buffer(gpu->queue, f->records, 0, ecs_vec_first(&packet->fog_volumes),
             (size_t)records);
     }
 
@@ -806,7 +806,7 @@ void box_gpu_fog_volumes_inject(
     box_gpu_froxels_history(g, packet, box_render_fog_distance(v->fog_distance), h.valid, &u);
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FOG_UNIFORM_STRIDE,
         BOX_GPU_FOG_BUFFER_MIN);
-    wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry inject[7] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         {
@@ -851,21 +851,20 @@ void box_gpu_fog_volumes_inject(
         }, 1);
     uint32_t view_offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
-    wgpuComputePassEncoderSetPipeline(pass, f->compute.pipelines[0]);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &view_offset);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, inject_group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[0]);
+    box_gpu_compute_bind_group(pass, 0, group, 1, &view_offset);
+    box_gpu_compute_bind_group(pass, 1, inject_group, 0, NULL);
+    box_gpu_compute_dispatch(pass,
         (g->size[0] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[1] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[2] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP);
-    wgpuComputePassEncoderSetPipeline(pass, f->compute.pipelines[1]);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, view_group, 1, &view_offset);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, integrate_group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[1]);
+    box_gpu_compute_bind_group(pass, 0, view_group, 1, &view_offset);
+    box_gpu_compute_bind_group(pass, 1, integrate_group, 0, NULL);
+    box_gpu_compute_dispatch(pass,
         (g->size[0] + BOX_FROXEL_INTEGRATE_GROUP - 1) / BOX_FROXEL_INTEGRATE_GROUP,
         (g->size[1] + BOX_FROXEL_INTEGRATE_GROUP - 1) / BOX_FROXEL_INTEGRATE_GROUP, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
     wgpuBindGroupRelease(inject_group);
     wgpuBindGroupRelease(integrate_group);
     g->used = f->packet;
@@ -922,9 +921,9 @@ bool box_gpu_fog_volumes_draw(
 
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
         BOX_GPU_FOG_BUFFER_MIN);
-    wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     if (u.segment[1]) {
-        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
+        box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
             &height, sizeof(height));
     }
 
@@ -953,9 +952,9 @@ bool box_gpu_fog_volumes_draw(
         .entryCount = 8,
         .entries = entries
     });
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
     wgpuBindGroupRelease(group);
     gpu->pending.draws ++;
     result = true;

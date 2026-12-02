@@ -582,9 +582,9 @@ static void box_gpu_blit(
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "target blit");
     if (pipeline) {
-        wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, t->blit_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, pipeline);
+        box_gpu_pass_bind_group(pass, 0, t->blit_group, 0, NULL);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
     }
 
     wgpuRenderPassEncoderEnd(pass);

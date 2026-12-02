@@ -671,16 +671,15 @@ static void box_gpu_light_cluster_with(
         }
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->cluster_layout, entries, 4);
-    wgpuCommandEncoderClearBuffer(encoder, clusters, 0, sizeof(uint32_t));
+    box_gpu_encoder_clear_buffer(encoder, clusters, 0, sizeof(uint32_t));
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "light clusters");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_compute_dispatch(pass,
         (BOX_GPU_CLUSTER_X + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP,
         (BOX_GPU_CLUSTER_Y + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP,
         (BOX_GPU_CLUSTER_Z + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
@@ -714,7 +713,7 @@ void box_gpu_light_cluster(
         });
     }
 
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, c->buffer, 0, c->readback, 0,
+    box_gpu_encoder_copy_buffer(encoder, c->buffer, 0, c->readback, 0,
         sizeof(uint32_t));
     c->state = BOX_GPU_CLUSTER_COPIED;
     c->frame = gpu->cull.frame;

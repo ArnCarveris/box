@@ -305,7 +305,7 @@ void box_gpu_planet_lights_prepare(
             encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
         }
 
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = sources[slot], .aspect = WGPUTextureAspect_All
             },
@@ -317,7 +317,7 @@ void box_gpu_planet_lights_prepare(
             &(WGPUExtent3D){
                 BOX_RENDER_ATMOS_TRANSMITTANCE_WIDTH, BOX_RENDER_ATMOS_TRANSMITTANCE_HEIGHT, 1
             });
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = irradiance[slot], .aspect = WGPUTextureAspect_All
             },
@@ -337,7 +337,7 @@ void box_gpu_planet_lights_prepare(
         box_gpu_submit(gpu, encoder);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, f->lights, 0, table, sizeof(table));
+    box_gpu_queue_write_buffer(gpu->queue, f->lights, 0, table, sizeof(table));
     f->lights_written = any;
 done:
     return;
@@ -409,7 +409,7 @@ bool box_gpu_planets_draw(
         ecs_os_memcpy_n(u.center, planet->center, float, 4);
         ecs_os_memcpy_n(u.sun, planet->sun, float, 4);
         ecs_os_memcpy_n(u.sun_color, planet->sun_color, float, 4);
-        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
+        box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
 
         WGPUBindGroupEntry entries[5] = {
             {
@@ -430,11 +430,11 @@ bool box_gpu_planets_draw(
                 .entries = entries
             });
         if (!result) {
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 36, 1, 0, 0);
+        box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
+        box_gpu_pass_draw(pass, 36, 1, 0, 0);
         wgpuBindGroupRelease(group);
         gpu->pending.draws ++;
         result = true;

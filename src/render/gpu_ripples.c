@@ -811,14 +811,15 @@ void box_gpu_ripples_simulate(
     box_gpu_ripples_reserve(gpu, &s->flows, &s->flows_size, flow_bytes,
         WGPUBufferUsage_Storage);
     if (flows) {
-        wgpuQueueWriteBuffer(gpu->queue, s->flows, 0, ecs_vec_first(&packet->ripple_flows),
+        box_gpu_queue_write_buffer(gpu->queue, s->flows, 0, ecs_vec_first(&packet->ripple_flows),
             (size_t)flows * sizeof(box_render_ripple_flow_t));
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->steps, 0, ecs_vec_first(&s->step_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->steps, 0, ecs_vec_first(&s->step_data),
         (size_t)step_bytes);
     if (sources) {
-        wgpuQueueWriteBuffer(gpu->queue, s->sources, 0, ecs_vec_first(&packet->ripple_sources),
+        box_gpu_queue_write_buffer(gpu->queue, s->sources, 0,
+            ecs_vec_first(&packet->ripple_sources),
             (size_t)sources * sizeof(box_render_ripple_source_t));
     }
 
@@ -856,13 +857,12 @@ void box_gpu_ripples_simulate(
             break;
         }
 
-        wgpuComputePassEncoderSetPipeline(pass, pipeline);
-        wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, 1);
+        box_gpu_compute_bind_pipeline(pass, pipeline);
+        box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
+        box_gpu_compute_dispatch(pass, groups, groups, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
@@ -995,7 +995,7 @@ static bool box_gpu_ripples_read(
         .size = (uint64_t)stride * res
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = what == BoxGpuRipplesReadFlow ? f->velocity
                 : what == BoxGpuRipplesReadFoam ? f->foam[f->current]

@@ -170,7 +170,7 @@ void box_gpu_instance_layouts_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 5, .entries = entries });
     gpu->no_materials = box_gpu_buffer_new(gpu, sizeof(box_render_material_t),
         WGPUBufferUsage_Storage);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->no_materials, 0, &fallback, sizeof(fallback));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->no_materials, 0, &fallback, sizeof(fallback));
     gpu->no_water_waves = box_gpu_buffer_new(gpu,
         BOX_RENDER_WATER_WAVE_SETS * sizeof(box_render_water_waves_t), WGPUBufferUsage_Uniform);
 }
@@ -619,17 +619,17 @@ void box_gpu_mesh_apply(
     m->assets = desc->surface_asset_count != 0;
     m->surface_assets = box_gpu_buffer_new(gpu, m->surface_asset_size, WGPUBufferUsage_Storage);
     if (desc->surface_asset_count) {
-        wgpuQueueWriteBuffer(gpu->queue, m->surface_assets, 0,
+        box_gpu_queue_write_buffer(gpu->queue, m->surface_assets, 0,
             vertices + vertex_size + index_size, m->surface_asset_size);
     }
 
     m->index_count = desc->index_count;
     box_gpu_mesh_bounds(m, (const box_vertex_t*)vertices, desc->vertex_count);
-    wgpuQueueWriteBuffer(gpu->queue, m->buffer, m->offset, vertices, (size_t)vertex_size);
-    wgpuQueueWriteBuffer(gpu->queue, m->buffer, m->index_offset, vertices + vertex_size,
+    box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->offset, vertices, (size_t)vertex_size);
+    box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->index_offset, vertices + vertex_size,
         (size_t)index_size);
     if (data_size) {
-        wgpuQueueWriteBuffer(gpu->queue, m->buffer, m->data_offset, vertices + vertex_size +
+        box_gpu_queue_write_buffer(gpu->queue, m->buffer, m->data_offset, vertices + vertex_size +
             index_size + (uint64_t)desc->surface_asset_count * sizeof(vec4), (size_t)data_size);
     }
 
@@ -674,7 +674,7 @@ static void box_gpu_buffer_keep(
     }
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, from->buffer, 0, to->buffer, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, from->buffer, 0, to->buffer, 0, size);
     box_gpu_submit(gpu, encoder);
 done:
     return;
@@ -800,7 +800,7 @@ void box_gpu_upload(
             continue;
         }
 
-        wgpuQueueWriteBuffer(gpu->queue, b->buffer, u->offset, data, u->size);
+        box_gpu_queue_write_buffer(gpu->queue, b->buffer, u->offset, data, u->size);
         b->version = ++ gpu->buffer_writes;
         b->mirror_version = b->version;
     }
@@ -938,7 +938,7 @@ static int32_t box_gpu_view_write(
         box_gpu_particles_cull_upload(gpu);
         box_gpu_shadow_upload(gpu, result);
         box_gpu_view_reserve(gpu, result + extra + unfogged);
-        wgpuQueueWriteBuffer(gpu->queue, gpu->view_buffer, 0,
+        box_gpu_queue_write_buffer(gpu->queue, gpu->view_buffer, 0,
             ecs_vec_first(&gpu->view_data),
             (size_t)(result + extra + unfogged) * BOX_GPU_VIEW_STRIDE);
     }
@@ -969,8 +969,8 @@ static bool box_gpu_draw_sky(
 {
     bool result = box_gpu_atmosphere_draw_sky(gpu, t, pass, format, v);
     if (result) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-        wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+        box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
 
     return result;
@@ -1137,8 +1137,8 @@ static void box_gpu_draw_glass(
     };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, vp->encoder,
         &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "forward glass");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     gpu->pending.draws += box_gpu_draw_run(gpu, pass, packet, cv, &state,
         box_gpu_draw_glass_resolve, NULL);
     wgpuRenderPassEncoderEnd(pass);
@@ -1192,7 +1192,7 @@ static bool box_gpu_draw_particles(
         }
 
         vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
-        wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
         if (vp->planets) {
             box_gpu_planets_draw(gpu, vp->pass, format, packet, v, vp->depth);
         }
@@ -1212,8 +1212,8 @@ static bool box_gpu_draw_particles(
     }
 
     if (rebind) {
-        wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
-        wgpuRenderPassEncoderSetBindGroup(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
 
     return result;
@@ -1252,14 +1252,14 @@ static void box_gpu_draw_fog_front(
     wgpuRenderPassEncoderEnd(vp->pass);
     wgpuRenderPassEncoderRelease(vp->pass);
     vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
-    wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     box_gpu_fog_volumes_draw(gpu, vp->pass, t, format, packet, v, vp->depth, vp->glass,
         BOX_GPU_FOG_SEGMENT_FRONT);
     wgpuRenderPassEncoderEnd(vp->pass);
     wgpuRenderPassEncoderRelease(vp->pass);
     vp->pass = box_gpu_view_pass_continue(gpu, vp, false);
-    wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
 
 /** End the pass of a view before a transmissive draw, copy its image into the snapshot and
@@ -1289,8 +1289,8 @@ static void box_gpu_draw_snapshot(
         vp->snapshots ? NULL : vp->depth_texture);
     vp->snapshots ++;
     vp->pass = box_gpu_view_pass_continue(gpu, vp, false);
-    wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(vp->pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
 
 /** Record the indirect draws of the batches a view renders in a pass, in packet order.
@@ -1355,7 +1355,7 @@ static void box_gpu_draw_batches(
 
     if (vp->front >= 0) {
         offset = box_gpu_fog_volumes_unfogged(gpu, slot);
-        wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
     }
 
     for (i = 0; cv && i < cv->draw_count; i ++) {
@@ -1523,8 +1523,8 @@ static void box_gpu_draw_pass(
         box_gpu_environment_draw_background(gpu, vp.pass, format, v, offset);
     }
 
-    wgpuRenderPassEncoderSetBindGroup(vp.pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(vp.pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(vp.pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(vp.pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     box_gpu_grass_draw(gpu, vp.pass, packet, v, format,
         phase == 1 ? BOX_GPU_GRASS_EARLY : phase == 2 ? BOX_GPU_GRASS_LATE : BOX_GPU_GRASS_ALL);
 
@@ -1602,8 +1602,8 @@ static void box_gpu_draw_prepass_draws(
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     *counter += box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_draw_prepass_resolve,
         &count);
 }

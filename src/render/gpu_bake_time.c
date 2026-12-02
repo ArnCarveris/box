@@ -283,10 +283,10 @@ void box_gpu_bake_resolve(
         }
 
         for (i = 0; i < 2; i ++) {
-            wgpuCommandEncoderResolveQuerySet(encoder, b->queries,
+            box_gpu_encoder_resolve_queries(encoder, b->queries,
                 (uint32_t)r * BOX_GPU_BAKE_QUERIES + i * (BOX_GPU_BAKE_QUERIES - 1), 1,
                 b->resolve, offset + i * BOX_GPU_BAKE_RESOLVE_ALIGN);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, b->resolve,
+            box_gpu_encoder_copy_buffer(encoder, b->resolve,
                 offset + i * BOX_GPU_BAKE_RESOLVE_ALIGN, rb->buffer,
                 i * sizeof(uint64_t), sizeof(uint64_t));
         }

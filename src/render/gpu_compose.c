@@ -158,8 +158,8 @@ static void box_gpu_compose_one(
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, &locals->compose_group, gpu->compose_layout,
         entries, 6);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
 done:
     return;
 }
@@ -183,14 +183,13 @@ void box_gpu_compose(
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "compose");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
         box_gpu_compose_one(gpu, pass, movers,
             ecs_vec_get_t(&packet->composes, box_render_compose_t, i));
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }

@@ -88,7 +88,7 @@ static box_gpu_environment_t* box_gpu_environment_new(
     box_gpu_bake_params_t *params = ecs_os_calloc_t(box_gpu_bake_params_t);
     params->size[0] = res;
     params->size[1] = 1;
-    wgpuQueueWriteBuffer(gpu->queue, e->params, 0, params, sizeof(box_gpu_bake_params_t));
+    box_gpu_queue_write_buffer(gpu->queue, e->params, 0, params, sizeof(box_gpu_bake_params_t));
     ecs_os_free(params);
 
     return e;
@@ -337,7 +337,7 @@ static void box_gpu_env_record(
 
     if (e->filter == EnvironmentFilterGgx) {
         source = box_gpu_env_source(gpu, s, e->chain.resolution);
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = e->chain.texture, .aspect = WGPUTextureAspect_All
             },
@@ -366,11 +366,10 @@ static void box_gpu_env_record(
             { .binding = 11, .textureView = levels[level] }
         }
     });
-    wgpuComputePassEncoderSetPipeline(pass, s->sh.pipelines[0]);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_bind_pipeline(pass, s->sh.pipelines[0]);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
+    box_gpu_compute_pass_end(pass);
     wgpuBindGroupRelease(group);
 }
 
@@ -560,9 +559,9 @@ bool box_gpu_environment_draw_background(
         { .binding = 6, .sampler = gpu->reflect_sampler }
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, &e->background_group, s->layout, entries, 3);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
 done:
     return result;
 }

@@ -315,7 +315,7 @@ static void box_gpu_copy_record(
     for (i = 0; i < count; i ++) {
         const box_render_copy_t *c = ecs_vec_get_t(&packet->copies, box_render_copy_t, i);
         if (modes[i] == BOX_GPU_COPY_STAGED && box_gpu_copy_buffers(gpu, c, &src, &dst)) {
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, src->buffer, c->src_offset,
+            box_gpu_encoder_copy_buffer(encoder, src->buffer, c->src_offset,
                 staging, offset, c->size);
             offset += box_gpu_copy_staged(c);
         }
@@ -329,11 +329,11 @@ static void box_gpu_copy_record(
         }
 
         if (modes[i] == BOX_GPU_COPY_DIRECT) {
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, src->buffer, c->src_offset,
+            box_gpu_encoder_copy_buffer(encoder, src->buffer, c->src_offset,
                 dst->buffer, c->dst_offset, c->size);
             gpu->pending.copies_direct ++;
         } else {
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, staging, offset,
+            box_gpu_encoder_copy_buffer(encoder, staging, offset,
                 dst->buffer, c->dst_offset, c->size);
             offset += box_gpu_copy_staged(c);
             gpu->pending.copies_staged ++;

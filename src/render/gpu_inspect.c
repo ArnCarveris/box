@@ -53,7 +53,7 @@ bool box_gpu_read_rgba16f(
         .size = (uint64_t)stride * height
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
             .origin = origin,
@@ -163,7 +163,7 @@ static void box_gpu_inspect_depth(
         .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
         .size = size
     });
-    wgpuQueueWriteBuffer(gpu->queue, buffer, 0, depth, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, buffer, 0, depth, (size_t)size);
     WGPUShaderSourceWGSL wgsl = {
         .chain = { .sType = WGPUSType_ShaderSourceWGSL },
         .code = { .data = box_gpu_inspect_depth_wgsl, .length = WGPU_STRLEN }
@@ -204,7 +204,7 @@ static void box_gpu_inspect_depth(
         .entryCount = 1,
         .entries = &(WGPUBindGroupEntry){ .binding = 0, .buffer = buffer, .size = size }
     });
-    WGPURenderPassEncoder pass = wgpuCommandEncoderBeginRenderPass(encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass_begin(encoder,
         &(WGPURenderPassDescriptor){
             .depthStencilAttachment = &(WGPURenderPassDepthStencilAttachment){
                 .view = target,
@@ -213,9 +213,9 @@ static void box_gpu_inspect_depth(
                 .depthClearValue = 0.0f
             }
         });
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
     wgpuBindGroupRelease(group);
@@ -279,7 +279,7 @@ int32_t box_render_gpu_hiz_levels(
         uint32_t w = hiz->width >> l, h = hiz->height >> l;
         w = w ? w : 1;
         h = h ? h : 1;
-        wgpuCommandEncoderCopyTextureToBuffer(encoder,
+        box_gpu_encoder_copy_texture_to_buffer(encoder,
             &(WGPUTexelCopyTextureInfo){ .texture = hiz->texture, .mipLevel = l },
             &(WGPUTexelCopyBufferInfo){
                 .buffer = buffer,
@@ -414,7 +414,7 @@ bool box_render_gpu_terrain_compute(
         .size = in_bytes
     });
     if (in_size) {
-        wgpuQueueWriteBuffer(gpu->queue, input, 0, in, in_size);
+        box_gpu_queue_write_buffer(gpu->queue, input, 0, in, in_size);
     }
 
     output = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
@@ -433,12 +433,11 @@ bool box_render_gpu_terrain_compute(
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
         "terrain");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, sampled, 0, NULL);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, sampled, 0, NULL);
+    box_gpu_compute_bind_group(pass, 1, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
+    box_gpu_compute_pass_end(pass);
     box_gpu_submit(gpu, encoder);
     result = box_gpu_read(gpu, output, 0, out_size, out);
 done:

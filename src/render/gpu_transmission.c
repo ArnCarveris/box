@@ -348,7 +348,7 @@ WGPUTextureView box_gpu_transmission_glass(
         s->glass_view = wgpuTextureCreateView(s->glass, NULL);
     }
 
-    wgpuCommandEncoderCopyTextureToTexture(encoder,
+    box_gpu_encoder_copy_texture(encoder,
         &(WGPUTexelCopyTextureInfo){ .texture = depth, .aspect = WGPUTextureAspect_All },
         &(WGPUTexelCopyTextureInfo){ .texture = s->glass, .aspect = WGPUTextureAspect_All },
         &(WGPUExtent3D){ s->width, s->height, 1 });
@@ -365,12 +365,12 @@ void box_gpu_transmission_record(
 {
     WGPURenderPipeline pipeline = s->pipeline;
     uint32_t i;
-    wgpuCommandEncoderCopyTextureToTexture(encoder,
+    box_gpu_encoder_copy_texture(encoder,
         &(WGPUTexelCopyTextureInfo){ .texture = source, .aspect = WGPUTextureAspect_All },
         &(WGPUTexelCopyTextureInfo){ .texture = s->texture, .aspect = WGPUTextureAspect_All },
         &(WGPUExtent3D){ s->width, s->height, 1 });
     if (depth) {
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){ .texture = depth, .aspect = WGPUTextureAspect_All },
             &(WGPUTexelCopyTextureInfo){ .texture = s->depth, .aspect = WGPUTextureAspect_All },
             &(WGPUExtent3D){ s->width, s->height, 1 });

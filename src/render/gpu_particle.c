@@ -873,7 +873,7 @@ static void box_gpu_particle_write(
     sent->buffer = buffer;
     ecs_vec_set_count_t(NULL, &sent->bytes, uint8_t, (int32_t)size);
     ecs_os_memcpy(ecs_vec_first(&sent->bytes), data, (ecs_size_t)size);
-    wgpuQueueWriteBuffer(gpu->queue, buffer, 0, data, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, buffer, 0, data, (size_t)size);
 done:
     return;
 }
@@ -966,7 +966,7 @@ static void box_gpu_particle_upload(
         WGPUBufferUsage_Storage);
     box_gpu_particle_reserve(gpu, &s->batches, &s->batches_size, batch_bytes,
         WGPUBufferUsage_Uniform);
-    wgpuQueueWriteBuffer(gpu->queue, s->blocks, 0, ecs_vec_first(&s->block_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->blocks, 0, ecs_vec_first(&s->block_data),
         (size_t)count * BOX_GPU_PARTICLE_STRIDE);
     box_gpu_particle_write(gpu, &s->sent[0], s->slots, ecs_vec_first(&s->slot_data),
         slot_bytes);
@@ -1040,7 +1040,7 @@ void box_gpu_particles_simulate(
             &packet->particles, box_render_particle_pool_t, i);
         uint64_t size = (uint64_t)pool->capacity * BOX_RENDER_PARTICLE_SIZE;
         if (pool->clear && s->arena && pool->offset + size <= s->arena_size) {
-            wgpuCommandEncoderClearBuffer(encoder, s->arena, pool->offset, size);
+            box_gpu_encoder_clear_buffer(encoder, s->arena, pool->offset, size);
         }
     }
 
@@ -1055,14 +1055,13 @@ void box_gpu_particles_simulate(
             terrain = box_gpu_terrain_sample_group(gpu, 0);
         }
 
-        wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
-        wgpuComputePassEncoderSetBindGroup(pass, 1, terrain, 0, NULL);
-        wgpuComputePassEncoderSetPipeline(pass, s->sim.pipelines[d->spawn ? 1 : 0]);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, d->groups, 1, 1);
+        box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
+        box_gpu_compute_bind_group(pass, 1, terrain, 0, NULL);
+        box_gpu_compute_bind_pipeline(pass, s->sim.pipelines[d->spawn ? 1 : 0]);
+        box_gpu_compute_dispatch(pass, d->groups, 1, 1);
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
@@ -1327,11 +1326,13 @@ void box_gpu_particles_cull_upload(
     box_gpu_particle_reserve(gpu, &s->visible, &s->visible_size,
         chunks * BOX_GPU_PARTICLE_CHUNK * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex);
-    wgpuQueueWriteBuffer(gpu->queue, s->chunks, 0, ecs_vec_first(&s->chunk_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->chunks, 0, ecs_vec_first(&s->chunk_data),
         (size_t)chunk_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->runs, 0, ecs_vec_first(&s->run_data), (size_t)run_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->args, 0, ecs_vec_first(&s->arg_data), (size_t)arg_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, s->cull_uniforms, 0, ecs_vec_first(&s->cull_data),
+    box_gpu_queue_write_buffer(gpu->queue, s->runs, 0, ecs_vec_first(&s->run_data),
+        (size_t)run_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, s->args, 0, ecs_vec_first(&s->arg_data),
+        (size_t)arg_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, s->cull_uniforms, 0, ecs_vec_first(&s->cull_data),
         (size_t)uniform_bytes);
 done:
     return;
@@ -1404,7 +1405,7 @@ static void box_gpu_particle_dispatch_rows(
     uint32_t rows = (count + BOX_GPU_PARTICLE_DISPATCH_MAX - 1u) / BOX_GPU_PARTICLE_DISPATCH_MAX;
     uint32_t columns = count < BOX_GPU_PARTICLE_DISPATCH_MAX
         ? count : BOX_GPU_PARTICLE_DISPATCH_MAX;
-    wgpuComputePassEncoderDispatchWorkgroups(pass, columns, rows, 1);
+    box_gpu_compute_dispatch(pass, columns, rows, 1);
 }
 
 void box_gpu_particles_cull_record(
@@ -1419,16 +1420,15 @@ void box_gpu_particles_cull_record(
     }
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "particle cull");
-    wgpuComputePassEncoderSetBindGroup(pass, 0, box_gpu_particle_cull_group(gpu), 1,
+    box_gpu_compute_bind_group(pass, 0, box_gpu_particle_cull_group(gpu), 1,
         &cv->uniform);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[0]);
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[1]);
+    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[1]);
     box_gpu_particle_dispatch_rows(pass, (uint32_t)cv->run_count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[2]);
+    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[2]);
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return;
 }
@@ -1467,20 +1467,20 @@ bool box_gpu_particles_draw(
             };
             depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull.frame,
                 s->depth_layout, entries, 3);
-            wgpuRenderPassEncoderSetBindGroup(pass, 2, depth_group, 0, NULL);
+            box_gpu_pass_bind_group(pass, 2, depth_group, 0, NULL);
         }
 
         if (pipeline != bound) {
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
             bound = pipeline;
         }
 
         uint64_t stride = BOX_GPU_PARTICLE_CHUNK * sizeof(uint32_t);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1,
+        box_gpu_pass_bind_group(pass, 1,
             box_gpu_particle_draw_group(gpu, run->texture), 0, NULL);
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, s->visible, run->first * stride,
+        box_gpu_pass_bind_vertices(pass, 0, s->visible, run->first * stride,
             run->count * stride);
-        wgpuRenderPassEncoderDrawIndirect(pass, s->args,
+        box_gpu_pass_draw_indirect(pass, s->args,
             (uint64_t)(cv->first_run + i) * BOX_GPU_PARTICLE_ARGS * sizeof(uint32_t));
         gpu->pending.draws ++;
         result = true;

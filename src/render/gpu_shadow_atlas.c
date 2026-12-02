@@ -302,8 +302,8 @@ static void box_gpu_atlas_pass(
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)tile->x, (uint32_t)tile->y,
             (uint32_t)tile->size, (uint32_t)tile->size);
         if (!every) {
-            wgpuRenderPassEncoderSetPipeline(pass, gpu->shadow_clear);
-            wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+            box_gpu_pass_bind_pipeline(pass, gpu->shadow_clear);
+            box_gpu_pass_draw(pass, 3, 1, 0, 0);
         }
 
         for (o = 0; o < (octahedral ? BOX_RENDER_SHADOW_OCTANTS : 1); o ++) {
@@ -319,7 +319,7 @@ static void box_gpu_atlas_pass(
                 continue;
             }
 
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+            box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
             if (cv && octahedral) {
                 kept = box_gpu_shadow_draw(gpu, pass, packet, cv, point,
                     gpu->shadow_point_cutout, true, true) && kept;
@@ -395,7 +395,7 @@ static void box_gpu_atlas_counts(
         gpu->atlas_counts_size = size;
     }
 
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, c->args, 0, gpu->atlas_counts, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, c->args, 0, gpu->atlas_counts, 0, size);
 done:
     return;
 }

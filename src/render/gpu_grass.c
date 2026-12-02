@@ -317,9 +317,9 @@ static void box_gpu_grass_readback_step(
                 *encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
             }
 
-            wgpuCommandEncoderResolveQuerySet(*encoder, s->queries,
+            box_gpu_encoder_resolve_queries(*encoder, s->queries,
                 (uint32_t)i * BOX_GPU_GRASS_STAMPS, r->stamps, s->resolve, offset);
-            wgpuCommandEncoderCopyBufferToBuffer(*encoder, s->resolve, offset, r->buffer,
+            box_gpu_encoder_copy_buffer(*encoder, s->resolve, offset, r->buffer,
                 BOX_GPU_GRASS_STATS, (uint64_t)r->stamps * sizeof(uint64_t));
         }
 
@@ -575,7 +575,7 @@ void box_gpu_grass_begin(
     }
 
     if (s->current != -1) {
-        wgpuQueueWriteBuffer(gpu->queue, s->stats, 0, zero, sizeof(zero));
+        box_gpu_queue_write_buffer(gpu->queue, s->stats, 0, zero, sizeof(zero));
     }
 
 done:
@@ -594,7 +594,7 @@ void box_gpu_grass_end(
 
     box_gpu_grass_readback_t *r = &s->readbacks[s->current];
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, s->stats, 0, r->buffer, 0,
+    box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
     r->state = BOX_GPU_GRASS_WRITTEN;
@@ -896,16 +896,16 @@ bool box_gpu_grass_dispatch(
 
     *offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
     s->params_used ++;
-    wgpuQueueWriteBuffer(gpu->queue, s->params, *offset, params, sizeof(*params));
-    wgpuComputePassEncoderSetBindGroup(pass, 0, terrain, 0, NULL);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, group, 1, offset);
-    wgpuComputePassEncoderSetBindGroup(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[0]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[1]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, n, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[2]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
+    box_gpu_queue_write_buffer(gpu->queue, s->params, *offset, params, sizeof(*params));
+    box_gpu_compute_bind_group(pass, 0, terrain, 0, NULL);
+    box_gpu_compute_bind_group(pass, 1, group, 1, offset);
+    box_gpu_compute_bind_group(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
+    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[0]);
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
+    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[1]);
+    box_gpu_compute_dispatch(pass, n, n, 1);
+    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[2]);
+    box_gpu_compute_dispatch(pass, 1, 1, 1);
     result = true;
 done:
     return result;
@@ -1015,8 +1015,7 @@ void box_gpu_grass_record(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
 done:
@@ -1059,8 +1058,7 @@ void box_gpu_grass_record_late(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
     s->hiz = NULL;
@@ -1099,12 +1097,12 @@ bool box_gpu_grass_draw(
                 goto done;
             }
 
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, e->draw_group, 1, &e->offset);
+        box_gpu_pass_bind_group(pass, 1, e->draw_group, 1, &e->offset);
         for (l = 0; l < BOX_GRASS_LODS; l ++) {
-            wgpuRenderPassEncoderDrawIndirect(pass, e->counters, (uint64_t)l * 16u);
+            box_gpu_pass_draw_indirect(pass, e->counters, (uint64_t)l * 16u);
             gpu->pending.draws ++;
         }
 

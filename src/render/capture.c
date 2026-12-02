@@ -225,7 +225,7 @@ void box_gpu_capture_encode(
         .buffer = capture->buffer
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuCommandEncoderCopyTextureToBuffer(encoder, &src, &dst, &extent);
+    box_gpu_encoder_copy_texture_to_buffer(encoder, &src, &dst, &extent);
     t->capture = capture;
 done:
     return;
@@ -292,7 +292,7 @@ box_gpu_capture_t* box_gpu_capture_texture(
         .buffer = result->buffer
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuCommandEncoderCopyTextureToBuffer(encoder, &src, &dst, &extent);
+    box_gpu_encoder_copy_texture_to_buffer(encoder, &src, &dst, &extent);
 
     return result;
 }

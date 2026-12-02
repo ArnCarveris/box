@@ -100,8 +100,8 @@ static uint32_t box_gpu_scatter_one(
         .entries = entries
     };
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &desc);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, 1, 1);
     wgpuBindGroupRelease(group);
     dst->version = ++ gpu->buffer_writes;
     gpu->pending.scatters ++;
@@ -162,7 +162,7 @@ static uint32_t box_gpu_scatter_write(
             continue;
         }
 
-        wgpuQueueWriteBuffer(gpu->queue, dst->buffer, (uint64_t)slot * bytes,
+        box_gpu_queue_write_buffer(gpu->queue, dst->buffer, (uint64_t)slot * bytes,
             entry + sizeof(uint32_t), (size_t)bytes);
         result ++;
     }
@@ -195,14 +195,13 @@ void box_gpu_scatter(
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "scatter");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
     for (i = 0; i < count; i ++) {
         copied += box_gpu_scatter_one(gpu, pass,
             ecs_vec_get_t(&packet->scatters, box_render_scatter_t, i));
     }
 
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     gpu->pending.scattered += (int32_t)copied;
 
@@ -243,7 +242,7 @@ bool box_gpu_read(
     };
     WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &desc);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, buffer, offset, staging, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, buffer, offset, staging, 0, size);
     box_gpu_submit(gpu, encoder);
     wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, (WGPUBufferMapCallbackInfo){
         .mode = WGPUCallbackMode_AllowSpontaneous,

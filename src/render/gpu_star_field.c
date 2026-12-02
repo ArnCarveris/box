@@ -173,7 +173,7 @@ bool box_gpu_star_fields_draw(
         .offset = 0,
         .size = sizeof(box_gpu_star_uniforms_t)
     };
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
     result = true;
     for (i = 0; i < v->star_count; i ++) {
         box_gpu_star_uniforms_t u;
@@ -183,7 +183,7 @@ bool box_gpu_star_fields_draw(
 
         uint64_t at = offset + (uint64_t)i * BOX_GPU_STAR_UNIFORM_STRIDE;
         box_gpu_star_uniforms(&fields[i], &u);
-        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
+        box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
         entry.offset = at;
         WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device,
             &(WGPUBindGroupDescriptor){
@@ -191,8 +191,8 @@ bool box_gpu_star_fields_draw(
                 .entryCount = 1,
                 .entries = &entry
             });
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 6, (uint32_t)fields[i].count, 0, 0);
+        box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
+        box_gpu_pass_draw(pass, 6, (uint32_t)fields[i].count, 0, 0);
         wgpuBindGroupRelease(group);
         gpu->pending.draws ++;
         gpu->pending.star_fields ++;

@@ -711,9 +711,9 @@ static void box_gpu_planar_pyramid_pass(
         }, "planar reflections");
     wgpuRenderPassEncoderSetViewport(rp, 0, 0, (float)width, (float)height, 0, 1);
     wgpuRenderPassEncoderSetScissorRect(rp, 0, 0, width, height);
-    wgpuRenderPassEncoderSetPipeline(rp, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(rp, pipeline);
+    box_gpu_pass_bind_group(rp, 0, group, 0, NULL);
+    box_gpu_pass_draw(rp, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
 }
@@ -793,11 +793,11 @@ static void box_gpu_planar_sky(
     glm_mat4_copy(ECS_CONST_CAST(vec4*, pass->sky_inv_view_proj), inv_view_proj);
     box_gpu_atmosphere_draw_sky_mirrored(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, mirror,
         inv_view_proj);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &mirrored);
-    wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(rp, 0, group, 1, &mirrored);
+    box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &lit);
-    wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(rp, 0, group, 1, &lit);
+    box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }
 
 /** Record the draws of a reflection: its background, its 3D meshes in the order of its cull
@@ -829,8 +829,8 @@ static void box_gpu_planar_draws(
     bool sky = false;
     int32_t i;
     box_gpu_environment_draw_background(gpu, rp, BOX_GPU_HDR_FORMAT, v, mirrored);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 1, &lit);
-    wgpuRenderPassEncoderSetBindGroup(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+    box_gpu_pass_bind_group(rp, 0, group, 1, &lit);
+    box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     for (i = 0; cv && i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
             &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);

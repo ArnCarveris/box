@@ -542,7 +542,7 @@ void box_gpu_shadow_render(
                 (uint32_t)store->map.resolution, 1 }
             : (WGPUExtent3D){ 0 };
         if (cs->grass & (1u << i)) {
-            wgpuCommandEncoderCopyTextureToTexture(encoder, &copy, &layer, &extent);
+            box_gpu_encoder_copy_texture(encoder, &copy, &layer, &extent);
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
                 &gpu->cascade_blocks.data, uint8_t, offset), false);
             gpu->pending.shadow_cascades_kept ++;
@@ -565,7 +565,7 @@ void box_gpu_shadow_render(
         WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
         WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
             "shadow atlas");
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
         if (cv) {
             complete = box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow,
                 gpu->shadow_cutout, false, true);
@@ -574,7 +574,7 @@ void box_gpu_shadow_render(
         wgpuRenderPassEncoderEnd(pass);
         wgpuRenderPassEncoderRelease(pass);
         if (store && (cs->live & (1u << i))) {
-            wgpuCommandEncoderCopyTextureToTexture(encoder, &layer, &copy, &extent);
+            box_gpu_encoder_copy_texture(encoder, &layer, &copy, &extent);
         }
 
         box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(

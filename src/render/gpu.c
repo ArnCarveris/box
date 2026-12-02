@@ -1058,10 +1058,10 @@ void box_gpu_submit(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder)
 {
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
+    WGPUCommandBuffer commands = box_gpu_encoder_finish(encoder, NULL);
+    box_gpu_queue_submit(gpu->queue, 1, &commands);
     wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_encoder_release(encoder);
 }
 
 WGPUBindGroupLayoutEntry box_gpu_entry_uniform(
@@ -1168,7 +1168,7 @@ void box_gpu_frame_submit(
     box_gpu_t *gpu)
 {
     if (box_gpu_frame_shared) {
-        wgpuQueueSubmit(gpu->queue, 0, NULL);
+        box_gpu_queue_submit(gpu->queue, 0, NULL);
     }
 }
 
@@ -1279,7 +1279,7 @@ bool box_gpu_write_changed(
     ecs_os_memcpy(w->data, data, (ecs_size_t)size);
     w->size = size;
     w->offset = offset;
-    wgpuQueueWriteBuffer(gpu->queue, buffer, offset, data, size);
+    box_gpu_queue_write_buffer(gpu->queue, buffer, offset, data, size);
 done:
     return result;
 }

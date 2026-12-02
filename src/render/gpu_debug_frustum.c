@@ -359,10 +359,10 @@ static void box_gpu_frustum_submit(
     uint32_t offset = box_gpu_frustum_reserve(gpu);
     u->viewport[0] = (float)t->desc.render_width;
     u->viewport[1] = (float)t->desc.render_height;
-    wgpuQueueWriteBuffer(gpu->queue, gpu->frustum->ring.buffer, offset, u, sizeof(*u));
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group.group, 1, &offset);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderDraw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
+    box_gpu_queue_write_buffer(gpu->queue, gpu->frustum->ring.buffer, offset, u, sizeof(*u));
+    box_gpu_pass_bind_group(pass, 0, gpu->frustum->group.group, 1, &offset);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_draw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
     gpu->pending.draws ++;
 }
 

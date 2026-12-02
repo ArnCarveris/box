@@ -148,7 +148,7 @@ static void box_gpu_tg_copy(
         .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)r->stride * height
     });
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
             .origin = { offset, offset, 0 },
@@ -406,9 +406,9 @@ void box_gpu_tg_stamps_resolve(
     for (i = 0; tg->queries && i < BOX_GPU_TG_STAMPS; i ++) {
         uint64_t offset = (uint64_t)i * BOX_GPU_TG_STAMP_STRIDE;
         if (tg->stamps[i].state == BOX_GPU_TG_STAMP_WRITTEN) {
-            wgpuCommandEncoderResolveQuerySet(encoder, tg->queries, (uint32_t)i * 2, 2,
+            box_gpu_encoder_resolve_queries(encoder, tg->queries, (uint32_t)i * 2, 2,
                 tg->resolve, offset);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, tg->resolve, offset,
+            box_gpu_encoder_copy_buffer(encoder, tg->resolve, offset,
                 tg->stamps[i].buffer, 0, 2 * sizeof(uint64_t));
             tg->stamps[i].state = BOX_GPU_TG_STAMP_COPIED;
         }

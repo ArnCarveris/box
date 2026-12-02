@@ -857,9 +857,9 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
     }
 
     d->bvh_used = offset + bytes;
-    wgpuQueueWriteBuffer(gpu->queue, d->bvh_buffer, offset, ecs_vec_get_t(
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_buffer, offset, ecs_vec_get_t(
         &packet->debug_boxes, box_render_debug_box_t, v->debug_box_first), (size_t)box_bytes);
-    wgpuQueueWriteBuffer(gpu->queue, d->bvh_buffer, offset + pose_offset, ecs_vec_get_t(
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_buffer, offset + pose_offset, ecs_vec_get_t(
         &packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
     WGPUBindGroupEntry entries[2] = {{
         .binding = 0,
@@ -1061,7 +1061,7 @@ static uint32_t box_gpu_debug_probe_uniform(
     box_gpu_group_get(gpu, &d->probe_group, d->probe_layout, &entry, 1);
     ecs_os_memset_t(&u, 0, box_gpu_probe_uniforms_t);
     u.params[0] = v->debug.probe_size > 0 ? v->debug.probe_size : 0;
-    wgpuQueueWriteBuffer(gpu->queue, d->probe_ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->probe_ring.buffer, offset, &u, sizeof(u));
 
     return (uint32_t)offset;
 }
@@ -1090,7 +1090,7 @@ static WGPUBindGroup box_gpu_debug_grid_group(
     u.params[3] = s->line_width;
     u.config[0] = (float)(s->major_every > 0 ? s->major_every : 0);
     u.config[1] = s->line_width * BOX_GPU_DEBUG_MAJOR_WIDTH;
-    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
@@ -1123,7 +1123,7 @@ static WGPUBindGroup box_gpu_debug_wire_group(
     ecs_os_memset_t(&u, 0, box_gpu_wire_uniforms_t);
     box_gpu_debug_color(s->wireframe_color, u.color);
     u.params[0] = s->wireframe_width;
-    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
@@ -1258,7 +1258,7 @@ static bool box_gpu_debug_sequence(
         .usage = WGPUBufferUsage_Index | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)size * sizeof(uint32_t)
     });
-    wgpuQueueWriteBuffer(gpu->queue, d->sequence, 0, data, (size_t)size * sizeof(uint32_t));
+    box_gpu_queue_write_buffer(gpu->queue, d->sequence, 0, data, (size_t)size * sizeof(uint32_t));
     ecs_os_free(data);
     d->sequence_count = size;
     result = true;
@@ -1333,8 +1333,8 @@ static void box_gpu_debug_wire_draws(
     }
 
     wire = box_gpu_debug_wire_group(gpu, &v->debug);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 3, wire, 0, NULL);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 3, wire, 0, NULL);
     for (i = 0; i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
             &gpu->cull.draws, box_gpu_cull_draw_t, cv->first_draw + i);
@@ -1362,13 +1362,13 @@ static void box_gpu_debug_wire_draws(
         }
 
         if (drawn != bound) {
-            wgpuRenderPassEncoderSetPipeline(pass, drawn);
-            wgpuRenderPassEncoderSetBindGroup(pass, 0, b->wind ? view : group, 1, &offset);
+            box_gpu_pass_bind_pipeline(pass, drawn);
+            box_gpu_pass_bind_group(pass, 0, b->wind ? view : group, 1, &offset);
             bound = drawn;
         }
 
         if (mesh_group != mesh) {
-            wgpuRenderPassEncoderSetBindGroup(pass, 1, mesh_group, 0, NULL);
+            box_gpu_pass_bind_group(pass, 1, mesh_group, 0, NULL);
             mesh = mesh_group;
         }
 
@@ -1380,7 +1380,7 @@ static void box_gpu_debug_wire_draws(
     }
 
     if (bound != pipeline) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+        box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     }
 
     BOX_GPU_RELEASE(view, wgpuBindGroupRelease);
@@ -1581,11 +1581,11 @@ void box_gpu_debug_record(
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "debug");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     if (overdraw) {
-        wgpuRenderPassEncoderSetPipeline(pass, overdraw);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->overdraw_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, overdraw);
+        box_gpu_pass_bind_group(pass, 1, gpu->debug->overdraw_group, 0, NULL);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
         gpu->pending.draws ++;
     }
 
@@ -1594,9 +1594,9 @@ void box_gpu_debug_record(
     }
 
     if (grid) {
-        wgpuRenderPassEncoderSetPipeline(pass, grid);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, grid_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, grid);
+        box_gpu_pass_bind_group(pass, 1, grid_group, 0, NULL);
+        box_gpu_pass_draw(pass, 3, 1, 0, 0);
         gpu->pending.draws ++;
     }
 
@@ -1605,30 +1605,30 @@ void box_gpu_debug_record(
     }
 
     if (lights || reflections) {
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->probe_group.group, 1, &probe_offset);
-        wgpuRenderPassEncoderSetBindGroup(pass, 2, gpu->prepass_empty, 0, NULL);
-        wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
+        box_gpu_pass_bind_group(pass, 1, gpu->debug->probe_group.group, 1, &probe_offset);
+        box_gpu_pass_bind_group(pass, 2, gpu->prepass_empty, 0, NULL);
+        box_gpu_pass_bind_group(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
     }
 
     if (lights) {
-        wgpuRenderPassEncoderSetPipeline(pass, probes->light);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes->light);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
         gpu->pending.draws ++;
     }
 
     if (reflections) {
-        wgpuRenderPassEncoderSetPipeline(pass, probes->reflection);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes->reflection);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
         gpu->pending.draws ++;
-        wgpuRenderPassEncoderSetPipeline(pass, probes->box);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
+        box_gpu_pass_bind_pipeline(pass, probes->box);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
         gpu->pending.draws ++;
     }
 
     if (bvh_group) {
-        wgpuRenderPassEncoderSetPipeline(pass, bvh);
-        wgpuRenderPassEncoderSetBindGroup(pass, 1, bvh_group, 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
+        box_gpu_pass_bind_pipeline(pass, bvh);
+        box_gpu_pass_bind_group(pass, 1, bvh_group, 0, NULL);
+        box_gpu_pass_draw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
         gpu->pending.draws ++;
     }

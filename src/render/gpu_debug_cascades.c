@@ -171,9 +171,9 @@ void box_gpu_cascades_tint(
         .entryCount = 1,
         .entries = &entry
     });
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
     wgpuBindGroupRelease(group);
     gpu->pending.draws ++;
 }

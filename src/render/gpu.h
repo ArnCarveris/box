@@ -156,7 +156,7 @@ void box_gpu_shader_report(
 
 /** Get the command encoder the stages of a packet share, created on first use after a submit.
  *
- * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the commands
+ * Every submit on the queue of the thread submits it first (box_gpu_queue_submit), so the commands
  * of a stage with an encoder of its own still run after the ones recorded here before it.
  *
  * Queue writes made before that submit apply before all its commands: record here only passes that
@@ -743,7 +743,7 @@ void box_gpu_profile_borrow(
 
 /** Check whether the passes that time themselves write timestamps: while the detailed stats
  * (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A timed pass is a pass of its
- * own, so without them the compute passes of a frame share one (box_gpu_api_compute_pass).
+ * own, so without them the compute passes of a frame share one (box_gpu_compute_pass_begin).
  *
  * @param gpu The backend
  * @return Whether the cull, atmosphere and grass compute passes are timed

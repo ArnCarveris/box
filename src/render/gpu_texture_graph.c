@@ -1226,8 +1226,8 @@ static void box_gpu_tg_upload(
         });
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, graph->param_buffer, 0, graph->params, (size_t)size);
-    wgpuQueueWriteBuffer(gpu->queue, *buffer, 0, uniforms, sizeof(uniforms));
+    box_gpu_queue_write_buffer(gpu->queue, graph->param_buffer, 0, graph->params, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, *buffer, 0, uniforms, sizeof(uniforms));
 }
 
 /** Record the dispatches of the stages of a graph into its image: a static stage takes the
@@ -1373,9 +1373,9 @@ static void box_gpu_tg_record(
                     stage->texture_count),
                 .entries = entries
             });
-        wgpuComputePassEncoderSetPipeline(pass, stage->pipeline);
-        wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-        wgpuComputePassEncoderDispatchWorkgroups(pass,
+        box_gpu_compute_bind_pipeline(pass, stage->pipeline);
+        box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+        box_gpu_compute_dispatch(pass,
             (sw + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP,
             (sh + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP, 1);
         wgpuBindGroupRelease(group);
@@ -1528,8 +1528,7 @@ void box_gpu_texture_graphs_evaluate(
             }
         }
 
-        wgpuComputePassEncoderEnd(cpass);
-        wgpuComputePassEncoderRelease(cpass);
+        box_gpu_compute_pass_end(cpass);
         for (j = first; j < i; j ++) {
             if (!ev[j].temp) {
                 continue;

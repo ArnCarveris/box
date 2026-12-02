@@ -165,7 +165,7 @@ static void box_gpu_impostor_copy(
         goto done;
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->params, offset, &params, sizeof(params));
+    box_gpu_queue_write_buffer(gpu->queue, s->params, offset, &params, sizeof(params));
     WGPUTextureViewDescriptor dst_desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     dst_desc.format = albedo ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
     dst_desc.dimension = WGPUTextureViewDimension_2D;
@@ -202,12 +202,12 @@ static void box_gpu_impostor_copy(
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment
         }, "impostors");
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, NULL);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 0, group, 0, NULL);
     wgpuRenderPassEncoderSetViewport(pass, (float)b->x, (float)b->y, (float)size, (float)size,
         0.0f, 1.0f);
     wgpuRenderPassEncoderSetScissorRect(pass, b->x, b->y, size, size);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
     wgpuBindGroupRelease(group);

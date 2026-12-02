@@ -279,8 +279,8 @@ void box_gpu_debug_mesh_adjacency(
         .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
         .size = size * 2
     });
-    wgpuQueueWriteBuffer(gpu->queue, m->adjacency, 0, indices, (size_t)size);
-    wgpuQueueWriteBuffer(gpu->queue, m->adjacency, size, adjacency, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, m->adjacency, 0, indices, (size_t)size);
+    box_gpu_queue_write_buffer(gpu->queue, m->adjacency, size, adjacency, (size_t)size);
     ecs_os_free(adjacency);
 done:
     return;

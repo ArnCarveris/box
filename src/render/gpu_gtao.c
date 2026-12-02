@@ -666,9 +666,9 @@ static void box_gpu_gtao_dispatch(
     uint32_t x,
     uint32_t y)
 {
-    wgpuComputePassEncoderSetPipeline(cp, gpu->gtao->pipelines.pipelines[pass]);
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cp, x ? x : 1, y ? y : 1, 1);
+    box_gpu_compute_bind_pipeline(cp, gpu->gtao->pipelines.pipelines[pass]);
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp, x ? x : 1, y ? y : 1, 1);
 }
 
 /** Record the bilateral upsample of a half resolution term into the AO image.
@@ -711,7 +711,7 @@ void box_gpu_gtao_record(
     uint32_t last_h = box_gpu_gtao_edge(wh) >> (BOX_GPU_GTAO_MIPS - 1);
     int32_t i, passes = glm_imax(v->gtao.settings.denoise_passes, 1), current = 0;
     box_gpu_gtao_settings(t, v, s, &u);
-    wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
     box_gpu_gtao_groups(gpu, t, s);
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, encoder, NULL, "gtao");
     box_gpu_gtao_dispatch(gpu, cp, BOX_GPU_GTAO_PREFILTER, s->prefilter,
@@ -729,8 +729,7 @@ void box_gpu_gtao_record(
         current ^= 1;
     }
 
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_pass_end(cp);
     if (half) {
         box_gpu_gtao_upsample(gpu, encoder, s, current);
     }

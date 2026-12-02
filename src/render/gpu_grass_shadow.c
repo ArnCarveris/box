@@ -216,7 +216,7 @@ static WGPURenderPassEncoder box_gpu_grass_shadow_pass(
     };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "grass shadow");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, s->empty_group, 0, NULL);
+    box_gpu_pass_bind_group(pass, 0, s->empty_group, 0, NULL);
 
     return pass;
 }
@@ -246,10 +246,10 @@ static bool box_gpu_grass_cast(
 
     uint32_t offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
     s->params_used ++;
-    wgpuQueueWriteBuffer(gpu->queue, s->params, offset, params, sizeof(*params));
-    wgpuRenderPassEncoderSetBindGroup(pass, 1, e->shadow_draw_group, 1, &offset);
+    box_gpu_queue_write_buffer(gpu->queue, s->params, offset, params, sizeof(*params));
+    box_gpu_pass_bind_group(pass, 1, e->shadow_draw_group, 1, &offset);
     for (l = 0; l < BOX_GRASS_LODS; l ++) {
-        wgpuRenderPassEncoderDrawIndirect(pass, e->shadow_counters, (uint64_t)l * 16u);
+        box_gpu_pass_draw_indirect(pass, e->shadow_counters, (uint64_t)l * 16u);
         gpu->pending.shadow_draws ++;
     }
 
@@ -345,7 +345,7 @@ void box_gpu_grass_shadow(
             }
 
             pass = box_gpu_grass_shadow_pass(gpu, s, encoder, layer);
-            wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+            box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
         params = e->shadow_params;
@@ -472,8 +472,7 @@ static bool box_gpu_grass_atlas_place(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
 done:
@@ -508,7 +507,7 @@ static bool box_gpu_grass_tile(
         goto done;
     }
 
-    wgpuRenderPassEncoderSetPipeline(pass, octahedral ? point : spot);
+    box_gpu_pass_bind_pipeline(pass, octahedral ? point : spot);
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);

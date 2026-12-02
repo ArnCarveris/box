@@ -88,7 +88,7 @@ WGPUTextureView box_gpu_shadow_capture(
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "shadow cascades");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     if (cv) {
         box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow, gpu->shadow_cutout, false,
             false);

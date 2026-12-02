@@ -209,7 +209,7 @@ static void box_gpu_terrain_masks(
             *encoder = box_gpu_frame_encoder(gpu);
         }
 
-        wgpuCommandEncoderCopyTextureToTexture(*encoder,
+        box_gpu_encoder_copy_texture(*encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = src->texture,
                 .aspect = WGPUTextureAspect_All
@@ -319,7 +319,7 @@ static void box_gpu_terrain_copy(
         *encoder = box_gpu_frame_encoder(gpu);
     }
 
-    wgpuCommandEncoderCopyTextureToBuffer(*encoder,
+    box_gpu_encoder_copy_texture_to_buffer(*encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = tex->texture,
             .aspect = WGPUTextureAspect_All
@@ -631,10 +631,10 @@ static void box_gpu_terrain_sample(
             .size = sizeof(box_gpu_terrain_sample_params_t)
         });
         ecs_os_memset_t(&ts->written, 0, box_gpu_terrain_sample_params_t);
-        wgpuQueueWriteBuffer(gpu->queue, ts->params, 0, &params, sizeof(params));
+        box_gpu_queue_write_buffer(gpu->queue, ts->params, 0, &params, sizeof(params));
         ts->written = params;
     } else if (ecs_os_memcmp(&ts->written, &params, ECS_SIZEOF(params))) {
-        wgpuQueueWriteBuffer(gpu->queue, ts->params, 0, &params, sizeof(params));
+        box_gpu_queue_write_buffer(gpu->queue, ts->params, 0, &params, sizeof(params));
         ts->written = params;
     }
 
@@ -668,7 +668,7 @@ static void box_gpu_terrain_sample(
         if (ts->cell_count != count ||
             ecs_os_memcmp(ts->cells, valid, count * ECS_SIZEOF(uint32_t)))
         {
-            wgpuQueueWriteBuffer(gpu->queue, ts->grid, 0, valid,
+            box_gpu_queue_write_buffer(gpu->queue, ts->grid, 0, valid,
                 (size_t)count * sizeof(uint32_t));
             ecs_os_free(ts->cells);
             ts->cells = valid;
@@ -925,7 +925,7 @@ static bool box_gpu_terrain_bake_grow(
     });
     if (old) {
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){ .texture = old, .aspect = WGPUTextureAspect_All },
             &(WGPUTexelCopyTextureInfo){
                 .texture = m->terrain.bake.texture, .aspect = WGPUTextureAspect_All },
@@ -1070,7 +1070,7 @@ static void box_gpu_terrain_bake_clear(
     }
 
     void *zero = ecs_os_calloc((ecs_size_t)(width * texels * 4u));
-    wgpuQueueWriteTexture(gpu->queue,
+    box_gpu_queue_write_texture(gpu->queue,
         &(WGPUTexelCopyTextureInfo){
             .texture = m->terrain.bake.texture,
             .origin = { (slot % m->terrain.bake.columns) * width,
@@ -1369,9 +1369,9 @@ static void box_gpu_terrain_bake_pass(
             .colorAttachmentCount = BOX_GPU_TERRAIN_BAKE_LAYERS,
             .colorAttachments = attachments
         }, "terrain bake");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &view_offset);
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, m->buffer, m->offset, m->vertex_size);
-    wgpuRenderPassEncoderSetIndexBuffer(pass, m->buffer, WGPUIndexFormat_Uint32,
+    box_gpu_pass_bind_group(pass, 0, group, 1, &view_offset);
+    box_gpu_pass_bind_vertices(pass, 0, m->buffer, m->offset, m->vertex_size);
+    box_gpu_pass_bind_indices(pass, m->buffer, WGPUIndexFormat_Uint32,
         m->index_offset, m->index_size);
     for (i = start; i < end; i ++) {
         const box_render_terrain_bake_t *k = list[i].bake;
@@ -1389,9 +1389,9 @@ static void box_gpu_terrain_bake_pass(
             uint32_t kind = box_gpu_draw_kind(b, false);
             ready = pipeline && instances && material;
             if (ready) {
-                wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-                wgpuRenderPassEncoderSetBindGroup(pass, 1, material, 1, &kind);
-                wgpuRenderPassEncoderSetBindGroup(pass, 2, instances, 0, NULL);
+                box_gpu_pass_bind_pipeline(pass, pipeline);
+                box_gpu_pass_bind_group(pass, 1, material, 1, &kind);
+                box_gpu_pass_bind_group(pass, 2, instances, 0, NULL);
             }
         }
 
@@ -1400,14 +1400,14 @@ static void box_gpu_terrain_bake_pass(
         }
 
         uint32_t offset = (uint32_t)i * BOX_GPU_TERRAIN_BAKE_STRIDE;
-        wgpuRenderPassEncoderSetBindGroup(pass, 3, bake_group, 1, &offset);
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 1, gpu->terrain.bake_slots,
+        box_gpu_pass_bind_group(pass, 3, bake_group, 1, &offset);
+        box_gpu_pass_bind_vertices(pass, 1, gpu->terrain.bake_slots,
             (uint64_t)i * sizeof(uint32_t), sizeof(uint32_t));
         wgpuRenderPassEncoderSetViewport(pass, p->cell[0], p->cell[1], p->cell[2], p->cell[2],
             0.0f, 1.0f);
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)p->cell[0], (uint32_t)p->cell[1],
             (uint32_t)p->cell[2], (uint32_t)p->cell[2]);
-        wgpuRenderPassEncoderDrawIndexed(pass, m->index_count, 1, 0, 0, 0);
+        box_gpu_pass_draw_indexed(pass, m->index_count, 1, 0, 0, 0);
         baked[i - start] = true;
     }
 
@@ -1423,7 +1423,7 @@ static void box_gpu_terrain_bake_pass(
         }
 
         box_gpu_terrain_bake_cell(gpu, (uint32_t)i / 2u, &x, &y);
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = gpu->terrain.scratch,
                 .origin = { x, y, 0 },
@@ -1483,7 +1483,7 @@ void box_gpu_terrain_bake(
     box_gpu_buffer_reserve(gpu, &gpu->terrain.bake_index, &gpu->terrain.bake_index_size,
         (uint64_t)words * sizeof(uint32_t), WGPUBufferUsage_Storage, 256);
     for (i = 0; i < index_count; i ++) {
-        wgpuQueueWriteBuffer(gpu->queue, gpu->terrain.bake_index,
+        box_gpu_queue_write_buffer(gpu->queue, gpu->terrain.bake_index,
             (uint64_t)bases[i] * sizeof(uint32_t),
             box_render_packet_data(packet, indices[i].data),
             (size_t)indices[i].count * sizeof(uint32_t));
@@ -1496,9 +1496,9 @@ void box_gpu_terrain_bake(
         (uint64_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE, WGPUBufferUsage_Uniform, 256);
     box_gpu_buffer_reserve(gpu, &gpu->terrain.bake_slots, &gpu->terrain.bake_slots_size,
         (uint64_t)draws * sizeof(uint32_t), WGPUBufferUsage_Vertex, 256);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->terrain.bake_params, 0, params,
+    box_gpu_queue_write_buffer(gpu->queue, gpu->terrain.bake_params, 0, params,
         (size_t)draws * BOX_GPU_TERRAIN_BAKE_STRIDE);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->terrain.bake_slots, 0, slots,
+    box_gpu_queue_write_buffer(gpu->queue, gpu->terrain.bake_slots, 0, slots,
         (size_t)draws * sizeof(uint32_t));
     for (start = 0; start < draws; start = end) {
         for (end = start; end < draws && list[end].mesh == list[start].mesh; end ++) { }

@@ -137,7 +137,7 @@ static void box_gpu_reflect_carry(
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     for (i = 0; i < to->mips; i ++) {
         uint32_t size = to->resolution >> i;
-        wgpuCommandEncoderCopyTextureToTexture(encoder,
+        box_gpu_encoder_copy_texture(encoder,
             &(WGPUTexelCopyTextureInfo){
                 .texture = from->texture, .mipLevel = i, .aspect = WGPUTextureAspect_All
             },
@@ -147,7 +147,7 @@ static void box_gpu_reflect_carry(
             &(WGPUExtent3D){ size, size, cubes * BOX_GPU_REFLECT_FACES });
     }
 
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, from->sh, 0, to->sh, 0,
+    box_gpu_encoder_copy_buffer(encoder, from->sh, 0, to->sh, 0,
         (uint64_t)cubes * BOX_GPU_PROBE_SIZE);
     box_gpu_submit(gpu, encoder);
 }
@@ -384,8 +384,8 @@ static void box_gpu_reflect_dispatch(
         .entries = entries
     });
     uint32_t groups = box_gpu_reflect_groups(size);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, faces);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, groups, faces);
     wgpuBindGroupRelease(group);
 }
 
@@ -407,7 +407,7 @@ void box_gpu_reflect_mip_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        wgpuComputePassEncoderSetPipeline(pass, gpu->reflect_mip);
+        box_gpu_compute_bind_pipeline(pass, gpu->reflect_mip);
     }
 
     for (i = 1; i < mips; i ++) {
@@ -432,7 +432,7 @@ void box_gpu_reflect_prefilter_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        wgpuComputePassEncoderSetPipeline(pass, gpu->reflect_prefilter);
+        box_gpu_compute_bind_pipeline(pass, gpu->reflect_prefilter);
     }
 
     for (i = 1; i < mips; i ++) {
@@ -466,7 +466,7 @@ bool box_gpu_reflect_store(
     box_gpu_reflect_t *source = box_gpu_reflect_source(gpu, cube->resolution, (uint32_t)count);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "reflections");
-    wgpuComputePassEncoderSetPipeline(pass, gpu->reflect_store);
+    box_gpu_compute_bind_pipeline(pass, gpu->reflect_store);
     box_gpu_reflect_dispatch(gpu, pass, gpu->reflect_store_layout, (WGPUBindGroupEntry[6]){
         { .binding = 0, .buffer = params, .size = params_size },
         { .binding = 1, .textureView = atlas },
@@ -479,8 +479,7 @@ bool box_gpu_reflect_store(
         cube->resolution, source->mips, faces);
     box_gpu_reflect_prefilter_chain(gpu, pass, params, params_size, source->cube,
         cube->levels, cube->resolution, cube->mips, faces);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
 done:
     return result;
 }

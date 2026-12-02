@@ -81,7 +81,7 @@ static void box_gpu_layer_layouts(
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = sizeof(box_render_texture_layer_t)
     });
-    wgpuQueueWriteBuffer(gpu->queue, gpu->layer_none, 0, &none, sizeof(none));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->layer_none, 0, &none, sizeof(none));
 done:
     return;
 }
@@ -130,14 +130,14 @@ static WGPUBuffer box_gpu_layer_buffer(
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
             .size = sizeof(box_render_texture_layer_t)
         });
-        wgpuQueueWriteBuffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
+        box_gpu_queue_write_buffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
         l->values = *values;
         l->used = -1;
         l->next = gpu->layer_buffers;
         gpu->layer_buffers = l;
         gpu->blend_alive ++;
     } else if (ecs_os_memcmp(&l->values, values, ECS_SIZEOF(*values))) {
-        wgpuQueueWriteBuffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
+        box_gpu_queue_write_buffer(gpu->queue, l->buffer, 0, values, sizeof(*values));
         l->values = *values;
     }
 
@@ -996,7 +996,7 @@ static void box_gpu_blend_group_bind(
         });
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, g->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, g->uniforms, 0, &u, sizeof(u));
     box_gpu_material_mips(gpu, textures);
     WGPUBindGroupEntry entries[BOX_GPU_BLEND_ENTRIES];
     int32_t count = box_gpu_blend_entries(gpu, g, g->arrays[BOX_RENDER_BLEND_HEIGHT]
@@ -1156,7 +1156,7 @@ found:
 
 grass:
     if (moved && g->uniforms) {
-        wgpuQueueWriteBuffer(gpu->queue, g->uniforms,
+        box_gpu_queue_write_buffer(gpu->queue, g->uniforms,
             offsetof(box_gpu_blend_uniforms_t, grass), &g->grass,
             sizeof(box_render_grass_far_t));
     }

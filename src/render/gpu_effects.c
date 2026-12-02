@@ -139,7 +139,7 @@ static WGPUTexture box_gpu_fx_volume(
         .arrayLayerCount = 1,
         .aspect = WGPUTextureAspect_All
     };
-    wgpuQueueWriteTexture(gpu->queue, &dst, texels, (size_t)size * size * size * 4, &layout,
+    box_gpu_queue_write_texture(gpu->queue, &dst, texels, (size_t)size * size * size * 4, &layout,
         &extent);
     *view = wgpuTextureCreateView(result, &view_desc);
 
@@ -239,7 +239,7 @@ void box_gpu_effects_init(
     });
     fx->unit_exposure = box_gpu_fx_buffer(gpu, sizeof(unit), WGPUBufferUsage_Storage);
     fx->no_uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
-    wgpuQueueWriteBuffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
+    box_gpu_queue_write_buffer(gpu->queue, fx->unit_exposure, 0, unit, sizeof(unit));
     ecs_vec_init_t(NULL, &fx->pipelines, box_gpu_fx_pipeline_t, 0);
     ecs_vec_init_t(NULL, &fx->states, box_gpu_fx_state_t*, 0);
     ecs_vec_init_t(NULL, &fx->targets, box_gpu_fx_target_t*, 0);
@@ -536,7 +536,7 @@ void box_gpu_fx_uniforms(
     const void *data,
     size_t size)
 {
-    wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, data, size);
+    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, data, size);
 }
 
 /** Get the exposure compute pipelines, created again when the exposure shader was recompiled;
@@ -632,15 +632,14 @@ static WGPUBuffer box_gpu_fx_measure(
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[0]);
-    wgpuComputePassEncoderDispatchWorkgroups(cp,
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_bind_pipeline(cp, fx->measure.pipelines[0]);
+    box_gpu_compute_dispatch(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[1]);
-    wgpuComputePassEncoderDispatchWorkgroups(cp, 1, 1, 1);
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_bind_pipeline(cp, fx->measure.pipelines[1]);
+    box_gpu_compute_dispatch(cp, 1, 1, 1);
+    box_gpu_compute_pass_end(cp);
     result = s->exposure;
 done:
     return result;
@@ -1037,9 +1036,9 @@ static void box_gpu_fx_bloom_dispatch(
 
     width = width ? width : 1;
     height = height ? height : 1;
-    wgpuComputePassEncoderSetPipeline(cp, fx->bloom.pipelines[entry]);
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cp,
+    box_gpu_compute_bind_pipeline(cp, fx->bloom.pipelines[entry]);
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp,
         (width + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP,
         (height + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP, 1);
 }
@@ -1091,7 +1090,7 @@ static bool box_gpu_fx_bloom(
             box_gpu_fx_bloom_blend(b, (float)i, (float)last);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->steps, 0, steps,
+    box_gpu_queue_write_buffer(gpu->queue, s->steps, 0, steps,
         (size_t)s->mip_count * BOX_GPU_BLOOM_STEP);
 
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
@@ -1120,8 +1119,7 @@ static bool box_gpu_fx_bloom(
             s->mips[i - 1], s->up_mips[i - 1], i, s->width >> (i - 1), s->height >> (i - 1));
     }
 
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_pass_end(cp);
 
     WGPUTextureView first = last > 0 ? s->up_mips[0] : s->mips[0];
     WGPUTextureView glow = temporal

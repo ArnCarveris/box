@@ -230,7 +230,7 @@ static void box_gpu_volume_valid(
         }
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, v->valid, 0, cells, size);
+    box_gpu_queue_write_buffer(gpu->queue, v->valid, 0, cells, size);
     ecs_os_free(cells);
 }
 
@@ -259,14 +259,14 @@ static void box_gpu_volume_environment(
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     for (i = 0; i < 2; i ++) {
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, env->chain.sh, BOX_GPU_PROBE_SIZE,
+        box_gpu_encoder_copy_buffer(encoder, env->chain.sh, BOX_GPU_PROBE_SIZE,
             v->probes[i], 0, BOX_GPU_VOLUME_PROBE_SIZE);
     }
 
     while (filled < v->count) {
         uint64_t n = filled < v->count - filled ? filled : v->count - filled;
         for (i = 0; i < 2; i ++) {
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, v->probes[i], 0, v->probes[1 - i],
+            box_gpu_encoder_copy_buffer(encoder, v->probes[i], 0, v->probes[1 - i],
                 filled * BOX_GPU_VOLUME_PROBE_SIZE, n * BOX_GPU_VOLUME_PROBE_SIZE);
         }
 
@@ -296,7 +296,7 @@ static void box_gpu_volume_grid(
         },
         .size = { v->size[0], v->size[1], v->size[2], 1 }
     };
-    wgpuQueueWriteBuffer(gpu->queue, v->grid, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, v->grid, 0, &u, sizeof(u));
 }
 
 void box_gpu_volumes_origin(
@@ -343,9 +343,9 @@ static void box_gpu_volume_write(
     }
 
     box_gpu_volume_grid(gpu, v);
-    wgpuQueueWriteBuffer(gpu->queue, v->probes[0], 0, probes, size);
-    wgpuQueueWriteBuffer(gpu->queue, v->probes[1], 0, probes, size);
-    wgpuQueueWriteBuffer(gpu->queue, v->visibility, 0, open, texels * sizeof(uint32_t));
+    box_gpu_queue_write_buffer(gpu->queue, v->probes[0], 0, probes, size);
+    box_gpu_queue_write_buffer(gpu->queue, v->probes[1], 0, probes, size);
+    box_gpu_queue_write_buffer(gpu->queue, v->visibility, 0, open, texels * sizeof(uint32_t));
     box_gpu_volume_environment(gpu, v, desc->environment);
     box_gpu_volume_valid(gpu, v, desc);
     ecs_os_free(open);
@@ -366,7 +366,7 @@ static void box_gpu_volume_keep(
 {
     if (desc->op == BOX_RENDER_VOLUME_COPY && desc->from < 2) {
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, v->probes[desc->from], 0,
+        box_gpu_encoder_copy_buffer(encoder, v->probes[desc->from], 0,
             v->probes[1 - desc->from], 0, (uint64_t)v->count * BOX_GPU_VOLUME_PROBE_SIZE);
         box_gpu_submit(gpu, encoder);
     }
@@ -408,13 +408,13 @@ static void box_gpu_volume_carry(
             uint64_t src = (uint64_t)(x0 + d[0]) + ((uint64_t)oy + (uint64_t)oz * o[1]) * o[0];
             uint64_t dst = (uint64_t)x0 + ((uint64_t)y + (uint64_t)z * n[1]) * n[0];
             for (i = 0; i < 2; i ++) {
-                wgpuCommandEncoderCopyBufferToBuffer(encoder, from->probes[i],
+                box_gpu_encoder_copy_buffer(encoder, from->probes[i],
                     src * BOX_GPU_VOLUME_PROBE_SIZE, to->probes[i],
                     dst * BOX_GPU_VOLUME_PROBE_SIZE,
                     (uint64_t)(x1 - x0) * BOX_GPU_VOLUME_PROBE_SIZE);
             }
 
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, from->visibility,
+            box_gpu_encoder_copy_buffer(encoder, from->visibility,
                 src * BOX_GPU_VISIBILITY_SIZE, to->visibility, dst * BOX_GPU_VISIBILITY_SIZE,
                 (uint64_t)(x1 - x0) * BOX_GPU_VISIBILITY_SIZE);
         }
@@ -440,7 +440,7 @@ void box_gpu_volume_init(
     gpu->volume_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
     ecs_map_init(&gpu->volumes, NULL);
     gpu->no_volume = box_gpu_volume_new(gpu, 1);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->no_volume->grid, 0, &none, sizeof(none));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->no_volume->grid, 0, &none, sizeof(none));
 }
 
 void box_gpu_volume_fini(

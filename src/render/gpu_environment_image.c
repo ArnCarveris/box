@@ -166,7 +166,7 @@ void box_gpu_environment_image_apply(
         .sampleCount = 1
     });
     p->view = wgpuTextureCreateView(p->texture, NULL);
-    wgpuQueueWriteTexture(gpu->queue,
+    box_gpu_queue_write_texture(gpu->queue,
         &(WGPUTexelCopyTextureInfo){ .texture = p->texture, .aspect = WGPUTextureAspect_All },
         desc + 1, (size_t)desc->width * desc->height * BOX_GPU_ENV_IMAGE_TEXEL,
         &(WGPUTexelCopyBufferLayout){
@@ -213,7 +213,7 @@ static void box_gpu_env_image_convert(
 {
     uint32_t params[4] = { res, 0, 0, 0 };
     uint32_t groups = (res + BOX_GPU_ENV_IMAGE_GROUP - 1) / BOX_GPU_ENV_IMAGE_GROUP;
-    wgpuQueueWriteBuffer(gpu->queue, s->params, 0, params, sizeof(params));
+    box_gpu_queue_write_buffer(gpu->queue, s->params, 0, params, sizeof(params));
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = s->layout,
         .entryCount = 4,
@@ -227,11 +227,10 @@ static void box_gpu_env_image_convert(
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
         "environment image");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, 6);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups, groups, 6);
+    box_gpu_compute_pass_end(pass);
     box_gpu_submit(gpu, encoder);
     wgpuBindGroupRelease(group);
 }

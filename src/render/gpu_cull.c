@@ -798,13 +798,13 @@ void box_gpu_cull_upload(
         box_gpu_write_changed(gpu, &c->jobs_written, jobs_new, c->jobs, 0,
             ecs_vec_first(&c->job_data),
             (size_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t));
-        wgpuQueueWriteBuffer(gpu->queue, c->args, 0, ecs_vec_first(&c->arg_data),
+        box_gpu_queue_write_buffer(gpu->queue, c->args, 0, ecs_vec_first(&c->arg_data),
             (size_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t));
     }
 
     for (offset = 0; offset < counters; offset += sizeof(zeros)) {
         uint64_t size = counters - offset;
-        wgpuQueueWriteBuffer(gpu->queue, c->counters, offset, zeros,
+        box_gpu_queue_write_buffer(gpu->queue, c->counters, offset, zeros,
             (size_t)(size < sizeof(zeros) ? size : sizeof(zeros)));
     }
 
@@ -852,16 +852,16 @@ static bool box_gpu_cull_run(
         goto done;
     }
 
-    wgpuComputePassEncoderSetBindGroup(pass, 0, ecs_vec_get_t(&c->pages,
+    box_gpu_compute_bind_group(pass, 0, ecs_vec_get_t(&c->pages,
         box_gpu_cull_page_t, (int32_t)page)->group, 2, offsets);
     if (instances != *bound) {
-        wgpuComputePassEncoderSetBindGroup(pass, 1, instances, 0, NULL);
+        box_gpu_compute_bind_group(pass, 1, instances, 0, NULL);
         gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
-    wgpuComputePassEncoderSetBindGroup(pass, 2, history, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups[0], groups[1], 1);
+    box_gpu_compute_bind_group(pass, 2, history, 0, NULL);
+    box_gpu_compute_dispatch(pass, groups[0], groups[1], 1);
 done:
     return instances != NULL;
 }
@@ -963,7 +963,7 @@ static void box_gpu_cull_dispatches(
             box_gpu_cull_rows(dp->groups, groups);
             box_gpu_cull_pass(gpu, encoder, &pass, writes);
             if (c->ordered != bound) {
-                wgpuComputePassEncoderSetPipeline(pass, c->ordered);
+                box_gpu_compute_bind_pipeline(pass, c->ordered);
                 bound = c->ordered;
             }
 
@@ -987,7 +987,7 @@ static void box_gpu_cull_dispatches(
         box_gpu_cull_rows(r->groups, groups);
         box_gpu_cull_pass(gpu, encoder, &pass, writes);
         if (c->parallel != bound) {
-            wgpuComputePassEncoderSetPipeline(pass, c->parallel);
+            box_gpu_compute_bind_pipeline(pass, c->parallel);
             bound = c->parallel;
         }
 
@@ -1013,7 +1013,7 @@ static void box_gpu_cull_dispatches(
             box_gpu_cull_rows(stage ? (t->entries ? t->groups : 0) : t->entries, groups);
             box_gpu_cull_pass(gpu, encoder, &pass, writes);
             if (pipeline != bound) {
-                wgpuComputePassEncoderSetPipeline(pass, pipeline);
+                box_gpu_compute_bind_pipeline(pass, pipeline);
                 bound = pipeline;
             }
 
@@ -1036,7 +1036,7 @@ static void box_gpu_cull_dispatches(
 
         box_gpu_cull_pass(gpu, encoder, &pass, writes);
         if (c->lod != bound) {
-            wgpuComputePassEncoderSetPipeline(pass, c->lod);
+            box_gpu_compute_bind_pipeline(pass, c->lod);
             bound = c->lod;
         }
 
@@ -1048,8 +1048,7 @@ static void box_gpu_cull_dispatches(
     }
 
     if (pass) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
     }
 
 done:
@@ -1360,13 +1359,13 @@ void box_gpu_cull_finish(
         goto done;
     }
 
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, c->counters, 0, r->buffer, 0, size);
+    box_gpu_encoder_copy_buffer(encoder, c->counters, 0, r->buffer, 0, size);
     r->used = size;
     r->stamps = 0;
     if (c->stamp_count) {
-        wgpuCommandEncoderResolveQuerySet(encoder, c->stamps, 0, c->stamp_count,
+        box_gpu_encoder_resolve_queries(encoder, c->stamps, 0, c->stamp_count,
             c->stamp_resolve, 0);
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, c->stamp_resolve, 0, r->buffer,
+        box_gpu_encoder_copy_buffer(encoder, c->stamp_resolve, 0, r->buffer,
             stamp_offset, c->stamp_count * sizeof(uint64_t));
         r->stamp_offset = stamp_offset;
         r->stamps = c->stamp_count / 2;
@@ -1376,7 +1375,7 @@ void box_gpu_cull_finish(
     if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args) ||
         ecs_vec_count(&r->glass_args)))
     {
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, c->args, 0, r->buffer, args_offset,
+        box_gpu_encoder_copy_buffer(encoder, c->args, 0, r->buffer, args_offset,
             (uint64_t)args_words * sizeof(uint32_t));
         r->args_offset = args_offset;
         r->args_words = args_words;
@@ -1439,19 +1438,19 @@ static bool box_gpu_cull_draw_mesh(
     }
 
     if (instances != *bound) {
-        wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
+        box_gpu_pass_bind_group(pass, group, instances, 0, NULL);
         gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
     if (c->mesh_vertices != m->buffer || c->mesh_vertex_offset != m->offset) {
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 0, m->buffer, m->offset, m->vertex_size);
+        box_gpu_pass_bind_vertices(pass, 0, m->buffer, m->offset, m->vertex_size);
         c->mesh_vertices = m->buffer;
         c->mesh_vertex_offset = m->offset;
     }
 
     if (m->data_size && (c->mesh_data != m->buffer || c->mesh_data_offset != m->data_offset)) {
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 2, m->buffer, m->data_offset, m->data_size);
+        box_gpu_pass_bind_vertices(pass, 2, m->buffer, m->data_offset, m->data_size);
         gpu->pending.data_binds ++;
         c->mesh_data = m->buffer;
         c->mesh_data_offset = m->data_offset;
@@ -1459,21 +1458,21 @@ static bool box_gpu_cull_draw_mesh(
 
     WGPUBuffer visible = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, (int32_t)page)->visible;
     if (!gpu->first_instance) {
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 1, visible,
+        box_gpu_pass_bind_vertices(pass, 1, visible,
             (uint64_t)base * sizeof(uint32_t), (uint64_t)count * sizeof(uint32_t));
     } else if (c->mesh_visible != visible) {
-        wgpuRenderPassEncoderSetVertexBuffer(pass, 1, visible, 0, WGPU_WHOLE_SIZE);
+        box_gpu_pass_bind_vertices(pass, 1, visible, 0, WGPU_WHOLE_SIZE);
         c->mesh_visible = visible;
     }
 
     if (c->mesh_indices != m->buffer || c->mesh_index_offset != m->index_offset) {
-        wgpuRenderPassEncoderSetIndexBuffer(
+        box_gpu_pass_bind_indices(
             pass, m->buffer, WGPUIndexFormat_Uint32, m->index_offset, m->index_size);
         c->mesh_indices = m->buffer;
         c->mesh_index_offset = m->index_offset;
     }
 
-    wgpuRenderPassEncoderDrawIndexedIndirect(pass, c->args,
+    box_gpu_pass_draw_indexed_indirect(pass, c->args,
         (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
 done:
     return result;
@@ -1529,12 +1528,12 @@ bool box_gpu_draw_bound(
     const box_gpu_draw_bind_t *bind)
 {
     if (bind->pipeline != state->pipeline) {
-        wgpuRenderPassEncoderSetPipeline(pass, bind->pipeline);
+        box_gpu_pass_bind_pipeline(pass, bind->pipeline);
         state->pipeline = bind->pipeline;
     }
 
     if (bind->material != state->material || bind->kind != state->kind) {
-        wgpuRenderPassEncoderSetBindGroup(pass, state->material_group, bind->material, 1,
+        box_gpu_pass_bind_group(pass, state->material_group, bind->material, 1,
             &bind->kind);
         state->material = bind->material;
         state->kind = bind->kind;
@@ -1603,18 +1602,18 @@ bool box_gpu_cull_draw_wire(
         !ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_DRAW_ARGS)[3],
         ECS_INTERNAL_ERROR, "a wire draw needs firstIndex and baseVertex 0");
     if (instances != *bound) {
-        wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
+        box_gpu_pass_bind_group(pass, group, instances, 0, NULL);
         gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
-    wgpuRenderPassEncoderSetVertexBuffer(pass, 0, ecs_vec_get_t(&c->pages,
+    box_gpu_pass_bind_vertices(pass, 0, ecs_vec_get_t(&c->pages,
         box_gpu_cull_page_t, (int32_t)draw->page)->visible,
         gpu->first_instance ? 0 : (uint64_t)base * sizeof(uint32_t),
         gpu->first_instance ? WGPU_WHOLE_SIZE : (uint64_t)draw->count * sizeof(uint32_t));
-    wgpuRenderPassEncoderSetIndexBuffer(
+    box_gpu_pass_bind_indices(
         pass, sequence, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
-    wgpuRenderPassEncoderDrawIndexedIndirect(pass, c->args,
+    box_gpu_pass_draw_indexed_indirect(pass, c->args,
         (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
 done:
     return result;

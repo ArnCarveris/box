@@ -32,8 +32,8 @@
 #endif
 
 /** Commands a thread recorded through the webgpu API since box_gpu_stats_publish last took
- * them on that thread. The macros below count every call of the backend sources, which include
- * this header, so a new call site counts without changes. */
+ * them on that thread. The box_gpu_pass_*, box_gpu_bundle_*, box_gpu_compute_*, box_gpu_encoder_*
+ * and box_gpu_queue_* wrappers below count the calls the backend sources make through them. */
 typedef struct box_gpu_api_t {
     int32_t render_passes;          /**< wgpuCommandEncoderBeginRenderPass */
     int32_t compute_passes;         /**< wgpuCommandEncoderBeginComputePass */
@@ -99,7 +99,7 @@ static inline void box_gpu_api_flush(
  * @param desc The pass, NULL for an untimed pass
  * @return The pass
  */
-static inline WGPUComputePassEncoder box_gpu_api_compute_pass(
+static inline WGPUComputePassEncoder box_gpu_compute_pass_begin(
     WGPUCommandEncoder encoder,
     WGPUComputePassDescriptor const *desc)
 {
@@ -123,26 +123,16 @@ done:
     return result;
 }
 
-/** End a compute pass; the shared pass stays open until its encoder records anything else.
+/** End and release a compute pass; the shared pass stays open until its encoder records
+ * anything else, and is released when it ends.
  *
  * @param pass The pass
  */
-static inline void box_gpu_api_compute_end(
+static inline void box_gpu_compute_pass_end(
     WGPUComputePassEncoder pass)
 {
     if (pass != box_gpu_api_shared.pass) {
         wgpuComputePassEncoderEnd(pass);
-    }
-}
-
-/** Release a compute pass; the shared pass is released when it ends.
- *
- * @param pass The pass
- */
-static inline void box_gpu_api_compute_release(
-    WGPUComputePassEncoder pass)
-{
-    if (pass != box_gpu_api_shared.pass) {
         wgpuComputePassEncoderRelease(pass);
     }
 }
@@ -155,7 +145,7 @@ static inline void box_gpu_api_compute_release(
  * @param first_vertex First vertex
  * @param first_instance First instance
  */
-static inline void box_gpu_api_draw(
+static inline void box_gpu_pass_draw(
     WGPURenderPassEncoder pass,
     uint32_t vertices,
     uint32_t instances,
@@ -175,7 +165,7 @@ static inline void box_gpu_api_draw(
  * @param first_vertex First vertex
  * @param first_instance First instance
  */
-static inline void box_gpu_api_bundle_draw(
+static inline void box_gpu_bundle_draw(
     WGPURenderBundleEncoder bundle,
     uint32_t vertices,
     uint32_t instances,
@@ -196,7 +186,7 @@ static inline void box_gpu_api_bundle_draw(
  * @param base_vertex Added to every index
  * @param first_instance First instance
  */
-static inline void box_gpu_api_draw_indexed(
+static inline void box_gpu_pass_draw_indexed(
     WGPURenderPassEncoder pass,
     uint32_t indices,
     uint32_t instances,
@@ -217,7 +207,7 @@ static inline void box_gpu_api_draw_indexed(
  * @param y Workgroups down
  * @param z Workgroups deep
  */
-static inline void box_gpu_api_dispatch(
+static inline void box_gpu_compute_dispatch(
     WGPUComputePassEncoder pass,
     uint32_t x,
     uint32_t y,
@@ -236,7 +226,7 @@ static inline void box_gpu_api_dispatch(
  * @param count Command buffers
  * @param buffers The command buffers
  */
-static inline void box_gpu_api_submit(
+static inline void box_gpu_queue_submit(
     WGPUQueue queue,
     size_t count,
     WGPUCommandBuffer const *buffers)
@@ -279,7 +269,7 @@ done:
  * @param data The bytes
  * @param size Bytes to write
  */
-static inline void box_gpu_api_write_buffer(
+static inline void box_gpu_queue_write_buffer(
     WGPUQueue queue,
     WGPUBuffer buffer,
     uint64_t offset,
@@ -300,7 +290,7 @@ static inline void box_gpu_api_write_buffer(
  * @param layout Layout of the bytes
  * @param extent Texels written
  */
-static inline void box_gpu_api_write_texture(
+static inline void box_gpu_queue_write_texture(
     WGPUQueue queue,
     WGPUTexelCopyTextureInfo const *dst,
     void const *data,
@@ -322,7 +312,7 @@ static inline void box_gpu_api_write_texture(
  * @param dst_offset Byte offset in the destination
  * @param size Bytes to copy
  */
-static inline void box_gpu_api_copy_buffer(
+static inline void box_gpu_encoder_copy_buffer(
     WGPUCommandEncoder encoder,
     WGPUBuffer src,
     uint64_t src_offset,
@@ -336,74 +326,388 @@ static inline void box_gpu_api_copy_buffer(
     wgpuCommandEncoderCopyBufferToBuffer(encoder, src, src_offset, dst, dst_offset, size);
 }
 
-/** Count a pass, a bind, a draw or a copy whose arguments are not counted, then call the API */
-#define BOX_GPU_API_COUNT(field, call) (box_gpu_api.field ++, call)
+/** End the shared compute pass of an encoder, count a render pass and begin it.
+ *
+ * @param encoder The command encoder
+ * @param desc The pass
+ * @return The pass
+ */
+static inline WGPURenderPassEncoder box_gpu_render_pass_begin(
+    WGPUCommandEncoder encoder,
+    WGPURenderPassDescriptor const * desc)
+{
+    box_gpu_api_flush(encoder);
+    box_gpu_api.render_passes ++;
 
-/** End the shared compute pass of an encoder, count a command of the encoder and record it */
-#define BOX_GPU_API_ENCODER(encoder, field, call) \
-    (box_gpu_api_flush(encoder), box_gpu_api.field ++, call)
+    return wgpuCommandEncoderBeginRenderPass(encoder, desc);
+}
 
-#define wgpuCommandEncoderBeginRenderPass(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, render_passes, \
-        wgpuCommandEncoderBeginRenderPass(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderBeginComputePass box_gpu_api_compute_pass
-#define wgpuComputePassEncoderEnd box_gpu_api_compute_end
-#define wgpuComputePassEncoderRelease box_gpu_api_compute_release
-#define wgpuCommandEncoderFinish(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderFinish(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderRelease(encoder) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderRelease(encoder))
-#define wgpuCommandEncoderClearBuffer(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderClearBuffer(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderResolveQuerySet(encoder, ...) \
-    (box_gpu_api_flush(encoder), wgpuCommandEncoderResolveQuerySet(encoder, __VA_ARGS__))
-#define wgpuRenderPassEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuRenderPassEncoderSetPipeline(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuRenderBundleEncoderSetPipeline(__VA_ARGS__))
-#define wgpuComputePassEncoderSetPipeline(...) \
-    BOX_GPU_API_COUNT(pipelines, wgpuComputePassEncoderSetPipeline(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuRenderPassEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuRenderBundleEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuComputePassEncoderSetBindGroup(...) \
-    BOX_GPU_API_COUNT(bind_groups, wgpuComputePassEncoderSetBindGroup(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetVertexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderPassEncoderSetVertexBuffer(__VA_ARGS__))
-#define wgpuRenderPassEncoderSetIndexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderPassEncoderSetIndexBuffer(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetVertexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderBundleEncoderSetVertexBuffer(__VA_ARGS__))
-#define wgpuRenderBundleEncoderSetIndexBuffer(...) \
-    BOX_GPU_API_COUNT(buffer_binds, wgpuRenderBundleEncoderSetIndexBuffer(__VA_ARGS__))
-#define wgpuRenderPassEncoderDraw box_gpu_api_draw
-#define wgpuRenderBundleEncoderDraw box_gpu_api_bundle_draw
-#define wgpuRenderPassEncoderDrawIndexed box_gpu_api_draw_indexed
-#define wgpuRenderPassEncoderDrawIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderPassEncoderDrawIndirect(__VA_ARGS__))
-#define wgpuRenderPassEncoderDrawIndexedIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderPassEncoderDrawIndexedIndirect(__VA_ARGS__))
-#define wgpuRenderBundleEncoderDrawIndexedIndirect(...) \
-    BOX_GPU_API_COUNT(draws, wgpuRenderBundleEncoderDrawIndexedIndirect(__VA_ARGS__))
-#define wgpuComputePassEncoderDispatchWorkgroups box_gpu_api_dispatch
-#define wgpuComputePassEncoderDispatchWorkgroupsIndirect(...) \
-    BOX_GPU_API_COUNT(dispatches, wgpuComputePassEncoderDispatchWorkgroupsIndirect(__VA_ARGS__))
-#define wgpuRenderPassEncoderExecuteBundles(...) \
-    BOX_GPU_API_COUNT(bundles, wgpuRenderPassEncoderExecuteBundles(__VA_ARGS__))
-#define wgpuQueueSubmit box_gpu_api_submit
-#define wgpuQueueWriteBuffer box_gpu_api_write_buffer
-#define wgpuQueueWriteTexture box_gpu_api_write_texture
-#define wgpuCommandEncoderCopyBufferToBuffer box_gpu_api_copy_buffer
-#define wgpuCommandEncoderCopyBufferToTexture(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyBufferToTexture(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderCopyTextureToBuffer(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyTextureToBuffer(encoder, __VA_ARGS__))
-#define wgpuCommandEncoderCopyTextureToTexture(encoder, ...) \
-    BOX_GPU_API_ENCODER(encoder, copies, \
-        wgpuCommandEncoderCopyTextureToTexture(encoder, __VA_ARGS__))
+/** End the shared compute pass of an encoder and finish it.
+ *
+ * @param encoder The command encoder
+ * @param desc The command buffer, NULL for none
+ * @return The pass
+ */
+static inline WGPUCommandBuffer box_gpu_encoder_finish(
+    WGPUCommandEncoder encoder,
+    WGPUCommandBufferDescriptor const * desc)
+{
+    box_gpu_api_flush(encoder);
+
+    return wgpuCommandEncoderFinish(encoder, desc);
+}
+
+/** End the shared compute pass of an encoder and release it.
+ *
+ * @param encoder The command encoder
+ */
+static inline void box_gpu_encoder_release(
+    WGPUCommandEncoder encoder)
+{
+    box_gpu_api_flush(encoder);
+    wgpuCommandEncoderRelease(encoder);
+}
+
+/** End the shared compute pass of an encoder and record a clear of a buffer.
+ *
+ * @param encoder The command encoder
+ * @param buffer The buffer
+ * @param offset Byte offset in the buffer
+ * @param size Bytes to clear
+ */
+static inline void box_gpu_encoder_clear_buffer(
+    WGPUCommandEncoder encoder,
+    WGPUBuffer buffer,
+    uint64_t offset,
+    uint64_t size)
+{
+    box_gpu_api_flush(encoder);
+    wgpuCommandEncoderClearBuffer(encoder, buffer, offset, size);
+}
+
+/** End the shared compute pass of an encoder and record a resolve of queries.
+ *
+ * @param encoder The command encoder
+ * @param set The query set
+ * @param first First query
+ * @param count Queries
+ * @param dst The buffer the results are written to
+ * @param offset Byte offset in the buffer
+ */
+static inline void box_gpu_encoder_resolve_queries(
+    WGPUCommandEncoder encoder,
+    WGPUQuerySet set,
+    uint32_t first,
+    uint32_t count,
+    WGPUBuffer dst,
+    uint64_t offset)
+{
+    box_gpu_api_flush(encoder);
+    wgpuCommandEncoderResolveQuerySet(encoder, set, first, count, dst, offset);
+}
+
+/** Count a pipeline set on a render pass and set it.
+ *
+ * @param pass The render pass
+ * @param pipeline The pipeline
+ */
+static inline void box_gpu_pass_bind_pipeline(
+    WGPURenderPassEncoder pass,
+    WGPURenderPipeline pipeline)
+{
+    box_gpu_api.pipelines ++;
+    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
+}
+
+/** Count a bind group set on a render pass and set it.
+ *
+ * @param pass The render pass
+ * @param index Index of the group
+ * @param group The group
+ * @param count Dynamic offsets
+ * @param offsets The dynamic offsets
+ */
+static inline void box_gpu_pass_bind_group(
+    WGPURenderPassEncoder pass,
+    uint32_t index,
+    WGPUBindGroup group,
+    size_t count,
+    uint32_t const * offsets)
+{
+    box_gpu_api.bind_groups ++;
+    wgpuRenderPassEncoderSetBindGroup(pass, index, group, count, offsets);
+}
+
+/** Count a pipeline set on a render bundle and set it.
+ *
+ * @param bundle The render bundle encoder
+ * @param pipeline The pipeline
+ */
+static inline void box_gpu_bundle_bind_pipeline(
+    WGPURenderBundleEncoder bundle,
+    WGPURenderPipeline pipeline)
+{
+    box_gpu_api.pipelines ++;
+    wgpuRenderBundleEncoderSetPipeline(bundle, pipeline);
+}
+
+/** Count a bind group set on a render bundle and set it.
+ *
+ * @param bundle The render bundle encoder
+ * @param index Index of the group
+ * @param group The group
+ * @param count Dynamic offsets
+ * @param offsets The dynamic offsets
+ */
+static inline void box_gpu_bundle_bind_group(
+    WGPURenderBundleEncoder bundle,
+    uint32_t index,
+    WGPUBindGroup group,
+    size_t count,
+    uint32_t const * offsets)
+{
+    box_gpu_api.bind_groups ++;
+    wgpuRenderBundleEncoderSetBindGroup(bundle, index, group, count, offsets);
+}
+
+/** Count a pipeline set on a compute pass and set it.
+ *
+ * @param pass The compute pass
+ * @param pipeline The pipeline
+ */
+static inline void box_gpu_compute_bind_pipeline(
+    WGPUComputePassEncoder pass,
+    WGPUComputePipeline pipeline)
+{
+    box_gpu_api.pipelines ++;
+    wgpuComputePassEncoderSetPipeline(pass, pipeline);
+}
+
+/** Count a bind group set on a compute pass and set it.
+ *
+ * @param pass The compute pass
+ * @param index Index of the group
+ * @param group The group
+ * @param count Dynamic offsets
+ * @param offsets The dynamic offsets
+ */
+static inline void box_gpu_compute_bind_group(
+    WGPUComputePassEncoder pass,
+    uint32_t index,
+    WGPUBindGroup group,
+    size_t count,
+    uint32_t const * offsets)
+{
+    box_gpu_api.bind_groups ++;
+    wgpuComputePassEncoderSetBindGroup(pass, index, group, count, offsets);
+}
+
+/** Count a vertex buffer set on a render pass and set it.
+ *
+ * @param pass The render pass
+ * @param slot Vertex buffer slot
+ * @param buffer The buffer
+ * @param offset Byte offset in the buffer
+ * @param size Bytes bound
+ */
+static inline void box_gpu_pass_bind_vertices(
+    WGPURenderPassEncoder pass,
+    uint32_t slot,
+    WGPUBuffer buffer,
+    uint64_t offset,
+    uint64_t size)
+{
+    box_gpu_api.buffer_binds ++;
+    wgpuRenderPassEncoderSetVertexBuffer(pass, slot, buffer, offset, size);
+}
+
+/** Count an index buffer set on a render pass and set it.
+ *
+ * @param pass The render pass
+ * @param buffer The buffer
+ * @param format Format of the indices
+ * @param offset Byte offset in the buffer
+ * @param size Bytes bound
+ */
+static inline void box_gpu_pass_bind_indices(
+    WGPURenderPassEncoder pass,
+    WGPUBuffer buffer,
+    WGPUIndexFormat format,
+    uint64_t offset,
+    uint64_t size)
+{
+    box_gpu_api.buffer_binds ++;
+    wgpuRenderPassEncoderSetIndexBuffer(pass, buffer, format, offset, size);
+}
+
+/** Count a vertex buffer set on a render bundle and set it.
+ *
+ * @param bundle The render bundle encoder
+ * @param slot Vertex buffer slot
+ * @param buffer The buffer
+ * @param offset Byte offset in the buffer
+ * @param size Bytes bound
+ */
+static inline void box_gpu_bundle_bind_vertices(
+    WGPURenderBundleEncoder bundle,
+    uint32_t slot,
+    WGPUBuffer buffer,
+    uint64_t offset,
+    uint64_t size)
+{
+    box_gpu_api.buffer_binds ++;
+    wgpuRenderBundleEncoderSetVertexBuffer(bundle, slot, buffer, offset, size);
+}
+
+/** Count an index buffer set on a render bundle and set it.
+ *
+ * @param bundle The render bundle encoder
+ * @param buffer The buffer
+ * @param format Format of the indices
+ * @param offset Byte offset in the buffer
+ * @param size Bytes bound
+ */
+static inline void box_gpu_bundle_bind_indices(
+    WGPURenderBundleEncoder bundle,
+    WGPUBuffer buffer,
+    WGPUIndexFormat format,
+    uint64_t offset,
+    uint64_t size)
+{
+    box_gpu_api.buffer_binds ++;
+    wgpuRenderBundleEncoderSetIndexBuffer(bundle, buffer, format, offset, size);
+}
+
+/** Count an indirect draw of a render pass and record it.
+ *
+ * @param pass The render pass
+ * @param buffer The buffer of the arguments
+ * @param offset Byte offset of the arguments
+ */
+static inline void box_gpu_pass_draw_indirect(
+    WGPURenderPassEncoder pass,
+    WGPUBuffer buffer,
+    uint64_t offset)
+{
+    box_gpu_api.draws ++;
+    wgpuRenderPassEncoderDrawIndirect(pass, buffer, offset);
+}
+
+/** Count an indirect indexed draw of a render pass and record it.
+ *
+ * @param pass The render pass
+ * @param buffer The buffer of the arguments
+ * @param offset Byte offset of the arguments
+ */
+static inline void box_gpu_pass_draw_indexed_indirect(
+    WGPURenderPassEncoder pass,
+    WGPUBuffer buffer,
+    uint64_t offset)
+{
+    box_gpu_api.draws ++;
+    wgpuRenderPassEncoderDrawIndexedIndirect(pass, buffer, offset);
+}
+
+/** Count an indirect indexed draw of a render bundle and record it.
+ *
+ * @param bundle The render bundle encoder
+ * @param buffer The buffer of the arguments
+ * @param offset Byte offset of the arguments
+ */
+static inline void box_gpu_bundle_draw_indexed_indirect(
+    WGPURenderBundleEncoder bundle,
+    WGPUBuffer buffer,
+    uint64_t offset)
+{
+    box_gpu_api.draws ++;
+    wgpuRenderBundleEncoderDrawIndexedIndirect(bundle, buffer, offset);
+}
+
+/** Count an indirect dispatch and record it.
+ *
+ * @param pass The compute pass
+ * @param buffer The buffer of the workgroups
+ * @param offset Byte offset of the workgroups
+ */
+static inline void box_gpu_compute_dispatch_indirect(
+    WGPUComputePassEncoder pass,
+    WGPUBuffer buffer,
+    uint64_t offset)
+{
+    box_gpu_api.dispatches ++;
+    wgpuComputePassEncoderDispatchWorkgroupsIndirect(pass, buffer, offset);
+}
+
+/** Count the execution of render bundles in a render pass and record it.
+ *
+ * @param pass The render pass
+ * @param count Bundles
+ * @param bundles The bundles
+ */
+static inline void box_gpu_pass_execute_bundles(
+    WGPURenderPassEncoder pass,
+    size_t count,
+    WGPURenderBundle const * bundles)
+{
+    box_gpu_api.bundles ++;
+    wgpuRenderPassEncoderExecuteBundles(pass, count, bundles);
+}
+
+/** End the shared compute pass of an encoder, count a copy of a buffer into a texture and
+ * record it.
+ *
+ * @param encoder The command encoder
+ * @param src The source
+ * @param dst The destination
+ * @param extent Texels to copy
+ */
+static inline void box_gpu_encoder_copy_buffer_to_texture(
+    WGPUCommandEncoder encoder,
+    WGPUTexelCopyBufferInfo const * src,
+    WGPUTexelCopyTextureInfo const * dst,
+    WGPUExtent3D const * extent)
+{
+    box_gpu_api_flush(encoder);
+    box_gpu_api.copies ++;
+    wgpuCommandEncoderCopyBufferToTexture(encoder, src, dst, extent);
+}
+
+/** End the shared compute pass of an encoder, count a copy of a texture into a buffer and
+ * record it.
+ *
+ * @param encoder The command encoder
+ * @param src The source
+ * @param dst The destination
+ * @param extent Texels to copy
+ */
+static inline void box_gpu_encoder_copy_texture_to_buffer(
+    WGPUCommandEncoder encoder,
+    WGPUTexelCopyTextureInfo const * src,
+    WGPUTexelCopyBufferInfo const * dst,
+    WGPUExtent3D const * extent)
+{
+    box_gpu_api_flush(encoder);
+    box_gpu_api.copies ++;
+    wgpuCommandEncoderCopyTextureToBuffer(encoder, src, dst, extent);
+}
+
+/** End the shared compute pass of an encoder, count a copy between textures and record it.
+ *
+ * @param encoder The command encoder
+ * @param src The source
+ * @param dst The destination
+ * @param extent Texels to copy
+ */
+static inline void box_gpu_encoder_copy_texture(
+    WGPUCommandEncoder encoder,
+    WGPUTexelCopyTextureInfo const * src,
+    WGPUTexelCopyTextureInfo const * dst,
+    WGPUExtent3D const * extent)
+{
+    box_gpu_api_flush(encoder);
+    box_gpu_api.copies ++;
+    wgpuCommandEncoderCopyTextureToTexture(encoder, src, dst, extent);
+}
 
 /** Color format of offscreen targets */
 #define BOX_GPU_OFFSCREEN_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)

@@ -389,23 +389,23 @@ static void box_gpu_spectrum_dispatch(
 {
     uint32_t n = f->resolution, l;
     uint32_t groups = (n + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
-    wgpuComputePassEncoderSetBindGroup(pass, 0, f->group, 0, NULL);
+    box_gpu_compute_bind_group(pass, 0, f->group, 0, NULL);
     if (generate) {
-        wgpuComputePassEncoderSetPipeline(pass,
+        box_gpu_compute_bind_pipeline(pass,
             s->pipelines.pipelines[BoxGpuSpectrumInitial]);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, f->cascades);
+        box_gpu_compute_dispatch(pass, groups, groups, f->cascades);
     }
 
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumRows]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumColumns]);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumMip]);
+    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumRows]);
+    box_gpu_compute_dispatch(pass, n, f->cascades, 1);
+    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumColumns]);
+    box_gpu_compute_dispatch(pass, n, f->cascades, 1);
+    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumMip]);
     for (l = 1; l < f->mips; l ++) {
         uint32_t size = n >> l;
         uint32_t mip_groups = (size + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
-        wgpuComputePassEncoderSetBindGroup(pass, 0, f->mip_groups[l], 0, NULL);
-        wgpuComputePassEncoderDispatchWorkgroups(pass, mip_groups, mip_groups, f->cascades);
+        box_gpu_compute_bind_group(pass, 0, f->mip_groups[l], 0, NULL);
+        box_gpu_compute_dispatch(pass, mip_groups, mip_groups, f->cascades);
     }
 }
 
@@ -477,7 +477,7 @@ void box_gpu_spectra_evolve(
             box_gpu_spectrum_params_t params;
             bool generate = !f->generated || f->revision != rec->revision;
             box_gpu_spectrum_params(rec, false, &params);
-            wgpuQueueWriteBuffer(gpu->queue, f->params, 0, &params, sizeof(params));
+            box_gpu_queue_write_buffer(gpu->queue, f->params, 0, &params, sizeof(params));
             if (!encoder) {
                 encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
                 pass = box_gpu_compute_pass(gpu, encoder, NULL, "water spectra");
@@ -493,8 +493,7 @@ void box_gpu_spectra_evolve(
     }
 
     if (encoder) {
-        wgpuComputePassEncoderEnd(pass);
-        wgpuComputePassEncoderRelease(pass);
+        box_gpu_compute_pass_end(pass);
         box_gpu_submit(gpu, encoder);
     }
 
@@ -574,7 +573,7 @@ static bool box_gpu_spectrum_copy(
         .size = (uint64_t)stride * resolution
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
             .mipLevel = 0,
@@ -666,14 +665,13 @@ bool box_render_gpu_spectrum_fft(
     box_gpu_spectrum_params_t params;
     box_gpu_spectrum_create(gpu, &f, (uint32_t)resolution, 1);
     box_gpu_spectrum_params(&rec, true, &params);
-    wgpuQueueWriteBuffer(gpu->queue, f.params, 0, &params, sizeof(params));
-    wgpuQueueWriteBuffer(gpu->queue, f.initial, 0, in,
+    box_gpu_queue_write_buffer(gpu->queue, f.params, 0, &params, sizeof(params));
+    box_gpu_queue_write_buffer(gpu->queue, f.initial, 0, in,
         (size_t)resolution * (size_t)resolution * 4 * sizeof(float));
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = wgpuCommandEncoderBeginComputePass(encoder, NULL);
+    WGPUComputePassEncoder pass = box_gpu_compute_pass_begin(encoder, NULL);
     box_gpu_spectrum_dispatch(gpu->spectra, pass, &f, false);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
+    box_gpu_compute_pass_end(pass);
     box_gpu_submit(gpu, encoder);
     result = box_gpu_spectrum_copy(gpu, f.texture, (uint32_t)resolution, 0, out);
     box_gpu_spectrum_release(&f);

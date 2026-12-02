@@ -227,7 +227,7 @@ WGPURenderPassEncoder box_gpu_render_pass(
         d.timestampWrites = box_gpu_profile_writes(gpu, label, &writes);
     }
 
-    return wgpuCommandEncoderBeginRenderPass(encoder, &d);
+    return box_gpu_render_pass_begin(encoder, &d);
 }
 
 void box_gpu_fullscreen_pass(
@@ -246,13 +246,13 @@ void box_gpu_fullscreen_pass(
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment
         }, pass->label);
-    wgpuRenderPassEncoderSetPipeline(rp, pass->pipeline);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, pass->group, 0, NULL);
+    box_gpu_pass_bind_pipeline(rp, pass->pipeline);
+    box_gpu_pass_bind_group(rp, 0, pass->group, 0, NULL);
     if (pass->constant) {
         wgpuRenderPassEncoderSetBlendConstant(rp, pass->constant);
     }
 
-    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
+    box_gpu_pass_draw(rp, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
 }
@@ -278,7 +278,7 @@ WGPUComputePassEncoder box_gpu_compute_pass(
         writes = box_gpu_profile_writes(gpu, label, &own);
     }
 
-    return wgpuCommandEncoderBeginComputePass(encoder,
+    return box_gpu_compute_pass_begin(encoder,
         &(WGPUComputePassDescriptor){ .timestampWrites = writes });
 }
 
@@ -489,18 +489,18 @@ static void box_gpu_profile_submit(
     uint64_t offset = (uint64_t)p->current * BOX_GPU_PROFILE_SLOT_BYTES;
     uint64_t pair = 2 * sizeof(uint64_t);
     int32_t i, q;
-    wgpuCommandEncoderResolveQuerySet(encoder, p->queries,
+    box_gpu_encoder_resolve_queries(encoder, p->queries,
         (uint32_t)(p->current * BOX_GPU_PROFILE_PASSES * 2), (uint32_t)s->passes * 2u,
         p->resolve, offset);
-    wgpuCommandEncoderCopyBufferToBuffer(encoder, p->resolve, offset, s->readback, 0,
+    box_gpu_encoder_copy_buffer(encoder, p->resolve, offset, s->readback, 0,
         (uint64_t)s->passes * pair);
     for (i = 0; i < s->passes; i ++) {
         uint32_t queries[2] = { s->begin[i], s->end[i] };
         for (q = 0; s->borrowed[i] && q < 2; q ++) {
             uint64_t at = (uint64_t)(2 * i + q) * BOX_GPU_PROFILE_ALIGN;
-            wgpuCommandEncoderResolveQuerySet(encoder, s->borrowed[i], queries[q], 1,
+            box_gpu_encoder_resolve_queries(encoder, s->borrowed[i], queries[q], 1,
                 p->borrowed, at);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, p->borrowed, at, s->readback,
+            box_gpu_encoder_copy_buffer(encoder, p->borrowed, at, s->readback,
                 (uint64_t)i * pair + (uint64_t)q * sizeof(uint64_t), sizeof(uint64_t));
         }
     }

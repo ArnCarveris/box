@@ -527,7 +527,7 @@ void box_gpu_atmosphere_apply(
     u.medium = *desc;
     l->medium = *desc;
     l->dirty = true;
-    wgpuQueueWriteBuffer(gpu->queue, l->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, l->uniforms, 0, &u, sizeof(u));
 done:
     return;
 }
@@ -647,9 +647,9 @@ static void box_gpu_atmos_stamps(
                 encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
             }
 
-            wgpuCommandEncoderResolveQuerySet(encoder, a->queries,
+            box_gpu_encoder_resolve_queries(encoder, a->queries,
                 (uint32_t)i * BOX_GPU_ATMOS_STAMPS, r->count, a->resolve, offset);
-            wgpuCommandEncoderCopyBufferToBuffer(encoder, a->resolve, offset, r->buffer, 0,
+            box_gpu_encoder_copy_buffer(encoder, a->resolve, offset, r->buffer, 0,
                 (uint64_t)r->count * sizeof(uint64_t));
             r->state = BOX_GPU_ATMOS_COPIED;
         }
@@ -708,7 +708,7 @@ static WGPUComputePassEncoder box_gpu_atmos_begin(
     }
 
     WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, timed, "atmosphere");
-    wgpuComputePassEncoderSetPipeline(result, a->pipelines.pipelines[pass]);
+    box_gpu_compute_bind_pipeline(result, a->pipelines.pipelines[pass]);
 
     return result;
 }
@@ -740,12 +740,11 @@ static void box_gpu_atmos_dispatch(
     WGPUBindGroup group = box_gpu_group_get(gpu, &groups[pass], a->layouts[pass], entries,
         count);
     WGPUComputePassEncoder cp = box_gpu_atmos_begin(gpu, a, encoder, pass);
-    wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(cp,
+    box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(cp,
         (width + BOX_GPU_ATMOS_GROUP - 1) / BOX_GPU_ATMOS_GROUP,
         (height + BOX_GPU_ATMOS_GROUP - 1) / BOX_GPU_ATMOS_GROUP, depth);
-    wgpuComputePassEncoderEnd(cp);
-    wgpuComputePassEncoderRelease(cp);
+    box_gpu_compute_pass_end(cp);
 }
 
 /** Record the transmittance, then the multi scattering and then the sky irradiance LUT of a
@@ -997,7 +996,7 @@ static void box_gpu_atmos_env_record(
     u.view[3] = in->aerial_intensity;
     uint32_t clouds[BOX_CLOUD_LAYER_MAX];
     box_gpu_atmos_cloud_layers(gpu, in->clouds, in->cloud_count, in->km_per_unit, &u, clouds);
-    wgpuQueueWriteBuffer(gpu->queue, l->env_uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, l->env_uniforms, 0, &u, sizeof(u));
 
     WGPUBindGroupEntry sky[5] = {
         { .binding = 0, .buffer = l->env_uniforms, .size = size },
@@ -1285,7 +1284,7 @@ void box_gpu_atmosphere_view(
         goto done;
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, s->uniforms, 0, &u, sizeof(u));
     s->last = u;
     s->luts = l;
     s->builds = l->builds;
@@ -1434,9 +1433,9 @@ static bool box_gpu_atmos_sky_record(
 
     WGPUBindGroup group = box_gpu_group_get(gpu, slot, a->sky_layout, entries,
         5 + BOX_CLOUD_LAYER_MAX);
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
+    box_gpu_pass_bind_pipeline(pass, pipeline);
+    box_gpu_pass_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_pass_draw(pass, 3, 1, 0, 0);
 done:
     return result;
 }
@@ -1464,7 +1463,7 @@ bool box_gpu_atmosphere_draw_sky_mirrored(
         s->mirrors[mirror] = box_gpu_atmos_uniform_buffer(gpu);
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, s->mirrors[mirror], 0, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, s->mirrors[mirror], 0, &u, sizeof(u));
     result = box_gpu_atmos_sky_record(gpu, pass, format, l, s, s->mirrors[mirror],
         &s->mirror_groups[mirror]);
 done:

@@ -254,7 +254,7 @@ void box_gpu_tg_blend(
         });
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
+    box_gpu_queue_write_buffer(gpu->queue, graph->blend_uniforms, 0, uniforms, sizeof(uniforms));
     tex = box_gpu_texture_output(gpu, graph->handle, w, h, image,
         graph->desc.format == GraphColor);
     out = wgpuTextureCreateView(tex->texture, &(WGPUTextureViewDescriptor){
@@ -280,9 +280,9 @@ void box_gpu_tg_blend(
                 .textureView = graph->keys[1 - lo].view }
         }
     });
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass,
+    box_gpu_compute_bind_pipeline(pass, pipeline);
+    box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
+    box_gpu_compute_dispatch(pass,
         (w + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP,
         (h + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP, 1);
     wgpuBindGroupRelease(group);

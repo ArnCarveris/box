@@ -137,7 +137,7 @@ static box_gpu_texture_t* box_gpu_texture_new(
         .rowsPerImage = height
     };
     WGPUExtent3D extent = { width, height, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, pixels, (size_t)width * height * texel, &layout,
+    box_gpu_queue_write_texture(gpu->queue, &dst, pixels, (size_t)width * height * texel, &layout,
         &extent);
 
     return result;
@@ -184,7 +184,7 @@ void box_gpu_texture_init(
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = sizeof(kinds)
     });
-    wgpuQueueWriteBuffer(gpu->queue, gpu->draw_kinds, 0, kinds, sizeof(kinds));
+    box_gpu_queue_write_buffer(gpu->queue, gpu->draw_kinds, 0, kinds, sizeof(kinds));
     gpu->white = box_gpu_texture_new(gpu, 1, 1, box_gpu_white, false);
     WGPUTextureViewDescriptor heights = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     heights.format = BOX_GPU_TEXTURE_FORMAT;
@@ -321,7 +321,7 @@ static void box_gpu_texture_update(
         .rowsPerImage = region->height
     };
     WGPUExtent3D extent = { region->width, region->height, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, region + 1,
+    box_gpu_queue_write_texture(gpu->queue, &dst, region + 1,
         (size_t)region->width * region->height * 4, &layout, &extent);
     tex->serial = ++ gpu->texture_serial;
 done:
@@ -726,7 +726,7 @@ WGPUTextureView box_gpu_placeholder_view(
         };
         WGPUTexelCopyBufferLayout layout = { .bytesPerRow = key.desc.size, .rowsPerImage = 1 };
         WGPUExtent3D extent = { 1, 1, 1 };
-        wgpuQueueWriteTexture(gpu->queue, &dst, key.desc.texel.u8, key.desc.size, &layout,
+        box_gpu_queue_write_texture(gpu->queue, &dst, key.desc.texel.u8, key.desc.size, &layout,
             &extent);
     }
 
