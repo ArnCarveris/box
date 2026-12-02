@@ -364,6 +364,8 @@ void box_gpu_particles_init(
     ecs_vec_init_t(NULL, &s->dispatches, box_gpu_particle_dispatch_t, 0);
     ecs_vec_init_t(NULL, &s->draws_of_packet, box_gpu_particle_draw_t, 0);
     ecs_vec_init_t(NULL, &s->order, box_gpu_particle_order_t, 0);
+    ecs_vec_init_t(NULL, &s->depth_groups, box_gpu_cached_group_t, 0);
+    ecs_vec_init_t(NULL, &s->draw_groups, box_gpu_cached_group_t, 0);
     gpu->particles = s;
 }
 

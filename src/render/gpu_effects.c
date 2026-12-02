@@ -614,6 +614,7 @@ box_gpu_fx_state_t* box_gpu_fx_state(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_state_t);
+        ecs_vec_init_t(NULL, &result->groups, box_gpu_cached_group_t, 0);
         result->effect = effect;
         result->kind = kind;
         result->uniforms = box_gpu_fx_buffer(gpu, BOX_GPU_FX_UNIFORMS, WGPUBufferUsage_Uniform);
@@ -1360,6 +1361,7 @@ static box_gpu_fx_target_t* box_gpu_fx_target(
     int32_t i;
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_fx_target_t);
+        ecs_vec_init_t(NULL, &result->groups, box_gpu_cached_group_t, 0);
         t->effects = result;
     }
 

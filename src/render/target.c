@@ -481,6 +481,7 @@ static void box_gpu_target_create(
 {
     box_gpu_target_t *t = ecs_os_calloc_t(box_gpu_target_t);
     t->handle = handle;
+    ecs_vec_init_t(NULL, &t->views, box_gpu_view_state_t*, 0);
     t->desc = *desc;
     if (!box_gpu_target_window(gpu, t)) {
         t->format = BOX_GPU_OFFSCREEN_FORMAT;

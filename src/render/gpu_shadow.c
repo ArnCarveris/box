@@ -63,6 +63,9 @@ void box_gpu_shadow_init(
     ecs_vec_init_t(NULL, &gpu->shadows->atlas_blocks, int32_t, 0);
     ecs_vec_init_t(NULL, &gpu->shadows->atlas_renders, bool, 0);
     ecs_vec_init_t(NULL, &gpu->shadows->atlas_reads, box_gpu_atlas_read_t, 0);
+    ecs_vec_init_t(NULL, &gpu->shadows->capture_blocks.data, uint8_t, 0);
+    ecs_vec_init_t(NULL, &gpu->shadows->tile_blocks.data, uint8_t, 0);
+    ecs_vec_init_t(NULL, &gpu->shadows->cascade_blocks.data, uint8_t, 0);
     ecs_map_init(&gpu->shadows->atlases, NULL);
 }
 

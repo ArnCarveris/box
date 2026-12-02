@@ -48,6 +48,20 @@ typedef struct AnimatorState {
 
 static ECS_COMPONENT_DECLARE(AnimatorState);
 
+/** Initialize an animator state: nothing built and empty vectors.
+ *
+ * @param s The state
+ */
+static void box_animator_state_init(
+    AnimatorState *s)
+{
+    *s = (AnimatorState){0};
+    ecs_vec_init_t(NULL, &s->bindings, animator_binding_t, 0);
+    ecs_vec_init_t(NULL, &s->previous, animator_binding_t, 0);
+    ecs_vec_init_t(NULL, &s->groups, animator_group_t, 0);
+    ecs_vec_init_t(NULL, &s->warned, ecs_entity_t, 0);
+}
+
 /** Free the vectors of an animator state.
  *
  * @param s The state
@@ -59,6 +73,25 @@ static void box_animator_state_free(
     ecs_vec_fini_t(NULL, &s->previous, animator_binding_t);
     ecs_vec_fini_t(NULL, &s->groups, animator_group_t);
     ecs_vec_fini_t(NULL, &s->warned, ecs_entity_t);
+}
+
+/** Construct animator states with nothing built and empty vectors.
+ *
+ * @param ptr The states
+ * @param count Number of states
+ * @param ti Type info
+ */
+static void box_animator_state_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    AnimatorState *s = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_animator_state_init(&s[i]);
+    }
 }
 
 /** Destruct animator states.
@@ -95,7 +128,7 @@ static void box_animator_state_move(
 {
     box_animator_state_dtor(dst, count, ti);
     ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
+    box_animator_state_ctor(src, count, ti);
 }
 
 /** Copy animator states: a copy starts empty and builds its own bindings.
@@ -113,7 +146,7 @@ static void box_animator_state_copy(
 {
     (void)src;
     box_animator_state_dtor(dst, count, ti);
-    ecs_os_memset(dst, 0, ti->size * count);
+    box_animator_state_ctor(dst, count, ti);
 }
 
 /** Report once that the target of a track of the clip of an animator is missing.
@@ -610,7 +643,7 @@ void box_animator_import(
 
     ECS_COMPONENT_DEFINE(world, AnimatorState);
     ecs_set_hooks(world, AnimatorState, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_animator_state_ctor,
         .dtor = box_animator_state_dtor,
         .move = box_animator_state_move,
         .copy = box_animator_state_copy

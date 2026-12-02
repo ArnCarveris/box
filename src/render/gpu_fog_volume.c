@@ -580,6 +580,7 @@ static box_gpu_froxels_t* box_gpu_froxels_get(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_froxels_t);
         result->frame = -1;
+        ecs_vec_init_t(NULL, &result->groups, box_gpu_cached_group_t, 0);
         state->froxels = result;
     }
 

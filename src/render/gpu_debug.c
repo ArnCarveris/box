@@ -140,6 +140,7 @@ void box_gpu_debug_init(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = ecs_os_calloc_t(box_gpu_debug_t);
+    ecs_vec_init_t(NULL, &d->cascades_groups, box_gpu_cached_group_t, 0);
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_grid_uniforms_t));
     d->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,

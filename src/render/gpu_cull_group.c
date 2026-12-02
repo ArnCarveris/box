@@ -317,6 +317,7 @@ static box_gpu_cull_page_t* box_gpu_cull_page_next(
         result = ecs_vec_append_t(NULL, &c->pages, box_gpu_cull_page_t);
         ecs_os_memset_t(result, 0, box_gpu_cull_page_t);
         ecs_vec_init_t(NULL, &result->list_data, uint32_t, 0);
+        ecs_vec_init_t(NULL, &result->table_data, uint32_t, 0);
     } else {
         result = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, c->page_count);
     }

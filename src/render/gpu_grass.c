@@ -114,6 +114,7 @@ void box_gpu_grass_init(
     box_gpu_t *gpu)
 {
     box_gpu_grass_t *s = ecs_os_calloc_t(box_gpu_grass_t);
+    ecs_vec_init_t(NULL, &s->hiz_groups, box_gpu_cached_group_t, 0);
     box_gpu_grass_layouts(gpu, s);
     box_gpu_grass_readbacks_init(gpu, s);
     s->stats = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,

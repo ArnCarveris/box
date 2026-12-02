@@ -938,6 +938,7 @@ box_gpu_view_state_t* box_gpu_view_state(
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_view_state_t);
         result->view = v->view;
+        ecs_vec_init_t(NULL, &result->effects, box_gpu_fx_state_t*, 0);
         ecs_vec_append_t(NULL, &t->views, box_gpu_view_state_t*)[0] = result;
     }
 
@@ -1488,6 +1489,10 @@ box_render_backend_t box_render_gpu_backend(void)
     ecs_vec_init_t(NULL, &gpu->graph_requests, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_reads, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->held_compiles, void*, 0);
+    ecs_vec_init_t(NULL, &gpu->samplers, box_gpu_sampler_t, 0);
+    ecs_vec_init_t(NULL, &gpu->placeholders, box_gpu_placeholder_entry_t, 0);
+    ecs_vec_init_t(NULL, &gpu->timings, box_render_gpu_timing_t, 0);
+    ecs_vec_init_t(NULL, &gpu->captures, box_gpu_capture_t*, 0);
     box_render_backend_t result = {
         .ctx = gpu,
         .init = box_gpu_init,

@@ -49,6 +49,36 @@ typedef struct SurfaceImpl {
 
 ECS_COMPONENT_DECLARE(SurfaceImpl);
 
+/** Empty the engine side of a surface: no target and no captures.
+ *
+ * @param impl The engine side of the surface
+ */
+static void box_surface_impl_init(
+    SurfaceImpl *impl)
+{
+    *impl = (SurfaceImpl){0};
+    ecs_vec_init_t(NULL, &impl->captures, char*, 0);
+}
+
+/** Construct the engine side of surfaces empty.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_surface_impl_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    SurfaceImpl *impl = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_surface_impl_init(&impl[i]);
+    }
+}
+
 /** Hand the target of a surface to the retired list and empty the surface.
  *
  * @param state The module state
@@ -74,7 +104,7 @@ static void box_surface_retire(
     ecs_vec_fini_t(NULL, &impl->captures, char*);
     ecs_os_free(impl->write_to_file);
     ecs_os_free(impl->capture);
-    ecs_os_memset_t(impl, 0, SurfaceImpl);
+    box_surface_impl_init(impl);
 }
 
 /** Retire the targets of destroyed surfaces.
@@ -115,7 +145,7 @@ static void box_surface_impl_move(
         if (&d[i] != &s[i]) {
             box_surface_retire(ti->hooks.ctx, &d[i]);
             d[i] = s[i];
-            ecs_os_memset_t(&s[i], 0, SurfaceImpl);
+            box_surface_impl_init(&s[i]);
         }
     }
 }
@@ -853,7 +883,7 @@ void BoxSurfaceImport(
     ecs_vec_init_t(NULL, &state->retired, box_surface_retired_t, 0);
 
     ecs_set_hooks(world, SurfaceImpl, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_surface_impl_ctor,
         .dtor = box_surface_impl_dtor,
         .move = box_surface_impl_move,
         .copy = box_surface_impl_copy,
