@@ -203,10 +203,14 @@
 /** Tempo of a play without one, in beats per second: 120 quarter notes per minute */
 #define BOX_AUDIO_SYNTH_TEMPO 2.0f
 
-/** Slowest and fastest tempo of a play in beats per second, those of the timeline, 20 and 999
- * quarter notes per minute */
-#define BOX_AUDIO_SYNTH_TEMPO_MIN (20.0f / 60.0f)
-#define BOX_AUDIO_SYNTH_TEMPO_MAX (999.0f / 60.0f)
+/** Slowest and fastest tempo in quarter notes per minute: of the timeline, of a note, of a
+ * synced delay and of a play */
+#define BOX_AUDIO_TEMPO_MIN 20.0f
+#define BOX_AUDIO_TEMPO_MAX 999.0f
+
+/** Slowest and fastest tempo of a play in beats per second */
+#define BOX_AUDIO_SYNTH_TEMPO_MIN (BOX_AUDIO_TEMPO_MIN / 60.0f)
+#define BOX_AUDIO_SYNTH_TEMPO_MAX (BOX_AUDIO_TEMPO_MAX / 60.0f)
 
 /** Beats the beat of a play wraps at, so that a float stays precise: a multiple of every
  * synced LFO cycle of whole, dotted and triplet notes up to 256 beats */

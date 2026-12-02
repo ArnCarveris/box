@@ -83,6 +83,29 @@ bool box_audio_reserve(
 uint32_t box_audio_sound_id(
     box_audio_module_t *state);
 
+/** Write a command that sets a parameter of a voice into the batch of the frame, when the
+ * batch has room.
+ *
+ * @param state The state
+ * @param voice Handle of the voice
+ * @param param The parameter
+ * @param value The value
+ */
+void box_audio_voice_set(
+    box_audio_module_t *state,
+    uint32_t voice,
+    box_audio_param_t param,
+    float value);
+
+/** Write a stop command into the batch of the frame, when the batch has room.
+ *
+ * @param state The state
+ * @param voice Handle of the voice
+ */
+void box_audio_stop(
+    box_audio_module_t *state,
+    uint32_t voice);
+
 /** Pick the handle of a new voice.
  *
  * @param state The state

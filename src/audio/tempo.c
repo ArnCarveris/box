@@ -11,10 +11,6 @@
 #include "module.h"
 #include <math.h>
 
-/** Slowest and fastest tempo in quarter notes per minute */
-#define BOX_AUDIO_TEMPO_MIN 20.0
-#define BOX_AUDIO_TEMPO_MAX 999.0
-
 /** Shortest and longest lookahead in seconds */
 #define BOX_AUDIO_LOOKAHEAD_MIN 0.05
 #define BOX_AUDIO_LOOKAHEAD_MAX 0.5

@@ -15,10 +15,6 @@
 /** Tempo without a Transport, in quarter notes per minute */
 #define BOX_AUDIO_NOTE_TEMPO 120.0
 
-/** Slowest and fastest tempo of a note, those of the timeline */
-#define BOX_AUDIO_NOTE_TEMPO_MIN 20.0
-#define BOX_AUDIO_NOTE_TEMPO_MAX 999.0
-
 /** Longest duration of a note in beats */
 #define BOX_AUDIO_NOTE_BEATS_MAX 1000000.0
 
@@ -228,8 +224,8 @@ void box_audio_notes_send(
     double tempo = tr ? (double)tr->tempo : BOX_AUDIO_NOTE_TEMPO, beats, frames;
     uint64_t start = box_audio_module_clock(world);
     int32_t i;
-    tempo = tempo >= BOX_AUDIO_NOTE_TEMPO_MIN ? (tempo < BOX_AUDIO_NOTE_TEMPO_MAX ? tempo :
-        BOX_AUDIO_NOTE_TEMPO_MAX) : BOX_AUDIO_NOTE_TEMPO_MIN;
+    tempo = tempo >= BOX_AUDIO_TEMPO_MIN ? (tempo < BOX_AUDIO_TEMPO_MAX ? tempo :
+        BOX_AUDIO_TEMPO_MAX) : BOX_AUDIO_TEMPO_MIN;
     for (i = 0; i < ecs_vec_count(&state->notes); i ++) {
         const box_audio_note_t *note = &notes[i];
         const Instrument *inst = ecs_is_alive(world, note->instrument) ?

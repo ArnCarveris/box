@@ -23,10 +23,6 @@
 /** Tempo a note duration converts at without a Transport, as box_audio_play_note */
 #define BOX_CMD_AUDITION_TEMPO 120.0
 
-/** Lowest and highest tempo a note duration converts at, as box_audio_play_note */
-#define BOX_CMD_AUDITION_TEMPO_MIN 20.0
-#define BOX_CMD_AUDITION_TEMPO_MAX 999.0
-
 /** Most seconds of a note */
 #define BOX_CMD_AUDITION_DUR_MAX 60.0
 
@@ -363,8 +359,8 @@ char* box_cmd_audio_note(
     }
 
     tempo = tr ? (double)tr->tempo : BOX_CMD_AUDITION_TEMPO;
-    tempo = tempo >= BOX_CMD_AUDITION_TEMPO_MIN ? (tempo < BOX_CMD_AUDITION_TEMPO_MAX ? tempo :
-        BOX_CMD_AUDITION_TEMPO_MAX) : BOX_CMD_AUDITION_TEMPO_MIN;
+    tempo = tempo >= BOX_AUDIO_TEMPO_MIN ? (tempo < BOX_AUDIO_TEMPO_MAX ? tempo :
+        BOX_AUDIO_TEMPO_MAX) : BOX_AUDIO_TEMPO_MIN;
     if (!box_audio_play_note(world, inst, pitch, (float)velocity,
         (float)(seconds * tempo / 60.0)))
     {

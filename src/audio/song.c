@@ -372,9 +372,10 @@ static uint64_t box_audio_song_slots(
     ecs_vec_t *sounds)
 {
     box_audio_song_t *song = &state->song;
+    ecs_query_t *queries[] = { state->sounds, state->synths, state->sample_users };
     uint64_t result = 0;
     ecs_iter_t it = ecs_query_iter(world, state->buses);
-    int32_t i;
+    int32_t i, q;
     while (ecs_query_next(&it)) {
         const AudioBusState *s = ecs_field(&it, AudioBusState, 1);
         for (i = 0; i < it.count; i ++) {
@@ -386,32 +387,14 @@ static uint64_t box_audio_song_slots(
         }
     }
 
-    it = ecs_query_iter(world, state->sounds);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
-            if (id && box_audio_song_owns(world, song, it.entities[i])) {
-                ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
-            }
-        }
-    }
-
-    it = ecs_query_iter(world, state->synths);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
-            if (id && box_audio_song_owns(world, song, it.entities[i])) {
-                ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
-            }
-        }
-    }
-
-    it = ecs_query_iter(world, state->sample_users);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
-            if (id && box_audio_song_owns(world, song, it.entities[i])) {
-                ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
+    for (q = 0; q < 3; q ++) {
+        it = ecs_query_iter(world, queries[q]);
+        while (ecs_query_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
+                if (id && box_audio_song_owns(world, song, it.entities[i])) {
+                    ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
+                }
             }
         }
     }

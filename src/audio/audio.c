@@ -12,6 +12,15 @@
 #include <math.h>
 #include "../posix.h"
 
+_Static_assert(BOX_AUDIO_MODULATORS == BOX_AUDIO_MOD_MAX,
+    "the public and the core count of modulators differ");
+_Static_assert(BOX_AUDIO_MODULATORS_PER_TARGET == BOX_AUDIO_MOD_PER_TARGET,
+    "the public and the core count of modulators per target differ");
+_Static_assert(BOX_AUDIO_MACROS == BOX_AUDIO_MACRO_MAX,
+    "the public and the core count of macros differ");
+_Static_assert(BOX_AUDIO_MACRO_MAPS == BOX_AUDIO_MACRO_MAP_EACH,
+    "the public and the core count of maps of a macro differ");
+
 /** Singleton through which the functions of the module find its state in a world */
 typedef struct AudioModuleState {
     box_audio_module_t *state;  /**< The state */

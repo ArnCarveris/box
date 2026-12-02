@@ -35,14 +35,7 @@ bool box_audio_reserve(
     return result;
 }
 
-/** Write a command that sets a parameter of a voice.
- *
- * @param state The state
- * @param voice Handle of the voice
- * @param param The parameter
- * @param value The value
- */
-static void box_audio_voice_set(
+void box_audio_voice_set(
     box_audio_module_t *state,
     uint32_t voice,
     box_audio_param_t param,
@@ -53,12 +46,7 @@ static void box_audio_voice_set(
     }
 }
 
-/** Write a stop command.
- *
- * @param state The state
- * @param voice Handle of the voice
- */
-static void box_audio_stop(
+void box_audio_stop(
     box_audio_module_t *state,
     uint32_t voice)
 {

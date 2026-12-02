@@ -296,11 +296,9 @@ static void box_audio_emitter_play(
 
     es->plays ++;
     es->active ++;
-    state->stats.emitter_plays ++;
     goto done;
 skip:
     es->skipped ++;
-    state->stats.emitter_skipped ++;
 done:
     return;
 }
@@ -389,7 +387,6 @@ void box_audio_emitters_update(
                     BOX_AUDIO_EMITTER_DRAW_INTERVAL, rate);
                 if (sent >= BOX_AUDIO_EMITTER_FRAME_MAX || when + late < clock) {
                     s->skipped ++;
-                    state->stats.emitter_skipped ++;
                     continue;
                 }
 
