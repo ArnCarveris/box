@@ -17,7 +17,6 @@
 /** State of the texture extract */
 typedef struct box_render_textures_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
-    uint32_t anisotropy;        /**< Sampler anisotropy of the surfaces, 0 before the first scan */
     uint32_t bind_serial;       /**< bind_serial of the registry at the last pass over the graphs
                                  *   that sample textures */
     uint32_t target_serial;     /**< Serial of the texture targets at that pass */
@@ -146,36 +145,6 @@ uint32_t box_render_texture_target_handle(
 
     return target && (uint32_t)(*target >> 32) == t->epoch
         ? BOX_RENDER_TEXTURE_TARGET | (uint32_t)*target : 0;
-}
-
-/** Get the anisotropic samples of the samplers: the most any surface asks for.
- *
- * @param world The world
- * @param t The registry
- * @return Samples from 1 to 16
- */
-static uint32_t box_render_anisotropy(
-    const ecs_world_t *world,
-    const box_textures_t *t)
-{
-    uint32_t result = 0;
-    int32_t i;
-    ecs_iter_t it = ecs_query_iter(world, t->anisotropy_surfaces);
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count; i ++) {
-            uint32_t a = s[i].anisotropy == AnisotropyDefault
-                ? BOX_RENDER_ANISOTROPY_DEFAULT
-                : (uint32_t)s[i].anisotropy;
-            result = a > result ? a : result;
-        }
-    }
-
-    if (!result) {
-        result = BOX_RENDER_ANISOTROPY_DEFAULT;
-    }
-
-    return result > 16 ? 16 : result;
 }
 
 /** Get the bytes of the image of a texture: four per pixel, one for a single channel image.
@@ -825,11 +794,7 @@ static void BoxRenderExtractTextures(
     box_render_texture_graphs_send(world, state, p, t);
     const TextureGraphCache *cache = ecs_singleton_get(world, TextureGraphCache);
     p->texture_graph_budget = cache ? cache->budget : 0;
-    if (ecs_query_changed(t->anisotropy_surfaces) || !state->anisotropy) {
-        state->anisotropy = box_render_anisotropy(world, t);
-    }
-
-    p->anisotropy = state->anisotropy;
+    p->anisotropy = box_textures_anisotropy(world, t);
 done:
     return;
 }

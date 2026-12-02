@@ -177,7 +177,10 @@ typedef struct box_textures_t {
     box_job_group_t loads;      /**< Job group of the file decodes */
     box_job_group_t gens;       /**< Job group of the generations, sharing the requests of
                                  *   loads */
-    ecs_query_t *surfaces;      /**< Entities with a Surface */
+    ecs_query_t *surfaces;      /**< Entities with a Surface, whose changes compute quality
+                                 *   and anisotropy again */
+    uint32_t anisotropy;        /**< Anisotropic samples of the samplers, the most a surface
+                                 *   asks for, 0 before the first computation */
     int32_t watch;              /**< Kind of the textures in the file watch */
     ecs_map_t gen_dirty;        /**< Entity to the char* path of a deleted entity or 0: the
                                  *   TextureGens set or removed since the last update, which
@@ -198,10 +201,6 @@ typedef struct box_textures_t {
                                  *   or freed, so its readers see when to read again */
     ecs_map_t reach;            /**< Entity to an ecs_vec_t* of ecs_entity_t, the textures whose
                                  *   last graph build reached it, which a change of it touches */
-    ecs_query_t *quality_surfaces; /**< Entities with a Surface, whose changes compute the
-                                 *   texture quality again */
-    ecs_query_t *anisotropy_surfaces; /**< Entities with a Surface, whose changes compute the
-                                 *   sampler anisotropy again */
     ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty or waits: the
                                  *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */
@@ -478,6 +477,22 @@ void box_texture_load(
     box_textures_t *t,
     ecs_entity_t e);
 
+/** Scale a size down so its largest dimension is at most the texture quality, keeping its
+ * aspect ratio, and round it.
+ *
+ * @param width Width
+ * @param height Height
+ * @param quality Largest dimension, 0 for none
+ * @param width_out Receives the width, at least 1
+ * @param height_out Receives the height, at least 1
+ */
+void box_texture_cap(
+    double width,
+    double height,
+    int32_t quality,
+    int32_t *width_out,
+    int32_t *height_out);
+
 /** Compute the size of an image capped by the texture quality, keeping its aspect ratio.
  *
  * @param world The world or a stage
@@ -719,14 +734,15 @@ void box_textures_reload(
     ecs_world_t *world,
     box_textures_t *t);
 
-/** Compute the largest dimension of textures from the texture quality of the surfaces.
+/** Get the anisotropic samples of the samplers, the most any surface asks for from 1 to 16,
+ * computing it on first use. The texture update computes it again when a surface changed.
  *
- * @param world The world
+ * @param world The world or a stage
  * @param t The registry
- * @return The largest texture quality of the surfaces, the default without surfaces
+ * @return The samples
  */
-int32_t box_textures_quality(
+uint32_t box_textures_anisotropy(
     const ecs_world_t *world,
-    const box_textures_t *t);
+    box_textures_t *t);
 
 #endif

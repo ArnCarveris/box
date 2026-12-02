@@ -87,14 +87,24 @@ static void box_texture_size(
         w = src_width * h / src_height;
     }
 
-    double largest = w > h ? w : h;
-    if (job->quality > 0 && largest > job->quality) {
-        w *= job->quality / largest;
-        h *= job->quality / largest;
+    box_texture_cap(w, h, job->quality, width, height);
+}
+
+void box_texture_cap(
+    double width,
+    double height,
+    int32_t quality,
+    int32_t *width_out,
+    int32_t *height_out)
+{
+    double w = width, h = height, largest = w > h ? w : h;
+    if (quality > 0 && largest > quality) {
+        w *= quality / largest;
+        h *= quality / largest;
     }
 
-    *width = w < 1 ? 1 : (int32_t)floor(w + 0.5);
-    *height = h < 1 ? 1 : (int32_t)floor(h + 0.5);
+    *width_out = w < 1 ? 1 : (int32_t)floor(w + 0.5);
+    *height_out = h < 1 ? 1 : (int32_t)floor(h + 0.5);
 }
 
 /** Decode a raster image with stb_image and scale it to its final size.

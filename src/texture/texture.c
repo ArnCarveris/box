@@ -9,6 +9,7 @@
 
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
+#include "../render/render.h"
 #include <math.h>
 
 ECS_COMPONENT_DECLARE(TextureStatus);
@@ -128,22 +129,56 @@ uint32_t box_textures_revision(
     return tex ? tex->revision : 0;
 }
 
-int32_t box_textures_quality(
+/** Compute the texture quality and the sampler anisotropy from the surfaces: the most any
+ * surface asks for, the defaults without surfaces.
+ *
+ * @param world The world or a stage
+ * @param t The registry, receives the quality and the anisotropy
+ * @param force Compute them also when no surface changed since the last time
+ * @return Whether a quality that was computed before changed
+ */
+static bool box_textures_surfaces_read(
     const ecs_world_t *world,
-    const box_textures_t *t)
+    box_textures_t *t,
+    bool force)
 {
-    int32_t result = 0, i;
+    int32_t quality = 0, anisotropy = 0, previous = t->quality, i;
+    bool result = false;
+    if (!force && !ecs_query_changed(t->surfaces)) {
+        goto done;
+    }
+
     ecs_iter_t it = ecs_query_iter(world, t->surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
         for (i = 0; i < it.count; i ++) {
             int32_t q = s[i].texture_quality ? (int32_t)s[i].texture_quality
                 : BOX_TEXTURE_QUALITY_DEFAULT;
-            result = q > result ? q : result;
+            int32_t a = s[i].anisotropy == AnisotropyDefault
+                ? BOX_RENDER_ANISOTROPY_DEFAULT
+                : (int32_t)s[i].anisotropy;
+            quality = q > quality ? q : quality;
+            anisotropy = a > anisotropy ? a : anisotropy;
         }
     }
 
-    return result ? result : BOX_TEXTURE_QUALITY_DEFAULT;
+    anisotropy = anisotropy ? anisotropy : BOX_RENDER_ANISOTROPY_DEFAULT;
+    t->quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
+    t->anisotropy = (uint32_t)(anisotropy > 16 ? 16 : anisotropy);
+    result = previous && previous != t->quality;
+done:
+    return result;
+}
+
+uint32_t box_textures_anisotropy(
+    const ecs_world_t *world,
+    box_textures_t *t)
+{
+    if (!t->anisotropy) {
+        box_textures_surfaces_read(world, t, true);
+    }
+
+    return t->anisotropy;
 }
 
 /** Write the status of a texture. A change of its state or revision builds the graphs that
@@ -345,7 +380,7 @@ static int32_t box_texture_quality_of(
     box_textures_t *t)
 {
     if (!t->quality) {
-        t->quality = box_textures_quality(world, t);
+        box_textures_surfaces_read(world, t, true);
     }
 
     return t->quality;
@@ -360,16 +395,8 @@ void box_texture_capped_size(
     int32_t *height_out)
 {
     double w = width > 0 ? width : 512;
-    double h = height > 0 ? height : w;
-    double largest = w > h ? w : h;
-    int32_t quality = box_texture_quality_of(world, t);
-    if (quality > 0 && largest > quality) {
-        w *= quality / largest;
-        h *= quality / largest;
-    }
-
-    *width_out = w < 1 ? 1 : (int32_t)floor(w + 0.5);
-    *height_out = h < 1 ? 1 : (int32_t)floor(h + 0.5);
+    box_texture_cap(w, height > 0 ? height : w, box_texture_quality_of(world, t), width_out,
+        height_out);
 }
 
 /** Submit a decode of the TexturePath of an entity.
@@ -979,8 +1006,9 @@ static void box_textures_warn_timeout(
     ecs_os_free(list);
 }
 
-/** Load the textures again when the texture quality of the surfaces changed. The surfaces are
- * only looked at after one of them changed.
+/** Compute the texture quality and the sampler anisotropy again when a surface changed, and
+ * load the textures again when the quality changed. The surfaces are only looked at after one
+ * of them changed.
  *
  * @param world The world
  * @param t The registry
@@ -989,29 +1017,9 @@ static void box_textures_quality_update(
     ecs_world_t *world,
     box_textures_t *t)
 {
-    int32_t quality = 0, i;
-    if (!ecs_query_changed(t->quality_surfaces)) {
-        goto done;
-    }
-
-    ecs_iter_t it = ecs_query_iter(world, t->quality_surfaces);
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count; i ++) {
-            int32_t q = s[i].texture_quality ? (int32_t)s[i].texture_quality
-                : BOX_TEXTURE_QUALITY_DEFAULT;
-            quality = q > quality ? q : quality;
-        }
-    }
-
-    quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
-    if (t->quality && quality != t->quality) {
-        t->quality = quality;
+    if (box_textures_surfaces_read(world, t, false)) {
         box_textures_reload(world, t);
     }
-
-done:
-    return;
 }
 
 /** Count the entities with a TextureNodePreview, so the previews are only looked at while
@@ -1323,17 +1331,6 @@ void BoxTextureImport(
     });
     t->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
-        .cache_kind = EcsQueryCacheAuto
-    });
-    t->quality_surfaces = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "QualitySurfaces" }),
-        .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryDetectChanges
-    });
-    t->anisotropy_surfaces = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "AnisotropySurfaces" }),
         .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
         .cache_kind = EcsQueryCacheAuto,
         .flags = EcsQueryDetectChanges
