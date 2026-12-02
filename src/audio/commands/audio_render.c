@@ -785,7 +785,7 @@ static void box_cmd_audio_render_setup(
 }
 
 /** Run a frame of the offline world while it loads, and tell whether it is done: the song
- * no longer loads and no sound file decodes.
+ * no longer loads, no sound file decodes and every wavetable has its table.
  *
  * @param job The render
  * @param error Receives why the render fails
@@ -828,6 +828,10 @@ static bool box_cmd_audio_render_load(
                 goto done;
             }
         }
+    }
+
+    if (box_audio_wavetables_building(world)) {
+        goto done;
     }
 
     job->phase = BOX_CMD_AUDIO_RENDER_START;

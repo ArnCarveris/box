@@ -698,7 +698,8 @@ done:
     return result;
 }
 
-/** Check whether a sound file of the song still decodes.
+/** Check whether a sound file of the song still decodes or a wavetable of the song has no
+ * table yet.
  *
  * @param world The world
  * @param state The state
@@ -708,9 +709,22 @@ static bool box_audio_song_decoding(
     ecs_world_t *world,
     box_audio_module_t *state)
 {
-    ecs_iter_t it = ecs_query_iter(world, state->sample_users);
+    ecs_iter_t it = ecs_query_iter(world, state->wavetables);
     bool result = false;
     int32_t i;
+    while (ecs_query_next(&it)) {
+        const AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
+        for (i = 0; i < it.count && !result; i ++) {
+            result = !w[i].built && box_audio_song_owns(world, &state->song, it.entities[i]);
+        }
+
+        if (result) {
+            ecs_iter_fini(&it);
+            goto done;
+        }
+    }
+
+    it = ecs_query_iter(world, state->sample_users);
     while (ecs_query_next(&it)) {
         const AudioSample *s = ecs_field(&it, AudioSample, 0);
         for (i = 0; i < it.count && !result; i ++) {
@@ -724,6 +738,7 @@ static bool box_audio_song_decoding(
         }
     }
 
+done:
     return result;
 }
 

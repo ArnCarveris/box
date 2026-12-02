@@ -770,6 +770,7 @@ void SynthWavetable_delete_while_playing(void) {
     ecs_entity_t pad, table;
     uint32_t id, id2;
     int32_t sounds, start;
+    test_int(box_jobs_set_workers(world, 0), 0);
     test_assert(ecs_script_run(world, "pad",
         "using box.audio\n"
         "prefab PulseTable { synth.Wavetable: {kind: WavetablePulse} }\n"

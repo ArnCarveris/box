@@ -1,8 +1,8 @@
 /**
  * @file audio/wavetable.c
- * @brief Builds wavetables on the main thread: the harmonics of each frame into one band
- * limited period per mip level, with an inverse FFT, in the layout the core reads; the
- * built-in tables of WavetableKind; and the tables of a sound of single cycle frames.
+ * @brief Builds wavetables on box.jobs: the harmonics of each frame into one band limited
+ * period per mip level, with an inverse FFT, in the layout the core reads; the built-in tables
+ * of WavetableKind; and the tables of a sound of single cycle frames.
  *
  * The harmonics of a frame of a sound are the inverse FFT of the real period, the conjugate of
  * its forward FFT, whose real and imaginary parts are the sums by the cosine and the sine.
@@ -374,87 +374,237 @@ done:
     return result;
 }
 
-float* box_audio_wavetable_of(
+/** A build of the table of a Wavetable on a worker */
+typedef struct box_audio_wavetable_job_t {
+    ecs_entity_t entity;        /**< The Wavetable entity */
+    ecs_entity_t sound;         /**< Its sound, 0 for a built-in kind */
+    uint32_t revision;          /**< Stamp of the build */
+    int32_t kind;               /**< WavetableKind of a build without a sound */
+    box_audio_buffer_t *input;  /**< Frames of the sound, kept or copied, NULL for a kind */
+    int32_t length;             /**< Frames of the sound */
+    int32_t channels;           /**< Channels of the sound */
+    int32_t size;               /**< Samples per frame of the table */
+    float *data;                /**< The built table, NULL for none */
+    int32_t frames;             /**< Frames of the built table */
+    int32_t floats;             /**< Floats of the built table */
+} box_audio_wavetable_job_t;
+
+/** Build the table of a job on a worker thread.
+ *
+ * @param ctx The job
+ */
+static void box_audio_wavetable_work(
+    void *ctx)
+{
+    box_audio_wavetable_job_t *job = ctx;
+    if (job->input) {
+        job->data = box_audio_wavetable_load(job->input->data, job->length, job->channels,
+            job->size, &job->frames, &job->floats);
+    } else {
+        job->data = box_audio_wavetable_kind(job->kind, &job->floats);
+        job->frames = box_audio_wavetable_frames(job->kind);
+    }
+}
+
+/** Log the error of a sound that makes no table, or the warning of one that has more frames
+ * than a table holds, once per Wavetable.
+ *
+ * @param world The world
+ * @param e The Wavetable entity
+ * @param sound Its sound
+ * @param w Its table
+ * @param why Why it makes no table, NULL for the warning
+ * @param frames Frames of the sound in frames of a table
+ * @param size Samples per frame of the table
+ */
+static void box_audio_wavetable_log(
     ecs_world_t *world,
     ecs_entity_t e,
-    const Wavetable *table,
+    ecs_entity_t sound,
     AudioWavetable *w,
-    int32_t *frames,
-    int32_t *floats,
-    bool *loading)
+    const char *why,
+    int32_t frames,
+    int32_t size)
+{
+    char *path, *name;
+    if (w->logged) {
+        goto done;
+    }
+
+    path = ecs_get_path(world, e);
+    name = sound && ecs_is_alive(world, sound) ? ecs_get_path(world, sound) : NULL;
+    if (why) {
+        ecs_err("box.audio: the sound '%s' of wavetable '%s' makes no table, %s; its "
+            "layers play a sine", name ? name : "0", path, why);
+    } else {
+        ecs_warn("box.audio: the sound '%s' of wavetable '%s' has %d frames of %d "
+            "samples, the table keeps the first %d", name ? name : "0", path,
+            (int)frames, (int)size, BOX_AUDIO_TABLE_FRAMES_MAX);
+    }
+
+    w->logged = true;
+    ecs_os_free(name);
+    ecs_os_free(path);
+done:
+    return;
+}
+
+/** Keep the table a job built on its Wavetable, unless the Wavetable was deleted, changed or
+ * reset since the job was submitted.
+ *
+ * @param world The world
+ * @param ctx The job
+ */
+static void box_audio_wavetable_complete(
+    ecs_world_t *world,
+    void *ctx)
+{
+    box_audio_wavetable_job_t *job = ctx;
+    AudioWavetable *w = ecs_is_alive(world, job->entity) ?
+        ecs_get_mut(world, job->entity, AudioWavetable) : NULL;
+    if (!w || !w->building || w->revision != job->revision) {
+        goto done;
+    }
+
+    w->table = box_audio_buffer_take(job->data, job->floats);
+    job->data = NULL;
+    w->table_frames = w->table ? job->frames : 0;
+    w->building = false;
+    w->built = true;
+    if (!w->table && job->input) {
+        box_audio_wavetable_log(world, job->entity, job->sound, w,
+            "its frames make no table", 0, job->size);
+    }
+
+done:
+    return;
+}
+
+/** Free a job after its completion, or at shutdown instead of it.
+ *
+ * @param ctx The job
+ */
+static void box_audio_wavetable_job_free(
+    void *ctx)
+{
+    box_audio_wavetable_job_t *job = ctx;
+    box_audio_buffer_release(job->input);
+    ecs_os_free(job->data);
+    ecs_os_free(job);
+}
+
+void box_audio_wavetable_submit(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t e,
+    const Wavetable *table,
+    AudioWavetable *w)
 {
     const box_audio_sample_t *sample = NULL;
     const AudioPcm *pcm = NULL;
-    const float *data = NULL;
+    box_audio_buffer_t *input = NULL;
+    box_audio_wavetable_job_t *job;
     int32_t size = box_audio_wavetable_frame_size(table->frame_size);
     int32_t length = 0, channels = 1;
     char *why = NULL;
-    float *result = NULL;
-    *frames = 0;
-    *floats = 0;
-    *loading = false;
-    if (!table->sound) {
-        result = box_audio_wavetable_kind((int32_t)table->kind, floats);
-        *frames = box_audio_wavetable_frames((int32_t)table->kind);
-        goto done;
-    }
-
-    if (ecs_is_alive(world, table->sound)) {
-        sample = box_audio_sample_of(world, table->sound);
-        pcm = sample ? NULL : ecs_get(world, table->sound, AudioPcm);
-    }
-
-    if (sample && sample->state == LoadPending) {
-        *loading = true;
-        goto done;
-    }
-
-    if (sample && sample->state == LoadReady) {
-        data = sample->buffer->data;
-        length = sample->frames;
-        channels = sample->channels;
-    } else if (sample) {
-        why = flecs_asprintf("it failed to load: %s",
-            sample->error ? sample->error : "unknown error");
-    } else if (pcm) {
-        channels = pcm->channels > 0 ? pcm->channels : 1;
-        data = ecs_vec_first_t(&pcm->samples, float);
-        length = ecs_vec_count(&pcm->samples) / channels;
-    } else {
-        why = ecs_os_strdup("it is not an entity with Pcm or SoundFile");
-    }
-
-    if (!why && length < size) {
-        why = flecs_asprintf("its %d frames are shorter than one frame of %d samples",
-            (int)length, (int)size);
-    }
-
-    if (!why) {
-        result = box_audio_wavetable_load(data, length, channels, size, frames, floats);
-        if (!result) {
-            why = ecs_os_strdup("its frames make no table");
+    if (table->sound) {
+        if (ecs_is_alive(world, table->sound)) {
+            sample = box_audio_sample_of(world, table->sound);
+            pcm = sample ? NULL : ecs_get(world, table->sound, AudioPcm);
         }
-    }
 
-    if (!w->logged && (why || length / size > BOX_AUDIO_TABLE_FRAMES_MAX)) {
-        char *path = ecs_get_path(world, e);
-        char *sound = table->sound && ecs_is_alive(world, table->sound) ?
-            ecs_get_path(world, table->sound) : NULL;
-        if (why) {
-            ecs_err("box.audio: the sound '%s' of wavetable '%s' makes no table, %s; its "
-                "layers play a sine", sound ? sound : "0", path, why);
+        if (sample && sample->state == LoadPending) {
+            goto done;
+        }
+
+        if (sample && sample->state == LoadReady) {
+            length = sample->frames;
+            channels = sample->channels;
+        } else if (sample) {
+            why = flecs_asprintf("it failed to load: %s",
+                sample->error ? sample->error : "unknown error");
+        } else if (pcm) {
+            channels = pcm->channels > 0 ? pcm->channels : 1;
+            length = ecs_vec_count(&pcm->samples) / channels;
         } else {
-            ecs_warn("box.audio: the sound '%s' of wavetable '%s' has %d frames of %d "
-                "samples, the table keeps the first %d", sound ? sound : "0", path,
-                (int)(length / size), (int)size, BOX_AUDIO_TABLE_FRAMES_MAX);
+            why = ecs_os_strdup("it is not an entity with Pcm or SoundFile");
         }
 
-        w->logged = true;
-        ecs_os_free(sound);
-        ecs_os_free(path);
+        if (!why && length < size) {
+            why = flecs_asprintf("its %d frames are shorter than one frame of %d samples",
+                (int)length, (int)size);
+        }
+
+        if (!why) {
+            input = sample ? box_audio_buffer_keep(sample->buffer) : box_audio_buffer_copy(
+                ecs_vec_first_t(&pcm->samples, float), length * channels);
+            why = input ? NULL : ecs_os_strdup("out of memory copying its frames");
+        }
+
+        if (why || length / size > BOX_AUDIO_TABLE_FRAMES_MAX) {
+            box_audio_wavetable_log(world, e, table->sound, w, why, length / size, size);
+        }
+
+        if (why) {
+            w->built = true;
+            goto done;
+        }
     }
 
+    job = ecs_os_calloc_t(box_audio_wavetable_job_t);
+    job->entity = e;
+    job->sound = table->sound;
+    job->revision = ++ state->table_revision;
+    job->kind = (int32_t)table->kind;
+    job->input = input;
+    job->length = length;
+    job->channels = channels;
+    job->size = size;
+    w->revision = job->revision;
+    w->building = true;
+    if (box_job_submit(world, &(box_job_desc_t){
+        .work = box_audio_wavetable_work,
+        .complete = box_audio_wavetable_complete,
+        .ctx_free = box_audio_wavetable_job_free,
+        .ctx = job,
+        .group = state->tables,
+        .entity = e
+    })) {
+        char *path = ecs_get_path(world, e);
+        ecs_err("box.audio: cannot submit the build of wavetable '%s'", path);
+        ecs_os_free(path);
+        w->building = false;
+        w->built = true;
+        box_audio_wavetable_job_free(job);
+    }
+
+done:
     ecs_os_free(why);
+}
+
+bool box_audio_wavetables_building(
+    ecs_world_t *world)
+{
+    box_audio_module_t *state = box_audio_module_get(world);
+    ecs_iter_t it;
+    bool result = false;
+    int32_t i;
+    if (!state || !state->wavetables) {
+        goto done;
+    }
+
+    it = ecs_query_iter(world, state->wavetables);
+    while (ecs_query_next(&it)) {
+        const AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
+        for (i = 0; i < it.count && !result; i ++) {
+            result = !w[i].built;
+        }
+
+        if (result) {
+            ecs_iter_fini(&it);
+            break;
+        }
+    }
 
 done:
     return result;
@@ -509,9 +659,15 @@ void box_audio_wavetable_reset(
 }
 
 void box_audio_wavetable_init(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    box_audio_module_t *state)
 {
     box_audio_wavetable_gains_init();
+    state->tables = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "wavetable",
+        .headless_wait = BOX_AUDIO_SAMPLE_HEADLESS_WAIT
+    });
+
     box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "WavetablePcm" }),
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,

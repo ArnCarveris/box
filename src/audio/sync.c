@@ -429,9 +429,31 @@ static void box_audio_synths(
     }
 }
 
-/** Build the wavetables that have no table yet and hand the tables the output does not have
- * over as sounds; a new output gets the table that was built. A table whose sound still
- * decodes stays without frames, and is checked again each frame until it is ready.
+/** Submit the builds of the wavetables that have no table and none in flight, with or without
+ * an output. A table whose sound still decodes is checked again each frame until it is ready.
+ *
+ * @param world The world
+ * @param state The state
+ */
+static void box_audio_wavetables_build(
+    ecs_world_t *world,
+    box_audio_module_t *state)
+{
+    ecs_iter_t it = ecs_query_iter(world, state->wavetables);
+    int32_t i;
+    while (ecs_query_next(&it)) {
+        const Wavetable *table = ecs_field(&it, Wavetable, 0);
+        AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
+        for (i = 0; i < it.count; i ++) {
+            if (!w[i].built && !w[i].building) {
+                box_audio_wavetable_submit(world, state, it.entities[i], &table[i], &w[i]);
+            }
+        }
+    }
+}
+
+/** Hand the built tables the output does not have over as sounds; a new output gets the table
+ * that was built. A table that is not built yet stays without frames.
  *
  * @param world The world
  * @param state The state
@@ -443,27 +465,12 @@ static void box_audio_wavetables(
     box_audio_transport_t *t)
 {
     ecs_iter_t it = ecs_query_iter(world, state->wavetables);
-    int32_t i, floats, frames;
+    int32_t i;
     while (ecs_query_next(&it)) {
-        const Wavetable *table = ecs_field(&it, Wavetable, 0);
         AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
         for (i = 0; i < it.count; i ++) {
-            float *data;
-            bool loading = false;
-            if (w[i].sent) {
+            if (w[i].sent || !w[i].built) {
                 continue;
-            }
-
-            if (!w[i].built) {
-                data = box_audio_wavetable_of(world, it.entities[i], &table[i], &w[i], &frames,
-                    &floats, &loading);
-                if (loading) {
-                    continue;
-                }
-
-                w[i].table = box_audio_buffer_take(data, floats);
-                w[i].table_frames = w[i].table ? frames : 0;
-                w[i].built = true;
             }
 
             w[i].id = w[i].table ? box_audio_sound_send(state, t, w[i].table,
@@ -1340,6 +1347,7 @@ static void BoxAudioSync(
 
     box_audio_solo(state);
     box_audio_buses_send(world, state);
+    box_audio_wavetables_build(world, state);
 
     if (t) {
         box_audio_settings(world, state);
@@ -1676,7 +1684,7 @@ void box_audio_sync_init(
         .callback = BoxAudioWavetableChange
     });
 
-    box_audio_wavetable_init(world);
+    box_audio_wavetable_init(world, state);
 
     box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SoundRemove" }),
