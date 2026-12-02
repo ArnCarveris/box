@@ -1628,7 +1628,7 @@ void box_gpu_texture_graphs_evaluate(
             }
 
             ev[j].stored = box_gpu_texture_output_blit(gpu, encoder, ev[j].graph->handle,
-                ev[j].temp->view);
+                box_gpu_tg_pooled_blit_group(gpu, ev[j].temp));
             if (ev[j].stored) {
                 box_gpu_texture_output_written(gpu, ev[j].graph->handle);
             }

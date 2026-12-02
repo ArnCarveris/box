@@ -10,6 +10,7 @@
  */
 
 #include "gpu_texture_graph.h"
+#include "gpu_texture_blend.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -202,11 +203,23 @@ uint64_t box_gpu_tg_pooled_fini(
     uint64_t result = 0;
     if (p->texture) {
         result = (uint64_t)p->width * p->height * box_gpu_tg_texel_size(p->format);
+        BOX_GPU_RELEASE(p->blit_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(p->view, wgpuTextureViewRelease);
         BOX_GPU_RELEASE(p->texture, wgpuTextureRelease);
     }
 
     return result;
+}
+
+WGPUBindGroup box_gpu_tg_pooled_blit_group(
+    box_gpu_t *gpu,
+    box_gpu_tg_pooled_t *p)
+{
+    if (!p->blit_group) {
+        p->blit_group = box_gpu_texture_blit_group(gpu, p->view);
+    }
+
+    return p->blit_group;
 }
 
 box_gpu_tg_pooled_t* box_gpu_tg_pool_take(

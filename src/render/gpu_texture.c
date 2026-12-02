@@ -530,23 +530,6 @@ WGPUTextureView box_gpu_texture_sampled_view(
     return result;
 }
 
-bool box_gpu_texture_output_blit(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    uint32_t handle,
-    WGPUTextureView src)
-{
-    box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
-    WGPURenderPipeline pipeline = tex && tex->output
-        ? box_gpu_blit_pipeline(gpu, tex->format) : NULL;
-    if (pipeline) {
-        box_gpu_texture_blit(gpu, encoder, pipeline, src,
-            box_gpu_texture_chain(gpu, tex, tex->format)->views[0]);
-    }
-
-    return pipeline != NULL;
-}
-
 WGPUBindGroup box_gpu_texture_blit_group(
     box_gpu_t *gpu,
     WGPUTextureView src)
@@ -597,6 +580,23 @@ void box_gpu_texture_blit(
     WGPUBindGroup group = box_gpu_texture_blit_group(gpu, src);
     box_gpu_texture_blit_with(gpu, encoder, pipeline, group, dst);
     wgpuBindGroupRelease(group);
+}
+
+bool box_gpu_texture_output_blit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    uint32_t handle,
+    WGPUBindGroup group)
+{
+    box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
+    WGPURenderPipeline pipeline = tex && tex->output
+        ? box_gpu_blit_pipeline(gpu, tex->format) : NULL;
+    if (pipeline) {
+        box_gpu_texture_blit_with(gpu, encoder, pipeline, group,
+            box_gpu_texture_chain(gpu, tex, tex->format)->views[0]);
+    }
+
+    return pipeline != NULL;
 }
 
 /** Render the mip levels of a texture, each from the level above it, through its mip chain,
