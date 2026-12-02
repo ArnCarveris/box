@@ -144,12 +144,4 @@ char* box_app_tmp_open(
 char* box_app_tmp_create(
     ecs_world_t *world);
 
-/** Remove a folder of the current user and everything in it without following symbolic
- * links.
- *
- * @param path The folder
- */
-void box_app_rmtree(
-    const char *path);
-
 #endif
