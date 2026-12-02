@@ -14,19 +14,19 @@
 /** Largest finite half float */
 #define BOX_ENV_IMAGE_HALF_MAX (65504.0f)
 
-/** A loaded image of an EnvironmentImage */
-typedef struct box_env_image_t {
-    ecs_entity_t entity;    /**< Entity with the EnvironmentImage */
-    uint16_t *texels;       /**< rgba16float texels of the last loaded image, kept so a new
-                             *   cubemap gets it again, NULL before the first load */
+/** Private component with the loaded image of an EnvironmentImage, added with it */
+typedef struct RenderEnvironmentImage {
+    ecs_vec_t texels;       /**< uint16_t rgba16float texels of the last loaded image, kept so a
+                             *   new cubemap gets it again, empty before the first load */
     int32_t width;          /**< Width of the image */
     int32_t height;         /**< Height of the image */
     bool fresh;             /**< The image was loaded since it was last sent */
-} box_env_image_t;
+} RenderEnvironmentImage;
+
+static ECS_COMPONENT_DECLARE(RenderEnvironmentImage);
 
 /** Main thread state of the environment images of a world */
 typedef struct box_env_images_t {
-    ecs_map_t images;       /**< Entity to box_env_image_t* */
     int32_t watch;          /**< Kind of the images in the file watch */
     box_job_group_t loads;  /**< Job group of the loads */
 } box_env_images_t;
@@ -43,7 +43,7 @@ typedef struct box_env_image_job_t {
     ecs_entity_t entity;    /**< Entity with the EnvironmentImage */
     char *path;             /**< Image file */
     box_job_file_t file;    /**< The file the decode found */
-    uint16_t *texels;       /**< rgba16float texels of the result, NULL on failure */
+    ecs_vec_t texels;       /**< uint16_t rgba16float texels of the result, empty on failure */
     int32_t width;          /**< Width of the result */
     int32_t height;         /**< Height of the result */
     char *error;            /**< Why the decode failed, NULL on success */
@@ -108,15 +108,17 @@ static void box_env_image_work(
     box_env_image_job_t *job = ctx;
     float *texels = box_texture_decode_float(job->path, BOX_RENDER_ENVIRONMENT_IMAGE_MAX,
         &job->width, &job->height, &job->error, &job->file.path, &job->file.stamp);
-    size_t i, count;
+    int32_t i, count;
+    uint16_t *out;
     if (!texels) {
         goto done;
     }
 
-    count = (size_t)job->width * job->height * 4;
-    job->texels = ecs_os_malloc((ecs_size_t)(count * sizeof(uint16_t)));
+    count = job->width * job->height * 4;
+    ecs_vec_init_t(NULL, &job->texels, uint16_t, count);
+    out = ecs_vec_grow_t(NULL, &job->texels, uint16_t, count);
     for (i = 0; i < count; i ++) {
-        job->texels[i] = box_env_image_half((i & 3) == 3 ? 1.0f : texels[i]);
+        out[i] = box_env_image_half((i & 3) == 3 ? 1.0f : texels[i]);
     }
 
     ecs_os_free(texels);
@@ -134,9 +136,8 @@ static void box_env_image_complete(
     void *ctx)
 {
     box_env_image_job_t *job = ctx;
-    box_env_images_t *state = box_env_images_state(world);
-    box_env_image_t *img = state
-        ? ecs_map_get_deref(&state->images, box_env_image_t, job->entity)
+    RenderEnvironmentImage *img = ecs_is_alive(world, job->entity)
+        ? ecs_get_mut(world, job->entity, RenderEnvironmentImage)
         : NULL;
     if (!img) {
         goto done;
@@ -148,12 +149,12 @@ static void box_env_image_complete(
         goto done;
     }
 
-    ecs_os_free(img->texels);
+    ecs_vec_fini_t(NULL, &img->texels, uint16_t);
     img->texels = job->texels;
     img->width = job->width;
     img->height = job->height;
     img->fresh = true;
-    job->texels = NULL;
+    job->texels = (ecs_vec_t){0};
     box_render_environment_error(world, job->entity, NULL);
 done:
     return;
@@ -169,7 +170,7 @@ static void box_env_image_job_free(
     box_env_image_job_t *job = ctx;
     ecs_os_free(job->path);
     ecs_os_free(job->file.path);
-    ecs_os_free(job->texels);
+    ecs_vec_fini_t(NULL, &job->texels, uint16_t);
     ecs_os_free(job->error);
     ecs_os_free(job);
 }
@@ -187,11 +188,8 @@ static void box_env_image_request(
     ecs_entity_t e,
     const EnvironmentImage *value)
 {
-    box_env_image_t *img = ecs_map_get_deref(&state->images, box_env_image_t, e);
-    if (!img) {
-        img = ecs_os_calloc_t(box_env_image_t);
-        img->entity = e;
-        ecs_map_insert_ptr(&state->images, e, img);
+    if (!ecs_has(world, e, RenderEnvironmentImage)) {
+        ecs_ensure(world, e, RenderEnvironmentImage);
     }
 
     box_env_image_job_t *job = ecs_os_calloc_t(box_env_image_job_t);
@@ -247,7 +245,7 @@ static void BoxEnvironmentImageOnSet(
     }
 }
 
-/** Forget the images of the entities that lose their EnvironmentImage.
+/** Stop watching the files of the entities that lose their EnvironmentImage.
  *
  * @param it The iterator of the observer
  */
@@ -257,30 +255,25 @@ static void BoxEnvironmentImageOnRemove(
     box_env_images_t *state = box_env_images_state(it->world);
     int32_t i;
     for (i = 0; state && !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_env_image_t *img = ecs_map_get_deref(
-            &state->images, box_env_image_t, it->entities[i]);
         box_file_watch_clear(it->world, state->watch, it->entities[i]);
-        if (img) {
-            ecs_map_remove(&state->images, it->entities[i]);
-            ecs_os_free(img->texels);
-            ecs_os_free(img);
-        }
     }
 }
 
 /** Send an image into the cubemap of its entity.
  *
  * @param world The world
+ * @param e Entity with the EnvironmentImage
  * @param img The image
  * @param handle Handle of the cubemap
  */
 static void box_env_image_send(
     ecs_world_t *world,
-    box_env_image_t *img,
+    ecs_entity_t e,
+    RenderEnvironmentImage *img,
     uint32_t handle)
 {
     size_t bytes = (size_t)img->width * img->height * 4 * sizeof(uint16_t);
-    int32_t version = box_render_environment_sent(world, img->entity);
+    int32_t version = box_render_environment_sent(world, e);
     box_render_environment_image_t *desc = box_render_packet_resource(
         box_render_packet(world), BOX_RENDER_ENVIRONMENT_IMAGE, BOX_RENDER_UPDATE, handle,
         (uint32_t)(sizeof(box_render_environment_image_t) + bytes));
@@ -288,7 +281,7 @@ static void box_env_image_send(
     desc->height = (uint32_t)img->height;
     desc->version = version;
     desc->pad = 0;
-    ecs_os_memcpy(desc + 1, img->texels, (ecs_size_t)bytes);
+    ecs_os_memcpy(desc + 1, ecs_vec_first(&img->texels), (ecs_size_t)bytes);
     img->fresh = false;
 }
 
@@ -300,18 +293,16 @@ static void box_env_image_send(
 static void BoxRenderExtractEnvironmentImage(
     ecs_iter_t *it)
 {
-    box_env_images_t *state = it->ctx;
-    ecs_map_iter_t mit = ecs_map_iter(&state->images);
-    while (ecs_map_next(&mit)) {
-        box_env_image_t *img = ecs_map_ptr(&mit);
-        if (!img->texels) {
-            continue;
-        }
-
-        uint32_t handle = box_render_environment_handle(it->world, img->entity);
-        if (handle && (img->fresh || !box_render_environment_content(it->world, img->entity)))
-        {
-            box_env_image_send(it->world, img, handle);
+    RenderEnvironmentImage *images = ecs_field(it, RenderEnvironmentImage, 0);
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        RenderEnvironmentImage *img = &images[i];
+        ecs_entity_t e = it->entities[i];
+        uint32_t handle = ecs_vec_count(&img->texels)
+            ? box_render_environment_handle(it->world, e)
+            : 0;
+        if (handle && (img->fresh || !box_render_environment_content(it->world, e))) {
+            box_env_image_send(it->world, e, img, handle);
         }
     }
 }
@@ -323,23 +314,13 @@ static void BoxRenderExtractEnvironmentImage(
 static void box_env_images_free(
     void *ctx)
 {
-    box_env_images_t *state = ctx;
-    ecs_map_iter_t it = ecs_map_iter(&state->images);
-    while (ecs_map_next(&it)) {
-        box_env_image_t *img = ecs_map_ptr(&it);
-        ecs_os_free(img->texels);
-        ecs_os_free(img);
-    }
-
-    ecs_map_fini(&state->images);
-    ecs_os_free(state);
+    ecs_os_free(ctx);
 }
 
 void box_render_environment_image_init(
     ecs_world_t *world)
 {
     box_env_images_t *state = ecs_os_calloc_t(box_env_images_t);
-    ecs_map_init(&state->images, NULL);
     state->watch = box_file_watch_kind(world, "environment image", box_env_image_changed,
         state);
     state->loads = box_job_group_init(world, &(box_job_group_desc_t){
@@ -349,11 +330,16 @@ void box_render_environment_image_init(
         .watch = state->watch
     });
 
+    ECS_COMPONENT_DEFINE(world, RenderEnvironmentImage);
+    box_owned_hooks(world, RenderEnvironmentImage,
+        BOX_OWNED_VEC(RenderEnvironmentImage, texels, uint16_t));
+    ecs_add_pair(world, ecs_id(RenderEnvironmentImage), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(EnvironmentImage), ecs_id(RenderEnvironmentImage));
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.EnvironmentImage" }),
         .phase = RenderExtract,
-        .run = BoxRenderExtractEnvironmentImage,
-        .ctx = state
+        .query.terms = {{ .id = ecs_id(RenderEnvironmentImage) }},
+        .callback = BoxRenderExtractEnvironmentImage
     });
     ECS_COMPONENT_DEFINE(world, RenderEnvironmentImages);
     box_state_hooks(world, RenderEnvironmentImages, box_env_images_free);
