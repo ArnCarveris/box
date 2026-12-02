@@ -439,18 +439,9 @@
                     "dynamic_material_own_slot_repacks",
                     "dynamic_material_instance_uploads_shading",
                     "table_grows",
-                    "transmission_brings_material_id",
                     "transmission_prefab_slot",
                     "transmission_override_composes",
-                    "transmission_prefab_change_reaches_slot",
-                    "clear_coat_prefab_change_reaches_slot",
                     "clear_coat_dynamic_material_repacks",
-                    "specular_anisotropy_brings_material_id",
-                    "specular_anisotropy_prefab_change_reaches_slot",
-                    "sheen_brings_material_id",
-                    "sheen_prefab_change_reaches_slot",
-                    "diffuse_transmission_brings_material_id",
-                    "diffuse_transmission_prefab_change_reaches_slot",
                     "equal_materials_share_slot",
                     "changed_material_takes_other_slot",
                     "alone_changed_material_keeps_slot",
@@ -463,8 +454,9 @@
                     "prefab_from_shared_slot_deferred",
                     "shared_cutoff_change_records_shadow",
                     "texture_scroll_private_slot",
-                    "water_off_not_repacked",
-                    "distortion_off_not_repacked"
+                    "component_brings_material_id",
+                    "prefab_change_reaches_slot",
+                    "scene_feature_off_not_repacked"
                 ]
             },
             {
