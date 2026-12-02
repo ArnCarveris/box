@@ -534,6 +534,27 @@ typedef union box_audio_effect_data_t {
  * params */
 #define BOX_AUDIO_EFFECT_PARAM(T, member) ((int32_t)(offsetof(T, member) / sizeof(float)))
 
+/** Number of params of a kind, from the struct of its params */
+#define BOX_AUDIO_EFFECT_PARAM_COUNT(T) ((int32_t)(sizeof(T) / sizeof(float)))
+
+/** How a param of an effect command decodes, besides its range */
+typedef enum box_audio_effect_param_flags_t {
+    BOX_AUDIO_EFFECT_PARAM_RATE = 1 << 0,  /**< Its max is a share of the sample rate */
+    BOX_AUDIO_EFFECT_PARAM_NAN_ZERO = 1 << 1, /**< NaN decodes to 0 rather than to its min */
+    BOX_AUDIO_EFFECT_PARAM_ENUM = 1 << 2,  /**< A value that does not round into its range,
+                                            *   or NaN, decodes to 0 rather than clamping */
+    BOX_AUDIO_EFFECT_PARAM_SWITCH = 1 << 3 /**< Decodes to 1 from 0.5, else to 0 */
+} box_audio_effect_param_flags_t;
+
+/** A param of a kind of effect: how a float of its effect command decodes. NaN decodes to its
+ * min, a value out of range clamps to it, then a step rounds it */
+typedef struct box_audio_effect_param_t {
+    float min;                /**< Lowest value */
+    float max;                /**< Highest value, times the sample rate with RATE */
+    float step;               /**< The value rounds to the nearest multiple, 0 for none */
+    uint32_t flags;           /**< box_audio_effect_param_flags_t */
+} box_audio_effect_param_t;
+
 /** An effect instance of the pool of the core: a kind in an insert slot of a bus, on the
  * memory the transport gave its slot */
 typedef struct box_audio_effect_t {
@@ -579,6 +600,8 @@ typedef struct box_audio_effect_def_t {
                                * after it, 0 for a kind that never reshapes */
     bool swap_dry;            /**< Its wet signal fades to the dry one around a reshape rather
                                * than to silence */
+    const box_audio_effect_param_t *params; /**< How each of its params decodes */
+    int32_t param_count;      /**< Number of its params */
     int32_t mix;              /**< Index of its wet level in its params, 0..1, -1 for a kind
                                * whose output is all wet */
     int32_t (*latency)(const box_audio_effect_t *fx); /**< Frames its output lags its input,

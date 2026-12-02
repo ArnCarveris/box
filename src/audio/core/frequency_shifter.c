@@ -106,22 +106,17 @@ static void box_audio_frequency_shifter_design(
     }
 }
 
-/** Clamp the params of an effect into the target of its shifter.
+/** Decode the params of an effect into the target of its shifter.
  *
+ * @param core The core
  * @param fx The effect
  */
 static void box_audio_frequency_shifter_target(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
-    const float *p = fx->params;
-    fs->target.shift = box_audio_clamp(p[0],
-        -BOX_AUDIO_FREQUENCY_SHIFTER_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_MAX);
-    fs->target.mode = p[1] >= 0.5f ? (float)BOX_AUDIO_FREQUENCY_RING :
-        (float)BOX_AUDIO_FREQUENCY_SHIFT;
-    fs->target.stereo = box_audio_clamp(p[2], 0, 1);
-    fs->target.feedback = box_audio_clamp(p[3],
-        -BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER,
+        (float*)&fx->data.frequency_shifter.target);
 }
 
 /** Clear the allpasses, the DC blockers and the feedback.
@@ -193,7 +188,7 @@ void box_audio_frequency_shifter_start(
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     double rate = (double)core->sample_rate;
     int32_t c;
-    box_audio_frequency_shifter_target(fx);
+    box_audio_frequency_shifter_target(core, fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
     box_audio_frequency_shifter_clear(fs);
     fs->dc_coef = (float)(1.0 - 2.0 * BOX_AUDIO_PI *
@@ -219,7 +214,7 @@ void box_audio_frequency_shifter_command(
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     int32_t ramp = (int32_t)(BOX_AUDIO_FREQUENCY_SHIFTER_RAMP * core->sample_rate);
-    box_audio_frequency_shifter_target(fx);
+    box_audio_frequency_shifter_target(core, fx);
     box_audio_ramp_to(&fs->shift, fs->target.shift, ramp);
     box_audio_ramp_to(&fs->ring, fs->target.mode, ramp);
     box_audio_ramp_to(&fs->stereo, fs->target.stereo, ramp);

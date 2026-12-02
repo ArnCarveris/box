@@ -97,7 +97,7 @@ static inline float box_audio_peak_next(
     return result;
 }
 
-/** Clamp the params of an effect into the target of its compressor and set its ballistics.
+/** Decode the params of an effect into the target of its compressor and set its ballistics.
  *
  * @param core The core
  * @param fx The effect
@@ -107,15 +107,7 @@ static void box_audio_compressor_target(
     box_audio_effect_t *fx)
 {
     box_audio_compressor_t *c = &fx->data.compressor;
-    const float *p = fx->params;
-    c->target.threshold = box_audio_clamp(p[0], BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN, 0);
-    c->target.ratio = box_audio_clamp(p[1], 1, BOX_AUDIO_COMPRESSOR_RATIO_MAX);
-    c->target.attack = box_audio_clamp(p[2], BOX_AUDIO_DYNAMICS_ATTACK_MIN,
-        BOX_AUDIO_DYNAMICS_ATTACK_MAX);
-    c->target.release = box_audio_clamp(p[3], BOX_AUDIO_DYNAMICS_RELEASE_MIN,
-        BOX_AUDIO_DYNAMICS_RELEASE_MAX);
-    c->target.knee = box_audio_clamp(p[4], 0, BOX_AUDIO_COMPRESSOR_KNEE_MAX);
-    c->target.makeup = box_audio_clamp(p[5], 0, BOX_AUDIO_COMPRESSOR_MAKEUP_MAX);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_COMPRESSOR, (float*)&c->target);
     c->attack = box_audio_dynamics_coef(core, c->target.attack);
     c->release = box_audio_dynamics_coef(core, c->target.release);
 }
@@ -214,7 +206,7 @@ void box_audio_compressor_render(
     box_audio_effect_reduction(core, fx, most);
 }
 
-/** Clamp the params of an effect into the target of its gate and set its levels.
+/** Decode the params of an effect into the target of its gate and set its levels.
  *
  * @param core The core
  * @param fx The effect
@@ -224,14 +216,7 @@ static void box_audio_gate_target(
     box_audio_effect_t *fx)
 {
     box_audio_gate_t *g = &fx->data.gate;
-    const float *p = fx->params;
-    g->target.threshold = box_audio_clamp(p[0], BOX_AUDIO_GATE_MIN, 0);
-    g->target.attack = box_audio_clamp(p[1], BOX_AUDIO_DYNAMICS_ATTACK_MIN,
-        BOX_AUDIO_DYNAMICS_ATTACK_MAX);
-    g->target.hold = box_audio_clamp(p[2], 0, BOX_AUDIO_GATE_HOLD_MAX);
-    g->target.release = box_audio_clamp(p[3], BOX_AUDIO_DYNAMICS_RELEASE_MIN,
-        BOX_AUDIO_DYNAMICS_RELEASE_MAX);
-    g->target.range = box_audio_clamp(p[4], BOX_AUDIO_GATE_MIN, 0);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_GATE, (float*)&g->target);
     g->open_level = box_audio_dynamics_gain(g->target.threshold);
     g->close_level = box_audio_dynamics_gain(g->target.threshold - BOX_AUDIO_GATE_HYSTERESIS);
     g->floor = box_audio_dynamics_gain(g->target.range);
@@ -303,17 +288,17 @@ void box_audio_gate_render(
     }
 }
 
-/** Clamp the params of an effect into the target of its transient shaper.
+/** Decode the params of an effect into the target of its transient shaper.
  *
+ * @param core The core
  * @param fx The effect
  */
 static void box_audio_transient_shaper_target(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
-    const float *p = fx->params;
-    t->target.attack = box_audio_clamp(p[0], -1, 1);
-    t->target.sustain = box_audio_clamp(p[1], -1, 1);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_TRANSIENT_SHAPER,
+        (float*)&fx->data.transient_shaper.target);
 }
 
 void box_audio_transient_shaper_start(
@@ -321,7 +306,7 @@ void box_audio_transient_shaper_start(
     box_audio_effect_t *fx)
 {
     box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
-    box_audio_transient_shaper_target(fx);
+    box_audio_transient_shaper_target(core, fx);
     box_audio_peak_start(core, &t->peak);
     t->fast = 0;
     t->slow = 0;
@@ -341,7 +326,7 @@ void box_audio_transient_shaper_command(
 {
     box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
     int32_t ramp = (int32_t)(BOX_AUDIO_TRANSIENT_RAMP * core->sample_rate);
-    box_audio_transient_shaper_target(fx);
+    box_audio_transient_shaper_target(core, fx);
     box_audio_ramp_to(&t->attack, t->target.attack, ramp);
     box_audio_ramp_to(&t->sustain, t->target.sustain, ramp);
 }

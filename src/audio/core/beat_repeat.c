@@ -73,26 +73,21 @@ int32_t box_audio_beat_repeat_floats(
     return box_audio_beat_repeat_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its beat repeat; NaN becomes the low end,
- * or 0 for the pitch.
+/** Decode the params of an effect into the target of its beat repeat; a negative grid follows
+ * the slice.
  *
+ * @param core The core
  * @param fx The effect
  */
 static void box_audio_beat_repeat_target(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    const float *p = fx->params;
-    br->target.active = box_audio_clamp(p[0], 0, 1);
-    br->target.slice = box_audio_clamp(p[1], BOX_AUDIO_BEAT_REPEAT_SLICE_MIN,
-        BOX_AUDIO_BEAT_REPEAT_SLICE_MAX);
-    br->target.grid = p[2] < 0 ? br->target.slice :
-        box_audio_clamp(p[2], 0, BOX_AUDIO_BEAT_REPEAT_SLICE_MAX);
-    br->target.decay = box_audio_clamp(p[3], 0, 1);
-    br->target.pitch = p[4] == p[4] ? box_audio_clamp(p[4],
-        -BOX_AUDIO_BEAT_REPEAT_PITCH_MAX, BOX_AUDIO_BEAT_REPEAT_PITCH_MAX) : 0;
-    br->target.reverse = box_audio_clamp(p[5], 0, 1) >= 0.5f ? 1.0f : 0.0f;
-    br->target.gate = box_audio_clamp(p[6], BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_BEAT_REPEAT, (float*)&br->target);
+    if (fx->params[BOX_AUDIO_EFFECT_PARAM(box_audio_beat_repeat_params_t, grid)] < 0) {
+        br->target.grid = br->target.slice;
+    }
 }
 
 /** Arm a capture at the rise of active: the frame of the next grid point of the beat clock
@@ -205,7 +200,7 @@ void box_audio_beat_repeat_start(
     box_audio_effect_t *fx)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    box_audio_beat_repeat_target(fx);
+    box_audio_beat_repeat_target(core, fx);
     br->length = box_audio_beat_repeat_length(core->sample_rate);
     br->room = box_audio_beat_repeat_room(core->sample_rate);
     br->line[0] = fx->memory;
@@ -233,7 +228,7 @@ void box_audio_beat_repeat_command(
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     bool on;
-    box_audio_beat_repeat_target(fx);
+    box_audio_beat_repeat_target(core, fx);
     on = br->target.active >= 0.5f;
     if (on && !br->on) {
         box_audio_beat_repeat_arm(core, br);

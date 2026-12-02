@@ -26,8 +26,8 @@
 /** Turns per unit of the phase of the LFO */
 #define BOX_AUDIO_PHASER_TURN (1.0 / 4294967296.0)
 
-/** Clamp the params of an effect into the target of its phaser; NaN becomes the low end. Sets
- * the step of the LFO, so a change of the rate keeps its phase.
+/** Decode the params of an effect into the target of its phaser and set the step of the LFO,
+ * so a change of the rate keeps its phase.
  *
  * @param core The core
  * @param fx The effect
@@ -37,22 +37,7 @@ static void box_audio_phaser_target(
     box_audio_effect_t *fx)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    const float *p = fx->params;
-    float stages = box_audio_clamp(p[0], BOX_AUDIO_PHASER_STAGES_MIN,
-        BOX_AUDIO_PHASER_STAGES_MAX);
-    int32_t even = 2 * (int32_t)(stages * 0.5f + 0.5f);
-    if (even > BOX_AUDIO_PHASER_STAGES_MAX) {
-        even = BOX_AUDIO_PHASER_STAGES_MAX;
-    }
-
-    ph->target.stages = (float)even;
-    ph->target.rate = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    ph->target.depth = box_audio_clamp(p[2], 0, 1);
-    ph->target.center = box_audio_clamp(p[3], BOX_AUDIO_PHASER_CENTER_MIN,
-        BOX_AUDIO_PHASER_CENTER_MAX);
-    ph->target.feedback = box_audio_clamp(p[4], -BOX_AUDIO_PHASER_FEEDBACK_MAX,
-        BOX_AUDIO_PHASER_FEEDBACK_MAX);
-    ph->target.stereo = box_audio_clamp(p[6], 0, 1);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_PHASER, (float*)&ph->target);
     ph->step = (uint32_t)((double)ph->target.rate / (double)core->sample_rate * 4294967296.0);
 }
 

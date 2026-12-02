@@ -19,9 +19,6 @@
 /** Share of the rate at and above which the damping is off */
 #define BOX_AUDIO_DELAY_DAMPING_OFF 0.49f
 
-/** Largest damping kept in Hz, before the check against the rate */
-#define BOX_AUDIO_DELAY_DAMPING_HUGE 1000000.0f
-
 /** 2 pi divided by ln(2), for the pole of the damping filter as a power of 2 */
 #define BOX_AUDIO_DELAY_TAU_LOG2E 9.064720283654388
 
@@ -69,8 +66,8 @@ static void box_audio_delay_tap(
     tap->frac = (float)(frames - (double)tap->frames);
 }
 
-/** Clamp the params of an effect into the target of its delay; NaN becomes the low end. Sets
- * the coefficient of the damping filters.
+/** Decode the params of an effect into the target of its delay and set the coefficient of
+ * the damping filters.
  *
  * @param core The core
  * @param fx The effect
@@ -80,13 +77,8 @@ static void box_audio_delay_target(
     box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    const float *p = fx->params;
     float fc;
-    dl->target.time = box_audio_clamp(p[0], 0, BOX_AUDIO_DELAY_MAX);
-    dl->target.feedback = box_audio_clamp(p[1], 0, BOX_AUDIO_DELAY_FEEDBACK_MAX);
-    dl->target.damping = box_audio_clamp(p[2], BOX_AUDIO_DELAY_DAMPING_MIN,
-        BOX_AUDIO_DELAY_DAMPING_HUGE);
-    dl->target.ping_pong = box_audio_clamp(p[3], 0, 1) >= 0.5f ? 1.0f : 0.0f;
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_DELAY, (float*)&dl->target);
     fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {

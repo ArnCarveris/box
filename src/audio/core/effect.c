@@ -13,10 +13,251 @@
 
 #include "internal.h"
 
+/** Decodes to 0 or 1 at 0.5 */
+#define BOX_AUDIO_EFFECT_SWITCH { 0, 1, 0, BOX_AUDIO_EFFECT_PARAM_SWITCH }
+
+/** Params of a reverb */
+static const box_audio_effect_param_t box_audio_reverb_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_reverb_params_t)] =
+{
+    { BOX_AUDIO_REVERB_DECAY_MIN, BOX_AUDIO_REVERB_DECAY_MAX },
+    { 0, 1 },
+    { 0, BOX_AUDIO_REVERB_PREDELAY_MAX },
+    { 0, 1 },
+    { 0, 1 },
+    { 0, 1 },
+    { -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES, 0,
+        BOX_AUDIO_EFFECT_PARAM_NAN_ZERO }
+};
+
+/** Params of a band of an equalizer */
+#define BOX_AUDIO_EQ_BAND_PARAMS \
+    { 0, BOX_AUDIO_EQ_HIGH_CUT, 1, BOX_AUDIO_EFFECT_PARAM_ENUM }, \
+    { BOX_AUDIO_EQ_FREQUENCY_MIN, BOX_AUDIO_EQ_NYQUIST, 0, BOX_AUDIO_EFFECT_PARAM_RATE }, \
+    { -BOX_AUDIO_EQ_GAIN_MAX, BOX_AUDIO_EQ_GAIN_MAX }, \
+    { BOX_AUDIO_EQ_Q_MIN, BOX_AUDIO_EQ_Q_MAX }
+
+/** Params of an equalizer, band after band */
+static const box_audio_effect_param_t box_audio_eq_param_table[
+    BOX_AUDIO_EQ_BANDS * BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_eq_band_t)] =
+{
+    BOX_AUDIO_EQ_BAND_PARAMS,
+    BOX_AUDIO_EQ_BAND_PARAMS,
+    BOX_AUDIO_EQ_BAND_PARAMS,
+    BOX_AUDIO_EQ_BAND_PARAMS
+};
+
+/** Params of a filter */
+static const box_audio_effect_param_t box_audio_filter_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_filter_params_t)] =
+{
+    { BOX_AUDIO_SYNTH_LOWPASS, BOX_AUDIO_SYNTH_NOTCH, 1 },
+    { BOX_AUDIO_FILTER_CUTOFF_MIN, BOX_AUDIO_FILTER_NYQUIST, 0, BOX_AUDIO_EFFECT_PARAM_RATE },
+    { 0, 1 },
+    BOX_AUDIO_EFFECT_SWITCH,
+    { 0, 1 },
+    { 0, 1 }
+};
+
+/** Params of a compressor */
+static const box_audio_effect_param_t box_audio_compressor_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_compressor_params_t)] =
+{
+    { BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN, 0 },
+    { 1, BOX_AUDIO_COMPRESSOR_RATIO_MAX },
+    { BOX_AUDIO_DYNAMICS_ATTACK_MIN, BOX_AUDIO_DYNAMICS_ATTACK_MAX },
+    { BOX_AUDIO_DYNAMICS_RELEASE_MIN, BOX_AUDIO_DYNAMICS_RELEASE_MAX },
+    { 0, BOX_AUDIO_COMPRESSOR_KNEE_MAX },
+    { 0, BOX_AUDIO_COMPRESSOR_MAKEUP_MAX },
+    { 0, 1 }
+};
+
+/** Params of a gate */
+static const box_audio_effect_param_t box_audio_gate_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_gate_params_t)] =
+{
+    { BOX_AUDIO_GATE_MIN, 0 },
+    { BOX_AUDIO_DYNAMICS_ATTACK_MIN, BOX_AUDIO_DYNAMICS_ATTACK_MAX },
+    { 0, BOX_AUDIO_GATE_HOLD_MAX },
+    { BOX_AUDIO_DYNAMICS_RELEASE_MIN, BOX_AUDIO_DYNAMICS_RELEASE_MAX },
+    { BOX_AUDIO_GATE_MIN, 0 }
+};
+
+/** Params of a delay */
+static const box_audio_effect_param_t box_audio_delay_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_delay_params_t)] =
+{
+    { 0, BOX_AUDIO_DELAY_MAX },
+    { 0, BOX_AUDIO_DELAY_FEEDBACK_MAX },
+    { BOX_AUDIO_DELAY_DAMPING_MIN, BOX_AUDIO_DELAY_DAMPING_HUGE },
+    BOX_AUDIO_EFFECT_SWITCH,
+    { 0, 1 }
+};
+
+/** Params of a phaser */
+static const box_audio_effect_param_t box_audio_phaser_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_phaser_params_t)] =
+{
+    { BOX_AUDIO_PHASER_STAGES_MIN, BOX_AUDIO_PHASER_STAGES_MAX, 2 },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { 0, 1 },
+    { BOX_AUDIO_PHASER_CENTER_MIN, BOX_AUDIO_PHASER_CENTER_MAX },
+    { -BOX_AUDIO_PHASER_FEEDBACK_MAX, BOX_AUDIO_PHASER_FEEDBACK_MAX },
+    { 0, 1 },
+    { 0, 1 }
+};
+
+/** Params of a chorus */
+static const box_audio_effect_param_t box_audio_chorus_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_chorus_params_t)] =
+{
+    { 1, BOX_AUDIO_CHORUS_VOICES_MAX, 1 },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { 0, BOX_AUDIO_CHORUS_DEPTH_MAX },
+    { 0, BOX_AUDIO_CHORUS_MAX },
+    { 0, 1 },
+    { 0, 1 },
+    { -BOX_AUDIO_CHORUS_FEEDBACK_MAX, BOX_AUDIO_CHORUS_FEEDBACK_MAX, 0,
+        BOX_AUDIO_EFFECT_PARAM_NAN_ZERO }
+};
+
+/** Params of a saturator; a rate under BOX_AUDIO_SATURATOR_RATE_MIN other than 0 rises to it
+ * in saturator.c */
+static const box_audio_effect_param_t box_audio_saturator_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_saturator_params_t)] =
+{
+    { 0, 1 },
+    { 0, 1 },
+    { BOX_AUDIO_SATURATOR_BITS_MIN, BOX_AUDIO_SATURATOR_BITS_MAX },
+    { 0, 1 },
+    { 0, BOX_AUDIO_SATURATOR_MODES - 1, 1, BOX_AUDIO_EFFECT_PARAM_ENUM },
+    { 0, BOX_AUDIO_SATURATOR_CUT_MAX },
+    { 0, BOX_AUDIO_SATURATOR_CUT_MAX },
+    { -1, 1 },
+    { 0, 1e6f }
+};
+
+/** Params of a transient shaper */
+static const box_audio_effect_param_t box_audio_transient_shaper_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_transient_shaper_params_t)] =
+{
+    { -1, 1 },
+    { -1, 1 }
+};
+
+/** Params of a vocoder; vocoder.c keeps the low band an octave under the high one */
+static const box_audio_effect_param_t box_audio_vocoder_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_vocoder_params_t)] =
+{
+    { BOX_AUDIO_VOCODER_BANDS_MIN, BOX_AUDIO_VOCODER_BANDS_MAX, 1 },
+    { BOX_AUDIO_VOCODER_FREQUENCY_MIN, BOX_AUDIO_VOCODER_TOP, 0, BOX_AUDIO_EFFECT_PARAM_RATE },
+    { BOX_AUDIO_VOCODER_FREQUENCY_MIN, BOX_AUDIO_VOCODER_TOP, 0, BOX_AUDIO_EFFECT_PARAM_RATE },
+    { BOX_AUDIO_VOCODER_Q_MIN, BOX_AUDIO_VOCODER_Q_MAX },
+    { BOX_AUDIO_DYNAMICS_ATTACK_MIN, BOX_AUDIO_DYNAMICS_ATTACK_MAX },
+    { BOX_AUDIO_DYNAMICS_RELEASE_MIN, BOX_AUDIO_DYNAMICS_RELEASE_MAX },
+    { -1, 1 },
+    { 0, 1 },
+    { 0, 1 }
+};
+
+/** Params of a frequency shifter */
+static const box_audio_effect_param_t box_audio_frequency_shifter_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_frequency_shifter_params_t)] =
+{
+    { -BOX_AUDIO_FREQUENCY_SHIFTER_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_MAX },
+    BOX_AUDIO_EFFECT_SWITCH,
+    { 0, 1 },
+    { -BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX },
+    { 0, 1 }
+};
+
+/** Params of a pitch shifter */
+static const box_audio_effect_param_t box_audio_pitch_shifter_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_pitch_shifter_params_t)] =
+{
+    { -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES, 0,
+        BOX_AUDIO_EFFECT_PARAM_NAN_ZERO },
+    { -BOX_AUDIO_PITCH_SHIFTER_CENTS, BOX_AUDIO_PITCH_SHIFTER_CENTS, 0,
+        BOX_AUDIO_EFFECT_PARAM_NAN_ZERO },
+    { 0, 1 },
+    { BOX_AUDIO_PITCH_SHIFTER_WINDOW_MIN, BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX },
+    { 0, BOX_AUDIO_PITCH_SHIFTER_FEEDBACK_MAX },
+    { 0, 1 }
+};
+
+/** A step of a pattern gate */
+#define BOX_AUDIO_PATTERN_GATE_STEP { 0, 1 }
+
+/** Params of a pattern gate */
+static const box_audio_effect_param_t box_audio_pattern_gate_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_pattern_gate_params_t)] =
+{
+    BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP,
+    BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP,
+    BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP,
+    BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP,
+    BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP, BOX_AUDIO_PATTERN_GATE_STEP,
+    BOX_AUDIO_PATTERN_GATE_STEP,
+    { 1, BOX_AUDIO_PATTERN_GATE_STEPS },
+    { BOX_AUDIO_PATTERN_GATE_RATE_MIN, BOX_AUDIO_PATTERN_GATE_RATE_MAX },
+    { 0, BOX_AUDIO_PATTERN_GATE_SWING_MAX },
+    { BOX_AUDIO_PATTERN_GATE_EDGE_MIN, BOX_AUDIO_PATTERN_GATE_EDGE_MAX },
+    { BOX_AUDIO_PATTERN_GATE_EDGE_MIN, BOX_AUDIO_PATTERN_GATE_EDGE_MAX },
+    { BOX_AUDIO_PATTERN_GATE_GATE_MIN, 1 },
+    { BOX_AUDIO_PATTERN_GATE_FLOOR_MIN, 0 },
+    { 0, 1 }
+};
+
+/** Params of a rotary */
+static const box_audio_effect_param_t box_audio_rotary_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_rotary_params_t)] =
+{
+    { 0, 1 },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { 0, BOX_AUDIO_MODULATION_RATE_MAX },
+    { BOX_AUDIO_ROTARY_ACCELERATION_MIN, BOX_AUDIO_ROTARY_ACCELERATION_MAX },
+    { -1, 1 },
+    { 0, 1 },
+    { 0, 1 },
+    { 0, 1 }
+};
+
+/** Params of a beat repeat; a negative grid follows the slice in beat_repeat.c */
+static const box_audio_effect_param_t box_audio_beat_repeat_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_beat_repeat_params_t)] =
+{
+    { 0, 1 },
+    { BOX_AUDIO_BEAT_REPEAT_SLICE_MIN, BOX_AUDIO_BEAT_REPEAT_SLICE_MAX },
+    { 0, BOX_AUDIO_BEAT_REPEAT_SLICE_MAX },
+    { 0, 1 },
+    { -BOX_AUDIO_BEAT_REPEAT_PITCH_MAX, BOX_AUDIO_BEAT_REPEAT_PITCH_MAX, 0,
+        BOX_AUDIO_EFFECT_PARAM_NAN_ZERO },
+    BOX_AUDIO_EFFECT_SWITCH,
+    { BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1 },
+    { 0, 1 }
+};
+
+/** Params of a tape stop */
+static const box_audio_effect_param_t box_audio_tape_stop_param_table[
+    BOX_AUDIO_EFFECT_PARAM_COUNT(box_audio_tape_stop_params_t)] =
+{
+    { 0, 1 },
+    { BOX_AUDIO_TAPE_STOP_TIME_MIN, BOX_AUDIO_TAPE_STOP_TIME_MAX },
+    { BOX_AUDIO_TAPE_STOP_TIME_MIN, BOX_AUDIO_TAPE_STOP_TIME_MAX },
+    { -1, 1, 0, BOX_AUDIO_EFFECT_PARAM_NAN_ZERO }
+};
+
+/** The param table of a kind, for its row of the kinds */
+#define BOX_AUDIO_EFFECT_PARAMS_OF(table) \
+    .params = table, .param_count = (int32_t)(sizeof(table) / sizeof(table[0]))
+
 /** The kinds of effects by box_audio_effect_kind_t */
 static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KINDS] = {
     [BOX_AUDIO_EFFECT_NONE] = { 0 },
     [BOX_AUDIO_EFFECT_REVERB] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_reverb_param_table),
         .feed = true,
         .swap = BOX_AUDIO_REVERB_FADE * 0.5f,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_reverb_params_t, mix),
@@ -30,12 +271,14 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_reverb_rest
     },
     [BOX_AUDIO_EFFECT_EQ] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_eq_param_table),
         .mix = -1,
         .start = box_audio_eq_start,
         .command = box_audio_eq_command,
         .render = box_audio_eq_render
     },
     [BOX_AUDIO_EFFECT_FILTER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_filter_param_table),
         .swap = BOX_AUDIO_FILTER_RAMP,
         .swap_dry = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_filter_params_t, mix),
@@ -45,18 +288,21 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .reshape = box_audio_filter_reshape
     },
     [BOX_AUDIO_EFFECT_COMPRESSOR] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_compressor_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_compressor_params_t, mix),
         .start = box_audio_compressor_start,
         .command = box_audio_compressor_command,
         .render = box_audio_compressor_render
     },
     [BOX_AUDIO_EFFECT_GATE] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_gate_param_table),
         .mix = -1,
         .start = box_audio_gate_start,
         .command = box_audio_gate_command,
         .render = box_audio_gate_render
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_delay_param_table),
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_delay_params_t, mix),
         .floats = box_audio_delay_floats,
@@ -68,6 +314,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_delay_rest
     },
     [BOX_AUDIO_EFFECT_PHASER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_phaser_param_table),
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_phaser_params_t, mix),
         .start = box_audio_phaser_start,
@@ -78,6 +325,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_phaser_rest
     },
     [BOX_AUDIO_EFFECT_CHORUS] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_chorus_param_table),
         .feed = true,
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_chorus_params_t, mix),
@@ -91,6 +339,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_chorus_rest
     },
     [BOX_AUDIO_EFFECT_SATURATOR] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_saturator_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_saturator_params_t, mix),
         .latency = box_audio_saturator_latency,
         .start = box_audio_saturator_start,
@@ -100,6 +349,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_saturator_rest
     },
     [BOX_AUDIO_EFFECT_TRANSIENT_SHAPER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_transient_shaper_param_table),
         .mix = -1,
         .start = box_audio_transient_shaper_start,
         .command = box_audio_transient_shaper_command,
@@ -108,6 +358,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_transient_shaper_rest
     },
     [BOX_AUDIO_EFFECT_VOCODER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_vocoder_param_table),
         .swap = BOX_AUDIO_VOCODER_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_vocoder_params_t, mix),
         .floats = box_audio_vocoder_floats,
@@ -117,6 +368,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .reshape = box_audio_vocoder_reshape
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_frequency_shifter_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_frequency_shifter_params_t, mix),
         .start = box_audio_frequency_shifter_start,
         .command = box_audio_frequency_shifter_command,
@@ -125,6 +377,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_frequency_shifter_rest
     },
     [BOX_AUDIO_EFFECT_PITCH_SHIFTER] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_pitch_shifter_param_table),
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pitch_shifter_params_t, mix),
         .floats = box_audio_pitch_shifter_floats,
@@ -136,6 +389,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_pitch_shifter_rest
     },
     [BOX_AUDIO_EFFECT_PATTERN_GATE] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_pattern_gate_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pattern_gate_params_t, mix),
         .start = box_audio_pattern_gate_start,
         .command = box_audio_pattern_gate_command,
@@ -144,6 +398,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_pattern_gate_rest
     },
     [BOX_AUDIO_EFFECT_ROTARY] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_rotary_param_table),
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_rotary_params_t, mix),
         .floats = box_audio_rotary_floats,
@@ -155,6 +410,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_rotary_rest
     },
     [BOX_AUDIO_EFFECT_BEAT_REPEAT] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_beat_repeat_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_beat_repeat_params_t, mix),
         .floats = box_audio_beat_repeat_floats,
         .start = box_audio_beat_repeat_start,
@@ -162,6 +418,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .render = box_audio_beat_repeat_render
     },
     [BOX_AUDIO_EFFECT_TAPE_STOP] = {
+        BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_tape_stop_param_table),
         .mix = -1,
         .floats = box_audio_tape_stop_floats,
         .start = box_audio_tape_stop_start,
@@ -179,6 +436,62 @@ static const box_audio_effect_def_t* box_audio_effect_kind(
     uint32_t kind)
 {
     return &box_audio_effect_kinds[kind < BOX_AUDIO_EFFECT_KINDS ? kind : 0];
+}
+
+/** Decode a float of an effect command by the row of its param: NaN to the min, or to 0 with
+ * NAN_ZERO; clamped into the range, or 0 out of it for an ENUM; rounded to the step; a SWITCH
+ * to 0 or 1.
+ *
+ * @param core The core
+ * @param row The row of the param
+ * @param v The float
+ * @return The decoded value
+ */
+static float box_audio_effect_param(
+    const box_audio_core_t *core,
+    const box_audio_effect_param_t *row,
+    float v)
+{
+    float max = row->max;
+    if (row->flags & BOX_AUDIO_EFFECT_PARAM_RATE) {
+        max *= core->sample_rate;
+    }
+
+    if (row->flags & BOX_AUDIO_EFFECT_PARAM_ENUM) {
+        if (!(v >= row->min && v < max + 0.5f * row->step)) {
+            v = 0;
+            goto done;
+        }
+    } else if (v != v && (row->flags & BOX_AUDIO_EFFECT_PARAM_NAN_ZERO)) {
+        v = 0;
+        goto done;
+    } else {
+        v = box_audio_clamp(v, row->min, max);
+    }
+
+    if (row->step > 0) {
+        v = (float)(int32_t)(v / row->step + 0.5f) * row->step;
+    }
+
+    if (row->flags & BOX_AUDIO_EFFECT_PARAM_SWITCH) {
+        v = v >= 0.5f ? 1.0f : 0.0f;
+    }
+
+done:
+    return v;
+}
+
+void box_audio_effect_decode(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx,
+    uint32_t kind,
+    float *out)
+{
+    const box_audio_effect_def_t *k = box_audio_effect_kind(kind);
+    int32_t i;
+    for (i = 0; i < k->param_count; i ++) {
+        out[i] = box_audio_effect_param(core, &k->params[i], fx->params[i]);
+    }
 }
 
 int32_t box_audio_effect_floats(
@@ -210,15 +523,18 @@ static bool box_audio_effect_ready(
 
 /** Get the wet level the params of an effect ask for.
  *
+ * @param core The core
  * @param k Its kind
  * @param fx The effect
  * @return The level, 0..1, 1 for a kind without one
  */
 static float box_audio_effect_mix(
+    const box_audio_core_t *core,
     const box_audio_effect_def_t *k,
     const box_audio_effect_t *fx)
 {
-    return k->mix >= 0 ? box_audio_clamp(fx->params[k->mix], 0, 1) : 1.0f;
+    return k->mix >= 0 ?
+        box_audio_effect_param(core, &k->params[k->mix], fx->params[k->mix]) : 1.0f;
 }
 
 void box_audio_effect_feed_in(
@@ -300,7 +616,7 @@ static void box_audio_effect_begin(
 {
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
     int32_t i;
-    box_audio_ramp_set(&fx->mix, box_audio_effect_mix(k, fx));
+    box_audio_ramp_set(&fx->mix, box_audio_effect_mix(core, k, fx));
     box_audio_ramp_set(&fx->feed, 1);
     box_audio_ramp_set(&fx->fade, 1);
     fx->swap = false;
@@ -327,7 +643,7 @@ static void box_audio_effect_aim(
     box_audio_effect_t *fx)
 {
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
-    box_audio_ramp_to(&fx->mix, box_audio_effect_mix(k, fx),
+    box_audio_ramp_to(&fx->mix, box_audio_effect_mix(core, k, fx),
         (int32_t)(BOX_AUDIO_EFFECT_MIX_RAMP * core->sample_rate));
     k->command(core, fx);
 }

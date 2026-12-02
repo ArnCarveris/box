@@ -34,25 +34,17 @@ int32_t box_audio_pitch_shifter_floats(
     return box_audio_pitch_shifter_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its pitch shifter; NaN becomes the low
- * end, of the pitch 0.
+/** Decode the params of an effect into the target of its pitch shifter.
  *
+ * @param core The core
  * @param fx The effect
  */
 static void box_audio_pitch_shifter_target(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    const float *p = fx->params;
-    ps->target.semitones = p[0] == p[0] ? box_audio_clamp(p[0],
-        -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
-    ps->target.cents = p[1] == p[1] ? box_audio_clamp(p[1],
-        -BOX_AUDIO_PITCH_SHIFTER_CENTS, BOX_AUDIO_PITCH_SHIFTER_CENTS) : 0;
-    ps->target.stereo = box_audio_clamp(p[2], 0, 1);
-    ps->target.window = box_audio_clamp(p[3], BOX_AUDIO_PITCH_SHIFTER_WINDOW_MIN,
-        BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX);
-    ps->target.feedback = box_audio_clamp(p[4], 0,
-        BOX_AUDIO_PITCH_SHIFTER_FEEDBACK_MAX);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_PITCH_SHIFTER,
+        (float*)&fx->data.pitch_shifter.target);
 }
 
 /** Get the pitch ratio of a channel at the target.
@@ -95,7 +87,7 @@ void box_audio_pitch_shifter_start(
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
     int32_t length = box_audio_pitch_shifter_length(core->sample_rate);
-    box_audio_pitch_shifter_target(fx);
+    box_audio_pitch_shifter_target(core, fx);
     box_audio_shift_init(&ps->shift[0], fx->memory, length);
     box_audio_shift_init(&ps->shift[1], fx->memory + length, length);
     ps->back[0] = 0;
@@ -110,7 +102,7 @@ void box_audio_pitch_shifter_command(
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
     int32_t ramp = (int32_t)(BOX_AUDIO_PITCH_SHIFTER_RAMP * core->sample_rate);
-    box_audio_pitch_shifter_target(fx);
+    box_audio_pitch_shifter_target(core, fx);
     if (fx->idle) {
         box_audio_pitch_shifter_settle(core, ps);
     } else {

@@ -35,8 +35,8 @@ int32_t box_audio_tape_stop_floats(
     return box_audio_tape_stop_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its tape stop; NaN becomes the low end,
- * or 0 for the curve. Sets the steps of the phase and its exponent.
+/** Decode the params of an effect into the target of its tape stop and set the steps of the
+ * phase and its exponent.
  *
  * @param core The core
  * @param fx The effect
@@ -46,13 +46,7 @@ static void box_audio_tape_stop_target(
     box_audio_effect_t *fx)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
-    const float *p = fx->params;
-    ts->target.active = box_audio_clamp(p[0], 0, 1);
-    ts->target.stop_time = box_audio_clamp(p[1], BOX_AUDIO_TAPE_STOP_TIME_MIN,
-        BOX_AUDIO_TAPE_STOP_TIME_MAX);
-    ts->target.start_time = box_audio_clamp(p[2], BOX_AUDIO_TAPE_STOP_TIME_MIN,
-        BOX_AUDIO_TAPE_STOP_TIME_MAX);
-    ts->target.curve = p[3] == p[3] ? box_audio_clamp(p[3], -1, 1) : 0;
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_TAPE_STOP, (float*)&ts->target);
     ts->down = 1.0 / ((double)ts->target.stop_time * (double)core->sample_rate);
     ts->up = 1.0 / ((double)ts->target.start_time * (double)core->sample_rate);
     ts->power = ts->target.curve == 0 ? 1.0 :

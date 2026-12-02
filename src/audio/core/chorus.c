@@ -44,8 +44,8 @@ int32_t box_audio_chorus_floats(
     return box_audio_chorus_length(sample_rate) * 2;
 }
 
-/** Clamp the params of an effect into the target of its chorus; NaN becomes the low end. Sets
- * the step of the LFO, so a change of the rate keeps its phase.
+/** Decode the params of an effect into the target of its chorus and set the step of the LFO,
+ * so a change of the rate keeps its phase.
  *
  * @param core The core
  * @param fx The effect
@@ -55,15 +55,7 @@ static void box_audio_chorus_target(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    const float *p = fx->params;
-    float voices = box_audio_clamp(p[0], 1, BOX_AUDIO_CHORUS_VOICES_MAX);
-    ch->target.voices = (float)(int32_t)(voices + 0.5f);
-    ch->target.rate = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    ch->target.depth = box_audio_clamp(p[2], 0, BOX_AUDIO_CHORUS_DEPTH_MAX);
-    ch->target.delay = box_audio_clamp(p[3], 0, BOX_AUDIO_CHORUS_MAX);
-    ch->target.spread = box_audio_clamp(p[5], 0, 1);
-    ch->target.feedback = p[6] == p[6] ? box_audio_clamp(p[6],
-        -BOX_AUDIO_CHORUS_FEEDBACK_MAX, BOX_AUDIO_CHORUS_FEEDBACK_MAX) : 0.0f;
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_CHORUS, (float*)&ch->target);
     ch->step = (uint32_t)((double)ch->target.rate / (double)core->sample_rate * 4294967296.0);
 }
 

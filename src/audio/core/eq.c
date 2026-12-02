@@ -17,32 +17,27 @@
 /** log2(10) / 40: the exponent of 2 of the amplitude A of a gain in dB, 10 ^ (dB / 40) */
 #define BOX_AUDIO_EQ_DB_EXP2 0.08304820237218405
 
-/** Largest share of the rate of a frequency */
-#define BOX_AUDIO_EQ_NYQUIST 0.49f
-
 /** A gain under this many dB, either way, is flat */
 #define BOX_AUDIO_EQ_FLAT 0.001f
 
-/** Compute the coefficients of a band from its params, clamped; a flat band gets those of a
+/** Compute the coefficients of a band from its decoded params; a flat band gets those of a
  * wire.
  *
  * @param core The core
- * @param p The params of the band, as sent
+ * @param p The decoded params of the band
  * @param c Receives b0, b1, b2, a1 and a2
  */
 static void box_audio_eq_coefs(
     const box_audio_core_t *core,
-    const float *p,
+    const box_audio_eq_band_t *p,
     float *c)
 {
-    float kind = p[0] >= 0 && p[0] <= BOX_AUDIO_EQ_HIGH_CUT ? p[0] : BOX_AUDIO_EQ_OFF;
-    double f = box_audio_clamp(p[1], BOX_AUDIO_EQ_FREQUENCY_MIN,
-        BOX_AUDIO_EQ_NYQUIST * core->sample_rate);
-    double gain = box_audio_clamp(p[2], -BOX_AUDIO_EQ_GAIN_MAX, BOX_AUDIO_EQ_GAIN_MAX);
-    double q = box_audio_clamp(p[3], BOX_AUDIO_EQ_Q_MIN, BOX_AUDIO_EQ_Q_MAX);
+    double f = p->frequency;
+    double gain = p->gain;
+    double q = p->q;
     double turns = f / (double)core->sample_rate;
     double cs, sn, alpha, a, sa, b0, b1, b2, a0, a1, a2;
-    int32_t k = (int32_t)kind, i;
+    int32_t k = (int32_t)p->kind, i;
     bool flat = k == BOX_AUDIO_EQ_OFF || (k <= BOX_AUDIO_EQ_HIGH_SHELF &&
         gain < BOX_AUDIO_EQ_FLAT && gain > -BOX_AUDIO_EQ_FLAT);
     if (flat) {
@@ -130,11 +125,13 @@ static void box_audio_eq_target(
     int32_t ramp)
 {
     box_audio_eq_t *eq = &fx->data.eq;
+    box_audio_eq_band_t bands[BOX_AUDIO_EQ_BANDS];
     int32_t b, i;
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_EQ, (float*)bands);
     for (b = 0; b < BOX_AUDIO_EQ_BANDS; b ++) {
         box_audio_eq_filter_t *f = &eq->band[b];
         bool same = true;
-        box_audio_eq_coefs(core, &fx->params[b * 4], f->to);
+        box_audio_eq_coefs(core, &bands[b], f->to);
         for (i = 0; i < BOX_AUDIO_EQ_COEFS; i ++) {
             same = same && f->c[i] == f->to[i];
         }

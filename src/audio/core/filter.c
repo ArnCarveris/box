@@ -18,14 +18,11 @@
 /** Frames between two updates of the coefficients while the cutoff or the resonance moves */
 #define BOX_AUDIO_FILTER_CONTROL 8
 
-/** Largest share of the rate of a cutoff */
-#define BOX_AUDIO_FILTER_NYQUIST 0.49f
-
 /** The cutoff and the resonance snap to their targets once this close, in octaves and in
  * resonance */
 #define BOX_AUDIO_FILTER_SNAP 1e-5
 
-/** Clamp the params of an effect into the target of its filter; NaN becomes the low end.
+/** Decode the params of an effect into the target of its filter.
  *
  * @param core The core
  * @param fx The effect
@@ -35,15 +32,7 @@ static void box_audio_filter_target(
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    const float *p = fx->params;
-    float kind = box_audio_clamp(p[0], BOX_AUDIO_SYNTH_LOWPASS, BOX_AUDIO_SYNTH_NOTCH);
-    f->target.kind = (float)(int32_t)kind;
-    f->target.cutoff = box_audio_clamp(p[1], BOX_AUDIO_FILTER_CUTOFF_MIN,
-        BOX_AUDIO_FILTER_NYQUIST * core->sample_rate);
-    f->target.resonance = box_audio_clamp(p[2], 0, 1);
-    f->target.slope = p[3] >= 0.5f ? (float)BOX_AUDIO_SYNTH_SLOPE_24 :
-        (float)BOX_AUDIO_SYNTH_SLOPE_12;
-    f->target.drive = box_audio_clamp(p[5], 0, 1);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_FILTER, (float*)&f->target);
     f->octave_target = box_audio_log2((double)f->target.cutoff);
 }
 

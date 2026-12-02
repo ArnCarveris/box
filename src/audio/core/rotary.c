@@ -65,7 +65,7 @@ static double box_audio_rotary_coef(
     return 1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E / blocks);
 }
 
-/** Clamp the params of an effect into the target of its rotary, and aim the rotors at the
+/** Decode the params of an effect into the target of its rotary, and aim the rotors at the
  * rates of the speed.
  *
  * @param core The core
@@ -77,18 +77,8 @@ static void box_audio_rotary_target(
 {
     box_audio_rotary_t *rt = &fx->data.rotary;
     box_audio_rotary_params_t *t = &rt->target;
-    const float *p = fx->params;
     double tau;
-    t->speed = box_audio_clamp(p[0], 0, 1);
-    t->horn_slow = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->horn_fast = box_audio_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_slow = box_audio_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_fast = box_audio_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->acceleration = box_audio_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
-        BOX_AUDIO_ROTARY_ACCELERATION_MAX);
-    t->balance = box_audio_clamp(p[6], -1, 1);
-    t->spread = box_audio_clamp(p[7], 0, 1);
-    t->drive = box_audio_clamp(p[8], 0, 1);
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_ROTARY, (float*)t);
     rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
         (double)t->speed * (double)(t->drum_fast - t->drum_slow);
     rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +

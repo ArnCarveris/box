@@ -238,23 +238,16 @@ static void box_audio_reverb_apply(
     rv->damp = rv->damp_target;
 }
 
-/** Clamp the params of an effect into the target of its reverb; NaN becomes the low end.
+/** Decode the params of an effect into the target of its reverb.
  *
+ * @param core The core
  * @param fx The effect
  */
 static void box_audio_reverb_target(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_reverb_t *rv = &fx->data.reverb;
-    const float *p = fx->params;
-    rv->target.decay = box_audio_clamp(p[0], BOX_AUDIO_REVERB_DECAY_MIN,
-        BOX_AUDIO_REVERB_DECAY_MAX);
-    rv->target.damping = box_audio_clamp(p[1], 0, 1);
-    rv->target.predelay = box_audio_clamp(p[2], 0, BOX_AUDIO_REVERB_PREDELAY_MAX);
-    rv->target.size = box_audio_clamp(p[3], 0, 1);
-    rv->target.shimmer = box_audio_clamp(p[5], 0, 1);
-    rv->target.shimmer_pitch = p[6] == p[6] ? box_audio_clamp(p[6],
-        -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
+    box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_REVERB, (float*)&fx->data.reverb.target);
 }
 
 /** Get the pitch ratio of the shimmer of the target.
@@ -273,7 +266,7 @@ void box_audio_reverb_start(
     box_audio_effect_t *fx)
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
-    box_audio_reverb_target(fx);
+    box_audio_reverb_target(core, fx);
     box_audio_reverb_apply(core, fx);
     box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
     box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
@@ -285,7 +278,7 @@ void box_audio_reverb_command(
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
     int32_t i;
-    box_audio_reverb_target(fx);
+    box_audio_reverb_target(core, fx);
     box_audio_reverb_gains(core, rv);
     for (i = 0; fx->idle && i < BOX_AUDIO_REVERB_LINES; i ++) {
         rv->gain[i] = rv->gain_target[i];
