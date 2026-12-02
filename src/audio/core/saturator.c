@@ -86,8 +86,7 @@ static void box_audio_saturator_curve(
     float drive,
     float asymmetry)
 {
-    float gain = (float)box_audio_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_DB_OCTAVES);
+    float gain = (float)box_audio_db_gain((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB));
     box_audio_saturate_curve(&s->curve, gain, asymmetry * BOX_AUDIO_SATURATOR_BIAS);
     s->curve_at[0] = drive;
     s->curve_at[1] = asymmetry;
@@ -104,8 +103,7 @@ static void box_audio_saturator_shape(
     float drive,
     float asymmetry)
 {
-    float gain = (float)box_audio_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
-        BOX_AUDIO_DB_OCTAVES);
+    float gain = (float)box_audio_db_gain((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB));
     box_audio_saturate_shape(&s->shape, s->mode, gain,
         s->mode == BOX_AUDIO_SATURATOR_RECTIFY ? asymmetry : asymmetry * BOX_AUDIO_SATURATOR_BIAS,
         BOX_AUDIO_SATURATE_REFERENCE);
@@ -127,8 +125,7 @@ static void box_audio_saturator_tilt(
     float tone)
 {
     double k = (double)box_audio_svf_g(BOX_AUDIO_SATURATOR_TONE_HZ, rate);
-    double a = box_audio_exp2((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB) *
-        BOX_AUDIO_DB_OCTAVES);
+    double a = box_audio_db_gain((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB));
     double b0 = (a + k) / (1 + a * k), b1 = (k - a) / (1 + a * k);
     double a1 = (a * k - 1) / (1 + a * k);
     s->tilt[0] = (float)b0;

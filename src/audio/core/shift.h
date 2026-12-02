@@ -28,9 +28,7 @@
 /** A pitch shifter on a line of its own */
 typedef struct box_audio_shift_t {
     float *line;       /**< The line, length floats */
-    int32_t length;    /**< Frames of the line: the longest window and 3 */
-    int32_t pos;       /**< Next write position */
-    int32_t valid;     /**< Frames written since the line was cleared, up to length */
+    box_audio_line_t head; /**< Write head of the line, of the longest window and 3 */
     double phase;      /**< Place of the first tap in the window, 0..1, 0 nearest */
 } box_audio_shift_t;
 
@@ -58,9 +56,8 @@ static inline void box_audio_shift_init(
     int32_t length)
 {
     s->line = line;
-    s->length = length;
-    s->pos = 0;
-    s->valid = 0;
+    s->head.length = length;
+    box_audio_line_clear(&s->head);
     s->phase = 0;
 }
 
@@ -71,30 +68,8 @@ static inline void box_audio_shift_init(
 static inline void box_audio_shift_clear(
     box_audio_shift_t *s)
 {
-    s->pos = 0;
-    s->valid = 0;
+    box_audio_line_clear(&s->head);
     s->phase = 0;
-}
-
-/** Read the line of a shifter frames back, with linear interpolation; frames older than the
- * ones written since it was cleared read as silence.
- *
- * @param s The shifter
- * @param back Frames back, 1..length - 2
- * @return The sample
- */
-static inline float box_audio_shift_read(
-    const box_audio_shift_t *s,
-    double back)
-{
-    int32_t whole = (int32_t)back, i0 = s->pos - whole, i1 = i0 - 1;
-    float frac = (float)(back - (double)whole), a, b;
-    i0 += i0 < 0 ? s->length : 0;
-    i1 += i1 < 0 ? s->length : 0;
-    a = whole <= s->valid ? s->line[i0] : 0.0f;
-    b = whole < s->valid ? s->line[i1] : 0.0f;
-
-    return a + frac * (b - a);
 }
 
 /** Run a shifter for a frame: read its taps, then write its input and move the taps on.
@@ -112,7 +87,7 @@ static inline float box_audio_shift_next(
     double window)
 {
     float result = 0;
-    double longest = (double)(s->length - 3);
+    double longest = (double)(s->head.length - 3);
     double phase;
     int32_t t;
     if (!(window >= 1)) {
@@ -125,12 +100,11 @@ static inline float box_audio_shift_next(
         phase = s->phase + (double)t / (double)BOX_AUDIO_SHIFT_TAPS;
         phase -= phase >= 1 ? 1 : 0;
         result += (float)box_audio_sin(phase * 0.5) *
-            box_audio_shift_read(s, 1 + window * phase);
+            box_audio_line_read(&s->head, s->line, 1 + window * phase);
     }
 
-    s->line[s->pos] = box_audio_clean(in);
-    s->pos = s->pos + 1 < s->length ? s->pos + 1 : 0;
-    s->valid = s->valid < s->length ? s->valid + 1 : s->valid;
+    s->line[s->head.pos] = box_audio_clean(in);
+    box_audio_line_advance(&s->head);
     phase = s->phase + (1 - ratio) / window;
     phase -= (double)(int32_t)phase;
     phase += phase < 0 ? 1 : 0;

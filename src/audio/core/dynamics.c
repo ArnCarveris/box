@@ -30,32 +30,6 @@
 /** Gain of a transient shaper in dB this close to its target snaps to it */
 #define BOX_AUDIO_TRANSIENT_GAIN_SNAP 1e-6
 
-/** Share of a distance that stays per frame for an exponential move that covers 63% of it in
- * a time.
- *
- * @param core The core
- * @param seconds The time
- * @return The share
- */
-static double box_audio_dynamics_coef(
-    const box_audio_core_t *core,
-    float seconds)
-{
-    return box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)seconds * (double)core->sample_rate));
-}
-
-/** Linear gain of a level in dB, at the precision of the double functions.
- *
- * @param db The level
- * @return The gain
- */
-static float box_audio_dynamics_gain(
-    float db)
-{
-    return (float)box_audio_exp2((double)db * (double)BOX_AUDIO_DB_OCTAVES);
-}
-
 /** Start a peak detector clear.
  *
  * @param core The core
@@ -108,8 +82,8 @@ static void box_audio_compressor_target(
 {
     box_audio_compressor_t *c = &fx->data.compressor;
     box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_COMPRESSOR, (float*)&c->target);
-    c->attack = box_audio_dynamics_coef(core, c->target.attack);
-    c->release = box_audio_dynamics_coef(core, c->target.release);
+    c->attack = box_audio_decay(c->target.attack, core->sample_rate);
+    c->release = box_audio_decay(c->target.release, core->sample_rate);
 }
 
 void box_audio_compressor_start(
@@ -198,7 +172,7 @@ void box_audio_compressor_render(
         most = -change > most ? -change : most;
         change += makeup;
         gain = change == 0 ? 1.0f :
-            box_audio_exp2f(change * BOX_AUDIO_DB_OCTAVES);
+            box_audio_db_gainf(change);
         l[i] *= gain;
         r[i] *= gain;
     }
@@ -217,11 +191,11 @@ static void box_audio_gate_target(
 {
     box_audio_gate_t *g = &fx->data.gate;
     box_audio_effect_decode(core, fx, BOX_AUDIO_EFFECT_GATE, (float*)&g->target);
-    g->open_level = box_audio_dynamics_gain(g->target.threshold);
-    g->close_level = box_audio_dynamics_gain(g->target.threshold - BOX_AUDIO_GATE_HYSTERESIS);
-    g->floor = box_audio_dynamics_gain(g->target.range);
-    g->attack = box_audio_dynamics_coef(core, g->target.attack);
-    g->release = box_audio_dynamics_coef(core, g->target.release);
+    g->open_level = (float)box_audio_db_gain(g->target.threshold);
+    g->close_level = (float)box_audio_db_gain(g->target.threshold - BOX_AUDIO_GATE_HYSTERESIS);
+    g->floor = (float)box_audio_db_gain(g->target.range);
+    g->attack = box_audio_decay(g->target.attack, core->sample_rate);
+    g->release = box_audio_decay(g->target.release, core->sample_rate);
     g->hold_frames = (int32_t)(g->target.hold * core->sample_rate + 0.5f);
     g->hold = g->hold < g->hold_frames ? g->hold : g->hold_frames;
 }
@@ -311,11 +285,11 @@ void box_audio_transient_shaper_start(
     t->fast = 0;
     t->slow = 0;
     t->gain = 0;
-    t->coef[0] = box_audio_dynamics_coef(core, BOX_AUDIO_TRANSIENT_FAST_ATTACK);
-    t->coef[1] = box_audio_dynamics_coef(core, BOX_AUDIO_TRANSIENT_FAST_RELEASE);
-    t->coef[2] = box_audio_dynamics_coef(core, BOX_AUDIO_TRANSIENT_SLOW_ATTACK);
-    t->coef[3] = box_audio_dynamics_coef(core, BOX_AUDIO_TRANSIENT_SLOW_RELEASE);
-    t->smooth = box_audio_dynamics_coef(core, BOX_AUDIO_TRANSIENT_SMOOTH);
+    t->coef[0] = box_audio_decay(BOX_AUDIO_TRANSIENT_FAST_ATTACK, core->sample_rate);
+    t->coef[1] = box_audio_decay(BOX_AUDIO_TRANSIENT_FAST_RELEASE, core->sample_rate);
+    t->coef[2] = box_audio_decay(BOX_AUDIO_TRANSIENT_SLOW_ATTACK, core->sample_rate);
+    t->coef[3] = box_audio_decay(BOX_AUDIO_TRANSIENT_SLOW_RELEASE, core->sample_rate);
+    t->smooth = box_audio_decay(BOX_AUDIO_TRANSIENT_SMOOTH, core->sample_rate);
     box_audio_ramp_set(&t->attack, t->target.attack);
     box_audio_ramp_set(&t->sustain, t->target.sustain);
 }
@@ -394,7 +368,7 @@ void box_audio_transient_shaper_render(
         }
 
         if (t->gain != 0) {
-            gain = box_audio_exp2f((float)t->gain * BOX_AUDIO_DB_OCTAVES);
+            gain = box_audio_db_gainf((float)t->gain);
             l[i] *= gain;
             r[i] *= gain;
         }

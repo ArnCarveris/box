@@ -1,7 +1,7 @@
 /**
  * @file audio/core/svf.h
- * @brief The trapezoidal state variable filter of the core, shared by the filter of the synth
- * and the filter effect.
+ * @brief The trapezoidal state variable filter of the core, shared by the filter of the synth,
+ * the filter effect and the bands of the vocoder.
  *
  * A stage is the SVF of Simper, integrated with the trapezoidal rule from g = tan(pi cutoff /
  * rate). Its states stay bounded for any positive g and damping, so a stage, and the 24 dB
@@ -119,6 +119,88 @@ static inline void box_audio_svf_coefs(
     f->a3 = g * f->a2;
 }
 
+/** Solve a frame of a stage from its coefficients and its states, without moving them.
+ *
+ * @param a1 Coefficient a1
+ * @param a2 Coefficient a2
+ * @param a3 Coefficient a3
+ * @param ic1 First state
+ * @param ic2 Second state
+ * @param x The input
+ * @param v1 Receives the bandpass of the frame
+ * @param v2 Receives the lowpass of the frame
+ */
+static inline void box_audio_svf_solve(
+    float a1,
+    float a2,
+    float a3,
+    float ic1,
+    float ic2,
+    float x,
+    float *v1,
+    float *v2)
+{
+    float v3 = x - ic2;
+    *v1 = a1 * ic1 + a2 * v3;
+    *v2 = ic2 + a2 * ic1 + a3 * v3;
+}
+
+/** Run a frame through a stage from its coefficients: solve it and move its states on.
+ *
+ * @param a1 Coefficient a1
+ * @param a2 Coefficient a2
+ * @param a3 Coefficient a3
+ * @param ic1 First state, moved on
+ * @param ic2 Second state, moved on
+ * @param x The input
+ * @param v1 Receives the bandpass of the frame
+ * @param v2 Receives the lowpass of the frame
+ */
+static inline void box_audio_svf_tick(
+    float a1,
+    float a2,
+    float a3,
+    float *ic1,
+    float *ic2,
+    float x,
+    float *v1,
+    float *v2)
+{
+    box_audio_svf_solve(a1, a2, a3, *ic1, *ic2, x, v1, v2);
+    *ic1 = box_audio_clean(2 * *v1 - *ic1);
+    *ic2 = box_audio_clean(2 * *v2 - *ic2);
+}
+
+/** Get the output of a filter type from a solved frame of a stage.
+ *
+ * @param filter A box_audio_synth_filter_t, not BOX_AUDIO_SYNTH_FILTER_NONE
+ * @param k Damping of the stage
+ * @param x The input of the frame
+ * @param v1 The bandpass of the frame
+ * @param v2 The lowpass of the frame
+ * @return The output
+ */
+static inline float box_audio_svf_out(
+    int32_t filter,
+    float k,
+    float x,
+    float v1,
+    float v2)
+{
+    float y;
+    if (filter == BOX_AUDIO_SYNTH_LOWPASS) {
+        y = v2;
+    } else if (filter == BOX_AUDIO_SYNTH_HIGHPASS) {
+        y = x - k * v1 - v2;
+    } else if (filter == BOX_AUDIO_SYNTH_NOTCH) {
+        y = x - k * v1;
+    } else {
+        y = k * v1;
+    }
+
+    return y;
+}
+
 /** Filter a frame through a stage.
  *
  * @param f The stage
@@ -131,23 +213,10 @@ static inline float box_audio_svf_next(
     int32_t filter,
     float x)
 {
-    float v1, v2, v3, y;
-    v3 = x - f->ic2;
-    v1 = f->a1 * f->ic1 + f->a2 * v3;
-    v2 = f->ic2 + f->a2 * f->ic1 + f->a3 * v3;
-    f->ic1 = box_audio_clean(2 * v1 - f->ic1);
-    f->ic2 = box_audio_clean(2 * v2 - f->ic2);
-    if (filter == BOX_AUDIO_SYNTH_LOWPASS) {
-        y = v2;
-    } else if (filter == BOX_AUDIO_SYNTH_HIGHPASS) {
-        y = x - f->k * v1 - v2;
-    } else if (filter == BOX_AUDIO_SYNTH_NOTCH) {
-        y = x - f->k * v1;
-    } else {
-        y = f->k * v1;
-    }
+    float v1, v2;
+    box_audio_svf_tick(f->a1, f->a2, f->a3, &f->ic1, &f->ic2, x, &v1, &v2);
 
-    return y;
+    return box_audio_svf_out(filter, f->k, x, v1, v2);
 }
 
 /** Soft clip a value: tanh(a v) / a, from the rational approximation
@@ -185,26 +254,16 @@ static inline float box_audio_svf_drive(
     float x,
     float drive)
 {
-    float v1, v2, v3, y;
+    float v1, v2, y;
     if (!(drive > 0)) {
         y = box_audio_svf_next(f, filter, x);
     } else {
         x = box_audio_svf_clip(x, drive * BOX_AUDIO_SVF_DRIVE_INPUT);
-        v3 = x - f->ic2;
-        v1 = f->a1 * f->ic1 + f->a2 * v3;
-        v2 = f->ic2 + f->a2 * f->ic1 + f->a3 * v3;
+        box_audio_svf_solve(f->a1, f->a2, f->a3, f->ic1, f->ic2, x, &v1, &v2);
         f->ic1 = box_audio_clean(box_audio_svf_clip(2 * v1 - f->ic1,
             drive * BOX_AUDIO_SVF_DRIVE_STATE));
         f->ic2 = box_audio_clean(2 * v2 - f->ic2);
-        if (filter == BOX_AUDIO_SYNTH_LOWPASS) {
-            y = v2;
-        } else if (filter == BOX_AUDIO_SYNTH_HIGHPASS) {
-            y = x - f->k * v1 - v2;
-        } else if (filter == BOX_AUDIO_SYNTH_NOTCH) {
-            y = x - f->k * v1;
-        } else {
-            y = f->k * v1;
-        }
+        y = box_audio_svf_out(filter, f->k, x, v1, v2);
     }
 
     return y;

@@ -60,11 +60,10 @@ void box_audio_tape_stop_start(
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
     box_audio_tape_stop_target(core, fx);
-    ts->length = box_audio_tape_stop_length(core->sample_rate);
+    ts->head.length = box_audio_tape_stop_length(core->sample_rate);
     ts->line[0] = fx->memory;
-    ts->line[1] = fx->memory + ts->length;
-    ts->pos = 0;
-    ts->valid = 0;
+    ts->line[1] = fx->memory + ts->head.length;
+    box_audio_line_clear(&ts->head);
     ts->phase = 0;
     ts->lag = 0;
     ts->from = 0;
@@ -134,9 +133,9 @@ static inline void box_audio_tape_stop_read(
         b[d] = 0;
         k = back + 1 - d;
         k = k > 0 ? k : 0;
-        if ((d == 1 || t != 0) && k < ts->valid) {
+        if ((d == 1 || t != 0) && k < ts->head.valid) {
             i = last - k;
-            i += i < 0 ? ts->length : 0;
+            i += i < 0 ? ts->head.length : 0;
             a[d] = ts->line[0][i];
             b[d] = ts->line[1][i];
         }
@@ -146,14 +145,8 @@ static inline void box_audio_tape_stop_read(
         *yl = a[1];
         *yr = b[1];
     } else {
-        float c1 = 0.5f * (a[2] - a[0]);
-        float c2 = a[0] - 2.5f * a[1] + 2.0f * a[2] - 0.5f * a[3];
-        float c3 = 0.5f * (a[3] - a[0]) + 1.5f * (a[1] - a[2]);
-        float e1 = 0.5f * (b[2] - b[0]);
-        float e2 = b[0] - 2.5f * b[1] + 2.0f * b[2] - 0.5f * b[3];
-        float e3 = 0.5f * (b[3] - b[0]) + 1.5f * (b[1] - b[2]);
-        *yl = ((c3 * t + c2) * t + c1) * t + a[1];
-        *yr = ((e3 * t + e2) * t + e1) * t + b[1];
+        *yl = box_audio_cubic(a[0], a[1], a[2], a[3], t);
+        *yr = box_audio_cubic(b[0], b[1], b[2], b[3], t);
     }
 }
 
@@ -166,17 +159,16 @@ void box_audio_tape_stop_render(
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
     float *bl = ts->line[0], *bright = ts->line[1];
-    double longest = (double)(ts->length - 8);
+    double longest = (double)(ts->head.length - 8);
     bool on = ts->target.active >= 0.5f;
     int32_t i, last;
     for (i = 0; i < frames; i ++) {
         double v;
         float yl, yr, ol, orr, gain;
-        last = ts->pos;
+        last = ts->head.pos;
         bl[last] = box_audio_clean(l[i]);
         bright[last] = box_audio_clean(r[i]);
-        ts->pos = ts->pos + 1 < ts->length ? ts->pos + 1 : 0;
-        ts->valid = ts->valid < ts->length ? ts->valid + 1 : ts->valid;
+        box_audio_line_advance(&ts->head);
         if (on) {
             ts->phase = ts->phase + ts->down < 1 - BOX_AUDIO_TAPE_STOP_EPSILON ?
                 ts->phase + ts->down : 1;

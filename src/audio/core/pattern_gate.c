@@ -49,7 +49,7 @@ static void box_audio_pattern_gate_target(
 static float box_audio_pattern_gate_floor_gain(
     const box_audio_pattern_gate_t *g)
 {
-    return (float)box_audio_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
+    return (float)box_audio_db_gain((double)g->target.floor);
 }
 
 /** Get the openness a pattern gate moves to at a step: the level of the step while it is

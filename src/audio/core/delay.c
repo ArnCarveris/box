@@ -54,7 +54,7 @@ static void box_audio_delay_tap(
     float time)
 {
     double frames = (double)time * (double)core->sample_rate;
-    double longest = (double)(dl->length - 2);
+    double longest = (double)(dl->head.length - 2);
     if (!(frames >= 1)) {
         frames = 1;
     } else if (frames > longest) {
@@ -127,11 +127,10 @@ void box_audio_delay_start(
 {
     box_audio_delay_t *dl = &fx->data.delay;
     box_audio_delay_target(core, fx);
-    dl->length = box_audio_delay_length(core->sample_rate);
+    dl->head.length = box_audio_delay_length(core->sample_rate);
     dl->line[0] = fx->memory;
-    dl->line[1] = fx->memory + dl->length;
-    dl->pos = 0;
-    dl->valid = 0;
+    dl->line[1] = fx->memory + dl->head.length;
+    box_audio_line_clear(&dl->head);
     dl->lp[0] = 0;
     dl->lp[1] = 0;
     dl->still = 0;
@@ -158,29 +157,6 @@ void box_audio_delay_command(
     }
 }
 
-/** Read a line at a read position, with linear interpolation; frames older than the ones
- * written since the line was silent read as silence.
- *
- * @param dl The delay
- * @param line The line
- * @param tap The read position
- * @return The sample
- */
-static inline float box_audio_delay_read(
-    const box_audio_delay_t *dl,
-    const float *line,
-    const box_audio_delay_tap_t *tap)
-{
-    int32_t i0 = dl->pos - tap->frames, i1 = i0 - 1;
-    float a, b;
-    i0 += i0 < 0 ? dl->length : 0;
-    i1 += i1 < 0 ? dl->length : 0;
-    a = tap->frames <= dl->valid ? line[i0] : 0.0f;
-    b = tap->frames < dl->valid ? line[i1] : 0.0f;
-
-    return a + tap->frac * (b - a);
-}
-
 /** Run the delay over a block.
  *
  * @param core The core
@@ -203,13 +179,15 @@ static int32_t box_audio_delay_block(
     int32_t i, still = 0;
     for (i = 0; i < frames; i ++) {
         float xl = l[i], xr = r[i];
-        float yl = box_audio_delay_read(dl, bl, &dl->to);
-        float yr = box_audio_delay_read(dl, br, &dl->to);
+        float yl = box_audio_line_linear(&dl->head, bl, dl->to.frames, dl->to.frac);
+        float yr = box_audio_line_linear(&dl->head, br, dl->to.frames, dl->to.frac);
         float fb, pong, wl, wr, pl, pr, sum;
         if (dl->crossfade) {
             float g = box_audio_ramp_next(&dl->xfade);
-            float ol = box_audio_delay_read(dl, bl, &dl->from);
-            float orr = box_audio_delay_read(dl, br, &dl->from);
+            float ol = box_audio_line_linear(&dl->head, bl, dl->from.frames,
+                dl->from.frac);
+            float orr = box_audio_line_linear(&dl->head, br, dl->from.frames,
+                dl->from.frac);
             yl = ol + g * (yl - ol);
             yr = orr + g * (yr - orr);
             if (dl->xfade.left == 0) {
@@ -229,10 +207,9 @@ static int32_t box_audio_delay_block(
         wr = xr + fb * dl->lp[1];
         pl = (xl + xr) * 0.5f + fb * dl->lp[1];
         pr = fb * dl->lp[0];
-        bl[dl->pos] = box_audio_clean(wl + pong * (pl - wl));
-        br[dl->pos] = box_audio_clean(wr + pong * (pr - wr));
-        dl->pos = dl->pos + 1 < dl->length ? dl->pos + 1 : 0;
-        dl->valid = dl->valid < dl->length ? dl->valid + 1 : dl->valid;
+        bl[dl->head.pos] = box_audio_clean(wl + pong * (pl - wl));
+        br[dl->head.pos] = box_audio_clean(wr + pong * (pr - wr));
+        box_audio_line_advance(&dl->head);
         sum = (yl < 0 ? -yl : yl) + (yr < 0 ? -yr : yr);
         still = sum < BOX_AUDIO_DELAY_SILENCE ? still + 1 : 0;
         l[i] = yl;
@@ -275,7 +252,7 @@ bool box_audio_delay_decay(
     box_audio_delay_t *dl = &fx->data.delay;
     bool result = dl->still >= box_audio_delay_tail(core, fx);
     if (result) {
-        dl->valid = 0;
+        dl->head.valid = 0;
         dl->lp[0] = 0;
         dl->lp[1] = 0;
         dl->still = 0;

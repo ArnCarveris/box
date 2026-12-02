@@ -167,7 +167,7 @@ int32_t box_audio_pitch_shifter_tail(
 {
     (void)core;
 
-    return fx->data.pitch_shifter.shift[0].length;
+    return fx->data.pitch_shifter.shift[0].head.length;
 }
 
 bool box_audio_pitch_shifter_decay(
@@ -175,7 +175,7 @@ bool box_audio_pitch_shifter_decay(
     box_audio_effect_t *fx)
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    bool result = ps->still >= ps->shift[0].length;
+    bool result = ps->still >= ps->shift[0].head.length;
     (void)core;
     if (result) {
         box_audio_shift_clear(&ps->shift[0]);

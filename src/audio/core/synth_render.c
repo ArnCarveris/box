@@ -770,29 +770,6 @@ static inline void box_audio_synth_bow_next(
     b->slope = BOX_AUDIO_SYNTH_BOW_SLOPE - BOX_AUDIO_SYNTH_BOW_SLOPE_RANGE * b->pressure_play;
 }
 
-/** Read a delay line of a bowed string at a fractional delay by a 3rd order Lagrange
- * interpolation of the 4 frames around it, as the comb filter reads its line.
- *
- * @param line The delay line, a ring of BOX_AUDIO_SYNTH_STRING_FRAMES
- * @param write Index the next frame is written to
- * @param delay Frames of the delay, BOX_AUDIO_SYNTH_BOW_DELAY_MIN..MAX
- * @return The frame
- */
-static inline float box_audio_synth_bow_read(
-    const float *line,
-    int32_t write,
-    double delay)
-{
-    const int32_t mask = BOX_AUDIO_SYNTH_STRING_FRAMES - 1;
-    int32_t d = (int32_t)delay, at = write - d;
-    float f = (float)(delay - (double)d), fm = f - 1, fm2 = f - 2, fp = f + 1;
-
-    return -f * fm * fm2 * (1.0f / 6) * line[(at + 1) & mask] +
-        fp * fm * fm2 * 0.5f * line[at & mask] -
-        fp * f * fm2 * 0.5f * line[(at - 1) & mask] +
-        fp * f * fm * (1.0f / 6) * line[(at - 2) & mask];
-}
-
 /** Render a frame of a bowed string that rings and advance it. The waves that arrive at the bow,
  * from the bridge through its lowpass and gain and from the nut, both inverted, sum to the
  * velocity of the string there.
@@ -832,10 +809,10 @@ static inline float box_audio_synth_bow_ring(
     dn = s->loop - db;
     dn = dn > BOX_AUDIO_SYNTH_BOW_DELAY_MIN ? (dn < BOX_AUDIO_SYNTH_BOW_DELAY_MAX ? dn :
         BOX_AUDIO_SYNTH_BOW_DELAY_MAX) : BOX_AUDIO_SYNTH_BOW_DELAY_MIN;
-    xb = box_audio_synth_bow_read(s->bridge, s->write, db);
-    xn = box_audio_synth_bow_read(s->line, s->write, dn);
+    xb = box_audio_lagrange(s->bridge, mask, s->write, db);
+    xn = box_audio_lagrange(s->line, mask, s->write, dn);
     xo = xb - BOX_AUDIO_SYNTH_BOW_NOTCH *
-        box_audio_synth_bow_read(s->bridge, s->write, db + db);
+        box_audio_lagrange(s->bridge, mask, s->write, db + db);
     s->lp = box_audio_clean(s->lp + s->a * (xb - s->lp));
     rb = -s->gain * s->lp;
     rn = -xn;
@@ -1361,13 +1338,7 @@ static inline float box_audio_synth_comb_next(
     float x)
 {
     const int32_t mask = BOX_AUDIO_SYNTH_COMB_FRAMES - 1;
-    int32_t d = (int32_t)src->comb_delay, at = c->write - d;
-    float f = (float)(src->comb_delay - (double)d), y, m;
-    float fm = f - 1, fm2 = f - 2, fp = f + 1;
-    float r = -f * fm * fm2 * (1.0f / 6) * c->line[(at + 1) & mask] +
-        fp * fm * fm2 * 0.5f * c->line[at & mask] -
-        fp * f * fm2 * 0.5f * c->line[(at - 1) & mask] +
-        fp * f * fm * (1.0f / 6) * c->line[(at - 2) & mask];
+    float r = box_audio_lagrange(c->line, mask, c->write, src->comb_delay), y, m;
     c->damp = box_audio_clean(c->damp + (float)src->comb_a * (r - c->damp));
     y = box_audio_clean(x + src->comb_feedback * c->damp);
     c->line[c->write] = y;

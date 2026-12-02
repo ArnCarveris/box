@@ -14,34 +14,6 @@
 #include "saturate.h"
 #include "shift.h"
 
-/** Read a delay line of an effect frames back from its write position, with linear
- * interpolation; frames older than the ones written since the line was silent read as silence,
- * so its memory needs no clearing. Shared by the chorus and the rotary.
- *
- * @param line The line
- * @param length Frames of the line
- * @param pos Frame the next input is written to
- * @param valid Frames written since the line was silent
- * @param back Frames back, 1..length - 2
- * @return The sample
- */
-static inline float box_audio_line_read(
-    const float *line,
-    int32_t length,
-    int32_t pos,
-    int32_t valid,
-    double back)
-{
-    int32_t whole = (int32_t)back, i0 = pos - whole, i1 = i0 - 1;
-    float frac = (float)(back - (double)whole), a, b;
-    i0 += i0 < 0 ? length : 0;
-    i1 += i1 < 0 ? length : 0;
-    a = whole <= valid ? line[i0] : 0.0f;
-    b = whole < valid ? line[i1] : 0.0f;
-
-    return a + frac * (b - a);
-}
-
 /** Input under this magnitude counts as silence for the effects with a tail */
 #define BOX_AUDIO_EFFECT_FLOOR 1e-9f
 
@@ -156,10 +128,7 @@ typedef struct box_audio_delay_tap_t {
 typedef struct box_audio_delay_t {
     box_audio_delay_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the line was last silent; older frames
-                               * read as silence, so the memory needs no clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     box_audio_delay_tap_t from; /**< Read position a crossfade leaves */
     box_audio_delay_tap_t to; /**< Read position that runs, or a crossfade reaches */
     float pending;            /**< Time the next crossfade goes to, when it differs from to */
@@ -198,10 +167,7 @@ typedef struct box_audio_phaser_t {
 typedef struct box_audio_chorus_t {
     box_audio_chorus_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the line was last silent; older frames
-                               * read as silence, so the memory needs no clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     int32_t voices;           /**< Taps that run */
     float gain;               /**< Gain of each tap, 1 / sqrt(voices) */
     double tap[BOX_AUDIO_CHORUS_VOICES_MAX];  /**< Frames back of each tap in this frame */
@@ -295,8 +261,8 @@ typedef struct box_audio_vocoder_band_t {
     float mod[2][4];          /**< States ic1 and ic2 of each modulator stage per channel */
     float car[2][4];          /**< States ic1 and ic2 of each carrier stage per channel */
     float env[2];             /**< Envelope of the modulator band per channel */
-    float mod_c[4];           /**< a1, a2, a3 and k of the modulator stages */
-    float car_c[4];           /**< a1, a2, a3 and k of the carrier stages */
+    box_audio_svf_t mod_c;    /**< Coefficients of the modulator stages, without state */
+    box_audio_svf_t car_c;    /**< Coefficients of the carrier stages, without state */
     float gain;               /**< Gain of the band: the normalization of its envelope and of
                                * the sum */
     float pad[3];             /**< Fills the band to 32 floats */
@@ -405,9 +371,7 @@ typedef struct box_audio_rotary_rotor_t {
 typedef struct box_audio_rotary_t {
     box_audio_rotary_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the drum and the horn in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the lines were last silent */
+    box_audio_line_t head;    /**< Write head of the lines */
     box_audio_rotary_rotor_t rotor[2]; /**< The drum and the horn */
     box_audio_rotary_mic_t mic[2][2]; /**< The left and the right mic of each rotor */
     float center[2];          /**< Frames back of the read of each rotor at the middle */
@@ -454,11 +418,7 @@ typedef enum box_audio_beat_repeat_state_t {
 typedef struct box_audio_beat_repeat_t {
     box_audio_beat_repeat_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written in a row since the line last started to
-                               * record; older frames read as silence, so the memory needs no
-                               * clearing */
+    box_audio_line_t head;    /**< Write head of the lines */
     int32_t room;             /**< Frames the crossfades read past either end of a slice at
                                * the fastest read */
     int32_t state;            /**< A box_audio_beat_repeat_state_t */
@@ -485,10 +445,7 @@ typedef struct box_audio_beat_repeat_t {
 typedef struct box_audio_tape_stop_t {
     box_audio_tape_stop_params_t target; /**< Parameters of the last command, clamped */
     float *line[2];           /**< The lines of the left and the right channel in memory */
-    int32_t length;           /**< Frames of each line */
-    int32_t pos;              /**< Frame the next input is written to */
-    int32_t valid;            /**< Frames written since the start; older frames read as
-                               * silence */
+    box_audio_line_t head;    /**< Write head of the lines */
     double phase;             /**< Phase of the ramp, 0 at full speed, 1 at a stop */
     double down;              /**< Phase per frame of a stop */
     double up;                /**< Phase per frame of a start */

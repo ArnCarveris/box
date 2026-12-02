@@ -82,9 +82,8 @@ void box_audio_filter_start(
     box_audio_filter_target(core, fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
-    f->smooth = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E *
-        (double)BOX_AUDIO_FILTER_CONTROL /
-        ((double)BOX_AUDIO_FILTER_SMOOTH * (double)core->sample_rate)));
+    f->smooth = (float)box_audio_pole((double)BOX_AUDIO_FILTER_SMOOTH,
+        (double)core->sample_rate / BOX_AUDIO_FILTER_CONTROL);
     f->control = BOX_AUDIO_FILTER_CONTROL;
     f->moving = false;
     box_audio_filter_apply(core, f);

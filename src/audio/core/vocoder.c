@@ -56,30 +56,25 @@ static void box_audio_vocoder_target(
         v->target.low = v->target.high / span;
     }
 
-    v->attack = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)v->target.attack * rate)));
-    v->release = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
-        ((double)v->target.release * rate)));
+    v->attack = (float)box_audio_pole((double)v->target.attack, rate);
+    v->release = (float)box_audio_pole((double)v->target.release, rate);
 }
 
 /** Set the coefficients of a bandpass stage pair from its center and its damping.
  *
- * @param c Receives a1, a2, a3 and k
+ * @param c Receives the coefficients
  * @param hz Center in Hz
  * @param k Damping, 1 / Q
  * @param rate Frames per second
  */
 static void box_audio_vocoder_stage(
-    float *c,
+    box_audio_svf_t *c,
     double hz,
     float k,
     float rate)
 {
-    float g = box_audio_svf_g(hz, rate);
-    c[0] = 1.0f / (1.0f + g * (g + k));
-    c[1] = g * c[0];
-    c[2] = g * c[1];
-    c[3] = k;
+    c->k = k;
+    box_audio_svf_coefs(c, box_audio_svf_g(hz, rate));
 }
 
 /** Get the noise equivalent width of a band as a share of half the rate: pi f / (4 Q) for two
@@ -135,8 +130,8 @@ static void box_audio_vocoder_coefs(
             v->unvoiced_from = b;
         }
 
-        box_audio_vocoder_stage(band->mod_c, fm, k, core->sample_rate);
-        box_audio_vocoder_stage(band->car_c, fc, k, core->sample_rate);
+        box_audio_vocoder_stage(&band->mod_c, fm, k, core->sample_rate);
+        box_audio_vocoder_stage(&band->car_c, fc, k, core->sample_rate);
         band->gain = (float)(box_audio_exp2(-0.5 * box_audio_log2(
             box_audio_vocoder_width(fm, q, rate))) / BOX_AUDIO_VOCODER_MEAN_ABS);
         sum += box_audio_vocoder_width(fc, q, rate);
@@ -224,23 +219,20 @@ void box_audio_vocoder_reshape(
  * unity at their center.
  *
  * @param s States ic1 and ic2 of the first stage, then of the second
- * @param c a1, a2, a3 and k
+ * @param c The coefficients
  * @param x The input
  * @return The output
  */
 static inline float box_audio_vocoder_bandpass(
     float *s,
-    const float *c,
+    const box_audio_svf_t *c,
     float x)
 {
     int32_t k;
     for (k = 0; k < 4; k += 2) {
-        float v3 = x - s[k + 1];
-        float v1 = c[0] * s[k] + c[1] * v3;
-        float v2 = s[k + 1] + c[1] * s[k] + c[2] * v3;
-        s[k] = box_audio_clean(2 * v1 - s[k]);
-        s[k + 1] = box_audio_clean(2 * v2 - s[k + 1]);
-        x = c[3] * v1;
+        float v1, v2;
+        box_audio_svf_tick(c->a1, c->a2, c->a3, &s[k], &s[k + 1], x, &v1, &v2);
+        x = box_audio_svf_out(BOX_AUDIO_SYNTH_BANDPASS, c->k, x, v1, v2);
     }
 
     return x;
@@ -276,12 +268,9 @@ static void box_audio_vocoder_bands(
     for (b = 0; b < v->bands; b ++) {
         box_audio_vocoder_band_t *band = &v->band[b];
         const float *in[2];
-        float ms[2][4], cs[2][4], mc[4], cc[4], e[2], gain = band->gain;
+        box_audio_svf_t mc = band->mod_c, cc = band->car_c;
+        float ms[2][4], cs[2][4], e[2], gain = band->gain;
         int32_t k;
-        for (k = 0; k < 4; k ++) {
-            mc[k] = band->mod_c[k];
-            cc[k] = band->car_c[k];
-        }
 
         for (c = 0; c < 2; c ++) {
             in[c] = b < v->unvoiced_from ? x[c] : xn + c * BOX_AUDIO_VOCODER_CONTROL;
@@ -294,10 +283,10 @@ static void box_audio_vocoder_bands(
 
         for (j = 0; j < n; j ++) {
             for (c = 0; c < 2; c ++) {
-                float y = box_audio_vocoder_bandpass(ms[c], mc, m[c][j]);
+                float y = box_audio_vocoder_bandpass(ms[c], &mc, m[c][j]);
                 float a = y < 0 ? -y : y;
                 e[c] = box_audio_clean(e[c] + (a - e[c]) * (a > e[c] ? attack : release));
-                y = box_audio_vocoder_bandpass(cs[c], cc, in[c][j]);
+                y = box_audio_vocoder_bandpass(cs[c], &cc, in[c][j]);
                 wet[c * BOX_AUDIO_VOCODER_CONTROL + j] += y * e[c] * gain;
             }
         }

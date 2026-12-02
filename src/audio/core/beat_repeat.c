@@ -157,8 +157,8 @@ static void box_audio_beat_repeat_begin(
     br->slice = br->wait;
     fade = fade < br->slice / 4 ? fade : br->slice / 4;
     br->fade = fade > 1 ? fade : 1;
-    br->origin = br->pos;
-    br->before = br->frozen ? 0 : (br->valid < br->room ? br->valid : br->room);
+    br->origin = br->head.pos;
+    br->before = br->frozen ? 0 : (br->head.valid < br->room ? br->head.valid : br->room);
     br->captured = 0;
     br->at = 0;
     br->pass.ratio = 1;
@@ -201,12 +201,11 @@ void box_audio_beat_repeat_start(
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     box_audio_beat_repeat_target(core, fx);
-    br->length = box_audio_beat_repeat_length(core->sample_rate);
+    br->head.length = box_audio_beat_repeat_length(core->sample_rate);
     br->room = box_audio_beat_repeat_room(core->sample_rate);
     br->line[0] = fx->memory;
-    br->line[1] = fx->memory + br->length;
-    br->pos = 0;
-    br->valid = 0;
+    br->line[1] = fx->memory + br->head.length;
+    box_audio_line_clear(&br->head);
     br->frozen = false;
     br->state = BOX_AUDIO_BEAT_REPEAT_OFF;
     br->armed = false;
@@ -266,8 +265,8 @@ static inline void box_audio_beat_repeat_read(
         k = w + d - 1;
         if ((d == 1 || t != 0) && k >= -br->before && k < br->captured) {
             i = br->origin + k;
-            i += i < 0 ? br->length : 0;
-            i -= i >= br->length ? br->length : 0;
+            i += i < 0 ? br->head.length : 0;
+            i -= i >= br->head.length ? br->head.length : 0;
             a[d] = br->line[0][i];
             b[d] = br->line[1][i];
         }
@@ -277,14 +276,8 @@ static inline void box_audio_beat_repeat_read(
         *yl = a[1];
         *yr = b[1];
     } else {
-        float c1 = 0.5f * (a[2] - a[0]);
-        float c2 = a[0] - 2.5f * a[1] + 2.0f * a[2] - 0.5f * a[3];
-        float c3 = 0.5f * (a[3] - a[0]) + 1.5f * (a[1] - a[2]);
-        float e1 = 0.5f * (b[2] - b[0]);
-        float e2 = b[0] - 2.5f * b[1] + 2.0f * b[2] - 0.5f * b[3];
-        float e3 = 0.5f * (b[3] - b[0]) + 1.5f * (b[1] - b[2]);
-        *yl = ((c3 * t + c2) * t + c1) * t + a[1];
-        *yr = ((e3 * t + e2) * t + e1) * t + b[1];
+        *yl = box_audio_cubic(a[0], a[1], a[2], a[3], t);
+        *yr = box_audio_cubic(b[0], b[1], b[2], b[3], t);
     }
 }
 
@@ -358,13 +351,12 @@ void box_audio_beat_repeat_render(
         if (br->state == BOX_AUDIO_BEAT_REPEAT_OFF || br->captured < keep) {
             if (br->frozen) {
                 br->frozen = false;
-                br->valid = 0;
+                br->head.valid = 0;
             }
 
-            bl[br->pos] = box_audio_clean(xl);
-            bright[br->pos] = box_audio_clean(xr);
-            br->pos = br->pos + 1 < br->length ? br->pos + 1 : 0;
-            br->valid = br->valid < br->length ? br->valid + 1 : br->valid;
+            bl[br->head.pos] = box_audio_clean(xl);
+            bright[br->head.pos] = box_audio_clean(xr);
+            box_audio_line_advance(&br->head);
             br->captured += br->state != BOX_AUDIO_BEAT_REPEAT_OFF ? 1 : 0;
         } else {
             br->frozen = true;
