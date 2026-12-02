@@ -23,10 +23,8 @@
 
 /** Uniform of a draw, matching StarDraw in star_field.wgsl */
 typedef struct box_gpu_star_uniforms_t {
-    mat4 clip_from_local;           /**< Clip space of the view from the local space of the
+    float rotation[3][4];           /**< Columns of the world space from the local space of the
                                      *   field, applied to directions */
-    float viewport[4];              /**< Width and height of the target in pixels, then their
-                                     *   inverses */
     float params[4];                /**< brightness, falloff, size, saturation */
     float shape[4];                 /**< temperature_min, temperature_max, band, band_width */
     uint32_t seed;                  /**< Seed of the hash */
@@ -244,34 +242,21 @@ static uint64_t box_gpu_star_reserve(
     return offset;
 }
 
-/** Write the uniform of a star field as a view draws it.
+/** Write the uniform of a star field.
  *
  * @param s The record of the field
- * @param view_proj Projection times view matrix of the view
- * @param width Width of the target in pixels
- * @param height Height of the target in pixels
  * @param out Receives the uniform
  */
 static void box_gpu_star_uniforms(
     const box_render_star_field_t *s,
-    mat4 view_proj,
-    uint32_t width,
-    uint32_t height,
     box_gpu_star_uniforms_t *out)
 {
-    mat4 rotation = GLM_MAT4_IDENTITY_INIT;
     int32_t k;
     ecs_os_memset_t(out, 0, box_gpu_star_uniforms_t);
     for (k = 0; k < 3; k ++) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, s->rotation[k]), rotation[k]);
-        rotation[k][3] = 0.0f;
+        glm_vec3_copy(ECS_CONST_CAST(float*, s->rotation[k]), out->rotation[k]);
     }
 
-    glm_mat4_mul(view_proj, rotation, out->clip_from_local);
-    out->viewport[0] = (float)width;
-    out->viewport[1] = (float)height;
-    out->viewport[2] = 1.0f / (float)width;
-    out->viewport[3] = 1.0f / (float)height;
     out->params[0] = s->brightness;
     out->params[1] = s->falloff;
     out->params[2] = s->size;
@@ -287,7 +272,6 @@ static void box_gpu_star_uniforms(
 bool box_gpu_star_fields_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v)
@@ -302,16 +286,10 @@ bool box_gpu_star_fields_draw(
         goto done;
     }
 
-    uint32_t width = (uint32_t)(t->desc.render_width > 0 ? t->desc.render_width : 1);
-    uint32_t height = (uint32_t)(t->desc.render_height > 0 ? t->desc.render_height : 1);
     const box_render_star_field_t *fields = ecs_vec_get_t(
         &packet->star_fields, box_render_star_field_t, v->star_first);
     uint64_t offset = box_gpu_star_reserve(gpu,
         (uint64_t)v->star_count * BOX_GPU_STAR_UNIFORM_STRIDE);
-    mat4 proj, view_proj;
-    box_camera_projection(&v->camera_data,
-        (float)t->desc.point_width, (float)t->desc.point_height, proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = f->buffer,
@@ -327,7 +305,7 @@ bool box_gpu_star_fields_draw(
         }
 
         uint64_t at = offset + (uint64_t)i * BOX_GPU_STAR_UNIFORM_STRIDE;
-        box_gpu_star_uniforms(&fields[i], view_proj, width, height, &u);
+        box_gpu_star_uniforms(&fields[i], &u);
         wgpuQueueWriteBuffer(gpu->queue, f->buffer, at, &u, sizeof(u));
         entry.offset = at;
         WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device,

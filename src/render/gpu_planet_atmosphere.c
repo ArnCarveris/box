@@ -38,9 +38,6 @@ typedef struct box_gpu_planet_uniforms_t {
     float center[4];                /**< World center, km per world unit */
     float sun[4];                   /**< Direction toward the sun, Mie anisotropy */
     float sun_color[4];             /**< Top of atmosphere irradiance, intensity */
-    float viewport[4];              /**< Inverse render width and height */
-    mat4 view_proj;                 /**< World to clip space of the target */
-    mat4 inv_view_proj;             /**< Clip space of the target to world */
 } box_gpu_planet_uniforms_t;
 
 /** Bytes a draw takes in the buffer */
@@ -513,7 +510,6 @@ static uint64_t box_gpu_planet_reserve(
 bool box_gpu_planets_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -536,14 +532,7 @@ bool box_gpu_planets_draw(
     const uint64_t stride = BOX_GPU_PLANET_UNIFORM_STRIDE;
     uint64_t offset = box_gpu_planet_reserve(gpu, stride * (uint64_t)v->planet_count);
     box_gpu_planet_uniforms_t u;
-    mat4 proj;
     ecs_os_memset_t(&u, 0, box_gpu_planet_uniforms_t);
-    box_camera_projection(&v->camera_data,
-        (float)t->desc.point_width, (float)t->desc.point_height, proj);
-    glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), u.view_proj);
-    glm_mat4_inv(u.view_proj, u.inv_view_proj);
-    u.viewport[0] = 1.0f / (float)(t->desc.render_width > 0 ? t->desc.render_width : 1);
-    u.viewport[1] = 1.0f / (float)(t->desc.render_height > 0 ? t->desc.render_height : 1);
     for (i = 0; i < v->planet_count; i ++) {
         const box_render_planet_atmos_t *planet = &planets[i];
         WGPUTextureView transmittance = NULL, multi = NULL;

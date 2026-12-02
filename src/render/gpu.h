@@ -2717,7 +2717,6 @@ bool box_gpu_planets_ready(
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
  * view at 0
- * @param t The target, whose size the projection follows
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2727,7 +2726,6 @@ bool box_gpu_planets_ready(
 bool box_gpu_planets_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
@@ -2860,7 +2858,6 @@ typedef enum box_gpu_fog_segment_t {
 
 /** Uniforms of the height fog, matching HeightFog in etc/shaders/include/height_fog.wgsl */
 typedef struct box_gpu_height_fog_t {
-    mat4 inv_view_proj;             /**< Inverse of the projection times the view matrix */
     float color[4];                 /**< Linear fog color, density */
     float params[4];                /**< Falloff, base height, max opacity, 1 when lit */
     float sun[4];                   /**< Direction toward the sun, 1 when there is one */
@@ -2878,7 +2875,6 @@ typedef struct box_gpu_height_fog_t {
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
  * view at 0
- * @param t The target, whose size the projection follows
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2948,7 +2944,6 @@ bool box_gpu_star_fields_ready(
  *
  * @param gpu The backend
  * @param pass The render pass of the view, with the bind group of the view at 0
- * @param t The target, whose size the projection and the pixels of the stars follow
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view
@@ -2958,7 +2953,6 @@ bool box_gpu_star_fields_ready(
 bool box_gpu_star_fields_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
-    const box_gpu_target_t *t,
     WGPUTextureFormat format,
     const box_render_packet_t *packet,
     const box_render_view_t *v);
@@ -3256,6 +3250,7 @@ bool box_gpu_effects_height_fog(
  * @param encoder The encoder of the frame
  * @param packet The packet
  * @param v The view, whose forward pass rendered into the image box_gpu_effects_begin returned
+ * @param slot Slot of the uniforms of the view in the view buffer
  * @param color The texture view of the target the views render into
  */
 void box_gpu_effects_run(
@@ -3264,6 +3259,7 @@ void box_gpu_effects_run(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    int32_t slot,
     WGPUTextureView color);
 
 /** Release the HDR targets and effect state that the targets of a packet did not use, and the

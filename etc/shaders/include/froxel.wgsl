@@ -7,14 +7,13 @@
 // The injected grid is temporal: the cells of the previous frame of the view are found through
 // its slicing, prev_depth_plane and prev_range.
 //
-// The includer declares the Froxel uniform as froxel.
+// The includer declares the Froxel uniform as froxel and the View uniform as view.
 #pragma once
 
 #include "froxel_share.wgsl"
+#include "view.wgsl"
 
 struct Froxel {
-    // Clip space of the target to world, as View.inv_view_proj
-    inv_view_proj: mat4x4f,
     // Plane whose dot product with a world position (w 1) is its view depth
     depth_plane: vec4f,
     // x, y: cells across and down, z: slices, w: fog volumes of the view
@@ -44,12 +43,6 @@ struct FroxelRay {
     dir: vec3f,
 };
 
-// World position of a uv of the image, (0, 0) at its top left, at a clip depth.
-fn froxel_world(uv: vec2f, depth: f32) -> vec3f {
-    let p = froxel.inv_view_proj * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
-    return p.xyz / p.w;
-}
-
 // View depth of a world position.
 fn froxel_view_depth(p: vec3f) -> f32 {
     return dot(froxel.depth_plane, vec4f(p, 1.0));
@@ -58,8 +51,8 @@ fn froxel_view_depth(p: vec3f) -> f32 {
 // Ray of the grid through a uv of the image, from two points of it in reversed Z: the near plane
 // at 1 and a farther one at 0.5, finite with an infinite far plane too.
 fn froxel_ray(uv: vec2f) -> FroxelRay {
-    let a = froxel_world(uv, 1.0);
-    let b = froxel_world(uv, 0.5);
+    let a = view_world(uv, 1.0);
+    let b = view_world(uv, 0.5);
     let da = froxel_view_depth(a);
     let db = froxel_view_depth(b);
     var r: FroxelRay;

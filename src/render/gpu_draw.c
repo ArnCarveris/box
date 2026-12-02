@@ -1178,7 +1178,7 @@ static bool box_gpu_draw_particles(
         vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
         wgpuRenderPassEncoderSetBindGroup(vp->pass, 0, group, 1, &offset);
         if (vp->planets) {
-            box_gpu_planets_draw(gpu, vp->pass, t, format, packet, v, vp->depth);
+            box_gpu_planets_draw(gpu, vp->pass, format, packet, v, vp->depth);
         }
 
         if (vp->fog) {
@@ -1370,7 +1370,7 @@ static void box_gpu_draw_batches(
 
         if (!stars && !mesh) {
             stars = true;
-            if (box_gpu_star_fields_draw(gpu, vp->pass, t, format, packet, v)) {
+            if (box_gpu_star_fields_draw(gpu, vp->pass, format, packet, v)) {
                 bound = NULL;
                 material = NULL;
                 instances = NULL;
@@ -1432,7 +1432,7 @@ static void box_gpu_draw_batches(
     }
 
     if (!stars) {
-        box_gpu_star_fields_draw(gpu, vp->pass, t, format, packet, v);
+        box_gpu_star_fields_draw(gpu, vp->pass, format, packet, v);
     }
 
     if (!particles) {
@@ -1801,7 +1801,7 @@ void box_gpu_draw_views(
         }
 
         if (hdr) {
-            box_gpu_effects_run(gpu, t, encoder, packet, v, color);
+            box_gpu_effects_run(gpu, t, encoder, packet, v, slot, color);
         }
 
         if (box_gpu_debug_enabled(v)) {

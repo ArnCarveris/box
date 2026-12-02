@@ -20,7 +20,7 @@
 #define BOX_GPU_FOG_UNIFORM_STRIDE (256u)
 
 /** Bytes of the uniform of a pass, Froxel in froxel.wgsl */
-#define BOX_GPU_FOG_UNIFORM_SIZE (176u)
+#define BOX_GPU_FOG_UNIFORM_SIZE (sizeof(box_gpu_fog_uniforms_t))
 
 /** Smallest buffer of the passes of a packet in bytes */
 #define BOX_GPU_FOG_BUFFER_MIN (16384u)
@@ -38,7 +38,6 @@
 
 /** Uniform of a pass, matching Froxel in froxel.wgsl */
 typedef struct box_gpu_fog_uniforms_t {
-    mat4 inv_view_proj;             /**< Clip space of the target to world */
     float depth_plane[4];           /**< World position to view depth */
     uint32_t grid[4];               /**< Cells across and down, slices and volumes */
     float range[4];                 /**< Tile in pixels, view depth of the near plane and of
@@ -76,10 +75,13 @@ struct box_gpu_fog_volumes_t {
     WGPUBindGroupLayout inject_layout; /**< Records, uniform, noise, the cells written and the
                                      *   cells of the previous frame */
     WGPUBindGroupLayout integrate_layout; /**< Uniform, cells and the integrated grid written */
+    WGPUBindGroupLayout view_layout; /**< The uniforms of the view alone, which integrate binds
+                                     *   instead of the view group, as that samples the grid
+                                     *   integrate writes */
     WGPUBindGroupLayout apply_layout; /**< Records, uniform, depth, glass depth, integrated
                                        * grid, and the height fog and its sky color */
     WGPUPipelineLayout inject_pipeline_layout; /**< View group and inject_layout */
-    WGPUPipelineLayout integrate_pipeline_layout; /**< Empty group and integrate_layout */
+    WGPUPipelineLayout integrate_pipeline_layout; /**< view_layout and integrate_layout */
     WGPUPipelineLayout apply_pipeline_layout; /**< View group and apply_layout */
     WGPUComputePipeline inject;     /**< Pipeline of the inject entry point */
     WGPUComputePipeline integrate;  /**< Pipeline of the integrate entry point */
@@ -445,9 +447,20 @@ void box_gpu_fog_volumes_init(
     f->no_grid = box_gpu_fog_no_grid(gpu, WGPUTextureViewDimension_3D, &f->no_grid_view);
     f->no_sky = box_gpu_fog_no_grid(gpu, WGPUTextureViewDimension_2D, &f->no_sky_view);
     WGPUBindGroupLayout inject_groups[2] = { gpu->view_layout, f->inject_layout };
-    WGPUBindGroupLayout integrate_groups[2] = {
-        gpu->prepass_empty_layout, f->integrate_layout
-    };
+    f->view_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+        &(WGPUBindGroupLayoutDescriptor){
+            .entryCount = 1,
+            .entries = &(WGPUBindGroupLayoutEntry){
+                .binding = 0,
+                .visibility = WGPUShaderStage_Compute,
+                .buffer = {
+                    .type = WGPUBufferBindingType_Uniform,
+                    .hasDynamicOffset = true,
+                    .minBindingSize = sizeof(box_gpu_view_uniforms_t)
+                }
+            }
+        });
+    WGPUBindGroupLayout integrate_groups[2] = { f->view_layout, f->integrate_layout };
     WGPUBindGroupLayout apply_groups[2] = { gpu->view_layout, f->apply_layout };
     f->inject_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -537,6 +550,7 @@ void box_gpu_fog_volumes_fini(
     wgpuPipelineLayoutRelease(f->apply_pipeline_layout);
     wgpuBindGroupLayoutRelease(f->inject_layout);
     wgpuBindGroupLayoutRelease(f->integrate_layout);
+    wgpuBindGroupLayoutRelease(f->view_layout);
     wgpuBindGroupLayoutRelease(f->apply_layout);
     ecs_os_free(f);
     gpu->fog_volumes = NULL;
@@ -779,7 +793,7 @@ static void box_gpu_fog_uniforms(
     const box_render_view_t *v,
     box_gpu_fog_uniforms_t *u)
 {
-    mat4 proj, view_proj;
+    mat4 proj, view_proj, inv_view_proj;
     vec4 near_point = { 0, 0, 1, 1 };
     int32_t grid[3];
     int32_t k;
@@ -787,12 +801,12 @@ static void box_gpu_fog_uniforms(
     box_camera_projection(&v->camera_data,
         (float)t->desc.point_width, (float)t->desc.point_height, proj);
     glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
-    glm_mat4_inv(view_proj, u->inv_view_proj);
+    glm_mat4_inv(view_proj, inv_view_proj);
     for (k = 0; k < 4; k ++) {
         u->depth_plane[k] = -v->view_matrix[k][2];
     }
 
-    glm_mat4_mulv(u->inv_view_proj, near_point, near_point);
+    glm_mat4_mulv(inv_view_proj, near_point, near_point);
     float w = fabsf(near_point[3]) > 1e-12f ? near_point[3] : 1.0f;
     float near_ = (u->depth_plane[0] * near_point[0] + u->depth_plane[1] * near_point[1] +
         u->depth_plane[2] * near_point[2]) / w + u->depth_plane[3];
@@ -1148,6 +1162,16 @@ void box_gpu_fog_volumes_inject(
             .entryCount = 3,
             .entries = integrate
         });
+    WGPUBindGroup view_group = wgpuDeviceCreateBindGroup(gpu->device,
+        &(WGPUBindGroupDescriptor){
+            .layout = f->view_layout,
+            .entryCount = 1,
+            .entries = &(WGPUBindGroupEntry){
+                .binding = 0,
+                .buffer = gpu->view_buffer,
+                .size = sizeof(box_gpu_view_uniforms_t)
+            }
+        });
     uint32_t view_offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
     wgpuComputePassEncoderSetPipeline(pass, f->inject);
@@ -1158,7 +1182,7 @@ void box_gpu_fog_volumes_inject(
         (g->size[1] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[2] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP);
     wgpuComputePassEncoderSetPipeline(pass, f->integrate);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, gpu->prepass_empty, 0, NULL);
+    wgpuComputePassEncoderSetBindGroup(pass, 0, view_group, 1, &view_offset);
     wgpuComputePassEncoderSetBindGroup(pass, 1, integrate_group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(pass,
         (g->size[0] + BOX_FROXEL_INTEGRATE_GROUP - 1) / BOX_FROXEL_INTEGRATE_GROUP,
@@ -1167,6 +1191,7 @@ void box_gpu_fog_volumes_inject(
     wgpuComputePassEncoderRelease(pass);
     wgpuBindGroupRelease(inject_group);
     wgpuBindGroupRelease(integrate_group);
+    wgpuBindGroupRelease(view_group);
     g->used = f->packet;
     gpu->pending.fog_dispatches += 2;
     for (i = 0; i < 3; i ++) {

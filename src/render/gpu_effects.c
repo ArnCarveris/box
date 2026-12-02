@@ -176,7 +176,7 @@ void box_gpu_effects_init(
 {
     box_gpu_effects_t *fx = ecs_os_calloc_t(box_gpu_effects_t);
     WGPUShaderStage frag = WGPUShaderStage_Fragment;
-    WGPUBindGroupLayoutEntry entries[7] = {
+    WGPUBindGroupLayoutEntry entries[8] = {
         { .binding = 0, .visibility = frag, .texture = {
             .sampleType = WGPUTextureSampleType_Float,
             .viewDimension = WGPUTextureViewDimension_2D } },
@@ -194,7 +194,10 @@ void box_gpu_effects_init(
             .type = WGPUBufferBindingType_ReadOnlyStorage } },
         { .binding = 6, .visibility = frag, .texture = {
             .sampleType = WGPUTextureSampleType_Float,
-            .viewDimension = WGPUTextureViewDimension_3D } }
+            .viewDimension = WGPUTextureViewDimension_3D } },
+        { .binding = 7, .visibility = frag, .buffer = {
+            .type = WGPUBufferBindingType_Uniform,
+            .minBindingSize = sizeof(box_gpu_view_uniforms_t) } }
     };
     WGPUBindGroupLayoutEntry smaa[BOX_GPU_SMAA_BINDINGS] = {
         { .binding = 0, .visibility = frag, .texture = {
@@ -260,7 +263,7 @@ void box_gpu_effects_init(
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     uint32_t black = 0;
     fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 7, .entries = entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
     fx->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &fx->layout });
@@ -618,18 +621,24 @@ bool box_gpu_fx_draw(
 
     WGPUBuffer uniforms = pass->uniforms ? pass->uniforms : fx->no_uniforms;
     WGPUBuffer exposure = pass->exposure ? pass->exposure : fx->unit_exposure;
-    WGPUBindGroupEntry entries[7] = {
+    WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .textureView = pass->input },
         { .binding = 1, .sampler = fx->sampler },
         { .binding = 2, .buffer = uniforms, .size = BOX_GPU_FX_UNIFORMS },
         { .binding = 3, .textureView = ctx->t->depth_view },
         { .binding = 4, .textureView = pass->aux ? pass->aux : fx->placeholder_view },
         { .binding = 5, .buffer = exposure, .size = 4 * sizeof(float) },
-        { .binding = 6, .textureView = pass->lut ? pass->lut : fx->placeholder_3d_view }
+        { .binding = 6, .textureView = pass->lut ? pass->lut : fx->placeholder_3d_view },
+        {
+            .binding = 7,
+            .buffer = gpu->view_buffer,
+            .offset = ctx->view_offset,
+            .size = sizeof(box_gpu_view_uniforms_t)
+        }
     };
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = fx->layout,
-        .entryCount = 7,
+        .entryCount = 8,
         .entries = entries
     });
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
@@ -1715,6 +1724,7 @@ void box_gpu_effects_run(
     WGPUCommandEncoder encoder,
     const box_render_packet_t *packet,
     const box_render_view_t *v,
+    int32_t slot,
     WGPUTextureView color)
 {
     box_gpu_effects_t *fx = gpu->effects;
@@ -1726,7 +1736,14 @@ void box_gpu_effects_run(
         goto done;
     }
 
-    box_gpu_fx_ctx_t ctx = { .t = t, .ft = ft, .encoder = encoder, .packet = packet, .v = v };
+    box_gpu_fx_ctx_t ctx = {
+        .t = t,
+        .ft = ft,
+        .encoder = encoder,
+        .packet = packet,
+        .v = v,
+        .view_offset = (uint64_t)slot * BOX_GPU_VIEW_STRIDE
+    };
     for (i = 0; i < v->effect_count; i ++) {
         const box_render_effect_t *e = ecs_vec_get_t(
             &packet->effects, box_render_effect_t, v->effect_first + i);

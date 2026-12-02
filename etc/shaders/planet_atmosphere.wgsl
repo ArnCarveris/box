@@ -10,8 +10,9 @@
 // transmittance and multi scattering LUTs of the planet (atmosphere.wgsl). The target is
 // multiplied by the mean transmittance and gets the in scattered light added.
 //
-// Group 0 is the view group of the forward pass, which this shader does not read.
+// Group 0 is the view group of the forward pass, of which this shader reads the View.
 #include "include/atmosphere_common.wgsl"
+#include "include/view.wgsl"
 
 // Steps of a march along the longest chord of the shell, the one that grazes the ground
 const SHELL_STEPS: f32 = 32.0;
@@ -43,14 +44,9 @@ struct Planet {
     sun: vec4f,
     // rgb: top of atmosphere irradiance of the sun, w: scale of the in scattered light
     sun_color: vec4f,
-    // xy: inverse of the render width and height in pixels
-    viewport: vec4f,
-    // world to clip space of the view
-    view_proj: mat4x4f,
-    // clip to world space of the view
-    inv_view_proj: mat4x4f,
 };
 
+@group(0) @binding(0) var<uniform> view: View;
 @group(1) @binding(0) var<uniform> u: Planet;
 @group(1) @binding(1) var depth_texture: texture_depth_2d;
 @group(1) @binding(2) var transmittance_lut: texture_2d<f32>;
@@ -80,7 +76,7 @@ fn vs(@builtin(vertex_index) vertex: u32) -> @builtin(position) vec4f {
     let s = CORNERS[vertex % 6u];
     let extent = u.radii.y / max(u.center.w, 1e-30);
     let world = u.center.xyz + (FACE_N[face] + FACE_U[face] * s.x + FACE_V[face] * s.y) * extent;
-    var clip = u.view_proj * vec4f(world, 1.0);
+    var clip = view.view_proj * vec4f(world, 1.0);
     clip.z = max(clip.z, 0.0);
     return clip;
 }
@@ -92,18 +88,12 @@ fn interleaved_gradient_noise(p: vec2f) -> f32 {
     return fract(52.9829189 * fract(0.06711056 * q.x + 0.00583715 * q.y));
 }
 
-// World position of a uv of the image at a clip depth.
-fn world_at(uv: vec2f, depth: f32) -> vec3f {
-    let h = u.inv_view_proj * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
-    return h.xyz / h.w;
-}
-
 @fragment
 fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
-    let uv = pos.xy * u.viewport.xy;
+    let uv = pos.xy * view.viewport.zw;
     let depth = textureLoad(depth_texture, vec2i(pos.xy), 0);
-    let origin = world_at(uv, 1.0);
-    let ray = world_at(uv, max(depth, 1e-7)) - origin;
+    let origin = view_world(uv, 1.0);
+    let ray = view_world(uv, max(depth, 1e-7)) - origin;
     let scene = length(ray);
     if (!(scene > 0.0)) {
         discard;

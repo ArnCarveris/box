@@ -1,7 +1,7 @@
 // Uniforms of a view: its camera and projection, ambient light, the cluster grid of its lights,
 // its shadows, fog, water and temporal state. The light and cluster members are described in
 // lights.wgsl, the shadow members in shadow.wgsl, spot_shadow.wgsl and point_shadow.wgsl, the
-// cookie members in cookie.wgsl.
+// cookie members in cookie.wgsl. The includer declares the View uniform as view.
 #pragma once
 
 struct View {
@@ -108,3 +108,9 @@ struct View {
     // in the camera the view culls with
     shadow_plane: vec4f,
 };
+
+// World position of a uv of the image, (0, 0) at its top left, at a clip depth.
+fn view_world(uv: vec2f, depth: f32) -> vec3f {
+    let p = view.inv_view_proj * vec4f(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, depth, 1.0);
+    return p.xyz / p.w;
+}

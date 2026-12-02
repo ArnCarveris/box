@@ -196,6 +196,7 @@ typedef struct box_gpu_fx_ctx_t {
     WGPUCommandEncoder encoder;     /**< The encoder of the frame */
     const box_render_packet_t *packet; /**< The packet */
     const box_render_view_t *v;     /**< The view */
+    uint64_t view_offset;           /**< Offset of the uniforms of the view in the view buffer */
     WGPUTextureView input;          /**< Image so far */
     WGPUTextureView output;         /**< Image the effect writes */
     WGPUTextureFormat format;       /**< Format of the output */

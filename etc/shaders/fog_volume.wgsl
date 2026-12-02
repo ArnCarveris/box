@@ -634,7 +634,7 @@ fn slice_share(uv: vec2f, s: f32, f: f32) -> f32 {
 fn lookup(uv: vec2f, depth: f32) -> vec4f {
     var d = froxel.range.z;
     if (depth > 0.0) {
-        d = froxel_view_depth(froxel_world(uv, depth));
+        d = froxel_view_depth(view_world(uv, depth));
     }
 
     let slices = f32(froxel.grid.z);

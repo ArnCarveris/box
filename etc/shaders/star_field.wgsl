@@ -8,6 +8,8 @@
 // at most two by two pixels nearest its center, so it is dimmer, not larger, and keeps its energy
 // wherever it falls between pixels.
 
+#include "include/view.wgsl"
+
 const PI: f32 = 3.14159265358979;
 
 // Odd constant the hash keys of a star and of its values are spread by.
@@ -17,10 +19,8 @@ const GOLDEN: u32 = 0x9e3779b9u;
 const MIN_RADIUS: f32 = 0.5;
 
 struct StarDraw {
-    // Clip space of the view from the local space of the field, applied to directions (w 0)
-    clip_from_local: mat4x4f,
-    // Width and height of the target in pixels, then their inverses
-    viewport: vec4f,
+    // World space from the local space of the field, applied to directions
+    rotation: mat3x3f,
     // brightness, falloff, size, saturation
     params: vec4f,
     // temperature_min, temperature_max, band, band_width in radians
@@ -31,6 +31,7 @@ struct StarDraw {
     pad1: u32,
 };
 
+@group(0) @binding(0) var<uniform> view: View;
 @group(1) @binding(0) var<uniform> draw: StarDraw;
 
 struct VsOut {
@@ -101,7 +102,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
 
     let rxz = sqrt(max(1.0 - y * y, 0.0));
     let local = vec3f(rxz * cos(phi), y, rxz * sin(phi));
-    let clip = draw.clip_from_local * vec4f(local, 0.0);
+    let clip = view.view_proj * vec4f(draw.rotation * local, 0.0);
     if (clip.w <= 1e-6) {
         return out;
     }
@@ -125,7 +126,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
         vec2f(-1.0, -1.0), vec2f(1.0, 1.0), vec2f(-1.0, 1.0));
     let extent = drawn + 1.0;
     let offset = corners[vi % 6u] * extent;
-    let ndc = clip.xy / clip.w + offset * 2.0 * draw.viewport.zw;
+    let ndc = clip.xy / clip.w + offset * 2.0 * view.viewport.zw;
     out.position = vec4f(ndc, 0.0, 1.0);
     out.offset = offset;
     out.radius = drawn;
