@@ -835,6 +835,12 @@
                     "deleted_script_stops_waiting",
                     "no_scope_rejects"
                 ]
+            },
+            {
+                "id": "Hooks",
+                "testcases": [
+                    "owning_components_have_hooks"
+                ]
             }
         ]
     }
