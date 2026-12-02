@@ -137,138 +137,202 @@ static size_t box_gpu_map_constants(
     return count + 2;
 }
 
-/** Create the forward pipeline of a shader, color format, blend mode, back face mode, alpha
- * test and depth mode.
+/** Depth state of a pipeline of the forward cache */
+typedef enum box_gpu_depth_mode_t {
+    BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
+    BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
+    BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
+    BOX_GPU_DEPTH_COUNT             /**< Depth prepass counting the overdraw of a view */
+} box_gpu_depth_mode_t;
+
+/** The state a forward, depth prepass or terrain bake pipeline is created for, with the
+ * exclusions between its variants applied (box_gpu_forward_state). Distinct states are distinct
+ * pipelines; box_gpu_forward_key packs it into the key of the forward cache. */
+typedef struct box_gpu_forward_state_t {
+    uint64_t shader : 11;           /**< Shader handle */
+    uint64_t format : 12;           /**< Format of the color target, Undefined for a depth
+                                     *   prepass, the count format for an overdraw count, the
+                                     *   bake format for a terrain bake */
+    uint64_t features : 15;         /**< BOX_RENDER_OVERRIDE_SCENE overrides of the mesh shaders
+                                     *   (box_render_mesh_overrides) */
+    uint64_t depth : 2;             /**< box_gpu_depth_mode_t */
+    uint64_t blend : 4;             /**< BlendMode, Opaque writes depth and does not blend */
+    uint64_t cull : 1;              /**< The back faces are culled (BackFaceCull) */
+    uint64_t cutout : 1;            /**< The fragment stage of a mesh shader alpha tests */
+    uint64_t transmissive : 1;      /**< The fragments of a mesh shader sample the opaque
+                                     *   snapshot: no blending, no depth writes */
+    uint64_t water : 1;             /**< The transmissive fragments of the extended mesh shader
+                                     *   are of Water shapes (the water override) */
+    uint64_t distortion : 1;        /**< The transmissive fragments of the extended mesh shader
+                                     *   offset the snapshot (the material_distortion override) */
+    uint64_t texture_blend : 1;     /**< The fragments blend the layers of a TextureBlend with
+                                     *   the blend group (blend_mesh_layout) */
+    uint64_t surface : 1;           /**< The instances are parametric surfaces (vs_surface) */
+    uint64_t mirrored : 1;          /**< The front faces wind clockwise, for a planar
+                                     *   reflection */
+    uint64_t wind : 1;              /**< The vertex stage moves the vertices by their WindSway
+                                     *   (the material_wind override) */
+    uint64_t layers : 1;            /**< The batch has TextureLayers: the layers module of the
+                                     *   shader, applied unless transmissive without water, or
+                                     *   for a depth prepass the layers layouts */
+    uint64_t data : 1;              /**< The vertex stage reads the per vertex data stream
+                                     *   (box_gpu_vertex_data) */
+    uint64_t range : 1;             /**< The instances dither their DrawRange (the draw_range
+                                     *   override) */
+    uint64_t impostor : 1;          /**< The instances are impostor cards (the _impostor entry
+                                     *   points), opaque and not culled */
+    uint64_t emissive_map : 1;      /**< The fragment stage samples the emissive map
+                                     *   (material_emissive_map), set where it has no constant */
+    uint64_t orm_map : 1;           /**< The fragment stage samples the ORM map
+                                     *   (material_orm_map), set where it has no constant */
+    uint64_t box_shadow : 1;        /**< The fragments of the 2D shape shader are shadows
+                                     *   (fs_shadow) */
+    uint64_t slice : 1;             /**< The 2D shapes are Rects with an ImageSlice (fs_slice) */
+    uint64_t polygon : 1;           /**< The 2D shapes are polygons (Polygon2D) */
+    uint64_t terrain_bake : 1;      /**< The pipeline bakes the layers of terrain tiles
+                                     *   (box_gpu_terrain_bake_pipeline) */
+} box_gpu_forward_state_t;
+
+/** Pack the state of a pipeline into its key in the forward cache.
  *
- * The 2D shape shader blends its edges in the opaque pass too and draws over equal depths, so
- * coplanar shapes draw in order; it lifts the depth of a fragment by the rank of its instance,
- * so the order holds where coplanar quads interpolate their depths differently.
+ * @param s The state
+ * @return The key, distinct for every distinct state
+ */
+static uint64_t box_gpu_forward_key(
+    const box_gpu_forward_state_t *s)
+{
+    return ((uint64_t)s->shader << 52) | ((uint64_t)s->format << 40) |
+        ((uint64_t)s->features << 25) | ((uint64_t)s->depth << 23) |
+        ((uint64_t)s->blend << 19) | ((uint64_t)s->cull << 18) | ((uint64_t)s->cutout << 17) |
+        ((uint64_t)s->transmissive << 16) | ((uint64_t)s->water << 15) |
+        ((uint64_t)s->distortion << 14) | ((uint64_t)s->texture_blend << 13) |
+        ((uint64_t)s->surface << 12) | ((uint64_t)s->mirrored << 11) |
+        ((uint64_t)s->wind << 10) | ((uint64_t)s->layers << 9) | ((uint64_t)s->data << 8) |
+        ((uint64_t)s->range << 7) | ((uint64_t)s->impostor << 6) |
+        ((uint64_t)s->emissive_map << 5) | ((uint64_t)s->orm_map << 4) |
+        ((uint64_t)s->box_shadow << 3) | ((uint64_t)s->slice << 2) |
+        ((uint64_t)s->polygon << 1) | (uint64_t)s->terrain_bake;
+}
+
+/** Fill the state of the forward pipeline of a batch, applying the exclusions between the
+ * variants once.
  *
- * Mesh pipelines set the overrides of box_render_mesh_overrides, their vertex stage those it
- * reads; blend mode and alpha test are in the DrawKind of the material group (box_gpu_draw_kind).
- * The 2D shape shader sets blend_mode.
+ * The 2D shape shader blends its edges in the opaque pass too and is never alpha tested,
+ * transmissive, layered or Equal. Water and distortion need the transmissive extended mesh
+ * shader.
+ *
+ * A transmissive pipeline does not alpha test and does not draw after the prepass. Impostor
+ * cards read the per vertex data and are not culled.
  *
  * @param gpu The backend
- * @param handle Handle of the shader, a mesh shader or the 2D shape shader
- * @param shader The shader module
+ * @param b The batch
  * @param format The format of the color target
- * @param blend The BlendMode, Opaque writes depth and does not blend
- * @param back_face The BackFaceMode, BackFaceCull culls the back faces
- * @param cutout Whether the fragment stage alpha tests (the cutout entry points of the mesh
- * shaders); ignored by the 2D shape shader and after a depth prepass
- * @param transmissive Whether the fragments sample the opaque snapshot (the transmissive
- * constant of mesh_extended.wgsl): no blending, no depth writes, compare Greater; ignored by the
- * 2D shape shader
- * @param water Whether the fragments are of Water shapes, transmissive too: the water constant
- * of the extended mesh shader, without a TextureBlend; ignored by the other shaders
- * @param distortion Whether the transmissive fragments of the extended mesh shader offset the
- * snapshot by the noise of their Distortion (the material_distortion constant, Scene.distortion);
- * ignored by the other pipelines
- * @param equal Whether the pipeline draws after a depth prepass: compare Equal, no depth
- * writes, no alpha test; ignored by the 2D shape shader
- * @param box_shadow Whether the fragments are shadows of 2D shapes, shaded by the fs_shadow
- * entry point of the 2D shape shader; ignored by the mesh shader
- * @param slice Whether the fragments are of Rects with an ImageSlice, shaded by the fs_slice
- * entry point of the 2D shape shader; ignored by the mesh shader and for shadows
- * @param texture_blend Whether the fragments blend the layers of a TextureBlend: the fs_blend
- * entry point of the mesh shader with the blend group (blend_mesh_layout), alpha tested,
- * blended or transmissive as the other arguments say; ignored by the 2D shape shader
- * @param polygon Whether the instances are polygons (Polygon2D): the polygon variant of the
- * vertex stage of the 2D shape shader (its polygon constant) with the fs_polygon entry point,
- * or for shadows the plain vertex stage with fs_shadow_polygon; ignored by the mesh shader and
- * for sliced shapes
- * @param surface Whether the instances are parametric surfaces, placed by the vs_surface entry
- * point of the mesh shaders; ignored by the 2D shape shader
- * @param features BOX_RENDER_OVERRIDE_SCENE overrides of the mesh shaders from the features of
- * the scene it draws (box_render_mesh_overrides); ignored by the 2D shape shader
- * @param mirrored Whether the view is mirrored (a planar reflection), which turns the winding of
- * the front faces to clockwise
- * @param wind Whether the vertex stage moves the vertices by the WindSway of their material
- * (the material_wind constant of the mesh shaders); ignored by the 2D shape shader
- * @param layers Whether the fragments apply TextureLayers: the _layers entry points of the
- * layers module of the mesh shader (shader, box_render_mesh_layers) with the layers layouts
- * (box_gpu_layer_pipeline_layout), fs_water_layers for water; ignored by the 2D shape shader
- * and for the other transmissive pipelines
- * @param data Whether the mesh has per vertex data: the vs_data and vs_surface_data entry points
- * read it from a third vertex buffer (box_gpu_vertex_data); ignored by the 2D shape shader
- * @param range Whether the instances have a DrawRange (the draw_range constant of both stages
- * of the mesh shaders), which dithers their fades; ignored by the 2D shape shader. With equal
- * only the vertex stage gets it: the Equal test already rejects what the prepass dithered out,
- * and a fragment stage that can discard loses early depth
- * @param impostor Whether the instances are impostor cards: vs_impostor and fs_impostor of the
- * mesh shader (fs_impostor_equal after a depth prepass) with the per vertex data and no face
- * culling
- * @param emissive_map Whether the batch binds an emissive map (the material_emissive_map
- * constant of the fragment stage of the mesh shaders); ignored by the other shaders
- * @param orm_map Whether the batch binds an ORM map (material_orm_map); ignored by the other
- * shaders
+ * @param equal Whether the view draws a depth prepass, so a batch the prepass draws tests Equal
+ * @param mirrored Whether the view is a planar reflection
+ * @param out Receives the state
+ * @return Whether the batch has a forward pipeline
+ */
+static bool box_gpu_forward_state(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    WGPUTextureFormat format,
+    bool equal,
+    bool mirrored,
+    box_gpu_forward_state_t *out)
+{
+    bool shape2d = b->pipeline == BOX_RENDER_SHADER_SHAPE2D;
+    bool mesh = box_render_is_mesh(b->pipeline);
+    bool extended = b->pipeline == BOX_RENDER_SHADER_MESH_EXTENDED;
+    bool terrain = b->pipeline == BOX_RENDER_SHADER_TERRAIN;
+    bool layered = box_gpu_layered(b);
+    bool transmissive = b->transmissive && !shape2d;
+    bool water = b->water && transmissive && extended;
+    bool texture_blend = box_gpu_texture_blends(b) && !water && !shape2d;
+    bool impostor = b->impostor && b->pipeline == BOX_RENDER_SHADER_MESH && !layered;
+    bool maps = !mesh || impostor || terrain;
+    bool box_shadow = shape2d && b->box_shadow;
+    bool slice = shape2d && b->slice && !box_shadow;
+    bool result = b->blend <= Max;
+    if (!result) {
+        goto done;
+    }
+
+    ecs_assert(b->pipeline < (1u << 11), ECS_INTERNAL_ERROR, NULL);
+    ecs_assert((uint32_t)format < (1u << 12), ECS_INTERNAL_ERROR, NULL);
+    equal = equal && box_gpu_prepass_draws(b) && !transmissive;
+    *out = (box_gpu_forward_state_t){
+        .shader = b->pipeline,
+        .format = format,
+        .features = box_render_mesh_overrides(b->pipeline, b->features, false, false) &
+            BOX_RENDER_OVERRIDE_SCENE,
+        .depth = equal ? BOX_GPU_DEPTH_EQUAL : BOX_GPU_DEPTH_GREATER,
+        .blend = b->blend,
+        .cull = b->back_face == BackFaceCull && !impostor,
+        .cutout = mesh && b->cutout && !transmissive && !equal,
+        .transmissive = transmissive,
+        .water = water,
+        .distortion = transmissive && extended && (b->features & BOX_RENDER_FEATURE_DISTORTION),
+        .texture_blend = texture_blend,
+        .surface = mesh && b->surface,
+        .mirrored = mirrored,
+        .wind = mesh && b->wind,
+        .layers = layered,
+        .data = !terrain && (impostor || (mesh && box_gpu_vertex_data(gpu, b))),
+        .range = mesh && box_render_batch_ranged(b),
+        .impostor = impostor,
+        .emissive_map = maps || b->textures[1],
+        .orm_map = maps || texture_blend || b->textures[2],
+        .box_shadow = box_shadow,
+        .slice = slice,
+        .polygon = shape2d && b->polygon && !slice
+    };
+done:
+    return result;
+}
+
+/** Create the forward pipeline of a state. The 2D shape shader draws over equal depths and lifts
+ * the depth of a fragment by the rank of its instance, so coplanar shapes draw in order.
+ *
+ * With an Equal depth test only the vertex stage of a mesh pipeline gets the draw_range
+ * override: the test already rejects what the prepass dithered out, and a fragment stage that
+ * can discard loses early depth.
+ *
+ * @param gpu The backend
+ * @param shader The shader module of the state
+ * @param s The state (box_gpu_forward_state)
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_forward_create(
     box_gpu_t *gpu,
-    uint32_t handle,
     WGPUShaderModule shader,
-    WGPUTextureFormat format,
-    uint32_t blend,
-    uint32_t back_face,
-    bool cutout,
-    bool transmissive,
-    bool water,
-    bool distortion,
-    bool equal,
-    bool box_shadow,
-    bool slice,
-    bool texture_blend,
-    bool polygon,
-    bool surface,
-    uint32_t features,
-    bool mirrored,
-    bool wind,
-    bool layers,
-    bool data,
-    bool range,
-    bool impostor,
-    bool emissive_map,
-    bool orm_map)
+    const box_gpu_forward_state_t *s)
 {
-    bool shape2d = handle == BOX_RENDER_SHADER_SHAPE2D;
-    bool extended = handle == BOX_RENDER_SHADER_MESH_EXTENDED;
-    bool terrain = handle == BOX_RENDER_SHADER_TERRAIN;
-    water = water && extended && transmissive;
-    distortion = distortion && extended && transmissive;
-    texture_blend = texture_blend && !water;
-    box_shadow = box_shadow && shape2d;
-    slice = slice && shape2d && !box_shadow;
-    polygon = polygon && shape2d && !slice;
-    texture_blend = texture_blend && !shape2d;
-    transmissive = transmissive && !shape2d;
-    equal = equal && !transmissive && !shape2d;
-    cutout = cutout && !shape2d && !transmissive && !equal;
-    surface = surface && !shape2d;
-    data = data && !shape2d;
-    const char *entry = box_shadow ? (polygon ? "fs_shadow_polygon" : "fs_shadow") :
-        polygon ? "fs_polygon" : slice ? "fs_slice" : cutout ? "fs_cutout" : "fs";
-    if (texture_blend) {
-        entry = cutout ? "fs_blend_cutout" : "fs_blend";
+    uint32_t blend = (uint32_t)s->blend;
+    bool shape2d = s->shader == BOX_RENDER_SHADER_SHAPE2D;
+    bool extended = s->shader == BOX_RENDER_SHADER_MESH_EXTENDED;
+    bool terrain = s->shader == BOX_RENDER_SHADER_TERRAIN;
+    bool mesh = box_render_is_mesh((uint32_t)s->shader);
+    bool equal = s->depth == BOX_GPU_DEPTH_EQUAL;
+    bool layers = s->layers && !shape2d && (s->water || !s->transmissive);
+    const char *entry = s->box_shadow ? (s->polygon ? "fs_shadow_polygon" : "fs_shadow") :
+        s->polygon ? "fs_polygon" : s->slice ? "fs_slice" : s->cutout ? "fs_cutout" : "fs";
+    if (s->texture_blend) {
+        entry = s->cutout ? "fs_blend_cutout" : "fs_blend";
     }
 
-    layers = layers && !shape2d && (water || !transmissive);
     if (layers) {
-        entry = texture_blend ? (cutout ? "fs_blend_cutout_layers" : "fs_blend_layers")
-            : (cutout ? "fs_cutout_layers" : "fs_layers");
-        entry = water ? "fs_water_layers" : entry;
+        entry = s->texture_blend
+            ? (s->cutout ? "fs_blend_cutout_layers" : "fs_blend_layers")
+            : (s->cutout ? "fs_cutout_layers" : "fs_layers");
+        entry = s->water ? "fs_water_layers" : entry;
     }
 
-    impostor = impostor && handle == BOX_RENDER_SHADER_MESH && !layers;
-    if (impostor) {
+    if (s->impostor) {
         entry = equal ? "fs_impostor_equal" : "fs_impostor";
-        data = true;
-        back_face = BackFacePlain;
     }
 
     if (terrain) {
-        entry = texture_blend ? "fs_terrain" : "fs_terrain_plain";
-        data = false;
+        entry = s->texture_blend ? "fs_terrain" : "fs_terrain_plain";
     }
 
     WGPUCompareFunction compare = WGPUCompareFunction_Greater;
@@ -283,8 +347,8 @@ static WGPURenderPipeline box_gpu_forward_create(
     box_gpu_mesh_vertex_layout(buffers);
     box_gpu_blend_state(shape2d && blend == Opaque ? AlphaBlend : blend, &blend_state);
     WGPUColorTargetState target = {
-        .format = format,
-        .blend = (blend == Opaque && !shape2d) || transmissive ? NULL : &blend_state,
+        .format = (WGPUTextureFormat)s->format,
+        .blend = (blend == Opaque && !shape2d) || s->transmissive ? NULL : &blend_state,
         .writeMask = WGPUColorWriteMask_All
     };
     WGPUConstantEntry constant = {
@@ -293,33 +357,31 @@ static WGPURenderPipeline box_gpu_forward_create(
     };
     WGPUConstantEntry vertex_constant = {
         .key = { .data = "polygon", .length = WGPU_STRLEN },
-        .value = polygon && !box_shadow ? 1.0 : 0.0
+        .value = s->polygon && !s->box_shadow ? 1.0 : 0.0
     };
-    bool mesh = box_render_is_mesh(handle);
-    uint32_t overrides = (features & BOX_RENDER_OVERRIDE_SCENE) |
-        (water ? BOX_RENDER_OVERRIDE_WATER : 0u) |
-        (distortion ? BOX_RENDER_OVERRIDE_DISTORTION : 0u);
-    range = range && mesh;
+    uint32_t overrides = (uint32_t)s->features |
+        (s->water ? BOX_RENDER_OVERRIDE_WATER : 0u) |
+        (s->distortion ? BOX_RENDER_OVERRIDE_DISTORTION : 0u);
     WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
     size_t vertex_count = box_gpu_mesh_vertex_constants(overrides,
-        extended ? BOX_GPU_MESH_VERTEX_SCENE : BOX_GPU_MESH_VERTEX_PLAIN, wind, range,
+        extended ? BOX_GPU_MESH_VERTEX_SCENE : BOX_GPU_MESH_VERTEX_PLAIN, s->wind, s->range,
         vertex_constants);
     WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES + 3];
     box_gpu_feature_constants(overrides |
-        (transmissive && extended ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u), constants);
+        (s->transmissive && extended ? BOX_RENDER_OVERRIDE_TRANSMISSIVE : 0u), constants);
     size_t fragment_count = shape2d ? 1 : extended ? BOX_RENDER_MESH_OVERRIDES :
         mesh ? BOX_RENDER_MESH_OVERRIDES_PLAIN : 0;
     if (terrain) {
-        fragment_count = box_gpu_terrain_constants(features & BOX_RENDER_OVERRIDE_SCENE,
-            constants);
+        fragment_count = box_gpu_terrain_constants((uint32_t)s->features, constants);
     }
 
-    if (range && !equal) {
+    if (s->range && !equal) {
         constants[fragment_count ++] = box_gpu_draw_range;
     }
 
-    if (mesh && !terrain && !impostor) {
-        fragment_count = box_gpu_map_constants(emissive_map, orm_map, constants, fragment_count);
+    if (mesh && !terrain && !s->impostor) {
+        fragment_count = box_gpu_map_constants(s->emissive_map, s->orm_map, constants,
+            fragment_count);
     }
 
     WGPUFragmentState fragment = {
@@ -332,32 +394,32 @@ static WGPURenderPipeline box_gpu_forward_create(
     };
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = blend == Opaque && !equal && !transmissive
+        .depthWriteEnabled = blend == Opaque && !equal && !s->transmissive
             ? WGPUOptionalBool_True : WGPUOptionalBool_False,
         .depthCompare = compare,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
     WGPURenderPipelineDescriptor desc = {
-        .layout = layers ? box_gpu_layer_pipeline_layout(gpu, texture_blend)
-            : texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
+        .layout = layers ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
+            : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
         .vertex = {
             .module = shader,
             .entryPoint = {
-                .data = terrain ? "vs_terrain" : impostor ? "vs_impostor" : surface
-                    ? (data ? "vs_surface_data" : "vs_surface")
-                    : (data ? "vs_data" : "vs"),
+                .data = terrain ? "vs_terrain" : s->impostor ? "vs_impostor" : s->surface
+                    ? (s->data ? "vs_surface_data" : "vs_surface")
+                    : (s->data ? "vs_data" : "vs"),
                 .length = WGPU_STRLEN
             },
             .constantCount = shape2d ? 1 : mesh ? vertex_count : 0,
             .constants = shape2d ? &vertex_constant : mesh ? vertex_constants : NULL,
-            .bufferCount = data ? 3 : 2,
+            .bufferCount = s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
             .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = mirrored ? WGPUFrontFace_CW : WGPUFrontFace_CCW,
-            .cullMode = back_face == BackFaceCull ? WGPUCullMode_Back : WGPUCullMode_None
+            .frontFace = s->mirrored ? WGPUFrontFace_CW : WGPUFrontFace_CCW,
+            .cullMode = s->cull ? WGPUCullMode_Back : WGPUCullMode_None
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
@@ -367,80 +429,88 @@ static WGPURenderPipeline box_gpu_forward_create(
     return box_gpu_render_pipeline(gpu, &desc);
 }
 
-/** Create a depth prepass pipeline of a mesh shader and a back face mode.
+/** Fill the state of the depth prepass pipeline of a batch the prepass draws.
  *
- * It has no color target, writes the depth with compare Greater as an unlit view does, and has
- * the layout of the forward pass. Its vertex stage places the vertices as vs does: vs_depth
- * passes on the position only, vs_cutout what the alpha test reads.
+ * Its vertex stage reads the per vertex data only for an alpha test or a WindSway; impostor
+ * cards always read it and are not culled, terrain tiles never read it.
  *
- * fs_depth writes nothing, fs_depth_cutout discards as fs_cutout does and fs_depth_cutout_blend
- * as fs_blend_cutout does. With a count format the fs_count entry points discard the same and
- * add one to red (plain) or green (alpha tested) per fragment.
+ * @param gpu The backend
+ * @param b The batch, box_gpu_prepass_draws
+ * @param count Format of the overdraw count target, Undefined for a depth only prepass
+ * @param out Receives the state
+ */
+static void box_gpu_prepass_state(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    WGPUTextureFormat count,
+    box_gpu_forward_state_t *out)
+{
+    bool layers = box_gpu_layered(b);
+    bool impostor = b->impostor && b->pipeline == BOX_RENDER_SHADER_MESH && !layers;
+    bool terrain = b->pipeline == BOX_RENDER_SHADER_TERRAIN;
+    ecs_assert(b->pipeline < (1u << 11), ECS_INTERNAL_ERROR, NULL);
+    ecs_assert((uint32_t)count < (1u << 12), ECS_INTERNAL_ERROR, NULL);
+    *out = (box_gpu_forward_state_t){
+        .shader = b->pipeline,
+        .format = count,
+        .depth = count != WGPUTextureFormat_Undefined
+            ? BOX_GPU_DEPTH_COUNT : BOX_GPU_DEPTH_PREPASS,
+        .blend = Opaque,
+        .cull = b->back_face == BackFaceCull && !impostor,
+        .cutout = b->cutout,
+        .texture_blend = box_gpu_texture_blends(b),
+        .surface = b->surface,
+        .wind = b->wind,
+        .layers = layers,
+        .data = !terrain && (impostor ||
+            ((b->cutout || b->wind) && box_gpu_vertex_data(gpu, b))),
+        .range = box_render_batch_ranged(b),
+        .impostor = impostor,
+        .emissive_map = true,
+        .orm_map = true
+    };
+}
+
+/** Create a depth prepass pipeline of a state. It has no color target, writes the depth with
+ * compare Greater as an unlit view does, and has the layout of the forward pass.
+ *
+ * fs_depth writes nothing, fs_depth_cutout and fs_depth_cutout_blend discard as fs_cutout and
+ * fs_blend_cutout do, fs_depth_range dithers a DrawRange and the fs_count entry points count the
+ * fragments; impostor cards write the depth of their plane where they cover.
  *
  * @param gpu The backend
  * @param shader The module of the mesh shader of the batch
- * @param back_face The BackFaceMode, BackFaceCull culls the back faces
- * @param cutout Whether the fragments are alpha tested
- * @param texture_blend Whether the batch binds the blend group of a TextureBlend
- * (blend_mesh_layout)
- * @param surface Whether the instances are parametric surfaces, placed by the surface variants
- * of the vertex stages
- * @param count Format of the overdraw count target, Undefined for a depth only prepass
- * @param wind Whether the vertex stage moves the vertices by the WindSway of their material, as
- * the forward pipeline of the batch does (material_wind)
- * @param layers Whether the batch binds the layers group of TextureLayers (the layers layouts);
- * the prepass does not apply the layers, which do not change the alpha
- * @param data Whether the vertex stage reads the per vertex data of the mesh for its
- * VertexReveal (vs_cutout_data, vs_cutout_surface_data) or the pivots of its WindSway
- * (vs_depth_data, vs_depth_surface_data); ignored without cutout or wind
- * @param range Whether the instances have a DrawRange: both stages have the draw_range override
- * and a plain batch discards with fs_depth_range (fs_count_range)
- * @param impostor Whether the instances are impostor cards, drawn with vs_impostor and
- * fs_impostor_depth (fs_impostor_count), which write the depth of their plane where they cover
- * @param terrain Whether the instances are terrain tiles of the terrain shader, placed by
- * vs_terrain_depth as vs_terrain places them
+ * @param s The state (box_gpu_prepass_state)
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_prepass_create(
     box_gpu_t *gpu,
     WGPUShaderModule shader,
-    uint32_t back_face,
-    bool cutout,
-    bool texture_blend,
-    bool surface,
-    WGPUTextureFormat count,
-    bool wind,
-    bool layers,
-    bool data,
-    bool range,
-    bool impostor,
-    bool terrain)
+    const box_gpu_forward_state_t *s)
 {
     WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
-    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
-    bool counts = count != WGPUTextureFormat_Undefined;
-    const char *entry = !cutout && range ? (counts ? "fs_count_range" : "fs_depth_range")
-        : !cutout ? (counts ? "fs_count" : "fs_depth")
-        : texture_blend ? (counts ? "fs_count_cutout_blend" : "fs_depth_cutout_blend")
+    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, s->wind, s->range,
+        vertex_constants);
+    bool counts = s->depth == BOX_GPU_DEPTH_COUNT;
+    const char *entry = !s->cutout && s->range
+        ? (counts ? "fs_count_range" : "fs_depth_range")
+        : !s->cutout ? (counts ? "fs_count" : "fs_depth")
+        : s->texture_blend ? (counts ? "fs_count_cutout_blend" : "fs_depth_cutout_blend")
         : (counts ? "fs_count_cutout" : "fs_depth_cutout");
-    const char *vertex = cutout ? (surface ? "vs_cutout_surface" : "vs_cutout")
-        : (surface ? "vs_depth_surface" : "vs_depth");
-    data = data && (cutout || wind);
-    if (data) {
-        vertex = cutout ? (surface ? "vs_cutout_surface_data" : "vs_cutout_data")
-            : (surface ? "vs_depth_surface_data" : "vs_depth_data");
+    const char *vertex = s->cutout ? (s->surface ? "vs_cutout_surface" : "vs_cutout")
+        : (s->surface ? "vs_depth_surface" : "vs_depth");
+    if (s->data) {
+        vertex = s->cutout ? (s->surface ? "vs_cutout_surface_data" : "vs_cutout_data")
+            : (s->surface ? "vs_depth_surface_data" : "vs_depth_data");
     }
 
-    if (impostor) {
+    if (s->impostor) {
         vertex = "vs_impostor";
         entry = counts ? "fs_impostor_count" : "fs_impostor_depth";
-        data = true;
-        back_face = BackFacePlain;
     }
 
-    if (terrain) {
+    if (s->shader == BOX_RENDER_SHADER_TERRAIN) {
         vertex = "vs_terrain_depth";
-        data = false;
     }
 
     WGPUVertexBufferLayout buffers[3];
@@ -458,15 +528,15 @@ static WGPURenderPipeline box_gpu_prepass_create(
         }
     };
     WGPUColorTargetState target = {
-        .format = count,
+        .format = (WGPUTextureFormat)s->format,
         .blend = &add,
         .writeMask = WGPUColorWriteMask_All
     };
     WGPUFragmentState fragment = {
         .module = shader,
         .entryPoint = { .data = entry, .length = WGPU_STRLEN },
-        .constantCount = range ? 1 : 0,
-        .constants = range ? &box_gpu_draw_range : NULL,
+        .constantCount = s->range ? 1 : 0,
+        .constants = s->range ? &box_gpu_draw_range : NULL,
         .targetCount = counts ? 1 : 0,
         .targets = counts ? &target : NULL
     };
@@ -478,20 +548,20 @@ static WGPURenderPipeline box_gpu_prepass_create(
         .stencilBack = { .compare = WGPUCompareFunction_Always }
     };
     WGPURenderPipelineDescriptor desc = {
-        .layout = layers ? box_gpu_layer_pipeline_layout(gpu, texture_blend)
-            : texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
+        .layout = s->layers ? box_gpu_layer_pipeline_layout(gpu, s->texture_blend)
+            : s->texture_blend ? gpu->blend_mesh_layout : gpu->mesh_layout,
         .vertex = {
             .module = shader,
             .entryPoint = { .data = vertex, .length = WGPU_STRLEN },
             .constantCount = vertex_count,
             .constants = vertex_count ? vertex_constants : NULL,
-            .bufferCount = data ? 3 : 2,
+            .bufferCount = s->data ? 3 : 2,
             .buffers = buffers
         },
         .primitive = {
             .topology = WGPUPrimitiveTopology_TriangleList,
             .frontFace = WGPUFrontFace_CCW,
-            .cullMode = back_face == BackFaceCull ? WGPUCullMode_Back : WGPUCullMode_None
+            .cullMode = s->cull ? WGPUCullMode_Back : WGPUCullMode_None
         },
         .depthStencil = &depth,
         .multisample = { .count = 1, .mask = 0xFFFFFFFF },
@@ -499,88 +569,6 @@ static WGPURenderPipeline box_gpu_prepass_create(
     };
 
     return box_gpu_render_pipeline(gpu, &desc);
-}
-
-/** Depth state of a pipeline of the forward cache */
-typedef enum box_gpu_depth_mode_t {
-    BOX_GPU_DEPTH_GREATER,          /**< Forward, compare Greater, opaque draws write depth */
-    BOX_GPU_DEPTH_EQUAL,            /**< Forward after a depth prepass, compare Equal */
-    BOX_GPU_DEPTH_PREPASS,          /**< Depth prepass, no color target */
-    BOX_GPU_DEPTH_COUNT             /**< Depth prepass counting the overdraw of a view */
-} box_gpu_depth_mode_t;
-
-/** Pack the state a forward or depth prepass pipeline is created for into its cache key.
- *
- * @param shader Shader handle, below 2^11
- * @param format Format of the color target, below 2^20, Undefined for a depth prepass, the count
- * format for an overdraw count
- * @param blend BlendMode, below 16
- * @param back_face BackFaceMode, of which the pipeline only tells BackFaceCull from the rest
- * @param cutout For the 2D shape shader, whether the fragments are shadows (box_shadow); for the
- * mesh shaders, whether the fragment stage alpha tests
- * @param transmissive Whether the fragments sample the opaque snapshot (Transmission), for the
- * 2D shape shader, which is never transmissive, whether they are sliced (slice)
- * @param texture_blend Whether the fragments blend the layers of a TextureBlend (fs_blend), for
- * the 2D shape shader, which never blends layers, whether they are polygons (polygon)
- * @param surface Whether the instances are parametric surfaces (vs_surface)
- * @param depth Depth state of the pipeline
- * @param features BOX_RENDER_OVERRIDE_SCENE overrides of the mesh shaders
- * (box_render_mesh_overrides), 0 for the 2D shape shader and the depth prepass
- * @param mirrored Whether the front faces wind clockwise, for a planar reflection
- * @param water Whether the pipeline draws Water shapes (the water override)
- * @param distortion Whether the pipeline offsets the snapshot by a Distortion (the
- * material_distortion override)
- * @param wind Whether the vertex stage moves the vertices by their WindSway (the material_wind
- * override)
- * @param layers Whether the pipeline applies TextureLayers or, for a depth prepass, has their
- * layouts
- * @param data Whether the vertex stage reads the per vertex data stream (box_gpu_vertex_data)
- * @param range Whether the pipeline dithers the DrawRange of the instances (the draw_range
- * override)
- * @param impostor Whether the pipeline draws impostor cards (the _impostor entry points), which
- * are opaque and take the blend value 15 that no BlendMode has
- * @param emissive_map Whether the fragment stage samples the emissive map
- * (material_emissive_map), true for the pipelines without the constant
- * @param orm_map Whether the fragment stage samples the ORM map (material_orm_map), true for
- * the pipelines without the constant
- * @return The key, distinct for every distinct pipeline
- */
-static uint64_t box_gpu_forward_key(
-    uint32_t shader,
-    WGPUTextureFormat format,
-    uint32_t blend,
-    uint32_t back_face,
-    bool cutout,
-    bool transmissive,
-    bool texture_blend,
-    bool surface,
-    box_gpu_depth_mode_t depth,
-    uint32_t features,
-    bool mirrored,
-    bool water,
-    bool distortion,
-    bool wind,
-    bool layers,
-    bool data,
-    bool range,
-    bool impostor,
-    bool emissive_map,
-    bool orm_map)
-{
-    ecs_assert((uint32_t)format < (1u << 18), ECS_INTERNAL_ERROR, NULL);
-    ecs_assert(shader < (1u << 11), ECS_INTERNAL_ERROR, NULL);
-    blend = impostor ? 15u : blend;
-    ecs_assert(features <= BOX_RENDER_OVERRIDE_SCENE, ECS_INTERNAL_ERROR, NULL);
-
-    return ((uint64_t)shader << 53) | ((uint64_t)data << 52) | ((uint64_t)distortion << 51) |
-        ((uint64_t)water << 50) |
-        ((uint64_t)surface << 49) | ((uint64_t)mirrored << 48) | ((uint64_t)features << 33) |
-        ((uint64_t)texture_blend << 32) |
-        ((uint64_t)transmissive << 31) | ((uint64_t)wind << 30) | ((uint64_t)layers << 29) |
-        ((uint64_t)range << 28) | ((uint64_t)!emissive_map << 27) | ((uint64_t)!orm_map << 26) |
-        ((uint64_t)format << 8) | ((uint64_t)blend << 4) |
-        ((uint64_t)depth << 2) |
-        (cutout ? 2u : 0u) | (back_face == BackFaceCull ? 0u : 1u);
 }
 
 /** Check whether a batch draws in the depth prepass of a lit view: an opaque mesh of a mesh
@@ -662,63 +650,31 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     bool mirrored)
 {
     WGPURenderPipeline result = NULL;
-    uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false);
-    bool shape2d = b->pipeline == BOX_RENDER_SHADER_SHAPE2D;
-    bool mesh = box_render_is_mesh(b->pipeline);
+    box_gpu_forward_state_t state;
     WGPUShaderModule shader;
     ecs_map_val_t *cached;
     uint64_t key;
-    bool texture_blend, cutout, surface, water, distortion, wind, layers, data, range, impostor;
-    bool maps, emissive_map, orm_map;
-    if (b->blend > Max) {
+    if (!box_gpu_forward_state(gpu, b, format, equal, mirrored, &state)) {
         goto done;
     }
 
-    water = b->water && b->transmissive && b->pipeline == BOX_RENDER_SHADER_MESH_EXTENDED;
-    layers = box_gpu_layered(b);
-    shader = box_gpu_shader_get(gpu, layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
+    shader = box_gpu_shader_get(gpu,
+        state.layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
     if (!shader) {
         goto done;
     }
 
-    equal = equal && box_gpu_prepass_draws(b);
-    texture_blend = box_gpu_texture_blends(b);
-    cutout = mesh && b->cutout && !b->transmissive && !equal;
-    surface = mesh && b->surface;
-    texture_blend = texture_blend && !water;
-    distortion = b->transmissive && b->pipeline == BOX_RENDER_SHADER_MESH_EXTENDED &&
-        (b->features & BOX_RENDER_FEATURE_DISTORTION);
-    wind = mesh && b->wind;
-    data = mesh && box_gpu_vertex_data(gpu, b);
-    range = mesh && box_render_batch_ranged(b);
-    impostor = b->impostor && b->pipeline == BOX_RENDER_SHADER_MESH && !layers;
-    maps = !mesh || impostor || b->pipeline == BOX_RENDER_SHADER_TERRAIN;
-    emissive_map = maps || b->textures[1];
-    orm_map = maps || texture_blend || b->textures[2];
-
-    key = box_gpu_forward_key(b->pipeline, format, b->blend, b->back_face,
-        shape2d ? b->box_shadow : cutout,
-        shape2d ? b->slice : b->transmissive,
-        shape2d ? b->polygon : texture_blend, surface,
-        equal ? BOX_GPU_DEPTH_EQUAL : BOX_GPU_DEPTH_GREATER, features, mirrored, water,
-        distortion, wind, layers, data, range, impostor, emissive_map, orm_map);
+    key = box_gpu_forward_key(&state);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
         goto done;
     }
 
-    result = box_gpu_forward_cache(gpu, key, box_gpu_forward_create(gpu, b->pipeline, shader,
-        format, b->blend, b->back_face, cutout, b->transmissive, water, distortion, equal,
-        b->box_shadow,
-        b->slice, texture_blend, b->polygon, surface, features, mirrored, wind, layers, data,
-        range, impostor, emissive_map, orm_map));
+    result = box_gpu_forward_cache(gpu, key, box_gpu_forward_create(gpu, shader, &state));
 done:
     return result;
 }
-
-/** Blend value of the forward key of a terrain bake pipeline, which no BlendMode has */
-#define BOX_GPU_TERRAIN_BAKE_BLEND (14u)
 
 WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     box_gpu_t *gpu,
@@ -726,7 +682,8 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     WGPUPipelineLayout layout)
 {
     WGPURenderPipeline result = NULL;
-    uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false);
+    uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false) &
+        BOX_RENDER_OVERRIDE_SCENE;
     bool layers = box_gpu_layered(b);
     WGPUShaderModule shader;
     ecs_map_val_t *cached;
@@ -743,10 +700,18 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         goto done;
     }
 
-    key = box_gpu_forward_key(b->pipeline, BOX_GPU_TERRAIN_BAKE_FORMAT,
-        BOX_GPU_TERRAIN_BAKE_BLEND, BackFacePlain, false, false, true, true,
-        BOX_GPU_DEPTH_PREPASS, features & BOX_RENDER_OVERRIDE_SCENE, false, false, false,
-        false, layers, false, false, false, true, true);
+    key = box_gpu_forward_key(&(box_gpu_forward_state_t){
+        .shader = b->pipeline,
+        .format = BOX_GPU_TERRAIN_BAKE_FORMAT,
+        .features = features,
+        .depth = BOX_GPU_DEPTH_PREPASS,
+        .texture_blend = true,
+        .surface = true,
+        .layers = layers,
+        .emissive_map = true,
+        .orm_map = true,
+        .terrain_bake = true
+    });
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
@@ -756,12 +721,11 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     WGPUVertexBufferLayout buffers[3];
     box_gpu_mesh_vertex_layout(buffers);
     WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
-    size_t vertex_count = box_gpu_mesh_vertex_constants(features & BOX_RENDER_OVERRIDE_SCENE,
-        BOX_GPU_MESH_VERTEX_SCENE, false, false, vertex_constants);
+    size_t vertex_count = box_gpu_mesh_vertex_constants(features, BOX_GPU_MESH_VERTEX_SCENE,
+        false, false, vertex_constants);
 
     WGPUConstantEntry constants[BOX_RENDER_MESH_OVERRIDES_PLAIN + 1];
-    size_t constant_count = box_gpu_terrain_constants(features & BOX_RENDER_OVERRIDE_SCENE,
-        constants);
+    size_t constant_count = box_gpu_terrain_constants(features, constants);
     WGPUColorTargetState targets[BOX_GPU_TERRAIN_BAKE_LAYERS];
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
         targets[i] = (WGPUColorTargetState){
@@ -818,32 +782,22 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
 {
     WGPURenderPipeline result = NULL;
     WGPUShaderModule shader = box_gpu_shader_get(gpu, b->pipeline);
+    box_gpu_forward_state_t state;
     ecs_map_val_t *cached;
     uint64_t key;
-    bool texture_blend, layers, data, range, impostor;
     if (!shader) {
         goto done;
     }
 
-    texture_blend = box_gpu_texture_blends(b);
-    layers = box_gpu_layered(b);
-    data = (b->cutout || b->wind) && box_gpu_vertex_data(gpu, b);
-    range = box_render_batch_ranged(b);
-    impostor = b->impostor && b->pipeline == BOX_RENDER_SHADER_MESH && !layers;
-    key = box_gpu_forward_key(b->pipeline, count, Opaque, b->back_face, b->cutout,
-        false, texture_blend, b->surface,
-        count != WGPUTextureFormat_Undefined ? BOX_GPU_DEPTH_COUNT : BOX_GPU_DEPTH_PREPASS, 0,
-        false, false, false, b->wind, layers, data, range, impostor, true, true);
+    box_gpu_prepass_state(gpu, b, count, &state);
+    key = box_gpu_forward_key(&state);
     cached = ecs_map_get(&gpu->forward, key);
     if (cached && *cached) {
         result = (WGPURenderPipeline)(uintptr_t)*cached;
         goto done;
     }
 
-    result = box_gpu_forward_cache(gpu, key,
-        box_gpu_prepass_create(gpu, shader, b->back_face, b->cutout, texture_blend, b->surface,
-            count, b->wind, layers, data, range, impostor,
-            b->pipeline == BOX_RENDER_SHADER_TERRAIN));
+    result = box_gpu_forward_cache(gpu, key, box_gpu_prepass_create(gpu, shader, &state));
 done:
     return result;
 }
