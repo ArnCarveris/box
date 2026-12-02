@@ -1,7 +1,7 @@
 /**
  * @file render/shadows.h
- * @brief Shadow cascades and the shadow atlas of the lights (shadows.c, shadow_atlas.c) and the light
- * cookies (cookie.c).
+ * @brief Shadow cascades and the shadow atlas of the lights (shadows.c, shadow_atlas.c) and the
+ * light cookies (cookie.c).
  */
 
 #ifndef BOX_RENDER_SHADOWS_H

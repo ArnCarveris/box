@@ -1,7 +1,7 @@
 /**
  * @file render/atmosphere.h
- * @brief Sky of the views: the atmosphere extract (atmosphere.c), the star field (stars.c) and the fog
- * volumes (fog_volumes.c).
+ * @brief Sky of the views: the atmosphere extract (atmosphere.c), the star field (stars.c) and
+ * the fog volumes (fog_volumes.c).
  */
 
 #ifndef BOX_RENDER_ATMOSPHERE_H

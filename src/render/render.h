@@ -321,10 +321,9 @@ void box_render_debug_bvh(
 /** Size of a cell of the grid the render origin and the instances are placed on, in meters */
 #define BOX_RENDER_ORIGIN_CELL (1024.0)
 
-/** Get the origin the renderer draws relative to in this frame (render/origin.c): a multiple
- * of BOX_RENDER_ORIGIN_CELL near the first focus of the world (box_world_focus), which moves to
- * the cell nearest to the focus when the focus is more than a cell away along an axis. The
- * first call of a frame updates it; 0 until a focus leaves the first cell.
+/** Get the origin the renderer draws relative to in this frame (render/origin.c): a multiple of
+ * BOX_RENDER_ORIGIN_CELL near the first focus (box_world_focus), moved to the nearest cell when the
+ * focus is over a cell away on an axis, updated by the first call of a frame. 0 in the first cell.
  *
  * The GPU data of a frame is relative to it. The world space patterns of the shaders sample
  * the relative position plus this origin, which the CPU splits per use in double precision and
@@ -448,10 +447,9 @@ uint32_t box_render_origin_repeats(
     float scale_v,
     int32_t period);
 
-/** Repeats the projection of the render origin of a Water record wraps
- * to in the shaders (WATER_ORIGIN_PERIOD of material.wgsl): its foam samples scale the UVs by
- * Water.foam_scale and by a second, rotated scale of 1.63 (0.8, 0.6), which stay whole repeats
- * over this many for foam scales of a few binary decimals */
+/** Repeats the projection of the render origin of a Water record wraps to in the shaders
+ * (WATER_ORIGIN_PERIOD of material.wgsl): foam UVs scaled by Water.foam_scale and a rotated 1.63
+ * (0.8, 0.6) stay whole repeats over this many for foam scales of a few binary decimals */
 #define BOX_RENDER_WATER_ORIGIN_PERIOD (5000.0)
 
 /** State of the star field extract */
@@ -957,10 +955,9 @@ box_render_view_t* box_render_packet_view(
 box_render_batch_t* box_render_packet_batch(
     box_render_packet_t *p);
 
-/** Record the engine shaders a batch of a packet runs: its pipeline, the layers module of its
- * pipeline when it has texture layers, the cluster, shadow and cull shaders when it draws with a
- * mesh shader, the cull shader when it draws 2D shapes and the transmission blur when it is
- * transmissive.
+/** Record the engine shaders a batch of a packet runs: its pipeline, its layers module with
+ * texture layers, the cluster, shadow and cull shaders with a mesh shader, the cull shader for 2D
+ * shapes and the transmission blur when it is transmissive.
  *
  * @param p The packet
  * @param b The batch, filled

@@ -1,7 +1,7 @@
 /**
  * @file render/effects.h
- * @brief Post effects of the views: bloom, exposure and the LUTs (effects.c), depth of field, tonemap,
- * chromatic aberration and grading.
+ * @brief Post effects of the views: bloom, exposure and the LUTs (effects.c), depth of field,
+ * tonemap, chromatic aberration and grading.
  */
 
 #ifndef BOX_RENDER_EFFECTS_H

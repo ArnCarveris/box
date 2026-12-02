@@ -70,10 +70,11 @@ float box_render_ripples_flow_weight(
     const float *point);
 
 /** Get the velocity of the water at a point of a field of WaterRipples, the C twin of the flow
- * pass of water_ripples.wgsl: the frame velocity plus the weighted average of the velocities of the
- * rectangles relative to it (box_render_ripples_flow_weight), the frame velocity where no
- * rectangle covers the point. Where every covering rectangle flows with the frame the result is
- * the frame velocity exactly.
+ * pass of water_ripples.wgsl.
+ *
+ * It is the frame velocity plus the weighted average of the rectangle velocities relative to it
+ * (box_render_ripples_flow_weight), exactly the frame velocity where no rectangle covers the point
+ * or every covering one flows with the frame.
  *
  * @param flows The rectangles
  * @param count Rectangles
@@ -92,9 +93,8 @@ float box_render_ripples_flow_at(
     float *out);
 
 /** Get the wave terms of a step of a field of WaterRipples: the wave speed clamped to
- * BOX_RENDER_RIPPLE_COURANT and the damping as a factor of the velocity per step. The amplitude
- * of h + keep (h - h_prev) shrinks by sqrt(keep) a step, so its energy by keep: keep is
- * (1 - damping) to the power of the step.
+ * BOX_RENDER_RIPPLE_COURANT and the damping as a factor keep of the velocity per step, (1 -
+ * damping) to the power of the step, so the energy of h + keep (h - h_prev) shrinks by keep.
  *
  * @param ripples The component
  * @param cell World units of a cell
@@ -108,11 +108,9 @@ float box_render_ripples_wave(
     float *courant2,
     float *keep);
 
-/** Get the foam terms of a step of a field of WaterRipples: foam_spread as the share of the
- * difference to its neighbours a cell takes per step (clamped to
- * BOX_RENDER_RIPPLE_FOAM_SPREAD_MAX), foam_decay as the factor of the foam a step keeps and
- * crest_foam as the foam formed per step per unit of slope. Values that are negative or not
- * finite are 0.
+/** Get the foam terms of a step of a field of WaterRipples, negative or not finite ones 0:
+ * foam_spread, the share of the difference to its neighbours a cell takes per step (at most
+ * BOX_RENDER_RIPPLE_FOAM_SPREAD_MAX), foam_decay kept per step, crest_foam per step per slope.
  *
  * @param ripples The component
  * @param cell World units of a cell
@@ -198,10 +196,9 @@ bool box_render_spectrum_same(
 double box_render_spectrum_omega(
     double k);
 
-/** Get the directional wave spectrum of a record at a wave vector, the variance of the height
- * per unit area of wave vectors (JONSWAP of a fully developed sea for the wind speed, spread by
- * the directionality, damped below BOX_RENDER_SPECTRUM_SHORTEST, times the square of the
- * amplitude), the C twin of spectrum_density of water_spectrum.wgsl.
+/** Get the directional wave spectrum of a record at a wave vector, the C twin of spectrum_density
+ * of water_spectrum.wgsl: height variance per wave vector area (JONSWAP of a fully developed sea,
+ * spread by directionality, damped below BOX_RENDER_SPECTRUM_SHORTEST, times amplitude squared).
  *
  * @param s The record
  * @param kx Wave vector X, radians per world unit

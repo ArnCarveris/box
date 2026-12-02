@@ -36,10 +36,11 @@ double box_render_wind_sway_frequency(
 double box_render_wind_clock_rate(
     const Wind *wind);
 
-/** Advance the status of a Wind by a delta: the gust offset moves along the direction by the
- * speed times the delta and wraps to BOX_WIND_GUST_PERIOD times the gust scale, the sway phase
- * advances by its frequency times the delta and wraps to 0..1, time by the delta, all in
- * double precision. A negative or not finite delta advances nothing.
+/** Advance the status of a Wind by a delta in double precision: the gust offset by speed times
+ * delta along the direction, wrapped to BOX_WIND_GUST_PERIOD times the gust scale, the sway phase
+ * by its frequency times delta, wrapped to 0..1, and time by delta.
+ *
+ * A negative or not finite delta advances nothing.
  *
  * @param wind The Wind
  * @param delta Seconds to advance by
@@ -80,11 +81,12 @@ void box_render_wind_pack(
     double clock,
     double origin_y);
 
-/** Largest world distance a WindSway moves a vertex in a wind, which the bounds of its shapes
- * grow by: the bend along and across the wind at the strongest gust and sway (the drop that keeps
- * the length is below it) plus 1.15 times the flutter, the longest flutter vector; with pivots
- * plus twice the chord of the largest turn of a branch over size, which a branch and its parent
- * turn by; 0 when calm.
+/** Largest world distance a WindSway moves a vertex in a wind, which its shape bounds grow by,
+ * 0 when calm.
+ *
+ * The bend along and across the wind at the strongest gust and sway (the drop that keeps the length
+ * is below it) plus 1.15 times the flutter, the longest flutter vector; with pivots plus twice the
+ * chord of the largest turn of a branch over size, which a branch and its parent turn by.
  *
  * @param sway The WindSway
  * @param wind The wind of the frame
@@ -115,10 +117,9 @@ float box_render_wind_turn(
 void box_render_wind_import(
     ecs_world_t *world);
 
-/** Fill the far field of a Grass, which the tiles of its terrain shade beyond its blades: it
- * fades in from where level 0 ends and the blades start to thin out to BOX_RENDER_GRASS_FAR_FULL
- * of the distance where they end, and covers the share of the ground its blades cover from
- * above.
+/** Fill the far field of a Grass, which the tiles of its terrain shade beyond its blades: it fades
+ * in from the end of level 0, where the blades thin out, to BOX_RENDER_GRASS_FAR_FULL of the
+ * distance where they end, covering the share of the ground its blades cover from above.
  *
  * @param g The Grass of the packet
  * @param wind The Wind of the frame, which the far field waves in
@@ -165,10 +166,9 @@ uint32_t box_render_grass_cascades(
 float box_render_grass_shadow_fade(
     const box_render_grass_t *g);
 
-/** Get the distance from the camera at which the blades of a Grass that cast shadows start to
- * thin out: where they start to shrink away (box_render_grass_shadow_fade) or where the blades
- * of the view thin out, whichever is nearer. Beyond it fewer and wider blades cast, whose
- * shadows cover about as much of the ground.
+/** Get the distance from the camera at which the shadow casting blades of a Grass thin out: the
+ * nearer of where they shrink away (box_render_grass_shadow_fade) and where the view blades thin
+ * out. Beyond it fewer, wider blades cast, whose shadows cover about as much ground.
  *
  * @param g The Grass of the packet
  * @return The distance, 0 for a Grass that casts no shadows
@@ -176,10 +176,12 @@ float box_render_grass_shadow_fade(
 float box_render_grass_shadow_thin(
     const box_render_grass_t *g);
 
-/** Get how far along the light the shadow of a blade of a Grass reaches: BOX_RENDER_GRASS_SHADOW_SLACK
- * times the length along the light at which the shadow of its tallest blade reaches the ground,
- * longer the lower the light, at most its shadow distance. The pass that places the blades that
- * cast keeps those whose shadow within that reach falls into the view.
+/** Get how far along the light the shadow of a blade of a Grass reaches:
+ * BOX_RENDER_GRASS_SHADOW_SLACK times where the shadow of its tallest blade meets the ground,
+ * longer the lower the light, at most its shadow distance.
+ *
+ * The pass that places the blades that cast keeps those whose shadow within that reach falls into
+ * the view.
  *
  * @param g The Grass of the packet
  * @param direction Normalized direction toward the light
