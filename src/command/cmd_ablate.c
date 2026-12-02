@@ -47,9 +47,6 @@
 /** Variants listed under the largest costs of the report */
 #define BOX_CMD_ABLATE_RANKED (10)
 
-/** Components a variant changes: the View, the Scene of its camera and its Surface */
-#define BOX_CMD_ABLATE_COMPONENTS (3)
-
 /** Width of the label column of the report */
 #define BOX_CMD_ABLATE_LABEL_WIDTH (40)
 
@@ -91,10 +88,8 @@ typedef struct box_cmd_ablate_step_t {
     int32_t before;                 /**< Baseline timed before it */
     int32_t after;                  /**< Baseline timed after it */
     double median_ms;               /**< Median frame interval */
-    double mean_ms;                 /**< Mean frame interval */
     int32_t frames;                 /**< Frames timed */
     int32_t stalls;                 /**< Frames that waited for a free render packet */
-    int32_t settled_in;             /**< Frames it took to settle */
     bool unsettled;                 /**< Timed without settling */
     bool done;                      /**< Timed */
     bool warmup;                    /**< A baseline that only warms up, not reported */
@@ -102,15 +97,28 @@ typedef struct box_cmd_ablate_step_t {
     int32_t round;                  /**< Round of the step */
 } box_cmd_ablate_step_t;
 
+/** A component the ablate command writes */
+typedef enum box_cmd_ablate_comp_t {
+    BoxCmdAblateCompView,           /**< View of the view */
+    BoxCmdAblateCompScene,          /**< Scene of the scene of the camera */
+    BoxCmdAblateCompSurface,        /**< Surface of the view */
+    BoxCmdAblateCompCount           /**< Number of components */
+} box_cmd_ablate_comp_t;
+
+/** A component the ablate command writes and the values it keeps of it */
+typedef struct box_cmd_ablate_component_t {
+    ecs_entity_t entity;            /**< The entity, 0 for none */
+    ecs_entity_t type;              /**< The component */
+    ecs_value_t orig;               /**< The value before the run */
+    ecs_value_t base;               /**< The value the steps start from */
+    bool touched;                   /**< The run wrote the component */
+} box_cmd_ablate_component_t;
+
 /** State of the ablate command */
 typedef struct box_cmd_ablate_t {
     ecs_world_t *world;             /**< The world, to free the values with */
     box_cmd_ablate_phase_t phase;   /**< Where the run is */
-    ecs_entity_t entities[3];       /**< View, entity with the Scene, Surface; 0 for none */
-    ecs_entity_t types[3];          /**< The components of entities */
-    ecs_value_t orig[3];            /**< The values before the run */
-    ecs_value_t base[3];            /**< The values the steps start from */
-    bool touched[3];                /**< The run wrote the component */
+    box_cmd_ablate_component_t comps[BoxCmdAblateCompCount]; /**< The components it writes */
     ecs_entity_t camera;            /**< Camera of the view */
     float app_fps;                  /**< App.fps before the run */
     bool app_unpaced;               /**< App.unpaced before the run */
@@ -199,11 +207,11 @@ static int32_t box_cmd_ablate_comp(
 {
     int32_t result = -1;
     if (target == BoxCmdAblateView || target == BoxCmdAblateEffect) {
-        result = 0;
+        result = BoxCmdAblateCompView;
     } else if (target == BoxCmdAblateScene) {
-        result = 1;
+        result = BoxCmdAblateCompScene;
     } else if (target == BoxCmdAblateSurface) {
-        result = 2;
+        result = BoxCmdAblateCompSurface;
     }
 
     return result;
@@ -237,9 +245,9 @@ static void box_cmd_ablate_release(
     box_cmd_ablate_t *abl)
 {
     int32_t i;
-    for (i = 0; i < BOX_CMD_ABLATE_COMPONENTS; i ++) {
-        box_cmd_ablate_value_free(world, &abl->orig[i]);
-        box_cmd_ablate_value_free(world, &abl->base[i]);
+    for (i = 0; i < BoxCmdAblateCompCount; i ++) {
+        box_cmd_ablate_value_free(world, &abl->comps[i].orig);
+        box_cmd_ablate_value_free(world, &abl->comps[i].base);
     }
 }
 
@@ -254,9 +262,9 @@ static void box_cmd_ablate_clear(
 {
     int32_t i;
     box_cmd_ablate_release(world, abl);
-    for (i = 0; i < BOX_CMD_ABLATE_COMPONENTS; i ++) {
-        abl->entities[i] = 0;
-        abl->touched[i] = false;
+    for (i = 0; i < BoxCmdAblateCompCount; i ++) {
+        abl->comps[i].entity = 0;
+        abl->comps[i].touched = false;
     }
 
     ecs_vec_clear(&abl->steps);
@@ -314,22 +322,22 @@ static void box_cmd_ablate_write(
     int32_t comp,
     const box_cmd_ablate_step_t *step)
 {
-    ecs_entity_t e = abl->entities[comp];
-    ecs_entity_t type = abl->types[comp];
+    ecs_entity_t e = abl->comps[comp].entity;
+    ecs_entity_t type = abl->comps[comp].type;
     const ecs_type_info_t *ti = ecs_get_type_info(world, type);
     ecs_value_t value;
-    if (!e || !ti || !ecs_is_alive(world, e) || !abl->base[comp].ptr) {
+    if (!e || !ti || !ecs_is_alive(world, e) || !abl->comps[comp].base.ptr) {
         goto done;
     }
 
-    value = ecs_value_init(world, type, abl->base[comp].ptr);
+    value = ecs_value_init(world, type, abl->comps[comp].base.ptr);
     if (step && box_cmd_ablate_comp(step->target) == comp) {
         box_cmd_ablate_mutate(step, value.ptr);
     }
 
     ecs_set_id(world, e, type, (size_t)ti->size, value.ptr);
     ecs_value_fini(world, &value);
-    abl->touched[comp] = true;
+    abl->comps[comp].touched = true;
 done:
     return;
 }
@@ -350,7 +358,7 @@ static void box_cmd_ablate_apply(
     int32_t from_comp = from ? box_cmd_ablate_comp(from->target) : -1;
     int32_t to_comp = box_cmd_ablate_comp(to->target);
     int32_t i;
-    for (i = 0; i < BOX_CMD_ABLATE_COMPONENTS; i ++) {
+    for (i = 0; i < BoxCmdAblateCompCount; i ++) {
         if (i == from_comp || i == to_comp) {
             box_cmd_ablate_write(world, abl, i, to);
         }
@@ -369,14 +377,14 @@ static void box_cmd_ablate_restore(
 {
     App *app = ecs_singleton_get_mut(world, App);
     int32_t i;
-    for (i = 0; i < BOX_CMD_ABLATE_COMPONENTS; i ++) {
-        ecs_entity_t e = abl->entities[i];
-        const ecs_type_info_t *ti = ecs_get_type_info(world, abl->types[i]);
-        if (abl->touched[i] && e && ti && ecs_is_alive(world, e) && abl->orig[i].ptr) {
-            ecs_set_id(world, e, abl->types[i], (size_t)ti->size, abl->orig[i].ptr);
+    for (i = 0; i < BoxCmdAblateCompCount; i ++) {
+        box_cmd_ablate_component_t *c = &abl->comps[i];
+        const ecs_type_info_t *ti = ecs_get_type_info(world, c->type);
+        if (c->touched && c->entity && ti && ecs_is_alive(world, c->entity) && c->orig.ptr) {
+            ecs_set_id(world, c->entity, c->type, (size_t)ti->size, c->orig.ptr);
         }
 
-        abl->touched[i] = false;
+        c->touched = false;
     }
 
     box_cmd_ablate_release(world, abl);
@@ -488,7 +496,7 @@ static void box_cmd_ablate_plan_surface(
     static const TextureQuality quality[] = {
         TextureQualityLow, TextureQualityMedium, TextureQualityHigh, TextureQualityVeryHigh };
     static const char *quality_names[] = { "Low", "Medium", "High", "VeryHigh" };
-    const Surface *s = abl->orig[2].ptr;
+    const Surface *s = abl->comps[BoxCmdAblateCompSurface].orig.ptr;
     char label[48];
     int32_t i;
     if (!s) {
@@ -602,9 +610,10 @@ static void box_cmd_ablate_plan_lighting(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    const View *v = abl->orig[0].ptr;
+    const View *v = abl->comps[BoxCmdAblateCompView].orig.ptr;
     const Scene none = {0};
-    const Scene *s = abl->orig[1].ptr ? abl->orig[1].ptr : &none;
+    const Scene *scene = abl->comps[BoxCmdAblateCompScene].orig.ptr;
+    const Scene *s = scene ? scene : &none;
     const LightSettings *l = &v->lighting;
     bool atmosphere = box_cmd_ablate_any(world, ecs_id(Atmosphere)) ||
         box_cmd_ablate_any(world, ecs_id(PlanetAtmosphere));
@@ -691,7 +700,7 @@ static void box_cmd_ablate_plan_effects(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    const View *v = abl->orig[0].ptr;
+    const View *v = abl->comps[BoxCmdAblateCompView].orig.ptr;
     char label[48];
     int32_t i;
     for (i = 0; i < ecs_vec_count(&v->effects); i ++) {
@@ -747,7 +756,7 @@ static void box_cmd_ablate_plan_bools(
     size_t base,
     const char *prefix)
 {
-    const Scene *s = abl->orig[1].ptr;
+    const Scene *s = abl->comps[BoxCmdAblateCompScene].orig.ptr;
     const EcsStruct *st = ecs_get(world, type, EcsStruct);
     const ecs_member_t *members = st ? ecs_vec_first_t(&st->members, ecs_member_t) : NULL;
     int32_t i, count = st ? ecs_vec_count(&st->members) : 0;
@@ -913,13 +922,7 @@ static void box_cmd_ablate_store(
 {
     double *samples = ecs_vec_first_t(&abl->samples, double);
     int32_t i, count = ecs_vec_count(&abl->samples);
-    double sum = 0;
-    for (i = 0; i < count; i ++) {
-        sum += samples[i];
-    }
-
     step->frames = count;
-    step->mean_ms = count ? sum / count : 0;
     step->median_ms = box_cmd_ablate_median(samples, count);
     step->stalls = box_cmd_ablate_stalls(world) - abl->stalls;
     step->done = true;
@@ -981,7 +984,9 @@ static bool box_cmd_ablate_alive(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    return ecs_is_alive(world, abl->entities[0]) && ecs_has(world, abl->entities[0], View) &&
+    ecs_entity_t view = abl->comps[BoxCmdAblateCompView].entity;
+
+    return ecs_is_alive(world, view) && ecs_has(world, view, View) &&
         ecs_is_alive(world, abl->camera);
 }
 
@@ -1018,7 +1023,6 @@ static void BoxCmdAblate(
         abl->stable = stable ? abl->stable + 1 : 0;
         if (abl->stable >= abl->settle || abl->waited >= BOX_CMD_ABLATE_TIMEOUT) {
             step->unsettled = abl->stable < abl->settle;
-            step->settled_in = abl->waited;
             abl->phase = BoxCmdAblateMeasure;
             abl->stalls = box_cmd_ablate_stalls(world);
             ecs_vec_clear(&abl->samples);
@@ -1069,26 +1073,26 @@ static void box_cmd_ablate_snapshot(
     ecs_entity_t view)
 {
     int32_t i;
-    abl->entities[0] = view;
-    abl->entities[1] = box_cmd_ablate_scene(world, abl->camera);
-    abl->entities[2] = box_surface_of_view(world, NULL, view);
-    abl->types[0] = ecs_id(View);
-    abl->types[1] = ecs_id(Scene);
-    abl->types[2] = ecs_id(Surface);
-    for (i = 0; i < BOX_CMD_ABLATE_COMPONENTS; i ++) {
-        const void *ptr = abl->entities[i] ?
-            ecs_get_id(world, abl->entities[i], abl->types[i]) : NULL;
+    abl->comps[BoxCmdAblateCompView].entity = view;
+    abl->comps[BoxCmdAblateCompScene].entity = box_cmd_ablate_scene(world, abl->camera);
+    abl->comps[BoxCmdAblateCompSurface].entity = box_surface_of_view(world, NULL, view);
+    abl->comps[BoxCmdAblateCompView].type = ecs_id(View);
+    abl->comps[BoxCmdAblateCompScene].type = ecs_id(Scene);
+    abl->comps[BoxCmdAblateCompSurface].type = ecs_id(Surface);
+    for (i = 0; i < BoxCmdAblateCompCount; i ++) {
+        box_cmd_ablate_component_t *c = &abl->comps[i];
+        const void *ptr = c->entity ? ecs_get_id(world, c->entity, c->type) : NULL;
         if (!ptr) {
-            abl->entities[i] = 0;
+            c->entity = 0;
             continue;
         }
 
-        abl->orig[i] = ecs_value_init(world, abl->types[i], ptr);
-        abl->base[i] = ecs_value_init(world, abl->types[i], ptr);
+        c->orig = ecs_value_init(world, c->type, ptr);
+        c->base = ecs_value_init(world, c->type, ptr);
     }
 
-    if (abl->base[2].ptr) {
-        ((Surface*)abl->base[2].ptr)->vsync = false;
+    if (abl->comps[BoxCmdAblateCompSurface].base.ptr) {
+        ((Surface*)abl->comps[BoxCmdAblateCompSurface].base.ptr)->vsync = false;
     }
 }
 
@@ -1187,7 +1191,7 @@ static char* box_cmd_ablate_start(
     app->fps = BOX_CMD_ABLATE_UNCAPPED;
     app->unpaced = true;
     ecs_singleton_modified(world, App);
-    if (abl->entities[2]) {
+    if (abl->comps[BoxCmdAblateCompSurface].entity) {
         box_cmd_ablate_write(world, abl, 2, NULL);
     }
 
@@ -1312,8 +1316,8 @@ static void box_cmd_ablate_header(
     ecs_strbuf_t *buf)
 {
     const box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
-    const SurfaceStatus *ss = abl->entities[2] ?
-        ecs_get(world, abl->entities[2], SurfaceStatus) : NULL;
+    const SurfaceStatus *ss = abl->comps[BoxCmdAblateCompSurface].entity ?
+        ecs_get(world, abl->comps[BoxCmdAblateCompSurface].entity, SurfaceStatus) : NULL;
     double lo = 0, hi = 0, sum = 0, drift;
     int32_t i, count = ecs_vec_count(&abl->steps), baselines = 0, stalls = 0, frames = 0;
     for (i = 0; i < count; i ++) {
@@ -1330,7 +1334,8 @@ static void box_cmd_ablate_header(
     sum = baselines ? sum / baselines : 0;
     drift = hi - lo;
     ecs_strbuf_append(buf, "ablate %s (camera %s)",
-        box_cmd_ablate_name(world, abl->entities[0]), box_cmd_ablate_name(world, abl->camera));
+        box_cmd_ablate_name(world, abl->comps[BoxCmdAblateCompView].entity),
+        box_cmd_ablate_name(world, abl->camera));
     if (ss) {
         ecs_strbuf_append(buf, ", %dx%d rendered at %dx%d", ss->width, ss->height,
             ss->render_width, ss->render_height);
