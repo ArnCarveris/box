@@ -1486,15 +1486,21 @@ typedef struct box_gpu_atlas_t {
 
 /** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
  * its own, so no other view renders into it, with the cascade each layer was rendered with */
+/** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
+typedef struct box_gpu_shadow_map_t {
+    WGPUTexture texture;            /**< The texture, NULL before it exists */
+    WGPUTextureView array;          /**< Array view, which the shadow lookups sample */
+    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each layer, which the
+                                     *   casters render into */
+    int32_t resolution;             /**< Edge of a layer in texels, 0 before it exists */
+    int32_t cascades;               /**< Layers */
+} box_gpu_shadow_map_t;
+
 typedef struct box_gpu_cascade_store_t {
     ecs_entity_t view;              /**< The view entity */
-    WGPUTexture texture;            /**< BOX_GPU_SHADOW_FORMAT, a layer per cascade */
-    WGPUTextureView array;          /**< Array view, sampled by the forward pass */
-    WGPUTextureView layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each cascade */
+    box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
     WGPUTexture casters;            /**< Copy of the layers the grass casts into with only the
                                      *   casters, restored before the grass draws again */
-    int32_t resolution;             /**< Edge of a layer in texels */
-    int32_t cascades;               /**< Layers */
     box_render_cascade_t fits[BOX_RENDER_SHADOW_CASCADES]; /**< Cascade each layer rendered
                                      *   with, or renders with in the packet, relative to the
                                      *   render origin of the backend */
@@ -1847,11 +1853,7 @@ typedef struct box_gpu_t {
     WGPUSampler shadow_sampler;     /**< Comparison sampler of the shadow lookups */
     WGPUTexture shadow_empty;       /**< Shadow map bound by views without shadows */
     WGPUTextureView shadow_empty_view; /**< Array view of the empty shadow map */
-    WGPUTexture shadow_map;         /**< Shadow map the views render their cascades into */
-    WGPUTextureView shadow_map_view; /**< Array view of the shadow map */
-    WGPUTextureView shadow_layers[BOX_RENDER_SHADOW_CASCADES]; /**< View of each cascade */
-    int32_t shadow_resolution;      /**< Edge of the shadow map, 0 before it exists */
-    int32_t shadow_cascades;        /**< Layers of the shadow map */
+    box_gpu_shadow_map_t shadow_map; /**< Shadow map the views render their cascades into */
     ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
                                      *   that keep cascades between frames */
     ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
@@ -1863,9 +1865,7 @@ typedef struct box_gpu_t {
     box_gpu_written_t shadow_written; /**< Cascade matrices last written to shadow_buffer */
     double origin[3];               /**< Render origin of the packet being rendered, which the
                                      *   world data on the GPU is relative to */
-    WGPUTexture capture_shadow;     /**< Shadow map of the probe captures, one cascade */
-    WGPUTextureView capture_shadow_view; /**< Array view the captures sample */
-    WGPUTextureView capture_shadow_layer; /**< View the casters render into */
+    box_gpu_shadow_map_t capture_shadow; /**< Shadow map of the probe captures, one cascade */
     WGPUBuffer capture_shadow_buffer; /**< Matrix of the cascade of the captures */
     WGPUBindGroup capture_shadow_group; /**< Binds the matrix to the shadow pipeline */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
