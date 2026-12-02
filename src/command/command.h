@@ -88,7 +88,7 @@ ecs_entity_t box_command_register(
 ecs_entity_t box_command_scope(
     const ecs_world_t *world);
 
-/** Install the log capture and register the logs command.
+/** Register the logs command, which lists the messages the log tap of box.app keeps.
  *
  * @param world The world
  */

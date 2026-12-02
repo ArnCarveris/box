@@ -48,15 +48,6 @@ typedef struct box_app_clock_t {
     ecs_entity_t scene;         /**< Script entity of App.scene, 0 when none was loaded */
 } box_app_clock_t;
 
-/** Messages of error level the process has logged while the log hook was installed */
-static int32_t box_app_log_errors;
-
-/** Worlds that import box.app, which share the log hook */
-static int32_t box_app_log_users;
-
-/** Log callback the hook passes messages on to */
-static ecs_os_api_log_t box_app_log_prev;
-
 _Static_assert(sizeof(((FrameSamples*)0)->interval) == BOX_FRAME_WINDOW * sizeof(double),
     "FrameSamples.interval holds BOX_FRAME_WINDOW samples");
 
@@ -71,7 +62,7 @@ static box_app_clock_t* box_app_clock_new(void)
 {
     box_app_clock_t *result = ecs_os_calloc_t(box_app_clock_t);
     result->start = box_app_wall_time();
-    result->errors = box_app_log_errors;
+    result->errors = box_app_log_errors();
 
     return result;
 }
@@ -86,63 +77,6 @@ static void box_app_clock_free(
     ecs_os_free(ctx);
 }
 
-/** Log hook: count the messages of error level and pass them on to the previous hook.
- *
- * @param level The flecs log level
- * @param file The file that logged
- * @param line The line that logged
- * @param msg The message
- */
-static void box_app_log_hook(
-    int32_t level,
-    const char *file,
-    int32_t line,
-    const char *msg)
-{
-    if (level <= -3) {
-        ecs_os_ainc(&box_app_log_errors);
-    }
-
-    if (box_app_log_prev) {
-        box_app_log_prev(level, file, line, msg);
-    }
-}
-
-/** Remove the log hook when the last world that uses it is deleted and nothing hooked the log
- * after it; else the hook stays and passes messages on.
- *
- * @param world The world
- * @param ctx Unused
- */
-static void box_app_log_fini(
-    ecs_world_t *world,
-    void *ctx)
-{
-    (void)world;
-    (void)ctx;
-    box_app_log_users --;
-    if (!box_app_log_users && ecs_os_api.log_ == box_app_log_hook) {
-        ecs_os_api.log_ = box_app_log_prev;
-        box_app_log_prev = NULL;
-    }
-}
-
-/** Install the log hook that counts errors for the world.
- *
- * @param world The world
- */
-static void box_app_log_init(
-    ecs_world_t *world)
-{
-    if (!box_app_log_users && ecs_os_api.log_ != box_app_log_hook) {
-        box_app_log_prev = ecs_os_api.log_;
-        ecs_os_api.log_ = box_app_log_hook;
-    }
-
-    box_app_log_users ++;
-    ecs_atfini(world, box_app_log_fini, NULL);
-}
-
 /** Errors logged since the world imported box.app.
  *
  * @param clock The clock of the frame loop
@@ -151,7 +85,7 @@ static void box_app_log_init(
 static int32_t box_app_errors(
     const box_app_clock_t *clock)
 {
-    return box_app_log_errors - clock->errors;
+    return box_app_log_errors() - clock->errors;
 }
 
 float box_app_fps(
