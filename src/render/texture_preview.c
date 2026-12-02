@@ -271,19 +271,6 @@ done:
     return result;
 }
 
-/** Encode a linear channel to sRGB.
- *
- * @param c The channel, clamped to 0..1
- * @return The encoded channel
- */
-static float box_render_preview_srgb(
-    float c)
-{
-    float result = c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
-
-    return result;
-}
-
 /** Clamp a channel to 0..1, NaN to 0.
  *
  * @param c The channel
@@ -314,7 +301,7 @@ static void box_render_preview_texel(
     int32_t c;
     for (c = 0; c < 3; c ++) {
         out[c] = box_render_preview_clamp(gray ? in[0] : in[c]);
-        out[c] = encode ? box_render_preview_srgb(out[c]) : out[c];
+        out[c] = encode ? box_linear_to_srgb(out[c]) : out[c];
     }
 }
 

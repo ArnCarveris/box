@@ -39,9 +39,9 @@ static WGPUTextureView box_gpu_fx_fog_uniforms(
         (float)t->desc.point_width, (float)t->desc.point_height, proj);
     glm_mat4_mul(proj, ECS_CONST_CAST(vec4*, v->view_matrix), view_proj);
     glm_mat4_inv(view_proj, u->inv_view_proj);
-    u->color[0] = box_gpu_fx_linear(f->color.r);
-    u->color[1] = box_gpu_fx_linear(f->color.g);
-    u->color[2] = box_gpu_fx_linear(f->color.b);
+    u->color[0] = box_srgb8_to_linear(f->color.r);
+    u->color[1] = box_srgb8_to_linear(f->color.g);
+    u->color[2] = box_srgb8_to_linear(f->color.b);
     u->color[3] = f->density;
     u->params[0] = f->falloff;
     u->params[1] = f->base_height;

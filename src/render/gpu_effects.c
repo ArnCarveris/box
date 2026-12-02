@@ -15,14 +15,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-float box_gpu_fx_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Create a buffer that starts out zeroed.
  *
  * @param gpu The backend
@@ -942,9 +934,9 @@ static void box_gpu_fx_vignette_fill(
     u->shape[0] = v->center[0];
     u->shape[1] = v->center[1];
     u->shape[2] = ctx->ft->height > 0 ? (float)ctx->ft->width / (float)ctx->ft->height : 1.0f;
-    u->color[0] = box_gpu_fx_linear(v->color.r);
-    u->color[1] = box_gpu_fx_linear(v->color.g);
-    u->color[2] = box_gpu_fx_linear(v->color.b);
+    u->color[0] = box_srgb8_to_linear(v->color.r);
+    u->color[1] = box_srgb8_to_linear(v->color.g);
+    u->color[2] = box_srgb8_to_linear(v->color.b);
 }
 
 /** Record a tone map or exposure pass, or a copy of the image when the pass is NULL.

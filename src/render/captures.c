@@ -106,19 +106,6 @@ static box_render_captures_t* box_render_captures_get(
     return c->captures;
 }
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_render_capture_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Find the view of the packet that renders a camera, the first in render order.
  *
  * @param p The packet, whose views are sorted by View.order, then by creation
@@ -260,9 +247,9 @@ static void box_render_capture_send(
     target->exclusive = true;
     target->clear[3] = 1.0f;
     if (d->clear.enabled) {
-        target->clear[0] = box_render_capture_linear(d->clear.color.r);
-        target->clear[1] = box_render_capture_linear(d->clear.color.g);
-        target->clear[2] = box_render_capture_linear(d->clear.color.b);
+        target->clear[0] = box_srgb8_to_linear(d->clear.color.r);
+        target->clear[1] = box_srgb8_to_linear(d->clear.color.g);
+        target->clear[2] = box_srgb8_to_linear(d->clear.color.b);
         target->clear[3] = (float)d->clear.color.a / 255.0f;
     }
 

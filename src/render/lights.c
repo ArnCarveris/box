@@ -66,8 +66,7 @@ static void box_lights_table_init(void)
 {
     int32_t i;
     for (i = 0; i < 256; i ++) {
-        float c = (float)i / 255.0f;
-        box_lights_srgb[i] = c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+        box_lights_srgb[i] = box_srgb8_to_linear((uint8_t)i);
     }
 }
 

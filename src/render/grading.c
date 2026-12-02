@@ -87,28 +87,6 @@ static float box_grading_luminance(
     return c[0] * 0.2126f + c[1] * 0.7152f + c[2] * 0.0722f;
 }
 
-/** Encode a linear channel in 0..1 to sRGB.
- *
- * @param c The channel
- * @return The encoded channel
- */
-static float box_grading_encode(
-    float c)
-{
-    return c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
-}
-
-/** Decode an sRGB channel to linear.
- *
- * @param c The channel
- * @return The linear channel
- */
-static float box_grading_decode(
-    float c)
-{
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Fetch a texel of a strip LUT.
  *
  * @param lut The rows of the strip
@@ -244,12 +222,12 @@ void box_render_grading_apply(
     if (lut && lut_size > 1 && g->lut_strength > 0) {
         float e[3], r[3];
         for (i = 0; i < 3; i ++) {
-            e[i] = box_grading_encode(glm_clamp(c[i], 0.0f, 1.0f));
+            e[i] = box_linear_to_srgb(glm_clamp(c[i], 0.0f, 1.0f));
         }
 
         box_grading_lut(lut, lut_size, e, r);
         for (i = 0; i < 3; i ++) {
-            c[i] += (box_grading_decode(r[i]) - c[i]) * g->lut_strength;
+            c[i] += (box_srgb_to_linear(r[i]) - c[i]) * g->lut_strength;
         }
     }
 

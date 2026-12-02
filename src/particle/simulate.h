@@ -338,17 +338,6 @@ static inline float box_particle_curve_blend(
     return result;
 }
 
-/** Decode a display encoded channel to linear.
- *
- * @param c The channel, 0 to 1
- * @return The linear value
- */
-static inline float box_particle_decode(
-    float c)
-{
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Draw the color of a particle, each channel from its own stream around the color.
  *
  * @param seed The seed of the emitter
@@ -369,7 +358,7 @@ static inline void box_particle_color(
         float u = box_particle_unit(
             box_particle_hash(seed, index, BOX_PARTICLE_STREAM_COLOR + (uint32_t)c));
         float v = color[c] + (2.0f * u - 1.0f) * variance[c];
-        out[c] = box_particle_decode(fminf(fmaxf(v, 0.0f), 1.0f));
+        out[c] = box_srgb_to_linear(fminf(fmaxf(v, 0.0f), 1.0f));
     }
 }
 
@@ -1004,7 +993,7 @@ void box_particle_sample(
 static inline float box_particle_linear(
     uint8_t c)
 {
-    return box_particle_decode((float)c / 255.0f);
+    return box_srgb_to_linear((float)c / 255.0f);
 }
 
 /** Get the normalized age of a particle.

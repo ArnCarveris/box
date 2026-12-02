@@ -42,21 +42,6 @@ static int32_t box_shadow_pow2(
     return result;
 }
 
-/** Clamp an integer to a range.
- *
- * @param value The value
- * @param lo The lower bound
- * @param hi The upper bound
- * @return The clamped value
- */
-static int32_t box_shadow_clamp(
-    int32_t value,
-    int32_t lo,
-    int32_t hi)
-{
-    return value < lo ? lo : (value > hi ? hi : value);
-}
-
 void box_render_shadow_atlas_settings(
     const ShadowAtlas *in,
     ShadowAtlas *out)
@@ -65,16 +50,16 @@ void box_render_shadow_atlas_settings(
         .resolution = BOX_SHADOW_ATLAS_DEFAULT,
         .min_tile = BOX_SHADOW_ATLAS_MIN_TILE
     };
-    out->resolution = box_shadow_pow2(box_shadow_clamp(value.resolution,
+    out->resolution = box_shadow_pow2(box_clampi(value.resolution,
         BOX_RENDER_SHADOW_ATLAS_MIN, BOX_RENDER_SHADOW_ATLAS_MAX));
-    out->min_tile = box_shadow_pow2(box_shadow_clamp(value.min_tile, 1, out->resolution));
+    out->min_tile = box_shadow_pow2(box_clampi(value.min_tile, 1, out->resolution));
 }
 
 int32_t box_render_shadow_request_size(
     int32_t resolution,
     const ShadowAtlas *atlas)
 {
-    return box_shadow_clamp(box_shadow_pow2(resolution), atlas->min_tile, atlas->resolution);
+    return box_clampi(box_shadow_pow2(resolution), atlas->min_tile, atlas->resolution);
 }
 
 /** Order two requests by priority: nearer, then larger, then the lower entity, then the earlier

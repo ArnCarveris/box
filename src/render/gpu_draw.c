@@ -18,19 +18,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static double box_gpu_linear(
-    uint8_t value)
-{
-    double c = (double)value / 255.0;
-
-    return c <= 0.04045 ? c / 12.92 : pow((c + 0.055) / 1.055, 2.4);
-}
-
 /** Create a buffer.
  *
  * @param gpu The backend
@@ -1562,9 +1549,9 @@ static void box_gpu_draw_pass(
         .loadOp = clear ? WGPULoadOp_Clear : WGPULoadOp_Load,
         .storeOp = WGPUStoreOp_Store,
         .clearValue = {
-            box_gpu_linear(v->clear.color.r),
-            box_gpu_linear(v->clear.color.g),
-            box_gpu_linear(v->clear.color.b),
+            box_srgb8_to_linear(v->clear.color.r),
+            box_srgb8_to_linear(v->clear.color.g),
+            box_srgb8_to_linear(v->clear.color.b),
             (double)v->clear.color.a / 255.0
         }
     };

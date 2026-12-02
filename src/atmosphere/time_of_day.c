@@ -51,19 +51,6 @@ static double box_tod_norm_deg(
     return d < 0 ? d + 360.0 : d;
 }
 
-/** Smoothstep from 0 to 1 of a value clamped to 0 to 1.
- *
- * @param t The value
- * @return The smoothed value
- */
-static float box_tod_smoothstep(
-    float t)
-{
-    t = glm_clamp(t, 0.0f, 1.0f);
-
-    return t * t * (3.0f - 2.0f * t);
-}
-
 /** Set a body from its ecliptic longitude and latitude, rotated to the equator by the
  * obliquity of the ecliptic.
  *
@@ -239,10 +226,10 @@ static void box_tod_sky(
 
     float sun_alt = (float)sun_pos.altitude;
     float trans = box_tod_transmittance(glm_max(sun_alt, BOX_TOD_DISK_RADIUS));
-    float sun_daylight = box_tod_smoothstep((out->sun_altitude + 6.0f) / 12.0f) *
+    float sun_daylight = glm_smoothstep(0.0f, 1.0f, (out->sun_altitude + 6.0f) / 12.0f) *
         (0.55f + 0.45f * trans);
     float moon_daylight = 0.05f * out->moon_illumination *
-        box_tod_smoothstep((out->moon_altitude + 2.0f) / 8.0f);
+        glm_smoothstep(0.0f, 1.0f, (out->moon_altitude + 2.0f) / 8.0f);
     out->daylight = glm_clamp(sun_daylight + moon_daylight, 0.0f, 1.0f);
 }
 
@@ -253,8 +240,8 @@ void box_tod_fallback(
     static const float low[3] = { 1.00f, 0.55f, 0.28f };
     static const float high[3] = { 1.00f, 0.97f, 0.92f };
     float altitude = asinf(glm_clamp(sin_altitude, -1.0f, 1.0f));
-    float t = box_tod_smoothstep((glm_deg(altitude) - 2.0f) / 18.0f);
-    float fade = box_tod_smoothstep((altitude + BOX_TOD_DISK_RADIUS) /
+    float t = glm_smoothstep(0.0f, 1.0f, (glm_deg(altitude) - 2.0f) / 18.0f);
+    float fade = glm_smoothstep(0.0f, 1.0f, (altitude + BOX_TOD_DISK_RADIUS) /
         (2.0f * BOX_TOD_DISK_RADIUS));
     float trans = box_tod_transmittance(glm_max(altitude, BOX_TOD_DISK_RADIUS));
     int32_t c;

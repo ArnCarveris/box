@@ -258,21 +258,6 @@ static void box_impostor_budget_ctor(
     }
 }
 
-/** Clamp an integer to a range.
- *
- * @param v The value
- * @param lo Smallest result
- * @param hi Largest result
- * @return The clamped value
- */
-static int32_t box_impostor_clamp(
-    int32_t v,
-    int32_t lo,
-    int32_t hi)
-{
-    return glm_imax(lo, glm_imin(v, hi));
-}
-
 /** Sign of a value, 1 for 0.
  *
  * @param v The value
@@ -346,8 +331,8 @@ void box_impostor_frame_of(
         ey = d[2];
     }
 
-    *x = box_impostor_clamp((int32_t)floorf((ex + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
-    *y = box_impostor_clamp((int32_t)floorf((ey + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
+    *x = box_clampi((int32_t)floorf((ex + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
+    *y = box_clampi((int32_t)floorf((ey + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
 }
 
 /** Add the components of a module to the components the hash reads.
@@ -809,7 +794,7 @@ static void box_impostor_grid(
     int32_t *frames,
     int32_t *resolution)
 {
-    *frames = box_impostor_clamp(in->frames, 2, BOX_IMPOSTOR_FRAMES_MAX);
+    *frames = box_clampi(in->frames, 2, BOX_IMPOSTOR_FRAMES_MAX);
     *resolution = glm_imax(in->resolution, BOX_IMPOSTOR_RESOLUTION_MIN);
     if (*frames * *resolution > BOX_IMPOSTOR_ATLAS_MAX) {
         *resolution = BOX_IMPOSTOR_ATLAS_MAX / *frames;
@@ -1073,7 +1058,7 @@ static void box_impostor_send(
         blit->atlas_size = (uint32_t)(frames * res);
         blit->x = (uint32_t)(x * res);
         blit->y = (uint32_t)(y * res);
-        blit->dilate = (uint32_t)box_impostor_clamp(res / 8, 2, 16);
+        blit->dilate = (uint32_t)box_clampi(res / 8, 2, 16);
         blit->last = index == frames * frames - 1;
         *ecs_vec_append_t(NULL, &s->sent, uint32_t) = handle;
     }

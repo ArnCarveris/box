@@ -63,6 +63,72 @@ static inline void box_dvec3_rel(
     out[2] = (float)(a[2] - origin[2]);
 }
 
+/** Clamp an integer to a range.
+ *
+ * @param v The value
+ * @param lo Smallest result
+ * @param hi Largest result, at least lo
+ * @return The clamped value
+ */
+static inline int32_t box_clampi(
+    int32_t v,
+    int32_t lo,
+    int32_t hi)
+{
+    return v < lo ? lo : (v > hi ? hi : v);
+}
+
+/** Wrap a value to 0..period, a value that is not finite to 0.
+ *
+ * @param v The value
+ * @param period The period, above 0
+ * @return The wrapped value, below period
+ */
+static inline double box_wrap(
+    double v,
+    double period)
+{
+    double result = isfinite(v) ? fmod(v, period) : 0.0;
+    if (result < 0.0) {
+        result += period;
+    }
+
+    return result >= period ? 0.0 : result;
+}
+
+/** Decode a display encoded (sRGB) channel to linear.
+ *
+ * @param c The channel, 0 to 1
+ * @return The linear value
+ */
+static inline float box_srgb_to_linear(
+    float c)
+{
+    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+}
+
+/** Encode a linear channel for display (sRGB).
+ *
+ * @param c The linear value, 0 to 1
+ * @return The display encoded channel
+ */
+static inline float box_linear_to_srgb(
+    float c)
+{
+    return c <= 0.0031308f ? c * 12.92f : 1.055f * powf(c, 1.0f / 2.4f) - 0.055f;
+}
+
+/** Decode an 8 bit display encoded (sRGB) channel to linear.
+ *
+ * @param value The channel, 0 to 255
+ * @return The linear value, 0 to 1
+ */
+static inline float box_srgb8_to_linear(
+    uint8_t value)
+{
+    return box_srgb_to_linear((float)value / 255.0f);
+}
+
 /** Display encoded color with 8 bit channels */
 ECS_STRUCT(rgb, {
     uint8_t r; /**< Red */

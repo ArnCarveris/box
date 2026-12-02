@@ -354,14 +354,6 @@ void box_gpu_fx_uniforms(
 void box_gpu_fx_dof_release(
     box_gpu_fx_target_t *ft);
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-float box_gpu_fx_linear(
-    uint8_t value);
-
 /** Record a height fog pass, lit by the sun and ambient light of the scene of the view, or
  * colored by the sky of a view that renders the atmosphere the fog refers to.
  *

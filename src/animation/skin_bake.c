@@ -322,19 +322,6 @@ static void box_skin_weigh(
     }
 }
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value, 0 to 1
- */
-static float box_skin_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Append the triangles of a shape to the mesh of a rig, reversed for the back of a shape that
  * shows its back faces.
  *
@@ -382,7 +369,7 @@ static void box_skin_vertices(
     const PbrMaterial *pbr = ecs_get(world, n->entity, PbrMaterial);
     Rgb color = rgb ? *rgb : (Rgb){ 204, 204, 204 };
     vec4 shade = {
-        box_skin_linear(color.r), box_skin_linear(color.g), box_skin_linear(color.b),
+        box_srgb8_to_linear(color.r), box_srgb8_to_linear(color.g), box_srgb8_to_linear(color.b),
         pbr ? pbr->roughness : 1.0f
     };
     const PbrTextures *maps = ecs_get(world, n->entity, PbrTextures);

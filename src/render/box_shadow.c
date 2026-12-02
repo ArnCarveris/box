@@ -265,19 +265,6 @@ static void box_shadow_transform_world(
     }
 }
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value from 0 to 1
- */
-static float box_shadow_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 float box_draws_box_shadow_cover(
     const Shape2D *shape,
     uint8_t blend,
@@ -307,9 +294,9 @@ static void box_shadow_color(
     if (material->inherited || material->tint) {
         box_draws_tinted(out, &color->r, material);
     } else {
-        out[0] = box_shadow_linear(color->r);
-        out[1] = box_shadow_linear(color->g);
-        out[2] = box_shadow_linear(color->b);
+        out[0] = box_srgb8_to_linear(color->r);
+        out[1] = box_srgb8_to_linear(color->g);
+        out[2] = box_srgb8_to_linear(color->b);
     }
 
     out[3] = (float)color->a / 255.0f * alpha;

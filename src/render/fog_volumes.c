@@ -40,19 +40,6 @@ struct box_render_fog_t {
     ecs_vec_t fog_over_next; /**< ecs_entity_t, those views of this frame */
 };
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_fog_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Seed of the fog volume noise */
 #define BOX_FOG_NOISE_SEED (0x9E3779B9u)
 
@@ -319,9 +306,9 @@ static void box_fog_record(
         }
     }
 
-    out->color[0] = box_fog_linear(fog->color.r);
-    out->color[1] = box_fog_linear(fog->color.g);
-    out->color[2] = box_fog_linear(fog->color.b);
+    out->color[0] = box_srgb8_to_linear(fog->color.r);
+    out->color[1] = box_srgb8_to_linear(fog->color.g);
+    out->color[2] = box_srgb8_to_linear(fog->color.b);
 }
 
 /** Collect the FogVolume of every entity with its scene.

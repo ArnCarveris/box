@@ -135,21 +135,6 @@ static void box_animator_ctor(
     }
 }
 
-/** Clamp a value to a range.
- *
- * @param value The value
- * @param min The least value
- * @param max The greatest value
- * @return The clamped value
- */
-static float box_animator_clamp(
-    float value,
-    float min,
-    float max)
-{
-    return value < min ? min : (value > max ? max : value);
-}
-
 /** Report once that the target of a track of the clip of an animator is missing.
  *
  * @param world The world
@@ -361,10 +346,10 @@ static float box_animator_advance(
     if (d <= 0.0f) {
         result = 0.0f;
     } else if (a->mode == AnimationOnce) {
-        result = box_animator_clamp(time + step, 0.0f, d);
+        result = glm_clamp(time + step, 0.0f, d);
     } else if (a->mode == AnimationPingPong) {
         float period = 2.0f * d;
-        float t = box_animator_clamp(time, 0.0f, d);
+        float t = glm_clamp(time, 0.0f, d);
         float x = fmodf((s->back ? period - t : t) + step, period);
         x = x < 0.0f ? x + period : x;
         x = x >= period ? 0.0f : x;
@@ -552,7 +537,7 @@ bool box_animator_playback(
         ecs_has(world, a->clip, AnimationClip);
     if (result) {
         float d = box_animation_clip_duration(world, a->clip);
-        float t = box_animator_clamp(a->time, 0.0f, d);
+        float t = glm_clamp(a->time, 0.0f, d);
         bool back = s && s->clip == a->clip && s->back;
         out->clip = a->clip;
         out->mode = a->mode;

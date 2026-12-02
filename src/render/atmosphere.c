@@ -108,19 +108,6 @@ typedef struct box_render_atmos_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_atmos_t;
 
-/** Decode a display encoded channel to linear.
- *
- * @param c The channel
- * @return The linear value, 0 to 1
- */
-static float box_atmos_extract_linear(
-    uint8_t c)
-{
-    float v = (float)c / 255.0f;
-
-    return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Get the state of the atmosphere extract of a world.
  *
  * @param world The world
@@ -174,9 +161,9 @@ static void box_atmos_desc(
     out->radii[1] = m.top;
     out->radii[2] = m.rayleigh_height;
     out->radii[3] = m.mie_height;
-    out->ground_albedo[0] = box_atmos_extract_linear(value->ground_albedo.r);
-    out->ground_albedo[1] = box_atmos_extract_linear(value->ground_albedo.g);
-    out->ground_albedo[2] = box_atmos_extract_linear(value->ground_albedo.b);
+    out->ground_albedo[0] = box_srgb8_to_linear(value->ground_albedo.r);
+    out->ground_albedo[1] = box_srgb8_to_linear(value->ground_albedo.g);
+    out->ground_albedo[2] = box_srgb8_to_linear(value->ground_albedo.b);
     for (c = 0; c < 3; c ++) {
         out->rayleigh[c] = m.rayleigh_scattering[c];
         out->mie_scattering[c] = m.mie_scattering[c];
@@ -706,9 +693,9 @@ static int32_t box_atmos_clouds_from(
         l->threshold = value->threshold;
         l->softness = glm_max(value->softness, 0.0f);
         l->density = glm_max(value->density, 0.0f);
-        l->tint[0] = box_atmos_extract_linear(value->tint.r);
-        l->tint[1] = box_atmos_extract_linear(value->tint.g);
-        l->tint[2] = box_atmos_extract_linear(value->tint.b);
+        l->tint[0] = box_srgb8_to_linear(value->tint.r);
+        l->tint[1] = box_srgb8_to_linear(value->tint.g);
+        l->tint[2] = box_srgb8_to_linear(value->tint.b);
         l->entity = c->entity;
     }
 
@@ -764,9 +751,9 @@ static void box_atmos_view(
         glm_vec3_zero(out->sun_color);
     }
 
-    out->night[0] = box_atmos_extract_linear(value->night_tint.r) * scale;
-    out->night[1] = box_atmos_extract_linear(value->night_tint.g) * scale;
-    out->night[2] = box_atmos_extract_linear(value->night_tint.b) * scale;
+    out->night[0] = box_srgb8_to_linear(value->night_tint.r) * scale;
+    out->night[1] = box_srgb8_to_linear(value->night_tint.g) * scale;
+    out->night[2] = box_srgb8_to_linear(value->night_tint.b) * scale;
     float radius = glm_rad(glm_min(value->sun_radius, 90.0f));
     out->sun_disk[0] = cosf(radius);
     out->sun_disk[1] = sinf(radius);
@@ -1030,9 +1017,9 @@ static void box_atmos_env_inputs(
         glm_vec3_copy((vec3){0, -1, 0}, out->moon);
     }
 
-    out->night[0] = box_atmos_extract_linear(value->night_tint.r) * scale;
-    out->night[1] = box_atmos_extract_linear(value->night_tint.g) * scale;
-    out->night[2] = box_atmos_extract_linear(value->night_tint.b) * scale;
+    out->night[0] = box_srgb8_to_linear(value->night_tint.r) * scale;
+    out->night[1] = box_srgb8_to_linear(value->night_tint.g) * scale;
+    out->night[2] = box_srgb8_to_linear(value->night_tint.b) * scale;
     out->aerial_intensity = value->aerial_intensity;
     out->km_per_unit = 1.0f / value->units_per_km;
     out->cloud_count = box_atmos_clouds_from(world, s, 0.0, value->sea_level, 0.0,

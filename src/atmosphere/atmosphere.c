@@ -296,27 +296,14 @@ const char* box_atmos_error(
     return result;
 }
 
-/** Decode a display encoded channel to linear.
- *
- * @param c The channel
- * @return The linear value, 0 to 1
- */
-static float box_atmos_linear(
-    uint8_t c)
-{
-    float v = (float)c / 255.0f;
-
-    return v <= 0.04045f ? v / 12.92f : powf((v + 0.055f) / 1.055f, 2.4f);
-}
-
 void box_atmos_medium(
     const Atmosphere *a,
     box_atmos_medium_t *out)
 {
     const float tint[3] = {
-        box_atmos_linear(a->mie.tint.r),
-        box_atmos_linear(a->mie.tint.g),
-        box_atmos_linear(a->mie.tint.b)
+        box_srgb8_to_linear(a->mie.tint.r),
+        box_srgb8_to_linear(a->mie.tint.g),
+        box_srgb8_to_linear(a->mie.tint.b)
     };
     const float rayleigh[3] = {
         (float)BOX_ATMOS_RAYLEIGH_R, (float)BOX_ATMOS_RAYLEIGH_G, (float)BOX_ATMOS_RAYLEIGH_B

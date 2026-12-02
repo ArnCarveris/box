@@ -402,19 +402,6 @@ done:
     return file && file[0] ? impl->capture : NULL;
 }
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_surface_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Find the clear color of a surface: the color of its first view that clears, skipping the
  * views of captures and, without a view_root, the views other surfaces claim.
  *
@@ -447,9 +434,9 @@ static void box_surface_clear(
         }
     }
 
-    out[0] = box_surface_linear(color.r);
-    out[1] = box_surface_linear(color.g);
-    out[2] = box_surface_linear(color.b);
+    out[0] = box_srgb8_to_linear(color.r);
+    out[1] = box_srgb8_to_linear(color.g);
+    out[2] = box_srgb8_to_linear(color.b);
     out[3] = (float)color.a / 255.0f;
 }
 

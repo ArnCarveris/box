@@ -275,24 +275,6 @@ static ecs_entity_t box_spectrum_scene(
     return result;
 }
 
-/** Wrap a world offset to 0..size.
- *
- * @param v The offset
- * @param size The period, above 0
- * @return The wrapped offset
- */
-static double box_spectrum_wrap(
-    double v,
-    double size)
-{
-    double result = isfinite(v) ? fmod(v, size) : 0.0;
-    if (result < 0.0) {
-        result += size;
-    }
-
-    return result >= size ? 0.0 : result;
-}
-
 /** Update the state of the spectrum of an owner for the frame and append its record.
  *
  * @param world The world
@@ -344,9 +326,9 @@ static void box_spectrum_append(
         const WaterFlow *flow = ecs_get(world, shape, WaterFlow);
         st->moved = l->frame;
         if (flow && isfinite(flow->velocity[0]) && isfinite(flow->velocity[1])) {
-            st->frame[0] = box_spectrum_wrap(
+            st->frame[0] = box_wrap(
                 st->frame[0] + (double)flow->velocity[0] * delta, size);
-            st->frame[1] = box_spectrum_wrap(
+            st->frame[1] = box_wrap(
                 st->frame[1] + (double)flow->velocity[1] * delta, size);
         }
     }
@@ -358,8 +340,8 @@ static void box_spectrum_append(
     rec->scene = scene;
     rec->revision = st->revision;
     rec->time = (float)box_render_spectrum_time(p->time);
-    rec->offset[0] = (float)box_spectrum_wrap(p->origin[0] - st->frame[0], size);
-    rec->offset[1] = (float)box_spectrum_wrap(p->origin[2] - st->frame[1], size);
+    rec->offset[0] = (float)box_wrap(p->origin[0] - st->frame[0], size);
+    rec->offset[1] = (float)box_wrap(p->origin[2] - st->frame[1], size);
     rec->height_scale = st->height_scale;
 }
 

@@ -143,19 +143,6 @@ struct box_gpu_debug_t {
     uint64_t bvh_used;              /**< Bytes of the box buffer the draws of the packet took */
 };
 
-/** Convert a display encoded channel to linear light.
- *
- * @param value The channel
- * @return The linear value
- */
-static float box_gpu_debug_linear(
-    uint8_t value)
-{
-    float c = (float)value / 255.0f;
-
-    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
-}
-
 /** Convert a display encoded color to linear light with a straight alpha.
  *
  * @param c The color
@@ -165,9 +152,9 @@ static void box_gpu_debug_color(
     rgba c,
     vec4 out)
 {
-    out[0] = box_gpu_debug_linear(c.r);
-    out[1] = box_gpu_debug_linear(c.g);
-    out[2] = box_gpu_debug_linear(c.b);
+    out[0] = box_srgb8_to_linear(c.r);
+    out[1] = box_srgb8_to_linear(c.g);
+    out[2] = box_srgb8_to_linear(c.b);
     out[3] = (float)c.a / 255.0f;
 }
 
