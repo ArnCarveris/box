@@ -11,6 +11,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include "../../../../src/posix.h"
 
 /** Folder of the recordings, from the repository root */
 #define ANALYZE_DIR "test/assets/audio/"
@@ -296,7 +297,8 @@ void Analyze_segments(void) {
 }
 
 void Analyze_capture_without_song(void) {
-    const char *path = "audio_analyze_plain.wav";
+    ecs_os_set_api_defaults();
+    char *path = flecs_asprintf("/tmp/box_audio_%d_analyze_plain.wav", (int)getpid());
     ecs_world_t *world = audio_world();
     ecs_entity_t dc = audio_dc(world, "dc", 0.5f, AUDIO_RATE);
     audio_source(world, dc, 1.0f, true, 0);
@@ -317,6 +319,7 @@ void Analyze_capture_without_song(void) {
     box_audio_wav_fini(&wav);
     free(bytes);
     remove(path);
+    ecs_os_free(path);
 }
 
 /** Measure the integrated loudness of a WAV of ANALYZE_DIR with a loudness meter, in chunks.
