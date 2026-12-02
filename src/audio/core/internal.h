@@ -819,6 +819,84 @@ static inline void box_audio_ramp_skip(
     }
 }
 
+/** Add samples times a ramp to a block, the ramp advanced by its frames.
+ *
+ * @param ramp The gain
+ * @param dst Samples added to
+ * @param src Samples to add
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_mix(
+    box_audio_ramp_t *ramp,
+    float *dst,
+    const float *src,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        dst[i] += src[i] * box_audio_ramp_next(ramp);
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        dst[i] += src[i] * g;
+    }
+}
+
+/** Add the samples of two channels times one ramp to a block, the ramp advanced by its
+ * frames.
+ *
+ * @param ramp The gain
+ * @param l Left samples added to
+ * @param r Right samples added to
+ * @param sl Left samples to add
+ * @param sr Right samples to add
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_mix2(
+    box_audio_ramp_t *ramp,
+    float *l,
+    float *r,
+    const float *sl,
+    const float *sr,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        g = box_audio_ramp_next(ramp);
+        l[i] += sl[i] * g;
+        r[i] += sr[i] * g;
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        l[i] += sl[i] * g;
+        r[i] += sr[i] * g;
+    }
+}
+
+/** Multiply a block by a ramp, denormals flushed, the ramp advanced by its frames.
+ *
+ * @param ramp The gain
+ * @param x Samples, in place
+ * @param frames Frames of the block
+ */
+static inline void box_audio_ramp_scale(
+    box_audio_ramp_t *ramp,
+    float *x,
+    int32_t frames)
+{
+    int32_t i, run = box_audio_ramp_run(ramp, frames);
+    float g;
+    for (i = 0; i < run; i ++) {
+        x[i] = box_audio_clean(x[i] * box_audio_ramp_next(ramp));
+    }
+
+    for (g = ramp->value; i < frames; i ++) {
+        x[i] = box_audio_clean(x[i] * g);
+    }
+}
+
 /** Report the gain reduction of an effect in a block, for its meter: the largest since the
  * last read is kept.
  *
