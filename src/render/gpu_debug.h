@@ -48,6 +48,10 @@ struct box_gpu_debug_t {
                                      *   the first one */
     uint32_t sequence_count;        /**< Indices in the sequence */
     box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
+    box_gpu_group_t grid_group;     /**< Binds the ring to a grid draw at a dynamic offset */
+    box_gpu_group_t wire_group;     /**< Binds the ring to the wire draws at a dynamic offset */
+    box_gpu_group_t wire_view_group; /**< Binds the view buffer alone to the wire draws of
+                                     *   WindSway batches */
     WGPUBindGroupLayout probe_layout; /**< Uniform of the probe draws, at a dynamic offset */
     WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
     box_gpu_ring_t probe_ring;      /**< Uniforms of the probe draws of the packet */
@@ -70,6 +74,9 @@ struct box_gpu_debug_t {
     box_gpu_ring_t frustum_ring;    /**< Uniforms of the frozen camera draws of the packet */
     box_gpu_group_t frustum_group;  /**< Binds the frustum ring at a dynamic offset */
     WGPUBindGroupLayout cascades_layout; /**< Depth of the view the cascade tint reads */
+    ecs_vec_t cascades_groups;      /**< box_gpu_cached_group_t, the tint groups of the depth
+                                     *   of the targets of the last packets */
+    int64_t packet;                 /**< Packets begun */
     WGPUPipelineLayout cascades_pipeline_layout; /**< View and depth groups of the tint */
 };
 

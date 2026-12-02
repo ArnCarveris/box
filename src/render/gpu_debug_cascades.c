@@ -22,16 +22,13 @@ void box_gpu_cascades_tint(
     const box_gpu_target_t *t,
     WGPURenderPipeline pipeline)
 {
+    box_gpu_debug_t *d = gpu->debug;
     WGPUBindGroupEntry entry = { .binding = 0, .textureView = t->depth_view };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->debug->cascades_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    WGPUBindGroup group = box_gpu_group_find(gpu, &d->cascades_groups, d->packet,
+        d->cascades_layout, &entry, 1);
     box_gpu_pass_bind_pipeline(pass, pipeline);
     box_gpu_pass_bind_group(pass, 1, group, 0, NULL);
     box_gpu_pass_draw(pass, 3, 1, 0, 0);
-    wgpuBindGroupRelease(group);
     gpu->pending.draws ++;
 }
 

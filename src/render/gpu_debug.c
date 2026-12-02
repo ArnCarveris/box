@@ -133,7 +133,7 @@ void box_gpu_debug_init(
     box_gpu_t *gpu)
 {
     box_gpu_debug_t *d = ecs_os_calloc_t(box_gpu_debug_t);
-    WGPUBindGroupLayoutEntry entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+    WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_grid_uniforms_t));
     d->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
@@ -152,7 +152,7 @@ void box_gpu_debug_init(
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = mesh_entries });
     d->wire_data_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mesh_entries });
-    WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_uniform(0, WGPUShaderStage_Fragment,
+    WGPUBindGroupLayoutEntry wire_entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Fragment,
         sizeof(box_gpu_wire_uniforms_t));
     d->wire_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &wire_entry });
@@ -259,6 +259,10 @@ void box_gpu_debug_fini(
 
     box_gpu_group_release(&d->probe_group);
     box_gpu_ring_fini(&d->probe_ring);
+    box_gpu_group_release(&d->grid_group);
+    box_gpu_group_release(&d->wire_group);
+    box_gpu_group_release(&d->wire_view_group);
+    box_gpu_groups_fini(&d->cascades_groups);
 
     wgpuPipelineLayoutRelease(d->probe_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->probe_layout);
@@ -294,11 +298,14 @@ done:
 void box_gpu_debug_begin(
     box_gpu_t *gpu)
 {
-    if (gpu->debug) {
-        gpu->debug->ring.used = 0;
-        gpu->debug->probe_ring.used = 0;
-        gpu->debug->bvh_ring.used = 0;
-        gpu->debug->frustum_ring.used = 0;
+    box_gpu_debug_t *d = gpu->debug;
+    if (d) {
+        d->ring.used = 0;
+        d->probe_ring.used = 0;
+        d->bvh_ring.used = 0;
+        d->frustum_ring.used = 0;
+        d->packet ++;
+        box_gpu_groups_sweep(&d->cascades_groups, d->packet - 1);
     }
 }
 
@@ -597,20 +604,21 @@ static uint32_t box_gpu_debug_probe_uniform(
     return (uint32_t)offset;
 }
 
-/** Create the bind group of a grid draw with its uniform, written into the buffer of the
- * packet.
+/** Get the bind group of a grid draw with its uniform, written into the buffer of the packet.
  *
  * @param gpu The backend
  * @param s The grid settings of the view
+ * @param offset Receives the dynamic offset of the uniform
  * @return The bind group
  */
 static WGPUBindGroup box_gpu_debug_grid_group(
     box_gpu_t *gpu,
-    const GridSettings *s)
+    const GridSettings *s,
+    uint32_t *offset)
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_grid_uniforms_t u;
-    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+    uint64_t at = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
         WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_grid_uniforms_t);
     box_gpu_debug_color(s->color, u.color);
@@ -621,19 +629,15 @@ static WGPUBindGroup box_gpu_debug_grid_group(
     u.params[3] = s->line_width;
     u.config[0] = (float)(s->major_every > 0 ? s->major_every : 0);
     u.config[1] = s->line_width * BOX_GPU_DEBUG_MAJOR_WIDTH;
-    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, at, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
-        .offset = offset,
         .size = sizeof(box_gpu_grid_uniforms_t)
     };
+    *offset = (uint32_t)at;
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = d->layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    return box_gpu_group_get(gpu, &d->grid_group, d->layout, &entry, 1);
 }
 
 /** Create the bind group of the wire draws of a view with its uniform, written into the buffer
@@ -641,32 +645,30 @@ static WGPUBindGroup box_gpu_debug_grid_group(
  *
  * @param gpu The backend
  * @param s The debug settings of the view
+ * @param offset Receives the dynamic offset of the uniform
  * @return The bind group
  */
 static WGPUBindGroup box_gpu_debug_wire_group(
     box_gpu_t *gpu,
-    const ViewDebug *s)
+    const ViewDebug *s,
+    uint32_t *offset)
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_wire_uniforms_t u;
-    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+    uint64_t at = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
         WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_wire_uniforms_t);
     box_gpu_debug_color(s->wireframe_color, u.color);
     u.params[0] = s->wireframe_width;
-    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, at, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->ring.buffer,
-        .offset = offset,
         .size = sizeof(box_gpu_wire_uniforms_t)
     };
+    *offset = (uint32_t)at;
 
-    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = d->wire_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    return box_gpu_group_get(gpu, &d->wire_group, d->wire_layout, &entry, 1);
 }
 
 /** Get the group of a mesh with its vertices, and its indices with their edge adjacency, as the
@@ -857,15 +859,15 @@ static void box_gpu_debug_wire_draws(
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     WGPUBindGroup instances = NULL, mesh = NULL, wire = NULL, view = NULL;
     WGPURenderPipeline bound = pipeline;
-    uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
+    uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE), wire_offset;
     int32_t i;
     if (!box_gpu_debug_view_sequence(gpu, packet, cv)) {
         goto done;
     }
 
-    wire = box_gpu_debug_wire_group(gpu, &v->debug);
+    wire = box_gpu_debug_wire_group(gpu, &v->debug, &wire_offset);
     box_gpu_pass_bind_pipeline(pass, pipeline);
-    box_gpu_pass_bind_group(pass, 3, wire, 0, NULL);
+    box_gpu_pass_bind_group(pass, 3, wire, 1, &wire_offset);
     for (i = 0; i < cv->draw_count; i ++) {
         const box_gpu_cull_draw_t *d = ecs_vec_get_t(
             &gpu->cull->draws, box_gpu_cull_draw_t, cv->first_draw + i);
@@ -882,10 +884,12 @@ static void box_gpu_debug_wire_draws(
             ? box_gpu_debug_wire_pipeline(gpu, v->debug.wireframe, format, true, data)
             : pipeline;
         if (b->wind && drawn && !view) {
-            view = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-                .layout = gpu->debug->wire_view_layout, .entryCount = 1,
-                .entries = &(WGPUBindGroupEntry){ .binding = 0, .buffer = gpu->view_buffer,
-                    .size = sizeof(box_gpu_view_uniforms_t) } });
+            view = box_gpu_group_get(gpu, &gpu->debug->wire_view_group,
+                gpu->debug->wire_view_layout, &(WGPUBindGroupEntry){
+                    .binding = 0,
+                    .buffer = gpu->view_buffer,
+                    .size = sizeof(box_gpu_view_uniforms_t)
+                }, 1);
         }
 
         if (!mesh_group || d->skip || !drawn) {
@@ -914,9 +918,6 @@ static void box_gpu_debug_wire_draws(
         box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     }
 
-    BOX_GPU_RELEASE(view, wgpuBindGroupRelease);
-
-    wgpuBindGroupRelease(wire);
 done:
     return;
 }
@@ -1031,6 +1032,7 @@ void box_gpu_debug_record(
     WGPURenderPipeline probes[3] = { NULL };
     uint32_t lights = 0, reflections = 0, probe_offset = 0;
     WGPUBindGroup grid_group = NULL, bvh_group = NULL;
+    uint32_t grid_offset = 0;
     if (!gpu->debug || !color || !t->depth_view) {
         goto done;
     }
@@ -1087,7 +1089,7 @@ void box_gpu_debug_record(
     }
 
     if (grid) {
-        grid_group = box_gpu_debug_grid_group(gpu, &v->debug.grid);
+        grid_group = box_gpu_debug_grid_group(gpu, &v->debug.grid, &grid_offset);
     }
 
     if (lights || reflections) {
@@ -1127,7 +1129,7 @@ void box_gpu_debug_record(
 
     if (grid) {
         box_gpu_pass_bind_pipeline(pass, grid);
-        box_gpu_pass_bind_group(pass, 1, grid_group, 0, NULL);
+        box_gpu_pass_bind_group(pass, 1, grid_group, 1, &grid_offset);
         box_gpu_pass_draw(pass, 3, 1, 0, 0);
         gpu->pending.draws ++;
     }
@@ -1175,7 +1177,6 @@ void box_gpu_debug_record(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    BOX_GPU_RELEASE(grid_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
     gpu->pending.debug_passes ++;
