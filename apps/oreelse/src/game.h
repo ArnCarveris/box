@@ -974,7 +974,7 @@ ECS_STRUCT(OreHurt, {
 
 /** The critter spatial index, a singleton: the critters with hit points left in a uniform grid of
  * cells of cfg.crowdCell over the map. OreCrowd rebuilds it every frame of play after the
- * separation, so the systems after it find critters near a point (ore_critter_nearest).
+ * separation, so the systems after it find critters near a point (ore_critter_each).
  */
 ECS_STRUCT(OreCritterIndex, {
     int32_t count;          /**< Critters indexed */
@@ -1660,20 +1660,6 @@ ecs_entity_t ore_corpse_spawn(
     float z,
     float yaw);
 
-/** Find the nearest critter of the spatial index within a range of a point on the ground.
- *
- * @param index The index, OreCrowd rebuilt it this frame
- * @param x X of the point
- * @param z Z of the point
- * @param range Largest distance on XZ
- * @return The critter, 0 for none
- */
-ecs_entity_t ore_critter_nearest(
-    const OreCritterIndex *index,
-    float x,
-    float z,
-    float range);
-
 /** Visit a critter of the spatial index, see ore_critter_each.
  *
  * @param ctx The context of the caller
@@ -1892,26 +1878,30 @@ void ore_inventory_screen_import(
 void ore_rocket_import(
     ecs_world_t *world);
 
-/** Get the level of the power category of a building.
+/** Get the multiplier of a power category: its level times step. A system over many
+ * buildings reads OrePowerAlloc and cfg.powerStep once.
  *
- * @param world The world or a stage
- * @param building The building or its prefab
- * @return The level of its category in OrePowerAlloc, -1 without a category
+ * @param alloc The allocation, NULL for none
+ * @param cat The category of a building, NULL for none
+ * @param step Multiplier of a level, cfg.powerStep
+ * @return The level times step, 1 without a category, 0 at level 0
  */
-int32_t ore_power_level(
-    const ecs_world_t *world,
-    ecs_entity_t building);
+float ore_power_kind_mul(
+    const OrePowerAlloc *alloc,
+    const OrePowerCategory *cat,
+    float step);
 
-/** Get the power multiplier of a building: the level of its category times cfg.powerStep. For
- * one building; a system over many reads OrePowerAlloc and cfg.powerStep once.
+/** Get the category of the entity of a row of a field matched on the entity or its prefab.
  *
- * @param world The world or a stage
- * @param building The building or its prefab
- * @return The multiplier, 1 without a category, 0 at level 0
+ * @param it The iterator
+ * @param index Index of the optional OrePowerCategory field
+ * @param row Row of the entity
+ * @return The category, NULL for none
  */
-float ore_power_mul(
-    const ecs_world_t *world,
-    ecs_entity_t building);
+const OrePowerCategory* ore_power_field_category(
+    ecs_iter_t *it,
+    int8_t index,
+    int32_t row);
 
 /** Click bar level of the column of a category: the topmost lit bar steps the category down
  * one level, any other sets it to level, an increase capped by the free bars. When nothing can

@@ -33,14 +33,7 @@ static int32_t ore_power_kind_level(
     return result;
 }
 
-/** Get the multiplier of a category.
- *
- * @param alloc The allocation, NULL for none
- * @param cat The category of a building, NULL for none
- * @param step Multiplier of a level, cfg.powerStep
- * @return The level times step, 1 without a category
- */
-static float ore_power_kind_mul(
+float ore_power_kind_mul(
     const OrePowerAlloc *alloc,
     const OrePowerCategory *cat,
     float step)
@@ -50,14 +43,7 @@ static float ore_power_kind_mul(
     return level < 0 ? 1.0f : (float)level * step;
 }
 
-/** Get the category of the entity of a row of a field matched on the entity or its prefab.
- *
- * @param it The iterator
- * @param index Index of the optional OrePowerCategory field
- * @param row Row of the entity
- * @return The category, NULL for none
- */
-static const OrePowerCategory* ore_power_field_category(
+const OrePowerCategory* ore_power_field_category(
     ecs_iter_t *it,
     int8_t index,
     int32_t row)
@@ -65,25 +51,6 @@ static const OrePowerCategory* ore_power_field_category(
     const OrePowerCategory *cat = ecs_field(it, OrePowerCategory, index);
 
     return cat && ecs_field_is_self(it, index) ? &cat[row] : cat;
-}
-
-int32_t ore_power_level(
-    const ecs_world_t *world,
-    ecs_entity_t building)
-{
-    const OrePowerCategory *cat = building ? ecs_get(world, building, OrePowerCategory) : NULL;
-
-    return ore_power_kind_level(ecs_singleton_get(world, OrePowerAlloc), cat);
-}
-
-float ore_power_mul(
-    const ecs_world_t *world,
-    ecs_entity_t building)
-{
-    const OrePowerCategory *cat = building ? ecs_get(world, building, OrePowerCategory) : NULL;
-
-    return ore_power_kind_mul(ecs_singleton_get(world, OrePowerAlloc), cat,
-        ORE_CFG(world, "powerStep"));
 }
 
 bool ore_power_set(

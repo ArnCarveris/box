@@ -1177,42 +1177,6 @@ static void OreCrowd(
     }
 }
 
-/** The search of ore_critter_nearest */
-typedef struct ore_nearest_t {
-    ecs_entity_t best; /**< The nearest so far, 0 for none */
-    float best_d2;     /**< Its squared distance, the range squared to start */
-} ore_nearest_t;
-
-/** Take a critter of the index when it is closer than the nearest so far.
- *
- * @param ctx The search, an ore_nearest_t
- * @param critter The critter
- * @param d2 Its squared distance
- */
-static void ore_nearest_visit(
-    void *ctx,
-    ecs_entity_t critter,
-    float d2)
-{
-    ore_nearest_t *n = ctx;
-    if (d2 < n->best_d2) {
-        n->best_d2 = d2;
-        n->best = critter;
-    }
-}
-
-ecs_entity_t ore_critter_nearest(
-    const OreCritterIndex *index,
-    float x,
-    float z,
-    float range)
-{
-    ore_nearest_t n = { .best = 0, .best_d2 = range * range };
-    ore_critter_each(index, x, z, range, ore_nearest_visit, &n);
-
-    return n.best;
-}
-
 void ore_critter_each(
     const OreCritterIndex *index,
     float x,

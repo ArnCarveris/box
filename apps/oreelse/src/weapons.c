@@ -543,32 +543,6 @@ static void ore_turret_aim(
     }
 }
 
-/** Get the multiplier of the category of the turret of a row, its level times step.
- *
- * @param it The iterator of OreTurrets
- * @param alloc The allocation
- * @param step cfg.powerStep
- * @param row Row of the turret
- * @return The multiplier, 1 without a category
- */
-static float ore_turret_mul(
-    ecs_iter_t *it,
-    const OrePowerAlloc *alloc,
-    float step,
-    int32_t row)
-{
-    const OrePowerCategory *cat = ecs_field(it, OrePowerCategory, 13);
-    int32_t kind;
-    float result = 1.0f;
-    cat = cat && ecs_field_is_self(it, 13) ? &cat[row] : cat;
-    kind = cat ? (int32_t)cat->kind : -1;
-    if (kind >= 0 && kind < ORE_POWER_KINDS) {
-        result = (float)alloc->level[kind] * step;
-    }
-
-    return result;
-}
-
 /** Read the effects of combat and their constants, once per system run.
  *
  * @param world The world
@@ -834,7 +808,7 @@ static void OreTurrets(
     vec3 from, to;
     for (i = 0; i < it->count; i ++) {
         ore_turret_parts(&ctx, &turret[i], it->entities[i], beam ? &beam[i] : NULL);
-        mul = ore_turret_mul(it, alloc, step, i);
+        mul = ore_power_kind_mul(alloc, ore_power_field_category(it, 13, i), step);
         tp = (consumer && power->blackout) || mul <= 0 ? NULL :
             ore_turret_target(&ctx, &target[i], &p[i], range[i].value);
         if (!tp) {
