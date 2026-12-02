@@ -34,6 +34,7 @@
 #include "include/terrain_sample.wgsl"
 #include "include/grass.wgsl"
 #include "include/grass_field.wgsl"
+#include "include/math.wgsl"
 
 // The indirect draw arguments of each level, vertex count, instance count, first vertex and
 // first instance, then the blades placed per level (box_gpu_grass_counters_t)
@@ -109,8 +110,6 @@ const BOUND_QUANTA: f32 = 64.0;
 // then share of the height range of the patch
 const BOUND_SLACK: f32 = 0.25;
 const BOUND_SLACK_RANGE: f32 = 0.25;
-
-const TAU: f32 = 6.283185307179586;
 
 // The cell the block of 2^k cells along each edge whose first cell is base picks for its blade.
 fn grass_pick(base: vec2i, k: u32) -> vec2i {

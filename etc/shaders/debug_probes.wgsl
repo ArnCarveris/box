@@ -4,8 +4,7 @@
 // projection boxes of those probes as lines.
 #include "include/lights.wgsl"
 #include "include/probes.wgsl"
-
-const PI: f32 = 3.141592653589793;
+#include "include/math.wgsl"
 
 // Radius of a reflection probe sphere in world units without a probe_size.
 const REFLECTION_RADIUS: f32 = 0.25;

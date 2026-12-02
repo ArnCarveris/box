@@ -9,6 +9,7 @@
 #include "include/effect.wgsl"
 #include "include/grading.wgsl"
 #include "include/vignette.wgsl"
+#include "include/exposure.wgsl"
 
 struct Tonemap {
     flags: vec4u,
@@ -18,14 +19,6 @@ struct Tonemap {
 
 const TONEMAP_GRADING: u32 = 1u;
 const TONEMAP_VIGNETTE: u32 = 2u;
-
-// Adapted exposure: x is the exposure in stops, y the scale 2^x.
-struct Exposure {
-    ev: f32,
-    scale: f32,
-    average: f32,
-    ready: f32,
-};
 
 @group(0) @binding(2) var<uniform> tonemap: Tonemap;
 @group(0) @binding(5) var<storage, read> exposure: Exposure;

@@ -49,8 +49,8 @@
 #include "include/ambient.wgsl"
 #include "include/aerial.wgsl"
 #include "include/grass.wgsl"
-
-const PI: f32 = 3.141592653589793;
+#include "include/math.wgsl"
+#include "include/octant.wgsl"
 
 // Share of the light behind a blade that comes through it
 const TRANSLUCENCY: f32 = 1.0;
@@ -368,15 +368,6 @@ struct GrassPointOut {
     @location(0) octant: vec3f,
 };
 
-// 1 / sqrt(3), the length of the axis of an octant of a point light tile
-const OCTANT_AXIS: f32 = 0.57735026919;
-
-// Axis signs of an octant: bit 0 negates x, bit 1 y and bit 2 z.
-fn grass_octant_signs(octant: u32) -> vec3f {
-    let bits = vec3u(octant) & vec3u(1u, 2u, 4u);
-    return select(vec3f(1.0), vec3f(-1.0), bits != vec3u(0u));
-}
-
 // A blade that casts a shadow into the octant of a point light tile of its params, projected as
 // octant_position of shadow.wgsl projects the casters.
 @vertex
@@ -384,20 +375,10 @@ fn vs_shadow_point(@builtin(vertex_index) vertex: u32, @builtin(instance_index) 
     -> GrassPointOut
 {
     let world = grass_caster(vertex, instance);
-    let signs = grass_octant_signs(u32(max(params.light.w - 2.0, 0.0)));
+    let signs = octant_signs(u32(max(params.light.w - 2.0, 0.0)));
     let v = world - params.light.xyz;
-    let fold = select(0.0, 1.0, signs.z < 0.0);
-    let near_ = params.planes.x;
-    let far_ = params.planes.y;
-    let scale = near_ / (far_ - near_);
-    let offset = near_ * far_ / (far_ - near_);
-    let axis = OCTANT_AXIS * dot(signs, v);
     var out: GrassPointOut;
-    out.clip = vec4f(
-        OCTANT_AXIS * (v.x + fold * signs.x * signs.z * v.z),
-        -OCTANT_AXIS * (v.y + fold * signs.y * signs.z * v.z),
-        offset - scale * axis,
-        axis);
+    out.clip = octant_project(v, signs, params.planes.xy);
     out.octant = signs * v;
     return out;
 }

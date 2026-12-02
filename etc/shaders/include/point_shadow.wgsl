@@ -2,9 +2,7 @@
 #pragma once
 
 #include "spot_shadow.wgsl"
-
-// 1 / sqrt(3), the length of the axis of an octant
-const POINT_SHADOW_AXIS: f32 = 0.57735026919;
+#include "octant.wgsl"
 
 // ShadowTile.light.w above which a tile record is the octahedron of a point light, 1 against 0
 // for a spot light.
@@ -62,7 +60,7 @@ fn punctual_shadow(light: Light, world: vec3f, normal: vec3f) -> f32 {
             return 1.0;
         }
 
-        along = dot(to, point_shadow_signs(point_shadow_uv(to)) * POINT_SHADOW_AXIS);
+        along = dot(to, point_shadow_signs(point_shadow_uv(to)) * OCTANT_AXIS);
         if (along <= 0.0 || along >= far_) {
             return 1.0;
         }
@@ -120,7 +118,7 @@ fn punctual_shadow(light: Light, world: vec3f, normal: vec3f) -> f32 {
             var axis = along;
             if (octahedral) {
                 let signs = point_shadow_signs((tap - tile.rect.xy) / tile.rect.z);
-                axis = dot(moved_to, signs * POINT_SHADOW_AXIS);
+                axis = dot(moved_to, signs * OCTANT_AXIS);
             }
 
             let reference = point_shadow_depth(axis, near_, far_, bias);
@@ -146,7 +144,7 @@ fn point_shadow_point(light: Light, world: vec3f) -> f32 {
     let far_ = tile.params.y;
     let to = world - tile.light.xyz;
     let uv = point_shadow_uv(to);
-    let along = dot(to, point_shadow_signs(uv) * POINT_SHADOW_AXIS);
+    let along = dot(to, point_shadow_signs(uv) * OCTANT_AXIS);
     if (along <= 0.0 || along >= far_) {
         return 1.0;
     }

@@ -84,7 +84,6 @@ override draw_range: bool = false;
 override material_emissive_map: bool = true;
 override material_orm_map: bool = true;
 
-const PI: f32 = 3.141592653589793;
 const MIN_ROUGHNESS: f32 = 0.045;
 
 @group(0) @binding(0) var<uniform> view: View;
@@ -148,6 +147,7 @@ const REFLECTION_NORMALIZE_MIN: f32 = 0.0;
 const REFLECTION_NORMALIZE_MAX: f32 = 2.0;
 
 #include "place.wgsl"
+#include "math.wgsl"
 
 struct VertexOut {
     @builtin(position) @invariant pos: vec4f,

@@ -10,10 +10,6 @@ fn box_tex_ripples_hash(cell: vec2i, seed: u32) -> u32 {
         box_texgraph_hash(seed + 0x7f4a7c15u));
 }
 
-fn box_tex_ripples_random(h: u32, k: u32) -> f32 {
-    return box_texgraph_random(box_texgraph_hash(h ^ (k * 0x9e3779b9u)));
-}
-
 fn box_tex_ripples_ring(d: f32, radius: f32, width: f32, age: f32) -> f32 {
     let x = (d - radius) / width;
     if (abs(x) >= 1.0) {
@@ -37,12 +33,11 @@ fn box_tex_ripples(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec
     }
 
     let size = vec2f(box_texgraph_stage.size);
-    let gx = clamp(floor(sqrt(count * size.x / size.y) + 0.5), 1.0, 4096.0);
-    let gy = clamp(floor(count / gx + 0.5), 1.0, 4096.0);
-    let ratio = sqrt((size.x / gx) / (size.y / gy));
+    let g = box_texgraph_cell_lattice(count, size);
+    let ratio = g.z;
     let weight = vec2f(ratio, 1.0 / ratio);
-    let period = vec2i(i32(gx), i32(gy));
-    let q = i[0].xy * vec2f(gx, gy);
+    let period = vec2i(i32(g.x), i32(g.y));
+    let q = i[0].xy * g.xy;
     let base = vec2i(floor(q));
     let extent = (speed * lifetime + 2.0 * width) * max(ratio, 1.0 / ratio);
     let reach = i32(clamp(ceil(extent), 1.0, 3.0));
@@ -52,16 +47,16 @@ fn box_tex_ripples(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec
             let c = base + vec2i(x, y);
             let cell = ((c % period) + period) % period;
             let hc = box_tex_ripples_hash(cell, seed);
-            let cycle = time / lifetime + box_tex_ripples_random(hc, 0u);
+            let cycle = time / lifetime + box_texgraph_random_at(hc, 0u);
             let n = floor(cycle);
             let age = cycle - n;
             let hd = box_texgraph_hash(hc ^ box_texgraph_hash(bitcast<u32>(i32(n))));
-            if (box_tex_ripples_random(hd, 1u) >= density) {
+            if (box_texgraph_random_at(hd, 1u) >= density) {
                 continue;
             }
 
-            let at = vec2f(c) + vec2f(box_tex_ripples_random(hd, 2u),
-                box_tex_ripples_random(hd, 3u));
+            let at = vec2f(c) + vec2f(box_texgraph_random_at(hd, 2u),
+                box_texgraph_random_at(hd, 3u));
             let d = length((q - at) * weight);
             h += box_tex_ripples_ring(d, speed * lifetime * age, width * (1.0 + age), age);
         }

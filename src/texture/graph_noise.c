@@ -4,7 +4,6 @@
  */
 
 #include "texture.h"
-#include <math.h>
 
 /** Get the type of the value of a TexNoise node: a Scalar with one channel, else a Vector.
  *
@@ -37,29 +36,8 @@ static void box_texture_noise_window(
 {
     const TexNoise *noise = node;
     int32_t octaves = noise->octaves < 1 ? 1 : noise->octaves > BOX_TEXTURE_NODE_WINDOW_MAX
-        ? BOX_TEXTURE_NODE_WINDOW_MAX : noise->octaves, o, k;
-    float f = noise->frequency;
-    for (o = 0; o < octaves; o ++) {
-        for (k = 0; k < 2; k ++) {
-            double at = origin[k] * (double)f;
-            double cell = floor(at);
-            float frac = (float)(at - cell);
-            if (!(frac < 1.0f)) {
-                frac = 0;
-                cell += 1;
-            }
-
-            if (!isfinite(cell) || f <= 0) {
-                cell = 0;
-                frac = 0;
-            }
-
-            out[o * 4 + k] = (uint32_t)(int64_t)fmod(cell, 4294967296.0);
-            ecs_os_memcpy(&out[o * 4 + 2 + k], &frac, ECS_SIZEOF(float));
-        }
-
-        f *= noise->lacunarity;
-    }
+        ? BOX_TEXTURE_NODE_WINDOW_MAX : noise->octaves;
+    box_texture_window_lattice(origin, noise->frequency, noise->lacunarity, octaves, out);
 }
 
 void box_texture_noise_register(

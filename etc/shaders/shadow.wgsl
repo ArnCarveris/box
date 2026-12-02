@@ -11,6 +11,7 @@ enable clip_distances;
 #include "include/skin.wgsl"
 #include "include/draw_range.wgsl"
 #include "include/impostor_card.wgsl"
+#include "include/octant.wgsl"
 
 // The casters of a WindSway material move by the Wind (Scene.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
@@ -34,9 +35,6 @@ struct Cascade {
     // (render_origin.wgsl)
     origin: vec4i,
 };
-
-// 1 / sqrt(3), the length of the axis of an octant of a point light tile
-const OCTANT_AXIS: f32 = 0.57735026919;
 
 @group(0) @binding(0) var<uniform> cascade: Cascade;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
@@ -201,30 +199,10 @@ fn caster_position(slot: u32, vertex: vec3f) -> vec4f {
     return cascade.matrix * vec4f(caster_world(slot, vertex), 1.0);
 }
 
-// Axis signs of an octant: bit 0 negates x, bit 1 y and bit 2 z.
-fn octant_signs(octant: u32) -> vec3f {
-    let bits = vec3u(octant) & vec3u(1u, 2u, 4u);
-    return select(vec3f(1.0), vec3f(-1.0), bits != vec3u(0u));
-}
-
-// Clip position of a world position in the octant of the uniforms (ProjectOctahedralShadow-
-// FacePosition of Esoterica): x, y the octahedral unfolding, the octants with negative z folded
-// out to the corners of the square, y negated to the framebuffer orientation; w the distance
-// along the axis of the octant and reversed Z depth near * (far - w) / (w * (far - near)).
+// Clip position of a world position in the octant of the uniforms (octant_project).
 fn octant_position(world: vec3f) -> vec4f {
-    let signs = octant_signs(u32(cascade.light.w));
-    let v = world - cascade.light.xyz;
-    let fold = select(0.0, 1.0, signs.z < 0.0);
-    let near_ = cascade.planes.x;
-    let far_ = cascade.planes.y;
-    let scale = near_ / (far_ - near_);
-    let offset = near_ * far_ / (far_ - near_);
-    let axis = OCTANT_AXIS * dot(signs, v);
-    return vec4f(
-        OCTANT_AXIS * (v.x + fold * signs.x * signs.z * v.z),
-        -OCTANT_AXIS * (v.y + fold * signs.y * signs.z * v.z),
-        offset - scale * axis,
-        axis);
+    return octant_project(world - cascade.light.xyz, octant_signs(u32(cascade.light.w)),
+        cascade.planes.xy);
 }
 
 // Distances of a world position to the 3 half spaces of the octant of the uniforms, all non

@@ -8,21 +8,7 @@
 // scene in blend order, at most CLUSTER_PROBES.
 #pragma once
 #include "view.wgsl"
-
-// shadow is the index of the tile record of a spot or point light in the shadow atlas of the
-// scene, 0xFFFFFFFF for none.
-struct Light {
-    position: vec3f,
-    range: f32,
-    color: vec3f,
-    spot_scale: f32,
-    direction: vec3f,
-    spot_offset: f32,
-    shadow: u32,
-    pad0: u32,
-    pad1: u32,
-    pad2: u32,
-};
+#include "light.wgsl"
 
 // A resident reflection probe of the scene, see box_render_reflection_probe_t. The influence
 // and projection boxes are centered on center and oriented by axes.

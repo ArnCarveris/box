@@ -20,6 +20,8 @@
 // averages each mip into the next, so the square of the slope of a mip minus the square of its
 // mean slope is the slope variance the filtering took away.
 
+#include "include/math.wgsl"
+
 // The parameters of a spectrum (box_gpu_spectrum_params_t).
 struct Params {
     // Texels per side, cascades, log2 of the texels per side, 1 to transform the initial
@@ -45,8 +47,6 @@ const PERIOD: f32 = 256.0;
 
 // Wavelength below which the waves are damped, BOX_RENDER_SPECTRUM_SHORTEST.
 const SHORTEST: f32 = 0.01;
-
-const PI: f32 = 3.14159265358979;
 
 // Most texels per side, BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX, and the invocations of a
 // workgroup of rows and columns, one per butterfly.

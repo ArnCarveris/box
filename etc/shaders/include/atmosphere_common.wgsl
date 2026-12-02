@@ -5,8 +5,7 @@
 // and the transmittance_lut, multi_lut and lut_sampler bindings.
 #pragma once
 #include "atmosphere_medium.h"
-
-const PI: f32 = 3.14159265358979323846;
+#include "math.wgsl"
 
 struct Medium {
     scattering_rayleigh: vec3f,

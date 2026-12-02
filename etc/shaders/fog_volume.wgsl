@@ -43,8 +43,7 @@
 #include "include/froxel.wgsl"
 #include "include/temporal.wgsl"
 #include "include/height_fog.wgsl"
-
-const PI: f32 = 3.141592653589793;
+#include "include/math.wgsl"
 
 // Point and spot lights of the cluster of a cell it keeps at most,
 // BOX_FOG_VOLUME_LIGHT_STEPS.

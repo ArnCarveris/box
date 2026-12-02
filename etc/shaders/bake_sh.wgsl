@@ -4,6 +4,8 @@
 #include "include/instance.wgsl"
 #include "include/cube.wgsl"
 #include "include/sh.wgsl"
+#include "include/attenuation.wgsl"
+#include "include/math.wgsl"
 
 struct Params {
     // x: face edge in texels, y: probes of the chunk, z: 1 when uncovered texels see the
@@ -23,20 +25,6 @@ struct Params {
     positions: array<vec4f, 128>,
     // L2 SH irradiance of the environment, in the basis and order of basis()
     environment: array<vec4f, 9>,
-};
-
-// A light as in include/lights.wgsl: position is the direction toward a directional light.
-struct Light {
-    position: vec3f,
-    range: f32,
-    color: vec3f,
-    spot_scale: f32,
-    direction: vec3f,
-    spot_offset: f32,
-    shadow: u32,
-    pad0: u32,
-    pad1: u32,
-    pad2: u32,
 };
 
 // The batches of an instance page the cull tests, at a dynamic offset per page.
@@ -120,7 +108,6 @@ const GROUP: u32 = 64u;
 const SH_COEFFICIENTS: u32 = 9u;
 // vec4 of the ZH3 of a light probe (include/sh.wgsl)
 const ZH3_VECTORS: u32 = 4u;
-const PI: f32 = 3.141592653589793;
 
 // Texels per edge of the octahedral distance map of a probe, as in mesh.wgsl; one per lane.
 const VISIBILITY_SIZE: u32 = 8u;
@@ -282,14 +269,6 @@ fn visibility_moments(probe: u32, texel: u32) -> vec2f {
     }
 
     return moments / f32(VISIBILITY_SAMPLES * VISIBILITY_SAMPLES);
-}
-
-// Radiance of a point or spot light at a distance, as attenuation() of mesh.wgsl.
-fn attenuation(light: Light, l: vec3f, dist: f32) -> f32 {
-    let ratio = dist / max(light.range, 1e-4);
-    let window = clamp(1.0 - ratio * ratio * ratio * ratio, 0.0, 1.0);
-    let cone = clamp(dot(-l, light.direction) * light.spot_scale + light.spot_offset, 0.0, 1.0);
-    return window * window / (dist * dist + 1.0) * cone * cone;
 }
 
 // Coefficient k of the unconvolved SH of the direct light of the Baked lights at a probe.

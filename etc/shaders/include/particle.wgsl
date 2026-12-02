@@ -7,6 +7,7 @@
 // Curves are rows of the curve table, which a shader that includes this file declares as
 // curves: array<f32>, BOX_PARTICLE_CURVE_SAMPLES floats per row, baked by the extract.
 #pragma once
+#include "math.wgsl"
 
 // Rows of the curves of a ParticleMotion, box_particle_motion_rows_t: two vector curves of four
 // floats per sample, x, y and z of the velocity and w the speed, and x, y and z of the force and
@@ -194,8 +195,6 @@ const CURVE_CONSTANT: u32 = 0xFFFFFFFFu;
 
 // Rows of the curve table a gradient takes, BOX_PARTICLE_GRADIENT_ROWS
 const GRADIENT_ROWS: u32 = 4u;
-
-const TAU: f32 = 6.28318530718;
 
 // PCG hash of Jarzynski and Olano, "Hash Functions for GPU Rendering".
 fn particle_pcg(v: u32) -> u32 {

@@ -4,6 +4,8 @@
 // exposure toward the one that brings that average into the accepted brightness range, by
 // 1 - exp(-dt * speed) of the way. The first adapt of an exposure, with ready still 0, sets
 // the target exposure at once.
+#include "include/exposure.wgsl"
+
 struct Settings {
     // min log2 luminance, log2 luminance range, low and high percentile
     range: vec4f,
@@ -13,14 +15,6 @@ struct Settings {
     target_ev: vec4f,
     // x: frame delta in seconds, y: 1 with a target brightness
     frame: vec4f,
-};
-
-struct Exposure {
-    ev: f32,
-    scale: f32,
-    average: f32,
-    // 1 once the exposure was adapted, the buffer starts out zeroed
-    ready: f32,
 };
 
 const BINS: u32 = 256u;
