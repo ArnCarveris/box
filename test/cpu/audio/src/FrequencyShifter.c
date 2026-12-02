@@ -2,8 +2,8 @@
  * @file FrequencyShifter.c
  * @brief The frequency shifter, measured with sines in offline renders: a shift up and down and
  * its image across the band, the ring mode, the stereo mirror, its stability at full feedback,
- * a shift of 0, the dry mix, changes of the shift and the mode, render sizes, its rest after a
- * tail and the component in a world.
+ * a shift of 0, the dry mix, changes of the shift and the mode, render sizes and its rest
+ * after a tail.
  */
 
 #include "world.h"
@@ -483,32 +483,4 @@ void FrequencyShifter_silent_after_tail(void) {
     test_assert(box_audio_core_effect_running(core, 0));
     test_assert(audio_peak(fs_l, 0, AUDIO_RATE / 8) > 0.01f);
     box_audio_core_free(core);
-}
-
-void FrequencyShifter_script(void) {
-    // audio/frequency_shifter
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/frequency_shifter.flecs");
-    ecs_entity_t pad, bell;
-    const FrequencyShifter *s;
-    test_assert(ecs_script_run(world, "frequency_shifter", code, NULL) == 0);
-    ecs_os_free(code);
-    pad = ecs_lookup(world, "pad");
-    bell = ecs_lookup(world, "pad_bell");
-    test_assert(pad && bell);
-    s = ecs_get(world, bell, FrequencyShifter);
-    test_assert(s != NULL);
-    test_flt(s->shift, 437);
-    test_int(s->mode, FrequencyRing);
-    test_flt(s->stereo, 0.5f);
-    test_flt(s->feedback, -0.3f);
-    test_flt(s->mix, 0.8f);
-
-    audio_source(world, audio_tone(world, NULL, 200, 0.5f, AUDIO_RATE), 1, true, pad);
-    audio_run(world, 20);
-    test_assert(box_audio_module_effect_slot(world, bell) >= 0);
-    test_assert(audio_tap_count > AUDIO_RATE / 10);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_RATE / 10, audio_tap_count) >
-        0.05f);
-    ecs_fini(world);
 }

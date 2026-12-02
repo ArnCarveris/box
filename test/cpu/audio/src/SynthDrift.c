@@ -2,8 +2,7 @@
  * @file SynthDrift.c
  * @brief Analog drift of a synth voice: SynthSound.drift, a smooth seeded random walk of the
  * pitch of each layer and unison voice and of the cutoff, and SynthSound.free_phase, random
- * start phases. Plays on a core, and the sounds of test/assets/audio/synth_drift.flecs on a
- * world with the null output.
+ * start phases. Plays on a core.
  */
 
 #include "world.h"
@@ -465,53 +464,4 @@ void SynthDrift_pluck_follows(void) {
 
     test_int(box_audio_core_voice_count(core), 0);
     box_audio_core_free(core);
-}
-
-/** The sounds of test/assets/audio/synth_drift.flecs read back as authored, compile into
- * their patches, play and end; a change of the drift compiles the sound again. */
-void SynthDrift_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_drift.flecs");
-    ecs_entity_t pad, pluck, steady;
-    const AudioSynth *synth;
-    int32_t start;
-    test_assert(ecs_script_run(world, "synth_drift", code, NULL) == 0);
-    ecs_os_free(code);
-    pad = ecs_lookup(world, "DriftPad");
-    pluck = ecs_lookup(world, "DriftPluck");
-    steady = ecs_lookup(world, "Steady");
-    test_assert(pad && pluck && steady);
-    test_flt(ecs_get(world, pad, SynthSound)->drift, 12);
-    test_bool(ecs_get(world, pad, SynthSound)->free_phase, true);
-    test_flt(ecs_get(world, steady, SynthSound)->drift, 0);
-    test_bool(ecs_get(world, steady, SynthSound)->free_phase, false);
-    audio_run(world, 1);
-    synth = ecs_get(world, pad, AudioSynth);
-    test_assert(synth->compiled);
-    test_flt(synth->patch.drift, 12);
-    test_int(synth->patch.free_phase, 1);
-    synth = ecs_get(world, pluck, AudioSynth);
-    test_flt(synth->patch.drift, 8);
-    test_int(synth->patch.free_phase, 0);
-    synth = ecs_get(world, steady, AudioSynth);
-    test_flt(synth->patch.drift, 0);
-    test_int(synth->patch.free_phase, 0);
-
-    start = audio_tap_count;
-    test_assert(box_audio_play(world, pad, 1.0f));
-    test_assert(box_audio_play(world, pluck, 1.0f));
-    audio_run(world, 1);
-    test_int(ecs_singleton_get(world, AudioStatus)->voices, 2);
-    audio_run(world, 300);
-    test_assert(audio_peak(audio_tap_l, start, audio_tap_count) > 0.05f);
-    test_int(ecs_singleton_get(world, AudioStatus)->voices, 0);
-
-    ecs_set(world, steady, SynthSound, { .drift = 25, .free_phase = true });
-    audio_run(world, 1);
-    synth = ecs_get(world, steady, AudioSynth);
-    test_assert(synth->compiled);
-    test_flt(synth->patch.drift, 25);
-    test_int(synth->patch.free_phase, 1);
-    ecs_fini(world);
 }

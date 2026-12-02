@@ -3,7 +3,7 @@
  * @brief Colors of the noise of synth layers, measured on offline renders of a core: the slope
  * of the spectrum of pink and brown noise at 48 and 96 kHz, their RMS level against white
  * noise, the seeding, white noise as it was, unison voices, the render paths of LFOs and
- * modulation, the waves that ignore it, the clamping of the field, and a script.
+ * modulation, the waves that ignore it and the clamping of the field.
  */
 
 #include "world.h"
@@ -568,43 +568,4 @@ void SynthNoise_clamped(void) {
     noise_render(&p, AUDIO_RATE);
 
     test_assert(noise_same_a());
-}
-
-/** test/assets/audio/synth_noise.flecs compiles the color of each layer, white by default, and
- * the sounds play. */
-void SynthNoise_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_noise.flecs");
-    ecs_entity_t wind, rumble, hiss;
-    const box_audio_synth_patch_t *p;
-    int32_t start;
-    test_assert(ecs_script_run(world, "noise", code, NULL) == 0);
-    ecs_os_free(code);
-    audio_run(world, 1);
-
-    wind = ecs_lookup(world, "Wind");
-    rumble = ecs_lookup(world, "Rumble");
-    hiss = ecs_lookup(world, "Hiss");
-    test_assert(wind != 0 && rumble != 0 && hiss != 0);
-    test_int(ecs_get(world, hiss, SynthOscillator)->color, SynthNoiseWhite);
-    test_int(ecs_get(world, wind, SynthOscillator)->color, SynthNoisePink);
-    test_int(ecs_get(world, rumble, SynthOscillator)->color, SynthNoiseBrown);
-    p = &ecs_get(world, wind, AudioSynth)->patch;
-    test_int(p->layers, 1);
-    test_int(p->layer[0].color, BOX_AUDIO_SYNTH_PINK);
-    p = &ecs_get(world, rumble, AudioSynth)->patch;
-    test_int(p->layer[0].color, BOX_AUDIO_SYNTH_BROWN);
-    test_int(p->layer[0].voices, 3);
-    p = &ecs_get(world, hiss, AudioSynth)->patch;
-    test_int(p->layer[0].color, BOX_AUDIO_SYNTH_WHITE);
-
-    audio_run(world, 1);
-    start = audio_tap_count;
-    test_assert(box_audio_play(world, wind, 1.0f));
-    test_assert(box_audio_play(world, rumble, 1.0f));
-    audio_run(world, 4);
-    test_assert(audio_peak(audio_tap_l, start, audio_tap_count) > 0.01f);
-    test_assert(audio_peak(audio_tap_r, start, audio_tap_count) > 0.01f);
-    ecs_fini(world);
 }

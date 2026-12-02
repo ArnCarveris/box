@@ -446,31 +446,6 @@ void Timeline_new_output(void) {
     ecs_fini(world);
 }
 
-void Timeline_script(void) {
-    // audio/timeline
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/transport.flecs");
-    int32_t start = audio_tap_count;
-    float peaks[3];
-    test_assert(ecs_script_run(world, "transport", code, NULL) == 0);
-    ecs_os_free(code);
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    test_flt(tr->tempo, 90.0f);
-    test_int(tr->beats_per_bar, 6);
-    test_int(tr->beat_unit, 8);
-    test_bool(tr->playing, true);
-    test_flt(tr->lookahead, 0.15f);
-    audio_run(world, 1);
-    test_assert(timeline_position(world) == 2.0);
-    audio_run(world, 99);
-    double expected = 2.0 + (double)(audio_tap_count - AUDIO_FRAME - start) / 32000.0;
-    test_assert(fabs(timeline_position(world) - expected) < 1e-9);
-    timeline_clicks(start, 3, 32000.0, peaks);
-    test_assert(peaks[1] > 1.5f * peaks[0]);
-    test_assert(peaks[1] > 1.5f * peaks[2]);
-    ecs_fini(world);
-}
-
 void Timeline_command(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();

@@ -1,8 +1,7 @@
 /**
  * @file EffectFilter.c
  * @brief The filter kind of effect, the state variable filter of the synth on a bus, measured
- * with sines in offline renders: its slopes, the notch, stability, smooth sweeps, the mix and
- * the component in a world.
+ * with sines in offline renders: its slopes, the notch, stability, smooth sweeps and the mix.
  */
 
 #include "world.h"

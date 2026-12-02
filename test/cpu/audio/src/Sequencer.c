@@ -673,32 +673,6 @@ static ecs_world_t* seq_script_world(void)
     return world;
 }
 
-/** The script: a prefab clip with the defaults of its notes, a track with two placements and
- * the notes they play. */
-void Sequencer_script(void) {
-    // audio/sequencer
-    ecs_world_t *world = seq_script_world();
-    ecs_entity_t riff = ecs_lookup(world, "riff");
-    ecs_entity_t bass = ecs_lookup(world, "bass");
-    ecs_entity_t answer = ecs_lookup(world, "bass.answer");
-    const NoteClip *clip;
-    const Note *n;
-    test_assert(riff != 0 && bass != 0 && answer != 0);
-    clip = ecs_get(world, riff, NoteClip);
-    test_assert(clip != NULL);
-    test_int(ecs_vec_count(&clip->notes), 3);
-    n = ecs_vec_first(&clip->notes);
-    test_flt(n[0].velocity, 0.8f);
-    test_flt(n[1].velocity, 1.0f);
-    test_flt(n[2].pan, -0.5f);
-    test_flt(ecs_get(world, bass, AudioBus)->volume, 0.8f);
-    test_flt(ecs_get(world, answer, ClipPlacement)->gain, 0.5f);
-    test_flt(ecs_get(world, answer, ClipPlacement)->transpose, 12.0f);
-    audio_run(world, 150);
-    test_assert(audio_peak(audio_tap_l, 0, audio_tap_count) > 0.1f);
-    ecs_fini(world);
-}
-
 /** The audio command prints the tracks with their placements and sounding notes. */
 void Sequencer_command(void) {
     // audio/sequencer

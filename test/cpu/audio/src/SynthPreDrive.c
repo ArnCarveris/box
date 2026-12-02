@@ -4,8 +4,7 @@
  * the oversampled soft clipper of saturate.h adds odd harmonics, and even ones with asymmetry
  * without DC, keeps the RMS of a layer over the range of drive, aliases less than the same
  * clipper at the base rate, runs before the filter and on both channels of the wide path, and
- * a sound without it renders as before. The component in a world is the suite SynthPreDriveWorld,
- * since the world of the tests and the internals of the core do not build together.
+ * a sound without it renders as before.
  */
 
 #include "util.h"

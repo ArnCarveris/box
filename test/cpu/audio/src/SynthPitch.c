@@ -3,7 +3,7 @@
  * @brief The pitch envelope of synth sounds, measured on offline renders of a core: the start
  * offset and its return to the note, its curve, the release amount of a gated note, a pitch
  * envelope of a layer, the sweep of the ratio of hard sync, a pluck string, the stereo path of
- * unison, sounds without it, the clamping of the fields, and a script.
+ * unison, sounds without it and the clamping of the fields.
  */
 
 #include "world.h"
@@ -617,62 +617,4 @@ void SynthPitch_clamped(void) {
         .curve = NAN, .release_amount = NAN, .sync = NAN };
     pitch_render(&p, 0);
     test_assert(pitch_same_a());
-}
-
-/** test/assets/audio/synth_pitch.flecs compiles the pitch envelope of the root and the own one
- * of a layer, the defaults are none, a change of the component compiles the sound again, and
- * the sounds play. */
-void SynthPitch_script(void) {
-    // audio/synth
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/synth_pitch.flecs");
-    ecs_entity_t kick, lead, plain;
-    const box_audio_synth_patch_t *p;
-    int32_t start;
-    test_assert(ecs_script_run(world, "pitch", code, NULL) == 0);
-    ecs_os_free(code);
-    audio_run(world, 1);
-
-    kick = ecs_lookup(world, "Kick");
-    lead = ecs_lookup(world, "SyncZap");
-    plain = ecs_lookup(world, "Plain");
-    test_assert(kick != 0 && lead != 0 && plain != 0);
-    test_flt(ecs_get(world, kick, SynthPitchEnvelope)->amount, 36);
-    test_flt(ecs_get(world, kick, SynthPitchEnvelope)->release_amount, 0);
-    p = &ecs_get(world, kick, AudioSynth)->patch;
-    test_int(p->layers, 1);
-    test_flt(p->pitch_envelope.amount, 36);
-    test_flt(p->pitch_envelope.decay, 0.08f);
-    test_flt(p->pitch_envelope.curve, 6);
-    test_int(p->layer[0].has_pitch_envelope, 0);
-
-    p = &ecs_get(world, lead, AudioSynth)->patch;
-    test_int(p->layers, 2);
-    test_flt(p->pitch_envelope.amount, 0);
-    test_int(p->layer[0].has_pitch_envelope, 0);
-    test_int(p->layer[1].has_pitch_envelope, 1);
-    test_flt(p->layer[1].pitch_envelope.sync, 24);
-    test_flt(p->layer[1].pitch_envelope.amount, 12);
-    test_flt(p->layer[1].pitch_envelope.decay, 0.3f);
-    test_flt(p->layer[1].pitch_envelope.release_amount, -12);
-
-    p = &ecs_get(world, plain, AudioSynth)->patch;
-    test_flt(p->pitch_envelope.amount, 0);
-    test_flt(p->pitch_envelope.decay, 0);
-    test_int(p->layer[0].has_pitch_envelope, 0);
-
-    ecs_set(world, plain, SynthPitchEnvelope, { .amount = -7, .decay = 0.2f });
-    audio_run(world, 1);
-    p = &ecs_get(world, plain, AudioSynth)->patch;
-    test_flt(p->pitch_envelope.amount, -7);
-    test_flt(p->pitch_envelope.decay, 0.2f);
-
-    audio_run(world, 1);
-    start = audio_tap_count;
-    test_assert(box_audio_play(world, kick, 1.0f));
-    test_assert(box_audio_play(world, lead, 1.0f));
-    audio_run(world, 4);
-    test_assert(audio_peak(audio_tap_l, start, audio_tap_count) > 0.05f);
-    test_assert(pitch_finite(audio_tap_l, start, audio_tap_count));
-    ecs_fini(world);
 }

@@ -3,7 +3,7 @@
  * @brief The compressor, the gate and the transient shaper, measured with constant levels,
  * sines and a synthetic drum in offline renders: the static curve, the knee, the ballistics,
  * ducking under a sidechain, the gate and its hysteresis, the gain reduction, the order of the
- * slots, the attack and sustain of the shaper and the components in a world.
+ * slots, the attack and sustain of the shaper and ducking in a world.
  */
 
 #include "world.h"
@@ -662,41 +662,6 @@ void Dynamics_sidechain_cycle(void) {
     ecs_fini(world);
 }
 
-void Dynamics_script(void) {
-    // audio/dynamics
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/dynamics.flecs");
-    ecs_entity_t music, sfx, duck, gate;
-    const Compressor *c;
-    test_assert(ecs_script_run(world, "dynamics", code, NULL) == 0);
-    ecs_os_free(code);
-    music = ecs_lookup(world, "music");
-    sfx = ecs_lookup(world, "sfx");
-    duck = ecs_lookup(world, "music_duck");
-    gate = ecs_lookup(world, "dialog_gate");
-    test_assert(music && sfx && duck && gate);
-    c = ecs_get(world, duck, Compressor);
-    test_assert(c != NULL);
-    test_assert(c->sidechain == sfx);
-    test_flt(c->threshold, -30);
-    test_flt(c->ratio, 8);
-    test_flt(c->knee, 6);
-    test_flt(ecs_get(world, gate, Gate)->hold, 0.08f);
-    test_flt(ecs_get(world, gate, Gate)->range, -80);
-
-    audio_source(world, audio_dc(world, NULL, 0.05f, AUDIO_RATE), 1, true, music);
-    audio_source(world, audio_dc(world, NULL, 0.3f, AUDIO_RATE), 1, true, sfx);
-    audio_run(world, 20);
-    test_assert(box_audio_module_effect_slot(world, duck) >= 0);
-    test_assert(box_audio_module_effect_slot(world, gate) >= 0);
-    test_assert(dy_sent_key(world, duck) != BOX_AUDIO_BUS_NONE);
-    printf("the music ducks under the sfx bus by %.2f dB\n",
-        (double)ecs_get(world, duck, AudioMeter)->reduction);
-    test_assert(fabs(ecs_get(world, duck, AudioMeter)->reduction -
-        (1 - 1.0 / 8) * (dy_db(0.3) + 30)) < 0.5);
-    ecs_fini(world);
-}
-
 /** Frames between two hits of the synthetic drum, 300 ms */
 #define DY_HIT (AUDIO_RATE * 3 / 10)
 
@@ -1010,29 +975,4 @@ void Dynamics_transient_render_sizes(void) {
     test_assert(audio_hash(dy_r, DY_FRAMES) == audio_hash(dy_b_r, DY_FRAMES));
     test_assert(audio_peak(dy_l, DY_FRAMES - AUDIO_RATE * 3 / 2,
         DY_FRAMES - AUDIO_RATE * 3 / 2 + DY_HIT) > 0.05f);
-}
-
-void Dynamics_transient_script(void) {
-    // audio/dynamics
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/transient_shaper.flecs");
-    ecs_entity_t drums, punch;
-    const TransientShaper *t;
-    test_assert(ecs_script_run(world, "transient_shaper", code, NULL) == 0);
-    ecs_os_free(code);
-    drums = ecs_lookup(world, "drums");
-    punch = ecs_lookup(world, "drum_punch");
-    test_assert(drums && punch);
-    t = ecs_get(world, punch, TransientShaper);
-    test_assert(t != NULL);
-    test_flt(t->attack, 0.6f);
-    test_flt(t->sustain, -0.4f);
-
-    audio_source(world, audio_tone(world, NULL, 200, 0.25f, AUDIO_RATE), 1, true, drums);
-    audio_run(world, 20);
-    test_assert(box_audio_module_effect_slot(world, punch) >= 0);
-    test_assert(audio_tap_count > AUDIO_RATE / 10);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_RATE / 10, audio_tap_count) >
-        0.05f);
-    ecs_fini(world);
 }

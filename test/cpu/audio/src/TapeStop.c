@@ -3,7 +3,7 @@
  * @brief The tape stop kind of effect in an insert slot of a bus, in offline renders of a sine
  * against a render without it: the frequency halfway through a stop, the silence after it, a
  * start that ramps back and returns to the input, the curve, ramps that turn back, no clicks,
- * render sizes and the component.
+ * and render sizes.
  */
 
 #include "world.h"

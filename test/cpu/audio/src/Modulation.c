@@ -4,8 +4,7 @@
  * renders: the notches of the phaser measured from white noise as they move at its rate and as
  * many as its stages make, its stability at full feedback, the reads of the chorus within its
  * delay and depth, its stereo spread, the comb of its feedback as a flanger and its stability,
- * rate changes without a click, the dry mix, the silence rule, bit identical renders, and the
- * Phaser and Chorus components in a world.
+ * rate changes without a click, the dry mix, the silence rule and bit identical renders.
  */
 
 #include "world.h"
@@ -1216,46 +1215,4 @@ void Modulation_render_identical(void) {
     test_assert(a != c);
     test_assert(c == d);
     test_assert(c == e);
-}
-
-void Modulation_script(void) {
-    // audio/chorus
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/modulation.flecs");
-    ecs_entity_t script = ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "modulation_scene" }),
-        .code = code
-    });
-    ecs_entity_t keys, pad, tone, source;
-    const Phaser *ph;
-    const Chorus *ch;
-    ecs_os_free(code);
-    test_assert(script != 0);
-    audio_run(world, 2);
-    keys = ecs_lookup(world, "keys");
-    pad = ecs_lookup(world, "pad");
-    test_assert(keys != 0 && pad != 0);
-    ph = ecs_get(world, keys, Phaser);
-    ch = ecs_get(world, pad, Chorus);
-    test_assert(ph != NULL && ch != NULL);
-    test_int(ph->stages, 6);
-    test_flt(ph->rate, 0.3f);
-    test_flt(ph->feedback, 0.5f);
-    test_int(ch->voices, 3);
-    test_flt(ch->spread, 1);
-    test_flt(ch->mix, 0.4f);
-    test_assert(box_audio_module_effect_slot(world, keys) >= 0);
-    test_assert(box_audio_module_effect_slot(world, pad) >= 0);
-
-    // Both run on a tone and keep it finite
-    tone = audio_tone(world, "tone", 440, 0.25f, AUDIO_RATE);
-    source = audio_source(world, tone, 1, true, keys);
-    audio_source(world, tone, 1, true, pad);
-    audio_run(world, 30);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_FRAME * 10,
-        audio_tap_count) > 0.01f);
-    test_assert(audio_peak(audio_tap_r, audio_tap_count - AUDIO_FRAME * 10,
-        audio_tap_count) > 0.01f);
-    ecs_delete(world, source);
-    ecs_fini(world);
 }

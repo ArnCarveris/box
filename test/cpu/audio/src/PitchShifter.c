@@ -3,8 +3,7 @@
  * @brief The pitch shifter kind of effect in an insert slot of a bus and the shimmer of the
  * reverb, in offline renders: the peak of a shifted sine an octave up and down, the stereo
  * detune, a bounded feedback, the octave in the tail of a shimmer, its bounds at the longest
- * decay, a shimmer of 0 that is bit identical to none, bit identical renders and the
- * PitchShifter component in a world.
+ * decay, a shimmer of 0 that is bit identical to none and bit identical renders.
  */
 
 #include "world.h"

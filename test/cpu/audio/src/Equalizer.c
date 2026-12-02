@@ -2,7 +2,7 @@
  * @file Equalizer.c
  * @brief The equalizer kind of effect, measured with sines in offline renders: the gain of a
  * peak and its width, the shelves, the cuts, stability, smooth changes, flat bands that pass
- * their input bit for bit and the component in a world.
+ * their input bit for bit.
  */
 
 #include "world.h"

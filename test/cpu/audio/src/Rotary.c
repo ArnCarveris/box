@@ -3,8 +3,7 @@
  * @brief The rotary kind of effect in an insert slot of a bus, in offline renders: the rates
  * at which the horn and the drum modulate a tone above and below the crossover, the gradual
  * acceleration after a step of the speed, the opposite phase of the modulation of the left
- * and the right mic, the dry mix, the silence rule, bit identical renders, and the Rotary
- * component in a world.
+ * and the right mic, the dry mix, the silence rule and bit identical renders.
  */
 
 #include "world.h"
@@ -602,39 +601,4 @@ void Rotary_render_identical(void) {
     test_assert(c == d);
     test_assert(c == e);
     test_assert(c == f);
-}
-
-void Rotary_script(void) {
-    // audio/rotary
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/rotary.flecs");
-    ecs_entity_t script = ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "rotary_scene" }),
-        .code = code
-    });
-    ecs_entity_t organ, tone, source;
-    const Rotary *rt;
-    ecs_os_free(code);
-    test_assert(script != 0);
-    audio_run(world, 2);
-    organ = ecs_lookup(world, "organ");
-    test_assert(organ != 0);
-    rt = ecs_get(world, organ, Rotary);
-    test_assert(rt != NULL);
-    test_flt(rt->speed, 1);
-    test_flt(rt->drive, 0.3f);
-    test_flt(rt->balance, 0.2f);
-    test_flt(rt->horn_fast, 6.7f);
-    test_assert(box_audio_module_effect_slot(world, organ) >= 0);
-
-    // It runs on a tone and keeps it finite
-    tone = audio_tone(world, "tone", 440, 0.25f, AUDIO_RATE);
-    source = audio_source(world, tone, 1, true, organ);
-    audio_run(world, 30);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_FRAME * 10,
-        audio_tap_count) > 0.01f);
-    test_assert(audio_peak(audio_tap_r, audio_tap_count - AUDIO_FRAME * 10,
-        audio_tap_count) > 0.01f);
-    ecs_delete(world, source);
-    ecs_fini(world);
 }

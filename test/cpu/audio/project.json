@@ -202,8 +202,7 @@
                     "unison_stereo",
                     "fm_adds",
                     "ignored_noise_pluck",
-                    "clamped",
-                    "script"
+                    "clamped"
                 ]
             },
             {
@@ -224,7 +223,6 @@
                     "release_while_playing",
                     "deterministic",
                     "layout",
-                    "script",
                     "missing_table",
                     "delete_while_playing"
                 ]
@@ -254,8 +252,7 @@
                     "wide",
                     "adds",
                     "none_identical",
-                    "clamped",
-                    "script"
+                    "clamped"
                 ]
             },
             {
@@ -272,8 +269,7 @@
                     "white_unchanged",
                     "unison",
                     "paths",
-                    "clamped",
-                    "script"
+                    "clamped"
                 ]
             },
             {
@@ -287,8 +283,7 @@
                     "plain_play",
                     "clamped",
                     "legato_keeps",
-                    "wide",
-                    "script"
+                    "wide"
                 ]
             },
             {
@@ -306,8 +301,7 @@
                     "key_detune",
                     "layer_route",
                     "no_routes_identical",
-                    "ninth_route",
-                    "script"
+                    "ninth_route"
                 ]
             },
             {
@@ -319,8 +313,7 @@
                     "lfo1_vowel",
                     "not_applied",
                     "defaults_identical",
-                    "clamped",
-                    "script"
+                    "clamped"
                 ]
             },
             {
@@ -334,7 +327,6 @@
                     "zero_identical",
                     "clamped",
                     "legato_new",
-                    "script",
                     "timeline",
                     "no_transport",
                     "tempo_next_note",
@@ -359,7 +351,6 @@
                     "disable_placement",
                     "oneshots_survive_stop",
                     "not_ready",
-                    "script",
                     "command",
                     "swing_eighths",
                     "swing_sixteenths",
@@ -445,7 +436,6 @@
                 "id": "Song",
                 "testcases": [
                     "first_sound",
-                    "script",
                     "play"
                 ]
             },
@@ -478,8 +468,7 @@
                     "stop_cancels",
                     "seek_cancels",
                     "delete_placement",
-                    "clip_copies",
-                    "script"
+                    "clip_copies"
                 ]
             },
             {
@@ -515,7 +504,6 @@
                     "metronome_loop",
                     "stop_cancels",
                     "new_output",
-                    "script",
                     "command",
                     "huge_beats"
                 ]
@@ -531,8 +519,7 @@
                     "none_at_once",
                     "keeps",
                     "play_through_stop",
-                    "on_bus",
-                    "script"
+                    "on_bus"
                 ]
             },
             {
@@ -691,8 +678,8 @@
                     "play_function",
                     "spatial_scene",
                     "spatial_cutoff_scene",
-                    "reverb_hall",
-                    "eq_filter"
+                    "effects",
+                    "sounds"
                 ]
             },
             {
@@ -724,8 +711,7 @@
                     "time_clamped",
                     "silent_after_tail",
                     "mix_dry",
-                    "render_sizes",
-                    "script"
+                    "render_sizes"
                 ]
             },
             {
@@ -742,8 +728,7 @@
                     "no_click",
                     "reduction",
                     "rest",
-                    "render_sizes",
-                    "script"
+                    "render_sizes"
                 ]
             },
             {
@@ -775,8 +760,7 @@
                     "rate_change_no_click",
                     "mix_dry",
                     "silent_after_tail",
-                    "render_identical",
-                    "script"
+                    "render_identical"
                 ]
             },
             {
@@ -790,8 +774,7 @@
                     "mix_dry",
                     "silent_after_tail",
                     "idle_no_click",
-                    "render_identical",
-                    "script"
+                    "render_identical"
                 ]
             },
             {
@@ -865,7 +848,6 @@
                     "render_sizes",
                     "world_duck",
                     "sidechain_cycle",
-                    "script",
                     "transient_attack",
                     "transient_sustain",
                     "transient_level",
@@ -873,8 +855,7 @@
                     "transient_neutral",
                     "transient_linked",
                     "transient_no_click",
-                    "transient_render_sizes",
-                    "transient_script"
+                    "transient_render_sizes"
                 ]
             },
             {
@@ -888,8 +869,7 @@
                     "render_sizes",
                     "no_key_passes",
                     "missing_modulator",
-                    "cyclic_modulator",
-                    "script"
+                    "cyclic_modulator"
                 ]
             },
             {
@@ -904,7 +884,6 @@
                     "drive_no_click",
                     "render_sizes",
                     "silent_after_tail",
-                    "script",
                     "mode_harmonics",
                     "mode_level",
                     "mode_alias",
@@ -932,7 +911,6 @@
                     "mix",
                     "no_click",
                     "render_sizes",
-                    "script",
                     "automation"
                 ]
             },
@@ -962,8 +940,7 @@
                     "mode_no_click",
                     "render_sizes",
                     "deterministic",
-                    "silent_after_tail",
-                    "script"
+                    "silent_after_tail"
                 ]
             },
             {
@@ -1070,8 +1047,7 @@
                     "free_phase",
                     "defaults_identical",
                     "clamped",
-                    "pluck_follows",
-                    "script"
+                    "pluck_follows"
                 ]
             },
             {
@@ -1101,7 +1077,6 @@
                     "filter_envelope_follows",
                     "filter_envelope_negative",
                     "filter_slope_24",
-                    "script_filter_envelope",
                     "filter_extreme",
                     "layers_sum",
                     "layer_own_envelope",
@@ -1126,7 +1101,6 @@
                     "ring_sum_difference",
                     "modulator_audible",
                     "feedback_harmonics",
-                    "script_parses",
                     "script_renders",
                     "script_change_next_play",
                     "script_loop_source",
@@ -1144,7 +1118,6 @@
                     "script_legato",
                     "script_legato_source",
                     "docs_glide_example",
-                    "script_modulators",
                     "lfo_vibrato",
                     "lfo_tremolo",
                     "lfo_layer",
@@ -1160,7 +1133,6 @@
                     "lfo_delay_no_fade",
                     "lfo_random_phase_seeded",
                     "docs_lfo_examples",
-                    "script_lfo",
                     "unison_detune_peaks",
                     "unison_width_zero_mono",
                     "unison_width_correlation",
@@ -1168,7 +1140,6 @@
                     "unison_seed_identical",
                     "unison_one_voice_identical",
                     "unison_stereo_chain",
-                    "script_unison",
                     "pluck_pitch",
                     "pluck_decay",
                     "pluck_brightness",
@@ -1182,7 +1153,6 @@
                     "pluck_unison_pool",
                     "pluck_unison_seed",
                     "pluck_pool_cap",
-                    "script_pluck",
                     "docs_pluck_examples",
                     "lfo_unison",
                     "lfo_pluck",
@@ -1196,9 +1166,7 @@
                     "sub_unison",
                     "sub_glide",
                     "sub_alias",
-                    "sub_modulator",
-                    "script_sub",
-                    "world_scripts"
+                    "sub_modulator"
                 ]
             },
             {

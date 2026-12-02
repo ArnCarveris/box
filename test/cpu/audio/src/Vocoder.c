@@ -2,8 +2,8 @@
  * @file Vocoder.c
  * @brief The vocoder, measured in offline renders of white noise carriers under sine, noise and
  * burst modulators: where the output lies in the spectrum, its level, silence, the timing of
- * bursts, the resolution of the band count, block sizes, and the component in a world with a
- * missing, deleted and cyclic modulator.
+ * bursts, the resolution of the band count, block sizes, and a world with a missing, deleted
+ * and cyclic modulator.
  */
 
 #include "world.h"
@@ -566,45 +566,5 @@ void Vocoder_cyclic_modulator(void) {
     test_int(audio_log_errors, 1);
     test_assert(strstr(audio_log_last, "voice_vocoder") != NULL);
     test_int(vc_sent_key(world, voc), BOX_AUDIO_BUS_NONE);
-    ecs_fini(world);
-}
-
-void Vocoder_script(void) {
-    // audio/vocoder
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/vocoder.flecs");
-    ecs_entity_t drums, pad, voc, beat;
-    const Vocoder *v;
-    test_assert(ecs_script_run(world, "vocoder", code, NULL) == 0);
-    ecs_os_free(code);
-    drums = ecs_lookup(world, "drums");
-    pad = ecs_lookup(world, "pad");
-    voc = ecs_lookup(world, "pad_vocoder");
-    test_assert(drums && pad && voc);
-    v = ecs_get(world, voc, Vocoder);
-    test_assert(v != NULL);
-    test_assert(v->modulator == drums);
-    test_int(v->bands, 16);
-    test_flt(v->attack, 0.002f);
-    test_flt(v->release, 0.08f);
-    test_flt(v->unvoiced, 0.2f);
-
-    beat = audio_source(world, audio_tone(world, NULL, 1000, 0.3f, AUDIO_RATE), 1, true,
-        drums);
-    audio_source(world, audio_tone(world, NULL, 1000, 0.2f, AUDIO_RATE), 1, true, pad);
-    audio_log_start();
-    audio_run(world, 20);
-    audio_log_stop();
-    test_int(audio_log_errors, 0);
-    test_assert(box_audio_module_effect_slot(world, voc) >= 0);
-    test_int(vc_sent_key(world, voc), box_audio_bus_of(world, box_audio_module_get(world),
-        drums));
-    test_assert(audio_position(world, drums) < audio_position(world, pad));
-    test_assert(vc_tap_peak() > 0.01f);
-
-    /* Without the drums the pad falls silent */
-    ecs_delete(world, beat);
-    audio_run(world, 60);
-    test_assert(vc_tap_peak() < 1e-3f);
     ecs_fini(world);
 }

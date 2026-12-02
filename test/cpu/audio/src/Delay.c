@@ -635,30 +635,3 @@ void Delay_render_sizes(void) {
     test_assert(a == b);
     test_assert(a == c);
 }
-
-void Delay_script(void) {
-    // audio/delay
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/delay.flecs");
-    ecs_entity_t script = ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "delay_scene" }),
-        .code = code
-    });
-    ecs_entity_t echo;
-    const Delay *d;
-    ecs_os_free(code);
-    test_assert(script != 0);
-    audio_run(world, 2);
-    echo = ecs_lookup(world, "echo");
-    test_assert(echo != 0);
-    d = ecs_get(world, echo, Delay);
-    test_assert(d != NULL);
-    test_flt(d->sync, 0.75f);
-    test_flt(d->feedback, 0.4f);
-    test_flt(d->mix, 1);
-    test_bool(d->ping_pong, true);
-    test_flt(d->damping, 4000);
-    test_int(box_audio_module_effect_slot(world, echo), 0);
-    test_flt(dl_sent_time(world, echo), 0.375f);
-    ecs_fini(world);
-}

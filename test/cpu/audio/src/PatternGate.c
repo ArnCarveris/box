@@ -3,8 +3,8 @@
  * @brief The pattern gate, measured on constant levels and sines in offline renders at the
  * 120 bpm of the beat clock of a new core: the pattern in blocks of 125 ms and the frames of
  * its edges, accents, seeks, tempo changes and loop wraps of the clock, swing, a floor that
- * dips, steps that change ahead, clicks, the gain reduction, rest on silence, render sizes,
- * the component and test/assets/audio/pattern_gate.flecs with an automated step.
+ * dips, steps that change ahead, clicks, the gain reduction, rest on silence, render sizes
+ * and an automated step.
  */
 
 #include "world.h"
@@ -656,75 +656,3 @@ void PatternGate_render_sizes(void) {
     test_assert(audio_peak(pg_l, AUDIO_RATE * 3 / 2, 2 * AUDIO_RATE) > 0.01f);
 }
 
-/** Mean absolute level of the left channel of the tap over the middle half of a step.
- *
- * @param c0 Frame of beat 0
- * @param step The step, a sixteenth at 120 bpm
- * @return The level
- */
-static double pg_tap_level(
-    int64_t c0,
-    int32_t step)
-{
-    int32_t from = (int32_t)(c0 + (int64_t)step * PG_STEP + PG_STEP / 4), i;
-    double sum = 0;
-    test_assert(from + PG_STEP / 2 <= audio_tap_count);
-    for (i = 0; i < PG_STEP / 2; i ++) {
-        sum += fabs((double)audio_tap_l[from + i]);
-    }
-
-    return sum / (double)(PG_STEP / 2);
-}
-
-/** test/assets/audio/pattern_gate.flecs: the trance gate on a pad plays its pattern on the
- * grid of the Transport, with its accents; the lane on steps[2] opens step 2 over the first
- * four beats, after which it is closed again as the component says; the meter reads the
- * reduction of the floor. */
-void PatternGate_script(void) {
-    // audio/pattern_gate
-    ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
-    char *code = audio_read("test/assets/audio/pattern_gate.flecs");
-    ecs_entity_t pad, gate;
-    double open, closed, accent, automated, after;
-    float reduction = 0;
-    int64_t c0;
-    test_assert(ecs_script_run(world, "pattern_gate", code, NULL) == 0);
-    ecs_os_free(code);
-    pad = ecs_lookup(world, "pad");
-    gate = ecs_lookup(world, "pad_gate");
-    test_assert(pad && gate);
-    test_int(ecs_get(world, gate, PatternGate)->length, 16);
-    test_flt(ecs_get(world, gate, PatternGate)->steps[2], 0);
-    test_flt(ecs_get(world, gate, PatternGate)->steps[6], 0.5f);
-    audio_source(world, audio_dc(world, NULL, PG_LEVEL, AUDIO_RATE), 1.0f, true, pad);
-    audio_run(world, 30);
-    test_assert(box_audio_module_effect_slot(world, gate) >= 0);
-    test_assert(state->timeline.beat_wanted);
-    ecs_singleton_ensure(world, Transport)->playing = true;
-    ecs_singleton_modified(world, Transport);
-    c0 = audio_tap_count;
-    while (audio_tap_count <= c0 + 20 * PG_STEP + AUDIO_FRAME) {
-        audio_run(world, 1);
-        reduction = ecs_get(world, gate, AudioMeter)->reduction > reduction ?
-            ecs_get(world, gate, AudioMeter)->reduction : reduction;
-    }
-
-    open = pg_tap_level(c0, 0);
-    closed = pg_tap_level(c0, 1);
-    automated = pg_tap_level(c0, 2);
-    accent = pg_tap_level(c0, 6);
-    after = pg_tap_level(c0, 18);
-    printf("open %.5f, closed %.5f, automated %.5f, accent %.5f, after the lane %.5f\n",
-        open, closed, automated, accent, after);
-    test_assert(open > 0.05);
-    test_assert(closed < open * 1e-3);
-    test_assert(fabs(automated - open) < open * 1e-3);
-    test_assert(fabs(pg_db(accent / open) + 6.02) < 0.05);
-    test_assert(after < open * 1e-3);
-    test_assert(pg_tap_level(c0, 16) > open * 0.999);
-    printf("largest reduction: %.2f dB\n", (double)reduction);
-    test_assert(reduction > 40);
-    test_int(state->automation.stats.errors, 0);
-    ecs_fini(world);
-}

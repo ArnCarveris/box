@@ -2,9 +2,9 @@
  * @file Saturator.c
  * @brief The saturator, measured with sines in offline renders: its harmonics and DC, its level
  * across the drive, its aliasing against a clipper at the base rate, the bit crusher, the dry
- * mix, the reduction, changes of the drive, render sizes, its rest after a tail and the
- * component in a world; then its modes, their harmonics, level and aliasing, the low and the
- * high cut, the tone, the sample and hold, and the tanh mode against the saturator as it was.
+ * mix, the reduction, changes of the drive, render sizes and its rest after a tail; then its
+ * modes, their harmonics, level and aliasing, the low and the high cut, the tone, the sample
+ * and hold, and the tanh mode against the saturator as it was.
  */
 
 #include "world.h"
@@ -527,36 +527,6 @@ void Saturator_silent_after_tail(void) {
     test_assert(box_audio_core_effect_running(core, 0));
     test_assert(audio_peak(sa_l, 0, AUDIO_RATE / 8) > 0.01f);
     box_audio_core_free(core);
-}
-
-void Saturator_script(void) {
-    // audio/saturator
-    ecs_world_t *world = audio_world();
-    char *code = audio_read("test/assets/audio/saturator.flecs");
-    ecs_entity_t drums, grit;
-    const Saturator *s;
-    test_assert(ecs_script_run(world, "saturator", code, NULL) == 0);
-    ecs_os_free(code);
-    drums = ecs_lookup(world, "drums");
-    grit = ecs_lookup(world, "drum_grit");
-    test_assert(drums && grit);
-    s = ecs_get(world, grit, Saturator);
-    test_assert(s != NULL);
-    test_flt(s->drive, 0.8f);
-    test_flt(s->asymmetry, 0.25f);
-    test_flt(s->bits, 12);
-    test_flt(s->mix, 0.8f);
-
-    audio_source(world, audio_tone(world, NULL, 200, 0.5f, AUDIO_RATE), 1, true, drums);
-    audio_run(world, 20);
-    test_assert(box_audio_module_effect_slot(world, grit) >= 0);
-    printf("the drum grit squashes by %.2f dB\n",
-        (double)ecs_get(world, grit, AudioMeter)->reduction);
-    test_assert(ecs_get(world, grit, AudioMeter)->reduction > 1);
-    test_assert(audio_tap_count > AUDIO_RATE / 10);
-    test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_RATE / 10, audio_tap_count) >
-        0.05f);
-    ecs_fini(world);
 }
 
 /** The parameters of a saturator in a mode, without the bit crusher, the filters and the hold,
