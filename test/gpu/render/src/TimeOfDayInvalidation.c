@@ -24,6 +24,7 @@ static ecs_world_t* world_new(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -155,7 +156,10 @@ static void no_errors(
     test_int(stats.errors, 0);
 }
 
-void TimeOfDayInvalidation_small_rotation_keeps_bakes_converged(void) {
+/** On one converged scene: a turn of the sun below the thresholds keeps the bakes converged, a
+ * larger one requeues them, small turns requeue once they add up past the threshold, and with
+ * zero thresholds every turn and intensity change requeues. */
+void TimeOfDayInvalidation_rotations(void) {
     // baked_lighting/invalidation
     ecs_world_t *world = world_new();
     ecs_entity_t sun;
@@ -176,46 +180,23 @@ void TimeOfDayInvalidation_small_rotation_keeps_bakes_converged(void) {
         test_int(ecs_get(world, scene, ReflectionBakeStatus)->captured, captured);
     }
 
-    no_errors(world);
-    ecs_fini(world);
-}
-
-void TimeOfDayInvalidation_large_rotation_requeues_bakes(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = world_new();
-    ecs_entity_t sun;
-    ecs_entity_t scene = scene_new(world, 2, 0.05f, false, &sun);
-    test_bool(converge(world, scene), true);
-    int32_t baked = ecs_get(world, scene, LightBakeStatus)->baked;
-
     sun_turn(world, sun, ELEVATION + 3);
     frame(world);
     const LightBakeStatus *light = ecs_get(world, scene, LightBakeStatus);
     test_bool(light->converged, false);
     test_int(light->baked, 0);
     test_bool(ecs_get(world, scene, ReflectionBakeStatus)->converged, false);
-
     test_bool(converge(world, scene), true);
     test_int(ecs_get(world, scene, LightBakeStatus)->baked, baked);
-    no_errors(world);
-    ecs_fini(world);
-}
-
-void TimeOfDayInvalidation_small_rotations_add_up_requeue_once(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = world_new();
-    ecs_entity_t sun;
-    ecs_entity_t scene = scene_new(world, 2, 0.05f, false, &sun);
-    test_bool(converge(world, scene), true);
 
     int32_t step, requeues = 0, at = -1;
     for (step = 1; step <= 5; step ++) {
-        sun_turn(world, sun, ELEVATION + 0.8f * (float)step);
+        sun_turn(world, sun, ELEVATION + 3 + 0.8f * (float)step);
         frame(world);
-        bool light = ecs_get(world, scene, LightBakeStatus)->converged;
+        bool light_converged = ecs_get(world, scene, LightBakeStatus)->converged;
         bool reflect = ecs_get(world, scene, ReflectionBakeStatus)->converged;
-        test_bool(light, reflect);
-        if (!light) {
+        test_bool(light_converged, reflect);
+        if (!light_converged) {
             requeues ++;
             at = step;
         }
@@ -225,20 +206,20 @@ void TimeOfDayInvalidation_small_rotations_add_up_requeue_once(void) {
 
     test_int(requeues, 1);
     test_int(at, 3);
-    no_errors(world);
-    ecs_fini(world);
-}
 
-void TimeOfDayInvalidation_zero_threshold_requeues_every_change(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = world_new();
-    ecs_entity_t sun;
-    ecs_entity_t scene = scene_new(world, 0, 0, false, &sun);
+    LightBake *lb = ecs_get_mut(world, scene, LightBake);
+    lb->light_threshold = 0;
+    lb->color_threshold = 0;
+    ecs_modified(world, scene, LightBake);
+    ReflectionBake *rb = ecs_get_mut(world, scene, ReflectionBake);
+    rb->light_threshold = 0;
+    rb->color_threshold = 0;
+    ecs_modified(world, scene, ReflectionBake);
+    frame(world);
     test_bool(converge(world, scene), true);
 
-    int32_t step;
     for (step = 1; step <= 2; step ++) {
-        sun_turn(world, sun, ELEVATION + 0.1f * (float)step);
+        sun_turn(world, sun, ELEVATION + 7 + 0.1f * (float)step);
         frame(world);
         test_bool(ecs_get(world, scene, LightBakeStatus)->converged, false);
         test_bool(ecs_get(world, scene, ReflectionBakeStatus)->converged, false);

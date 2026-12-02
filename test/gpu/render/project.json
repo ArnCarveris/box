@@ -598,11 +598,7 @@
             {
                 "id": "TileTerrain",
                 "testcases": [
-                    "corner_variant",
-                    "kind_order",
-                    "whole_tile",
-                    "extended_variant",
-                    "alpha_over"
+                    "variants"
                 ]
             },
             {
@@ -1157,10 +1153,7 @@
             {
                 "id": "TimeOfDayInvalidation",
                 "testcases": [
-                    "small_rotation_keeps_bakes_converged",
-                    "large_rotation_requeues_bakes",
-                    "small_rotations_add_up_requeue_once",
-                    "zero_threshold_requeues_every_change",
+                    "rotations",
                     "held_sun_ignores_environment_versions"
                 ]
             },
