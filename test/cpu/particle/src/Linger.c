@@ -14,8 +14,8 @@
 /** Frame delta of the tests, a fixed clock of a whole number of microseconds */
 #define DELTA (0.1f)
 
-/** Bytes of a page of pools of the smallest size */
-#define SMALL_PAGE (16 * 1024 * BOX_RENDER_PARTICLE_SIZE)
+/** Bytes of the pools of two emitters of max 100, 128 slots each */
+#define POOLS_BYTES (2 * 128 * BOX_RENDER_PARTICLE_SIZE)
 
 /** Create a world that renders into a null backend.
  *
@@ -254,7 +254,7 @@ void Linger_stats(void) {
     test_int(stats.emitters, 2);
     test_int(stats.lingering, 0);
     test_int(stats.particles, 12);
-    test_int(stats.bytes, SMALL_PAGE);
+    test_int(stats.bytes, POOLS_BYTES);
 
     ecs_delete(world, e);
     stats = frame(world);
@@ -263,7 +263,7 @@ void Linger_stats(void) {
     test_int(stats.simulated, 2);
     test_int(stats.spawned, 2);
     test_int(stats.particles, 14);
-    test_int(stats.bytes, SMALL_PAGE);
+    test_int(stats.bytes, POOLS_BYTES);
 
     ecs_fini(world);
     box_render_null_free(null);

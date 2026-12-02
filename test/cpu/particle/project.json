@@ -118,6 +118,8 @@
                 "testcases": [
                     "stats",
                     "stats_count_pages",
+                    "small_pools_fit_arena",
+                    "full_arena_pool_waits",
                     "scene_membership",
                     "delete_emitter",
                     "remove_emitter",

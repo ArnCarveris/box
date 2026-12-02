@@ -13,8 +13,8 @@
 /** Frame delta of the tests, a fixed clock */
 #define DELTA (1.0f / 60.0f)
 
-/** Bytes of a page of pools of the smallest size */
-#define SMALL_PAGE (16 * 1024 * BOX_RENDER_PARTICLE_SIZE)
+/** Bytes of the pool of an emitter of max 1000, 1024 slots */
+#define POOL_BYTES (1024 * BOX_RENDER_PARTICLE_SIZE)
 
 /** Create a world that renders into a null backend.
  *
@@ -133,7 +133,7 @@ void Lifecycle_stats(void) {
     test_int(stats.simulated, 2);
     test_int(stats.spawned, 3);
     test_int(stats.particles, 3);
-    test_int(stats.bytes, SMALL_PAGE);
+    test_int(stats.bytes, 3 * POOL_BYTES);
 
     stats = frame(world);
     test_int(stats.emitters, 3);
@@ -165,6 +165,65 @@ void Lifecycle_stats_count_pages(void) {
     test_int(stats.simulated, 18);
     test_assert(stats.bytes > small);
     test_int(frame(world).bytes, stats.bytes);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Lifecycle_small_pools_fit_arena(void) {
+    // particle/stats
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    int32_t i, count = 5000;
+    for (i = 0; i < count; i ++) {
+        emitter_new(world, 0, 60, 10);
+    }
+
+    ParticleStats stats = frame(world);
+    test_int(stats.emitters, count);
+    test_int(stats.simulated, count);
+    test_int(ecs_vec_count(&null->last.particles), count);
+    for (i = 0; i < count; i ++) {
+        const box_render_particle_pool_t *p = ecs_vec_get_t(
+            &null->last.particles, box_render_particle_pool_t, i);
+        test_assert((uint64_t)p->offset + (uint64_t)p->capacity * BOX_RENDER_PARTICLE_SIZE <=
+            (uint64_t)BOX_RENDER_PARTICLE_ARENA_MAX * BOX_RENDER_PARTICLE_SIZE);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
+void Lifecycle_full_arena_pool_waits(void) {
+    // particle/stats
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t big = emitter_new(world, 0, 60, BOX_PARTICLE_MAX);
+    frame(world);
+
+    int32_t level = ecs_log_set_level(-4);
+    ecs_entity_t small = emitter_new(world, 0, 60, 100);
+    ParticleStats stats = frame(world);
+    ecs_log_set_level(level);
+    test_int(stats.emitters, 2);
+    test_int(stats.simulated, 1);
+    test_assert(pool_of(null, big) != NULL);
+    test_assert(pool_of(null, small) == NULL);
+    test_int(stats.bytes, (int64_t)BOX_PARTICLE_MAX * BOX_RENDER_PARTICLE_SIZE);
+
+    ecs_delete(world, big);
+    stats = frame(world);
+    test_int(stats.emitters, 1);
+    test_int(stats.simulated, 0);
+    test_int(stats.bytes, 0);
+
+    stats = frame(world);
+    test_int(stats.emitters, 1);
+    test_int(stats.simulated, 1);
+    const box_render_particle_pool_t *pool = pool_of(null, small);
+    test_assert(pool != NULL);
+    test_assert(pool->clear);
+    test_int(stats.bytes, 128 * BOX_RENDER_PARTICLE_SIZE);
 
     ecs_fini(world);
     box_render_null_free(null);

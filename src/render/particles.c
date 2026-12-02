@@ -2,8 +2,8 @@
  * @file render/particles.c
  * @brief Keeps a particle pool for every enabled ParticleEmitter and counts its particles.
  *
- * A pool is a range of a particle page, a storage buffer of pools of one size. Lifetimes are
- * whole microseconds drawn from the seed, so the extract knows when each particle dies: it
+ * A pool is a first fit range of the arena, freed back merged with its free neighbors. Lifetimes
+ * are whole microseconds drawn from the seed, so the extract knows when each particle dies: it
  * frees and picks slots and counts the live particles without reading the GPU back.
  *
  * A deleted linger emitter leaves its pool running its last block without spawns, under the
@@ -23,13 +23,10 @@
 #include <stdlib.h>
 
 /** Slots of the smallest pool */
-#define BOX_PARTICLE_CLASS_MIN (1024u)
+#define BOX_PARTICLE_CLASS_MIN (64u)
 
-/** Slots of a particle page at least, unless one pool is larger */
-#define BOX_PARTICLE_PAGE_SLOTS (16384u)
-
-/** Pools of a particle page at most, a bit each in its mask */
-#define BOX_PARTICLE_PAGE_POOLS (64u)
+/** Slots of the arena when it is created */
+#define BOX_PARTICLE_ARENA_MIN (16384u)
 
 /** When a particle dies and the slot it frees */
 typedef struct box_particle_death_t {
@@ -38,21 +35,18 @@ typedef struct box_particle_death_t {
     uint32_t pad;           /**< Unused */
 } box_particle_death_t;
 
-/** A range of the arena that holds pools of one size */
-typedef struct box_particle_page_t {
-    uint32_t base;          /**< First slot of the page in the arena */
-    uint32_t slots;         /**< Slots of the page */
-    uint32_t capacity;      /**< Slots of each of its pools */
-    uint32_t pools;         /**< Pools it holds */
-    uint64_t occupied;      /**< Bit per pool in use */
-} box_particle_page_t;
+/** A free range of the arena */
+typedef struct box_particle_range_t {
+    uint32_t base;          /**< First slot of the range */
+    uint32_t slots;         /**< Slots of the range */
+} box_particle_range_t;
 
 /** The pool of an emitter and the accounting of its particles */
 typedef struct box_particle_pool_t {
     ecs_entity_t entity;    /**< Entity with the ParticleEmitter */
     ecs_entity_t scene;     /**< Scene of the emitter in this frame */
     int32_t max;            /**< Clamped ParticleEmitter.max the pool was made for */
-    uint32_t page;          /**< Index of its page plus one, 0 for none */
+    uint32_t range;         /**< Slots of its range of the arena, 0 for none */
     uint32_t base;          /**< First slot of the pool in the arena */
     uint32_t capacity;      /**< Particle slots of the pool */
     bool card;              /**< The pool keeps the card words of ParticleCard after its
@@ -145,9 +139,11 @@ typedef struct box_render_particles_t {
     ecs_vec_t bursts;       /**< box_particle_burst_t of the frame, sorted by emitter */
     ecs_vec_t pools;        /**< box_particle_pool_t* */
     ecs_map_t by_entity;    /**< Entity to box_particle_pool_t* */
-    ecs_vec_t pages;        /**< box_particle_page_t, kept when empty to be reused */
-    uint32_t arena_slots;   /**< Slots of the arena the pages take */
+    ecs_vec_t free_ranges;  /**< box_particle_range_t, the free ranges of the arena by base,
+                             *   none adjacent */
+    uint32_t arena_used;    /**< Slots of the arena the ranges of the pools take */
     uint32_t arena_capacity; /**< Slots of the arena buffer sent to the backend */
+    bool arena_full;        /**< A pool found no range since a range was last given out */
     ecs_vec_t tables;       /**< box_particle_table_t, a slot of the table buffer each */
     uint32_t table_capacity; /**< Tables the table buffer sent to the backend holds */
     ecs_vec_t points;       /**< box_particle_point_t, the table being sampled */
@@ -258,40 +254,89 @@ static uint32_t box_particles_class(
     return result;
 }
 
-/** Make the arena buffer hold its pages, created again twice as large with its particles kept
- * when they outgrow it.
+/** Give a range back to the free ranges of the arena, merged with the free ranges it touches.
+ *
+ * @param s The state
+ * @param base First slot of the range
+ * @param slots Slots of the range
+ */
+static void box_particles_range_put(
+    box_render_particles_t *s,
+    uint32_t base,
+    uint32_t slots)
+{
+    box_particle_range_t *ranges = ecs_vec_first_t(&s->free_ranges, box_particle_range_t);
+    int32_t count = ecs_vec_count(&s->free_ranges), lo = 0, hi = count;
+    while (lo < hi) {
+        int32_t mid = (lo + hi) / 2;
+        if (ranges[mid].base < base) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+
+    bool before = lo > 0 && ranges[lo - 1].base + ranges[lo - 1].slots == base;
+    bool after = lo < count && base + slots == ranges[lo].base;
+    if (before && after) {
+        ranges[lo - 1].slots += slots + ranges[lo].slots;
+        ecs_vec_remove_ordered_t(&s->free_ranges, box_particle_range_t, lo);
+    } else if (before) {
+        ranges[lo - 1].slots += slots;
+    } else if (after) {
+        ranges[lo].base = base;
+        ranges[lo].slots += slots;
+    } else {
+        ecs_vec_append_t(NULL, &s->free_ranges, box_particle_range_t);
+        ranges = ecs_vec_first_t(&s->free_ranges, box_particle_range_t);
+        ecs_os_memmove_n(&ranges[lo + 1], &ranges[lo], box_particle_range_t, count - lo);
+        ranges[lo] = (box_particle_range_t){ .base = base, .slots = slots };
+    }
+}
+
+/** Find the first free range of the arena that holds a number of slots, the arena buffer
+ * created again twice as large with its particles kept as long as none does.
  *
  * @param s The state
  * @param p The packet, receives the arena when it grows
- * @return Whether the pages fit the largest arena
+ * @param slots The slots
+ * @return Index of the free range, -1 when no range of the largest arena holds them
  */
-static bool box_particles_arena_fit(
+static int32_t box_particles_range_fit(
     box_render_particles_t *s,
-    box_render_packet_t *p)
+    box_render_packet_t *p,
+    uint32_t slots)
 {
-    uint32_t capacity = s->arena_capacity ? s->arena_capacity : BOX_PARTICLE_PAGE_SLOTS;
-    bool result = s->arena_slots <= BOX_RENDER_PARTICLE_ARENA_MAX;
-    if (!result) {
-        ecs_err("particle pools need %u slots, more than the %u of the arena",
-            s->arena_slots, BOX_RENDER_PARTICLE_ARENA_MAX);
-        goto done;
+    uint32_t capacity = s->arena_capacity;
+    int32_t i, result = -1;
+    for (;;) {
+        for (i = 0; i < ecs_vec_count(&s->free_ranges); i ++) {
+            if (ecs_vec_get_t(&s->free_ranges, box_particle_range_t, i)->slots >= slots) {
+                result = i;
+                goto done;
+            }
+        }
+
+        if (capacity >= BOX_RENDER_PARTICLE_ARENA_MAX) {
+            goto done;
+        }
+
+        uint32_t grown = capacity ? capacity * 2 : BOX_PARTICLE_ARENA_MIN;
+        grown = grown < BOX_RENDER_PARTICLE_ARENA_MAX ? grown : BOX_RENDER_PARTICLE_ARENA_MAX;
+        box_particles_range_put(s, capacity, grown - capacity);
+        capacity = grown;
     }
 
-    if (s->arena_slots <= s->arena_capacity) {
-        goto done;
-    }
-
-    while (capacity < s->arena_slots) {
-        capacity *= 2;
-    }
-
-    capacity = capacity < BOX_RENDER_PARTICLE_ARENA_MAX ? capacity : BOX_RENDER_PARTICLE_ARENA_MAX;
-    box_render_buffer_desc_t *desc = box_render_packet_resource(p, BOX_RENDER_BUFFER,
-        BOX_RENDER_CREATE, BOX_RENDER_BUFFER_PARTICLE_FIRST, sizeof(box_render_buffer_desc_t));
-    desc->size = (uint64_t)capacity * BOX_RENDER_PARTICLE_SIZE;
-    desc->usage = BOX_RENDER_BUFFER_STORAGE | BOX_RENDER_BUFFER_KEEP;
-    s->arena_capacity = capacity;
 done:
+    if (capacity != s->arena_capacity) {
+        box_render_buffer_desc_t *desc = box_render_packet_resource(p, BOX_RENDER_BUFFER,
+            BOX_RENDER_CREATE, BOX_RENDER_BUFFER_PARTICLE_FIRST,
+            sizeof(box_render_buffer_desc_t));
+        desc->size = (uint64_t)capacity * BOX_RENDER_PARTICLE_SIZE;
+        desc->usage = BOX_RENDER_BUFFER_STORAGE | BOX_RENDER_BUFFER_KEEP;
+        s->arena_capacity = capacity;
+    }
+
     return result;
 }
 
@@ -306,17 +351,10 @@ static void box_particles_arena_release(
     box_render_packet_t *p)
 {
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&s->pages); i ++) {
-        if (ecs_vec_get_t(&s->pages, box_particle_page_t, i)->occupied) {
-            break;
-        }
-    }
-
-    if (s->arena_capacity && i == ecs_vec_count(&s->pages)) {
+    if (s->arena_capacity && !s->arena_used) {
         box_render_packet_resource(p, BOX_RENDER_BUFFER, BOX_RENDER_DESTROY,
             BOX_RENDER_BUFFER_PARTICLE_FIRST, 0);
-        ecs_vec_clear(&s->pages);
-        s->arena_slots = 0;
+        ecs_vec_clear(&s->free_ranges);
         s->arena_capacity = 0;
     }
 
@@ -346,86 +384,64 @@ static uint32_t box_particles_range_slots(
     return pool->capacity + (pool->card ? box_particle_card_slots(pool->capacity) : 0u);
 }
 
-/** Give a pool a range of slots in a page of its size: a page of that size with a free range,
- * else an empty page of as many slots, else a new page at the end of the arena.
+/** Give a pool a range of the arena: the start of the first free range that holds it, the
+ * arena growing until one does.
  *
  * @param s The state
  * @param p The packet, receives the arena when it grows
  * @param pool The pool, its capacity and card set
+ * @return Whether the pool got a range, false when the largest arena has no room for it
  */
-static void box_particles_range_alloc(
+static bool box_particles_range_alloc(
     box_render_particles_t *s,
     box_render_packet_t *p,
     box_particle_pool_t *pool)
 {
-    box_particle_page_t *page = NULL;
-    uint32_t range = box_particles_range_slots(pool);
-    uint32_t pools = BOX_PARTICLE_PAGE_SLOTS / range, bit;
-    int32_t i, index = -1;
-    pools = pools < 1 ? 1 : pools > BOX_PARTICLE_PAGE_POOLS ? BOX_PARTICLE_PAGE_POOLS : pools;
-    for (i = 0; i < ecs_vec_count(&s->pages); i ++) {
-        box_particle_page_t *candidate = ecs_vec_get_t(&s->pages, box_particle_page_t, i);
-        uint64_t full = candidate->pools >= 64 ? UINT64_MAX
-            : (((uint64_t)1 << candidate->pools) - 1);
-        if (candidate->capacity == range && candidate->occupied != full) {
-            index = i;
-            break;
+    uint32_t slots = box_particles_range_slots(pool);
+    int32_t index = box_particles_range_fit(s, p, slots);
+    bool result = index >= 0;
+    if (!result) {
+        if (!s->arena_full) {
+            ecs_err("particle pools need %u slots more, the arena of %u has %u free",
+                slots, BOX_RENDER_PARTICLE_ARENA_MAX,
+                BOX_RENDER_PARTICLE_ARENA_MAX - s->arena_used);
         }
+
+        s->arena_full = true;
+        goto done;
     }
 
-    for (i = 0; index < 0 && i < ecs_vec_count(&s->pages); i ++) {
-        box_particle_page_t *candidate = ecs_vec_get_t(&s->pages, box_particle_page_t, i);
-        if (!candidate->occupied && candidate->slots == pools * range) {
-            candidate->capacity = range;
-            candidate->pools = pools;
-            index = i;
-        }
-    }
-
-    if (index < 0) {
-        page = ecs_vec_append_t(NULL, &s->pages, box_particle_page_t);
-        ecs_os_memset_t(page, 0, box_particle_page_t);
-        page->base = s->arena_slots;
-        page->slots = pools * range;
-        page->capacity = range;
-        page->pools = pools;
-        s->arena_slots += page->slots;
-        index = ecs_vec_count(&s->pages) - 1;
-        box_particles_arena_fit(s, p);
-    }
-
-    page = ecs_vec_get_t(&s->pages, box_particle_page_t, index);
-    for (bit = 0; bit < page->pools; bit ++) {
-        if (!(page->occupied & ((uint64_t)1 << bit))) {
-            break;
-        }
-    }
-
-    page->occupied |= (uint64_t)1 << bit;
-    pool->page = (uint32_t)index + 1;
-    pool->base = page->base + bit * page->capacity;
+    box_particle_range_t *r = ecs_vec_get_t(&s->free_ranges, box_particle_range_t, index);
+    pool->base = r->base;
+    pool->range = slots;
     pool->fresh = true;
+    r->base += slots;
+    r->slots -= slots;
+    if (!r->slots) {
+        ecs_vec_remove_ordered_t(&s->free_ranges, box_particle_range_t, index);
+    }
+
+    s->arena_used += slots;
+    s->arena_full = false;
+done:
+    return result;
 }
 
-/** Return the range of a pool to its page, which stays in the arena when it empties.
+/** Return the range of a pool to the free ranges of the arena.
  *
  * @param s The state
- * @param p The packet
  * @param pool The pool
  */
 static void box_particles_range_free(
     box_render_particles_t *s,
-    box_render_packet_t *p,
     box_particle_pool_t *pool)
 {
-    (void)p;
-    if (pool->page && pool->page <= (uint32_t)ecs_vec_count(&s->pages)) {
-        box_particle_page_t *page = ecs_vec_get_t(
-            &s->pages, box_particle_page_t, (int32_t)pool->page - 1);
-        page->occupied &= ~((uint64_t)1 << ((pool->base - page->base) / page->capacity));
+    if (pool->range) {
+        box_particles_range_put(s, pool->base, pool->range);
+        s->arena_used -= pool->range;
     }
 
-    pool->page = 0;
+    pool->range = 0;
 }
 
 /** Forget every particle of a pool, as if it was just made.
@@ -466,10 +482,9 @@ static void box_particles_table_free(
     pool->table_built = false;
 }
 
-/** Make the pool of an emitter.
+/** Make the pool of an emitter, without a range of the arena yet.
  *
  * @param s The state
- * @param p The packet
  * @param e The emitter
  * @param max Clamped ParticleEmitter.max, at least 1
  * @param card The emitter draws ParticleCard, which keeps card words
@@ -477,7 +492,6 @@ static void box_particles_table_free(
  */
 static box_particle_pool_t* box_particles_pool_new(
     box_render_particles_t *s,
-    box_render_packet_t *p,
     ecs_entity_t e,
     int32_t max,
     bool card)
@@ -490,7 +504,6 @@ static box_particle_pool_t* box_particles_pool_new(
     result->clocks_stale = true;
     ecs_vec_init_t(NULL, &result->deaths, box_particle_death_t, 0);
     ecs_vec_init_t(NULL, &result->free_slots, uint32_t, 0);
-    box_particles_range_alloc(s, p, result);
     *ecs_vec_append_t(NULL, &s->pools, box_particle_pool_t*) = result;
     ecs_map_insert_ptr(&s->by_entity, e, result);
 
@@ -510,7 +523,7 @@ static void box_particles_pool_free(
 {
     box_particle_pool_t *pool = *ecs_vec_get_t(&s->pools, box_particle_pool_t*, index);
     if (p) {
-        box_particles_range_free(s, p, pool);
+        box_particles_range_free(s, pool);
         box_particles_table_free(s, p, pool);
     }
 
@@ -528,7 +541,7 @@ static void box_particles_pool_free(
     ecs_os_free(pool);
 }
 
-/** Forget every pool, page and table, for a backend that does not have them.
+/** Forget every pool, range and table, for a backend that does not have them.
  *
  * @param s The state
  */
@@ -539,11 +552,12 @@ static void box_particles_reset_backend(
         box_particles_pool_free(s, NULL, ecs_vec_count(&s->pools) - 1);
     }
 
-    ecs_vec_clear(&s->pages);
+    ecs_vec_clear(&s->free_ranges);
     ecs_vec_clear(&s->tables);
     box_particle_rows_reset(&s->curves);
-    s->arena_slots = 0;
+    s->arena_used = 0;
     s->arena_capacity = 0;
+    s->arena_full = false;
     s->table_capacity = 0;
 }
 
@@ -1409,15 +1423,18 @@ static void box_particles_emitter(
     }
 
     if (!pool) {
-        pool = box_particles_pool_new(s, p, e, max, card);
+        pool = box_particles_pool_new(s, e, max, card);
         box_particles_clocks(pool, timeline, lights->light);
     } else if (pool->max != max || pool->card != card) {
-        box_particles_range_free(s, p, pool);
+        box_particles_range_free(s, pool);
         box_particles_empty(pool);
         pool->max = max;
         pool->capacity = box_particles_class(max);
         pool->card = card;
-        box_particles_range_alloc(s, p, pool);
+    }
+
+    if (!pool->range && !box_particles_range_alloc(s, p, pool)) {
+        goto done;
     }
 
     if (pool->kept) {
@@ -1766,13 +1783,7 @@ static void BoxRenderExtractParticles(
     }
 
     box_particle_rows_send(&s->curves, p);
-    for (i = 0; i < ecs_vec_count(&s->pages); i ++) {
-        const box_particle_page_t *page = ecs_vec_get_t(&s->pages, box_particle_page_t, i);
-        if (page->occupied) {
-            stats.bytes += (int64_t)page->slots * BOX_RENDER_PARTICLE_SIZE;
-        }
-    }
-
+    stats.bytes = (int64_t)s->arena_used * BOX_RENDER_PARTICLE_SIZE;
     box_particles_arena_release(s, p);
 
     const ParticleStats *prev = ecs_singleton_get(world, ParticleStats);
@@ -1802,7 +1813,7 @@ static void box_particles_free(
     box_particles_reset_backend(s);
     ecs_vec_fini_t(NULL, &s->pools, box_particle_pool_t*);
     ecs_map_fini(&s->by_entity);
-    ecs_vec_fini_t(NULL, &s->pages, box_particle_page_t);
+    ecs_vec_fini_t(NULL, &s->free_ranges, box_particle_range_t);
     ecs_vec_fini_t(NULL, &s->tables, box_particle_table_t);
     ecs_vec_fini_t(NULL, &s->points, box_particle_point_t);
     ecs_vec_fini_t(NULL, &s->bursts, box_particle_burst_t);
@@ -1827,7 +1838,7 @@ void box_render_particles_init(
     box_render_particles_t *s = ecs_os_calloc_t(box_render_particles_t);
     ecs_vec_init_t(NULL, &s->pools, box_particle_pool_t*, 0);
     ecs_map_init(&s->by_entity, NULL);
-    ecs_vec_init_t(NULL, &s->pages, box_particle_page_t, 0);
+    ecs_vec_init_t(NULL, &s->free_ranges, box_particle_range_t, 0);
     ecs_vec_init_t(NULL, &s->tables, box_particle_table_t, 0);
     ecs_vec_init_t(NULL, &s->points, box_particle_point_t, 0);
     ecs_vec_init_t(NULL, &s->bursts, box_particle_burst_t, 0);
