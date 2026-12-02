@@ -321,25 +321,18 @@ static const box_mesh_t* box_spatial_mesh(
     return result && result->vertex_count ? result : NULL;
 }
 
-/** Get the local bounds of a shape: the unit mesh bounds times the instance scale.
- *
- * @param mesh The unit mesh, NULL when the shape has none
- * @param shape The shape
- * @param min Receives the minimum corner
- * @param max Receives the maximum corner
- * @return false when the shape has no mesh
- */
-static bool box_spatial_shape_local(
+bool box_spatial_shape_local(
     const box_mesh_t *mesh,
     const ShapeMesh *shape,
+    const vec3 scale,
     vec3 min,
     vec3 max)
 {
     int32_t i;
     for (i = 0; mesh && i < 3; i ++) {
-        float lo = shape->surface.p[0][0] ? shape->min[i] : mesh->min[i];
-        float hi = shape->surface.p[0][0] ? shape->max[i] : mesh->max[i];
-        float a = lo * shape->scale[i], b = hi * shape->scale[i];
+        bool surface = shape->surface.p[0][0] != 0;
+        float a = (surface ? shape->min[i] : mesh->min[i]) * scale[i];
+        float b = (surface ? shape->max[i] : mesh->max[i]) * scale[i];
         min[i] = a < b ? a : b;
         max[i] = a < b ? b : a;
     }
@@ -373,7 +366,8 @@ static bool box_spatial_local(
     bool result = false;
     *ui = false;
     if (shape) {
-        result = box_spatial_shape_local(box_spatial_mesh(cache, shape), shape, min, max);
+        result = box_spatial_shape_local(box_spatial_mesh(cache, shape), shape, shape->scale, min,
+            max);
     } else if ((lb || tb) && ecs_has(world, e, WorldTransform)) {
         float w = lb ? lb->width : tb->width, h = lb ? lb->height : tb->height;
         glm_vec3_copy((vec3){ -w * 0.5f, -h * 0.5f, 0 }, min);
@@ -383,71 +377,6 @@ static bool box_spatial_local(
     }
 
     return result;
-}
-
-/** Round an f64 coordinate to the f32 at or below it, so bounds stay conservative.
- *
- * @param v The coordinate
- * @return The f32 coordinate
- */
-static float box_spatial_round_down(
-    double v)
-{
-    float result = (float)v;
-    if ((double)result > v) {
-        result = nextafterf(result, -INFINITY);
-    }
-
-    return result;
-}
-
-/** Round an f64 coordinate to the f32 at or above it, so bounds stay conservative.
- *
- * @param v The coordinate
- * @return The f32 coordinate
- */
-static float box_spatial_round_up(
-    double v)
-{
-    float result = (float)v;
-    if ((double)result < v) {
-        result = nextafterf(result, INFINITY);
-    }
-
-    return result;
-}
-
-/** Compute the world bounds of local bounds placed by a transform, rounded outwards to f32.
- *
- * @param l_min Minimum corner of the local bounds
- * @param l_max Maximum corner of the local bounds
- * @param t World transform of the entity
- * @param min Receives the minimum corner
- * @param max Receives the maximum corner
- */
-static void box_spatial_world_bounds(
-    const vec3 l_min,
-    const vec3 l_max,
-    const WorldTransform *t,
-    vec3 min,
-    vec3 max)
-{
-    const WorldTransform *m = t;
-    vec3 c, e;
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        c[i] = (l_min[i] + l_max[i]) * 0.5f;
-        e[i] = (l_max[i] - l_min[i]) * 0.5f;
-    }
-
-    for (i = 0; i < 3; i ++) {
-        double wc = m->position[i] + (double)(m->basis[0][i] * c[0] +
-            m->basis[1][i] * c[1] + m->basis[2][i] * c[2]);
-        double we = (double)(fabsf(m->basis[0][i]) * e[0] + fabsf(m->basis[1][i]) * e[1] +
-            fabsf(m->basis[2][i]) * e[2]);
-        min[i] = box_spatial_round_down(wc - we);
-        max[i] = box_spatial_round_up(wc + we);
-    }
 }
 
 /** Hash the world transform and the local bounds of an entity, which tell whether a static or
@@ -558,7 +487,7 @@ static void box_spatial_refresh(
     const WorldTransform *t = candidate ? box_transform_world(world, e, &t_buf) : NULL;
     bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui);
     if (indexed) {
-        box_spatial_world_bounds(l_min, l_max, t, min, max);
+        box_transform_bounds(t, l_min, l_max, min, max);
         scene = rescope ? box_view_scene_of(world, e) : p->scene;
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
@@ -688,13 +617,14 @@ static void box_spatial_dynamic(
             }
 
             const box_spatial_item_t *item = s ? box_spatial_item(s, p[i].item) : NULL;
-            bool local = shape ? box_spatial_shape_local(mesh, &shape[i], l_min, l_max) :
-                box_spatial_local(world, cache, it.entities[i], l_min, l_max, &ui);
+            bool local = shape
+                ? box_spatial_shape_local(mesh, &shape[i], shape[i].scale, l_min, l_max)
+                : box_spatial_local(world, cache, it.entities[i], l_min, l_max, &ui);
             if (!item || item->tree == BOX_SPATIAL_STATIC || !local) {
                 continue;
             }
 
-            box_spatial_world_bounds(l_min, l_max, m, min, max);
+            box_transform_bounds(m, l_min, l_max, min, max);
             if (glm_vec3_eqv(min, ECS_CONST_CAST(float*, item->min)) &&
                 glm_vec3_eqv(max, ECS_CONST_CAST(float*, item->max)))
             {

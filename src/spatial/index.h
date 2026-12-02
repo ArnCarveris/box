@@ -430,19 +430,4 @@ void box_spatial_member_bounds(
     vec3 min,
     vec3 max);
 
-/** Compute the world bounds of local bounds placed by a matrix.
- *
- * @param l_min Minimum corner of the local bounds
- * @param l_max Maximum corner of the local bounds
- * @param m The 16 floats of the matrix, column by column
- * @param min Receives the minimum corner
- * @param max Receives the maximum corner
- */
-void box_spatial_bounds_of(
-    const vec3 l_min,
-    const vec3 l_max,
-    const float *m,
-    vec3 min,
-    vec3 max);
-
 #endif
