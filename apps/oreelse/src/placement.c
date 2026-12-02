@@ -8,7 +8,7 @@
  * held) the rectangle to the release tile, cells stepping by the footprint.
  *
  * The preview shows the tile markers of every tile of a cell of the current region and a ghost
- * of the building, good or bad, pooled children of OrePreview.root.
+ * of the building, good or bad, pooled children of the roots of OrePreview.
  */
 
 #include "game.h"
@@ -61,6 +61,17 @@ typedef struct ore_preview_t {
     bool ghost_ok[ORE_DRAG_MAX];      /**< The cell of the ghost can be placed */
     int32_t ghost_count;              /**< Ghosts */
 } ore_preview_t;
+
+/** The context of OrePlacePreview: the preview of this frame and the one its markers and ghosts
+ * show, which it is applied only when it differs from
+ */
+typedef struct ore_preview_state_t {
+    ore_preview_t next;  /**< The preview of this frame */
+    ore_preview_t shown; /**< The preview the markers and ghosts show */
+    OrePreview roots;    /**< The singleton the shown preview was applied with */
+    ecs_entity_t prefab; /**< The building of the shown preview, 0 for none */
+    bool applied;        /**< shown was applied */
+} ore_preview_state_t;
 
 /** Gather what the placement checks read.
  *
@@ -872,35 +883,72 @@ static void ore_preview_marker_create(
     ecs_set(stage, e, Position, { x, y, z });
 }
 
-/** Show a preview with the pooled children of its root: the markers move to the tiles and the
- * extra ones hide, the ghosts move to the cells and the extra ones (or those of another
- * building) are deleted; what the pool lacks is created.
+/** Show the tiles of a preview with the pooled markers under a root: the markers move to the
+ * tiles, the extra ones hide and what the pool lacks is created.
  *
  * @param world The world
  * @param stage The stage of the system
- * @param preview The preview singleton
- * @param prefab The selected building, 0 for none
- * @param out The markers and ghosts to show
+ * @param root The root of the markers
+ * @param prefab The marker prefab
+ * @param xz The tile centers, x and z of every tile in turn
+ * @param count The tiles
+ * @param y Height of a marker
  */
-static void ore_preview_apply(
+static void ore_preview_markers(
     const ecs_world_t *world,
     ecs_world_t *stage,
-    const OrePreview *preview,
+    ecs_entity_t root,
     ecs_entity_t prefab,
-    const ore_preview_t *out)
+    const float *xz,
+    int32_t count,
+    float y)
 {
-    ore_ghost_look_t look = {
-        .good = ecs_const_var_get_t(world, "cfg.ghostGood", Tint),
-        .bad = ecs_const_var_get_t(world, "cfg.ghostBad", Tint),
-        .opacity = ORE_CFG(world, "ghostOpacity"),
-        .scale = ORE_CFG(world, "ghostScale"),
-        .y = ORE_CFG(world, "ghostY"),
-        .marker = ORE_CFG(world, "previewMarkerY")
-    };
-    ecs_entity_t root = preview->root;
-    int32_t gi = 0, bi = 0, ki = 0, i;
+    int32_t n = 0, i;
     ecs_iter_t it;
     bool show;
+    if (!root || !prefab || !ecs_is_alive(world, root)) {
+        goto done;
+    }
+
+    it = ecs_children(world, root);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            show = n < count;
+            ore_marker_show(world, stage, it.entities[i], show, show ? xz[n * 2] : 0, y,
+                show ? xz[n * 2 + 1] : 0);
+            n += show;
+        }
+    }
+
+    for (; n < count; n ++) {
+        ore_preview_marker_create(stage, root, prefab, xz[n * 2], y, xz[n * 2 + 1]);
+    }
+
+done:
+    return;
+}
+
+/** Show the ghosts of a preview with the pooled ghosts under a root: the ghosts of the building
+ * move to the cells, the extra ones and those of another building are deleted and what the pool
+ * lacks is created.
+ *
+ * @param world The world
+ * @param stage The stage of the system
+ * @param root The root of the ghosts
+ * @param prefab The selected building, 0 for none
+ * @param look The look of the ghosts
+ * @param out The ghosts to show
+ */
+static void ore_preview_ghosts(
+    const ecs_world_t *world,
+    ecs_world_t *stage,
+    ecs_entity_t root,
+    ecs_entity_t prefab,
+    const ore_ghost_look_t *look,
+    const ore_preview_t *out)
+{
+    int32_t n = 0, i;
+    ecs_iter_t it;
     if (!root || !ecs_is_alive(world, root)) {
         goto done;
     }
@@ -909,50 +957,48 @@ static void ore_preview_apply(
     while (ecs_children_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
-            if (ecs_has_id(world, e, OreGhost)) {
-                if (prefab && ki < out->ghost_count && ecs_has_pair(world, e, EcsIsA, prefab)) {
-                    ore_ghost_show(world, stage, e, &look, out->ghost[ki], out->ghost_ok[ki]);
-                    ki ++;
-                } else {
-                    ecs_delete(stage, e);
-                }
-            } else if (preview->good && ecs_has_pair(world, e, EcsIsA, preview->good)) {
-                show = gi < out->good_count;
-                ore_marker_show(world, stage, e, show, show ? out->good[gi][0] : 0, look.marker,
-                    show ? out->good[gi][1] : 0);
-                gi += show;
-            } else if (preview->bad && ecs_has_pair(world, e, EcsIsA, preview->bad)) {
-                show = bi < out->bad_count;
-                ore_marker_show(world, stage, e, show, show ? out->bad[bi][0] : 0, look.marker,
-                    show ? out->bad[bi][1] : 0);
-                bi += show;
+            if (prefab && n < out->ghost_count && ecs_has_pair(world, e, EcsIsA, prefab)) {
+                ore_ghost_show(world, stage, e, look, out->ghost[n], out->ghost_ok[n]);
+                n ++;
+            } else {
+                ecs_delete(stage, e);
             }
         }
     }
 
-    for (; preview->good && gi < out->good_count; gi ++) {
-        ore_preview_marker_create(stage, root, preview->good, out->good[gi][0], look.marker,
-            out->good[gi][1]);
-    }
-
-    for (; preview->bad && bi < out->bad_count; bi ++) {
-        ore_preview_marker_create(stage, root, preview->bad, out->bad[bi][0], look.marker,
-            out->bad[bi][1]);
-    }
-
-    for (; prefab && ki < out->ghost_count; ki ++) {
-        ore_ghost_create(stage, root, prefab, &look, out->ghost[ki], out->ghost_ok[ki]);
+    for (; prefab && n < out->ghost_count; n ++) {
+        ore_ghost_create(stage, root, prefab, look, out->ghost[n], out->ghost_ok[n]);
     }
 
 done:
     return;
 }
 
-/** Show the preview of the selected building on the cells of the current region while the
- * cursor is on the grid and the inventory screen is closed.
+/** Check whether two previews show the same markers and ghosts.
  *
- * @param it Iterator with OrePlacement, OreHover, OreMap, OrePreview and OreActions, while
- * playing
+ * @param a A preview
+ * @param b Another preview
+ * @return Whether they are the same
+ */
+static bool ore_preview_equal(
+    const ore_preview_t *a,
+    const ore_preview_t *b)
+{
+    return a->good_count == b->good_count && a->bad_count == b->bad_count &&
+        a->ghost_count == b->ghost_count &&
+        !ecs_os_memcmp(a->good, b->good, ECS_SIZEOF(a->good[0]) * a->good_count) &&
+        !ecs_os_memcmp(a->bad, b->bad, ECS_SIZEOF(a->bad[0]) * a->bad_count) &&
+        !ecs_os_memcmp(a->ghost, b->ghost, ECS_SIZEOF(a->ghost[0]) * a->ghost_count) &&
+        !ecs_os_memcmp(a->ghost_ok, b->ghost_ok,
+            ECS_SIZEOF(a->ghost_ok[0]) * a->ghost_count);
+}
+
+/** Show the preview of the selected building on the cells of the current region while playing,
+ * the cursor is on the grid and the inventory screen is closed, and nothing otherwise. The
+ * markers and ghosts are only written when the preview, its building or its roots change.
+ *
+ * @param it Iterator with OrePlacement, OreHover, OreMap, OrePreview and OreActions, in every
+ * state; its context is the ore_preview_state_t
  */
 static void OrePlacePreview(
     ecs_iter_t *it)
@@ -962,38 +1008,61 @@ static void OrePlacePreview(
     OreMap *map = ecs_field(it, OreMap, 2);
     const OrePreview *preview = ecs_field(it, OrePreview, 3);
     const OreActions *a = ecs_field(it, OreActions, 4);
+    ore_preview_state_t *state = it->ctx;
+    ore_preview_t *out = &state->next;
     ecs_entity_t prefab = pl->selected && ecs_is_alive(it->world, pl->selected) &&
+        ore_state_is(it->world, OreGameStatePlaying) &&
         !ore_inventory_screen_open(it->world) ? pl->selected : 0;
-    ore_preview_t *out = ecs_os_calloc_t(ore_preview_t);
+    ore_ghost_look_t look;
     ore_place_ctx_t ctx;
-    if (prefab && hover->on_grid) {
+    out->good_count = out->bad_count = out->ghost_count = 0;
+    if (prefab && hover && map && a && hover->on_grid) {
         ore_place_ctx_init(it->world, map, &ctx);
         ore_preview_compute(&ctx, pl, hover, ore_action_down(it->world, a->run), out);
     }
 
-    ore_preview_apply(it->world, it->stage, preview, prefab, out);
-    ecs_os_free(out);
+    if (state->applied && state->prefab == prefab && ore_preview_equal(out, &state->shown) &&
+        !ecs_os_memcmp_t(&state->roots, preview, OrePreview))
+    {
+        goto done;
+    }
+
+    look = (ore_ghost_look_t){
+        .good = ecs_const_var_get_t(it->world, "cfg.ghostGood", Tint),
+        .bad = ecs_const_var_get_t(it->world, "cfg.ghostBad", Tint),
+        .opacity = ORE_CFG(it->world, "ghostOpacity"),
+        .scale = ORE_CFG(it->world, "ghostScale"),
+        .y = ORE_CFG(it->world, "ghostY"),
+        .marker = ORE_CFG(it->world, "previewMarkerY")
+    };
+
+    ore_preview_markers(it->world, it->stage, preview->good_root, preview->good, out->good[0],
+        out->good_count, look.marker);
+    ore_preview_markers(it->world, it->stage, preview->bad_root, preview->bad, out->bad[0],
+        out->bad_count, look.marker);
+    ore_preview_ghosts(it->world, it->stage, preview->ghost_root, prefab, &look, out);
+    state->shown = *out;
+    state->roots = *preview;
+    state->prefab = prefab;
+    state->applied = true;
+done:
+    return;
 }
 
-/** Hide the preview outside of play.
+/** Free the context of OrePlacePreview.
  *
- * @param it Iterator with OrePreview, while not playing
+ * @param ctx The ore_preview_state_t
  */
-static void OrePlacePreviewHide(
-    ecs_iter_t *it)
+static void ore_preview_state_free(
+    void *ctx)
 {
-    const OrePreview *preview = ecs_field(it, OrePreview, 0);
-    ore_preview_t *out = ecs_os_calloc_t(ore_preview_t);
-    ore_preview_apply(it->world, it->stage, preview, 0, out);
-    ecs_os_free(out);
+    ecs_os_free(ctx);
 }
 
 void ore_placement_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
     struct {
         const char *name;
         ecs_entity_t param;
@@ -1014,23 +1083,17 @@ void ore_placement_import(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlacement), .src.id = ecs_id(OrePlacement), .inout = EcsIn },
-            { .id = ecs_id(OreHover), .src.id = ecs_id(OreHover), .inout = EcsIn },
-            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
+            { .id = ecs_id(OreHover), .src.id = ecs_id(OreHover), .inout = EcsIn,
+              .oper = EcsOptional },
+            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn,
+              .oper = EcsOptional },
             { .id = ecs_id(OrePreview), .src.id = ecs_id(OrePreview), .inout = EcsIn },
-            { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn,
+              .oper = EcsOptional }
         },
-        .callback = OrePlacePreview
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlacePreviewHide" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(OrePreview), .src.id = ecs_id(OrePreview), .inout = EcsIn },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OrePlacePreviewHide
+        .callback = OrePlacePreview,
+        .ctx = ecs_os_calloc_t(ore_preview_state_t),
+        .ctx_free = ore_preview_state_free
     });
 
     for (i = 0; i < (int32_t)(sizeof(functions) / sizeof(functions[0])); i ++) {

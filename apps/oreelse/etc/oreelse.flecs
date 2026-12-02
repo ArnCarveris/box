@@ -188,8 +188,8 @@ main_view {
 }
 
 // The markers of mining, which OrePlayerMine moves to the target and shows while the Mine
-// action is held, and the preview of placement, whose markers and ghosts OrePlacePreview pools
-// under place
+// action is held, and the preview of placement, whose good markers, bad markers and ghosts
+// OrePlacePreview pools under place
 markers {
   mine : TileMarker {
     Position: {0, 0.14, 0}
@@ -203,7 +203,11 @@ markers {
     Disabled
   }
 
-  place {}
+  place {
+    good {}
+    bad {}
+    ghosts {}
+  }
 }
 
 // The render quality tier, High at every start of the app; the pause screen's button cycles it
@@ -236,7 +240,10 @@ $ {
 $ {
   OreView: {camera: camera, view: main_view, level: 0, height: 0, back: 0, look: 0}
   OreMineMarker: {good: markers.mine, bad: markers.mine_bad}
-  OrePreview: {root: markers.place, good: TileMarker, bad: TileMarkerBad}
+  OrePreview: {
+    good_root: markers.place.good, bad_root: markers.place.bad,
+    ghost_root: markers.place.ghosts, good: TileMarker, bad: TileMarkerBad
+  }
   (OreGameState, Title)
 }
 

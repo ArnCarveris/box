@@ -653,13 +653,17 @@ ECS_STRUCT(OrePlacement, {
     int32_t anchor_col;    /**< Column of the tile the drag was pressed on */
 });
 
-/** The preview of placement, a singleton oreelse.flecs sets: the markers and the ghosts of the
- * cells the selected building would go on are pooled children of root.
+/** The preview of placement, a singleton oreelse.flecs sets: the good markers, the bad markers
+ * and the ghosts of the cells the selected building would go on are pooled children of their
+ * roots.
  */
 ECS_STRUCT(OrePreview, {
-    ecs_entity_t root; /**< Parent of the markers and ghosts of the preview */
-    ecs_entity_t good; /**< Marker prefab of a tile of a cell that can be placed, TileMarker */
-    ecs_entity_t bad;  /**< Marker prefab of a tile of a cell that cannot, TileMarkerBad */
+    ecs_entity_t good_root;  /**< Parent of the markers of the tiles of good cells */
+    ecs_entity_t bad_root;   /**< Parent of the markers of the tiles of bad cells */
+    ecs_entity_t ghost_root; /**< Parent of the ghosts */
+    ecs_entity_t good;       /**< Marker prefab of a tile of a cell that can be placed,
+                              *   TileMarker */
+    ecs_entity_t bad;        /**< Marker prefab of a tile of a cell that cannot, TileMarkerBad */
 });
 
 /** Selects a building for placement, on the actions of the digit keys (input.flecs) */
