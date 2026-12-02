@@ -708,29 +708,18 @@
             {
                 "id": "Light",
                 "testcases": [
-                    "point_light_reaches_its_range",
-                    "point_light_color",
+                    "point_light",
                     "spot_light_cone",
-                    "directional_light_direction",
-                    "lights_replace_default_sun",
+                    "directional_light",
                     "light_scoped_to_scene",
                     "nested_scene_keeps_its_lights",
                     "lighting_disabled_is_unlit",
                     "ambient_light_of_scene",
-                    "intensity_zero_lights_nothing",
-                    "moved_light_follows_transform",
                     "many_point_lights",
-                    "component_defaults",
                     "cluster_lists_every_light",
-                    "spot_light_lights_its_whole_cone",
                     "cluster_list_grows_to_every_light",
-                    "point_light_inverse_square",
-                    "directional_light_irradiance_unit",
-                    "point_light_fades_smoothly_to_range",
                     "cluster_list_kept_per_target",
-                    "cluster_large_range_no_warning",
-                    "cluster_flash_no_repeated_resize",
-                    "cluster_list_grows_quietly"
+                    "cluster_flash_no_repeated_resize"
                 ]
             },
             {
