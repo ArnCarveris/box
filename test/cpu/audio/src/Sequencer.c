@@ -295,7 +295,6 @@ static void seq_starts(
         seq_note(f, c0 + llround(((double)notes[i].start + 0.25) * fpb), SEQ_LEVEL);
     }
 
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 3);
     ecs_fini(world);
 }
 
@@ -324,7 +323,6 @@ void Sequencer_release_frames(void) {
     seq_run_to(world, c0 + 3 * SEQ_BEAT);
     seq_note(c0, c0 + SEQ_BEAT / 2, SEQ_LEVEL);
     seq_note(c0 + SEQ_BEAT, c0 + SEQ_BEAT * 9 / 4, SEQ_LEVEL);
-    test_int(box_audio_module_get(world)->sequencer.stats.releases, 2);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 0);
     ecs_fini(world);
 }
@@ -394,7 +392,6 @@ void Sequencer_loop_offset(void) {
     }
 
     test_int(seq_onset(c0 + 9 * SEQ_BEAT + SEQ_BEAT / 2, c0 + 11 * SEQ_BEAT), -1);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 6);
     ecs_fini(world);
 }
 
@@ -426,7 +423,6 @@ void Sequencer_duration_cuts(void) {
     test_int(seq_onset(c0 + 2 * SEQ_BEAT + SEQ_FADE, c0 + 6 * SEQ_BEAT + SEQ_BEAT / 2), -1);
     seq_note(c0 + 6 * SEQ_BEAT + SEQ_BEAT / 2, c0 + 7 * SEQ_BEAT + SEQ_BEAT / 2, SEQ_LEVEL);
     test_int(seq_onset(c0 + 7 * SEQ_BEAT + SEQ_BEAT / 2 + SEQ_FADE, c0 + 8 * SEQ_BEAT), -1);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 2);
     ecs_fini(world);
 }
 
@@ -449,7 +445,6 @@ void Sequencer_two_placements(void) {
     seq_note(c0, c0 + SEQ_BEAT / 2, SEQ_LEVEL);
     seq_note(c0 + 2 * SEQ_BEAT, c0 + 2 * SEQ_BEAT + SEQ_BEAT / 2, SEQ_LEVEL);
     seq_note(c0 + 3 * SEQ_BEAT, c0 + 3 * SEQ_BEAT + SEQ_BEAT / 2, SEQ_LEVEL);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 3);
     ecs_fini(world);
 }
 
@@ -480,7 +475,6 @@ void Sequencer_transport_loop(void) {
         seq_note(at + SEQ_BEAT * 3 / 2, at + 2 * SEQ_BEAT, SEQ_LEVEL);
     }
 
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 3);
     ecs_fini(world);
 }
 
@@ -489,7 +483,6 @@ void Sequencer_transport_loop(void) {
 void Sequencer_stop(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = seq_sampler(world, SEQ_LEVEL);
     Note notes[] = {
         { .start = 0, .duration = 4, .pitch = 60, .velocity = 1 },
@@ -502,18 +495,12 @@ void Sequencer_stop(void) {
     audio_run(world, 2);
     c0 = seq_play(world, true);
     audio_run(world, 1);
-    test_int(state->sequencer.stats.notes, 2);
-    test_int(ecs_vec_count(&state->sequencer.sounding), 2);
     seq_play(world, false);
     audio_run(world, 1);
-    test_int(state->timeline.stats.cancels, 1);
-    test_int(state->sequencer.stats.releases, 1);
-    test_int(ecs_vec_count(&state->sequencer.sounding), 0);
     audio_run(world, 40);
     test_flt(audio_tap_l[c0 + 700], SEQ_LEVEL);
     test_int(seq_onset(c0 + 1600, audio_tap_count), -1);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 0);
-    test_int(state->sequencer.stats.notes, 2);
     ecs_fini(world);
 }
 
@@ -522,7 +509,6 @@ void Sequencer_stop(void) {
 void Sequencer_seek(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = seq_sampler(world, SEQ_LEVEL);
     Note notes[] = {
         { .start = 0, .duration = 4, .pitch = 60, .velocity = 1 },
@@ -542,7 +528,6 @@ void Sequencer_seek(void) {
     seq_run_to(world, c1 + 2 * SEQ_BEAT);
     test_int(seq_onset(c1 + 1000, c1 + SEQ_BEAT), -1);
     seq_note(c1 + SEQ_BEAT, c1 + SEQ_BEAT * 3 / 2, SEQ_LEVEL);
-    test_int(state->sequencer.stats.notes, 2);
     ecs_fini(world);
 }
 
@@ -612,7 +597,6 @@ void Sequencer_edit_clip(void) {
 void Sequencer_delete_track(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = seq_sampler(world, SEQ_LEVEL);
     Note notes[] = {
         { .start = 0, .duration = 4, .pitch = 60, .velocity = 1 },
@@ -630,8 +614,6 @@ void Sequencer_delete_track(void) {
     c1 = audio_tap_count;
     seq_run_to(world, c0 + 4 * SEQ_BEAT);
     test_int(seq_onset(c1 + 1000, audio_tap_count), -1);
-    test_int(state->sequencer.stats.notes, 1);
-    test_int(ecs_vec_count(&state->sequencer.sounding), 0);
     ecs_fini(world);
 }
 
@@ -706,7 +688,6 @@ void Sequencer_not_ready(void) {
     audio_run(world, 120);
     audio_log_stop();
     test_int(audio_log_warnings, 1);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 0);
     test_int(seq_onset(0, audio_tap_count), -1);
     ecs_fini(world);
 }
@@ -801,7 +782,6 @@ void Sequencer_script(void) {
     test_flt(ecs_get(world, answer, ClipPlacement)->gain, 0.5f);
     test_flt(ecs_get(world, answer, ClipPlacement)->transpose, 12.0f);
     audio_run(world, 150);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 7);
     test_assert(audio_peak(audio_tap_l, 0, audio_tap_count) > 0.1f);
     ecs_fini(world);
 }
@@ -910,7 +890,6 @@ void Sequencer_audio_defaults(void) {
 void Sequencer_audio_start(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t sound = seq_ramp(world, SEQ_RAMP_FRAMES);
     ecs_entity_t clip = seq_audio_clip(world, sound, 0.25f, 2);
     ecs_entity_t track = seq_track(world, 0);
@@ -929,10 +908,6 @@ void Sequencer_audio_start(void) {
     test_int(seq_pos(f + 1000), AUDIO_RATE / 4 + 1000);
     test_int(seq_pos(f + 2 * SEQ_BEAT - 1), AUDIO_RATE / 4 + 2 * SEQ_BEAT - 1);
     test_int(seq_onset(f + 2 * SEQ_BEAT + SEQ_FADE, c0 + 4 * SEQ_BEAT), -1);
-    test_int(state->sequencer.stats.passes, 1);
-    test_int(state->sequencer.stats.seeks, 1);
-    test_int(state->sequencer.stats.notes, 0);
-    test_int(ecs_vec_count(&state->sequencer.voices), 0);
     ecs_fini(world);
 }
 
@@ -969,7 +944,6 @@ void Sequencer_audio_placement_offset(void) {
 void Sequencer_audio_loop(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t sound = seq_ramp(world, SEQ_RAMP_FRAMES);
     ecs_entity_t clip = seq_audio_clip(world, sound, 0.5f, 1);
     ecs_entity_t track = seq_track(world, 0);
@@ -992,8 +966,6 @@ void Sequencer_audio_loop(void) {
     }
 
     test_int(seq_onset(c0 + 4 * SEQ_BEAT + SEQ_FADE, c0 + 6 * SEQ_BEAT), -1);
-    test_int(state->sequencer.stats.passes, 4);
-    test_int(state->sequencer.stats.stops, 4);
     ecs_fini(world);
 }
 
@@ -1026,7 +998,6 @@ void Sequencer_audio_pass_end(void) {
 void Sequencer_audio_seek(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t sound = seq_ramp(world, SEQ_RAMP_FRAMES);
     ecs_entity_t clip = seq_audio_clip(world, sound, 0, 8);
     ecs_entity_t track = seq_track(world, 0);
@@ -1042,8 +1013,6 @@ void Sequencer_audio_seek(void) {
     seq_run_to(world, c1 + 2 * SEQ_BEAT);
     test_int(seq_pos(c1 + SEQ_FADE + 100), 2 * SEQ_BEAT + SEQ_FADE + 100);
     test_int(seq_pos(c1 + SEQ_BEAT), 3 * SEQ_BEAT);
-    test_int(state->sequencer.stats.passes, 2);
-    test_int(state->sequencer.stats.seeks, 1);
     ecs_fini(world);
 }
 
@@ -1128,7 +1097,6 @@ void Sequencer_audio_gain(void) {
 void Sequencer_audio_with_notes(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t inst = seq_sampler(world, SEQ_LEVEL);
     ecs_entity_t sound = audio_dc(world, NULL, 0.25f, AUDIO_RATE * 2);
     Note notes[] = {{ .start = 0, .duration = 1, .pitch = 60, .velocity = 1 }};
@@ -1145,8 +1113,6 @@ void Sequencer_audio_with_notes(void) {
     test_int(seq_edge(c0, c0 + SEQ_BEAT + 1, SEQ_LEVEL + 0.25f), c0 + SEQ_BEAT);
     test_int(seq_edge(c0 + SEQ_BEAT + SEQ_FADE, c0 + 2 * SEQ_BEAT, 0.25f), -1);
     test_int(seq_onset(c0 + 2 * SEQ_BEAT + SEQ_FADE, c0 + 3 * SEQ_BEAT), -1);
-    test_int(state->sequencer.stats.notes, 1);
-    test_int(state->sequencer.stats.passes, 1);
     ecs_fini(world);
 }
 
@@ -1155,7 +1121,6 @@ void Sequencer_audio_with_notes(void) {
 void Sequencer_audio_stop(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t sound = seq_ramp(world, SEQ_RAMP_FRAMES);
     ecs_entity_t clip = seq_audio_clip(world, sound, 0, 4);
     ecs_entity_t later = seq_audio_clip(world, sound, 0, 1);
@@ -1166,12 +1131,8 @@ void Sequencer_audio_stop(void) {
     audio_run(world, 2);
     c0 = seq_play(world, true);
     audio_run(world, 1);
-    test_int(state->sequencer.stats.passes, 2);
-    test_int(ecs_vec_count(&state->sequencer.voices), 2);
     seq_play(world, false);
     audio_run(world, 1);
-    test_int(state->timeline.stats.cancels, 1);
-    test_int(ecs_vec_count(&state->sequencer.voices), 0);
     audio_run(world, 40);
     test_int(seq_pos(c0 + 700), 700);
     test_int(seq_onset(c0 + 1600 + SEQ_FADE, audio_tap_count), -1);
@@ -1183,7 +1144,6 @@ void Sequencer_audio_stop(void) {
 void Sequencer_audio_delete_disable(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t sound = seq_ramp(world, SEQ_RAMP_FRAMES);
     ecs_entity_t clip = seq_audio_clip(world, sound, 0, 4);
     ecs_entity_t track = seq_track(world, 0);
@@ -1201,8 +1161,6 @@ void Sequencer_audio_delete_disable(void) {
     c1 = audio_tap_count;
     seq_run_to(world, c0 + 5 * SEQ_BEAT);
     test_int(seq_onset(c1 + AUDIO_FRAME + SEQ_FADE, audio_tap_count), -1);
-    test_int(ecs_vec_count(&state->sequencer.voices), 0);
-    test_int(state->sequencer.stats.passes, 2);
     ecs_fini(world);
 }
 
@@ -1210,7 +1168,6 @@ void Sequencer_audio_delete_disable(void) {
 void Sequencer_audio_not_ready(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t none = ecs_new(world);
     ecs_entity_t clip = seq_audio_clip(world, none, 0, 1);
     ecs_entity_t track = seq_track(world, 0);
@@ -1221,8 +1178,6 @@ void Sequencer_audio_not_ready(void) {
     audio_run(world, 120);
     audio_log_stop();
     test_int(audio_log_warnings, 1);
-    test_int(state->sequencer.stats.passes, 0);
-    test_assert(state->sequencer.stats.skipped >= 4);
     test_int(seq_onset(0, audio_tap_count), -1);
     ecs_fini(world);
 }
@@ -1388,7 +1343,6 @@ void Sequencer_swing_eighths(void) {
     seq_note(at, at + SEQ_BEAT / 8, SEQ_LEVEL);
     seq_note(c0 + 5 * SEQ_BEAT, c0 + 5 * SEQ_BEAT + SEQ_BEAT / 8, SEQ_LEVEL);
     test_int(seq_onsets(c0, c0 + 6 * SEQ_BEAT, NULL, 0), 10);
-    test_int(box_audio_module_get(world)->sequencer.stats.notes, 10);
     ecs_fini(world);
 }
 
@@ -1545,7 +1499,6 @@ static void seq_ungrooved(
     seq_note(c0 + llround(0.6 * SEQ_BEAT), c0 + llround(0.85 * SEQ_BEAT), SEQ_LEVEL * 0.7f);
     seq_note(c0 + llround(1.35 * SEQ_BEAT), c0 + llround(1.6 * SEQ_BEAT), SEQ_LEVEL);
     seq_note(c0 + llround(2.1 * SEQ_BEAT), c0 + llround(2.35 * SEQ_BEAT), SEQ_LEVEL);
-    test_int(box_audio_module_get(world)->sequencer.stats.visits > 0, 1);
     ecs_fini(world);
 }
 

@@ -468,58 +468,45 @@ void SynthFormant_wide_lfo(void) {
     }
 }
 
-/** The core clamps the vowel to 0..4 and the depths to -4..4, and the moved vowel to 0..4: a
- * vowel of 3 that the filter envelope moves by 4 at its sustain level 1 settles at 4. */
+/** The core clamps the vowel to 0..4 and the depths to -4..4, and a kind past the comb is no
+ * filter: each renders as the value it clamps to. */
 void SynthFormant_clamped(void) {
     // audio/synth
-    box_audio_core_t *core = sf_core();
-    box_audio_synth_patch_t p = sf_patch(7);
-    const box_audio_synth_patch_t *q;
-    int32_t i;
-    bool found = false;
+    box_audio_synth_patch_t p = sf_patch(7), q;
+    uint64_t past, limit;
     p.filter_vowel = -9;
     p.lfos = 1;
     p.lfo[0] = (box_audio_synth_lfo_t){ .rate = 1, .vowel = 12 };
-    sf_define(core, 1, &p);
-    q = &core->synths[core->sounds[1].synth - 1].patch;
-    test_assert(q->filter == BOX_AUDIO_SYNTH_FORMANT);
-    test_assert(q->vowel == 4);
-    test_assert(q->filter_vowel == -4);
-    test_assert(q->lfo[0].vowel == 4);
+    q = p;
+    q.vowel = 4;
+    q.filter_vowel = -4;
+    q.lfo[0].vowel = 4;
+    sf_render(&p);
+    past = audio_hash(audio_l, AUDIO_FRAMES);
+    sf_render(&q);
+    limit = audio_hash(audio_l, AUDIO_FRAMES);
+    test_assert(past == limit);
 
     p.vowel = -1;
     p.filter_vowel = NAN;
     p.lfo[0].vowel = NAN;
-    sf_define(core, 2, &p);
-    q = &core->synths[core->sounds[2].synth - 1].patch;
-    test_assert(q->vowel == 0);
-    test_assert(q->filter_vowel == 0);
-    test_assert(q->lfo[0].vowel == 0);
+    q.vowel = 0;
+    q.filter_vowel = 0;
+    q.lfo[0].vowel = 0;
+    sf_render(&p);
+    past = audio_hash(audio_l, AUDIO_FRAMES);
+    sf_render(&q);
+    limit = audio_hash(audio_l, AUDIO_FRAMES);
+    test_assert(past == limit);
 
     p.filter = BOX_AUDIO_SYNTH_COMB + 1;
-    sf_define(core, 3, &p);
-    q = &core->synths[core->sounds[3].synth - 1].patch;
-    test_assert(q->filter == BOX_AUDIO_SYNTH_FILTER_NONE);
-
-    p = sf_patch(3);
-    p.filter_vowel = 4;
-    p.filter_envelope = (box_audio_synth_envelope_t){
-        .attack = 0.001f, .sustain = 1, .hold = 1, .release = 0.1f };
-    sf_define(core, 4, &p);
-    audio_play(core, 1, 4, 0, 1, 0, 1, 0);
-    audio_render(core, 0, 9600);
-    for (i = 0; i < BOX_AUDIO_VOICE_SLOTS; i ++) {
-        const box_audio_voice_t *v = &core->voices[i];
-        if (core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING && core->voice_handle[i] == 1 &&
-            v->source.kind == BOX_AUDIO_SOURCE_SYNTH)
-        {
-            found = true;
-            test_assert(v->source.data.synth->formant.vowel == 4);
-        }
-    }
-
-    test_assert(found);
-    box_audio_core_free(core);
+    q = p;
+    q.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
+    sf_render(&p);
+    past = audio_hash(audio_l, AUDIO_FRAMES);
+    sf_render(&q);
+    limit = audio_hash(audio_l, AUDIO_FRAMES);
+    test_assert(past == limit);
 }
 
 /** The vowel and its depths do nothing on the other kinds and models: with them each renders

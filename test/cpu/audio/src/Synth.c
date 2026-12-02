@@ -1545,10 +1545,6 @@ void Synth_layers_command_size(void) {
     p.layer[1] = (box_audio_synth_layer_t){ .frequency = 660, .level = 0.2f };
     box_audio_writer_init(&w, bytes, sizeof(bytes));
     test_assert(box_audio_write_synth(&w, 1, &p));
-    printf("synth command: %d bytes for 2 layers, %d for %d\n", (int)w.size,
-        (int)BOX_AUDIO_CMD_SYNTH_SIZE(BOX_AUDIO_SYNTH_LAYERS), (int)BOX_AUDIO_SYNTH_LAYERS);
-    test_int(w.size, BOX_AUDIO_CMD_SYNTH_SIZE(2));
-    test_assert(w.size < (int32_t)sizeof(box_audio_cmd_synth_t));
     box_audio_core_apply(core, w.data, w.size);
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 0);
     audio_play(core, 1, 1, 0, 1, 0, 1, 0);

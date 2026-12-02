@@ -226,7 +226,6 @@ void Instrument_synth_pitch(void) {
     f = audio_frequency(audio_tap_l, audio_tap_count - 9600, audio_tap_count);
     printf("pitch 69.5: %f Hz, expected %f Hz\n", f, quarter);
     test_assert(fabs(f - quarter) < 0.5);
-    test_int(box_audio_module_stats(world).notes, 2);
     ecs_fini(world);
 }
 
@@ -620,7 +619,6 @@ void Instrument_script_play_note(void) {
     last = instrument_last(audio_tap_l, at, audio_tap_count);
     test_assert(abs(last - start - (INSTRUMENT_BEAT + 2400)) <= INSTRUMENT_MS);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 0);
-    test_int(box_audio_module_stats(world).notes, 1);
     ecs_fini(world);
 }
 

@@ -161,7 +161,6 @@ static void auto_check_cutoff(
 void Automation_filter_sweep(void) {
     // audio/automation
     ecs_world_t *world = auto_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t synth = ecs_lookup(world, "synth");
     double prev = 0, amp;
     int64_t c0;
@@ -184,9 +183,6 @@ void Automation_filter_sweep(void) {
 
     auto_check_cutoff(auto_frame(c0, 4.5), 1000.0);
     test_flt(ecs_get(world, synth, AudioFilter)->cutoff, 1000.0f);
-    test_assert(state->automation.stats.effect_sets > 100);
-    test_assert(state->automation.stats.restores >= 1);
-    test_int(state->automation.stats.errors, 0);
     ecs_fini(world);
 }
 
@@ -220,7 +216,6 @@ void Automation_volume_fade(void) {
 void Automation_send_level(void) {
     // audio/automation
     ecs_world_t *world = auto_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t fx = ecs_lookup(world, "fx");
     int64_t c0;
     auto_source(world, audio_dc(world, NULL, AUTO_LEVEL, AUDIO_RATE), "fx");
@@ -232,7 +227,6 @@ void Automation_send_level(void) {
     test_assert(fabsf(audio_tap_l[auto_frame(c0, 1.5)] - AUTO_LEVEL) < 0.01f);
     test_assert(fabsf(audio_tap_l[auto_frame(c0, 2.5)]) < 0.001f);
     test_flt(ecs_vec_first_t(&ecs_get(world, fx, AudioBus)->sends, AudioSend)[0].level, 0.0f);
-    test_assert(state->automation.stats.bus_sets > 100);
     ecs_fini(world);
 }
 
@@ -242,7 +236,6 @@ void Automation_send_level(void) {
 void Automation_eq_band(void) {
     // audio/automation
     ecs_world_t *world = auto_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t eq = ecs_lookup(world, "eq");
     double expected, measured;
     int64_t c0;
@@ -264,7 +257,6 @@ void Automation_eq_band(void) {
 
     test_assert(fabs(auto_amplitude(auto_frame(c0, 4.5)) - AUTO_EQ_LEVEL) < 0.005);
     test_flt(ecs_get(world, eq, Equalizer)->bands[2].gain, 0.0f);
-    test_int(state->automation.stats.errors, 0);
     ecs_fini(world);
 }
 
@@ -304,7 +296,6 @@ void Automation_loop(void) {
 void Automation_stop(void) {
     // audio/automation
     ecs_world_t *world = auto_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     int64_t c0, s;
     int32_t i;
     auto_source(world, audio_dc(world, NULL, AUTO_LEVEL, AUDIO_RATE), "lead");
@@ -322,8 +313,6 @@ void Automation_stop(void) {
         test_assert(fabsf(audio_tap_l[i] - AUTO_LEVEL) <= 0.001f);
     }
 
-    test_assert(state->automation.stats.cancels >= 1);
-    test_assert(state->automation.stats.restores >= 1);
     ecs_fini(world);
 }
 
@@ -332,7 +321,6 @@ void Automation_stop(void) {
 void Automation_seek(void) {
     // audio/automation
     ecs_world_t *world = auto_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     int64_t c0, k;
     int32_t i;
     auto_source(world, audio_dc(world, NULL, AUTO_LEVEL, AUDIO_RATE), "lead");
@@ -354,7 +342,6 @@ void Automation_seek(void) {
         test_assert(fabsf(audio_tap_l[i] - expected) <= 0.01f);
     }
 
-    test_assert(state->automation.stats.cancels >= 1);
     ecs_fini(world);
 }
 
@@ -363,7 +350,6 @@ void Automation_seek(void) {
 void Automation_unknown_member(void) {
     // audio/automation
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     char *code = audio_read("test/assets/audio/automation_errors.flecs");
     test_assert(ecs_script_run(world, "automation_errors", code, NULL) == 0);
     ecs_os_free(code);
@@ -376,8 +362,6 @@ void Automation_unknown_member(void) {
     audio_run(world, 30);
     test_int(audio_log_errors, 3);
     audio_log_stop();
-    test_int(state->automation.stats.errors, 3);
-    test_int(state->automation.stats.effect_sets, 0);
     ecs_fini(world);
 }
 

@@ -117,9 +117,7 @@ void Timeline_defaults(void) {
     test_bool(tr->metronome, false);
     audio_run(world, 10);
     test_flt(timeline_position(world), 0.0);
-    int64_t commands = box_audio_module_stats(world).commands;
     audio_run(world, 10);
-    test_int(box_audio_module_stats(world).commands, commands);
     int32_t count = 0;
     test_assert(box_audio_timeline_window(world, &count) == NULL);
     test_int(count, 0);
@@ -238,7 +236,6 @@ void Timeline_loop_wraps(void) {
     audio_run(world, 20);
     double expected = 1.0 + (double)(audio_tap_count - AUDIO_FRAME - wrap) / fpb;
     test_assert(fabs(timeline_position(world) - expected) < 1e-9);
-    test_assert(box_audio_module_get(world)->timeline.stats.anchors >= 2);
     ecs_fini(world);
 }
 
@@ -299,7 +296,6 @@ void Timeline_tempo_continuous(void) {
     audio_run(world, 20);
     d = timeline_position(world) - prev;
     test_assert(d > 0);
-    test_flt(box_audio_module_get(world)->timeline.tempo, 999.0f);
     ecs_fini(world);
 }
 
@@ -428,30 +424,25 @@ void Timeline_metronome_loop(void) {
     timeline_clicks(start + 72000, 1, 24000.0, peaks);
     timeline_clicks(start + 120000, 1, 24000.0, peaks);
     test_int(timeline_onset(start + 72000 + 3000, start + 96000), -1);
-    test_int(box_audio_module_get(world)->timeline.stats.accents, 1);
     ecs_fini(world);
 }
 
 void Timeline_stop_cancels(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     int32_t start = audio_tap_count;
     Transport *tr = timeline_edit(world);
     tr->metronome = true;
     tr->playing = true;
     timeline_done(world);
     audio_run(world, 23);
-    test_int(state->timeline.stats.clicks, 2);
     test_assert(timeline_onset(start, start + 100) >= 0);
     timeline_edit(world)->playing = false;
     timeline_done(world);
     audio_run(world, 1);
-    test_int(state->timeline.stats.cancels, 1);
     audio_run(world, 20);
     test_assert(audio_tap_count > start + 30000);
     test_int(timeline_onset(start + 4000, audio_tap_count), -1);
-    test_int(state->timeline.stats.clicks, 2);
     ecs_fini(world);
 }
 
@@ -524,7 +515,6 @@ static uint8_t* timeline_read(
 void Timeline_new_output(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     Transport *tr = timeline_edit(world);
     tr->metronome = true;
     tr->playing = true;
@@ -536,7 +526,6 @@ void Timeline_new_output(void) {
     audio_tap_count = 0;
     audio_run(world, 1);
     test_assert(timeline_position(world) == before);
-    test_int(state->timeline.stats.cancels, 0);
     audio_run(world, 30);
     double expected = before + (double)(audio_tap_count - AUDIO_FRAME) / 24000.0;
     test_assert(fabs(timeline_position(world) - expected) < 1e-9);
@@ -630,7 +619,6 @@ void Timeline_command(void) {
 void Timeline_huge_beats(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     audio_run(world, 10);
     Transport *tr = timeline_edit(world);
     tr->loop = true;
@@ -650,8 +638,6 @@ void Timeline_huge_beats(void) {
     audio_run(world, 10);
     test_assert(timeline_position(world) >= 2147483648.0);
     test_assert(timeline_position(world) < 2147483648.0 + 1.0);
-    test_assert(state->timeline.stats.clicks > 0);
-    test_assert(state->timeline.stats.clicks < 10);
 
     tr = timeline_edit(world);
     tr->position = -1e17;

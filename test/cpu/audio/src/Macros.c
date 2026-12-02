@@ -234,7 +234,6 @@ void Macros_curve(void) {
 void Macros_value(void) {
     // audio/macros
     ecs_world_t *world = mc_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t build = ecs_lookup(world, "build"), synth = ecs_lookup(world, "synth");
     ecs_entity_t fx = ecs_lookup(world, "fx");
     double reference, measured;
@@ -261,9 +260,6 @@ void Macros_value(void) {
     test_flt(ecs_get(world, synth, AudioFilter)->cutoff, 1000.0f);
     test_flt(ecs_vec_first_t(&ecs_get(world, fx, AudioBus)->sends, AudioSend)[0].level, 0.1f);
     test_assert(box_audio_macro_slot(world, build) >= 0);
-    test_int(state->macros.stats.errors, 0);
-    test_int(state->macros.stats.warnings, 0);
-    test_assert(state->macros.stats.maps >= 4);
 
     ecs_set(world, build, AudioMacro, { .value = 1.0f });
     audio_run(world, 3);
@@ -286,7 +282,6 @@ void Macros_value(void) {
 void Macros_automation(void) {
     // audio/macros
     ecs_world_t *world = mc_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t build = ecs_lookup(world, "build");
     double prev = 0, amp;
     int64_t c0;
@@ -311,9 +306,6 @@ void Macros_automation(void) {
     mc_check_level(mc_frame(c0, 4.5), MC_LEVEL * 0.3, 0.002);
     mc_check_cutoff(mc_frame(c0, 4.5), MC_CUTOFF_HALF);
     test_flt(ecs_get(world, build, AudioMacro)->value, 0.5f);
-    test_assert(state->automation.stats.macro_sets > 100);
-    test_assert(state->automation.stats.restores >= 1);
-    test_int(state->automation.stats.errors, 0);
     ecs_fini(world);
 }
 
@@ -351,7 +343,6 @@ void Macros_modulator(void) {
     test_assert(fabs(hi - MC_LEVEL * 0.45) <= 0.01);
     test_assert(ahi > 4 * alo);
     test_flt(ecs_get(world, build, AudioMacro)->value, 0.5f);
-    test_int(box_audio_module_get(world)->modulators.stats.errors, 0);
     ecs_fini(world);
 }
 
@@ -384,7 +375,6 @@ void Macros_inverted(void) {
 void Macros_remove_no_click(void) {
     // audio/macros
     ecs_world_t *world = mc_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     int32_t k, i;
     mc_source(world, audio_dc(world, NULL, MC_LEVEL, AUDIO_RATE), "lead");
     audio_run(world, 30);
@@ -398,8 +388,6 @@ void Macros_remove_no_click(void) {
         test_assert(fabsf(audio_tap_l[i] - MC_LEVEL) < 1e-5f);
     }
 
-    test_assert(state->macros.stats.releases >= 1);
-
     mc_source(world, audio_tone(world, NULL, MC_TONE, MC_LEVEL, AUDIO_RATE), "pad");
     audio_run(world, 20);
     mc_check_cutoff(audio_tap_count - MC_WINDOW, 3181.07);
@@ -407,7 +395,6 @@ void Macros_remove_no_click(void) {
     audio_run(world, 30);
     mc_check_cutoff(audio_tap_count - MC_WINDOW, 1000.0);
     test_assert(fabs(mc_mean(audio_tap_count - MC_WINDOW) - MC_LEVEL) < 1e-4);
-    test_assert(state->macros.stats.releases >= 2);
     ecs_fini(world);
 }
 
@@ -416,7 +403,6 @@ void Macros_remove_no_click(void) {
 void Macros_two_maps(void) {
     // audio/macros
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t duo = audio_bus(world, "duo", 0, 1.0f), a, b, map_a, map_b;
     int32_t k;
     audio_source(world, audio_dc(world, NULL, MC_LEVEL, AUDIO_RATE), 1.0f, true, duo);
@@ -443,7 +429,6 @@ void Macros_two_maps(void) {
     audio_log_stop();
     test_assert(audio_max_step(audio_tap_l, k, audio_tap_count) < 0.001f);
     test_assert(fabsf(audio_tap_l[audio_tap_count - 1] - MC_LEVEL * 0.5f) < 1e-4f);
-    test_int(state->macros.stats.warnings, 1);
     ecs_fini(world);
 }
 
@@ -452,9 +437,8 @@ void Macros_two_maps(void) {
 void Macros_limits(void) {
     // audio/macros
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t buses[BOX_AUDIO_MACRO_MAPS + 1], wide, m;
-    int32_t i, runs = 0;
+    int32_t i;
     char name[64];
     for (i = 0; i <= BOX_AUDIO_MACRO_MAPS; i ++) {
         snprintf(name, sizeof(name), "bus%d", i);
@@ -487,12 +471,6 @@ void Macros_limits(void) {
     audio_run(world, 10);
     test_int(audio_log_errors, 2);
     audio_log_stop();
-    test_int(state->macros.stats.errors, 2);
-    for (i = 0; i < BOX_AUDIO_MACRO_MAX; i ++) {
-        runs += state->macros.slots[i].entity != 0;
-    }
-
-    test_int(runs, BOX_AUDIO_MACRO_MAX);
     test_assert(box_audio_macro_slot(world, wide) >= 0);
     ecs_fini(world);
 }

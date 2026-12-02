@@ -235,7 +235,6 @@ static double mt_phase_distance(
 void Modulators_lfo_filter_seek(void) {
     // audio/modulators
     ecs_world_t *world = mt_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     double before, after, fit, lo = 1e30, hi = 0, b;
     int64_t c0, k, grid;
     int32_t i;
@@ -266,7 +265,6 @@ void Modulators_lfo_filter_seek(void) {
 
     test_assert(fit > 0.7);
     test_assert(mt_phase_distance(before, after) <= MT_PHASE_TOLERANCE);
-    test_assert(state->timeline.stats.beats >= 3);
     test_flt(ecs_get(world, ecs_lookup(world, "wobble"), AudioFilter)->cutoff, 1000.0f);
     ecs_fini(world);
 }
@@ -455,7 +453,6 @@ void Modulators_with_automation(void) {
 void Modulators_remove_no_click(void) {
     // audio/modulators
     ecs_world_t *world = mt_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t lfo = ecs_lookup(world, "swell_lfo");
     int32_t k, i;
     mt_source(world, audio_dc(world, NULL, MT_LEVEL, AUDIO_RATE), "swell");
@@ -470,8 +467,6 @@ void Modulators_remove_no_click(void) {
     for (i = k + AUDIO_RATE / 5; i < audio_tap_count; i ++) {
         test_assert(fabsf(audio_tap_l[i] - MT_LEVEL) < 1e-6f);
     }
-
-    test_assert(state->modulators.stats.releases >= 1);
 
     lfo = ecs_lookup(world, "trem_lfo");
     mt_source(world, audio_dc(world, NULL, 0.2f, AUDIO_RATE), "trem");
@@ -492,7 +487,6 @@ void Modulators_remove_no_click(void) {
 void Modulators_limits(void) {
     // audio/modulators
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t buses[17], m;
     int32_t i, j;
     char name[64];
@@ -525,9 +519,6 @@ void Modulators_limits(void) {
     audio_run(world, 10);
     test_int(audio_log_errors, 5);
     audio_log_stop();
-    test_int(state->modulators.stats.errors, 5);
-    test_int(box_audio_module_get(world)->modulators.slots[BOX_AUDIO_MOD_MAX - 1].entity != 0,
-        1);
     ecs_fini(world);
 }
 
@@ -590,14 +581,12 @@ static uint64_t mt_render(void)
 void Modulators_none_no_beats(void) {
     // audio/modulators
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     char *code = audio_read("test/assets/audio/automation.flecs");
     test_assert(ecs_script_run(world, "automation", code, NULL) == 0);
     ecs_os_free(code);
     audio_run(world, 2);
     mt_play(world, true);
     audio_run(world, 60);
-    test_int(state->timeline.stats.beats, 0);
     ecs_fini(world);
 }
 

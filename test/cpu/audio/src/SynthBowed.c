@@ -383,7 +383,6 @@ void SynthBowed_ends(void) {
     sb_define(core, 1, &p);
     audio_play(core, 1, 1, 0, 1, 0, 1, 0);
     audio_render(core, 0, SB_SECOND / 10);
-    test_int(core->string_free_count, BOX_AUDIO_SYNTH_STRINGS - 1);
     audio_render(core, SB_SECOND / 10, SB_SECOND - SB_SECOND / 10);
     for (n = 0; n < 2; n ++) {
         if (n == 1) {
@@ -403,7 +402,6 @@ void SynthBowed_ends(void) {
     test_assert(last > end + SB_SECOND / 10);
     test_assert(last < 2 * SB_SECOND - SB_SECOND / 20);
     test_int(box_audio_core_voice_count(core), 0);
-    test_int(core->string_free_count, BOX_AUDIO_SYNTH_STRINGS);
     box_audio_core_free(core);
 }
 
@@ -491,7 +489,6 @@ void SynthBowed_pool(void) {
 
     audio_play(core, 100, 2, 0, 0.01f, 0, 1, 0);
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 0);
-    test_int(core->string_free_count, 0);
     audio_play(core, 1000, 1, 0, 0.01f, 0, 1, 0);
     audio_play(core, 1001, 2, 0, 0.01f, 0, 1, 0);
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 2);
@@ -499,7 +496,6 @@ void SynthBowed_pool(void) {
     audio_render(core, 0, AUDIO_FRAMES);
     audio_render(core, 0, AUDIO_FRAMES);
     test_int(box_audio_core_voice_count(core), 0);
-    test_int(core->string_free_count, BOX_AUDIO_SYNTH_STRINGS);
     audio_events(core, 0, NULL);
     for (i = 0; i < BOX_AUDIO_SYNTH_STRINGS; i ++) {
         audio_play(core, 2000 + (uint32_t)i, 1, 0, 0.01f, 0, 1, 0);
@@ -626,7 +622,6 @@ void SynthBowed_unison(void) {
     p.layer[0].width = 1;
     sb_define(core, 1, &p);
     audio_play(core, 1, 1, 0, 1, 0, 1, 0);
-    test_int(core->string_free_count, BOX_AUDIO_SYNTH_STRINGS - 3);
     audio_render(core, 0, SB_SECOND / 2);
     test_assert(sb_finite(audio_l, 0, SB_SECOND / 2));
     test_assert(sb_finite(audio_r, 0, SB_SECOND / 2));

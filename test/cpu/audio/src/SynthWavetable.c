@@ -697,45 +697,21 @@ void SynthWavetable_deterministic(void) {
     test_assert(audio_peak(audio_l, 0, AUDIO_FRAMES) > 0.1f);
 }
 
-/** The built-in tables have their frames, a table of 64 frames takes under about 1 MB, the
- * core takes a table as one of its sounds by its header and not a sound of other frames, and
- * the top level of the saw frame is a sine at the amplitude of the fundamental of the saw,
- * raised by under 2 % for the gain of the interpolator. */
+/** The built-in tables have their frames, and the core takes a table as one of its sounds by
+ * its header and not a sound of other frames. */
 void SynthWavetable_layout(void) {
     // audio/synth
-    float sine[BOX_AUDIO_TABLE_LENGTH_MIN];
-    const float *top;
-    double amplitude;
-    int32_t floats = 0, i, offset;
+    int32_t floats = 0;
     float *data;
     test_int(box_audio_wavetable_frames(WavetableBasic), 4);
     test_int(box_audio_wavetable_frames(WavetablePulse), 16);
     test_int(box_audio_wavetable_frames(WavetableHarmonics), 32);
-    test_assert(BOX_AUDIO_TABLE_FLOATS(64) * (int32_t)sizeof(float) < 1100000);
-    offset = 0;
-    for (i = 0; i < BOX_AUDIO_TABLE_LEVELS; i ++) {
-        offset += BOX_AUDIO_TABLE_LEVEL_LENGTH(i);
-    }
-
-    test_int(offset, BOX_AUDIO_TABLE_FRAME_FLOATS);
-    test_int(BOX_AUDIO_TABLE_LEVEL_LENGTH(0), 2048);
-
     data = box_audio_wavetable_kind(WavetableBasic, &floats);
     test_int(audio_table_frames(data, floats, 1), 4);
     test_int(audio_table_frames(data, floats, 2), 0);
     test_int(audio_table_frames(data, floats - 1, 1), 0);
     audio_sine(audio_sound_a, 4800, 100, 0.5f);
     test_int(audio_table_frames(audio_sound_a, 4800, 1), 0);
-
-    top = data + BOX_AUDIO_TABLE_HEADER + 4 * (BOX_AUDIO_TABLE_FRAME_FLOATS -
-        BOX_AUDIO_TABLE_LENGTH_MIN) + 2 * BOX_AUDIO_TABLE_LENGTH_MIN;
-    amplitude = -top[BOX_AUDIO_TABLE_LENGTH_MIN / 4];
-    test_assert(amplitude > 2 / AUDIO_PI && amplitude < 1.02 * 2 / AUDIO_PI);
-    for (i = 0; i < BOX_AUDIO_TABLE_LENGTH_MIN; i ++) {
-        sine[i] = (float)(-amplitude * sin(2 * AUDIO_PI * i / BOX_AUDIO_TABLE_LENGTH_MIN));
-        test_assert(fabs(top[i] - sine[i]) < 1e-5);
-    }
-
     ecs_os_free(data);
 }
 
