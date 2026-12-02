@@ -1253,6 +1253,66 @@
                     "blur_follows_input_type",
                     "erosion_defaults"
                 ]
+            },
+            {
+                "id": "Shader",
+                "testcases": [
+                    "plain_source",
+                    "include_relative",
+                    "include_nested",
+                    "include_search_path",
+                    "include_once",
+                    "include_missing",
+                    "include_recursive",
+                    "define_expands",
+                    "define_whole_identifiers",
+                    "define_nested",
+                    "define_self_reference",
+                    "define_empty",
+                    "define_in_include",
+                    "undef",
+                    "ifdef_else",
+                    "ifndef",
+                    "nested_conditionals",
+                    "pipeline_defines",
+                    "same_file_two_pipelines",
+                    "error_in_included_file",
+                    "skipped_directives_ignored",
+                    "missing_file",
+                    "component_preprocessed",
+                    "component_defines",
+                    "unchanged_not_recompiled",
+                    "set_again_recompiles",
+                    "file_change_recompiles",
+                    "include_change_recompiles",
+                    "shared_include_counted_once",
+                    "poll_disabled",
+                    "status_error",
+                    "error_keeps_code",
+                    "missing_file_appears",
+                    "remove_removes_status",
+                    "engine_shaders_are_components",
+                    "copy_owns_strings",
+                    "directive_errors"
+                ]
+            },
+            {
+                "id": "TextureFile",
+                "testcases": [
+                    "load_png",
+                    "requested_size",
+                    "load_svg",
+                    "missing_file_fails",
+                    "invalid_image_fails",
+                    "reload_on_path_change",
+                    "failed_reload_keeps_image",
+                    "remove_path",
+                    "texture_quality_caps_size",
+                    "file_change_reloads",
+                    "file_touch_reloads",
+                    "file_removed_keeps_image",
+                    "file_change_while_loading"
+                ]
             }
         ]
     }
