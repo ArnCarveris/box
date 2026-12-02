@@ -1,9 +1,9 @@
 /**
  * @file craft.c
- * @brief The order book: orders paid when placed and planned down to the raw ore, each with a
- * pool of its own, the workers (OreCrafter) that craft their entries oldest order first, cancel
- * and refunds, OreCanOrder on the item prefabs with its flips (OreCanOrderFlips) and the raw ore
- * of OreNeeds.
+ * @brief The order book: orders paid when placed and planned down to the raw ore, each an entity
+ * with a pool of its own and its entries as children, the workers (OreCrafter) that craft their
+ * entries oldest order first, cancel and refunds, OreCanOrder on the item prefabs with its flips
+ * (OreCanOrderFlips) and the raw ore of OreNeeds.
  */
 
 #include "game.h"
@@ -20,6 +20,20 @@ typedef struct ore_craft_limits_t {
     int32_t depth;   /**< Levels of recipes planned at most, OreCraftConfig.craft_depth */
 } ore_craft_limits_t;
 
+/** What the workers on an order do, collected while refreshing the order book */
+typedef struct ore_order_marks_t {
+    bool live;                              /**< A worker is working on it */
+    bool active[ORE_CRAFT_ENTRIES];         /**< A worker is on the entry */
+    bool waiting[ORE_CRAFT_ENTRIES];        /**< A worker on the entry waits to deliver */
+    float progress[ORE_CRAFT_ENTRIES];      /**< Progress of the furthest worker on the entry */
+} ore_order_marks_t;
+
+/** The context of OreCraftUpdate */
+typedef struct ore_craft_update_t {
+    ecs_query_t *crafters; /**< The workers, whose change detection triggers a refresh */
+    ecs_vec_t marks;       /**< ore_order_marks_t per order, reused by every refresh */
+} ore_craft_update_t;
+
 /** The plan of the demand of an order */
 typedef struct ore_plan_t {
     ecs_entity_t items[ORE_CRAFT_ENTRIES]; /**< Crafted items, inputs before their parent */
@@ -35,10 +49,10 @@ typedef struct ore_plan_t {
                                             *   failing the plan */
 } ore_plan_t;
 
-/** Clamp a limit of OreCraftConfig to the size of its array.
+/** Clamp a limit of OreCraftConfig to 0 and the size of its array.
  *
  * @param value The limit
- * @param max The size of the array
+ * @param max The size of the array, INT32_MAX for none
  * @return value within 0 and max
  */
 static int32_t ore_craft_clamp(
@@ -58,10 +72,10 @@ static ore_craft_limits_t ore_craft_limits(
 {
     const OreCraftConfig *cfg = ecs_singleton_get(world, OreCraftConfig);
     ore_craft_limits_t result = {
-        .orders = ore_craft_clamp(cfg->craft_orders, ORE_CRAFT_ORDERS),
+        .orders = ore_craft_clamp(cfg->craft_orders, INT32_MAX),
         .entries = ore_craft_clamp(cfg->craft_entries, ORE_CRAFT_ENTRIES),
         .hold = ore_craft_clamp(cfg->craft_hold, ORE_CRAFT_BAG),
-        .rows = ore_craft_clamp(cfg->craft_rows, ORE_CRAFT_ROWS),
+        .rows = ore_craft_clamp(cfg->craft_rows, INT32_MAX),
         .depth = cfg->craft_depth
     };
 
@@ -211,40 +225,57 @@ static void ore_bag_recipe(
     }
 }
 
-/** Find an order by its id.
+/** Get the orders of the order book, oldest first.
  *
+ * @param world The world or a stage
  * @param book The order book
- * @param id The id
- * @return The index of the order, -1 when there is none
+ * @return The orders, none when the book has no root
  */
-static int32_t ore_order_index(
-    const OreCraftBook *book,
-    int32_t id)
+static ecs_entities_t ore_craft_orders(
+    const ecs_world_t *world,
+    const OreCraftBook *book)
 {
-    int32_t i, result = -1;
-    for (i = 0; id && i < book->count && result < 0; i ++) {
-        if (book->orders[i].id == id) {
-            result = i;
-        }
+    ecs_entities_t result = {0};
+    if (book && book->root && ecs_is_alive(world, book->root) &&
+        ecs_has_id(world, book->root, EcsOrderedChildren))
+    {
+        result = ecs_get_ordered_children(world, book->root);
     }
 
     return result;
 }
 
+/** Get the entries of an order in the order they are crafted.
+ *
+ * @param world The world or a stage
+ * @param order The order
+ * @return The entries
+ */
+static ecs_entities_t ore_order_entries(
+    const ecs_world_t *world,
+    ecs_entity_t order)
+{
+    return ecs_get_ordered_children(world, order);
+}
+
 /** Find the entry of an item in an order.
  *
+ * @param world The world or a stage
  * @param order The order
  * @param item The item
- * @return The index of the entry, -1 when there is none
+ * @return The entry, 0 when there is none
  */
-static int32_t ore_order_entry(
-    const OreCraftOrder *order,
+static ecs_entity_t ore_order_entry(
+    const ecs_world_t *world,
+    ecs_entity_t order,
     ecs_entity_t item)
 {
-    int32_t i, result = -1;
-    for (i = 0; i < order->entry_count && result < 0; i ++) {
-        if (order->entries[i].item == item) {
-            result = i;
+    ecs_entities_t entries = ore_order_entries(world, order);
+    ecs_entity_t result = 0;
+    int32_t i;
+    for (i = 0; i < entries.count && !result; i ++) {
+        if (ecs_get(world, entries.ids[i], OreCraftEntry)->item == item) {
+            result = entries.ids[i];
         }
     }
 
@@ -253,44 +284,55 @@ static int32_t ore_order_entry(
 
 /** Collect the crafts running for an order per item.
  *
+ * @param world The world or a stage
  * @param order The order
  * @param bag Receives the running crafts per item
  */
 static void ore_order_running(
-    const OreCraftOrder *order,
+    const ecs_world_t *world,
+    ecs_entity_t order,
     OreCraftBag *bag)
 {
+    ecs_entities_t entries = ore_order_entries(world, order);
+    const OreCraftEntry *entry;
     int32_t i;
     ecs_os_memset_t(bag, 0, OreCraftBag);
-    for (i = 0; i < order->entry_count; i ++) {
-        if (order->entries[i].running > 0) {
-            ore_bag_add(bag, order->entries[i].item, order->entries[i].running);
+    for (i = 0; i < entries.count; i ++) {
+        entry = ecs_get(world, entries.ids[i], OreCraftEntry);
+        if (entry->running > 0) {
+            ore_bag_add(bag, entry->item, entry->running);
         }
     }
 }
 
 /** Get the queue rows an order counts.
  *
+ * @param world The world or a stage
  * @param order The order
  * @return max(1, entries)
  */
 static int32_t ore_order_rows(
-    const OreCraftOrder *order)
+    const ecs_world_t *world,
+    ecs_entity_t order)
 {
-    return order->entry_count > 0 ? order->entry_count : 1;
+    int32_t count = ore_order_entries(world, order).count;
+
+    return count > 0 ? count : 1;
 }
 
 /** Get the queue rows of every order.
  *
- * @param book The order book
+ * @param world The world or a stage
+ * @param orders The orders
  * @return The sum of the rows the orders count
  */
 static int32_t ore_book_rows(
-    const OreCraftBook *book)
+    const ecs_world_t *world,
+    ecs_entities_t orders)
 {
     int32_t i, result = 0;
-    for (i = 0; i < book->count; i ++) {
-        result += ore_order_rows(&book->orders[i]);
+    for (i = 0; i < orders.count; i ++) {
+        result += ore_order_rows(world, orders.ids[i]);
     }
 
     return result;
@@ -545,20 +587,50 @@ static bool ore_plan_holds(
     return result && kinds.count <= hold;
 }
 
-/** Set the entries of an order to a plan, keeping the entries of the crafts still running.
- * An entry that stays keeps its marks.
+/** Write a component of an entity when the value differs, and mark it modified.
  *
+ * @param world The world or the stage of a system
+ * @param entity The entity, which has the component
+ * @param component The component
+ * @param value The value
+ * @param size The size of the component
+ * @return Whether the value differed
+ */
+static bool ore_craft_put(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_id_t component,
+    const void *value,
+    ecs_size_t size)
+{
+    void *ptr = ecs_get_mut_id(world, entity, component);
+    bool result = ecs_os_memcmp(ptr, value, size) != 0;
+    if (result) {
+        ecs_os_memcpy(ptr, value, size);
+        ecs_modified_id(world, entity, component);
+    }
+
+    return result;
+}
+
+/** Set the entries of an order to a plan, keeping the entries of the crafts still running. An
+ * entry that stays keeps its marks; the entries end up in the order of the plan.
+ *
+ * @param world The world, not deferred
  * @param order The order
  * @param plan The plan
  * @param running The crafts running per item
  */
 static void ore_order_apply(
-    OreCraftOrder *order,
+    ecs_world_t *world,
+    ecs_entity_t order,
     const ore_plan_t *plan,
     const OreCraftBag *running)
 {
-    OreCraftEntry next[ORE_CRAFT_ENTRIES];
-    int32_t i, j, n = 0, old;
+    OreCraftEntry next[ORE_CRAFT_ENTRIES], entry;
+    ecs_entity_t ids[ORE_CRAFT_ENTRIES];
+    ecs_entities_t entries;
+    int32_t i, j, n = 0;
     bool found;
     ecs_os_memset(next, 0, ECS_SIZEOF(next));
     for (i = 0; i < plan->count && n < ORE_CRAFT_ENTRIES; i ++) {
@@ -582,55 +654,40 @@ static void ore_order_apply(
         }
     }
 
-    for (i = 0; i < n; i ++) {
-        old = ore_order_entry(order, next[i].item);
-        if (old >= 0) {
-            next[i].active = order->entries[old].active;
-            next[i].progress = order->entries[old].progress;
-            next[i].full = order->entries[old].full;
-            next[i].stalled = order->entries[old].stalled;
+    entries = ore_order_entries(world, order);
+    for (i = entries.count - 1; i >= 0; i --) {
+        entry = *ecs_get(world, entries.ids[i], OreCraftEntry);
+        found = false;
+        for (j = 0; j < n && !found; j ++) {
+            found = next[j].item == entry.item;
+        }
+
+        if (!found) {
+            ecs_delete(world, entries.ids[i]);
+            entries = ore_order_entries(world, order);
         }
     }
 
-    ecs_os_memset(order->entries, 0, ECS_SIZEOF(order->entries));
-    ecs_os_memcpy(order->entries, next, ECS_SIZEOF(OreCraftEntry) * n);
-    order->entry_count = n;
-}
-
-/** Remove an order, the younger ones move up.
- *
- * @param book The order book
- * @param index The index of the order
- */
-static void ore_order_drop(
-    OreCraftBook *book,
-    int32_t index)
-{
-    int32_t i;
-    for (i = index + 1; i < book->count; i ++) {
-        book->orders[i - 1] = book->orders[i];
+    for (i = 0; i < n; i ++) {
+        ids[i] = ore_order_entry(world, order, next[i].item);
+        if (!ids[i]) {
+            ids[i] = ecs_new_w_pair(world, EcsChildOf, order);
+            next[i].row = -1;
+            ecs_set_ptr(world, ids[i], OreCraftEntry, &next[i]);
+        } else {
+            entry = *ecs_get(world, ids[i], OreCraftEntry);
+            entry.count = next[i].count;
+            entry.running = next[i].running;
+            ore_craft_put(world, ids[i], ecs_id(OreCraftEntry), &entry, ECS_SIZEOF(entry));
+        }
     }
 
-    book->count --;
-    ecs_os_memset_t(&book->orders[book->count], 0, OreCraftOrder);
-}
-
-/** Remove an entry of an order, the later ones move up.
- *
- * @param order The order
- * @param index The index of the entry
- */
-static void ore_order_drop_entry(
-    OreCraftOrder *order,
-    int32_t index)
-{
-    int32_t i;
-    for (i = index + 1; i < order->entry_count; i ++) {
-        order->entries[i - 1] = order->entries[i];
+    entries = ore_order_entries(world, order);
+    if (entries.count == n && n &&
+        ecs_os_memcmp(entries.ids, ids, ECS_SIZEOF(ecs_entity_t) * n))
+    {
+        ecs_set_child_order(world, order, ids, n);
     }
-
-    order->entry_count --;
-    ecs_os_memset_t(&order->entries[order->entry_count], 0, OreCraftEntry);
 }
 
 /** Make a worker idle; it keeps its speed and whether it is paused.
@@ -657,6 +714,23 @@ static bool ore_crafter_busy(
     return crafter->item != 0 && crafter->total > 0;
 }
 
+/** Find the youngest order when it orders an item.
+ *
+ * @param world The world or a stage
+ * @param orders The orders
+ * @param item The item
+ * @return The youngest order, 0 when there is none or it orders another item
+ */
+static ecs_entity_t ore_craft_youngest(
+    const ecs_world_t *world,
+    ecs_entities_t orders,
+    ecs_entity_t item)
+{
+    ecs_entity_t last = orders.count ? orders.ids[orders.count - 1] : 0;
+
+    return last && ecs_get(world, last, OreCraftOrder)->item == item ? last : 0;
+}
+
 /** Plan one more unit of an item: of a new order, or merged into the youngest order when it
  * orders the same item, and check the limits.
  *
@@ -680,27 +754,29 @@ static bool ore_craft_context(
     ore_plan_t *plan,
     int32_t *demand)
 {
-    const OreCraftOrder *order = NULL;
+    ecs_entities_t orders = ore_craft_orders(world, book);
+    ecs_entity_t order = merge ? ore_craft_youngest(world, orders, item) : 0;
+    const OreCraftOrder *o = order ? ecs_get(world, order, OreCraftOrder) : NULL;
     OreCraftBag pool, running;
     int32_t entries, rows;
     bool result;
     ecs_os_memset_t(&pool, 0, OreCraftBag);
     ecs_os_memset_t(&running, 0, OreCraftBag);
     *demand = 1;
-    if (merge && book->count > 0 && book->orders[book->count - 1].item == item) {
-        order = &book->orders[book->count - 1];
-        pool = order->pool;
-        ore_order_running(order, &running);
-        *demand = order->demand + 1;
+    if (o) {
+        pool = o->pool;
+        ore_order_running(world, order, &running);
+        *demand = o->demand + 1;
     }
 
     result = ore_plan_order(world, item, &pool, &running, *demand, true, tolerant,
         limits->depth, plan);
     if (result && !tolerant) {
         entries = ore_plan_entries(plan, &running);
-        rows = ore_book_rows(book) + entries - (order ? ore_order_rows(order) : 0);
+        rows = ore_book_rows(world, orders) + entries -
+            (order ? ore_order_rows(world, order) : 0);
         result = entries <= limits->entries && ore_plan_holds(plan, &pool, limits->hold) &&
-            (order || book->count < limits->orders) && rows <= limits->rows;
+            (order || orders.count < limits->orders) && rows <= limits->rows;
     }
 
     return result;
@@ -709,8 +785,8 @@ static bool ore_craft_context(
 /** Place one unit of an order: plan it, move what it borrows from the inventory to the pool
  * of the order and set the entries.
  *
- * @param world The world
- * @param book The order book
+ * @param world The world, not deferred
+ * @param book The order book, with a root
  * @param limits The limits
  * @param item The item
  * @param merge Whether the unit merges into the youngest order of the item
@@ -718,12 +794,13 @@ static bool ore_craft_context(
  */
 static bool ore_craft_enqueue(
     ecs_world_t *world,
-    OreCraftBook *book,
+    const OreCraftBook *book,
     const ore_craft_limits_t *limits,
     ecs_entity_t item,
     bool merge)
 {
-    OreCraftOrder *order = NULL;
+    ecs_entity_t order = 0;
+    OreCraftOrder *o;
     OreCraftBag running;
     ore_plan_t plan;
     int32_t i, demand = 0;
@@ -732,37 +809,41 @@ static bool ore_craft_enqueue(
         goto done;
     }
 
-    if (merge && book->count > 0 && book->orders[book->count - 1].item == item) {
-        order = &book->orders[book->count - 1];
-    } else if (book->count < ORE_CRAFT_ORDERS) {
-        order = &book->orders[book->count];
-        ecs_os_memset_t(order, 0, OreCraftOrder);
-        book->next_id ++;
-        order->id = book->next_id;
-        order->item = item;
-        book->count ++;
-    } else {
-        result = false;
-        goto done;
+    if (merge) {
+        order = ore_craft_youngest(world, ore_craft_orders(world, book), item);
+    }
+
+    if (!order) {
+        order = ecs_new_w_pair(world, EcsChildOf, book->root);
+        ecs_add_id(world, order, EcsOrderedChildren);
+        ecs_set(world, order, OreCraftOrder, { .item = item, .row = -1 });
     }
 
     for (i = 0; i < plan.draw.count; i ++) {
         if (plan.draw.stacks[i].amount > 0) {
             ore_inventory_remove(world, plan.draw.stacks[i].item, plan.draw.stacks[i].amount);
-            ore_bag_add(&order->pool, plan.draw.stacks[i].item, plan.draw.stacks[i].amount);
         }
     }
 
-    ore_order_running(order, &running);
-    ore_order_apply(order, &plan, &running);
-    order->demand = demand;
+    o = ecs_get_mut(world, order, OreCraftOrder);
+    for (i = 0; i < plan.draw.count; i ++) {
+        if (plan.draw.stacks[i].amount > 0) {
+            ore_bag_add(&o->pool, plan.draw.stacks[i].item, plan.draw.stacks[i].amount);
+        }
+    }
+
+    ore_order_running(world, order, &running);
+    ore_order_apply(world, order, &plan, &running);
+    ecs_get_mut(world, order, OreCraftOrder)->demand = demand;
+    ecs_modified(world, order, OreCraftOrder);
 
 done:
     return result;
 }
 
-/** Check whether a worker can start an entry of an order: it has crafts left, the pool holds
- * the inputs of one craft and the ordered item fits the inventory.
+/** Check whether a worker can start an entry of an order: the order still has demand, the entry
+ * has crafts left, the pool holds the inputs of one craft and the ordered item fits the
+ * inventory.
  *
  * @param world The world or a stage
  * @param order The order
@@ -778,7 +859,7 @@ static bool ore_craft_startable(
 {
     const OreRecipe *recipe = ecs_get(world, entry->item, OreRecipe);
     OreStack out = { .item = entry->item, .amount = 1 };
-    bool result = entry->count - entry->running > 0 && recipe &&
+    bool result = order->demand > 0 && entry->count - entry->running > 0 && recipe &&
         ore_bag_affords(&order->pool, recipe);
     bool full = result && entry->item == order->item && !ore_inventory_fits(world, &out, 1);
     if (blocked) {
@@ -791,25 +872,27 @@ static bool ore_craft_startable(
 /** Start the first startable entry of the oldest order on an idle worker: the inputs of the
  * craft leave the pool.
  *
- * @param world The world or a stage
- * @param book The order book
+ * @param world The world or the stage of a system
+ * @param orders The orders
  * @param crafter The worker
  * @return Whether a craft started
  */
 static bool ore_craft_begin(
-    const ecs_world_t *world,
-    OreCraftBook *book,
+    ecs_world_t *world,
+    ecs_entities_t orders,
     OreCrafter *crafter)
 {
     const OreRecipe *recipe;
     OreCraftOrder *order;
     OreCraftEntry *entry;
+    ecs_entities_t entries;
     int32_t oi, ei;
     bool result = false;
-    for (oi = 0; oi < book->count && !result; oi ++) {
-        order = &book->orders[oi];
-        for (ei = 0; ei < order->entry_count && !result; ei ++) {
-            entry = &order->entries[ei];
+    for (oi = 0; oi < orders.count && !result; oi ++) {
+        order = ecs_get_mut(world, orders.ids[oi], OreCraftOrder);
+        entries = ore_order_entries(world, orders.ids[oi]);
+        for (ei = 0; ei < entries.count && !result; ei ++) {
+            entry = ecs_get_mut(world, entries.ids[ei], OreCraftEntry);
             if (!ore_craft_startable(world, order, entry, NULL)) {
                 continue;
             }
@@ -818,9 +901,11 @@ static bool ore_craft_begin(
             ore_bag_recipe(&order->pool, recipe, -1);
             entry->running ++;
             crafter->item = entry->item;
-            crafter->order = order->id;
+            crafter->order = orders.ids[oi];
             crafter->total = recipe->time > 0 ? recipe->time : ORE_CRAFT_TIME;
             crafter->left = crafter->total;
+            ecs_modified(world, entries.ids[ei], OreCraftEntry);
+            ecs_modified(world, orders.ids[oi], OreCraftOrder);
             result = true;
         }
     }
@@ -829,27 +914,26 @@ static bool ore_craft_begin(
 }
 
 /** Work on the craft of a worker. When it completes, an intermediate goes to the pool of the
- * order and the ordered item to the inventory; one that does not fit waits with the worker.
+ * order and the ordered item to the inventory; one that does not fit waits with the worker. An
+ * entry it completes stays until the order book is settled.
  *
  * @param world The world or the stage of a system
- * @param book The order book
  * @param crafter The worker
  * @param advance Work done this frame
  * @return Whether the order book changed
  */
 static bool ore_craft_work(
     ecs_world_t *world,
-    OreCraftBook *book,
     OreCrafter *crafter,
     float advance)
 {
-    int32_t index = ore_order_index(book, crafter->order);
-    OreCraftOrder *order = index >= 0 ? &book->orders[index] : NULL;
-    int32_t e = order ? ore_order_entry(order, crafter->item) : -1;
-    OreCraftEntry *entry = e >= 0 ? &order->entries[e] : NULL;
+    ecs_entity_t oe = crafter->order;
+    OreCraftOrder *order = oe && ecs_is_alive(world, oe) ?
+        ecs_get_mut(world, oe, OreCraftOrder) : NULL;
+    ecs_entity_t ee = order ? ore_order_entry(world, oe, crafter->item) : 0;
+    OreCraftEntry *entry = ee ? ecs_get_mut(world, ee, OreCraftEntry) : NULL;
     const OreRecipe *recipe = entry ? ecs_get(world, entry->item, OreRecipe) : NULL;
     OreStack out = { .item = crafter->item, .amount = 1 };
-    int32_t i;
     bool head, result = true;
     if (!entry || entry->running <= 0 || !recipe) {
         ore_crafter_stop(crafter);
@@ -883,15 +967,8 @@ static bool ore_craft_work(
     }
 
     ore_crafter_stop(crafter);
-    if (entry->count <= 0) {
-        ore_order_drop_entry(order, e);
-    }
-
-    for (i = order->entry_count - 1; order->demand <= 0 && i >= 0; i --) {
-        if (!order->entries[i].running) {
-            ore_order_drop_entry(order, i);
-        }
-    }
+    ecs_modified(world, ee, OreCraftEntry);
+    ecs_modified(world, oe, OreCraftOrder);
 
 done:
     return result;
@@ -920,171 +997,192 @@ static void ore_order_flush(
         }
     }
 
-    order->full = blocked;
+    order->overflow = blocked;
 }
 
-/** Wrap up the orders without entries: their leftover pool goes into the inventory, and an
- * order whose pool is empty is removed.
+/** Settle the order book: remove the entries without crafts left and, of an order without demand,
+ * those no worker is on; wrap up the orders without entries: their leftover pool goes into the
+ * inventory, and an order whose pool is empty is removed.
  *
- * @param world The world or the stage of a system
+ * @param world The world, not deferred
  * @param book The order book
+ * @return Whether an order or an entry changed
  */
-static void ore_craft_settle(
+static bool ore_craft_settle(
     ecs_world_t *world,
-    OreCraftBook *book)
+    const OreCraftBook *book)
 {
-    int32_t i;
-    for (i = book->count - 1; i >= 0; i --) {
-        if (book->orders[i].entry_count) {
+    ecs_entities_t orders = ore_craft_orders(world, book), entries;
+    const OreCraftEntry *entry;
+    OreCraftOrder order;
+    ecs_entity_t e;
+    int32_t i, j;
+    bool result = false;
+    for (i = orders.count - 1; i >= 0; i --) {
+        e = ore_craft_orders(world, book).ids[i];
+        order = *ecs_get(world, e, OreCraftOrder);
+        entries = ore_order_entries(world, e);
+        for (j = entries.count - 1; j >= 0; j --) {
+            entry = ecs_get(world, entries.ids[j], OreCraftEntry);
+            if (entry->count <= 0 || (order.demand <= 0 && entry->running <= 0)) {
+                ecs_delete(world, entries.ids[j]);
+                entries = ore_order_entries(world, e);
+                result = true;
+            }
+        }
+
+        if (entries.count) {
             continue;
         }
 
-        ore_order_flush(world, &book->orders[i]);
-        if (!book->orders[i].pool.count) {
-            ore_order_drop(book, i);
+        ore_order_flush(world, &order);
+        if (!order.pool.count) {
+            ecs_delete(world, e);
+            result = true;
+        } else {
+            result = ore_craft_put(world, e, ecs_id(OreCraftOrder), &order, ECS_SIZEOF(order)) ||
+                result;
         }
     }
+
+    return result;
 }
 
-/** Mark the entries and orders: which workers are on them and their progress, what a full
- * inventory blocks and what is stalled.
+/** Find an entry of an item among the entries of an order.
  *
  * @param world The world or a stage
- * @param book The order book
- * @param crafters The query of the workers, whose change detection the iteration syncs; NULL
- * iterates the workers without it
+ * @param entries The entries
+ * @param item The item
+ * @return The index of the entry, -1 when there is none
  */
-static void ore_craft_marks(
+static int32_t ore_entry_index(
     const ecs_world_t *world,
-    OreCraftBook *book,
-    ecs_query_t *crafters)
+    ecs_entities_t entries,
+    ecs_entity_t item)
 {
-    bool live[ORE_CRAFT_ORDERS] = {0}, waiting[ORE_CRAFT_ORDERS][ORE_CRAFT_ENTRIES] = {{0}};
-    ecs_iter_t it = crafters ? ecs_query_iter(world, crafters) :
-        ecs_each_id(world, ecs_id(OreCrafter));
-    const OreCrafter *crafter;
-    OreCraftOrder *order;
-    OreCraftEntry *entry;
-    int32_t i, j, head;
-    bool work, start, full, blocked;
-    float progress;
-    for (i = 0; i < book->count; i ++) {
-        for (j = 0; j < book->orders[i].entry_count; j ++) {
-            book->orders[i].entries[j].active = false;
-            book->orders[i].entries[j].progress = 0;
+    int32_t i, result = -1;
+    for (i = 0; i < entries.count && result < 0; i ++) {
+        if (ecs_get(world, entries.ids[i], OreCraftEntry)->item == item) {
+            result = i;
         }
     }
 
-    while (ecs_iter_next(&it)) {
+    return result;
+}
+
+/** Collect what the workers do on every order: which work on it, which entries they are on,
+ * their progress and which wait to deliver.
+ *
+ * @param world The world
+ * @param orders The orders
+ * @param ctx The context of OreCraftUpdate, whose query of the workers the iteration syncs
+ * @return The marks per order
+ */
+static ore_order_marks_t* ore_craft_collect(
+    ecs_world_t *world,
+    ecs_entities_t orders,
+    ore_craft_update_t *ctx)
+{
+    ecs_iter_t it = ecs_query_iter(world, ctx->crafters);
+    ore_order_marks_t *result;
+    const OreCrafter *crafter;
+    int32_t i, j, k;
+    float progress;
+    ecs_vec_set_count_t(NULL, &ctx->marks, ore_order_marks_t, orders.count);
+    result = ecs_vec_first_t(&ctx->marks, ore_order_marks_t);
+    if (orders.count) {
+        ecs_os_memset_n(result, 0, ore_order_marks_t, orders.count);
+    }
+
+    while (ecs_query_next(&it)) {
         crafter = ecs_field(&it, OreCrafter, 0);
         for (j = 0; j < it.count; j ++) {
-            i = ore_crafter_busy(&crafter[j]) ? ore_order_index(book, crafter[j].order) : -1;
-            if (i < 0) {
+            k = -1;
+            for (i = 0; ore_crafter_busy(&crafter[j]) && i < orders.count && k < 0; i ++) {
+                k = orders.ids[i] == crafter[j].order ? i : -1;
+            }
+
+            if (k < 0) {
                 continue;
             }
 
-            order = &book->orders[i];
-            live[i] = live[i] || crafter[j].left > 0;
-            head = ore_order_entry(order, crafter[j].item);
-            if (head < 0) {
+            result[k].live = result[k].live || crafter[j].left > 0;
+            i = ore_entry_index(world, ore_order_entries(world, orders.ids[k]), crafter[j].item);
+            if (i < 0 || i >= ORE_CRAFT_ENTRIES) {
                 continue;
             }
 
-            entry = &order->entries[head];
             progress = 1.0f - crafter[j].left / crafter[j].total;
-            waiting[i][head] = waiting[i][head] || crafter[j].left <= 0;
-            entry->active = true;
-            entry->progress = progress > entry->progress ? progress : entry->progress;
+            result[k].waiting[i] = result[k].waiting[i] || crafter[j].left <= 0;
+            result[k].active[i] = true;
+            result[k].progress[i] = progress > result[k].progress[i] ?
+                progress : result[k].progress[i];
         }
     }
 
-    book->stalled = false;
-    for (i = 0; i < book->count; i ++) {
-        order = &book->orders[i];
-        work = start = false;
-        full = order->full;
-        for (j = 0; j < order->entry_count; j ++) {
-            entry = &order->entries[j];
-            work = work || entry->count - entry->running > 0;
-            start = ore_craft_startable(world, order, entry, &blocked) || start;
-            entry->full = blocked || waiting[i][j];
-            full = full || entry->full;
-        }
-
-        order->stalled = !live[i] && !start && (work || full);
-        for (j = 0; j < order->entry_count; j ++) {
-            entry = &order->entries[j];
-            entry->stalled = order->stalled &&
-                (entry->count - entry->running > 0 || entry->full);
-        }
-
-        head = ore_order_entry(order, order->item);
-        order->count = head >= 0 ? order->entries[head].count : 0;
-        order->wrapping = order->entry_count == 0;
-        book->stalled = book->stalled || order->stalled;
-    }
+    return result;
 }
 
-/** List the rows of the queue panel: a header per order, then a row per entry other than the
- * ordered item.
+/** Update what the order book shows: the marks of its orders and entries, what a full inventory
+ * blocks, what is stalled and the rows of the queue panel. Only the orders and entries whose
+ * values change are marked modified.
  *
- * @param book The order book
- */
-static void ore_craft_rows(
-    OreCraftBook *book)
-{
-    const OreCraftOrder *order;
-    const OreCraftEntry *entry;
-    OreCraftRow *row;
-    int32_t i, j, head, n = 0;
-    ecs_os_memset(book->rows, 0, ECS_SIZEOF(book->rows));
-    for (i = 0; i < book->count && n < ORE_CRAFT_ROWS; i ++) {
-        order = &book->orders[i];
-        head = ore_order_entry(order, order->item);
-        row = &book->rows[n ++];
-        row->order = order->id;
-        row->item = order->item;
-        row->count = order->count;
-        row->stalled = order->stalled;
-        row->wrapping = order->wrapping;
-        row->cancel = order->demand > 0;
-        row->full = head >= 0 ? order->entries[head].full : order->full;
-        row->active = head >= 0 && order->entries[head].active;
-        row->progress = head >= 0 ? order->entries[head].progress : 0;
-        for (j = 0; j < order->entry_count && n < ORE_CRAFT_ROWS; j ++) {
-            entry = &order->entries[j];
-            if (entry->item == order->item) {
-                continue;
-            }
-
-            row = &book->rows[n ++];
-            row->order = order->id;
-            row->item = entry->item;
-            row->sub = true;
-            row->count = entry->count;
-            row->active = entry->active;
-            row->progress = entry->progress;
-            row->full = entry->full;
-            row->stalled = entry->stalled;
-        }
-    }
-
-    book->row_count = n;
-}
-
-/** Update what the order book shows: the marks of its orders and entries and the rows.
- *
- * @param world The world or a stage
- * @param book The order book
- * @param crafters The query of the workers, NULL to iterate them without change detection
+ * @param world The world, not deferred
+ * @param book Receives the rows of the queue panel and whether an order is stalled
+ * @param ctx The context of OreCraftUpdate
  */
 static void ore_craft_refresh(
-    const ecs_world_t *world,
+    ecs_world_t *world,
     OreCraftBook *book,
-    ecs_query_t *crafters)
+    ore_craft_update_t *ctx)
 {
-    ore_craft_marks(world, book, crafters);
-    ore_craft_rows(book);
+    ecs_entities_t orders = ore_craft_orders(world, book), entries;
+    const ore_order_marks_t *marks = ore_craft_collect(world, orders, ctx);
+    OreCraftEntry entry[ORE_CRAFT_ENTRIES];
+    OreCraftOrder order;
+    int32_t i, k, n, head, row = 0;
+    bool work, start, full, blocked;
+    book->stalled = false;
+    for (k = 0; k < orders.count; k ++) {
+        order = *ecs_get(world, orders.ids[k], OreCraftOrder);
+        entries = ore_order_entries(world, orders.ids[k]);
+        n = entries.count < ORE_CRAFT_ENTRIES ? entries.count : ORE_CRAFT_ENTRIES;
+        work = start = false;
+        full = order.overflow;
+        head = -1;
+        for (i = 0; i < n; i ++) {
+            entry[i] = *ecs_get(world, entries.ids[i], OreCraftEntry);
+            entry[i].active = marks[k].active[i];
+            entry[i].progress = marks[k].progress[i];
+            work = work || entry[i].count - entry[i].running > 0;
+            start = ore_craft_startable(world, &order, &entry[i], &blocked) || start;
+            entry[i].full = blocked || marks[k].waiting[i];
+            full = full || entry[i].full;
+            head = entry[i].item == order.item ? i : head;
+        }
+
+        order.stalled = !marks[k].live && !start && (work || full);
+        order.count = head >= 0 ? entry[head].count : 0;
+        order.wrapping = n == 0;
+        order.active = head >= 0 && entry[head].active;
+        order.progress = head >= 0 ? entry[head].progress : 0;
+        order.full = head >= 0 ? entry[head].full : order.overflow;
+        order.row = row ++;
+        for (i = 0; i < n; i ++) {
+            entry[i].stalled = order.stalled &&
+                (entry[i].count - entry[i].running > 0 || entry[i].full);
+            entry[i].row = i == head ? -1 : row ++;
+        }
+
+        book->stalled = book->stalled || order.stalled;
+        ore_craft_put(world, orders.ids[k], ecs_id(OreCraftOrder), &order, ECS_SIZEOF(order));
+        for (i = 0; i < n; i ++) {
+            ore_craft_put(world, ore_order_entries(world, orders.ids[k]).ids[i],
+                ecs_id(OreCraftEntry), &entry[i], ECS_SIZEOF(OreCraftEntry));
+        }
+    }
+
+    book->row_count = row;
 }
 
 int32_t ore_craft_order(
@@ -1092,17 +1190,19 @@ int32_t ore_craft_order(
     ecs_entity_t item,
     int32_t count)
 {
-    OreCraftBook *book = ecs_singleton_get_mut(world, OreCraftBook);
+    const OreCraftBook *ptr = ecs_singleton_get(world, OreCraftBook);
+    OreCraftBook book = ptr ? *ptr : (OreCraftBook){ 0 };
     ore_craft_limits_t limits = ore_craft_limits(world);
+    bool ready = book.root && ecs_is_alive(world, book.root) &&
+        ecs_has_id(world, book.root, EcsOrderedChildren);
     int32_t result = 0;
-    while (book && item && result < count &&
-        ore_craft_enqueue(world, book, &limits, item, result > 0))
+    while (ready && item && result < count &&
+        ore_craft_enqueue(world, &book, &limits, item, result > 0))
     {
         result ++;
     }
 
     if (result) {
-        ore_craft_refresh(world, book, NULL);
         ecs_singleton_modified(world, OreCraftBook);
     }
 
@@ -1112,11 +1212,11 @@ int32_t ore_craft_order(
 /** Stop the workers on an order; their progress is lost.
  *
  * @param world The world
- * @param id Id of the order
+ * @param order The order
  */
 static void ore_craft_stop_order(
     ecs_world_t *world,
-    int32_t id)
+    ecs_entity_t order)
 {
     ecs_iter_t it = ecs_each_id(world, ecs_id(OreCrafter));
     ecs_vec_t stopped;
@@ -1127,7 +1227,7 @@ static void ore_craft_stop_order(
     while (ecs_each_next(&it)) {
         crafter = ecs_field(&it, OreCrafter, 0);
         for (i = 0; i < it.count; i ++) {
-            if (crafter[i].order == id) {
+            if (crafter[i].order == order) {
                 ore_crafter_stop(&crafter[i]);
                 *ecs_vec_append_t(NULL, &stopped, ecs_entity_t) = it.entities[i];
             }
@@ -1166,28 +1266,28 @@ static void ore_craft_refund(
 /** Take one unit off an order and refund what the rest does not need. Refused with a warning
  * when the refund does not fit the inventory.
  *
- * @param world The world
- * @param id Id of the order
+ * @param world The world, not deferred
+ * @param order The order
  * @return Whether a unit was taken off
  */
 static bool ore_craft_cancel(
     ecs_world_t *world,
-    int32_t id)
+    ecs_entity_t order)
 {
-    OreCraftBook *book = ecs_singleton_get_mut(world, OreCraftBook);
-    int32_t i, index = book ? ore_order_index(book, id) : -1;
-    OreCraftOrder *order = index >= 0 ? &book->orders[index] : NULL;
+    const OreCraftOrder *o = order && ecs_is_alive(world, order) ?
+        ecs_get(world, order, OreCraftOrder) : NULL;
     const OreRecipe *recipe;
+    OreCraftOrder *mut;
     OreCraftBag pool, running, refund;
     ore_plan_t plan;
-    int32_t demand = order ? order->demand - 1 : -1;
+    int32_t i, demand = o ? o->demand - 1 : -1;
     bool result = demand >= 0;
     if (!result) {
         goto done;
     }
 
-    pool = order->pool;
-    ore_order_running(order, &running);
+    pool = o->pool;
+    ore_order_running(world, order, &running);
     for (i = 0; !demand && i < running.count; i ++) {
         recipe = ecs_get(world, running.stacks[i].item, OreRecipe);
         if (recipe && running.stacks[i].amount > 0) {
@@ -1199,7 +1299,7 @@ static bool ore_craft_cancel(
         ecs_os_memset_t(&running, 0, OreCraftBag);
     }
 
-    result = ore_plan_order(world, order->item, &pool, &running, demand, false, false,
+    result = ore_plan_order(world, o->item, &pool, &running, demand, false, false,
         ecs_singleton_get(world, OreCraftConfig)->craft_depth, &plan);
     if (!result) {
         goto done;
@@ -1213,7 +1313,7 @@ static bool ore_craft_cancel(
     }
 
     if (!demand) {
-        ore_craft_stop_order(world, id);
+        ore_craft_stop_order(world, order);
     }
 
     for (i = 0; i < refund.count; i ++) {
@@ -1221,14 +1321,15 @@ static bool ore_craft_cancel(
         ore_bag_add(&pool, refund.stacks[i].item, -refund.stacks[i].amount);
     }
 
-    order->pool = pool;
-    ore_order_apply(order, &plan, &running);
-    order->demand = demand;
-    if (!order->entry_count && !order->pool.count) {
-        ore_order_drop(book, index);
+    ore_order_apply(world, order, &plan, &running);
+    mut = ecs_get_mut(world, order, OreCraftOrder);
+    mut->pool = pool;
+    mut->demand = demand;
+    ecs_modified(world, order, OreCraftOrder);
+    if (!ore_order_entries(world, order).count && !pool.count) {
+        ecs_delete(world, order);
     }
 
-    ore_craft_refresh(world, book, NULL);
     ecs_singleton_modified(world, OreCraftBook);
 
 done:
@@ -1317,28 +1418,33 @@ static void OreCrafterRemove(
     ecs_iter_t *it)
 {
     const OreCrafter *crafter = ecs_field(it, OreCrafter, 0);
-    OreCraftBook *book = ecs_field(it, OreCraftBook, 1);
     const OreRecipe *recipe;
     OreCraftOrder *order;
-    int32_t i, index, entry;
+    OreCraftEntry *entry;
+    ecs_entity_t oe, ee;
+    int32_t i;
     bool changed = false;
     for (i = 0; i < it->count; i ++) {
-        index = ore_crafter_busy(&crafter[i]) ? ore_order_index(book, crafter[i].order) : -1;
-        if (index < 0) {
+        oe = ore_crafter_busy(&crafter[i]) ? crafter[i].order : 0;
+        order = oe && ecs_is_alive(it->world, oe) ? ecs_get_mut(it->world, oe, OreCraftOrder) :
+            NULL;
+        if (!order) {
             continue;
         }
 
-        order = &book->orders[index];
         recipe = ecs_get(it->world, crafter[i].item, OreRecipe);
         if (recipe) {
             ore_bag_recipe(&order->pool, recipe, 1);
         }
 
-        entry = ore_order_entry(order, crafter[i].item);
-        if (entry >= 0 && order->entries[entry].running > 0) {
-            order->entries[entry].running --;
+        ee = ore_order_entry(it->world, oe, crafter[i].item);
+        entry = ee ? ecs_get_mut(it->world, ee, OreCraftEntry) : NULL;
+        if (entry && entry->running > 0) {
+            entry->running --;
+            ecs_modified(it->world, ee, OreCraftEntry);
         }
 
+        ecs_modified(it->world, oe, OreCraftOrder);
         changed = true;
     }
 
@@ -1348,7 +1454,8 @@ static void OreCrafterRemove(
 }
 
 /** Work the crafts of the workers that are not paused, and start one on every idle worker. Only
- * the workers and the order book it changed are marked modified.
+ * the workers, orders and entries it changed are marked modified, and the order book when one
+ * of them did.
  *
  * @param it Iterator over the workers, with OreCraftBook, while playing
  */
@@ -1356,7 +1463,8 @@ static void OreCraftWork(
     ecs_iter_t *it)
 {
     OreCrafter *crafter = ecs_field(it, OreCrafter, 0);
-    OreCraftBook *book = ecs_singleton_get_mut(it->world, OreCraftBook);
+    ecs_entities_t orders = ore_craft_orders(it->world,
+        ecs_singleton_get(it->world, OreCraftBook));
     OreCrafter before;
     float speed;
     int32_t i;
@@ -1369,11 +1477,10 @@ static void OreCraftWork(
         }
 
         if (ore_crafter_busy(&crafter[i])) {
-            changed = ore_craft_work(it->stage, book, &crafter[i], it->delta_time * speed) ||
-                changed;
+            changed = ore_craft_work(it->stage, &crafter[i], it->delta_time * speed) || changed;
         } else {
             ore_crafter_stop(&crafter[i]);
-            changed = (book->count && ore_craft_begin(it->world, book, &crafter[i])) ||
+            changed = (orders.count && ore_craft_begin(it->stage, orders, &crafter[i])) ||
                 changed;
         }
 
@@ -1389,27 +1496,31 @@ static void OreCraftWork(
     ecs_iter_skip(it);
 }
 
-/** Wrap up the orders without entries and update what the order book shows: the marks of its
- * orders and entries and the rows. Runs only when the order book, the inventory or a worker
- * changed.
+/** Settle the order book and update what it shows: the marks of its orders and entries and the
+ * rows. Runs only when the order book, the inventory or a worker changed; immediate, so what it
+ * removes is gone before it marks the rest.
  *
- * @param it Iterator with OreCraftBook and OreInventory, while playing; its context is the query
- * of the workers
+ * @param it Iterator with OreCraftBook and OreInventory, while playing; its context is an
+ * ore_craft_update_t
  */
 static void OreCraftUpdate(
     ecs_iter_t *it)
 {
-    OreCraftBook *book = ecs_singleton_get_mut(it->world, OreCraftBook);
-    OreCraftBook before;
-    if (!book || (!ecs_iter_changed(it) && !ecs_query_changed(it->ctx))) {
+    ore_craft_update_t *ctx = it->ctx;
+    const OreCraftBook *book = ecs_singleton_get(it->world, OreCraftBook);
+    OreCraftBook next;
+    bool changed;
+    if (!book || (!ecs_iter_changed(it) && !ecs_query_changed(ctx->crafters))) {
         goto done;
     }
 
-    before = *book;
-    ore_craft_settle(it->stage, book);
-    ore_craft_refresh(it->world, book, it->ctx);
-    if (ecs_os_memcmp_t(&before, book, OreCraftBook)) {
-        ecs_singleton_modified(it->stage, OreCraftBook);
+    next = *book;
+    changed = ore_craft_settle(it->world, &next);
+    ore_craft_refresh(it->world, &next, ctx);
+    book = ecs_singleton_get(it->world, OreCraftBook);
+    if (changed || ecs_os_memcmp_t(book, &next, OreCraftBook)) {
+        *ecs_singleton_get_mut(it->world, OreCraftBook) = next;
+        ecs_singleton_modified(it->world, OreCraftBook);
     }
 
 done:
@@ -1512,7 +1623,7 @@ static void ore_craft_order_function(
  *
  * @param ctx Call context
  * @param argc Number of arguments
- * @param argv The id of the order, an i32
+ * @param argv The order, an entity
  * @param result Receives whether a unit was taken off, a bool
  */
 static void ore_craft_cancel_function(
@@ -1523,7 +1634,19 @@ static void ore_craft_cancel_function(
 {
     (void)argc;
     *(bool*)result->ptr = ore_state_is(ctx->world, OreGameStatePlaying) &&
-        ore_craft_cancel(ctx->world, *(int32_t*)argv[0].ptr);
+        ore_craft_cancel(ctx->world, *(ecs_entity_t*)argv[0].ptr);
+}
+
+/** Free the context of OreCraftUpdate.
+ *
+ * @param ptr The ore_craft_update_t
+ */
+static void ore_craft_update_free(
+    void *ptr)
+{
+    ore_craft_update_t *ctx = ptr;
+    ecs_vec_fini_t(NULL, &ctx->marks, ore_order_marks_t);
+    ecs_os_free(ctx);
 }
 
 void ore_craft_import(
@@ -1532,15 +1655,17 @@ void ore_craft_import(
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
-    ecs_query_t *crafters;
+    ore_craft_update_t *update = ecs_os_calloc_t(ore_craft_update_t);
 
+    box_types_default(world, OreCraftOrder, { .row = -1 });
+    box_types_default(world, OreCraftEntry, { .row = -1 });
     ecs_add_pair(world, ecs_id(OreCanOrder), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreRecipe), EcsWith, ecs_id(OreCanOrder));
     ecs_singleton_ensure(world, OreCraftBook);
     ecs_singleton_ensure(world, OreCanOrderFlips);
     ecs_singleton_ensure(world, OreNeeds);
 
-    crafters = ecs_query(world, {
+    update->crafters = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "OreCraftCrafters" }),
         .terms = {{ .id = ecs_id(OreCrafter), .src.id = EcsSelf, .inout = EcsIn }},
         .cache_kind = EcsQueryCacheAuto,
@@ -1580,7 +1705,9 @@ void ore_craft_import(
         .query.cache_kind = EcsQueryCacheAuto,
         .query.flags = EcsQueryDetectChanges,
         .callback = OreCraftUpdate,
-        .ctx = crafters
+        .immediate = true,
+        .ctx = update,
+        .ctx_free = ore_craft_update_free
     });
 
     ecs_system(world, {
@@ -1628,7 +1755,7 @@ void ore_craft_import(
         .name = "craft_cancel",
         .parent = module,
         .return_type = ecs_id(ecs_bool_t),
-        .params = {{ .name = "order", .type = ecs_id(ecs_i32_t) }},
+        .params = {{ .name = "order", .type = ecs_id(ecs_entity_t) }},
         .callback = ore_craft_cancel_function
     });
 }

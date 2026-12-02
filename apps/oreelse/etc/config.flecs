@@ -131,7 +131,7 @@ $ {
     // craft_hold item kinds held per order (its pool, what it borrows and what it plans) and
     // craft_rows queue rows in total, where an order counts max(1, entries); recipes are planned
     // at most craft_depth levels deep. Placing or growing an order that breaks one is refused
-    // (orders, entries and rows up to 8, 8 and 16, the arrays of OreCraftBook)
+    // (entries up to 8, the size of a plan)
     craft_orders: 8,
     craft_entries: 8,
     craft_hold: 12,

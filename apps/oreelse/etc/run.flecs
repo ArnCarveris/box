@@ -1,14 +1,15 @@
 // A new run: the astronaut at the center of the map facing north at full health with its pistol, a
 // worker of the order book, the parent of the buildings placed in the run and their connectors, the
-// parent of the critters, the parent of the projectiles, and the clock, the blink signals, the
-// toast, the generator, the inventory of the run, the starting crate in its slot order, an empty
-// order book, no building selected, the inventory screen closed on the Buildings tab with nothing
-// under the pointer, the power allocation at [2, 2, 2], no power, an empty rocket with nothing
-// shipped and the waves before the first, which starts OreWaveConfig.first_wave_at seconds in.
+// parent of the orders, the parent of the critters, the parent of the projectiles, and the clock,
+// the blink signals, the toast, the generator, the inventory of the run, the starting crate in its
+// slot order, an empty order book, no building selected, the inventory screen closed on the
+// Buildings tab with nothing under the pointer, the power allocation at [2, 2, 2], no power, an
+// empty rocket with nothing shipped and the waves before the first, which starts
+// OreWaveConfig.first_wave_at seconds in.
 // oreelse.restart() reloads this script (it created the astronaut, which has Restartable),
-// deposits.flecs and scenery.flecs: the reload deletes the astronaut, the buildings and the
-// projectiles and creates them again, so nothing of the previous run stays. The camera, its zoom
-// level, the render quality tier and the session seed (OreSeed) are not part of a run.
+// deposits.flecs and scenery.flecs: the reload deletes the astronaut, the buildings, the orders and
+// the projectiles and creates them again, so nothing of the previous run stays. The camera, its
+// zoom level, the render quality tier and the session seed (OreSeed) are not part of a run.
 
 using flecs.script.math
 using box.transform
@@ -37,6 +38,11 @@ astronaut {
 // Placement puts the buildings and the connectors between them here
 buildings {}
 
+// The order book puts its orders here, oldest first, each with its entries
+orders {
+  flecs.core.OrderedChildren
+}
+
 // The waves spawn the critters here
 critters {}
 
@@ -56,7 +62,7 @@ $ {
       {item: SolarPanel, amount: 1}
     ]
   }
-  OreCraftBook: {}
+  OreCraftBook: {root: orders}
   OrePlacement: {root: buildings}
   OreInventoryScreen: {open: false, tab: 0}
   OreItemInfo: {slot: -1, button: 0, item: 0, place: false}

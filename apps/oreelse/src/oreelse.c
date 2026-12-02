@@ -62,7 +62,6 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreCraftBag);
     ECS_META_COMPONENT(world, OreCraftEntry);
     ECS_META_COMPONENT(world, OreCraftOrder);
-    ECS_META_COMPONENT(world, OreCraftRow);
     ECS_META_COMPONENT(world, OreCraftBook);
     ECS_META_COMPONENT(world, OreCanOrder);
     ECS_META_COMPONENT(world, OreCanOrderFlips);
