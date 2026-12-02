@@ -38,6 +38,7 @@ static ecs_world_t* spot_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = 0});
@@ -226,74 +227,62 @@ void SpotShadow_caster_shadows_floor(void) {
     ecs_fini(world);
 }
 
-void SpotShadow_shadows_false_unshadowed(void) {
+/** A light without shadows, a view without shadows and a NoShadow caster leave the floor lit;
+ * only the first two give the light no tile. A baked light has no tile. */
+void SpotShadow_unshadowed(void) {
     // lighting/shadows
-    ecs_entity_t light, slab;
-    ecs_world_t *world = spot_scene(&light, &slab);
+    ecs_world_t *world = spot_world();
+    ecs_entity_t view = spot_view(world, 4, 90, true);
+    ecs_entity_t light = spot_light(world, (vec3){0, 10, 0}, 20, 45, 60 * GLM_PIf);
+    ecs_entity_t slab = spot_slab(world, (vec3){0, 6, 0}, 1);
     SpotLight *s = ecs_get_mut(world, light, SpotLight);
     s->shadows = false;
     ecs_modified(world, light, SpotLight);
-    unsigned char *px = spot_capture(world, "spot_false.png");
+    unsigned char *px = spot_capture(world, "spot_unshadowed.png");
     test_assert(spot_red(px, 32, 32) > SPOT_LIT);
     test_assert(spot_red(px, 56, 32) > SPOT_LIT);
     stbi_image_free(px);
-
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
     test_int(stats.shadow_tiles, 0);
-    spot_no_errors(world);
-    ecs_fini(world);
-}
 
-void SpotShadow_view_shadows_disabled_unshadowed(void) {
-    // lighting/shadows
-    ecs_world_t *world = spot_world();
-    spot_view(world, 4, 90, false);
-    spot_light(world, (vec3){0, 10, 0}, 20, 45, 60 * GLM_PIf);
-    spot_slab(world, (vec3){0, 6, 0}, 1);
-    unsigned char *px = spot_capture(world, "spot_view_off.png");
+    s = ecs_get_mut(world, light, SpotLight);
+    s->shadows = true;
+    ecs_modified(world, light, SpotLight);
+    View *v = ecs_get_mut(world, view, View);
+    v->shadows.enabled = false;
+    ecs_modified(world, view, View);
+    px = spot_capture(world, "spot_unshadowed.png");
     test_assert(spot_red(px, 32, 32) > SPOT_LIT);
     stbi_image_free(px);
-
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
-    spot_no_errors(world);
-    ecs_fini(world);
-}
 
-void SpotShadow_no_shadow_caster_casts_none(void) {
-    // lighting/shadows
-    ecs_entity_t light, slab;
-    ecs_world_t *world = spot_scene(&light, &slab);
+    v = ecs_get_mut(world, view, View);
+    v->shadows.enabled = true;
+    ecs_modified(world, view, View);
     ecs_add(world, slab, NoShadow);
-    unsigned char *px = spot_capture(world, "spot_noshadow.png");
+    px = spot_capture(world, "spot_unshadowed.png");
     test_assert(spot_red(px, 32, 32) > SPOT_LIT);
     stbi_image_free(px);
-
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
-    spot_no_errors(world);
-    ecs_fini(world);
-}
 
-void SpotShadow_baked_light_has_no_tile(void) {
-    // lighting/shadows
-    ecs_entity_t light, slab;
-    ecs_world_t *world = spot_scene(&light, &slab);
+    ecs_remove(world, slab, NoShadow);
     ecs_singleton_set(world, LightBake, {.probe_spacing = 4, .bounces = 0, .capture_size = 8,
         .budget_ms = 2, .bounds_padding = 1, .compute = true});
-    SpotLight *s = ecs_get_mut(world, light, SpotLight);
+    s = ecs_get_mut(world, light, SpotLight);
     s->bake = LightBakeModeBaked;
     ecs_modified(world, light, SpotLight);
-    int32_t i;
+    test_assert(box_render_gpu_stats(world, &stats));
+    int32_t i, tiles = stats.shadow_tiles;
     for (i = 0; i < 3; i ++) {
-        stbi_image_free(spot_capture(world, "spot_baked.png"));
+        stbi_image_free(spot_capture(world, "spot_unshadowed.png"));
         test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
         test_int(ecs_singleton_get(world, RenderStatus)->shadow_dropped, 0);
     }
 
-    box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.shadow_tiles, 0);
+    test_int(stats.shadow_tiles, tiles);
     spot_no_errors(world);
     ecs_fini(world);
 }

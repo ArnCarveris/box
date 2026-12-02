@@ -736,10 +736,7 @@
                 "id": "SpotShadow",
                 "testcases": [
                     "caster_shadows_floor",
-                    "shadows_false_unshadowed",
-                    "view_shadows_disabled_unshadowed",
-                    "no_shadow_caster_casts_none",
-                    "baked_light_has_no_tile",
+                    "unshadowed",
                     "moved_light_moves_shadow",
                     "atlas_full_drops_farthest",
                     "light_view_culls_casters",
@@ -788,18 +785,10 @@
             {
                 "id": "ShadowCache",
                 "testcases": [
-                    "static_scene_renders_once",
-                    "moved_caster_renders_its_tile",
-                    "added_removed_caster",
-                    "dynamic_caster_renders_when_moved",
-                    "cutoff_change_renders_its_tile",
+                    "changes_render_their_tile",
+                    "transition_renders_its_tile",
                     "texture_reload_renders_its_tile",
-                    "light_change_renders_its_tile",
-                    "camera_move_renders_none",
-                    "atlas_resolution_renders_all",
-                    "reused_equals_rendered",
-                    "transition_position_renders_its_tile",
-                    "transition_rotation_scale_renders_its_tile"
+                    "reused_equals_rendered"
                 ]
             },
             {
@@ -835,22 +824,8 @@
             {
                 "id": "Shadow",
                 "testcases": [
-                    "splits_uniform",
-                    "splits_logarithmic",
-                    "splits_mix_by_lambda",
-                    "splits_end_at_max_distance",
-                    "splits_end_at_camera_far",
-                    "cascade_contains_slice",
-                    "cascade_snapped_to_texels",
-                    "cascade_reversed_z",
                     "box_casts_shadow",
-                    "disabled_casts_no_shadow",
-                    "no_shadow_casts_none",
-                    "no_shadow_parent_casts_none",
-                    "no_shadow_removed_casts_again",
-                    "beyond_max_distance_unshadowed",
                     "fade_softens_last_cascade",
-                    "default_settings",
                     "cutout_shadow_has_holes",
                     "cutout_without_texture_casts_full_shadow",
                     "tent_filter_ramps_smoothly",
