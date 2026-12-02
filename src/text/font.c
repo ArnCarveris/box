@@ -1011,12 +1011,6 @@ static void box_text_glyph_complete(
             job->pixels + y * a->width * 4, a->width * 4);
     }
 
-    box_text_atlas_glyph_t *glyph = ecs_map_get_deref(
-        &font->glyphs, box_text_atlas_glyph_t, (ecs_map_key_t)job->glyph);
-    if (glyph) {
-        glyph->ready = true;
-    }
-
     if (page->dirty[2] <= page->dirty[0]) {
         page->dirty[0] = a->x;
         page->dirty[1] = a->y;

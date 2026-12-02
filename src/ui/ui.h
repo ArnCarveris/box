@@ -63,7 +63,6 @@ typedef struct TextEditState {
     ecs_entity_t text;      /**< The Text */
     ecs_entity_t selection; /**< The selection Rect */
     ecs_entity_t caret;     /**< The caret Rect */
-    char *value;            /**< TextEdit.value the engine last wrote or took in */
     double blink;           /**< Frame clock seconds the caret blink last restarted */
     bool focused;           /**< The entity had the focus at the last sync */
     bool added_layout;      /**< The engine added the Layout of the entity */

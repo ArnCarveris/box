@@ -20,12 +20,6 @@
 /** Texel flag: the texel shapes a corner or an edge, only inversions count as its artifacts */
 #define BOX_MSDF_PROTECTED (2)
 
-/** Range test flag: the interpolated median leaves the range of its ends */
-#define BOX_MSDF_CANDIDATE (1)
-
-/** Range test flag: the interpolated median deviates more than its distance allows */
-#define BOX_MSDF_ARTIFACT (2)
-
 /** Ratio of the expected change of a value between texels from which it deviates (msdfgen) */
 #define BOX_MSDF_DEVIATION (1.11111111111111111)
 
@@ -299,7 +293,8 @@ static void box_msdf_protect_edges(
     }
 }
 
-/** Classify an interpolated median between two ends, after msdfgen's rangeTest.
+/** Test whether an interpolated median between two ends is an artifact, after msdfgen's
+ * rangeTest: it leaves the range of its ends and deviates more than its distance allows.
  *
  * @param cls The classifier
  * @param at Position of the first end
@@ -308,9 +303,9 @@ static void box_msdf_protect_edges(
  * @param am Median at the first end
  * @param bm Median at the second end
  * @param xm The interpolated median
- * @return BOX_MSDF_CANDIDATE and BOX_MSDF_ARTIFACT flags
+ * @return Whether the median is an artifact
  */
-static int32_t box_msdf_range_test(
+static bool box_msdf_range_test(
     const box_msdf_class_t *cls,
     double at,
     double bt,
@@ -319,37 +314,15 @@ static int32_t box_msdf_range_test(
     float bm,
     float xm)
 {
-    int32_t result = 0;
+    bool result = false;
     if ((am > 0.5f && bm > 0.5f && xm <= 0.5f) || (am < 0.5f && bm < 0.5f && xm >= 0.5f) ||
         (!cls->protect && box_msdf_median3(am, bm, xm) != xm))
     {
         double ax = (xt - at) * cls->span, bx = (bt - xt) * cls->span;
-        result = BOX_MSDF_CANDIDATE;
-        if (!(xm >= am - ax && xm <= am + ax && xm >= bm - bx && xm <= bm + bx)) {
-            result |= BOX_MSDF_ARTIFACT;
-        }
+        result = !(xm >= am - ax && xm <= am + ax && xm >= bm - bx && xm <= bm + bx);
     }
 
     return result;
-}
-
-/** Decide whether the flags of an interpolated median make it an artifact. Without a check of
- * the true distance, as after msdfgen's scanline sign pass, only the range decides.
- *
- * @param cls Unused
- * @param t Unused
- * @param flags Flags of the range tests
- * @return Whether the texel causes an artifact
- */
-static bool box_msdf_evaluate(
-    const box_msdf_class_t *cls,
-    double t,
-    int32_t flags)
-{
-    (void)cls;
-    (void)t;
-
-    return (flags & BOX_MSDF_ARTIFACT) != 0;
 }
 
 /** Check for an artifact where two channels are equal between two texels.
@@ -377,7 +350,7 @@ static bool box_msdf_linear_inner(
     if (t > BOX_MSDF_ARTIFACT_T && t < 1.0 - BOX_MSDF_ARTIFACT_T) {
         float xm = box_msdf_median3((float)(a[0] + (b[0] - a[0]) * t),
             (float)(a[1] + (b[1] - a[1]) * t), (float)(a[2] + (b[2] - a[2]) * t));
-        result = box_msdf_evaluate(cls, t, box_msdf_range_test(cls, 0.0, 1.0, t, am, bm, xm));
+        result = box_msdf_range_test(cls, 0.0, 1.0, t, am, bm, xm);
     }
 
     return result;
@@ -432,9 +405,10 @@ static float box_msdf_quad_median(
  * @param t Position of the median
  * @param xm The median
  * @param extreme Position of the local extreme
- * @return Flags of the range test, 0 when the extreme is outside the diagonal
+ * @return Whether the range test finds an artifact, false when the extreme is outside the
+ * diagonal
  */
-static int32_t box_msdf_extreme(
+static bool box_msdf_extreme(
     const box_msdf_class_t *cls,
     const float *terms,
     float am,
@@ -443,7 +417,7 @@ static int32_t box_msdf_extreme(
     float xm,
     double extreme)
 {
-    int32_t result = 0;
+    bool result = false;
     if (extreme > 0.0 && extreme < 1.0) {
         double ends[2] = { 0.0, 1.0 };
         float m[2] = { am, dm };
@@ -486,10 +460,9 @@ static bool box_msdf_diagonal_inner(
         }
 
         float xm = box_msdf_quad_median(terms, terms + 3, terms + 6, t[i]);
-        int32_t flags = box_msdf_range_test(cls, 0.0, 1.0, t[i], am, dm, xm);
-        flags |= box_msdf_extreme(cls, terms, am, dm, t[i], xm, ex0);
-        flags |= box_msdf_extreme(cls, terms, am, dm, t[i], xm, ex1);
-        result = box_msdf_evaluate(cls, t[i], flags);
+        result = box_msdf_range_test(cls, 0.0, 1.0, t[i], am, dm, xm) ||
+            box_msdf_extreme(cls, terms, am, dm, t[i], xm, ex0) ||
+            box_msdf_extreme(cls, terms, am, dm, t[i], xm, ex1);
     }
 
     return result;

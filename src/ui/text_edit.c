@@ -310,20 +310,17 @@ int32_t box_ui_word_move(
 
 /** Find where a word move of an edit goes; a password moves to its start or end.
  *
- * @param st The module state, whose scratch decodes the value
  * @param ed The edit
  * @param at The byte offset
  * @param forward Whether the move goes right
  * @return The byte offset the move ends at
  */
 static int32_t box_ui_edit_word_move(
-    box_ui_state_t *st,
     const box_ui_edit_t *ed,
     int32_t at,
     bool forward)
 {
     int32_t result = forward ? ed->length : 0;
-    (void)st;
     if (!ed->te->password) {
         result = box_ui_edit_word(ed->value, at, forward);
     }
@@ -746,11 +743,6 @@ static void box_ui_edit_sync(
     const LayoutItem *li;
     const TextEditStatus *cur;
     float w, margin, left, scroll, xc, xa, xe, x0, x1, y, size = ed->te->size;
-    if (strcmp(ed->value, s->value ? s->value : "")) {
-        ecs_os_free(s->value);
-        s->value = ecs_os_strdup(ed->value);
-    }
-
     status.caret = box_ui_edit_floor(ed->value, ed->length, status.caret);
     status.anchor = box_ui_edit_floor(ed->value, ed->length, status.anchor);
     ed->status = status;
@@ -877,8 +869,6 @@ static void box_ui_edit_replace(
     memcpy(&value[from], text, (size_t)size);
     memcpy(&value[from + size], &ed->value[to], (size_t)(ed->length - to));
     value[length] = '\0';
-    ecs_os_free(ed->s->value);
-    ed->s->value = ecs_os_strdup(value);
     te = ecs_ensure(world, ed->e, TextEdit);
     ecs_os_free(te->value);
     te->value = value;
@@ -1035,12 +1025,12 @@ void box_ui_text_edit_key(
     to = caret < ed.status.anchor ? ed.status.anchor : caret;
     switch (evt->key) {
     case KeyLeft:
-        caret = line ? 0 : word ? box_ui_edit_word_move(st, &ed, caret, false) :
+        caret = line ? 0 : word ? box_ui_edit_word_move(&ed, caret, false) :
             selected && !extend ? from : box_ui_edit_prev(ed.value, ed.length, caret);
         box_ui_edit_move(world, &ed, caret, extend);
         break;
     case KeyRight:
-        caret = line ? ed.length : word ? box_ui_edit_word_move(st, &ed, caret, true) :
+        caret = line ? ed.length : word ? box_ui_edit_word_move(&ed, caret, true) :
             selected && !extend ? to : box_ui_edit_next(ed.value, ed.length, caret);
         box_ui_edit_move(world, &ed, caret, extend);
         break;
@@ -1053,11 +1043,11 @@ void box_ui_text_edit_key(
         box_ui_edit_move(world, &ed, ed.length, extend);
         break;
     case KeyBackspace:
-        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(st, &ed, caret, false) :
+        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, false) :
             box_ui_edit_prev(ed.value, ed.length, caret));
         break;
     case KeyDelete:
-        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(st, &ed, caret, true) :
+        box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, true) :
             box_ui_edit_next(ed.value, ed.length, caret));
         break;
     case KeyA:
@@ -1265,7 +1255,6 @@ void box_ui_text_edit_import(
     });
     ecs_set_hooks(world, TextEditStatus, { .ctor = flecs_default_ctor });
     ECS_COMPONENT_DEFINE(world, TextEditState);
-    box_owned_hooks(world, TextEditState, BOX_OWNED_STR(TextEditState, value));
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, Focusable);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, KeyCapture);
     ecs_add_pair(world, ecs_id(TextEdit), EcsWith, ecs_id(TextEditStatus));
