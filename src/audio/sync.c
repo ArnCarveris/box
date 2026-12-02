@@ -199,6 +199,23 @@ static void box_audio_reset(
         samples[i]->id = 0;
     }
 
+    for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
+        state->effects[i].sent = false;
+        state->effects[i].floats = 0;
+    }
+
+    for (i = 0; i < BOX_AUDIO_MOD_MAX; i ++) {
+        state->modulators.slots[i].sent = false;
+    }
+
+    for (i = 0; i < BOX_AUDIO_MACRO_MAX; i ++) {
+        state->macros.slots[i].sent = false;
+    }
+
+    for (i = 0; i < BOX_AUDIO_MACRO_MAP_MAX; i ++) {
+        state->macros.maps[i].sent = false;
+    }
+
     state->serial = serial;
     ecs_os_memset_n(state->sound_used, 0, uint8_t, BOX_AUDIO_SOUND_MAX);
     ecs_map_clear(&state->voices);

@@ -76,7 +76,7 @@ extern ECS_COMPONENT_DECLARE(AudioModulatorState);
 /** What a modulator slot of the core holds and got */
 typedef struct box_audio_mod_sent_t {
     ecs_entity_t entity;    /**< Modulator entity of the slot, 0 for a free slot */
-    uint32_t serial;        /**< Serial of the output cmd went to, 0 for none */
+    bool sent;              /**< cmd went to the output */
     box_audio_cmd_modulator_t cmd; /**< The last command, target NONE once released */
 } box_audio_mod_sent_t;
 
@@ -139,14 +139,14 @@ extern ECS_COMPONENT_DECLARE(AudioMacroMapState);
 /** What a macro slot of the core holds and got */
 typedef struct box_audio_macro_sent_t {
     ecs_entity_t entity;    /**< Macro entity of the slot, 0 for a free slot */
-    uint32_t serial;        /**< Serial of the output value went to, 0 for none */
+    bool sent;              /**< value went to the output */
     float value;            /**< The value of the component sent last */
 } box_audio_macro_sent_t;
 
 /** What a map slot of the core holds and got */
 typedef struct box_audio_map_sent_t {
     ecs_entity_t entity;    /**< Map entity of the slot, 0 for a free slot */
-    uint32_t serial;        /**< Serial of the output cmd went to, 0 for none */
+    bool sent;              /**< cmd went to the output */
     box_audio_cmd_macro_map_t cmd; /**< The last command, target NONE once released */
 } box_audio_map_sent_t;
 

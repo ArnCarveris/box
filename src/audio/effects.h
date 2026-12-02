@@ -57,9 +57,8 @@ typedef struct AudioEffectState {
 /** What box.audio sent for an effect slot of the core */
 typedef struct box_audio_effect_sent_t {
     ecs_entity_t entity;    /**< Effect entity of the slot, 0 for a free slot */
-    uint32_t serial;        /**< Serial of the output the command was sent to */
-    uint32_t memory;        /**< Serial of the output the memory was given to */
-    int32_t floats;         /**< Floats of memory given on that output */
+    bool sent;              /**< The command was sent to the output */
+    int32_t floats;         /**< Floats of memory the output gave the slot, 0 for none */
     uint32_t kind;          /**< Kind sent, BOX_AUDIO_EFFECT_NONE when off or bypassed */
     uint32_t bus;           /**< Bus index sent */
     uint32_t index;         /**< Insert slot sent */

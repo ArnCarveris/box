@@ -438,7 +438,7 @@ static void box_audio_effect_send(
         state->stats.effects ++;
     }
 
-    sent->serial = state->serial;
+    sent->sent = true;
     sent->kind = kind;
     sent->bus = bus;
     sent->index = index;
@@ -527,9 +527,7 @@ static uint64_t box_audio_effects_free(
             continue;
         }
 
-        if (state->serial && sent->serial == state->serial &&
-            sent->kind != BOX_AUDIO_EFFECT_NONE)
-        {
+        if (sent->sent && sent->kind != BOX_AUDIO_EFFECT_NONE) {
             box_audio_effect_send(state, i, BOX_AUDIO_EFFECT_NONE, sent->bus, sent->index,
                 BOX_AUDIO_BUS_NONE, sent->params);
         }
@@ -571,8 +569,8 @@ static int32_t box_audio_effect_alloc(
         for (i = 0; i < BOX_AUDIO_EFFECT_MAX && result < 0; i ++) {
             const box_audio_effect_sent_t *sent = &state->effects[i];
             bool fresh = !(freed & ((uint64_t)1 << i));
-            bool fits = sent->memory == state->serial && sent->floats >= need;
-            bool empty = sent->memory != state->serial || !sent->floats;
+            bool fits = sent->floats > 0 && sent->floats >= need;
+            bool empty = !sent->floats;
             if (sent->entity || (pass == 0 && !(fresh && fits)) ||
                 (pass == 1 && !(fresh && empty)) || (pass == 2 && !fresh))
             {
@@ -585,7 +583,7 @@ static int32_t box_audio_effect_alloc(
 
     if (result >= 0) {
         state->effects[result].entity = e;
-        state->effects[result].serial = 0;
+        state->effects[result].sent = false;
         es->slot = (uint8_t)(result + 1);
         es->refused = false;
     } else if (!es->refused) {
@@ -703,10 +701,9 @@ void box_audio_effects_sync(
         }
 
         sent = &state->effects[slot];
-        if (need > 0 && (sent->memory != state->serial || sent->floats < need) &&
-            t->sample_rate > 0 && t->effect_memory(t, (uint32_t)slot, need))
+        if (need > 0 && sent->floats < need && t->sample_rate > 0 &&
+            t->effect_memory(t, (uint32_t)slot, need))
         {
-            sent->memory = state->serial;
             sent->floats = need;
         }
 
@@ -719,7 +716,7 @@ void box_audio_effects_sync(
             box_audio_vocoder_unkeyed(world, state, e, es, key);
         }
 
-        if (sent->serial != state->serial || sent->kind != send || sent->bus != es->bus ||
+        if (!sent->sent || sent->kind != send || sent->bus != es->bus ||
             sent->index != es->index || sent->key != key ||
             ecs_os_memcmp(sent->params, params, ECS_SIZEOF(float) * BOX_AUDIO_EFFECT_PARAMS))
         {

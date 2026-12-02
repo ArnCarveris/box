@@ -225,12 +225,12 @@ static void box_audio_modulator_send(
     box_audio_mod_sent_t *sent = &state->modulators.slots[slot];
     cmd->slot = slot;
     cmd->header = (box_audio_cmd_header_t){0};
-    if (sent->serial == state->serial && !memcmp(&sent->cmd, cmd, sizeof(*cmd))) {
+    if (sent->sent && !memcmp(&sent->cmd, cmd, sizeof(*cmd))) {
         goto done;
     }
 
-    if (sent->serial != state->serial && cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
-        sent->serial = state->serial;
+    if (!sent->sent && cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
+        sent->sent = true;
         sent->cmd = *cmd;
         goto done;
     }
@@ -244,7 +244,7 @@ static void box_audio_modulator_send(
         }
     }
 
-    sent->serial = state->serial;
+    sent->sent = true;
     sent->cmd = *cmd;
 done:
     return;
@@ -339,9 +339,7 @@ void box_audio_modulators_sync(
             continue;
         }
 
-        if (sent->serial == state->serial && state->serial &&
-            sent->cmd.target != BOX_AUDIO_MOD_TARGET_NONE)
-        {
+        if (sent->sent && sent->cmd.target != BOX_AUDIO_MOD_TARGET_NONE) {
             cmd = none;
             box_audio_modulator_send(state, (uint32_t)i, &cmd);
         }

@@ -62,7 +62,7 @@ static int32_t box_audio_macro_find_slot(
 
     if (result >= 0) {
         macros->slots[result].entity = e;
-        macros->slots[result].serial = 0;
+        macros->slots[result].sent = false;
         ms->slot = (uint8_t)(result + 1);
     }
 
@@ -121,12 +121,12 @@ static void box_audio_macros_values(
             ms[i].logged = false;
             sent = &macros->slots[slot];
             value = box_audio_macro_value(m[i].value);
-            if (state->serial && (sent->serial != state->serial || sent->value != value) &&
+            if (state->serial && (!sent->sent || sent->value != value) &&
                 box_audio_reserve(state))
             {
                 box_audio_write_macro(&state->writer, (uint32_t)slot, value, 0);
                 macros->stats.values ++;
-                sent->serial = state->serial;
+                sent->sent = true;
                 sent->value = value;
             }
         }
@@ -148,7 +148,7 @@ static void box_audio_macros_values(
         }
 
         sent->entity = 0;
-        sent->serial = 0;
+        sent->sent = false;
     }
 }
 
@@ -336,12 +336,12 @@ static void box_audio_macro_map_send(
     box_audio_map_sent_t *sent = &state->macros.maps[slot];
     cmd->slot = slot;
     cmd->header = (box_audio_cmd_header_t){0};
-    if (sent->serial == state->serial && !memcmp(&sent->cmd, cmd, sizeof(*cmd))) {
+    if (sent->sent && !memcmp(&sent->cmd, cmd, sizeof(*cmd))) {
         goto done;
     }
 
-    if (sent->serial != state->serial && cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
-        sent->serial = state->serial;
+    if (!sent->sent && cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
+        sent->sent = true;
         sent->cmd = *cmd;
         goto done;
     }
@@ -355,7 +355,7 @@ static void box_audio_macro_map_send(
         }
     }
 
-    sent->serial = state->serial;
+    sent->sent = true;
     sent->cmd = *cmd;
 done:
     return;
@@ -547,9 +547,7 @@ void box_audio_macros_sync(
             continue;
         }
 
-        if (sent->serial == state->serial && state->serial &&
-            sent->cmd.target != BOX_AUDIO_MOD_TARGET_NONE)
-        {
+        if (sent->sent && sent->cmd.target != BOX_AUDIO_MOD_TARGET_NONE) {
             cmd = none;
             box_audio_macro_map_send(state, (uint32_t)i, &cmd);
         }
