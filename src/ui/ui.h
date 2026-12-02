@@ -110,6 +110,15 @@ struct box_ui_state_t {
     ecs_entity_t edit_click;     /**< TextEdit the last left press went to */
     double edit_click_time;      /**< Frame clock seconds of that press */
     vec2 edit_click_at;          /**< Window point of that press */
+    ecs_query_t *overlays;       /**< Entities with an Overlay */
+    ecs_query_t *surfaces;       /**< Entities with a Surface */
+    bool surfaces_changed;       /**< A Surface or SurfaceStatus changed since the last measure */
+    ecs_entity_t surface;        /**< Surface the overlays fill, 0 while the world has none */
+    float surface_width;         /**< Width in points of the overlays */
+    float surface_height;        /**< Height in points of the overlays */
+    int32_t overlay_watch;       /**< Id of the file watch kind of the overlay scripts */
+    ecs_vec_t overlay_reloads;   /**< ecs_entity_t of the overlay scripts that changed on disk */
+    ecs_vec_t overlay_list;      /**< ecs_entity_t scratch of the overlay update */
 };
 
 /** Singleton that owns the state of the module */
@@ -369,6 +378,16 @@ void box_ui_text_edit_pointer(
     const box_pick_t *pick,
     uint32_t pressed,
     uint32_t released);
+
+/** Register Overlay, OverlayStatus, the observers of the surfaces and of Overlay and the system
+ * that opens, closes, builds and places the overlays and loads their scripts.
+ *
+ * @param world The world
+ * @param st The module state
+ */
+void box_ui_overlay_import(
+    ecs_world_t *world,
+    box_ui_state_t *st);
 
 /** Register UiTheme, the box.ui.theme entity, ui.sibling, ui.root, ui.focused and
  * ui.first_focusable, and load the widget library.

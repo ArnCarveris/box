@@ -47,7 +47,7 @@ extern "C" {
 #define BOX_STARTUP_SCRIPT_PATH "etc/startup/startup.flecs"
 
 /** Path of the managed script entity of the overlay script */
-#define BOX_STARTUP_SCRIPT "box.startup.script"
+#define BOX_STARTUP_SCRIPT "box.startup.overlay.script"
 
 /** Path of the template of the script that the panel instantiates. Its children are heading,
  * a Text, and task_0 to task_N, one per task of InProgressTask in its order, whose children

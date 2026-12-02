@@ -1,7 +1,8 @@
 /**
  * @file ui/ui.c
  * @brief Registers box.ui: the focus tags, the event types, the module state, its hooks in
- * box.input, box.picking and the flecs focus, the text field, the theme and the widget library.
+ * box.input, box.picking and the flecs focus, the text field, the overlays, the theme and the
+ * widget library.
  */
 
 #define BOX_UI_IMPL
@@ -47,6 +48,8 @@ static void box_ui_state_dtor(
         ecs_vec_fini_t(NULL, &st->paste, char);
         ecs_vec_fini_t(NULL, &st->edit_list, ecs_entity_t);
         ecs_vec_fini_t(NULL, &st->edit_dirty, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &st->overlay_reloads, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &st->overlay_list, ecs_entity_t);
         ecs_os_free(st);
     }
 }
@@ -96,7 +99,12 @@ void BoxUiImport(
     ECS_MODULE(world, BoxUi);
     ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxTransform);
+    ECS_IMPORT(world, BoxCamera);
+    ECS_IMPORT(world, BoxSurface);
+    ECS_IMPORT(world, BoxView);
+    ECS_IMPORT(world, BoxLayout);
     ECS_IMPORT(world, BoxInput);
+    ECS_IMPORT(world, BoxSpatial);
     ECS_IMPORT(world, BoxPicking);
 
     ECS_TAG_DEFINE(world, Focusable);
@@ -110,6 +118,8 @@ void BoxUiImport(
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, TextEdit);
     ECS_META_COMPONENT(world, TextEditStatus);
+    ECS_META_COMPONENT(world, Overlay);
+    ECS_META_COMPONENT(world, OverlayStatus);
     ecs_set_hooks(world, FocusStatus, { .ctor = flecs_default_ctor });
     ecs_set_hooks(world, UiChangeEvent, { .ctor = flecs_default_ctor });
     ecs_set_name_prefix(world, "Ui");
@@ -151,6 +161,7 @@ void BoxUiImport(
     box_ui_events_import(world, st, on, ui);
     box_ui_activation_import(world, ui);
     box_ui_text_edit_import(world, st);
+    box_ui_overlay_import(world, st);
     box_ui_widgets_import(world, ui);
     st->theme = ecs_lookup(world, "box.ui.theme");
 
