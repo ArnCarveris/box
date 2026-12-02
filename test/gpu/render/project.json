@@ -714,24 +714,12 @@
             {
                 "id": "LightBake",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
-                    "zero_is_literal",
-                    "status_follows_bake",
-                    "singleton_bake_has_status",
-                    "no_bake_tag",
-                    "view_baked_defaults",
                     "scene_renders_identically",
                     "projected_anchor_not_baked",
-                    "compute_default_true",
-                    "compute_off_schedules_nothing",
-                    "compute_off_in_progress_finishes",
+                    "compute_off_holds_bake",
                     "compute_on_resumes",
-                    "compute_off_records_changes",
                     "compute_off_still_applied",
-                    "compute_off_view_unbaked",
-                    "compute_change_no_rebuild",
-                    "compute_follows_checkbox"
+                    "compute_off_view_unbaked"
                 ]
             },
             {

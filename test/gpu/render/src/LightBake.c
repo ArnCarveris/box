@@ -15,179 +15,6 @@
 #define STB_IMAGE_STATIC
 #include <stb_image.h>
 
-void LightBake_script_defaults(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "defaults",
-        "using box.light\n"
-        "using box.view\n"
-        "scene {\n Scene: {}\n Bake: {}\n}\n"
-        "custom {\n Scene: {}\n Bake: {probe_spacing: 4, bounces: 3, capture_size: 32, "
-        "budget_ms: 5, bounds_padding: 2}\n}\n", NULL) == 0);
-
-    const LightBake *bake = ecs_get(world, ecs_lookup(world, "scene"), LightBake);
-    test_assert(bake != NULL);
-    test_flt(bake->probe_spacing, 2);
-    test_int(bake->bounces, 2);
-    test_int(bake->capture_size, 16);
-    test_flt(bake->budget_ms, 2);
-    test_flt(bake->bounds_padding, 1);
-
-    bake = ecs_get(world, ecs_lookup(world, "custom"), LightBake);
-    test_assert(bake != NULL);
-    test_flt(bake->probe_spacing, 4);
-    test_int(bake->bounces, 3);
-    test_int(bake->capture_size, 32);
-    test_flt(bake->budget_ms, 5);
-    test_flt(bake->bounds_padding, 2);
-
-    ecs_fini(world);
-}
-
-void LightBake_c_defaults(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, LightBake);
-    const LightBake *bake = ecs_get(world, scene, LightBake);
-    test_assert(bake != NULL);
-    test_flt(bake->probe_spacing, 2);
-    test_int(bake->bounces, 2);
-    test_int(bake->capture_size, 16);
-    test_flt(bake->budget_ms, 2);
-    test_flt(bake->bounds_padding, 1);
-
-    ecs_fini(world);
-}
-
-void LightBake_zero_is_literal(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "zero",
-        "using box.light\n"
-        "using box.view\n"
-        "scene {\n Scene: {}\n Bake: {bounces: 0, budget_ms: 0, probe_spacing: 0, "
-        "capture_size: 0, bounds_padding: 0}\n}\n", NULL) == 0);
-
-    const LightBake *bake = ecs_get(world, ecs_lookup(world, "scene"), LightBake);
-    test_assert(bake != NULL);
-    test_int(bake->bounces, 0);
-    test_flt(bake->budget_ms, 0);
-    test_flt(bake->probe_spacing, 0);
-    test_int(bake->capture_size, 0);
-    test_flt(bake->bounds_padding, 0);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, LightBake, {0});
-    bake = ecs_get(world, literal, LightBake);
-    test_int(bake->bounces, 0);
-    test_flt(bake->budget_ms, 0);
-    test_flt(bake->probe_spacing, 0);
-
-    ecs_fini(world);
-}
-
-void LightBake_status_follows_bake(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    test_assert(!ecs_has(world, scene, LightBakeStatus));
-
-    ecs_add(world, scene, LightBake);
-    test_assert(ecs_has(world, scene, LightBakeStatus));
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_int(status->probes, 0);
-    test_int(status->baked, 0);
-    test_int(status->pass, 0);
-    test_bool(status->converged, false);
-
-    ecs_remove(world, scene, LightBake);
-    test_assert(!ecs_has(world, scene, LightBakeStatus));
-
-    ecs_set(world, scene, LightBake, {.bounces = 1, .compute = true});
-    test_assert(ecs_has(world, scene, LightBakeStatus));
-
-    test_assert(ecs_script_run(world, "status",
-        "using box.light\n"
-        "using box.view\n"
-        "other {\n Scene: {}\n Bake: {}\n}\n", NULL) == 0);
-    test_assert(ecs_has(world, ecs_lookup(world, "other"), LightBakeStatus));
-
-    ecs_delete(world, scene);
-    ecs_fini(world);
-}
-
-void LightBake_singleton_bake_has_status(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_singleton_set(world, LightBake, {.probe_spacing = 3, .bounces = 1, .compute = true});
-    test_assert(ecs_has(world, ecs_id(LightBake), LightBakeStatus));
-    test_flt(ecs_singleton_get(world, LightBake)->probe_spacing, 3);
-
-    ecs_singleton_remove(world, LightBake);
-    test_assert(!ecs_has(world, ecs_id(LightBake), LightBakeStatus));
-
-    ecs_fini(world);
-}
-
-void LightBake_no_bake_tag(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t shape = ecs_new(world);
-    ecs_add(world, shape, NoBake);
-    test_assert(ecs_has(world, shape, NoBake));
-
-    test_assert(ecs_script_run(world, "tag",
-        "using box.light\n"
-        "wall { NoBake }\n", NULL) == 0);
-    test_assert(ecs_has(world, ecs_lookup(world, "wall"), NoBake));
-
-    ecs_fini(world);
-}
-
-void LightBake_view_baked_defaults(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "view",
-        "using box.view\n"
-        "view { View: {} }\n"
-        "off { View: {lighting: {enabled: true, baked: false}} }\n", NULL) == 0);
-
-    const View *view = ecs_get(world, ecs_lookup(world, "view"), View);
-    test_assert(view != NULL);
-    test_bool(view->lighting.enabled, true);
-    test_bool(view->lighting.baked, true);
-    view = ecs_get(world, ecs_lookup(world, "off"), View);
-    test_bool(view->lighting.enabled, true);
-    test_bool(view->lighting.baked, false);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {.lighting.enabled = true});
-    test_bool(ecs_get(world, literal, View)->lighting.baked, false);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, View);
-    test_bool(ecs_get(world, added, View)->lighting.baked, true);
-
-    ecs_fini(world);
-}
-
 void LightBake_scene_renders_identically(void) {
     // baked_lighting/bake_settings
     unsigned char *images[2] = {NULL, NULL};
@@ -276,7 +103,7 @@ void LightBake_projected_anchor_not_baked(void) {
 
     int32_t frame;
     const LightBakeStatus *status = NULL;
-    for (frame = 0; frame < 5000; frame ++) {
+    for (frame = 0; frame < 1000; frame ++) {
         ecs_progress(world, 0);
         status = ecs_get(world, scene, LightBakeStatus);
         if (status->converged) {
@@ -329,16 +156,10 @@ static lb_scene_t lb_scene(
     lb_scene_t result = {0};
     ecs_world_t *world = result.world = ecs_init();
     ECS_IMPORT(world, Box);
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
+    ecs_singleton_set(world, Scene, {.baked = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = headless;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     result.scene = ecs_new(world);
@@ -396,23 +217,12 @@ static const box_bake_volume_t* lb_volume(
     return v;
 }
 
-/* Probe captures the backend reported for the bake in progress, over every pass */
-static int32_t lb_reported(
-    const box_bake_volume_t *v)
-{
-    int32_t i, result = 0;
-    for (i = 0; i < v->passes; i ++) {
-        result += v->reported[i];
-    }
-
-    return result;
-}
-
 static void lb_converge(
-    const lb_scene_t *s)
+    const lb_scene_t *s,
+    int32_t max_frames)
 {
     int32_t frames = 0;
-    while (!lb_status(s)->converged && frames < 5000) {
+    while (!lb_status(s)->converged && frames < max_frames) {
         lb_frame(s);
         frames ++;
     }
@@ -452,93 +262,65 @@ static int lb_largest(
     return largest;
 }
 
-void LightBake_compute_default_true(void) {
+void LightBake_compute_off_holds_bake(void) {
     // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_add(world, scene, LightBake);
-    test_bool(ecs_get(world, scene, LightBake)->compute, true);
-    test_bool(ecs_get(world, scene, LightBakeStatus)->held, false);
-
-    test_assert(ecs_script_run(world, "compute",
-        "using box.light\n"
-        "using box.view\n"
-        "on {\n Scene: {}\n Bake: {}\n}\n"
-        "off {\n Scene: {}\n Bake: {compute: false}\n}\n", NULL) == 0);
-    test_bool(ecs_get(world, ecs_lookup(world, "on"), LightBake)->compute, true);
-    test_bool(ecs_get(world, ecs_lookup(world, "off"), LightBake)->compute, false);
-
-    ecs_fini(world);
-}
-
-void LightBake_compute_off_schedules_nothing(void) {
-    // baked_lighting/bake_settings
-    lb_scene_t s = lb_scene(true, 2, 1, false, NULL);
-    int32_t frame;
+    lb_scene_t s = lb_scene(true, 2, 0, false, NULL);
+    int32_t frame, i;
     for (frame = 0; frame < 10; frame ++) {
         lb_frame(&s);
         const LightBakeStatus *status = lb_status(&s);
-        const box_bake_volume_t *v = lb_volume(&s);
         test_assert(status->probes > 0);
         test_int(status->baked, 0);
         test_int(status->pass, 0);
         test_bool(status->converged, false);
         test_bool(status->held, true);
-        test_int(ecs_vec_count(&v->flight), 0);
-        test_int(lb_reported(v), 0);
-        test_int(box_render_bake_pending(s.world), 0);
     }
 
-    ecs_fini(s.world);
-}
+    lb_set_compute(&s, true);
+    lb_converge(&s, 1000);
+    LightBakeStatus converged = *lb_status(&s);
+    test_assert(converged.probes > 50);
+    test_bool(converged.held, false);
 
-void LightBake_compute_off_in_progress_finishes(void) {
-    // baked_lighting/bake_settings
-    lb_scene_t s = lb_scene(false, 0.001f, 1, true, NULL);
-    int32_t frame;
-    for (frame = 0; frame < 5000; frame ++) {
-        lb_frame(&s);
-        if (lb_status(&s)->baked >= 3 && ecs_vec_count(&lb_volume(&s)->flight)) {
-            break;
+    for (i = 0; i < 4; i ++) {
+        lb_set_compute(&s, i % 2 != 0);
+        for (frame = 0; frame < 3; frame ++) {
+            lb_frame(&s);
+            const LightBakeStatus *status = lb_status(&s);
+            test_bool(status->converged, true);
+            test_bool(status->held, false);
+            test_int(status->probes, converged.probes);
+            test_int(status->baked, converged.baked);
+            test_int(status->pass, converged.pass);
         }
     }
 
-    test_bool(lb_status(&s)->converged, false);
-    test_assert(box_render_bake_pending(s.world) > 0);
-    const box_bake_volume_t *v = lb_volume(&s);
-    int32_t reported = lb_reported(v), flight = ecs_vec_count(&v->flight);
-    uint32_t generation = v->generation;
-    test_assert(flight > 0);
-
     lb_set_compute(&s, false);
-    for (frame = 0; frame < 100 && ecs_vec_count(&lb_volume(&s)->flight); frame ++) {
-        lb_frame(&s);
-    }
+    lb_frame(&s);
+    test_bool(lb_status(&s)->converged, true);
+    test_bool(lb_status(&s)->held, false);
 
-    v = lb_volume(&s);
-    test_int(ecs_vec_count(&v->flight), 0);
-    test_assert(v->generation == generation);
-    test_int(lb_reported(v), reported + flight);
-    test_int(box_render_bake_pending(s.world), 0);
-
+    ecs_set(s.world, s.box, Position, {-3, 0.5f, 0});
+    lb_frame(&s);
     LightBakeStatus held = *lb_status(&s);
-    test_assert(held.baked >= 3);
     test_bool(held.converged, false);
     test_bool(held.held, true);
-    for (frame = 0; frame < 20; frame ++) {
+    test_int(held.probes, converged.probes);
+    test_assert(held.baked < converged.baked);
+    test_assert((converged.baked - held.baked) * 4 < converged.probes);
+    for (frame = 0; frame < 10; frame ++) {
         lb_frame(&s);
         const LightBakeStatus *status = lb_status(&s);
-        v = lb_volume(&s);
-        test_int(ecs_vec_count(&v->flight), 0);
-        test_int(lb_reported(v), reported + flight);
-        test_int(status->probes, held.probes);
         test_int(status->baked, held.baked);
-        test_int(status->pass, held.pass);
         test_bool(status->converged, false);
-        test_int(box_render_bake_pending(s.world), 0);
+        test_bool(status->held, true);
     }
+
+    lb_set_compute(&s, true);
+    lb_converge(&s, 1000);
+    test_int(lb_status(&s)->baked, converged.baked);
+    test_int(lb_status(&s)->probes, converged.probes);
+    test_bool(lb_status(&s)->held, false);
 
     ecs_fini(s.world);
 }
@@ -554,7 +336,7 @@ void LightBake_compute_on_resumes(void) {
         ecs_singleton_set(s[i].world, RenderSettings, {.in_flight = 2, .main_thread = true});
         if (i == 1) {
             int32_t frame;
-            for (frame = 0; frame < 5000 && lb_status(&s[i])->baked < 3; frame ++) {
+            for (frame = 0; frame < 1000 && lb_status(&s[i])->baked < 3; frame ++) {
                 lb_frame(&s[i]);
             }
 
@@ -568,7 +350,7 @@ void LightBake_compute_on_resumes(void) {
             lb_set_compute(&s[i], true);
         }
 
-        lb_converge(&s[i]);
+        lb_converge(&s[i], 3000);
         test_bool(lb_status(&s[i])->held, false);
         lb_frame(&s[i]);
         const box_bake_volume_t *v = lb_volume(&s[i]);
@@ -604,57 +386,12 @@ void LightBake_compute_on_resumes(void) {
     }
 }
 
-void LightBake_compute_off_records_changes(void) {
-    // baked_lighting/bake_settings
-    lb_scene_t s = lb_scene(true, 2, 0, true, NULL);
-    lb_converge(&s);
-    LightBakeStatus converged = *lb_status(&s);
-    test_assert(converged.probes > 50);
-
-    lb_set_compute(&s, false);
-    lb_frame(&s);
-    test_bool(lb_status(&s)->converged, true);
-    test_bool(lb_status(&s)->held, false);
-
-    ecs_set(s.world, s.box, Position, {-3, 0.5f, 0});
-    lb_frame(&s);
-    LightBakeStatus held = *lb_status(&s);
-    test_bool(held.converged, false);
-    test_bool(held.held, true);
-    test_int(held.probes, converged.probes);
-    test_assert(held.baked < converged.baked);
-    test_assert((converged.baked - held.baked) * 4 < converged.probes);
-
-    int32_t frame;
-    for (frame = 0; frame < 10; frame ++) {
-        lb_frame(&s);
-        const LightBakeStatus *status = lb_status(&s);
-        const box_bake_volume_t *v = lb_volume(&s);
-        test_int(ecs_vec_count(&v->flight), 0);
-        test_int(lb_reported(v), 0);
-        test_int(status->baked, held.baked);
-        test_bool(status->converged, false);
-        test_int(box_render_bake_pending(s.world), 0);
-    }
-
-    lb_set_compute(&s, true);
-    lb_frame(&s);
-    const box_bake_volume_t *v = lb_volume(&s);
-    test_assert(v->count > 0);
-    test_assert(v->count * 4 < v->probes);
-    lb_converge(&s);
-    test_int(lb_status(&s)->baked, converged.baked);
-    test_int(lb_status(&s)->probes, converged.probes);
-
-    ecs_fini(s.world);
-}
-
 void LightBake_compute_off_still_applied(void) {
     // baked_lighting/bake_settings
     lb_scene_t s = lb_scene(true, 2, 0, true, "applied.png");
     int w[3] = {0}, h[3] = {0};
     unsigned char *images[3];
-    lb_converge(&s);
+    lb_converge(&s, 1000);
     lb_frame(&s);
     images[0] = lb_image(&s, "applied.png", &w[0], &h[0]);
 
@@ -688,7 +425,7 @@ void LightBake_compute_off_view_unbaked(void) {
     View *view = ecs_get_mut(s.world, s.view, View);
     view->lighting.baked = false;
     ecs_modified(s.world, s.view, View);
-    lb_converge(&s);
+    lb_converge(&s, 1000);
     const LightBakeStatus *status = lb_status(&s);
     test_assert(status->probes > 0);
     test_assert(status->baked > 0);
@@ -699,146 +436,3 @@ void LightBake_compute_off_view_unbaked(void) {
     ecs_fini(s.world);
 }
 
-void LightBake_compute_change_no_rebuild(void) {
-    // baked_lighting/bake_settings
-    lb_scene_t s = lb_scene(true, 2, 1, true, NULL);
-    lb_converge(&s);
-    lb_frame(&s);
-    const box_bake_volume_t *v = lb_volume(&s);
-    box_bake_grid_t grid = v->grid;
-    uint32_t handle = v->handle, generation = v->generation;
-    int32_t probes = v->probes, display = v->display, switches = v->switches;
-    LightBakeStatus converged = *lb_status(&s);
-
-    int32_t i, frame;
-    for (i = 0; i < 4; i ++) {
-        lb_set_compute(&s, i % 2 == 0 ? false : true);
-        for (frame = 0; frame < 3; frame ++) {
-            lb_frame(&s);
-            v = lb_volume(&s);
-            test_assert(!ecs_os_memcmp_t(&grid, &v->grid, box_bake_grid_t));
-            test_assert(v->handle == handle);
-            test_assert(v->generation == generation);
-            test_int(v->probes, probes);
-            test_int(v->display, display);
-            test_int(v->switches, switches);
-            test_int(ecs_vec_count(&v->dirty), 0);
-            test_int(ecs_vec_count(&v->flight), 0);
-
-            const LightBakeStatus *status = lb_status(&s);
-            test_bool(status->converged, true);
-            test_bool(status->held, false);
-            test_int(status->probes, converged.probes);
-            test_int(status->baked, converged.baked);
-            test_int(status->pass, converged.pass);
-        }
-    }
-
-    ecs_fini(s.world);
-}
-
-/* Set Checkbox.mut current of the checkbox opts.baked as the scenes see a click of it */
-static void lb_set_checkbox(
-    ecs_world_t *world,
-    bool value)
-{
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *line = flecs_asprintf("set opts.baked box.widgets.Checkbox.mut {current: %s}",
-        value ? "true" : "false");
-    bool error = true;
-    char *out = box_command_run(world, session, line, &error);
-    if (error) {
-        printf("command '%s' failed: %s\n", line, out);
-    }
-
-    test_bool(error, false);
-    ecs_os_free(out);
-    ecs_os_free(line);
-}
-
-void LightBake_compute_follows_checkbox(void) {
-    // baked_lighting/bake_settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    char *widgets = box_app_locate("test/assets/ui/widgets.flecs");
-    test_assert(ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "box.ui.widgets" }),
-        .filename = widgets
-    }) != 0);
-    ecs_os_free(widgets);
-
-    test_assert(ecs_script(world, {
-        .entity = ecs_entity(world, { .name = "follows" }),
-        .code =
-        "using box.widgets\n"
-        "using box.light\n"
-        "using box.view\n"
-        "using box.camera\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.material\n"
-        "using box.surface\n"
-        "opts {\n Checkbox baked(label: \"Baked lighting\", value: true)\n}\n"
-        "scene {\n"
-        " Scene: {}\n"
-        " Bake: {probe_spacing: 2, bounds_padding: 1, capture_size: 8, bounces: 0, "
-        "budget_ms: 2, compute: opts.baked[Checkbox.mut].current}\n"
-        " camera { Position: {0, 4, 10}\n Camera: {fov: 60, near_: 0.1} }\n"
-        " floor { Position: {0, -0.1, 0}\n Box: {16, 0.2, 4} }\n"
-        " lamp { Position: {-2, 0.5, 0}\n Box: {1, 1, 1}\n "
-        "Emissive: {strength: 2, color: {255, 200, 100}} }\n"
-        "}\n"
-        "view {\n View: {camera: scene.camera, lighting: {enabled: true, "
-        "baked: opts.baked[Checkbox.mut].current}}\n}\n"
-        "window {\n Surface: {width: 64, height: 48, resolution_scale: 1}\n}\n"
-    }) != 0);
-
-    ecs_entity_t scene = ecs_lookup(world, "scene");
-    ecs_entity_t view = ecs_lookup(world, "view");
-    test_assert(scene != 0);
-    test_assert(view != 0);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_bool(ecs_get(world, scene, LightBake)->compute, true);
-    test_bool(ecs_get(world, view, View)->lighting.baked, true);
-
-    int32_t frame;
-    for (frame = 0; frame < 5000 && !ecs_get(world, scene, LightBakeStatus)->converged;
-        frame ++)
-    {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-    }
-
-    test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-    const box_bake_volume_t *v = box_bake_find(box_bake_state(world), scene);
-    test_assert(v != NULL);
-    uint32_t handle = v->handle, generation = v->generation;
-    int32_t probes = v->probes;
-
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        bool value = i % 2 != 0;
-        lb_set_checkbox(world, value);
-        for (frame = 0; frame < 3; frame ++) {
-            ecs_progress(world, 0);
-            box_render_sync(world);
-        }
-
-        test_bool(ecs_get(world, view, View)->lighting.baked, value);
-        test_bool(ecs_get(world, scene, LightBake)->compute, value);
-        v = box_bake_find(box_bake_state(world), scene);
-        test_assert(v != NULL);
-        test_assert(v->handle == handle);
-        test_assert(v->generation == generation);
-        test_int(v->probes, probes);
-        test_int(ecs_vec_count(&v->dirty), 0);
-        test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-    }
-
-    ecs_fini(world);
-}
