@@ -1,8 +1,8 @@
 /**
  * @file graph/graph.h
  * @brief What the mesh graphs and the texture graphs share: the registry of their node kinds,
- * the reverse index of the entities the builds of the graphs reached, and the list of the graphs
- * to build.
+ * the reverse index of the entities the builds of the graphs reached, the list of the graphs to
+ * build and the depth-first walk of a graph from its output.
  */
 
 #ifndef BOX_GRAPH_H
@@ -64,6 +64,22 @@ void* box_graph_kind(
 void* box_graph_kind_of(
     const box_graph_kinds_t *k,
     ecs_entity_t component);
+
+/** Find the node kind of an entity: the kind of the one node component it has or inherits.
+ *
+ * @param world The world or a stage
+ * @param k The registry
+ * @param e The entity
+ * @param component Receives the node component of the kind
+ * @param count Receives the number of different node kinds it has
+ * @return The first kind found, NULL without one
+ */
+void* box_graph_kind_find(
+    const ecs_world_t *world,
+    const box_graph_kinds_t *k,
+    ecs_entity_t e,
+    ecs_entity_t *component,
+    int32_t *count);
 
 /** Store the kind of a node component. A kind the component already has is freed and replaced
  * in place, keeping its id and address.
@@ -154,5 +170,133 @@ void box_graph_list(
     ecs_vec_t *list,
     bool *listed,
     ecs_entity_t graph);
+
+/** Outcome of the walk of a graph, from the least to the most severe */
+typedef enum box_graph_walk_state_t {
+    BOX_GRAPH_WALK_OK = 0,      /**< Every node was visited */
+    BOX_GRAPH_WALK_HOLD = 1,    /**< A source is loading, its change builds the graph again */
+    BOX_GRAPH_WALK_WAIT = 2,    /**< A node is not ready yet, the graph waits a frame */
+    BOX_GRAPH_WALK_ERROR = 3    /**< The graph is invalid, the error says why */
+} box_graph_walk_state_t;
+
+typedef struct box_graph_walk_t box_graph_walk_t;
+
+/** Visits a node entity the walk checked: it visits the inputs of the node with
+ * box_graph_walk_visit, then compiles the node and writes its result. */
+typedef void (*box_graph_walk_node_t)(
+    box_graph_walk_t *w,
+    ecs_entity_t e,
+    void *kind,
+    const void *ptr,
+    void *result);
+
+/** The depth-first walk of a graph from its output. It checks for missing nodes, cycles, nodes
+ * without exactly one node component and graphs with too many nodes, visits each node entity
+ * once and records the entities it reached. */
+struct box_graph_walk_t {
+    const ecs_world_t *world;       /**< The world or a stage */
+    const box_graph_kinds_t *kinds; /**< The node kinds */
+    const char *what;               /**< What the graph is in errors, such as "mesh graph" */
+    ecs_entity_t graph;             /**< The entity named in errors */
+    box_graph_walk_node_t node;     /**< Visits a node of a kind */
+    ecs_size_t result_size;         /**< Size of the result of a node */
+    const void *incomplete;         /**< Result of a node that was not compiled */
+    int32_t limit;                  /**< Most nodes of a graph */
+    bool wait;                      /**< Wait a frame for a node that is not ready */
+    ecs_vec_t *reached;             /**< ecs_entity_t, receives the entities the walk reached
+                                     *   once, NULL for none */
+    ecs_map_t visit;                /**< Node entity to 0 while it is visited, the slot of its
+                                     *   result + 1 after */
+    ecs_vec_t results;              /**< Results of the visited nodes */
+    ecs_map_t reach;                /**< Entity to 1 for the entities in reached */
+    int32_t count;                  /**< Nodes visited */
+    box_graph_walk_state_t state;   /**< Outcome so far */
+    char *error;                    /**< Why the walk failed, the first error, NULL before one */
+};
+
+/** Walk a graph from its output. The caller sets the fields up to reached and frees error.
+ *
+ * @param w The walk
+ * @param output The output node, 0 fails the walk
+ * @param result Receives the result of the output
+ * @return The outcome
+ */
+box_graph_walk_state_t box_graph_walk_run(
+    box_graph_walk_t *w,
+    ecs_entity_t output,
+    void *result);
+
+/** Visit a node entity: check it, then visit it with its kind once.
+ *
+ * @param w The walk
+ * @param e The node entity
+ * @param from The node whose input it is, 0 for the output of the graph
+ * @param input Name of that input
+ * @param result Receives the result of the node, incomplete when it was not compiled
+ */
+void box_graph_walk_visit(
+    box_graph_walk_t *w,
+    ecs_entity_t e,
+    ecs_entity_t from,
+    const char *input,
+    void *result);
+
+/** Fail a walk with an error that names the graph; the first error is kept.
+ *
+ * @param w The walk
+ * @param fmt Format of the problem
+ * @param ... Arguments of the format
+ */
+void box_graph_walk_error(
+    box_graph_walk_t *w,
+    const char *fmt,
+    ...);
+
+/** Fail a walk with an error about a node that names the graph and the node.
+ *
+ * @param w The walk
+ * @param e The node entity
+ * @param fmt Format of the problem, after the name of the node
+ * @param ... Arguments of the format
+ */
+void box_graph_walk_node_error(
+    box_graph_walk_t *w,
+    ecs_entity_t e,
+    const char *fmt,
+    ...);
+
+/** Wait a frame for a node that is not ready, when the walk waits.
+ *
+ * @param w The walk
+ * @return Whether the walk waits, false when the caller fails it
+ */
+bool box_graph_walk_wait(
+    box_graph_walk_t *w);
+
+/** Hold a walk while a source is loading.
+ *
+ * @param w The walk
+ */
+void box_graph_walk_hold(
+    box_graph_walk_t *w);
+
+/** Record an entity the walk reached, so its changes build the graph again.
+ *
+ * @param w The walk
+ * @param e The entity, 0 for none
+ */
+void box_graph_walk_reach(
+    box_graph_walk_t *w,
+    ecs_entity_t e);
+
+/** Get the name of an entity for an error: its path, its id when it is not alive.
+ *
+ * @param world The world or a stage
+ * @param e The entity
+ * @return The name, freed by the caller
+ */
+char* box_graph_entity_name(
+    const ecs_world_t *world,
+    ecs_entity_t e);
 
 #endif

@@ -32,13 +32,6 @@ box_mg_kind_t* box_mesh_kind(
     return g ? box_graph_kind(&g->kinds, id) : NULL;
 }
 
-box_mg_kind_t* box_mesh_kind_of(
-    const box_mesh_graphs_t *g,
-    ecs_entity_t component)
-{
-    return box_graph_kind_of(&g->kinds, component);
-}
-
 box_mg_record_t* box_mesh_graph_record(
     const ecs_world_t *world,
     ecs_entity_t e)

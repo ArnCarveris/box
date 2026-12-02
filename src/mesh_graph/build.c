@@ -413,18 +413,12 @@ static void box_mesh_graph_build_record(
     r->waiting = false;
     r->held = false;
     box_mesh_graph_unreach(g, r);
-    box_mg_walk_t rc = BOX_MG_WALK_ERROR;
-    if (!graph->output) {
-        error = flecs_asprintf("mesh graph '%s': no output node", name);
-    } else {
-        rc = box_mg_plan_walk(world, g, plan, name, graph->output, wait, 0, levels,
-            &r->reached, nodes, &error);
-    }
-
+    box_graph_walk_state_t rc = box_mg_plan_walk(world, g, plan, r->entity, graph->output,
+        wait, 0, levels, &r->reached, nodes, &error);
     box_graph_reach_add(&g->reach, r->entity, &r->reached);
-    if (rc == BOX_MG_WALK_WAIT || rc == BOX_MG_WALK_HOLD) {
-        r->waiting = rc == BOX_MG_WALK_WAIT;
-        r->held = rc == BOX_MG_WALK_HOLD;
+    if (rc == BOX_GRAPH_WALK_WAIT || rc == BOX_GRAPH_WALK_HOLD) {
+        r->waiting = rc == BOX_GRAPH_WALK_WAIT;
+        r->held = rc == BOX_GRAPH_WALK_HOLD;
         if (r->waiting) {
             box_mesh_graph_queue(g, r);
         }
@@ -433,18 +427,18 @@ static void box_mesh_graph_build_record(
         goto done;
     }
 
-    for (l = 0; l < levels && rc == BOX_MG_WALK_OK; l ++) {
+    for (l = 0; l < levels && rc == BOX_GRAPH_WALK_OK; l ++) {
         const box_mg_node_t *node = ecs_vec_get_t(&plan->nodes, box_mg_node_t, nodes[l]);
         if (node->type != MeshValueMesh) {
             char *output = ecs_get_path(world, graph->output);
             error = flecs_asprintf("mesh graph '%s': output '%s' outputs %s, not a Mesh", name,
                 output, box_mg_type_name(node->type));
             ecs_os_free(output);
-            rc = BOX_MG_WALK_ERROR;
+            rc = BOX_GRAPH_WALK_ERROR;
         }
     }
 
-    if (rc != BOX_MG_WALK_OK) {
+    if (rc != BOX_GRAPH_WALK_OK) {
         box_mesh_graph_fail(world, r, error);
         goto done;
     }
@@ -610,13 +604,14 @@ box_mg_value_t* box_mesh_graph_evaluate_level(
         goto done;
     }
 
-    char *name = ecs_is_alive(world, node) ? ecs_get_path(world, node) : ecs_os_strdup("0");
     box_mg_plan_init(&plan);
-    box_mg_walk_t rc = box_mg_plan_walk(world, g, &plan, name, node, false,
+    box_graph_walk_state_t rc = box_mg_plan_walk(world, g, &plan, node, node, false,
         level > 0 ? level : 0, 1, NULL, &index, &problem);
-    if (rc == BOX_MG_WALK_HOLD) {
+    if (rc == BOX_GRAPH_WALK_HOLD) {
+        char *name = box_graph_entity_name(world, node);
         problem = flecs_asprintf("mesh graph '%s': a source is loading", name);
-    } else if (rc == BOX_MG_WALK_OK) {
+        ecs_os_free(name);
+    } else if (rc == BOX_GRAPH_WALK_OK) {
         box_mg_plan_need(&plan, index);
         box_mg_plan_eval(&plan, -1);
         box_mg_plan_cache(world, g, &plan, -1);
@@ -626,7 +621,6 @@ box_mg_value_t* box_mesh_graph_evaluate_level(
     }
 
     box_mg_plan_fini(&plan);
-    ecs_os_free(name);
 done:
     if (error) {
         *error = problem;
