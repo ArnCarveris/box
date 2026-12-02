@@ -7,6 +7,13 @@
 #define BOX_EDITOR_IMPL
 #include "editor.h"
 
+/** Singleton that owns the editor state of a world */
+typedef struct EditorState {
+    box_editor_t *state;        /**< The state */
+} EditorState;
+
+static ECS_COMPONENT_DECLARE(EditorState);
+
 /** Editor was set or removed: open or close the overlay, dock the screen to the side of the
  * panel and lay the panel out again.
  *
@@ -55,16 +62,13 @@ static void BoxEditorUpdate(
     }
 }
 
-/** Free the editor state when the world is deleted.
+/** Free the editor state.
  *
- * @param world The world
  * @param ctx The editor state
  */
 static void box_editor_free(
-    ecs_world_t *world,
     void *ctx)
 {
-    (void)world;
     ecs_os_free(ctx);
 }
 
@@ -88,7 +92,9 @@ void BoxEditorImport(
 
     ecs_set_name_prefix(world, "Editor");
     ECS_META_COMPONENT(world, EditorSide);
+    ECS_COMPONENT_DEFINE(world, EditorState);
     ecs_set_name_prefix(world, NULL);
+    box_state_hooks(world, EditorState, box_editor_free);
     ECS_META_COMPONENT(world, Editor);
     box_types_default(world, Editor, {
         .width = 0.25f,
@@ -96,7 +102,7 @@ void BoxEditorImport(
     });
 
     box_editor_t *ed = ecs_os_calloc_t(box_editor_t);
-    ecs_atfini(world, box_editor_free, ed);
+    ecs_singleton_set(world, EditorState, { ed });
     ed->overlay = ecs_entity(world, { .name = "overlay" });
     ecs_set(world, ed->overlay, Overlay, {
         .scope = ECS_CONST_CAST(char*, BOX_EDITOR_SCOPE),
@@ -107,12 +113,11 @@ void BoxEditorImport(
         .keep = true
     });
     ecs_singleton_add(world, Editor);
-    ecs_observer(world, {
+    box_state_observer(world, EditorState, {
         .entity = ecs_entity(world, { .name = "OnSet" }),
         .query.terms = {{ .id = ecs_id(Editor), .inout = EcsIn }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = box_editor_on_set,
-        .ctx = ed
+        .callback = box_editor_on_set
     });
 
     box_editor_commands_init(world);
