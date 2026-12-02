@@ -738,8 +738,7 @@
                 "id": "ProbeCapture",
                 "testcases": [
                     "converges_in_bounded_frames",
-                    "large_far_instance_of_small_block_captured",
-                    "small_near_instance_of_far_block_captured",
+                    "instance_of_other_size_captured",
                     "zero_budget_never_converges",
                     "dynamic_shape_lit_not_captured",
                     "no_bake_removes_contribution",

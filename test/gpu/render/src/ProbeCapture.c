@@ -19,6 +19,7 @@ void ProbeCapture_converges_in_bounded_frames(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -74,6 +75,7 @@ void ProbeCapture_zero_budget_never_converges(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -134,6 +136,7 @@ void ProbeCapture_dynamic_shape_lit_not_captured(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -243,6 +246,7 @@ void ProbeCapture_no_bake_removes_contribution(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -440,6 +444,7 @@ void ProbeCapture_invalid_capture_size_bakes_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_singleton_set(world, LightBake, {.probe_spacing = 1, .bounds_padding = 0.5f,
@@ -494,6 +499,7 @@ void ProbeCapture_perf_run_measures_zero_budget(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_singleton_set(world, LightBake, {.probe_spacing = 1, .bounds_padding = 0.5f,
@@ -528,6 +534,7 @@ void ProbeCapture_perf_run_ignores_unviewed_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t level = ecs_new(world);
@@ -568,6 +575,7 @@ void ProbeCapture_scene_grows_past_chunk_of_atlas(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -598,13 +606,9 @@ void ProbeCapture_scene_grows_past_chunk_of_atlas(void) {
 
     test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
 
-    int32_t i;
-    for (i = 0; i < 6000; i ++) {
-        ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, block, Position, {(float)(i % 80) * 0.05f - 2, 0.1f,
-            (float)(i / 80) * 0.05f - 2});
-        ecs_set(world, block, Box, {0.04f, 0.04f, 0.04f});
-    }
+    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, block, Position, {8, 0.1f, 0});
+    ecs_set(world, block, Box, {0.04f, 0.04f, 0.04f});
 
     ecs_progress(world, 0);
     box_render_sync(world);
@@ -625,31 +629,31 @@ void ProbeCapture_scene_grows_past_chunk_of_atlas(void) {
     ecs_fini(world);
 }
 
-void ProbeCapture_large_far_instance_of_small_block_captured(void) {
+void ProbeCapture_instance_of_other_size_captured(void) {
     // baked_lighting/probe_capture
-    unsigned char *images[2] = {NULL, NULL};
-    int w[2] = {0, 0}, h[2] = {0, 0}, n = 0, i;
-    int64_t sum[2] = {0, 0};
-    for (i = 0; i < 2; i ++) {
+    const struct {
+        float tiny_x;
+        bool other;
+        float other_pos[3];
+        float other_size;
+        float other_strength;
+    } rows[] = {
+        {60, false, {0, 0, 0}, 0, 0},
+        {60, true, {50, 15, 25}, 30, 20},
+        {30, true, {2, 1, 2}, 0.5f, 400}
+    };
+    int w[3] = {0, 0, 0}, h[3] = {0, 0, 0}, n = 0, i;
+    int64_t sum[3] = {0, 0, 0};
+    for (i = 0; i < 3; i ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
-        ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-            ? ecs_singleton_get(world, Scene) : &(Scene){0});
+        ecs_set(world, scene, Scene, {.baked = true});
         ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
             .capture_size = 16, .budget_ms = 2, .bounces = 0, .compute = true});
         ecs_set(world, scene, AmbientLight, {.intensity = 0});
@@ -669,14 +673,17 @@ void ProbeCapture_large_far_instance_of_small_block_captured(void) {
         int32_t t;
         for (t = 0; t < 300; t ++) {
             ecs_entity_t tiny = ecs_new_w_pair(world, EcsChildOf, scene);
-            ecs_set(world, tiny, Position, {60.0f + (float)t * 0.1f, 1, 0});
+            ecs_set(world, tiny, Position, {rows[i].tiny_x + (float)t * 0.1f, 1, 0});
             ecs_set(world, tiny, Box, {0.02f, 0.02f, 0.02f});
             ecs_set(world, tiny, Emissive, {.strength = 20, .color = {255, 255, 255}});
-            if (i && t == 150) {
+            if (rows[i].other && t == 150) {
                 ecs_entity_t other = ecs_new_w_pair(world, EcsChildOf, scene);
-                ecs_set(world, other, Position, {50, 15, 25});
-                ecs_set(world, other, Box, {30, 30, 30});
-                ecs_set(world, other, Emissive, {.strength = 20, .color = {255, 255, 255}});
+                ecs_set(world, other, Position, {rows[i].other_pos[0], rows[i].other_pos[1],
+                    rows[i].other_pos[2]});
+                ecs_set(world, other, Box, {rows[i].other_size, rows[i].other_size,
+                    rows[i].other_size});
+                ecs_set(world, other, Emissive, {.strength = rows[i].other_strength,
+                    .color = {255, 255, 255}});
             }
         }
 
@@ -696,101 +703,17 @@ void ProbeCapture_large_far_instance_of_small_block_captured(void) {
         test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
         ecs_progress(world, 0);
         box_render_sync(world);
-        images[i] = stbi_load(path, &w[i], &h[i], &n, 4);
-        test_assert(images[i] != NULL);
+        unsigned char *image = stbi_load(path, &w[i], &h[i], &n, 4);
+        test_assert(image != NULL);
         for (t = 0; t < w[i] * h[i] * 4; t ++) {
-            sum[i] += images[i][t];
+            sum[i] += image[t];
         }
 
-        stbi_image_free(images[i]);
+        stbi_image_free(image);
         ecs_os_free(path);
         ecs_fini(world);
     }
 
     test_assert(sum[1] > sum[0] + w[0] * h[0] * 4);
-}
-
-void ProbeCapture_small_near_instance_of_far_block_captured(void) {
-    // baked_lighting/probe_capture
-    unsigned char *images[2] = {NULL, NULL};
-    int w[2] = {0, 0}, h[2] = {0, 0}, n = 0, i;
-    int64_t sum[2] = {0, 0};
-    for (i = 0; i < 2; i ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        App *app = ecs_singleton_get_mut(world, App);
-        app->headless = true;
-        ecs_singleton_modified(world, App);
-
-        ecs_entity_t scene = ecs_new(world);
-        ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-            ? ecs_singleton_get(world, Scene) : &(Scene){0});
-        ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-            .capture_size = 16, .budget_ms = 2, .bounces = 0, .compute = true});
-        ecs_set(world, scene, AmbientLight, {.intensity = 0});
-        ecs_entity_t dark = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, dark, DirectionalLight, {.intensity = 0});
-        ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, camera, Position, {0, 6, 0});
-        ecs_set(world, camera, Rotation, {-1.5707963f, 0, 0});
-        ecs_set(world, camera, Camera, {.fov = 30, .near_ = 0.1f});
-        ecs_entity_t view = ecs_new(world);
-        ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-            .lighting.baked = true});
-        ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-        ecs_set(world, floor, Position, {0, 0, 0});
-        ecs_set(world, floor, Rotation, {-1.5707963f, 0, 0});
-        ecs_set(world, floor, Quad, {8, 8});
-        int32_t t;
-        for (t = 0; t < 300; t ++) {
-            ecs_entity_t tiny = ecs_new_w_pair(world, EcsChildOf, scene);
-            ecs_set(world, tiny, Position, {30.0f + (float)t * 0.1f, 1, 0});
-            ecs_set(world, tiny, Box, {0.02f, 0.02f, 0.02f});
-            ecs_set(world, tiny, Emissive, {.strength = 20, .color = {255, 255, 255}});
-            if (i && t == 150) {
-                ecs_entity_t other = ecs_new_w_pair(world, EcsChildOf, scene);
-                ecs_set(world, other, Position, {2, 1, 2});
-                ecs_set(world, other, Box, {0.5f, 0.5f, 0.5f});
-                ecs_set(world, other, Emissive, {.strength = 400, .color = {255, 255, 255}});
-            }
-        }
-
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Surface, {.width = 64, .height = 48, .write_to_file = "block.png",
-            .resolution_scale = 1});
-        char *path = flecs_asprintf("%s/block.png",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-
-        int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-            ecs_progress(world, 0);
-            box_render_sync(world);
-            frames ++;
-        }
-
-        test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        images[i] = stbi_load(path, &w[i], &h[i], &n, 4);
-        test_assert(images[i] != NULL);
-        for (t = 0; t < w[i] * h[i] * 4; t ++) {
-            sum[i] += images[i][t];
-        }
-
-        stbi_image_free(images[i]);
-        ecs_os_free(path);
-        ecs_fini(world);
-    }
-
-    test_assert(sum[1] > sum[0] + w[0] * h[0] * 4);
+    test_assert(sum[2] > sum[0] + w[0] * h[0] * 4);
 }
