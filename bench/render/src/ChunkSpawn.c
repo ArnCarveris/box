@@ -147,10 +147,7 @@ static double bench_chunk_system_ms(
 static void bench_chunk_place(
     bench_chunk_t *c)
 {
-    double absolute[3] = { c->x, 1.7, BENCH_CHUNK_CELL * 0.5 };
-    vec3 local;
-    box_world_to_local(c->world, absolute, local);
-    ecs_set(c->world, c->focus, Position, {local[0], local[1], local[2]});
+    ecs_set(c->world, c->focus, Position, {c->x, 1.7, BENCH_CHUNK_CELL * 0.5});
 }
 
 /** Create the world, the grid of the forest cells and the focus, and load the cells in range.

@@ -30,7 +30,6 @@ void Terrain_unbounded_6_levels(
     app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-    ecs_singleton_add(world, WorldOrigin);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 120, 0});

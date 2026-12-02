@@ -246,11 +246,12 @@ static int32_t bench_parametric_count(
     ecs_world_t *world)
 {
     int32_t result = 0;
-    ecs_iter_t it = ecs_each(world, ShapeMesh);
+    ecs_iter_t it = ecs_each(world, ShapeSurface);
     while (ecs_each_next(&it)) {
-        const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 0);
+        const ShapeSurface *surfaces = ecs_field(&it, ShapeSurface, 0);
         for (int32_t i = 0; i < it.count; i ++) {
-            result += shapes[i].mesh && shapes[i].surface.p[0][0] != 0.0f;
+            const ShapeMesh *shape = ecs_get(world, it.entities[i], ShapeMesh);
+            result += shape && shape->mesh && surfaces[i].surface.p[0][0] != 0.0f;
         }
     }
 
