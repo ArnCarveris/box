@@ -77,6 +77,7 @@ typedef struct box_move_t {
     const box_controller_body_t *body; /**< The body */
     dvec3 origin;                      /**< World position the positions of the move are
                                         *   relative to, the feet where it started */
+    ControllerScratch *scratch;        /**< Scratch of the reads of the shapes */
     ecs_vec_t shapes;                  /**< box_move_shape_t of the region */
     vec3 region_min;                   /**< Minimum corner of the box the shapes were read for */
     vec3 region_max;                   /**< Maximum corner of the box the shapes were read for */
@@ -203,12 +204,12 @@ static bool box_move_gather(
     const vec3 max,
     int32_t crowd)
 {
-    ecs_vec_t hits, found;
+    ecs_vec_t *hits = &m->scratch->hits, *found = &m->scratch->found;
     int32_t i, j, k, count;
     bool result = false;
     vec3 world_min, world_max;
-    ecs_vec_init_t(NULL, &hits, ecs_entity_t, 0);
-    ecs_vec_init_t(NULL, &found, ecs_entity_t, 0);
+    ecs_vec_clear(hits);
+    ecs_vec_clear(found);
     for (i = 0; i < 3; i ++) {
         world_min[i] = (float)(m->origin[i] + (double)min[i]);
         world_max[i] = (float)(m->origin[i] + (double)max[i]);
@@ -216,13 +217,13 @@ static bool box_move_gather(
         world_max[i] = nextafterf(world_max[i], INFINITY);
     }
 
-    count = box_spatial_overlap_box(m->world, m->body->scene, world_min, world_max, &hits);
+    count = box_spatial_overlap_box(m->world, m->body->scene, world_min, world_max, hits);
     for (i = 0; i < count; i ++) {
-        box_spatial_expand_box(m->world, *ecs_vec_get_t(&hits, ecs_entity_t, i), world_min,
-            world_max, &found);
+        box_spatial_expand_box(m->world, *ecs_vec_get_t(hits, ecs_entity_t, i), world_min,
+            world_max, found);
     }
 
-    count = ecs_vec_count(&found);
+    count = ecs_vec_count(found);
     if (count > crowd) {
         goto done;
     }
@@ -234,7 +235,7 @@ static bool box_move_gather(
 
     ecs_vec_clear(&m->shapes);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&found, ecs_entity_t, i);
+        ecs_entity_t e = *ecs_vec_get_t(found, ecs_entity_t, i);
         box_move_shape_t s;
         if (box_move_own(m->world, m->body, e) ||
             !box_collider_resolve(m->world, e, m->origin, &s.collider))
@@ -261,9 +262,6 @@ static bool box_move_gather(
     result = true;
 
 done:
-    ecs_vec_fini_t(NULL, &hits, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &found, ecs_entity_t);
-
     return result;
 }
 
@@ -370,6 +368,7 @@ static void box_move_init(
     ecs_os_memset_t(m, 0, box_move_t);
     m->world = world;
     m->body = body;
+    m->scratch = ecs_singleton_get_mut(world, ControllerScratch);
     box_dvec3_copy(origin, m->origin);
     m->ahead = chunk * BOX_MOVE_AHEAD;
     m->terrain_count = box_terrain_scene(world, body->scene, m->terrains, BOX_MOVE_TERRAINS);

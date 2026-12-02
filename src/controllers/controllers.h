@@ -147,6 +147,14 @@ typedef struct ControllerRest {
 
 extern ECS_COMPONENT_DECLARE(ControllerRest);
 
+/** Scratch of the controller moves of a world, a private singleton */
+typedef struct ControllerScratch {
+    ecs_vec_t hits;  /**< ecs_entity_t, what a read of the shapes finds in the spatial index */
+    ecs_vec_t found; /**< ecs_entity_t, the shapes a read of the shapes overlaps */
+} ControllerScratch;
+
+extern ECS_COMPONENT_DECLARE(ControllerScratch);
+
 /** Resolve the collider of an indexed shape.
  *
  * The tiles a Terrain draws have none: bodies collide with its height field instead.

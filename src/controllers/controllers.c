@@ -8,6 +8,7 @@
 
 ECS_COMPONENT_DECLARE(ControllerActionMap);
 ECS_COMPONENT_DECLARE(ControllerRest);
+ECS_COMPONENT_DECLARE(ControllerScratch);
 
 const box_controller_action_t box_controller_actions[BoxControllerActionCount] = {
     [BoxControllerForward] = { "Forward",
@@ -178,6 +179,26 @@ static void BoxControllerActionsActivate(
     map->active = used;
 }
 
+/** Free the vectors of controller scratch.
+ *
+ * @param ptr The scratch
+ * @param count Number of scratch values
+ * @param ti Type info
+ */
+static void box_controller_scratch_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    ControllerScratch *s = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_vec_fini_t(NULL, &s[i].hits, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &s[i].found, ecs_entity_t);
+    }
+}
+
 /** Free the default action scope a controller constructor reads.
  *
  * @param ctx The scope
@@ -220,6 +241,13 @@ void BoxControllersImport(
 
     ECS_COMPONENT_DEFINE(world, ControllerRest);
     ecs_set_hooks(world, ControllerRest, { .ctor = flecs_default_ctor });
+    ECS_COMPONENT_DEFINE(world, ControllerScratch);
+    ecs_set_hooks(world, ControllerScratch, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_controller_scratch_dtor,
+        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
+    });
+    ecs_singleton_add(world, ControllerScratch);
     ECS_META_COMPONENT(world, CameraController);
     ECS_META_COMPONENT(world, FirstPersonController);
     ECS_COMPONENT_DEFINE(world, ControllerActionMap);
