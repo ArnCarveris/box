@@ -63,6 +63,12 @@ static box_gpu_texgraphs_t* box_gpu_tg_get(
     ecs_vec_init_t(NULL, &tg->reads, box_gpu_tg_read_t*, 0);
     ecs_vec_init_t(NULL, &tg->active, box_gpu_tg_graph_t*, 0);
     ecs_vec_init_t(NULL, &tg->watchers, box_gpu_tg_graph_t*, 0);
+    ecs_vec_init_t(NULL, &tg->order, box_gpu_tg_graph_t*, 0);
+    ecs_vec_init_t(NULL, &tg->evals, box_gpu_tg_eval_t, 0);
+    ecs_vec_init_t(NULL, &tg->eval_textures, box_gpu_tg_pooled_t*, 0);
+    ecs_vec_init_t(NULL, &tg->eval_entries, box_gpu_tg_entry_t*, 0);
+    ecs_vec_init_t(NULL, &tg->computed, bool, 0);
+    ecs_vec_init_t(NULL, &tg->needed, bool, 0);
     ecs_map_init(&tg->cache, NULL);
     tg->budget = (uint64_t)BOX_GPU_TG_CACHE_BUDGET;
     tg->next_shader = BOX_GPU_TEXTURE_GRAPH_SHADER_FIRST;
@@ -200,7 +206,7 @@ static uint64_t box_gpu_tg_key(
 }
 
 /** Compute the content hash of every node of a graph, whether it is animated and whether it
- * depends on a sampled texture.
+ * depends on a sampled texture, into the arrays the description of the graph allocated.
  *
  * The hash of a node covers its kind, output type, parameter bytes, the hashes of its inputs,
  * the size, domain, range, window and apron of the graph and the shared code, so two nodes of
@@ -220,12 +226,6 @@ static void box_gpu_tg_hashes(
     box_gpu_tg_graph_t *graph)
 {
     int32_t n = (int32_t)graph->desc.node_count, i, j;
-    ecs_os_free(graph->hashes);
-    ecs_os_free(graph->animated);
-    ecs_os_free(graph->sampling);
-    graph->hashes = ecs_os_calloc_n(uint64_t, n);
-    graph->animated = ecs_os_calloc_n(bool, n);
-    graph->sampling = ecs_os_calloc_n(bool, n);
     for (i = 0; i < n; i ++) {
         const box_render_texture_graph_node_t *node = &graph->nodes[i];
         const box_gpu_tg_kind_t *kind = box_gpu_tg_kind(tg, node->kind);
@@ -292,7 +292,7 @@ static bool box_gpu_tg_settled(
 {
     bool result = graph->desc.domain == DomainWorld && !graph->is_animated && graph->current;
     int32_t i;
-    for (i = 0; result && graph->sampling && i < graph->current->node_count; i ++) {
+    for (i = 0; result && graph->sampling && i < (int32_t)graph->desc.node_count; i ++) {
         result = !graph->sampling[i];
     }
 
@@ -895,6 +895,14 @@ static void box_gpu_tg_graph_free(
     ecs_os_free(graph->sampling);
     BOX_GPU_RELEASE(graph->param_buffer, wgpuBufferRelease);
     BOX_GPU_RELEASE(graph->uniforms, wgpuBufferRelease);
+    BOX_GPU_RELEASE(graph->output_view, wgpuTextureViewRelease);
+    for (i = 0; i < graph->group_count; i ++) {
+        box_gpu_group_release(&graph->groups[i]);
+    }
+
+    ecs_os_free(graph->groups);
+    box_gpu_group_release(&graph->blend_groups[0]);
+    box_gpu_group_release(&graph->blend_groups[1]);
 
     box_gpu_tg_keyframes_free(gpu, graph);
     box_gpu_tg_graph_desc_free(graph);
@@ -1003,6 +1011,15 @@ void box_gpu_texture_graph_apply(
         ecs_vec_clear(&graph->forced);
     }
 
+    if (!graph->hashes || graph->desc.node_count != desc->node_count) {
+        ecs_os_free(graph->hashes);
+        ecs_os_free(graph->animated);
+        ecs_os_free(graph->sampling);
+        graph->hashes = ecs_os_calloc_n(uint64_t, (int32_t)desc->node_count);
+        graph->animated = ecs_os_calloc_n(bool, (int32_t)desc->node_count);
+        graph->sampling = ecs_os_calloc_n(bool, (int32_t)desc->node_count);
+    }
+
     box_gpu_tg_graph_desc_free(graph);
     graph->desc = *desc;
     graph->nodes = ecs_os_memdup(box_render_texture_graph_nodes(desc), (ecs_size_t)nodes_size);
@@ -1021,6 +1038,7 @@ void box_gpu_texture_graph_apply(
     graph->invalid = box_gpu_tg_check(desc, graph->nodes);
     graph->key = 0;
     graph->dirty = true;
+    graph->params_sent = false;
     graph->keys_valid = false;
     box_gpu_tg_activate(tg, graph);
     if (!desc->interpolate || !(desc->rate > 0) || desc->format == GraphSingle ||
@@ -1217,6 +1235,7 @@ static void box_gpu_tg_upload(
             .size = size
         });
         graph->param_capacity = size;
+        graph->params_sent = false;
     }
 
     if (!*buffer) {
@@ -1226,8 +1245,98 @@ static void box_gpu_tg_upload(
         });
     }
 
-    box_gpu_queue_write_buffer(gpu->queue, graph->param_buffer, 0, graph->params, (size_t)size);
+    if (!graph->params_sent) {
+        box_gpu_queue_write_buffer(gpu->queue, graph->param_buffer, 0, graph->params,
+            (size_t)size);
+        graph->params_sent = true;
+    }
+
     box_gpu_queue_write_buffer(gpu->queue, *buffer, 0, uniforms, sizeof(uniforms));
+}
+
+WGPUTextureView box_gpu_tg_output_view(
+    box_gpu_tg_graph_t *graph,
+    const box_gpu_texture_t *tex,
+    WGPUTextureFormat format)
+{
+    if (!graph->output_view || graph->output_generation != tex->generation) {
+        BOX_GPU_RELEASE(graph->output_view, wgpuTextureViewRelease);
+
+        graph->output_view = wgpuTextureCreateView(tex->texture, &(WGPUTextureViewDescriptor){
+            .format = format,
+            .dimension = WGPUTextureViewDimension_2D,
+            .baseMipLevel = 0,
+            .mipLevelCount = 1,
+            .baseArrayLayer = 0,
+            .arrayLayerCount = 1,
+            .aspect = WGPUTextureAspect_All
+        });
+        graph->output_generation = tex->generation;
+    }
+
+    return graph->output_view;
+}
+
+/** Get the bind group slot of a stage of the current program of a graph for an evaluation,
+ * growing the slots of the graph to those of the program.
+ *
+ * @param graph The graph
+ * @param program Its current program
+ * @param stage Index of the stage
+ * @param key The key of the evaluation, -1 for one into the image
+ * @return The slot
+ */
+static box_gpu_group_t* box_gpu_tg_stage_group(
+    box_gpu_tg_graph_t *graph,
+    const box_gpu_tg_program_t *program,
+    int32_t stage,
+    int32_t key)
+{
+    int32_t count = 3 * program->stage_count;
+    if (graph->group_count < count) {
+        graph->groups = ecs_os_realloc_n(graph->groups, box_gpu_group_t, count);
+        ecs_os_memset_n(&graph->groups[graph->group_count], 0, box_gpu_group_t,
+            count - graph->group_count);
+        graph->group_count = count;
+    }
+
+    return &graph->groups[(key + 1) * program->stage_count + stage];
+}
+
+/** Give each evaluation of a packet but the crossfades its slots and nodes, in the scratch
+ * arrays of the graph state.
+ *
+ * @param tg The graph state
+ * @param evals The evaluations
+ * @param count Evaluations
+ */
+static void box_gpu_tg_eval_scratch(
+    box_gpu_texgraphs_t *tg,
+    box_gpu_tg_eval_t *evals,
+    int32_t count)
+{
+    int32_t i, slots = 0, nodes = 0;
+    for (i = 0; i < count; i ++) {
+        if (evals[i].key != BOX_GPU_TG_BLEND) {
+            slots += evals[i].graph->current->slot_count;
+            nodes += evals[i].graph->current->node_count;
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, &tg->eval_textures, box_gpu_tg_pooled_t*, slots);
+    ecs_vec_set_count_t(NULL, &tg->eval_entries, box_gpu_tg_entry_t*, nodes);
+    ecs_os_memset_n(ecs_vec_first(&tg->eval_textures), 0, box_gpu_tg_pooled_t*, slots);
+    ecs_os_memset_n(ecs_vec_first(&tg->eval_entries), 0, box_gpu_tg_entry_t*, nodes);
+    slots = 0;
+    nodes = 0;
+    for (i = 0; i < count; i ++) {
+        if (evals[i].key != BOX_GPU_TG_BLEND) {
+            evals[i].textures = ecs_vec_get_t(&tg->eval_textures, box_gpu_tg_pooled_t*, slots);
+            evals[i].entries = ecs_vec_get_t(&tg->eval_entries, box_gpu_tg_entry_t*, nodes);
+            slots += evals[i].graph->current->slot_count;
+            nodes += evals[i].graph->current->node_count;
+        }
+    }
 }
 
 /** Record the dispatches of the stages of a graph into its image: a static stage takes the
@@ -1265,8 +1374,12 @@ static void box_gpu_tg_record(
     box_gpu_texture_t *tex = key ? NULL : box_gpu_texture_output(gpu, graph->handle, w, h,
         image, graph->desc.format == GraphColor);
     WGPUBuffer *uniforms = key ? &graph->key_uniforms[ev->key] : &graph->uniforms;
-    bool *computed = ecs_os_calloc_n(bool, program->stage_count);
-    bool *needed = ecs_os_calloc_n(bool, program->slot_count);
+    ecs_vec_set_count_t(NULL, &tg->computed, bool, program->stage_count);
+    ecs_vec_set_count_t(NULL, &tg->needed, bool, program->slot_count);
+    bool *computed = ecs_vec_first(&tg->computed);
+    bool *needed = ecs_vec_first(&tg->needed);
+    ecs_os_memset_n(computed, 0, bool, program->stage_count);
+    ecs_os_memset_n(needed, 0, bool, program->slot_count);
     box_gpu_tg_grid(&graph->desc, &gw, &gh);
     if (graph->desc.texture_count) {
         box_gpu_tg_hashes(gpu, tg, graph);
@@ -1283,19 +1396,9 @@ static void box_gpu_tg_record(
     } else if (image == BOX_GPU_TEXTURE_SINGLE) {
         ev->temp = box_gpu_tg_pool_take(gpu, tg, w, h, WGPUTextureFormat_RGBA16Float);
     } else {
-        out = wgpuTextureCreateView(tex->texture, &(WGPUTextureViewDescriptor){
-            .format = image,
-            .dimension = WGPUTextureViewDimension_2D,
-            .baseMipLevel = 0,
-            .mipLevelCount = 1,
-            .baseArrayLayer = 0,
-            .arrayLayerCount = 1,
-            .aspect = WGPUTextureAspect_All
-        });
+        out = box_gpu_tg_output_view(graph, tex, image);
     }
 
-    ev->textures = ecs_os_calloc_n(box_gpu_tg_pooled_t*, program->slot_count);
-    ev->entries = ecs_os_calloc_n(box_gpu_tg_entry_t*, program->node_count);
     for (s = 0; s < program->stage_count; s ++) {
         const box_gpu_tg_stage_t *stage = &program->stages[s];
         int32_t root = stage->root;
@@ -1366,31 +1469,23 @@ static void box_gpu_tg_record(
             };
         }
 
-        WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device,
-            &(WGPUBindGroupDescriptor){
-                .layout = stage->layout->group,
-                .entryCount = (size_t)(BOX_GPU_TG_FIRST_INPUT + stage->input_count +
-                    stage->texture_count),
-                .entries = entries
-            });
+        WGPUBindGroup group = box_gpu_group_get(gpu,
+            box_gpu_tg_stage_group(graph, program, s, ev->key), stage->layout->group, entries,
+            BOX_GPU_TG_FIRST_INPUT + stage->input_count + stage->texture_count);
         box_gpu_compute_bind_pipeline(pass, stage->pipeline);
         box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
         box_gpu_compute_dispatch(pass,
             (sw + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP,
             (sh + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP, 1);
-        wgpuBindGroupRelease(group);
         gpu->pending.texture_graph_dispatches ++;
         gpu->pending.texture_graph_texels += (int64_t)sw * sh;
     }
 
     if (out) {
-        wgpuTextureViewRelease(out);
         box_gpu_texture_output_written(gpu, graph->handle);
         ev->stored = true;
     }
 
-    ecs_os_free(needed);
-    ecs_os_free(computed);
     gpu->pending.texture_graph_evaluations ++;
     if (!ev->held) {
         for (s = 0; s < program->slot_count; s ++) {
@@ -1417,7 +1512,6 @@ void box_gpu_texture_graphs_evaluate(
     const box_render_packet_t *packet)
 {
     box_gpu_texgraphs_t *tg = gpu->texture_graphs;
-    ecs_vec_t evals, order;
     WGPUCommandEncoder encoder = NULL;
     int32_t i, count, stamp = -1, passes = 0, pass;
     int64_t waiting = 0, allowed, spent = 0;
@@ -1443,23 +1537,24 @@ void box_gpu_texture_graphs_evaluate(
     }
 
     box_gpu_tg_stamps_init(gpu, tg);
-    ecs_vec_init_t(NULL, &evals, box_gpu_tg_eval_t, 0);
-    ecs_vec_init_t(NULL, &order, box_gpu_tg_graph_t*, 0);
-    box_gpu_tg_candidates(gpu, tg, &order);
-    gpu->pending.texture_graph_visits += ecs_vec_count(&order);
-    box_gpu_tg_graph_t **graphs = ecs_vec_first(&order);
-    for (i = ecs_vec_count(&order) - 1; i >= 0; i --) {
+    ecs_vec_t *evals = &tg->evals, *order = &tg->order;
+    ecs_vec_clear(evals);
+    ecs_vec_clear(order);
+    box_gpu_tg_candidates(gpu, tg, order);
+    gpu->pending.texture_graph_visits += ecs_vec_count(order);
+    box_gpu_tg_graph_t **graphs = ecs_vec_first(order);
+    for (i = ecs_vec_count(order) - 1; i >= 0; i --) {
         box_gpu_tg_propagate(tg, graphs[i]);
     }
 
-    for (i = 0; packet->spread && i < ecs_vec_count(&order); i ++) {
+    for (i = 0; packet->spread && i < ecs_vec_count(order); i ++) {
         waiting += graphs[i]->dirty ? box_gpu_tg_texels(graphs[i]) : 0;
     }
 
     allowed = (int64_t)(BOX_GPU_TG_SPREAD_TEXELS *
         glm_clamp(packet->delta * 60.0f, 0.25f, 2.0f));
     allowed = glm_max(allowed, waiting / BOX_GPU_TG_SPREAD_SHARE);
-    for (i = 0; i < ecs_vec_count(&order); i ++) {
+    for (i = 0; i < ecs_vec_count(order); i ++) {
         box_gpu_tg_graph_t *graph = graphs[i];
         bool reads = box_gpu_tg_node_reads(tg, graph), update;
         if (!box_gpu_tg_graph_ready(gpu, tg, graph)) {
@@ -1475,7 +1570,7 @@ void box_gpu_texture_graphs_evaluate(
         }
 
         if (box_gpu_tg_interpolated(graph)) {
-            box_gpu_tg_plan_keys(gpu, tg, graph, reads, &evals);
+            box_gpu_tg_plan_keys(gpu, tg, graph, reads, evals);
             continue;
         }
 
@@ -1486,8 +1581,8 @@ void box_gpu_texture_graphs_evaluate(
         update = !graph->dirty && !reads && (box_gpu_tg_due(tg, graph) ||
             box_gpu_tg_sources_changed(gpu, tg, graph));
         if (graph->dirty || reads || update) {
-            graph->eval = ecs_vec_count(&evals);
-            *ecs_vec_append_t(NULL, &evals, box_gpu_tg_eval_t) = (box_gpu_tg_eval_t){
+            graph->eval = ecs_vec_count(evals);
+            *ecs_vec_append_t(NULL, evals, box_gpu_tg_eval_t) = (box_gpu_tg_eval_t){
                 .graph = graph,
                 .held = reads || graph->desc.format == GraphSingle,
                 .update = update,
@@ -1496,8 +1591,9 @@ void box_gpu_texture_graphs_evaluate(
         }
     }
 
-    count = ecs_vec_count(&evals);
-    passes = box_gpu_tg_eval_passes(tg, ecs_vec_first(&evals), count);
+    count = ecs_vec_count(evals);
+    passes = box_gpu_tg_eval_passes(tg, ecs_vec_first(evals), count);
+    box_gpu_tg_eval_scratch(tg, ecs_vec_first(evals), count);
     for (i = 0; i < BOX_GPU_TG_STAMPS && passes == 1 && tg->queries && stamp < 0; i ++) {
         if (tg->stamps[i].state == BOX_GPU_READBACK_FREE) {
             stamp = i;
@@ -1511,7 +1607,7 @@ void box_gpu_texture_graphs_evaluate(
     encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_tg_stamps_resolve(tg, encoder);
     for (pass = 0, i = 0; pass < passes; pass ++) {
-        box_gpu_tg_eval_t *ev = ecs_vec_first(&evals);
+        box_gpu_tg_eval_t *ev = ecs_vec_first(evals);
         int32_t first = i, j;
         WGPUPassTimestampWrites writes = {
             .querySet = tg->queries,
@@ -1546,11 +1642,11 @@ void box_gpu_texture_graphs_evaluate(
         tg->stamps[stamp].state = BOX_GPU_READBACK_WRITTEN;
     }
 
-    box_gpu_tg_copies(gpu, tg, encoder, ecs_vec_first(&evals), count);
+    box_gpu_tg_copies(gpu, tg, encoder, ecs_vec_first(evals), count);
     box_gpu_submit(gpu, encoder);
     box_gpu_tg_map(tg);
     for (i = 0; i < count; i ++) {
-        box_gpu_tg_eval_t *ev = ecs_vec_get_t(&evals, box_gpu_tg_eval_t, i);
+        box_gpu_tg_eval_t *ev = ecs_vec_get_t(evals, box_gpu_tg_eval_t, i);
         box_gpu_tg_graph_t *graph = ev->graph;
         int32_t n;
         if (ev->key == BOX_GPU_TG_BLEND) {
@@ -1568,7 +1664,6 @@ void box_gpu_texture_graphs_evaluate(
         }
 
         box_gpu_tg_pool_put(ev->temp);
-        ecs_os_free(ev->textures);
         box_gpu_tg_cache_hold(gpu, tg, graph, ev->entries, graph->current->node_count);
         if (ev->key >= 0) {
             gpu->pending.texture_graph_updates += ev->update;
@@ -1589,15 +1684,12 @@ void box_gpu_texture_graphs_evaluate(
     }
 
 sweep:
-    for (i = 0; i < ecs_vec_count(&order); i ++) {
+    for (i = 0; i < ecs_vec_count(order); i ++) {
         graphs[i]->eval = -1;
         box_gpu_tg_settle(gpu, tg, graphs[i], box_gpu_tg_graph_settled(gpu, graphs[i]));
     }
 
     tg->serial = gpu->texture_serial;
-
-    ecs_vec_fini_t(NULL, &order, box_gpu_tg_graph_t*);
-    ecs_vec_fini_t(NULL, &evals, box_gpu_tg_eval_t);
     box_gpu_tg_cache_evict(gpu, tg);
     box_gpu_tg_pool_sweep(gpu, tg, false);
 done:
@@ -1669,6 +1761,12 @@ void box_gpu_texture_graphs_fini(
     ecs_vec_fini_t(NULL, &tg->reads, box_gpu_tg_read_t*);
     ecs_vec_fini_t(NULL, &tg->active, box_gpu_tg_graph_t*);
     ecs_vec_fini_t(NULL, &tg->watchers, box_gpu_tg_graph_t*);
+    ecs_vec_fini_t(NULL, &tg->order, box_gpu_tg_graph_t*);
+    ecs_vec_fini_t(NULL, &tg->evals, box_gpu_tg_eval_t);
+    ecs_vec_fini_t(NULL, &tg->eval_textures, box_gpu_tg_pooled_t*);
+    ecs_vec_fini_t(NULL, &tg->eval_entries, box_gpu_tg_entry_t*);
+    ecs_vec_fini_t(NULL, &tg->computed, bool);
+    ecs_vec_fini_t(NULL, &tg->needed, bool);
     ecs_os_free(tg->prelude);
     ecs_os_free(tg);
     gpu->texture_graphs = NULL;

@@ -160,9 +160,16 @@ void box_gpu_tg_cache_hold(
         box_gpu_tg_cache_release(gpu, tg, graph->entries[i]);
     }
 
-    ecs_os_free(graph->entries);
-    graph->entries = entries;
-    graph->entry_count = entries ? count : 0;
+    count = entries ? count : 0;
+    if (count != graph->entry_count) {
+        ecs_os_free(graph->entries);
+        graph->entries = count ? ecs_os_malloc_n(box_gpu_tg_entry_t*, count) : NULL;
+        graph->entry_count = count;
+    }
+
+    if (count) {
+        ecs_os_memcpy_n(graph->entries, entries, box_gpu_tg_entry_t*, count);
+    }
 }
 
 uint64_t box_gpu_tg_pooled_init(
