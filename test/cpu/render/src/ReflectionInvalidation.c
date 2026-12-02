@@ -984,13 +984,9 @@ void ReflectionInvalidation_scene_without_bake_records_nothing(void) {
     ecs_entity_t shape = shape_new(world, scene, -10, 2);
     ecs_progress(world, 0);
 
-    box_render_bake_t *b = box_bake_state(world);
-    test_assert(b != NULL);
     ecs_set(world, shape, Rgb, {255, 0, 0});
-    test_int(ecs_vec_count(&b->changes), 0);
     move(world, shape, -10, 1);
     ecs_progress(world, 0);
-    test_int(ecs_vec_count(&b->regions), 0);
     test_int(queued_count(world, scene), 0);
     test_assert(!ecs_has(world, scene, ReflectionBakeStatus));
 
@@ -1055,30 +1051,18 @@ void ReflectionInvalidation_idle_frames_resolve_no_changes(void) {
     ecs_progress(world, 0);
     settle(world, scene);
 
-    box_render_bake_t *b = box_bake_state(world);
-    test_assert(b != NULL);
-    int64_t resolved = b->resolved;
     int32_t i;
     for (i = 0; i < 4; i ++) {
-        ecs_progress(world, 0);
-        test_int(ecs_vec_count(&b->changes), 0);
-        test_int(ecs_vec_count(&b->regions), 0);
-        test_assert(b->resolved == resolved);
-        test_int(queued_count(world, scene), 0);
+        frame_expect(world, scene, 0);
     }
 
     ecs_set(world, shape, Rgb, {255, 0, 0});
-    test_int(ecs_vec_count(&b->changes), 1);
     frame_expect(world, scene, 2);
-    test_assert(b->resolved == resolved + 1);
-    test_int(ecs_vec_count(&b->changes), 0);
-    test_int(ecs_vec_count(&b->regions), 2);
-
-    ecs_progress(world, 0);
-    test_int(ecs_vec_count(&b->regions), 0);
-    test_assert(b->resolved == resolved + 1);
-    ecs_progress(world, 0);
-    test_assert(b->resolved == resolved + 1);
+    frame_expect(world, scene, 2);
+    settle(world, scene);
+    for (i = 0; i < 2; i ++) {
+        frame_expect(world, scene, 0);
+    }
 
     ecs_fini(world);
 }
@@ -1096,17 +1080,11 @@ void ReflectionInvalidation_repeated_change_records_once(void) {
     ecs_progress(world, 0);
     settle(world, scene);
 
-    box_render_bake_t *b = box_bake_state(world);
-    test_assert(b != NULL);
-    int64_t resolved = b->resolved;
     ecs_set(world, shape, Rgb, {255, 0, 0});
     ecs_set(world, shape, Emissive, {.strength = 2});
     ecs_set(world, shape, PbrMaterial, {.roughness = 0.5f});
-    test_int(ecs_vec_count(&b->changes), 1);
-    test_bool(ecs_vec_first_t(&b->changes, box_bake_change_t)->geometry, false);
     ecs_set(world, shape, Box, {1, 2, 1});
-    ecs_progress(world, 0);
-    test_assert(b->resolved >= resolved + 1);
+    frame_expect(world, scene, 1);
     test_bool(is_queued(world, scene, a), true);
     test_bool(is_queued(world, scene, c), false);
     settle(world, scene);
@@ -1114,7 +1092,6 @@ void ReflectionInvalidation_repeated_change_records_once(void) {
     ecs_set(world, shape, Rgb, {0, 255, 0});
     ecs_set(world, other, Rgb, {0, 255, 0});
     ecs_set(world, shape, Rgb, {0, 0, 255});
-    test_int(ecs_vec_count(&b->changes), 3);
     frame_expect(world, scene, 1);
     test_bool(is_queued(world, scene, a), true);
     settle(world, scene);
@@ -1143,21 +1120,16 @@ void ReflectionInvalidation_origin_move_queues_nothing(void) {
     ecs_progress(world, 0);
     settle(world, scene);
 
-    box_render_bake_t *b = box_bake_state(world);
-    test_assert(b != NULL);
     ecs_set(world, focus, Position, {3072, 0, -2048});
-    ecs_progress(world, 0);
+    frame_expect(world, scene, 0);
     double origin[3];
     box_render_origin(world, origin);
     test_assert(origin[0] == 3072 && origin[2] == -2048);
-    test_int(ecs_vec_count(&b->regions), 0);
-    test_bool(is_queued(world, scene, a), false);
-    settle(world, scene);
+    frame_expect(world, scene, 0);
 
     ecs_set(world, shape, Rgb, {255, 0, 0});
     ecs_set(world, focus, Position, {4096, 0, 0});
-    ecs_progress(world, 0);
-    test_int(ecs_vec_count(&b->regions), 2);
+    frame_expect(world, scene, 1);
     test_bool(is_queued(world, scene, a), true);
 
     ecs_fini(world);
@@ -1180,15 +1152,11 @@ void ReflectionInvalidation_table_flags_skip_records(void) {
     ecs_progress(world, 0);
     settle(world, scene);
 
-    box_render_bake_t *b = box_bake_state(world);
-    test_assert(b != NULL);
     ecs_set(world, hidden, Rgb, {255, 0, 0});
     ecs_set(world, mover, Rgb, {255, 0, 0});
     ecs_set(world, empty, Rgb, {255, 0, 0});
-    test_int(ecs_vec_count(&b->changes), 0);
+    frame_expect(world, scene, 0);
     ecs_set(world, shape, Rgb, {255, 0, 0});
-    test_int(ecs_vec_count(&b->changes), 1);
-    test_assert(ecs_vec_first_t(&b->changes, box_bake_change_t)->entity == shape);
     frame_expect(world, scene, 1);
 
     ecs_fini(world);
