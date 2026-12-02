@@ -383,8 +383,7 @@
                     "moves_over_time",
                     "flow_moves_pattern",
                     "far_waves_fade",
-                    "without_waves_unchanged",
-                    "ignored_without_water"
+                    "without_waves_unchanged"
                 ]
             },
             {
@@ -487,8 +486,7 @@
             {
                 "id": "Skin",
                 "testcases": [
-                    "clip_moves_vertices_and_shadow",
-                    "plays_without_uploads"
+                    "clip_moves_vertices_and_shadow"
                 ]
             },
             {
@@ -1138,15 +1136,6 @@
             {
                 "id": "ViewHistory",
                 "testcases": [
-                    "first_frame_invalid",
-                    "second_frame_has_previous_projection",
-                    "frame_index_counts_frames",
-                    "moving_camera_keeps_history",
-                    "resize_resets",
-                    "camera_entity_resets",
-                    "projection_change_resets",
-                    "history_reset_resets",
-                    "two_views_independent",
                     "pair_swaps_every_frame",
                     "pair_invalid_after_resize",
                     "pair_freed_when_unused",

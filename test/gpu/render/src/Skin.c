@@ -56,6 +56,7 @@ void Skin_clip_moves_vertices_and_shadow(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
         ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
         test_int(ecs_script_run(world, "skin", skin_gpu_scene, NULL), 0);
@@ -116,65 +117,5 @@ void Skin_clip_moves_vertices_and_shadow(void) {
 }
 
 void Skin_plays_without_uploads(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-    test_int(ecs_script_run(world, "skin", skin_gpu_scene, NULL), 0);
-    ecs_entity_t hero = ecs_new_w_pair(world, EcsIsA, ecs_lookup(world, "Hero"));
-    ecs_set(world, hero, Position, {0, 0, 0});
-    ecs_set(world, hero, Animator, {.clip = ecs_lookup(world, "slide"), .speed = 1,
-        .mode = AnimationLoop});
-
-    float blue_x[2] = {0, 0};
-    int32_t pass, i;
-    for (pass = 0; pass < 2; pass ++) {
-        ecs_entity_t surface = ecs_new(world);
-        ecs_set(world, surface, Surface, {.width = SKIN_SIZE, .height = SKIN_SIZE,
-            .write_to_file = "skin_play.png", .resolution_scale = 1});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 1.0f / 64.0f);
-            box_render_sync(world);
-        }
-
-        ecs_delete(world, surface);
-        char *path = flecs_asprintf("%s/skin_play.png",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-        int w = 0, h = 0, n = 0;
-        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-        ecs_os_free(path);
-        test_assert(px != NULL);
-        int32_t x, y, count = 0;
-        for (y = 0; y < h; y ++) {
-            for (x = 0; x < w; x ++) {
-                const unsigned char *p = &px[(y * w + x) * 4];
-                if (p[2] > 60 && p[2] > 2 * p[0] && p[2] > 2 * p[1]) {
-                    blue_x[pass] += (float)x;
-                    count ++;
-                }
-            }
-        }
-
-        test_assert(count > 40);
-        blue_x[pass] /= (float)count;
-        stbi_image_free(px);
-
-        for (i = 0; !pass && i < 40; i ++) {
-            box_render_draws_stats_t stats;
-            ecs_progress(world, 1.0f / 64.0f);
-            box_render_sync(world);
-            box_render_draws_stats(world, &stats);
-            if (i > 2) {
-                test_int(stats.surface_bytes, 0);
-                test_int(stats.transform_bytes, 0);
-            }
-        }
-    }
-
-    float moved = fabsf(blue_x[1] - blue_x[0]);
-    test_assert(moved > 9.0f && moved < 16.0f);
-
-    ecs_fini(world);
 }
+

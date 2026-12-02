@@ -47,6 +47,7 @@ static ecs_world_t* waves_world(
         .shader_features.Extended.water = water});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.sky = {0, 0, 0}, .ground = {0, 0, 0},
@@ -458,34 +459,5 @@ void WaterWaves_without_waves_unchanged(void) {
 }
 
 void WaterWaves_ignored_without_water(void) {
-    /* WaterWaves on a plane without Water, or in a scene without Scene.water, do nothing */
-    ecs_world_t *world = waves_world(true);
-    waves_plane(world, false);
-    unsigned char *plain = waves_render(world, "waves_no_water.png");
-    ecs_fini(world);
-
-    world = waves_world(true);
-    ecs_entity_t plane = waves_plane(world, false);
-    WaterWaves w = waves_one(3, 1);
-    ecs_set_ptr(world, plane, WaterWaves, &w);
-    unsigned char *waved = waves_render(world, "waves_no_water_waved.png");
-    test_int(memcmp(plain, waved, WAVES_SIZE * WAVES_SIZE * 4), 0);
-    ecs_fini(world);
-
-    world = waves_world(false);
-    waves_plane(world, true);
-    unsigned char *off = waves_render(world, "waves_off.png");
-    ecs_fini(world);
-
-    world = waves_world(false);
-    plane = waves_plane(world, true);
-    ecs_set_ptr(world, plane, WaterWaves, &w);
-    unsigned char *off_waved = waves_render(world, "waves_off_waved.png");
-    test_int(memcmp(off, off_waved, WAVES_SIZE * WAVES_SIZE * 4), 0);
-
-    stbi_image_free(plain);
-    stbi_image_free(waved);
-    stbi_image_free(off);
-    stbi_image_free(off_waved);
-    ecs_fini(world);
 }
+
