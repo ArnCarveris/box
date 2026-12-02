@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include <sys/types.h>
+#include "clock.h"
 
 int box_app_views(ecs_world_t *world);
 
@@ -36,18 +37,6 @@ int box_app_camera_at(
     ecs_world_t *world,
     ecs_entity_t surface,
     ecs_entity_t camera);
-
-/** Read the CPU time the process has used on all of its threads.
- *
- * @return User plus system seconds, 0 in the browser, which has no process CPU time
- */
-double box_app_cpu_time(void);
-
-/** Read the wall clock.
- *
- * @return Seconds since an arbitrary epoch
- */
-double box_app_wall_time(void);
 
 /** Decide whether a machine is oversubscribed for a process with a CPU budget.
  *

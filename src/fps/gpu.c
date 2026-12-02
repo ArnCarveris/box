@@ -10,6 +10,7 @@
 
 #include "gpu.h"
 #include "../render/render.h"
+#include "../app/clock.h"
 
 /** State of the GPU stats of a world, owned by box.fps */
 typedef struct box_fps_gpu_t {
@@ -26,18 +27,6 @@ typedef struct box_fps_gpu_t {
 
 /** Bytes per kilobyte */
 #define BOX_FPS_KB (1024.0)
-
-/** Read the wall clock.
- *
- * @return Seconds
- */
-static double box_fps_gpu_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
 
 /** Get the change of a counter per item.
  *
@@ -358,7 +347,7 @@ static void BoxFpsGpuSample(
         goto done;
     }
 
-    time = box_fps_gpu_now();
+    time = box_app_wall_time();
     gpu = box_render_gpu_stats(world, &now);
     box_render_draws_stats(world, &draws);
     box_mesh_graph_stats(world, &mesh);

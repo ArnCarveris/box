@@ -157,18 +157,6 @@ static const char *box_cmd_ablate_lit_members[] = {
     "aerial_perspective", "planet_light", NULL
 };
 
-/** Read the clock.
- *
- * @return Seconds since an arbitrary epoch
- */
-static double box_cmd_ablate_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
-
 /** Get the difference from its baseline below which a variant is noise: the drift between the
  * baselines around it, at least BOX_CMD_ABLATE_NOISE of the baseline.
  *
@@ -1017,7 +1005,7 @@ static void box_cmd_ablate_next(
     if (abl->current >= count) {
         box_cmd_ablate_restore(world, abl);
         abl->phase = BoxCmdAblateDone;
-        abl->elapsed = box_cmd_ablate_now() - abl->started;
+        abl->elapsed = box_app_wall_time() - abl->started;
         ecs_trace("ablate: done after %.0f s, run ablate for the report", abl->elapsed);
     } else {
         box_cmd_ablate_apply(world, abl, &steps[abl->current - 1], &steps[abl->current]);
@@ -1052,7 +1040,7 @@ static void BoxCmdAblate(
 {
     ecs_world_t *world = it->world;
     box_cmd_ablate_t *abl = it->ctx;
-    double now = box_cmd_ablate_now();
+    double now = box_app_wall_time();
     double interval = abl->mark > 0 ? (now - abl->mark) * 1000.0 : 0;
     box_cmd_ablate_step_t *step;
     bool stable;
@@ -1254,7 +1242,7 @@ static char* box_cmd_ablate_start(
     abl->waited = 0;
     abl->bake_left = 0;
     abl->bake_stalled = 0;
-    abl->started = box_cmd_ablate_now();
+    abl->started = box_app_wall_time();
     result = flecs_asprintf("ablate: started on %s, %d variants in %d rounds, %d steps of %d "
         "frames; run ablate for the progress and the report, ablate stop to stop\n",
         box_cmd_ablate_name(world, view), abl->variants, abl->rounds,
@@ -1291,7 +1279,7 @@ static char* box_cmd_ablate_progress(
         }
     }
 
-    ecs_strbuf_append(&buf, ", %.0f s\n", box_cmd_ablate_now() - abl->started);
+    ecs_strbuf_append(&buf, ", %.0f s\n", box_app_wall_time() - abl->started);
 
     return ecs_strbuf_get(&buf);
 }
@@ -1555,7 +1543,7 @@ static void box_cmd_ablate(
         if (running) {
             box_cmd_ablate_restore(world, abl);
             abl->phase = BoxCmdAblateStopped;
-            abl->elapsed = box_cmd_ablate_now() - abl->started;
+            abl->elapsed = box_app_wall_time() - abl->started;
         }
 
         *(char**)result->ptr = ecs_os_strdup(running ? "ablate: stopped\n" : "ablate: idle\n");

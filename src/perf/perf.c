@@ -6,13 +6,11 @@
 #define BOX_PERF_IMPL
 #include "perf.h"
 #include "../render/render.h"
+#include "../app/clock.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "../posix.h"
-#ifndef _WIN32
-#include <sys/resource.h>
-#endif
 
 /** Warmup frames a light bake may go without progress before a run measures without it */
 #define BOX_PERF_BAKE_STALL (300)
@@ -25,46 +23,7 @@ double (*box_perf_clock)(void) = NULL;
  */
 static double box_perf_now(void)
 {
-    ecs_time_t t;
-    double result;
-    if (box_perf_clock) {
-        result = box_perf_clock();
-    } else {
-        ecs_os_get_time(&t);
-        result = (double)t.sec + (double)t.nanosec * 1e-9;
-    }
-
-    return result;
-}
-
-/** Read the OS clock that flecs and the frame loop measure delta_time with.
- *
- * @return Seconds on the clock of ecs_os_get_time
- */
-static double box_perf_os_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
-
-/** Read the CPU time the process used on all of its threads.
- *
- * @return User plus system seconds, 0 where the platform does not report it
- */
-static double box_perf_cpu(void)
-{
-    double result = 0;
-#ifndef __EMSCRIPTEN__
-    struct rusage usage;
-    if (!getrusage(RUSAGE_SELF, &usage)) {
-        result = (double)usage.ru_utime.tv_sec + (double)usage.ru_utime.tv_usec * 1e-6 +
-            (double)usage.ru_stime.tv_sec + (double)usage.ru_stime.tv_usec * 1e-6;
-    }
-#endif
-
-    return result;
+    return box_perf_clock ? box_perf_clock() : box_app_wall_time();
 }
 
 /** Create the state of the module.
@@ -366,8 +325,8 @@ static void box_perf_begin(
     perf->slept = app ? app->slept : 0;
     perf->stalls = render ? render->stalls : 0;
     perf->presented = render ? render->presented : 0;
-    perf->cpu = box_perf_cpu();
-    perf->wall = box_perf_os_now();
+    perf->cpu = box_app_cpu_time();
+    perf->wall = box_app_wall_time();
     perf->measure = perf->mark;
     perf->state = PerfMeasure;
 }
@@ -714,8 +673,8 @@ static void box_perf_end_usage(
     PerfStatus *status)
 {
     const RenderStatus *render = ecs_singleton_get(world, RenderStatus);
-    double wall = box_perf_os_now() - perf->wall;
-    double cpu = box_perf_cpu() - perf->cpu;
+    double wall = box_app_wall_time() - perf->wall;
+    double cpu = box_app_cpu_time() - perf->cpu;
     int32_t presents = render ? render->presented - perf->presented : 0;
     status->checks.cpu_percent = wall > 0 ? cpu / wall * 100.0 : 0;
     status->checks.cpu_ms = status->frame > 0 ? cpu * 1000.0 / (double)status->frame : 0;
@@ -779,7 +738,7 @@ static void BoxPerfBegin(
 {
     box_perf_t *perf = it->ctx;
     PerfStatus *status = ecs_singleton_get_mut(it->world, PerfStatus);
-    double os = box_perf_os_now();
+    double os = box_app_wall_time();
     double interval, delta, diff;
     PerfChecks *checks;
     if (!status || (perf->state != PerfWarmup && perf->state != PerfMeasure)) {

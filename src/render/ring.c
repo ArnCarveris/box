@@ -8,6 +8,7 @@
 
 #include "render.h"
 #include "../app/load.h"
+#include "../app/clock.h"
 #if defined(__APPLE__) && !defined(__EMSCRIPTEN__)
 #include <pthread.h>
 #include <sys/qos.h>
@@ -56,18 +57,6 @@ struct box_render_ring_t {
                                      *   backend state */
     box_load_clock_t clock;         /**< Seconds the consumer rendered and waited on the GPU */
 };
-
-/** Read the clock the frame loop measures with.
- *
- * @return Seconds on the clock of ecs_os_get_time
- */
-static double box_render_now(void)
-{
-    ecs_time_t t;
-    ecs_os_get_time(&t);
-
-    return (double)t.sec + (double)t.nanosec * 1e-9;
-}
 
 /** Get the packet of a sequence number.
  *
@@ -137,7 +126,7 @@ static void box_render_consume(
         ring->backend.render(ring->backend.ctx, p);
     }
 
-    box_render_count_present(ring, p->fps > 0 ? 1.0 / (double)p->fps : 0, box_render_now());
+    box_render_count_present(ring, p->fps > 0 ? 1.0 / (double)p->fps : 0, box_app_wall_time());
 done:
     return;
 }
