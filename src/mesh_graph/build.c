@@ -436,11 +436,8 @@ static void box_mesh_graph_build_record(
     if (!graph->output) {
         error = flecs_asprintf("mesh graph '%s': no output node", name);
     } else {
-        rc = BOX_MG_WALK_OK;
-        for (l = 0; l < levels && rc == BOX_MG_WALK_OK; l ++) {
-            rc = box_mg_plan_walk(world, g, plan, name, graph->output, wait, l, &r->reached,
-                &nodes[l], &error);
-        }
+        rc = box_mg_plan_walk(world, g, plan, name, graph->output, wait, 0, levels,
+            &r->reached, nodes, &error);
     }
 
     box_mesh_graph_reach(g, r);
@@ -635,7 +632,7 @@ box_mg_value_t* box_mesh_graph_evaluate_level(
     char *name = ecs_is_alive(world, node) ? ecs_get_path(world, node) : ecs_os_strdup("0");
     box_mg_plan_init(&plan);
     box_mg_walk_t rc = box_mg_plan_walk(world, g, &plan, name, node, false,
-        level > 0 ? level : 0, NULL, &index, &problem);
+        level > 0 ? level : 0, 1, NULL, &index, &problem);
     if (rc == BOX_MG_WALK_HOLD) {
         problem = flecs_asprintf("mesh graph '%s': a source is loading", name);
     } else if (rc == BOX_MG_WALK_OK) {

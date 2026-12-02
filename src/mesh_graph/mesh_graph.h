@@ -225,8 +225,9 @@ typedef enum box_mg_walk_t {
     BOX_MG_WALK_ERROR = 3    /**< The graph is invalid, the error says why */
 } box_mg_walk_t;
 
-/** Walk a graph from its output into a plan, dedupe its nodes by hash and look them up in the
- * cache.
+/** Walk a graph from its output into a plan for consecutive levels of detail, dedupe its
+ * nodes by hash and look them up in the cache. Each node entity is read, snapshot and captured
+ * once for every level.
  *
  * @param world The world
  * @param g The state
@@ -234,9 +235,10 @@ typedef enum box_mg_walk_t {
  * @param graph Name of the graph in errors
  * @param output The output node
  * @param wait Wait for a node without a node component instead of failing
- * @param level The level of detail the nodes are snapshot for, 0 for full detail
+ * @param first The level of detail of the first level, 0 for full detail
+ * @param levels Number of levels, 1 to BOX_LOD_LEVELS_MAX
  * @param reached Receives the entities the walk reached, NULL for none
- * @param node Receives the index of the output in the plan
+ * @param nodes Receives the index of the output in the plan for each level
  * @param error Receives why it failed, freed with ecs_os_free
  * @return The outcome
  */
@@ -247,9 +249,10 @@ box_mg_walk_t box_mg_plan_walk(
     const char *graph,
     ecs_entity_t output,
     bool wait,
-    int32_t level,
+    int32_t first,
+    int32_t levels,
     ecs_vec_t *reached,
-    int32_t *node,
+    int32_t *nodes,
     char **error);
 
 /** Mark the nodes the targets need: a target, and the inputs of a needed node without a value.
