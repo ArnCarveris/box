@@ -44,6 +44,9 @@ typedef struct box_terrain_query_settings_t {
     float max_height;       /**< Top of the heights */
     int32_t budget;         /**< Tiles made per frame */
     int32_t hold;           /**< Frames a request holds the tiles it asked for */
+    double spacings[BOX_TERRAIN_QUERY_LEVELS]; /**< Meters between the texels of each level */
+    double edges[BOX_TERRAIN_QUERY_LEVELS]; /**< Edge of a tile of each level */
+    double reaches[BOX_TERRAIN_QUERY_LEVELS]; /**< Reach of each level around a focus */
 } box_terrain_query_settings_t;
 
 /** A query tile a terrain wants this frame */
@@ -139,6 +142,14 @@ static void box_terrain_query_settings(
 
     out->budget = t->budget > 0 ? t->budget : 4;
     out->hold = t->query_hold > 0 ? t->query_hold : BOX_TERRAIN_QUERY_HOLD;
+    double scale = 1.0;
+    int32_t level;
+    for (level = 0; level < BOX_TERRAIN_QUERY_LEVELS; level ++) {
+        out->spacings[level] = out->spacing * scale;
+        out->edges[level] = out->spacings[level] * BOX_TERRAIN_QUERY_CELLS;
+        out->reaches[level] = out->radius * scale;
+        scale *= (double)BOX_TERRAIN_QUERY_SCALE;
+    }
 }
 
 /** Get the meters between the texels of a level.
@@ -151,7 +162,7 @@ static double box_terrain_query_spacing(
     const box_terrain_query_settings_t *s,
     int32_t level)
 {
-    return s->spacing * pow((double)BOX_TERRAIN_QUERY_SCALE, (double)level);
+    return s->spacings[level];
 }
 
 /** Get the edge of a tile of a level.
@@ -164,7 +175,7 @@ static double box_terrain_query_edge(
     const box_terrain_query_settings_t *s,
     int32_t level)
 {
-    return box_terrain_query_spacing(s, level) * BOX_TERRAIN_QUERY_CELLS;
+    return s->edges[level];
 }
 
 /** Get the reach of a level around a focus.
@@ -177,7 +188,7 @@ static double box_terrain_query_reach(
     const box_terrain_query_settings_t *s,
     int32_t level)
 {
-    return s->radius * pow((double)BOX_TERRAIN_QUERY_SCALE, (double)level);
+    return s->reaches[level];
 }
 
 /** Get the key of a query tile.
@@ -490,10 +501,10 @@ static bool box_terrain_query_resident(
         (!t->masks || box_terrain_query_copy(world, t, true, &copy));
 }
 
-/** Sample the heights or masks of a level of a terrain bilinearly at a point.
+/** Sample the heights or masks of a level of a terrain bilinearly at a point, through the tile
+ * of the level the sampler answered from last when the point is on it.
  *
- * @param world The world
- * @param q The tiles of the terrain
+ * @param sm The sampler
  * @param level The level
  * @param x X in the frame of the terrain
  * @param z Z in the frame of the terrain
@@ -502,36 +513,41 @@ static bool box_terrain_query_resident(
  * @return Whether the level is resident at the point
  */
 static bool box_terrain_query_sample_level(
-    const ecs_world_t *world,
-    const box_terrain_query_t *q,
+    box_terrain_sampler_t *sm,
     int32_t level,
     double x,
     double z,
     bool masks,
     float out[4])
 {
-    const box_terrain_query_settings_t *s = &q->settings;
-    double edge = box_terrain_query_edge(s, level);
-    const box_terrain_query_tile_t *t = box_terrain_query_find(q, level,
-        box_terrain_query_index(x, edge), box_terrain_query_index(z, edge));
-    box_texture_copy_t copy;
+    const box_terrain_query_t *q = sm->query;
+    double edge = box_terrain_query_edge(&q->settings, level);
+    int32_t col = box_terrain_query_index(x, edge), row = box_terrain_query_index(z, edge);
+    const box_terrain_query_tile_t *t = sm->tiles[masks][level];
+    const box_texture_copy_t *copy = &sm->copies[masks][level];
     float v[4][4];
     int32_t c;
-    bool result = t && box_terrain_query_copy(world, t, masks, &copy);
+    bool result = t && t->ix == col && t->iz == row;
+    if (!result) {
+        t = box_terrain_query_find(q, level, col, row);
+        result = t && box_terrain_query_copy(sm->world, t, masks, &sm->copies[masks][level]);
+        sm->tiles[masks][level] = result ? t : NULL;
+    }
+
     if (!result) {
         goto done;
     }
 
-    double fx = (x - t->window[0]) / t->window[2] * (double)(copy.width - 1);
-    double fz = (z - t->window[1]) / t->window[2] * (double)(copy.height - 1);
+    double fx = (x - t->window[0]) / t->window[2] * (double)(copy->width - 1);
+    double fz = (z - t->window[1]) / t->window[2] * (double)(copy->height - 1);
     double ix = floor(fx), iz = floor(fz);
-    ix = ix < 0.0 ? 0.0 : ix > (double)(copy.width - 2) ? (double)(copy.width - 2) : ix;
-    iz = iz < 0.0 ? 0.0 : iz > (double)(copy.height - 2) ? (double)(copy.height - 2) : iz;
+    ix = ix < 0.0 ? 0.0 : ix > (double)(copy->width - 2) ? (double)(copy->width - 2) : ix;
+    iz = iz < 0.0 ? 0.0 : iz > (double)(copy->height - 2) ? (double)(copy->height - 2) : iz;
     float tx = (float)fmin(fmax(fx - ix, 0.0), 1.0), tz = (float)fmin(fmax(fz - iz, 0.0), 1.0);
-    box_texture_copy_texel(&copy, (int32_t)ix, (int32_t)iz, v[0]);
-    box_texture_copy_texel(&copy, (int32_t)ix + 1, (int32_t)iz, v[1]);
-    box_texture_copy_texel(&copy, (int32_t)ix, (int32_t)iz + 1, v[2]);
-    box_texture_copy_texel(&copy, (int32_t)ix + 1, (int32_t)iz + 1, v[3]);
+    box_texture_copy_texel(copy, (int32_t)ix, (int32_t)iz, v[0]);
+    box_texture_copy_texel(copy, (int32_t)ix + 1, (int32_t)iz, v[1]);
+    box_texture_copy_texel(copy, (int32_t)ix, (int32_t)iz + 1, v[2]);
+    box_texture_copy_texel(copy, (int32_t)ix + 1, (int32_t)iz + 1, v[3]);
     for (c = 0; c < 4; c ++) {
         float a = v[0][c] + (v[1][c] - v[0][c]) * tx;
         float b = v[2][c] + (v[3][c] - v[2][c]) * tx;
@@ -561,8 +577,7 @@ static bool box_terrain_query_within(
 
 /** Sample the heights or masks of a terrain at a point from the finest level resident there.
  *
- * @param world The world
- * @param q The tiles of the terrain
+ * @param sm The sampler
  * @param x X in the frame of the terrain
  * @param z Z in the frame of the terrain
  * @param masks Sample the masks, else the heights
@@ -571,8 +586,7 @@ static bool box_terrain_query_within(
  * @return Whether a level is resident at the point
  */
 static bool box_terrain_query_sample(
-    const ecs_world_t *world,
-    const box_terrain_query_t *q,
+    box_terrain_sampler_t *sm,
     double x,
     double z,
     bool masks,
@@ -582,12 +596,12 @@ static bool box_terrain_query_sample(
     int32_t l;
     bool result = false;
     out[0] = out[1] = out[2] = out[3] = 0.0f;
-    if (!isfinite(x) || !isfinite(z) || !box_terrain_query_within(&q->settings, x, z)) {
+    if (!isfinite(x) || !isfinite(z) || !box_terrain_query_within(&sm->query->settings, x, z)) {
         goto done;
     }
 
     for (l = 0; l < BOX_TERRAIN_QUERY_LEVELS && !result; l ++) {
-        result = box_terrain_query_sample_level(world, q, l, x, z, masks, out);
+        result = box_terrain_query_sample_level(sm, l, x, z, masks, out);
         if (result && level) {
             *level = l;
         }
@@ -603,29 +617,27 @@ done:
 
 /** Get the normal of a terrain at a point from the differences of its heights.
  *
- * @param world The world
- * @param q The tiles of the terrain
+ * @param sm The sampler
  * @param x X in the frame of the terrain
  * @param z Z in the frame of the terrain
  * @param out Receives the unit normal, up when not known
  * @return Whether the heights around the point are resident
  */
 static bool box_terrain_query_normal(
-    const ecs_world_t *world,
-    const box_terrain_query_t *q,
+    box_terrain_sampler_t *sm,
     double x,
     double z,
     vec3 out)
 {
     float c[4], h[4][4];
     int32_t level = 0;
-    bool result = box_terrain_query_sample(world, q, x, z, false, c, &level);
+    bool result = box_terrain_query_sample(sm, x, z, false, c, &level);
     out[0] = 0.0f;
     out[1] = 1.0f;
     out[2] = 0.0f;
     if (result) {
-        double d = box_terrain_query_spacing(&q->settings, level);
-        double e = q->settings.extent;
+        double d = box_terrain_query_spacing(&sm->query->settings, level);
+        double e = sm->query->settings.extent;
         double x0 = x - d, x1 = x + d, z0 = z - d, z1 = z + d;
         if (e > 0.0) {
             x0 = fmax(x0, -e);
@@ -634,10 +646,10 @@ static bool box_terrain_query_normal(
             z1 = fmin(z1, e);
         }
 
-        result = box_terrain_query_sample(world, q, x0, z, false, h[0], NULL) &&
-            box_terrain_query_sample(world, q, x1, z, false, h[1], NULL) &&
-            box_terrain_query_sample(world, q, x, z0, false, h[2], NULL) &&
-            box_terrain_query_sample(world, q, x, z1, false, h[3], NULL) &&
+        result = box_terrain_query_sample(sm, x0, z, false, h[0], NULL) &&
+            box_terrain_query_sample(sm, x1, z, false, h[1], NULL) &&
+            box_terrain_query_sample(sm, x, z0, false, h[2], NULL) &&
+            box_terrain_query_sample(sm, x, z1, false, h[3], NULL) &&
             x1 > x0 && z1 > z0;
         if (result) {
             out[0] = -(float)((double)(h[1][0] - h[0][0]) / (x1 - x0));
@@ -650,6 +662,63 @@ static bool box_terrain_query_normal(
     return result;
 }
 
+/** Start a sampler of the query tiles of a terrain.
+ *
+ * @param world The world
+ * @param q The tiles of the terrain, NULL for none
+ * @param out Receives the sampler
+ */
+static void box_terrain_sampler_start(
+    const ecs_world_t *world,
+    const box_terrain_query_t *q,
+    box_terrain_sampler_t *out)
+{
+    ecs_os_memset_t(out, 0, box_terrain_sampler_t);
+    out->world = world;
+    out->query = q;
+    if (q) {
+        box_terrain_position(world, q->entity, out->origin);
+    }
+}
+
+bool box_terrain_sampler_init(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    box_terrain_sampler_t *out)
+{
+    box_terrain_sampler_start(world, box_terrain_query_get(world, terrain), out);
+
+    return out->query != NULL;
+}
+
+bool box_terrain_sampler_ground(
+    box_terrain_sampler_t *sm,
+    double x,
+    double z,
+    double *y,
+    vec3 normal)
+{
+    float v[4] = { 0, 0, 0, 0 };
+    bool result = false;
+    if (sm->query) {
+        double lx = x - sm->origin[0], lz = z - sm->origin[2];
+        result = box_terrain_query_sample(sm, lx, lz, false, v, NULL);
+        if (normal) {
+            box_terrain_query_normal(sm, lx, lz, normal);
+        }
+    } else if (normal) {
+        normal[0] = 0.0f;
+        normal[1] = 1.0f;
+        normal[2] = 0.0f;
+    }
+
+    if (y) {
+        *y = result ? sm->origin[1] + (double)v[0] : 0.0;
+    }
+
+    return result;
+}
+
 bool box_terrain_height(
     const ecs_world_t *world,
     ecs_entity_t terrain,
@@ -657,9 +726,11 @@ bool box_terrain_height(
     double z,
     float *out)
 {
-    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    box_terrain_sampler_t sm;
     float v[4] = { 0, 0, 0, 0 };
-    bool result = q && box_terrain_query_sample(world, q, x, z, false, v, NULL);
+    box_terrain_sampler_start(world, NULL, &sm);
+    sm.query = box_terrain_query_get(world, terrain);
+    bool result = sm.query && box_terrain_query_sample(&sm, x, z, false, v, NULL);
     if (out) {
         *out = result ? v[0] : 0.0f;
     }
@@ -674,10 +745,12 @@ bool box_terrain_normal(
     double z,
     vec3 out)
 {
-    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    box_terrain_sampler_t sm;
     bool result = false;
-    if (q) {
-        result = box_terrain_query_normal(world, q, x, z, out);
+    box_terrain_sampler_start(world, NULL, &sm);
+    sm.query = box_terrain_query_get(world, terrain);
+    if (sm.query) {
+        result = box_terrain_query_normal(&sm, x, z, out);
     } else {
         out[0] = 0.0f;
         out[1] = 1.0f;
@@ -710,10 +783,12 @@ bool box_terrain_mask(
     double z,
     vec4 out)
 {
-    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
+    box_terrain_sampler_t sm;
     float v[4] = { 0, 0, 0, 0 };
-    bool result = q && q->settings.masks &&
-        box_terrain_query_sample(world, q, x, z, true, v, NULL);
+    box_terrain_sampler_start(world, NULL, &sm);
+    sm.query = box_terrain_query_get(world, terrain);
+    bool result = sm.query && sm.query->settings.masks &&
+        box_terrain_query_sample(&sm, x, z, true, v, NULL);
     out[0] = v[0];
     out[1] = v[1];
     out[2] = v[2];
@@ -872,33 +947,10 @@ bool box_terrain_ground(
     double *y,
     vec3 normal)
 {
-    const box_terrain_query_t *q = box_terrain_query_get(world, terrain);
-    double o[3];
-    float v[4] = { 0, 0, 0, 0 };
-    bool result = false;
-    if (q) {
-        box_terrain_position(world, terrain, o);
-        result = box_terrain_query_sample(world, q, x - o[0], z - o[2], false, v, NULL);
-        if (y) {
-            *y = result ? o[1] + (double)v[0] : 0.0;
-        }
+    box_terrain_sampler_t sm;
+    box_terrain_sampler_init(world, terrain, &sm);
 
-        if (normal) {
-            box_terrain_query_normal(world, q, x - o[0], z - o[2], normal);
-        }
-    } else {
-        if (y) {
-            *y = 0.0;
-        }
-
-        if (normal) {
-            normal[0] = 0.0f;
-            normal[1] = 1.0f;
-            normal[2] = 0.0f;
-        }
-    }
-
-    return result;
+    return box_terrain_sampler_ground(&sm, x, z, y, normal);
 }
 
 /** Clip a ray to a box: the part of the ray inside it.
@@ -968,7 +1020,9 @@ static bool box_terrain_query_ray(
     double flat, t, prev_t = 0.0, prev_diff = 0.0;
     int32_t i, count = ecs_vec_count(&q->list);
     bool result = false, any = false, prev = false;
-    box_terrain_position(world, q->entity, o);
+    box_terrain_sampler_t sm;
+    box_terrain_sampler_start(world, q, &sm);
+    box_dvec3_copy(sm.origin, o);
     for (i = 0; i < 3; i ++) {
         p[i] = (double)origin[i] - o[i];
         d[i] = (double)dir[i];
@@ -1003,7 +1057,7 @@ static bool box_terrain_query_ray(
         float h[4];
         int32_t level = BOX_TERRAIN_QUERY_LEVELS - 1;
         double x = p[0] + d[0] * t, y = p[1] + d[1] * t, z = p[2] + d[2] * t;
-        bool known = box_terrain_query_sample(world, q, x, z, false, h, &level);
+        bool known = box_terrain_query_sample(&sm, x, z, false, h, &level);
         double diff = y - (double)h[0];
         if (known && prev && prev_diff > 0.0 && diff <= 0.0) {
             double a = prev_t, b = t;
@@ -1011,8 +1065,8 @@ static bool box_terrain_query_ray(
             for (k = 0; k < BOX_TERRAIN_RAY_REFINE; k ++) {
                 double m = (a + b) * 0.5, hy;
                 float hm[4];
-                if (!box_terrain_query_sample(world, q, p[0] + d[0] * m, p[2] + d[2] * m,
-                    false, hm, NULL))
+                if (!box_terrain_query_sample(&sm, p[0] + d[0] * m, p[2] + d[2] * m, false, hm,
+                    NULL))
                 {
                     break;
                 }

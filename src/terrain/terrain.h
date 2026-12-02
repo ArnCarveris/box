@@ -337,6 +337,46 @@ typedef struct box_terrain_query_tile_t {
     bool before;            /**< Its wanted before the update that runs */
 } box_terrain_query_tile_t;
 
+/** Samples the ground of one terrain many times, as a move or a ray does: the terrain and its
+ * position are resolved once, and the tile of each level that answered last is kept with its
+ * CPU copy. Valid while the tiles and their copies do not change, within a system. */
+typedef struct box_terrain_sampler_t {
+    const ecs_world_t *world;   /**< The world */
+    const struct box_terrain_query_t *query; /**< Query tiles of the terrain, NULL for none */
+    double origin[3];           /**< Position of the terrain */
+    const box_terrain_query_tile_t *tiles[2][BOX_TERRAIN_QUERY_LEVELS]; /**< Tile of each level
+                                 *   that answered last, of the heights and of the masks */
+    box_texture_copy_t copies[2][BOX_TERRAIN_QUERY_LEVELS]; /**< CPU copies of those tiles */
+} box_terrain_sampler_t;
+
+/** Start sampling the ground of a terrain.
+ *
+ * @param world The world
+ * @param terrain The terrain entity
+ * @param out Receives the sampler
+ * @return Whether the terrain has query tiles
+ */
+bool box_terrain_sampler_init(
+    const ecs_world_t *world,
+    ecs_entity_t terrain,
+    box_terrain_sampler_t *out);
+
+/** Get the ground of the terrain of a sampler below a world point, as box_terrain_ground does.
+ *
+ * @param sm The sampler
+ * @param x World x
+ * @param z World z
+ * @param y Receives the world y of the surface, 0 when not known; may be NULL
+ * @param normal Receives the unit normal, up when not known; may be NULL
+ * @return Whether the terrain is resident there
+ */
+bool box_terrain_sampler_ground(
+    box_terrain_sampler_t *sm,
+    double x,
+    double z,
+    double *y,
+    vec3 normal);
+
 /** Get the query tiles of a terrain, for tests.
  *
  * @param world The world
