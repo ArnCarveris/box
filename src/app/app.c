@@ -975,7 +975,8 @@ char* box_app_locate(
  * The audio output opens here and nowhere else, so a world that imports box opens no device.
  *
  * @param world The world
- * @return 0 when the world may run, nonzero when it may not
+ * @return 0 when the world may run, BOX_APP_REFUSED when the load guard refused it, another
+ *         nonzero value when it may not run
  */
 static int box_app_start(
     ecs_world_t *world)
@@ -999,6 +1000,7 @@ static int box_app_start(
     }
 
     if (app->headless && !app->unguarded && box_app_guard(app->cpu_budget)) {
+        result = BOX_APP_REFUSED;
         goto done;
     }
 

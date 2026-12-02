@@ -23,11 +23,9 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import integration
 from box_client import App
-from integration import ROOT
-
-BINARY = os.path.join(ROOT, ".bake", "local_env", "build", "boxrun", "arm64-Darwin-debug",
-    "boxrun")
+from boxtools import ROOT
 
 BODY = """using flecs.script
 using flecs.script.math
@@ -139,9 +137,15 @@ def main():
         help="meters of |d2| that both texels of a zigzag exceed, default 3")
     parser.add_argument("--max", type=int, default=0,
         help="saw texels a window may have before the run fails, default 0")
-    parser.add_argument("--binary", default=BINARY, help="the boxrun binary")
+    parser.add_argument("--binary",
+        help="the boxrun binary, by default the newest one of the bake3 local environment")
     parser.add_argument("--timeout", type=float, default=600, help="seconds the run may take")
     args = parser.parse_args()
+    if not args.binary:
+        lookup = argparse.Namespace(app="apps/boxrun", cfg=None)
+        args.binary, searched = integration.app_binary(lookup, integration.local_env_dirs())
+        if not args.binary:
+            sys.exit("no boxrun binary, searched:\n  " + "\n  ".join(searched))
 
     scene = os.path.join(ROOT, args.scene) if not os.path.isabs(args.scene) else args.scene
     folder = os.path.dirname(scene)

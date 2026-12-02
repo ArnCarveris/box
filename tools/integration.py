@@ -111,7 +111,6 @@ import json
 import os
 import re
 import shutil
-import struct
 import subprocess
 import sys
 import tempfile
@@ -120,7 +119,12 @@ import time
 import traceback
 import zlib
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+import box_client
+import boxtools.guard
+import boxtools.png
+import boxtools.report
+from boxtools import ANSI, ROOT
+
 VISUAL_DIR = os.path.join(ROOT, "test", "integration", "visual")
 PERF_DIR = os.path.join(ROOT, "test", "integration", "perf")
 E2E_DIR = os.path.join(ROOT, "test", "integration", "e2e")
@@ -138,7 +142,6 @@ MAX_PIXELS = 200
 RENDER_TIMEOUT = 120
 DEFAULT_FRAMES = 3
 DEFAULT_JOBS = 4
-DELTA_TIME = "0.016666667"
 GUARD_WAIT = 10
 GUARD_PAUSE = 2
 GUARD_REPORT = 60
@@ -165,129 +168,7 @@ VISUAL_KEYS = ("max", "mean", "px", "frames", "delta_time", "run_seconds", "exit
 HISTORY_FILES = (".png", "_baseline.png", "_diff.png", ".log", ".run.flecs")
 LOG_NOTE = re.compile(r"error|warning|timed out|lost|failed|abort", re.IGNORECASE)
 LOG_NOTES = 20
-ANSI = re.compile(r"\x1b\[[0-9;]*m")
 READINESS = re.compile(r"headless \w+ wait timed out")
-PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-PNG_CHANNELS = {0: 1, 2: 3, 4: 2, 6: 4}
-
-
-def unfilter_add(a, b):
-    n = len(a)
-    high = int.from_bytes(b"\x80" * n, "big")
-    low = int.from_bytes(b"\x7f" * n, "big")
-    x = int.from_bytes(a, "big")
-    y = int.from_bytes(b, "big")
-    return bytearray((((x & low) + (y & low)) ^ ((x ^ y) & high)).to_bytes(n, "big"))
-
-
-def unfilter_row(kind, line, prev, bpp):
-    n = len(line)
-    if kind == 1:
-        for x in range(bpp, n):
-            line[x] = (line[x] + line[x - bpp]) & 255
-    elif kind == 2:
-        line = unfilter_add(line, prev)
-    elif kind == 3:
-        for x in range(n):
-            left = line[x - bpp] if x >= bpp else 0
-            line[x] = (line[x] + ((left + prev[x]) >> 1)) & 255
-    elif kind == 4:
-        for x in range(n):
-            a = line[x - bpp] if x >= bpp else 0
-            b = prev[x]
-            c = prev[x - bpp] if x >= bpp else 0
-            pa = abs(b - c)
-            pb = abs(a - c)
-            pc = abs(a + b - c - c)
-            if pa <= pb and pa <= pc:
-                pred = a
-            elif pb <= pc:
-                pred = b
-            else:
-                pred = c
-            line[x] = (line[x] + pred) & 255
-    elif kind != 0:
-        raise ValueError("unknown PNG filter %d" % kind)
-    return line
-
-
-def read_png(path):
-    with open(path, "rb") as f:
-        data = f.read()
-    if not data.startswith(PNG_SIGNATURE):
-        raise ValueError("%s is not a PNG" % path)
-    pos = len(PNG_SIGNATURE)
-    idat = []
-    width = height = channels = 0
-    while pos + 8 <= len(data):
-        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        body = data[pos + 8:pos + 8 + length]
-        if kind == b"IHDR":
-            width, height, depth, color, _, _, interlace = struct.unpack(">IIBBBBB", body)
-            if depth != 8 or color not in PNG_CHANNELS or interlace:
-                raise ValueError("%s: only 8 bit, non interlaced gray or RGB(A) PNGs" % path)
-            channels = PNG_CHANNELS[color]
-        elif kind == b"IDAT":
-            idat.append(body)
-        elif kind == b"IEND":
-            break
-        pos += 12 + length
-    raw = zlib.decompress(b"".join(idat))
-    stride = width * channels
-    prev = bytearray(stride)
-    rows = []
-    for y in range(height):
-        offset = y * (stride + 1)
-        line = unfilter_row(raw[offset], bytearray(raw[offset + 1:offset + 1 + stride]), prev,
-                            channels)
-        rows.append(to_rgb(line, channels))
-        prev = line
-    return width, height, rows
-
-
-def to_rgb(line, channels):
-    if channels == 3:
-        return bytes(line)
-    out = bytearray(len(line) // channels * 3)
-    if channels == 4:
-        out[0::3] = line[0::4]
-        out[1::3] = line[1::4]
-        out[2::3] = line[2::4]
-    else:
-        gray = line[0::channels]
-        out[0::3] = gray
-        out[1::3] = gray
-        out[2::3] = gray
-    return bytes(out)
-
-
-def write_png(path, width, height, rows):
-    def chunk(kind, body):
-        return (struct.pack(">I", len(body)) + kind + body +
-                struct.pack(">I", zlib.crc32(kind + body) & 0xffffffff))
-    raw = b"".join(b"\x00" + bytes(row) for row in rows)
-    with open(path, "wb") as f:
-        f.write(PNG_SIGNATURE)
-        f.write(chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 2, 0, 0, 0)))
-        f.write(chunk(b"IDAT", zlib.compress(raw, 6)))
-        f.write(chunk(b"IEND", b""))
-
-
-def png_data(data):
-    """The IHDR and the inflated, still filtered IDAT of the bytes of a PNG."""
-    pos = len(PNG_SIGNATURE)
-    header = None
-    idat = []
-    while pos + 8 <= len(data):
-        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
-        if kind == b"IHDR":
-            header = data[pos + 8:pos + 8 + length]
-        elif kind == b"IDAT":
-            idat.append(data[pos + 8:pos + 8 + length])
-        elif kind == b"IEND":
-            break
-        pos += 12 + length
-    return header, zlib.decompress(b"".join(idat))
 
 
 def same_pixels(a, b):
@@ -298,22 +179,23 @@ def same_pixels(a, b):
     if da == db:
         return True
     try:
-        return png_data(da) == png_data(db)
-    except (struct.error, zlib.error):
+        return boxtools.png.data(da) == boxtools.png.data(db)
+    except (ValueError, zlib.error):
         return False
 
 
-def compare_files(baseline, png, diff):
+def compare_files(baseline, render, diff):
     """Compare the render png with its baseline and write the difference image to diff when
     they differ too much (no image when diff is None): compare's result, with diff True when
     it wrote the image."""
-    if same_pixels(baseline, png):
+    if same_pixels(baseline, render):
         return {"ok": True, "max": 0, "mean": 0.0, "px": 0}
-    base = read_png(baseline)
-    actual = read_png(png)
+    base = boxtools.png.read_rgb(baseline)
+    actual = boxtools.png.read_rgb(render)
     cmp = compare(base, actual)
     if diff and not cmp["ok"] and "reason" not in cmp:
-        write_png(diff, *diff_image(base, actual))
+        width, height, rows = diff_image(base, actual)
+        boxtools.png.write(diff, width, height, rows, level=6)
         cmp["diff"] = True
     return cmp
 
@@ -463,21 +345,16 @@ def log_notes(run, log, code, refused):
     run["readiness"] = [line for line in lines if READINESS.search(line)][:LOG_NOTES]
 
 
-def run_guarded(cmd, args, output, timeout, refused):
+def run_guarded(cmd, args, output, timeout):
     run = {"attempts": 0, "timed_out": False, "refusals": 0, "load_wait": 0}
-    while True:
-        run["load_wait"] += wait_for_cores(args)
+
+    def attempt():
         code, log = run_process(cmd, output, timeout, run)
-        if not refused(log):
-            break
-        run["refusals"] += 1
-        if args.load_budget <= 0:
-            break
-        pause = min(GUARD_PAUSE, args.load_budget)
-        time.sleep(pause)
-        args.load_budget -= pause
-        run["load_wait"] += pause
-    log_notes(run, log, code, refused(log))
+        return code == boxtools.guard.REFUSED, (code, log)
+
+    refused, (code, log) = boxtools.guard.retry(attempt, run, args, GUARD_PAUSE,
+                                                lambda: wait_for_cores(args))
+    log_notes(run, log, code, refused)
     return code, log, run
 
 
@@ -645,9 +522,9 @@ def scene_frames(source, args):
 
 def scene_delta(source):
     """Seconds every frame advances: the s of a line "// delta-time: s" of the scene (a number
-    or a fraction such as 1/4), else DELTA_TIME."""
+    or a fraction such as 1/4), else box_client.DELTA_TIME."""
     line = re.search(r"^//\s*delta-time:\s*([0-9.]+(?:/[0-9.]+)?)\s*$", source, re.MULTILINE)
-    return line.group(1) if line else DELTA_TIME
+    return line.group(1) if line else box_client.DELTA_TIME
 
 
 def link_includes(directory):
@@ -823,21 +700,7 @@ def write_json(path, results, project, elapsed, suite="Visual", keys=("max", "me
             if key in r:
                 row[key] = r[key]
         tests.append(row)
-    report = {
-        "project": project,
-        "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "pass": sum(1 for r in results if r["status"] == "pass"),
-        "fail": sum(1 for r in results if r["status"] != "pass"),
-        "empty": 0,
-        "timeout": 0,
-        "elapsed": round(elapsed, 6),
-        "tests": tests,
-    }
-    directory = os.path.dirname(os.path.abspath(path))
-    os.makedirs(directory, exist_ok=True)
-    with open(path, "w") as f:
-        json.dump(report, f, indent=2)
-        f.write("\n")
+    boxtools.report.write(path, project, tests, elapsed)
 
 
 def default_out(directory):
@@ -1121,9 +984,7 @@ def run_perf_scene(scene, out, args):
         f.write(perf_script(scene, report, args))
     result["load_before"] = wait_for_load(args.max_load, args.load_wait)
     start = time.time()
-    code, log, run = run_guarded(perf_command(harness, args), args, report, PERF_TIMEOUT * 2,
-                                 lambda log: "cpu oversubscribed" in log and
-                                 not os.path.exists(report))
+    code, log, run = run_guarded(perf_command(harness, args), args, report, PERF_TIMEOUT * 2)
     result.update({k: run[k] for k in ("attempts", "refusals", "load_wait", "load_run")})
     result["elapsed"] = round(time.time() - start, 6)
     result["load_after"] = load_average()
@@ -1220,23 +1081,21 @@ def e2e_load(path):
 
 
 def e2e_start(binary, module, log, out, prefix, args, run):
-    import box_client
-    while True:
-        run["load_wait"] += wait_for_cores(args)
+    def attempt():
         run["attempts"] += 1
         extra = ["--unguarded"] if getattr(args, "unguarded", False) else []
         app = box_client.App(binary, extra + list(getattr(module, "ARGS", [])), log=log,
                              timeout=E2E_TIMEOUT, out=out, prefix=prefix)
         try:
-            return app.start()
-        except box_client.Refused:
-            run["refusals"] += 1
-            if args.load_budget <= 0:
-                raise
-        pause = min(GUARD_PAUSE, args.load_budget)
-        time.sleep(pause)
-        args.load_budget -= pause
-        run["load_wait"] += pause
+            return False, app.start()
+        except box_client.Refused as e:
+            return True, e
+
+    refused, value = boxtools.guard.retry(attempt, run, args, GUARD_PAUSE,
+                                          lambda: wait_for_cores(args))
+    if refused:
+        raise value
+    return value
 
 
 def e2e_where(error, path):
@@ -1245,7 +1104,6 @@ def e2e_where(error, path):
 
 
 def run_case(path, module, name, fn, binary, out, args):
-    import box_client
     scenario = scene_name(path)
     prefix = "%s.%s" % (scenario, name)
     log = os.path.join(out, prefix + ".log")

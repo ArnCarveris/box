@@ -2,16 +2,16 @@
 """Unit tests for the member paths of box_client.py, and an end to end check of them with
 apps/boxrun on test/assets/scenes/counter_template.flecs when a built boxrun is found (bake3
 build apps/boxrun --local-env). Run with: python3 tools/test_box_client.py [--json report.json]"""
-import datetime as dt
-import json
 import os
 import sys
 import tempfile
-import time
+import types
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import box_client
+import boxtools.guard
+import boxtools.report
 import integration
 
 COUNTER_SCENE = "test/assets/scenes/counter_template.flecs"
@@ -103,15 +103,17 @@ class BoxrunTests(unittest.TestCase):
         self.app = box_client.App(boxrun_binary(), [COUNTER_SCENE],
                                   log=os.path.join(self.dir.name, "boxrun.log"))
         self.addCleanup(self.app.kill)
-        deadline = time.monotonic() + GUARD_WAIT
-        while True:
+
+        def attempt():
             try:
-                self.app.start()
-                break
-            except box_client.Refused:
-                if time.monotonic() > deadline:
-                    self.skipTest("the load guard refused boxrun for %d s" % GUARD_WAIT)
-                time.sleep(GUARD_PAUSE)
+                return False, self.app.start()
+            except box_client.Refused as e:
+                return True, e
+
+        run = {"refusals": 0, "load_wait": 0}
+        budget = types.SimpleNamespace(load_budget=GUARD_WAIT)
+        if boxtools.guard.retry(attempt, run, budget, GUARD_PAUSE)[0]:
+            self.skipTest("the load guard refused boxrun for %d s" % GUARD_WAIT)
 
     def test_set_template_mut(self):
         self.assertEqual(self.app.exec("get counter Counter.mut.count"), "0")
@@ -126,54 +128,5 @@ class BoxrunTests(unittest.TestCase):
         self.assertIn("failed to cast value", e.exception.output)
 
 
-class JsonResult(unittest.TextTestResult):
-    def record(self, test, status):
-        if not hasattr(self, "records"):
-            self.records = []
-        self.records.append({"suite": type(test).__name__, "case": test._testMethodName,
-                             "status": status})
-
-    def addSuccess(self, test):
-        super().addSuccess(test)
-        self.record(test, "pass")
-
-    def addFailure(self, test, err):
-        super().addFailure(test, err)
-        self.record(test, "fail")
-
-    def addError(self, test, err):
-        super().addError(test, err)
-        self.record(test, "fail")
-
-
-def main():
-    json_path = None
-    argv = list(sys.argv)
-    if "--json" in argv:
-        i = argv.index("--json")
-        json_path = argv[i + 1]
-        del argv[i:i + 2]
-    start = time.monotonic()
-    runner = unittest.TextTestRunner(resultclass=JsonResult, verbosity=2)
-    loader = unittest.defaultTestLoader
-    suite = unittest.TestSuite([loader.loadTestsFromTestCase(MemberPathTests),
-                                loader.loadTestsFromTestCase(BoxrunTests)])
-    result = runner.run(suite)
-    if json_path:
-        records = sorted(getattr(result, "records", []), key=lambda r: r["case"])
-        report = {
-            "project": "box_client",
-            "timestamp": dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-            "pass": sum(r["status"] == "pass" for r in records),
-            "fail": sum(r["status"] == "fail" for r in records),
-            "empty": 0,
-            "elapsed": time.monotonic() - start,
-            "tests": records,
-        }
-        with open(json_path, "w") as f:
-            json.dump(report, f, indent=2)
-    sys.exit(0 if result.wasSuccessful() else 1)
-
-
 if __name__ == "__main__":
-    main()
+    boxtools.report.main("box_client", [MemberPathTests, BoxrunTests])

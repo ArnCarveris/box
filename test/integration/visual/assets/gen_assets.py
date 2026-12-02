@@ -7,27 +7,20 @@ at v = 0. Normal maps point green up the image, so a bump lights up on the side 
 """
 import math
 import os
-import struct
-import zlib
+import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "..", "..", "..", "tools"))
+
+import boxtools.png  # noqa: E402
+
 SIZE = 128
 
 
 def write_png(name, size, pixels):
-    """Write RGBA8 pixels as a PNG without any image library."""
-    raw = b"".join(b"\x00" + bytes(pixels[y * size * 4:(y + 1) * size * 4])
-                   for y in range(size))
-
-    def chunk(tag, data):
-        body = tag + data
-        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
-
-    header = struct.pack(">IIBBBBB", size, size, 8, 6, 0, 0, 0)
-    png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header)
-    png += chunk(b"IDAT", zlib.compress(raw, 9)) + chunk(b"IEND", b"")
-    with open(os.path.join(HERE, name), "wb") as f:
-        f.write(png)
+    """Write RGBA8 pixels of a size x size image as a PNG next to this script."""
+    rows = [pixels[y * size * 4:(y + 1) * size * 4] for y in range(size)]
+    boxtools.png.write(os.path.join(HERE, name), size, size, rows, channels=4)
 
 
 def image(size, fn):

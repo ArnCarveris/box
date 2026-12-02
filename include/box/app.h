@@ -40,6 +40,9 @@ extern "C" {
 /** Intervals beyond this many target intervals count as a dropped frame */
 #define BOX_FRAME_DROPPED (1.5)
 
+/** Result of box_app_run and exit status of the apps when the load guard refused a headless run */
+#define BOX_APP_REFUSED (75)
+
 /** Settings of the process, filled from the command line before the world runs.
  *
  * A headless run needs a frame limit or a timeout, is refused on an oversubscribed machine
@@ -290,9 +293,9 @@ double box_wait_until(
  * without running.
  *
  * @param world The world
- * @return 0 when the run completed, nonzero when it was refused, failed to start, ended with
- *         its scene not loaded or, with App.fail_on_error, logged an error, or the shaders of
- *         App.shaders were not written
+ * @return 0 when the run completed, BOX_APP_REFUSED when the load guard refused it, other
+ *         nonzero values when it failed to start, ended with its scene not loaded or, with
+ *         App.fail_on_error, logged an error, or the shaders of App.shaders were not written
  */
 int box_app_run(
     ecs_world_t *world);
