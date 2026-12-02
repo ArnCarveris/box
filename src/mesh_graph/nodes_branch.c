@@ -1165,9 +1165,6 @@ static int box_mesh_pipe_model_eval(
     return 0;
 }
 
-/* Parameter of node kind T: its member name, offset and size. */
-#define BOX_MG_PARAM(T, member) { #member, offsetof(T, member), ECS_SIZEOF(((T*)0)->member) }
-
 void box_mesh_nodes_branch_register(
     ecs_world_t *world)
 {
@@ -1179,40 +1176,14 @@ void box_mesh_nodes_branch_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshStem),
         .output = MeshValueCurves,
-        .inputs = {{ "points", offsetof(MeshStem, points), MeshValuePoints, .optional = true }},
-        .params = {
-            BOX_MG_PARAM(MeshStem, position), BOX_MG_PARAM(MeshStem, direction),
-            BOX_MG_PARAM(MeshStem, length), BOX_MG_PARAM(MeshStem, length_variation),
-            BOX_MG_PARAM(MeshStem, segments), BOX_MG_PARAM(MeshStem, radius),
-            BOX_MG_PARAM(MeshStem, taper), BOX_MG_PARAM(MeshStem, noise),
-            BOX_MG_PARAM(MeshStem, noise_frequency), BOX_MG_PARAM(MeshStem, gravitropism),
-            BOX_MG_PARAM(MeshStem, twist), BOX_MG_PARAM(MeshStem, seed)
-        },
+        .inputs = {{ "points", MeshValuePoints, .optional = true }},
         .eval = box_mesh_stem_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshBranches),
         .output = MeshValueCurves,
-        .inputs = {{ "curves", offsetof(MeshBranches, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshBranches, count), BOX_MG_PARAM(MeshBranches, density),
-            BOX_MG_PARAM(MeshBranches, start), BOX_MG_PARAM(MeshBranches, end),
-            BOX_MG_PARAM(MeshBranches, distribution), BOX_MG_PARAM(MeshBranches, whorl),
-            BOX_MG_PARAM(MeshBranches, phyllotaxis), BOX_MG_PARAM(MeshBranches, down_angle),
-            BOX_MG_PARAM(MeshBranches, down_angle_change), BOX_MG_PARAM(MeshBranches, roll),
-            BOX_MG_PARAM(MeshBranches, length), BOX_MG_PARAM(MeshBranches, length_curve),
-            BOX_MG_PARAM(MeshBranches, radius_exponent), BOX_MG_PARAM(MeshBranches, taper),
-            BOX_MG_PARAM(MeshBranches, segments), BOX_MG_PARAM(MeshBranches, gravity),
-            BOX_MG_PARAM(MeshBranches, phototropism), BOX_MG_PARAM(MeshBranches, light),
-            BOX_MG_PARAM(MeshBranches, noise), BOX_MG_PARAM(MeshBranches, angle_variation),
-            BOX_MG_PARAM(MeshBranches, roll_variation),
-            BOX_MG_PARAM(MeshBranches, length_variation),
-            BOX_MG_PARAM(MeshBranches, radius_variation), BOX_MG_PARAM(MeshBranches, seed),
-            BOX_MG_PARAM(MeshBranches, drop), BOX_MG_PARAM(MeshBranches, lod_drop),
-            BOX_MG_PARAM(MeshBranches, curve), BOX_MG_PARAM(MeshBranches, curve_back),
-            BOX_MG_PARAM(MeshBranches, curve_variation)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_branches_eval,
         .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshBranches, drop),
             (ecs_size_t)offsetof(MeshBranches, lod_drop) },
@@ -1222,14 +1193,8 @@ void box_mesh_nodes_branch_register(
         .component = ecs_id(MeshPrune),
         .output = MeshValueCurves,
         .inputs = {
-            { "curves", offsetof(MeshPrune, curves), MeshValueCurves },
-            { "profile", offsetof(MeshPrune, profile), MeshValueCurves, .optional = true }
-        },
-        .params = {
-            BOX_MG_PARAM(MeshPrune, shape), BOX_MG_PARAM(MeshPrune, center),
-            BOX_MG_PARAM(MeshPrune, size), BOX_MG_PARAM(MeshPrune, min_radius),
-            BOX_MG_PARAM(MeshPrune, level), BOX_MG_PARAM(MeshPrune, shorten),
-            BOX_MG_PARAM(MeshPrune, drop), BOX_MG_PARAM(MeshPrune, lod_drop)
+            { "curves", MeshValueCurves },
+            { "profile", MeshValueCurves, .optional = true }
         },
         .eval = box_mesh_prune_eval,
         .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPrune, drop),
@@ -1238,12 +1203,7 @@ void box_mesh_nodes_branch_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPipeModel),
         .output = MeshValueCurves,
-        .inputs = {{ "curves", offsetof(MeshPipeModel, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshPipeModel, exponent), BOX_MG_PARAM(MeshPipeModel, radius),
-            BOX_MG_PARAM(MeshPipeModel, tip_length), BOX_MG_PARAM(MeshPipeModel, min_radius),
-            BOX_MG_PARAM(MeshPipeModel, drop), BOX_MG_PARAM(MeshPipeModel, lod_drop)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_pipe_model_eval,
         .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPipeModel, drop),
             (ecs_size_t)offsetof(MeshPipeModel, lod_drop) }

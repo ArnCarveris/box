@@ -1604,9 +1604,6 @@ static int box_mesh_crown_occlusion_eval(
     return result;
 }
 
-/* Parameter of node kind T: its member name, offset and size. */
-#define BOX_MG_PARAM(T, member) { #member, offsetof(T, member), ECS_SIZEOF(((T*)0)->member) }
-
 void box_mesh_nodes_foliage_register(
     ecs_world_t *world)
 {
@@ -1618,19 +1615,7 @@ void box_mesh_nodes_foliage_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshLeaves),
         .output = MeshValuePoints,
-        .inputs = {{ "curves", offsetof(MeshLeaves, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshLeaves, placement), BOX_MG_PARAM(MeshLeaves, level),
-            BOX_MG_PARAM(MeshLeaves, count), BOX_MG_PARAM(MeshLeaves, density),
-            BOX_MG_PARAM(MeshLeaves, per_node), BOX_MG_PARAM(MeshLeaves, start),
-            BOX_MG_PARAM(MeshLeaves, end), BOX_MG_PARAM(MeshLeaves, phyllotaxis),
-            BOX_MG_PARAM(MeshLeaves, angle), BOX_MG_PARAM(MeshLeaves, orientation),
-            BOX_MG_PARAM(MeshLeaves, center), BOX_MG_PARAM(MeshLeaves, tilt),
-            BOX_MG_PARAM(MeshLeaves, bank), BOX_MG_PARAM(MeshLeaves, size),
-            BOX_MG_PARAM(MeshLeaves, size_tip), BOX_MG_PARAM(MeshLeaves, size_level),
-            BOX_MG_PARAM(MeshLeaves, size_variation), BOX_MG_PARAM(MeshLeaves, seed),
-            BOX_MG_PARAM(MeshLeaves, keep), BOX_MG_PARAM(MeshLeaves, lod_keep)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_leaves_eval,
         .lod_rule = { BOX_MESH_LOD_KEEP, (ecs_size_t)offsetof(MeshLeaves, keep),
             (ecs_size_t)offsetof(MeshLeaves, lod_keep) },
@@ -1639,16 +1624,7 @@ void box_mesh_nodes_foliage_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshNeedles),
         .output = MeshValuePoints,
-        .inputs = {{ "curves", offsetof(MeshNeedles, curves), MeshValueCurves }},
-        .params = {
-            BOX_MG_PARAM(MeshNeedles, placement), BOX_MG_PARAM(MeshNeedles, level),
-            BOX_MG_PARAM(MeshNeedles, style), BOX_MG_PARAM(MeshNeedles, cards),
-            BOX_MG_PARAM(MeshNeedles, start), BOX_MG_PARAM(MeshNeedles, end),
-            BOX_MG_PARAM(MeshNeedles, width), BOX_MG_PARAM(MeshNeedles, bank),
-            BOX_MG_PARAM(MeshNeedles, droop), BOX_MG_PARAM(MeshNeedles, tilt),
-            BOX_MG_PARAM(MeshNeedles, seed), BOX_MG_PARAM(MeshNeedles, keep),
-            BOX_MG_PARAM(MeshNeedles, lod_keep)
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_needles_eval,
         .lod_rule = { BOX_MESH_LOD_KEEP, (ecs_size_t)offsetof(MeshNeedles, keep),
             (ecs_size_t)offsetof(MeshNeedles, lod_keep) },
@@ -1658,15 +1634,8 @@ void box_mesh_nodes_foliage_register(
         .component = ecs_id(MeshCards),
         .output = MeshValueMesh,
         .inputs = {
-            { "points", offsetof(MeshCards, points), MeshValuePoints },
-            { "mesh", offsetof(MeshCards, mesh), MeshValueMesh, .optional = true }
-        },
-        .params = {
-            BOX_MG_PARAM(MeshCards, shape), BOX_MG_PARAM(MeshCards, width),
-            BOX_MG_PARAM(MeshCards, bend), BOX_MG_PARAM(MeshCards, segments),
-            BOX_MG_PARAM(MeshCards, double_sided), BOX_MG_PARAM(MeshCards, shared_back),
-            BOX_MG_PARAM(MeshCards, flutter), BOX_MG_PARAM(MeshCards, lod_segments),
-            BOX_MG_PARAM(MeshCards, lod_flat)
+            { "points", MeshValuePoints },
+            { "mesh", MeshValueMesh, .optional = true }
         },
         .eval = box_mesh_cards_eval,
         .lod = box_mesh_cards_lod
@@ -1674,27 +1643,13 @@ void box_mesh_nodes_foliage_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshCrownNormals),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshCrownNormals, mesh), MeshValueMesh }},
-        .params = {
-            BOX_MG_PARAM(MeshCrownNormals, shape), BOX_MG_PARAM(MeshCrownNormals, center),
-            BOX_MG_PARAM(MeshCrownNormals, size), BOX_MG_PARAM(MeshCrownNormals, strength),
-            BOX_MG_PARAM(MeshCrownNormals, resolution),
-            BOX_MG_PARAM(MeshCrownNormals, smoothing)
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_crown_normals_eval
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshCrownOcclusion),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshCrownOcclusion, mesh), MeshValueMesh }},
-        .params = {
-            BOX_MG_PARAM(MeshCrownOcclusion, shape), BOX_MG_PARAM(MeshCrownOcclusion, center),
-            BOX_MG_PARAM(MeshCrownOcclusion, size),
-            BOX_MG_PARAM(MeshCrownOcclusion, strength),
-            BOX_MG_PARAM(MeshCrownOcclusion, absorption),
-            BOX_MG_PARAM(MeshCrownOcclusion, resolution),
-            BOX_MG_PARAM(MeshCrownOcclusion, smoothing)
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_crown_occlusion_eval
     });
 }

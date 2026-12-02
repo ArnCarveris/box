@@ -98,11 +98,11 @@ done:
     return;
 }
 
-/** Free the names a kind owns.
+/** Free what a kind owns.
  *
  * @param kind The kind
  */
-static void box_mesh_kind_strings_free(
+static void box_mesh_kind_fini(
     box_mg_kind_t *kind)
 {
     int32_t i;
@@ -110,12 +110,53 @@ static void box_mesh_kind_strings_free(
         ecs_os_free(ECS_CONST_CAST(char*, kind->inputs[i].name));
     }
 
-    for (i = 0; i < kind->param_count; i ++) {
-        ecs_os_free(ECS_CONST_CAST(char*, kind->params[i].name));
-    }
+    ecs_os_free(kind->params);
 }
 
-/** Copy the description of a node kind into a kind, checking it.
+/** Whether a member of a node component is an input: an ecs_entity_t, or an
+ * ecs_vec(ecs_entity_t) for a list.
+ *
+ * @param world The world
+ * @param member The member
+ * @param list Receives whether the member is a list
+ * @return Whether the member is an input
+ */
+static bool box_mesh_kind_member_port(
+    const ecs_world_t *world,
+    const ecs_member_t *member,
+    bool *list)
+{
+    const EcsVector *vector = ecs_get(world, member->type, EcsVector);
+    *list = vector && vector->type == ecs_id(ecs_entity_t);
+
+    return !member->count && (*list || member->type == ecs_id(ecs_entity_t));
+}
+
+/** Find the member of an input of a node kind.
+ *
+ * @param members The members of the component
+ * @param count Number of members
+ * @param name Name of the input
+ * @return The member, NULL when the component has none of that name
+ */
+static const ecs_member_t* box_mesh_kind_member(
+    const ecs_member_t *members,
+    int32_t count,
+    const char *name)
+{
+    const ecs_member_t *result = NULL;
+    int32_t i;
+    for (i = 0; i < count && !result; i ++) {
+        if (!ecs_os_strcmp(members[i].name, name)) {
+            result = &members[i];
+        }
+    }
+
+    return result;
+}
+
+/** Copy the description of a node kind into a kind, checking it. The parameters are the
+ * members of the component that are not inputs.
  *
  * @param world The world
  * @param kind The kind, its names receive copies
@@ -128,8 +169,11 @@ static int box_mesh_kind_fill(
     const box_mesh_node_desc_t *desc)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(world, desc->component);
-    int32_t i, result = 0, callbacks = (desc->capture != NULL) + (desc->eval != NULL);
-    bool seed = false, detail = (desc->flags & BOX_MESH_NODE_DETAIL) != 0;
+    const EcsStruct *st = ecs_get(world, desc->component, EcsStruct);
+    const ecs_member_t *members = NULL;
+    int32_t i, count = 0, result = 0;
+    int32_t callbacks = (desc->capture != NULL) + (desc->eval != NULL);
+    bool seed = false, list = false, detail = (desc->flags & BOX_MESH_NODE_DETAIL) != 0;
     kind->component = desc->component;
     kind->size = ti ? ti->size : 0;
     kind->output = desc->output;
@@ -138,23 +182,41 @@ static int box_mesh_kind_fill(
     kind->lod = desc->lod;
     kind->lod_rule = desc->lod_rule;
     kind->flags = desc->flags;
-    for (i = 0; i < BOX_MESH_NODE_INPUTS && desc->inputs[i].name; i ++) {
-        kind->inputs[i] = desc->inputs[i];
-        kind->inputs[i].name = ecs_os_strdup(desc->inputs[i].name);
-        kind->input_count ++;
-        if (desc->inputs[i].offset < 0 || desc->inputs[i].offset >= kind->size) {
-            result = -1;
-        }
+    if (!ti || !st) {
+        result = -1;
+        goto done;
     }
 
-    for (i = 0; i < BOX_MESH_NODE_PARAMS && desc->params[i].name; i ++) {
-        kind->params[i] = desc->params[i];
-        kind->params[i].name = ecs_os_strdup(desc->params[i].name);
-        kind->param_count ++;
-        seed = seed || !ecs_os_strcmp(desc->params[i].name, "seed");
-        if (desc->params[i].offset < 0 || desc->params[i].size <= 0 ||
-            desc->params[i].offset + desc->params[i].size > kind->size)
-        {
+    members = ecs_vec_first_t(&st->members, ecs_member_t);
+    count = ecs_vec_count(&st->members);
+    kind->params = count ? ecs_os_malloc_n(box_mg_param_t, count) : NULL;
+    for (i = 0; i < count; i ++) {
+        const ecs_type_info_t *member_ti = ecs_get_type_info(world, members[i].type);
+        if (box_mesh_kind_member_port(world, &members[i], &list)) {
+            continue;
+        }
+
+        if (!member_ti || (member_ti->hooks.flags & ECS_TYPE_HOOK_DTOR)) {
+            result = -1;
+        }
+
+        kind->params[kind->param_count ++] = (box_mg_param_t){
+            .offset = members[i].offset,
+            .size = members[i].size
+        };
+        seed = seed || !ecs_os_strcmp(members[i].name, "seed");
+    }
+
+    for (i = 0; i < BOX_MESH_NODE_INPUTS && desc->inputs[i].name; i ++) {
+        const ecs_member_t *member = box_mesh_kind_member(members, count, desc->inputs[i].name);
+        kind->inputs[i] = (box_mg_port_t){
+            .name = ecs_os_strdup(desc->inputs[i].name),
+            .offset = member ? member->offset : 0,
+            .type = desc->inputs[i].type,
+            .optional = desc->inputs[i].optional
+        };
+        kind->input_count ++;
+        if (!member || !box_mesh_kind_member_port(world, member, &kind->inputs[i].list)) {
             result = -1;
         }
     }
@@ -166,12 +228,13 @@ static int box_mesh_kind_fill(
         result = -1;
     }
 
-    if (!ti || callbacks != (detail ? 0 : 1) || (detail && !kind->input_count) ||
+    if (callbacks != (detail ? 0 : 1) || (detail && !kind->input_count) ||
         ((desc->flags & BOX_MESH_NODE_RANDOM) && !seed))
     {
         result = -1;
     }
 
+done:
     return result;
 }
 
@@ -188,7 +251,6 @@ static void box_mesh_kind_reflect(
         .id = kind->id,
         .output = kind->output,
         .input_count = kind->input_count,
-        .param_count = kind->param_count,
         .source = kind->capture != NULL,
         .random = (kind->flags & BOX_MESH_NODE_RANDOM) != 0,
         .detail = kind->lod != NULL || kind->lod_rule.kind != BOX_MESH_LOD_NONE ||
@@ -200,12 +262,6 @@ static void box_mesh_kind_reflect(
         value.inputs[i].type = kind->inputs[i].type;
         value.inputs[i].list = kind->inputs[i].list;
         value.inputs[i].optional = kind->inputs[i].optional;
-    }
-
-    for (i = 0; i < kind->param_count; i ++) {
-        value.params[i].name = kind->params[i].name;
-        value.params[i].offset = kind->params[i].offset;
-        value.params[i].size = kind->params[i].size;
     }
 
     ecs_set_ptr(world, kind->component, MeshNodeKind, &value);
@@ -227,17 +283,17 @@ int32_t box_mesh_node_register(
     kind = ecs_os_calloc_t(box_mg_kind_t);
     if (box_mesh_kind_fill(world, kind, desc)) {
         char *name = ecs_get_path(world, desc->component);
-        ecs_err("box_mesh_node_register: node kind '%s' needs capture or eval, members in its "
-            "component and a seed when it is random", name);
+        ecs_err("box_mesh_node_register: node kind '%s' needs capture or eval, a reflected "
+            "component whose inputs are entity members, and a seed when it is random", name);
         ecs_os_free(name);
-        box_mesh_kind_strings_free(kind);
+        box_mesh_kind_fini(kind);
         ecs_os_free(kind);
         goto done;
     }
 
     if (existing) {
         kind->id = existing->id;
-        box_mesh_kind_strings_free(existing);
+        box_mesh_kind_fini(existing);
         *existing = *kind;
         ecs_os_free(kind);
         kind = existing;
@@ -580,7 +636,7 @@ static void box_mesh_graphs_fini(
     (void)world;
     for (i = 0; i < count; i ++) {
         box_mg_kind_t *kind = *ecs_vec_get_t(&g->kinds, box_mg_kind_t*, i);
-        box_mesh_kind_strings_free(kind);
+        box_mesh_kind_fini(kind);
         ecs_os_free(kind);
     }
 
@@ -645,7 +701,6 @@ static void box_mesh_register(
     BOX_MESH_COMPONENT(world, MeshGraphStatus, "Status");
     BOX_MESH_COMPONENT(world, MeshGraphCache, "Cache");
     BOX_MESH_COMPONENT(world, MeshNodePort, "Port");
-    BOX_MESH_COMPONENT(world, MeshNodeParam, "Param");
     BOX_MESH_COMPONENT(world, MeshNodeKind, "NodeKind");
 
     ecs_set_scope(world, nodes);
@@ -681,44 +736,11 @@ static void box_mesh_register(
     box_owned_hooks(world, MeshMerge, BOX_OWNED_VEC(MeshMerge, inputs, ecs_entity_t));
     box_owned_hooks(world, MeshDetail, BOX_OWNED_VEC(MeshDetail, levels, ecs_entity_t));
     box_owned_hooks(world, MeshNodePort, BOX_OWNED_STR(MeshNodePort, name));
-    box_owned_hooks(world, MeshNodeParam, BOX_OWNED_STR(MeshNodeParam, name));
     box_owned_hooks(world, MeshNodeKind,
         BOX_OWNED_STR(MeshNodeKind, inputs[0].name),
         BOX_OWNED_STR(MeshNodeKind, inputs[1].name),
         BOX_OWNED_STR(MeshNodeKind, inputs[2].name),
-        BOX_OWNED_STR(MeshNodeKind, inputs[3].name),
-        BOX_OWNED_STR(MeshNodeKind, params[0].name),
-        BOX_OWNED_STR(MeshNodeKind, params[1].name),
-        BOX_OWNED_STR(MeshNodeKind, params[2].name),
-        BOX_OWNED_STR(MeshNodeKind, params[3].name),
-        BOX_OWNED_STR(MeshNodeKind, params[4].name),
-        BOX_OWNED_STR(MeshNodeKind, params[5].name),
-        BOX_OWNED_STR(MeshNodeKind, params[6].name),
-        BOX_OWNED_STR(MeshNodeKind, params[7].name),
-        BOX_OWNED_STR(MeshNodeKind, params[8].name),
-        BOX_OWNED_STR(MeshNodeKind, params[9].name),
-        BOX_OWNED_STR(MeshNodeKind, params[10].name),
-        BOX_OWNED_STR(MeshNodeKind, params[11].name),
-        BOX_OWNED_STR(MeshNodeKind, params[12].name),
-        BOX_OWNED_STR(MeshNodeKind, params[13].name),
-        BOX_OWNED_STR(MeshNodeKind, params[14].name),
-        BOX_OWNED_STR(MeshNodeKind, params[15].name),
-        BOX_OWNED_STR(MeshNodeKind, params[16].name),
-        BOX_OWNED_STR(MeshNodeKind, params[17].name),
-        BOX_OWNED_STR(MeshNodeKind, params[18].name),
-        BOX_OWNED_STR(MeshNodeKind, params[19].name),
-        BOX_OWNED_STR(MeshNodeKind, params[20].name),
-        BOX_OWNED_STR(MeshNodeKind, params[21].name),
-        BOX_OWNED_STR(MeshNodeKind, params[22].name),
-        BOX_OWNED_STR(MeshNodeKind, params[23].name),
-        BOX_OWNED_STR(MeshNodeKind, params[24].name),
-        BOX_OWNED_STR(MeshNodeKind, params[25].name),
-        BOX_OWNED_STR(MeshNodeKind, params[26].name),
-        BOX_OWNED_STR(MeshNodeKind, params[27].name),
-        BOX_OWNED_STR(MeshNodeKind, params[28].name),
-        BOX_OWNED_STR(MeshNodeKind, params[29].name),
-        BOX_OWNED_STR(MeshNodeKind, params[30].name),
-        BOX_OWNED_STR(MeshNodeKind, params[31].name));
+        BOX_OWNED_STR(MeshNodeKind, inputs[3].name));
 }
 
 void box_mesh_graph_shape_init(

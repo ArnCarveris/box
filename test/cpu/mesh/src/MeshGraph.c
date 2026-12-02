@@ -427,11 +427,17 @@ void MeshGraph_script_graph(void) {
 void MeshGraph_custom_kind(void) {
     ecs_world_t *world = test_world();
     ECS_COMPONENT(world, TestScale);
+    ecs_struct(world, {
+        .entity = ecs_id(TestScale),
+        .members = {
+            { .name = "mesh", .type = ecs_id(ecs_entity_t) },
+            { .name = "factor", .type = ecs_id(ecs_f32_t) }
+        }
+    });
     int32_t id = box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(TestScale),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(TestScale, mesh), MeshValueMesh }},
-        .params = {{ "factor", offsetof(TestScale, factor), ECS_SIZEOF(float) }},
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = test_scale_eval
     });
     test_assert(id > 0);

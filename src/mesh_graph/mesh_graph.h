@@ -30,6 +30,21 @@
 /** Seconds a headless frame waits at most for the evaluations in flight */
 #define BOX_MESH_HEADLESS_WAIT (30.0)
 
+/** An input port of a registered node kind */
+typedef struct box_mg_port_t {
+    const char *name;            /**< Name of the member, owned */
+    ecs_size_t offset;           /**< Offset of the member */
+    MeshValueType type;          /**< Type the input node must output */
+    bool list;                   /**< The member is an ecs_vec(ecs_entity_t) of input nodes */
+    bool optional;               /**< The input may have no node */
+} box_mg_port_t;
+
+/** A parameter of a registered node kind: a member copied into the snapshot of a node */
+typedef struct box_mg_param_t {
+    ecs_size_t offset;           /**< Offset of the member */
+    ecs_size_t size;             /**< Bytes of the member */
+} box_mg_param_t;
+
 /** A registered node kind */
 typedef struct box_mg_kind_t {
     int32_t id;                  /**< Id of the kind, from 1 */
@@ -37,9 +52,9 @@ typedef struct box_mg_kind_t {
     ecs_size_t size;             /**< Size of the component */
     MeshValueType output;        /**< Type of the value */
     int32_t input_count;         /**< Inputs in inputs */
-    box_mesh_node_input_t inputs[BOX_MESH_NODE_INPUTS]; /**< Inputs, names owned */
+    box_mg_port_t inputs[BOX_MESH_NODE_INPUTS]; /**< Inputs */
     int32_t param_count;         /**< Parameters in params */
-    box_mesh_node_param_t params[BOX_MESH_NODE_PARAMS]; /**< Parameters, names owned */
+    box_mg_param_t *params;      /**< The members of the component that are not inputs, owned */
     box_mesh_node_capture_t capture; /**< Reads a source node on the main thread */
     box_mesh_node_eval_t eval;   /**< Computes the value on a worker */
     box_mesh_node_lod_t lod;     /**< Reduces a snapshot for a level of detail, NULL for none */

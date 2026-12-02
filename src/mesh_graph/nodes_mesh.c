@@ -915,37 +915,25 @@ void box_mesh_nodes_mesh_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshTransform),
         .output = MeshValueAny,
-        .inputs = {{ "input", offsetof(MeshTransform, input), MeshValueAny }},
-        .params = {
-            { "position", offsetof(MeshTransform, position), ECS_SIZEOF(vec3) },
-            { "rotation", offsetof(MeshTransform, rotation), ECS_SIZEOF(vec3) },
-            { "scale", offsetof(MeshTransform, scale), ECS_SIZEOF(vec3) }
-        },
+        .inputs = {{ "input", MeshValueAny }},
         .eval = box_mesh_transform_eval
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshMerge),
         .output = MeshValueAny,
-        .inputs = {{ "inputs", offsetof(MeshMerge, inputs), MeshValueAny, .list = true }},
+        .inputs = {{ "inputs", MeshValueAny }},
         .eval = box_mesh_merge_eval
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshDetail),
         .output = MeshValueAny,
-        .inputs = {{ "levels", offsetof(MeshDetail, levels), MeshValueAny, .list = true }},
+        .inputs = {{ "levels", MeshValueAny }},
         .flags = BOX_MESH_NODE_DETAIL
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshDisplace),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshDisplace, mesh), MeshValueMesh }},
-        .params = {
-            { "amount", offsetof(MeshDisplace, amount), ECS_SIZEOF(float) },
-            { "frequency", offsetof(MeshDisplace, frequency), ECS_SIZEOF(float) },
-            { "octaves", offsetof(MeshDisplace, octaves), ECS_SIZEOF(int32_t) },
-            { "seed", offsetof(MeshDisplace, seed), ECS_SIZEOF(int32_t) },
-            { "lod_octaves", offsetof(MeshDisplace, lod_octaves), ECS_SIZEOF(int32_t) }
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_displace_eval,
         .lod = box_mesh_displace_lod,
         .flags = BOX_MESH_NODE_RANDOM
@@ -953,38 +941,20 @@ void box_mesh_nodes_mesh_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshNormals),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshNormals, mesh), MeshValueMesh }},
-        .params = {
-            { "angle", offsetof(MeshNormals, angle), ECS_SIZEOF(float) },
-            { "flat", offsetof(MeshNormals, flat), ECS_SIZEOF(bool) }
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_normals_eval
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshCut),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshCut, mesh), MeshValueMesh }},
-        .params = {
-            { "position", offsetof(MeshCut, position), ECS_SIZEOF(vec3) },
-            { "normal", offsetof(MeshCut, normal), ECS_SIZEOF(vec3) },
-            { "relief", offsetof(MeshCut, relief), ECS_SIZEOF(float) },
-            { "frequency", offsetof(MeshCut, frequency), ECS_SIZEOF(float) },
-            { "seed", offsetof(MeshCut, seed), ECS_SIZEOF(int32_t) }
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_cut_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshStrata),
         .output = MeshValueMesh,
-        .inputs = {{ "mesh", offsetof(MeshStrata, mesh), MeshValueMesh }},
-        .params = {
-            { "axis", offsetof(MeshStrata, axis), ECS_SIZEOF(vec3) },
-            { "thickness", offsetof(MeshStrata, thickness), ECS_SIZEOF(float) },
-            { "sharpness", offsetof(MeshStrata, sharpness), ECS_SIZEOF(float) },
-            { "inset", offsetof(MeshStrata, inset), ECS_SIZEOF(float) },
-            { "seed", offsetof(MeshStrata, seed), ECS_SIZEOF(int32_t) }
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_strata_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });

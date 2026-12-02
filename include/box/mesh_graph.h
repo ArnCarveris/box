@@ -24,9 +24,6 @@ extern "C" {
 /** Most input ports of a node kind */
 #define BOX_MESH_NODE_INPUTS (4)
 
-/** Most parameters of a node kind */
-#define BOX_MESH_NODE_PARAMS (32)
-
 /** Most float attributes of a value */
 #define BOX_MESH_ATTRS (32)
 
@@ -190,13 +187,6 @@ ECS_STRUCT(MeshNodePort, {
     bool optional;      /**< The input may have no node */
 });
 
-/** A parameter of a node kind, as MeshNodeKind lists it */
-ECS_STRUCT(MeshNodeParam, {
-    const char *name; /**< Member of the node component */
-    int32_t offset;   /**< Byte offset of the member */
-    int32_t size;     /**< Bytes of the member */
-});
-
 /** Description of a node kind, set by the engine on the component entity of each registered
  * kind so tools can list kinds and check connections from the world */
 ECS_STRUCT(MeshNodeKind, {
@@ -205,8 +195,6 @@ ECS_STRUCT(MeshNodeKind, {
                              *   type of its inputs */
     int32_t input_count;    /**< Inputs in inputs */
     MeshNodePort inputs[4]; /**< The BOX_MESH_NODE_INPUTS inputs, in order */
-    int32_t param_count;    /**< Parameters in params */
-    MeshNodeParam params[32]; /**< The BOX_MESH_NODE_PARAMS parameters, in order */
     bool source;            /**< The node reads entities of the world on the main thread */
     bool random;            /**< The node has a seed, see BOX_MESH_NODE_RANDOM */
     bool detail;            /**< The node reduces with the level of detail */
@@ -841,18 +829,9 @@ typedef struct box_mg_value_t {
 /** An input of a node kind: an ecs_entity_t member, or an ecs_vec(ecs_entity_t) for a list */
 typedef struct box_mesh_node_input_t {
     const char *name;    /**< Name of the member, NULL ends the list */
-    ecs_size_t offset;   /**< Offset of the member */
     MeshValueType type;  /**< Type the input node must output */
-    bool list;           /**< The member is an ecs_vec(ecs_entity_t) of input nodes */
     bool optional;       /**< The input may have no node */
 } box_mesh_node_input_t;
-
-/** A parameter of a node kind: a member copied into the snapshot of a node */
-typedef struct box_mesh_node_param_t {
-    const char *name;    /**< Name of the member, NULL ends the list */
-    ecs_size_t offset;   /**< Offset of the member */
-    ecs_size_t size;     /**< Bytes of the member, without pointers */
-} box_mesh_node_param_t;
 
 /** Read the value of a source node from the world, on the main thread.
  *
@@ -920,11 +899,12 @@ typedef struct box_mesh_lod_rule_t {
 /** Description of a node kind for box_mesh_node_register, with capture or eval, or neither
  * for a BOX_MESH_NODE_DETAIL kind */
 typedef struct box_mesh_node_desc_t {
-    ecs_entity_t component;       /**< Component of the nodes of the kind */
+    ecs_entity_t component;       /**< Component of the nodes of the kind, a reflected struct:
+                                   *   its members other than ecs_entity_t and
+                                   *   ecs_vec(ecs_entity_t) are the parameters */
     MeshValueType output;         /**< Type of the value, MeshValueAny for the type of the
                                    *   inputs of type MeshValueAny, which must be one type */
     box_mesh_node_input_t inputs[BOX_MESH_NODE_INPUTS]; /**< Inputs in order */
-    box_mesh_node_param_t params[BOX_MESH_NODE_PARAMS]; /**< Parameters in order */
     box_mesh_node_capture_t capture; /**< Reads a source node, NULL for a computed kind */
     box_mesh_node_eval_t eval;    /**< Computes the value, NULL for a source kind */
     box_mesh_node_lod_t lod;      /**< Reduces the node for a level of detail, NULL for a kind

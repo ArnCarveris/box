@@ -297,11 +297,6 @@ void box_mesh_nodes_source_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPath),
         .output = MeshValueCurves,
-        .params = {
-            { "steps", offsetof(MeshPath, steps), ECS_SIZEOF(int32_t) },
-            { "radius", offsetof(MeshPath, radius), ECS_SIZEOF(float) },
-            { "radius_end", offsetof(MeshPath, radius_end), ECS_SIZEOF(float) }
-        },
         .capture = box_mesh_path_capture
     });
 }

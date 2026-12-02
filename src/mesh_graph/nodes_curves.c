@@ -1317,25 +1317,8 @@ void box_mesh_nodes_curves_register(
         .component = ecs_id(MeshTube),
         .output = MeshValueMesh,
         .inputs = {
-            { "curves", offsetof(MeshTube, curves), MeshValueCurves },
-            { "profile", offsetof(MeshTube, profile), MeshValueCurves, .optional = true }
-        },
-        .params = {
-            { "sides", offsetof(MeshTube, sides), ECS_SIZEOF(int32_t) },
-            { "radius", offsetof(MeshTube, radius), ECS_SIZEOF(float) },
-            { "v_scale", offsetof(MeshTube, v_scale), ECS_SIZEOF(float) },
-            { "caps", offsetof(MeshTube, caps), ECS_SIZEOF(bool) },
-            { "collar", offsetof(MeshTube, collar), ECS_SIZEOF(float) },
-            { "flare", offsetof(MeshTube, flare), ECS_SIZEOF(float) },
-            { "square_uv", offsetof(MeshTube, square_uv), ECS_SIZEOF(bool) },
-            { "flutes", offsetof(MeshTube, flutes), ECS_SIZEOF(int32_t) },
-            { "flute_depth", offsetof(MeshTube, flute_depth), ECS_SIZEOF(float) },
-            { "flute_height", offsetof(MeshTube, flute_height), ECS_SIZEOF(float) },
-            { "rings", offsetof(MeshTube, rings), ECS_SIZEOF(float) },
-            { "thin", offsetof(MeshTube, thin), ECS_SIZEOF(float) },
-            { "lod_sides", offsetof(MeshTube, lod_sides), ECS_SIZEOF(float) },
-            { "lod_rings", offsetof(MeshTube, lod_rings), ECS_SIZEOF(float) },
-            { "lod_thin", offsetof(MeshTube, lod_thin), ECS_SIZEOF(float) }
+            { "curves", MeshValueCurves },
+            { "profile", MeshValueCurves, .optional = true }
         },
         .eval = box_mesh_tube_eval,
         .lod = box_mesh_tube_lod
@@ -1343,29 +1326,14 @@ void box_mesh_nodes_curves_register(
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPointsOnCurves),
         .output = MeshValuePoints,
-        .inputs = {{ "curves", offsetof(MeshPointsOnCurves, curves), MeshValueCurves }},
-        .params = {
-            { "count", offsetof(MeshPointsOnCurves, count), ECS_SIZEOF(int32_t) },
-            { "spacing", offsetof(MeshPointsOnCurves, spacing), ECS_SIZEOF(float) },
-            { "start", offsetof(MeshPointsOnCurves, start), ECS_SIZEOF(float) },
-            { "end", offsetof(MeshPointsOnCurves, end), ECS_SIZEOF(float) },
-            { "jitter", offsetof(MeshPointsOnCurves, jitter), ECS_SIZEOF(float) },
-            { "seed", offsetof(MeshPointsOnCurves, seed), ECS_SIZEOF(int32_t) }
-        },
+        .inputs = {{ "curves", MeshValueCurves }},
         .eval = box_mesh_points_on_curves_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPointsOnMesh),
         .output = MeshValuePoints,
-        .inputs = {{ "mesh", offsetof(MeshPointsOnMesh, mesh), MeshValueMesh }},
-        .params = {
-            { "count", offsetof(MeshPointsOnMesh, count), ECS_SIZEOF(int32_t) },
-            { "min_spacing", offsetof(MeshPointsOnMesh, min_spacing), ECS_SIZEOF(float) },
-            { "seed", offsetof(MeshPointsOnMesh, seed), ECS_SIZEOF(int32_t) },
-            { "vertical", offsetof(MeshPointsOnMesh, vertical), ECS_SIZEOF(bool) },
-            { "lod_keep", offsetof(MeshPointsOnMesh, lod_keep), ECS_SIZEOF(float) }
-        },
+        .inputs = {{ "mesh", MeshValueMesh }},
         .eval = box_mesh_points_on_mesh_eval,
         .lod = box_mesh_points_on_mesh_lod,
         .flags = BOX_MESH_NODE_RANDOM
@@ -1374,27 +1342,15 @@ void box_mesh_nodes_curves_register(
         .component = ecs_id(MeshInstanceOnPoints),
         .output = MeshValueMesh,
         .inputs = {
-            { "points", offsetof(MeshInstanceOnPoints, points), MeshValuePoints },
-            { "instance", offsetof(MeshInstanceOnPoints, instance), MeshValueMesh }
-        },
-        .params = {
-            { "ignore_rotation", offsetof(MeshInstanceOnPoints, ignore_rotation),
-                ECS_SIZEOF(bool) },
-            { "ignore_scale", offsetof(MeshInstanceOnPoints, ignore_scale), ECS_SIZEOF(bool) }
+            { "points", MeshValuePoints },
+            { "instance", MeshValueMesh }
         },
         .eval = box_mesh_instance_eval
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshJitter),
         .output = MeshValuePoints,
-        .inputs = {{ "points", offsetof(MeshJitter, points), MeshValuePoints }},
-        .params = {
-            { "spin", offsetof(MeshJitter, spin), ECS_SIZEOF(float) },
-            { "tilt", offsetof(MeshJitter, tilt), ECS_SIZEOF(float) },
-            { "scale_min", offsetof(MeshJitter, scale_min), ECS_SIZEOF(float) },
-            { "scale_max", offsetof(MeshJitter, scale_max), ECS_SIZEOF(float) },
-            { "seed", offsetof(MeshJitter, seed), ECS_SIZEOF(int32_t) }
-        },
+        .inputs = {{ "points", MeshValuePoints }},
         .eval = box_mesh_jitter_eval,
         .flags = BOX_MESH_NODE_RANDOM
     });

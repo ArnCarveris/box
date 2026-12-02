@@ -145,7 +145,7 @@ static int32_t box_mg_walk_port(
     ecs_entity_t e,
     const char *name,
     const void *ptr,
-    const box_mesh_node_input_t *input,
+    const box_mg_port_t *input,
     ecs_vec_t *children)
 {
     const ecs_entity_t *entities = NULL;
@@ -231,7 +231,7 @@ static void* box_mg_walk_params(
     void *result = ecs_os_calloc(kind->size > 0 ? kind->size : 1);
     int32_t i;
     for (i = 0; i < kind->param_count; i ++) {
-        const box_mesh_node_param_t *param = &kind->params[i];
+        const box_mg_param_t *param = &kind->params[i];
         ecs_os_memcpy(ECS_OFFSET(result, param->offset), ECS_OFFSET(ptr, param->offset),
             param->size);
     }
@@ -342,7 +342,7 @@ static int32_t box_mg_walk_detail(
     char *name)
 {
     const void *ptr = ecs_get_id(w->world, e, kind->component);
-    const box_mesh_node_input_t *input = &kind->inputs[0];
+    const box_mg_port_t *input = &kind->inputs[0];
     const ecs_entity_t *entities = NULL;
     int32_t count = 0, result = -1;
     if (input->list) {
