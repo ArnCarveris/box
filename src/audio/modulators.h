@@ -33,7 +33,6 @@ typedef struct box_audio_target_t {
     int32_t member;         /**< Byte offset of the float member in an effect component */
     uint32_t index;         /**< Bus index, effect slot or macro slot the last value went to */
     uint32_t effect;        /**< Kind of effect the last value went to */
-    uint32_t serial;        /**< Serial of the output the last value went to, 0 for none */
     uint64_t ahead;         /**< Frame of the last value scheduled, 0 for none */
     int32_t lane;           /**< First of its lanes, which are sorted by target */
     int32_t lanes;          /**< Number of its lanes */

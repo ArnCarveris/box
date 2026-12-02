@@ -619,7 +619,7 @@ static void box_audio_target_send(
         covered = true;
     }
 
-    if ((!covered && t->held && t->serial == state->serial) || !box_audio_reserve(state)) {
+    if ((!covered && t->held) || !box_audio_reserve(state)) {
         goto done;
     }
 
@@ -638,7 +638,6 @@ static void box_audio_target_send(
 
     a->stats.restores += !covered;
     t->effect = kind;
-    t->serial = state->serial;
     t->held = !covered;
     t->ahead = when > t->ahead ? when : t->ahead;
 
@@ -656,9 +655,7 @@ static void box_audio_target_cancel(
     box_audio_module_t *state,
     box_audio_target_t *t)
 {
-    if (t->serial == state->serial && state->serial && t->ahead &&
-        t->ahead >= state->timeline.clock)
-    {
+    if (t->ahead && t->ahead >= state->timeline.clock) {
         if (box_audio_reserve(state)) {
             box_audio_write_cancel(&state->writer, t->kind == BOX_AUDIO_TARGET_BUS ?
                 BOX_AUDIO_CMD_BUS_SET : (t->kind == BOX_AUDIO_TARGET_MACRO ?
@@ -1037,7 +1034,6 @@ static void box_audio_automation_reset(
     ecs_vec_clear(&a->past);
     for (i = 0; i < ecs_vec_count(&a->targets); i ++) {
         if (why == BOX_AUDIO_TIMELINE_OUTPUT) {
-            t[i].serial = 0;
             t[i].ahead = 0;
             t[i].held = true;
             continue;

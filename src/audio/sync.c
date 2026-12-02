@@ -216,6 +216,7 @@ static void box_audio_reset(
         state->macros.maps[i].sent = false;
     }
 
+    box_audio_timeline_forget(world, state);
     state->serial = serial;
     ecs_os_memset_n(state->sound_used, 0, uint8_t, BOX_AUDIO_SOUND_MAX);
     ecs_map_clear(&state->voices);
