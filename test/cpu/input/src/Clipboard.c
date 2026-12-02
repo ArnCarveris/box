@@ -570,8 +570,12 @@ void Clipboard_backend_shortcut_not_doubled(void) {
     box_input_platform_push(world, &(InputEvent){ .kind = InputKeyDown, .key = KeyCtrlLeft });
     box_input_platform_push(world, &(InputEvent){ .kind = InputKeyDown, .key = KeyV });
     ecs_progress(world, 0);
+    test_str(pasted(world), "platform text");
+    test_int(backend_gets, 1);
+
+    ecs_progress(world, 0);
     test_assert(pasted(world) == NULL);
-    test_int(backend_gets, 0);
+    test_int(backend_gets, 1);
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputPaste, .text = "platform text" });
     ecs_progress(world, 0);

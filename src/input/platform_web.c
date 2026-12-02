@@ -43,11 +43,11 @@ EM_JS(bool, box_web_has_canvas, (void), {
 });
 
 /** Convert a page position to 0..1 of the image of the canvas, which the page scales to fit
- * its element while keeping the aspect ratio.
+ * its element while keeping the aspect ratio, and get the size of that image in CSS pixels.
  *
  * @param x Client x of the event
  * @param y Client y of the event
- * @param out Receives the normalized x and y
+ * @param out Receives the normalized x and y, then the width and height of the image
  */
 EM_JS(void, box_web_canvas_point, (double x, double y, float *out), {
     var c = document.querySelector('#canvas');
@@ -57,6 +57,8 @@ EM_JS(void, box_web_canvas_point, (double x, double y, float *out), {
     var h = Math.max(c.height, 1) * s;
     HEAPF32[out >> 2] = w > 0 ? (x - r.left - (r.width - w) / 2) / w : 0;
     HEAPF32[(out >> 2) + 1] = h > 0 ? (y - r.top - (r.height - h) / 2) / h : 0;
+    HEAPF32[(out >> 2) + 2] = w;
+    HEAPF32[(out >> 2) + 3] = h;
 });
 
 /** Start or stop collecting the text of the paste events of the canvas, and the writes the
@@ -137,39 +139,6 @@ EM_JS(void, box_web_cursor_css, (int shape), {
     document.querySelector('#canvas').style.cursor = names[shape] || 'default';
 });
 
-/** Start pushing the events of the canvas: its surface is stamped on them.
- *
- * @param web The backend state
- */
-static void box_web_begin(
-    const box_web_t *web)
-{
-    box_input_platform_source(web->world, web->surface);
-}
-
-/** Stop stamping the surface of the canvas on pushed events.
- *
- * @param web The backend state
- */
-static void box_web_end(
-    const box_web_t *web)
-{
-    box_input_platform_source(web->world, 0);
-}
-
-/** Get the size in CSS pixels of the image of the canvas, which the page scales to fit its
- * element while keeping the aspect ratio.
- *
- * @param out Receives the width and height
- */
-EM_JS(void, box_web_canvas_image, (float *out), {
-    var c = document.querySelector('#canvas');
-    var r = c.getBoundingClientRect();
-    var s = Math.min(r.width / Math.max(c.width, 1), r.height / Math.max(c.height, 1));
-    HEAPF32[out >> 2] = Math.max(c.width, 1) * s;
-    HEAPF32[(out >> 2) + 1] = Math.max(c.height, 1) * s;
-});
-
 /** Check whether the page has the keyboard focus, which a pointer lock ended by a blur lacks.
  *
  * @return Whether the document has focus
@@ -193,10 +162,8 @@ static bool box_web_key(
     box_web_t *web = ctx;
     bool result;
     box_audio_web_gesture();
-    box_web_begin(web);
-    result = box_input_dom_on_key(web->world, event->code, event->key,
+    result = box_input_dom_on_key(web->world, web->surface, event->code, event->key,
         type == EMSCRIPTEN_EVENT_KEYDOWN, event->repeat, event->ctrlKey || event->metaKey);
-    box_web_end(web);
 
     return result;
 }
@@ -211,17 +178,14 @@ static void box_web_push_move(
     box_web_t *web,
     const EmscriptenMouseEvent *event)
 {
-    float point[2] = { 0, 0 }, image[2] = { 0, 0 };
+    float point[4] = { 0, 0, 0, 0 };
     vec2 position, movement;
     box_web_canvas_point((double)event->clientX, (double)event->clientY, point);
-    box_web_canvas_image(image);
     position[0] = point[0] * web->size[0];
     position[1] = point[1] * web->size[1];
-    movement[0] = image[0] > 0 ? (float)event->movementX * web->size[0] / image[0] : 0;
-    movement[1] = image[1] > 0 ? (float)event->movementY * web->size[1] / image[1] : 0;
-    box_web_begin(web);
-    box_input_dom_on_move(web->world, &web->pointer, position, movement);
-    box_web_end(web);
+    movement[0] = point[2] > 0 ? (float)event->movementX * web->size[0] / point[2] : 0;
+    movement[1] = point[3] > 0 ? (float)event->movementY * web->size[1] / point[3] : 0;
+    box_input_dom_on_move(web->world, web->surface, &web->pointer, position, movement);
 }
 
 /** Push a cursor move.
@@ -283,9 +247,8 @@ static bool box_web_wheel(
 {
     box_web_t *web = ctx;
     (void)type;
-    box_web_begin(web);
-    box_input_dom_on_wheel(web->world, event->deltaX, event->deltaY, (int32_t)event->deltaMode);
-    box_web_end(web);
+    box_input_dom_on_wheel(web->world, web->surface, event->deltaX, event->deltaY,
+        (int32_t)event->deltaMode);
 
     return true;
 }
@@ -326,9 +289,8 @@ static bool box_web_lock(
     bool locked = event->isActive && !strcmp(event->id, "canvas");
     bool exit;
     (void)type;
-    box_web_begin(web);
-    exit = box_input_dom_on_lock(web->world, &web->pointer, locked, box_web_has_focus());
-    box_web_end(web);
+    exit = box_input_dom_on_lock(web->world, web->surface, &web->pointer, locked,
+        box_web_has_focus());
     if (exit) {
         emscripten_exit_pointerlock();
     }
@@ -351,9 +313,7 @@ static bool box_web_lock_error(
     box_web_t *web = ctx;
     (void)type;
     (void)reserved;
-    box_web_begin(web);
-    box_input_dom_on_lock_error(web->world, &web->pointer, box_web_has_focus());
-    box_web_end(web);
+    box_input_dom_on_lock_error(web->world, web->surface, &web->pointer, box_web_has_focus());
 
     return false;
 }

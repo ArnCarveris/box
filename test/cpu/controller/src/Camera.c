@@ -1189,7 +1189,7 @@ void Camera_arrows_turn(void) {
     ecs_add(world, cam, CameraController);
 
     float dt = 1.0f / 60.0f, yaw = 0, av = 0;
-    box_input_glfw_on_key(world, 263, 1);
+    box_input_glfw_on_key(world, 0, 263, 1);
     for (int32_t n = 1; n <= 30; n ++) {
         ecs_progress(world, dt);
         av += (1.5f - av) * (1.0f - expf(-5.0f * dt));
@@ -1203,7 +1203,7 @@ void Camera_arrows_turn(void) {
     test_assert(ecs_get(world, cam, CameraController)->angular_velocity[1] < 1.5f * 0.95f);
     test_assert(ecs_get(world, cam, Position)->z == 0);
 
-    box_input_glfw_on_key(world, 263, 0);
+    box_input_glfw_on_key(world, 0, 263, 0);
     float released = av;
     for (int32_t n = 1; n <= 10; n ++) {
         ecs_progress(world, dt);
@@ -1214,7 +1214,7 @@ void Camera_arrows_turn(void) {
         test_assert(fabsf(ecs_get(world, cam, Rotation)->y - yaw) < 0.0001f);
     }
 
-    box_input_glfw_on_key(world, 262, 1);
+    box_input_glfw_on_key(world, 0, 262, 1);
     for (int32_t n = 0; n < 60; n ++) {
         ecs_progress(world, dt);
     }
@@ -1234,7 +1234,7 @@ void Camera_arrows_pitch(void) {
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
 
-    box_input_glfw_on_key(world, 265, 1);
+    box_input_glfw_on_key(world, 0, 265, 1);
     for (int32_t n = 0; n < 20; n ++) {
         ecs_progress(world, 1.0f / 60.0f);
     }
@@ -1243,8 +1243,8 @@ void Camera_arrows_pitch(void) {
     test_assert(up > 0.1f);
     test_flt(ecs_get(world, cam, Rotation)->y, 0);
 
-    box_input_glfw_on_key(world, 265, 0);
-    box_input_glfw_on_key(world, 264, 1);
+    box_input_glfw_on_key(world, 0, 265, 0);
+    box_input_glfw_on_key(world, 0, 264, 1);
     for (int32_t n = 0; n < 60; n ++) {
         ecs_progress(world, 1.0f / 60.0f);
     }
@@ -1338,7 +1338,7 @@ void Camera_mouse_look_platform(void) {
     float dt = 1.0f / 60.0f;
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     test_flt(ecs_get(world, cam, Rotation)->y, 0);
 
@@ -1370,11 +1370,11 @@ void Camera_key_turn_after_look(void) {
     float dt = 1.0f / 60.0f;
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 80, 100 } });
     ecs_progress(world, dt);
-    box_input_glfw_on_button(world, 1, 0);
+    box_input_glfw_on_button(world, 0, 1, 0);
     ecs_progress(world, dt);
     float yaw = ecs_get(world, cam, Rotation)->y;
 
@@ -1402,7 +1402,7 @@ void Camera_look_with_key_turn(void) {
 
     box_input_key(world, KeyLeft, true);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     av += (1.5f - av) * (1.0f - expf(-5.0f * dt));
     yaw += av * dt;
@@ -1427,7 +1427,7 @@ void Camera_mouse_left_no_look(void) {
     ecs_add(world, cam, CameraController);
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 0, 1);
+    box_input_glfw_on_button(world, 0, 0, 1);
     ecs_progress(world, 0.1f);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 200, 160 } });
     ecs_progress(world, 0.1f);
@@ -1447,7 +1447,7 @@ void Camera_ease_in(void) {
     ecs_add(world, cam, CameraController);
     float dt = 1.0f / 60.0f, z = 0;
 
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     for (int32_t n = 1; n <= 60; n ++) {
         ecs_progress(world, dt);
         float v = 40 * (1.0f - expf(-6.0f * n * dt));
@@ -1476,7 +1476,7 @@ void Camera_ease_out(void) {
     ecs_add(world, cam, CameraController);
     float dt = 1.0f / 60.0f;
 
-    box_input_glfw_on_key(world, 'D', 1);
+    box_input_glfw_on_key(world, 0, 'D', 1);
     for (int32_t n = 0; n < 120; n ++) {
         ecs_progress(world, dt);
     }
@@ -1485,7 +1485,7 @@ void Camera_ease_out(void) {
     float x = ecs_get(world, cam, Position)->x;
     test_assert(v0 > 39.9f);
 
-    box_input_glfw_on_key(world, 'D', 0);
+    box_input_glfw_on_key(world, 0, 'D', 0);
     for (int32_t n = 1; n <= 20; n ++) {
         ecs_progress(world, dt);
         float v = v0 * expf(-18.0f * n * dt);
@@ -1532,8 +1532,8 @@ void Camera_boost_shift_right(void) {
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
 
-    box_input_glfw_on_key(world, 344, 1);
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 344, 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     for (int32_t n = 0; n < 30; n ++) {
         ecs_progress(world, 0.1f);
     }
@@ -1568,7 +1568,7 @@ void Camera_boost_yaw(void) {
     float yaw = ecs_get(world, cam, Rotation)->y;
     float pitch = ecs_get(world, cam, Rotation)->x;
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 0, 0 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, 0.1f);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
     ecs_progress(world, 0.1f);
@@ -1723,7 +1723,7 @@ void Camera_look_release_stops(void) {
     float dt = 1.0f / 60.0f;
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 80, 110 } });
     ecs_progress(world, dt);
@@ -1731,7 +1731,7 @@ void Camera_look_release_stops(void) {
     test_assert(fabsf(r.y - 0.06f) < 0.00001f);
     test_assert(fabsf(r.x + 0.03f) < 0.00001f);
 
-    box_input_glfw_on_button(world, 1, 0);
+    box_input_glfw_on_button(world, 0, 1, 0);
     for (int32_t n = 0; n < 10; n ++) {
         ecs_progress(world, dt);
         test_flt(ecs_get(world, cam, Rotation)->y, r.y);

@@ -168,12 +168,14 @@ Key box_input_glfw_button(
 /** Push a key or button event of a platform.
  *
  * @param world The world
+ * @param surface The surface the event comes from, 0 for none
  * @param key The key, nothing is pushed for KeyNone
  * @param down Whether the key went down
  * @param repeat Whether the platform repeats a held key
  */
 static void box_input_platform_key(
     ecs_world_t *world,
+    ecs_entity_t surface,
     Key key,
     bool down,
     bool repeat)
@@ -181,6 +183,7 @@ static void box_input_platform_key(
     if (key != KeyNone) {
         box_input_platform_push(world, &(InputEvent){
             .kind = down ? InputKeyDown : InputKeyUp,
+            .surface = surface,
             .key = key,
             .repeat = down && repeat
         });
@@ -189,19 +192,21 @@ static void box_input_platform_key(
 
 void box_input_glfw_on_key(
     ecs_world_t *world,
+    ecs_entity_t surface,
     int32_t key,
     int32_t action)
 {
-    box_input_platform_key(world, box_input_glfw_key(key),
+    box_input_platform_key(world, surface, box_input_glfw_key(key),
         action != BOX_GLFW_RELEASE, action == BOX_GLFW_REPEAT);
 }
 
 void box_input_glfw_on_button(
     ecs_world_t *world,
+    ecs_entity_t surface,
     int32_t button,
     int32_t action)
 {
-    box_input_platform_key(world, box_input_glfw_button(button),
+    box_input_platform_key(world, surface, box_input_glfw_button(button),
         action != BOX_GLFW_RELEASE, false);
 }
 
@@ -308,6 +313,7 @@ done:
 
 bool box_input_dom_on_key(
     ecs_world_t *world,
+    ecs_entity_t surface,
     const char *code,
     const char *key,
     bool down,
@@ -317,9 +323,10 @@ bool box_input_dom_on_key(
     Key k = box_input_dom_key(code);
     int32_t text = down && !shortcut ? box_input_dom_char(key) : 0;
     bool function = k >= KeyF1 && k <= KeyF12;
-    box_input_platform_key(world, k, down, repeat);
+    box_input_platform_key(world, surface, k, down, repeat);
     if (text) {
-        box_input_platform_push(world, &(InputEvent){ .kind = InputText, .code = text });
+        box_input_platform_push(world, &(InputEvent){
+            .kind = InputText, .surface = surface, .code = text });
     }
 
     return k != KeyNone && !function && !shortcut;
@@ -327,6 +334,7 @@ bool box_input_dom_on_key(
 
 void box_input_dom_on_wheel(
     ecs_world_t *world,
+    ecs_entity_t surface,
     double dx,
     double dy,
     int32_t mode)
@@ -340,12 +348,14 @@ void box_input_dom_on_wheel(
 
     box_input_platform_push(world, &(InputEvent){
         .kind = InputScroll,
+        .surface = surface,
         .value = { (float)(-dx * scale), (float)(-dy * scale) }
     });
 }
 
 void box_input_dom_on_move(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     const vec2 position,
     const vec2 movement)
@@ -356,11 +366,13 @@ void box_input_dom_on_move(
     }
 
     box_input_platform_push(world, &(InputEvent){
-        .kind = InputMove, .value = { pointer->cursor[0], pointer->cursor[1] } });
+        .kind = InputMove, .surface = surface,
+        .value = { pointer->cursor[0], pointer->cursor[1] } });
 }
 
 bool box_input_dom_on_lock(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     bool locked,
     bool page_focused)
@@ -369,11 +381,13 @@ bool box_input_dom_on_lock(
     bool result = locked && !pointer->want;
     pointer->locked = locked;
     if (locked != was && !result) {
-        box_input_platform_push(world, &(InputEvent){ .kind = InputCaptured, .code = locked });
+        box_input_platform_push(world, &(InputEvent){
+            .kind = InputCaptured, .surface = surface, .code = locked });
     }
 
     if (was && !locked && pointer->want && page_focused) {
-        box_input_platform_push(world, &(InputEvent){ .kind = InputCapture, .code = 0 });
+        box_input_platform_push(world, &(InputEvent){
+            .kind = InputCapture, .surface = surface, .code = 0 });
     }
 
     return result;
@@ -381,10 +395,12 @@ bool box_input_dom_on_lock(
 
 void box_input_dom_on_lock_error(
     ecs_world_t *world,
+    ecs_entity_t surface,
     box_input_dom_pointer_t *pointer,
     bool page_focused)
 {
     if (pointer->want && page_focused) {
-        box_input_platform_push(world, &(InputEvent){ .kind = InputCapture, .code = 0 });
+        box_input_platform_push(world, &(InputEvent){
+            .kind = InputCapture, .surface = surface, .code = 0 });
     }
 }

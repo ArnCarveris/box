@@ -98,7 +98,6 @@ typedef struct InputDevice {
     ecs_entity_t screen;           /**< Target of the mouse events, focused for keyboard events */
     ecs_vec_t text;                /**< char of the text typed this frame, without terminator */
     ecs_vec_t surfaces;            /**< box_input_surface_t of the surfaces that sent events */
-    ecs_entity_t source;           /**< Surface stamped on pushed events that name none */
     ecs_entity_t capture_surface;  /**< Surface the backend captured the cursor in */
     bool capture_applied;          /**< The backend was asked to capture the cursor */
     bool blocked[3];               /**< The last press of a mouse button hit a blocking element */
@@ -148,16 +147,6 @@ void box_input_actions_import(
  */
 InputDevice* box_input_device(
     ecs_world_t *world);
-
-/** Set the surface that platform events pushed from now on come from, for events that do not
- * name one. Window callbacks set it around their pushes.
- *
- * @param world The world
- * @param surface The surface, 0 for none
- */
-void box_input_platform_source(
-    ecs_world_t *world,
-    ecs_entity_t surface);
 
 /** Free the text of the events of a queue and empty it.
  *

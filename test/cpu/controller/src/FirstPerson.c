@@ -1097,7 +1097,7 @@ void FirstPerson_arrows_turn(void) {
     test_flt(c->turn_deceleration, 15);
 
     float dt = 1.0f / 60.0f, yaw = 0, av = 0;
-    box_input_glfw_on_key(world, 263, 1);
+    box_input_glfw_on_key(world, 0, 263, 1);
     for (int32_t n = 1; n <= 20; n ++) {
         ecs_progress(world, dt);
         av += (1.5f - av) * (1.0f - expf(-5.0f * dt));
@@ -1105,8 +1105,8 @@ void FirstPerson_arrows_turn(void) {
         test_assert(fabsf(ecs_get(world, fp, Rotation)->y - yaw) < 0.0001f);
     }
 
-    box_input_glfw_on_key(world, 263, 0);
-    box_input_glfw_on_key(world, 264, 1);
+    box_input_glfw_on_key(world, 0, 263, 0);
+    box_input_glfw_on_key(world, 0, 264, 1);
     for (int32_t n = 0; n < 20; n ++) {
         ecs_progress(world, dt);
     }
@@ -1186,7 +1186,7 @@ void FirstPerson_look_release_stops(void) {
     float dt = 1.0f / 60.0f;
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 100, 100 } });
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, dt);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 120, 90 } });
     ecs_progress(world, dt);
@@ -1194,7 +1194,7 @@ void FirstPerson_look_release_stops(void) {
     test_assert(fabsf(r.y + 0.06f) < 0.00001f);
     test_assert(fabsf(r.x - 0.03f) < 0.00001f);
 
-    box_input_glfw_on_button(world, 1, 0);
+    box_input_glfw_on_button(world, 0, 1, 0);
     for (int32_t n = 0; n < 10; n ++) {
         ecs_progress(world, dt);
         test_flt(ecs_get(world, fp, Rotation)->y, r.y);

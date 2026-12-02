@@ -198,19 +198,19 @@ void Platform_glfw_key_press_release(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyW].down, true);
     test_bool(in->keys[KeyW].pressed, true);
 
-    box_input_glfw_on_key(world, 'W', 2);
+    box_input_glfw_on_key(world, 0, 'W', 2);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyW].down, true);
     test_bool(in->keys[KeyW].pressed, false);
 
-    box_input_glfw_on_key(world, 'W', 0);
+    box_input_glfw_on_key(world, 0, 'W', 0);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyW].down, false);
@@ -224,8 +224,8 @@ void Platform_glfw_key_unknown_ignored(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_glfw_on_key(world, 161, 1);
-    box_input_glfw_on_button(world, 5, 1);
+    box_input_glfw_on_key(world, 0, 161, 1);
+    box_input_glfw_on_button(world, 0, 5, 1);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     for (int32_t i = 0; i < BOX_KEY_COUNT; i ++) {
@@ -240,14 +240,14 @@ void Platform_glfw_button_press_release(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_glfw_on_button(world, 1, 1);
+    box_input_glfw_on_button(world, 0, 1, 1);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyMouseRight].down, true);
     test_bool(in->keys[KeyMouseRight].pressed, true);
     test_bool(in->keys[KeyMouseLeft].down, false);
 
-    box_input_glfw_on_button(world, 1, 0);
+    box_input_glfw_on_button(world, 0, 1, 0);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyMouseRight].down, false);
@@ -261,13 +261,13 @@ void Platform_dom_key_text(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    test_bool(box_input_dom_on_key(world, "KeyA", "a", true, false, false), true);
+    test_bool(box_input_dom_on_key(world, 0, "KeyA", "a", true, false, false), true);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyA].pressed, true);
     test_str(in->text, "a");
 
-    test_bool(box_input_dom_on_key(world, "KeyA", "a", false, false, false), true);
+    test_bool(box_input_dom_on_key(world, 0, "KeyA", "a", false, false, false), true);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyA].released, true);
@@ -281,9 +281,9 @@ void Platform_dom_key_utf8_text(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_dom_on_key(world, "KeyE", "\xc3\xa9", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xe2\x82\xac", true, false, false);
-    box_input_dom_on_key(world, "Enter", "Enter", true, false, false);
+    box_input_dom_on_key(world, 0, "KeyE", "\xc3\xa9", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xe2\x82\xac", true, false, false);
+    box_input_dom_on_key(world, 0, "Enter", "Enter", true, false, false);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyE].down, true);
@@ -298,7 +298,7 @@ void Platform_dom_key_shortcut(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    test_bool(box_input_dom_on_key(world, "KeyR", "r", true, false, true), false);
+    test_bool(box_input_dom_on_key(world, 0, "KeyR", "r", true, false, true), false);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyR].down, true);
@@ -312,8 +312,8 @@ void Platform_dom_key_function_not_consumed(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    test_bool(box_input_dom_on_key(world, "F5", "F5", true, false, false), false);
-    test_bool(box_input_dom_on_key(world, "Unidentified", "", true, false, false), false);
+    test_bool(box_input_dom_on_key(world, 0, "F5", "F5", true, false, false), false);
+    test_bool(box_input_dom_on_key(world, 0, "Unidentified", "", true, false, false), false);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyF5].down, true);
@@ -327,7 +327,7 @@ void Platform_dom_key_grave(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    test_bool(box_input_dom_on_key(world, "Backquote", "`", true, false, false), true);
+    test_bool(box_input_dom_on_key(world, 0, "Backquote", "`", true, false, false), true);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyGrave].pressed, true);
@@ -341,9 +341,9 @@ void Platform_dom_key_repeat(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_dom_on_key(world, "KeyX", "x", true, false, false);
+    box_input_dom_on_key(world, 0, "KeyX", "x", true, false, false);
     ecs_progress(world, 0);
-    box_input_dom_on_key(world, "KeyX", "x", true, true, false);
+    box_input_dom_on_key(world, 0, "KeyX", "x", true, true, false);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->keys[KeyX].down, true);
@@ -358,20 +358,20 @@ void Platform_dom_wheel(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_dom_on_wheel(world, 0, 100, 0);
+    box_input_dom_on_wheel(world, 0, 0, 100, 0);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.scroll[0], 0);
     test_flt(in->mouse.scroll[1], -1);
 
-    box_input_dom_on_wheel(world, -6, -3, 1);
+    box_input_dom_on_wheel(world, 0, -6, -3, 1);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.scroll[0], 2);
     test_flt(in->mouse.scroll[1], 1);
 
-    box_input_dom_on_wheel(world, 0, 1, 2);
-    box_input_dom_on_wheel(world, 0, 50, 0);
+    box_input_dom_on_wheel(world, 0, 0, 1, 2);
+    box_input_dom_on_wheel(world, 0, 0, 50, 0);
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.scroll[1], -1.5f);
@@ -389,19 +389,19 @@ void Platform_binding_action(void) {
     ecs_entity_t b = ecs_new(world);
     ecs_set(world, b, Binding, { .action = console, .key = KeyGrave });
 
-    box_input_glfw_on_key(world, 96, 1);
+    box_input_glfw_on_key(world, 0, 96, 1);
     ecs_progress(world, 0);
     const ActionState *s = ecs_get(world, console, ActionState);
     test_bool(s->down, true);
     test_bool(s->pressed, true);
 
-    box_input_glfw_on_key(world, 96, 0);
+    box_input_glfw_on_key(world, 0, 96, 0);
     ecs_progress(world, 0);
     s = ecs_get(world, console, ActionState);
     test_bool(s->down, false);
     test_bool(s->released, true);
 
-    box_input_dom_on_key(world, "Backquote", "`", true, false, false);
+    box_input_dom_on_key(world, 0, "Backquote", "`", true, false, false);
     ecs_progress(world, 0);
     s = ecs_get(world, console, ActionState);
     test_bool(s->pressed, true);
@@ -419,21 +419,21 @@ void Platform_binding_modifier(void) {
     ecs_entity_t b = ecs_new(world);
     ecs_set(world, b, Binding, { .action = save, .key = KeyS, .ctrl = true });
 
-    box_input_glfw_on_key(world, 'S', 1);
+    box_input_glfw_on_key(world, 0, 'S', 1);
     ecs_progress(world, 0);
     test_bool(ecs_get(world, save, ActionState)->down, false);
 
-    box_input_glfw_on_key(world, 'S', 0);
-    box_input_glfw_on_key(world, 345, 1);
+    box_input_glfw_on_key(world, 0, 'S', 0);
+    box_input_glfw_on_key(world, 0, 345, 1);
     ecs_progress(world, 0);
-    box_input_glfw_on_key(world, 'S', 1);
+    box_input_glfw_on_key(world, 0, 'S', 1);
     ecs_progress(world, 0);
     test_bool(ecs_get(world, save, ActionState)->down, true);
 
-    box_input_glfw_on_key(world, 345, 0);
-    box_input_glfw_on_key(world, 'S', 0);
-    box_input_dom_on_key(world, "ControlLeft", "Control", true, false, true);
-    box_input_dom_on_key(world, "KeyS", "s", true, false, true);
+    box_input_glfw_on_key(world, 0, 345, 0);
+    box_input_glfw_on_key(world, 0, 'S', 0);
+    box_input_dom_on_key(world, 0, "ControlLeft", "Control", true, false, true);
+    box_input_dom_on_key(world, 0, "KeyS", "s", true, false, true);
     ecs_progress(world, 0);
     test_bool(ecs_get(world, save, ActionState)->down, true);
 
@@ -454,22 +454,22 @@ void Platform_camera_keys_like_synthetic(void) {
 
     for (int32_t frame = 0; frame < 8; frame ++) {
         if (frame == 0) {
-            box_input_glfw_on_key(platform, 'W', 1);
+            box_input_glfw_on_key(platform, 0, 'W', 1);
             box_input_key(synthetic, KeyW, true);
         } else if (frame == 2) {
-            box_input_glfw_on_key(platform, 'D', 1);
-            box_input_glfw_on_key(platform, 340, 1);
+            box_input_glfw_on_key(platform, 0, 'D', 1);
+            box_input_glfw_on_key(platform, 0, 340, 1);
             box_input_key(synthetic, KeyD, true);
             box_input_key(synthetic, KeyShiftLeft, true);
         } else if (frame == 3) {
-            box_input_glfw_on_key(platform, 'E', 1);
-            box_input_glfw_on_key(platform, 'W', 2);
+            box_input_glfw_on_key(platform, 0, 'E', 1);
+            box_input_glfw_on_key(platform, 0, 'W', 2);
             box_input_key(synthetic, KeyE, true);
         } else if (frame == 5) {
-            box_input_glfw_on_key(platform, 'W', 0);
-            box_input_glfw_on_key(platform, 'D', 0);
-            box_input_glfw_on_key(platform, 340, 0);
-            box_input_glfw_on_key(platform, 'E', 0);
+            box_input_glfw_on_key(platform, 0, 'W', 0);
+            box_input_glfw_on_key(platform, 0, 'D', 0);
+            box_input_glfw_on_key(platform, 0, 340, 0);
+            box_input_glfw_on_key(platform, 0, 'E', 0);
             box_input_key(synthetic, KeyW, false);
             box_input_key(synthetic, KeyD, false);
             box_input_key(synthetic, KeyShiftLeft, false);
@@ -514,12 +514,12 @@ void Platform_camera_look_like_synthetic(void) {
         if (frame == 0) {
             box_input_platform_push(platform, &(InputEvent){
                 .kind = InputMove, .value = { 100, 100 } });
-            box_input_glfw_on_button(platform, 1, 1);
+            box_input_glfw_on_button(platform, 0, 1, 1);
         } else if (frame <= 4) {
             box_input_platform_push(platform, &(InputEvent){
                 .kind = InputMove, .value = { 100 + 25.0f * frame, 100 + 12.5f * frame } });
         } else if (frame == 5) {
-            box_input_glfw_on_button(platform, 1, 0);
+            box_input_glfw_on_button(platform, 0, 1, 0);
         }
 
         ecs_progress(platform, 0.5f);
@@ -547,7 +547,7 @@ void Platform_camera_look_needs_right_button(void) {
     ecs_entity_t cam = ecs_new(world);
     ecs_add(world, cam, CameraController);
 
-    box_input_glfw_on_button(world, 0, 1);
+    box_input_glfw_on_button(world, 0, 0, 1);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 10, 10 } });
     ecs_progress(world, 0.5f);
     box_input_platform_push(world, &(InputEvent){ .kind = InputMove, .value = { 90, 50 } });
@@ -574,17 +574,17 @@ void Platform_camera_dom_like_synthetic(void) {
 
     for (int32_t frame = 0; frame < 6; frame ++) {
         if (frame == 0) {
-            box_input_dom_on_key(platform, "KeyS", "s", true, false, false);
-            box_input_dom_on_key(platform, "KeyQ", "q", true, false, false);
+            box_input_dom_on_key(platform, 0, "KeyS", "s", true, false, false);
+            box_input_dom_on_key(platform, 0, "KeyQ", "q", true, false, false);
             box_input_key(synthetic, KeyS, true);
             box_input_key(synthetic, KeyQ, true);
         } else if (frame == 1) {
-            box_input_dom_on_key(platform, "ShiftLeft", "Shift", true, false, false);
+            box_input_dom_on_key(platform, 0, "ShiftLeft", "Shift", true, false, false);
             box_input_key(synthetic, KeyShiftLeft, true);
         } else if (frame == 3) {
-            box_input_dom_on_key(platform, "KeyS", "s", false, false, false);
-            box_input_dom_on_key(platform, "KeyQ", "q", false, false, false);
-            box_input_dom_on_key(platform, "ShiftLeft", "Shift", false, false, false);
+            box_input_dom_on_key(platform, 0, "KeyS", "s", false, false, false);
+            box_input_dom_on_key(platform, 0, "KeyQ", "q", false, false, false);
+            box_input_dom_on_key(platform, 0, "ShiftLeft", "Shift", false, false, false);
             box_input_key(synthetic, KeyS, false);
             box_input_key(synthetic, KeyQ, false);
             box_input_key(synthetic, KeyShiftLeft, false);
@@ -620,7 +620,7 @@ void Platform_camera_focus_lost_stops(void) {
     cc->acceleration = 1e9f;
     cc->deceleration = 1e9f;
 
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     ecs_progress(world, 0.5f);
     test_flt(ecs_get(world, cam, Position)->z, -5);
 
@@ -628,12 +628,12 @@ void Platform_camera_focus_lost_stops(void) {
     ecs_progress(world, 0.5f);
     test_flt(ecs_get(world, cam, Position)->z, -5);
 
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     ecs_progress(world, 0.5f);
     test_flt(ecs_get(world, cam, Position)->z, -5);
 
     box_input_platform_push(world, &(InputEvent){ .kind = InputFocus, .code = 1 });
-    box_input_glfw_on_key(world, 'W', 1);
+    box_input_glfw_on_key(world, 0, 'W', 1);
     ecs_progress(world, 0.5f);
     test_flt(ecs_get(world, cam, Position)->z, -10);
 
@@ -1180,20 +1180,20 @@ void Platform_dom_lock_moves_past_edge(void) {
     dom_pointer = (box_input_dom_pointer_t){0};
     box_input_platform_set(world, &(box_input_platform_t){ .capture = DomCapture });
     box_input_platform_push(world, &(InputEvent){ .kind = InputResize, .value = {800, 600} });
-    box_input_dom_on_move(world, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
     ecs_singleton_get_mut(world, Input)->capture = true;
     ecs_singleton_modified(world, Input);
     ecs_progress(world, 0);
     test_bool(dom_pointer.want, true);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
 
-    test_bool(box_input_dom_on_lock(world, &dom_pointer, true, true), false);
+    test_bool(box_input_dom_on_lock(world, 0, &dom_pointer, true, true), false);
     ecs_progress(world, 0);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
 
     float x = 400;
     for (int32_t i = 0; i < 4; i ++) {
-        box_input_dom_on_move(world, &dom_pointer, (vec2){799, 300}, (vec2){250, -20});
+        box_input_dom_on_move(world, 0, &dom_pointer, (vec2){799, 300}, (vec2){250, -20});
         ecs_progress(world, 0);
         x += 250;
         const Input *in = ecs_singleton_get(world, Input);
@@ -1216,21 +1216,21 @@ void Platform_dom_lock_escape_no_jump(void) {
     dom_releases = 0;
     box_input_platform_set(world, &(box_input_platform_t){ .capture = DomCapture });
     box_input_platform_push(world, &(InputEvent){ .kind = InputResize, .value = {800, 600} });
-    box_input_dom_on_move(world, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
     ecs_singleton_get_mut(world, Input)->capture = true;
     ecs_singleton_modified(world, Input);
     ecs_progress(world, 0);
-    box_input_dom_on_lock(world, &dom_pointer, true, true);
+    box_input_dom_on_lock(world, 0, &dom_pointer, true, true);
     ecs_progress(world, 0);
     for (int32_t i = 0; i < 10; i ++) {
-        box_input_dom_on_move(world, &dom_pointer, (vec2){799, 300}, (vec2){300, 0});
+        box_input_dom_on_move(world, 0, &dom_pointer, (vec2){799, 300}, (vec2){300, 0});
         ecs_progress(world, 0);
     }
 
     test_flt(ecs_singleton_get(world, Input)->mouse.position[0], 3400);
 
-    test_bool(box_input_dom_on_lock(world, &dom_pointer, false, true), false);
-    box_input_dom_on_move(world, &dom_pointer, (vec2){120, 80}, (vec2){5, 5});
+    test_bool(box_input_dom_on_lock(world, 0, &dom_pointer, false, true), false);
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){120, 80}, (vec2){5, 5});
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.position[0], 120);
@@ -1242,7 +1242,7 @@ void Platform_dom_lock_escape_no_jump(void) {
     test_int(dom_releases, 1);
     test_bool(dom_pointer.want, false);
 
-    box_input_dom_on_move(world, &dom_pointer, (vec2){125, 83}, (vec2){5, 3});
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){125, 83}, (vec2){5, 3});
     ecs_progress(world, 0);
     in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.delta[0], 5);
@@ -1258,12 +1258,12 @@ void Platform_dom_release_no_jump(void) {
 
     dom_pointer = (box_input_dom_pointer_t){0};
     box_input_platform_set(world, &(box_input_platform_t){ .capture = DomCapture });
-    box_input_dom_on_move(world, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){400, 300}, (vec2){0, 0});
     ecs_singleton_get_mut(world, Input)->capture = true;
     ecs_singleton_modified(world, Input);
     ecs_progress(world, 0);
-    box_input_dom_on_lock(world, &dom_pointer, true, true);
-    box_input_dom_on_move(world, &dom_pointer, (vec2){400, 300}, (vec2){900, 0});
+    box_input_dom_on_lock(world, 0, &dom_pointer, true, true);
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){400, 300}, (vec2){900, 0});
     ecs_progress(world, 0);
 
     ecs_singleton_get_mut(world, Input)->capture = false;
@@ -1272,12 +1272,12 @@ void Platform_dom_release_no_jump(void) {
     test_bool(dom_pointer.want, false);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
 
-    box_input_dom_on_move(world, &dom_pointer, (vec2){400, 300}, (vec2){50, 0});
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){400, 300}, (vec2){50, 0});
     ecs_progress(world, 0);
     test_flt(ecs_singleton_get(world, Input)->mouse.position[0], 1350);
 
-    box_input_dom_on_lock(world, &dom_pointer, false, true);
-    box_input_dom_on_move(world, &dom_pointer, (vec2){410, 300}, (vec2){10, 0});
+    box_input_dom_on_lock(world, 0, &dom_pointer, false, true);
+    box_input_dom_on_move(world, 0, &dom_pointer, (vec2){410, 300}, (vec2){10, 0});
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_flt(in->mouse.position[0], 410);
@@ -1297,10 +1297,10 @@ void Platform_dom_blur_keeps_request(void) {
     ecs_singleton_get_mut(world, Input)->capture = true;
     ecs_singleton_modified(world, Input);
     ecs_progress(world, 0);
-    box_input_dom_on_lock(world, &dom_pointer, true, true);
+    box_input_dom_on_lock(world, 0, &dom_pointer, true, true);
     ecs_progress(world, 0);
 
-    box_input_dom_on_lock(world, &dom_pointer, false, false);
+    box_input_dom_on_lock(world, 0, &dom_pointer, false, false);
     box_input_platform_push(world, &(InputEvent){ .kind = InputFocus, .code = 0 });
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
@@ -1313,7 +1313,7 @@ void Platform_dom_blur_keeps_request(void) {
     test_bool(dom_pointer.want, true);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
 
-    box_input_dom_on_lock(world, &dom_pointer, true, true);
+    box_input_dom_on_lock(world, 0, &dom_pointer, true, true);
     ecs_progress(world, 0);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, true);
 
@@ -1327,17 +1327,17 @@ void Platform_dom_unwanted_lock(void) {
 
     dom_pointer = (box_input_dom_pointer_t){0};
     box_input_platform_set(world, &(box_input_platform_t){ .capture = DomCapture });
-    test_bool(box_input_dom_on_lock(world, &dom_pointer, true, true), true);
+    test_bool(box_input_dom_on_lock(world, 0, &dom_pointer, true, true), true);
     ecs_progress(world, 0);
     test_bool(ecs_singleton_get(world, Input)->mouse.captured, false);
 
-    box_input_dom_on_lock(world, &dom_pointer, false, true);
+    box_input_dom_on_lock(world, 0, &dom_pointer, false, true);
     ecs_singleton_get_mut(world, Input)->capture = true;
     ecs_singleton_modified(world, Input);
     ecs_progress(world, 0);
     test_bool(dom_pointer.want, true);
 
-    box_input_dom_on_lock_error(world, &dom_pointer, true);
+    box_input_dom_on_lock_error(world, 0, &dom_pointer, true);
     ecs_progress(world, 0);
     const Input *in = ecs_singleton_get(world, Input);
     test_bool(in->capture, false);
@@ -1352,13 +1352,13 @@ void Platform_dom_key_ill_formed(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    box_input_dom_on_key(world, "Unidentified", "\xED\xA0\x80", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xC0\xAF", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\x80", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xC0", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xF0\x9F\x98", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xF0\x9F\x98\x80", true, false, false);
-    box_input_dom_on_key(world, "Unidentified", "\xEF\xBF\xBD", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xED\xA0\x80", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xC0\xAF", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\x80", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xC0", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xF0\x9F\x98", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xF0\x9F\x98\x80", true, false, false);
+    box_input_dom_on_key(world, 0, "Unidentified", "\xEF\xBF\xBD", true, false, false);
     ecs_progress(world, 0);
     test_str(ecs_singleton_get(world, Input)->text, "\xF0\x9F\x98\x80\xEF\xBF\xBD");
 
