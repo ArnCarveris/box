@@ -129,60 +129,6 @@ static void defaults_of(
     ecs_delete(world, e);
 }
 
-void WaterSpectrum_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, WaterSpectrum);
-    const WaterSpectrum *s = ecs_get(world, e, WaterSpectrum);
-    test_assert(s != NULL);
-    test_flt(s->wind_speed, BOX_MATERIAL_SPECTRUM_WIND_SPEED);
-    test_flt(s->wind_speed, 4);
-    test_flt(s->wind_direction[0], 1);
-    test_flt(s->wind_direction[1], 0);
-    test_flt(s->size, BOX_MATERIAL_SPECTRUM_SIZE);
-    test_flt(s->size, 32);
-    test_int(s->cascades, BOX_MATERIAL_SPECTRUM_CASCADES);
-    test_int(s->cascades, 2);
-    test_int(s->resolution, BOX_MATERIAL_SPECTRUM_RESOLUTION);
-    test_int(s->resolution, 128);
-    test_flt(s->directionality, BOX_MATERIAL_SPECTRUM_DIRECTIONALITY);
-    test_flt(s->amplitude, 1);
-    test_uint(s->seed, 0);
-    test_flt(s->detail, BOX_MATERIAL_SPECTRUM_DETAIL);
-
-    ecs_fini(world);
-}
-
-void WaterSpectrum_reflection(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "spectrum",
-        "using box.material\n"
-        "sea {\n"
-        "  Water: {}\n"
-        "  WaterSpectrum: {wind_speed: 7, wind_direction: {0, 1}, size: 64, cascades: 3,"
-        " resolution: 256, directionality: 0.5, amplitude: 2, seed: 9, detail: 0.5}\n"
-        "}\n", NULL) == 0);
-
-    const WaterSpectrum *s = ecs_get(world, ecs_lookup(world, "sea"), WaterSpectrum);
-    test_assert(s != NULL);
-    test_flt(s->wind_speed, 7);
-    test_flt(s->wind_direction[0], 0);
-    test_flt(s->wind_direction[1], 1);
-    test_flt(s->size, 64);
-    test_int(s->cascades, 3);
-    test_int(s->resolution, 256);
-    test_flt(s->directionality, 0.5f);
-    test_flt(s->amplitude, 2);
-    test_uint(s->seed, 9);
-    test_flt(s->detail, 0.5f);
-
-    ecs_fini(world);
-}
-
 void WaterSpectrum_inherited(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

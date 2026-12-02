@@ -254,54 +254,6 @@ static void planet_defaults(
     ecs_fini(world);
 }
 
-void PlanetAtmosphere_defaults(void) {
-    // planet_atmosphere/component
-    PlanetAtmosphere p;
-    planet_defaults(&p);
-    test_uint(p.sun, 0);
-    test_flt(p.radius, 1.0f);
-    test_flt(p.planet_radius, 6360.0f);
-    test_flt(p.thickness, 100.0f);
-    test_flt(p.rayleigh.scale_height, 8.0f);
-    test_flt(p.rayleigh.scattering_scale, 1.0f);
-    test_flt(p.mie.scale_height, 1.2f);
-    test_flt(p.mie.anisotropy, 0.8f);
-    test_flt(p.mie.scattering_scale, 1.0f);
-    test_int(p.mie.tint.r, 255);
-    test_int(p.mie.tint.g, 255);
-    test_int(p.mie.tint.b, 255);
-    test_flt(p.ozone_scale, 1.0f);
-    test_int(p.ground_albedo.r, 77);
-    test_int(p.ground_albedo.g, 77);
-    test_int(p.ground_albedo.b, 77);
-    test_flt(p.intensity, 1.0f);
-    test_flt(p.sun_radius, 0.266f);
-}
-
-void PlanetAtmosphere_script_defaults(void) {
-    // planet_atmosphere/component
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "planet_atmosphere_defaults",
-        "using box.atmosphere\n"
-        "planet {\n"
-        "  PlanetAtmosphere: {radius: 2, rayleigh: {scale_height: 4}}\n"
-        "}\n", NULL) == 0);
-    ecs_entity_t planet = ecs_lookup(world, "planet");
-    test_assert(planet != 0);
-    const PlanetAtmosphere *p = ecs_get(world, planet, PlanetAtmosphere);
-    test_assert(p != NULL);
-    test_flt(p->radius, 2.0f);
-    test_flt(p->planet_radius, 6360.0f);
-    test_flt(p->thickness, 100.0f);
-    test_flt(p->rayleigh.scale_height, 4.0f);
-    test_flt(p->rayleigh.scattering_scale, 1.0f);
-    test_flt(p->mie.anisotropy, 0.8f);
-    test_flt(p->intensity, 1.0f);
-    test_flt(p->sun_radius, 0.266f);
-    ecs_fini(world);
-}
-
 void PlanetAtmosphere_status_follows_component(void) {
     // planet_atmosphere/status
     ecs_world_t *world = ecs_init();

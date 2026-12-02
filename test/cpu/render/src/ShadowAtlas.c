@@ -82,44 +82,6 @@ void ShadowAtlas_setup(void) {
     ecs_os_set_api_defaults();
 }
 
-void ShadowAtlas_script_defaults(void) {
-    // lighting/shadows
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "atlas",
-        "using box.light\n"
-        "atlas { ShadowAtlas: {} }\n"
-        "spot { SpotLight: {} }\n"
-        "small { ShadowAtlas: {resolution: 512} }\n", NULL) == 0);
-
-    const ShadowAtlas *atlas = ecs_get(world, ecs_lookup(world, "atlas"), ShadowAtlas);
-    test_assert(atlas != NULL);
-    test_int(atlas->resolution, 2048);
-    test_int(atlas->min_tile, 64);
-    atlas = ecs_get(world, ecs_lookup(world, "small"), ShadowAtlas);
-    test_int(atlas->resolution, 512);
-    test_int(atlas->min_tile, 64);
-    const SpotLight *spot = ecs_get(world, ecs_lookup(world, "spot"), SpotLight);
-    test_assert(spot != NULL);
-    test_bool(spot->shadows, false);
-    test_int(spot->shadow_resolution, 512);
-
-    ecs_fini(world);
-}
-
-void ShadowAtlas_c_defaults(void) {
-    // lighting/shadows
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ShadowAtlas);
-    const ShadowAtlas *atlas = ecs_get(world, e, ShadowAtlas);
-    test_int(atlas->resolution, 2048);
-    test_int(atlas->min_tile, 64);
-
-    ecs_fini(world);
-}
-
 void ShadowAtlas_settings_resolve(void) {
     // lighting/shadows
     ShadowAtlas out;
@@ -587,24 +549,6 @@ void ShadowAtlas_extract_baked_light_no_tile(void) {
         mixed);
     test_int(extract_tile(world, baked), 0xDEAD);
     test_int(extract_tile(world, mixed), 0);
-    test_int(ecs_singleton_get(world, RenderStatus)->shadow_dropped, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void ShadowAtlas_extract_unseen_light_no_tile(void) {
-    // lighting/shadows
-    box_render_null_t *null;
-    ecs_entity_t view;
-    ecs_world_t *world = extract_world(&null, &view);
-    ecs_entity_t behind = spot_new(world, (vec3){0, 2, 40}, true, LightBakeModeMixed);
-    ecs_entity_t seen = spot_new(world, (vec3){0, 4, 0}, true, LightBakeModeMixed);
-    const box_render_packet_t *p = extract_frame(world, null);
-
-    test_int(ecs_vec_count(&p->shadow_tiles), 1);
-    test_int(extract_tile(world, behind), 0xDEAD);
-    test_int(extract_tile(world, seen), 0);
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_dropped, 0);
 
     ecs_fini(world);

@@ -153,94 +153,6 @@ static WaterWaves swell(void)
     return result;
 }
 
-void WaterWaves_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "waves",
-        "using box.material\n"
-        "pond {\n"
-        "  Water: {}\n"
-        "  WaterWaves: {waves: [{direction: {0, 1}, wavelength: 12, amplitude: 0.3,"
-        " steepness: 0.4, speed: 2}, {wavelength: 3, amplitude: 0.05}], detail: 0.5}\n"
-        "  WaterFlow: {velocity: {0.5, -1}}\n"
-        "}\n", NULL) == 0);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, WaterWaves);
-    const WaterWaves *w = ecs_get(world, added, WaterWaves);
-    test_assert(w != NULL);
-    test_flt(w->detail, BOX_MATERIAL_WATER_WAVES_DETAIL);
-    test_flt(w->detail, 1);
-    int32_t i;
-    for (i = 0; i < BOX_MATERIAL_WATER_WAVES; i ++) {
-        test_flt(w->waves[i].direction[0], 0);
-        test_flt(w->waves[i].direction[1], 0);
-        test_flt(w->waves[i].wavelength, 0);
-        test_flt(w->waves[i].amplitude, 0);
-        test_flt(w->waves[i].steepness, 0);
-        test_flt(w->waves[i].speed, 0);
-    }
-
-    ecs_add(world, added, WaterFlow);
-    test_flt(ecs_get(world, added, WaterFlow)->velocity[0], 0);
-    test_flt(ecs_get(world, added, WaterFlow)->velocity[1], 0);
-
-    ecs_entity_t pond = ecs_lookup(world, "pond");
-    w = ecs_get(world, pond, WaterWaves);
-    test_assert(w != NULL);
-    test_flt(w->detail, 0.5f);
-    test_flt(w->waves[0].direction[0], 0);
-    test_flt(w->waves[0].direction[1], 1);
-    test_flt(w->waves[0].wavelength, 12);
-    test_flt(w->waves[0].amplitude, 0.3f);
-    test_flt(w->waves[0].steepness, 0.4f);
-    test_flt(w->waves[0].speed, 2);
-    test_flt(w->waves[1].wavelength, 3);
-    test_flt(w->waves[1].amplitude, 0.05f);
-    test_flt(w->waves[2].wavelength, 0);
-    test_flt(ecs_get(world, pond, WaterFlow)->velocity[0], 0.5f);
-    test_flt(ecs_get(world, pond, WaterFlow)->velocity[1], -1);
-
-    /* Reflection knows the members */
-    const EcsStruct *s = ecs_get(world, ecs_id(WaterWave), EcsStruct);
-    test_assert(s != NULL);
-    test_int(ecs_vec_count(&s->members), 5);
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 0)->name, "direction");
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 1)->name, "wavelength");
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 2)->name, "amplitude");
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 3)->name, "steepness");
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 4)->name, "speed");
-    s = ecs_get(world, ecs_id(WaterWaves), EcsStruct);
-    test_assert(s != NULL);
-    test_int(ecs_vec_count(&s->members), 2);
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 0)->name, "waves");
-    test_int(ecs_vec_get_t(&s->members, ecs_member_t, 0)->count, BOX_MATERIAL_WATER_WAVES);
-    test_uint(ecs_vec_get_t(&s->members, ecs_member_t, 0)->type, ecs_id(WaterWave));
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 1)->name, "detail");
-    s = ecs_get(world, ecs_id(WaterFlow), EcsStruct);
-    test_assert(s != NULL);
-    test_int(ecs_vec_count(&s->members), 2);
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 0)->name, "velocity");
-    test_str(ecs_vec_get_t(&s->members, ecs_member_t, 1)->name, "textures");
-    test_assert(ecs_lookup(world, "box.material.WaterWaves") == ecs_id(WaterWaves));
-    test_assert(ecs_lookup(world, "box.material.WaterFlow") == ecs_id(WaterFlow));
-
-    /* Instances inherit both like Water */
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    ecs_add(world, prefab, Water);
-    WaterWaves waves = swell();
-    ecs_set_ptr(world, prefab, WaterWaves, &waves);
-    ecs_set(world, prefab, WaterFlow, {{1, 2}});
-    ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
-    test_bool(ecs_owns(world, instance, WaterWaves), false);
-    test_bool(ecs_owns(world, instance, WaterFlow), false);
-    test_flt(ecs_get(world, instance, WaterWaves)->waves[0].wavelength, 8);
-    test_flt(ecs_get(world, instance, WaterFlow)->velocity[1], 2);
-
-    ecs_fini(world);
-}
-
 void WaterWaves_resolve(void) {
     float dir[2];
     double k, omega;
@@ -640,41 +552,6 @@ void WaterWaves_prefab_instances(void) {
 
     ecs_fini(world);
     box_render_null_free(null);
-}
-
-void WaterWaves_flow_textures_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "flow",
-        "using box.material\n"
-        "brook {\n"
-        "  Water: {}\n"
-        "  WaterFlow: {velocity: {0.5, -1}, textures: true}\n"
-        "}\n", NULL) == 0);
-
-    /* A constructed WaterFlow keeps its textures still */
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, WaterFlow);
-    test_bool(ecs_get(world, added, WaterFlow)->textures, false);
-
-    ecs_entity_t brook = ecs_lookup(world, "brook");
-    const WaterFlow *flow = ecs_get(world, brook, WaterFlow);
-    test_assert(flow != NULL);
-    test_bool(flow->textures, true);
-    test_flt(flow->velocity[0], 0.5f);
-    test_flt(flow->velocity[1], -1);
-
-    /* Instances inherit it like Water */
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    ecs_add(world, prefab, Water);
-    ecs_set(world, prefab, WaterFlow, {.velocity = {1, 2}, .textures = true});
-    ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
-    test_bool(ecs_owns(world, instance, WaterFlow), false);
-    test_bool(ecs_get(world, instance, WaterFlow)->textures, true);
-    test_flt(ecs_get(world, instance, WaterFlow)->velocity[0], 1);
-
-    ecs_fini(world);
 }
 
 void WaterWaves_flow_textures_pack(void) {

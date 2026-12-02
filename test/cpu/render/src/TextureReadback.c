@@ -263,22 +263,6 @@ void TextureReadback_sample_empty(void) {
     test_bool(box_texture_copy_sample(NULL, 0.5f, 0.5f, AddressClamp, out), false);
 }
 
-void TextureReadback_defaults(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = rb_world(&null);
-    ecs_entity_t tex = ecs_new(world);
-    ecs_add(world, tex, TextureReadback);
-    const TextureReadback *r = ecs_get(world, tex, TextureReadback);
-    test_assert(r != NULL);
-    test_int(r->level, 0);
-    test_bool(r->keep, true);
-    test_assert(ecs_lookup(world, "box.texture.Readback") == ecs_id(TextureReadback));
-    test_assert(ecs_lookup(world, "box.texture.ReadbackStatus") ==
-        ecs_id(TextureReadbackStatus));
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void TextureReadback_before_copy(void) {
     box_render_null_t *null;
     ecs_world_t *world = rb_world(&null);

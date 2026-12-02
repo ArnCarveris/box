@@ -172,67 +172,6 @@ static const EnvironmentStatus* wait_status(
     return result;
 }
 
-void Environment_script_defaults(void) {
-    // environment/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "defaults",
-        "using box.light\n"
-        "env { Environment: {} }\n"
-        "custom { Environment: {resolution: 64, filter: Box} }\n"
-        "zero { Environment: {resolution: 0, filter: Ggx} }\n", NULL) == 0);
-
-    const Environment *env = ecs_get(world, ecs_lookup(world, "env"), Environment);
-    test_assert(env != NULL);
-    test_int(env->resolution, 256);
-    test_int(env->filter, EnvironmentFilterGgx);
-    env = ecs_get(world, ecs_lookup(world, "custom"), Environment);
-    test_int(env->resolution, 64);
-    test_int(env->filter, EnvironmentFilterBox);
-    env = ecs_get(world, ecs_lookup(world, "zero"), Environment);
-    test_int(env->resolution, 0);
-    test_int(EnvironmentFilterGgx, 0);
-    test_int(EnvironmentFilterBox, 1);
-
-    const EnvironmentStatus *status = ecs_get(
-        world, ecs_lookup(world, "env"), EnvironmentStatus);
-    test_assert(status != NULL);
-    test_int(status->version, 0);
-    test_assert(status->error == NULL);
-
-    ecs_fini(world);
-}
-
-void Environment_c_defaults(void) {
-    // environment/settings
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Environment);
-    const Environment *env = ecs_get(world, e, Environment);
-    test_int(env->resolution, 256);
-    test_int(env->filter, EnvironmentFilterGgx);
-    test_assert(ecs_has(world, e, EnvironmentStatus));
-    ecs_remove(world, e, Environment);
-    test_assert(!ecs_has(world, e, EnvironmentStatus));
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, Environment, {0});
-    test_int(ecs_get(world, literal, Environment)->resolution, 0);
-    test_assert(ecs_has(world, literal, EnvironmentStatus));
-
-    ecs_entity_t image = ecs_new(world);
-    ecs_set(world, image, EnvironmentImage, {.path = "test/assets/environments/axes.hdr"});
-    test_assert(ecs_has(world, image, Environment));
-    test_assert(ecs_has(world, image, EnvironmentStatus));
-    test_int(ecs_get(world, image, Environment)->resolution, 256);
-    test_str(ecs_get(world, image, EnvironmentImage)->path, "test/assets/environments/axes.hdr");
-
-    ecs_fini(world);
-}
-
 void Environment_invalid_resolution_sets_error(void) {
     // environment/settings
     box_render_null_t *null;
@@ -273,44 +212,6 @@ void Environment_invalid_resolution_sets_error(void) {
     test_assert(ecs_get(world, source, EnvironmentStatus)->error != NULL);
     test_int(resources(null, BOX_RENDER_ENVIRONMENT, BOX_RENDER_DESTROY, NULL), 1);
     test_uint(packet_view(null, view)->environment.handle, 0);
-
-    ecs_fini(world);
-}
-
-void Environment_view_settings_defaults(void) {
-    // environment/view
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "views",
-        "using box.view\n"
-        "using box.light\n"
-        "sky { Environment: {} }\n"
-        "view { View: {} }\n"
-        "custom { View: {lighting: {enabled: true, environment: {source: sky, intensity: 2, "
-        "yaw: 0.5, background: true}}} }\n", NULL) == 0);
-
-    const View *view = ecs_get(world, ecs_lookup(world, "view"), View);
-    test_uint(view->lighting.environment.source, 0);
-    test_flt(view->lighting.environment.intensity, 1);
-    test_flt(view->lighting.environment.yaw, 0);
-    test_bool(view->lighting.environment.background, false);
-
-    view = ecs_get(world, ecs_lookup(world, "custom"), View);
-    test_uint(view->lighting.environment.source, ecs_lookup(world, "sky"));
-    test_flt(view->lighting.environment.intensity, 2);
-    test_flt(view->lighting.environment.yaw, 0.5f);
-    test_bool(view->lighting.environment.background, true);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {.lighting.enabled = true});
-    view = ecs_get(world, literal, View);
-    test_flt(view->lighting.environment.intensity, 0);
-    test_bool(view->lighting.environment.background, false);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, View);
-    test_flt(ecs_get(world, added, View)->lighting.environment.intensity, 1);
 
     ecs_fini(world);
 }

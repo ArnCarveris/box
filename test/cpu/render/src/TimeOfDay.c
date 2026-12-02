@@ -280,60 +280,6 @@ static void fallback_color(
     box_render_null_free(null);
 }
 
-void TimeOfDay_script_defaults(void) {
-    // atmosphere/time_of_day
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "defaults",
-        "using box.view\n"
-        "using box.atmosphere\n"
-        "scene {\n Scene: {}\n TimeOfDay: {}\n}\n"
-        "custom {\n Scene: {}\n TimeOfDay: {hour: 18, latitude: -30, time_scale: 2}\n}\n",
-        NULL) == 0);
-
-    ecs_entity_t scene = ecs_lookup(world, "scene");
-    const TimeOfDay *t = ecs_get(world, scene, TimeOfDay);
-    test_assert(t != NULL);
-    test_flt(t->hour, 12);
-    test_int(t->day_of_year, 80);
-    test_flt(t->latitude, 45);
-    test_flt(t->north, 0);
-    test_flt(t->time_scale, 0);
-    test_flt(t->moon_offset, 0);
-    test_uint(t->sun, 0);
-    test_uint(t->moon, 0);
-    const TimeOfDayStatus *status = ecs_get(world, scene, TimeOfDayStatus);
-    test_assert(status != NULL);
-    test_flt(status->hour, 12);
-    test_int(status->day_of_year, 80);
-
-    ecs_entity_t custom = ecs_lookup(world, "custom");
-    t = ecs_get(world, custom, TimeOfDay);
-    test_flt(t->hour, 18);
-    test_int(t->day_of_year, 80);
-    test_flt(t->latitude, -30);
-    test_flt(t->time_scale, 2);
-    status = ecs_get(world, custom, TimeOfDayStatus);
-    test_assert(status != NULL);
-    test_flt(status->hour, 18);
-
-    ecs_fini(world);
-}
-
-void TimeOfDay_add_defaults(void) {
-    // atmosphere/time_of_day
-    TimeOfDay t = tod_defaults();
-    test_flt(t.hour, 12);
-    test_int(t.day_of_year, 80);
-    test_flt(t.latitude, 45);
-    test_flt(t.north, 0);
-    test_flt(t.time_scale, 0);
-    test_flt(t.moon_offset, 0);
-    test_uint(t.sun, 0);
-    test_uint(t.moon, 0);
-}
-
 void TimeOfDay_status_follows_time_of_day(void) {
     // atmosphere/time_of_day
     ecs_world_t *world = ecs_init();

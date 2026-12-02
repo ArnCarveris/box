@@ -123,43 +123,6 @@ static ecs_entity_t cloud_layer(
     return result;
 }
 
-void CloudLayer_defaults(void) {
-    // atmosphere/clouds
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, CloudLayer);
-    const CloudLayer *c = ecs_get(world, e, CloudLayer);
-    test_assert(c != NULL);
-    test_uint(c->texture, 0);
-    test_flt(c->size, 4000.0f);
-    test_flt(c->altitude, 1500.0f);
-    test_flt(c->offset[0], 0.0f);
-    test_flt(c->offset[1], 0.0f);
-    test_flt(c->velocity[0], 0.0f);
-    test_flt(c->velocity[1], 0.0f);
-    test_flt(c->threshold, 0.55f);
-    test_flt(c->softness, 0.15f);
-    test_flt(c->density, 1.0f);
-    test_int(c->tint.r, 255);
-    test_int(c->tint.g, 255);
-    test_int(c->tint.b, 255);
-
-    test_assert(ecs_script_run(world, "clouds",
-        "using box.atmosphere\n"
-        "layer { CloudLayer: {altitude: 800} }\n", NULL) == 0);
-    c = ecs_get(world, ecs_lookup(world, "layer"), CloudLayer);
-    test_assert(c != NULL);
-    test_flt(c->altitude, 800.0f);
-    test_flt(c->size, 4000.0f);
-    test_flt(c->threshold, 0.55f);
-    test_flt(c->density, 1.0f);
-    test_int(c->tint.r, 255);
-
-    ecs_fini(world);
-}
-
 void CloudLayer_coverage_remap(void) {
     // atmosphere/clouds
     test_flt(box_render_cloud_coverage(0.55f, 0.55f, 0.15f), 0.5f);

@@ -189,38 +189,6 @@ static void project(
     out[2] /= out[3];
 }
 
-void PlanarReflection_defaults(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "mirror",
-        "using box.light\n"
-        "mirror { PlanarReflection: {} }\n", NULL) == 0);
-    const PlanarReflection *p = ecs_get(world, ecs_lookup(world, "mirror"), PlanarReflection);
-    test_assert(p != NULL);
-    test_flt(p->resolution, 0.5f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, PlanarReflection);
-    p = ecs_get(world, e, PlanarReflection);
-    test_flt(p->resolution, 0.5f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-
-    test_assert(ecs_script_run(world, "partial",
-        "using box.light\n"
-        "partial { PlanarReflection: {resolution: 1} }\n", NULL) == 0);
-    p = ecs_get(world, ecs_lookup(world, "partial"), PlanarReflection);
-    test_flt(p->resolution, 1.0f);
-    test_flt(p->clip_offset, 0.02f);
-    test_flt(p->distortion, 0.02f);
-    test_int(BOX_PLANAR_REFLECTION_MAX, 2);
-
-    ecs_fini(world);
-}
-
 void PlanarReflection_matrix_mirrors_points(void) {
     box_render_planar_plane_t floor = plane_of(0, 1, 0, 0, 1, 0);
     mat4 m, twice;

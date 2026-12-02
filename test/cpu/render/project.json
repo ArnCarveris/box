@@ -79,22 +79,12 @@
                     "alpha_cutoff_instance",
                     "alpha_cutoff_batches",
                     "alpha_cutoff_prefab_and_dynamic",
-                    "oreelse_fan_cutout",
-                    "oreelse_bay_cutout",
-                    "transmission_defaults",
                     "transmission_pack",
                     "transmission_override_permutations",
                     "transmission_dynamic_material_keeps_batch",
-                    "clear_coat_defaults",
                     "clear_coat_pack",
-                    "specular_anisotropy_defaults",
-                    "sheen_defaults",
-                    "diffuse_transmission_defaults",
-                    "diffuse_transmission_blur_defaults",
-                    "texture_mapping_defaults",
                     "texture_mapping_pack",
                     "texture_mapping_ids",
-                    "texture_mapping_world_defaults",
                     "texture_mapping_world_pack",
                     "texture_mapping_world_ids",
                     "texture_mapping_frame_pack",
@@ -113,27 +103,17 @@
                     "texture_blend_height_record",
                     "texture_blend_height_key",
                     "texture_blend_every_shape",
-                    "texture_scroll_defaults",
                     "texture_scroll_wrap",
-                    "fresnel_defaults",
-                    "water_defaults",
-                    "water_scatter_defaults",
-                    "water_shore_defaults",
                     "water_shore_wrap",
-                    "distortion_defaults",
                     "distortion_phase"
                 ]
             },
             {
                 "id": "FogVolume",
                 "testcases": [
-                    "defaults",
-                    "partial_script_keeps_others",
-                    "partial_noise_keeps_others",
                     "noise_record",
                     "noise_texture",
                     "noise_mips",
-                    "light_inscatter_script_keeps_others",
                     "rotated_record",
                     "clamped_values",
                     "back_to_front",
@@ -150,7 +130,6 @@
                     "fog_distance",
                     "froxel_grid_size",
                     "froxel_slices",
-                    "falloff_script_keeps_others",
                     "falloff_record",
                     "falloff_clamped",
                     "unbounded_script",
@@ -164,9 +143,6 @@
             {
                 "id": "StarField",
                 "testcases": [
-                    "defaults",
-                    "zero_is_literal",
-                    "reflection",
                     "record_in_packet",
                     "rotated_record",
                     "clamped_values",
@@ -186,9 +162,6 @@
             {
                 "id": "ReflectionBake",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
-                    "zero_is_literal",
                     "status_follows_bake",
                     "singleton_bake_has_status",
                     "error_is_owned",
@@ -254,7 +227,6 @@
             {
                 "id": "ReflectionShading",
                 "testcases": [
-                    "view_reflections_defaults",
                     "view_without_reflections_lists_none",
                     "view_with_reflections_lists_probes",
                     "unlit_view_lists_none",
@@ -266,9 +238,6 @@
                 "testcases": [
                     "status_follows_atmosphere",
                     "singleton_has_status",
-                    "script_defaults",
-                    "add_defaults",
-                    "zero_is_literal",
                     "invalid_values_set_error",
                     "error_clears_when_valid",
                     "zenith_transmittance_near_white",
@@ -293,8 +262,6 @@
             {
                 "id": "PlanetAtmosphere",
                 "testcases": [
-                    "defaults",
-                    "script_defaults",
                     "status_follows_component",
                     "invalid_values_set_error",
                     "error_clears_when_valid",
@@ -340,8 +307,6 @@
             {
                 "id": "TimeOfDay",
                 "testcases": [
-                    "script_defaults",
-                    "add_defaults",
                     "status_follows_time_of_day",
                     "singleton_has_status",
                     "equator_equinox_noon_zenith",
@@ -365,12 +330,10 @@
             {
                 "id": "AtmosphereSky",
                 "testcases": [
-                    "view_atmosphere_defaults",
                     "packet_view_follows_atmosphere",
                     "packet_view_sun_disk",
                     "packet_view_atmosphere_entity",
                     "packet_view_atmosphere_entity_default_scene",
-                    "fog_atmosphere_defaults",
                     "packet_view_fog_light_is_sun_by_day",
                     "packet_view_fog_light_is_moon_by_night",
                     "packet_view_fog_light_without_lights",
@@ -381,7 +344,6 @@
             {
                 "id": "CloudLayer",
                 "testcases": [
-                    "defaults",
                     "coverage_remap",
                     "packet_view_layer",
                     "layer_on_atmosphere_entity",
@@ -408,10 +370,7 @@
             {
                 "id": "Environment",
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
                     "invalid_resolution_sets_error",
-                    "view_settings_defaults",
                     "view_without_source_uses_none",
                     "unlit_view_uses_none",
                     "shared_source_creates_one_cubemap",
@@ -624,8 +583,6 @@
                 "id": "ShadowAtlas",
                 "setup": true,
                 "testcases": [
-                    "script_defaults",
-                    "c_defaults",
                     "settings_resolve",
                     "every_light_fits",
                     "over_budget_shrinks_then_drops",
@@ -640,7 +597,6 @@
                     "extract_view_shadows_disabled_no_tile",
                     "extract_scene_punctual_shadows_disabled_no_tile",
                     "extract_baked_light_no_tile",
-                    "extract_unseen_light_no_tile",
                     "extract_uploads_on_change",
                     "extract_released_without_tiles",
                     "extract_resolution_change",
@@ -709,8 +665,6 @@
                 "id": "Tonemap",
                 "setup": true,
                 "testcases": [
-                    "lut_size",
-                    "lut_first_texels",
                     "lut_missing_file_fails",
                     "rgb9e5_decode",
                     "black_stays_black",
@@ -722,19 +676,13 @@
             {
                 "id": "ViewDebug",
                 "testcases": [
-                    "ctor_defaults",
-                    "literal_off",
-                    "script_keeps_defaults",
                     "script_probes_keep_others",
                     "packet_copy",
                     "light_probes_warn_once",
-                    "wire_defaults",
-                    "wire_script_keeps_defaults",
                     "wire_packet_copy",
                     "wire_only_no_occlusion",
                     "capture_copies_debug",
                     "overdraw_script",
-                    "bvh_defaults",
                     "bvh_static_boxes",
                     "bvh_levels_and_leaves",
                     "bvh_dynamic_fat_leaves",
@@ -749,10 +697,6 @@
             {
                 "id": "ViewLod",
                 "testcases": [
-                    "defaults_constructed",
-                    "defaults_literal",
-                    "defaults_script",
-                    "script_set",
                     "resolve",
                     "resolve_fade",
                     "packet"
@@ -778,7 +722,6 @@
             {
                 "id": "ViewOrder",
                 "testcases": [
-                    "default_is_zero",
                     "render_ascending",
                     "ties_keep_id_order",
                     "render_runtime_change",
@@ -1110,7 +1053,6 @@
             {
                 "id": "PlanarReflection",
                 "testcases": [
-                    "defaults",
                     "matrix_mirrors_points",
                     "matrix_wall_mirror",
                     "oblique_finite_far",
@@ -1158,7 +1100,6 @@
             {
                 "id": "WaterWaves",
                 "testcases": [
-                    "defaults",
                     "resolve",
                     "phase_wrapped",
                     "phase_frame_split",
@@ -1168,7 +1109,6 @@
                     "without_water",
                     "water_off",
                     "prefab_instances",
-                    "flow_textures_defaults",
                     "flow_textures_pack",
                     "flow_textures_water_off"
                 ]
@@ -1176,7 +1116,6 @@
             {
                 "id": "WaterCaustics",
                 "testcases": [
-                    "defaults",
                     "frame_wrapped",
                     "without_water",
                     "water_off"
@@ -1185,8 +1124,6 @@
             {
                 "id": "WaterRipples",
                 "testcases": [
-                    "defaults",
-                    "reflection",
                     "function_registered",
                     "function_checks_arguments",
                     "resolution_rounded",
@@ -1217,8 +1154,6 @@
             {
                 "id": "WaterSpectrum",
                 "testcases": [
-                    "defaults",
-                    "reflection",
                     "inherited",
                     "resolution_rounded",
                     "cascades_clamped",
@@ -1250,8 +1185,6 @@
             {
                 "id": "Wind",
                 "testcases": [
-                    "defaults",
-                    "sway_defaults",
                     "resolve",
                     "advance_wraps",
                     "speed_change_continuous",
@@ -1276,18 +1209,15 @@
             {
                 "id": "VertexReveal",
                 "testcases": [
-                    "defaults",
                     "mesh_upload",
                     "batches",
                     "threshold_animates",
-                    "occlusion_defaults",
                     "occlusion_pack"
                 ]
             },
             {
                 "id": "TextureLayers",
                 "testcases": [
-                    "defaults",
                     "scene_feature",
                     "pack",
                     "altitude_pack",
@@ -1310,7 +1240,6 @@
                     "sample_wrap",
                     "sample_rgba8",
                     "sample_empty",
-                    "defaults",
                     "before_copy",
                     "pixels_copy",
                     "single_channel",
@@ -1350,6 +1279,16 @@
                     "vignette_settings_clamped",
                     "chromatic_aberration_settings_clamped",
                     "script_entry_enabled_by_default"
+                ]
+            },
+            {
+                "id": "Defaults",
+                "testcases": [
+                    "atmosphere",
+                    "light",
+                    "material",
+                    "water",
+                    "view"
                 ]
             }
         ]

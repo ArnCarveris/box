@@ -22,56 +22,6 @@ static void lod_test_none(
     }
 }
 
-void ViewLod_defaults_constructed(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, View);
-    lod_test_none(&ecs_get(world, e, View)->lod);
-    test_assert(BOX_LOD_LEVELS_MAX == 4);
-    ecs_fini(world);
-}
-
-void ViewLod_defaults_literal(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, View, {.order = 1});
-    lod_test_none(&ecs_get(world, e, View)->lod);
-    ecs_fini(world);
-}
-
-void ViewLod_defaults_script(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "views",
-        "using box.view\n"
-        "view { View: {} }\n"
-        "culled { View: {culling: {enabled: true}} }\n", NULL) == 0);
-    lod_test_none(&ecs_get(world, ecs_lookup(world, "view"), View)->lod);
-    lod_test_none(&ecs_get(world, ecs_lookup(world, "culled"), View)->lod);
-    ecs_fini(world);
-}
-
-void ViewLod_script_set(void) {
-    // renderer/views
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "views",
-        "using box.view\n"
-        "view { View: {lod: {levels: 3, distances: [0, 20, 60, 0]}} }\n", NULL) == 0);
-    const View *view = ecs_get(world, ecs_lookup(world, "view"), View);
-    test_assert(view != NULL);
-    test_int(view->lod.levels, 3);
-    test_flt(view->lod.distances[1], 20.0f);
-    test_flt(view->lod.distances[2], 60.0f);
-    test_bool(view->lighting.enabled, true);
-    ecs_fini(world);
-}
-
 void ViewLod_resolve(void) {
     // renderer/views
     LodSettings out;

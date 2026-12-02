@@ -105,35 +105,6 @@ static ecs_world_t* world_sun_moon(
     return world;
 }
 
-void AtmosphereSky_view_atmosphere_defaults(void) {
-    // atmosphere/sky
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "view",
-        "using box.view\n"
-        "view { View: {} }\n"
-        "off { View: {lighting: {enabled: true, atmosphere: false}} }\n", NULL) == 0);
-
-    const View *view = ecs_get(world, ecs_lookup(world, "view"), View);
-    test_assert(view != NULL);
-    test_bool(view->lighting.atmosphere, true);
-    view = ecs_get(world, ecs_lookup(world, "off"), View);
-    test_bool(view->lighting.enabled, true);
-    test_bool(view->lighting.reflections, true);
-    test_bool(view->lighting.atmosphere, false);
-
-    ecs_entity_t literal = ecs_new(world);
-    ecs_set(world, literal, View, {.lighting.enabled = true});
-    test_bool(ecs_get(world, literal, View)->lighting.atmosphere, false);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, View);
-    test_bool(ecs_get(world, added, View)->lighting.atmosphere, true);
-
-    ecs_fini(world);
-}
-
 void AtmosphereSky_packet_view_follows_atmosphere(void) {
     // atmosphere/sky
     ecs_world_t *world = ecs_init();
@@ -242,37 +213,6 @@ void AtmosphereSky_packet_view_atmosphere_entity_default_scene(void) {
     test_assert(v->atmosphere != 0);
     test_uint(v->atmos.entity, sky);
     test_bool(v->atmos.sky, true);
-
-    ecs_fini(world);
-}
-
-void AtmosphereSky_fog_atmosphere_defaults(void) {
-    // atmosphere/fog
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "fog",
-        "using box.effects\n"
-        "using box.atmosphere\n"
-        "sky { Atmosphere: {} }\n"
-        "fog { HeightFog: {} }\n"
-        "on { HeightFog: {atmosphere: sky} }\n", NULL) == 0);
-
-    ecs_entity_t sky = ecs_lookup(world, "sky");
-    const HeightFog *fog = ecs_get(world, ecs_lookup(world, "fog"), HeightFog);
-    test_assert(fog != NULL);
-    test_uint(fog->atmosphere, 0);
-    test_flt(fog->density, 0.1f);
-    fog = ecs_get(world, ecs_lookup(world, "on"), HeightFog);
-    test_uint(fog->atmosphere, sky);
-
-    ecs_entity_t added = ecs_new(world);
-    ecs_add(world, added, HeightFog);
-    test_uint(ecs_get(world, added, HeightFog)->atmosphere, 0);
-
-    HeightFog resolved;
-    box_render_fog_settings(fog, &resolved);
-    test_uint(resolved.atmosphere, sky);
 
     ecs_fini(world);
 }
