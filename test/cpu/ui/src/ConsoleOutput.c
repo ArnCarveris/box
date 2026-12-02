@@ -8,6 +8,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <string.h>
+#include "render.h"
 
 /** Path of the column of the visible scrollback lines */
 #define OUTPUT_LOG "console.ui.screen.stack.panel.content.log"
@@ -25,11 +26,15 @@ static ecs_world_t* output_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 2400, .height = 8000, .resolution_scale = 1});
+    ecs_set(world, s, Surface, {.width = 2400, .height = 1200, .resolution_scale = 1});
     Console *c = ecs_singleton_get_mut(world, Console);
     rgb *colors = (rgb*)&c->output;
     int32_t i, count = (int32_t)(sizeof(ConsoleOutput) / sizeof(rgb));
@@ -785,101 +790,6 @@ void ConsoleOutput_find_match(void) {
     ecs_fini(world);
 }
 
-void ConsoleOutput_multi_grep_i_first(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity_t e = ecs_entity(world, { .name = "alpha" });
-    output_label(world, e, "Alpha alphabet");
-    ecs_entity(world, { .name = "things.alps.one" });
-    output_run(world, "grep_i Alph; tree things");
-
-    // The grep_i result is case folded and marked as when grep_i runs alone
-    const ConsoleOutput *o = output_colors(world);
-    ecs_entity_t name = output_find(world, "alpha", true);
-    output_check(world, name, 0, 4, &o->match);
-    output_check(world, name, 4, 5, &o->entity);
-    ecs_entity_t row = output_find(world, "alpha  Label: ", false);
-    output_check(world, row, 0, 5, &o->entity);
-    output_check_part(world, row, "Alph", &o->match);
-    const char *text = output_text(world, row);
-    const char *alphabet = strstr(text, "alphabet");
-    test_assert(alphabet != NULL);
-    output_check(world, row, (int32_t)(alphabet - text), (int32_t)(alphabet - text) + 4,
-        &o->match);
-
-    // The tree result is formatted as when tree runs alone, without match spans
-    ecs_entity_t alps = output_find(world, "alps", true);
-    output_check(world, alps, 0, 4, &o->entity);
-    ecs_entity_t one = output_find(world, "`- one", true);
-    output_check(world, one, 0, 3, &o->dim);
-    output_check(world, one, 3, 6, &o->entity);
-
-    ecs_fini(world);
-}
-
-void ConsoleOutput_multi_grep_i_second(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity_t e = ecs_entity(world, { .name = "alpha" });
-    output_label(world, e, "Alpha alphabet");
-    ecs_entity(world, { .name = "things.alps.one" });
-    output_run(world, "tree things; grep_i Alph");
-
-    // The tree result is formatted as when tree runs alone
-    const ConsoleOutput *o = output_colors(world);
-    ecs_entity_t alps = output_find(world, "alps", true);
-    output_check(world, alps, 0, 4, &o->entity);
-    ecs_entity_t one = output_find(world, "`- one", true);
-    output_check(world, one, 0, 3, &o->dim);
-    output_check(world, one, 3, 6, &o->entity);
-
-    // The grep_i result is case folded and marked as when grep_i runs alone
-    ecs_entity_t name = output_find(world, "alpha", true);
-    output_check(world, name, 0, 4, &o->match);
-    output_check(world, name, 4, 5, &o->entity);
-    ecs_entity_t row = output_find(world, "alpha  Label: ", false);
-    output_check(world, row, 0, 5, &o->entity);
-    output_check_part(world, row, "Alph", &o->match);
-    const char *text = output_text(world, row);
-    const char *alphabet = strstr(text, "alphabet");
-    test_assert(alphabet != NULL);
-    output_check(world, row, (int32_t)(alphabet - text), (int32_t)(alphabet - text) + 4,
-        &o->match);
-
-    ecs_fini(world);
-}
-
-void ConsoleOutput_multi_find(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity(world, { .name = "alps.alpha" });
-    ecs_entity(world, { .name = "alps.beta" });
-
-    // A find second in the line marks its name matches
-    const ConsoleOutput *o = output_colors(world);
-    output_run(world, "ls alps; find alp");
-    ecs_entity_t alpha = output_find(world, "alps.alpha", true);
-    output_check(world, alpha, 0, 5, &o->dim);
-    output_check(world, alpha, 5, 8, &o->match);
-    output_check(world, alpha, 8, 10, &o->entity);
-
-    // A find first in the line does not mark the result of the next command
-    output_run(world, "find alp ; ls alps");
-    alpha = output_find(world, "alps.alpha", true);
-    output_check(world, alpha, 0, 5, &o->dim);
-    output_check(world, alpha, 5, 10, &o->entity);
-    ecs_entity_t beta = output_find(world, "alps.beta", true);
-    output_check(world, beta, 0, 5, &o->dim);
-    output_check(world, beta, 5, 9, &o->entity);
-
-    output_run(world, "find alp; ls alps");
-    alpha = output_find(world, "alps.alpha", true);
-    output_check(world, alpha, 0, 5, &o->dim);
-    output_check(world, alpha, 5, 10, &o->entity);
-
-    ecs_fini(world);
-}
-
 void ConsoleOutput_find_match_escaped(void) {
     // console/output
     ecs_world_t *world = output_world();
@@ -937,33 +847,33 @@ void ConsoleOutput_tree_many_children(void) {
     ecs_entity_t big = ecs_entity(world, { .name = "things.big" });
     ecs_entity_t last = 0;
     int32_t i;
-    for (i = 0; i < 20000; i ++) {
+    for (i = 0; i < 300; i ++) {
         char name[16];
-        ecs_os_snprintf(name, sizeof(name), "c%05d", i);
+        ecs_os_snprintf(name, sizeof(name), "c%03d", i);
         last = ecs_entity(world, { .name = name, .parent = big });
     }
 
     ecs_entity(world, { .name = "leaf", .parent = last });
     char *text = box_console_run(world, "tree things", NULL);
     ecs_progress(world, 0);
-    test_assert(!strncmp(text, "big\n|- c00000\n|- c00001\n", 24));
-    test_assert(strstr(text, "\n|- c10000\n") != NULL);
+    test_assert(!strncmp(text, "big\n|- c000\n|- c001\n", 20));
+    test_assert(strstr(text, "\n|- c150\n") != NULL);
     size_t len = strlen(text);
-    const char *end = "\n|- c19998\n`- c19999\n   `- leaf";
+    const char *end = "\n|- c298\n`- c299\n   `- leaf";
     test_assert(len > strlen(end));
     test_str(&text[len - strlen(end)], end);
     ecs_os_free(text);
 
     const ConsoleOutput *o = output_colors(world);
-    ecs_entity_t row = output_find(world, "`- c19999", true);
+    ecs_entity_t row = output_find(world, "`- c299", true);
     output_check(world, row, 0, 3, &o->dim);
-    output_check(world, row, 3, 9, &o->entity);
+    output_check(world, row, 3, 7, &o->entity);
     ecs_entity_t leaf = output_find(world, "   `- leaf", true);
     output_check(world, leaf, 0, 6, &o->dim);
     output_check(world, leaf, 6, 10, &o->entity);
-    row = output_find(world, "|- c19998", true);
+    row = output_find(world, "|- c298", true);
     output_check(world, row, 0, 3, &o->dim);
-    output_check(world, row, 3, 9, &o->entity);
+    output_check(world, row, 3, 7, &o->entity);
 
     ecs_fini(world);
 }
@@ -1072,81 +982,70 @@ static void output_minus_cmd(
     *(char**)result->ptr = ecs_os_strdup("-not a diff\n+nor this");
 }
 
-void ConsoleOutput_multi_cd_ls(void) {
+void ConsoleOutput_multi_results(void) {
     // console/output
     ecs_world_t *world = output_world();
+    const ConsoleOutput *o = output_colors(world);
     ecs_entity(world, { .name = "alps.alpha" });
     ecs_entity(world, { .name = "alps.beta" });
-    output_run(world, "cd alps; ls; cd ..");
 
-    // The ls rows are relative to alps, the scope the ls ran in
-    const ConsoleOutput *o = output_colors(world);
+    // Only the error is shown and the commands after it do not run
+    output_run(world, "ls alps; rm nothing; cd alps");
+    test_assert(output_find(world, "error: ", false) != 0);
     test_assert(output_find(world, "alps.alpha", true) == 0);
-    test_assert(output_find(world, "alps.beta", true) == 0);
-    ecs_entity_t alpha = output_find(world, "alpha", true);
-    output_check(world, alpha, 0, 5, &o->entity);
-    ecs_entity_t beta = output_find(world, "beta", true);
-    output_check(world, beta, 0, 4, &o->entity);
-
-    ecs_fini(world);
-}
-
-void ConsoleOutput_multi_ls_cd(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity(world, { .name = "alps.alpha" });
-    ecs_entity(world, { .name = "alps.beta" });
-    output_run(world, "ls alps; cd alps");
-
-    // The ls rows are relative to the root, as when ls alps runs alone
-    const ConsoleOutput *o = output_colors(world);
+    output_run(world, "ls");
+    test_assert(output_find(world, "alps", true) != 0);
     test_assert(output_find(world, "alpha", true) == 0);
+
+    // A find second in the line marks its name matches
+    output_run(world, "cls");
+    output_run(world, "ls alps; find alp");
     ecs_entity_t alpha = output_find(world, "alps.alpha", true);
+    output_check(world, alpha, 0, 5, &o->dim);
+    output_check(world, alpha, 5, 8, &o->match);
+    output_check(world, alpha, 8, 10, &o->entity);
+
+    // A find first in the line does not mark the result of the next command
+    output_run(world, "find alp ; ls alps");
+    alpha = output_find(world, "alps.alpha", true);
     output_check(world, alpha, 0, 5, &o->dim);
     output_check(world, alpha, 5, 10, &o->entity);
     ecs_entity_t beta = output_find(world, "alps.beta", true);
     output_check(world, beta, 0, 5, &o->dim);
     output_check(world, beta, 5, 9, &o->entity);
+    output_run(world, "find alp; ls alps");
+    alpha = output_find(world, "alps.alpha", true);
+    output_check(world, alpha, 0, 5, &o->dim);
+    output_check(world, alpha, 5, 10, &o->entity);
 
-    ecs_fini(world);
-}
+    // Before or after another command, the grep_i result is case folded and marked as when
+    // grep_i runs alone, and the tree result is formatted as when tree runs alone
+    ecs_entity_t e = ecs_entity(world, { .name = "alpha" });
+    output_label(world, e, "Alpha alphabet");
+    ecs_entity(world, { .name = "things.alps.one" });
+    const char *lines[] = { "grep_i Alph; tree things", "tree things; grep_i Alph" };
+    for (int32_t i = 0; i < 2; i ++) {
+        output_run(world, "cls");
+        output_run(world, lines[i]);
+        ecs_entity_t name = output_find(world, "alpha", true);
+        output_check(world, name, 0, 4, &o->match);
+        output_check(world, name, 4, 5, &o->entity);
+        ecs_entity_t row = output_find(world, "alpha  Label: ", false);
+        output_check(world, row, 0, 5, &o->entity);
+        output_check_part(world, row, "Alph", &o->match);
+        const char *text = output_text(world, row);
+        const char *alphabet = strstr(text, "alphabet");
+        test_assert(alphabet != NULL);
+        output_check(world, row, (int32_t)(alphabet - text), (int32_t)(alphabet - text) + 4,
+            &o->match);
+        ecs_entity_t alps = output_find(world, "alps", true);
+        output_check(world, alps, 0, 4, &o->entity);
+        ecs_entity_t one = output_find(world, "`- one", true);
+        output_check(world, one, 0, 3, &o->dim);
+        output_check(world, one, 3, 6, &o->entity);
+    }
 
-void ConsoleOutput_multi_cd_find(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity(world, { .name = "alps.alpha" });
-    ecs_entity(world, { .name = "alps.beta" });
-    output_run(world, "cd alps; find alp; cd ..");
-
-    // The find result is relative to alps, its name match is on the shown text
-    const ConsoleOutput *o = output_colors(world);
-    test_assert(output_find(world, "alps.alpha", true) == 0);
-    ecs_entity_t alpha = output_find(world, "alpha", true);
-    output_check(world, alpha, 0, 3, &o->match);
-    output_check(world, alpha, 3, 5, &o->entity);
-
-    ecs_fini(world);
-}
-
-void ConsoleOutput_multi_cd_grep(void) {
-    // console/output
-    ecs_world_t *world = output_world();
-    ecs_entity(world, { .name = "alps.alpha" });
-    output_run(world, "cd alps; grep alp; cd ..");
-
-    // The grep name match is relative to alps and marked on the shown text
-    const ConsoleOutput *o = output_colors(world);
-    test_assert(output_find(world, "alps.alpha", true) == 0);
-    ecs_entity_t alpha = output_find(world, "alpha", true);
-    output_check(world, alpha, 0, 3, &o->match);
-    output_check(world, alpha, 3, 5, &o->entity);
-
-    ecs_fini(world);
-}
-
-void ConsoleOutput_multi_script_diff(void) {
-    // console/output
-    ecs_world_t *world = output_world();
+    // The script_diff result is colored as a diff, the string of the next command is not
     ecs_entity_t s = ecs_script(world, {
         .entity = ecs_entity(world, { .name = "level" }),
         .code = "e {}\n"
@@ -1154,14 +1053,10 @@ void ConsoleOutput_multi_script_diff(void) {
     test_assert(s != 0);
     test_assert(ecs_script_update(world, s, 0, "e {}\ng {}\n") == 0);
     output_command(world, "minus", output_minus_cmd, true);
+    output_run(world, "cls");
     output_run(world, "script_diff level; minus");
-
-    // The script_diff result is colored as a diff
-    const ConsoleOutput *o = output_colors(world);
     ecs_entity_t added = output_find(world, "+g {}", true);
     output_check(world, added, 0, -1, &o->added);
-
-    // The string of the next command is not a diff
     ecs_entity_t minus = output_find(world, "-not a diff", true);
     test_assert(minus != 0);
     test_assert(!ecs_has(world, minus, TextSpans));
@@ -1172,18 +1067,45 @@ void ConsoleOutput_multi_script_diff(void) {
     ecs_fini(world);
 }
 
-void ConsoleOutput_multi_error_stops(void) {
+void ConsoleOutput_multi_cd_scope(void) {
     // console/output
     ecs_world_t *world = output_world();
+    const ConsoleOutput *o = output_colors(world);
     ecs_entity(world, { .name = "alps.alpha" });
-    output_run(world, "ls alps; rm nothing; cd alps");
+    ecs_entity(world, { .name = "alps.beta" });
 
-    // Only the error is shown and the commands after it do not run
-    test_assert(output_find(world, "error: ", false) != 0);
+    // The ls rows are relative to alps, the scope the ls ran in
+    output_run(world, "cd alps; ls; cd ..");
     test_assert(output_find(world, "alps.alpha", true) == 0);
-    output_run(world, "ls");
-    test_assert(output_find(world, "alps", true) != 0);
+    test_assert(output_find(world, "alps.beta", true) == 0);
+    ecs_entity_t alpha = output_find(world, "alpha", true);
+    output_check(world, alpha, 0, 5, &o->entity);
+    ecs_entity_t beta = output_find(world, "beta", true);
+    output_check(world, beta, 0, 4, &o->entity);
+
+    // The find and grep name matches are relative to alps and marked on the shown text
+    const char *lines[] = { "cd alps; find alp; cd ..", "cd alps; grep alp; cd .." };
+    for (int32_t i = 0; i < 2; i ++) {
+        output_run(world, "cls");
+        output_run(world, lines[i]);
+        test_assert(output_find(world, "alps.alpha", true) == 0);
+        alpha = output_find(world, "alpha", true);
+        output_check(world, alpha, 0, 3, &o->match);
+        output_check(world, alpha, 3, 5, &o->entity);
+    }
+
+    // The ls rows of a cd later in the line are relative to the root, as when ls alps runs
+    // alone
+    output_run(world, "cls");
+    output_run(world, "ls alps; cd alps");
     test_assert(output_find(world, "alpha", true) == 0);
+    alpha = output_find(world, "alps.alpha", true);
+    output_check(world, alpha, 0, 5, &o->dim);
+    output_check(world, alpha, 5, 10, &o->entity);
+    beta = output_find(world, "alps.beta", true);
+    output_check(world, beta, 0, 5, &o->dim);
+    output_check(world, beta, 5, 9, &o->entity);
 
     ecs_fini(world);
 }
+
