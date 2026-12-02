@@ -791,7 +791,7 @@ static inline void box_audio_synth_bows_next(
  * @param lfo Whether the source has LFOs, a constant of each kernel
  * @return The turns
  */
-static inline double box_audio_synth_turns(
+static BOX_AUDIO_SYNTH_INLINE double box_audio_synth_turns(
     const box_audio_synth_source_t *src,
     const box_audio_synth_run_t *run,
     int32_t l,
@@ -835,7 +835,7 @@ static inline void box_audio_synth_table_next(
  * @param moved Receives the change of the shift since the last frame
  * @return The shift
  */
-static inline double box_audio_synth_shift(
+static BOX_AUDIO_SYNTH_INLINE double box_audio_synth_shift(
     const box_audio_synth_source_t *src,
     box_audio_synth_osc_t *o,
     double offset,
@@ -873,7 +873,7 @@ static inline double box_audio_synth_shift(
  * @param modulated Whether a layer of the source modulates, a constant of each kernel
  * @param wide Whether a layer of the source has unison voices, so both channels mix, a constant
  */
-static inline void box_audio_synth_mix_frame(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_mix_frame(
     box_audio_synth_run_t *run,
     const box_audio_synth_osc_t *o,
     int32_t l,
@@ -925,7 +925,7 @@ static inline void box_audio_synth_mix_frame(
  * @param modulated Whether a layer of the source modulates, a constant of each kernel
  * @param wide Whether a layer of the source has unison voices, a constant of each kernel
  */
-static inline void box_audio_synth_osc_run(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_osc_run(
     box_audio_synth_source_t *src,
     box_audio_synth_run_t *run,
     int32_t l,
@@ -995,7 +995,7 @@ static inline void box_audio_synth_osc_run(
  * @param modulated Whether a layer of the source modulates, a constant of each call
  * @param wide Whether a layer of the source has unison voices, a constant of each call
  */
-static inline void box_audio_synth_osc_kernel(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_osc_kernel(
     box_audio_synth_source_t *src,
     box_audio_synth_run_t *run,
     int32_t l,
@@ -1039,7 +1039,7 @@ static inline void box_audio_synth_osc_kernel(
  * @param modulated Whether a layer of the source modulates, a constant of each call
  * @param wide Whether a layer of the source has unison voices, a constant of each call
  */
-static inline void box_audio_synth_string_run(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_string_run(
     box_audio_synth_source_t *src,
     box_audio_synth_run_t *run,
     int32_t l,
@@ -1087,7 +1087,7 @@ static inline void box_audio_synth_string_run(
  * @param n Frames of the run
  * @param lfo Whether the source has LFOs, a constant of each call
  */
-static inline void box_audio_synth_unison_run(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_unison_run(
     box_audio_synth_source_t *src,
     box_audio_synth_run_t *run,
     int32_t l,
@@ -1140,7 +1140,7 @@ static inline void box_audio_synth_unison_run(
  * @param modulated Whether a layer modulates another or itself, a constant of each call
  * @param wide Whether a layer has unison voices, so both channels render, a constant
  */
-static inline void box_audio_synth_mix_run(
+static BOX_AUDIO_SYNTH_INLINE void box_audio_synth_mix_run(
     box_audio_synth_source_t *src,
     box_audio_synth_run_t *run,
     int32_t n,

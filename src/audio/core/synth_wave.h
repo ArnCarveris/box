@@ -11,6 +11,13 @@
 
 #include "synth_internal.h"
 
+/** Inline a function of the render of the synth, so the kernels of a run fold into one loop */
+#if defined(__GNUC__) || defined(__clang__)
+#define BOX_AUDIO_SYNTH_INLINE inline __attribute__((always_inline))
+#else
+#define BOX_AUDIO_SYNTH_INLINE inline
+#endif
+
 /** The correction of polyBLEP for a step of the wave at phase 0.
  *
  * @param t Phase in turns, 0..1
@@ -188,7 +195,7 @@ static inline float box_audio_synth_table(
  * @param rng State of the noise
  * @return The sample, -1..1, a pulse 2 width - 2..2 width
  */
-static inline float box_audio_synth_wave(
+static BOX_AUDIO_SYNTH_INLINE float box_audio_synth_wave(
     const box_audio_synth_osc_t *o,
     int32_t wave,
     double t,
