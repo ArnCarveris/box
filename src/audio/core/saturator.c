@@ -50,7 +50,6 @@ static void box_audio_saturator_target(
     s->target.asymmetry = box_audio_clamp(p[1], 0, 1);
     s->target.bits = box_audio_clamp(p[2], BOX_AUDIO_SATURATOR_BITS_MIN,
         BOX_AUDIO_SATURATOR_BITS_MAX);
-    s->target.mix = box_audio_clamp(p[3], 0, 1);
     s->target.mode = p[4] >= 0 && p[4] < (float)BOX_AUDIO_SATURATOR_MODES - 0.5f ?
         (float)(int32_t)(p[4] + 0.5f) : (float)BOX_AUDIO_SATURATOR_TANH;
     s->target.low_cut = box_audio_clamp(p[5], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
@@ -267,16 +266,12 @@ static void box_audio_saturator_scale(
 static void box_audio_saturator_clear(
     box_audio_saturator_t *s)
 {
-    int32_t c, i;
+    int32_t c;
     for (c = 0; c < 2; c ++) {
         box_audio_oversample_clear(&s->os[c]);
         s->dc[c].x1 = 0;
         s->dc[c].y1 = 0;
         s->adaa[c] = (double)s->shape.bias;
-        for (i = 0; i < 32; i ++) {
-            s->dry[c][i] = 0;
-        }
-
         s->hold[c] = 0;
         s->low[c].ic1 = 0;
         s->low[c].ic2 = 0;
@@ -287,7 +282,6 @@ static void box_audio_saturator_clear(
     }
 
     box_audio_saturator_fold_clear(s);
-    s->pos = 0;
 }
 
 /** Update the values a saturator derives from its ramps: its clipper and level compensation,
@@ -362,13 +356,11 @@ static void box_audio_saturator_derive(
 
 void box_audio_saturator_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_saturator_t *s = &fx->data.saturator;
     float low, high, rate;
     int32_t c;
-    (void)fade_in;
     box_audio_saturator_target(fx);
     s->high_off = BOX_AUDIO_SATURATOR_CUT_NYQUIST * core->sample_rate;
     s->rate_off = core->sample_rate;
@@ -394,7 +386,6 @@ void box_audio_saturator_start(
     box_audio_ramp_set(&s->drive, s->target.drive);
     box_audio_ramp_set(&s->asymmetry, s->target.asymmetry);
     box_audio_ramp_set(&s->bits, s->target.bits);
-    box_audio_ramp_set(&s->mix, s->target.mix);
     box_audio_ramp_set(&s->low_cut, low);
     box_audio_ramp_set(&s->high_cut, high);
     box_audio_ramp_set(&s->tone, s->target.tone);
@@ -430,7 +421,6 @@ void box_audio_saturator_command(
     box_audio_ramp_to(&s->drive, s->target.drive, ramp);
     box_audio_ramp_to(&s->asymmetry, s->target.asymmetry, ramp);
     box_audio_ramp_to(&s->bits, s->target.bits, ramp);
-    box_audio_ramp_to(&s->mix, s->target.mix, ramp);
     box_audio_ramp_to(&s->low_cut, low, ramp);
     box_audio_ramp_to(&s->high_cut, high, ramp);
     box_audio_ramp_to(&s->tone, s->target.tone, ramp);
@@ -470,7 +460,6 @@ bool box_audio_saturator_render(
     bool result = false;
     int32_t i, c;
     for (i = 0; i < frames; i ++) {
-        float mix = box_audio_ramp_next(&s->mix);
         box_audio_ramp_next(&s->drive);
         box_audio_ramp_next(&s->asymmetry);
         box_audio_ramp_next(&s->bits);
@@ -479,10 +468,6 @@ bool box_audio_saturator_render(
         box_audio_ramp_next(&s->tone);
         box_audio_ramp_next(&s->rate);
         int32_t mode = s->mode;
-        uint32_t late = mode == BOX_AUDIO_SATURATOR_FOLD ?
-            BOX_AUDIO_SATURATE_LATENCY + BOX_AUDIO_SATURATE_LATENCY_FOLD :
-            BOX_AUDIO_SATURATE_LATENCY;
-        uint32_t at = s->pos & 31, from = (s->pos - late) & 31;
         bool hold, take = true, low, high, tone;
         if (-- s->control <= 0) {
             s->control = BOX_AUDIO_MODULATION_CONTROL;
@@ -500,7 +485,7 @@ bool box_audio_saturator_render(
         }
 
         for (c = 0; c < 2; c ++) {
-            float x = io[c][i], in = x, a, b, ca, cb, y, d, m;
+            float in = io[c][i], a, b, ca, cb, y, m;
             if (low) {
                 in = box_audio_svf_next(&s->low[c], BOX_AUDIO_SYNTH_HIGHPASS, in);
             }
@@ -556,12 +541,8 @@ bool box_audio_saturator_render(
                 y = box_audio_saturator_crush(y, s->scale);
             }
 
-            d = s->dry[c][from];
-            s->dry[c][at] = x;
-            io[c][i] = box_audio_clean(d * (1 - mix) + y * mix);
+            io[c][i] = box_audio_clean(y);
         }
-
-        s->pos ++;
     }
 
     if (s->mode == BOX_AUDIO_SATURATOR_TANH) {
@@ -594,8 +575,8 @@ bool box_audio_saturator_render(
                 box_audio_saturator_abs(s->pre[c].x1) + box_audio_saturator_abs(s->pre[c].y1) +
                 box_audio_saturator_abs(s->post[c].x1) + box_audio_saturator_abs(s->post[c].y1) +
                 box_audio_saturator_abs(s->hold[c]);
-            for (i = 0; i < 32; i ++) {
-                sum += s->dry[c][i] < 0 ? -s->dry[c][i] : s->dry[c][i];
+            for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
+                sum += fx->dry[c][i] < 0 ? -fx->dry[c][i] : fx->dry[c][i];
             }
         }
 
@@ -617,7 +598,6 @@ void box_audio_saturator_rest(
     box_audio_ramp_set(&s->drive, s->drive.target);
     box_audio_ramp_set(&s->asymmetry, s->asymmetry.target);
     box_audio_ramp_set(&s->bits, s->bits.target);
-    box_audio_ramp_set(&s->mix, s->mix.target);
     box_audio_ramp_set(&s->low_cut, s->low_cut.target);
     box_audio_ramp_set(&s->high_cut, s->high_cut.target);
     box_audio_ramp_set(&s->tone, s->tone.target);
@@ -628,4 +608,12 @@ void box_audio_saturator_rest(
     if (s->rate_at < s->rate_off) {
         s->phase += (uint32_t)frames * s->rate_step;
     }
+}
+
+int32_t box_audio_saturator_latency(
+    const box_audio_effect_t *fx)
+{
+    return fx->data.saturator.mode == BOX_AUDIO_SATURATOR_FOLD ?
+        BOX_AUDIO_SATURATE_LATENCY + BOX_AUDIO_SATURATE_LATENCY_FOLD :
+        BOX_AUDIO_SATURATE_LATENCY;
 }

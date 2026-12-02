@@ -47,7 +47,7 @@ static void fl_direct(
 {
     memset(fx, 0, sizeof(*fx));
     memcpy(fx->params, &p, sizeof(p));
-    box_audio_filter_start(core, fx, false);
+    box_audio_filter_start(core, fx);
 }
 
 /** Send new parameters to a filter effect started by fl_direct.

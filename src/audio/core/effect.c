@@ -4,11 +4,11 @@
  * in the insert slots of the buses, their moves and their tails.
  *
  * A kind of effect is a row of the table below and a file of its own: it starts on the memory
- * of its slot, smooths its params, processes a block in place and tells when its tail decayed.
+ * of its slot, smooths its params, renders its wet signal in place and tells when it decayed.
  *
- * This file does what every kind shares. A move to another kind, bus or index blends the
- * effect out of its bus, so the bus passes its dry signal, and into its new place. The tail of
- * an effect whose bus left the order fades out into the master.
+ * This file does what every kind shares: it fades the input of a kind with lines in, delays
+ * the dry signal by the latency of a kind and mixes it with the wet one at the wet level. A
+ * move blends the effect out of its bus and into its new place; a tail fades into the master.
  */
 
 #include "internal.h"
@@ -18,6 +18,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_NONE] = { 0 },
     [BOX_AUDIO_EFFECT_REVERB] = {
         .tail = true,
+        .feed = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_reverb_params_t, mix),
         .floats = box_audio_reverb_floats,
         .start = box_audio_reverb_start,
         .command = box_audio_reverb_command,
@@ -25,27 +27,33 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_reverb_rest
     },
     [BOX_AUDIO_EFFECT_EQ] = {
+        .mix = -1,
         .start = box_audio_eq_start,
         .command = box_audio_eq_command,
         .render = box_audio_eq_render
     },
     [BOX_AUDIO_EFFECT_FILTER] = {
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_filter_params_t, mix),
         .start = box_audio_filter_start,
         .command = box_audio_filter_command,
         .render = box_audio_filter_render
     },
     [BOX_AUDIO_EFFECT_COMPRESSOR] = {
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_compressor_params_t, mix),
         .start = box_audio_compressor_start,
         .command = box_audio_compressor_command,
         .render = box_audio_compressor_render
     },
     [BOX_AUDIO_EFFECT_GATE] = {
+        .mix = -1,
         .start = box_audio_gate_start,
         .command = box_audio_gate_command,
         .render = box_audio_gate_render
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
         .tail = true,
+        .feed = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_delay_params_t, mix),
         .floats = box_audio_delay_floats,
         .start = box_audio_delay_start,
         .command = box_audio_delay_command,
@@ -54,6 +62,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_PHASER] = {
         .tail = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_phaser_params_t, mix),
         .start = box_audio_phaser_start,
         .command = box_audio_phaser_command,
         .render = box_audio_phaser_render,
@@ -61,6 +70,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_CHORUS] = {
         .tail = true,
+        .feed = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_chorus_params_t, mix),
         .floats = box_audio_chorus_floats,
         .start = box_audio_chorus_start,
         .command = box_audio_chorus_command,
@@ -69,6 +80,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_SATURATOR] = {
         .tail = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_saturator_params_t, mix),
+        .latency = box_audio_saturator_latency,
         .start = box_audio_saturator_start,
         .command = box_audio_saturator_command,
         .render = box_audio_saturator_render,
@@ -76,12 +89,14 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_TRANSIENT_SHAPER] = {
         .tail = true,
+        .mix = -1,
         .start = box_audio_transient_shaper_start,
         .command = box_audio_transient_shaper_command,
         .render = box_audio_transient_shaper_render,
         .rest = box_audio_transient_shaper_rest
     },
     [BOX_AUDIO_EFFECT_VOCODER] = {
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_vocoder_params_t, mix),
         .floats = box_audio_vocoder_floats,
         .start = box_audio_vocoder_start,
         .command = box_audio_vocoder_command,
@@ -89,6 +104,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
         .tail = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_frequency_shifter_params_t, mix),
         .start = box_audio_frequency_shifter_start,
         .command = box_audio_frequency_shifter_command,
         .render = box_audio_frequency_shifter_render,
@@ -96,6 +112,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_PITCH_SHIFTER] = {
         .tail = true,
+        .feed = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pitch_shifter_params_t, mix),
         .floats = box_audio_pitch_shifter_floats,
         .start = box_audio_pitch_shifter_start,
         .command = box_audio_pitch_shifter_command,
@@ -104,6 +122,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_PATTERN_GATE] = {
         .tail = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pattern_gate_params_t, mix),
         .start = box_audio_pattern_gate_start,
         .command = box_audio_pattern_gate_command,
         .render = box_audio_pattern_gate_render,
@@ -111,6 +130,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     },
     [BOX_AUDIO_EFFECT_ROTARY] = {
         .tail = true,
+        .feed = true,
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_rotary_params_t, mix),
         .floats = box_audio_rotary_floats,
         .start = box_audio_rotary_start,
         .command = box_audio_rotary_command,
@@ -118,12 +139,14 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .rest = box_audio_rotary_rest
     },
     [BOX_AUDIO_EFFECT_BEAT_REPEAT] = {
+        .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_beat_repeat_params_t, mix),
         .floats = box_audio_beat_repeat_floats,
         .start = box_audio_beat_repeat_start,
         .command = box_audio_beat_repeat_command,
         .render = box_audio_beat_repeat_render
     },
     [BOX_AUDIO_EFFECT_TAPE_STOP] = {
+        .mix = -1,
         .floats = box_audio_tape_stop_floats,
         .start = box_audio_tape_stop_start,
         .command = box_audio_tape_stop_command,
@@ -167,6 +190,70 @@ static bool box_audio_effect_ready(
     int32_t need = box_audio_effect_floats(kind, core->sample_rate);
 
     return !need || (fx->memory && fx->floats >= need);
+}
+
+/** Get the wet level the params of an effect ask for.
+ *
+ * @param k Its kind
+ * @param fx The effect
+ * @return The level, 0..1, 1 for a kind without one
+ */
+static float box_audio_effect_mix(
+    const box_audio_effect_def_t *k,
+    const box_audio_effect_t *fx)
+{
+    return k->mix >= 0 ? box_audio_clamp(fx->params[k->mix], 0, 1) : 1.0f;
+}
+
+void box_audio_effect_feed_in(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_ramp_set(&fx->feed, 0);
+    box_audio_ramp_to(&fx->feed, 1, (int32_t)(BOX_AUDIO_EFFECT_FADE * 0.5f * core->sample_rate));
+}
+
+/** Start the kind of an effect on clear memory, at its wet level, with a clear dry ring.
+ *
+ * @param core The core
+ * @param fx The effect
+ * @param fade_in Whether a kind with lines fades its input in, after a move
+ */
+static void box_audio_effect_begin(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx,
+    bool fade_in)
+{
+    const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
+    int32_t i;
+    box_audio_ramp_set(&fx->mix, box_audio_effect_mix(k, fx));
+    box_audio_ramp_set(&fx->feed, 1);
+    if (fade_in && k->feed) {
+        box_audio_effect_feed_in(core, fx);
+    }
+
+    for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
+        fx->dry[0][i] = 0;
+        fx->dry[1][i] = 0;
+    }
+
+    fx->dry_pos = 0;
+    k->start(core, fx);
+}
+
+/** Give the kind of a running effect its new params, and ramp its wet level to theirs.
+ *
+ * @param core The core
+ * @param fx The effect
+ */
+static void box_audio_effect_aim(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
+    box_audio_ramp_to(&fx->mix, box_audio_effect_mix(k, fx),
+        (int32_t)(BOX_AUDIO_EFFECT_MIX_RAMP * core->sample_rate));
+    k->command(core, fx);
 }
 
 /** Put an effect in the mask of the bus it renders on, or of the tails, or in none.
@@ -225,7 +312,7 @@ static void box_audio_effect_apply(
     fx->attached = fx->kind != BOX_AUDIO_EFFECT_NONE && fx->bus != BOX_AUDIO_BUS_NONE &&
         box_audio_effect_ready(core, fx, fx->kind);
     if (fx->attached && !fx->entering) {
-        k->start(core, fx, fade_in);
+        box_audio_effect_begin(core, fx, fade_in);
     }
 
     box_audio_effect_place(core, slot);
@@ -369,7 +456,7 @@ void box_audio_effect_command(
     }
 
     if (fx->target_kind == fx->kind && fx->bus != BOX_AUDIO_BUS_NONE) {
-        box_audio_effect_kind(fx->kind)->command(core, fx);
+        box_audio_effect_aim(core, fx);
     }
 
     if (fx->target_kind == fx->kind && fx->target_bus == fx->bus &&
@@ -435,7 +522,7 @@ void box_audio_effect_changed(
     if (fx->attached && !fx->entering && fx->target_kind == fx->kind &&
         fx->kind != BOX_AUDIO_EFFECT_NONE && fx->bus != BOX_AUDIO_BUS_NONE)
     {
-        box_audio_effect_kind(fx->kind)->command(core, fx);
+        box_audio_effect_aim(core, fx);
     }
 }
 
@@ -477,9 +564,124 @@ static bool box_audio_effect_silent(
     return result;
 }
 
+/** Delay the dry signal of a kind with latency by it, through the dry ring of its effect.
+ *
+ * @param k The kind
+ * @param fx The effect
+ * @param l Left dry samples, in place, NULL for silence into a tail
+ * @param r Right dry samples
+ * @param out_l Receives the left delayed samples
+ * @param out_r Receives the right delayed samples
+ * @param frames Frames of the stretch
+ */
+static void box_audio_effect_late(
+    const box_audio_effect_def_t *k,
+    box_audio_effect_t *fx,
+    const float *l,
+    const float *r,
+    float *out_l,
+    float *out_r,
+    int32_t frames)
+{
+    uint32_t late = (uint32_t)k->latency(fx), mask = BOX_AUDIO_EFFECT_LATENCY - 1;
+    int32_t i;
+    for (i = 0; i < frames; i ++) {
+        uint32_t at = fx->dry_pos & mask, from = (fx->dry_pos - late) & mask;
+        float dl = fx->dry[0][from], dr = fx->dry[1][from];
+        fx->dry[0][at] = l ? l[i] : 0.0f;
+        fx->dry[1][at] = r ? r[i] : 0.0f;
+        out_l[i] = dl;
+        out_r[i] = dr;
+        fx->dry_pos ++;
+    }
+}
+
+/** Mix the wet output of a kind with the dry signal at its wet level, then blend the result
+ * with the dry signal. A wet level of 1 gives the wet signal exactly and one of 0 the dry one,
+ * and so does a blend.
+ *
+ * @param fx The effect
+ * @param k Its kind
+ * @param dry_l Left dry samples, NULL for silence
+ * @param dry_r Right dry samples
+ * @param l Left wet samples, the output
+ * @param r Right wet samples
+ * @param frames Frames of the stretch
+ * @param blend Whether the blend of the effect moves or is not 1
+ */
+static void box_audio_effect_mix_out(
+    box_audio_effect_t *fx,
+    const box_audio_effect_def_t *k,
+    const float *dry_l,
+    const float *dry_r,
+    float *l,
+    float *r,
+    int32_t frames,
+    bool blend)
+{
+    int32_t i;
+    for (i = 0; i < frames; i ++) {
+        float w = k->mix >= 0 ? box_audio_ramp_next(&fx->mix) : 1.0f;
+        float b = blend ? box_audio_ramp_next(&fx->blend) : 1.0f;
+        float a = dry_l ? dry_l[i] : 0.0f, c = dry_r ? dry_r[i] : 0.0f;
+        if (w != 1.0f) {
+            l[i] = a * (1 - w) + l[i] * w;
+            r[i] = c * (1 - w) + r[i] * w;
+        }
+
+        if (b != 1.0f) {
+            l[i] = a + (l[i] - a) * b;
+            r[i] = c + (r[i] - c) * b;
+        }
+    }
+}
+
+/** Let the kind of an effect render the wet signal of a stretch in place, its input faded in
+ * when it fades, and clear its dry ring and input fade when it decayed.
+ *
+ * @param core The core
+ * @param fx The effect
+ * @param k Its kind
+ * @param l Left samples
+ * @param r Right samples
+ * @param frames Frames of the stretch
+ * @param silent Whether the input is silent
+ */
+static void box_audio_effect_wet(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx,
+    const box_audio_effect_def_t *k,
+    float *l,
+    float *r,
+    int32_t frames,
+    bool silent)
+{
+    int32_t i, run = box_audio_ramp_run(&fx->feed, frames);
+    float g = fx->feed.value;
+    for (i = 0; i < run; i ++) {
+        g = box_audio_ramp_next(&fx->feed);
+        l[i] *= g;
+        r[i] *= g;
+    }
+
+    for (; g != 1.0f && i < frames; i ++) {
+        l[i] *= g;
+        r[i] *= g;
+    }
+
+    if (k->render(core, fx, l, r, frames, silent)) {
+        fx->idle = true;
+        box_audio_ramp_set(&fx->feed, 1);
+        for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
+            fx->dry[0][i] = 0;
+            fx->dry[1][i] = 0;
+        }
+    }
+}
+
 /** Run an effect over a stretch of its bus, in place, or skip it when it decayed and nothing
- * comes in. While it blends, its output is mixed with its input by the blend; a frame at a
- * blend of 1 is its output exactly, so the output does not depend on where a block ends.
+ * comes in. Its wet output is mixed with its input by its wet level and its blend; a frame at
+ * a blend of 1 is its output exactly, so the output does not depend on where a block ends.
  *
  * @param core The core
  * @param slot Slot of the effect
@@ -497,12 +699,11 @@ static void box_audio_effect_run(
     box_audio_effect_t *fx = &core->effects[slot];
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
     bool silent = (k->tail || fx->entering) && box_audio_effect_silent(l, r, frames);
-    bool blend;
-    int32_t i, run;
-    float g;
+    bool blend, dry;
+    int32_t i;
     if (fx->entering) {
         fx->entering = false;
-        k->start(core, fx, !silent);
+        box_audio_effect_begin(core, fx, !silent);
         if (!silent) {
             box_audio_ramp_set(&fx->blend, 0);
             box_audio_ramp_to(&fx->blend, 1, core->effect_fade);
@@ -514,32 +715,29 @@ static void box_audio_effect_run(
     blend = fx->blend.left > 0 || fx->blend.value != 1.0f;
     if (fx->idle && silent) {
         k->rest(core, fx, frames);
+        box_audio_ramp_set(&fx->mix, fx->mix.target);
+        box_audio_ramp_set(&fx->feed, fx->feed.target);
         box_audio_ramp_skip(&fx->blend, frames);
     } else {
         fx->idle = false;
         fx->quiet = !silent ? 0 : (fx->quiet < (1 << 30) ? fx->quiet + frames : fx->quiet);
-        for (i = 0; blend && i < frames; i ++) {
-            core->effect_l[i] = l[i];
-            core->effect_r[i] = r[i];
-        }
-
-        if (k->render(core, fx, l, r, frames, silent)) {
-            fx->idle = true;
-        }
-
-        run = blend ? box_audio_ramp_run(&fx->blend, frames) : 0;
-        for (i = 0; i < run; i ++) {
-            float g = box_audio_ramp_next(&fx->blend);
-            if (g != 1.0f) {
-                l[i] = core->effect_l[i] + (l[i] - core->effect_l[i]) * g;
-                r[i] = core->effect_r[i] + (r[i] - core->effect_r[i]) * g;
+        dry = blend || k->latency || (k->mix >= 0 &&
+            (fx->mix.left > 0 || fx->mix.value != 1.0f));
+        if (k->latency) {
+            box_audio_effect_late(k, fx, l, r, core->effect_l, core->effect_r, frames);
+        } else {
+            for (i = 0; dry && i < frames; i ++) {
+                core->effect_l[i] = l[i];
+                core->effect_r[i] = r[i];
             }
         }
 
-        g = fx->blend.value;
-        for (; blend && g != 1.0f && i < frames; i ++) {
-            l[i] = core->effect_l[i] + (l[i] - core->effect_l[i]) * g;
-            r[i] = core->effect_r[i] + (r[i] - core->effect_r[i]) * g;
+        box_audio_effect_wet(core, fx, k, l, r, frames, silent);
+        if (dry) {
+            box_audio_effect_mix_out(fx, k, core->effect_l, core->effect_r, l, r, frames,
+                blend);
+        } else if (k->mix >= 0) {
+            box_audio_ramp_skip(&fx->mix, frames);
         }
     }
 }
@@ -562,6 +760,7 @@ static void box_audio_effect_tail(
 {
     box_audio_effect_t *fx = &core->effects[slot];
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
+    float late_l[BOX_AUDIO_CORE_BLOCK], late_r[BOX_AUDIO_CORE_BLOCK];
     int32_t i;
     if (!fx->idle) {
         for (i = 0; i < frames; i ++) {
@@ -569,8 +768,14 @@ static void box_audio_effect_tail(
             core->effect_r[i] = 0;
         }
 
+        if (k->latency) {
+            box_audio_effect_late(k, fx, NULL, NULL, late_l, late_r, frames);
+        }
+
         fx->quiet = fx->quiet < (1 << 30) ? fx->quiet + frames : fx->quiet;
-        fx->idle = k->render(core, fx, core->effect_l, core->effect_r, frames, true);
+        box_audio_effect_wet(core, fx, k, core->effect_l, core->effect_r, frames, true);
+        box_audio_effect_mix_out(fx, k, k->latency ? late_l : NULL, late_r, core->effect_l,
+            core->effect_r, frames, false);
         box_audio_ramp_mix2(&fx->blend, l, r, core->effect_l, core->effect_r, frames);
     }
 }

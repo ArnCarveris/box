@@ -6,6 +6,7 @@
 #ifndef BOX_AUDIO_CORE_EFFECT_STATE_H
 #define BOX_AUDIO_CORE_EFFECT_STATE_H
 
+#include <stddef.h>
 #include "core.h"
 #include "clean.h"
 #include "ramp.h"
@@ -63,10 +64,7 @@ typedef struct box_audio_reverb_t {
     int32_t pre_length;       /**< Delay of the predelay line in frames, 0 for none */
     int32_t pre_pos;          /**< Position of the predelay line */
     int32_t still;            /**< Frames in a row in which the lines summed under silence */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t fade;    /**< Fade of the wet signal around a swap */
-    box_audio_ramp_t feed;    /**< Fade in of the input after a swap, so it enters the clear
-                               * lines without a step */
     box_audio_shift_t shimmer; /**< Shifter of the shimmer, on the memory after the lines */
     box_audio_ramp_t shimmer_amount; /**< Share of the feedback that is shifted */
     box_audio_ramp_t shimmer_ratio; /**< Pitch ratio of the shimmer */
@@ -109,7 +107,6 @@ typedef struct box_audio_filter_t {
     int32_t control;          /**< Frames until the next control block */
     bool moving;              /**< Whether the cutoff or the resonance moves */
     bool swap;                /**< Waits for the fade to reach 0 to apply a kind or a slope */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t drive;   /**< Saturation, 0 (linear) to 1 */
     box_audio_ramp_t fade;    /**< Fade of the wet signal around a swap */
 } box_audio_filter_t;
@@ -134,7 +131,6 @@ typedef struct box_audio_compressor_t {
     box_audio_ramp_t knee;    /**< Knee in dB */
     box_audio_ramp_t slope;   /**< 1 / ratio - 1, the gain per dB over the threshold */
     box_audio_ramp_t makeup;  /**< Makeup in dB */
-    box_audio_ramp_t mix;     /**< Wet level */
 } box_audio_compressor_t;
 
 /** A gate: the peak detector against two thresholds and a gain that moves to open or closed */
@@ -178,8 +174,6 @@ typedef struct box_audio_delay_t {
     int32_t still;            /**< Frames in a row in which it read under silence */
     box_audio_ramp_t feedback; /**< Feedback gain */
     box_audio_ramp_t pong;    /**< Share of the ping pong routing of the feedback, 0..1 */
-    box_audio_ramp_t mix;     /**< Wet level */
-    box_audio_ramp_t feed;    /**< Fade in of the input after a move */
 } box_audio_delay_t;
 
 /** A phaser: a chain of first order allpasses per channel, each a single state, swept by a
@@ -201,7 +195,6 @@ typedef struct box_audio_phaser_t {
     box_audio_ramp_t stereo;  /**< Phase offset of the right channel in turns, per control
                                * block */
     box_audio_ramp_t feedback; /**< Feedback gain */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t fade;    /**< Fade of the wet signal around a change of the stages */
 } box_audio_phaser_t;
 
@@ -233,10 +226,8 @@ typedef struct box_audio_chorus_t {
     box_audio_ramp_t depth;   /**< Depth in frames, per control block */
     box_audio_ramp_t delay;   /**< Delay in frames, per control block */
     box_audio_ramp_t spread;  /**< Spread, per control block */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t fade;    /**< Fade of the wet signal around a change of the voices */
     box_audio_ramp_t feedback; /**< Share of the first tap fed back into the lines */
-    box_audio_ramp_t feed;    /**< Fade in of the input after a move */
 } box_audio_chorus_t;
 
 /** A saturator: the filters before the clipper of each channel, the oversampled clipper, its
@@ -250,8 +241,6 @@ typedef struct box_audio_saturator_t {
                                * rate, of the wavefolder */
     float late[2];            /**< Output of the wavefolder at the doubled rate held back a
                                * sample, of each channel */
-    float dry[2][32];         /**< Dry input of each channel, a ring */
-    uint32_t pos;             /**< Write position of the dry rings */
     float dc_coef;            /**< Pole of the DC blockers */
     box_audio_saturate_curve_t curve; /**< Clipper at the drive and asymmetry of curve_at */
     float curve_at[2];        /**< Drive and asymmetry the curve is for */
@@ -286,7 +275,6 @@ typedef struct box_audio_saturator_t {
     box_audio_ramp_t drive;   /**< Drive */
     box_audio_ramp_t asymmetry; /**< Asymmetry */
     box_audio_ramp_t bits;    /**< Bits */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t low_cut; /**< Low cut in Hz, 0 when off */
     box_audio_ramp_t high_cut; /**< High cut in Hz, high_off when off */
     box_audio_ramp_t tone;    /**< Tone */
@@ -339,7 +327,6 @@ typedef struct box_audio_vocoder_t {
     box_audio_ramp_t q;       /**< Sharpness, per control block */
     box_audio_ramp_t shift;   /**< Shift, per control block */
     box_audio_ramp_t unvoiced; /**< Level of the noise */
-    box_audio_ramp_t mix;     /**< Wet level */
     box_audio_ramp_t fade;    /**< Fade of the wet signal around a change of the bands */
 } box_audio_vocoder_t;
 /** Sections of the Hilbert transformer of a frequency shifter in each of its two paths */
@@ -372,7 +359,6 @@ typedef struct box_audio_frequency_shifter_t {
     box_audio_ramp_t ring;    /**< Share of the ring modulation, 0 shifts, 1 rings */
     box_audio_ramp_t stereo;  /**< Stereo */
     box_audio_ramp_t feedback; /**< Feedback gain */
-    box_audio_ramp_t mix;     /**< Wet level */
 } box_audio_frequency_shifter_t;
 /** A pitch shifter: a shifter per channel on the memory of its effect slot, and the last
  * shifted sample of each channel for the feedback */
@@ -384,12 +370,10 @@ typedef struct box_audio_pitch_shifter_t {
     box_audio_ramp_t ratio[2]; /**< Pitch ratio of each channel */
     box_audio_ramp_t window;  /**< Window in frames */
     box_audio_ramp_t feedback; /**< Feedback gain */
-    box_audio_ramp_t mix;     /**< Wet level */
-    box_audio_ramp_t feed;    /**< Fade in of the input after a move */
 } box_audio_pitch_shifter_t;
 
 /** A pattern gate: the openness that follows the steps of its pattern on the beat clock,
- * and its floor and mix */
+ * and its floor */
 typedef struct box_audio_pattern_gate_t {
     box_audio_pattern_gate_params_t target; /**< Parameters of the last command, clamped */
     int32_t length;           /**< Steps that play */
@@ -401,7 +385,6 @@ typedef struct box_audio_pattern_gate_t {
     float down;               /**< Openness the gain loses per frame on the way down */
     float open;               /**< Openness that runs, 0..1 */
     box_audio_ramp_t floor;   /**< Linear gain when closed */
-    box_audio_ramp_t mix;     /**< Wet level */
 } box_audio_pattern_gate_t;
 
 /** A virtual mic of a rotor of a rotary: where it reads the line of the rotor, its gain and
@@ -455,8 +438,6 @@ typedef struct box_audio_rotary_t {
     box_audio_ramp_t spread;  /**< Spread, per control block */
     box_audio_ramp_t drum;    /**< Gain of the drum from the balance */
     box_audio_ramp_t horn;    /**< Gain of the horn from the balance */
-    box_audio_ramp_t mix;     /**< Wet level */
-    box_audio_ramp_t feed;    /**< Fade in of the input after a move */
 } box_audio_rotary_t;
 
 /** A repeat of a beat repeat: how it reads the slice */
@@ -507,7 +488,6 @@ typedef struct box_audio_beat_repeat_t {
     box_audio_beat_repeat_pass_t last; /**< The repeat before it, whose end fades out over
                                * the first frames of this one; its gain is 0 for none */
     box_audio_ramp_t share;   /**< Share of the repeats in the output, 0 to pass the input */
-    box_audio_ramp_t mix;     /**< Wet level */
 } box_audio_beat_repeat_t;
 
 /** A tape stop: a line per channel on the memory of its effect slot, the phase of its ramp
@@ -554,6 +534,16 @@ typedef union box_audio_effect_data_t {
     box_audio_tape_stop_t tape_stop; /**< BOX_AUDIO_EFFECT_TAPE_STOP */
 } box_audio_effect_data_t;
 
+/** Seconds a change of the wet level of an effect ramps over */
+#define BOX_AUDIO_EFFECT_MIX_RAMP 0.02f
+
+/** Frames of the ring of the dry signal of an effect, more than the latency of any kind */
+#define BOX_AUDIO_EFFECT_LATENCY 32
+
+/** Index of a param of a kind in the params of its effect command, from the struct of its
+ * params */
+#define BOX_AUDIO_EFFECT_PARAM(T, member) ((int32_t)(offsetof(T, member) / sizeof(float)))
+
 /** An effect instance of the pool of the core: a kind in an insert slot of a bus, on the
  * memory the transport gave its slot */
 typedef struct box_audio_effect_t {
@@ -581,18 +571,28 @@ typedef struct box_audio_effect_t {
     int32_t quiet;            /**< Frames of silent input in a row */
     box_audio_ramp_t blend;   /**< Share of its output in its bus, the rest is its input; the
                                * gain of a tail that fades out into the master */
+    box_audio_ramp_t mix;     /**< Wet level of a kind with a mix param */
+    box_audio_ramp_t feed;    /**< Fade in of the input of a kind with lines, after a move or a
+                               * swap, so it enters them without a step */
+    float dry[2][BOX_AUDIO_EFFECT_LATENCY]; /**< Dry input of a kind with latency, a ring */
+    uint32_t dry_pos;         /**< Write position of the dry rings */
     box_audio_effect_data_t data; /**< State of its kind */
 } box_audio_effect_t;
 
-/** A kind of effect: a row of the table of effect.c */
+/** A kind of effect: a row of the table of effect.c. It renders its wet signal only; the host
+ * fades its input in and mixes its output with the dry signal at its wet level */
 typedef struct box_audio_effect_def_t {
     bool tail;                /**< It rings on after its input stopped. Such a kind gets the
                                * silence rule: a block of silent input after it decayed is not
                                * rendered, which costs a scan of the input */
+    bool feed;                /**< Its input fades in after a move, as it holds lines */
+    int32_t mix;              /**< Index of its wet level in its params, 0..1, -1 for a kind
+                               * whose output is all wet */
+    int32_t (*latency)(const box_audio_effect_t *fx); /**< Frames its output lags its input,
+                              * which the dry signal is delayed by, NULL for none */
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
-    void (*start)(box_audio_core_t *core, box_audio_effect_t *fx, bool fade_in); /**< Start
-                              * on clear memory at the params of fx, fading its input in when
-                              * fade_in, as after a move */
+    void (*start)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Start on clear memory
+                              * at the params of fx */
     void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< New params of fx
                               * while it runs: clamp and smooth them */
     bool (*render)(box_audio_core_t*, box_audio_effect_t*, float*, float*, int32_t, bool); /**<

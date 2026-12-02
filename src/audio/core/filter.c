@@ -43,7 +43,6 @@ static void box_audio_filter_target(
     f->target.resonance = box_audio_clamp(p[2], 0, 1);
     f->target.slope = p[3] >= 0.5f ? (float)BOX_AUDIO_SYNTH_SLOPE_24 :
         (float)BOX_AUDIO_SYNTH_SLOPE_12;
-    f->target.mix = box_audio_clamp(p[4], 0, 1);
     f->target.drive = box_audio_clamp(p[5], 0, 1);
     f->octave_target = box_audio_log2((double)f->target.cutoff);
 }
@@ -89,11 +88,9 @@ static void box_audio_filter_apply(
 
 void box_audio_filter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    (void)fade_in;
     box_audio_filter_target(core, fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
@@ -103,7 +100,6 @@ void box_audio_filter_start(
     f->control = BOX_AUDIO_FILTER_CONTROL;
     f->moving = false;
     box_audio_filter_apply(core, f);
-    box_audio_ramp_set(&f->mix, f->target.mix);
     box_audio_ramp_set(&f->drive, f->target.drive);
     box_audio_ramp_set(&f->fade, 1);
 }
@@ -117,7 +113,6 @@ void box_audio_filter_command(
     box_audio_filter_target(core, fx);
     f->moving = f->moving || f->octave != f->octave_target ||
         f->resonance != f->target.resonance;
-    box_audio_ramp_to(&f->mix, f->target.mix, ramp);
     box_audio_ramp_to(&f->drive, f->target.drive, ramp);
     if ((int32_t)f->target.kind != f->kind || (uint32_t)f->target.slope != f->slope) {
         f->swap = true;
@@ -186,7 +181,7 @@ bool box_audio_filter_render(
             box_audio_filter_smooth(core, f);
         }
 
-        wet = box_audio_ramp_next(&f->mix) * box_audio_ramp_next(&f->fade);
+        wet = box_audio_ramp_next(&f->fade);
         drive = box_audio_ramp_next(&f->drive);
         l[i] = a + (box_audio_filter_next(f, f->svf, a, drive) - a) * wet;
         r[i] = b + (box_audio_filter_next(f, f->svf_r, b, drive) - b) * wet;

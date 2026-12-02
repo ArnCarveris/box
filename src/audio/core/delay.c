@@ -87,7 +87,6 @@ static void box_audio_delay_target(
     dl->target.damping = box_audio_clamp(p[2], BOX_AUDIO_DELAY_DAMPING_MIN,
         BOX_AUDIO_DELAY_DAMPING_HUGE);
     dl->target.ping_pong = box_audio_clamp(p[3], 0, 1) >= 0.5f ? 1.0f : 0.0f;
-    dl->target.mix = box_audio_clamp(p[4], 0, 1);
     fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {
@@ -132,8 +131,7 @@ static void box_audio_delay_settle(
 
 void box_audio_delay_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
     box_audio_delay_target(core, fx);
@@ -149,13 +147,6 @@ void box_audio_delay_start(
     box_audio_delay_settle(core, dl);
     box_audio_ramp_set(&dl->feedback, dl->target.feedback);
     box_audio_ramp_set(&dl->pong, dl->target.ping_pong);
-    box_audio_ramp_set(&dl->mix, dl->target.mix);
-    box_audio_ramp_set(&dl->feed, 1);
-    if (fade_in) {
-        box_audio_ramp_set(&dl->feed, 0);
-        box_audio_ramp_to(&dl->feed, 1,
-            (int32_t)(BOX_AUDIO_EFFECT_FADE * 0.5f * core->sample_rate));
-    }
 }
 
 void box_audio_delay_command(
@@ -167,7 +158,6 @@ void box_audio_delay_command(
     box_audio_delay_target(core, fx);
     box_audio_ramp_to(&dl->feedback, dl->target.feedback, ramp);
     box_audio_ramp_to(&dl->pong, dl->target.ping_pong, ramp);
-    box_audio_ramp_to(&dl->mix, dl->target.mix, ramp);
     dl->pending = dl->target.time;
     if (fx->idle) {
         box_audio_delay_settle(core, dl);
@@ -220,11 +210,10 @@ static int32_t box_audio_delay_block(
     float damp = dl->damp;
     int32_t i, still = 0;
     for (i = 0; i < frames; i ++) {
-        float feed = box_audio_ramp_next(&dl->feed);
-        float xl = l[i] * feed, xr = r[i] * feed;
+        float xl = l[i], xr = r[i];
         float yl = box_audio_delay_read(dl, bl, &dl->to);
         float yr = box_audio_delay_read(dl, br, &dl->to);
-        float fb, pong, wl, wr, pl, pr, wet, dry, sum;
+        float fb, pong, wl, wr, pl, pr, sum;
         if (dl->crossfade) {
             float g = box_audio_ramp_next(&dl->xfade);
             float ol = box_audio_delay_read(dl, bl, &dl->from);
@@ -254,10 +243,8 @@ static int32_t box_audio_delay_block(
         dl->valid = dl->valid < dl->length ? dl->valid + 1 : dl->valid;
         sum = (yl < 0 ? -yl : yl) + (yr < 0 ? -yr : yr);
         still = sum < BOX_AUDIO_DELAY_SILENCE ? still + 1 : 0;
-        wet = box_audio_ramp_next(&dl->mix);
-        dry = 1 - wet;
-        l[i] = l[i] * dry + yl * wet;
-        r[i] = r[i] * dry + yr * wet;
+        l[i] = yl;
+        r[i] = yr;
     }
 
     return still;
@@ -306,6 +293,4 @@ void box_audio_delay_rest(
 
     box_audio_ramp_set(&dl->feedback, dl->feedback.target);
     box_audio_ramp_set(&dl->pong, dl->pong.target);
-    box_audio_ramp_set(&dl->mix, dl->mix.target);
-    box_audio_ramp_set(&dl->feed, dl->feed.target);
 }

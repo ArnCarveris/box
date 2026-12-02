@@ -158,12 +158,10 @@ static void box_audio_eq_target(
 
 void box_audio_eq_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_eq_t *eq = &fx->data.eq;
     int32_t b;
-    (void)fade_in;
     for (b = 0; b < BOX_AUDIO_EQ_BANDS; b ++) {
         eq->band[b] = (box_audio_eq_filter_t){ .c = { 1, 0, 0, 0, 0 } };
     }

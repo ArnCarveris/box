@@ -65,7 +65,6 @@ static void box_audio_vocoder_target(
         BOX_AUDIO_DYNAMICS_RELEASE_MAX);
     v->target.shift = box_audio_clamp(p[6], -1, 1);
     v->target.unvoiced = box_audio_clamp(p[7], 0, 1);
-    v->target.mix = box_audio_clamp(p[8], 0, 1);
     v->attack = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)v->target.attack * rate)));
     v->release = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E /
@@ -193,11 +192,9 @@ static int32_t box_audio_vocoder_controls(
 
 void box_audio_vocoder_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    (void)fade_in;
     box_audio_vocoder_target(core, fx);
     v->band = (box_audio_vocoder_band_t*)fx->memory;
     v->rng = BOX_AUDIO_VOCODER_SEED;
@@ -207,7 +204,6 @@ void box_audio_vocoder_start(
     box_audio_ramp_set(&v->q, v->target.q);
     box_audio_ramp_set(&v->shift, v->target.shift);
     box_audio_ramp_set(&v->unvoiced, v->target.unvoiced);
-    box_audio_ramp_set(&v->mix, v->target.mix);
     box_audio_vocoder_settle(core, v);
 }
 
@@ -225,7 +221,6 @@ void box_audio_vocoder_command(
     box_audio_ramp_to(&v->q, v->target.q, controls);
     box_audio_ramp_to(&v->shift, v->target.shift, controls);
     box_audio_ramp_to(&v->unvoiced, v->target.unvoiced, ramp);
-    box_audio_ramp_to(&v->mix, v->target.mix, ramp);
     if ((int32_t)v->target.bands != v->bands && !v->swap) {
         v->swap = true;
         box_audio_ramp_to(&v->fade, 0, ramp);
@@ -383,9 +378,9 @@ bool box_audio_vocoder_render(
 
         box_audio_vocoder_bands(v, x, xn[0], m, wet[0], n);
         for (j = 0; j < n; j ++) {
-            float mix = box_audio_ramp_next(&v->mix), fade = box_audio_ramp_next(&v->fade);
+            float fade = box_audio_ramp_next(&v->fade);
             for (c = 0; c < 2; c ++) {
-                io[c][i + j] = x[c][j] * (1 - mix) + wet[c][j] * (mix * fade);
+                io[c][i + j] = wet[c][j] * fade;
             }
         }
 

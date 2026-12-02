@@ -20,12 +20,10 @@ int32_t box_audio_reverb_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_reverb_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The reverb kind: new parameters while it runs.
  *
@@ -77,12 +75,10 @@ int32_t box_audio_delay_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_delay_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The delay kind: new parameters while it runs.
  *
@@ -126,12 +122,10 @@ void box_audio_delay_rest(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_phaser_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The phaser kind: new parameters while it runs.
  *
@@ -183,12 +177,10 @@ int32_t box_audio_chorus_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_chorus_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The chorus kind: new parameters while it runs.
  *
@@ -240,12 +232,10 @@ int32_t box_audio_pitch_shifter_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_pitch_shifter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The pitch shifter kind: new parameters while it runs.
  *
@@ -297,12 +287,10 @@ int32_t box_audio_rotary_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_rotary_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The rotary kind: new parameters while it runs.
  *
@@ -354,12 +342,10 @@ int32_t box_audio_beat_repeat_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_beat_repeat_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The beat repeat kind: new parameters while it runs.
  *
@@ -400,12 +386,10 @@ int32_t box_audio_tape_stop_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_tape_stop_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The tape stop kind: new parameters while it runs.
  *
@@ -438,12 +422,10 @@ bool box_audio_tape_stop_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_eq_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The equalizer kind: new parameters while it runs.
  *
@@ -476,12 +458,10 @@ bool box_audio_eq_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_filter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The filter kind: new parameters while it runs.
  *
@@ -514,12 +494,10 @@ bool box_audio_filter_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_compressor_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The compressor kind: new parameters while it runs.
  *
@@ -553,12 +531,10 @@ bool box_audio_compressor_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_gate_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The gate kind: new parameters while it runs.
  *
@@ -591,12 +567,10 @@ bool box_audio_gate_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_saturator_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The saturator kind: new parameters while it runs.
  *
@@ -636,16 +610,23 @@ void box_audio_saturator_rest(
     box_audio_effect_t *fx,
     int32_t frames);
 
+/** The saturator kind: frames its output lags its input, those of its oversampler and of the
+ * folder in the fold mode.
+ *
+ * @param fx The effect, in core->effects
+ * @return The frames
+ */
+int32_t box_audio_saturator_latency(
+    const box_audio_effect_t *fx);
+
 /** The transient shaper kind, in dynamics.c: start at the params of fx.
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_transient_shaper_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The transient shaper kind: new parameters while it runs.
  *
@@ -698,12 +679,10 @@ int32_t box_audio_vocoder_floats(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_vocoder_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The vocoder kind: new parameters while it runs.
  *
@@ -736,12 +715,10 @@ bool box_audio_vocoder_render(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_frequency_shifter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The frequency shifter kind: new parameters while it runs.
  *
@@ -787,12 +764,10 @@ void box_audio_frequency_shifter_rest(
  *
  * @param core The core
  * @param fx The effect, in core->effects
- * @param fade_in Whether its input fades in, as after a move
  */
 void box_audio_pattern_gate_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in);
+    box_audio_effect_t *fx);
 
 /** The pattern gate kind: new parameters while it runs.
  *

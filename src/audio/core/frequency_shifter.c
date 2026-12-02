@@ -122,7 +122,6 @@ static void box_audio_frequency_shifter_target(
     fs->target.stereo = box_audio_clamp(p[2], 0, 1);
     fs->target.feedback = box_audio_clamp(p[3],
         -BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX, BOX_AUDIO_FREQUENCY_SHIFTER_FEEDBACK_MAX);
-    fs->target.mix = box_audio_clamp(p[4], 0, 1);
 }
 
 /** Clear the allpasses, the DC blockers and the feedback.
@@ -189,13 +188,11 @@ static inline void box_audio_frequency_shifter_turn(
 
 void box_audio_frequency_shifter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     double rate = (double)core->sample_rate;
     int32_t c;
-    (void)fade_in;
     box_audio_frequency_shifter_target(fx);
     box_audio_frequency_shifter_design(fs->coef, rate);
     box_audio_frequency_shifter_clear(fs);
@@ -214,7 +211,6 @@ void box_audio_frequency_shifter_start(
     box_audio_ramp_set(&fs->ring, fs->target.mode);
     box_audio_ramp_set(&fs->stereo, fs->target.stereo);
     box_audio_ramp_set(&fs->feedback, fs->target.feedback);
-    box_audio_ramp_set(&fs->mix, fs->target.mix);
 }
 
 void box_audio_frequency_shifter_command(
@@ -228,7 +224,6 @@ void box_audio_frequency_shifter_command(
     box_audio_ramp_to(&fs->ring, fs->target.mode, ramp);
     box_audio_ramp_to(&fs->stereo, fs->target.stereo, ramp);
     box_audio_ramp_to(&fs->feedback, fs->target.feedback, ramp);
-    box_audio_ramp_to(&fs->mix, fs->target.mix, ramp);
 }
 
 /** Run a path of the Hilbert transformer for a frame: sections y = a (x + y[-2]) - x[-2], every
@@ -279,7 +274,6 @@ bool box_audio_frequency_shifter_render(
         float ring = box_audio_ramp_next(&fs->ring);
         float stereo = box_audio_ramp_next(&fs->stereo);
         float fb = box_audio_ramp_next(&fs->feedback);
-        float wet = box_audio_ramp_next(&fs->mix);
         float hz[2];
         hz[0] = shift;
         hz[1] = shift * (1 - 2 * stereo);
@@ -304,7 +298,7 @@ bool box_audio_frequency_shifter_render(
             fs->last[c] = box_audio_clean(BOX_AUDIO_FREQUENCY_SHIFTER_LIMIT * box_audio_tanh(
                 box_audio_dc_next(&fs->dc[c], box_audio_clean((float)y), fs->dc_coef) /
                 BOX_AUDIO_FREQUENCY_SHIFTER_LIMIT));
-            io[c][i] = box_audio_clean(x * (1 - wet) + (float)y * wet);
+            io[c][i] = box_audio_clean((float)y);
             box_audio_frequency_shifter_turn(fs, c, box_audio_frequency_shifter_step(fs, hz[c]));
         }
     }
@@ -344,7 +338,6 @@ void box_audio_frequency_shifter_rest(
     box_audio_ramp_set(&fs->ring, fs->ring.target);
     box_audio_ramp_set(&fs->stereo, fs->stereo.target);
     box_audio_ramp_set(&fs->feedback, fs->feedback.target);
-    box_audio_ramp_set(&fs->mix, fs->mix.target);
     fs->phase[0] += (uint32_t)frames * box_audio_frequency_shifter_step(fs, fs->shift.value);
     fs->phase[1] += (uint32_t)frames * box_audio_frequency_shifter_step(fs,
         fs->shift.value * (1 - 2 * fs->stereo.value));

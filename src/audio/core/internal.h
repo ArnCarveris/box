@@ -1350,6 +1350,15 @@ void box_audio_bus_gains_to(
     const float *add,
     int32_t frames);
 
+/** Fade the input of an effect in from 0, as a kind with lines does after a move or a swap.
+ *
+ * @param core The core
+ * @param fx The effect
+ */
+void box_audio_effect_feed_in(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** Run the kind of an effect on its params after they changed, when it runs.
  *
  * @param core The core

@@ -53,7 +53,6 @@ static void box_audio_pitch_shifter_target(
         BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX);
     ps->target.feedback = box_audio_clamp(p[4], 0,
         BOX_AUDIO_PITCH_SHIFTER_FEEDBACK_MAX);
-    ps->target.mix = box_audio_clamp(p[5], 0, 1);
 }
 
 /** Get the pitch ratio of a channel at the target.
@@ -88,13 +87,11 @@ static void box_audio_pitch_shifter_settle(
     box_audio_ramp_set(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1));
     box_audio_ramp_set(&ps->window, ps->target.window * 0.001f * core->sample_rate);
     box_audio_ramp_set(&ps->feedback, ps->target.feedback);
-    box_audio_ramp_set(&ps->mix, ps->target.mix);
 }
 
 void box_audio_pitch_shifter_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
     int32_t length = box_audio_pitch_shifter_length(core->sample_rate);
@@ -105,12 +102,6 @@ void box_audio_pitch_shifter_start(
     ps->back[1] = 0;
     ps->still = 0;
     box_audio_pitch_shifter_settle(core, ps);
-    box_audio_ramp_set(&ps->feed, 1);
-    if (fade_in) {
-        box_audio_ramp_set(&ps->feed, 0);
-        box_audio_ramp_to(&ps->feed, 1,
-            (int32_t)(BOX_AUDIO_EFFECT_FADE * 0.5f * core->sample_rate));
-    }
 }
 
 void box_audio_pitch_shifter_command(
@@ -127,7 +118,6 @@ void box_audio_pitch_shifter_command(
         box_audio_ramp_to(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1), ramp);
         box_audio_ramp_to(&ps->window, ps->target.window * 0.001f * core->sample_rate, ramp);
         box_audio_ramp_to(&ps->feedback, ps->target.feedback, ramp);
-        box_audio_ramp_to(&ps->mix, ps->target.mix, ramp);
     }
 }
 
@@ -147,22 +137,20 @@ static int32_t box_audio_pitch_shifter_block(
 {
     int32_t i, still = 0;
     for (i = 0; i < frames; i ++) {
-        float feed = box_audio_ramp_next(&ps->feed);
         float fb = box_audio_ramp_next(&ps->feedback);
         double window = (double)box_audio_ramp_next(&ps->window);
         double rl = (double)box_audio_ramp_next(&ps->ratio[0]);
         double rr = (double)box_audio_ramp_next(&ps->ratio[1]);
-        float wl = box_audio_shift_next(&ps->shift[0], l[i] * feed + fb * ps->back[0], rl,
+        float wl = box_audio_shift_next(&ps->shift[0], l[i] + fb * ps->back[0], rl,
             window);
-        float wr = box_audio_shift_next(&ps->shift[1], r[i] * feed + fb * ps->back[1], rr,
+        float wr = box_audio_shift_next(&ps->shift[1], r[i] + fb * ps->back[1], rr,
             window);
-        float wet = box_audio_ramp_next(&ps->mix), dry = 1 - wet;
         float sum = (wl < 0 ? -wl : wl) + (wr < 0 ? -wr : wr);
         ps->back[0] = box_audio_clean(box_audio_shift_clip(wl));
         ps->back[1] = box_audio_clean(box_audio_shift_clip(wr));
         still = sum < BOX_AUDIO_PITCH_SHIFTER_SILENCE ? still + 1 : 0;
-        l[i] = l[i] * dry + wl * wet;
-        r[i] = r[i] * dry + wr * wet;
+        l[i] = wl;
+        r[i] = wr;
     }
 
     return still;
@@ -206,6 +194,4 @@ void box_audio_pitch_shifter_rest(
     box_audio_ramp_set(&ps->ratio[1], ps->ratio[1].target);
     box_audio_ramp_set(&ps->window, ps->window.target);
     box_audio_ramp_set(&ps->feedback, ps->feedback.target);
-    box_audio_ramp_set(&ps->mix, ps->mix.target);
-    box_audio_ramp_set(&ps->feed, ps->feed.target);
 }

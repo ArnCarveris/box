@@ -62,11 +62,9 @@ static void box_audio_tape_stop_target(
 
 void box_audio_tape_stop_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
-    (void)fade_in;
     box_audio_tape_stop_target(core, fx);
     ts->length = box_audio_tape_stop_length(core->sample_rate);
     ts->line[0] = fx->memory;

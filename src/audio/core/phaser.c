@@ -52,7 +52,6 @@ static void box_audio_phaser_target(
         BOX_AUDIO_PHASER_CENTER_MAX);
     ph->target.feedback = box_audio_clamp(p[4], -BOX_AUDIO_PHASER_FEEDBACK_MAX,
         BOX_AUDIO_PHASER_FEEDBACK_MAX);
-    ph->target.mix = box_audio_clamp(p[5], 0, 1);
     ph->target.stereo = box_audio_clamp(p[6], 0, 1);
     ph->step = (uint32_t)((double)ph->target.rate / (double)core->sample_rate * 4294967296.0);
 }
@@ -136,11 +135,9 @@ static int32_t box_audio_phaser_controls(
 
 void box_audio_phaser_start(
     box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    bool fade_in)
+    box_audio_effect_t *fx)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    (void)fade_in;
     box_audio_phaser_target(core, fx);
     box_audio_phaser_settle(ph);
     ph->phase = 0;
@@ -150,7 +147,6 @@ void box_audio_phaser_start(
     box_audio_ramp_set(&ph->octave, (float)box_audio_log2((double)ph->target.center));
     box_audio_ramp_set(&ph->stereo, ph->target.stereo);
     box_audio_ramp_set(&ph->feedback, ph->target.feedback);
-    box_audio_ramp_set(&ph->mix, ph->target.mix);
     box_audio_phaser_coefs(core, ph, 0);
 }
 
@@ -167,7 +163,6 @@ void box_audio_phaser_command(
         controls);
     box_audio_ramp_to(&ph->stereo, ph->target.stereo, controls);
     box_audio_ramp_to(&ph->feedback, ph->target.feedback, ramp);
-    box_audio_ramp_to(&ph->mix, ph->target.mix, ramp);
     if ((int32_t)ph->target.stages != ph->stages) {
         if (fx->idle) {
             box_audio_phaser_settle(ph);
@@ -196,7 +191,7 @@ static void box_audio_phaser_block(
     float *io[2] = { l, r };
     int32_t i, c, k;
     for (i = 0; i < frames; i ++) {
-        float fb, wet, fade;
+        float fb, fade;
         if (ph->control == 0) {
             box_audio_ramp_next(&ph->depth);
             box_audio_ramp_next(&ph->octave);
@@ -207,7 +202,6 @@ static void box_audio_phaser_block(
 
         ph->control --;
         fb = box_audio_ramp_next(&ph->feedback);
-        wet = box_audio_ramp_next(&ph->mix);
         fade = box_audio_ramp_next(&ph->fade);
         for (c = 0; c < 2; c ++) {
             float a = ph->coef[c], x = io[c][i], v = x + fb * ph->last[c];
@@ -220,7 +214,7 @@ static void box_audio_phaser_block(
 
             v = box_audio_clean(v);
             ph->last[c] = v;
-            io[c][i] = x * (1 - wet) + v * (wet * fade);
+            io[c][i] = v * fade;
         }
 
         ph->phase += ph->step;
@@ -295,5 +289,4 @@ void box_audio_phaser_rest(
     box_audio_ramp_set(&ph->octave, ph->octave.target);
     box_audio_ramp_set(&ph->stereo, ph->stereo.target);
     box_audio_ramp_set(&ph->feedback, ph->feedback.target);
-    box_audio_ramp_set(&ph->mix, ph->mix.target);
 }
