@@ -163,7 +163,7 @@ void MeshGraph_outputs_share_nodes(void) {
 
     box_mesh_graph_stats_t stats;
     box_mesh_graph_stats(world, &stats);
-    test_int(stats.jobs, 1);
+    test_int(stats.jobs, 2);
     test_int(stats.evaluated, 3);
     test_assert(test_shape_mesh(world, bark) != NULL);
     test_assert(test_shape_mesh(world, leaves) != NULL);

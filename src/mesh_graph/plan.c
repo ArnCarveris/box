@@ -54,6 +54,10 @@ void box_mg_plan_fini(
     ecs_vec_fini_t(NULL, &plan->links, int32_t);
     ecs_vec_fini_t(NULL, &plan->targets, box_mg_target_t);
     ecs_map_fini(&plan->by_hash);
+    ecs_os_free(plan->live);
+    if (plan->lock) {
+        ecs_os_mutex_free(plan->lock);
+    }
 }
 
 /** Fail a walk with an error that names the graph; the first error is kept.
@@ -618,14 +622,174 @@ static void box_mg_plan_eval_node(
     ecs_os_free(ECS_CONST_CAST(void*, inputs));
 }
 
-void box_mg_plan_eval(
+/** Find the root of the set of a node in the union find of a partition.
+ *
+ * @param parent Parent of each node
+ * @param node The node
+ * @return The root of its set
+ */
+static int32_t box_mg_plan_root(
+    int32_t *parent,
+    int32_t node)
+{
+    while (parent[node] != node) {
+        parent[node] = parent[parent[node]];
+        node = parent[node];
+    }
+
+    return node;
+}
+
+/** Join the sets of two nodes in the union find of a partition.
+ *
+ * @param parent Parent of each node
+ * @param a A node
+ * @param b Another node
+ */
+static void box_mg_plan_join(
+    int32_t *parent,
+    int32_t a,
+    int32_t b)
+{
+    a = box_mg_plan_root(parent, a);
+    b = box_mg_plan_root(parent, b);
+    if (a != b) {
+        parent[a > b ? a : b] = a > b ? b : a;
+    }
+}
+
+/** Whether the plan evaluates a node: a target needs it and it has no value yet.
+ *
+ * @param n The node
+ * @return Whether the node is evaluated
+ */
+static bool box_mg_plan_evaluates(
+    const box_mg_node_t *n)
+{
+    return n->needed && !n->value && !n->error;
+}
+
+int32_t box_mg_plan_partition(
     box_mg_plan_t *plan)
+{
+    int32_t i, j, count = ecs_vec_count(&plan->nodes);
+    int32_t target_count = ecs_vec_count(&plan->targets);
+    box_mg_node_t *nodes = ecs_vec_first_t(&plan->nodes, box_mg_node_t);
+    box_mg_target_t *targets = ecs_vec_first_t(&plan->targets, box_mg_target_t);
+    const int32_t *links = ecs_vec_first_t(&plan->links, int32_t);
+    int32_t *parent = ecs_os_malloc_n(int32_t, count ? count : 1);
+    for (i = 0; i < count; i ++) {
+        parent[i] = i;
+    }
+
+    for (i = 0; i < count; i ++) {
+        int32_t inputs = 0;
+        if (!box_mg_plan_evaluates(&nodes[i])) {
+            continue;
+        }
+
+        for (j = 0; j < BOX_MESH_NODE_INPUTS; j ++) {
+            inputs += nodes[i].counts[j];
+        }
+
+        for (j = 0; j < inputs; j ++) {
+            if (box_mg_plan_evaluates(&nodes[links[nodes[i].link + j]])) {
+                box_mg_plan_join(parent, i, links[nodes[i].link + j]);
+            }
+        }
+    }
+
+    for (i = 0; i < target_count; i ++) {
+        int32_t first = -1;
+        for (j = 0; j < targets[i].levels; j ++) {
+            if (!box_mg_plan_evaluates(&nodes[targets[i].nodes[j]])) {
+                continue;
+            }
+
+            if (first < 0) {
+                first = targets[i].nodes[j];
+            } else {
+                box_mg_plan_join(parent, first, targets[i].nodes[j]);
+            }
+        }
+
+        targets[i].component = first;
+    }
+
+    plan->components = 0;
+    for (i = 0; i < count; i ++) {
+        int32_t root = box_mg_plan_root(parent, i);
+        nodes[i].component = -1;
+        if (box_mg_plan_evaluates(&nodes[i])) {
+            nodes[i].component = root == i ? plan->components ++ : nodes[root].component;
+        }
+    }
+
+    ecs_os_free(plan->live);
+    plan->live = ecs_os_calloc_n(int32_t, plan->components ? plan->components : 1);
+    for (i = 0; i < target_count; i ++) {
+        if (targets[i].component >= 0) {
+            targets[i].component = nodes[targets[i].component].component;
+            plan->live[targets[i].component] ++;
+        }
+    }
+
+    if (!plan->lock) {
+        plan->lock = ecs_os_mutex_new();
+    }
+
+    ecs_os_free(parent);
+
+    return plan->components;
+}
+
+void box_mg_plan_drop(
+    box_mg_plan_t *plan,
+    int32_t target)
+{
+    box_mg_target_t *t = ecs_vec_get_t(&plan->targets, box_mg_target_t, target);
+    if (!t->dropped && t->component >= 0) {
+        t->dropped = true;
+        ecs_os_mutex_lock(plan->lock);
+        plan->live[t->component] --;
+        ecs_os_mutex_unlock(plan->lock);
+    }
+}
+
+/** Whether a record still waits for a target of a component of a plan.
+ *
+ * @param plan The plan, partitioned
+ * @param component The component
+ * @return Whether the component is still needed
+ */
+static bool box_mg_plan_live(
+    box_mg_plan_t *plan,
+    int32_t component)
+{
+    ecs_os_mutex_lock(plan->lock);
+    bool result = plan->live[component] > 0;
+    ecs_os_mutex_unlock(plan->lock);
+
+    return result;
+}
+
+void box_mg_plan_eval(
+    box_mg_plan_t *plan,
+    int32_t component)
 {
     int32_t i, count = ecs_vec_count(&plan->nodes);
     box_mg_node_t *nodes = ecs_vec_first_t(&plan->nodes, box_mg_node_t);
     for (i = 0; i < count; i ++) {
         box_mg_node_t *n = &nodes[i];
-        if (n->needed && !n->value && !n->error) {
+        if (component >= 0 && n->component != component) {
+            continue;
+        }
+
+        if (box_mg_plan_evaluates(n)) {
+            if (component >= 0 && !box_mg_plan_live(plan, component)) {
+                break;
+            }
+
             box_mg_plan_eval_node(plan, n);
         }
     }
@@ -634,13 +798,14 @@ void box_mg_plan_eval(
 void box_mg_plan_cache(
     const ecs_world_t *world,
     box_mesh_graphs_t *g,
-    box_mg_plan_t *plan)
+    box_mg_plan_t *plan,
+    int32_t component)
 {
     int32_t i, count = ecs_vec_count(&plan->nodes);
     box_mg_node_t *nodes = ecs_vec_first_t(&plan->nodes, box_mg_node_t);
     for (i = 0; i < count; i ++) {
         box_mg_node_t *n = &nodes[i];
-        if (!n->computed || !n->value) {
+        if (!n->computed || !n->value || (component >= 0 && n->component != component)) {
             continue;
         }
 

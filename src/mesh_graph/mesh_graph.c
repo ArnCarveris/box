@@ -410,6 +410,10 @@ static void BoxMeshGraphOnRemove(
             continue;
         }
 
+        if (r->flight) {
+            box_mg_plan_drop(r->flight, r->flight_target);
+        }
+
         box_mesh_graph_unreach(g, r);
         ecs_vec_fini_t(NULL, &r->reached, ecs_entity_t);
         if (r->output) {

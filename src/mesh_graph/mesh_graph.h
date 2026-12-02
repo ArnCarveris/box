@@ -95,6 +95,9 @@ typedef struct box_mg_record_t {
                                   *   component, the next build fails unless it got one */
     bool held;                   /**< The last build waited for a source that is loading */
     int32_t submitted;           /**< Generation of the last evaluation requested */
+    struct box_mg_plan_t *flight; /**< Plan evaluating the record, NULL when none is in flight;
+                                  *   a record changed meanwhile builds after it completes */
+    int32_t flight_target;       /**< Index of the target of the record in flight */
     int32_t delivered;           /**< Generation of the delivered mesh */
     int32_t revision;            /**< Meshes delivered */
     int32_t vertices;            /**< Vertices of the delivered mesh */
@@ -133,6 +136,8 @@ typedef struct box_mg_node_t {
                                   *   is evaluated */
     bool needed;                 /**< A target needs the value */
     bool computed;               /**< The plan computed the value, so the cache takes it */
+    int32_t component;           /**< Component of the plan the node is evaluated in, -1 for
+                                  *   a node the plan does not evaluate */
     char *error;                 /**< Why the evaluation failed, NULL while it did not */
 } box_mg_node_t;
 
@@ -143,6 +148,8 @@ typedef struct box_mg_target_t {
     int32_t nodes[BOX_LOD_LEVELS_MAX]; /**< Index of its output node in the plan per level */
     int32_t levels;              /**< Levels of detail it requested */
     int32_t generation;          /**< Generation of the request */
+    int32_t component;           /**< Component of the plan that evaluates it */
+    bool dropped;                /**< The record no longer waits for it */
 } box_mg_target_t;
 
 /** Nodes to evaluate, the context of a job */
@@ -151,7 +158,12 @@ typedef struct box_mg_plan_t {
     ecs_vec_t links;             /**< int32_t, the input nodes of the ports of every node */
     ecs_map_t by_hash;           /**< Hash to index + 1 of a node */
     ecs_vec_t targets;           /**< box_mg_target_t */
-    double time;                 /**< Seconds the evaluation took */
+    int32_t components;          /**< Connected components of the nodes it evaluates, each
+                                  *   evaluated by its own job */
+    int32_t *live;               /**< Targets of each component a record still waits for,
+                                  *   guarded by lock */
+    ecs_os_mutex_t lock;         /**< Guards live, 0 before the plan is partitioned */
+    int32_t jobs;                /**< Jobs of the plan whose context was not freed */
 } box_mg_plan_t;
 
 /** Get the state of the mesh graphs of a world.
@@ -249,12 +261,33 @@ void box_mg_plan_need(
     box_mg_plan_t *plan,
     int32_t node);
 
+/** Split the nodes a plan evaluates into connected components, which evaluate independently,
+ * and assign each target the component of its output nodes.
+ *
+ * @param plan The plan, with its targets
+ * @return Number of components
+ */
+int32_t box_mg_plan_partition(
+    box_mg_plan_t *plan);
+
+/** Drop a target its record no longer waits for; a component whose targets are all dropped
+ * stops evaluating between nodes.
+ *
+ * @param plan The plan, partitioned
+ * @param target Index of the target
+ */
+void box_mg_plan_drop(
+    box_mg_plan_t *plan,
+    int32_t target);
+
 /** Evaluate the needed nodes of a plan without a value, on any thread.
  *
  * @param plan The plan
+ * @param component The component to evaluate, -1 for every needed node
  */
 void box_mg_plan_eval(
-    box_mg_plan_t *plan);
+    box_mg_plan_t *plan,
+    int32_t component);
 
 /** Take the values a plan computed into the cache, as the values of the cache when it had
  * them already, then evict values over the budget.
@@ -262,11 +295,13 @@ void box_mg_plan_eval(
  * @param world The world
  * @param g The state
  * @param plan The plan
+ * @param component The component whose values to take, -1 for every node
  */
 void box_mg_plan_cache(
     const ecs_world_t *world,
     box_mesh_graphs_t *g,
-    box_mg_plan_t *plan);
+    box_mg_plan_t *plan,
+    int32_t component);
 
 /** Mark an entry of the cache as the most recently used.
  *
