@@ -1,7 +1,6 @@
 /**
  * @file render/temporal.c
- * @brief History of the views from frame to frame, which the temporal effects of a backend read,
- * and the low discrepancy sequences of a frame index.
+ * @brief History of the views from frame to frame, which the temporal effects of a backend read.
  *
  * A backend keeps a history per target and view: the view projection and camera position of the
  * previous frame the view rendered and the frames since its last reset. It counts rendered
@@ -9,65 +8,7 @@
  */
 
 #include "render.h"
-#include <math.h>
 #include <string.h>
-
-/** Golden ratio of the plane, the root of x^3 = x + 1 that the R2 sequence steps by */
-#define BOX_RENDER_R2_G (1.32471795724474602596)
-
-/** Fractional part of a value.
- *
- * @param x The value
- * @return x - floor(x), in [0, 1)
- */
-static float box_render_temporal_fract(
-    float x)
-{
-    float result = x - floorf(x);
-
-    return result < 1.0f ? result : 0.0f;
-}
-
-/** Radical inverse of an index in a base: its digits mirrored around the radix point.
- *
- * @param index The index
- * @param base The base, at least 2
- * @return The inverse in [0, 1)
- */
-static float box_render_temporal_radical(
-    uint32_t index,
-    uint32_t base)
-{
-    float inv = 1.0f / (float)base, f = inv, result = 0.0f;
-    uint32_t n = index;
-    while (n > 0) {
-        result += f * (float)(n % base);
-        n /= base;
-        f *= inv;
-    }
-
-    return result;
-}
-
-void box_render_temporal_sequence_2d(
-    uint32_t index,
-    float *out)
-{
-    float n = (float)(index % BOX_RENDER_TEMPORAL_LENGTH);
-    out[0] = box_render_temporal_fract(0.5f + n * (float)(1.0 / BOX_RENDER_R2_G));
-    out[1] = box_render_temporal_fract(
-        0.5f + n * (float)(1.0 / (BOX_RENDER_R2_G * BOX_RENDER_R2_G)));
-}
-
-void box_render_temporal_sequence_3d(
-    uint32_t index,
-    float *out)
-{
-    uint32_t n = index % BOX_RENDER_TEMPORAL_LENGTH + 1;
-    out[0] = box_render_temporal_radical(n, 2);
-    out[1] = box_render_temporal_radical(n, 3);
-    out[2] = box_render_temporal_radical(n, 5);
-}
 
 /** Find the index of the history of a view in a target.
  *

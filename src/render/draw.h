@@ -2151,19 +2151,6 @@ void box_draws_water_caustics_advance(
 void box_draws_water_caustics_fini(
     box_draw_materials_t *m);
 
-/** Compute the rim factor of a Fresnel, the C twin of fresnel_factor of material.wgsl:
- * saturate(bias + pow(1 - saturate(ndv), power)), 1 - ndv kept above 1e-6.
- *
- * @param ndv Cosine between the shading normal and the direction toward the camera
- * @param power Fresnel.power
- * @param bias Fresnel.bias
- * @return The factor, 0..1
- */
-float box_draws_fresnel_factor(
-    float ndv,
-    float power,
-    float bias);
-
 /** Phase of the noise of a Distortion at a time: speed times time wrapped to [0, 1) in double
  * precision, the period over which the noise of mesh_extended.wgsl repeats in time.
  *
@@ -2194,59 +2181,6 @@ float box_draws_water_shore_phase(
  */
 float box_draws_water_flow_phase(
     double time);
-
-/** Mix factor of the deep color of a Water body, the C twin of water_depth_mix of
- * material.wgsl: 1 - exp(-3 d / depth), 1 for an infinite depth (the sky behind).
- *
- * @param d Depth of the water at the pixel along its normal, world units
- * @param depth Water.depth, at least BOX_RENDER_WATER_MIN
- * @return The factor, 0..1
- */
-float box_draws_water_depth_mix(
-    float d,
-    float depth);
-
-/** Share of the scene behind a Water that shows through its body, the C twin of
- * water_transmittance of material.wgsl: exp(-3 ray_length / visibility), 0 for an infinite
- * ray (the sky behind).
- *
- * @param ray_length Water along the view ray, world units
- * @param visibility Water.visibility, at least BOX_RENDER_WATER_MIN
- * @return The transmittance, 0..1
- */
-float box_draws_water_transmittance(
-    float ray_length,
-    float visibility);
-
-/** Tint of one channel of the scene behind a Water, the C twin of water_absorbed of
- * material.wgsl: absorption to the power of ray_length / visibility, 1 for an infinite ray (the
- * sky behind, which shows nothing) and for a white absorption.
- *
- * @param absorption Channel of Water.absorption in linear light, 0..1
- * @param ray_length Water along the view ray, world units
- * @param visibility Water.visibility, at least BOX_RENDER_WATER_MIN
- * @return The tint, 0..1
- */
-float box_draws_water_absorption(
-    float absorption,
-    float ray_length,
-    float visibility);
-
-/** Foam factor of a Water, the C twin of water_foam of material.wgsl: saturate(1 - d /
- * foam_width), 0 for a width of 0. With a texture the band is cut at the red of the texture,
- * smoothstep(t, t + 0.1, tex) with t = 1 - band, so the foam thins out toward its edge.
- *
- * @param d Depth of the water at the pixel along its normal, world units
- * @param foam_width Water.foam_width
- * @param textured Whether the foam is broken up by a texture
- * @param tex Red of the foam texture at the pixel, ignored without one
- * @return The foam, 0..1
- */
-float box_draws_water_foam(
-    float d,
-    float foam_width,
-    bool textured,
-    float tex);
 
 /** Compute the offsets of a TextureScroll at a time: velocity times time per axis in double
  * precision, wrapped to 0..2 and kept positive, so WrapMirror tiles stay continuous. A velocity

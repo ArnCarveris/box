@@ -116,15 +116,10 @@
                     "texture_scroll_defaults",
                     "texture_scroll_wrap",
                     "fresnel_defaults",
-                    "fresnel_factor",
                     "water_defaults",
                     "water_scatter_defaults",
                     "water_shore_defaults",
                     "water_shore_wrap",
-                    "water_depth_mix",
-                    "water_transmittance",
-                    "water_absorption",
-                    "water_foam",
                     "distortion_defaults",
                     "distortion_phase"
                 ]
@@ -711,17 +706,6 @@
                 ]
             },
             {
-                "id": "Vignette",
-                "testcases": [
-                    "center_is_zero",
-                    "radius_starts_falloff",
-                    "corner",
-                    "hard_edge",
-                    "roundness",
-                    "color_tints"
-                ]
-            },
-            {
                 "id": "Tonemap",
                 "setup": true,
                 "testcases": [
@@ -788,10 +772,7 @@
                     "history_reset_resets",
                     "history_reset_from_script",
                     "two_views_independent",
-                    "sweep_drops_unrendered_view",
-                    "sequence_2d_deterministic_in_range",
-                    "sequence_3d_deterministic_in_range",
-                    "sequence_2d_covers_square"
+                    "sweep_drops_unrendered_view"
                 ]
             },
             {

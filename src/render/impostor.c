@@ -92,7 +92,6 @@ typedef struct box_impostors_t {
                                  *   impostor or BOX_IMPOSTOR_SHARED */
     bool observing;             /**< The observers of the members exist */
     bool work;                  /**< Something changed, bakes or waits for the next packet */
-    int32_t hashes;             /**< Sources hashed since the world was created */
     ecs_vec_t sent;             /**< uint32_t, targets the previous packet created */
     ecs_vec_t released;         /**< uint32_t, atlases to destroy in the next packet */
     ecs_vec_t reads;            /**< box_impostor_read_t to add to the next packet */
@@ -955,7 +954,6 @@ static void box_impostor_update(
         imp->changed = false;
         box_impostor_members_clear(s, imp, e);
         hash = box_impostor_hash_tree(world, s, imp, e, e, 14695981039346656037ull, true, 0);
-        s->hashes ++;
     }
 
     if (!imp->scene || !ecs_is_alive(world, imp->scene)) {
@@ -1652,14 +1650,6 @@ void box_impostor_rebake(
         imp->rebake = true;
         s->work = true;
     }
-}
-
-int32_t box_render_impostor_hashes(
-    const ecs_world_t *world)
-{
-    box_impostors_t *s = box_impostors_get(world);
-
-    return s ? s->hashes : 0;
 }
 
 int box_impostor_write(

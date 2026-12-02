@@ -1227,10 +1227,6 @@ bool box_render_gpu_cull_status(
 void box_render_cull_status_init(
     ecs_world_t *world);
 
-/** Frames the temporal sequences of a view cycle over (box_render_temporal_sequence_2d, 3d and
- * TEMPORAL_SEQUENCE_LENGTH of etc/shaders/include/temporal.wgsl) */
-#define BOX_RENDER_TEMPORAL_LENGTH (16)
-
 /** What a view renders a frame with about the frame before it, the temporal members of View in
  * etc/shaders/include/lights.wgsl */
 typedef struct box_render_temporal_t {
@@ -1307,26 +1303,6 @@ const box_render_history_t* box_render_history_find(
 void box_render_history_sweep(
     ecs_vec_t *histories,
     int64_t frame);
-
-/** Point of the 2D low discrepancy sequence of a frame index, the R2 sequence over
- * BOX_RENDER_TEMPORAL_LENGTH frames, as temporal_sequence_2d of temporal.wgsl.
- *
- * @param index Frame index
- * @param out Receives the point, each coordinate in [0, 1)
- */
-void box_render_temporal_sequence_2d(
-    uint32_t index,
-    float *out);
-
-/** Point of the 3D low discrepancy sequence of a frame index, Halton 2, 3, 5 over
- * BOX_RENDER_TEMPORAL_LENGTH frames, as temporal_sequence_3d of temporal.wgsl.
- *
- * @param index Frame index
- * @param out Receives the point, each coordinate in (0, 1)
- */
-void box_render_temporal_sequence_3d(
-    uint32_t index,
-    float *out);
 
 /** A history texture pair of the GPU backend, for tests */
 typedef struct box_render_gpu_history_pair_t {

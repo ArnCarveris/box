@@ -6,7 +6,7 @@
 
 #include "lights.wgsl"
 
-// Frames the sequences cycle over, BOX_RENDER_TEMPORAL_LENGTH of render_backend.h
+// Frames the sequences cycle over
 const TEMPORAL_SEQUENCE_LENGTH: u32 = 16u;
 
 // Steps of the R2 sequence: 1 / g and 1 / g^2 of the plastic number g

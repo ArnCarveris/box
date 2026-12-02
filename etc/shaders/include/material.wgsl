@@ -556,16 +556,14 @@ fn mapping_alpha(albedo: texture_2d<f32>, smp: sampler, uv: vec2f, mapped: f32, 
 }
 
 // Rim factor of a Fresnel: saturate(bias + pow(1 - saturate(ndv), power)), ndv the cosine
-// between the shading normal and the direction toward the camera. box_draws_fresnel_factor is
-// its C twin.
+// between the shading normal and the direction toward the camera.
 fn fresnel_factor(ndv: f32, power: f32, bias: f32) -> f32 {
     let x = max(1.0 - saturate(ndv), 1e-6);
     return saturate(bias + pow(x, power));
 }
 
 // Mix factor of the deep color of a Water body at a water depth d along its normal:
-// 1 - exp(-3 d / depth), 1 where nothing is behind (deep). box_draws_water_depth_mix is its C
-// twin.
+// 1 - exp(-3 d / depth), 1 where nothing is behind (deep).
 fn water_depth_mix(d: f32, depth: f32, deep: bool) -> f32 {
     if (deep) {
         return 1.0;
@@ -575,7 +573,6 @@ fn water_depth_mix(d: f32, depth: f32, deep: bool) -> f32 {
 
 // Share of the scene behind a Water that shows through ray_length of its body:
 // exp(-3 ray_length / visibility), 0 where nothing is behind (deep).
-// box_draws_water_transmittance is its C twin.
 fn water_transmittance(ray_length: f32, visibility: f32, deep: bool) -> f32 {
     if (deep) {
         return 0.0;
@@ -592,7 +589,7 @@ fn water_absorption(m: Material) -> vec3f {
 
 // Tint of the scene behind a Water that shows through ray_length of its body, per channel:
 // absorption (linear) to the power of ray_length / visibility; 1 where nothing is behind (deep)
-// and for a white absorption. box_draws_water_absorption is its C twin.
+// and for a white absorption.
 fn water_absorbed(absorption: vec3f, ray_length: f32, visibility: f32, deep: bool) -> vec3f {
     if (deep) {
         return vec3f(1.0);
@@ -603,7 +600,7 @@ fn water_absorbed(absorption: vec3f, ray_length: f32, visibility: f32, deep: boo
 
 // Foam of a Water at a water depth d: saturate(1 - d / foam_width), 0 for a width of 0 or where
 // nothing is behind; a texture cuts the band at its red, smoothstep(t, t + 0.1, tex) with
-// t = 1 - band. box_draws_water_foam is its C twin.
+// t = 1 - band.
 fn water_foam(d: f32, foam_width: f32, deep: bool, textured: bool, tex: f32) -> f32 {
     var band = 0.0;
     if (foam_width > 0.0 && !deep) {
