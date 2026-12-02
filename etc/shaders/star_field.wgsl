@@ -43,19 +43,9 @@ struct VsOut {
     @location(2) @interpolate(flat) color: vec3f,
 };
 
-fn star_hash(v: u32) -> u32 {
-    var x = v;
-    x = x ^ (x >> 16u);
-    x = x * 0x7feb352du;
-    x = x ^ (x >> 15u);
-    x = x * 0x846ca68bu;
-    x = x ^ (x >> 16u);
-    return x;
-}
-
 // A value of a star uniform in (0, 1].
 fn star_unit(key: u32, k: u32) -> f32 {
-    let h = star_hash(key + k * GOLDEN);
+    let h = hash_lowbias32(key + k * GOLDEN);
     return (f32(h >> 8u) + 1.0) / 16777216.0;
 }
 
@@ -84,7 +74,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
     out.radius = 0.0;
     out.color = vec3f(0.0);
 
-    let key = star_hash(ii ^ star_hash(draw.seed + GOLDEN));
+    let key = hash_lowbias32(ii ^ hash_lowbias32(draw.seed + GOLDEN));
     let u0 = star_unit(key, 0u);
     let u1 = star_unit(key, 1u);
     let u2 = star_unit(key, 2u);

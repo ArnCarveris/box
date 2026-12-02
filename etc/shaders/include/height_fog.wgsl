@@ -15,6 +15,7 @@
 #pragma once
 
 #include "view.wgsl"
+#include "math.wgsl"
 
 struct HeightFog {
     // rgb: linear fog color, a: density
@@ -32,13 +33,6 @@ struct HeightFog {
 };
 
 const HEIGHT_FOG_ANISOTROPY: f32 = 0.3;
-
-// Henyey-Greenstein phase times 4 pi, so isotropic scattering is 1.
-fn height_fog_phase(cos_theta: f32) -> f32 {
-    let g = HEIGHT_FOG_ANISOTROPY;
-    let d = max(1.0 + g * g - 2.0 * g * cos_theta, 1e-4);
-    return (1.0 - g * g) / (d * sqrt(d));
-}
 
 // Phase of the glow of the sky toward the main light, at most 1 toward it.
 fn height_fog_sky_phase(cos_theta: f32, g: f32) -> f32 {
@@ -81,7 +75,7 @@ fn height_fog(hf: HeightFog, uv: vec2f, depth: f32, sky_texture: texture_2d<f32>
     if (hf.params.w > 0.5) {
         light = hf.ambient.rgb;
         if (hf.sun.w > 0.5) {
-            light += hf.sun_color.rgb * height_fog_phase(dot(dir, hf.sun.xyz));
+            light += hf.sun_color.rgb * phase_hg(dot(dir, hf.sun.xyz), HEIGHT_FOG_ANISOTROPY);
         }
     }
 

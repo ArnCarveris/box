@@ -329,7 +329,7 @@ fn grass_clump(xz: vec2f) -> GrassClump {
         for (var x = -1; x <= 1; x++) {
             let n = cell + vec2i(x, y);
             let h = grass_cell_hash(n, SALT_CLUMP, params.config.z);
-            let center = vec2f(n) + vec2f(grass_unit(h), grass_unit(grass_hash(h)));
+            let center = vec2f(n) + vec2f(grass_unit(h), grass_unit(hash_pcg(h)));
             let d = length(q - center);
             if (d < out.distance) {
                 out = GrassClump(h, d);
@@ -361,16 +361,16 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     var out: GrassPlaced;
     let seed = params.config.z;
     let h0 = grass_cell_hash(c, SALT_PLACE, seed);
-    let h1 = grass_hash(h0);
-    let h2 = grass_hash(h1);
-    let h3 = grass_hash(h2);
-    let h4 = grass_hash(h3);
-    let h5 = grass_hash(h4);
-    let h6 = grass_hash(h5);
-    let h7 = grass_hash(h6);
-    let h8 = grass_hash(h7);
-    let h9 = grass_hash(h8);
-    let h10 = grass_hash(h9);
+    let h1 = hash_pcg(h0);
+    let h2 = hash_pcg(h1);
+    let h3 = hash_pcg(h2);
+    let h4 = hash_pcg(h3);
+    let h5 = hash_pcg(h4);
+    let h6 = hash_pcg(h5);
+    let h7 = hash_pcg(h6);
+    let h8 = hash_pcg(h7);
+    let h9 = hash_pcg(h8);
+    let h10 = hash_pcg(h9);
     let offset = (vec2f(c - first) + vec2f(grass_unit(h0), grass_unit(h1))) * params.corner.w;
     var y = params.ground.z;
     var weight = 1.0;
@@ -435,13 +435,13 @@ fn grass_blade(at_patch: vec2i, lo: vec2f, c: vec2i, first: vec2i, k: u32,
     let world = (vec2f(c) + vec2f(grass_unit(h0), grass_unit(h1))) * params.corner.w;
     let clump = grass_clump(world);
     let follow = saturate(params.shape.y);
-    let ch1 = grass_hash(clump.hash ^ SALT_CLUMP);
-    let ch2 = grass_hash(ch1);
-    let ch3 = grass_hash(ch2);
-    let ch4 = grass_hash(ch3);
-    let ch5 = grass_hash(ch4);
-    let ch6 = grass_hash(ch5);
-    let h11 = grass_hash(h10);
+    let ch1 = hash_pcg(clump.hash ^ SALT_CLUMP);
+    let ch2 = hash_pcg(ch1);
+    let ch3 = hash_pcg(ch2);
+    let ch4 = hash_pcg(ch3);
+    let ch5 = hash_pcg(ch4);
+    let ch6 = hash_pcg(ch5);
+    let h11 = hash_pcg(h10);
     let variation = grass_field_variation(world, params.shape.z);
 
     // Taller blades toward the center of a clump, all of them as tall as their clump

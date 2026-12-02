@@ -83,13 +83,6 @@ fn wave_vector(x: u32, z: u32, c: u32) -> vec2f {
     return vec2f(f32(mx), f32(mz)) * (2.0 * PI / params.sizes[c]);
 }
 
-// PCG hash of a 32 bit value.
-fn pcg(v: u32) -> u32 {
-    let state = v * 747796405u + 2891336453u;
-    let word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
-    return (word >> 22u) ^ word;
-}
-
 // Uniform random number in 0..1, never 0, from a hash.
 fn uniform01(h: u32) -> f32 {
     return (f32(h >> 8u) + 0.5) / 16777216.0;
@@ -97,8 +90,8 @@ fn uniform01(h: u32) -> f32 {
 
 // Two independent standard normal random numbers of texel x, z of cascade c (Box-Muller).
 fn gauss(x: u32, z: u32, c: u32) -> vec2f {
-    let h1 = pcg(params.seed.x ^ pcg(x + pcg(z + pcg(c))));
-    let h2 = pcg(h1);
+    let h1 = hash_pcg(params.seed.x ^ hash_pcg(x + hash_pcg(z + hash_pcg(c))));
+    let h2 = hash_pcg(h1);
     let r = sqrt(-2.0 * log(uniform01(h1)));
     let a = 2.0 * PI * uniform01(h2);
     return vec2f(r * cos(a), r * sin(a));

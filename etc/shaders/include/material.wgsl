@@ -9,6 +9,7 @@
 #pragma once
 
 #include "render_origin.wgsl"
+#include "math.wgsl"
 
 struct Material {
     // Display encoded base color (Rgb), r | g << 8 | b << 16
@@ -433,11 +434,6 @@ fn mapping_rotation(c0: vec3f, c1: vec3f, c2: vec3f) -> vec4f {
         q = vec4f((z.x + x.z) / r, (z.y + y.z) / r, 0.25 * r, (x.y - y.x) / r);
     }
     return normalize(q);
-}
-
-fn mapping_rotate(q: vec4f, v: vec3f) -> vec3f {
-    let t = 2.0 * cross(q.xyz, v);
-    return v + q.w * t + cross(q.xyz, t);
 }
 
 // What mapping_uv adds after the projection: the TextureTransform offset, and half the scale,

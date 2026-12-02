@@ -554,7 +554,7 @@ fn model_frame(p: Placed) -> ModelFrame {
     if (material_wind) {
         // The normal of a branch turned about its pivot, then of a surface moved sideways by an
         // offset that grows along world Y
-        normal = wind_rotate(normal, p.turn);
+        normal = quat_rotate(p.turn, normal);
         normal.y -= dot(p.slope, normal);
     }
     return ModelFrame(normal, scale);

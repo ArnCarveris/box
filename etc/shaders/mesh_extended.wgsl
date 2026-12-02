@@ -154,9 +154,9 @@ fn triplanar(f: VertexOut, geometric: vec3f) -> Layers {
         o.orm += w[k] * orm_grad(uv, gx[k], gy[k]);
         let m = textureSampleGrad(normal_map, material_sampler, normal_uv(f, uv), gx[k],
             gy[k]).xyz * 2.0 - 1.0;
-        let tangent = tangent_along(mapping_rotate(vo_rotation(f), mapping_tangent(k, s)),
+        let tangent = tangent_along(quat_rotate(vo_rotation(f), mapping_tangent(k, s)),
             geometric);
-        let bitangent = tangent_along(mapping_rotate(vo_rotation(f), mapping_bitangent(k)),
+        let bitangent = tangent_along(quat_rotate(vo_rotation(f), mapping_bitangent(k)),
             geometric);
         normal += w[k] * (tangent * m.x + bitangent * m.y + geometric * m.z);
         if (k == dominant) {
@@ -225,9 +225,9 @@ fn blend_triplanar(f: VertexOut, geometric: vec3f, front: bool) -> Layers {
         if (w[k] == 0.0) {
             continue;
         }
-        let tangent = tangent_along(mapping_rotate(vo_rotation(f), mapping_tangent(k, s)),
+        let tangent = tangent_along(quat_rotate(vo_rotation(f), mapping_tangent(k, s)),
             geometric);
-        let bitangent = tangent_along(mapping_rotate(vo_rotation(f), mapping_bitangent(k)),
+        let bitangent = tangent_along(quat_rotate(vo_rotation(f), mapping_bitangent(k)),
             geometric);
         if (k == dominant) {
             o.frame = Frame(tangent, bitangent, false);
@@ -664,13 +664,7 @@ fn transmission_blur_lod(world: vec3f, screen_uv: vec2f, blur: f32, rough_lod: f
 // Hash of a lattice point of the distortion noise.
 fn distortion_hash(c: vec3i) -> u32 {
     let h = bitcast<vec3u>(c) * vec3u(0x8da6b343u, 0xd8163841u, 0xcb1ab31fu);
-    var x = h.x ^ h.y ^ h.z;
-    x ^= x >> 16u;
-    x *= 0x7feb352du;
-    x ^= x >> 15u;
-    x *= 0x846ca68bu;
-    x ^= x >> 16u;
-    return x;
+    return hash_lowbias32(h.x ^ h.y ^ h.z);
 }
 
 // Next hash of a chain of hashes of the same lattice point.
@@ -817,11 +811,8 @@ const WATER_FLOW_NOISE_CELL: f32 = 4.0;
 
 // Hash of a cell of the phase noise of the flow mapping, 0..1.
 fn water_flow_hash(c: vec2i) -> f32 {
-    var h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u);
-    h = (h ^ (h >> 16u)) * 0x7feb352du;
-    h = (h ^ (h >> 15u)) * 0x846ca68bu;
-    h = h ^ (h >> 16u);
-    return f32(h & 0xFFFFu) / 65535.0;
+    let h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u);
+    return f32(hash_lowbias32(h) & 0xFFFFu) / 65535.0;
 }
 
 // Smooth value noise over the world XZ, 0..1, the phase offset of the flow mapping: it changes

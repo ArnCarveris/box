@@ -129,9 +129,9 @@ fn vs(@builtin(vertex_index) vertex: u32, @location(0) item: u32) -> VertexOut {
         }
 
         let q = particle_card(seed, p.index, angle, landed, rested);
-        let ex = particle_quat_rotate(q, vec3f(1.0, 0.0, 0.0));
-        let ey = particle_quat_rotate(q, vec3f(0.0, 1.0, 0.0));
-        let n = particle_quat_rotate(q, vec3f(0.0, 0.0, 1.0));
+        let ex = quat_rotate(q, vec3f(1.0, 0.0, 0.0));
+        let ey = quat_rotate(q, vec3f(0.0, 1.0, 0.0));
+        let n = quat_rotate(q, vec3f(0.0, 0.0, 1.0));
         let offset = ex * corner.x + ey * corner.y;
         let ortho = view.lights.w != 0u;
         let to_eye = view.camera.xyz - center;

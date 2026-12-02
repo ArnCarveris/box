@@ -8,6 +8,7 @@
 // example whole + rest of render_origin.wgsl). In f32 the patterns stay smooth to about 100 km
 // from the absolute origin.
 #pragma once
+#include "math.wgsl"
 
 // Wavelengths in meters of the layers of the dry patches, the lush patches and the height
 const GRASS_FIELD_DRY: f32 = 41.0;
@@ -25,14 +26,9 @@ const GRASS_FIELD_SHORT: f32 = 0.55;
 
 // Hash of a lattice point with a salt, from 0 to 1.
 fn grass_field_hash(c: vec2i, salt: u32) -> f32 {
-    var h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u) ^
+    let h = (bitcast<u32>(c.x) * 0x8da6b343u) ^ (bitcast<u32>(c.y) * 0xd8163841u) ^
         (salt * 0xcb1ab31fu);
-    h = h ^ (h >> 16u);
-    h = h * 0x7feb352du;
-    h = h ^ (h >> 15u);
-    h = h * 0x846ca68bu;
-    h = h ^ (h >> 16u);
-    return f32(h >> 8u) * (1.0 / 16777216.0);
+    return f32(hash_lowbias32(h) >> 8u) * (1.0 / 16777216.0);
 }
 
 // Smooth value noise of a position in lattice units, from 0 to 1.

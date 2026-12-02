@@ -126,12 +126,6 @@ struct FogVolume {
 @group(1) @binding(13) var<uniform> height: HeightFog;
 @group(1) @binding(14) var height_sky: texture_2d<f32>;
 
-// Henyey-Greenstein phase of an asymmetry g times 4 pi, so isotropic scattering is 1.
-fn phase(cos_theta: f32, g: f32) -> f32 {
-    let d = max(1.0 + g * g - 2.0 * g * cos_theta, 1e-4);
-    return (1.0 - g * g) / (d * sqrt(d));
-}
-
 // Distance of a point of the local frame of a volume inside its box, negative outside.
 fn inside(fog: FogVolume, q: vec3f) -> f32 {
     let d = fog.extent - abs(q);
@@ -332,7 +326,7 @@ fn light_cell_local(p: vec3f) {
 fn light_local(dir: vec3f, g: f32) -> vec3f {
     var sum = vec3f(0.0);
     for (var i = 0u; i < cell_light_count; i++) {
-        sum += cell_lights[i] * phase(dot(dir, cell_light_dirs[i]), g);
+        sum += cell_lights[i] * phase_hg(dot(dir, cell_light_dirs[i]), g);
     }
 
     return sum;
@@ -481,7 +475,7 @@ fn inject(@builtin(global_invocation_id) id: vec3u) {
 
         let albedo = fog.color * (sigma * (1.0 - fog.absorption));
         sunlit += albedo * cell_sun *
-            (phase(dot(dir, cell_sun_dir), fog.asymmetry) * fog.sun_inscatter);
+            (phase_hg(dot(dir, cell_sun_dir), fog.asymmetry) * fog.sun_inscatter);
         var light = cell_ambient * fog.ambient_inscatter;
         if (fog.light_inscatter > 0.0) {
             if (!local) {
