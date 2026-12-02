@@ -1076,7 +1076,7 @@ static void BoxRenderExtractParticles(
     }
 
     p = box_render_packet(world);
-    box_render_origin(world, frame.origin);
+    box_dvec3_copy(p->origin, frame.origin);
     frame.wind = p->wind;
     frame.delta = p->delta;
     frame.delta_us = box_particle_us(p->delta);

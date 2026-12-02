@@ -213,7 +213,9 @@ void RenderOriginShading_wind_frame(void) {
     ecs_modified(world, ecs_id(Wind), WindStatus);
 
     box_render_wind_t at_zero, far;
-    box_render_wind_frame(world, &at_zero);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &at_zero);
     test_flt(at_zero.offset[0], 12.5f);
     test_flt(at_zero.offset[1], 3);
     test_flt(at_zero.sway, 0.25f);
@@ -229,7 +231,8 @@ void RenderOriginShading_wind_frame(void) {
     s->sway = 0.25;
     s->clock = 1234.5;
     ecs_modified(world, ecs_id(Wind), WindStatus);
-    box_render_wind_frame(world, &far);
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &far);
     test_flt(far.offset[0], (float)box_wrap(12.5 - 3072, 160));
     test_flt(far.offset[1], (float)box_wrap(3 + 1024, 160));
 

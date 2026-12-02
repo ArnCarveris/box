@@ -613,7 +613,8 @@ static void BoxRenderExtractViews(
 static void BoxRenderExtractWind(
     ecs_iter_t *it)
 {
-    box_render_wind_frame(it->world, &box_render_packet(it->world)->wind);
+    box_render_packet_t *p = box_render_packet(it->world);
+    box_render_wind_frame(it->world, p->origin, &p->wind);
 }
 
 /** Hand the packet of the frame to the renderer and publish the ring counters.

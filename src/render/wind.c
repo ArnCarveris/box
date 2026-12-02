@@ -82,6 +82,7 @@ done:
 
 void box_render_wind_frame(
     const ecs_world_t *world,
+    const double origin[3],
     box_render_wind_t *out)
 {
     ecs_os_memset_t(out, 0, box_render_wind_t);
@@ -105,9 +106,6 @@ void box_render_wind_frame(
     out->speed = w.speed;
     out->gust = w.gust;
     out->frequency = 1.0f / w.gust_scale;
-
-    double origin[3];
-    box_render_origin(world, origin);
 
     const WindStatus *s = ecs_get(world, ecs_id(Wind), WindStatus);
     double period = BOX_WIND_GUST_PERIOD * (double)w.gust_scale;

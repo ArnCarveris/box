@@ -416,7 +416,9 @@ void Grass_extract_wind(void) {
     grass_frame(world);
 
     box_render_wind_t w;
-    box_render_wind_frame(world, &w);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &w);
     g = grass_find(e);
     test_assert(g != NULL);
     box_render_grass_wind(&grass_wind, field, strength, time);

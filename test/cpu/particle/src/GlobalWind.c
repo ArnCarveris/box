@@ -137,7 +137,9 @@ static void check_global(
     float share)
 {
     box_render_wind_t w;
-    box_render_wind_frame(world, &w);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &w);
     test_flt(b->global_wind[0], 0.6f * 10 * share);
     test_flt(b->global_wind[1], 0.8f * 10 * share);
     test_flt(b->global_wind[2], 0.25f);

@@ -799,16 +799,13 @@ static void box_materials_transitions_end(
  *
  * An owner whose record does not depend on the origin hashes to the slot it has.
  *
- * @param world The world
- * @param d The state
+ * @param d The state, with the origin of the extract
  */
 static void box_materials_origin(
-    const ecs_world_t *world,
     box_render_draws_t *d)
 {
     box_draw_materials_t *m = &d->materials;
-    double origin[3];
-    box_render_origin(world, origin);
+    const double *origin = d->origin;
     if (origin[0] == m->origin[0] && origin[1] == m->origin[1] && origin[2] == m->origin[2]) {
         goto done;
     }
@@ -839,7 +836,7 @@ void box_draws_materials_resolve(
 {
     box_draw_materials_t *m = &d->materials;
     int32_t i;
-    box_materials_origin(world, d);
+    box_materials_origin(d);
     box_materials_transitions_end(world, d);
     for (i = 0; i < ecs_vec_count(&m->pending); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&m->pending, ecs_entity_t, i);

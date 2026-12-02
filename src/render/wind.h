@@ -102,10 +102,12 @@ void box_render_wind_advance(
  * the flutter axis, all wrapped in double precision, so the patterns hold across a shift.
  *
  * @param world The world
+ * @param origin Render origin of the frame (box_render_packet_t.origin)
  * @param out Receives the wind
  */
 void box_render_wind_frame(
     const ecs_world_t *world,
+    const double origin[3],
     box_render_wind_t *out);
 
 /** Pack the WindSway fields of a material record: the sway, and the flutter and branch phases

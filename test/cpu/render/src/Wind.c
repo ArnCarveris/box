@@ -302,7 +302,9 @@ void Wind_system_fixed_delta(void) {
 
     /* Without a Wind the frame is calm */
     box_render_wind_t frame;
-    box_render_wind_frame(world, &frame);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &frame);
     test_flt(frame.speed, 0);
     test_flt(frame.direction[0], 1);
     test_flt(frame.direction[1], 0);
@@ -329,7 +331,8 @@ void Wind_system_fixed_delta(void) {
     test_assert(fabs(s->clock - expect.clock) < 1e-9);
 
     /* The frame of the renderer reads the singleton */
-    box_render_wind_frame(world, &frame);
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &frame);
     test_flt(frame.direction[0], (float)(1.0 / sqrt(2.0)));
     test_flt(frame.direction[1], (float)(1.0 / sqrt(2.0)));
     test_flt(frame.speed, 3);
@@ -688,7 +691,9 @@ void Wind_batches(void) {
     test_bool(td->wind, true);
     WindSway sway = *ecs_get(world, tree, WindSway);
     box_render_wind_t frame;
-    box_render_wind_frame(world, &frame);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &frame);
     float reach = box_render_wind_reach(&sway, &frame, 0);
     test_assert(reach > 0.0f);
     test_flt(td->wind_reach, reach);
@@ -980,7 +985,9 @@ void Wind_reach_follows_changes(void) {
 
     test_assert(wind_batch(world, a) == wind_batch(world, b));
     box_render_wind_t frame;
-    box_render_wind_frame(world, &frame);
+    double wind_origin[3];
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &frame);
     WindSway sway = {.bend = 0.05f, .height = 2};
     float reach = box_render_wind_reach(&sway, &frame, 0);
     test_assert(reach > 0.0f);
@@ -1042,7 +1049,8 @@ void Wind_reach_follows_changes(void) {
         wind_frame(world, null);
     }
 
-    box_render_wind_frame(world, &frame);
+    box_render_origin(world, wind_origin);
+    box_render_wind_frame(world, wind_origin, &frame);
     sway.bend = 0.1f;
     float slow = box_render_wind_reach(&sway, &frame, 0);
     test_assert(slow > 0.0f && slow < wide);
