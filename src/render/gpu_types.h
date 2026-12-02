@@ -344,6 +344,15 @@ typedef enum box_gpu_mip_space_t {
                                      *   layers */
 } box_gpu_mip_space_t;
 
+/** The views and blit groups that render the mip levels of a texture, each from the level
+ * above it, in one format */
+typedef struct box_gpu_mip_chain_t {
+    WGPUTextureFormat format;       /**< Format of the views */
+    uint32_t levels;                /**< Levels of the texture */
+    WGPUTextureView *views;         /**< View of each level */
+    WGPUBindGroup *groups;          /**< Blit group that samples each level, but the last */
+} box_gpu_mip_chain_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
     WGPUTexture texture;            /**< The texture */
@@ -367,6 +376,8 @@ typedef struct box_gpu_texture_t {
                                      *   values */
     bool output;                    /**< The output of a texture graph (box_gpu_texture_output),
                                      *   not an uploaded image */
+    box_gpu_mip_chain_t *chain;     /**< Views and groups of its levels, kept for an output,
+                                     *   whose levels are rendered again after every write */
 } box_gpu_texture_t;
 
 /** Textures of the key of a material group: the layers, then the foam texture of a water batch */

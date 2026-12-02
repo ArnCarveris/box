@@ -299,6 +299,16 @@ void box_gpu_texture_blit(
     WGPUTextureView src,
     WGPUTextureView dst);
 
+/** Make the bind group of the blit pipeline that samples a view.
+ *
+ * @param gpu The backend
+ * @param src The view sampled
+ * @return The group
+ */
+WGPUBindGroup box_gpu_texture_blit_group(
+    box_gpu_t *gpu,
+    WGPUTextureView src);
+
 /** Test whether a texture can be sampled with filtering, which a float32 texture of a texture
  * graph (GraphFloat, GraphFloat4) can not on the web.
  *
