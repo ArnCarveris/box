@@ -99,6 +99,9 @@ void PickTexture_blend_mask_coordinates(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     test_assert(ecs_script(world, { .code = PICK_SCENE }) != 0);
     ecs_entity_t texture = pick_e(world, "screen_texture");
     ecs_entity_t quad = pick_e(world, "quad");

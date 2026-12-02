@@ -696,6 +696,7 @@ void Layout_grow_never_below_text(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t hello = ecs_new(world);
@@ -778,6 +779,7 @@ void Layout_grow_cross_axis_keeps_content(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t p = ecs_new(world);
@@ -2198,6 +2200,7 @@ void Layout_module_child_text_fini(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t m = ecs_entity(world, { .name = "game" });
