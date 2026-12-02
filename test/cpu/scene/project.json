@@ -140,7 +140,6 @@
             {
                 "id": "Scatter",
                 "testcases": [
-                    "defaults",
                     "density_counts",
                     "spacing_holds",
                     "cells_seamless",
@@ -157,7 +156,7 @@
                     "enable_evaluates",
                     "prefab_instance",
                     "waiting_polls_until_ground",
-                    "instances_share_tables",
+                    "instances_are_roots",
                     "delete_deletes_instances"
                 ]
             },

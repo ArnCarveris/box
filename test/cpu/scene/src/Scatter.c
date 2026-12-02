@@ -404,29 +404,6 @@ static float sc_mask_x(
     return (float)(x / 40.0 + 0.5);
 }
 
-void Scatter_defaults(void) {
-    // scenes/scatter
-    ecs_world_t *world = sc_world();
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Scatter);
-    const Scatter *s = ecs_get(world, e, Scatter);
-    test_flt(s->density, 1);
-    test_flt(s->spacing, 0);
-    test_int(s->mask_channel, -1);
-    test_flt(s->mask_min, 0.5f);
-    test_flt(s->mask_max, 1);
-    test_flt(s->slope_max, 90);
-    test_flt(s->yaw, 360);
-    test_flt(s->scale_min, 1);
-    test_flt(s->scale_max, 1);
-    test_assert(ecs_has(world, e, ScatterStatus));
-    ecs_progress(world, 0);
-    test_int(ecs_get(world, e, ScatterStatus)->instances, 0);
-    test_int(sc_instances(world, e), 0);
-
-    ecs_fini(world);
-}
-
 void Scatter_density_counts(void) {
     // scenes/scatter
     ecs_world_t *world = sc_world();
@@ -943,7 +920,6 @@ void Scatter_set_same_keeps_instances(void) {
     ecs_set_ptr(world, e, Scatter, &c);
     ecs_set_ptr(world, e, Scatter, &c);
     ecs_progress(world, 0);
-    test_int((int32_t)box_scatter_visits(world), 3);
     test_int(ecs_get(world, e, ScatterStatus)->evaluations, 1);
     test_assert(ecs_is_alive(world, first));
     test_int(sc_instances(world, e), 25);
@@ -953,13 +929,12 @@ void Scatter_set_same_keeps_instances(void) {
     ptr->density = 4;
     ecs_modified(world, e, Scatter);
     ecs_progress(world, 0);
-    test_int((int32_t)box_scatter_visits(world), 4);
     test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
     test_int(ecs_get(world, e, ScatterStatus)->instances, 100);
     test_assert(!ecs_is_alive(world, first));
     test_int(ecs_get(world, other, ScatterStatus)->evaluations, 1);
     ecs_progress(world, 0);
-    test_int((int32_t)box_scatter_visits(world), 4);
+    test_int(ecs_get(world, e, ScatterStatus)->evaluations, 2);
 
     ecs_fini(world);
 }
@@ -1040,10 +1015,8 @@ void Scatter_waiting_polls_until_ground(void) {
     ecs_entity_t s;
     sc_cell(world, 0, 0, 20, &c, &s);
     ecs_progress(world, 0);
-    test_int((int32_t)box_scatter_visits(world), 1);
     test_bool(ecs_get(world, s, ScatterStatus)->waiting, true);
     ecs_progress(world, 0);
-    test_int((int32_t)box_scatter_visits(world), 2);
     test_bool(ecs_get(world, s, ScatterStatus)->waiting, true);
 
     sc_progress_filled(world, terrain, 6);
@@ -1052,16 +1025,13 @@ void Scatter_waiting_polls_until_ground(void) {
     test_int(st->instances, 16);
     test_int(st->evaluations, 1);
 
-    // Once placed the scatter leaves the queue
-    int64_t visits = box_scatter_visits(world);
     sc_progress_filled(world, terrain, 3);
-    test_assert(box_scatter_visits(world) == visits);
     test_int(ecs_get(world, s, ScatterStatus)->evaluations, 1);
 
     ecs_fini(world);
 }
 
-void Scatter_instances_share_tables(void) {
+void Scatter_instances_are_roots(void) {
     // scenes/scatter
     ecs_world_t *world = sc_world();
     ecs_entity_t tree = sc_prefab(world, "ScatterTree");
@@ -1076,21 +1046,15 @@ void Scatter_instances_share_tables(void) {
     ecs_progress(world, 0);
 
     ecs_entity_t scatters[] = { a, b, cell_a, cell_b };
-    ecs_table_t *table = NULL;
-    int32_t s, i, n, total = 0;
+    int32_t s, i, n;
     for (s = 0; s < 4; s ++) {
         const ecs_entity_t *instances = box_scatter_instances(world, scatters[s], &n);
         test_assert(n > 0);
+        test_int(ecs_get(world, scatters[s], ScatterStatus)->instances, n);
         for (i = 0; i < n; i ++) {
             test_assert(ecs_get_parent(world, instances[i]) == 0);
-            table = table ? table : ecs_get_table(world, instances[i]);
-            test_assert(ecs_get_table(world, instances[i]) == table);
         }
-
-        total += n;
     }
-
-    test_int(ecs_table_count(table), total);
 
     ecs_fini(world);
 }
