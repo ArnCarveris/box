@@ -104,3 +104,65 @@ void SpatialElements_delete_disabled_element(void) {
 
     ecs_fini(world);
 }
+
+void SpatialElements_follow_moving_mover(void) {
+    // spatial_perf/picking_cost
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_entity_t mover = ecs_new(world);
+    ecs_add(world, mover, DynamicTransform);
+    ecs_set(world, mover, Position, {0, 0, 0});
+    ecs_entity_t panel = ecs_new_w_pair(world, EcsChildOf, mover);
+    ecs_set(world, panel, Position, {0, 0, 5});
+    ecs_set(world, panel, LayoutBounds, {4, 2});
+    ecs_entity_t label = ecs_new_w_pair(world, EcsChildOf, panel);
+    ecs_set(world, label, Position, {1, 0, 0});
+    ecs_set(world, label, TextBounds, {1, 1});
+    ecs_progress(world, 0);
+    ecs_progress(world, 0);
+
+    vec3 min, max;
+    test_assert(box_spatial_bounds(world, panel, NULL, min, max));
+    test_flt(min[0], -2);
+    test_flt(max[0], 2);
+    test_assert(box_spatial_bounds(world, label, NULL, min, max));
+    test_flt(min[0], 0.5f);
+
+    box_spatial_stats_t stats;
+    ecs_progress(world, 0);
+    box_spatial_stats(world, &stats);
+    test_int(stats.rebound, 0);
+
+    ecs_set(world, mover, Position, {10, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(box_spatial_bounds(world, panel, NULL, min, max));
+    box_spatial_stats(world, &stats);
+    test_int(stats.rebound, 3);
+    test_flt(min[0], 8);
+    test_flt(max[0], 12);
+    test_assert(box_spatial_bounds(world, label, NULL, min, max));
+    test_flt(min[0], 10.5f);
+
+    box_spatial_hit_t hit = {0};
+    box_spatial_ray_t ray = { .origin = {9, 0.5f, 10}, .dir = {0, 0, -1}, .ui = true };
+    test_assert(box_spatial_ray(world, &ray, &hit));
+    test_uint(hit.entity, panel);
+
+    ecs_set(world, label, Position, {-1, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(box_spatial_bounds(world, label, NULL, min, max));
+    test_flt(min[0], 8.5f);
+    test_assert(box_spatial_bounds(world, panel, NULL, min, max));
+    test_flt(min[0], 8);
+
+    ecs_delete(world, panel);
+    ecs_progress(world, 0);
+    test_assert(!box_spatial_ray(world, &ray, &hit));
+    ecs_set(world, mover, Position, {20, 0, 0});
+    ecs_progress(world, 0);
+    test_assert(!box_spatial_ray(world, &ray, &hit));
+    box_spatial_stats(world, &stats);
+    test_int(stats.rebound, 0);
+
+    ecs_fini(world);
+}

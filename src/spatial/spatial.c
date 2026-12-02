@@ -3,12 +3,12 @@
  * @brief Registers box.spatial and keeps the index of every scene up to date.
  *
  * Observers collect changed shapes and subtrees, so an update only bounds what changed. Moved
- * leaves, movers (mover.c) and dynamic UI elements (posed by SpatialPose) are placed by the
+ * leaves and movers (mover.c) with the dynamic UI elements that follow them are placed by the
  * first query of a frame, or by box.spatial.Update when the last frame queried.
  *
- * A shape with DynamicTransform is indexed under its mover, the entity that owns the tag; a
- * local transform set under a mover bounds its shapes again. SpatialIgnore subtrees are not
- * indexed; adding or removing the tag or DynamicTransform walks the subtree.
+ * A shape with DynamicTransform is indexed under its mover and a dynamic UI element follows it.
+ * SpatialIgnore subtrees are not indexed; adding or removing the tag or DynamicTransform walks
+ * the subtree.
  */
 
 #include "index.h"
@@ -16,7 +16,6 @@
 #include "../geometry/mesh_cache.h"
 
 ECS_COMPONENT_DECLARE(SpatialProxy);
-ECS_COMPONENT_DECLARE(SpatialPose);
 ECS_COMPONENT_DECLARE(SpatialIndex);
 ECS_TAG_DECLARE(SpatialIgnore);
 
@@ -35,7 +34,9 @@ static void box_spatial_proxy_ctor(
     int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        proxies[i] = (SpatialProxy){ .item = -1, .mover = -1, .member = -1 };
+        proxies[i] = (SpatialProxy){
+            .item = -1, .mover = -1, .member = -1, .follow = -1, .follower = -1
+        };
     }
 }
 
@@ -137,16 +138,24 @@ static void box_spatial_unindex(
 
 /** Take an entity out of the index and out of its mover.
  *
+ * @param world The world
  * @param index The index
  * @param p The proxy of the entity
+ * @param e The entity
  */
 static void box_spatial_forget(
+    ecs_world_t *world,
     box_spatial_t *index,
-    SpatialProxy *p)
+    SpatialProxy *p,
+    ecs_entity_t e)
 {
     box_spatial_unindex(index, p);
     if (p->mover >= 0) {
         box_spatial_mover_leave(index, p);
+    }
+
+    if (p->follow >= 0) {
+        box_spatial_mover_unfollow(world, index, p, e);
     }
 }
 
@@ -162,19 +171,6 @@ static void BoxSpatialOnChange(
         for (i = 0; i < it->count; i ++) {
             box_spatial_mark(it->world, it->ctx, it->entities[i], false);
         }
-    }
-}
-
-/** Mark the static entities whose WorldTransform was set; the descendants of a ManualTransform
- * entity arrive through box_transform_on_moved once their static transform is computed.
- *
- * @param it The iterator of the observer
- */
-static void BoxSpatialOnWorld(
-    ecs_iter_t *it)
-{
-    if (!box_transform_dynamic(it->world, it->table)) {
-        BoxSpatialOnChange(it);
     }
 }
 
@@ -213,8 +209,9 @@ static void BoxSpatialOnRescope(
     }
 }
 
-/** Bound the shapes of a mover again when a local transform under it changed: the place of the
- * entity in the frame of its mover moved. A mover that moves itself only places its leaf.
+/** Bound the shapes of a mover again and place its followers when a local transform under it
+ * changed: the place of the entity in the frame of its mover moved. A mover that moves itself
+ * only places its leaf and its followers.
  *
  * @param it The iterator of the observer
  */
@@ -234,6 +231,22 @@ static void BoxSpatialOnLocal(
     }
 }
 
+/** Mark the static entities whose WorldTransform was set; the descendants of a ManualTransform
+ * entity arrive through box_transform_on_moved once their static transform is computed. A
+ * dynamic ManualTransform entity moves its subtree in the frame of its mover.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxSpatialOnWorld(
+    ecs_iter_t *it)
+{
+    if (!box_transform_dynamic(it->world, it->table)) {
+        BoxSpatialOnChange(it);
+    } else if (ecs_table_has_id(it->world, it->table, ManualTransform)) {
+        BoxSpatialOnLocal(it);
+    }
+}
+
 /** Take entities that lose their shape out of the index.
  *
  * @param it The iterator of the observer
@@ -246,14 +259,14 @@ static void BoxSpatialOnRemove(
         for (i = 0; i < it->count; i ++) {
             SpatialProxy *p = ecs_get_mut(it->world, it->entities[i], SpatialProxy);
             if (p) {
-                box_spatial_forget(it->ctx, p);
+                box_spatial_forget(it->world, it->ctx, p, it->entities[i]);
             }
         }
     }
 }
 
 /** Take entities that lose their shape out of the index, and mark the ones that stay so the
- * next update drops their SpatialPose or indexes them as a UI element.
+ * next update indexes them as a UI element.
  *
  * @param it The iterator of the observer
  */
@@ -430,29 +443,6 @@ static uint32_t box_spatial_signature(
     return result ? result : 1;
 }
 
-/** Keep the world transform of a dynamic shape with it, or drop it from a shape that is no
- * longer an indexed dynamic shape.
- *
- * @param world The world
- * @param e The entity
- * @param dynamic The entity is an indexed dynamic shape
- * @param t World transform its bounds were computed from, read when it is dynamic
- */
-static void box_spatial_pose(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    bool dynamic,
-    const WorldTransform *t)
-{
-    if (dynamic) {
-        SpatialPose pose;
-        pose.t = *t;
-        ecs_set_ptr(world, e, SpatialPose, &pose);
-    } else if (ecs_has(world, e, SpatialPose)) {
-        ecs_remove(world, e, SpatialPose);
-    }
-}
-
 /** Check whether an entity or one of its ancestors has SpatialIgnore, and find its owner: the
  * body of a CameraController or FirstPersonController it belongs to.
  *
@@ -521,20 +511,25 @@ static void box_spatial_refresh(
     }
 
     box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, e) : BoxSpatialSolidBox;
-    ecs_entity_t mover = indexed && dynamic && !ui ? box_transform_mover_of(world, e) : 0;
-    if (p->mover >= 0 && box_spatial_mover(index, p->mover)->entity != mover) {
+    ecs_entity_t mover = indexed && dynamic ? box_transform_mover_of(world, e) : 0;
+    ecs_entity_t member_of = ui ? 0 : mover;
+    ecs_entity_t follow = ui ? mover : 0;
+    if (p->mover >= 0 && box_spatial_mover(index, p->mover)->entity != member_of) {
         box_spatial_mover_leave(index, p);
     }
 
-    if (p->item >= 0 && (!indexed || scene != p->scene || mover)) {
+    if (p->follow >= 0 && box_spatial_mover(index, p->follow)->entity != follow) {
+        box_spatial_mover_unfollow(world, index, p, e);
+    }
+
+    if (p->item >= 0 && (!indexed || scene != p->scene || member_of)) {
         box_spatial_unindex(index, p);
     }
 
-    if (mover) {
-        box_spatial_mover_join(index, p, e, mover, l_min, l_max, solid, owner,
+    if (member_of) {
+        box_spatial_mover_join(index, p, e, member_of, l_min, l_max, solid, owner,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
-        box_spatial_pose(world, e, false, t);
         goto done;
     }
 
@@ -565,7 +560,9 @@ static void box_spatial_refresh(
     }
 
     index->stats.updated += indexed;
-    box_spatial_pose(world, e, dynamic, t);
+    if (follow && p->follow < 0) {
+        box_spatial_mover_follow(index, p, e, follow);
+    }
 done:
     return;
 }
@@ -608,78 +605,8 @@ static void box_spatial_walk(
     ecs_vec_clear(roots);
 }
 
-/** Give the dynamic entities whose world transform changed the bounds of this frame.
- *
- * @param world The world
- * @param index The index
- * @param cache The mesh cache
- */
-static void box_spatial_dynamic(
-    const ecs_world_t *world,
-    box_spatial_t *index,
-    const box_mesh_cache_t *cache)
-{
-    ecs_iter_t it = ecs_query_iter(world, index->dynamic);
-    box_spatial_scene_t *s = NULL;
-    const box_mesh_t *mesh = NULL;
-    ecs_entity_t scene = 0;
-    uint32_t handle = 0;
-    while (ecs_query_next(&it)) {
-        const SpatialProxy *p = ecs_field(&it, SpatialProxy, 0);
-        SpatialPose *pose = ecs_field(&it, SpatialPose, 1);
-        const WorldTransform *t = ecs_field(&it, WorldTransform, 2);
-        bool spread = box_transform_spread(world, it.table);
-        const ShapeMesh *shape = ecs_field(&it, ShapeMesh, 3);
-        const ShapeSurface *surface = ecs_field(&it, ShapeSurface, 4);
-        int32_t i;
-        for (i = 0; i < it.count; i ++) {
-            vec3 l_min, l_max, min, max;
-            bool ui = false;
-            WorldTransform buf;
-            const WorldTransform *m = box_transform_world_field(world, &it, t, i, spread, &buf);
-            if (p[i].item < 0 || p[i].dirty || box_transform_equal(&pose[i].t, m)) {
-                continue;
-            }
-
-            pose[i].t = *m;
-            index->stats.rebound ++;
-            if (!s || scene != p[i].scene) {
-                scene = p[i].scene;
-                s = box_spatial_scene(index, scene);
-            }
-
-            if (shape && (!mesh || handle != shape[i].mesh)) {
-                handle = shape[i].mesh;
-                mesh = box_spatial_mesh(cache, &shape[i]);
-            }
-
-            box_spatial_item_t *item = s ? box_spatial_item(s, p[i].item) : NULL;
-            bool local = shape
-                ? box_spatial_shape_local(mesh, surface ? &surface[i] : NULL, shape[i].scale,
-                    l_min, l_max)
-                : box_spatial_local(world, cache, it.entities[i], l_min, l_max, &ui);
-            if (!item || item->tree == BOX_SPATIAL_STATIC || !local) {
-                continue;
-            }
-
-            glm_vec3_copy(l_min, item->shape_min);
-            glm_vec3_copy(l_max, item->shape_max);
-
-            box_transform_bounds(m, l_min, l_max, min, max);
-            if (glm_vec3_eqv(min, ECS_CONST_CAST(float*, item->min)) &&
-                glm_vec3_eqv(max, ECS_CONST_CAST(float*, item->max)))
-            {
-                continue;
-            }
-
-            index->stats.moved += box_spatial_item_set(
-                s, p[i].item, item->tree, min, max, index->frame);
-        }
-    }
-}
-
-/** Place the dynamic entities and move the static and UI leaves of the last update, once per
- * update.
+/** Place the movers with their followers and move the static and UI leaves of the last update,
+ * once per update.
  *
  * @param world The world
  * @param index The index
@@ -690,7 +617,6 @@ static void box_spatial_sync(
 {
     if (index->stale) {
         index->stale = false;
-        box_spatial_dynamic(world, index, box_mesh_cache_of(world));
         index->stats.rebound += box_spatial_movers_place(world, index);
         box_spatial_move(index);
         index->stats.moved += box_spatial_settle(index);
@@ -994,24 +920,11 @@ void BoxSpatialImport(
     ecs_add_pair(world, ecs_id(ShapeMesh), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(LayoutBounds), EcsWith, ecs_id(SpatialProxy));
     ecs_add_pair(world, ecs_id(TextBounds), EcsWith, ecs_id(SpatialProxy));
-    ECS_COMPONENT_DEFINE(world, SpatialPose);
-    ecs_set_hooks(world, SpatialPose, { .ctor = flecs_default_ctor });
     ECS_TAG_DEFINE(world, SpatialIgnore);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
     box_state_hooks(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
 
-    index->dynamic = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Dynamic" }),
-        .terms = {
-            { .id = ecs_id(SpatialProxy), .inout = EcsIn },
-            { .id = ecs_id(SpatialPose), .inout = EcsInOut },
-            { .id = ecs_id(WorldTransform), .inout = EcsIn },
-            { .id = ecs_id(ShapeMesh), .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(ShapeSurface), .inout = EcsIn, .oper = EcsOptional }
-        },
-        .cache_kind = EcsQueryCacheAuto
-    });
     box_spatial_observers(world, index);
 
     ecs_system(world, {
