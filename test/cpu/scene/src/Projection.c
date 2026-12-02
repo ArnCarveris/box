@@ -24,7 +24,8 @@ void Projection_offscreen_surface_resize(void) {
     ecs_set(world, view, View, {.camera = camera});
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 320, .height = 200, .texture = tex});
+    ecs_set(world, s, Surface, {.width = 320, .height = 200, .resolution_scale = 1,
+        .texture = tex});
     ecs_entity_t target = ecs_new(world);
     ecs_set(world, target, Position, {2, 1, 0});
     ecs_entity_t label = ecs_new(world);
@@ -45,7 +46,8 @@ void Projection_offscreen_surface_resize(void) {
     test_assert(fabs(p->x - focal / (320.0f / 200.0f) * 0.2f * 160.0f) < 0.01f);
     test_assert(fabs(p->y - focal * 0.1f * 100.0f) < 0.01f);
 
-    ecs_set(world, s, Surface, {.width = 640, .height = 480, .texture = tex});
+    ecs_set(world, s, Surface, {.width = 640, .height = 480, .resolution_scale = 1,
+        .texture = tex});
     ecs_progress(world, 0);
 
     p = ecs_get(world, label, Position);
