@@ -598,6 +598,7 @@ ECS_STRUCT(OreModelBox, {
  * (OreBarOf, owner) */
 ECS_STRUCT(OreHealthBar, {
     ecs_entity_t bar; /**< The bar, 0 for none */
+    float frac;       /**< Fraction of the health the bar shows */
 });
 
 /** The health bars' UI scene, between the world view and the HUD, shown while playing */
