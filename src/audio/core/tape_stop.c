@@ -35,12 +35,7 @@ int32_t box_audio_tape_stop_floats(
     return box_audio_tape_stop_length(sample_rate) * 2;
 }
 
-/** Set the steps of the phase of a tape stop and its exponent from its target.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_tape_stop_target(
+void box_audio_tape_stop_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -57,7 +52,6 @@ void box_audio_tape_stop_start(
     box_audio_effect_t *fx)
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
-    box_audio_tape_stop_target(core, fx);
     ts->head.length = box_audio_tape_stop_length(core->sample_rate);
     ts->line[0] = fx->memory;
     ts->line[1] = fx->memory + ts->head.length;
@@ -67,13 +61,6 @@ void box_audio_tape_stop_start(
     ts->from = 0;
     ts->crossfade = false;
     box_audio_ramp_set(&ts->xfade, 1);
-}
-
-void box_audio_tape_stop_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_tape_stop_target(core, fx);
 }
 
 /** Get the speed at a phase of the ramp, 1 - phase^power.

@@ -66,12 +66,7 @@ static void box_audio_delay_tap(
     tap->frac = (float)(frames - (double)tap->frames);
 }
 
-/** Set the coefficient of the damping filters of a delay from its target.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_delay_target(
+void box_audio_delay_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -123,7 +118,6 @@ void box_audio_delay_start(
     box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    box_audio_delay_target(core, fx);
     dl->head.length = box_audio_delay_length(core->sample_rate);
     dl->line[0] = fx->memory;
     dl->line[1] = fx->memory + dl->head.length;
@@ -140,7 +134,6 @@ void box_audio_delay_command(
     box_audio_effect_t *fx)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    box_audio_delay_target(core, fx);
     dl->pending = dl->target.time;
     if (fx->idle) {
         box_audio_delay_settle(core, dl);

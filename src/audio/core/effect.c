@@ -339,6 +339,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .swap = BOX_AUDIO_FILTER_RAMP,
         .swap_dry = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_filter_params_t, mix),
+        .derive = box_audio_filter_derive,
         .start = box_audio_filter_start,
         .command = box_audio_filter_command,
         .render = box_audio_filter_render,
@@ -347,6 +348,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_COMPRESSOR] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_compressor_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_compressor_params_t, mix),
+        .derive = box_audio_compressor_derive,
         .start = box_audio_compressor_start,
         .command = box_audio_compressor_command,
         .render = box_audio_compressor_render
@@ -354,6 +356,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_GATE] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_gate_param_table),
         .mix = -1,
+        .derive = box_audio_gate_derive,
         .start = box_audio_gate_start,
         .command = box_audio_gate_command,
         .render = box_audio_gate_render
@@ -364,6 +367,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_delay_params_t, mix),
         .floats = box_audio_delay_floats,
+        .derive = box_audio_delay_derive,
         .start = box_audio_delay_start,
         .command = box_audio_delay_command,
         .render = box_audio_delay_render,
@@ -375,6 +379,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_phaser_param_table),
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_phaser_params_t, mix),
+        .derive = box_audio_phaser_derive,
         .start = box_audio_phaser_start,
         .command = box_audio_phaser_command,
         .render = box_audio_phaser_render,
@@ -389,6 +394,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_chorus_params_t, mix),
         .floats = box_audio_chorus_floats,
+        .derive = box_audio_chorus_derive,
         .start = box_audio_chorus_start,
         .command = box_audio_chorus_command,
         .render = box_audio_chorus_render,
@@ -401,6 +407,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_saturator_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_saturator_params_t, mix),
         .latency = box_audio_saturator_latency,
+        .derive = box_audio_saturator_derive,
         .start = box_audio_saturator_start,
         .command = box_audio_saturator_command,
         .render = box_audio_saturator_render,
@@ -421,6 +428,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .swap = BOX_AUDIO_VOCODER_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_vocoder_params_t, mix),
         .floats = box_audio_vocoder_floats,
+        .derive = box_audio_vocoder_derive,
         .start = box_audio_vocoder_start,
         .command = box_audio_vocoder_command,
         .render = box_audio_vocoder_render,
@@ -450,6 +458,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_PATTERN_GATE] = {
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_pattern_gate_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pattern_gate_params_t, mix),
+        .derive = box_audio_pattern_gate_derive,
         .start = box_audio_pattern_gate_start,
         .command = box_audio_pattern_gate_command,
         .render = box_audio_pattern_gate_render,
@@ -461,6 +470,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_rotary_params_t, mix),
         .floats = box_audio_rotary_floats,
+        .derive = box_audio_rotary_derive,
         .start = box_audio_rotary_start,
         .command = box_audio_rotary_command,
         .render = box_audio_rotary_render,
@@ -472,6 +482,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_beat_repeat_param_table),
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_beat_repeat_params_t, mix),
         .floats = box_audio_beat_repeat_floats,
+        .derive = box_audio_beat_repeat_derive,
         .start = box_audio_beat_repeat_start,
         .command = box_audio_beat_repeat_command,
         .render = box_audio_beat_repeat_render
@@ -480,8 +491,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         BOX_AUDIO_EFFECT_PARAMS_OF(box_audio_tape_stop_param_table),
         .mix = -1,
         .floats = box_audio_tape_stop_floats,
+        .derive = box_audio_tape_stop_derive,
         .start = box_audio_tape_stop_start,
-        .command = box_audio_tape_stop_command,
         .render = box_audio_tape_stop_render
     }
 };
@@ -587,8 +598,8 @@ static box_audio_ramp_t* box_audio_effect_ramp(
     return (box_audio_ramp_t*)(void*)((uint8_t*)&fx->data + row->at);
 }
 
-/** Decode the params of an effect into the target of its kind and aim the ramps of the kind at
- * it.
+/** Decode the params of an effect into the target of its kind, aim the ramps of the kind at
+ * it and let the kind derive the rest.
  *
  * @param core The core
  * @param fx The effect
@@ -616,6 +627,10 @@ static void box_audio_effect_target(
         } else {
             box_audio_ramp_to(ramp, aim, box_audio_effect_ramp_steps(core, row));
         }
+    }
+
+    if (k->derive) {
+        k->derive(core, fx);
     }
 }
 

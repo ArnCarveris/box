@@ -26,13 +26,7 @@
 /** Turns per unit of the phase of the LFO */
 #define BOX_AUDIO_PHASER_TURN (1.0 / 4294967296.0)
 
-/** Set the step of the LFO of a phaser from its target, so a change of the rate keeps its
- * phase.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_phaser_target(
+void box_audio_phaser_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -120,7 +114,6 @@ void box_audio_phaser_start(
     box_audio_effect_t *fx)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    box_audio_phaser_target(core, fx);
     box_audio_phaser_settle(ph);
     ph->phase = 0;
     ph->control = 0;
@@ -139,7 +132,6 @@ void box_audio_phaser_command(
     box_audio_phaser_t *ph = &fx->data.phaser;
     int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
     int32_t controls = box_audio_phaser_controls(core);
-    box_audio_phaser_target(core, fx);
     box_audio_ramp_to(&ph->depth, ph->target.depth, controls);
     box_audio_ramp_to(&ph->octave, (float)box_audio_log2((double)ph->target.center),
         controls);

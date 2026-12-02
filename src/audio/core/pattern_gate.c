@@ -20,12 +20,7 @@
 /** Index of the length in the params, after the steps */
 #define BOX_AUDIO_PATTERN_GATE_LENGTH BOX_AUDIO_PATTERN_GATE_STEPS
 
-/** Set the steps, the swing and the edges of a pattern gate from its target.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_pattern_gate_target(
+void box_audio_pattern_gate_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -128,7 +123,6 @@ void box_audio_pattern_gate_start(
     box_audio_effect_t *fx)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    box_audio_pattern_gate_target(core, fx);
     g->open = box_audio_pattern_gate_level(g,
         box_audio_core_beat(core, core->now) / g->rate);
     box_audio_ramp_set(&g->floor, box_audio_pattern_gate_floor_gain(g));
@@ -140,7 +134,6 @@ void box_audio_pattern_gate_command(
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
     int32_t ramp = (int32_t)(BOX_AUDIO_PATTERN_GATE_RAMP * core->sample_rate);
-    box_audio_pattern_gate_target(core, fx);
     box_audio_ramp_to(&g->floor, box_audio_pattern_gate_floor_gain(g), ramp);
 }
 

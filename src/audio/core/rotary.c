@@ -50,13 +50,7 @@ int32_t box_audio_rotary_floats(
     return box_audio_rotary_length(sample_rate) * 2;
 }
 
-/** Aim the rotors of a rotary at the rates of the speed of its target, with the inertia of
- * its acceleration.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_rotary_target(
+void box_audio_rotary_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -269,7 +263,6 @@ void box_audio_rotary_start(
     box_audio_rotary_t *rt = &fx->data.rotary;
     float ms = 0.001f * core->sample_rate, g, drum, horn;
     int32_t i;
-    box_audio_rotary_target(core, fx);
     rt->head.length = box_audio_rotary_length(core->sample_rate);
     rt->line[0] = fx->memory;
     rt->line[1] = fx->memory + rt->head.length;
@@ -316,7 +309,6 @@ void box_audio_rotary_command(
     int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
     int32_t controls = ramp / BOX_AUDIO_MODULATION_CONTROL;
     float drum, horn;
-    box_audio_rotary_target(core, fx);
     box_audio_rotary_balance(rt->target.balance, &drum, &horn);
     box_audio_ramp_to(&rt->drive, rt->target.drive, ramp);
     box_audio_ramp_to(&rt->spread, rt->target.spread, controls);

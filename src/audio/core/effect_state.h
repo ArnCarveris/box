@@ -592,6 +592,9 @@ typedef struct box_audio_effect_def_t {
     int32_t (*latency)(const box_audio_effect_t *fx); /**< Frames its output lags its input,
                               * which the dry signal is delayed by, NULL for none */
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
+    void (*derive)(const box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply its own
+                              * rules to its target and derive what follows from it, after the
+                              * host decoded it and aimed its ramps, NULL for none */
     void (*start)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Start on clear memory
                               * at its target, its ramps at their aims */
     void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< A new target while it

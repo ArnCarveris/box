@@ -22,14 +22,12 @@
  * resonance */
 #define BOX_AUDIO_FILTER_SNAP 1e-5
 
-/** Take the octave of the cutoff of the target.
- *
- * @param fx The effect
- */
-static void box_audio_filter_target(
+void box_audio_filter_derive(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
+    (void)core;
     f->octave_target = box_audio_log2((double)f->target.cutoff);
 }
 
@@ -76,7 +74,6 @@ void box_audio_filter_start(
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    box_audio_filter_target(fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
     f->smooth = (float)box_audio_pole((double)BOX_AUDIO_FILTER_SMOOTH,
@@ -91,7 +88,6 @@ void box_audio_filter_command(
     box_audio_effect_t *fx)
 {
     box_audio_filter_t *f = &fx->data.filter;
-    box_audio_filter_target(fx);
     f->moving = f->moving || f->octave != f->octave_target ||
         f->resonance != f->target.resonance;
     box_audio_effect_swap(core, fx,

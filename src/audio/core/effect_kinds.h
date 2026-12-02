@@ -99,6 +99,15 @@ void box_audio_reverb_rest(
 int32_t box_audio_delay_floats(
     float sample_rate);
 
+/** The delay kind: set the coefficient of its damping filters from its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_delay_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The delay kind: start on its memory.
  *
  * @param core The core
@@ -164,6 +173,16 @@ void box_audio_delay_rest(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     int32_t frames);
+
+/** The phaser kind: set the step of its LFO from its target, so a change of the rate keeps
+ * its phase.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_phaser_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
 
 /** The phaser kind, in phaser.c: start at the params of fx.
  *
@@ -236,6 +255,16 @@ void box_audio_phaser_rest(
  */
 int32_t box_audio_chorus_floats(
     float sample_rate);
+
+/** The chorus kind: set the step of its LFO from its target, so a change of the rate keeps
+ * its phase.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_chorus_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
 
 /** The chorus kind: start on its memory.
  *
@@ -394,6 +423,16 @@ void box_audio_pitch_shifter_rest(
 int32_t box_audio_rotary_floats(
     float sample_rate);
 
+/** The rotary kind: aim its rotors at the rates of the speed of its target, with the inertia
+ * of its acceleration.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_rotary_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The rotary kind: start on its memory.
  *
  * @param core The core
@@ -468,6 +507,15 @@ void box_audio_rotary_rest(
 int32_t box_audio_beat_repeat_floats(
     float sample_rate);
 
+/** The beat repeat kind: let the grid of its target follow the slice when it is negative.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_beat_repeat_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The beat repeat kind: start on its memory.
  *
  * @param core The core
@@ -509,21 +557,21 @@ void box_audio_beat_repeat_render(
 int32_t box_audio_tape_stop_floats(
     float sample_rate);
 
+/** The tape stop kind: set the steps of its phase and their exponent from its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_tape_stop_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The tape stop kind: start on its memory.
  *
  * @param core The core
  * @param fx The effect, in core->effects
  */
 void box_audio_tape_stop_start(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx);
-
-/** The tape stop kind: new parameters while it runs.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- */
-void box_audio_tape_stop_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
@@ -575,6 +623,15 @@ void box_audio_eq_render(
     float *r,
     int32_t frames);
 
+/** The filter kind: take the octave of the cutoff of its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_filter_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The filter kind, in filter.c: start at the params of fx.
  *
  * @param core The core
@@ -617,6 +674,15 @@ void box_audio_filter_render(
     float *r,
     int32_t frames);
 
+/** The compressor kind: set its ballistics from its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_compressor_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The compressor kind, in dynamics.c: start at the params of fx.
  *
  * @param core The core
@@ -651,6 +717,15 @@ void box_audio_compressor_render(
     float *r,
     int32_t frames);
 
+/** The gate kind: set its levels from its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_gate_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The gate kind, in dynamics.c: start at the params of fx.
  *
  * @param core The core
@@ -683,6 +758,16 @@ void box_audio_gate_render(
     float *l,
     float *r,
     int32_t frames);
+
+/** The saturator kind: raise a rate of its target under BOX_AUDIO_SATURATOR_RATE_MIN other
+ * than 0 to it.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_saturator_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
 
 /** The saturator kind, in saturator.c: start at the params of fx.
  *
@@ -803,6 +888,17 @@ void box_audio_transient_shaper_rest(
 int32_t box_audio_vocoder_floats(
     float sample_rate);
 
+/** The vocoder kind: keep the high band of its target an octave or more above the lowest and
+ * its low band an octave or more under the high one, and set the coefficients of its
+ * envelopes.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_vocoder_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The vocoder kind: start on the memory of its slot.
  *
  * @param core The core
@@ -891,6 +987,15 @@ void box_audio_frequency_shifter_rest(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     int32_t frames);
+
+/** The pattern gate kind: set its steps, its swing and its edges from its target.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_pattern_gate_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx);
 
 /** The pattern gate kind, in pattern_gate.c: start at the params of fx, open as the step of
  * the frame of the core clock is.

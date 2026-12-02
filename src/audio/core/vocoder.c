@@ -33,13 +33,7 @@ int32_t box_audio_vocoder_floats(
         BOX_AUDIO_VOCODER_BANDS_MAX;
 }
 
-/** Keep the high band of the target of a vocoder an octave or more above the lowest and its
- * low band an octave or more under the high one, and set the coefficients of its envelopes.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_vocoder_target(
+void box_audio_vocoder_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -177,7 +171,6 @@ void box_audio_vocoder_start(
     box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    box_audio_vocoder_target(core, fx);
     v->band = (box_audio_vocoder_band_t*)fx->memory;
     v->rng = BOX_AUDIO_VOCODER_SEED;
     v->control = 0;
@@ -196,7 +189,6 @@ void box_audio_vocoder_command(
     box_audio_vocoder_t *v = &fx->data.vocoder;
     int32_t ramp = (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate);
     int32_t controls = box_audio_vocoder_controls(core);
-    box_audio_vocoder_target(core, fx);
     box_audio_ramp_to(&v->low, (float)box_audio_log2((double)v->target.low), controls);
     box_audio_ramp_to(&v->high, (float)box_audio_log2((double)v->target.high),
         controls);

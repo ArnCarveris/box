@@ -37,15 +37,12 @@ static inline float box_audio_saturator_abs(
     return v < 0 ? -v : v;
 }
 
-/** Raise a rate of the target of a saturator under BOX_AUDIO_SATURATOR_RATE_MIN other than 0
- * to it.
- *
- * @param fx The effect
- */
-static void box_audio_saturator_target(
+void box_audio_saturator_derive(
+    const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
     box_audio_saturator_t *s = &fx->data.saturator;
+    (void)core;
     if (s->target.rate > 0 && s->target.rate < BOX_AUDIO_SATURATOR_RATE_MIN) {
         s->target.rate = BOX_AUDIO_SATURATOR_RATE_MIN;
     }
@@ -278,7 +275,7 @@ static void box_audio_saturator_clear(
  * @param s The saturator
  * @param rate_hz Frames per second of the core
  */
-static void box_audio_saturator_derive(
+static void box_audio_saturator_update(
     box_audio_saturator_t *s,
     float rate_hz)
 {
@@ -348,7 +345,6 @@ void box_audio_saturator_start(
     box_audio_saturator_t *s = &fx->data.saturator;
     float low, high, rate;
     int32_t c;
-    box_audio_saturator_target(fx);
     s->high_off = BOX_AUDIO_SATURATOR_CUT_NYQUIST * core->sample_rate;
     s->rate_off = core->sample_rate;
     s->mode = (int32_t)s->target.mode;
@@ -379,7 +375,7 @@ void box_audio_saturator_start(
     box_audio_ramp_set(&s->rate, rate);
     box_audio_saturator_curve(s, s->target.drive, s->target.asymmetry);
     box_audio_saturator_scale(s, s->target.bits);
-    box_audio_saturator_derive(s, core->sample_rate);
+    box_audio_saturator_update(s, core->sample_rate);
     s->control = BOX_AUDIO_MODULATION_CONTROL;
 }
 
@@ -390,7 +386,6 @@ void box_audio_saturator_command(
     box_audio_saturator_t *s = &fx->data.saturator;
     int32_t ramp = (int32_t)(BOX_AUDIO_SATURATOR_RAMP * core->sample_rate);
     float low, high, rate;
-    box_audio_saturator_target(fx);
     box_audio_saturator_filters(s, &low, &high, &rate);
     if ((int32_t)s->target.mode != s->mode) {
         s->mode = (int32_t)s->target.mode;
@@ -402,7 +397,7 @@ void box_audio_saturator_command(
             box_audio_saturator_fold_clear(s);
         }
 
-        box_audio_saturator_derive(s, core->sample_rate);
+        box_audio_saturator_update(s, core->sample_rate);
     }
 
     box_audio_ramp_to(&s->drive, s->target.drive, ramp);
@@ -465,7 +460,7 @@ void box_audio_saturator_render(
         bool hold, take = true, low, high, tone;
         if (-- s->control <= 0) {
             s->control = BOX_AUDIO_MODULATION_CONTROL;
-            box_audio_saturator_derive(s, rate_hz);
+            box_audio_saturator_update(s, rate_hz);
         }
 
         low = s->low_at > 0;
@@ -605,7 +600,7 @@ void box_audio_saturator_rest(
     box_audio_ramp_set(&s->high_cut, s->high_cut.target);
     box_audio_ramp_set(&s->tone, s->tone.target);
     box_audio_ramp_set(&s->rate, s->rate.target);
-    box_audio_saturator_derive(s, core->sample_rate);
+    box_audio_saturator_update(s, core->sample_rate);
     s->control = ((s->control - frames) % BOX_AUDIO_MODULATION_CONTROL +
         BOX_AUDIO_MODULATION_CONTROL) % BOX_AUDIO_MODULATION_CONTROL;
     if (s->rate_at < s->rate_off) {

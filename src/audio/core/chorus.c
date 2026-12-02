@@ -44,13 +44,7 @@ int32_t box_audio_chorus_floats(
     return box_audio_chorus_length(sample_rate) * 2;
 }
 
-/** Set the step of the LFO of a chorus from its target, so a change of the rate keeps its
- * phase.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_chorus_target(
+void box_audio_chorus_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -149,7 +143,6 @@ void box_audio_chorus_start(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    box_audio_chorus_target(core, fx);
     ch->head.length = box_audio_chorus_length(core->sample_rate);
     ch->line[0] = fx->memory;
     ch->line[1] = fx->memory + ch->head.length;
@@ -166,7 +159,6 @@ void box_audio_chorus_command(
     box_audio_effect_t *fx)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
-    box_audio_chorus_target(core, fx);
     box_audio_effect_swap(core, fx, (int32_t)ch->target.voices != ch->voices);
 }
 

@@ -71,12 +71,7 @@ static inline float box_audio_peak_next(
     return result;
 }
 
-/** Set the ballistics of a compressor from its target.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_compressor_target(
+void box_audio_compressor_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -90,7 +85,6 @@ void box_audio_compressor_start(
     box_audio_effect_t *fx)
 {
     box_audio_compressor_t *c = &fx->data.compressor;
-    box_audio_compressor_target(core, fx);
     box_audio_peak_start(core, &c->peak);
     c->level = BOX_AUDIO_DYNAMICS_FLOOR;
     box_audio_ramp_set(&c->threshold, c->target.threshold);
@@ -105,7 +99,6 @@ void box_audio_compressor_command(
 {
     box_audio_compressor_t *c = &fx->data.compressor;
     int32_t ramp = (int32_t)(BOX_AUDIO_COMPRESSOR_RAMP * core->sample_rate);
-    box_audio_compressor_target(core, fx);
     box_audio_ramp_to(&c->threshold, c->target.threshold, ramp);
     box_audio_ramp_to(&c->knee, c->target.knee, ramp);
     box_audio_ramp_to(&c->slope, 1.0f / c->target.ratio - 1.0f, ramp);
@@ -182,12 +175,7 @@ void box_audio_compressor_render(
     box_audio_effect_reduction(core, fx, most);
 }
 
-/** Set the levels of a gate from its target.
- *
- * @param core The core
- * @param fx The effect
- */
-static void box_audio_gate_target(
+void box_audio_gate_derive(
     const box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
@@ -206,7 +194,6 @@ void box_audio_gate_start(
     box_audio_effect_t *fx)
 {
     box_audio_gate_t *g = &fx->data.gate;
-    box_audio_gate_target(core, fx);
     box_audio_peak_start(core, &g->peak);
     g->open = true;
     g->hold = g->hold_frames;
@@ -217,7 +204,6 @@ void box_audio_gate_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_gate_target(core, fx);
 }
 
 void box_audio_gate_render(
