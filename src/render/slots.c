@@ -601,7 +601,7 @@ bool box_render_draws_instance_transform(
     }
 
     b = ecs_vec_get_t(&d->batches, box_draw_batch_t, ds->batch);
-    if (!b->alive || b->page < 0 || ds->slot < 0 || ds->slot >= ecs_vec_count(&b->transforms)) {
+    if (!b->alive || b->page < 0 || ds->slot < 0 || ds->slot >= ecs_vec_count(&b->entities)) {
         goto done;
     }
 

@@ -624,20 +624,20 @@ typedef struct box_draw_batch_t {
                              *   slot i of a 2D batch starts at i * sizeof(box_render_shading_t) */
     ecs_vec_t entities;     /**< ecs_entity_t per slot */
     ecs_vec_t glyphs;       /**< int32_t per slot of a glyph batch, the glyph of its Text */
-    ecs_vec_t transforms;   /**< box_render_transform_t per slot */
-    ecs_vec_t shadings;     /**< box_render_shading_t per slot of a 2D batch */
-    ecs_vec_t mesh_shadings; /**< box_render_mesh_shading_t per slot of a mesh batch */
-    ecs_vec_t surfaces;     /**< box_render_surface_t per slot of a mesh batch with a parametric
-                             *   surface, empty for any other batch */
-    ecs_vec_t frames;       /**< box_render_transform_t per slot of a frame batch, its transform
-                             *   relative to its texture frame (box_draws_frame_of_shape), empty
-                             *   for any other batch */
+    ecs_vec_t streams[BOX_DRAWS_STREAMS]; /**< The instance data of each stream of the layout of
+                             *   its store, an element of the stride of the stream per slot, empty
+                             *   for a stream the layout does not have: BOX_RENDER_STREAM_TRANSFORM
+                             *   box_render_transform_t, relative to the mover of a mover batch;
+                             *   BOX_RENDER_STREAM_SHADING box_render_shading_t of a 2D batch or
+                             *   box_render_mesh_shading_t of a mesh batch;
+                             *   BOX_RENDER_STREAM_SURFACE box_render_surface_t;
+                             *   BOX_RENDER_STREAM_FRAME box_render_transform_t relative to the
+                             *   texture frame (box_draws_frame_of_shape);
+                             *   BOX_RENDER_STREAM_MOVER uint32_t, the record of the mover */
     ecs_vec_t frame_srcs;   /**< box_draw_frame_src_t per slot of a frame batch, the texture frame
                              *   its frame record was written from */
     int32_t live_frames;    /**< Slots of a mover frame batch whose frame record is written every
                              *   frame (box_draw_frame_src_t.live) */
-    ecs_vec_t movers;       /**< uint32_t per slot of a mover batch, its record of the mover
-                             *   stream; its transform in transforms is relative to the mover */
     ecs_vec_t groups;       /**< box_draw_group_t, the bounds of the slots of a mover batch in
                              *   the frame of each of its movers */
     bool groups_dirty;      /**< A slot, its transform or its surface changed since the groups

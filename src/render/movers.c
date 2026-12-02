@@ -310,7 +310,9 @@ uint32_t* box_draws_slot_mover(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return b->key.mover ? ecs_vec_get_t(&b->movers, uint32_t, slot) : NULL;
+    return b->key.mover
+        ? ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_MOVER], uint32_t, slot)
+        : NULL;
 }
 
 const box_render_transform_t* box_draws_slot_world(

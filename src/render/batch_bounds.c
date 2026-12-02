@@ -18,9 +18,10 @@ void box_draws_bounds(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_surface_t *surfaces = ecs_vec_first(&b->surfaces);
+    const ecs_vec_t *stream = &b->streams[BOX_RENDER_STREAM_SURFACE];
+    const box_render_surface_t *surfaces = ecs_vec_first(stream);
     const box_mesh_t *mesh = NULL;
-    int32_t i, count = ecs_vec_count(&b->surfaces);
+    int32_t i, count = ecs_vec_count(stream);
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     bool plain = false;
     b->bounds_dirty = false;
@@ -149,9 +150,9 @@ static void box_draws_groups(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
-    const uint32_t *movers = ecs_vec_first(&b->movers);
-    int32_t i, r, count = ecs_vec_count(&b->movers);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    const uint32_t *movers = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_MOVER]);
+    int32_t i, r, count = ecs_vec_count(&b->streams[BOX_RENDER_STREAM_MOVER]);
     float local[6];
     if (!b->groups_dirty) {
         goto done;
@@ -340,10 +341,10 @@ static void box_draws_wind_box(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     float local[6], center[3], extent[3];
-    int32_t i, r, count = ecs_vec_count(&b->transforms);
+    int32_t i, r, count = ecs_vec_count(&b->entities);
     bool any = false;
     if (b->key.mover) {
         box_draws_groups(d, b, cache);
@@ -540,8 +541,8 @@ void box_draws_world_bounds(
     box_mesh_cache_t *cache,
     bool wanted)
 {
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
-    int32_t i, r, count = ecs_vec_count(&b->transforms);
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    int32_t i, r, count = ecs_vec_count(&b->entities);
     const float *local = b->local;
     float radius = 0.0f;
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };

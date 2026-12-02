@@ -1211,7 +1211,7 @@ void Material_texture_mapping_frame_no_stream(void) {
         box_draw_batch_t *batch = frame_batch_of(world, shapes[i], &slot);
         test_assert(!batch->key.frame);
         test_assert(box_draws_slot_frame(batch, slot) == NULL);
-        test_int(ecs_vec_count(&batch->frames), 0);
+        test_int(ecs_vec_count(&batch->streams[BOX_RENDER_STREAM_FRAME]), 0);
         test_assert(box_draws_batch_store(d, batch) != &d->stores[BOX_DRAWS_STORE_FRAME]);
         test_uint(box_draws_batch_kinds(batch) & BOX_DRAW_FRAME, 0);
     }

@@ -652,8 +652,8 @@ void box_draws_send_nearest(
     box_render_batch_t *out)
 {
     const box_render_view_t *view = NULL;
-    const box_render_transform_t *t = ecs_vec_first(&b->transforms);
-    int32_t count = ecs_vec_count(&b->transforms), i;
+    const box_render_transform_t *t = ecs_vec_first(&b->streams[BOX_RENDER_STREAM_TRANSFORM]);
+    int32_t count = ecs_vec_count(&b->entities), i;
     uint32_t offset = 0;
     if (!count || !b->key.terrain) {
         goto done;

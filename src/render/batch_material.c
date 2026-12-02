@@ -923,7 +923,9 @@ box_render_transform_t* box_draws_slot_frame(
     box_draw_batch_t *b,
     int32_t slot)
 {
-    return b->key.frame ? ecs_vec_get_t(&b->frames, box_render_transform_t, slot) : NULL;
+    return b->key.frame
+        ? ecs_vec_get_t(&b->streams[BOX_RENDER_STREAM_FRAME], box_render_transform_t, slot)
+        : NULL;
 }
 
 ecs_entity_t box_render_texture_frame(

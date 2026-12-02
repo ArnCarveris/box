@@ -1150,13 +1150,11 @@ bool box_transitions_shading_data(
 {
     box_draw_batch_t *b = batch >= 0 && batch < ecs_vec_count(&d->batches)
         ? box_draws_batch(d, batch) : NULL;
-    bool flat = b && b->key.pipeline == BOX_RENDER_SHADER_SHAPE2D;
-    uint32_t stride = flat ? (uint32_t)sizeof(box_render_shading_t)
-        : (uint32_t)sizeof(box_render_mesh_shading_t);
     bool result = b && b->alive && b->key.dynamic_material && b->shading_frame == p->frame &&
-        slot >= 0 && slot < ecs_vec_count(flat ? &b->shadings : &b->mesh_shadings);
+        slot >= 0 && slot < ecs_vec_count(&b->entities);
     if (result) {
-        *out = b->shading_data + (uint32_t)slot * stride;
+        *out = b->shading_data + (uint32_t)slot *
+            box_draws_batch_store(d, b)->layout.stride[BOX_RENDER_STREAM_SHADING];
     }
 
     return result;
