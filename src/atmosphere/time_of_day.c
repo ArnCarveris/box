@@ -315,19 +315,6 @@ static void box_tod_restart(
     }
 }
 
-/** Remove TimeOfDayStatus from an entity that lost TimeOfDay.
- *
- * @param it The observer iterator
- */
-static void box_tod_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], TimeOfDayStatus);
-    }
-}
-
 /** Find the first entity of a query in a scene.
  *
  * @param world The world
@@ -521,11 +508,7 @@ void box_tod_init(
         .events = { EcsOnAdd, EcsOnSet },
         .callback = box_tod_restart
     });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(TimeOfDay) }},
-        .events = { EcsOnRemove },
-        .callback = box_tod_remove
-    });
+    box_types_status(world, ecs_id(TimeOfDay), ecs_id(TimeOfDayStatus));
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "TimeOfDayUpdate" }),

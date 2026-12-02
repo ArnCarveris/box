@@ -205,3 +205,50 @@ void box_types_owned_hooks(
         .lifecycle_ctx_free = box_owned_hooks_free
     });
 }
+
+/** Remove the status of the entities that lose the component it follows.
+ *
+ * @param it The observer iterator, its ctx the status
+ */
+static void box_status_remove(
+    ecs_iter_t *it)
+{
+    ecs_entity_t status = *(const ecs_entity_t*)it->ctx;
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ecs_remove_id(it->stage, it->entities[i], status);
+    }
+}
+
+/** Free the status of a status observer.
+ *
+ * @param ctx The status
+ */
+static void box_status_free(
+    void *ctx)
+{
+    ecs_os_free(ctx);
+}
+
+void box_types_status(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    ecs_entity_t status)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, status);
+    ecs_entity_t *ctx = ecs_os_malloc_t(ecs_entity_t);
+    ecs_assert(ti != NULL, ECS_INVALID_PARAMETER, NULL);
+    if (!ti->hooks.ctor) {
+        ecs_set_hooks_id(world, status, &(ecs_type_hooks_t){ .ctor = flecs_default_ctor });
+    }
+
+    *ctx = status;
+    ecs_add_pair(world, component, EcsWith, status);
+    ecs_observer(world, {
+        .query.terms = {{ .id = component }},
+        .events = { EcsOnRemove },
+        .callback = box_status_remove,
+        .ctx = ctx,
+        .ctx_free = box_status_free
+    });
+}

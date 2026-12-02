@@ -205,6 +205,20 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Make a status component follow a component: adding the component adds the status, zero
+ * initialized unless the status has a ctor, and removing it removes the status.
+ *
+ * Must be called before the status is used.
+ *
+ * @param world The world
+ * @param component The component
+ * @param status The status component
+ */
+void box_types_status(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    ecs_entity_t status);
+
 /** Order two entity ids, for qsort and bsearch.
  *
  * @param a Pointer to the first entity

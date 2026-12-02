@@ -164,32 +164,6 @@ static void box_light_bake_ctor(
     }
 }
 
-/** Add LightBakeStatus to an entity that got LightBake.
- *
- * @param it The observer iterator
- */
-static void box_light_bake_add(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_set(it->stage, it->entities[i], LightBakeStatus, {0});
-    }
-}
-
-/** Remove LightBakeStatus from an entity that lost LightBake.
- *
- * @param it The observer iterator
- */
-static void box_light_bake_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], LightBakeStatus);
-    }
-}
-
 /** Construct ReflectionBake values with the default resolution, budget and scene probe.
  *
  * @param ptr The components
@@ -339,32 +313,6 @@ static void box_star_field_ctor(
     }
 }
 
-/** Add ReflectionBakeStatus to an entity that got ReflectionBake.
- *
- * @param it The observer iterator
- */
-static void box_reflection_bake_add(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_set(it->stage, it->entities[i], ReflectionBakeStatus, {0});
-    }
-}
-
-/** Remove ReflectionBakeStatus from an entity that lost ReflectionBake.
- *
- * @param it The observer iterator
- */
-static void box_reflection_bake_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], ReflectionBakeStatus);
-    }
-}
-
 /** Construct Environment values with the default resolution and the GGX filter.
  *
  * @param ptr The components
@@ -381,32 +329,6 @@ static void box_environment_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         values[i] = (Environment){ .resolution = 256, .filter = EnvironmentFilterGgx };
-    }
-}
-
-/** Add EnvironmentStatus to an entity that got Environment.
- *
- * @param it The observer iterator
- */
-static void box_environment_add(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_set(it->stage, it->entities[i], EnvironmentStatus, {0});
-    }
-}
-
-/** Remove EnvironmentStatus from an entity that lost Environment.
- *
- * @param it The observer iterator
- */
-static void box_environment_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], EnvironmentStatus);
     }
 }
 
@@ -463,34 +385,7 @@ void BoxLightImport(
     box_owned_hooks(world, EnvironmentImage, BOX_OWNED_STR(EnvironmentImage, path));
     ecs_add_pair(world, ecs_id(EnvironmentImage), EcsWith, ecs_id(Environment));
 
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(LightBake) }},
-        .events = { EcsOnAdd },
-        .callback = box_light_bake_add
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(LightBake) }},
-        .events = { EcsOnRemove },
-        .callback = box_light_bake_remove
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(ReflectionBake) }},
-        .events = { EcsOnAdd },
-        .callback = box_reflection_bake_add
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(ReflectionBake) }},
-        .events = { EcsOnRemove },
-        .callback = box_reflection_bake_remove
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(Environment) }},
-        .events = { EcsOnAdd },
-        .callback = box_environment_add
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(Environment) }},
-        .events = { EcsOnRemove },
-        .callback = box_environment_remove
-    });
+    box_types_status(world, ecs_id(LightBake), ecs_id(LightBakeStatus));
+    box_types_status(world, ecs_id(ReflectionBake), ecs_id(ReflectionBakeStatus));
+    box_types_status(world, ecs_id(Environment), ecs_id(EnvironmentStatus));
 }

@@ -170,8 +170,8 @@ static void box_wind_ctor(
     }
 }
 
-/** Add AtmosphereStatus to an entity that got Atmosphere, and Environment with the defaults of
- * an atmosphere unless it has one.
+/** Add Environment with the defaults of an atmosphere to an entity that got Atmosphere, unless
+ * it has one.
  *
  * @param it The observer iterator
  */
@@ -180,52 +180,12 @@ static void box_atmosphere_add(
 {
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        ecs_set(it->stage, it->entities[i], AtmosphereStatus, {0});
         if (!ecs_has(it->world, it->entities[i], Environment)) {
             ecs_set(it->stage, it->entities[i], Environment, {
                 .resolution = BOX_ATMOS_ENVIRONMENT_RESOLUTION,
                 .filter = EnvironmentFilterBox
             });
         }
-    }
-}
-
-/** Remove AtmosphereStatus from an entity that lost Atmosphere.
- *
- * @param it The observer iterator
- */
-static void box_atmosphere_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], AtmosphereStatus);
-    }
-}
-
-/** Add PlanetAtmosphereStatus to an entity that got PlanetAtmosphere.
- *
- * @param it The observer iterator
- */
-static void box_planet_atmosphere_add(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_set(it->stage, it->entities[i], PlanetAtmosphereStatus, {0});
-    }
-}
-
-/** Remove PlanetAtmosphereStatus from an entity that lost PlanetAtmosphere.
- *
- * @param it The observer iterator
- */
-static void box_planet_atmosphere_remove(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], PlanetAtmosphereStatus);
     }
 }
 
@@ -462,22 +422,8 @@ void BoxAtmosphereImport(
         .events = { EcsOnAdd },
         .callback = box_atmosphere_add
     });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(Atmosphere) }},
-        .events = { EcsOnRemove },
-        .callback = box_atmosphere_remove
-    });
-
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(PlanetAtmosphere) }},
-        .events = { EcsOnAdd },
-        .callback = box_planet_atmosphere_add
-    });
-    ecs_observer(world, {
-        .query.terms = {{ .id = ecs_id(PlanetAtmosphere) }},
-        .events = { EcsOnRemove },
-        .callback = box_planet_atmosphere_remove
-    });
+    box_types_status(world, ecs_id(Atmosphere), ecs_id(AtmosphereStatus));
+    box_types_status(world, ecs_id(PlanetAtmosphere), ecs_id(PlanetAtmosphereStatus));
 
     box_render_lights_atmosphere(world);
     box_render_atmosphere_import(world);
