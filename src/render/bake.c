@@ -1745,6 +1745,7 @@ static void box_bake_free(
     ecs_vec_fini_t(NULL, &b->picks, box_bake_pick_t);
     ecs_vec_fini_t(NULL, &b->captured, box_render_bake_result_t);
     ecs_vec_fini_t(NULL, &b->changes, box_bake_change_t);
+    ecs_vec_fini_t(NULL, &b->layered, ecs_entity_t);
     ecs_vec_fini_t(NULL, &b->regions, box_bake_region_t);
     ecs_map_fini(&b->light_map);
     ecs_vec_fini_t(NULL, &b->free_handles, uint32_t);
@@ -1763,6 +1764,7 @@ void box_render_bake_init(
     ecs_vec_init_t(NULL, &b->free_handles, uint32_t, 0);
     ecs_vec_init_t(NULL, &b->hits, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->changes, box_bake_change_t, 0);
+    ecs_vec_init_t(NULL, &b->layered, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &b->regions, box_bake_region_t, 0);
     ecs_map_init(&b->light_map, NULL);
     b->next_handle = 1;

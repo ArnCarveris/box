@@ -26,6 +26,7 @@ typedef struct box_bake_flight_t {
 /** The bounds a shape had before a change, taken when the change happened */
 typedef struct box_bake_change_t {
     ecs_entity_t entity;    /**< The shape */
+    int32_t seq;            /**< Order of the record among the changes since the last extract */
     ecs_entity_t scene;     /**< Scene of the old bounds */
     bool old;               /**< The shape had bounds in a scene before the change */
     bool geometry;          /**< The change can move, add or remove surfaces, not only their look */
@@ -205,6 +206,8 @@ typedef struct box_render_bake_t {
     bool measured;          /**< probe_ms comes from a measurement */
     int32_t pending;        /**< Probes left in the volumes that can progress */
     ecs_vec_t changes;      /**< box_bake_change_t, shapes changed since the last extract */
+    ecs_vec_t layered;      /**< ecs_entity_t, entities whose PbrTextures or TextureTransform
+                             *   changed since the last extract, which TextureBlends may use */
     int64_t resolved;       /**< Changes box_bake_changes resolved into regions so far */
     ecs_vec_t regions;      /**< box_bake_region_t, what those shapes covered before and after
                              *   their change, kept until the next extract */
