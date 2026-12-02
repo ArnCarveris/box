@@ -42,75 +42,28 @@
                 ]
             },
             {
-                "id": "Box",
+                "id": "Primitives",
                 "testcases": [
                     "size",
+                    "segments",
+                    "flat_faces",
                     "normals",
                     "uvs",
                     "cache_shared",
                     "scale",
+                    "lod_levels"
+                ]
+            },
+            {
+                "id": "Box",
+                "testcases": [
                     "face_orientation",
                     "rounded_face_orientation"
                 ]
             },
             {
-                "id": "Quad",
-                "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale"
-                ]
-            },
-            {
-                "id": "Triangle",
-                "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale"
-                ]
-            },
-            {
-                "id": "RightTriangle",
-                "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale"
-                ]
-            },
-            {
-                "id": "TrianglePrism",
-                "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale"
-                ]
-            },
-            {
-                "id": "RightTrianglePrism",
-                "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale"
-                ]
-            },
-            {
                 "id": "NGon",
                 "testcases": [
-                    "sides",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "default_sides",
                     "default_sides_normals"
                 ]
@@ -118,142 +71,45 @@
             {
                 "id": "Sphere",
                 "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "default_segments",
                     "default_segments_normals",
                     "lantern_ribs",
-                    "lod_keys",
                     "lod_not_smooth"
-                ]
-            },
-            {
-                "id": "HemiSphere",
-                "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
-                    "lod_keys"
                 ]
             },
             {
                 "id": "IcoSphere",
                 "testcases": [
                     "subdivision",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "level_0",
-                    "level_0_normals",
-                    "lod_levels"
-                ]
-            },
-            {
-                "id": "Cone",
-                "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
-                    "lod_keys"
-                ]
-            },
-            {
-                "id": "Cylinder",
-                "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
-                    "lod_keys"
-                ]
-            },
-            {
-                "id": "Torus",
-                "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
-                    "lod_keys"
+                    "level_0_normals"
                 ]
             },
             {
                 "id": "Capsule",
                 "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "zero_length",
-                    "zero_length_normals",
-                    "lod_keys"
+                    "zero_length_normals"
                 ]
             },
             {
                 "id": "Tube",
                 "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
-                    "partial_arc",
-                    "lod_keys"
+                    "partial_arc"
                 ]
             },
             {
                 "id": "Frustum",
                 "testcases": [
-                    "segments",
-                    "flat_faces",
-                    "normals",
-                    "flat_normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "zero_top",
-                    "zero_top_normals",
-                    "lod_keys"
+                    "zero_top_normals"
                 ]
             },
             {
                 "id": "RoundedBox",
                 "testcases": [
-                    "size",
-                    "normals",
-                    "uvs",
-                    "cache_shared",
-                    "scale",
                     "zero_radius",
-                    "zero_radius_normals",
-                    "lod_keys"
+                    "zero_radius_normals"
                 ]
             },
             {
@@ -280,8 +136,7 @@
                     "delete",
                     "prefab_instance",
                     "prefab_override",
-                    "face_orientation",
-                    "lod_keys"
+                    "face_orientation"
                 ]
             },
             {
@@ -323,8 +178,7 @@
                     "resolve_prefab",
                     "box_top_bottom",
                     "box_edge_wins",
-                    "no_effect",
-                    "lod_keys"
+                    "no_effect"
                 ]
             },
             {
