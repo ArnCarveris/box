@@ -108,12 +108,6 @@ typedef struct box_gpu_grass_blade_t {
 
 _Static_assert(sizeof(box_gpu_grass_blade_t) == 64, "GrassBlade of grass.wgsl");
 
-/** A readback of the counts of a packet */
-typedef struct box_gpu_grass_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the counts */
-    int32_t state;                  /**< box_gpu_readback_state_t */
-} box_gpu_grass_readback_t;
-
 /** The buffers of a Grass entity */
 typedef struct box_gpu_grass_entity_t {
     box_render_grass_t grass;       /**< The Grass of the last packet */
@@ -181,7 +175,7 @@ typedef struct box_gpu_grass_t {
     bool active;                    /**< The packet has a Grass */
     bool shadows_late;              /**< The view of the last recording places the blades that
                                      *   cast in its late compute pass */
-    box_gpu_grass_readback_t readbacks[BOX_GPU_GRASS_READBACKS]; /**< Count copies */
+    box_gpu_readback_t readbacks[BOX_GPU_GRASS_READBACKS]; /**< Copies of the counts */
     int32_t current;                /**< Readback of the packet being rendered, -1 for none */
 } box_gpu_grass_t;
 

@@ -44,9 +44,8 @@
 
 /** A slot of the ring: the passes of one frame */
 typedef struct box_gpu_profile_slot_t {
-    int32_t state;              /**< box_gpu_readback_state_t */
-    WGPUBuffer readback;        /**< Copy of its resolved timestamps to map */
-    int64_t frame;              /**< Frame of the packet the passes rendered */
+    box_gpu_readback_t copy;    /**< Copy of its resolved timestamps, with the frame of the
+                                 *   packet the passes rendered */
     int32_t passes;             /**< Passes that wrote timestamps */
     const char *labels[BOX_GPU_PROFILE_PASSES]; /**< Label of each pass */
     WGPUQuerySet borrowed[BOX_GPU_PROFILE_PASSES]; /**< Query set of a pass that writes its own
@@ -119,10 +118,7 @@ static box_gpu_profile_t* box_gpu_profile_get(
         .size = 2 * BOX_GPU_PROFILE_PASSES * BOX_GPU_PROFILE_ALIGN
     });
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
-        p->slots[i].readback = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-            .size = BOX_GPU_PROFILE_SLOT_BYTES
-        });
+        box_gpu_readback_reserve(gpu, &p->slots[i].copy, BOX_GPU_PROFILE_SLOT_BYTES);
     }
 
     p->current = -1;
@@ -154,9 +150,9 @@ static box_gpu_profile_slot_t* box_gpu_profile_slot(
     }
 
     for (i = 0; p->current < 0 && i < BOX_GPU_PROFILE_SLOTS; i ++) {
-        if (p->slots[i].state == BOX_GPU_READBACK_FREE) {
+        if (p->slots[i].copy.state == BOX_GPU_READBACK_FREE) {
             p->current = i;
-            p->slots[i].state = BOX_GPU_READBACK_RECORDING;
+            p->slots[i].copy.state = BOX_GPU_READBACK_RECORDING;
             p->slots[i].passes = 0;
         }
     }
@@ -377,22 +373,22 @@ static void box_gpu_profile_label(
  *
  * @param gpu The backend
  * @param s The slot
+ * @param stamps Its mapped timestamps
  * @param t Receives the timing
  */
 static void box_gpu_profile_timing(
     box_gpu_t *gpu,
     const box_gpu_profile_slot_t *s,
+    const uint64_t *stamps,
     box_render_gpu_timing_t *t)
 {
-    const uint64_t *stamps = wgpuBufferGetConstMappedRange(s->readback, 0,
-        BOX_GPU_PROFILE_SLOT_BYTES);
     double period = box_gpu_timestamp_period(gpu) * 1e-6;
     box_gpu_profile_pass_t passes[BOX_GPU_PROFILE_PASSES];
     uint64_t first = UINT64_MAX, last = 0;
     int32_t i, count = 0;
     ecs_os_memset_t(t, 0, box_render_gpu_timing_t);
-    t->frame = s->frame;
-    for (i = 0; stamps && i < s->passes; i ++) {
+    t->frame = s->copy.frame;
+    for (i = 0; i < s->passes; i ++) {
         if (stamps[2 * i] && stamps[2 * i + 1] >= stamps[2 * i]) {
             double ns = (double)(stamps[2 * i + 1] - stamps[2 * i]) * period * 1e6;
             passes[count ++] = (box_gpu_profile_pass_t){
@@ -483,17 +479,13 @@ static void box_gpu_profile_read(
     int32_t i;
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
         box_gpu_profile_slot_t *s = &p->slots[i];
-        if (s->state == BOX_GPU_READBACK_FAILED) {
-            s->state = BOX_GPU_READBACK_FREE;
-        }
-
-        if (s->state != BOX_GPU_READBACK_MAPPED) {
+        const uint64_t *stamps = box_gpu_readback_poll(gpu, &s->copy);
+        if (!stamps) {
             continue;
         }
 
-        box_gpu_profile_timing(gpu, s, &t);
-        wgpuBufferUnmap(s->readback);
-        s->state = BOX_GPU_READBACK_FREE;
+        box_gpu_profile_timing(gpu, s, stamps, &t);
+        box_gpu_readback_free(&s->copy);
         if (p->log) {
             box_gpu_profile_log(p, &t);
         }
@@ -515,11 +507,13 @@ static void box_gpu_profile_read(
  * @param gpu The backend
  * @param p The profile
  * @param s The slot
+ * @param frame Frame of the packet its passes rendered
  */
 static void box_gpu_profile_submit(
     box_gpu_t *gpu,
     box_gpu_profile_t *p,
-    box_gpu_profile_slot_t *s)
+    box_gpu_profile_slot_t *s,
+    int64_t frame)
 {
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     uint64_t offset = (uint64_t)p->current * BOX_GPU_PROFILE_SLOT_BYTES;
@@ -528,7 +522,7 @@ static void box_gpu_profile_submit(
     box_gpu_encoder_resolve_queries(encoder, p->queries,
         (uint32_t)(p->current * BOX_GPU_PROFILE_PASSES * 2), (uint32_t)s->passes * 2u,
         p->resolve, offset);
-    box_gpu_encoder_copy_buffer(encoder, p->resolve, offset, s->readback, 0,
+    box_gpu_encoder_copy_buffer(encoder, p->resolve, offset, s->copy.buffer, 0,
         (uint64_t)s->passes * pair);
     for (i = 0; i < s->passes; i ++) {
         uint32_t queries[2] = { s->begin[i], s->end[i] };
@@ -536,13 +530,14 @@ static void box_gpu_profile_submit(
             uint64_t at = (uint64_t)(2 * i + q) * BOX_GPU_PROFILE_ALIGN;
             box_gpu_encoder_resolve_queries(encoder, s->borrowed[i], queries[q], 1,
                 p->borrowed, at);
-            box_gpu_encoder_copy_buffer(encoder, p->borrowed, at, s->readback,
+            box_gpu_encoder_copy_buffer(encoder, p->borrowed, at, s->copy.buffer,
                 (uint64_t)i * pair + (uint64_t)q * sizeof(uint64_t), sizeof(uint64_t));
         }
     }
 
     box_gpu_submit(gpu, encoder);
-    box_gpu_readback_map(s->readback, BOX_GPU_PROFILE_SLOT_BYTES, &s->state);
+    box_gpu_readback_copied(&s->copy, BOX_GPU_PROFILE_SLOT_BYTES, frame);
+    box_gpu_readback_poll(gpu, &s->copy);
 }
 
 void box_gpu_profile_frame(
@@ -558,11 +553,10 @@ void box_gpu_profile_frame(
 
     if (p->current >= 0) {
         box_gpu_profile_slot_t *s = &p->slots[p->current];
-        s->frame = packet->frame;
         if (s->passes) {
-            box_gpu_profile_submit(gpu, p, s);
+            box_gpu_profile_submit(gpu, p, s, packet->frame);
         } else {
-            s->state = BOX_GPU_READBACK_FREE;
+            s->copy.state = BOX_GPU_READBACK_FREE;
         }
 
         p->current = -1;
@@ -592,7 +586,7 @@ void box_gpu_profile_fini(
     }
 
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
-        wgpuBufferRelease(p->slots[i].readback);
+        box_gpu_readback_fini(&p->slots[i].copy);
     }
 
     wgpuBufferRelease(p->borrowed);

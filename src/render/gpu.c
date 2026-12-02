@@ -1295,7 +1295,7 @@ void box_gpu_written_free(
  *
  * @param status Outcome of the request
  * @param message Error text
- * @param userdata1 The box_gpu_readback_state_t of the readback
+ * @param userdata1 The state of the box_gpu_readback_t
  * @param userdata2 Unused
  */
 static void box_gpu_readback_on_map(
@@ -1313,17 +1313,76 @@ static void box_gpu_readback_on_map(
     }
 }
 
-void box_gpu_readback_map(
-    WGPUBuffer buffer,
-    uint64_t size,
-    int32_t *state)
+void box_gpu_readback_reserve(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r,
+    uint64_t size)
 {
-    *state = BOX_GPU_READBACK_MAPPING;
-    wgpuBufferMapAsync(buffer, WGPUMapMode_Read, 0, (size_t)size, (WGPUBufferMapCallbackInfo){
-        .mode = WGPUCallbackMode_AllowSpontaneous,
-        .callback = box_gpu_readback_on_map,
-        .userdata1 = state
-    });
+    if (!r->buffer || r->size < size) {
+        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
+        r->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
+            .size = size
+        });
+        r->size = size;
+    }
+}
+
+void box_gpu_readback_copied(
+    box_gpu_readback_t *r,
+    uint64_t used,
+    int64_t frame)
+{
+    r->used = used;
+    r->frame = frame;
+    r->state = BOX_GPU_READBACK_COPIED;
+}
+
+const void* box_gpu_readback_poll(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r)
+{
+    const void *result = NULL;
+    if (r->state == BOX_GPU_READBACK_COPIED) {
+        r->state = BOX_GPU_READBACK_MAPPING;
+        wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, (size_t)r->used,
+            (WGPUBufferMapCallbackInfo){
+                .mode = WGPUCallbackMode_AllowSpontaneous,
+                .callback = box_gpu_readback_on_map,
+                .userdata1 = &r->state
+            });
+    } else if (r->state == BOX_GPU_READBACK_MAPPING) {
+        box_gpu_poll(gpu);
+    } else if (r->state == BOX_GPU_READBACK_FAILED) {
+        r->state = BOX_GPU_READBACK_FREE;
+    }
+
+    if (r->state == BOX_GPU_READBACK_MAPPED) {
+        result = wgpuBufferGetConstMappedRange(r->buffer, 0, (size_t)r->used);
+        if (!result) {
+            box_gpu_readback_free(r);
+        }
+    }
+
+    return result;
+}
+
+void box_gpu_readback_free(
+    box_gpu_readback_t *r)
+{
+    if (r->state == BOX_GPU_READBACK_MAPPED) {
+        wgpuBufferUnmap(r->buffer);
+    }
+
+    r->state = BOX_GPU_READBACK_FREE;
+}
+
+void box_gpu_readback_fini(
+    box_gpu_readback_t *r)
+{
+    box_gpu_readback_free(r);
+    BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
+    r->size = 0;
 }
 
 double box_gpu_timestamp_period(

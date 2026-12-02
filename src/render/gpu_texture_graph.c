@@ -1653,7 +1653,7 @@ void box_gpu_texture_graphs_fini(
     box_gpu_tg_pool_sweep(gpu, tg, true);
     box_gpu_tg_blend_release(gpu, tg);
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        BOX_GPU_RELEASE(tg->stamps[i].buffer, wgpuBufferRelease);
+        box_gpu_readback_fini(&tg->stamps[i]);
     }
 
     BOX_GPU_RELEASE(tg->queries, wgpuQuerySetRelease);

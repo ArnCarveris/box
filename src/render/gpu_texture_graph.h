@@ -237,12 +237,6 @@ typedef struct box_gpu_tg_read_t {
     WGPUTextureFormat format;   /**< Format of the texels of the copy */
 } box_gpu_tg_read_t;
 
-/** Timestamps of the evaluations of one packet */
-typedef struct box_gpu_tg_stamp_t {
-    WGPUBuffer buffer;          /**< Readback of the two timestamps */
-    int32_t state;              /**< box_gpu_readback_state_t */
-} box_gpu_tg_stamp_t;
-
 /** What an evaluation of a packet holds until its copies are recorded */
 typedef struct box_gpu_tg_eval_t {
     box_gpu_tg_graph_t *graph;  /**< The graph */
@@ -280,7 +274,8 @@ typedef struct box_gpu_texgraphs_t {
     int64_t frame;              /**< Packets evaluated */
     WGPUQuerySet queries;       /**< Two timestamps per readback, NULL without the feature */
     WGPUBuffer resolve;         /**< Resolved timestamps */
-    box_gpu_tg_stamp_t stamps[BOX_GPU_TG_STAMPS]; /**< Timestamp readbacks */
+    box_gpu_readback_t stamps[BOX_GPU_TG_STAMPS]; /**< Readbacks of the two timestamps of the
+                                 *   evaluations of a packet */
     ecs_map_t cache;            /**< Content hash to box_gpu_tg_entry_t* */
     box_gpu_tg_entry_t *lru_first; /**< Least recently used entry no graph holds */
     box_gpu_tg_entry_t *lru_last; /**< Most recently used entry no graph holds */
@@ -877,7 +872,7 @@ void box_gpu_tg_stamps_resolve(
     box_gpu_texgraphs_t *tg,
     WGPUCommandEncoder encoder);
 
-/** Map the readbacks and timestamps whose copies were submitted.
+/** Map the readbacks whose copies were submitted; box_gpu_tg_poll maps the timestamps.
  *
  * @param tg The graph state
  */

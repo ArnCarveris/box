@@ -106,8 +106,7 @@ static void box_gpu_grass_readbacks_init(
     int32_t i;
     s->current = -1;
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        s->readbacks[i].buffer = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,
-            WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst);
+        box_gpu_readback_reserve(gpu, &s->readbacks[i], BOX_GPU_GRASS_STATS);
     }
 }
 
@@ -181,7 +180,7 @@ void box_gpu_grass_fini(
     box_gpu_grass_draw_reset(s);
     box_gpu_compute_set_release(&s->place);
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        BOX_GPU_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
+        box_gpu_readback_fini(&s->readbacks[i]);
     }
 
     BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
@@ -205,18 +204,13 @@ done:
 /** Add the counts of a mapped readback to the counters of the backend.
  *
  * @param gpu The backend
- * @param r The readback
+ * @param counts The mapped counts
  */
 static void box_gpu_grass_measured(
     box_gpu_t *gpu,
-    box_gpu_grass_readback_t *r)
+    const uint32_t *counts)
 {
-    const uint32_t *counts = wgpuBufferGetConstMappedRange(r->buffer, 0, BOX_GPU_GRASS_STATS);
     uint32_t i;
-    if (!counts) {
-        goto done;
-    }
-
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
         gpu->pending.grass_generated[i] += counts[i];
         gpu->pending.grass_drawn[i] += counts[BOX_GRASS_LODS + i];
@@ -226,28 +220,6 @@ static void box_gpu_grass_measured(
     gpu->pending.grass_culled_blades += counts[2 * BOX_GRASS_LODS + 1];
 
     gpu->pending.grass_reads ++;
-done:
-    return;
-}
-
-/** Advance a readback by a packet: publish a mapped one and map a copied one.
- *
- * @param gpu The backend
- * @param r The readback
- */
-static void box_gpu_grass_readback_step(
-    box_gpu_t *gpu,
-    box_gpu_grass_readback_t *r)
-{
-    if (r->state == BOX_GPU_READBACK_MAPPED) {
-        box_gpu_grass_measured(gpu, r);
-        wgpuBufferUnmap(r->buffer);
-        r->state = BOX_GPU_READBACK_FREE;
-    } else if (r->state == BOX_GPU_READBACK_FAILED) {
-        r->state = BOX_GPU_READBACK_FREE;
-    } else if (r->state == BOX_GPU_READBACK_COPIED) {
-        box_gpu_readback_map(r->buffer, BOX_GPU_GRASS_STATS, &r->state);
-    }
 }
 
 /** Advance the readbacks by a packet and pick one for the packet when it has a Grass and the
@@ -262,17 +234,12 @@ static void box_gpu_grass_readbacks(
     box_gpu_grass_t *s)
 {
     int32_t i;
-#ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        if (s->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
-            box_gpu_poll(gpu);
-            break;
+        const uint32_t *counts = box_gpu_readback_poll(gpu, &s->readbacks[i]);
+        if (counts) {
+            box_gpu_grass_measured(gpu, counts);
+            box_gpu_readback_free(&s->readbacks[i]);
         }
-    }
-#endif
-
-    for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        box_gpu_grass_readback_step(gpu, &s->readbacks[i]);
     }
 
     s->current = -1;
@@ -504,17 +471,16 @@ void box_gpu_grass_end(
     const box_render_packet_t *packet)
 {
     box_gpu_grass_t *s = gpu->grass;
-    (void)packet;
     if (!s || s->current == -1) {
         goto done;
     }
 
-    box_gpu_grass_readback_t *r = &s->readbacks[s->current];
+    box_gpu_readback_t *r = &s->readbacks[s->current];
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
-    r->state = BOX_GPU_READBACK_COPIED;
+    box_gpu_readback_copied(r, BOX_GPU_GRASS_STATS, packet->frame);
     s->current = -1;
 done:
     return;

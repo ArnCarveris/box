@@ -43,8 +43,7 @@ typedef enum box_gpu_bake_kind_t {
 
 /** A copy of the two timestamps around the captures of a packet */
 typedef struct box_gpu_bake_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the resolved timestamps */
-    int32_t state;                  /**< box_gpu_readback_state_t */
+    box_gpu_readback_t copy;        /**< Mappable copy of the resolved timestamps */
     bool finished;                  /**< The queue finished the commands of the timestamps */
     int32_t probes;                 /**< Probes the measured captures held, or environments
                                      *   processed */

@@ -365,17 +365,52 @@ bool box_gpu_write_changed(
 void box_gpu_written_free(
     box_gpu_written_t *w);
 
-/** Map a readback whose copy was submitted: its state is mapping until the map finishes, then
- * mapped or failed. A map the backend cancels leaves it mapping.
+/** Make the buffer of a readback that is not in flight hold at least a number of bytes.
  *
- * @param buffer The mappable copy
- * @param size Bytes to map from its start
- * @param state The box_gpu_readback_state_t of the readback, which must outlive the map
+ * @param gpu The backend
+ * @param r The readback
+ * @param size Bytes it must hold
  */
-void box_gpu_readback_map(
-    WGPUBuffer buffer,
-    uint64_t size,
-    int32_t *state);
+void box_gpu_readback_reserve(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r,
+    uint64_t size);
+
+/** Mark a readback copied once the copy into it is recorded; box_gpu_readback_poll maps it.
+ *
+ * @param r The readback
+ * @param used Bytes copied into it from its start
+ * @param frame Frame of the packet
+ */
+void box_gpu_readback_copied(
+    box_gpu_readback_t *r,
+    uint64_t used,
+    int64_t frame);
+
+/** Advance a readback: map a copied one, poll the device while it maps and free a failed one.
+ * A map the backend cancels leaves it mapping.
+ *
+ * @param gpu The backend
+ * @param r The readback, which must outlive its map
+ * @return Its mapped bytes once mapped, until box_gpu_readback_free; NULL before
+ */
+const void* box_gpu_readback_poll(
+    box_gpu_t *gpu,
+    box_gpu_readback_t *r);
+
+/** Unmap a mapped readback and make it free for the next copy.
+ *
+ * @param r The readback
+ */
+void box_gpu_readback_free(
+    box_gpu_readback_t *r);
+
+/** Unmap a readback and release its buffer.
+ *
+ * @param r The readback
+ */
+void box_gpu_readback_fini(
+    box_gpu_readback_t *r);
 
 /** Get the nanoseconds of one tick of the timestamps.
  *

@@ -431,7 +431,7 @@ void box_gpu_environment_process(
     if (readback != -1) {
         b->readbacks[readback].probes = count;
         b->readbacks[readback].kind = BOX_GPU_BAKE_ENVIRONMENT;
-        b->readbacks[readback].state = BOX_GPU_READBACK_RECORDING;
+        b->readbacks[readback].copy.state = BOX_GPU_READBACK_RECORDING;
     } else if (!b->queries) {
         box_gpu_bake_done_measure(gpu, b, BOX_GPU_BAKE_ENVIRONMENT, start, count);
     }

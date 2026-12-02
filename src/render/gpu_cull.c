@@ -120,12 +120,7 @@ void box_gpu_cull_fini(
     int32_t i;
     for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
         box_gpu_cull_readback_t *r = &c->readbacks[i];
-        if (r->state == BOX_GPU_READBACK_MAPPED) {
-            wgpuBufferUnmap(r->buffer);
-        }
-
-        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
-        r->state = BOX_GPU_READBACK_FREE;
+        box_gpu_readback_fini(&r->copy);
         ecs_vec_fini_t(NULL, &r->records, box_gpu_cull_record_t);
         ecs_vec_fini_t(NULL, &r->view_args, uint32_t);
         ecs_vec_fini_t(NULL, &r->shadow_args, uint32_t);
@@ -262,13 +257,14 @@ static int64_t box_gpu_cull_triangles(
  *
  * @param gpu The backend
  * @param r The copy, mapped
+ * @param counters Its mapped bytes
  */
 static void box_gpu_cull_publish(
     box_gpu_t *gpu,
-    box_gpu_cull_readback_t *r)
+    box_gpu_cull_readback_t *r,
+    const uint32_t *counters)
 {
     box_gpu_cull_t *c = &gpu->cull;
-    const uint32_t *counters = wgpuBufferGetConstMappedRange(r->buffer, 0, (size_t)r->used);
     int32_t i, j, count = ecs_vec_count(&r->records);
     ecs_os_mutex_lock(gpu->lock);
     for (i = 0; counters && i < count; i ++) {
@@ -288,7 +284,7 @@ static void box_gpu_cull_publish(
         if (!st) {
             st = ecs_vec_append_t(NULL, &c->status, box_render_cull_status_t);
             st->view = rec->view;
-        } else if (st->status.frame > r->frame) {
+        } else if (st->status.frame > r->copy.frame) {
             continue;
         }
 
@@ -297,7 +293,7 @@ static void box_gpu_cull_publish(
         int32_t range = (int32_t)words[2];
         int32_t hidden = rec->tested - visible - frustum - range;
         st->status = (CullStatus){
-            .frame = r->frame,
+            .frame = r->copy.frame,
             .instances = rec->tested,
             .visible = visible,
             .frustum_culled = frustum,
@@ -315,8 +311,8 @@ static void box_gpu_cull_publish(
         if (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args)) {
             gpu->pending.view_triangles += box_gpu_cull_triangles(args, &r->view_args);
             gpu->pending.shadow_triangles += box_gpu_cull_triangles(args, &r->shadow_args);
-            gpu->pending.triangle_reads += r->frame != c->triangle_frame;
-            c->triangle_frame = r->frame;
+            gpu->pending.triangle_reads += r->copy.frame != c->triangle_frame;
+            c->triangle_frame = r->copy.frame;
         }
     }
 }
@@ -332,32 +328,23 @@ static void box_gpu_cull_readback_poll(
 {
     box_gpu_cull_t *c = &gpu->cull;
     box_gpu_cull_readback_t *mapped[BOX_GPU_CULL_READBACKS];
+    const uint32_t *counters[BOX_GPU_CULL_READBACKS];
     int32_t i, j, count = 0;
     box_render_readback_delivery_t delivery = gpu->options.readback_delivery;
-#ifndef __EMSCRIPTEN__
-    for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
-        if (c->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
-            box_gpu_poll(gpu);
-            break;
-        }
-    }
-#endif
-
     for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
         box_gpu_cull_readback_t *r = &c->readbacks[i];
-        if (r->state == BOX_GPU_READBACK_MAPPED && delivery != BOX_RENDER_READBACK_HOLD) {
+        const uint32_t *bytes = box_gpu_readback_poll(gpu, &r->copy);
+        if (bytes && delivery != BOX_RENDER_READBACK_HOLD) {
             for (j = count; j > 0 && delivery >= BOX_RENDER_READBACK_NEWEST_FIRST &&
-                mapped[j - 1]->frame < r->frame; j --)
+                mapped[j - 1]->copy.frame < r->copy.frame; j --)
             {
                 mapped[j] = mapped[j - 1];
+                counters[j] = counters[j - 1];
             }
 
             mapped[j] = r;
+            counters[j] = bytes;
             count ++;
-        } else if (r->state == BOX_GPU_READBACK_FAILED) {
-            r->state = BOX_GPU_READBACK_FREE;
-        } else if (r->state == BOX_GPU_READBACK_COPIED) {
-            box_gpu_readback_map(r->buffer, r->used, &r->state);
         }
     }
 
@@ -366,9 +353,8 @@ static void box_gpu_cull_readback_poll(
     }
 
     for (i = 0; i < count; i ++) {
-        box_gpu_cull_publish(gpu, mapped[i]);
-        wgpuBufferUnmap(mapped[i]->buffer);
-        mapped[i]->state = BOX_GPU_READBACK_FREE;
+        box_gpu_cull_publish(gpu, mapped[i], counters[i]);
+        box_gpu_readback_free(&mapped[i]->copy);
     }
 }
 
@@ -1080,26 +1066,22 @@ static box_gpu_cull_readback_t* box_gpu_cull_readback(
     box_gpu_cull_readback_t *result = NULL;
     int32_t i;
     for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
-        if (c->readbacks[i].state == BOX_GPU_READBACK_FREE) {
+        if (c->readbacks[i].copy.state == BOX_GPU_READBACK_FREE) {
             result = &c->readbacks[i];
             break;
         }
     }
 
-    if (!result || (result->buffer && result->size >= size)) {
+    if (!result || (result->copy.buffer && result->copy.size >= size)) {
         goto done;
     }
 
-    BOX_GPU_RELEASE(result->buffer, wgpuBufferRelease);
-    result->size = BOX_GPU_CULL_COUNTERS * sizeof(uint32_t) * 16;
-    while (result->size < size) {
-        result->size *= 2;
+    uint64_t grown = BOX_GPU_CULL_COUNTERS * sizeof(uint32_t) * 16;
+    while (grown < size) {
+        grown *= 2;
     }
 
-    result->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-        .size = result->size
-    });
+    box_gpu_readback_reserve(gpu, &result->copy, grown);
 done:
     return result;
 }
@@ -1246,21 +1228,20 @@ void box_gpu_cull_finish(
         goto done;
     }
 
-    box_gpu_encoder_copy_buffer(encoder, c->counters, 0, r->buffer, 0, size);
-    r->used = size;
+    uint64_t used = size;
+    box_gpu_encoder_copy_buffer(encoder, c->counters, 0, r->copy.buffer, 0, size);
 
     if (args_words && (ecs_vec_count(&r->view_args) || ecs_vec_count(&r->shadow_args) ||
         ecs_vec_count(&r->glass_args)))
     {
-        box_gpu_encoder_copy_buffer(encoder, c->args, 0, r->buffer, args_offset,
+        box_gpu_encoder_copy_buffer(encoder, c->args, 0, r->copy.buffer, args_offset,
             (uint64_t)args_words * sizeof(uint32_t));
         r->args_offset = args_offset;
         r->args_words = args_words;
-        r->used = args_offset + (uint64_t)args_words * sizeof(uint32_t);
+        used = args_offset + (uint64_t)args_words * sizeof(uint32_t);
     }
 
-    r->frame = c->frame;
-    r->state = BOX_GPU_READBACK_COPIED;
+    box_gpu_readback_copied(&r->copy, used, c->frame);
 done:
     return;
 }

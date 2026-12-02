@@ -1645,18 +1645,23 @@ typedef enum box_gpu_readback_state_t {
     BOX_GPU_READBACK_RECORDING,     /**< The passes of the packet being rendered write into it */
     BOX_GPU_READBACK_WRITTEN,       /**< Submitted, resolved or copied a packet later */
     BOX_GPU_READBACK_COPIED,        /**< The copy is recorded, mapped once it was submitted */
-    BOX_GPU_READBACK_MAPPING,       /**< Waiting for the map (box_gpu_readback_map) */
+    BOX_GPU_READBACK_MAPPING,       /**< Waiting for the map (box_gpu_readback_poll) */
     BOX_GPU_READBACK_MAPPED,        /**< Mapped, the copy can be read */
     BOX_GPU_READBACK_FAILED         /**< The map failed */
 } box_gpu_readback_state_t;
 
+/** A mappable copy of what passes of the backend wrote, on its way back to the main thread */
+typedef struct box_gpu_readback_t {
+    WGPUBuffer buffer;              /**< The MapRead and CopyDst copy */
+    uint64_t size;                  /**< Bytes of the buffer */
+    uint64_t used;                  /**< Bytes copied into it, the bytes mapped */
+    int32_t state;                  /**< box_gpu_readback_state_t */
+    int64_t frame;                  /**< Frame of the packet it was copied in */
+} box_gpu_readback_t;
+
 /** A copy of the cull counters of a target on its way back to the main thread */
 typedef struct box_gpu_cull_readback_t {
-    WGPUBuffer buffer;              /**< Mappable copy of the counters */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes copied into it */
-    int32_t state;                  /**< box_gpu_readback_state_t */
-    int64_t frame;                  /**< Frame of the packet */
+    box_gpu_readback_t copy;        /**< Mappable copy of the counters and draw arguments */
     ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
     ecs_vec_t view_args;            /**< uint32_t, draw arguments the views drew with */
     ecs_vec_t shadow_args;          /**< uint32_t, draw arguments the cascades drew with */
