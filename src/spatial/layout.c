@@ -471,7 +471,8 @@ static bool source_bounds(
     if (mesh) {
         const LayoutOutput *out = ecs_get(ctx->world, n->entity, LayoutOutput);
         const float *scale = out && out->fitted ? out->source_scale : s->scale;
-        box_spatial_shape_local(mesh, s, scale, n->min, n->max);
+        box_spatial_shape_local(mesh, ecs_get(ctx->world, n->entity, ShapeSurface), scale,
+            n->min, n->max);
         result = box_spatial_layout_finite3(n->min) && box_spatial_layout_finite3(n->max);
     }
 

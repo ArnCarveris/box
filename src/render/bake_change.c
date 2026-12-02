@@ -199,8 +199,10 @@ static bool box_bake_shape_bounds(
         goto done;
     }
 
-    const float *local_min = shape->surface.p[0][0] ? shape->min : mesh->min;
-    const float *local_max = shape->surface.p[0][0] ? shape->max : mesh->max;
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+    bool bounded = surface && surface->surface.p[0][0];
+    const float *local_min = bounded ? surface->min : mesh->min;
+    const float *local_max = bounded ? surface->max : mesh->max;
     mat4 m;
     if (t) {
         box_transform_mat4(t, NULL, m);

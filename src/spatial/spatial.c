@@ -318,16 +318,18 @@ static const box_mesh_t* box_spatial_mesh(
 
 bool box_spatial_shape_local(
     const box_mesh_t *mesh,
-    const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const vec3 scale,
     vec3 min,
     vec3 max)
 {
+    bool bounded = surface && surface->surface.p[0][0] != 0;
+    const float *lo = bounded ? surface->min : mesh ? mesh->min : NULL;
+    const float *hi = bounded ? surface->max : mesh ? mesh->max : NULL;
     int32_t i;
     for (i = 0; mesh && i < 3; i ++) {
-        bool surface = shape->surface.p[0][0] != 0;
-        float a = (surface ? shape->min[i] : mesh->min[i]) * scale[i];
-        float b = (surface ? shape->max[i] : mesh->max[i]) * scale[i];
+        float a = lo[i] * scale[i];
+        float b = hi[i] * scale[i];
         min[i] = a < b ? a : b;
         max[i] = a < b ? b : a;
     }
@@ -361,8 +363,8 @@ static bool box_spatial_local(
     bool result = false;
     *ui = false;
     if (shape) {
-        result = box_spatial_shape_local(box_spatial_mesh(cache, shape), shape, shape->scale, min,
-            max);
+        result = box_spatial_shape_local(box_spatial_mesh(cache, shape),
+            ecs_get(world, e, ShapeSurface), shape->scale, min, max);
     } else if ((lb || tb) && ecs_has(world, e, WorldTransform)) {
         float w = lb ? lb->width : tb->width, h = lb ? lb->height : tb->height;
         glm_vec3_copy((vec3){ -w * 0.5f, -h * 0.5f, 0 }, min);
@@ -589,6 +591,7 @@ static void box_spatial_dynamic(
         const WorldTransform *t = ecs_field(&it, WorldTransform, 2);
         bool spread = box_transform_spread(world, it.table);
         const ShapeMesh *shape = ecs_field(&it, ShapeMesh, 3);
+        const ShapeSurface *surface = ecs_field(&it, ShapeSurface, 4);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             vec3 l_min, l_max, min, max;
@@ -613,7 +616,8 @@ static void box_spatial_dynamic(
 
             const box_spatial_item_t *item = s ? box_spatial_item(s, p[i].item) : NULL;
             bool local = shape
-                ? box_spatial_shape_local(mesh, &shape[i], shape[i].scale, l_min, l_max)
+                ? box_spatial_shape_local(mesh, surface ? &surface[i] : NULL, shape[i].scale,
+                    l_min, l_max)
                 : box_spatial_local(world, cache, it.entities[i], l_min, l_max, &ui);
             if (!item || item->tree == BOX_SPATIAL_STATIC || !local) {
                 continue;
@@ -954,7 +958,8 @@ void BoxSpatialImport(
             { .id = ecs_id(SpatialProxy), .inout = EcsIn },
             { .id = ecs_id(SpatialPose), .inout = EcsInOut },
             { .id = ecs_id(WorldTransform), .inout = EcsIn },
-            { .id = ecs_id(ShapeMesh), .inout = EcsIn, .oper = EcsOptional }
+            { .id = ecs_id(ShapeMesh), .inout = EcsIn, .oper = EcsOptional },
+            { .id = ecs_id(ShapeSurface), .inout = EcsIn, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });

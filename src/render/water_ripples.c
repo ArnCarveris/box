@@ -372,6 +372,7 @@ static bool box_ripples_overlaps(
  *
  * @param cache The mesh cache
  * @param shape The shape
+ * @param surface The surface of the shape, NULL for none
  * @param t Its world transform, NULL for none
  * @param out Receives the center, axis and extents of the rectangle, world units
  * @param center Receives the world XZ of its center
@@ -381,6 +382,7 @@ static bool box_ripples_overlaps(
 static bool box_ripples_flow_rect(
     const box_mesh_cache_t *cache,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const WorldTransform *t,
     box_ripple_candidate_t *out,
     float *y)
@@ -395,8 +397,9 @@ static bool box_ripples_flow_rect(
         goto done;
     }
 
-    const float *lo = shape->surface.p[0][0] ? shape->min : mesh->min;
-    const float *hi = shape->surface.p[0][0] ? shape->max : mesh->max;
+    bool bounded = surface && surface->surface.p[0][0];
+    const float *lo = bounded ? surface->min : mesh->min;
+    const float *hi = bounded ? surface->max : mesh->max;
     double center[3] = { 0, 0, 0 };
     if (t) {
         box_dvec3_copy(t->position, center);
@@ -524,11 +527,14 @@ static void box_ripples_push_flows(
         const WaterFlow *flows = ecs_field(&it, WaterFlow, 1);
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 2);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 3);
+        const ShapeSurface *surfaces = ecs_field(&it, ShapeSurface, 5);
         bool spread = box_transform_spread(world, it.table);
         bool flow_self = ecs_field_is_self(&it, 1), shape_self = ecs_field_is_self(&it, 2);
+        bool surface_self = ecs_field_is_self(&it, 5);
         for (i = 0; cache && i < it.count; i ++) {
             const WaterFlow *flow = flow_self ? &flows[i] : flows;
             const ShapeMesh *shape = shape_self ? &shapes[i] : shapes;
+            const ShapeSurface *surface = surfaces && surface_self ? &surfaces[i] : surfaces;
             box_ripple_candidate_t c;
             float y;
             if (box_view_scene_field(&it, 4, i) != rec->scene ||
@@ -541,7 +547,7 @@ static void box_ripples_push_flows(
             const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, spread,
                 &buf);
             ecs_os_memset_t(&c, 0, box_ripple_candidate_t);
-            if (!box_ripples_flow_rect(cache, shape, t, &c, &y) ||
+            if (!box_ripples_flow_rect(cache, shape, surface, t, &c, &y) ||
                 !(fabsf(y - rec->height) <= BOX_RENDER_RIPPLE_PLANE_TOLERANCE) ||
                 !box_ripples_flow_overlaps(&c, corner[0] + half, corner[1] + half, half,
                     &c.distance))
@@ -1003,7 +1009,8 @@ void box_render_water_ripples_init(
                 .trav = EcsChildOf,
                 .inout = EcsInOutNone,
                 .oper = EcsOptional
-            }
+            },
+            { .id = ecs_id(ShapeSurface), .inout = EcsIn, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });

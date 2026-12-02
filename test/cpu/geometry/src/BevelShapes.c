@@ -79,11 +79,12 @@ static const box_mesh_t* bs_mesh(
  */
 static void bs_units(
     const ShapeMesh *sm,
+    const ShapeSurface *ss,
     const box_vertex_t *v,
     vec3 pos,
     vec3 normal)
 {
-    box_surface_vertex(sm, v, pos);
+    box_surface_vertex(ss, v, pos);
     for (int32_t k = 0; k < 3; k ++) {
         pos[k] *= sm->scale[k];
         normal[k] = sm->scale[k] != 0.0f ? v->normal[k] / sm->scale[k] : 0.0f;
@@ -219,11 +220,12 @@ static int32_t bs_round_rim(
     bool normals)
 {
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     int32_t result = 0;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         float r = hypotf(pos[0], pos[2]);
         if (side * (r - cr) < -1e-4f || up * (pos[1] - cy) < -1e-4f || r < 1e-5f) {
             continue;
@@ -256,11 +258,12 @@ static float bs_reach(
     float y)
 {
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     float result = -1.0f;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         if (fabsf(pos[1] - y) < 1e-4f) {
             result = fmaxf(result, hypotf(pos[0], pos[2]));
         }
@@ -405,11 +408,12 @@ void BevelShapes_frustum_steep(void) {
     ecs_entity_t e = bs_entity(world, ecs_id(Frustum), &frustum,
         (Bevel){ .bottom = 0.5f, .segments = 4 });
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     float flat = 0.0f;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         if (normal[1] < -0.9999f && fabsf(pos[1] + 0.15f) < 1e-4f) {
             flat = fmaxf(flat, hypotf(pos[0], pos[2]));
         }
@@ -580,6 +584,7 @@ static void bs_prism_rim(
     float radius)
 {
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     vec2 p[3] = { { -0.5f * size[0], -0.5f * size[1] }, { 0.5f * size[0], -0.5f * size[1] },
         { right ? -0.5f * size[0] : 0.0f, 0.5f * size[1] } };
@@ -602,7 +607,7 @@ static void bs_prism_rim(
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
         vec2 closest;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         float dxy = bs_triangle_distance(q, pos, closest);
         float cz = glm_clamp(pos[2], -half, half);
         float dz = pos[2] - cz;
@@ -669,11 +674,12 @@ void BevelShapes_prism_clamp(void) {
     float side = hypotf(0.5f, 1.0f);
     float inradius = 1.0f / (1.0f + 2.0f * side);
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     int32_t top = 0;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         test_assert(pos[2] < 1.0f + 1e-4f);
         if (pos[2] > 1.0f - 1e-4f) {
             test_assert(fabsf(pos[0]) < 1e-3f);
@@ -733,7 +739,8 @@ void BevelShapes_extrusion_bounds(void) {
         test_assert(bs_shape(world, e)->mesh != bs_shape(world, plain)->mesh);
         bs_same_bounds(world, e, plain);
         bs_unit_normals(bs_mesh(world, e));
-        const ShapeMesh *a = bs_shape(world, e), *b = bs_shape(world, plain);
+        const ShapeSurface *a = ecs_get(world, e, ShapeSurface);
+        const ShapeSurface *b = ecs_get(world, plain, ShapeSurface);
         for (int32_t k = 0; k < 3; k ++) {
             test_flt(a->min[k], b->min[k]);
             test_flt(a->max[k], b->max[k]);
@@ -761,11 +768,12 @@ static int32_t bs_extrusion_rim(
     float radius)
 {
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     int32_t result = 0;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         float cx = 1.0f - radius;
         if (pos[0] < cx - 1e-4f || up * (pos[1] - cy) < -1e-4f) {
             continue;
@@ -798,12 +806,13 @@ void BevelShapes_extrusion_holes(void) {
     ecs_entity_t e = bs_extrusion(world, "holed", 1, false,
         (Bevel){ .top = 0.1f, .segments = 4 });
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     int32_t hole = 0;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         const box_vertex_t *v = &mesh->vertices[i];
         vec3 pos, normal;
-        bs_units(sm, v, pos, normal);
+        bs_units(sm, ss, v, pos, normal);
         if (v->uv[0] >= 2.0f && pos[1] > 0.4f - 1e-4f && pos[0] > 0.3f - 1e-4f) {
             float dx = pos[0] - 0.4f, dy = pos[1] - 0.4f;
             test_assert(fabsf(hypotf(dx, dy) - 0.1f) < 2e-3f);
@@ -820,11 +829,12 @@ void BevelShapes_extrusion_top_only(void) {
     ecs_entity_t e = bs_extrusion(world, "rect", 1, true,
         (Bevel){ .top = 0.2f, .segments = 4 });
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     float top = 0.0f, bottom = 0.0f;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         vec3 pos, normal;
-        bs_units(sm, &mesh->vertices[i], pos, normal);
+        bs_units(sm, ss, &mesh->vertices[i], pos, normal);
         if (fabsf(pos[1] - 0.5f) < 1e-4f) {
             top = fmaxf(top, pos[0]);
         } else if (fabsf(pos[1] + 0.5f) < 1e-4f) {
@@ -843,12 +853,13 @@ void BevelShapes_extrusion_regions(void) {
     ecs_entity_t e = bs_extrusion(world, "holed", 1, true,
         (Bevel){ .radius = 0.1f, .segments = 4 });
     const ShapeMesh *sm = bs_shape(world, e);
+    const ShapeSurface *ss = ecs_get(world, e, ShapeSurface);
     const box_mesh_t *mesh = bs_mesh(world, e);
     int32_t counts[4] = {0}, rims = 0;
     for (int32_t i = 0; i < mesh->vertex_count; i ++) {
         const box_vertex_t *v = &mesh->vertices[i];
         vec3 pos, normal;
-        bs_units(sm, v, pos, normal);
+        bs_units(sm, ss, v, pos, normal);
         int32_t region = box_profile_region(v);
         bool cap = fabsf(v->normal[0]) == 0.0f && fabsf(v->normal[2]) == 0.0f;
         if (cap) {

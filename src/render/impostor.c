@@ -340,7 +340,9 @@ static void box_impostor_watch_module(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             const EcsComponent *c = ecs_get(world, e, EcsComponent);
-            if (c && c->size > 0 && e != ecs_id(MaterialId) && e != ecs_id(ShapeMesh)) {
+            if (c && c->size > 0 && e != ecs_id(MaterialId) && e != ecs_id(ShapeMesh) &&
+                e != ecs_id(ShapeSurface))
+            {
                 box_impostor_watch(s, e);
             }
         }

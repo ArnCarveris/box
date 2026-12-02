@@ -471,9 +471,12 @@ static bool box_pick_mesh(
     box_pick_mesh_hit_t *point)
 {
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const box_mesh_t *mesh = shape && shape->mesh && cache ?
         box_mesh_cache_get(cache, shape->mesh) : NULL;
+    const box_surface_data_t *data = surface ? &surface->surface : NULL;
+    int kind = data ? (int)data->p[0][0] : 0;
     const box_bvh_t *tree = NULL;
     mat4 m, inv;
     vec3 o, d, best = { INFINITY, 0, 0 };
@@ -481,8 +484,6 @@ static bool box_pick_mesh(
     if (!mesh || !mesh->vertex_count) {
         goto done;
     }
-
-    int kind = (int)shape->surface.p[0][0];
 
     box_pick_transform(world, e, m);
     glm_mat4_inv(m, inv);
@@ -505,7 +506,7 @@ static bool box_pick_mesh(
         if (kind == 7) {
             for (int j = 0; j < 3; j ++) {
                 uint32_t index = mesh->indices ? mesh->indices[i + j] : (uint32_t)(i + j);
-                box_surface_vertex(shape, &mesh->vertices[index], v[j]);
+                box_surface_vertex(surface, &mesh->vertices[index], v[j]);
                 glm_vec3_mul(v[j], ECS_CONST_CAST(float*, shape->scale), v[j]);
             }
         }
@@ -528,7 +529,7 @@ found:
         }
 
         if (point) {
-            point->plain = !shape->surface.p[0][0];
+            point->plain = !kind;
             if (kind == 7) {
                 point->region = box_profile_region(&mesh->vertices[i0]);
             } else if (kind >= 1 && kind <= 6 && mesh->surface_assets) {
@@ -551,16 +552,15 @@ found:
     }
 
 done:
-    if (mesh && mesh->vertex_count && shape &&
-        shape->surface.p[0][0] == 7 && fabsf(d[1]) > 0.000001f) {
-        int regions = (int)shape->surface.p[3][3];
+    if (mesh && mesh->vertex_count && kind == 7 && fabsf(d[1]) > 0.000001f) {
+        int regions = (int)data->p[3][3];
         for (int side = 0; side < 2; side ++) {
-            float y = ((float)side - 0.5f) * shape->surface.p[1][1];
+            float y = ((float)side - 0.5f) * data->p[1][1];
             float distance = (y - o[1]) / d[1];
             float x = o[0] + distance * d[0], z = o[2] + distance * d[2];
-            if ((regions & (1 << (side + 2))) && shape->surface.p[2][side] <= 0 &&
+            if ((regions & (1 << (side + 2))) && data->p[2][side] <= 0 &&
                 distance >= 0 && distance < best[0] &&
-                box_profile_contains(&shape->surface, x, z))
+                box_profile_contains(data, x, z))
             {
                 *t = best[0] = distance;
                 uv[0] = x;
@@ -1366,9 +1366,9 @@ static bool box_pick_texture(
 
             box_pick_mapping_uv(m, frame ? fm : NULL, mapping, &hit, uv);
         } else if (result && !hit.plain && mapping && mapping->mode == MappingObject) {
-            const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
-            if (shape && shape->surface.p[0][0] == 1) {
-                box_pick_sweep_uv(&shape->surface, mapping, hit.region, uv);
+            const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+            if (surface && surface->surface.p[0][0] == 1) {
+                box_pick_sweep_uv(&surface->surface, mapping, hit.region, uv);
             }
         }
 

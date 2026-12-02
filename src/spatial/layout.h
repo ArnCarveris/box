@@ -203,7 +203,7 @@ void box_spatial_layout_arrays(
  * scale.
  *
  * @param mesh The unit mesh, NULL when the shape has none
- * @param shape The shape
+ * @param surface The surface of the shape, NULL for none
  * @param scale The scale, the scale of the shape or the one a layout fitted
  * @param min Receives the minimum corner
  * @param max Receives the maximum corner
@@ -211,7 +211,7 @@ void box_spatial_layout_arrays(
  */
 bool box_spatial_shape_local(
     const box_mesh_t *mesh,
-    const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const vec3 scale,
     vec3 min,
     vec3 max);

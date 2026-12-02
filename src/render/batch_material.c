@@ -1069,10 +1069,15 @@ box_draw_frame_src_t* box_draws_slot_frame_src(
 
 void box_draws_surface(
     box_render_surface_t *out,
-    const ShapeMesh *shape)
+    const ShapeSurface *shape)
 {
-    ecs_os_memcpy(out->p, shape->surface.p, ECS_SIZEOF(out->p));
-    if (shape->surface.p[0][0]) {
+    if (!shape) {
+        ecs_os_memset(out->p, 0, ECS_SIZEOF(out->p));
+    } else {
+        ecs_os_memcpy(out->p, shape->surface.p, ECS_SIZEOF(out->p));
+    }
+
+    if (shape && shape->surface.p[0][0]) {
         for (int j = 0; j < 3; j ++) {
             out->p[22][j] = (shape->min[j] + shape->max[j]) * 0.5f;
             out->p[23][j] = (shape->max[j] - shape->min[j]) * 0.5f;

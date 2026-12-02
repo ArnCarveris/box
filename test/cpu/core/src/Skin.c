@@ -47,7 +47,7 @@ void Skin_bakes_one_mesh(void) {
     test_assert(sb != NULL);
     test_assert(sa->mesh != 0);
     test_int(sa->mesh, sb->mesh);
-    test_int((int)sa->surface.p[0][0], BOX_SKIN_SURFACE);
+    test_int((int)ecs_get(world, a, ShapeSurface)->surface.p[0][0], BOX_SKIN_SURFACE);
 
     const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), sa->mesh);
     test_assert(mesh != NULL);
@@ -151,9 +151,10 @@ void Skin_poses_sampled(void) {
         test_assert(arm[2][2] == 1.0f && arm[2][3] == 0.0f);
     }
 
-    test_assert(fabsf(sm->min[1] + 0.5f) < 1e-4f);
-    test_assert(fabsf(sm->max[1] - 5.5f) < 1e-4f);
-    test_assert(fabsf(sm->max[0] - 2.5f) < 1e-4f);
+    const ShapeSurface *surface = ecs_get(world, ecs_lookup(world, "a"), ShapeSurface);
+    test_assert(fabsf(surface->min[1] + 0.5f) < 1e-4f);
+    test_assert(fabsf(surface->max[1] - 5.5f) < 1e-4f);
+    test_assert(fabsf(surface->max[0] - 2.5f) < 1e-4f);
 
     ecs_fini(world);
 }

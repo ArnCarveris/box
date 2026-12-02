@@ -425,7 +425,7 @@ static void tr_shape_bounds(
     ecs_entity_t e,
     box_render_shadow_region_t *out)
 {
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     box_render_transform_t t;
     int32_t c, r, k;
     test_assert(tr_rendered(world, null, e, &t));
@@ -469,7 +469,7 @@ void TransitionShadow_surface_instance(void) {
     box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
     tr_frame(world);
 
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     box_draw_batch_t *b = tr_batch(world, e);
     const box_mesh_t *mesh = box_mesh_cache_get(box_mesh_cache_of(world), b->key.mesh);
     test_assert(shape->surface.p[0][0] != 0.0f);

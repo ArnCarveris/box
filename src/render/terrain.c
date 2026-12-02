@@ -76,7 +76,8 @@ static ECS_COMPONENT_DECLARE(RenderTerrain);
  * @param world The world
  * @param d The state
  * @param terrain The terrain entity
- * @param shape The grid mesh of the tiles, with a surface
+ * @param shape The grid mesh of the tiles
+ * @param surface The surface of the tiles
  * @param key Receives the key
  * @param material Receives the material, whose pointers stay valid until the terrain changes
  */
@@ -85,6 +86,7 @@ static void box_draws_terrain_key(
     box_render_draws_t *d,
     ecs_entity_t terrain,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     box_draw_key_t *key,
     box_draw_material_t *material)
 {
@@ -92,7 +94,7 @@ static void box_draws_terrain_key(
     box_draws_shape_material(world, terrain, &slot, material);
     material->inherited = NULL;
     d->scene_table = NULL;
-    box_draws_key(world, d, terrain, shape, material, key);
+    box_draws_key(world, d, terrain, shape, surface, material, key);
     d->scene_table = NULL;
     key->mover = false;
     key->dynamic_transform = false;
@@ -198,6 +200,7 @@ static bool box_render_terrain_masked(
  * @param fresh Whether the slot was just added
  * @param tile The tile
  * @param shape The grid mesh of the tiles
+ * @param shape_surface Receives the surface of the tile
  * @return Whether the instance changed
  */
 static bool box_render_terrain_draw_tile(
@@ -207,7 +210,8 @@ static bool box_render_terrain_draw_tile(
     int32_t slot,
     bool fresh,
     const box_terrain_tile_t *tile,
-    ShapeMesh *shape)
+    ShapeMesh *shape,
+    ShapeSurface *shape_surface)
 {
     WorldTransform world_transform = {
         .position = { tile->position[0], tile->position[1], tile->position[2] },
@@ -218,10 +222,11 @@ static bool box_render_terrain_draw_tile(
     float size = isfinite(tile->shape.size) && tile->shape.size > 0.0f ? tile->shape.size : 1.0f;
     bool result = fresh;
     glm_vec3_copy((vec3){ size, 1.0f, size }, shape->scale);
-    box_terrain_tile_surface(&tile->shape, &shape->surface, shape->min, shape->max);
+    box_terrain_tile_surface(&tile->shape, &shape_surface->surface, shape_surface->min,
+        shape_surface->max);
     box_draws_transform(&model, &world_transform, shape);
     ecs_os_memset_t(&surface, 0, box_render_surface_t);
-    box_draws_surface(&surface, shape);
+    box_draws_surface(&surface, shape_surface);
     box_render_transform_t *transform = box_draws_slot_transform(b, slot);
     box_render_surface_t *own = box_draws_slot_surface(b, slot);
     result = result || ecs_os_memcmp_t(transform, &model, box_render_transform_t) ||
@@ -272,6 +277,7 @@ static void box_render_terrain_draw(
     box_render_mesh_shading_t shading;
     box_draw_key_t key;
     ShapeMesh shape;
+    ShapeSurface shape_surface;
     int32_t count = 0, drawn = 0, first = -1, i, slot = 0;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, e, &count);
     if (!td) {
@@ -311,10 +317,12 @@ static void box_render_terrain_draw(
     }
 
     ecs_os_memset_t(&shape, 0, ShapeMesh);
+    ecs_os_memset_t(&shape_surface, 0, ShapeSurface);
     shape.mesh = td->mesh;
     glm_vec3_one(shape.scale);
-    box_terrain_tile_surface(&tiles[first]->shape, &shape.surface, shape.min, shape.max);
-    box_draws_terrain_key(world, d, e, &shape, &key, &material);
+    box_terrain_tile_surface(&tiles[first]->shape, &shape_surface.surface, shape_surface.min,
+        shape_surface.max);
+    box_draws_terrain_key(world, d, e, &shape, &shape_surface, &key, &material);
     bool masked = box_render_terrain_masked(world, e);
     if (masked != td->masked) {
         box_draws_material_changed(d, e);
@@ -358,7 +366,8 @@ static void box_render_terrain_draw(
 
         bool fresh = slot >= had;
         if ((fresh || written) &&
-            box_render_terrain_draw_tile(world, d, b, slot, fresh, tile, &shape))
+            box_render_terrain_draw_tile(world, d, b, slot, fresh, tile, &shape,
+                &shape_surface))
         {
             kinds |= BOX_DRAW_TRANSFORM | BOX_DRAW_SURFACE;
         }

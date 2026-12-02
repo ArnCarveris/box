@@ -1556,11 +1556,11 @@ void box_draws_skin(
 /** Write the surface parameters of a shape, zero for a plain mesh.
  *
  * @param out The surface
- * @param shape Mesh and surface of the entity
+ * @param shape Surface of the entity, NULL for none
  */
 void box_draws_surface(
     box_render_surface_t *out,
-    const ShapeMesh *shape);
+    const ShapeSurface *shape);
 
 /** Write the material of a 2D shape or glyph into its instance data.
  *
@@ -2929,6 +2929,7 @@ void box_draws_send_ordered(
  * @param d The state
  * @param e The entity
  * @param shape Its mesh
+ * @param surface Its surface, NULL for none
  * @param material Its material (box_draws_shape_material), whose alpha, 2D shape, alpha test,
  *   vertex reveal and transmission the key follows
  * @param key Receives the key
@@ -2938,6 +2939,7 @@ void box_draws_key(
     box_render_draws_t *d,
     ecs_entity_t e,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const box_draw_material_t *material,
     box_draw_key_t *key);
 

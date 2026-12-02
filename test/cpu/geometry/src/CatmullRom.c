@@ -48,7 +48,7 @@ static void catmull_mesh(ecs_world_t *world, ecs_entity_t e)
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     test_assert(shape != NULL);
     test_assert(shape->mesh != 0);
-    test_assert(shape->surface.p[0][0] != 0);
+    test_assert(ecs_get(world, e, ShapeSurface)->surface.p[0][0] != 0);
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const box_mesh_t *mesh = box_mesh_cache_get(cache, shape->mesh);
     test_assert(mesh != NULL);
@@ -356,7 +356,7 @@ void CatmullRom_evaluate_sample_pack(void)
         box_surface_sample_t sample;
         float t = (float)i / 40;
         /* v is a fraction of the path length, mapped to the path parameter */
-        float parameter = box_surface_sweep_parameter(&ecs_get(world, e, ShapeMesh)->surface, t);
+        float parameter = box_surface_sweep_parameter(&ecs_get(world, e, ShapeSurface)->surface, t);
         test_bool(box_path3_evaluate(&path, parameter, center), true);
         test_bool(box_surface_evaluate(world, e, SurfaceOuter, 0, t, &sample), true);
         test_assert(fabsf(glm_vec3_distance(center, sample.position) - 0.1f) < 0.0001f);

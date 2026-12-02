@@ -618,29 +618,6 @@ done:
     return;
 }
 
-/** Surface of a MeshGraph: none, so that a MeshGraph without a mesh resolves to no mesh and
- * draws nothing.
- *
- * @param world The world
- * @param value The MeshGraph
- * @param data The surface parameters, left empty
- * @param min The minimum of the bounds, left as is
- * @param max The maximum of the bounds, left as is
- */
-static void box_mesh_graph_surface(
-    const ecs_world_t *world,
-    const void *value,
-    box_surface_data_t *data,
-    vec3 min,
-    vec3 max)
-{
-    (void)world;
-    (void)value;
-    (void)data;
-    (void)min;
-    (void)max;
-}
-
 /** Build the graphs that changed, or wait for a node or a source, at the end of the frame.
  *
  * @param it The iterator of the system
@@ -805,7 +782,6 @@ void box_mesh_graph_shape_init(
         .component = ecs_id(MeshGraph),
         .key_world = box_mesh_graph_key,
         .generate_world = box_mesh_graph_generate,
-        .surface_world = box_mesh_graph_surface,
         .lod_world = box_mesh_graph_lod
     });
 

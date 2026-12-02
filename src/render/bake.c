@@ -290,7 +290,8 @@ static bool box_bake_inside(
         glm_mat4_mulv(inv, local, local);
     }
 
-    if (shape->surface.p[0][0]) {
+    const ShapeSurface *surface = ecs_get(world, e, ShapeSurface);
+    if (surface && surface->surface.p[0][0]) {
         vec3 point;
         for (int j = 0; j < 3; j ++) {
             if (!shape->scale[j]) {
@@ -300,7 +301,7 @@ static bool box_bake_inside(
             point[j] = local[j] / shape->scale[j];
         }
 
-        result = box_surface_enclosed(shape, mesh, point);
+        result = box_surface_enclosed(surface, mesh, point);
         goto done;
     }
 

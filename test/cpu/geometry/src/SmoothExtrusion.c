@@ -229,7 +229,7 @@ void SmoothExtrusion_default_flat(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, ProfileExtrusion, {.profile = test_circle(world, 0), .depth = 1});
     test_bool(ecs_get(world, e, ProfileExtrusion)->smooth, false);
-    test_flt(ecs_get(world, e, ShapeMesh)->surface.p[8][0], 0);
+    test_flt(ecs_get(world, e, ShapeSurface)->surface.p[8][0], 0);
     const box_mesh_t *mesh = smooth_mesh(world, e);
     for (int i = 0; i < 64; i ++) {
         float t = (float)i * 2 * GLM_PI / 64;

@@ -67,13 +67,22 @@ typedef union box_shape_key_buf_t {
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */
     vec3 scale;    /**< Instance scale applied to the unit mesh */
-    box_surface_data_t surface; /**< Parameters of a parametric surface, p[0][0] is 0 for none */
-    vec3 min;      /**< Minimum of the local bounds of a parametric surface */
-    vec3 max;      /**< Maximum of the local bounds of a parametric surface */
 } ShapeMesh;
 
 /** Component id of ShapeMesh */
 extern ECS_COMPONENT_DECLARE(ShapeMesh);
+
+/** Surface an entity's shape resolved to, added with the shapes that have one (Sweep, Terrain
+ * tiles, Skin): written before ShapeMesh, which is modified whenever the surface changes. The
+ * assets of the surface belong to the mesh of the ShapeMesh of the entity. */
+typedef struct ShapeSurface {
+    box_surface_data_t surface; /**< Parameters of the surface, p[0][0] is 0 for none */
+    vec3 min;      /**< Minimum of the local bounds of the surface */
+    vec3 max;      /**< Maximum of the local bounds of the surface */
+} ShapeSurface;
+
+/** Component id of ShapeSurface */
+extern ECS_COMPONENT_DECLARE(ShapeSurface);
 
 /** Value of the Bevel variant of a Box: the Box and the Bevel of an entity */
 typedef struct box_bevel_value_t {
@@ -538,8 +547,8 @@ float box_surface_profile_length(const box_surface_data_t *data, int inner);
 float box_surface_profile_parameter(const box_surface_data_t *data, float s, int inner);
 void box_surface_sample(const box_surface_data_t *data, int region,
     float u, float v, box_surface_sample_t *sample);
-void box_surface_vertex(const ShapeMesh *shape, const box_vertex_t *vertex, vec3 position);
-void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeMesh *shape);
+void box_surface_vertex(const ShapeSurface *shape, const box_vertex_t *vertex, vec3 position);
+void box_surface_materials_apply(const ecs_world_t *world, ecs_entity_t e, ShapeSurface *shape);
 void box_surface_materials_init(ecs_world_t *world);
 void box_geometry_profiles_init(ecs_world_t *world);
 
@@ -572,7 +581,7 @@ void box_geometry_uses(
     const ecs_vec_t *uses);
 void box_geometry_attachments_init(ecs_world_t *world);
 bool box_profile_contains(const box_surface_data_t *d, float x, float z);
-bool box_surface_enclosed(const ShapeMesh *shape, const box_mesh_t *mesh, const vec3 point);
+bool box_surface_enclosed(const ShapeSurface *shape, const box_mesh_t *mesh, const vec3 point);
 
 #ifdef __cplusplus
 }

@@ -751,9 +751,11 @@ void box_draws_key(
     box_render_draws_t *d,
     ecs_entity_t e,
     const ShapeMesh *shape,
+    const ShapeSurface *surface,
     const box_draw_material_t *material,
     box_draw_key_t *key)
 {
+    float kind = surface ? surface->surface.p[0][0] : 0.0f;
     const BackFaceMode *back_face = ecs_get(world, e, BackFaceMode);
     const PbrTextures *textures = ecs_get(world, e, PbrTextures);
     const TextureWrap *wrap = ecs_get(world, e, TextureWrap);
@@ -778,7 +780,7 @@ void box_draws_key(
 
     key->mesh = shape->mesh;
     key->pipeline = shape2d ? BOX_RENDER_SHADER_SHAPE2D : BOX_RENDER_SHADER_MESH;
-    key->surface = shape->surface.p[0][0] != 0.0f;
+    key->surface = kind != 0.0f;
     if (!shape2d) {
         const TextureMapping *mapping = ecs_get(world, e, TextureMapping);
         key->frame = mapping && (mapping->mode == MappingFrame ||
@@ -807,7 +809,7 @@ void box_draws_key(
         ecs_get_target_for_id(world, e, EcsChildOf, LightFixture) != 0);
     key->wind = !shape2d && (key->features & BOX_RENDER_FEATURE_WIND) &&
         ecs_get(world, e, WindSway) != NULL;
-    key->skin = !shape2d && shape->surface.p[0][0] == (float)BOX_SKIN_SURFACE;
+    key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
     if (!shape2d) {
         box_draws_range_of(world, d, e, key->range);
     }
@@ -1007,6 +1009,7 @@ static void box_draws_update_shape(
     box_render_transform_t was_transform;
     box_render_surface_t was_surface;
     const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape_surface = ecs_get(world, e, ShapeSurface);
     WorldTransform transform_buf;
     bool drawn = shape && shape->mesh && ecs_has(world, e, WorldTransform) &&
         !ecs_has_id(world, e, EcsPrefab) &&
@@ -1067,7 +1070,7 @@ static void box_draws_update_shape(
             key = box_draws_batch(d, s->batch)->key;
             box_draws_key_blend(world, d, e, &material, &key);
         } else {
-            box_draws_key(world, d, e, shape, &material, &key);
+            box_draws_key(world, d, e, shape, shape_surface, &material, &key);
         }
     }
 
@@ -1180,7 +1183,7 @@ write:
 
     if (kinds & BOX_DRAW_SURFACE) {
         box_render_surface_t *surface = box_draws_slot_surface(b, s->slot);
-        box_draws_surface(surface, shape);
+        box_draws_surface(surface, shape_surface);
         if (b->key.skin) {
             box_draws_skin(world, e, surface);
         }

@@ -36,7 +36,7 @@ static ecs_entity_t arc_sweep(ecs_world_t *world, ecs_entity_t profile, float sx
 }
 
 static const box_surface_data_t *arc_data(ecs_world_t *world, ecs_entity_t e) {
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     test_assert(shape != NULL);
     test_assert(shape->surface.p[0][0] == 1);
     return &shape->surface;
@@ -152,7 +152,7 @@ void ArcLength_open_contour(void) {
 void ArcLength_mesh_uvs(void) {
     ecs_world_t *world = arc_world();
     ecs_entity_t e = arc_sweep(world, arc_rectangle(world), 1, 1);
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     box_mesh_cache_t *cache = box_mesh_cache_of(world);
     const box_shape_t *sweep = box_mesh_cache_shape(cache, ecs_id(Sweep));
     box_shape_key_buf_t key;
@@ -216,7 +216,7 @@ void ArcLength_scale_ratio_key(void) {
         (size_t)size));
     test_assert(memcmp(box_mesh_cache_key(cache, sa->mesh), box_mesh_cache_key(cache, sc->mesh),
         (size_t)size));
-    test_assert(fabsf(sb->surface.p[9][0] - 30) < 0.001f);
+    test_assert(fabsf(ecs_get(world, b, ShapeSurface)->surface.p[9][0] - 30) < 0.001f);
     ecs_fini(world);
 }
 
@@ -235,7 +235,7 @@ void ArcLength_corner_ring(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Sweep, {.path = route, .profile = test_circle(world, 0),
         .scale = {0.1f, 0.1f}, .taper = 1, .cap_start = true, .cap_end = true, .rings = 24});
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     test_assert(shape != NULL);
     float parameters[2], fractions[2];
     test_int(box_surface_sweep_corners(&shape->surface, parameters, fractions), 1);
@@ -293,7 +293,7 @@ void ArcLength_smooth_rows(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Sweep, {.path = route, .profile = arc_rectangle(world),
         .scale = {0.1f, 0.1f}, .taper = 1, .cap_start = true, .cap_end = true, .rings = 24});
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
+    const ShapeSurface *shape = ecs_get(world, e, ShapeSurface);
     test_assert(shape != NULL);
     float parameters[8], fractions[8];
     test_int(box_surface_sweep_corners(&shape->surface, parameters, fractions), 0);

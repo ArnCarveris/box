@@ -305,18 +305,19 @@ bool box_surface_evaluate(const ecs_world_t *world, ecs_entity_t entity,
     }
 
     const ShapeMesh *shape = ecs_get(world, entity, ShapeMesh);
-    if (!shape || !shape->mesh || shape->surface.p[0][0] == 0 || region < 0 || region > 7 ||
-        !isfinite(u) || !isfinite(v) || u < 0 || u > 1 || v < 0 || v > 1)
+    const ShapeSurface *surface = ecs_get(world, entity, ShapeSurface);
+    if (!shape || !shape->mesh || !surface || surface->surface.p[0][0] == 0 || region < 0 ||
+        region > 7 || !isfinite(u) || !isfinite(v) || u < 0 || u > 1 || v < 0 || v > 1)
     {
         return false;
     }
-    if (!((int)shape->surface.p[3][3] & (1 << region))) {
+    if (!((int)surface->surface.p[3][3] & (1 << region))) {
         return false;
     }
-    int kind = (int)shape->surface.p[0][0];
+    int kind = (int)surface->surface.p[0][0];
     if ((kind == 1 || kind == 2) && (region == SurfaceStart || region == SurfaceEnd)) {
-        const float *bounds = shape->surface.p[6];
-        if (!box_profile_contains(&shape->surface, bounds[0] + (bounds[1] - bounds[0]) * u,
+        const float *bounds = surface->surface.p[6];
+        if (!box_profile_contains(&surface->surface, bounds[0] + (bounds[1] - bounds[0]) * u,
             bounds[2] + (bounds[3] - bounds[2]) * v))
         {
             return false;
@@ -325,12 +326,12 @@ bool box_surface_evaluate(const ecs_world_t *world, ecs_entity_t entity,
     if (kind == 1 && region <= SurfaceInner) {
         /* The walls of a Sweep take u and v as fractions of the length around the profile and
          * along the path, as its texture coordinates run */
-        u = box_surface_profile_parameter(&shape->surface, u, region);
-        v = box_surface_sweep_parameter(&shape->surface, v);
+        u = box_surface_profile_parameter(&surface->surface, u, region);
+        v = box_surface_sweep_parameter(&surface->surface, v);
     }
-    box_surface_sample(&shape->surface, region, u, v, sample);
-    if (shape->surface.p[0][0] == 7 && region >= 2 &&
-        !box_profile_contains(&shape->surface, sample->position[0], sample->position[2]))
+    box_surface_sample(&surface->surface, region, u, v, sample);
+    if (surface->surface.p[0][0] == 7 && region >= 2 &&
+        !box_profile_contains(&surface->surface, sample->position[0], sample->position[2]))
     {
         return false;
     }

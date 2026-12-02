@@ -1114,12 +1114,12 @@ float box_surface_profile_parameter(
 }
 
 void box_surface_vertex(
-    const ShapeMesh *shape,
+    const ShapeSurface *shape,
     const box_vertex_t *vertex,
     vec3 position)
 {
     glm_vec3_copy(ECS_CONST_CAST(float*, vertex->position), position);
-    if (shape->surface.p[0][0] == 7) {
+    if (shape && shape->surface.p[0][0] == 7) {
         position[1] *= shape->surface.p[1][1];
     }
 }
@@ -1313,7 +1313,7 @@ static bool box_surface_prism_contains(
 }
 
 bool box_surface_enclosed(
-    const ShapeMesh *shape,
+    const ShapeSurface *shape,
     const box_mesh_t *mesh,
     const vec3 point)
 {
