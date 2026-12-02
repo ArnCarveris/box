@@ -74,7 +74,6 @@ typedef struct layout_ctx_t {
     int32_t solved;         /**< Nodes solved in the last pass */
     int32_t synced;         /**< Arrays synced in the last pass */
     bool arrays_dirty;      /**< An Array or ArrayInstance changed since the last pass */
-    bool active;            /**< The world has layout rules, so changed inputs are recorded */
     bool writing;           /**< The layout is publishing its results */
     int refs;               /**< Observers and systems that share the context */
     bool ok;                /**< The last pass solved every requested node without error */

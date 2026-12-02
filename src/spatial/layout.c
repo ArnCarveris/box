@@ -1551,7 +1551,6 @@ bool box_spatial_layout_update(
     if (!ecs_map_count(&ctx->nodes) && !ctx->arrays_dirty && !layout_used(world)) {
         ecs_vec_clear(&ctx->seeds);
         ecs_vec_clear(&ctx->dynamic);
-        ctx->active = false;
         ctx->ok = true;
         goto done;
     }
@@ -1664,11 +1663,33 @@ static ecs_entity_t event_parent(
     return !p ? ecs_get_parent(world, e) : p->value && ecs_is_alive(world, p->value) ? p->value : 0;
 }
 
+/** Test whether the entities of a table have a layout rule or layout output of their own.
+ *
+ * @param world The world
+ * @param table The table
+ * @return Whether the table has Fit, SpatialAlign, Distribute, Array, ArrayInstance or
+ *         LayoutOutput
+ */
+static bool rule_table(
+    const ecs_world_t *world,
+    const ecs_table_t *table)
+{
+    return table && (ecs_table_has_id(world, table, ecs_id(Fit)) ||
+                     ecs_table_has_id(world, table, ecs_id(SpatialAlign)) ||
+                     ecs_table_has_id(world, table, ecs_id(Distribute)) ||
+                     ecs_table_has_id(world, table, ecs_id(Array)) ||
+                     ecs_table_has_id(world, table, ecs_id(ArrayInstance)) ||
+                     ecs_table_has_id(world, table, ecs_id(LayoutOutput)));
+}
+
 /** Observer that records the entities whose layout inputs changed.
  *
+ * An entity is recorded when it has a layout rule or a layout node. While no entity has
+ * either, nothing is recorded.
+ *
  * Adding or removing a component or a pair also changes the children the parent of the entity
- * measures or lays out, and so does setting the Parent component. Until an entity gets a layout
- * rule nothing is solved, and nothing needs to be recorded.
+ * measures or lays out, and so does setting the Parent component: the parent is recorded when
+ * it has a layout node.
  *
  * @param it The iterator
  */
@@ -1678,20 +1699,21 @@ static void input_changed(
     layout_ctx_t *ctx = it->ctx;
     ecs_id_t id = it->event_id;
     bool structure = it->event != EcsOnSet || id == ecs_id(EcsParent);
+    bool rules = rule_table(it->world, it->table);
+    bool nodes = ecs_map_count(&ctx->nodes) != 0;
     if (id == ecs_id(Array) || id == ecs_id(ArrayInstance)) {
         ctx->arrays_dirty = true;
     }
 
-    ctx->active |= id == ecs_id(Fit) || id == ecs_id(SpatialAlign) || id == ecs_id(Array) ||
-                   id == ecs_id(Distribute) || id == ecs_id(ArrayInstance);
-    if (ctx->active) {
-        for (int i = 0; i < it->count; i++) {
-            ecs_entity_t e = it->entities[i];
+    for (int i = 0; (rules || nodes) && i < it->count; i++) {
+        ecs_entity_t e = it->entities[i];
+        if (rules || ecs_map_get(&ctx->nodes, e)) {
             *ecs_vec_append_t(NULL, &ctx->seeds, ecs_entity_t) = e;
-            ecs_entity_t parent = structure ? event_parent(it->world, e) : 0;
-            if (parent) {
-                *ecs_vec_append_t(NULL, &ctx->seeds, ecs_entity_t) = parent;
-            }
+        }
+
+        ecs_entity_t parent = nodes && structure ? event_parent(it->world, e) : 0;
+        if (parent && ecs_map_get(&ctx->nodes, parent)) {
+            *ecs_vec_append_t(NULL, &ctx->seeds, ecs_entity_t) = parent;
         }
     }
 }
