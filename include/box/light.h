@@ -354,38 +354,13 @@ ECS_ENUM(FogVolumeShape, {
 /** A box of fog the lit views of its scene with LightSettings.fog_volumes render, placed by the
  * position and rotation of the entity. Probe and reflection captures and bakes do not see it.
  *
- * The fog fills the box or the ellipsoid inscribed in it (shape) and fades to 0 over edge_fade
- * inside its surface; height_falloff thins it out toward the top of the box, and edge_noise lets
- * the noise erode the faded border into billows instead of an outline of the shape.
+ * The fog fills the box or its inscribed ellipsoid (shape). A FogVolumeUnbounded volume fills its
+ * scene out to the fog_distance of each lit view, its height_falloff measured from the entity along
+ * its local +Y, as a HeightFog with shadows, shafts, noise and local lights.
  *
- * A FogVolumeUnbounded volume fills all space of its scene out to the fog_distance of each lit
- * view; its height_falloff is measured from the entity along its local +Y, so it gives the fog of a
- * HeightFog with shadows, shafts, noise and local lights.
- *
- * @par Rendering:
- * The unbounded volumes and the nearest bounded ones, 32 in all, render through a froxel grid
- * aligned with the view frustum: a cell per tile of about 8x8 pixels (larger above 1920 pixels, at
- * most 240 cells along the larger edge) by 64 depth slices from the near plane to
- * LightSettings.fog_distance, thickening exponentially (evenly for an orthographic camera). Each
- * cell sums the density of every volume at its center and is lit once, so the cost follows the
- * grid, not the image size, coverage or overlap; detail smaller than a cell, such as a hard face or
- * a thin shaft, is softened. The grid applies after the opaque meshes and the sky, one lookup per
- * pixel at its depth; fog beyond fog_distance is not drawn and the sky takes the fog up to it.
- * Particles and blended shapes are fogged at their own depth, alpha blended ones taking on the fog
- * in front of them and additive ones dimmed; 2D shapes and text are not fogged.
- *
- * @par Lighting:
- * The ambient of the view, the first directional light through its shadow cascades and cookie, and
- * the first BOX_FOG_VOLUME_LIGHT_STEPS point and spot lights of the cluster of a cell, so dense
- * clusters may lose lights. Shadows are one depth comparison per cell, and the sun's shadow fades
- * out over the last part of the shadow distance, so shafts end without a ring.
- *
- * @par Transmission:
- * A Transmission shape in or behind the fog is fogged as an opaque surface at its depth: fog behind
- * the nearest glass of a pixel applies before the snapshot the glass shows, fog in front of it
- * after the last transmissive draw, from a depth only pass of the transmissive shapes. Blended
- * shapes and particles drawn before the last glass are fogged as the glass over glass and not
- * elsewhere; fog between two layers of glass is lost.
+ * The unbounded and the nearest bounded volumes, 32 in all, render through a froxel grid lit once
+ * per cell, so the cost follows the grid and finer detail softens. Particles and blended shapes are
+ * fogged at their depth, glass as opaque at its depth; 2D shapes and text are not fogged.
  */
 ECS_STRUCT(FogVolume, {
     vec3 extent;             /**< Half size of the box, default {5, 5, 5} */
@@ -398,10 +373,12 @@ ECS_STRUCT(FogVolume, {
                               *   sun */
     float edge_fade;         /**< Distance inside the box over which density fades to 0 at its
                               *   faces with a smoothstep, default 1, 0 for hard faces */
-    float sun_inscatter;     /**< Scale of the sun, default 1 */
+    float sun_inscatter;     /**< Scale of the sun, the first directional light through its
+                              *   shadow cascades and cookie, default 1 */
     float ambient_inscatter; /**< Scale of the ambient light, default 1 */
-    float light_inscatter;   /**< Scale of the point and spot lights, default 1, 0 skips their
-                              *   lookup */
+    float light_inscatter;   /**< Scale of the point and spot lights, the first
+                              *   BOX_FOG_VOLUME_LIGHT_STEPS of the cluster of a cell, default 1,
+                              *   0 skips their lookup */
     float noise_strength;    /**< 0 constant density, 1 the density goes from 0 to twice its
                               *   value with a tileable 3D noise, clamped to 0..1, default 0 */
     float noise_scale;       /**< World size of the largest billows, default 4. The noise is in
@@ -428,19 +405,13 @@ ECS_STRUCT(FogVolume, {
  * a perspective camera with a depth range) draws behind all geometry. Background only: environment
  * captures, image based lighting, probes, reflection captures and bakes do not see it.
  *
- * Star i is hashed on the GPU from i and seed: a direction uniform on the sphere or, with
- * probability band, along the galactic plane, the local XZ plane of the entity (turning with it,
- * not moving); a brightness r = u^falloff; a temperature from temperature_min to max.
+ * Star i is hashed on the GPU from i and seed: a direction (uniform, or along the band), a
+ * brightness r = u^falloff and a temperature. It is a disc of radius size * sqrt(r) pixels of its
+ * blackbody color, or below half a pixel a point over at most 2x2 pixels, so it does not crawl.
  *
- * A star is a disc of radius size * sqrt(r) pixels of brightness times the blackbody color of its
- * temperature, mixed toward white by 1 - saturation; below half a pixel it is a point of the same
- * energy over at most 2x2 pixels, so it does not crawl. A 0 means zero: count 0 draws nothing.
- *
- * @par Drawing:
- * After the opaque meshes where no geometry is, after the sky and environment background and before
- * the planet atmosphere shells, fog volumes, particles and blended draws, into the HDR image of a
- * view with effects, so bloom and the tonemapper apply. Stars add to the background and are not
- * hazed by aerial perspective; a height fog effect fogs them as the rest of the background.
+ * Drawn where no geometry is, after the sky and environment background and before atmosphere
+ * shells, fog volumes, particles and blended draws, into the HDR image, so bloom and tonemapping
+ * apply. Not hazed by aerial perspective, but a height fog effect fogs stars like the background.
  *
  * @par Stars along a band tilted 60 degrees:
  * @code
@@ -464,7 +435,8 @@ ECS_STRUCT(StarField, {
     float temperature_max;  /**< Hottest star in kelvin, default 12000 */
     float saturation;       /**< Saturation of the blackbody colors, 0 white to 1 full,
                              *   default 0.6 */
-    float band;             /**< Share of the stars concentrated along the galactic plane, 0
+    float band;             /**< Share of the stars concentrated along the galactic plane, the
+                             *   local XZ plane of the entity (turning with it, not moving), 0
                              *   uniform to 1 all of them, default 0.4 */
     float band_width;       /**< Standard deviation in degrees of the latitude of the stars of
                              *   the band, default 8 */

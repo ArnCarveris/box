@@ -824,15 +824,6 @@ ECS_STRUCT(VertexOcclusion, {
  * With pivots, branches of a merged mesh turn rigidly about their pivots by branch, swinging at
  * level times branch_frequency, with each of their ancestors. Packed every frame. Needs
  * Scene.shader_features.Extended.wind, else it is ignored; 2D shapes and text ignore it.
- *
- * @par Per vertex data with pivots (box_wind_sway_vertex packs it)
- * - data0.xyz: pivot of the branch, object space; data0.w: its level (0 the trunk, up to
- *   BOX_MATERIAL_SWAY_LEVELS) plus 0.5 times the flutter weight, 0 at a leaf stem to 1 at the tip
- * - data1: unused, free for a VertexReveal or VertexOcclusion
- * - data2.xyz: pivot of the parent (level 2 and up); data2.w: stiffnesses of the branch and its
- *   three ancestors, round(63 stiffness) in 6 bits each, the branch lowest; 1 does not swing
- * - data3: grandparent and great grandparent pivots as offsets from the parent pivot in cells of
- *   1 / BOX_MATERIAL_SWAY_GRID plus BOX_MATERIAL_SWAY_BIAS, 16 bits each, 24 bits a channel
  */
 ECS_STRUCT(WindSway, {
     float bend;             /**< World units a vertex at height moves per unit of wind speed,
@@ -848,8 +839,10 @@ ECS_STRUCT(WindSway, {
                              *   flutter rises from 0 to full; at least 0.001; unused with pivots
                              *   on a mesh with data, whose flutter is weighted by data0.w */
     bool pivots;            /**< Read the pivot, level, phase, stiffness and flutter weight of
-                             *   every vertex from the per vertex data of the mesh; a mesh
-                             *   without data sways as without pivots */
+                             *   every vertex from data0, data2 and data3 of the mesh as
+                             *   box_wind_sway_vertex packs them; data1 stays free
+                             *
+                             *   A mesh without data sways as without pivots */
     float branch;           /**< Radians a branch with pivots and a stiffness of 0 turns about
                              *   its pivot at full wind, 0 for rigid branches */
     float branch_frequency; /**< Hz of the swing of the branches of level 1 at full wind,
@@ -866,16 +859,18 @@ ECS_STRUCT(WindSway, {
  * are stored snapped down to the grid of BOX_MATERIAL_SWAY_GRID, so box_wind_sway_ancestors
  * unpacks the pivot of an ancestor as the same floats the ancestor's own data0 holds.
  *
- * @param data0 Receives the snapped pivot and the level and flutter weight
- * @param data2 Receives the snapped parent pivot and the stiffnesses
- * @param data3 Receives the grandparent and great grandparent pivots
+ * @param data0 Receives the snapped pivot in xyz, in w the level plus 0.5 times the flutter weight
+ * @param data2 Receives the snapped parent pivot in xyz, in w the stiffnesses of the branch and its
+ *   three ancestors, round(63 stiffness) in 6 bits each, the branch lowest
+ * @param data3 Receives the grandparent and great grandparent pivots as offsets from the parent
+ *   pivot in cells of 1 / BOX_MATERIAL_SWAY_GRID plus BOX_MATERIAL_SWAY_BIAS, 16 bits each
  * @param pivot Object space pivot of the branch of the vertex
  * @param level Level of the branch, 0 for the trunk, clamped to 0..BOX_MATERIAL_SWAY_LEVELS
  * @param weight Flutter weight of the vertex, 0..1
  * @param ancestors Object space pivots of the parent, grandparent and great grandparent, the
  *   first level - 1 of them (at most 3) read; NULL below level 2
  * @param stiffness Stiffnesses of the branch, its parent, grandparent and great grandparent,
- *   0..1, the first level of them (at most 4) read; NULL for 0
+ *   0..1 (1 does not swing), the first level of them (at most 4) read; NULL for 0
  */
 void box_wind_sway_vertex(
     vec4 data0,

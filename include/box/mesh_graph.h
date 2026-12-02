@@ -612,19 +612,13 @@ ECS_ENUM(MeshNeedleStyle, {
  * Prune): along the twigs, at the tips or along the last levels. Defaults are set when the
  * component is added.
  *
- * Leaves sit in nodes spread evenly over the range, per_node around each, each turned by
- * phyllotaxis from the last (pi alternate, pi / 2 with 2 per node opposite, golden angle spiral);
- * at a tip they cluster at its end. A leaf leaves its twig at angle; orientation turns its face.
+ * Leaves sit in nodes spread evenly over the range, per_node around each, turned by phyllotaxis
+ * from the last (pi alternate, pi / 2 with 2 per node opposite, golden angle spiral), clustered at
+ * a tip. A point turns +Y to the leaf and +Z to its face, scaled by its size.
  *
- * A point turns +Y to the leaf and +Z to its face, scaled by its size. With keep below 1 the leaves
- * whose seed is above keep merge into the nearest kept one, which grows to their area and centers
- * on them; each level keeps lod_keep of the last.
- *
- * @par Point attributes:
- * t (the fraction of the length of its curve), curve, level, pivot_x, pivot_y and pivot_z (the root
- * of its twig, the pivot of the twig for the wind), root_distance (from the root of the plant),
- * seed and hue (0..1, random per leaf), index and data.8 to data.15 (the WindSway data of the
- * ancestors of its twig, as Tube writes it).
+ * Points have t (fraction of the curve length), curve, level, pivot_x/y/z (twig root, its wind
+ * pivot), root_distance (from the plant root), seed and hue (random, 0..1), index and data.8 to
+ * data.15 (the WindSway data of the ancestors of the twig, as Tube writes it).
  */
 ECS_STRUCT(MeshLeaves, {
     ecs_entity_t curves;           /**< Curves input node */
@@ -650,8 +644,9 @@ ECS_STRUCT(MeshLeaves, {
     float size_level;              /**< Factor of the size per level below the highest, 0 for 1 */
     float size_variation;          /**< Random change of the size, a fraction of it */
     int32_t seed;                  /**< Seed of the variations, seeds and hues */
-    float keep;                    /**< Fraction of the leaves kept, the others' area spread
-                                    *   over them; 0 for all */
+    float keep;                    /**< Fraction of the leaves kept, 0 for all; the others merge
+                                    *   into the nearest kept one, which grows to their area and
+                                    *   centers on them */
     float lod_keep;                /**< Factor of keep per level of detail, 0 for 0.5,
                                     *   negative keeps it */
 });
@@ -693,15 +688,9 @@ ECS_STRUCT(MeshNeedles, {
  * The card is the mesh input, or a shape of width by 1, double sided when double_sided gives every
  * card a back with its own vertices and normals. Defaults are set when the component is added.
  *
- * @par Attributes:
- * The cards have the attribute card (the index of the point) and the data channels of foliage:
- * BOX_MESH_DATA_PIVOT from the pivot attributes of the points (the point without them),
- * BOX_MESH_DATA_FLUTTER from their level and the flutter weight (flutter times the height of the
- * vertex along +Y from the stem over the length of the card), BOX_MESH_DATA_SEED and
- * BOX_MESH_DATA_HUE from their seed and hue (from the index without them), BOX_MESH_DATA_GROWTH
- * from their root_distance, BOX_MESH_DATA_OCCLUSION 1 and the channels 8 to 15 from the attributes
- * data.8 to data.15 of the points, when they have them, so a card sways with its twig and all of
- * its ancestors.
+ * Cards have the attribute card (the point index) and these BOX_MESH_DATA_ channels from their
+ * points: PIVOT, FLUTTER (level and flutter weight), SEED, HUE, GROWTH (root_distance), OCCLUSION
+ * 1 and 8 to 15 (data.8 to 15) when they have them, so a card sways with its twig and ancestors.
  */
 ECS_STRUCT(MeshCards, {
     ecs_entity_t points;   /**< Points input node */
@@ -715,7 +704,8 @@ ECS_STRUCT(MeshCards, {
                             *   as it is */
     bool shared_back;      /**< The back of a double sided card reuses the vertices of its
                             *   front, its triangles wound the other way */
-    float flutter;         /**< Flutter weight at the tip of the card, 0..1, 1 when added */
+    float flutter;         /**< Flutter weight at the tip of the card, 0..1, 1 when added,
+                            *   times the height along +Y from the stem over the card length */
     float lod_segments;    /**< Factor of the segments per level of detail, at least 1 kept; 0
                             *   for 0.5, negative keeps them */
     int32_t lod_flat;      /**< Level of detail from which the cards are flat quads of one row
