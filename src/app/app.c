@@ -49,11 +49,15 @@ typedef struct box_app_clock_t {
     ecs_entity_t scene;         /**< Script entity of App.scene, 0 when none was loaded */
 } box_app_clock_t;
 
+/** Singleton that owns the state of the frame loop clock */
+typedef struct AppClock {
+    box_app_clock_t *state; /**< The state */
+} AppClock;
+
+static ECS_COMPONENT_DECLARE(AppClock);
+
 _Static_assert(sizeof(((FrameSamples*)0)->interval) == BOX_FRAME_WINDOW * sizeof(double),
     "FrameSamples.interval holds BOX_FRAME_WINDOW samples");
-
-/** Name of the system whose context is the clock of the frame loop */
-#define BOX_APP_TIMING_SYSTEM "box.app.FrameTimingUpdate"
 
 /** Create the clock of the frame system.
  *
@@ -859,10 +863,7 @@ double box_frame_sample(
 static box_app_clock_t* box_app_clock(
     const ecs_world_t *world)
 {
-    ecs_entity_t e = ecs_lookup(world, BOX_APP_TIMING_SYSTEM);
-    const ecs_system_t *system = e ? ecs_system_get(world, e) : NULL;
-
-    return system ? system->ctx : NULL;
+    return box_state(world, AppClock);
 }
 
 /** Record the timing of the frame that starts: its delta, the wall time since the previous one
@@ -1231,9 +1232,11 @@ void BoxAppImport(
         .phase = EcsPreFrame,
         .run = BoxAppTiming,
         .ctx = clock,
-        .ctx_free = box_app_clock_free,
         .immediate = true
     });
+    ECS_COMPONENT_DEFINE(world, AppClock);
+    box_state_hooks(world, AppClock, box_app_clock_free);
+    ecs_singleton_set(world, AppClock, { clock });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "SetAtUpdate" }),
