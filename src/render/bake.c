@@ -1115,24 +1115,6 @@ static void box_bake_remove(
     ecs_vec_remove_last(&b->volumes);
 }
 
-/** Check whether the static content of the spatial index changed since the last extract.
- *
- * @param world The world
- * @param b The state
- * @return Whether an entity was placed again, added or removed
- */
-static bool box_bake_spatial_changed(
-    const ecs_world_t *world,
-    box_render_bake_t *b)
-{
-    box_spatial_stats_t stats;
-    box_spatial_stats(world, &stats);
-    bool result = stats.updated != 0 || stats.entities != b->indexed;
-    b->indexed = stats.entities;
-
-    return result;
-}
-
 /** Order picks farthest first, so the nearest probe is the last.
  *
  * @param a The first pick
@@ -1659,7 +1641,7 @@ static void BoxRenderExtractBake(
     box_render_bake_t *b = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    int32_t i, changed = -1;
+    int32_t i;
     if (p->generation != b->generation) {
         b->generation = p->generation;
         for (i = 0; i < ecs_vec_count(&b->volumes); i ++) {
@@ -1685,10 +1667,6 @@ static void BoxRenderExtractBake(
                 continue;
             }
 
-            if (changed == -1) {
-                changed = box_bake_spatial_changed(world, b);
-            }
-
             v->seen = true;
             v->entity = qit.entities[row];
             v->environment = bakes[row].environment;
@@ -1709,9 +1687,12 @@ static void BoxRenderExtractBake(
                 box_bake_mark_all(v);
             }
 
-            if (!v->placed || changed || v->probe_spacing != bakes[row].probe_spacing ||
+            uint64_t revision = box_spatial_static_revision(world, v->scene);
+            if (!v->placed || revision != v->revision ||
+                v->probe_spacing != bakes[row].probe_spacing ||
                 v->bounds_padding != bakes[row].bounds_padding)
             {
+                v->revision = revision;
                 box_bake_update(it, b, p, v, &bakes[row]);
             }
         }

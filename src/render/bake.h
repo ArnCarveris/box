@@ -120,6 +120,8 @@ typedef struct box_bake_volume_t {
     float probe_spacing;    /**< LightBake.probe_spacing the grid was placed with */
     float bounds_padding;   /**< LightBake.bounds_padding the grid was placed with */
     bool placed;            /**< The grid was placed at least once */
+    uint64_t revision;      /**< Static revision of the spatial index of the scene the grid
+                             *   was placed at, see box_spatial_static_revision */
     bool seen;              /**< A LightBake of the scene exists in this frame */
     bool sent;              /**< The backend has the volume with this grid */
     bool viewed;            /**< A view of the scene is in the packet of this frame */
@@ -197,7 +199,6 @@ typedef struct box_render_bake_t {
     ecs_vec_t free_handles; /**< uint32_t, volume handles to reuse */
     uint32_t next_handle;   /**< Next volume handle */
     ecs_vec_t hits;         /**< ecs_entity_t, scratch of the overlap queries */
-    int32_t indexed;        /**< Entities of the spatial index at the last extract */
     ecs_vec_t picks;        /**< box_bake_pick_t, scratch of the choice of the next probes */
     ecs_vec_t captured;     /**< box_render_bake_result_t, scratch of the reported captures */
     float probe_ms;         /**< GPU milliseconds per probe capture */

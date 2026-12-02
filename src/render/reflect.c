@@ -88,7 +88,6 @@ typedef struct box_render_reflect_t {
     ecs_vec_t free_buffers; /**< uint32_t, reflection probe buffer handles to reuse */
     uint32_t next_buffer;   /**< Next reflection probe buffer handle */
     ecs_vec_t ranks;        /**< box_reflect_rank_t, scratch of the rankings */
-    int32_t indexed;        /**< Entities of the spatial index at the last extract */
     ecs_vec_t results;      /**< box_render_bake_result_t, scratch of the reported captures */
     float probe_ms;         /**< GPU milliseconds per probe capture */
     bool measured;          /**< probe_ms comes from a measurement */
@@ -851,11 +850,7 @@ static void box_reflect_bakes(
     box_render_reflect_t *r,
     box_render_packet_t *p)
 {
-    box_spatial_stats_t stats;
     int32_t i;
-    box_spatial_stats(world, &stats);
-    bool changed = stats.updated != 0 || stats.entities != r->indexed;
-    r->indexed = stats.entities;
     for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
         box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
         s->seen = false;
@@ -894,7 +889,10 @@ static void box_reflect_bakes(
                 ? box_render_environment_captured(world, bake->environment)
                 : 0;
             s->env_handle = s->env_content ? s->env_handle : 0;
-            if (changed || !s->bounded) {
+            uint64_t revision = box_spatial_static_revision(world, s->scene);
+            bool changed = !s->bounded || revision != s->revision;
+            s->revision = revision;
+            if (changed) {
                 glm_vec3_zero(s->min);
                 glm_vec3_zero(s->max);
                 box_spatial_static_bounds(world, s->scene, s->min, s->max);

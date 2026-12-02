@@ -96,6 +96,11 @@ typedef struct box_spatial_scene_t {
     int32_t count;        /**< Items in use */
     uint64_t revision;    /**< Changes of the static and UI items so far
                            *   (box_spatial_static_revision) */
+    uint64_t bounds_revision; /**< Revision the static bounds were taken at */
+    vec3 bounds_min;      /**< Minimum corner of the static bounds */
+    vec3 bounds_max;      /**< Maximum corner of the static bounds */
+    bool bounds_taken;    /**< The static bounds were taken at bounds_revision */
+    bool bounds_any;      /**< An enabled static item exists, the bounds hold its box */
 } box_spatial_scene_t;
 
 /** The spatial index of a world */

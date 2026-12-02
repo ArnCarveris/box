@@ -579,26 +579,44 @@ bool box_spatial_static_bounds(
     vec3 max)
 {
     const box_spatial_t *index = box_spatial_of(world);
-    const box_spatial_scene_t *s = index ? box_spatial_scene(index, scene) : NULL;
+    box_spatial_scene_t *s = index ? box_spatial_scene(index, scene) : NULL;
     bool result = false;
-    int32_t i, count = s ? ecs_vec_count(&s->items) : 0;
-    const box_spatial_item_t *items = s ? ecs_vec_first(&s->items) : NULL;
-    for (i = 0; i < count; i ++) {
-        const box_spatial_item_t *it = &items[i];
-        if (!it->entity || it->disabled || it->tree != BOX_SPATIAL_STATIC) {
-            continue;
-        }
-
-        if (!result) {
-            glm_vec3_copy(ECS_CONST_CAST(float*, it->min), min);
-            glm_vec3_copy(ECS_CONST_CAST(float*, it->max), max);
-            result = true;
-        } else {
-            glm_vec3_minv(min, ECS_CONST_CAST(float*, it->min), min);
-            glm_vec3_maxv(max, ECS_CONST_CAST(float*, it->max), max);
-        }
+    int32_t i, count;
+    if (!s) {
+        goto done;
     }
 
+    if (!s->bounds_taken || s->bounds_revision != s->revision) {
+        const box_spatial_item_t *items = ecs_vec_first(&s->items);
+        count = ecs_vec_count(&s->items);
+        s->bounds_any = false;
+        for (i = 0; i < count; i ++) {
+            const box_spatial_item_t *it = &items[i];
+            if (!it->entity || it->disabled || it->tree != BOX_SPATIAL_STATIC) {
+                continue;
+            }
+
+            if (!s->bounds_any) {
+                glm_vec3_copy(ECS_CONST_CAST(float*, it->min), s->bounds_min);
+                glm_vec3_copy(ECS_CONST_CAST(float*, it->max), s->bounds_max);
+                s->bounds_any = true;
+            } else {
+                glm_vec3_minv(s->bounds_min, ECS_CONST_CAST(float*, it->min), s->bounds_min);
+                glm_vec3_maxv(s->bounds_max, ECS_CONST_CAST(float*, it->max), s->bounds_max);
+            }
+        }
+
+        s->bounds_revision = s->revision;
+        s->bounds_taken = true;
+    }
+
+    result = s->bounds_any;
+    if (result) {
+        glm_vec3_copy(s->bounds_min, min);
+        glm_vec3_copy(s->bounds_max, max);
+    }
+
+done:
     return result;
 }
 
