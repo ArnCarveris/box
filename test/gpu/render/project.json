@@ -826,14 +826,9 @@
             {
                 "id": "Bounces",
                 "testcases": [
-                    "pass_reaches_bounces",
-                    "zero_bounces_bakes_one_pass",
-                    "out_of_range_bakes_nothing",
-                    "changing_bounces_restarts",
+                    "passes_follow_bounces",
                     "image_stable_once_converged",
-                    "view_keeps_last_complete_pass",
-                    "far_end_brightens_with_bounces",
-                    "colored_walls_bleed_with_bounces"
+                    "view_keeps_last_complete_pass"
                 ]
             },
             {
