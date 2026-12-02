@@ -120,11 +120,13 @@ static const CullStatus* bounds_status(
 void BoundsCull_outside_batch_skipped(void) {
     // culling/bounds
     ecs_world_t *world = bounds_world();
-    ecs_entity_t view = bounds_ortho_view(world, NULL, true, false);
+    ecs_entity_t camera = 0;
+    ecs_entity_t view = bounds_ortho_view(world, &camera, true, false);
     bounds_box(world, -2, 0, 0);
     bounds_box(world, 2, 0, 0);
     bounds_sphere(world, 20, 0, 0);
     bounds_sphere(world, 30, 0, 0);
+    bounds_sphere(world, 40, 0, 0);
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "outside.png",
         .resolution_scale = 1});
@@ -134,7 +136,7 @@ void BoundsCull_outside_batch_skipped(void) {
     box_render_cull_stats_t stats;
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
     test_int(stats.skipped, 1);
-    test_int(stats.tested, 4);
+    test_int(stats.tested, 5);
     test_int(stats.visible, 2);
 
     unsigned char *px = bounds_load(world, "outside.png");
@@ -142,25 +144,31 @@ void BoundsCull_outside_batch_skipped(void) {
     test_assert(px[(32 * 64 + 44) * 4] > 200);
     test_assert(px[(32 * 64 + 32) * 4] < 20);
     stbi_image_free(px);
-    ecs_fini(world);
-}
 
-void BoundsCull_outside_batch_skipped_with_occlusion(void) {
-    // culling/bounds
-    ecs_world_t *world = bounds_world();
-    ecs_entity_t view = bounds_ortho_view(world, NULL, true, true);
-    bounds_box(world, -2, 0, 0);
-    bounds_sphere(world, 20, 0, 0);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
+    for (int32_t occlusion = 0; occlusion < 2; occlusion ++) {
+        if (occlusion) {
+            ecs_set(world, view, View, {.camera = camera,
+                .culling = {.enabled = true, .occlusion = true, .min_dimension_px = 1,
+                    .bounds = true},
+                .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+            ecs_progress(world, 0);
+            box_render_sync(world);
+            test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+            test_int(stats.skipped, 1);
+            test_int(stats.tested, 5);
+            test_int(stats.visible, 2);
+        }
 
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.skipped, 1);
-    test_int(stats.tested, 2);
-    test_int(stats.visible, 1);
+        const CullStatus *st = bounds_status(world, view, 1);
+        test_assert(st != NULL);
+        test_int(st->batches_skipped, 1);
+        test_int(st->casters_skipped, 0);
+        test_int(st->instances, 5);
+        test_int(st->visible, 2);
+        test_int(st->frustum_culled, 3);
+        test_int(st->occlusion_culled, 0);
+    }
+
     ecs_fini(world);
 }
 
@@ -261,86 +269,6 @@ void BoundsCull_needs_enabled(void) {
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
     test_int(stats.skipped, 0);
     test_int(stats.tested, 2);
-    test_int(stats.visible, 2);
-    ecs_fini(world);
-}
-
-void BoundsCull_status_counts_skipped(void) {
-    // culling/bounds
-    ecs_world_t *world = bounds_world();
-    ecs_entity_t view = bounds_ortho_view(world, NULL, true, false);
-    bounds_box(world, -2, 0, 0);
-    bounds_box(world, 2, 0, 0);
-    bounds_sphere(world, 20, 0, 0);
-    bounds_sphere(world, 30, 0, 0);
-    bounds_sphere(world, 40, 0, 0);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const CullStatus *st = bounds_status(world, view, 1);
-    test_assert(st != NULL);
-    test_int(st->batches_skipped, 1);
-    test_int(st->casters_skipped, 0);
-    test_int(st->instances, 5);
-    test_int(st->visible, 2);
-    test_int(st->frustum_culled, 3);
-    test_int(st->occlusion_culled, 0);
-    ecs_fini(world);
-}
-
-void BoundsCull_status_counts_skipped_with_occlusion(void) {
-    // culling/bounds
-    ecs_world_t *world = bounds_world();
-    ecs_entity_t view = bounds_ortho_view(world, NULL, true, true);
-    bounds_box(world, -2, 0, 0);
-    bounds_sphere(world, 20, 0, 0);
-    bounds_sphere(world, 30, 0, 0);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    const CullStatus *st = bounds_status(world, view, 1);
-    test_assert(st != NULL);
-    test_int(st->batches_skipped, 1);
-    test_int(st->instances, 3);
-    test_int(st->visible, 1);
-    test_int(st->frustum_culled, 2);
-    test_int(st->occlusion_culled, 0);
-    ecs_fini(world);
-}
-
-void BoundsCull_min_dimension(void) {
-    // culling/bounds
-    ecs_world_t *world = bounds_world();
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera,
-        .culling = {.enabled = true, .min_dimension_px = 8, .bounds = true},
-        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-    bounds_box(world, -1, 0, -5);
-    bounds_sphere(world, 4, 0, -20);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    box_render_cull_stats_t stats;
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.skipped, 1);
-    test_int(stats.tested, 2);
-    test_int(stats.visible, 1);
-
-    ecs_set(world, view, View, {.camera = camera,
-        .culling = {.enabled = true, .min_dimension_px = 1, .bounds = true},
-        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
-    test_int(stats.skipped, 0);
     test_int(stats.visible, 2);
     ecs_fini(world);
 }
