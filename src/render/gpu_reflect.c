@@ -231,13 +231,12 @@ void box_gpu_reflect_fini(
         box_gpu_reflect_free(r->none);
     }
 
-    WGPUComputePipeline pipelines[3] = { r->store, r->mip, r->prefilter };
+    box_gpu_compute_set_release(&r->pipelines);
     WGPUPipelineLayout layouts[3] = {
         r->store_pipeline_layout, r->mip_pipeline_layout, r->prefilter_pipeline_layout
     };
     WGPUBindGroupLayout groups[3] = { r->store_layout, r->mip_layout, r->prefilter_layout };
     for (i = 0; i < 3; i ++) {
-        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
         BOX_GPU_RELEASE(layouts[i], wgpuPipelineLayoutRelease);
         BOX_GPU_RELEASE(groups[i], wgpuBindGroupLayoutRelease);
     }
@@ -292,23 +291,6 @@ const box_gpu_reflect_t* box_gpu_reflect_of(
     return listed
         ? ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t, v->reflections)
         : NULL;
-}
-
-void box_gpu_reflect_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current)
-{
-    next[0] = box_gpu_compute_entry(gpu, gpu->reflections->store_pipeline_layout, module,
-        "reflect_store");
-    next[1] = box_gpu_compute_entry(gpu, gpu->reflections->mip_pipeline_layout, module,
-        "reflect_mip");
-    next[2] = box_gpu_compute_entry(gpu, gpu->reflections->prefilter_pipeline_layout, module,
-        "reflect_prefilter");
-    current[0] = &gpu->reflections->store;
-    current[1] = &gpu->reflections->mip;
-    current[2] = &gpu->reflections->prefilter;
 }
 
 /** Get the workgroups along an edge of a face of the store and mip passes.
@@ -380,9 +362,17 @@ static void box_gpu_reflect_dispatch(
 }
 
 bool box_gpu_reflect_ready(
-    const box_gpu_t *gpu)
+    box_gpu_t *gpu)
 {
-    return gpu->reflections->store && gpu->reflections->mip && gpu->reflections->prefilter;
+    box_gpu_reflections_t *r = gpu->reflections;
+    box_gpu_compute_entry_t entries[BOX_GPU_REFLECT_PIPELINES] = {
+        [BOX_GPU_REFLECT_STORE] = { r->store_pipeline_layout, "reflect_store" },
+        [BOX_GPU_REFLECT_MIP] = { r->mip_pipeline_layout, "reflect_mip" },
+        [BOX_GPU_REFLECT_PREFILTER] = { r->prefilter_pipeline_layout, "reflect_prefilter" }
+    };
+
+    return box_gpu_compute_set_update(gpu, &r->pipelines, BOX_RENDER_SHADER_BAKE, entries,
+        BOX_GPU_REFLECT_PIPELINES);
 }
 
 void box_gpu_reflect_mip_chain(
@@ -397,7 +387,8 @@ void box_gpu_reflect_mip_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        box_gpu_compute_bind_pipeline(pass, gpu->reflections->mip);
+        box_gpu_compute_bind_pipeline(pass,
+            gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_MIP]);
     }
 
     for (i = 1; i < mips; i ++) {
@@ -422,7 +413,8 @@ void box_gpu_reflect_prefilter_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        box_gpu_compute_bind_pipeline(pass, gpu->reflections->prefilter);
+        box_gpu_compute_bind_pipeline(pass,
+            gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_PREFILTER]);
     }
 
     for (i = 1; i < mips; i ++) {
@@ -456,7 +448,8 @@ bool box_gpu_reflect_store(
     box_gpu_reflect_t *source = box_gpu_reflect_source(gpu, cube->resolution, (uint32_t)count);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "reflections");
-    box_gpu_compute_bind_pipeline(pass, gpu->reflections->store);
+    box_gpu_compute_bind_pipeline(pass,
+        gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_STORE]);
     box_gpu_reflect_dispatch(gpu, pass, gpu->reflections->store_layout, (WGPUBindGroupEntry[6]){
         { .binding = 0, .buffer = params, .size = params_size },
         { .binding = 1, .textureView = atlas },

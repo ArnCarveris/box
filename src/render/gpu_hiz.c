@@ -177,8 +177,6 @@ void box_gpu_hiz_fini(
 
     ecs_map_fini(&c->pyramids);
     ecs_map_fini(&c->frozen);
-    BOX_GPU_RELEASE(c->hiz_first, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->hiz_reduce, wgpuComputePipelineRelease);
     wgpuBindGroupRelease(c->empty_group);
     for (int32_t i = 0; i < BOX_GPU_HIZ_STEP - 1; i ++) {
         wgpuTextureViewRelease(c->hiz_spares[i]);
@@ -193,19 +191,6 @@ void box_gpu_hiz_fini(
     wgpuBindGroupLayoutRelease(c->history_layout);
     c->empty_group = NULL;
     c->history_layout = NULL;
-}
-
-void box_gpu_hiz_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current)
-{
-    box_gpu_cull_t *c = gpu->cull;
-    current[0] = &c->hiz_first;
-    current[1] = &c->hiz_reduce;
-    next[0] = box_gpu_compute_entry(gpu, c->hiz_first_pipeline_layout, module, "hiz_first");
-    next[1] = box_gpu_compute_entry(gpu, c->hiz_reduce_pipeline_layout, module, "hiz_reduce");
 }
 
 /** Get the largest power of two that is not larger than a size.
@@ -564,7 +549,8 @@ void box_gpu_hiz_build(
 {
     box_gpu_cull_t *c = gpu->cull;
     uint32_t i;
-    if (!c->hiz_first || !c->hiz_reduce) {
+    WGPUComputePipeline *pipelines = c->pipelines.pipelines;
+    if (!pipelines[0]) {
         goto done;
     }
 
@@ -577,9 +563,9 @@ void box_gpu_hiz_build(
         2 + BOX_GPU_HIZ_STEP);
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "hiz");
-    box_gpu_hiz_dispatch(pass, c->hiz_first, first, hiz, 0, 2);
+    box_gpu_hiz_dispatch(pass, pipelines[BOX_GPU_HIZ_FIRST], first, hiz, 0, 2);
     for (i = BOX_GPU_HIZ_STEP; i < hiz->levels; i += BOX_GPU_HIZ_STEP) {
-        box_gpu_hiz_dispatch(pass, c->hiz_reduce, hiz->reduce[i], hiz, i, 1);
+        box_gpu_hiz_dispatch(pass, pipelines[BOX_GPU_HIZ_REDUCE], hiz->reduce[i], hiz, i, 1);
     }
 
     box_gpu_compute_pass_end(pass);

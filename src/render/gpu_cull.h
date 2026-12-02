@@ -389,24 +389,29 @@ typedef struct box_gpu_cull_sort_t {
     uint64_t material;              /**< Hash of its material group, else 0 */
 } box_gpu_cull_sort_t;
 
+/** The compute pipelines of the cull shader, in the set of box_gpu_cull_t */
+typedef enum box_gpu_cull_pipeline_t {
+    BOX_GPU_CULL_PARALLEL,          /**< Tests one instance per invocation */
+    BOX_GPU_CULL_ORDERED,           /**< Tests one job per invocation, keeping slot order */
+    BOX_GPU_CULL_SCAN,              /**< Turns the workgroup counts of a dispatch into offsets */
+    BOX_GPU_CULL_WRITE,             /**< Writes the drawn slots of a dispatch at their offsets */
+    BOX_GPU_CULL_LOD,               /**< Sorts the drawn slots of a draw into its levels */
+    BOX_GPU_HIZ_FIRST,              /**< Reduces the depth into the first level of a pyramid */
+    BOX_GPU_HIZ_REDUCE,             /**< Reduces a level of a pyramid into the next */
+    BOX_GPU_CULL_PIPELINES          /**< Pipelines of the set */
+} box_gpu_cull_pipeline_t;
+
 /** Cull pass state: the frustums, draws and buffers of the target being rendered */
 typedef struct box_gpu_cull_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the cull pass */
     WGPUBindGroupLayout history_layout; /**< Binds the history and pyramid of a cull view */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the cull pass */
-    WGPUComputePipeline parallel;   /**< Tests one instance per invocation, NULL without shader */
-    WGPUComputePipeline ordered;    /**< Tests one job per invocation, keeping slot order */
-    WGPUComputePipeline scan;       /**< Turns the workgroup counts of a dispatch into offsets */
-    WGPUComputePipeline write;      /**< Writes the drawn slots of a dispatch at their offsets */
-    WGPUComputePipeline lod;        /**< Sorts the drawn slots of a draw into its levels */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_cull_pipeline_t */
     WGPUBindGroupLayout hiz_first_layout; /**< Binds the depth and the first level */
     WGPUSampler hiz_sampler;        /**< Nearest, clamping sampler the depth is gathered with */
     WGPUBindGroupLayout hiz_reduce_layout; /**< Binds a level and the level above it */
     WGPUPipelineLayout hiz_first_pipeline_layout; /**< Pipeline layout of the first level */
     WGPUPipelineLayout hiz_reduce_pipeline_layout; /**< Pipeline layout of the other levels */
-    WGPUComputePipeline hiz_first;  /**< Reduces the depth into the first level */
-    WGPUComputePipeline hiz_reduce; /**< Reduces a level into the next */
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
     WGPUBuffer uniforms;            /**< box_gpu_cull_uniforms_t per dispatch */
     WGPUBuffer jobs;                /**< box_gpu_cull_job_t */
     WGPUBuffer args;                /**< Indexed indirect draw arguments, per draw */
@@ -879,19 +884,6 @@ void box_gpu_hiz_init(
  */
 void box_gpu_hiz_fini(
     box_gpu_t *gpu);
-
-/** Request the pyramid pipelines from the module of the cull shader.
- *
- * @param gpu The backend
- * @param module The cull shader
- * @param next Receives the first and reduce pipelines, NULL while one is created
- * @param current Receives the fields they replace
- */
-void box_gpu_hiz_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current);
 
 /** Get the pyramid of a render size, created on first use.
  *

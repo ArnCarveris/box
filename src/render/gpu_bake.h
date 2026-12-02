@@ -42,18 +42,25 @@ typedef struct box_gpu_probe_volumes_t {
     box_gpu_volume_t *none;         /**< 1x1x1 volume of the views that use the hemisphere */
 } box_gpu_probe_volumes_t;
 
+/** The compute pipelines of the reflection cubes, in the set of box_gpu_reflections_t */
+typedef enum box_gpu_reflect_pipeline_t {
+    BOX_GPU_REFLECT_STORE,          /**< Stores the faces of an atlas into mip 0 of the cubes */
+    BOX_GPU_REFLECT_MIP,            /**< Box filters a mip level into the next */
+    BOX_GPU_REFLECT_PREFILTER,      /**< GGX prefilters the source cubes into a mip level */
+    BOX_GPU_REFLECT_PIPELINES       /**< Pipelines of the set */
+} box_gpu_reflect_pipeline_t;
+
 /** The reflection probe cubemaps and the passes that store, mip and prefilter them */
 typedef struct box_gpu_reflections_t {
     ecs_map_t map;                  /**< Handle to box_gpu_reflect_t */
     WGPUBindGroupLayout store_layout; /**< Binds a face atlas and mip 0 of a cube array */
     WGPUPipelineLayout store_pipeline_layout; /**< Pipeline layout of the store */
-    WGPUComputePipeline store;      /**< Store pipeline, NULL until the bake shader exists */
     WGPUBindGroupLayout mip_layout; /**< Binds two mip levels of a cube array */
     WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip pass */
-    WGPUComputePipeline mip;        /**< Mip pipeline, NULL until the bake shader exists */
     WGPUBindGroupLayout prefilter_layout; /**< Binds the source cubes and a mip level */
     WGPUPipelineLayout prefilter_pipeline_layout; /**< Pipeline layout of the prefilter */
-    WGPUComputePipeline prefilter;  /**< Prefilter pipeline, NULL until the bake shader exists */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_reflect_pipeline_t, of the
+                                     *   bake shader */
     WGPUSampler sampler;            /**< Trilinear sampler of the source cubes */
     box_gpu_reflect_t *source;      /**< Source cubes of a chunk, NULL before the first */
     box_gpu_reflect_t *none;        /**< One black slot, bound by views without probes */
@@ -241,17 +248,22 @@ typedef struct box_gpu_bake_pass_t {
     int32_t count;                  /**< Probes of the batch */
 } box_gpu_bake_pass_t;
 
+/** The compute pipelines of the bake shader the captures use, in the set of box_gpu_bake_t */
+typedef enum box_gpu_bake_pipeline_t {
+    BOX_GPU_BAKE_PROJECT,           /**< Projection */
+    BOX_GPU_BAKE_CULL,              /**< Cull */
+    BOX_GPU_BAKE_BOUNDS,            /**< Block bounds */
+    BOX_GPU_BAKE_PIPELINES          /**< Pipelines of the set */
+} box_gpu_bake_pipeline_t;
+
 struct box_gpu_bake_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the projection */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the projection */
-    WGPUComputePipeline project;    /**< Projection pipeline, NULL until the shader exists */
     WGPUBindGroupLayout cull_layout; /**< Bind group layout of the cull */
     WGPUPipelineLayout cull_pipeline_layout; /**< Pipeline layout of the cull */
-    WGPUComputePipeline cull;       /**< Cull pipeline, NULL until the shader exists */
     WGPUBindGroupLayout bounds_layout; /**< Bind group layout of the block bounds */
     WGPUPipelineLayout bounds_pipeline_layout; /**< Pipeline layout of the block bounds */
-    WGPUComputePipeline bounds;     /**< Block bounds pipeline, NULL until the shader exists */
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_bake_pipeline_t */
     WGPUBuffer jobs;                /**< box_gpu_bake_job_t of the batches, page by page */
     uint64_t jobs_size;             /**< Bytes of jobs */
     WGPUBuffer runs;                /**< box_gpu_bake_run_uniforms_t of the pages, a stride apart */
@@ -499,19 +511,6 @@ const box_gpu_reflect_t* box_gpu_reflect_of(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 
-/** Request the store, mip and prefilter pipelines from the module of the bake shader.
- *
- * @param gpu The backend
- * @param module The module
- * @param next Receives the store, mip and prefilter pipelines, NULL while one is created
- * @param current Receives the fields they replace
- */
-void box_gpu_reflect_pipelines(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUComputePipeline *next,
-    WGPUComputePipeline **current);
-
 /** Create a cube array and its views: the slots of a scene with mips down to
  * BOX_GPU_REFLECT_MIN_MIP texels and their SH, or source cubes with a full mip chain.
  *
@@ -558,7 +557,7 @@ void box_gpu_reflect_release(
  * @return Whether the bake shader made them
  */
 bool box_gpu_reflect_ready(
-    const box_gpu_t *gpu);
+    box_gpu_t *gpu);
 
 /** Record into a compute pass the reflect_mip dispatches that box filter each mip level of a
  * cube array from the level above, level 1 to the last.

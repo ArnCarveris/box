@@ -177,11 +177,7 @@ void box_gpu_cull_fini(
     box_gpu_written_free(&c->jobs_written);
     BOX_GPU_RELEASE(c->args, wgpuBufferRelease);
     BOX_GPU_RELEASE(c->counters, wgpuBufferRelease);
-    BOX_GPU_RELEASE(c->parallel, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->ordered, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->scan, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->write, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(c->lod, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&c->pipelines);
     BOX_GPU_RELEASE(c->pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(c->layout, wgpuBindGroupLayoutRelease);
 
@@ -196,45 +192,28 @@ void box_gpu_cull_fini(
     ecs_os_free(c);
 }
 
-/** Get the cull pipelines, created again with the pyramid pipelines when the cull shader was
- * recompiled; the previous ones stay until every new one exists.
+/** Get the cull and pyramid pipelines, created again when the cull shader was recompiled; the
+ * previous ones stay until every new one exists.
  *
  * @param gpu The backend
- * @return Whether every cull pipeline exists
+ * @return Whether every pipeline exists
  */
 static bool box_gpu_cull_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_cull_t *c = gpu->cull;
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_CULL);
-    if (!s || !s->module) {
-        goto done;
-    }
-
-    if (c->parallel && c->revision == s->revision) {
-        goto done;
-    }
-
-    WGPUComputePipeline next[7] = {
-        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_instances"),
-        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_ordered"),
-        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_scan"),
-        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_write"),
-        NULL,
-        NULL,
-        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_lod")
+    box_gpu_compute_entry_t entries[BOX_GPU_CULL_PIPELINES] = {
+        [BOX_GPU_CULL_PARALLEL] = { c->pipeline_layout, "cull_instances" },
+        [BOX_GPU_CULL_ORDERED] = { c->pipeline_layout, "cull_ordered" },
+        [BOX_GPU_CULL_SCAN] = { c->pipeline_layout, "cull_scan" },
+        [BOX_GPU_CULL_WRITE] = { c->pipeline_layout, "cull_write" },
+        [BOX_GPU_CULL_LOD] = { c->pipeline_layout, "cull_lod" },
+        [BOX_GPU_HIZ_FIRST] = { c->hiz_first_pipeline_layout, "hiz_first" },
+        [BOX_GPU_HIZ_REDUCE] = { c->hiz_reduce_pipeline_layout, "hiz_reduce" }
     };
-    WGPUComputePipeline *current[7] = {
-        &c->parallel, &c->ordered, &c->scan, &c->write, NULL, NULL, &c->lod
-    };
-    box_gpu_hiz_pipelines(gpu, s->module, &next[4], &current[4]);
-    if (box_gpu_compute_pipelines_swap(current, next, 7)) {
-        c->revision = s->revision;
-    }
 
-done:
-    return s && s->module && c->parallel && c->ordered && c->scan && c->write && c->lod;
+    return box_gpu_compute_set_update(gpu, &c->pipelines, BOX_RENDER_SHADER_CULL, entries,
+        BOX_GPU_CULL_PIPELINES);
 }
 
 /** Count the triangles of a list of draw arguments read back: indices times instances, over 3.
@@ -894,9 +873,9 @@ static void box_gpu_cull_dispatches(
 
             box_gpu_cull_rows(dp->groups, groups);
             box_gpu_cull_pass(gpu, encoder, &pass, views);
-            if (c->ordered != bound) {
-                box_gpu_compute_bind_pipeline(pass, c->ordered);
-                bound = c->ordered;
+            if (c->pipelines.pipelines[BOX_GPU_CULL_ORDERED] != bound) {
+                bound = c->pipelines.pipelines[BOX_GPU_CULL_ORDERED];
+                box_gpu_compute_bind_pipeline(pass, bound);
             }
 
             if (box_gpu_cull_run(gpu, pass, dp->page, dp->uniform, g->frustums, dp->buffer,
@@ -918,9 +897,9 @@ static void box_gpu_cull_dispatches(
 
         box_gpu_cull_rows(r->groups, groups);
         box_gpu_cull_pass(gpu, encoder, &pass, views);
-        if (c->parallel != bound) {
-            box_gpu_compute_bind_pipeline(pass, c->parallel);
-            bound = c->parallel;
+        if (c->pipelines.pipelines[BOX_GPU_CULL_PARALLEL] != bound) {
+            bound = c->pipelines.pipelines[BOX_GPU_CULL_PARALLEL];
+            box_gpu_compute_bind_pipeline(pass, bound);
         }
 
         if (box_gpu_cull_run(gpu, pass, r->page, r->uniform, g->frustums, r->buffer, false,
@@ -932,7 +911,8 @@ static void box_gpu_cull_dispatches(
     }
 
     for (stage = 0; stage < 2; stage ++) {
-        WGPUComputePipeline pipeline = stage ? c->write : c->scan;
+        WGPUComputePipeline pipeline =
+            c->pipelines.pipelines[stage ? BOX_GPU_CULL_WRITE : BOX_GPU_CULL_SCAN];
         for (i = 0; i < ecs_vec_count(&c->tables); i ++) {
             const box_gpu_cull_table_t *t = ecs_vec_get_t(&c->tables, box_gpu_cull_table_t, i);
             const box_gpu_cull_group_t *g = ecs_vec_get_t(
@@ -967,9 +947,9 @@ static void box_gpu_cull_dispatches(
         }
 
         box_gpu_cull_pass(gpu, encoder, &pass, views);
-        if (c->lod != bound) {
-            box_gpu_compute_bind_pipeline(pass, c->lod);
-            bound = c->lod;
+        if (c->pipelines.pipelines[BOX_GPU_CULL_LOD] != bound) {
+            bound = c->pipelines.pipelines[BOX_GPU_CULL_LOD];
+            box_gpu_compute_bind_pipeline(pass, bound);
         }
 
         if (box_gpu_cull_run(gpu, pass, l->page, l->uniform, g->frustums, l->buffer, false,
@@ -1001,7 +981,8 @@ bool box_gpu_cull_record_all(
 {
     box_gpu_cull_dispatches(gpu, encoder, -1, false);
 
-    return ecs_vec_count(&gpu->cull->dispatches) && gpu->cull->bound && gpu->cull->parallel;
+    return ecs_vec_count(&gpu->cull->dispatches) && gpu->cull->bound &&
+        gpu->cull->pipelines.pipelines[0];
 }
 
 const box_gpu_cull_view_t* box_gpu_cull_view(
@@ -1011,7 +992,7 @@ const box_gpu_cull_view_t* box_gpu_cull_view(
 {
     box_gpu_cull_t *c = gpu->cull;
     const box_gpu_cull_view_t *result = NULL;
-    if (!c->bound || !c->parallel) {
+    if (!c->bound || !c->pipelines.pipelines[0]) {
         goto done;
     }
 
@@ -1029,8 +1010,8 @@ bool box_gpu_cull_occludes(
     box_gpu_t *gpu,
     int32_t slot)
 {
-    bool ready = box_gpu_cull_pipelines(gpu) && gpu->cull->hiz_first && gpu->cull->hiz_reduce;
-    const box_gpu_cull_view_t *cv = ready ? box_gpu_cull_view(gpu, slot, -1) : NULL;
+    const box_gpu_cull_view_t *cv = box_gpu_cull_pipelines(gpu)
+        ? box_gpu_cull_view(gpu, slot, -1) : NULL;
 
     return cv && cv->hiz;
 }
@@ -1178,7 +1159,7 @@ void box_gpu_cull_finish(
     int32_t i, d, count = ecs_vec_count(&c->views);
     uint64_t size = (uint64_t)count * BOX_GPU_CULL_COUNTERS * sizeof(uint32_t);
     box_gpu_cull_readback_t *r = NULL;
-    if (!count || !c->bound || !c->parallel) {
+    if (!count || !c->bound || !c->pipelines.pipelines[0]) {
         goto done;
     }
 

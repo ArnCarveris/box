@@ -325,7 +325,7 @@ static inline int32_t box_render_gpu_hiz_levels(
     uint32_t l, at = 0;
     box_gpu_t *gpu = width < 1 || height < 1
         ? NULL : box_gpu_inspect(world, "box_render_gpu_hiz_levels");
-    if (!gpu || !gpu->cull || !gpu->cull->hiz_first || !gpu->cull->hiz_reduce) {
+    if (!gpu || !gpu->cull || !gpu->cull->pipelines.pipelines[0]) {
         goto done;
     }
 

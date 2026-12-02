@@ -437,7 +437,8 @@ void box_gpu_atlas_render(
     WGPUBindGroup group = gpu->shadows->tile_blocks.group.group;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder);
-    bool culled = !ecs_vec_count(&gpu->cull->views) || (gpu->cull->bound && gpu->cull->parallel);
+    bool culled = !ecs_vec_count(&gpu->cull->views) || (gpu->cull->bound &&
+        gpu->cull->pipelines.pipelines[0]);
     if (detail) {
         box_gpu_atlas_counts(gpu, encoder, packet);
     }

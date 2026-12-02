@@ -212,9 +212,7 @@ static void box_gpu_bake_state_free(
     ecs_vec_fini_t(NULL, &b->view_data, uint8_t);
     ecs_vec_fini_t(NULL, &b->light_data, uint32_t);
     box_gpu_bake_queries_fini(b);
-    BOX_GPU_RELEASE(b->project, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(b->cull, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(b->bounds, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&b->pipelines);
     BOX_GPU_RELEASE(b->cull_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(b->bounds_group, wgpuBindGroupRelease);
 
@@ -325,9 +323,8 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
     return b;
 }
 
-/** Get the projection pipeline, created again with the cull pipeline and the reflection store
- * and mip pipelines when the bake shader was recompiled; the previous ones stay until every
- * new one exists.
+/** Get the projection pipeline, created again with the cull and bounds pipelines when the bake
+ * shader was recompiled; the previous ones stay until every new one exists.
  *
  * @param gpu The backend
  * @param b The capture state
@@ -337,25 +334,15 @@ static WGPUComputePipeline box_gpu_bake_pipeline(
     box_gpu_t *gpu,
     box_gpu_bake_t *b)
 {
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_BAKE);
-    if (!s || !s->module || (b->project && b->revision == s->revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline next[6] = {
-        box_gpu_compute_entry(gpu, b->pipeline_layout, s->module, "project"),
-        box_gpu_compute_entry(gpu, b->cull_pipeline_layout, s->module, "cull"),
-        box_gpu_compute_entry(gpu, b->bounds_pipeline_layout, s->module, "cull_bounds")
+    box_gpu_compute_entry_t entries[BOX_GPU_BAKE_PIPELINES] = {
+        [BOX_GPU_BAKE_PROJECT] = { b->pipeline_layout, "project" },
+        [BOX_GPU_BAKE_CULL] = { b->cull_pipeline_layout, "cull" },
+        [BOX_GPU_BAKE_BOUNDS] = { b->bounds_pipeline_layout, "cull_bounds" }
     };
-    WGPUComputePipeline *current[6] = { &b->project, &b->cull, &b->bounds };
-    box_gpu_reflect_pipelines(gpu, s->module, &next[3], &current[3]);
-    if (box_gpu_compute_pipelines_swap(current, next, 6)) {
-        b->revision = s->revision;
-    }
+    bool ready = box_gpu_compute_set_update(gpu, &b->pipelines, BOX_RENDER_SHADER_BAKE, entries,
+        BOX_GPU_BAKE_PIPELINES);
 
-done:
-    return s && s->module && b->cull ? b->project : NULL;
+    return ready ? b->pipelines.pipelines[BOX_GPU_BAKE_PROJECT] : NULL;
 }
 
 /** Write the cull job of every batch, the batches of an instance page next to each other, and the
@@ -595,7 +582,7 @@ static bool box_gpu_bake_cull(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes, "bake");
     if (first && b->bounds_stale) {
         b->bounds_stale = false;
-        box_gpu_compute_bind_pipeline(pass, b->bounds);
+        box_gpu_compute_bind_pipeline(pass, b->pipelines.pipelines[BOX_GPU_BAKE_BOUNDS]);
         for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
             const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
             uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
@@ -605,7 +592,7 @@ static bool box_gpu_bake_cull(
         }
     }
 
-    box_gpu_compute_bind_pipeline(pass, b->cull);
+    box_gpu_compute_bind_pipeline(pass, b->pipelines.pipelines[BOX_GPU_BAKE_CULL]);
     for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
         const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
         uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
