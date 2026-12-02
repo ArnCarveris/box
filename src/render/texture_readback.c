@@ -20,48 +20,6 @@
 /** Mip levels a copy is scaled down by at most */
 #define BOX_RENDER_READBACK_LEVEL_MAX (16)
 
-/** Turn a delivered readback of the image of a graph into the texels of a copy.
- *
- * @param r The readback, its texels are taken when the copy keeps them
- * @param format What the image of the graph stores
- * @param layout Receives the layout of the copy
- * @return The texels of the copy
- */
-static void* box_render_readback_texels(
-    box_render_texture_read_t *r,
-    TextureGraphFormat format,
-    TextureReadbackFormat *layout)
-{
-    size_t n = (size_t)r->width * (size_t)r->height, i;
-    void *result;
-    if (format == GraphFloat4 || format == GraphHdr) {
-        *layout = ReadbackRGBA32Float;
-        result = r->texels;
-        r->texels = NULL;
-    } else if (format == GraphFloat) {
-        float *out = ecs_os_malloc_n(float, (int32_t)n);
-        for (i = 0; i < n; i ++) {
-            out[i] = r->texels[i * 4];
-        }
-
-        *layout = ReadbackR32Float;
-        result = out;
-    } else {
-        size_t channels = format == GraphSingle ? 1 : 4;
-        uint8_t *out = ecs_os_malloc_n(uint8_t, (int32_t)(n * channels));
-        for (i = 0; i < n * channels; i ++) {
-            float v = r->texels[(i / channels) * 4 + i % channels];
-            v = v < 0 ? 0 : v > 1 ? 1 : v;
-            out[i] = (uint8_t)(v * 255.0f + 0.5f);
-        }
-
-        *layout = channels == 1 ? ReadbackR8 : ReadbackRGBA8;
-        result = out;
-    }
-
-    return result;
-}
-
 /** Store a delivered readback into the copy that requested it, unless a newer one was
  * requested since.
  *
@@ -73,8 +31,6 @@ static void box_render_readback_deliver(
     box_render_texture_read_t *r)
 {
     box_texture_readback_t *rb = box_texture_readback_get(t, r->texture);
-    TextureReadbackFormat layout;
-    void *data;
     if (!rb || rb->ticket != r->ticket) {
         goto done;
     }
@@ -85,9 +41,9 @@ static void box_render_readback_deliver(
         goto done;
     }
 
-    data = box_render_readback_texels(r, rb->graph_format, &layout);
-    box_texture_readback_store(t, rb, data, r->width, r->height, layout, rb->requested,
+    box_texture_readback_store(t, rb, r->texels, r->width, r->height, r->format, rb->requested,
         rb->requested_level);
+    r->texels = NULL;
 done:
     return;
 }
@@ -192,7 +148,6 @@ static bool box_render_readback_update(
         rb->sent = now;
         rb->requested = tex->revision;
         rb->requested_level = level;
-        rb->graph_format = tex->graph->format;
     } else {
         result = true;
     }

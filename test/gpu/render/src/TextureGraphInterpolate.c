@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Quads whose emission samples interpolated graphs of the world time at a rate of 2 */
 #define GRAPH_INTERPOLATED "test/assets/textures/graph/interpolated.flecs"
@@ -149,7 +150,9 @@ static float ti_read_value(
                 test_assert(r->texels != NULL);
                 test_int(r->width, 8);
                 test_int(r->height, 8);
-                result = r->texels[0];
+                float *texels = texture_read_floats(r);
+                result = texels[0];
+                ecs_os_free(texels);
                 found = true;
             }
 

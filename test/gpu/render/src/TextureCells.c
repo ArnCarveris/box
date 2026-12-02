@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Voronoi cells authored from a script, with the default jitter */
 #define GRAPH_CELLS "test/assets/textures/graph/cells.flecs"
@@ -125,10 +126,10 @@ static float* tc_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

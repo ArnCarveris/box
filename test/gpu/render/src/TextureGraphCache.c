@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** A quad whose emission samples an animated graph of the world time */
 #define GRAPH_ANIMATED "test/assets/textures/graph/animated.flecs"
@@ -160,10 +161,10 @@ static float* tg_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

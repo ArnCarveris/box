@@ -152,6 +152,72 @@ static inline float box_srgb8_to_linear(
     return box_srgb_to_linear((float)value / 255.0f);
 }
 
+/** Largest finite half float */
+#define BOX_HALF_MAX (65504.0f)
+
+/** Convert the bits of a half float to a float.
+ *
+ * @param h The half float
+ * @return The value
+ */
+static inline float box_half_to_float(
+    uint16_t h)
+{
+    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
+    uint32_t bits;
+    float result;
+    if (!exponent) {
+        result = (float)mantissa * (1.0f / 16777216.0f);
+        result = sign ? -result : result;
+        goto done;
+    }
+
+    bits = exponent == 0x1f
+        ? sign | 0x7f800000u | (mantissa << 13)
+        : sign | ((exponent + 112) << 23) | (mantissa << 13);
+    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
+done:
+    return result;
+}
+
+/** Convert a float to the bits of the nearest half float, finite values clamped to the
+ * largest half and NaN to zero.
+ *
+ * @param f The value
+ * @return The half float
+ */
+static inline uint16_t box_float_to_half(
+    float f)
+{
+    uint32_t bits, sign, exponent, mantissa;
+    uint16_t result;
+    f = f != f ? 0.0f : f;
+    f = f > BOX_HALF_MAX ? BOX_HALF_MAX : f;
+    f = f < -BOX_HALF_MAX ? -BOX_HALF_MAX : f;
+    ecs_os_memcpy(&bits, &f, ECS_SIZEOF(bits));
+    sign = (bits >> 16) & 0x8000u;
+    exponent = (bits >> 23) & 0xffu;
+    mantissa = bits & 0x7fffffu;
+    if (exponent < 103) {
+        result = (uint16_t)sign;
+    } else if (exponent < 113) {
+        mantissa |= 0x800000u;
+        uint32_t shift = 126 - exponent;
+        uint32_t half = mantissa >> shift;
+        uint32_t rest = mantissa & ((1u << shift) - 1);
+        uint32_t mid = 1u << (shift - 1);
+        half += rest > mid || (rest == mid && (half & 1));
+        result = (uint16_t)(sign | half);
+    } else {
+        uint32_t half = ((exponent - 112) << 10) | (mantissa >> 13);
+        uint32_t rest = mantissa & 0x1fffu;
+        half += rest > 0x1000u || (rest == 0x1000u && (half & 1));
+        result = (uint16_t)(sign | half);
+    }
+
+    return result;
+}
+
 /** Increment of the splitmix64 generator, the golden ratio in 64 bits */
 #define BOX_RANDOM_GOLDEN (0x9E3779B97F4A7C15ull)
 

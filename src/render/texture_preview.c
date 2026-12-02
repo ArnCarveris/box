@@ -245,18 +245,24 @@ static float box_render_preview_clamp(
 
 /** Map a texel of a readback to the display color of the preview.
  *
- * @param in Four floats of the texel
+ * @param copy The texels of the readback
+ * @param x Column of the texel
+ * @param y Row of the texel
  * @param gray The value is a scalar or a single channel image: x in gray
  * @param encode The value is linear light that the image stores display encoded
  * @param out Receives the display color in 0..1
  */
 static void box_render_preview_texel(
-    const float *in,
+    const box_texture_copy_t *copy,
+    int32_t x,
+    int32_t y,
     bool gray,
     bool encode,
     float out[3])
 {
+    float in[4];
     int32_t c;
+    box_texture_copy_texel(copy, x, y, in);
     for (c = 0; c < 3; c ++) {
         out[c] = box_render_preview_clamp(gray ? in[0] : in[c]);
         out[c] = encode ? box_linear_to_srgb(out[c]) : out[c];
@@ -280,6 +286,9 @@ static uint8_t* box_render_preview_scale(
     bool gray,
     bool encode)
 {
+    box_texture_copy_t copy = {
+        .data = r->texels, .width = r->width, .height = r->height, .format = r->format
+    };
     uint8_t *result = ecs_os_malloc(width * height * 4);
     int32_t x, y, sx, sy, c;
     for (y = 0; y < height; y ++) {
@@ -293,8 +302,7 @@ static uint8_t* box_render_preview_scale(
             x1 = x1 > x0 ? x1 : x0 + 1;
             for (sy = y0; sy < y1; sy ++) {
                 for (sx = x0; sx < x1; sx ++) {
-                    box_render_preview_texel(&r->texels[(sy * r->width + sx) * 4], gray,
-                        encode, texel);
+                    box_render_preview_texel(&copy, sx, sy, gray, encode, texel);
                     sum[0] += texel[0];
                     sum[1] += texel[1];
                     sum[2] += texel[2];
@@ -381,7 +389,7 @@ static char* box_render_preview_base64(
     return result;
 }
 
-/** Hash the texels and size of a readback.
+/** Hash the stored texels, layout and size of a readback.
  *
  * @param r The readback
  * @param width Width of the preview
@@ -395,7 +403,7 @@ static uint64_t box_render_preview_hash(
     int32_t height,
     int32_t mode)
 {
-    int32_t header[5] = { r->width, r->height, width, height, mode };
+    int32_t header[6] = { r->width, r->height, width, height, mode, (int32_t)r->format };
     const uint8_t *bytes = (const uint8_t*)header;
     uint64_t result = BOX_RENDER_PREVIEW_FNV_BASIS;
     int64_t i, count = ECS_SIZEOF(header);
@@ -404,7 +412,7 @@ static uint64_t box_render_preview_hash(
     }
 
     bytes = (const uint8_t*)r->texels;
-    count = (int64_t)r->width * r->height * 4 * ECS_SIZEOF(float);
+    count = (int64_t)r->width * r->height * box_texture_copy_texel_size(r->format);
     for (i = 0; i < count; i ++) {
         result = (result ^ bytes[i]) * BOX_RENDER_PREVIEW_FNV_PRIME;
     }

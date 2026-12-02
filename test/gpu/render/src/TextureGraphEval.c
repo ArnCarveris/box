@@ -12,6 +12,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 #include "texture.h"
 
 #define STB_IMAGE_IMPLEMENTATION
@@ -204,10 +205,10 @@ static float* tg_read(
                 test_uint(r->node, node);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

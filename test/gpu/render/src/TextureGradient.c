@@ -11,6 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Frames a test waits at most for an outcome */
 #define TG_FRAMES (40)
@@ -140,10 +141,10 @@ static float* tg_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

@@ -9,10 +9,6 @@
 #include "../texture/texture.h"
 #include "../jobs/jobs.h"
 #include <math.h>
-#include <string.h>
-
-/** Largest finite half float */
-#define BOX_ENV_IMAGE_HALF_MAX (65504.0f)
 
 /** Private component with the loaded image of an EnvironmentImage, added with it */
 typedef struct RenderEnvironmentImage {
@@ -60,44 +56,6 @@ static box_env_images_t* box_env_images_state(
     return box_state(world, RenderEnvironmentImages);
 }
 
-/** Convert a float to the bits of the nearest half float, finite values clamped to the
- * largest half and NaN to zero.
- *
- * @param f The value
- * @return The half float
- */
-static uint16_t box_env_image_half(
-    float f)
-{
-    uint32_t bits, sign, exponent, mantissa;
-    uint16_t result;
-    f = f != f ? 0.0f : f;
-    f = f > BOX_ENV_IMAGE_HALF_MAX ? BOX_ENV_IMAGE_HALF_MAX : f;
-    f = f < -BOX_ENV_IMAGE_HALF_MAX ? -BOX_ENV_IMAGE_HALF_MAX : f;
-    memcpy(&bits, &f, sizeof(bits));
-    sign = (bits >> 16) & 0x8000u;
-    exponent = (bits >> 23) & 0xffu;
-    mantissa = bits & 0x7fffffu;
-    if (exponent < 103) {
-        result = (uint16_t)sign;
-    } else if (exponent < 113) {
-        mantissa |= 0x800000u;
-        uint32_t shift = 126 - exponent;
-        uint32_t half = mantissa >> shift;
-        uint32_t rest = mantissa & ((1u << shift) - 1);
-        uint32_t mid = 1u << (shift - 1);
-        half += rest > mid || (rest == mid && (half & 1));
-        result = (uint16_t)(sign | half);
-    } else {
-        uint32_t half = ((exponent - 112) << 10) | (mantissa >> 13);
-        uint32_t rest = mantissa & 0x1fffu;
-        half += rest > 0x1000u || (rest == 0x1000u && (half & 1));
-        result = (uint16_t)(sign | half);
-    }
-
-    return result;
-}
-
 /** Decode the image of a job into rgba16float texels on a worker thread.
  *
  * @param ctx The job
@@ -118,7 +76,7 @@ static void box_env_image_work(
     ecs_vec_init_t(NULL, &job->texels, uint16_t, count);
     out = ecs_vec_grow_t(NULL, &job->texels, uint16_t, count);
     for (i = 0; i < count; i ++) {
-        out[i] = box_env_image_half((i & 3) == 3 ? 1.0f : texels[i]);
+        out[i] = box_float_to_half((i & 3) == 3 ? 1.0f : texels[i]);
     }
 
     ecs_os_free(texels);

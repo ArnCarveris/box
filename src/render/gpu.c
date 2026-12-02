@@ -1408,26 +1408,6 @@ double box_gpu_timestamp_period(
 #endif
 }
 
-float box_gpu_half_to_float(
-    uint16_t h)
-{
-    uint32_t sign = (uint32_t)(h >> 15) << 31, exponent = (h >> 10) & 0x1f, mantissa = h & 0x3ff;
-    uint32_t bits;
-    float result;
-    if (!exponent) {
-        result = (float)mantissa * (1.0f / 16777216.0f);
-        result = sign ? -result : result;
-        goto done;
-    }
-
-    bits = exponent == 0x1f
-        ? sign | 0x7f800000u | (mantissa << 13)
-        : sign | ((exponent + 112) << 23) | (mantissa << 13);
-    ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
-done:
-    return result;
-}
-
 void box_gpu_origin_split(
     const double origin[3],
     int32_t out[4])

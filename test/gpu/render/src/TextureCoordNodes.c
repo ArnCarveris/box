@@ -9,6 +9,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** Coordinates turned a quarter, scaled twice and warped by a constant offset */
 #define GRAPH_COORDS "test/assets/textures/graph/coords.flecs"
@@ -132,10 +133,10 @@ static float* tc_read(
                 test_assert(r->texels != NULL);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 

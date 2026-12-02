@@ -160,7 +160,6 @@ typedef struct box_texture_readback_t {
     uint32_t requested;         /**< Image revision last requested, 0 for none */
     int32_t requested_level;    /**< Mip level last requested */
     uint32_t ticket;            /**< Ticket of the readback in flight, 0 for none */
-    TextureGraphFormat graph_format; /**< Format of the graph image in flight */
     double sent;                /**< World time the readback in flight was requested */
     bool failed;                /**< The last readback failed */
     TextureReadbackStatus status; /**< Last status written */

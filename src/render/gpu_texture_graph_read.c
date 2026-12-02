@@ -50,47 +50,34 @@ static void box_gpu_tg_on_read(
     }
 }
 
-/** Turn the mapped copy of a readback into four floats per texel.
+/** Get the layout of the texels of a format of a readback.
+ *
+ * @param format The format of the texture copied
+ * @return The layout
+ */
+static TextureReadbackFormat box_gpu_tg_read_format(
+    WGPUTextureFormat format)
+{
+    return format == BOX_GPU_TEXTURE_SINGLE ? ReadbackR8
+        : format == WGPUTextureFormat_R32Float ? ReadbackR32Float
+        : format == WGPUTextureFormat_RGBA16Float ? ReadbackRGBA16Float
+        : format == WGPUTextureFormat_RGBA32Float ? ReadbackRGBA32Float : ReadbackRGBA8;
+}
+
+/** Copy the rows of the mapped copy of a readback into tightly packed texels.
  *
  * @param r The readback, mapped
  * @return The texels, freed by the caller
  */
-static float* box_gpu_tg_texels(
+static void* box_gpu_tg_texels(
     box_gpu_tg_read_t *r)
 {
-    uint32_t w = (uint32_t)r->read.width, h = (uint32_t)r->read.height, x, y;
-    const uint8_t *data = wgpuBufferGetConstMappedRange(r->buffer, 0,
-        (size_t)r->stride * h);
-    float *result = data ? ecs_os_malloc_n(float, (int32_t)(w * h * 4)) : NULL;
+    size_t h = (size_t)r->read.height, y;
+    size_t row = (size_t)r->read.width * (size_t)box_texture_copy_texel_size(r->read.format);
+    const uint8_t *data = wgpuBufferGetConstMappedRange(r->buffer, 0, (size_t)r->stride * h);
+    uint8_t *result = data ? ecs_os_malloc((ecs_size_t)(row * h)) : NULL;
     for (y = 0; result && y < h; y ++) {
-        const uint8_t *row = data + (size_t)y * r->stride;
-        for (x = 0; x < w; x ++) {
-            float *out = &result[((size_t)y * w + x) * 4];
-            if (r->format == WGPUTextureFormat_R32Float) {
-                ecs_os_memcpy(&out[0], row + x * 4, 4);
-                out[1] = 0;
-                out[2] = 0;
-                out[3] = 1;
-            } else if (r->format == WGPUTextureFormat_RGBA32Float) {
-                ecs_os_memcpy(out, row + x * 16, 16);
-            } else if (r->format == WGPUTextureFormat_RGBA16Float) {
-                const uint16_t *t = (const uint16_t*)(row + x * 8);
-                out[0] = box_gpu_half_to_float(t[0]);
-                out[1] = box_gpu_half_to_float(t[1]);
-                out[2] = box_gpu_half_to_float(t[2]);
-                out[3] = box_gpu_half_to_float(t[3]);
-            } else if (r->format == BOX_GPU_TEXTURE_SINGLE) {
-                out[0] = (float)row[x] / 255.0f;
-                out[1] = 0;
-                out[2] = 0;
-                out[3] = 1;
-            } else {
-                out[0] = (float)row[x * 4] / 255.0f;
-                out[1] = (float)row[x * 4 + 1] / 255.0f;
-                out[2] = (float)row[x * 4 + 2] / 255.0f;
-                out[3] = (float)row[x * 4 + 3] / 255.0f;
-            }
-        }
+        ecs_os_memcpy(result + y * row, data + y * r->stride, (ecs_size_t)row);
     }
 
     return result;
@@ -119,7 +106,7 @@ static void box_gpu_tg_copy(
 {
     uint32_t row = width * box_gpu_tg_texel_size(format);
     r->stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    r->format = format;
+    r->read.format = box_gpu_tg_read_format(format);
     r->read.width = (int32_t)width;
     r->read.height = (int32_t)height;
     r->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){

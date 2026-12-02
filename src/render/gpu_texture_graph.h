@@ -234,7 +234,6 @@ typedef struct box_gpu_tg_read_t {
     box_gpu_tg_read_state_t state; /**< Where it is */
     WGPUBuffer buffer;          /**< The copy */
     uint32_t stride;            /**< Bytes of a row of the copy */
-    WGPUTextureFormat format;   /**< Format of the texels of the copy */
 } box_gpu_tg_read_t;
 
 /** What an evaluation of a packet holds until its copies are recorded */

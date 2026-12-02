@@ -424,14 +424,6 @@ void box_gpu_readback_fini(
 double box_gpu_timestamp_period(
     box_gpu_t *gpu);
 
-/** Convert a half float to a float.
- *
- * @param h The bits of the half
- * @return The value
- */
-float box_gpu_half_to_float(
-    uint16_t h);
-
 /** Request a render pipeline, created in the background and counted in the stats while it is
  * created and once it exists.
  *

@@ -21,7 +21,8 @@ static int32_t box_texture_copy_channels(
     TextureReadbackFormat format)
 {
     return format == ReadbackR8 || format == ReadbackR32Float ? 1
-        : format == ReadbackRGBA8 || format == ReadbackRGBA32Float ? 4 : 0;
+        : format == ReadbackRGBA8 || format == ReadbackRGBA32Float ||
+            format == ReadbackRGBA16Float ? 4 : 0;
 }
 
 int32_t box_texture_copy_texel_size(
@@ -29,6 +30,7 @@ int32_t box_texture_copy_texel_size(
 {
     return format == ReadbackR8 ? 1
         : format == ReadbackRGBA8 || format == ReadbackR32Float ? 4
+        : format == ReadbackRGBA16Float ? 8
         : format == ReadbackRGBA32Float ? 16 : 0;
 }
 
@@ -46,6 +48,8 @@ static float box_texture_copy_channel(
 {
     return format == ReadbackR8 || format == ReadbackRGBA8
         ? (float)((const uint8_t*)data)[index] / 255.0f
+        : format == ReadbackRGBA16Float
+        ? box_half_to_float(((const uint16_t*)data)[index])
         : ((const float*)data)[index];
 }
 
@@ -65,6 +69,8 @@ static void box_texture_copy_channel_set(
     if (format == ReadbackR8 || format == ReadbackRGBA8) {
         float v = value < 0 ? 0 : value > 1 ? 1 : value;
         ((uint8_t*)data)[index] = (uint8_t)(v * 255.0f + 0.5f);
+    } else if (format == ReadbackRGBA16Float) {
+        ((uint16_t*)data)[index] = box_float_to_half(value);
     } else {
         ((float*)data)[index] = value;
     }

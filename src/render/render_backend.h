@@ -409,9 +409,11 @@ typedef struct box_render_texture_read_t {
     uint32_t ticket;            /**< Ticket of the request */
     int32_t width;              /**< Width of the texels */
     int32_t height;             /**< Height of the texels */
-    float *texels;              /**< Four floats per texel from the top row, NULL when failed,
-                                 *   freed by the caller: the image as stored (R8 as (r, 0, 0,
-                                 *   1)), a scalar node as (x, 0, 0, 1), a vector one in halves */
+    TextureReadbackFormat format; /**< Layout of the texels: the image as stored, a scalar
+                                 *   node in R32Float, a vector one in RGBA16Float or, in the
+                                 *   world domain, RGBA32Float */
+    void *texels;               /**< Texels in rows from the top row, tightly packed in format,
+                                 *   NULL when failed, freed by the caller */
 } box_render_texture_read_t;
 
 /** Request a readback of the image of a texture graph of the GPU backend of a world, or of the

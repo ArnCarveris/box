@@ -28,7 +28,7 @@ const POLL_MS = 250;
 const COPIES = [
   { name: 'colors', format: 'ReadbackRGBA8', width: 64 },
   { name: 'heights', format: 'ReadbackR32Float', width: 64 },
-  { name: 'hdr', format: 'ReadbackRGBA32Float', width: 32 }
+  { name: 'hdr', format: 'ReadbackRGBA16Float', width: 32 }
 ];
 
 // Runs a command line in the shell of the page and returns its output

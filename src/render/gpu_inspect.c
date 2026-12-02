@@ -162,7 +162,7 @@ bool box_gpu_read_texture(
         float *dst = out + (size_t)y * width * channels;
         if (half) {
             for (x = 0; x < width * channels; x ++) {
-                dst[x] = box_gpu_half_to_float(((const uint16_t*)line)[x]);
+                dst[x] = box_half_to_float(((const uint16_t*)line)[x]);
             }
         } else {
             ecs_os_memcpy(dst, line, (ecs_size_t)row);

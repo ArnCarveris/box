@@ -11,6 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "texture_read.h"
 
 /** An 8x4 RGBA image whose texel (x, y) is (16 + 32 x, 32 + 64 y, 255 - 24 (x + y), 255) */
 #define IMAGE_8X4 "test/assets/textures/graph/image_8x4.png"
@@ -185,10 +186,10 @@ static float* tg_read(
                 test_uint(r->texture, tex);
                 test_int(r->width, width);
                 test_int(r->height, height);
-                result = r->texels;
-            } else {
-                ecs_os_free(r->texels);
+                result = texture_read_floats(r);
             }
+
+            ecs_os_free(r->texels);
         }
     }
 
