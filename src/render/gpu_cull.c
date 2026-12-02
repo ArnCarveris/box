@@ -137,6 +137,7 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->glass, box_gpu_cull_glass_t, 0);
     ecs_vec_init_t(NULL, &c->status, box_render_cull_status_t, 0);
     ecs_vec_init_t(NULL, &c->views, box_gpu_cull_view_t, 0);
+    ecs_map_init(&c->view_index, NULL);
     ecs_vec_init_t(NULL, &c->draws, box_gpu_cull_draw_t, 0);
     ecs_vec_init_t(NULL, &c->dispatches, box_gpu_cull_dispatch_t, 0);
     ecs_vec_init_t(NULL, &c->uniform_data, uint8_t, 0);
@@ -217,6 +218,7 @@ void box_gpu_cull_fini(
     ecs_os_mutex_unlock(gpu->lock);
     box_gpu_hiz_fini(gpu);
     ecs_vec_fini_t(NULL, &c->views, box_gpu_cull_view_t);
+    ecs_map_fini(&c->view_index);
     ecs_vec_fini_t(NULL, &c->draws, box_gpu_cull_draw_t);
     ecs_vec_fini_t(NULL, &c->dispatches, box_gpu_cull_dispatch_t);
     ecs_vec_fini_t(NULL, &c->uniform_data, uint8_t);
@@ -1220,17 +1222,14 @@ const box_gpu_cull_view_t* box_gpu_cull_view(
 {
     box_gpu_cull_t *c = &gpu->cull;
     const box_gpu_cull_view_t *result = NULL;
-    int32_t i, count = ecs_vec_count(&c->views);
     if (!c->bound || !c->parallel) {
         goto done;
     }
 
-    for (i = 0; i < count; i ++) {
-        const box_gpu_cull_view_t *cv = ecs_vec_get_t(&c->views, box_gpu_cull_view_t, i);
-        if (cv->slot == slot && cv->cascade == cascade) {
-            result = cv;
-            break;
-        }
+    const ecs_map_val_t *index = ecs_map_get(&c->view_index,
+        BOX_GPU_CULL_VIEW_KEY(slot, cascade));
+    if (index) {
+        result = ecs_vec_get_t(&c->views, box_gpu_cull_view_t, (int32_t)*index - 1);
     }
 
 done:
@@ -1674,19 +1673,11 @@ static bool box_gpu_cull_stats_read(
     box_render_cull_stats_t *out)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
     ecs_vec_t args = {0};
     int32_t i, d, l;
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_cull_stats needs RenderSettings.main_thread and box_render_sync");
-    if (!renders) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_stats");
+    if (!gpu) {
         goto done;
     }
 
@@ -1840,61 +1831,3 @@ bool box_render_gpu_cull_stats(
 }
 
 #endif
-
-/** Write the CullStatus of the views whose counters the GPU backend read back.
- *
- * A status older than the frame a view's CullStatus already has is dropped: copies finish in
- * any order and a take empties the backend's list between two of them.
- *
- * @param it The iterator of the system, its ctx a vector of box_render_cull_status_t
- */
-static void BoxRenderCullStatus(
-    ecs_iter_t *it)
-{
-    ecs_vec_t *statuses = it->ctx;
-    int32_t i;
-    if (!box_render_gpu_cull_status(it->world, statuses)) {
-        goto done;
-    }
-
-    for (i = 0; i < ecs_vec_count(statuses); i ++) {
-        const box_render_cull_status_t *st = ecs_vec_get_t(
-            statuses, box_render_cull_status_t, i);
-        const CullStatus *cur = ecs_is_alive(it->world, st->view)
-            ? ecs_get(it->world, st->view, CullStatus) : NULL;
-        if (ecs_is_alive(it->world, st->view) && ecs_has(it->world, st->view, View) &&
-            (!cur || cur->frame <= st->status.frame))
-        {
-            ecs_set_ptr(it->stage, st->view, CullStatus, &st->status);
-        }
-    }
-
-done:
-    return;
-}
-
-/** Free the vector of the status system.
- *
- * @param ctx The vector
- */
-static void box_render_cull_status_free(
-    void *ctx)
-{
-    ecs_vec_t *statuses = ctx;
-    ecs_vec_fini_t(NULL, statuses, box_render_cull_status_t);
-    ecs_os_free(statuses);
-}
-
-void box_render_cull_status_init(
-    ecs_world_t *world)
-{
-    ecs_vec_t *statuses = ecs_os_calloc_t(ecs_vec_t);
-    ecs_vec_init_t(NULL, statuses, box_render_cull_status_t, 0);
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "CullStatuses" }),
-        .phase = EcsOnLoad,
-        .run = BoxRenderCullStatus,
-        .ctx = statuses,
-        .ctx_free = box_render_cull_status_free
-    });
-}

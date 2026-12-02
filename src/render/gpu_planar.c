@@ -981,21 +981,14 @@ bool box_render_gpu_read_planar(
     int32_t count)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    uint16_t *texels = NULL;
     const box_gpu_planar_image_t *img = NULL;
     int32_t i;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_planar");
+    if (!gpu) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_planar needs RenderSettings.main_thread and box_render_sync");
-    for (i = 0; renders && gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img;
-        i ++)
-    {
+    for (i = 0; gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img; i ++) {
         const box_gpu_planar_image_t *candidate = *ecs_vec_get_t(
             &gpu->planar->images, box_gpu_planar_image_t*, i);
         if (candidate->view == view && candidate->slot == slot) {
@@ -1024,36 +1017,9 @@ bool box_render_gpu_read_planar(
         goto done;
     }
 
-    uint32_t x, y, w = img->width, h = img->height, row = w * 8;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * h
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = img->color,
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = h },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ w, h, 1 });
-    box_gpu_submit(gpu, encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * h));
-    result = box_gpu_read(gpu, buffer, 0, stride * h, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < h; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < w * 4; x ++) {
-            out[(size_t)y * w * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
+    result = box_gpu_read_rgba16f(gpu, img->color, (WGPUOrigin3D){0}, img->width, img->height,
+        out);
 done:
-    ecs_os_free(texels);
 
     return result;
 }

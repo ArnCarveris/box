@@ -15,9 +15,6 @@
 /** Format of every atmosphere LUT */
 #define BOX_GPU_ATMOS_FORMAT (WGPUTextureFormat_RGBA16Float)
 
-/** Bytes of a texel of an atmosphere LUT */
-#define BOX_GPU_ATMOS_TEXEL (8)
-
 /** Bytes of the uniform buffer of an atmosphere pass */
 #define BOX_GPU_ATMOS_UNIFORMS (1024)
 
@@ -1612,6 +1609,22 @@ bool box_gpu_atmosphere_draw_sky(
     return s && box_gpu_atmos_sky_record(gpu, pass, format, l, s, s->uniforms);
 }
 
+WGPUTexture box_gpu_atmosphere_lut(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    box_render_atmos_pass_t lut)
+{
+    const box_gpu_atmos_luts_t *l = gpu->atmosphere
+        ? ecs_map_get_deref(&gpu->atmosphere->luts, box_gpu_atmos_luts_t, handle)
+        : NULL;
+    WGPUTexture result = NULL;
+    if (l && l->revision) {
+        result = lut == BOX_RENDER_ATMOS_TRANSMITTANCE ? l->transmittance : l->multi;
+    }
+
+    return result;
+}
+
 void box_gpu_atmosphere_sweep(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
@@ -1625,92 +1638,6 @@ void box_gpu_atmosphere_sweep(
             ecs_vec_remove_t(&a->views, box_gpu_atmos_view_t*, i);
         }
     }
-}
-
-bool box_render_gpu_read_atmosphere(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_atmos_pass_t lut,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    box_render_gpu_stats_t stats;
-    uint16_t *texels = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready ||
-        (lut != BOX_RENDER_ATMOS_TRANSMITTANCE && lut != BOX_RENDER_ATMOS_MULTI))
-    {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_atmosphere needs RenderSettings.main_thread and box_render_sync");
-    box_gpu_atmos_luts_t *l = renders && gpu->atmosphere
-        ? ecs_map_get_deref(&gpu->atmosphere->luts, box_gpu_atmos_luts_t, handle)
-        : NULL;
-    bool transmittance = lut == BOX_RENDER_ATMOS_TRANSMITTANCE;
-    uint32_t width = transmittance
-        ? BOX_RENDER_ATMOS_TRANSMITTANCE_WIDTH
-        : BOX_RENDER_ATMOS_MULTI_WIDTH;
-    uint32_t height = transmittance
-        ? BOX_RENDER_ATMOS_TRANSMITTANCE_HEIGHT
-        : BOX_RENDER_ATMOS_MULTI_HEIGHT;
-    if (!l || !l->revision || (int64_t)width * height * 4 > count) {
-        goto done;
-    }
-
-    uint32_t x, y, row = width * BOX_GPU_ATMOS_TEXEL;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * height
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = transmittance ? l->transmittance : l->multi,
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = height },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ width, height, 1 });
-    box_gpu_submit(gpu, encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * height));
-    result = box_gpu_read(gpu, buffer, 0, stride * height, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < height; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < width * 4; x ++) {
-            out[(size_t)y * width * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
-done:
-    ecs_os_free(texels);
-
-    return result;
-}
-
-#else
-
-bool box_render_gpu_read_atmosphere(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_atmos_pass_t lut,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)handle;
-    (void)lut;
-    (void)out;
-    (void)count;
-
-    return false;
 }
 
 #endif

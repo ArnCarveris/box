@@ -20,9 +20,6 @@
 /** Cubemap faces, each a layer of the texture */
 #define BOX_GPU_ENVIRONMENT_FACES (6)
 
-/** Bytes of a texel of BOX_GPU_ENVIRONMENT_FORMAT */
-#define BOX_GPU_ENVIRONMENT_TEXEL (8)
-
 /** Face edge in texels of the mip level the SH is projected from at most */
 #define BOX_GPU_ENVIRONMENT_SH_SIZE (16)
 
@@ -693,20 +690,9 @@ static const box_gpu_environment_t* box_gpu_environment_read(
     const char *fn,
     box_gpu_t **gpu)
 {
-    const box_gpu_environment_t *result = NULL;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
+    *gpu = box_gpu_inspect(world, fn);
 
-    *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == (*gpu)->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "%s needs RenderSettings.main_thread and box_render_sync", fn);
-    (void)fn;
-    result = renders ? box_gpu_environment_get(*gpu, handle) : NULL;
-done:
-    return result;
+    return *gpu ? box_gpu_environment_get(*gpu, handle) : NULL;
 }
 
 bool box_render_gpu_read_environment(
@@ -717,7 +703,6 @@ bool box_render_gpu_read_environment(
     int32_t count)
 {
     bool result = false;
-    uint16_t *texels = NULL;
     box_gpu_t *gpu = NULL;
     const box_gpu_environment_t *e = face < BOX_GPU_ENVIRONMENT_FACES
         ? box_gpu_environment_read(world, handle, "box_render_gpu_read_environment", &gpu)
@@ -726,37 +711,9 @@ bool box_render_gpu_read_environment(
         goto done;
     }
 
-    uint32_t x, y, size = e->chain.resolution, row = size * BOX_GPU_ENVIRONMENT_TEXEL;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * size
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    wgpuCommandEncoderCopyTextureToBuffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = e->chain.texture,
-            .origin = { 0, 0, face },
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = size },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ size, size, 1 });
-    box_gpu_submit(gpu, encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * size));
-    result = box_gpu_read(gpu, buffer, 0, stride * size, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < size; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < size * 4; x ++) {
-            out[(size_t)y * size * 4 + x] = box_gpu_half_to_float(line[x]);
-        }
-    }
-
+    result = box_gpu_read_rgba16f(gpu, e->chain.texture, (WGPUOrigin3D){ 0, 0, face },
+        e->chain.resolution, e->chain.resolution, out);
 done:
-    ecs_os_free(texels);
 
     return result;
 }

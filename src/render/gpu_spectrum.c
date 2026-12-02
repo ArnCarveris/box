@@ -701,7 +701,7 @@ bool box_render_gpu_read_spectrum(
     int32_t count)
 {
     bool result = false;
-    box_gpu_t *gpu = box_gpu_water_backend(world);
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_spectrum");
     const box_gpu_spectrum_t *f = gpu && gpu->spectra
         ? (const box_gpu_spectrum_t*)box_gpu_water_find(&gpu->spectra->spectra, water, 0, true)
         : NULL;
@@ -735,7 +735,7 @@ bool box_render_gpu_spectrum_fft(
     float *out)
 {
     bool result = false;
-    box_gpu_t *gpu = box_gpu_water_backend(world);
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_spectrum_fft");
     box_gpu_spectrum_t f = {0};
     if (!gpu || !gpu->spectra || resolution < BOX_MATERIAL_SPECTRUM_RESOLUTION_MIN ||
         resolution > BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX ||

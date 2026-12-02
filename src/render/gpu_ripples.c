@@ -1108,7 +1108,7 @@ static bool box_gpu_ripples_read(
 {
     bool result = false;
     float *texels = NULL;
-    box_gpu_t *gpu = box_gpu_water_backend(world);
+    box_gpu_t *gpu = box_gpu_inspect(world, "reading ripples");
     const box_gpu_ripple_field_t *f = gpu && gpu->ripples
         ? (const box_gpu_ripple_field_t*)box_gpu_water_find(&gpu->ripples->fields, water, 0, true)
         : NULL;

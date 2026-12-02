@@ -446,6 +446,7 @@ void PointShadow_range_culls_casters(void) {
     stbi_image_free(px);
 
     box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats_detail(world, true), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);

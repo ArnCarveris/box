@@ -8,6 +8,7 @@
 
 #include "gpu_environment.h"
 #include "../app/load.h"
+#include <math.h>
 
 #ifdef BOX_RENDER_WGPU
 
@@ -912,6 +913,30 @@ float box_gpu_half_to_float(
     ecs_os_memcpy(&result, &bits, ECS_SIZEOF(float));
 done:
     return result;
+}
+
+void box_gpu_origin_split(
+    const double origin[3],
+    int32_t out[4])
+{
+    const double units = (double)(1 << BOX_GPU_ORIGIN_REST_BITS);
+    uint32_t rests = 0;
+    int32_t k;
+    for (k = 0; k < 3; k ++) {
+        double v = isfinite(origin[k]) ? origin[k] : 0.0;
+        v = v < -2147483648.0 ? -2147483648.0 : v > 2147483647.0 ? 2147483647.0 : v;
+        double whole = floor(v);
+        double rest = round((v - whole) * units);
+        if (rest >= units) {
+            rest = 0.0;
+            whole += whole < 2147483647.0 ? 1.0 : 0.0;
+        }
+
+        out[k] = (int32_t)whole;
+        rests |= (uint32_t)rest << (k * BOX_GPU_ORIGIN_REST_BITS);
+    }
+
+    out[3] = (int32_t)rests;
 }
 
 void box_gpu_count(

@@ -419,9 +419,6 @@ done:
 /** Bindings of the bind group of a sampled terrain (terrain_sample.wgsl) */
 #define BOX_GPU_TERRAIN_SAMPLE_BINDINGS (4)
 
-/** Bytes of the grid of a sampled terrain without cells */
-#define BOX_GPU_TERRAIN_SAMPLE_EMPTY (16u)
-
 _Static_assert(sizeof(box_gpu_terrain_sample_level_t) == 32,
     "TerrainSampleLevel of terrain_sample.wgsl");
 _Static_assert(sizeof(box_gpu_terrain_sample_params_t) == 640,
@@ -785,129 +782,6 @@ WGPUBindGroup box_gpu_terrain_sample_group(
     if (!terrain) {
         result = box_gpu_terrain_none(gpu);
     }
-
-    return result;
-}
-
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups)
-{
-    bool result = false;
-    box_render_gpu_stats_t stats;
-    box_shader_output_t code = {0};
-    WGPUShaderModule module = NULL;
-    WGPUBindGroupLayout layout = NULL;
-    WGPUPipelineLayout pipeline_layout = NULL;
-    WGPUComputePipeline pipeline = NULL;
-    WGPUBuffer input = NULL, output = NULL;
-    WGPUBindGroup group = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready || !out_size || (out_size & 3) ||
-        (in_size & 3) || !groups)
-    {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_terrain_compute needs RenderSettings.main_thread and box_render_sync");
-    WGPUBindGroup sampled = renders ? box_gpu_terrain_sample_group(gpu, terrain) : NULL;
-    if (!sampled) {
-        goto done;
-    }
-
-    if (box_shader_preprocess(&(box_shader_desc_t){ .path = path }, &code)) {
-        ecs_err("%s", code.error ? code.error : path);
-        goto done;
-    }
-
-    WGPUShaderSourceWGSL wgsl = {
-        .chain = { .sType = WGPUSType_ShaderSourceWGSL },
-        .code = { .data = code.code, .length = WGPU_STRLEN }
-    };
-    module = wgpuDeviceCreateShaderModule(gpu->device, &(WGPUShaderModuleDescriptor){
-        .nextInChain = &wgsl.chain,
-        .label = { .data = path, .length = WGPU_STRLEN }
-    });
-    WGPUBindGroupLayoutEntry entries[2] = {
-        {
-            .binding = 0,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_ReadOnlyStorage }
-        },
-        {
-            .binding = 1,
-            .visibility = WGPUShaderStage_Compute,
-            .buffer = { .type = WGPUBufferBindingType_Storage }
-        }
-    };
-    layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &(WGPUBindGroupLayoutDescriptor){
-        .entryCount = 2,
-        .entries = entries
-    });
-    WGPUBindGroupLayout layouts[2] = { gpu->terrain_sample_layout, layout };
-    pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
-        &(WGPUPipelineLayoutDescriptor){
-            .bindGroupLayoutCount = 2,
-            .bindGroupLayouts = layouts
-        });
-    pipeline = wgpuDeviceCreateComputePipeline(gpu->device, &(WGPUComputePipelineDescriptor){
-        .layout = pipeline_layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-        }
-    });
-    uint64_t in_bytes = in_size ? in_size : BOX_GPU_TERRAIN_SAMPLE_EMPTY;
-    input = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
-        .size = in_bytes
-    });
-    if (in_size) {
-        wgpuQueueWriteBuffer(gpu->queue, input, 0, in, in_size);
-    }
-
-    output = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc,
-        .size = out_size
-    });
-    WGPUBindGroupEntry bindings[2] = {
-        { .binding = 0, .buffer = input, .size = in_bytes },
-        { .binding = 1, .buffer = output, .size = out_size }
-    };
-    group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = layout,
-        .entryCount = 2,
-        .entries = bindings
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
-        "terrain");
-    wgpuComputePassEncoderSetPipeline(pass, pipeline);
-    wgpuComputePassEncoderSetBindGroup(pass, 0, sampled, 0, NULL);
-    wgpuComputePassEncoderSetBindGroup(pass, 1, group, 0, NULL);
-    wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
-    wgpuComputePassEncoderEnd(pass);
-    wgpuComputePassEncoderRelease(pass);
-    box_gpu_submit(gpu, encoder);
-    result = box_gpu_read(gpu, output, 0, out_size, out);
-done:
-    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(output, wgpuBufferRelease);
-    BOX_GPU_RELEASE(input, wgpuBufferRelease);
-    BOX_GPU_RELEASE(pipeline, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(module, wgpuShaderModuleRelease);
-
-    box_shader_output_fini(&code);
 
     return result;
 }
@@ -1698,30 +1572,6 @@ done:
     ecs_os_free(keys);
     ecs_os_free(params);
     ecs_os_free(slots);
-}
-
-#else
-
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups)
-{
-    (void)world;
-    (void)terrain;
-    (void)path;
-    (void)in;
-    (void)in_size;
-    (void)out;
-    (void)out_size;
-    (void)groups;
-
-    return false;
 }
 
 #endif

@@ -1029,6 +1029,12 @@ static void box_gpu_cull_group_add(
         cv->flags = fd->flags & ~BOX_GPU_CULL_HISTORY;
         cv->counter = (uint32_t)(g->first_view + f);
         cv->report = fd->report;
+        ecs_map_val_t *index = ecs_map_ensure(&c->view_index,
+            BOX_GPU_CULL_VIEW_KEY(fd->slot, fd->cascade));
+        if (!*index) {
+            *index = (ecs_map_val_t)(g->first_view + f + 1);
+        }
+
         if ((fd->flags & BOX_GPU_CULL_HISTORY) && history && hiz && hist < 0) {
             hist = f;
             cv->flags |= BOX_GPU_CULL_HISTORY;
@@ -1446,6 +1452,7 @@ void box_gpu_cull_reset(
 {
     box_gpu_cull_t *c = &gpu->cull;
     ecs_vec_clear(&c->views);
+    ecs_map_clear(&c->view_index);
     ecs_vec_clear(&c->groups);
     ecs_vec_clear(&c->draws);
     ecs_vec_clear(&c->dispatches);

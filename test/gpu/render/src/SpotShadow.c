@@ -361,6 +361,7 @@ void SpotShadow_light_view_culls_casters(void) {
     test_assert(spot_red(px, 32, 32) < SPOT_DARK);
     stbi_image_free(px);
 
+    test_bool(box_render_gpu_stats_detail(world, true), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);

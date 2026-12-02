@@ -108,15 +108,6 @@ box_gpu_water_entry_t* box_gpu_water_ensure(
     ecs_entity_t scene,
     bool *created);
 
-/** Get the backend of a world to read a water field from: one that renders on the calling
- * thread and has a device.
- *
- * @param world The world
- * @return The backend, NULL when it is not ready
- */
-box_gpu_t* box_gpu_water_backend(
-    ecs_world_t *world);
-
 /** Create the layouts and placeholder of the spectra of WaterSpectrum.
  *
  * @param gpu The backend

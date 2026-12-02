@@ -305,16 +305,8 @@ bool box_render_gpu_read_buffer(
     void *out)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready || !size || (offset | size) & 3) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_buffer needs RenderSettings.main_thread and box_render_sync");
-    if (!renders) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_buffer");
+    if (!gpu || !size || (offset | size) & 3) {
         goto done;
     }
 
@@ -333,16 +325,8 @@ uint64_t box_render_gpu_buffer_size(
     uint32_t handle)
 {
     uint64_t result = 0;
-    box_render_gpu_stats_t stats;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_buffer_size needs RenderSettings.main_thread and box_render_sync");
-    if (!renders) {
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_buffer_size");
+    if (!gpu) {
         goto done;
     }
 

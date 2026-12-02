@@ -252,30 +252,6 @@ void box_gpu_shadow_cascade_uniforms(
     u->shadow_offset[index] = normal_offset * cascade->texel;
 }
 
-void box_gpu_origin_split(
-    const double origin[3],
-    int32_t out[4])
-{
-    const double units = (double)(1 << BOX_GPU_ORIGIN_REST_BITS);
-    uint32_t rests = 0;
-    int32_t k;
-    for (k = 0; k < 3; k ++) {
-        double v = isfinite(origin[k]) ? origin[k] : 0.0;
-        v = v < -2147483648.0 ? -2147483648.0 : v > 2147483647.0 ? 2147483647.0 : v;
-        double whole = floor(v);
-        double rest = round((v - whole) * units);
-        if (rest >= units) {
-            rest = 0.0;
-            whole += whole < 2147483647.0 ? 1.0 : 0.0;
-        }
-
-        out[k] = (int32_t)whole;
-        rests |= (uint32_t)rest << (k * BOX_GPU_ORIGIN_REST_BITS);
-    }
-
-    out[3] = (int32_t)rests;
-}
-
 /** Write the render origin into the uniforms of a cascade, tile or
  * octant of the shadow pass at BOX_GPU_SHADOW_ORIGIN (box_gpu_origin_split).
  *
@@ -1596,7 +1572,8 @@ done:
 }
 
 /** Copy the draw arguments the cull of the tiles wrote and remember the draws of each tile, so
- * box_render_gpu_cull_tile can read what each tile kept.
+ * box_render_gpu_cull_tile can read what each tile kept. Runs only while the detail stats are
+ * on (box_render_gpu_stats_detail).
  *
  * @param gpu The backend
  * @param encoder The encoder, after the cull dispatches
@@ -1657,6 +1634,7 @@ void box_gpu_atlas_render(
 {
     int32_t i, count = ecs_vec_count(&packet->shadow_atlases);
     WGPURenderPipeline pipeline = NULL;
+    bool detail;
     ecs_vec_clear(&gpu->atlas_reads);
     if (!count || !ecs_vec_count(&packet->shadow_tiles)) {
         goto done;
@@ -1664,6 +1642,7 @@ void box_gpu_atlas_render(
 
     ecs_os_mutex_lock(gpu->lock);
     gpu->shadow_core = gpu->shadow_core_request;
+    detail = gpu->stats_detail;
     ecs_os_mutex_unlock(gpu->lock);
     pipeline = box_gpu_shadow_pipeline(gpu);
     if (!pipeline) {
@@ -1699,7 +1678,10 @@ void box_gpu_atlas_render(
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder, NULL);
     bool culled = !ecs_vec_count(&gpu->cull.views) || (gpu->cull.bound && gpu->cull.parallel);
-    box_gpu_atlas_counts(gpu, encoder, packet);
+    if (detail) {
+        box_gpu_atlas_counts(gpu, encoder, packet);
+    }
+
     for (i = 0; i < count; i ++) {
         box_gpu_atlas_pass(gpu, encoder, packet, i, group, culled);
     }
@@ -1708,76 +1690,6 @@ void box_gpu_atlas_render(
     wgpuBindGroupRelease(group);
 done:
     return;
-}
-
-bool box_render_gpu_cull_tile(
-    ecs_world_t *world,
-    int32_t tile,
-    box_render_cull_stats_t *out)
-{
-    bool result = false;
-    box_render_gpu_stats_t stats;
-    ecs_vec_t args = {0};
-    uint32_t words = 0;
-    int32_t i;
-    ecs_os_memset_t(out, 0, box_render_cull_stats_t);
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_cull_tile needs RenderSettings.main_thread and box_render_sync");
-    if (!renders || !gpu->atlas_counts) {
-        goto done;
-    }
-
-    for (i = 0; i < ecs_vec_count(&gpu->atlas_reads); i ++) {
-        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
-        if (r->tile == tile && (r->args + 1) * BOX_GPU_CULL_ARGS > words) {
-            words = (r->args + 1) * BOX_GPU_CULL_ARGS;
-        }
-    }
-
-    if (!words || words * sizeof(uint32_t) > gpu->atlas_counts_size) {
-        goto done;
-    }
-
-    ecs_vec_init_t(NULL, &args, uint32_t, (int32_t)words);
-    ecs_vec_set_count_t(NULL, &args, uint32_t, (int32_t)words);
-    uint32_t *counts = ecs_vec_first(&args);
-    if (!box_gpu_read(gpu, gpu->atlas_counts, 0, words * (uint32_t)sizeof(uint32_t), counts)) {
-        goto done;
-    }
-
-    for (i = 0; i < ecs_vec_count(&gpu->atlas_reads); i ++) {
-        const box_gpu_atlas_read_t *r = ecs_vec_get_t(&gpu->atlas_reads, box_gpu_atlas_read_t, i);
-        if (r->tile == tile) {
-            out->tested += (int32_t)r->count;
-            out->visible += (int32_t)counts[r->args * BOX_GPU_CULL_ARGS + 1];
-            result = true;
-        }
-    }
-
-done:
-    ecs_vec_fini_t(NULL, &args, uint32_t);
-
-    return result;
-}
-
-#else
-
-bool box_render_gpu_cull_tile(
-    ecs_world_t *world,
-    int32_t tile,
-    box_render_cull_stats_t *out)
-{
-    (void)world;
-    (void)tile;
-    ecs_os_memset_t(out, 0, box_render_cull_stats_t);
-
-    return false;
 }
 
 #endif

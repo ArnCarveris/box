@@ -111,24 +111,6 @@ box_gpu_water_entry_t* box_gpu_water_ensure(
     return result;
 }
 
-box_gpu_t* box_gpu_water_backend(
-    ecs_world_t *world)
-{
-    box_render_gpu_stats_t stats;
-    box_gpu_t *result = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    result = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == result->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "reading a water field needs RenderSettings.main_thread and box_render_sync");
-    result = renders ? result : NULL;
-done:
-    return result;
-}
-
 void box_gpu_water_fields_init(
     box_gpu_t *gpu)
 {

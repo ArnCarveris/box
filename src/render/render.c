@@ -604,6 +604,50 @@ static void BoxRenderSubmit(
     }
 }
 
+/** Write the CullStatus of the views whose counters the GPU backend read back.
+ *
+ * A status older than the frame a view's CullStatus already has is dropped: copies finish in
+ * any order and a take empties the backend's list between two of them.
+ *
+ * @param it The iterator of the system, its ctx a vector of box_render_cull_status_t
+ */
+static void BoxRenderCullStatus(
+    ecs_iter_t *it)
+{
+    ecs_vec_t *statuses = it->ctx;
+    int32_t i;
+    if (!box_render_gpu_cull_status(it->world, statuses)) {
+        goto done;
+    }
+
+    for (i = 0; i < ecs_vec_count(statuses); i ++) {
+        const box_render_cull_status_t *st = ecs_vec_get_t(
+            statuses, box_render_cull_status_t, i);
+        const CullStatus *cur = ecs_is_alive(it->world, st->view)
+            ? ecs_get(it->world, st->view, CullStatus) : NULL;
+        if (ecs_is_alive(it->world, st->view) && ecs_has(it->world, st->view, View) &&
+            (!cur || cur->frame <= st->status.frame))
+        {
+            ecs_set_ptr(it->stage, st->view, CullStatus, &st->status);
+        }
+    }
+
+done:
+    return;
+}
+
+/** Free the vector of the status system.
+ *
+ * @param ctx The vector
+ */
+static void box_render_cull_status_free(
+    void *ctx)
+{
+    ecs_vec_t *statuses = ctx;
+    ecs_vec_fini_t(NULL, statuses, box_render_cull_status_t);
+    ecs_os_free(statuses);
+}
+
 void BoxRenderImport(
     ecs_world_t *world)
 {
@@ -692,7 +736,17 @@ void BoxRenderImport(
     box_render_bake_init(world);
     box_render_reflect_init(world);
     box_render_shadows_init(world);
-    box_render_cull_status_init(world);
+
+    ecs_vec_t *statuses = ecs_os_calloc_t(ecs_vec_t);
+    ecs_vec_init_t(NULL, statuses, box_render_cull_status_t, 0);
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "CullStatuses" }),
+        .phase = EcsOnLoad,
+        .run = BoxRenderCullStatus,
+        .ctx = statuses,
+        .ctx_free = box_render_cull_status_free
+    });
+
     box_render_effects_init(world);
     box_render_atmosphere_views_init(world);
     box_render_environment_init(world);

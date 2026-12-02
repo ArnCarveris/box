@@ -429,6 +429,9 @@ static inline void box_gpu_api_copy_buffer(
 /** Bytes a row of a texture to buffer copy is aligned to */
 #define BOX_GPU_ROW_ALIGN (256)
 
+/** Bytes of the grid of a sampled terrain without cells */
+#define BOX_GPU_TERRAIN_SAMPLE_EMPTY (16u)
+
 /** Depth format of the views, cleared to 0 and compared with greater for reversed Z */
 #define BOX_GPU_DEPTH_FORMAT (WGPUTextureFormat_Depth32Float)
 
@@ -988,6 +991,10 @@ typedef struct box_gpu_cull_view_t {
                                      *   history still runs, so the GPU counts those */
 } box_gpu_cull_view_t;
 
+/** Key of a cull view in box_gpu_cull_t::view_index, by its slot and cascade */
+#define BOX_GPU_CULL_VIEW_KEY(slot, cascade) \
+    (((uint64_t)(uint32_t)(slot) << 32) | (uint64_t)(uint32_t)(cascade))
+
 /** A batch a cull view draws: where its visible instances and its draw arguments are */
 typedef struct box_gpu_cull_draw_t {
     int32_t batch;                  /**< Index of the batch in the packet */
@@ -1333,6 +1340,8 @@ typedef struct box_gpu_cull_t {
                                      *   view with transmissive draws (box_gpu_cull_glass_hidden) */
     int64_t frame;                  /**< Frame of the packet of the target being rendered */
     ecs_vec_t views;                /**< box_gpu_cull_view_t of the target */
+    ecs_map_t view_index;           /**< Index plus one in views of the first view of each
+                                     *   slot and cascade, by BOX_GPU_CULL_VIEW_KEY */
     ecs_vec_t draws;                /**< box_gpu_cull_draw_t of the target */
     ecs_vec_t dispatches;           /**< box_gpu_cull_dispatch_t of the target */
     ecs_vec_t uniform_data;         /**< Bytes of the uniforms of the dispatches */

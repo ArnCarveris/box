@@ -2346,6 +2346,18 @@ bool box_gpu_atmosphere_draw_sky(
     WGPUTextureFormat format,
     const box_render_view_t *v);
 
+/** Get the transmittance or multiple scattering LUT of an atmosphere.
+ *
+ * @param gpu The backend
+ * @param handle Handle of the atmosphere
+ * @param lut BOX_RENDER_ATMOS_TRANSMITTANCE or BOX_RENDER_ATMOS_MULTI
+ * @return The texture of the LUT, NULL until it is built
+ */
+WGPUTexture box_gpu_atmosphere_lut(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    box_render_atmos_pass_t lut);
+
 /** Release the sky view and aerial perspective of the views the targets of a packet did not
  * render with an atmosphere.
  *
@@ -3582,6 +3594,38 @@ bool box_gpu_read(
     uint32_t offset,
     uint32_t size,
     void *out);
+
+/** Get the backend of a world for a readback from the main thread, the preamble of every
+ * box_render_gpu_read_* and test readback.
+ *
+ * Asserts that the main thread renders, with RenderSettings.main_thread and box_render_sync.
+ *
+ * @param world The world
+ * @param fn Name of the readback, for the assert
+ * @return The backend, NULL when the world renders without a ready GPU backend or on another
+ * thread
+ */
+box_gpu_t* box_gpu_inspect(
+    ecs_world_t *world,
+    const char *fn);
+
+/** Copy a region of one layer of an RGBA16Float texture into floats, waiting for the copy.
+ *
+ * @param gpu The backend
+ * @param texture The texture, with CopySrc usage
+ * @param origin Texel and layer of the region
+ * @param width Width of the region
+ * @param height Height of the region
+ * @param out Receives width * height * 4 floats, row by row
+ * @return Whether the texels were copied
+ */
+bool box_gpu_read_rgba16f(
+    box_gpu_t *gpu,
+    WGPUTexture texture,
+    WGPUOrigin3D origin,
+    uint32_t width,
+    uint32_t height,
+    float *out);
 
 /** Record a copy of a presented image into the readback buffer of its target.
  *
