@@ -579,7 +579,9 @@ typedef struct box_draw_batch_t {
     bool world_dirty;       /**< A slot, its transform or its surface changed since the world
                              *   bounds were computed */
     bool world_valid;       /**< world_min, world_max and world_radius hold the world bounds */
-    float world_local[6];   /**< Local center and extent the world bounds were computed with */
+    float local[6];         /**< Local center and extent every slot is bounded with, computed
+                             *   once per send (box_draws_batch_local) */
+    bool local_valid;       /**< local holds the bounds of the surfaces or of the mesh */
     float world_min[3];     /**< Minimum corner of the world bounds of its slots, padded */
     float world_max[3];     /**< Maximum corner of the world bounds of its slots, padded */
     float world_radius;     /**< Largest radius of the world box of a slot, padded */
@@ -2941,6 +2943,17 @@ void box_draws_send_nearest(
  * @param cache The mesh cache
  */
 void box_draws_bounds(
+    box_draw_batch_t *b,
+    box_mesh_cache_t *cache);
+
+/** Compute the local box of a ready batch for this send (box_draw_batch_t.local), from the
+ * bounds of its parametric surfaces or of its mesh, and mark its world bounds dirty when it
+ * changed.
+ *
+ * @param b The batch
+ * @param cache The mesh cache
+ */
+void box_draws_batch_local(
     box_draw_batch_t *b,
     box_mesh_cache_t *cache);
 

@@ -532,6 +532,19 @@ void box_draws_wind(
     }
 }
 
+void box_draws_batch_local(
+    box_draw_batch_t *b,
+    box_mesh_cache_t *cache)
+{
+    float local[6] = {0};
+    bool valid = box_draws_local_box(b, cache, local);
+    if (valid != b->local_valid || ecs_os_memcmp(local, b->local, ECS_SIZEOF(local))) {
+        ecs_os_memcpy(b->local, local, ECS_SIZEOF(local));
+        b->local_valid = valid;
+        b->world_dirty = true;
+    }
+}
+
 void box_draws_world_bounds(
     const box_render_draws_t *d,
     box_draw_batch_t *b,
@@ -540,7 +553,8 @@ void box_draws_world_bounds(
 {
     const box_render_transform_t *t = ecs_vec_first(&b->transforms);
     int32_t i, r, count = ecs_vec_count(&b->transforms);
-    float local[6], radius = 0.0f;
+    const float *local = b->local;
+    float radius = 0.0f;
     vec3 lo = { FLT_MAX, FLT_MAX, FLT_MAX }, hi = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     bool finite = true;
     if (!wanted || !box_draws_world_bounded(b) || !count) {
@@ -556,43 +570,25 @@ void box_draws_world_bounds(
         goto done;
     }
 
-    if (b->bounded) {
-        glm_vec3_copy(b->center, local);
-        glm_vec3_copy(b->extent, &local[3]);
-    } else {
-        const box_mesh_t *mesh = box_mesh_cache_get(cache, b->key.mesh);
-        if (!mesh || !mesh->vertex_count) {
-            b->world_valid = false;
-            goto done;
-        }
-
-        for (r = 0; r < 3; r ++) {
-            local[r] = (mesh->min[r] + mesh->max[r]) * 0.5f;
-            local[3 + r] = (mesh->max[r] - mesh->min[r]) * 0.5f;
-        }
+    if (!b->local_valid) {
+        b->world_valid = false;
+        goto done;
     }
 
     if (!b->key.dynamic_transform && !b->world_dirty && b->world_valid &&
-        b->world_wind == b->wind_reach &&
-        !ecs_os_memcmp(local, b->world_local, ECS_SIZEOF(local)))
+        b->world_wind == b->wind_reach)
     {
         goto done;
     }
 
     for (i = 0; i < count; i ++) {
-        float extent2 = 0.0f;
-        vec3 offset;
-        box_render_transform_offset(&t[i], NULL, offset);
+        float extent2 = 0.0f, center[3], extent[3];
+        box_draws_place_box(&t[i], NULL, local, &local[3], center, extent);
         for (r = 0; r < 3; r ++) {
-            const float *row = t[i].rows[r];
-            float center = row[0] * local[0] + row[1] * local[1] + row[2] * local[2] +
-                offset[r];
-            float extent = fabsf(row[0]) * local[3] + fabsf(row[1]) * local[4] +
-                fabsf(row[2]) * local[5];
-            finite = finite && isfinite(center) && isfinite(extent);
-            lo[r] = glm_min(lo[r], center - extent);
-            hi[r] = glm_max(hi[r], center + extent);
-            extent2 += extent * extent;
+            finite = finite && isfinite(center[r]) && isfinite(extent[r]);
+            lo[r] = glm_min(lo[r], center[r] - extent[r]);
+            hi[r] = glm_max(hi[r], center[r] + extent[r]);
+            extent2 += extent[r] * extent[r];
         }
 
         radius = glm_max(radius, extent2);
@@ -609,7 +605,6 @@ void box_draws_world_bounds(
 
     b->world_radius = sqrtf(radius) * 1.001f + 1e-5f;
     box_draws_wind_grow(b);
-    ecs_os_memcpy(b->world_local, local, ECS_SIZEOF(local));
     b->world_dirty = false;
 done:
     return;
@@ -677,32 +672,18 @@ bool box_draws_layer_of(
     const PlanetAtmosphere *a = NULL;
     WorldTransform buf;
     const WorldTransform *t = NULL;
-    const box_mesh_t *mesh = NULL;
     bool result = false;
-    int32_t r;
     if (b->key.atmosphere && d->world) {
         a = ecs_get(d->world, b->key.atmosphere, PlanetAtmosphere);
         t = box_transform_world(d->world, b->key.atmosphere, &buf);
     }
 
-    if (!a || !t || !(a->radius > 0.0f) || !(a->planet_radius > 0.0f)) {
+    if (!a || !t || !(a->radius > 0.0f) || !(a->planet_radius > 0.0f) || !b->local_valid) {
         goto done;
     }
 
-    if (b->bounded) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->center), out->local_center);
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), out->local_extent);
-    } else {
-        mesh = box_mesh_cache_get(box_mesh_cache_of(d->world), b->key.mesh);
-        if (!mesh || !mesh->vertex_count) {
-            goto done;
-        }
-
-        for (r = 0; r < 3; r ++) {
-            out->local_center[r] = (mesh->min[r] + mesh->max[r]) * 0.5f;
-            out->local_extent[r] = (mesh->max[r] - mesh->min[r]) * 0.5f;
-        }
-    }
+    glm_vec3_copy(ECS_CONST_CAST(float*, b->local), out->local_center);
+    glm_vec3_copy(ECS_CONST_CAST(float*, &b->local[3]), out->local_extent);
 
     out->center[0] = (float)t->position[0];
     out->center[1] = (float)t->position[1];
@@ -750,37 +731,16 @@ bool box_draws_screen_bounds(
     box_render_transform_t tmp;
     const box_render_transform_t *t = box_draws_slot_world(d,
         ECS_CONST_CAST(box_draw_batch_t*, b), slot, &tmp);
-    const box_mesh_t *mesh = NULL;
     const vec4 *m = v->view_matrix;
-    float local[6], world[6];
+    float world[6];
     int32_t r, c;
     bool result = false;
-    if (!box_render_is_mesh(b->key.pipeline) || b->key.water) {
+    if (!box_render_is_mesh(b->key.pipeline) || b->key.water || !b->local_valid) {
         goto done;
     }
 
-    if (b->bounded) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->center), local);
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), &local[3]);
-    } else {
-        mesh = d->world ? box_mesh_cache_get(box_mesh_cache_of(d->world), b->key.mesh) : NULL;
-        if (!mesh || !mesh->vertex_count) {
-            goto done;
-        }
-
-        for (r = 0; r < 3; r ++) {
-            local[r] = (mesh->min[r] + mesh->max[r]) * 0.5f;
-            local[3 + r] = (mesh->max[r] - mesh->min[r]) * 0.5f;
-        }
-    }
-
-    vec3 offset;
-    box_render_transform_offset(t, d->origin, offset);
+    box_draws_place_box(t, d->origin, b->local, &b->local[3], world, &world[3]);
     for (r = 0; r < 3; r ++) {
-        const float *row = t->rows[r];
-        world[r] = row[0] * local[0] + row[1] * local[1] + row[2] * local[2] + offset[r];
-        world[3 + r] = fabsf(row[0]) * local[3] + fabsf(row[1]) * local[4] +
-            fabsf(row[2]) * local[5];
         world[3 + r] += 1e-4f * (fabsf(world[r]) + world[3 + r]) + 1e-5f;
     }
 

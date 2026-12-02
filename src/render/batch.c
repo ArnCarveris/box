@@ -1802,6 +1802,7 @@ void box_draws_send(
         }
 
         if (b->ready) {
+            box_draws_batch_local(b, cache);
             box_draws_world_bounds(d, b, cache, bounds);
             box_draws_send_batch(p, d, b, &changes, &copies);
         }
