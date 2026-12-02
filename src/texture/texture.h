@@ -186,6 +186,8 @@ typedef struct box_textures_t {
     ecs_entity_t removed;       /**< Source whose TextureGen is being removed, which the
                                  *   textures derived from it see as gone */
     ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
+    ecs_map_t node_components;  /**< Component id to box_texture_node_kind_t*, the kind of the
+                                 *   nodes with the component */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,

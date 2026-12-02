@@ -111,9 +111,11 @@ void box_surface_point_size(
  *
  * @param world The world
  * @param texture The texture entity
- * @param width Out: the width in texels, 0 when no surface renders into the texture
- * @param height Out: the height in texels, 0 when no surface renders into the texture
- * @return Whether a surface with a size renders into the texture
+ * @param width Out: the width in texels, 0 when no surface renders into the texture or it has
+ *   no size yet
+ * @param height Out: the height in texels, 0 when no surface renders into the texture or it
+ *   has no size yet
+ * @return Whether a surface renders into the texture
  */
 bool box_surface_texture_size(
     const ecs_world_t *world,

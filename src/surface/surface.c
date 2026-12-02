@@ -750,7 +750,7 @@ bool box_surface_texture_size(
     }
 
 done:
-    return *width > 0 && *height > 0;
+    return found;
 }
 
 ecs_entity_t box_surface_of_view(
