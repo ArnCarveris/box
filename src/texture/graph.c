@@ -17,12 +17,6 @@
 /** Most texels the window of a graph on DomainWorld is grown by on each side */
 #define BOX_TEXTURE_GRAPH_APRON (1024)
 
-/** Offset basis of the 64 bit FNV-1a hash of the compiled graphs */
-#define BOX_TEXTURE_GRAPH_FNV_BASIS (14695981039346656037ull)
-
-/** Prime of the 64 bit FNV-1a hash of the compiled graphs */
-#define BOX_TEXTURE_GRAPH_FNV_PRIME (1099511628211ull)
-
 /** State of the build of one graph */
 typedef struct box_texture_graph_build_t {
     box_graph_walk_t walk;      /**< The walk from the output, with the index of a node or -1 as
@@ -42,28 +36,6 @@ typedef struct box_texture_graph_build_t {
 
 /** Result of a node that was not compiled */
 static const int32_t box_texture_graph_incomplete = -1;
-
-/** Add bytes to a 64 bit FNV-1a hash.
- *
- * @param hash The hash so far
- * @param data The bytes
- * @param size Number of bytes
- * @return The hash with the bytes
- */
-static uint64_t box_texture_graph_hash(
-    uint64_t hash,
-    const void *data,
-    int32_t size)
-{
-    const uint8_t *bytes = data;
-    int32_t i;
-    for (i = 0; i < size; i ++) {
-        hash ^= bytes[i];
-        hash *= BOX_TEXTURE_GRAPH_FNV_PRIME;
-    }
-
-    return hash;
-}
 
 box_texture_node_kind_t* box_texture_node_kind(
     const box_textures_t *t,
@@ -1119,24 +1091,23 @@ static box_texture_graph_t* box_texture_graph_compile(
         ? ecs_os_memdup(ecs_vec_first(&b->textures),
             result->texture_count * ECS_SIZEOF(box_texture_graph_texture_t))
         : NULL;
-    result->structure_hash = box_texture_graph_hash(BOX_TEXTURE_GRAPH_FNV_BASIS,
+    result->structure_hash = box_hash_bytes(BOX_HASH_SEED,
         &result->node_count, ECS_SIZEOF(int32_t));
     for (i = 0; i < result->node_count; i ++) {
         const box_texture_graph_node_t *node = &result->nodes[i];
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->kind,
+        result->structure_hash = box_hash_bytes(result->structure_hash, &node->kind,
             ECS_SIZEOF(int32_t));
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->output,
+        result->structure_hash = box_hash_bytes(result->structure_hash, &node->output,
             ECS_SIZEOF(node->output));
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, node->inputs,
+        result->structure_hash = box_hash_bytes(result->structure_hash, node->inputs,
             ECS_SIZEOF(node->inputs));
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->texture,
+        result->structure_hash = box_hash_bytes(result->structure_hash, &node->texture,
             ECS_SIZEOF(int32_t));
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->window,
+        result->structure_hash = box_hash_bytes(result->structure_hash, &node->window,
             ECS_SIZEOF(int32_t));
     }
 
-    result->param_hash = box_texture_graph_hash(BOX_TEXTURE_GRAPH_FNV_BASIS, result->params,
-        result->param_size);
+    result->param_hash = box_hash_bytes(BOX_HASH_SEED, result->params, result->param_size);
 
     return result;
 }

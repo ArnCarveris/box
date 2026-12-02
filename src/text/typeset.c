@@ -625,27 +625,6 @@ static void box_text_empty(
     out->ready = true;
 }
 
-/** Mix bytes into a 64 bit FNV-1a hash.
- *
- * @param hash The hash so far
- * @param data The bytes
- * @param size Number of bytes
- * @return The hash with the bytes mixed in
- */
-static uint64_t box_text_hash(
-    uint64_t hash,
-    const void *data,
-    size_t size)
-{
-    const uint8_t *bytes = data;
-    size_t i;
-    for (i = 0; i < size; i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
-
-    return hash;
-}
-
 uint64_t box_text_key(
     const Text *text)
 {
@@ -653,10 +632,10 @@ uint64_t box_text_key(
     float sizes[3] = { text->size, text->line_height, text->width };
     uint64_t ids[4] = {
         (uint64_t)text->align, (uint64_t)text->wrap, text->font, (uint64_t)text->hang };
-    uint64_t result = box_text_hash(14695981039346656037ull, str, strlen(str) + 1);
-    result = box_text_hash(result, sizes, sizeof(sizes));
+    uint64_t result = box_hash_bytes(BOX_HASH_SEED, str, ecs_os_strlen(str) + 1);
+    result = box_hash_bytes(result, sizes, ECS_SIZEOF(sizes));
 
-    return box_text_hash(result, ids, sizeof(ids));
+    return box_hash_bytes(result, ids, ECS_SIZEOF(ids));
 }
 
 uint64_t box_text_style_key(
@@ -665,7 +644,7 @@ uint64_t box_text_style_key(
 {
     const TextSpan *first = spans ? ecs_vec_first(&spans->spans) : NULL;
     int32_t i, count = first ? ecs_vec_count(&spans->spans) : 0;
-    uint64_t result = 14695981039346656037ull;
+    uint64_t result = BOX_HASH_SEED;
     bool styled = false;
     for (i = 0; i < count; i ++) {
         int32_t words[3] = { 0, 0, box_text_span_style(&first[i]) };
@@ -673,7 +652,7 @@ uint64_t box_text_style_key(
             continue;
         }
 
-        result = box_text_hash(result, words, sizeof(words));
+        result = box_hash_bytes(result, words, ECS_SIZEOF(words));
         styled = true;
     }
 
