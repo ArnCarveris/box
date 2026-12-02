@@ -203,8 +203,8 @@ static bool box_shape_write_surface(
     bool has = box_shape_has_surface(shape);
     ShapeSurface *dst = ecs_get_mut(world, e, ShapeSurface);
     if (dst && (has || ecs_has_id(world, e, EcsPrefab))) {
-        result = !glm_vec3_eqv(dst->min, resolved->min) ||
-            !glm_vec3_eqv(dst->max, resolved->max) ||
+        result = !glm_vec3_eqv(dst->min, ECS_CONST_CAST(float*, resolved->min)) ||
+            !glm_vec3_eqv(dst->max, ECS_CONST_CAST(float*, resolved->max)) ||
             ecs_os_memcmp_t(&dst->surface, &resolved->surface, box_surface_data_t);
         if (result) {
             *dst = *resolved;
