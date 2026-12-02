@@ -22,76 +22,50 @@
 /** Sample rate of the benchmarks */
 #define BENCH_RATE 48000
 
-/** Extra of bench_synth_core: the saw has a sub an octave under, the square two octaves */
-#define BENCH_SUB 1u
-
-/** Extra of bench_synth_core: the saw and the square are hard synced, under an LFO of the
- * ratio */
-#define BENCH_SYNC 2u
-
-/** Extra of bench_synth_core: a curved pitch envelope of the root, with a sync sweep, moves
- * every layer, the synced saw and square of BENCH_SYNC when it is set too */
-#define BENCH_PITCH 4u
-
-/** Extra of bench_synth_core: the noise is pink */
-#define BENCH_PINK 8u
-
-/** Extra of bench_synth_core: the filter is the transistor ladder */
-#define BENCH_LADDER 16u
-
-/** Extra of bench_synth_core: the filter is the formant filter, its vowel moved by the filter
- * envelope and by an LFO */
-#define BENCH_FORMANT 64u
-
-/** Extra of bench_synth_core: the filter is a comb, damped by the cutoff the filter envelope
- * moves, with a vibrato of an LFO on its note; the core has comb lines for 32 of the voices,
- * the plays of the others are ignored */
-#define BENCH_COMB 128u
-
-/** Extra of bench_synth_core: a drift of 15 cents moves the pitch of every layer and the
- * cutoff, and the oscillators start at free phases */
-#define BENCH_DRIFT 32u
-
-/** Extra of bench_synth_core: every voice ramps its bend and its pressure for the whole
- * benchmark, so it renders in pieces of BOX_AUDIO_EXPRESS_FRAMES */
-#define BENCH_EXPRESS 128u
-
-/** Extra of bench_synth_core: 8 routes of the modulation matrix, with the mod envelope, on top
- * of the two LFOs of lfo: from the mod and filter envelopes to the cutoff, LFO 2 to the pan,
- * velocity and the random value to the pitch, the amp envelope and LFO 1 of the square to its
- * level and its pulse width, and the key to the resonance */
-#define BENCH_ROUTES 256u
-
-/** Create a core with 64 looping voices of a patch of three layers: a saw that sweeps up, a
- * square with its own envelope and noise, into a lowpass.
+/** Options of the patch of bench_synth_core, zero for the plain patch.
  *
- * With fm the patch is four sines instead: two carriers, each phase modulated by a modulator
- * with its own envelope, one of them with feedback.
+ * The plain patch has three layers: a saw that sweeps up, a square with its own envelope and
+ * noise, into a lowpass of 12 dB per octave.
+ */
+typedef struct bench_synth_desc_t {
+    bool envelope;  /**< A filter envelope moves the cutoff during the whole envelope */
+    uint32_t slope; /**< A box_audio_synth_slope_t */
+    bool fm;        /**< The patch is four sines instead: two carriers, each phase modulated by
+                     *   a modulator with its own envelope, one of them with feedback */
+    bool lfo;       /**< Two LFOs move the patch: a sine on the pitch and the level of every
+                     *   layer, and a triangle on the cutoff and on the pulse width of the
+                     *   square */
+    bool curved;    /**< The patch envelope and the envelope of the square are curved */
+    float drive;    /**< Drive of the filter, 0..1 */
+    bool pre;       /**< The mix of the layers is driven before the filter, asymmetry 0.3 */
+    float pre_drive; /**< Drive of the mix before the filter, 0..1, with pre */
+    bool sub;       /**< The saw has a sub an octave under, the square two octaves */
+    bool sync;      /**< The saw and the square are hard synced, under an LFO of the ratio */
+    bool pitch;     /**< A curved pitch envelope of the root, with a sync sweep, moves every
+                     *   layer, the synced saw and square of sync when it is set too */
+    bool pink;      /**< The noise is pink */
+    bool ladder;    /**< The filter is the transistor ladder */
+    bool formant;   /**< The filter is the formant filter, its vowel moved by the filter
+                     *   envelope and by an LFO */
+    bool comb;      /**< The filter is a comb, damped by the cutoff the filter envelope moves,
+                     *   with a vibrato of an LFO on its note; the core has comb lines for 32 of
+                     *   the voices, the plays of the others are ignored */
+    bool drift;     /**< A drift of 15 cents moves the pitch of every layer and the cutoff, and
+                     *   the oscillators start at free phases */
+    bool express;   /**< Every voice ramps its bend and its pressure for the whole benchmark,
+                     *   so it renders in pieces of BOX_AUDIO_EXPRESS_FRAMES */
+    bool routes;    /**< 8 modulation routes and the mod envelope on top of lfo: envelopes to
+                     *   the cutoff, LFO 2 to the pan, velocity and random to the pitch, the amp
+                     *   envelope and LFO 1 to the square, the key to the resonance */
+} bench_synth_desc_t;
+
+/** Create a core with 64 looping voices of a patch.
  *
- * With lfo two LFOs move it: a sine on the pitch and the level of every layer, and a triangle
- * on the cutoff and on the pulse width of the square.
- *
- * @param envelope Whether a filter envelope moves the cutoff during the whole envelope
- * @param slope A box_audio_synth_slope_t
- * @param fm Whether the patch is the one of phase modulation
- * @param lfo Whether two LFOs move the patch
- * @param curved Whether the patch envelope and the envelope of the square are curved
- * @param drive Drive of the filter, 0..1
- * @param extra BENCH_SUB, BENCH_SYNC, BENCH_PITCH, BENCH_PINK, BENCH_LADDER, BENCH_FORMANT,
- *   BENCH_DRIFT, BENCH_EXPRESS and BENCH_ROUTES, or 0
- * @param pre Drive of the mix of the layers before the filter, 0..1, negative for none; its
- *   asymmetry is 0.3
+ * @param d The options of the patch
  * @return The core
  */
 static box_audio_core_t* bench_synth_core(
-    bool envelope,
-    uint32_t slope,
-    bool fm,
-    bool lfo,
-    bool curved,
-    float drive,
-    uint32_t extra,
-    float pre)
+    const bench_synth_desc_t *d)
 {
     static uint8_t bytes[16384];
     box_audio_core_desc_t desc = { .sample_rate = BENCH_RATE };
@@ -106,15 +80,15 @@ static box_audio_core_t* bench_synth_core(
     p.filter = BOX_AUDIO_SYNTH_LOWPASS;
     p.cutoff = 400;
     p.resonance = 0.6f;
-    p.slope = slope;
-    p.drive = drive;
-    if (pre >= 0) {
+    p.slope = d->slope;
+    p.drive = d->drive;
+    if (d->pre) {
         p.has_drive = 1;
-        p.pre_drive = pre;
+        p.pre_drive = d->pre_drive;
         p.pre_asymmetry = 0.3f;
     }
 
-    p.filter_amount = envelope ? 4.5f : 0;
+    p.filter_amount = d->envelope ? 4.5f : 0;
     p.filter_envelope = (box_audio_synth_envelope_t){
         .attack = 1.0f, .decay = 0.5f, .sustain = 0.7f, .hold = 0.6f, .release = 0.2f };
     p.layer[0] = (box_audio_synth_layer_t){ .wave = BOX_AUDIO_SYNTH_SAW, .frequency = 110,
@@ -124,27 +98,27 @@ static box_audio_core_t* bench_synth_core(
         .envelope = { .attack = 0.005f, .decay = 0.3f, .sustain = 0.3f, .hold = 2.0f,
             .release = 0.1f } };
     p.layer[2] = (box_audio_synth_layer_t){ .wave = BOX_AUDIO_SYNTH_NOISE, .level = 0.1f };
-    if (curved) {
+    if (d->curved) {
         p.envelope.curve = 4;
         p.envelope.attack_curve = 1.5f;
         p.layer[1].envelope.curve = 4;
         p.layer[1].envelope.attack_curve = 1.5f;
     }
 
-    if (extra & BENCH_LADDER) {
+    if (d->ladder) {
         p.model = BOX_AUDIO_SYNTH_LADDER;
     }
 
-    if (extra & BENCH_FORMANT) {
+    if (d->formant) {
         p.filter = BOX_AUDIO_SYNTH_FORMANT;
         p.vowel = 1;
-        p.filter_vowel = envelope ? 2 : 0;
+        p.filter_vowel = d->envelope ? 2 : 0;
         p.lfos = 1;
         p.lfo[0] = (box_audio_synth_lfo_t){ .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 3,
             .vowel = 1 };
     }
 
-    if (extra & BENCH_COMB) {
+    if (d->comb) {
         p.filter = BOX_AUDIO_SYNTH_COMB;
         p.feedback = 0.9f;
         p.tune = 1;
@@ -153,14 +127,14 @@ static box_audio_core_t* bench_synth_core(
             .pitch = 20 };
     }
 
-    if (extra & BENCH_SUB) {
+    if (d->sub) {
         p.layer[0].sub = 0.6f;
         p.layer[0].sub_octave = 1;
         p.layer[1].sub = 0.4f;
         p.layer[1].sub_octave = 2;
     }
 
-    if (extra & BENCH_SYNC) {
+    if (d->sync) {
         p.layer[0].sync = 2.5f;
         p.layer[1].sync = 3.2f;
         p.lfos = 1;
@@ -168,21 +142,21 @@ static box_audio_core_t* bench_synth_core(
             .hard_sync = 12 };
     }
 
-    if (extra & BENCH_PITCH) {
+    if (d->pitch) {
         p.pitch_envelope = (box_audio_synth_pitch_envelope_t){ .amount = 12, .decay = 1.5f,
             .curve = 4, .release_amount = -5, .sync = 12 };
     }
 
-    if (extra & BENCH_PINK) {
+    if (d->pink) {
         p.layer[2].color = BOX_AUDIO_SYNTH_PINK;
     }
 
-    if (extra & BENCH_DRIFT) {
+    if (d->drift) {
         p.drift = 15;
         p.free_phase = 1;
     }
 
-    if (fm) {
+    if (d->fm) {
         box_audio_synth_envelope_t decay = {
             .attack = 0.002f, .decay = 1.5f, .sustain = 0.2f, .hold = 2.0f, .release = 0.1f };
         p.layers = 4;
@@ -195,7 +169,7 @@ static box_audio_core_t* bench_synth_core(
             .envelope = decay };
     }
 
-    if (lfo) {
+    if (d->lfo) {
         p.lfos = 2;
         p.lfo[0] = (box_audio_synth_lfo_t){ .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 5.5f,
             .delay = 0.1f, .fade = 0.2f, .pitch = 15, .amplitude = 0.1f };
@@ -203,7 +177,7 @@ static box_audio_core_t* bench_synth_core(
             .random_phase = 1, .cutoff = 1.5f, .pulse_width = 0.3f };
     }
 
-    if (extra & BENCH_ROUTES) {
+    if (d->routes) {
         p.mod_envelope = (box_audio_synth_envelope_t){
             .attack = 0.5f, .decay = 1.0f, .sustain = 0.3f, .hold = 1.0f, .release = 0.2f };
         p.routes = 8;
@@ -230,7 +204,7 @@ static box_audio_core_t* bench_synth_core(
     for (i = 0; i < BOX_AUDIO_VOICE_MAX; i ++) {
         box_audio_write_play(&w, i, 1, 0, 0.02f, -0.9f + 0.03f * (float)i,
             0.75f + 0.01f * (float)i, BOX_AUDIO_PLAY_LOOP, 0);
-        if (extra & BENCH_EXPRESS) {
+        if (d->express) {
             box_audio_write_voice_ramp(&w, i, BOX_AUDIO_PARAM_BEND, 7, BENCH_RATE * 3600, 0);
             box_audio_write_voice_ramp(&w, i, BOX_AUDIO_PARAM_PRESSURE, 1, BENCH_RATE * 3600, 0);
         }
@@ -314,8 +288,7 @@ void Synth_voices_64(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){0});
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -324,8 +297,7 @@ void Synth_voices_64_filter_envelope(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .envelope = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -334,8 +306,8 @@ void Synth_voices_64_filter_24(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_24, false, false, false,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24 });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -344,8 +316,8 @@ void Synth_voices_64_ladder(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_24, false, false, false,
-        0, BENCH_LADDER, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24, .ladder = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -354,8 +326,8 @@ void Synth_voices_64_formant(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_FORMANT, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .envelope = true, .formant = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -364,8 +336,8 @@ void Synth_voices_32_comb(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_COMB, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .envelope = true, .comb = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -374,8 +346,7 @@ void Synth_voices_64_drive(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        1, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .drive = 1 });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -384,8 +355,8 @@ void Synth_voices_64_filter_24_drive(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(true, BOX_AUDIO_SYNTH_SLOPE_24, false, false, false,
-        1, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24, .drive = 1 });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -394,8 +365,8 @@ void Synth_voices_64_pre_drive(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, 0, 0.6f);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
+        .pre = true, .pre_drive = 0.6f });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -404,8 +375,7 @@ void Synth_voices_64_lfo(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, true, false,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .lfo = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -414,8 +384,7 @@ void Synth_voices_64_fm(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, true, false, false,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .fm = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -424,8 +393,7 @@ void Synth_voices_64_curved(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, true,
-        0, 0, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .curved = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -434,8 +402,7 @@ void Synth_voices_64_sub(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_SUB, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sub = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -444,8 +411,7 @@ void Synth_voices_64_drift(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_DRIFT, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .drift = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -454,8 +420,7 @@ void Synth_voices_64_sync(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_SYNC, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sync = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -464,8 +429,7 @@ void Synth_voices_64_pink(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_PINK, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .pink = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -474,8 +438,7 @@ void Synth_voices_64_pitch(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_PITCH, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .pitch = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -484,8 +447,7 @@ void Synth_voices_64_pitch_sync(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_SYNC | BENCH_PITCH, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sync = true, .pitch = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -494,8 +456,7 @@ void Synth_voices_64_express(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, false, false,
-        0, BENCH_EXPRESS, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .express = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
@@ -504,8 +465,7 @@ void Synth_voices_64_routes(
     bench_t *b)
 {
     // audio/synth
-    box_audio_core_t *core = bench_synth_core(false, BOX_AUDIO_SYNTH_SLOPE_12, false, true, false,
-        0, BENCH_ROUTES, -1);
+    box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .lfo = true, .routes = true });
     bench_synth_render(b, core);
     box_audio_core_free(core);
 }
