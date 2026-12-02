@@ -26,12 +26,7 @@
                     "cache_hit_on_undo",
                     "graphs_share_subgraph",
                     "cache_budget",
-                    "error_cycle",
-                    "error_wrong_type",
-                    "error_missing_node",
-                    "error_no_node_component",
-                    "error_output_not_mesh",
-                    "error_unconnected_input",
+                    "errors",
                     "failed_keeps_mesh",
                     "remove_graph",
                     "output_changed_keeps_mesh",
@@ -130,7 +125,6 @@
                     "shared_nodes",
                     "tree_levels",
                     "shape_variants",
-                    "node_kinds",
                     "displace_points",
                     "cards_flat"
                 ]
@@ -151,8 +145,7 @@
                     "crown_normals",
                     "crown_occlusion",
                     "deterministic",
-                    "script_crowns",
-                    "node_kinds"
+                    "script_crowns"
                 ]
             }
         ]
