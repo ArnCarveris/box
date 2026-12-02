@@ -491,17 +491,13 @@
                     "created_disabled_draws_once_enabled",
                     "text_created_disabled",
                     "text_changed_while_disabled",
-                    "new_shape2d_uploads_no_surface",
-                    "changed_shape2d_uploads_no_surface",
-                    "plain_mesh_uploads_no_surface_next_to_shape2d",
-                    "changed_plain_mesh_uploads_no_surface",
                     "parametric_shape_uploads_surface",
-                    "text_relayout_uploads_no_surface",
                     "shape2d_packed_color",
                     "glyph_packed_color",
                     "mover_children_upload_mover",
                     "mover_child_local_change",
-                    "mover_child_same_local_writes_nothing"
+                    "mover_child_same_local_writes_nothing",
+                    "no_surface_outside_surface_store"
                 ]
             },
             {
