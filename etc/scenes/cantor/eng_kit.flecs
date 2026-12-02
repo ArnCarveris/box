@@ -5,6 +5,7 @@ using box.material
 using box.text
 using box.picking
 using box.layout
+using box.transition
 
 export const NIGHT: Rgb = {15, 7, 20}
 export const ICE: Rgb = {205, 222, 255}
@@ -103,6 +104,8 @@ template Chip {
   Rect: {w, 13}
   Rgb: filled ? color : NIGHT
   Border: {width: 1, radius: 6.5, color: {color.r, color.g, color.b, filled ? 255 : 160}}
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+    Border: {duration: 0.3, timing_function: EaseOut}]
   PickThrough
 
   word {
@@ -144,6 +147,8 @@ template Meter {
     Rect: {0, 4}
     Rgb: color
     Opacity: {dim ? 0.45 : 1}
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+      Opacity: {duration: 0.3, timing_function: EaseOut}]
     PickThrough
   }
 

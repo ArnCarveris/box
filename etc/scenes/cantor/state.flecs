@@ -18,9 +18,25 @@ state {
   export mut drag_grab: f32 = 0
   export mut spin_to: i32 = -1
   export mut speed: i32 = 0
+  export mut hull: i32 = 100
+  export mut stopped: bool = false
+  export mut prompt: i32 = 0
+  export mut storm: bool = false
+  export mut primed: bool = false
+  export mut slip: bool = false
+  export mut last_jump: i32 = 0
+  export mut charted: bool[] = [true, false, false, false, false, false, false, false, false, false,
+    false, false, false, false]
+  export mut surveyed: bool[] = [false, false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false, false, false, false, false, false, false,
+    false, false, false, false, false, false, false]
+  export mut log: CantorLog[] = []
+  export mut log_id: i32 = 0
 }
 
 event SetCourse
 event FlyTo(poi: i32)
 event SpinTo(sys: i32)
 event JumpVia(sys: i32)
+event FlightLog(text: string, tone: i32)

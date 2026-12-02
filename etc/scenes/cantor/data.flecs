@@ -1,5 +1,6 @@
 struct CantorSystem(name: string, angle: f32, radius: f32, star: i32, faction: string)
 struct CantorLink(a: i32, b: i32, hole: bool)
+struct CantorLog(text: string, tone: i32)
 struct CantorPoi(sys: i32, name: string, kind: i32, orbit: i32, angle: f32, size: f32)
 
 export const systems: CantorSystem[] = [

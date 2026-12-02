@@ -4,6 +4,7 @@ using box.geometry
 using box.material
 using box.text
 using box.layout
+using box.transition
 
 fn bearing(deg: f64) -> f64 {
   (deg + 360) % 360
@@ -24,7 +25,8 @@ fn phase_word(phase: i32) -> string {
     2: "TRADE LANE"
     3: "SPUR APPROACH"
     4: "GATE TRANSIT"
-    _: "EMERGING"
+    5: "EMERGING"
+    _: "GATE ALIGN"
   }
 }
 
@@ -32,11 +34,20 @@ const seen = state.sighted
 const dist_here = hops_from(state.current)
 const reach = augur_reach(state.divs)
 const seen_hops = dist_here[seen]
-const seen_known = seen_hops <= reach
+const seen_known = seen_hops <= reach || state.charted[seen]
 const cabin = eng.tq[QUARTERS]
 const adrift = state.phase >= 1 && state.phase <= 3 && state.speed == 0
 const berthed = state.phase == 0 && state.docked >= 0
 const where = berthed ? pois[state.docked].name : systems[state.current].name
+const step = phase_step(state.phase)
+const urgent = state.prompt == 3 || state.prompt == 4 || state.prompt == 6
+const charted_n = state.charted.count((c) -> { c })
+const surveyed_n = state.surveyed.count((c) -> { c })
+const LOG_TINTS: Rgb[] = [{236, 226, 246}, {128, 240, 196}, {255, 118, 96}]
+
+fn hull_tint(h: i32) -> Rgb {
+  h > 60 ? MINT : (h > 30 ? PEACH : CORAL)
+}
 
 template Word {
   prop text: string = ""
@@ -85,8 +96,8 @@ astrolabe {
     }
 
     phase {
-      Word: {text: adrift ? "ADRIFT" : phase_word(state.phase), angle: 270, size: 13,
-        color: state.phase >= 4 || adrift ? CORAL : MINT}
+      Word: {text: state.stopped ? "ALL STOP" : (adrift ? "ADRIFT" : phase_word(state.phase)),
+        angle: 270, size: 13, color: state.phase >= 4 || adrift ? CORAL : MINT}
     }
 
     place { Word: {text: where, angle: 270, radius: R_READ_INNER, size: 8.5, color: PEARL} }
@@ -129,7 +140,12 @@ legend {
     }
 
     hint_2 {
-      Text: {value: "FLY  click a body or a gate in the orrery", size: 10}
+      Text: {value: "FLY  click a body or a gate, click the crown for all stop", size: 10}
+      Rgb: LILAC
+    }
+
+    hint_5 {
+      Text: {value: "JUMP  hold the crown to spool, release on the gate", size: 10}
       Rgb: LILAC
     }
 
@@ -141,6 +157,95 @@ legend {
     hint_4 {
       Text: {value: "ENGINEERING  press tab, or pick the tab at the top right", size: 10}
       Rgb: LILAC
+    }
+  }
+}
+
+flight {
+  Fill: {surface: window}
+  Layout: {}
+
+  plate {
+    Layout: {direction: Column, spacing: 8, h: Right}
+    Item: {h: Right, v: Bottom, x: -36, y: 30}
+
+    title {
+      Text: {value: "FLIGHT", size: 24}
+      Rgb: PEARL
+    }
+
+    prompt {
+      Text: {value: PROMPTS[state.prompt], size: 10.5}
+      Rgb: urgent ? CORAL : (state.prompt == 5 ? MINT : PEARL)
+      Transition: [Rgb: {duration: 0.35, timing_function: EaseOut}]
+    }
+
+    steps {
+      Layout: {direction: Row, spacing: 3}
+
+      for i in 0..6 {
+        "step_{i}" {
+          const on = step == i
+          const done = step > i
+          Layout: {direction: Row, padding: {3, 3, 6, 6}, h: Center, v: Middle}
+          Rect: {1, 1}
+          Rgb: on ? (i >= 4 ? CORAL : MINT) : (done ? FACE : DEEP)
+          const edge = on ? 0 : (done ? 140 : 70)
+          Border: {width: 1, radius: 2, color: {LILAC.r, LILAC.g, LILAC.b, edge}}
+          Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+            Border: {duration: 0.3, timing_function: EaseOut}]
+
+          word {
+            Text: {value: PHASE_STEPS[i], size: 8}
+            Rgb: on ? DEEP : (done ? LILAC : DUSK)
+            Transition: [Rgb: {duration: 0.3}]
+          }
+        }
+      }
+    }
+
+    hull {
+      Layout: {direction: Row, spacing: 3, v: Middle}
+
+      label {
+        Text: {value: "HULL", size: 9}
+        Rgb: LILAC
+      }
+
+      for i in 0..20 {
+        "seg_{i}" {
+          const lit = state.hull >= (i + 1) * 5
+          Rect: {5, 10}
+          Rgb: lit ? hull_tint(state.hull) : FACE
+          Transition: [Rgb: {duration: 0.4, timing_function: EaseOut}]
+        }
+      }
+
+      value {
+        Text: {value: "{state.hull}%", size: 9}
+        Rgb: hull_tint(state.hull)
+      }
+    }
+
+    tally {
+      const sites = site_count()
+      Text: {value: "CHARTED {charted_n} OF {systems.count()}   SURVEYED {surveyed_n} OF {sites}",
+        size: 9}
+      Rgb: LILAC
+    }
+
+    log {
+      Layout: {direction: Column, spacing: 4, h: Right}
+
+      for i in 0..state.log.count() {
+        "line_{state.log_id - i}" {
+          Text: {value: state.log[i].text, size: 9.5}
+          Rgb: LOG_TINTS[state.log[i].tone]
+          Opacity: {1 - i * 0.16}
+          Transition: [Opacity: {duration: 0.5, timing_function: EaseOut, on_add: true,
+            on_remove: true}]
+        }
+      }
     }
   }
 }

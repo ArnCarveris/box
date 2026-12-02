@@ -6,6 +6,7 @@ using box.material
 using box.text
 using box.picking
 using box.layout
+using box.transition
 
 fn planet_color(j: i32) -> Rgb {
   match j % 5 {
@@ -19,9 +20,28 @@ fn planet_color(j: i32) -> Rgb {
 
 template PoiNode {
   prop idx: i32 = 0
+  prop reach: f32 = 8
+
+  mut hover = false
 
   Interactive
   Cursor: {CursorPointer}
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  hover_ring {
+    Scale: {hover ? 1 : 0.6, hover ? 1 : 0.6, 1}
+    Transition: [Scale: {duration: 0.18, timing_function: EaseOut},
+      Border: {duration: 0.18, timing_function: EaseOut}]
+    Hairline: {radius: reach + 7, width: 1.5, color: PEARL, alpha: hover ? 255 : 0, z: 0.5}
+  }
 
   async {
     while true {
@@ -41,8 +61,22 @@ template PoiNode {
 template GateNode {
   prop sys: i32 = 0
 
+  mut hover = false
+
   Interactive
   Cursor: {CursorPointer}
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+
+  Scale: {hover ? 1.35 : 1, hover ? 1.35 : 1, 1}
+  Transition: [Scale: {duration: 0.16, timing_function: EaseOut}]
 
   async {
     while true {
@@ -169,7 +203,7 @@ astrolabe {
 
               "poi_{j}" {
                 Position: {r * cos(a), r * sin(a), 6}
-                PoiNode: {idx: j}
+                PoiNode: {idx: j, reach: big}
 
                 if p.kind == 0 {
                   Rect: {big * 2, big * 2}
@@ -200,6 +234,13 @@ astrolabe {
                 }
               }
 
+              if is_site(j) {
+                "survey_{j}" {
+                  Hairline: {radius: big + 9, width: 1, color: state.surveyed[j] ? MINT : DUSK,
+                    alpha: state.surveyed[j] ? 200 : 150, x: r * cos(a), y: r * sin(a), z: 4}
+                }
+              }
+
               if goal || berth {
                 "ring_{j}" {
                   Hairline: {radius: big + 5, width: 1.5, color: goal ? CORAL : MINT,
@@ -213,6 +254,7 @@ astrolabe {
                 Text: {value: p.name, size: 8.5, align: Center}
                 Rgb: goal ? CORAL : (berth ? MINT : PEARL)
                 Opacity: {0.9}
+                Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
               }
             }
           }
@@ -232,6 +274,8 @@ astrolabe {
               x2: (R_GATE - 9) * cos(b), y2: (R_GATE - 9) * sin(b), width: ahead ? 2 : 1}
             Rgb: ahead ? CORAL : MINT
             Opacity: {ahead ? 1 : 0.55}
+            Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+              Opacity: {duration: 0.3, timing_function: EaseOut}]
           }
 
           "gate_label_{i}" {
@@ -240,6 +284,7 @@ astrolabe {
             Rotation: {0, 0, b - PI / 2 + (gflip ? PI : 0)}
             Text: {value: systems[other].name, size: 8, align: Center}
             Rgb: ahead ? CORAL : LILAC
+            Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
           }
 
           "gate_{i}" {
@@ -253,6 +298,115 @@ astrolabe {
               Position: {0, 0, 2}
               Circle: {radius: 2.5}
               Rgb: ink
+            }
+          }
+        }
+      }
+
+      for j in 0..squall_n(cur) {
+        "squall_{j}" {
+          const w = squall_width(cur, j)
+          const vis = 0.12 + 0.4 * min(1, share(state.divs, 2) / 24.0)
+          Position: {0, 0, 2}
+          Rotation: {0, 0, rad(squall_at(cur, j, 0) + w / 2)}
+
+          band {
+            Rotation: {PI / 2, 0, 0}
+            Tube: {segments: 48, length: 1, radius: R_LANE, thickness: 14, arc: rad(w)}
+            Rgb: CORAL
+            Opacity: {vis}
+          }
+
+          for e in 0..2 {
+            "edge_{e}" {
+              const ea = rad(-e * w)
+              Position: {0, 0, 0.5}
+              Line: {x1: (R_LANE - 9) * cos(ea), y1: (R_LANE - 9) * sin(ea),
+                x2: (R_LANE + 9) * cos(ea), y2: (R_LANE + 9) * sin(ea), width: 1.4}
+              Rgb: CORAL
+              Opacity: {min(1, vis * 2)}
+            }
+          }
+
+          for b in 0..4 {
+            "bolt_{b}" {
+              const ba = rad(-w * (b + 0.5) / 4)
+              const bb = rad(-w * (b + 0.5) / 4 + (b % 2 == 0 ? 3 : -3))
+              Position: {0, 0, 1}
+              Line: {x1: (R_LANE - 6) * cos(ba), y1: (R_LANE - 6) * sin(ba),
+                x2: (R_LANE + 6) * cos(bb), y2: (R_LANE + 6) * sin(bb), width: 1.6}
+              Rgb: PEARL
+              Opacity: {0}
+            }
+          }
+        }
+      }
+
+      if state.phase == 6 && state.goal_kind == 2 {
+        jump_ring {
+          const gb = systems[state.goal].angle
+          const win = align_window(state.divs)
+          Position: {0, 0, 12}
+
+          track {
+            Hairline: {radius: R_GATE, width: 1, color: CORAL, alpha: 110}
+          }
+
+          window {
+            Rotation: {0, 0, rad(gb + win / 2)}
+
+            band {
+              Rotation: {PI / 2, 0, 0}
+              Tube: {segments: 32, length: 1, radius: R_GATE, thickness: 14, arc: rad(win)}
+              Rgb: MINT
+              Opacity: {state.primed ? 0.6 : 0.32}
+              Transition: [Opacity: {duration: 0.2}]
+            }
+          }
+
+          sweet {
+            Rotation: {0, 0, rad(gb + win * 0.15)}
+
+            band {
+              Rotation: {PI / 2, 0, 0}
+              Tube: {segments: 16, length: 1, radius: R_GATE, thickness: 20, arc: rad(win * 0.3)}
+              Rgb: PEARL
+              Opacity: {state.primed ? 0.85 : 0.45}
+              Transition: [Opacity: {duration: 0.2}]
+            }
+          }
+
+          key {
+            Rotation: {0, 0, 0}
+
+            for i in 0..6 {
+              "trail_{i}" {
+                Rotation: {PI / 2, 0, 0}
+                Tube: {segments: 12, length: 1, radius: R_GATE, thickness: 10 - i,
+                  arc: rad(6 + i * 7)}
+                Rgb: state.primed ? PEARL : LILAC
+                Opacity: {0.2}
+              }
+            }
+
+            bar {
+              Position: {R_GATE, 0, 1}
+              Rect: {40, 4}
+              Rgb: state.primed ? PEARL : LILAC
+            }
+
+            tip {
+              Position: {R_GATE + 27, 0, 1}
+              Rotation: {0, 0, -PI / 2}
+              Triangle: {14, 12}
+              Rgb: state.primed ? PEARL : LILAC
+            }
+
+            heel {
+              Position: {R_GATE - 26, 0, 1}
+              Rotation: {0, 0, PI / 2}
+              Triangle: {10, 8}
+              Rgb: state.primed ? PEARL : LILAC
             }
           }
         }
@@ -280,6 +434,21 @@ astrolabe {
         shield {
           Hairline: {radius: 10 + aegis * 0.3, width: 1 + aegis * 0.06, color: MINT,
             alpha: 50 + aegis * 4}
+        }
+
+        storm {
+          Opacity: {0}
+          Hairline: {radius: 13 + aegis * 0.3, width: 2.2, color: CORAL}
+        }
+
+        if state.slip {
+          slip {
+            Position: {0, -12, 1}
+            Opacity: {0.8}
+            Transition: [Opacity: {duration: 0.3, on_add: true, on_remove: true}]
+            Line: {x1: -3, y1: 0, x2: -3, y2: -18, width: 1.2}
+            Rgb: MINT
+          }
         }
       }
     }

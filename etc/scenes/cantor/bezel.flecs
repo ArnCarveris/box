@@ -5,6 +5,7 @@ using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.transition
 
 fn tick_deg(t: f64) -> f64 {
   90 - t * 5
@@ -72,9 +73,13 @@ template DivHandle {
     }
   }
 
-  Circle: {radius: held ? 8 : (hover ? 7 : 5.5)}
+  const grow = held ? 1 : (hover ? 0.875 : 0.69)
+  Circle: {radius: 8}
+  Scale: {grow, grow, 1}
   Rgb: held || hover ? PEARL : FACE
-  Border: {width: 2, color: {PEARL.r, PEARL.g, PEARL.b, 255}}
+  Border: {width: 2 / grow, color: {PEARL.r, PEARL.g, PEARL.b, 255}}
+  Transition: [Scale: {duration: 0.15, timing_function: EaseOut},
+    Rgb: {duration: 0.15, timing_function: EaseOut}]
 }
 
 template Crown {
@@ -168,6 +173,9 @@ astrolabe {
       Circle: {radius: 11}
       Rgb: state.crown_down ? CORAL : FACE
       Border: {width: 2, color: {CORAL.r, CORAL.g, CORAL.b, 255}}
+      Scale: {state.crown_down ? 0.86 : 1, state.crown_down ? 0.86 : 1, 1}
+      Transition: [Rgb: {duration: 0.15, timing_function: EaseOut},
+        Scale: {duration: 0.15, timing_function: EaseOut}]
     }
 
     stem {
@@ -182,6 +190,8 @@ astrolabe {
         Position: {17 * cos(a), 17 * sin(a), 2}
         Circle: {radius: 1.8}
         Rgb: i < state.hold ? CORAL : DUSK
+        Scale: {i < state.hold ? 1.35 : 1, i < state.hold ? 1.35 : 1, 1}
+        Transition: [Rgb: {duration: 0.12}, Scale: {duration: 0.2, timing_function: EaseOut}]
       }
     }
   }

@@ -5,6 +5,7 @@ using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.transition
 
 export const TREND_N: i32 = 80
 export const TREND_W: f32 = 316
@@ -76,11 +77,14 @@ template NetChip {
   Rect: {32, 17}
   Rgb: on ? tint : BAY
   Border: {width: 1, radius: 8.5, color: {tint.r, tint.g, tint.b, hover ? 255 : 170}}
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut}]
 
   word {
     Position: {0, 0, 1}
     Text: {value: label, size: 8.5, align: Center}
     Rgb: on ? DEEP : tint
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
   }
 }
 
@@ -135,11 +139,14 @@ template EngButton {
   Rect: {228, 34}
   Rgb: lit ? tint : BAY
   Border: {width: hover ? 2 : 1, radius: 17, color: {tint.r, tint.g, tint.b, 255}}
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut}]
 
   word {
     Position: {0, 0, 1}
     Text: {value: label, size: 10, align: Center}
     Rgb: lit ? DEEP : tint
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
   }
 }
 
@@ -366,6 +373,7 @@ deck {
           Position: {362 - 75 + i * 10, -38, 2}
           Circle: {radius: 1.8}
           Rgb: i < eng.vent_hold ? CORAL : DUSK
+          Transition: [Rgb: {duration: 0.12}]
         }
       }
     }

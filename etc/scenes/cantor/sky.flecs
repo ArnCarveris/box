@@ -5,6 +5,7 @@ using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.transition
 
 template SystemNode {
   prop idx: i32 = 0
@@ -90,7 +91,8 @@ astrolabe {
     }
 
     for (i, l) in links {
-      const both = dist_here[l.a] <= reach && dist_here[l.b] <= reach
+      const both = (dist_here[l.a] <= reach || state.charted[l.a]) &&
+        (dist_here[l.b] <= reach || state.charted[l.b])
       const lit = on_course(state.course, l.a, l.b)
       const dx = sys_x(l.b) - sys_x(l.a)
       const dy = sys_y(l.b) - sys_y(l.a)
@@ -128,7 +130,7 @@ astrolabe {
     }
 
     for (i, s) in systems {
-      const known = dist_here[i] <= reach
+      const known = dist_here[i] <= reach || state.charted[i]
       const here = i == state.current
       const target = i == state.dest
       const outer = sys_r(i) > 300
@@ -158,6 +160,7 @@ astrolabe {
             Rotation: {0, 0, rad(s.angle - 90 + (flip ? 180 : 0))}
             Text: {value: s.name, size: 10.5, align: Center}
             Rgb: here ? MINT : PEARL
+            Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
           }
         }
       }

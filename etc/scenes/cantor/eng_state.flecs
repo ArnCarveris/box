@@ -12,6 +12,8 @@ eng {
   export mut sel: i32 = 2
   export mut load: i32 = 0
   export mut thrust: i32 = 0
+  export mut kick: f32[] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+  export mut kick_id: i32 = 0
   export mut rejected: i32 = 0
   export mut drafting: bool = false
   export mut draft_from: i32 = -1

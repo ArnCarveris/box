@@ -4,6 +4,7 @@ using box.transform
 using box.geometry
 using box.material
 using box.picking
+using box.transition
 
 template RoomFx {
   prop m: i32 = 0
@@ -26,6 +27,7 @@ template RoomFx {
       Rect: {md.w, md.h}
       Rgb: CORAL
       Opacity: {0.025 + 0.06 * hot}
+      Transition: [Opacity: {duration: 0.8, on_add: true, on_remove: true}]
       PickThrough
     }
   }
@@ -36,6 +38,8 @@ template RoomFx {
       Rect: {md.w, md.h}
       Image: {texture: eng_tex.lookup("frost_{shape}_a")}
       Opacity: {min(1, cold * 2.2)}
+      Transition: [Opacity: {duration: 1.2, timing_function: EaseInOut, on_add: true,
+        on_remove: true}]
       PickThrough
     }
 
@@ -45,6 +49,8 @@ template RoomFx {
         Rect: {md.w, md.h}
         Image: {texture: eng_tex.lookup("frost_{shape}_b")}
         Opacity: {min(1, (cold - 0.45) * 1.9)}
+        Transition: [Opacity: {duration: 1.2, timing_function: EaseInOut, on_add: true,
+          on_remove: true}]
         PickThrough
       }
     }
@@ -61,6 +67,8 @@ template RoomFx {
           Line: {x1: x0, y1: -hh, x2: x0 + md.h, y2: hh, width: 3}
           Rgb: CORAL
           Opacity: {0.11}
+          Transition: [Opacity: {duration: 0.5, delay: j * 0.015, on_add: true,
+            on_remove: true}]
           PickThrough
         }
       }

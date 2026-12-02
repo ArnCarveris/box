@@ -6,6 +6,7 @@ using box.material
 using box.text
 using box.picking
 using box.layout
+using box.transition
 
 template Port {
   prop m: i32 = 0
@@ -67,9 +68,12 @@ template Port {
   const big = hover || (drafting && (eng.draft_from == m || eng.draft_to == m))
   const sz = big ? 1.3 : 1
 
-  Circle: {radius: 8.5 * sz}
+  Circle: {radius: 8.5}
+  Scale: {sz, sz, 1}
   Rgb: NIGHT
   Border: {width: 1.6, color: {tint.r, tint.g, tint.b, used || big ? 255 : 150}}
+  Transition: [Scale: {duration: 0.16, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut}]
 
   if drafting && eng.draft_from != m {
     BoxShadow: {blur: 14, spread: 1, color: {tint.r, tint.g, tint.b, 150}}
@@ -79,27 +83,29 @@ template Port {
     glyph {
       Position: {0, 0, 1}
       Rotation: {0, 0, PI / 4}
-      Rect: {5.6 * sz, 5.6 * sz}
+      Rect: {5.6, 5.6}
       Rgb: used ? tint : NIGHT
+      Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
       Border: {width: 1.2, color: {tint.r, tint.g, tint.b, 255}}
     }
   } else if k == 1 {
     glyph {
       Position: {0, 0, 1}
-      Circle: {radius: 3.4 * sz}
+      Circle: {radius: 3.4}
       Rgb: used ? tint : NIGHT
+      Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
       Border: {width: 1.2, color: {tint.r, tint.g, tint.b, 255}}
     }
   } else {
     glyph {
       Position: {0, -0.5, 1}
-      Triangle: {8.4 * sz, 7.4 * sz}
+      Triangle: {8.4, 7.4}
       Rgb: tint
 
       if !used {
         hole {
           Position: {0, -0.4, 0.1}
-          Triangle: {4.6 * sz, 4 * sz}
+          Triangle: {4.6, 4}
           Rgb: NIGHT
         }
       }
@@ -155,6 +161,7 @@ template Knot {
   Circle: {radius: hover || held ? 6 : 4.2}
   Rgb: on ? tint : FACE
   Border: {width: 1.5, color: {tint.r, tint.g, tint.b, 255}}
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
 
   if !on {
     bar {
@@ -178,6 +185,7 @@ template Knot {
         Position: {12 * cos(a), 12 * sin(a), 1}
         Circle: {radius: 1.7}
         Rgb: i < eng.knot_hold ? CORAL : DUSK
+        Transition: [Rgb: {duration: 0.12}]
       }
     }
   }
@@ -191,7 +199,8 @@ template Room {
 
   Rect: {md.w, md.h}
   Rgb: lit ? BAY : NIGHT
-  Border: {width: 0, radius: m == BRIDGE ? 34 : 3}
+  Border: {width: 0, radius: 3}
+  Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
   ClipChildren
 
   fx {
@@ -234,6 +243,7 @@ template ModuleUi {
     Rect: {13, 13}
     Image: {texture: eng_tex.lookup("icon_{m}")}
     Rgb: lit ? PEARL : LILAC
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
     PickThrough
   }
 
@@ -300,25 +310,26 @@ template ModuleUi {
     const where = berthed ? pois[state.docked].name : systems[state.current].name
 
     helm_head {
-      Label: {text: "HELM", x: cl, y: 24, size: 7, color: muted}
+      Label: {text: "HELM", x: cl, y: -8, size: 7, color: muted}
     }
 
     helm_rule {
-      Seg: {x1: cl - 6, y1: 16, x2: cr + 4, y2: 16, width: 1, color: DUSK, z: 0.6}
+      Seg: {x1: cl - 6, y1: -16, x2: cr + 4, y2: -16, width: 1, color: DUSK, z: 0.6}
     }
 
     helm_state {
-      InfoRow: {label: "STATUS", value: adrift ? "ADRIFT" : phase_word(state.phase), x0: cl,
-        x1: cr, y: 0, color: adrift ? CORAL : MINT, muted: muted}
+      const helm_word = state.stopped ? "ALL STOP" : (adrift ? "ADRIFT" : phase_word(state.phase))
+      InfoRow: {label: "STATUS", value: helm_word, x0: cl, x1: cr, y: -32,
+        color: adrift || state.stopped ? CORAL : MINT, muted: muted}
     }
 
     helm_at {
-      InfoRow: {label: "AT", value: where, x0: cl, x1: cr, y: -18, color: ink, muted: muted}
+      InfoRow: {label: "AT", value: where, x0: cl, x1: cr, y: -50, color: ink, muted: muted}
     }
 
     helm_speed {
-      InfoRow: {label: "SPEED", value: "{state.speed} KM/S", x0: cl, x1: cr, y: -36, color: ink,
-        muted: muted}
+      InfoRow: {label: "SPEED", value: "{state.speed * 12} KM/S", x0: cl, x1: cr, y: -68,
+        color: ink, muted: muted}
     }
   }
 
@@ -329,26 +340,54 @@ template ModuleUi {
     const e_heat = lit ? (flying ? 24 * drive : 6) : 0
 
     plant_head {
-      Label: {text: "PLANT", x: cl, y: 22, size: 7, color: muted}
+      Label: {text: "PLANT", x: cl, y: 18, size: 7, color: muted}
     }
 
     plant_rule {
-      Seg: {x1: cl - 6, y1: 14, x2: cr + 4, y2: 14, width: 1, color: DUSK, z: 0.6}
+      Seg: {x1: cl - 6, y1: 10, x2: cr + 4, y2: 10, width: 1, color: DUSK, z: 0.6}
     }
 
     plant_draw {
-      InfoRow: {label: "DRAW", value: "{e_draw:.0} MW", x0: cl, x1: cr, y: -2, color: ink,
+      InfoRow: {label: "DRAW", value: "{e_draw:.0} MW", x0: cl, x1: cr, y: -6, color: ink,
         muted: muted}
     }
 
     plant_heat {
-      InfoRow: {label: "HEAT", value: "{e_heat:.0} MW", x0: cl, x1: cr, y: -20, color: ink,
+      InfoRow: {label: "HEAT", value: "{e_heat:.0} MW", x0: cl, x1: cr, y: -24, color: ink,
         muted: muted}
     }
 
     plant_bells {
-      InfoRow: {label: "BELLS", value: lit ? "3 LIT" : "COLD", x0: cl, x1: cr, y: -38,
+      InfoRow: {label: "BELLS", value: lit ? "3 LIT" : "COLD", x0: cl, x1: cr, y: -42,
         color: lit ? PEACH : LILAC, muted: muted}
+    }
+
+    const aligning = state.phase == 6
+    const jumping = state.phase == 4 || state.phase == 5
+    const spool = aligning ? (state.primed ? "PRIMED" : "{state.hold * 100 / 16}%") : (
+      jumping ? "DISCHARGE" : "IDLE")
+
+    jump_head {
+      Label: {text: "JUMP DRIVE", x: cl, y: -66, size: 7, color: muted}
+    }
+
+    jump_rule {
+      Seg: {x1: cl - 6, y1: -74, x2: cr + 4, y2: -74, width: 1, color: DUSK, z: 0.6}
+    }
+
+    jump_spool {
+      InfoRow: {label: "SPOOL", value: spool, x0: cl, x1: cr, y: -90,
+        color: state.primed || jumping ? CORAL : (aligning ? MINT : ink), muted: muted}
+    }
+
+    jump_last {
+      InfoRow: {label: "LAST", value: state.last_jump == 0 ? "NONE" : JUMP_GRADES[state.last_jump],
+        x0: cl, x1: cr, y: -108, color: state.last_jump == 3 ? CORAL : ink, muted: muted}
+    }
+
+    jump_hull {
+      InfoRow: {label: "HULL", value: "{state.hull}%", x0: cl, x1: cr, y: -126,
+        color: state.hull > 60 ? ink : CORAL, muted: muted}
     }
   }
 
@@ -405,7 +444,7 @@ template Module {
   const o = eng.oq[m]
   const so = is_end(m) ? 1 : row_sign(m)
   const ws = eng.wires
-  const radius = m == BRIDGE ? 34 : 3
+  const radius = 3
   const thin = !md.radiator && (o < 40 || mode == 3)
   const hot = max(0, min(1, (t - md.hi) / max(20, (md.trip - md.hi) * 0.8)))
   const alarm = mode >= 2 || (mode == 0 && !live && !md.radiator) || thin
@@ -413,6 +452,7 @@ template Module {
   Rect: {md.w, md.h}
   Rgb: lit ? BAY : NIGHT
   Border: {width: 0, radius: radius}
+  Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
 
   room {
     Position: {0, 0, 0.01}

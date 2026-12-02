@@ -182,6 +182,7 @@ async {
   mut vent_fired = false
   mut seen_notice = 0
   mut notice_t = 0.0
+  mut seen_kick = 0
 
   while true {
     await next_frame()
@@ -342,9 +343,12 @@ async {
       }
     }
 
+    const kicked = eng.kick_id != seen_kick
+    seen_kick = eng.kick_id
+
     for i in 0..n {
       const md = modules[i]
-      temp[i] = temp[i] + d[i] / md.cap * dt
+      temp[i] = temp[i] + d[i] / md.cap * dt + (kicked ? eng.kick[i] : 0)
 
       if md.radiator {
         air[i] = 0

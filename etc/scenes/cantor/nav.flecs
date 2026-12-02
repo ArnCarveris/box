@@ -101,3 +101,62 @@ fn gate_count(s: i32) -> i32 {
 fn augur_reach(divs: i32[]) -> i32 {
   max(1, floor(share(divs, 2) / 6))
 }
+
+export const LANE_SQUALL_MAX: i32 = 3
+export const ALIGN_SPEED: f32 = 150
+export const JUMP_GRADES: string[] = ["", "PERFECT", "CLEAN", "ROUGH"]
+export const PHASE_STEPS: string[] = ["DOCKED", "UNDOCK", "LANE", "APPROACH", "ALIGN", "JUMP"]
+export const PROMPTS: string[] = [
+  "TURN THE SKY AND HOLD THE CROWN TO LAY A COURSE",
+  "EN ROUTE  CLICK THE CROWN FOR ALL STOP",
+  "ALL STOP  CLICK THE CROWN TO RESUME",
+  "SQUALL AHEAD  RAISE AEGIS OR HOLD POSITION",
+  "IN THE SQUALL  THE HULL IS TAKING DAMAGE",
+  "HOLD THE CROWN TO SPOOL THE JUMP DRIVE",
+  "RELEASE AS THE KEY CROSSES THE GATE",
+  "IN TRANSIT",
+  "DOCKED  HULL UNDER REPAIR"
+]
+
+fn squall_n(s: i32) -> i32 {
+  1 + s % LANE_SQUALL_MAX
+}
+
+fn squall_width(s: i32, j: i32) -> f64 {
+  20 + ((s * 7 + j * 11) % 4) * 6
+}
+
+fn squall_speed(s: i32, j: i32) -> f64 {
+  (j % 2 == 0 ? 1 : -1) * (5 + (s + j) % 4 * 2)
+}
+
+fn squall_at(s: i32, j: i32, t: f64) -> f64 {
+  wrap_deg(s * 67 + j * 131 + 40 + squall_speed(s, j) * t)
+}
+
+fn align_window(divs: i32[]) -> f64 {
+  14 + share(divs, 2) * 0.6
+}
+
+fn spool_time(divs: i32[]) -> f64 {
+  max(0.45, 1.5 - share(divs, 0) * 0.025)
+}
+
+fn is_site(j: i32) -> bool {
+  pois[j].kind == 2 || pois[j].kind == 3
+}
+
+fn site_count() -> i32 {
+  pois.count((p) -> { p.kind == 2 || p.kind == 3 })
+}
+
+fn phase_step(phase: i32) -> i32 {
+  match phase {
+    0: 0
+    1: 1
+    2: 2
+    3: 3
+    6: 4
+    _: 5
+  }
+}

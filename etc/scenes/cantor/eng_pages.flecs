@@ -4,6 +4,7 @@ using box.geometry
 using box.material
 using box.text
 using box.picking
+using box.transition
 
 export const TAB_Y: f32 = 418
 export const TAB_X: f32[] = [612, 711]
@@ -37,6 +38,7 @@ template PageTab {
   Position: {TAB_X[page], TAB_Y, 1}
   Text: {value: TAB_NAMES[page], size: 11, align: Center}
   Rgb: eng.page == page ? PEARL : (hover ? LILAC : DUSK)
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
 }
 
 pages {

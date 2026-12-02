@@ -119,7 +119,7 @@ fn ui_cl(m: i32) -> f64 {
 }
 
 fn ui_cr(m: i32) -> f64 {
-  m == ENGINES ? 39 : (m == BRIDGE ? 73 : 62)
+  m == ENGINES ? 39 : (m == BRIDGE ? 68 : 62)
 }
 
 fn ui_y(m: i32, r: i32) -> f64 {
