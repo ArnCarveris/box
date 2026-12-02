@@ -692,17 +692,17 @@ static void box_render_previews_stats(
     }
 
     ecs_os_memset_t(&stats, 0, TextureGraphStats);
-    stats.graphs = s.texture_graphs;
-    stats.programs = s.texture_graph_programs;
-    stats.evaluations = s.texture_graph_evaluations;
-    stats.dispatches = s.texture_graph_dispatches;
-    stats.texels = s.texture_graph_texels;
-    stats.gpu_ms = (double)s.texture_graph_ns / 1e6;
-    stats.timed = s.texture_graph_timed;
-    stats.pool_bytes = s.texture_graph_pool_bytes;
-    stats.key_bytes = s.texture_graph_key_bytes;
-    stats.blends = s.texture_graph_blends;
-    stats.reads = s.texture_graph_reads;
+    stats.graphs = s.gauge.texture_graphs;
+    stats.programs = s.gauge.texture_graph_programs;
+    stats.evaluations = (int32_t)s.count.texture_graph_evaluations;
+    stats.dispatches = (int32_t)s.count.texture_graph_dispatches;
+    stats.texels = s.count.texture_graph_texels;
+    stats.gpu_ms = (double)s.count.texture_graph_ns / 1e6;
+    stats.timed = (int32_t)s.count.texture_graph_timed;
+    stats.pool_bytes = s.gauge.texture_graph_pool_bytes;
+    stats.key_bytes = s.gauge.texture_graph_key_bytes;
+    stats.blends = (int32_t)s.count.texture_graph_blends;
+    stats.reads = (int32_t)s.count.texture_graph_reads;
     stats.previews = previews;
     if (p->stats_written && !ecs_os_memcmp_t(&stats, &p->stats, TextureGraphStats)) {
         goto done;

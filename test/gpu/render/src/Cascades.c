@@ -64,9 +64,9 @@ void Cascades_off_no_pass(void) {
         ecs_progress(world, 0);
         box_render_sync(world);
         box_render_gpu_stats(world, &after);
-        test_int(after.debug_passes - before.debug_passes, 0);
-        test_int(after.errors, 0);
-        test_int(after.shader_errors, 0);
+        test_int(after.count.debug_passes - before.count.debug_passes, 0);
+        test_int(after.count.errors, 0);
+        test_int(after.count.shader_errors, 0);
     }
     ecs_fini(world);
 }
@@ -115,9 +115,9 @@ void Cascades_tint_per_cascade(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 1);
-    test_int(after.errors, 0);
-    test_int(after.shader_errors, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 1);
+    test_int(after.count.errors, 0);
+    test_int(after.count.shader_errors, 0);
 
     char *path = flecs_asprintf("%s/cascades_tint.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;
@@ -355,9 +355,9 @@ void Cascades_boxes_frozen(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 1);
-    test_int(after.errors, 0);
-    test_int(after.shader_errors, 0);
+    test_int(after.count.debug_passes - before.count.debug_passes, 1);
+    test_int(after.count.errors, 0);
+    test_int(after.count.shader_errors, 0);
 
     char *path = flecs_asprintf("%s/cascades_boxes.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;

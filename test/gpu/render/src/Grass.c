@@ -302,7 +302,7 @@ static void gr_expect_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 void Grass_plane_places_blades(void) {
@@ -559,10 +559,10 @@ void Grass_stats_show_counts_and_time(void) {
 
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_assert(stats.grass_passes > 0);
-    test_assert(stats.grass_reads > 0);
-    if (stats.grass_timed) {
-        test_assert(stats.grass_ns > 0);
+    test_assert(stats.count.grass_passes > 0);
+    test_assert(stats.count.grass_reads > 0);
+    if (stats.count.grass_timed) {
+        test_assert(stats.count.grass_ns > 0);
         test_bool(s->time.measured, true);
     }
 
@@ -877,26 +877,26 @@ void Grass_casts_into_cascades(void) {
     // By default the blades cast into the cascades near the camera, every frame, and not into
     // the light tiles
     box_render_gpu_stats_t stats = gr_stats(world);
-    printf("cascades %d, tiles %d, passes %d\n", stats.grass_cascades, stats.grass_tiles,
-        stats.grass_passes);
-    test_assert(stats.grass_cascades >= 12);
-    test_int(stats.grass_tiles, 0);
+    printf("cascades %d, tiles %d, passes %d\n", (int)stats.count.grass_cascades,
+        (int)stats.count.grass_tiles, (int)stats.count.grass_passes);
+    test_assert(stats.count.grass_cascades >= 12);
+    test_int(stats.count.grass_tiles, 0);
 
     // A Grass with no shadow distance casts none
     Grass *g = ecs_ensure(world, meadow, Grass);
     g->shadow_distance = 0;
     ecs_modified(world, meadow, Grass);
     gr_frames(world, 2);
-    int32_t before = gr_stats(world).grass_cascades;
+    int32_t before = gr_stats(world).count.grass_cascades;
     gr_frames(world, 6);
-    test_int(gr_stats(world).grass_cascades, before);
+    test_int(gr_stats(world).count.grass_cascades, before);
 
     // Casting again
     g = ecs_ensure(world, meadow, Grass);
     g->shadow_distance = 20;
     ecs_modified(world, meadow, Grass);
     gr_frames(world, 6);
-    test_assert(gr_stats(world).grass_cascades > before);
+    test_assert(gr_stats(world).count.grass_cascades > before);
 
     gr_expect_no_errors(world);
     ecs_fini(world);
@@ -955,20 +955,21 @@ void Grass_lights_only_when_enabled(void) {
 
     // The light tiles render, the blades cast nothing into them
     box_render_gpu_stats_t stats = gr_stats(world);
-    printf("tiles %d, grass tiles %d\n", stats.shadow_tiles, stats.grass_tiles);
-    test_assert(stats.shadow_tiles > 0);
-    test_int(stats.grass_tiles, 0);
+    printf("tiles %d, grass tiles %d\n", (int)stats.count.shadow_tiles,
+        (int)stats.count.grass_tiles);
+    test_assert(stats.count.shadow_tiles > 0);
+    test_int(stats.count.grass_tiles, 0);
 
     // With shadow_lights the blades cast into both tiles every frame
     Grass *g = ecs_ensure(world, meadow, Grass);
     g->shadow_lights = true;
     ecs_modified(world, meadow, Grass);
     gr_frames(world, 2);
-    int32_t before = gr_stats(world).grass_tiles;
+    int32_t before = gr_stats(world).count.grass_tiles;
     gr_frames(world, 6);
     stats = gr_stats(world);
-    printf("grass tiles %d over 6 frames\n", stats.grass_tiles - before);
-    test_assert(stats.grass_tiles - before >= 6 * 2);
+    printf("grass tiles %d over 6 frames\n", (int)(stats.count.grass_tiles - before));
+    test_assert(stats.count.grass_tiles - before >= 6 * 2);
 
     gr_expect_no_errors(world);
     ecs_fini(world);
@@ -1029,12 +1030,12 @@ void Grass_reused_cascades_keep_casters(void) {
 
     box_render_gpu_stats_t after = gr_stats(world);
     printf("cascades %d rendered, %d kept, grass cascades %d\n",
-        after.shadow_cascades - before.shadow_cascades,
-        after.shadow_cascades_kept - before.shadow_cascades_kept,
-        after.grass_cascades - before.grass_cascades);
-    test_int(after.shadow_cascades - before.shadow_cascades, cascades);
-    test_int(after.shadow_cascades_kept - before.shadow_cascades_kept, 3 * cascades);
-    test_assert(after.grass_cascades - before.grass_cascades >= 4);
+        (int)(after.count.shadow_cascades - before.count.shadow_cascades),
+        (int)(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept),
+        (int)(after.count.grass_cascades - before.count.grass_cascades));
+    test_int(after.count.shadow_cascades - before.count.shadow_cascades, cascades);
+    test_int(after.count.shadow_cascades_kept - before.count.shadow_cascades_kept, 3 * cascades);
+    test_assert(after.count.grass_cascades - before.count.grass_cascades >= 4);
 
     gr_expect_no_errors(world);
     ecs_fini(world);

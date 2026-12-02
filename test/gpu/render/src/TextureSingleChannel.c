@@ -76,7 +76,7 @@ void TextureSingleChannel_albedo_red(void) {
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     test_int(ecs_get(world, single, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, single, Texture)->width, 16);
@@ -138,7 +138,7 @@ void TextureSingleChannel_mips_average(void) {
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     test_int(ecs_get(world, checker, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, checker, Texture)->width, 64);
 

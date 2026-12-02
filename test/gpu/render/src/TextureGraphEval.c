@@ -664,12 +664,12 @@ void TextureGraphEval_neighbourhood_materialized(void) {
         .format = GraphHdr});
     test_int(tg_wait(world, tex, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 1);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 2);
-    test_int(after.texture_graph_texels - before.texture_graph_texels, 2 * w * h);
-    test_assert(after.texture_graph_cached_bytes >= (int64_t)w * h * 8);
-    test_int(after.texture_graphs, 1);
-    test_int(after.texture_graph_programs, 1);
+    test_int(after.count.texture_graph_evaluations - before.count.texture_graph_evaluations, 1);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 2);
+    test_int(after.count.texture_graph_texels - before.count.texture_graph_texels, 2 * w * h);
+    test_assert(after.gauge.texture_graph_cached_bytes >= (int64_t)w * h * 8);
+    test_int(after.gauge.texture_graphs, 1);
+    test_int(after.gauge.texture_graph_programs, 1);
 
     float *texels = tg_read(world, tex, 0, w, h);
     for (y = 0; y < h; y ++) {
@@ -685,8 +685,8 @@ void TextureGraphEval_neighbourhood_materialized(void) {
     tg_frames(world, 4);
     test_bool(box_render_gpu_stats(world, &after), true);
     if (timing.measured) {
-        test_assert(after.texture_graph_timed >= 1);
-        test_assert(after.texture_graph_ns > 0);
+        test_assert(after.count.texture_graph_timed >= 1);
+        test_assert(after.count.texture_graph_ns > 0);
     }
 
     ecs_fini(world);
@@ -712,8 +712,8 @@ void TextureGraphEval_param_edit_no_recompile(void) {
     test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, 1);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, 1);
 
     float *texels = tg_read(world, tex, 0, 8, 8);
     float expect[4];
@@ -753,8 +753,8 @@ void TextureGraphEval_structure_edit_recompiles(void) {
     test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_assert(after.compiles > before.compiles);
-    test_int(after.texture_graph_programs, 1);
+    test_assert(after.count.compiles > before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, 1);
 
     float *texels = tg_read(world, tex, 0, 8, 8);
     float expect[4];
@@ -781,14 +781,14 @@ void TextureGraphEval_shared_structure(void) {
     ecs_entity_t a = tg_scaled(world, &a_constant, &a_math, a_value, GraphHdr);
     test_int(tg_wait(world, a, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &first), true);
-    test_int(first.texture_graph_programs, 1);
+    test_int(first.gauge.texture_graph_programs, 1);
 
     ecs_entity_t b = tg_scaled(world, &b_constant, &b_math, b_value, GraphHdr);
     test_int(tg_wait(world, b, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &second), true);
-    test_int(second.compiles, first.compiles);
-    test_int(second.texture_graph_programs, 1);
-    test_int(second.texture_graphs, 2);
+    test_int(second.count.compiles, first.count.compiles);
+    test_int(second.gauge.texture_graph_programs, 1);
+    test_int(second.gauge.texture_graphs, 2);
 
     float *ta = tg_read(world, a, 0, 8, 8);
     float *tb = tg_read(world, b, 0, 8, 8);
@@ -918,7 +918,7 @@ void TextureGraphEval_material_samples_graph(void) {
     tg_frames(world, 3);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     char *path = flecs_asprintf("%s/graph.png", tmp);
     int w = 0, h = 0, n = 0;
@@ -1433,7 +1433,7 @@ void TextureGraphEval_curve_values(void) {
     }
 
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.texture_graph_programs, 1);
+    test_int(after.gauge.texture_graph_programs, 1);
 
     ecs_entity_t ramp_tex = ecs_new(world);
     ecs_entity_t curve_tex = ecs_new(world);
@@ -1475,7 +1475,7 @@ void TextureGraphEval_curve_values(void) {
     tg_curve_expect(world, curve_tex, curve, &ecs_get(world, curve, TexCurve)->curve, w, 1);
 
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
     ecs_fini(world);
 }

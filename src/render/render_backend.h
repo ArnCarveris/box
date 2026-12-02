@@ -16,54 +16,71 @@
  * staged copies of a packet among them needed */
 #define BOX_RENDER_COPY_STAGING_FRAMES (60)
 
-/** Counters of the GPU backend, written on the render thread */
-typedef struct box_render_gpu_stats_t {
-    int32_t targets;            /**< Targets alive */
-    int32_t created;            /**< Targets created */
-    int32_t configured;         /**< Times a target was configured, creation included */
-    int32_t destroyed;          /**< Targets released */
-    int32_t frames;             /**< Target frames rendered */
-    int32_t captures;           /**< PNG files written */
-    int32_t errors;             /**< Device errors and failed captures */
-    int32_t width;              /**< Width of the last configured target */
-    int32_t height;             /**< Height of the last configured target */
-    int32_t render_width;       /**< Render width of the last configured target */
-    int32_t render_height;      /**< Render height of the last configured target */
-    int32_t shaders;            /**< Shader modules alive */
-    int32_t compiles;           /**< Shader modules compiled */
-    int32_t pipelines;          /**< Render and compute pipelines created */
-    int32_t pipelines_building; /**< Pipelines whose creation is in progress in the background,
+/** Commands the GPU backend recorded through the webgpu API, added up since it was created */
+typedef struct box_render_gpu_api_t {
+    int64_t render_passes;      /**< Render passes begun */
+    int64_t compute_passes;     /**< Compute passes begun */
+    int64_t pipelines;          /**< Pipelines set in passes and bundles */
+    int64_t bind_groups;        /**< Bind groups set in passes and bundles */
+    int64_t buffer_binds;       /**< Vertex and index buffers set in passes and bundles */
+    int64_t draws;              /**< Draw calls of every kind, direct and indirect */
+    int64_t triangles;          /**< Vertices of the direct draws times their instances, over
+                                 *   3; the triangles of indirect draws are read back */
+    int64_t dispatches;         /**< Compute dispatches of every kind */
+    int64_t workgroups;         /**< Workgroups of the direct dispatches */
+    int64_t copies;             /**< Copies between buffers and textures in command encoders */
+    int64_t copy_bytes;         /**< Bytes of the copies between buffers */
+    int64_t writes;             /**< Buffer and texture writes on the queue */
+    int64_t write_bytes;        /**< Bytes of the writes on the queue */
+    int64_t submits;            /**< Submits on the queue */
+    int64_t command_buffers;    /**< Command buffers submitted */
+    int64_t bundles;            /**< Render bundles executed */
+} box_render_gpu_api_t;
+
+/** Counters of the GPU backend that a publish adds to: totals since it was created, and what is
+ * alive, kept by adding what was created and subtracting what was released. Every member is an
+ * int64_t, so the counters add up as one array. */
+typedef struct box_render_gpu_counters_t {
+    int64_t targets;            /**< Targets alive */
+    int64_t created;            /**< Targets created */
+    int64_t configured;         /**< Times a target was configured, creation included */
+    int64_t destroyed;          /**< Targets released */
+    int64_t frames;             /**< Target frames rendered */
+    int64_t captures;           /**< PNG files written */
+    int64_t errors;             /**< Device errors and failed captures */
+    int64_t shaders;            /**< Shader modules alive */
+    int64_t compiles;           /**< Shader modules compiled */
+    int64_t pipelines;          /**< Render and compute pipelines created */
+    int64_t pipelines_building; /**< Pipelines whose creation is in progress in the background,
                                  *   until their outcome is delivered at the start of a packet */
-    int32_t shader_errors;      /**< Shader modules that failed to compile */
-    int32_t meshes;             /**< Meshes alive */
-    int32_t buffers;            /**< Buffers alive */
-    int32_t passes;             /**< View passes rendered */
-    int32_t draws;              /**< Draw calls recorded, those of the depth prepasses
+    int64_t shader_errors;      /**< Shader modules that failed to compile */
+    int64_t meshes;             /**< Meshes alive */
+    int64_t buffers;            /**< Buffers alive */
+    int64_t passes;             /**< View passes rendered */
+    int64_t draws;              /**< Draw calls recorded, those of the depth prepasses
                                  *   excluded */
-    int32_t prepasses;          /**< Depth prepass render passes recorded, of the lit views
+    int64_t prepasses;          /**< Depth prepass render passes recorded, of the lit views
                                  *   that draw opaque meshes: one per frame, two for a view
                                  *   that culls by occlusion */
-    int32_t prepass_draws;      /**< Draw calls recorded in the depth prepasses */
-    int32_t debug_passes;       /**< Debug render passes recorded, one per frame of each view
+    int64_t prepass_draws;      /**< Draw calls recorded in the depth prepasses */
+    int64_t debug_passes;       /**< Debug render passes recorded, one per frame of each view
                                  *   that draws a debug item (View.debug), after its effects;
                                  *   their draw calls count among draws */
-    int32_t fog_volumes;        /**< Fog volumes drawn, one per volume of a view in each frame
+    int64_t fog_volumes;        /**< Fog volumes drawn, one per volume of a view in each frame
                                  *   it injects into its froxel grid; the apply draw calls of
                                  *   the grids count among draws */
-    int32_t fog_dispatches;     /**< Compute dispatches of the froxel grids of the fog volumes,
+    int64_t fog_dispatches;     /**< Compute dispatches of the froxel grids of the fog volumes,
                                  *   inject and integrate: two per frame of a view with volumes
                                  *   however many it has */
-    int32_t fog_grid[3];        /**< Cells across, cells down and slices of the last froxel
-                                 *   grid injected, 0 before the first */
-    int32_t star_fields;        /**< Star fields drawn, one per StarField of a view in each
+    int64_t star_fields;        /**< Star fields drawn, one per StarField of a view in each
                                  *   frame it renders; their draw calls count among draws */
-    int32_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
+    int64_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
                                  *   view one before its first transmissive draw and one before
                                  *   each later one overlapping the draws since, at most 4 */
-    int32_t transmission_textures; /**< Snapshot textures created for transmission, one per
+    int64_t transmission_textures; /**< Snapshot textures created for transmission, one per
                                  *   color format of the views of a target that draw a
                                  *   Transmission shape, again only when its render size changes */
-    int32_t forward_passes;     /**< Forward render passes begun for the views: one per frame,
+    int64_t forward_passes;     /**< Forward render passes begun for the views: one per frame,
                                  *   two (early and late) for a view that culls by occlusion
                                  *   without a depth prepass.
                                  *
@@ -73,45 +90,42 @@ typedef struct box_render_gpu_stats_t {
                                  *
                                  *   Not the depth prepasses, snapshot downsamples, shadow, cull,
                                  *   atmosphere, particle simulation or effect passes. */
-    int32_t instance_binds;     /**< Instance bind groups set in the cull, depth prepass,
+    int64_t instance_binds;     /**< Instance bind groups set in the cull, depth prepass,
                                  *   forward, shadow and capture passes, only when the page or
                                  *   surface assets differ from the ones bound last in the pass */
-    int32_t data_binds;         /**< Per vertex data streams (Mesh3.data0 to data3) bound in
+    int64_t data_binds;         /**< Per vertex data streams (Mesh3.data0 to data3) bound in
                                  *   the depth prepass, forward, shadow and capture passes, only
                                  *   when the stream differs from the one bound last */
-    int32_t cull_dispatches;    /**< Compute dispatches the cull passes of views recorded:
+    int64_t cull_dispatches;    /**< Compute dispatches the cull passes of views recorded:
                                  *   cull_instances, cull_ordered, cull_scan and cull_write,
                                  *   not the pyramid reductions nor the probe capture culls */
-    int32_t cull_instance_dispatches; /**< cull_instances dispatches among cull_dispatches */
-    int32_t cull_page_slots;    /**< Most visible slots one cull page held in the last
-                                 *   published work that culled, at most the cull window
-                                 *   unless one draw needs more */
-    int32_t scatters;           /**< Scatter dispatches recorded */
-    int32_t scattered;          /**< Instances the scatter dispatches copied */
-    int32_t probes;             /**< Probes captured */
+    int64_t cull_instance_dispatches; /**< cull_instances dispatches among cull_dispatches */
+    int64_t scatters;           /**< Scatter dispatches recorded */
+    int64_t scattered;          /**< Instances the scatter dispatches copied */
+    int64_t probes;             /**< Probes captured */
     int64_t cull_ns;            /**< GPU time of the cull passes of views the GPU profile
                                  *   measured, 0 without timestamp queries */
-    int32_t cull_passes;        /**< Cull passes whose GPU time cull_ns holds */
-    int32_t atmosphere_luts;    /**< Atmospheres whose transmittance and multi scattering LUTs
+    int64_t cull_passes;        /**< Cull passes whose GPU time cull_ns holds */
+    int64_t atmosphere_luts;    /**< Atmospheres whose transmittance and multi scattering LUTs
                                  *   exist */
-    int32_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
+    int64_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
                                  *   exist */
-    int32_t atmosphere_builds;  /**< Times the LUTs of an atmosphere were built */
+    int64_t atmosphere_builds;  /**< Times the LUTs of an atmosphere were built */
     int64_t atmosphere_ns[BOX_RENDER_ATMOS_PASSES]; /**< GPU time of each atmosphere pass the
                                  *   GPU profile measured, by box_render_atmos_pass_t, 0 without
                                  *   timestamp queries */
-    int32_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
+    int64_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
                                  *   atmosphere_ns holds */
-    int32_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
+    int64_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
                                  *   view with a Grass, one before the depth pyramid of an occlusion
                                  *   culled view for its cascades, and those for light tiles */
     int64_t grass_ns;           /**< GPU time of the grass compute passes and of the passes that
                                  *   draw the blades into the shadows the GPU profile measured,
                                  *   0 without timestamp queries */
-    int32_t grass_timed;        /**< Grass passes whose GPU time grass_ns holds */
-    int32_t grass_cascades;     /**< Cascades of the directional light the grass blades cast
+    int64_t grass_timed;        /**< Grass passes whose GPU time grass_ns holds */
+    int64_t grass_cascades;     /**< Cascades of the directional light the grass blades cast
                                  *   into, one per pass that drew them */
-    int32_t grass_tiles;        /**< Spot and point light tiles the grass blades cast into */
+    int64_t grass_tiles;        /**< Spot and point light tiles the grass blades cast into */
     int64_t grass_generated[BOX_GRASS_LODS]; /**< Blades the grass passes placed in the patches
                                  *   the views saw, per level of detail, read back */
     int64_t grass_drawn[BOX_GRASS_LODS]; /**< Blades of those the views drew per level of
@@ -121,106 +135,109 @@ typedef struct box_render_gpu_stats_t {
                                  *   depth pyramid, read back */
     int64_t grass_culled_blades; /**< Blades in the frustum of such a view dropped as they were
                                  *   behind it, read back */
-    int32_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
+    int64_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
                                  *   culled patches and blades hold: those rendered while
                                  *   box_render_gpu_options_t.stats_detail or GPU timing is on */
-    int32_t shadow_tiles;       /**< Shadow atlas tiles rendered */
-    int32_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
+    int64_t shadow_tiles;       /**< Shadow atlas tiles rendered */
+    int64_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */
-    int32_t shadow_passes;      /**< Shadow atlas render passes recorded, none in a frame that
+    int64_t shadow_passes;      /**< Shadow atlas render passes recorded, none in a frame that
                                  *   renders no tile */
-    int32_t shadow_draws;       /**< Draw calls recorded in the shadow passes of the cascades
+    int64_t shadow_draws;       /**< Draw calls recorded in the shadow passes of the cascades
                                  *   and the atlas tiles, not those of the probe captures; a
                                  *   point light tile draws each caster draw once per octant */
-    int32_t shadow_cascades;    /**< Cascades of views rendered */
-    int32_t shadow_cascades_kept; /**< Cascades of views kept from an earlier frame instead of
+    int64_t shadow_cascades;    /**< Cascades of views rendered */
+    int64_t shadow_cascades_kept; /**< Cascades of views kept from an earlier frame instead of
                                  *   rendered, sampled with the matrix they rendered with */
-    int32_t copies_direct;      /**< Copies between buffers (box_render_copy_t) that went from
+    int64_t copies_direct;      /**< Copies between buffers (box_render_copy_t) that went from
                                  *   their source buffer straight into their destination */
-    int32_t copies_staged;      /**< Copies between buffers that went through the staging
+    int64_t copies_staged;      /**< Copies between buffers that went through the staging
                                  *   buffer: within one buffer, or reading a range another copy
                                  *   of their packet writes */
+    int64_t blend_arrays;       /**< Texture arrays of the TextureBlend layers alive */
+    int64_t blend_builds;       /**< Times such an array was built */
+    int64_t cluster_resizes;    /**< Times the cluster buffer of a view was created again with
+                                 *   another size, its first creation included */
+    int64_t texture_graph_evaluations; /**< Evaluations of texture graphs recorded */
+    int64_t texture_graph_dispatches; /**< Stage dispatches of texture graphs recorded */
+    int64_t texture_graph_texels; /**< Texels the stage dispatches computed */
+    int64_t texture_graph_ns;   /**< GPU time of the texture graph evaluations read back, 0
+                                 *   without timestamp queries */
+    int64_t texture_graph_timed; /**< Packets of evaluations whose GPU time texture_graph_ns
+                                 *   holds */
+    int64_t texture_graph_blends; /**< Crossfades of key images of interpolated texture graphs
+                                 *   recorded */
+    int64_t texture_graph_reads; /**< Texture graph readbacks delivered */
+    int64_t texture_graph_hits; /**< Stages of texture graphs whose value the cache had, so
+                                 *   they were not dispatched; not the stages of an animated
+                                 *   update that kept the values the graph held */
+    int64_t texture_graph_misses; /**< Stages of texture graphs whose value the cache did not
+                                 *   have, dispatched into a new entry */
+    int64_t texture_graph_evictions; /**< Cached values evicted to keep the budget */
+    int64_t texture_graph_updates; /**< Evaluations of animated texture graphs that only
+                                 *   updated them over time, also counted in
+                                 *   texture_graph_evaluations */
+    int64_t texture_graph_visits; /**< Texture graphs the packets looked at: changed ones,
+                                 *   live ones (animated, or sampling a target or live graph)
+                                 *   and after an image write those sampling textures */
+    int64_t terrain_height_scans; /**< Packets that walked their terrain tiles for heights and
+                                 *   masks to copy: the ones whose tiles differ from those of
+                                 *   the packet before, or that follow a texture or mesh change */
+    int64_t ripple_dispatches;  /**< Compute dispatches of the fields of WaterRipples: none for
+                                 *   a field that is flat and has no source, but the one that
+                                 *   writes its velocities when its window or its flow changed */
+    int64_t packets;            /**< Packets rendered */
+    int64_t view_triangles;     /**< Triangles the indirect draws of views drew after culling,
+                                 *   read back while box_render_gpu_options_t.stats_detail is on */
+    int64_t shadow_triangles;   /**< Triangles the indirect draws of shadow cascades drew after
+                                 *   culling, read back like view_triangles */
+    int64_t triangle_reads;     /**< Frames whose triangles view_triangles and
+                                 *   shadow_triangles hold */
+    int64_t packet_resources;   /**< Resource creates, updates and destroys of the packets */
+    int64_t packet_uploads;     /**< Uploads of the packets */
+    int64_t packet_scatters;    /**< Scatters of the packets */
+    int64_t packet_copies;      /**< Copies between buffers of the packets */
+    int64_t packet_composes;    /**< Composes of the packets */
+    int64_t packet_batches;     /**< Batches of the packets */
+    int64_t packet_views;       /**< Views of the packets */
+    int64_t packet_bytes;       /**< Bytes of data the resources and uploads of the packets
+                                 *   point into */
+    box_render_gpu_api_t api;   /**< Commands recorded through the webgpu API */
+} box_render_gpu_counters_t;
+
+/** Values of the GPU backend that a publish copies: what it holds now and what it did last */
+typedef struct box_render_gpu_gauges_t {
+    int32_t width;              /**< Width of the last configured target */
+    int32_t height;             /**< Height of the last configured target */
+    int32_t render_width;       /**< Render width of the last configured target */
+    int32_t render_height;      /**< Render height of the last configured target */
+    int32_t fog_grid[3];        /**< Cells across, cells down and slices of the last froxel
+                                 *   grid injected, 0 before the first */
+    int32_t cull_page_slots;    /**< Most visible slots one cull page held in the last
+                                 *   packet, 0 when it culled nothing; at most the cull window
+                                 *   unless one draw needs more */
     int64_t copy_staging;       /**< Bytes of the staging buffer of the copies now, 0 while it
                                  *   is released (BOX_RENDER_COPY_STAGING_FRAMES) */
     int64_t copy_staging_peak;  /**< Most bytes copy_staging held at a publish */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers now,
                                  *   with their mip levels */
-    int32_t blend_arrays;       /**< Texture arrays of the TextureBlend layers alive */
-    int32_t blend_builds;       /**< Times such an array was built */
-    int32_t cluster_resizes;    /**< Times the cluster buffer of a view was created again with
-                                 *   another size, its first creation included */
     int64_t cluster_entries;    /**< Light and probe index entries the cluster buffers of the
                                  *   views hold together now */
     int32_t texture_graphs;     /**< Texture graphs alive */
     int32_t texture_graph_programs; /**< Generated stage programs alive, shared by the graphs
                                  *   of one structure */
-    int32_t texture_graph_evaluations; /**< Evaluations of texture graphs recorded */
-    int32_t texture_graph_dispatches; /**< Stage dispatches of texture graphs recorded */
-    int64_t texture_graph_texels; /**< Texels the stage dispatches computed */
-    int64_t texture_graph_ns;   /**< GPU time of the texture graph evaluations read back, 0
-                                 *   without timestamp queries */
-    int32_t texture_graph_timed; /**< Packets of evaluations whose GPU time texture_graph_ns
-                                 *   holds */
     int64_t texture_graph_pool_bytes; /**< Bytes of the pooled intermediate textures now */
     int64_t texture_graph_key_bytes; /**< Bytes of the key images of the interpolated texture
                                  *   graphs now */
-    int32_t texture_graph_blends; /**< Crossfades of key images of interpolated texture graphs
-                                 *   recorded */
-    int32_t texture_graph_reads; /**< Texture graph readbacks delivered */
-    int32_t texture_graph_hits; /**< Stages of texture graphs whose value the cache had, so
-                                 *   they were not dispatched; not the stages of an animated
-                                 *   update that kept the values the graph held */
-    int32_t texture_graph_misses; /**< Stages of texture graphs whose value the cache did not
-                                 *   have, dispatched into a new entry */
-    int32_t texture_graph_evictions; /**< Cached values evicted to keep the budget */
-    int32_t texture_graph_updates; /**< Evaluations of animated texture graphs that only
-                                 *   updated them over time, also counted in
-                                 *   texture_graph_evaluations */
-    int32_t texture_graph_visits; /**< Texture graphs the packets looked at: changed ones,
-                                 *   live ones (animated, or sampling a target or live graph)
-                                 *   and after an image write those sampling textures */
-    int32_t terrain_height_scans; /**< Packets that walked their terrain tiles for heights and
-                                 *   masks to copy: the ones whose tiles differ from those of
-                                 *   the packet before, or that follow a texture or mesh change */
-    int32_t ripple_dispatches;  /**< Compute dispatches of the fields of WaterRipples: none for
-                                 *   a field that is flat and has no source, but the one that
-                                 *   writes its velocities when its window or its flow changed */
     int64_t texture_graph_cached_bytes; /**< Bytes of the cached values now, in use or not */
     int32_t texture_graph_cached; /**< Cached values now */
-    int32_t packets;            /**< Packets rendered */
     int32_t pipelines_cached;   /**< Pipelines in the pipeline cache now, built or building */
-    int32_t api_render_passes;  /**< Render passes begun through the webgpu API */
-    int32_t api_compute_passes; /**< Compute passes begun through the webgpu API */
-    int32_t api_pipelines;      /**< Pipelines set in passes and bundles */
-    int32_t api_bind_groups;    /**< Bind groups set in passes and bundles */
-    int32_t api_buffer_binds;   /**< Vertex and index buffers set in passes and bundles */
-    int32_t api_draws;          /**< Draw calls of every kind, direct and indirect */
-    int64_t api_triangles;      /**< Vertices of the direct draws times their instances, over
-                                 *   3; the triangles of indirect draws are read back */
-    int32_t api_dispatches;     /**< Compute dispatches of every kind */
-    int64_t api_workgroups;     /**< Workgroups of the direct dispatches */
-    int32_t api_copies;         /**< Copies between buffers and textures in command encoders */
-    int64_t api_copy_bytes;     /**< Bytes of the copies between buffers */
-    int32_t api_writes;         /**< Buffer and texture writes on the queue */
-    int64_t api_write_bytes;    /**< Bytes of the writes on the queue */
-    int32_t api_submits;        /**< Submits on the queue */
-    int32_t api_command_buffers; /**< Command buffers submitted */
-    int32_t api_bundles;        /**< Render bundles executed */
-    int64_t view_triangles;     /**< Triangles the indirect draws of views drew after culling,
-                                 *   read back while box_render_gpu_options_t.stats_detail is on */
-    int64_t shadow_triangles;   /**< Triangles the indirect draws of shadow cascades drew after
-                                 *   culling, read back like view_triangles */
-    int32_t triangle_reads;     /**< Frames whose triangles view_triangles and
-                                 *   shadow_triangles hold */
-    int32_t packet_resources;   /**< Resource creates, updates and destroys of the packets */
-    int32_t packet_uploads;     /**< Uploads of the packets */
-    int32_t packet_scatters;    /**< Scatters of the packets */
-    int32_t packet_copies;      /**< Copies between buffers of the packets */
-    int32_t packet_composes;    /**< Composes of the packets */
-    int32_t packet_batches;     /**< Batches of the packets */
-    int32_t packet_views;       /**< Views of the packets */
-    int64_t packet_bytes;       /**< Bytes of data the resources and uploads of the packets
-                                 *   point into */
+} box_render_gpu_gauges_t;
+
+/** Counters and gauges of the GPU backend, published by its render thread */
+typedef struct box_render_gpu_stats_t {
+    box_render_gpu_counters_t count; /**< Counters, added up since the backend was created */
+    box_render_gpu_gauges_t gauge; /**< Gauges, as they were at the last publish */
 } box_render_gpu_stats_t;
 
 /** GPU time of the probe captures the GPU backend measured since the last time it was taken */

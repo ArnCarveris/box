@@ -518,17 +518,17 @@ static void box_perf_sample_graphs(
         goto done;
     }
 
-    now[0] = stats.texture_graph_hits;
-    now[1] = stats.texture_graph_misses;
-    now[2] = stats.texture_graph_evictions;
-    now[3] = stats.texture_graph_updates;
+    now[0] = stats.count.texture_graph_hits;
+    now[1] = stats.count.texture_graph_misses;
+    now[2] = stats.count.texture_graph_evictions;
+    now[3] = stats.count.texture_graph_updates;
     if (perf->graph_sampled) {
         g->samples ++;
         for (i = 0; i < 4; i ++) {
             counts[i] = (int32_t)(now[i] - perf->graph_last[i]);
         }
 
-        counts[4] = (int32_t)(stats.texture_graph_cached_bytes / 1024);
+        counts[4] = (int32_t)(stats.gauge.texture_graph_cached_bytes / 1024);
         for (i = 0; i < 5; i ++) {
             perf->graph_sum[i] += counts[i];
             box_perf_range(ranges[i], counts[i], perf->graph_sum[i], g->samples);
@@ -569,17 +569,17 @@ static void box_perf_sample_grass(
         goto done;
     }
 
-    now[0] = stats.grass_passes;
-    now[1] = stats.grass_ns;
-    now[2] = stats.grass_timed;
-    now[3] = stats.grass_reads;
+    now[0] = stats.count.grass_passes;
+    now[1] = stats.count.grass_ns;
+    now[2] = stats.count.grass_timed;
+    now[3] = stats.count.grass_reads;
     for (i = 0; i < BOX_GRASS_LODS; i ++) {
-        now[4 + i] = stats.grass_generated[i];
-        now[4 + BOX_GRASS_LODS + i] = stats.grass_drawn[i];
+        now[4 + i] = stats.count.grass_generated[i];
+        now[4 + BOX_GRASS_LODS + i] = stats.count.grass_drawn[i];
     }
 
-    now[4 + 2 * BOX_GRASS_LODS] = stats.grass_culled_patches;
-    now[5 + 2 * BOX_GRASS_LODS] = stats.grass_culled_blades;
+    now[4 + 2 * BOX_GRASS_LODS] = stats.count.grass_culled_patches;
+    now[5 + 2 * BOX_GRASS_LODS] = stats.count.grass_culled_blades;
 
     if (!perf->grass_sampled) {
         ecs_os_memcpy(perf->grass_base, now, ECS_SIZEOF(now));

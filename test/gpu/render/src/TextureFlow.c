@@ -517,8 +517,8 @@ void TextureFlow_streak_plane(void) {
     test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
     texels = tf_read(world, tex, flow, w, h);
     tf_expect_streak(texels, w, h, 20, 10, 2);
     ecs_os_free(texels);

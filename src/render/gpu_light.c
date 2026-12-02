@@ -181,7 +181,7 @@ static void box_gpu_cluster_free(
 {
     if (c->buffer) {
         wgpuBufferRelease(c->buffer);
-        gpu->cluster_entries -= c->entries;
+        gpu->gauge.cluster_entries -= (int64_t)c->entries;
     }
 
     BOX_GPU_RELEASE(c->readback, wgpuBufferRelease);
@@ -384,13 +384,13 @@ static void box_gpu_cluster_resize(
 {
     if (c->buffer) {
         wgpuBufferRelease(c->buffer);
-        gpu->cluster_entries -= c->entries;
+        gpu->gauge.cluster_entries -= (int64_t)c->entries;
     }
 
     c->buffer = box_gpu_cluster_buffer_new(gpu, box_gpu_cluster_bytes(entries));
     c->entries = entries;
     c->oversized = -1;
-    gpu->cluster_entries += entries;
+    gpu->gauge.cluster_entries += (int64_t)entries;
     gpu->pending.cluster_resizes ++;
 }
 

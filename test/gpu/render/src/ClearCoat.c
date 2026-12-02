@@ -478,7 +478,7 @@ static void coat_probe(
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     char *path = flecs_asprintf("%s/coat_probe.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;
     unsigned char *px = stbi_load(path, &w, &h, &n, 4);

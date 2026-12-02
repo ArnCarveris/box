@@ -53,7 +53,7 @@ typedef struct box_gpu_profile_slot_t {
     uint32_t begin[BOX_GPU_PROFILE_PASSES]; /**< Query of the start of a borrowed pass */
     uint32_t end[BOX_GPU_PROFILE_PASSES]; /**< Query of the end of a borrowed pass */
     int64_t *ns[BOX_GPU_PROFILE_PASSES]; /**< Stat the GPU time of a pass adds to, or NULL */
-    int32_t *timed[BOX_GPU_PROFILE_PASSES]; /**< Stat counting the passes ns holds */
+    int64_t *timed[BOX_GPU_PROFILE_PASSES]; /**< Stat counting the passes ns holds */
 } box_gpu_profile_slot_t;
 
 /** A timed pass of a mapped slot */
@@ -72,7 +72,7 @@ typedef struct box_gpu_profile_t {
     box_gpu_profile_slot_t slots[BOX_GPU_PROFILE_SLOTS]; /**< The ring */
     int32_t current;            /**< Slot the frame being rendered records into, -1 for none */
     int64_t *next_ns;           /**< Stat the next pass adds its GPU time to, or NULL */
-    int32_t *next_timed;        /**< Stat counting the passes next_ns holds */
+    int64_t *next_timed;        /**< Stat counting the passes next_ns holds */
     bool on;                    /**< Passes of the frame being rendered are timed */
     bool stats;                 /**< The passes that add to a stat (box_gpu_profile_sum) are
                                  *   timed, for the detailed stats */
@@ -194,7 +194,7 @@ static void box_gpu_profile_add(
 void box_gpu_profile_sum(
     box_gpu_t *gpu,
     int64_t *ns,
-    int32_t *timed)
+    int64_t *timed)
 {
     box_gpu_profile_t *p = gpu->profile;
     if (p) {

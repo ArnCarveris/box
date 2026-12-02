@@ -212,7 +212,7 @@ static int32_t preview_reads(
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
 
-    return stats.texture_graph_reads;
+    return stats.count.texture_graph_reads;
 }
 
 void TexturePreview_size_and_pixels(void) {

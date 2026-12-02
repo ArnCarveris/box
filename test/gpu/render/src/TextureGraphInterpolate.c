@@ -260,8 +260,8 @@ void TextureGraphInterpolate_blend_between_keys(void) {
     box_render_gpu_stats_t before = ti_stats(world);
     ti_frames(world, 10);
     box_render_gpu_stats_t after = ti_stats(world);
-    test_assert(after.texture_graph_blends - before.texture_graph_blends >= 10);
-    test_int(after.texture_graph_key_bytes, TI_KEY_BYTES_HDR + TI_KEY_BYTES_COLOR);
+    test_assert(after.count.texture_graph_blends - before.count.texture_graph_blends >= 10);
+    test_int(after.gauge.texture_graph_key_bytes, TI_KEY_BYTES_HDR + TI_KEY_BYTES_COLOR);
 
     double t = ti_pause_mid_key(world);
     float value = ti_read_value(world, tex);
@@ -310,8 +310,8 @@ void TextureGraphInterpolate_paused_constant(void) {
     box_render_gpu_stats_t after = ti_stats(world);
     test_assert(a == b);
     ti_near(a, (float)(2 * t + 0.5), TI_TOLERANCE_TIME);
-    test_int(after.texture_graph_blends, before.texture_graph_blends);
-    test_int(after.texture_graph_evaluations, before.texture_graph_evaluations);
+    test_int(after.count.texture_graph_blends, before.count.texture_graph_blends);
+    test_int(after.count.texture_graph_evaluations, before.count.texture_graph_evaluations);
 
     ecs_set_time_scale(world, 1);
     ti_frames(world, 3);
@@ -337,7 +337,8 @@ void TextureGraphInterpolate_param_change_no_old_blend(void) {
     ecs_set(world, time, TexTime, {.scale = 2, .offset = 4.5f});
     ti_wait(world, tex, 2);
     box_render_gpu_stats_t after = ti_stats(world);
-    test_assert(after.texture_graph_evaluations - before.texture_graph_evaluations >= 2);
+    test_assert(after.count.texture_graph_evaluations -
+        before.count.texture_graph_evaluations >= 2);
     float value = ti_read_value(world, tex);
     ti_near(value, (float)(2 * t + 4.5), TI_TOLERANCE_TIME);
     ecs_fini(world);
@@ -358,7 +359,8 @@ void TextureGraphInterpolate_clock_jump(void) {
     ecs_progress(world, 3.25f);
     box_render_sync(world);
     box_render_gpu_stats_t after = ti_stats(world);
-    test_assert(after.texture_graph_evaluations - before.texture_graph_evaluations >= 2);
+    test_assert(after.count.texture_graph_evaluations -
+        before.count.texture_graph_evaluations >= 2);
     ecs_set_time_scale(world, 0);
     ti_frames(world, 3);
     double t = ti_time(world);
@@ -387,13 +389,13 @@ void TextureGraphInterpolate_undrawn_skips(void) {
     box_render_gpu_stats_t before = ti_stats(world);
     ti_frames(world, 30);
     box_render_gpu_stats_t after = ti_stats(world);
-    test_int(after.texture_graph_blends, before.texture_graph_blends);
-    test_int(after.texture_graph_evaluations, before.texture_graph_evaluations);
+    test_int(after.count.texture_graph_blends, before.count.texture_graph_blends);
+    test_int(after.count.texture_graph_evaluations, before.count.texture_graph_evaluations);
 
     ecs_set(world, hdr_quad, PbrTextures, {.emissive = hdr});
     ti_frames(world, 3);
     box_render_gpu_stats_t drawn = ti_stats(world);
-    test_assert(drawn.texture_graph_blends > after.texture_graph_blends);
+    test_assert(drawn.count.texture_graph_blends > after.count.texture_graph_blends);
     double t = ti_pause_mid_key(world);
     float value = ti_read_value(world, hdr);
     ti_near(value, (float)(2 * t + 0.5), TI_TOLERANCE_TIME);
@@ -417,15 +419,16 @@ void TextureGraphInterpolate_off_unchanged(void) {
     box_render_gpu_stats_t before = ti_stats(world);
     ti_frames(world, 60);
     box_render_gpu_stats_t after = ti_stats(world);
-    int32_t updates = after.texture_graph_updates - before.texture_graph_updates;
+    int32_t updates = after.count.texture_graph_updates - before.count.texture_graph_updates;
     if (updates < 1 || updates > 3) {
         printf("updates at rate 2: %d\n", updates);
     }
 
     test_assert(updates >= 1 && updates <= 3);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, updates);
-    test_int(after.texture_graph_blends, 0);
-    test_int(after.texture_graph_key_bytes, 0);
+    test_int(after.count.texture_graph_evaluations -
+        before.count.texture_graph_evaluations, updates);
+    test_int(after.count.texture_graph_blends, 0);
+    test_int(after.gauge.texture_graph_key_bytes, 0);
 
     double t = ti_pause_mid_key(world);
     float value = ti_read_value(world, tex);
@@ -448,13 +451,13 @@ void TextureGraphInterpolate_toggle_frees_keys(void) {
     ecs_modified(world, tex, TextureGraph);
     ti_wait(world, tex, 1);
     ti_frames(world, 2);
-    test_int(ti_stats(world).texture_graph_key_bytes, TI_KEY_BYTES_HDR);
+    test_int(ti_stats(world).gauge.texture_graph_key_bytes, TI_KEY_BYTES_HDR);
 
     graph = ecs_get_mut(world, tex, TextureGraph);
     graph->interpolate = false;
     ecs_modified(world, tex, TextureGraph);
     ti_wait(world, tex, 2);
     ti_frames(world, 2);
-    test_int(ti_stats(world).texture_graph_key_bytes, 0);
+    test_int(ti_stats(world).gauge.texture_graph_key_bytes, 0);
     ecs_fini(world);
 }

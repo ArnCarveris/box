@@ -1333,7 +1333,7 @@ void Effects_gtao_half_resolution_close_to_full(void) {
     test_assert(gtao_diff(none, at_full, right - 3, 2, right + 3, 12) <= 2);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_os_free(none);
     ecs_os_free(at_full);
@@ -2114,7 +2114,7 @@ void Effects_color_grading_defaults_no_op(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_os_free(base);
     ecs_os_free(graded);
     ecs_os_free(tonemapped);
@@ -2389,7 +2389,7 @@ void Effects_color_grading_lut_identity_no_op(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_os_free(base);
     ecs_os_free(a);
     ecs_os_free(b);
@@ -2832,7 +2832,7 @@ void Effects_vignette_center_unchanged(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_os_free(px);
     ecs_fini(world);
 }
@@ -3010,7 +3010,7 @@ void Effects_vignette_zero_disabled_same_entity(void) {
     ecs_os_free(px);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     View v = {.camera = camera, .clear = {.enabled = true, .color = {255, 255, 255, 255}}};
     ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
@@ -3213,7 +3213,7 @@ void Effects_chromatic_aberration_flat_unchanged(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
 
@@ -3267,7 +3267,7 @@ void Effects_chromatic_aberration_edge_line_fringes(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_os_free(base);
     ecs_os_free(px);
     ecs_fini(world);
@@ -3343,7 +3343,7 @@ void Effects_chromatic_aberration_zero_disabled_same_entity(void) {
     ecs_os_free(px);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     View v = {.camera = camera, .clear = {.enabled = true, .color = black}};
     ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
@@ -3593,7 +3593,7 @@ void Effects_depth_of_field_blurs_near_and_far(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_os_free(base);
     ecs_os_free(px);
     ecs_fini(world);
@@ -3774,7 +3774,7 @@ void Effects_depth_of_field_tilt_shift_stripes(void) {
 
         box_render_gpu_stats_t stats;
         test_assert(box_render_gpu_stats(world, &stats));
-        test_int(stats.errors, 0);
+        test_int(stats.count.errors, 0);
         ecs_os_free(base);
         ecs_fini(world);
     }
@@ -3861,7 +3861,7 @@ void Effects_depth_of_field_zero_disabled_same_entity(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     px = dof_frame(world, view, camera, &wide, 1, true, "dof_entries.png");
     for (i = 0; i < 3; i ++) {
@@ -3946,7 +3946,7 @@ void Effects_follow_surface_resize(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_os_free(path);
     ecs_fini(world);

@@ -343,12 +343,10 @@ static void box_gpu_target_configure(
     t->depth_view = wgpuTextureCreateView(t->depth, NULL);
 
     gpu->pending.configured ++;
-    ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.width = d->width;
-    gpu->stats.height = d->height;
-    gpu->stats.render_width = d->render_width;
-    gpu->stats.render_height = d->render_height;
-    ecs_os_mutex_unlock(gpu->lock);
+    gpu->gauge.width = d->width;
+    gpu->gauge.height = d->height;
+    gpu->gauge.render_width = d->render_width;
+    gpu->gauge.render_height = d->render_height;
 }
 
 #ifndef __EMSCRIPTEN__

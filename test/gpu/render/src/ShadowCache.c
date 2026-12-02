@@ -205,9 +205,9 @@ static void cache_first(
     test_int(ecs_singleton_get(s->world, RenderStatus)->shadow_tiles, CACHE_TILES);
     test_int(ecs_singleton_get(s->world, RenderStatus)->shadow_dropped, 0);
     test_assert(box_render_gpu_stats(s->world, &stats));
-    test_int(stats.shadow_tiles, CACHE_TILES);
-    test_int(stats.shadow_reused, 0);
-    test_int(stats.shadow_passes, 1);
+    test_int(stats.count.shadow_tiles, CACHE_TILES);
+    test_int(stats.count.shadow_reused, 0);
+    test_int(stats.count.shadow_passes, 1);
 }
 
 /** Run a frame that advances the world by a delta and read what it changed of the counters of
@@ -229,9 +229,9 @@ static cache_frame_t cache_frame_at(
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, CACHE_TILES);
 
     return (cache_frame_t){
-        .rendered = after.shadow_tiles - before.shadow_tiles,
-        .reused = after.shadow_reused - before.shadow_reused,
-        .passes = after.shadow_passes - before.shadow_passes
+        .rendered = after.count.shadow_tiles - before.count.shadow_tiles,
+        .reused = after.count.shadow_reused - before.count.shadow_reused,
+        .passes = after.count.shadow_passes - before.count.shadow_passes
     };
 }
 
@@ -335,7 +335,7 @@ static void cache_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** A static scene renders its tiles once. A change of a caster renders only the tile of its
@@ -567,7 +567,7 @@ void ShadowCache_texture_reload_renders_its_tile(void) {
     test_int(ecs_get(s.world, tex, TextureStatus)->revision, 2);
     cache_frame(s.world);
     test_assert(box_render_gpu_stats(s.world, &after));
-    test_assert(after.shadow_tiles - before.shadow_tiles >= 1);
+    test_assert(after.count.shadow_tiles - before.count.shadow_tiles >= 1);
     cache_none(s.world);
 
     unsigned char *cached = cache_capture(s.world, "cache_reload.png");
@@ -596,15 +596,15 @@ void ShadowCache_reused_equals_rendered(void) {
     test_assert(box_render_gpu_stats(s.world, &before));
     unsigned char *cached = cache_capture(s.world, "cache_reused.png");
     test_assert(box_render_gpu_stats(s.world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 2);
-    test_int(after.shadow_reused - before.shadow_reused, 1);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 2);
+    test_int(after.count.shadow_reused - before.count.shadow_reused, 1);
 
     test_bool(box_render_shadow_cache(s.world, false), true);
     test_assert(box_render_gpu_stats(s.world, &before));
     unsigned char *full = cache_capture(s.world, "cache_rendered.png");
     test_assert(box_render_gpu_stats(s.world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, CACHE_TILES);
-    test_int(after.shadow_reused - before.shadow_reused, 0);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, CACHE_TILES);
+    test_int(after.count.shadow_reused - before.count.shadow_reused, 0);
     test_assert(memcmp(cached, full, CACHE_SIZE * CACHE_SIZE * 4) == 0);
     stbi_image_free(cached);
     stbi_image_free(full);

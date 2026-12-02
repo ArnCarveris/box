@@ -515,8 +515,8 @@ void TextureTransmittance_constant_density(void) {
     test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
     texels = tt_read(world, tex_density, node_density, w, h);
     tt_expect_constant(texels, w, h, &edited, 1e-3f);
     ecs_os_free(texels);

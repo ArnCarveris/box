@@ -95,7 +95,7 @@ void TileTerrain_variants(void) {
         box_render_sync(world);
         box_render_gpu_stats_t stats;
         test_assert(box_render_gpu_stats(world, &stats));
-        test_int(stats.errors, 0);
+        test_int(stats.count.errors, 0);
         int w = 0, h = 0, n = 0;
         unsigned char *img = stbi_load(path, &w, &h, &n, 4);
         test_assert(img != NULL);

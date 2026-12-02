@@ -338,7 +338,7 @@ void Particle_soft_fades_near_wall(void) {
     ecs_progress(world, 1.0f / 60.0f);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.forward_passes - before.forward_passes, 2);
+    test_int(after.count.forward_passes - before.count.forward_passes, 2);
 
     ecs_set(world, near_soft, ParticleAppearance, {.softness = 0});
     ecs_set(world, open_soft, ParticleAppearance, {.softness = 0});
@@ -349,8 +349,8 @@ void Particle_soft_fades_near_wall(void) {
     ecs_progress(world, 1.0f / 60.0f);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.forward_passes - before.forward_passes, 1);
-    test_int(after.errors, before.errors);
+    test_int(after.count.forward_passes - before.count.forward_passes, 1);
+    test_int(after.count.errors, before.count.errors);
 
     ecs_fini(world);
 }
@@ -741,7 +741,7 @@ void Particle_pool_grows_with_point_shadow(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     test_assert(green_at(px, 0, 0.25f) > 128);
     test_assert(ecs_singleton_get(world, ParticleStats)->particles > 100);
 

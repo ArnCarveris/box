@@ -895,8 +895,8 @@ void Light_cluster_flash_no_repeated_resize(void) {
         if (i == 9) {
             /* The first flash came and went: the list grew once for it */
             test_bool(box_render_gpu_stats(world, &stats), true);
-            resizes = stats.cluster_resizes;
-            entries = stats.cluster_entries;
+            resizes = stats.count.cluster_resizes;
+            entries = stats.gauge.cluster_entries;
             test_assert(resizes >= 1);
         }
     }
@@ -904,8 +904,8 @@ void Light_cluster_flash_no_repeated_resize(void) {
     ecs_os_api.log_ = log;
     test_int(cluster_warnings, 0);
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.cluster_resizes, resizes);
-    test_int(stats.cluster_entries, entries);
+    test_int(stats.count.cluster_resizes, resizes);
+    test_int(stats.gauge.cluster_entries, entries);
 
     ecs_fini(world);
 }

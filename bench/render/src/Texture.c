@@ -217,9 +217,9 @@ static void bench_texture_frame(
 
     box_render_gpu_stats_t stats = {0};
     if (box_render_gpu_stats(world, &stats)) {
-        bench_counter(b, "blend_bytes", (double)stats.blend_bytes);
-        bench_counter(b, "blend_arrays", (double)stats.blend_arrays);
-        bench_counter(b, "blend_builds", (double)stats.blend_builds);
+        bench_counter(b, "blend_bytes", (double)stats.gauge.blend_bytes);
+        bench_counter(b, "blend_arrays", (double)stats.count.blend_arrays);
+        bench_counter(b, "blend_builds", (double)stats.count.blend_builds);
     }
 
     ecs_fini(world);

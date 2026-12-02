@@ -111,9 +111,9 @@ static void bench_layers_frame(
     }
 
     if (box_render_gpu_stats(world, &after) && frames) {
-        bench_counter(b, "draws_per_frame", (double)(after.draws - before.draws) /
+        bench_counter(b, "draws_per_frame", (double)(after.count.draws - before.count.draws) /
             (double)frames);
-        bench_counter(b, "pipelines", (double)after.pipelines);
+        bench_counter(b, "pipelines", (double)after.count.pipelines);
     }
 
     const box_render_draws_t *d = box_draws_state(world);

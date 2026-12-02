@@ -49,8 +49,9 @@ static void bench_cull_frames(
     box_render_gpu_stats(world, &after);
     bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
-    bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
-    bench_counter(b, "cull_passes", (double)(after.cull_passes - before.cull_passes));
+    bench_counter(b, "cull_gpu_ns", (double)(after.count.cull_ns - before.count.cull_ns));
+    bench_counter(b, "cull_passes",
+        (double)(after.count.cull_passes - before.count.cull_passes));
     box_render_draws_stats_t stats = {0};
     box_render_draws_stats(world, &stats);
     bench_render_memory(b, &stats);

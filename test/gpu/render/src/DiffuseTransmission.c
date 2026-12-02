@@ -1148,7 +1148,7 @@ static unsigned char* db_render(
     ecs_set(world, e, Surface, {.width = DB_W, .height = DB_H,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     after = db_frames(world, 3);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     return db_load(world, file, DB_W, DB_H);
 }
@@ -1492,9 +1492,9 @@ void DiffuseTransmission_blur_resize(void) {
     int32_t b = db_edge(px, 192, 48, 48, 144);
     stbi_image_free(px);
     printf("resize: edge %d at %dx%d, %d at 192x96\n", a, DB_W, DB_H, b);
-    test_int(after.errors, before.errors);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 3);
-    test_assert(after.transmission_textures > before.transmission_textures);
+    test_int(after.count.errors, before.count.errors);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 3);
+    test_assert(after.count.transmission_textures > before.count.transmission_textures);
     test_assert(a >= 8);
     test_assert(b >= 6);
     test_assert(b < a);
@@ -1542,10 +1542,10 @@ void DiffuseTransmission_blur_two_views(void) {
         left, right_edge, right);
     test_assert(left <= 3);
     test_assert(right >= left + 6);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
     before = after;
     after = db_frames(world, 1);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 2);
+    test_int(after.count.transmission_snapshots - before.count.transmission_snapshots, 2);
     stbi_image_free(px);
     ecs_fini(world);
 }
@@ -1566,10 +1566,10 @@ void DiffuseTransmission_blur_no_snapshot_no_copy(void) {
     stbi_image_free(px);
     box_render_gpu_stats_t before = db_frames(world, 0);
     box_render_gpu_stats_t after = db_frames(world, 3);
-    test_int(after.transmission_snapshots, 0);
-    test_int(after.transmission_textures, 0);
-    test_int(after.errors, before.errors);
-    test_assert(after.passes > before.passes);
+    test_int(after.count.transmission_snapshots, 0);
+    test_int(after.count.transmission_textures, 0);
+    test_int(after.count.errors, before.count.errors);
+    test_assert(after.count.passes > before.count.passes);
     ecs_fini(world);
 }
 

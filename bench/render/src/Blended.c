@@ -179,8 +179,8 @@ static void bench_blended_glass(
 
     box_render_gpu_stats(world, &after);
     bench_counter(b, "frames", frames);
-    bench_counter(b, "snapshots", frames ? (double)(after.transmission_snapshots -
-        before.transmission_snapshots) / frames : 0);
+    bench_counter(b, "snapshots", frames ? (double)(after.count.transmission_snapshots -
+        before.count.transmission_snapshots) / frames : 0);
     ecs_fini(world);
 }
 

@@ -238,7 +238,7 @@ static void point_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** Create the closed room of the room cases with its light in the middle, and a small cube
@@ -462,7 +462,7 @@ void PointShadow_range_culls_casters(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 1);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 1);
 
     box_render_cull_stats_t tile;
     test_bool(box_render_gpu_cull_tile(world, 0, &tile), true);
@@ -499,7 +499,7 @@ void PointShadow_shadows_false_unshadowed(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 0);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 0);
     point_no_errors(world);
     ecs_fini(world);
 }
@@ -517,7 +517,7 @@ void PointShadow_view_shadows_disabled_unshadowed(void) {
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.shadow_tiles, 0);
+    test_int(stats.count.shadow_tiles, 0);
     point_no_errors(world);
     ecs_fini(world);
 }
@@ -540,7 +540,7 @@ void PointShadow_baked_light_has_no_tile(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.shadow_tiles, 0);
+    test_int(stats.count.shadow_tiles, 0);
     point_no_errors(world);
     ecs_fini(world);
 }
@@ -569,8 +569,8 @@ void PointShadow_draws_per_light(void) {
         ecs_progress(world, 0);
         box_render_sync(world);
         test_assert(box_render_gpu_stats(world, &after));
-        test_int(after.shadow_tiles - before.shadow_tiles, 1);
-        test_int(after.shadow_draws - before.shadow_draws, BOX_RENDER_SHADOW_OCTANTS);
+        test_int(after.count.shadow_tiles - before.count.shadow_tiles, 1);
+        test_int(after.count.shadow_draws - before.count.shadow_draws, BOX_RENDER_SHADOW_OCTANTS);
     }
 
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);

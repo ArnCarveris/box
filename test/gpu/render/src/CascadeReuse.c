@@ -120,7 +120,7 @@ static reuse_frame_t reuse_frame_to(
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.errors, 0);
+    test_int(after.count.errors, 0);
 
     if (file) {
         char *path = flecs_asprintf("%s/%s",
@@ -140,8 +140,8 @@ static reuse_frame_t reuse_frame_to(
         .mask = box_render_shadow_rendered(world, s->view),
         .scheduled = status->shadow_cascades,
         .kept = status->shadow_cascades_kept,
-        .rendered_gpu = after.shadow_cascades - before.shadow_cascades,
-        .kept_gpu = after.shadow_cascades_kept - before.shadow_cascades_kept
+        .rendered_gpu = after.count.shadow_cascades - before.count.shadow_cascades,
+        .kept_gpu = after.count.shadow_cascades_kept - before.count.shadow_cascades_kept
     };
 }
 

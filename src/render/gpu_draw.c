@@ -1600,7 +1600,7 @@ static void box_gpu_draw_prepass_draws(
     int32_t slot,
     bool late,
     WGPUTextureFormat count,
-    int32_t *counter)
+    int64_t *counter)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     box_gpu_draw_state_t state = { .material_group = 1, .instance_group = 2, .late = late };

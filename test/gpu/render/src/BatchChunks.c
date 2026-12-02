@@ -63,7 +63,7 @@ void BatchChunks_instances_past_binding_limit_render(void) {
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     char *path = flecs_asprintf("%s/chunks.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;
@@ -228,7 +228,7 @@ void BatchChunks_lowered_limits_render_like_defaults(void) {
 
         box_render_gpu_stats_t stats;
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_int(stats.errors, 0);
+        test_int(stats.count.errors, 0);
         char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir,
             run ? "lowered.png" : "defaults.png");
         int w = 0, h = 0, n = 0;
@@ -324,7 +324,7 @@ void BatchChunks_lowered_pages_render_like_defaults(void) {
 
         box_render_gpu_stats_t stats;
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_int(stats.errors, 0);
+        test_int(stats.count.errors, 0);
         char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir,
             run ? "paged.png" : "unpaged.png");
         int w = 0, h = 0, n = 0;
@@ -401,8 +401,8 @@ void BatchChunks_batch_over_cull_window_splits_frustums(void) {
 
         box_render_gpu_stats_t stats;
         test_bool(box_render_gpu_stats(world, &stats), true);
-        test_int(stats.errors, 0);
-        slots[run] = stats.cull_page_slots;
+        test_int(stats.count.errors, 0);
+        slots[run] = stats.gauge.cull_page_slots;
         char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir,
             run ? "split.png" : "whole.png");
         int w = 0, h = 0, n = 0;

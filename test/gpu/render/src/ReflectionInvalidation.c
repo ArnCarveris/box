@@ -127,7 +127,7 @@ void ReflectionInvalidation_static_change_recaptures_reached_probe(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }
@@ -162,7 +162,7 @@ void ReflectionInvalidation_light_bake_pass_recaptures_every_probe(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

@@ -291,15 +291,16 @@ static void box_benchmark_count(
         ? ecs_singleton_get(world, RenderStatus) : NULL;
     ecs_os_memset(counters, 0, BoxBenchmarkCounters * ECS_SIZEOF(int64_t));
     if (render && box_render_gpu_stats(world, &stats)) {
-        counters[BoxBenchmarkPipelines] = stats.pipelines + stats.pipelines_building;
-        counters[BoxBenchmarkCompiles] = stats.compiles;
-        counters[BoxBenchmarkGraphMisses] = stats.texture_graph_misses;
-        counters[BoxBenchmarkGraphEvictions] = stats.texture_graph_evictions;
-        counters[BoxBenchmarkAtmosphere] = stats.atmosphere_builds;
-        counters[BoxBenchmarkBlends] = stats.blend_builds;
-        counters[BoxBenchmarkClusters] = stats.cluster_resizes;
-        counters[BoxBenchmarkProbes] = stats.probes;
-        *pending = stats.pipelines_building;
+        counters[BoxBenchmarkPipelines] = stats.count.pipelines +
+            stats.count.pipelines_building;
+        counters[BoxBenchmarkCompiles] = stats.count.compiles;
+        counters[BoxBenchmarkGraphMisses] = stats.count.texture_graph_misses;
+        counters[BoxBenchmarkGraphEvictions] = stats.count.texture_graph_evictions;
+        counters[BoxBenchmarkAtmosphere] = stats.count.atmosphere_builds;
+        counters[BoxBenchmarkBlends] = stats.count.blend_builds;
+        counters[BoxBenchmarkClusters] = stats.count.cluster_resizes;
+        counters[BoxBenchmarkProbes] = stats.count.probes;
+        *pending = (int32_t)stats.count.pipelines_building;
     }
 
     counters[BoxBenchmarkDeviceLosses] = render ? render->device_losses : 0;

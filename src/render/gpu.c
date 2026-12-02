@@ -36,7 +36,7 @@
 
 #ifdef BOX_RENDER_WGPU
 
-BOX_GPU_THREAD_LOCAL box_gpu_api_t box_gpu_api;
+BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 BOX_GPU_THREAD_LOCAL box_gpu_api_shared_t box_gpu_api_shared;
 BOX_GPU_THREAD_LOCAL WGPUCommandEncoder box_gpu_frame_shared;
 
@@ -512,7 +512,8 @@ static void box_gpu_pace(
 #endif
 }
 
-/** Count a packet and the commands of the main thread it holds.
+/** Count a packet and the commands of the main thread it holds, and start the gauges that hold
+ * what the packet did.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -521,7 +522,8 @@ static void box_gpu_packet_count(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    box_render_gpu_stats_t *p = &gpu->pending;
+    box_render_gpu_counters_t *p = &gpu->pending;
+    gpu->gauge.cull_page_slots = 0;
     p->packets ++;
     p->packet_resources += ecs_vec_count(&packet->resources);
     p->packet_uploads += ecs_vec_count(&packet->uploads);
@@ -1450,170 +1452,45 @@ void box_gpu_origin_split(
     out[3] = (int32_t)rests;
 }
 
-/** Add the webgpu commands this thread recorded to the counters and start counting again.
+/** Add counters to counters, member by member.
  *
- * @param gpu The backend
- * @param s The counters the main thread reads, under the lock
+ * @param dst The counters added to
+ * @param src The counters to add
+ * @param size The size of both, a multiple of the size of an int64_t
  */
-static void box_gpu_api_publish(
-    box_gpu_t *gpu,
-    box_render_gpu_stats_t *s)
+static void box_gpu_counters_add(
+    void *dst,
+    const void *src,
+    ecs_size_t size)
 {
-    box_gpu_api_t *a = &box_gpu_api;
-    s->pipelines_cached = box_gpu_pipelines_cached(gpu);
-    s->api_render_passes += a->render_passes;
-    s->api_compute_passes += a->compute_passes;
-    s->api_pipelines += a->pipelines;
-    s->api_bind_groups += a->bind_groups;
-    s->api_buffer_binds += a->buffer_binds;
-    s->api_draws += a->draws;
-    s->api_triangles += a->triangles;
-    s->api_dispatches += a->dispatches;
-    s->api_workgroups += a->workgroups;
-    s->api_copies += a->copies;
-    s->api_copy_bytes += a->copy_bytes;
-    s->api_writes += a->writes;
-    s->api_write_bytes += a->write_bytes;
-    s->api_submits += a->submits;
-    s->api_command_buffers += a->command_buffers;
-    s->api_bundles += a->bundles;
-    ecs_os_memset_t(a, 0, box_gpu_api_t);
-}
-
-/** Add the counters of the packets and their triangles read back to the published counters.
- *
- * @param p The counter changes
- * @param s The counters the main thread reads, under the lock
- */
-static void box_gpu_packet_publish(
-    const box_render_gpu_stats_t *p,
-    box_render_gpu_stats_t *s)
-{
-    s->packets += p->packets;
-    s->view_triangles += p->view_triangles;
-    s->shadow_triangles += p->shadow_triangles;
-    s->triangle_reads += p->triangle_reads;
-    s->packet_resources += p->packet_resources;
-    s->packet_uploads += p->packet_uploads;
-    s->packet_scatters += p->packet_scatters;
-    s->packet_copies += p->packet_copies;
-    s->packet_composes += p->packet_composes;
-    s->packet_batches += p->packet_batches;
-    s->packet_views += p->packet_views;
-    s->packet_bytes += p->packet_bytes;
+    int64_t *d = dst;
+    const int64_t *s = src;
+    int32_t i, count = size / ECS_SIZEOF(int64_t);
+    for (i = 0; i < count; i ++) {
+        d[i] += s[i];
+    }
 }
 
 void box_gpu_stats_publish(
     box_gpu_t *gpu)
 {
-    box_render_gpu_stats_t *p = &gpu->pending;
-    box_render_gpu_stats_t *s = &gpu->stats;
-    int32_t i;
+    box_render_gpu_gauges_t *g = &gpu->gauge;
+    g->pipelines_cached = box_gpu_pipelines_cached(gpu);
+    g->copy_staging = (int64_t)gpu->copy_staging_size;
+    if (g->copy_staging > g->copy_staging_peak) {
+        g->copy_staging_peak = g->copy_staging;
+    }
+
+    g->texture_graph_cached_bytes = (int64_t)gpu->texture_graph_cached_bytes;
     ecs_os_mutex_lock(gpu->lock);
-    box_gpu_api_publish(gpu, s);
-    box_gpu_packet_publish(p, s);
-    s->targets += p->targets;
-    s->created += p->created;
-    s->configured += p->configured;
-    s->destroyed += p->destroyed;
-    s->frames += p->frames;
-    s->captures += p->captures;
-    s->errors += p->errors;
-    s->shaders += p->shaders;
-    s->compiles += p->compiles;
-    s->shader_errors += p->shader_errors;
-    s->meshes += p->meshes;
-    s->buffers += p->buffers;
-    s->passes += p->passes;
-    s->draws += p->draws;
-    s->prepasses += p->prepasses;
-    s->prepass_draws += p->prepass_draws;
-    s->debug_passes += p->debug_passes;
-    s->fog_volumes += p->fog_volumes;
-    s->fog_dispatches += p->fog_dispatches;
-    if (p->fog_grid[0] > 0) {
-        for (i = 0; i < 3; i ++) {
-            s->fog_grid[i] = p->fog_grid[i];
-        }
-    }
-
-    s->star_fields += p->star_fields;
-    s->transmission_snapshots += p->transmission_snapshots;
-    s->transmission_textures += p->transmission_textures;
-    s->forward_passes += p->forward_passes;
-    s->instance_binds += p->instance_binds;
-    s->data_binds += p->data_binds;
-    s->cull_dispatches += p->cull_dispatches;
-    s->cull_instance_dispatches += p->cull_instance_dispatches;
-    if (p->cull_page_slots > 0) {
-        s->cull_page_slots = p->cull_page_slots;
-    }
-
-    s->scatters += p->scatters;
-    s->scattered += p->scattered;
-    s->cull_ns += p->cull_ns;
-    s->cull_passes += p->cull_passes;
-    s->atmosphere_luts += p->atmosphere_luts;
-    s->atmosphere_views += p->atmosphere_views;
-    s->atmosphere_builds += p->atmosphere_builds;
-    s->shadow_tiles += p->shadow_tiles;
-    s->shadow_reused += p->shadow_reused;
-    s->shadow_passes += p->shadow_passes;
-    s->shadow_draws += p->shadow_draws;
-    s->shadow_cascades += p->shadow_cascades;
-    s->shadow_cascades_kept += p->shadow_cascades_kept;
-    s->copies_direct += p->copies_direct;
-    s->copies_staged += p->copies_staged;
-    s->copy_staging = (int64_t)gpu->copy_staging_size;
-    s->blend_bytes = (int64_t)gpu->blend_bytes;
-    s->blend_arrays += p->blend_arrays;
-    s->blend_builds += p->blend_builds;
-    s->cluster_resizes += p->cluster_resizes;
-    s->cluster_entries = (int64_t)gpu->cluster_entries;
-    s->texture_graphs = gpu->texture_graph_count;
-    s->texture_graph_programs = gpu->texture_graph_programs;
-    s->texture_graph_evaluations += p->texture_graph_evaluations;
-    s->texture_graph_dispatches += p->texture_graph_dispatches;
-    s->texture_graph_texels += p->texture_graph_texels;
-    s->texture_graph_ns += p->texture_graph_ns;
-    s->texture_graph_timed += p->texture_graph_timed;
-    s->texture_graph_pool_bytes = (int64_t)gpu->texture_graph_pool_bytes;
-    s->texture_graph_key_bytes = (int64_t)gpu->texture_graph_key_bytes;
-    s->texture_graph_blends += p->texture_graph_blends;
-    s->texture_graph_reads += p->texture_graph_reads;
-    s->texture_graph_hits += p->texture_graph_hits;
-    s->texture_graph_misses += p->texture_graph_misses;
-    s->texture_graph_evictions += p->texture_graph_evictions;
-    s->texture_graph_updates += p->texture_graph_updates;
-    s->texture_graph_visits += p->texture_graph_visits;
-    s->terrain_height_scans += p->terrain_height_scans;
-    s->ripple_dispatches += p->ripple_dispatches;
-    s->texture_graph_cached_bytes = (int64_t)gpu->texture_graph_cached_bytes;
-    s->texture_graph_cached = gpu->texture_graph_cached;
-    if (s->copy_staging > s->copy_staging_peak) {
-        s->copy_staging_peak = s->copy_staging;
-    }
-
-    for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {
-        s->atmosphere_ns[i] += p->atmosphere_ns[i];
-        s->atmosphere_passes[i] += p->atmosphere_passes[i];
-    }
-
-    s->grass_passes += p->grass_passes;
-    s->grass_ns += p->grass_ns;
-    s->grass_timed += p->grass_timed;
-    s->grass_cascades += p->grass_cascades;
-    s->grass_tiles += p->grass_tiles;
-    s->grass_reads += p->grass_reads;
-    s->grass_culled_patches += p->grass_culled_patches;
-    s->grass_culled_blades += p->grass_culled_blades;
-    for (i = 0; i < BOX_GRASS_LODS; i ++) {
-        s->grass_generated[i] += p->grass_generated[i];
-        s->grass_drawn[i] += p->grass_drawn[i];
-    }
-
+    box_gpu_counters_add(&gpu->stats.count, &gpu->pending,
+        ECS_SIZEOF(box_render_gpu_counters_t));
+    box_gpu_counters_add(&gpu->stats.count.api, &box_gpu_api,
+        ECS_SIZEOF(box_render_gpu_api_t));
+    gpu->stats.gauge = *g;
     ecs_os_mutex_unlock(gpu->lock);
-    ecs_os_memset_t(p, 0, box_render_gpu_stats_t);
+    ecs_os_memset_t(&gpu->pending, 0, box_render_gpu_counters_t);
+    ecs_os_memset_t(&box_gpu_api, 0, box_render_gpu_api_t);
 }
 
 box_render_backend_t box_render_gpu_backend(void)

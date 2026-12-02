@@ -49,7 +49,7 @@ typedef struct box_shader_state_t {
     int32_t arrived;            /**< Outcomes of awaited modules that arrived */
     int32_t sent_base;          /**< sent before the modules of the report */
     int32_t arrived_base;       /**< arrived when the report started */
-    int32_t pipelines_base;     /**< Pipelines the backend had created when the report started */
+    int64_t pipelines_base;     /**< Pipelines the backend had created when the report started */
     ecs_vec_t active;           /**< box_shader_t*, the shaders the extract looks at: the ones to
                                  *   preprocess or send and the ones that wait for a packet that
                                  *   uses them */
@@ -584,20 +584,20 @@ static void box_shader_report(
     }
 
     waiting = state->waiting;
-    bool busy = waiting || stats->pipelines_building > 0;
+    bool busy = waiting || stats->count.pipelines_building > 0;
     if (busy && !state->task) {
         state->task = true;
         state->sent_base = state->sent - waiting;
         state->arrived_base = state->arrived;
-        state->pipelines_base = stats->pipelines;
+        state->pipelines_base = stats->count.pipelines;
     }
 
     if (busy) {
-        int32_t built = stats->pipelines - state->pipelines_base;
+        int32_t built = (int32_t)(stats->count.pipelines - state->pipelines_base);
         int32_t modules = state->sent - state->sent_base;
         int32_t arrived = state->arrived - state->arrived_base;
         box_task_report(world, BOX_TASK_SHADERS, true, arrived + built,
-            modules + built + stats->pipelines_building);
+            modules + built + (int32_t)stats->count.pipelines_building);
     } else if (state->task) {
         box_task_report(world, BOX_TASK_SHADERS, true, 0, BOX_TASK_END);
         state->task = false;

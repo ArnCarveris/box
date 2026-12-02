@@ -242,20 +242,20 @@ void DepthPrepass_prepass_follows_lighting(void) {
     box_render_draws_stats_t draws;
     box_render_draws_stats(world, &draws);
     test_int(draws.batches, 4);
-    test_int(after.errors, 0);
-    test_int(after.prepasses - before.prepasses, 1);
-    test_int(after.prepass_draws - before.prepass_draws, 4);
-    test_assert(after.draws - before.draws >= 4);
+    test_int(after.count.errors, 0);
+    test_int(after.count.prepasses - before.count.prepasses, 1);
+    test_int(after.count.prepass_draws - before.count.prepass_draws, 4);
+    test_assert(after.count.draws - before.count.draws >= 4);
 
     View *v = ecs_get_mut(world, view, View);
     v->lighting.enabled = false;
     ecs_modified(world, view, View);
     before = prepass_frames(world, 2);
     after = prepass_frames(world, 2);
-    test_int(after.errors, 0);
-    test_int(after.prepasses - before.prepasses, 0);
-    test_int(after.prepass_draws - before.prepass_draws, 0);
-    test_assert(after.draws - before.draws >= 8);
+    test_int(after.count.errors, 0);
+    test_int(after.count.prepasses - before.count.prepasses, 0);
+    test_int(after.count.prepass_draws - before.count.prepass_draws, 0);
+    test_assert(after.count.draws - before.count.draws >= 8);
 
     ecs_fini(world);
 }
@@ -288,9 +288,9 @@ void DepthPrepass_occlusion_two_prepasses(void) {
 
     box_render_gpu_stats_t before = prepass_frames(world, 0);
     box_render_gpu_stats_t after = prepass_frames(world, 1);
-    test_int(after.errors, 0);
-    test_int(after.prepasses - before.prepasses, 2);
-    test_int(after.prepass_draws - before.prepass_draws, 2);
+    test_int(after.count.errors, 0);
+    test_int(after.count.prepasses - before.count.prepasses, 2);
+    test_int(after.count.prepass_draws - before.count.prepass_draws, 2);
     unsigned char *px = prepass_load(world, "occlusion.png", 64, 64);
     test_assert(px[(32 * 64 + 32) * 4] < 20);
     test_assert(px[(32 * 64 + 32) * 4 + 1] > 200);
@@ -299,7 +299,7 @@ void DepthPrepass_occlusion_two_prepasses(void) {
     ecs_set(world, wall, Position, {100, 0, -10});
     before = after;
     after = prepass_frames(world, 1);
-    test_int(after.prepasses - before.prepasses, 2);
+    test_int(after.count.prepasses - before.count.prepasses, 2);
     px = prepass_load(world, "occlusion.png", 64, 64);
     test_assert(px[(32 * 64 + 32) * 4] > 200);
     test_assert(px[(32 * 64 + 32) * 4 + 1] < 50);
@@ -367,8 +367,8 @@ static void prepass_equal_scene(
     }
 
     box_render_gpu_stats_t after = prepass_frames(world, 0);
-    test_int(after.errors, 0);
-    test_assert(after.prepasses - before.prepasses >= 12);
+    test_int(after.count.errors, 0);
+    test_assert(after.count.prepasses - before.count.prepasses >= 12);
     test_assert(prepass_compare(world, "equal_lit.png", "equal_unlit.png", 128, 96) > 2000);
 
     ecs_fini(world);
@@ -430,9 +430,9 @@ void DepthPrepass_cutout_prepass_holes(void) {
     test_assert(ecs_get(world, tex, TextureStatus)->state == LoadReady);
     box_render_gpu_stats_t before = prepass_frames(world, 1);
     box_render_gpu_stats_t after = prepass_frames(world, 1);
-    test_int(after.errors, 0);
-    test_int(after.prepasses - before.prepasses, 1);
-    test_int(after.prepass_draws - before.prepass_draws, 2);
+    test_int(after.count.errors, 0);
+    test_int(after.count.prepasses - before.count.prepasses, 1);
+    test_int(after.count.prepass_draws - before.count.prepass_draws, 2);
 
     unsigned char *img = prepass_load(world, "prepass_cutout.png", 64, 32);
     const unsigned char *hole = &img[(16 * 64 + 28) * 4];
@@ -493,9 +493,9 @@ void DepthPrepass_blended_and_2d_after_prepass(void) {
 
     box_render_gpu_stats_t before = prepass_frames(world, 2);
     box_render_gpu_stats_t after = prepass_frames(world, 1);
-    test_int(after.errors, 0);
-    test_int(after.prepasses - before.prepasses, 1);
-    test_int(after.prepass_draws - before.prepass_draws, 1);
+    test_int(after.count.errors, 0);
+    test_int(after.count.prepasses - before.count.prepasses, 1);
+    test_int(after.count.prepass_draws - before.count.prepass_draws, 1);
     test_assert(prepass_compare(world, "blended_lit.png", "blended_unlit.png", 64, 32) > 500);
 
     unsigned char *img = prepass_load(world, "blended_lit.png", 64, 32);

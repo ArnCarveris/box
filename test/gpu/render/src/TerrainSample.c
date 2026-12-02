@@ -278,7 +278,7 @@ static void ts_expect_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 void TerrainSample_matches_queries(void) {

@@ -870,7 +870,7 @@ void box_gpu_fog_volumes_inject(
     g->used = f->packet;
     gpu->pending.fog_dispatches += 2;
     for (i = 0; i < 3; i ++) {
-        gpu->pending.fog_grid[i] = (int32_t)g->size[i];
+        gpu->gauge.fog_grid[i] = (int32_t)g->size[i];
     }
 
     for (i = 0; i < v->fog_count; i ++) {

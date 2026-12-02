@@ -668,7 +668,8 @@ void box_gpu_error_capture_end(void);
 bool box_gpu_error_capture_take(
     WGPUStringView message);
 
-/** Add the pending counters to the counters the main thread reads, under the lock once.
+/** Add the pending counters to the counters the main thread reads and copy the gauges to it,
+ * under the lock once.
  *
  * @param gpu The backend
  */
@@ -835,7 +836,7 @@ void box_gpu_profile_borrow(
 void box_gpu_profile_sum(
     box_gpu_t *gpu,
     int64_t *ns,
-    int32_t *timed);
+    int64_t *timed);
 
 /** Check whether the GPU profile measures the passes: while the detailed stats
  * (box_render_gpu_options_t.stats_detail), the timing or BOX_GPU_PROFILE are on. A timed pass is

@@ -337,7 +337,7 @@ static void fixture_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 /** Render the floor under the light 1.5 units up without a shadow cache, with nothing around
@@ -641,8 +641,8 @@ static void fixture_renders_one(
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 1);
-    test_int(after.shadow_reused - before.shadow_reused, 1);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 1);
+    test_int(after.count.shadow_reused - before.count.shadow_reused, 1);
     for (i = 0; i < 2; i ++) {
         test_bool(box_render_gpu_cull_tile(world, i, &cull), i == tile);
     }
@@ -660,8 +660,8 @@ static void fixture_renders_none(
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 0);
-    test_int(after.shadow_reused - before.shadow_reused, 2);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 0);
+    test_int(after.count.shadow_reused - before.count.shadow_reused, 2);
 }
 
 /* A point light at the origin with a range of 4, tile 0, and a spot light at x = 5, tile 1,

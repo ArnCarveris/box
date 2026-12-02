@@ -24,7 +24,7 @@ void box_gpu_tg_keyframes_free(
     int32_t i;
     for (i = 0; i < 2; i ++) {
         box_gpu_tg_pooled_t *p = &graph->keys[i];
-        gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(p);
+        gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
         ecs_os_memset_t(p, 0, box_gpu_tg_pooled_t);
         BOX_GPU_RELEASE(graph->key_uniforms[i], wgpuBufferRelease);
     }
@@ -56,8 +56,9 @@ box_gpu_tg_pooled_t* box_gpu_tg_keyframe(
         goto done;
     }
 
-    gpu->texture_graph_key_bytes -= box_gpu_tg_pooled_fini(result);
-    gpu->texture_graph_key_bytes += box_gpu_tg_pooled_init(gpu, result, w, h, format);
+    gpu->gauge.texture_graph_key_bytes -= (int64_t)box_gpu_tg_pooled_fini(result);
+    gpu->gauge.texture_graph_key_bytes += (int64_t)box_gpu_tg_pooled_init(gpu, result, w, h,
+        format);
 done:
     return result;
 }

@@ -1150,7 +1150,7 @@ static void box_gpu_bake_project(
             .lights_size = baked ? baked->size : sizeof(box_render_light_t)
         }, count, writes);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.probes += count;
+    gpu->stats.count.probes += count;
     for (i = 0; i < count; i ++) {
         *ecs_vec_append_t(NULL, &b->captured[BOX_GPU_BAKE_PROBES], box_render_bake_result_t) =
             (box_render_bake_result_t){

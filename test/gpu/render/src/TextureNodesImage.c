@@ -431,8 +431,8 @@ void TextureNodesImage_sample_plane(void) {
     ecs_set(world, node, TexImage, {.texture = src_blue, .linear = true});
     tg_ready(world, tex, 2);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
 
     texels = tg_read(world, tex, 8, 8);
     tg_expect(texels, 8, 3, 3, blue, TG_TOLERANCE_16);
@@ -447,7 +447,7 @@ void TextureNodesImage_sample_plane(void) {
         .format = GraphHdr});
     tg_ready(world, tex, 3);
     after = tg_stats(world);
-    test_assert(after.compiles > before.compiles);
+    test_assert(after.count.compiles > before.count.compiles);
 
     texels = tg_read(world, tex, 8, 8);
     const float sum_expect[4] = {0.25f, 0.25f, 1.25f, 1};
@@ -696,11 +696,11 @@ void TextureNodesImage_chain_updates(void) {
     tg_ready(world, source, 2);
     tg_frames(world, 3);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 2);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 3);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
-    test_int(after.texture_graph_cached, before.texture_graph_cached);
-    test_int(after.compiles, before.compiles);
+    test_int(after.count.texture_graph_evaluations - before.count.texture_graph_evaluations, 2);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 3);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 1);
+    test_int(after.gauge.texture_graph_cached, before.gauge.texture_graph_cached);
+    test_int(after.count.compiles, before.count.compiles);
     test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 1);
 
@@ -741,7 +741,7 @@ void TextureNodesImage_single_source_same_packet(void) {
     tg_ready(world, source, 2);
     tg_frames(world, 3);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 2);
+    test_int(after.count.texture_graph_evaluations - before.count.texture_graph_evaluations, 2);
 
     texels = tg_read(world, tex, 8, 8);
     tg_expect(texels, 8, 4, 4, second, TG_TOLERANCE_8 + TG_TOLERANCE_16);
@@ -817,7 +817,7 @@ void TextureNodesImage_animated_source(void) {
     box_render_gpu_stats_t after = tg_stats(world);
     test_assert(c == d);
     test_assert(s == t);
-    test_int(after.texture_graph_evaluations, before.texture_graph_evaluations);
+    test_int(after.count.texture_graph_evaluations, before.count.texture_graph_evaluations);
     test_int(ecs_get(world, image, TextureStatus)->revision, 1);
     ecs_fini(world);
 }

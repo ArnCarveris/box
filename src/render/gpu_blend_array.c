@@ -21,7 +21,7 @@ void box_gpu_blend_array_release(
     BOX_GPU_RELEASE(a->view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 
-    gpu->blend_bytes -= a->bytes;
+    gpu->gauge.blend_bytes -= (int64_t)a->bytes;
     a->bytes = 0;
 }
 
@@ -97,7 +97,7 @@ static void box_gpu_blend_array_build(
             a->bytes += (w ? w : 1) * (h ? h : 1) * 4 * a->count;
         }
 
-        gpu->blend_bytes += a->bytes;
+        gpu->gauge.blend_bytes += (int64_t)a->bytes;
         a->version ++;
     }
 

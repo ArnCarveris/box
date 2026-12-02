@@ -175,7 +175,7 @@ void ReflectionPrefilter_uniform_emissive_matches_uniform_environment(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }
@@ -209,7 +209,7 @@ void ReflectionPrefilter_empty_scene_matches_hemisphere_ambient(void) {
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

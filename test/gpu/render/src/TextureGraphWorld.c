@@ -642,7 +642,7 @@ void TextureGraphWorld_float_material_defaults(void) {
     tw_frames(world, 3);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     ecs_fini(world);
 }

@@ -232,7 +232,7 @@ static unsigned char* cookie_capture(
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 
     char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
     int w = 0, h = 0, n = 0;

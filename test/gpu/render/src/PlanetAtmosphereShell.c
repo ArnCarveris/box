@@ -206,7 +206,7 @@ static unsigned char* pa_render(
     ecs_set(world, e, Surface, {.width = PA_SIZE, .height = PA_SIZE,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     after = pa_frames(world, 4);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
     int w = 0, h = 0, n = 0;
@@ -725,15 +725,15 @@ void PlanetAtmosphereShell_draws_per_planet(void) {
     stbi_image_free(px);
     box_render_gpu_stats_t before = pa_frames(world, 0);
     box_render_gpu_stats_t after = pa_frames(world, 2);
-    int32_t passes = after.forward_passes - before.forward_passes;
-    int32_t draws = after.draws - before.draws;
+    int32_t passes = after.count.forward_passes - before.count.forward_passes;
+    int32_t draws = after.count.draws - before.count.draws;
     pa_atmosphere(world, planet);
     pa_frames(world, 2);
     before = pa_frames(world, 0);
     after = pa_frames(world, 2);
-    test_int(after.draws - before.draws, draws + 2);
-    test_assert(after.forward_passes - before.forward_passes > passes);
-    test_int(after.errors, before.errors);
+    test_int(after.count.draws - before.count.draws, draws + 2);
+    test_assert(after.count.forward_passes - before.count.forward_passes > passes);
+    test_int(after.count.errors, before.count.errors);
     ecs_fini(world);
 }
 

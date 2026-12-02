@@ -202,7 +202,7 @@ static void spot_no_errors(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
 }
 
 void SpotShadow_caster_shadows_floor(void) {
@@ -222,8 +222,8 @@ void SpotShadow_caster_shadows_floor(void) {
     test_int(status->shadow_dropped, 0);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_assert(stats.shadow_tiles >= 1);
-    test_assert(stats.shadow_draws >= 1);
+    test_assert(stats.count.shadow_tiles >= 1);
+    test_assert(stats.count.shadow_draws >= 1);
     spot_no_errors(world);
     ecs_fini(world);
 }
@@ -246,7 +246,7 @@ void SpotShadow_unshadowed(void) {
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.shadow_tiles, 0);
+    test_int(stats.count.shadow_tiles, 0);
 
     s = ecs_get_mut(world, light, SpotLight);
     s->shadows = true;
@@ -275,7 +275,7 @@ void SpotShadow_unshadowed(void) {
     s->bake = LightBakeModeBaked;
     ecs_modified(world, light, SpotLight);
     test_assert(box_render_gpu_stats(world, &stats));
-    int32_t i, tiles = stats.shadow_tiles;
+    int32_t i, tiles = stats.count.shadow_tiles;
     for (i = 0; i < 3; i ++) {
         stbi_image_free(spot_capture(world, "spot_unshadowed.png"));
         test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 0);
@@ -283,7 +283,7 @@ void SpotShadow_unshadowed(void) {
     }
 
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.shadow_tiles, tiles);
+    test_int(stats.count.shadow_tiles, tiles);
     spot_no_errors(world);
     ecs_fini(world);
 }
@@ -359,8 +359,8 @@ void SpotShadow_light_view_culls_casters(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.shadow_tiles - before.shadow_tiles, 1);
-    test_assert(after.shadow_draws > before.shadow_draws);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 1);
+    test_assert(after.count.shadow_draws > before.count.shadow_draws);
 
     box_render_cull_stats_t tile;
     test_bool(box_render_gpu_cull_tile(world, 0, &tile), true);
@@ -386,8 +386,8 @@ void SpotShadow_two_views_render_atlas_once(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
     test_assert(box_render_gpu_stats(world, &after));
-    test_int(after.passes - before.passes, 2);
-    test_int(after.shadow_tiles - before.shadow_tiles, 1);
+    test_int(after.count.passes - before.count.passes, 2);
+    test_int(after.count.shadow_tiles - before.count.shadow_tiles, 1);
     test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
     spot_no_errors(world);
     ecs_fini(world);

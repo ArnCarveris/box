@@ -357,7 +357,7 @@ void TextureGraphCache_animated(void) {
     float d = tg_read_value(world, tex);
     box_render_gpu_stats_t after = tg_stats(world);
     test_assert(c == d);
-    test_int(after.texture_graph_updates, before.texture_graph_updates);
+    test_int(after.count.texture_graph_updates, before.count.texture_graph_updates);
     tg_near(c, (float)(2 * t + 0.5), TG_TOLERANCE_TIME);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 1);
 
@@ -373,14 +373,14 @@ void TextureGraphCache_animated(void) {
     tg_frames(world, 10);
     b = tg_read_value(world, tex);
     after = tg_stats(world);
-    test_int(after.texture_graph_updates, before.texture_graph_updates);
-    test_int(after.texture_graph_dispatches, before.texture_graph_dispatches);
+    test_int(after.count.texture_graph_updates, before.count.texture_graph_updates);
+    test_int(after.count.texture_graph_dispatches, before.count.texture_graph_dispatches);
     test_assert(a == b);
 
     ecs_set(world, quad, PbrTextures, {.emissive = tex});
     tg_frames(world, 3);
     box_render_gpu_stats_t drawn = tg_stats(world);
-    test_assert(drawn.texture_graph_updates > after.texture_graph_updates);
+    test_assert(drawn.count.texture_graph_updates > after.count.texture_graph_updates);
     c = tg_read_value(world, tex);
     t = ecs_get_world_info(world)->world_time_total;
     if (c <= b) {
@@ -395,13 +395,14 @@ void TextureGraphCache_animated(void) {
     before = tg_stats(world);
     tg_frames(world, 30);
     after = tg_stats(world);
-    int32_t updates = after.texture_graph_updates - before.texture_graph_updates;
+    int32_t updates = after.count.texture_graph_updates - before.count.texture_graph_updates;
     if (updates < 25 || updates > 30) {
         printf("updates every frame: %d\n", updates);
     }
 
     test_assert(updates >= 25 && updates <= 30);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, updates);
+    test_int(after.count.texture_graph_evaluations -
+        before.count.texture_graph_evaluations, updates);
 
     TextureGraph *graph = ecs_get_mut(world, tex, TextureGraph);
     graph->rate = 10;
@@ -412,7 +413,7 @@ void TextureGraphCache_animated(void) {
     before = tg_stats(world);
     tg_frames(world, 30);
     after = tg_stats(world);
-    updates = after.texture_graph_updates - before.texture_graph_updates;
+    updates = after.count.texture_graph_updates - before.count.texture_graph_updates;
     if (updates < 4 || updates > 6) {
         printf("updates at rate 10: %d\n", updates);
     }
@@ -430,8 +431,8 @@ void TextureGraphCache_animated(void) {
     after = tg_stats(world);
     tg_near(a, 0.5f, TG_TOLERANCE_TIME);
     tg_near(b, 0.5f, TG_TOLERANCE_TIME);
-    test_int(after.texture_graph_updates, before.texture_graph_updates);
-    test_int(after.texture_graph_evaluations, before.texture_graph_evaluations);
+    test_int(after.count.texture_graph_updates, before.count.texture_graph_updates);
+    test_int(after.count.texture_graph_evaluations, before.count.texture_graph_evaluations);
 
     ecs_entity_t uv = ecs_new(world);
     ecs_entity_t shift = ecs_new(world);
@@ -449,22 +450,23 @@ void TextureGraphCache_animated(void) {
         .format = GraphHdr});
     tg_wait(world, tex, 4);
     after = tg_stats(world);
-    test_assert(after.texture_graph_misses - before.texture_graph_misses >= 2);
+    test_assert(after.count.texture_graph_misses - before.count.texture_graph_misses >= 2);
     tg_frames(world, 2);
 
     before = tg_stats(world);
     tg_frames(world, 20);
     after = tg_stats(world);
-    updates = after.texture_graph_updates - before.texture_graph_updates;
+    updates = after.count.texture_graph_updates - before.count.texture_graph_updates;
     if (updates < 15) {
         printf("updates: %d\n", updates);
     }
 
     test_assert(updates >= 15);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, updates);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, updates);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 0);
+    test_int(after.count.texture_graph_evaluations -
+        before.count.texture_graph_evaluations, updates);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, updates);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 0);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 0);
     test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 4);
 
@@ -507,14 +509,14 @@ void TextureGraphCache_layer_zero_skips_update(void) {
     box_render_gpu_stats_t before = tg_stats(world);
     tg_frames(world, 10);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_updates, before.texture_graph_updates);
-    test_int(after.texture_graph_dispatches, before.texture_graph_dispatches);
+    test_int(after.count.texture_graph_updates, before.count.texture_graph_updates);
+    test_int(after.count.texture_graph_dispatches, before.count.texture_graph_dispatches);
 
     ecs_get_mut(world, layer, TextureLayer)->amount = 1;
     ecs_modified(world, layer, TextureLayer);
     tg_frames(world, 3);
     box_render_gpu_stats_t shown = tg_stats(world);
-    test_assert(shown.texture_graph_updates > after.texture_graph_updates);
+    test_assert(shown.count.texture_graph_updates > after.count.texture_graph_updates);
 
     ecs_entity_t normal = ecs_new(world);
     ecs_set(world, normal, TextureLayer, {.amount = 1, .direction = {0, 1, 0}, .contrast = 8,
@@ -528,14 +530,14 @@ void TextureGraphCache_layer_zero_skips_update(void) {
     before = tg_stats(world);
     tg_frames(world, 10);
     after = tg_stats(world);
-    test_int(after.texture_graph_updates, before.texture_graph_updates);
-    test_int(after.texture_graph_dispatches, before.texture_graph_dispatches);
+    test_int(after.count.texture_graph_updates, before.count.texture_graph_updates);
+    test_int(after.count.texture_graph_dispatches, before.count.texture_graph_dispatches);
 
     ecs_get_mut(world, normal, TextureLayer)->normal = 0.5f;
     ecs_modified(world, normal, TextureLayer);
     tg_frames(world, 3);
     shown = tg_stats(world);
-    test_assert(shown.texture_graph_updates > after.texture_graph_updates);
+    test_assert(shown.count.texture_graph_updates > after.count.texture_graph_updates);
     ecs_fini(world);
 }
 
@@ -552,11 +554,11 @@ void TextureGraphCache_downstream_edit_keeps_upstream(void) {
     ecs_entity_t tex = tg_shifted(world, shift_c, 1, 0.5f, &uv, &math);
     tg_wait(world, tex, 1);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 2);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 0);
-    test_int(after.texture_graph_cached, 1);
-    test_int(after.texture_graph_cached_bytes, TG_ENTRY_BYTES);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 2);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 1);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 0);
+    test_int(after.gauge.texture_graph_cached, 1);
+    test_int(after.gauge.texture_graph_cached_bytes, TG_ENTRY_BYTES);
     tg_expect_shifted(world, tex, 1, 0.5f);
 
     before = tg_stats(world);
@@ -565,31 +567,31 @@ void TextureGraphCache_downstream_edit_keeps_upstream(void) {
     ecs_modified(world, math, TexMultiply);
     tg_wait(world, tex, 2);
     after = tg_stats(world);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 1);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 1);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 0);
-    test_int(after.texture_graph_cached, 1);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 1);
+    test_int(after.count.texture_graph_evaluations - before.count.texture_graph_evaluations, 1);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 0);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 0);
+    test_int(after.gauge.texture_graph_cached, 1);
     tg_expect_shifted(world, tex, 1, 0.25f);
 
     before = tg_stats(world);
     tg_set_scale(world, uv, 2);
     tg_wait(world, tex, 3);
     after = tg_stats(world);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 2);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
-    test_int(after.texture_graph_cached, 2);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 2);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 1);
+    test_int(after.gauge.texture_graph_cached, 2);
     tg_expect_shifted(world, tex, 2, 0.25f);
 
     before = tg_stats(world);
     tg_set_scale(world, uv, 1);
     tg_wait(world, tex, 4);
     after = tg_stats(world);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 1);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 1);
-    test_int(after.texture_graph_evictions - before.texture_graph_evictions, 0);
-    test_int(after.texture_graph_cached, 2);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 1);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 0);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 1);
+    test_int(after.count.texture_graph_evictions - before.count.texture_graph_evictions, 0);
+    test_int(after.gauge.texture_graph_cached, 2);
     tg_expect_shifted(world, tex, 1, 0.25f);
     ecs_fini(world);
 }
@@ -604,24 +606,24 @@ void TextureGraphCache_shared_subgraph(void) {
     ecs_entity_t a = tg_shifted(world, shift_c, 1, 0.5f, &a_uv, &a_math);
     tg_wait(world, a, 1);
     box_render_gpu_stats_t before = tg_stats(world);
-    test_int(before.texture_graph_cached, 1);
+    test_int(before.gauge.texture_graph_cached, 1);
 
     ecs_entity_t b = tg_shifted(world, shift_c, 1, 0.25f, &b_uv, &b_math);
     tg_wait(world, b, 1);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 1);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 1);
-    test_int(after.texture_graph_cached, 1);
-    test_int(after.texture_graphs, 2);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 1);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 0);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 1);
+    test_int(after.gauge.texture_graph_cached, 1);
+    test_int(after.gauge.texture_graphs, 2);
     tg_expect_shifted(world, a, 1, 0.5f);
     tg_expect_shifted(world, b, 1, 0.25f);
 
     ecs_delete(world, a);
     tg_frames(world, 3);
     after = tg_stats(world);
-    test_int(after.texture_graph_cached, 1);
-    test_int(after.texture_graph_evictions, 0);
+    test_int(after.gauge.texture_graph_cached, 1);
+    test_int(after.count.texture_graph_evictions, 0);
     tg_expect_shifted(world, b, 1, 0.25f);
     ecs_fini(world);
 }
@@ -637,40 +639,40 @@ void TextureGraphCache_eviction_under_budget(void) {
     ecs_entity_t tex = tg_shifted(world, shift_c, 1, 0.5f, &uv, &math);
     tg_wait(world, tex, 1);
     box_render_gpu_stats_t before = tg_stats(world);
-    test_int(before.texture_graph_cached, 1);
-    test_int(before.texture_graph_cached_bytes, TG_ENTRY_BYTES);
-    test_int(before.texture_graph_evictions, 0);
+    test_int(before.gauge.texture_graph_cached, 1);
+    test_int(before.gauge.texture_graph_cached_bytes, TG_ENTRY_BYTES);
+    test_int(before.count.texture_graph_evictions, 0);
 
     tg_set_scale(world, uv, 2);
     tg_wait(world, tex, 2);
     box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.texture_graph_evictions - before.texture_graph_evictions, 1);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
-    test_int(after.texture_graph_cached, 1);
+    test_int(after.count.texture_graph_evictions - before.count.texture_graph_evictions, 1);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 1);
+    test_int(after.gauge.texture_graph_cached, 1);
     tg_expect_shifted(world, tex, 2, 0.5f);
 
     before = tg_stats(world);
     tg_set_scale(world, uv, 1);
     tg_wait(world, tex, 3);
     after = tg_stats(world);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 0);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
-    test_int(after.texture_graph_evictions - before.texture_graph_evictions, 1);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 2);
-    test_int(after.texture_graph_cached, 1);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 0);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 1);
+    test_int(after.count.texture_graph_evictions - before.count.texture_graph_evictions, 1);
+    test_int(after.count.texture_graph_dispatches - before.count.texture_graph_dispatches, 2);
+    test_int(after.gauge.texture_graph_cached, 1);
     tg_expect_shifted(world, tex, 1, 0.5f);
 
     ecs_singleton_set(world, TextureGraphCache, {.budget = 0});
     tg_set_scale(world, uv, 2);
     tg_wait(world, tex, 4);
     before = tg_stats(world);
-    test_int(before.texture_graph_cached, 2);
+    test_int(before.gauge.texture_graph_cached, 2);
     tg_set_scale(world, uv, 1);
     tg_wait(world, tex, 5);
     after = tg_stats(world);
-    test_int(after.texture_graph_hits - before.texture_graph_hits, 1);
-    test_int(after.texture_graph_misses - before.texture_graph_misses, 0);
-    test_int(after.texture_graph_evictions - before.texture_graph_evictions, 0);
+    test_int(after.count.texture_graph_hits - before.count.texture_graph_hits, 1);
+    test_int(after.count.texture_graph_misses - before.count.texture_graph_misses, 0);
+    test_int(after.count.texture_graph_evictions - before.count.texture_graph_evictions, 0);
     tg_expect_shifted(world, tex, 1, 0.5f);
     ecs_fini(world);
 }

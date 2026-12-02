@@ -146,7 +146,7 @@ static unsigned char* sf_render(
     ecs_set(world, surface, Surface, {.width = SF_SIZE, .height = SF_SIZE,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     after = sf_frames(world, 3);
-    test_int(after.errors, before.errors);
+    test_int(after.count.errors, before.count.errors);
 
     char *path = flecs_asprintf("%s/%s", ecs_singleton_get(world, AppStatus)->tmp_dir, file);
     int w = 0, h = 0, n = 0;
@@ -475,8 +475,8 @@ void StarField_points_deterministic(void) {
 
         box_render_gpu_stats_t before = sf_frames(world, 0);
         box_render_gpu_stats_t after = sf_frames(world, 2);
-        test_int(after.star_fields - before.star_fields, 2);
-        test_int(after.errors, before.errors);
+        test_int(after.count.star_fields - before.count.star_fields, 2);
+        test_int(after.count.errors, before.count.errors);
         ecs_fini(world);
     }
 
@@ -620,7 +620,7 @@ void StarField_count_zero_draws_nothing(void) {
 
         px[k] = sf_render(world, files[k]);
         box_render_gpu_stats_t stats = sf_frames(world, 1);
-        test_int(stats.star_fields, 0);
+        test_int(stats.count.star_fields, 0);
         ecs_fini(world);
     }
 

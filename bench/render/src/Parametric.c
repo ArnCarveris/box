@@ -333,7 +333,7 @@ void Parametric_gpu_spaceship_size(
 
     box_render_gpu_stats(world, &after);
     bench_counter(b, "frames", frames);
-    bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
+    bench_counter(b, "cull_gpu_ns", (double)(after.count.cull_ns - before.count.cull_ns));
     bench_counter(b, "parametric", (double)bench_parametric_count(world));
     box_render_draws_stats_t stats = {0};
     box_render_draws_stats(world, &stats);

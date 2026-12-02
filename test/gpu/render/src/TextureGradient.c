@@ -388,8 +388,8 @@ void TextureGradient_plane_ramp(void) {
     ecs_set(world, node, TexGradient, {.height = height, .strength = 4});
     test_int(tg_wait(world, tex, 2)->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
+    test_int(after.count.compiles, before.count.compiles);
+    test_int(after.gauge.texture_graph_programs, before.gauge.texture_graph_programs);
     texels = tg_read(world, tex, node, w, h);
     for (y = 0; y < h; y ++) {
         for (x = 1; x < w - 1; x ++) {

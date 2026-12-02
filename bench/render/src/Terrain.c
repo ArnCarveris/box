@@ -83,7 +83,7 @@ void Terrain_unbounded_6_levels(
     box_render_gpu_stats(world, &after);
     const TerrainStatus *status = ecs_get(world, terrain, TerrainStatus);
     bench_counter(b, "frames", frames);
-    bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
+    bench_counter(b, "cull_gpu_ns", (double)(after.count.cull_ns - before.count.cull_ns));
     bench_counter(b, "tiles_drawn", status ? (double)status->drawn : 0);
     bench_counter(b, "tiles_pending", status ? (double)status->pending : 0);
     bench_counter(b, "tiles_created", status ? (double)status->created : 0);

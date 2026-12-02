@@ -138,7 +138,7 @@ static void bench_impostor(
     box_render_draws_stats_t stats = {0};
     box_render_draws_stats(world, &stats);
     bench_counter(b, "frames", frames);
-    bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
+    bench_counter(b, "cull_gpu_ns", (double)(after.count.cull_ns - before.count.cull_ns));
     bench_counter(b, "impostors", (double)stats.impostors);
     bench_counter(b, "impostor_batches", (double)stats.impostor_batches);
     bench_counter(b, "batches", (double)stats.batches);

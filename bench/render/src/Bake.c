@@ -82,7 +82,7 @@ static void bench_bake(
     }
 
     box_render_gpu_stats(world, &after);
-    bench_counter(b, "captured", (double)(after.probes - before.probes));
+    bench_counter(b, "captured", (double)(after.count.probes - before.count.probes));
     if (baked) {
         const LightBakeStatus *status = ecs_get(world, ecs_id(LightBake), LightBakeStatus);
         bench_counter(b, "probes", (double)status->probes);
@@ -195,7 +195,7 @@ static void bench_bake_change(
 
     box_render_gpu_stats(world, &after);
     const LightBakeStatus *status = ecs_get(world, ecs_id(LightBake), LightBakeStatus);
-    bench_counter(b, "captured", (double)(after.probes - before.probes));
+    bench_counter(b, "captured", (double)(after.count.probes - before.count.probes));
     bench_counter(b, "frames", (double)frames);
     bench_counter(b, "probes", (double)status->probes);
     bench_counter(b, "converged", status->converged ? 1.0 : 0.0);

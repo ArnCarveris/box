@@ -728,7 +728,7 @@ static box_gpu_tg_program_t* box_gpu_tg_program_get(
     result->node_count = (int32_t)graph->desc.node_count;
     result->error_node = -1;
     ecs_map_insert_ptr(&tg->programs, key, result);
-    gpu->texture_graph_programs ++;
+    gpu->gauge.texture_graph_programs ++;
     box_gpu_tg_program_build(gpu, tg, graph, result);
 done:
     return result;
@@ -763,7 +763,7 @@ static void box_gpu_tg_program_release(
     }
 
     ecs_map_remove(&tg->programs, program->key);
-    gpu->texture_graph_programs --;
+    gpu->gauge.texture_graph_programs --;
     ecs_os_free(program->stages);
     ecs_os_free(program->error);
     ecs_os_free(program);
@@ -901,7 +901,7 @@ static void box_gpu_tg_graph_free(
     box_gpu_tg_track(tg, graph, BOX_GPU_TG_IDLE);
     ecs_vec_fini_t(NULL, &graph->forced, int32_t);
     ecs_os_free(graph);
-    gpu->texture_graph_count --;
+    gpu->gauge.texture_graphs --;
 }
 
 /** Get the bytes of the parameter buffer of a graph: its parameters and the padding after them,
@@ -994,7 +994,7 @@ void box_gpu_texture_graph_apply(
         graph->blended = NAN;
         ecs_vec_init_t(NULL, &graph->forced, int32_t, 0);
         ecs_map_insert_ptr(&tg->graphs, handle, graph);
-        gpu->texture_graph_count ++;
+        gpu->gauge.texture_graphs ++;
     }
 
     if (graph->desc.structure_hash != desc->structure_hash ||
@@ -1672,12 +1672,12 @@ void box_gpu_texture_graphs_fini(
     ecs_os_free(tg->prelude);
     ecs_os_free(tg);
     gpu->texture_graphs = NULL;
-    gpu->texture_graph_count = 0;
-    gpu->texture_graph_programs = 0;
-    gpu->texture_graph_pool_bytes = 0;
-    gpu->texture_graph_key_bytes = 0;
+    gpu->gauge.texture_graphs = 0;
+    gpu->gauge.texture_graph_programs = 0;
+    gpu->gauge.texture_graph_pool_bytes = 0;
+    gpu->gauge.texture_graph_key_bytes = 0;
+    gpu->gauge.texture_graph_cached = 0;
     gpu->texture_graph_cached_bytes = 0;
-    gpu->texture_graph_cached = 0;
 done:
     return;
 }

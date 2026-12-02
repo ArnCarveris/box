@@ -17,7 +17,7 @@
 /** State of the GPU stats of a world, owned by box.fps */
 typedef struct box_fps_gpu_t {
     ecs_query_t *views;         /**< Entities with a CullStatus */
-    box_render_gpu_stats_t base; /**< Counters of the renderer at the last update */
+    box_render_gpu_counters_t base; /**< Counters of the renderer at the last update */
     box_mesh_graph_stats_t mesh_base; /**< Counters of the mesh graphs at the last update */
     double start;               /**< Seconds of the wall clock at the last update */
     int32_t frames;             /**< Frames of the main thread since the last update */
@@ -40,7 +40,7 @@ typedef struct box_fps_gpu_t {
 static double box_fps_gpu_rate(
     int64_t now,
     int64_t base,
-    int32_t count)
+    int64_t count)
 {
     return count > 0 ? (double)(now - base) / (double)count : 0;
 }
@@ -83,13 +83,13 @@ static void box_fps_gpu_cull(
 static void box_fps_gpu_scene(
     ecs_world_t *world,
     box_fps_gpu_t *g,
-    const box_render_gpu_stats_t *now,
+    const box_render_gpu_counters_t *now,
     const box_render_draws_stats_t *draws,
     GpuSceneStats *out)
 {
-    const box_render_gpu_stats_t *base = &g->base;
-    int32_t reads = now->triangle_reads - base->triangle_reads;
-    int32_t packets = now->packets - base->packets;
+    const box_render_gpu_counters_t *base = &g->base;
+    int64_t reads = now->triangle_reads - base->triangle_reads;
+    int64_t packets = now->packets - base->packets;
     out->batches = draws->batches + draws->impostor_batches;
     out->instances = draws->instances + draws->dynamic;
     out->dynamic = draws->dynamic;
@@ -99,7 +99,7 @@ static void box_fps_gpu_scene(
     out->triangles = box_fps_gpu_rate(now->view_triangles, base->view_triangles, reads);
     out->shadow_triangles = box_fps_gpu_rate(
         now->shadow_triangles, base->shadow_triangles, reads);
-    out->other_triangles = box_fps_gpu_rate(now->api_triangles, base->api_triangles, packets);
+    out->other_triangles = box_fps_gpu_rate(now->api.triangles, base->api.triangles, packets);
 }
 
 /** Fill the command stats from the webgpu commands the renderer recorded.
@@ -110,32 +110,33 @@ static void box_fps_gpu_scene(
  */
 static void box_fps_gpu_commands(
     const box_render_gpu_stats_t *now,
-    const box_render_gpu_stats_t *base,
+    const box_render_gpu_counters_t *base,
     GpuCommandStats *out)
 {
-    int32_t n = now->packets - base->packets;
-    out->render_passes = box_fps_gpu_rate(now->api_render_passes, base->api_render_passes, n);
+    const box_render_gpu_counters_t *c = &now->count;
+    int64_t n = c->packets - base->packets;
+    out->render_passes = box_fps_gpu_rate(c->api.render_passes, base->api.render_passes, n);
     out->compute_passes = box_fps_gpu_rate(
-        now->api_compute_passes, base->api_compute_passes, n);
-    out->draws = box_fps_gpu_rate(now->api_draws, base->api_draws, n);
-    out->dispatches = box_fps_gpu_rate(now->api_dispatches, base->api_dispatches, n);
-    out->workgroups = box_fps_gpu_rate(now->api_workgroups, base->api_workgroups, n);
-    out->pipelines = box_fps_gpu_rate(now->api_pipelines, base->api_pipelines, n);
-    out->bind_groups = box_fps_gpu_rate(now->api_bind_groups, base->api_bind_groups, n);
-    out->buffer_binds = box_fps_gpu_rate(now->api_buffer_binds, base->api_buffer_binds, n);
-    out->copies = box_fps_gpu_rate(now->api_copies, base->api_copies, n);
-    out->copy_bytes = box_fps_gpu_rate(now->api_copy_bytes, base->api_copy_bytes, n);
-    out->writes = box_fps_gpu_rate(now->api_writes, base->api_writes, n);
-    out->write_bytes = box_fps_gpu_rate(now->api_write_bytes, base->api_write_bytes, n);
-    out->submits = box_fps_gpu_rate(now->api_submits, base->api_submits, n);
+        c->api.compute_passes, base->api.compute_passes, n);
+    out->draws = box_fps_gpu_rate(c->api.draws, base->api.draws, n);
+    out->dispatches = box_fps_gpu_rate(c->api.dispatches, base->api.dispatches, n);
+    out->workgroups = box_fps_gpu_rate(c->api.workgroups, base->api.workgroups, n);
+    out->pipelines = box_fps_gpu_rate(c->api.pipelines, base->api.pipelines, n);
+    out->bind_groups = box_fps_gpu_rate(c->api.bind_groups, base->api.bind_groups, n);
+    out->buffer_binds = box_fps_gpu_rate(c->api.buffer_binds, base->api.buffer_binds, n);
+    out->copies = box_fps_gpu_rate(c->api.copies, base->api.copies, n);
+    out->copy_bytes = box_fps_gpu_rate(c->api.copy_bytes, base->api.copy_bytes, n);
+    out->writes = box_fps_gpu_rate(c->api.writes, base->api.writes, n);
+    out->write_bytes = box_fps_gpu_rate(c->api.write_bytes, base->api.write_bytes, n);
+    out->submits = box_fps_gpu_rate(c->api.submits, base->api.submits, n);
     out->command_buffers = box_fps_gpu_rate(
-        now->api_command_buffers, base->api_command_buffers, n);
+        c->api.command_buffers, base->api.command_buffers, n);
     out->total = out->render_passes + out->compute_passes + out->draws + out->dispatches +
         out->pipelines + out->bind_groups + out->buffer_binds + out->copies + out->writes +
         out->submits;
-    out->pipelines_cached = now->pipelines_cached;
-    out->pipelines_created = now->pipelines;
-    out->pipelines_building = now->pipelines_building;
+    out->pipelines_cached = now->gauge.pipelines_cached;
+    out->pipelines_created = (int32_t)c->pipelines;
+    out->pipelines_building = (int32_t)c->pipelines_building;
 }
 
 /** Fill the packet, shadow and texture graph stats from the counters of the renderer.
@@ -146,38 +147,39 @@ static void box_fps_gpu_commands(
  */
 static void box_fps_gpu_work(
     const box_render_gpu_stats_t *now,
-    const box_render_gpu_stats_t *base,
+    const box_render_gpu_counters_t *base,
     GpuStats *out)
 {
-    int32_t n = now->packets - base->packets;
+    const box_render_gpu_counters_t *c = &now->count;
+    int64_t n = c->packets - base->packets;
     GpuPacketStats *p = &out->packet;
     GpuShadowStats *s = &out->shadows;
     GpuTextureGraphStats *t = &out->texture_graphs;
-    p->resources = box_fps_gpu_rate(now->packet_resources, base->packet_resources, n);
-    p->uploads = box_fps_gpu_rate(now->packet_uploads, base->packet_uploads, n);
-    p->scatters = box_fps_gpu_rate(now->packet_scatters, base->packet_scatters, n);
-    p->copies = box_fps_gpu_rate(now->packet_copies, base->packet_copies, n);
-    p->bytes = box_fps_gpu_rate(now->packet_bytes, base->packet_bytes, n);
-    s->draws = box_fps_gpu_rate(now->shadow_draws, base->shadow_draws, n);
-    s->tiles = box_fps_gpu_rate(now->shadow_tiles, base->shadow_tiles, n);
-    s->tiles_kept = box_fps_gpu_rate(now->shadow_reused, base->shadow_reused, n);
-    s->cascades = box_fps_gpu_rate(now->shadow_cascades, base->shadow_cascades, n);
+    p->resources = box_fps_gpu_rate(c->packet_resources, base->packet_resources, n);
+    p->uploads = box_fps_gpu_rate(c->packet_uploads, base->packet_uploads, n);
+    p->scatters = box_fps_gpu_rate(c->packet_scatters, base->packet_scatters, n);
+    p->copies = box_fps_gpu_rate(c->packet_copies, base->packet_copies, n);
+    p->bytes = box_fps_gpu_rate(c->packet_bytes, base->packet_bytes, n);
+    s->draws = box_fps_gpu_rate(c->shadow_draws, base->shadow_draws, n);
+    s->tiles = box_fps_gpu_rate(c->shadow_tiles, base->shadow_tiles, n);
+    s->tiles_kept = box_fps_gpu_rate(c->shadow_reused, base->shadow_reused, n);
+    s->cascades = box_fps_gpu_rate(c->shadow_cascades, base->shadow_cascades, n);
     s->cascades_kept = box_fps_gpu_rate(
-        now->shadow_cascades_kept, base->shadow_cascades_kept, n);
-    t->graphs = now->texture_graphs;
-    t->programs = now->texture_graph_programs;
+        c->shadow_cascades_kept, base->shadow_cascades_kept, n);
+    t->graphs = now->gauge.texture_graphs;
+    t->programs = now->gauge.texture_graph_programs;
     t->evaluations = box_fps_gpu_rate(
-        now->texture_graph_evaluations, base->texture_graph_evaluations, n);
+        c->texture_graph_evaluations, base->texture_graph_evaluations, n);
     t->dispatches = box_fps_gpu_rate(
-        now->texture_graph_dispatches, base->texture_graph_dispatches, n);
-    t->texels = box_fps_gpu_rate(now->texture_graph_texels, base->texture_graph_texels, n);
-    t->hits = box_fps_gpu_rate(now->texture_graph_hits, base->texture_graph_hits, n);
-    t->misses = box_fps_gpu_rate(now->texture_graph_misses, base->texture_graph_misses, n);
+        c->texture_graph_dispatches, base->texture_graph_dispatches, n);
+    t->texels = box_fps_gpu_rate(c->texture_graph_texels, base->texture_graph_texels, n);
+    t->hits = box_fps_gpu_rate(c->texture_graph_hits, base->texture_graph_hits, n);
+    t->misses = box_fps_gpu_rate(c->texture_graph_misses, base->texture_graph_misses, n);
     t->evictions = box_fps_gpu_rate(
-        now->texture_graph_evictions, base->texture_graph_evictions, n);
-    t->cached = now->texture_graph_cached;
-    t->cached_bytes = now->texture_graph_cached_bytes;
-    t->pool_bytes = now->texture_graph_pool_bytes + now->texture_graph_key_bytes;
+        c->texture_graph_evictions, base->texture_graph_evictions, n);
+    t->cached = now->gauge.texture_graph_cached;
+    t->cached_bytes = now->gauge.texture_graph_cached_bytes;
+    t->pool_bytes = now->gauge.texture_graph_pool_bytes + now->gauge.texture_graph_key_bytes;
 }
 
 /** Fill the memory and GPU time stats from the counters of the renderer.
@@ -190,32 +192,34 @@ static void box_fps_gpu_work(
  */
 static void box_fps_gpu_resources(
     const box_render_gpu_stats_t *now,
-    const box_render_gpu_stats_t *base,
+    const box_render_gpu_counters_t *base,
     const box_render_draws_stats_t *draws,
     bool timestamps,
     GpuStats *out)
 {
-    int32_t i, n = now->packets - base->packets;
+    const box_render_gpu_counters_t *c = &now->count;
+    int64_t n = c->packets - base->packets;
+    int32_t i;
     int64_t atmosphere = 0;
     GpuMemoryStats *m = &out->memory;
-    m->buffers = now->buffers;
-    m->meshes = now->meshes;
-    m->targets = now->targets;
-    m->shaders = now->shaders;
+    m->buffers = (int32_t)c->buffers;
+    m->meshes = (int32_t)c->meshes;
+    m->targets = (int32_t)c->targets;
+    m->shaders = (int32_t)c->shaders;
     m->instance_bytes = draws->page_bytes;
-    m->blend_bytes = now->blend_bytes;
-    m->graph_bytes = now->texture_graph_cached_bytes + now->texture_graph_pool_bytes +
-        now->texture_graph_key_bytes;
+    m->blend_bytes = now->gauge.blend_bytes;
+    m->graph_bytes = now->gauge.texture_graph_cached_bytes +
+        now->gauge.texture_graph_pool_bytes + now->gauge.texture_graph_key_bytes;
     for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {
-        atmosphere += now->atmosphere_ns[i] - base->atmosphere_ns[i];
+        atmosphere += c->atmosphere_ns[i] - base->atmosphere_ns[i];
     }
 
     out->time.measured = timestamps;
-    out->time.cull_ms = box_fps_gpu_rate(now->cull_ns, base->cull_ns, n) * 1e-6;
+    out->time.cull_ms = box_fps_gpu_rate(c->cull_ns, base->cull_ns, n) * 1e-6;
     out->time.texture_graph_ms = box_fps_gpu_rate(
-        now->texture_graph_ns, base->texture_graph_ns, n) * 1e-6;
+        c->texture_graph_ns, base->texture_graph_ns, n) * 1e-6;
     out->time.atmosphere_ms = box_fps_gpu_rate(atmosphere, 0, n) * 1e-6;
-    out->time.grass_ms = box_fps_gpu_rate(now->grass_ns, base->grass_ns, n) * 1e-6;
+    out->time.grass_ms = box_fps_gpu_rate(c->grass_ns, base->grass_ns, n) * 1e-6;
 }
 
 /** Fill the grass stats from the blades read back, per packet whose counts arrived.
@@ -225,11 +229,11 @@ static void box_fps_gpu_resources(
  * @param out Receives the stats
  */
 static void box_fps_gpu_grass(
-    const box_render_gpu_stats_t *now,
-    const box_render_gpu_stats_t *base,
+    const box_render_gpu_counters_t *now,
+    const box_render_gpu_counters_t *base,
     GpuGrassStats *out)
 {
-    int32_t n = now->packets - base->packets, reads = now->grass_reads - base->grass_reads;
+    int64_t n = now->packets - base->packets, reads = now->grass_reads - base->grass_reads;
     GpuGrassLevel *levels[BOX_GRASS_LODS] = { &out->lod0, &out->lod1, &out->lod2 };
     int32_t i;
     out->passes = box_fps_gpu_rate(now->grass_passes, base->grass_passes, n);
@@ -289,12 +293,12 @@ static void box_fps_gpu_publish(
     ecs_os_memset_t(&out, 0, GpuStats);
     out.gpu = gpu;
     out.frames = g->frames;
-    out.packets = now->packets - g->base.packets;
-    box_fps_gpu_scene(world, g, now, draws, &out.scene);
+    out.packets = (int32_t)(now->count.packets - g->base.packets);
+    box_fps_gpu_scene(world, g, &now->count, draws, &out.scene);
     box_fps_gpu_commands(now, &g->base, &out.commands);
     box_fps_gpu_work(now, &g->base, &out);
     box_fps_gpu_resources(now, &g->base, draws, device.timestamps, &out);
-    box_fps_gpu_grass(now, &g->base, &out.grass);
+    box_fps_gpu_grass(&now->count, &g->base, &out.grass);
     box_fps_gpu_mesh(g, mesh, &out.mesh_graphs);
     out.packet.processed = g->frames ? g->processed / g->frames : 0;
     out.packet.instance_bytes = g->frames ? g->instance_bytes / g->frames : 0;
@@ -314,7 +318,7 @@ static void box_fps_gpu_restart(
     const box_mesh_graph_stats_t *mesh,
     double time)
 {
-    g->base = *now;
+    g->base = now->count;
     g->mesh_base = *mesh;
     g->start = time;
     g->frames = 0;

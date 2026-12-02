@@ -41,10 +41,11 @@ static bool box_timed_settled(
     if (timed->desc.loads) {
         result = !tasks || !tasks->blocking;
         if (box_render_gpu_stats(world, &stats)) {
-            result = result && !stats.pipelines_building &&
-                stats.pipelines == timed->pipelines && stats.compiles == timed->compiles;
-            timed->pipelines = stats.pipelines;
-            timed->compiles = stats.compiles;
+            result = result && !stats.count.pipelines_building &&
+                stats.count.pipelines == timed->pipelines &&
+                stats.count.compiles == timed->compiles;
+            timed->pipelines = stats.count.pipelines;
+            timed->compiles = stats.count.compiles;
         }
     }
 

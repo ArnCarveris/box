@@ -31,31 +31,11 @@
 #define BOX_GPU_THREAD_LOCAL _Thread_local
 #endif
 
-/** Commands a thread recorded through the webgpu API since box_gpu_stats_publish last took
- * them on that thread. The box_gpu_pass_*, box_gpu_bundle_*, box_gpu_compute_*, box_gpu_encoder_*
- * and box_gpu_queue_* wrappers below count the calls the backend sources make through them. */
-typedef struct box_gpu_api_t {
-    int32_t render_passes;          /**< wgpuCommandEncoderBeginRenderPass */
-    int32_t compute_passes;         /**< wgpuCommandEncoderBeginComputePass */
-    int32_t pipelines;              /**< SetPipeline of passes and bundles */
-    int32_t bind_groups;            /**< SetBindGroup of passes and bundles */
-    int32_t buffer_binds;           /**< SetVertexBuffer and SetIndexBuffer */
-    int32_t draws;                  /**< Draw calls, direct and indirect */
-    int64_t triangles;              /**< Vertices or indices of direct draws times their
-                                     *   instances, over 3 */
-    int32_t dispatches;             /**< Dispatches, direct and indirect */
-    int64_t workgroups;             /**< Workgroups of direct dispatches */
-    int32_t copies;                 /**< Copies of command encoders */
-    int64_t copy_bytes;             /**< Bytes of buffer to buffer copies */
-    int32_t writes;                 /**< wgpuQueueWriteBuffer and wgpuQueueWriteTexture */
-    int64_t write_bytes;            /**< Bytes of those writes */
-    int32_t submits;                /**< wgpuQueueSubmit */
-    int32_t command_buffers;        /**< Command buffers submitted */
-    int32_t bundles;                /**< Render bundles executed */
-} box_gpu_api_t;
-
-/** The webgpu commands this thread recorded, defined in gpu.c */
-extern BOX_GPU_THREAD_LOCAL box_gpu_api_t box_gpu_api;
+/** Commands this thread recorded through the webgpu API since box_gpu_stats_publish last took
+ * them on that thread, defined in gpu.c. The box_gpu_pass_*, box_gpu_bundle_*, box_gpu_compute_*,
+ * box_gpu_encoder_* and box_gpu_queue_* wrappers below count the calls the backend sources make
+ * through them. */
+extern BOX_GPU_THREAD_LOCAL box_render_gpu_api_t box_gpu_api;
 
 /** The command encoder the stages of a packet share (box_gpu_frame_encoder), NULL while none
  * recorded into it since the last submit, defined in gpu.c */
@@ -2243,7 +2223,6 @@ typedef struct box_gpu_t {
     WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer */
     box_gpu_layer_buffer_t *layer_buffers; /**< Buffers of the layer entities */
     box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
-    uint64_t blend_bytes;           /**< Bytes of the blend arrays */
     int64_t blend_frame;            /**< Packets the blend caches have seen */
     struct box_gpu_batches_t *batches; /**< What the batches of the packet resolved to, with
                                      *   the groups they drew with (gpu_batch.h) */
@@ -2294,7 +2273,6 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
     WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
     box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
-    uint64_t cluster_entries;       /**< Index entries of the cluster buffers alive */
     WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
     WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
     WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
@@ -2422,8 +2400,10 @@ typedef struct box_gpu_t {
     bool profile_log;               /**< The BOX_GPU_PROFILE environment variable is set: the
                                      *   passes are timed and their means logged */
     uint64_t buffer_writes;         /**< Writes to buffers, the version of the last one */
-    box_render_gpu_stats_t stats;   /**< Counters read by the main thread */
-    box_render_gpu_stats_t pending; /**< Counter changes not yet published, render thread only */
+    box_render_gpu_stats_t stats;   /**< Counters and gauges read by the main thread */
+    box_render_gpu_counters_t pending; /**< Counter changes not yet published, render thread
+                                     *   only */
+    box_render_gpu_gauges_t gauge;  /**< Gauges not yet published, render thread only */
     ecs_os_thread_id_t thread;      /**< Thread that ran init, the only one using the device */
     uint32_t canvas;                /**< Target presented on the page canvas, 0 for none */
     box_gpu_effects_t *effects;     /**< Effect passes of the views */
@@ -2475,12 +2455,7 @@ typedef struct box_gpu_t {
                                      *   requested, under the lock */
     ecs_vec_t graph_reads;          /**< box_render_texture_read_t, delivered readbacks not yet
                                      *   taken, under the lock */
-    int32_t texture_graph_count;    /**< Texture graphs alive */
-    int32_t texture_graph_programs; /**< Texture graph programs alive */
-    uint64_t texture_graph_pool_bytes; /**< Bytes of the pooled intermediates */
-    uint64_t texture_graph_key_bytes; /**< Bytes of the key images of interpolated graphs */
     uint64_t texture_graph_cached_bytes; /**< Bytes of the cached texture graph values */
-    int32_t texture_graph_cached;   /**< Cached texture graph values */
     bool lost;                      /**< The device was lost, the ring recreates it */
     bool lose;                      /**< box_render_gpu_lose_device asked to destroy it, under
                                      *   the lock */

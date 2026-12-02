@@ -894,8 +894,8 @@ static void box_gpu_pipeline_count(
     bool created)
 {
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.pipelines_building += start ? 1 : -1;
-    gpu->stats.pipelines += created ? 1 : 0;
+    gpu->stats.count.pipelines_building += start ? 1 : -1;
+    gpu->stats.count.pipelines += created ? 1 : 0;
     ecs_os_mutex_unlock(gpu->lock);
 }
 
@@ -1503,7 +1503,7 @@ void box_gpu_pipelines_fini(
     ecs_os_free(c);
     gpu->pipelines = NULL;
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.pipelines_building -= building;
+    gpu->stats.count.pipelines_building -= building;
     ecs_os_mutex_unlock(gpu->lock);
 done:
     return;

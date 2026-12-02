@@ -301,7 +301,7 @@ static void tbs_fini(
 {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
+    test_int(stats.count.errors, 0);
     ecs_fini(world);
 }
 

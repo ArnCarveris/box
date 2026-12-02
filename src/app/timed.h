@@ -45,8 +45,8 @@ typedef struct box_timed_t {
     int32_t waited;         /**< Frames since the run started */
     bool unsettled;         /**< The sampling began without settling */
     bool stalled;           /**< The bakes were given up on at the last frame */
-    int32_t pipelines;      /**< Pipelines the GPU created at the last frame */
-    int32_t compiles;       /**< Shader modules the GPU compiled at the last frame */
+    int64_t pipelines;      /**< Pipelines the GPU created at the last frame */
+    int64_t compiles;       /**< Shader modules the GPU compiled at the last frame */
     box_render_bake_progress_t bake; /**< Progress of the bakes */
     ecs_vec_t samples;      /**< Sampled frame intervals in milliseconds, of double */
 } box_timed_t;

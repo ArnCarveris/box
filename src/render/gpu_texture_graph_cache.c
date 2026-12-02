@@ -76,7 +76,7 @@ box_gpu_tg_entry_t* box_gpu_tg_cache_take(
     result->bytes = box_gpu_tg_pooled_init(gpu, &result->value, w, h, format);
     ecs_map_insert_ptr(&tg->cache, hash, result);
     gpu->texture_graph_cached_bytes += result->bytes;
-    gpu->texture_graph_cached ++;
+    gpu->gauge.texture_graph_cached ++;
     gpu->pending.texture_graph_misses ++;
     *computed = false;
 done:
@@ -132,7 +132,7 @@ void box_gpu_tg_entry_free(
     ecs_map_remove(&tg->cache, e->hash);
     box_gpu_tg_pooled_fini(&e->value);
     gpu->texture_graph_cached_bytes -= e->bytes;
-    gpu->texture_graph_cached --;
+    gpu->gauge.texture_graph_cached --;
     ecs_os_free(e);
 }
 
@@ -220,8 +220,8 @@ box_gpu_tg_pooled_t* box_gpu_tg_pool_take(
 
     if (!result) {
         result = ecs_os_calloc_t(box_gpu_tg_pooled_t);
-        gpu->texture_graph_pool_bytes += box_gpu_tg_pooled_init(gpu, result, width, height,
-            format);
+        gpu->gauge.texture_graph_pool_bytes += (int64_t)box_gpu_tg_pooled_init(gpu, result,
+            width, height, format);
         *ecs_vec_append_t(NULL, &tg->pool, box_gpu_tg_pooled_t*) = result;
     }
 
@@ -248,7 +248,7 @@ void box_gpu_tg_pool_sweep(
     for (i = 0; i < count; i ++) {
         box_gpu_tg_pooled_t *p = *ecs_vec_get_t(&tg->pool, box_gpu_tg_pooled_t*, i);
         if (!p->used && (all || tg->frame - p->last > BOX_GPU_TG_POOL_KEEP)) {
-            gpu->texture_graph_pool_bytes -= box_gpu_tg_pooled_fini(p);
+            gpu->gauge.texture_graph_pool_bytes -= (int64_t)box_gpu_tg_pooled_fini(p);
             ecs_os_free(p);
             continue;
         }
