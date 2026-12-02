@@ -888,21 +888,18 @@ void box_audio_timeline_grid(
     float *tempo)
 {
     const box_audio_timeline_t *tl = &state->timeline;
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    const box_audio_anchor_t *a = NULL;
     uint64_t frame = when > tl->clock ? when : tl->clock;
+    const box_audio_anchor_t *a = tl->playing ? box_audio_anchor_at(tl, frame) : NULL;
+    const Transport *tr = a ? NULL : ecs_singleton_get(world, Transport);
     double b = 0, bps = BOX_AUDIO_SYNTH_TEMPO;
-    if (!tr) {
-        goto done;
-    }
-
-    a = tl->playing ? box_audio_anchor_at(tl, frame) : NULL;
     if (a) {
         b = box_audio_anchor_beat(a, frame);
         bps = (double)tl->rate / a->frames_per_beat;
-    } else {
+    } else if (tr) {
         b = box_audio_beat_finite(tr->position);
         bps = box_audio_tempo_clamp(tr->tempo, BOX_AUDIO_TEMPO_MIN, BOX_AUDIO_TEMPO_MAX) / 60.0;
+    } else {
+        goto done;
     }
 
     b = fmod(b, BOX_AUDIO_BEAT_WRAP);

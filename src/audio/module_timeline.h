@@ -253,6 +253,63 @@ bool box_audio_legato_of(
     ecs_entity_t sound,
     int32_t *channel);
 
+/** An Instrument resolved once for the notes it plays within a frame */
+typedef struct box_audio_player_t {
+    ecs_entity_t entity;    /**< The entity with Instrument */
+    const Instrument *inst; /**< Its Instrument */
+    AudioInstrumentState *state; /**< Its AudioInstrumentState, NULL for none */
+    uint32_t sound;         /**< Id of its sound on the output, 0 when it is not ready */
+    int32_t channel;        /**< SynthGlide.channel of a legato synth */
+    bool synth;             /**< Its sound is a SynthSound */
+    bool legato;            /**< Its sound is a synth with a SynthGlide with legato */
+} box_audio_player_t;
+
+/** Resolve an instrument for box_audio_player_note, in instrument.c.
+ *
+ * @param world The world
+ * @param state The state
+ * @param instrument The entity with Instrument
+ * @param out Receives the resolved instrument
+ * @return Whether it can play: it has an Instrument whose sound the output has
+ */
+bool box_audio_player_init(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    ecs_entity_t instrument,
+    box_audio_player_t *out);
+
+/** Write a note of a resolved instrument, as box_audio_instrument_voice does.
+ *
+ * @param world The world
+ * @param state The state
+ * @param player The instrument, from box_audio_player_init
+ * @param pitch MIDI note number, fractions for microtones
+ * @param velocity Velocity, 0..1
+ * @param gain Linear gain times the gain of the velocity
+ * @param pan Pan of the voice, -1..1
+ * @param start Frame of the core clock the note starts at
+ * @param end Frame its release starts at, ignored without a gate or a release
+ * @param bus Bus index of the voice
+ * @param handle Handle of the voice, 0 to pick a new one
+ * @param release Whether a gated note writes its RELEASE at end
+ * @param priority Priority of the voice
+ * @return The handle, 0 when the note did not go out
+ */
+uint32_t box_audio_player_note(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_player_t *player,
+    float pitch,
+    float velocity,
+    float gain,
+    float pan,
+    uint64_t start,
+    uint64_t end,
+    uint8_t bus,
+    uint32_t handle,
+    bool release,
+    uint8_t priority);
+
 /** Write a note of an Instrument, in instrument.c: the PLAY of its sound at the pitch ratio
  * 2^((pitch - root) / 12) and the gain velocity^velocity_curve times gain from the start
  * frame, and with a gate and release its RELEASE at the end frame. When release is false the

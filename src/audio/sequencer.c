@@ -350,14 +350,34 @@ static int box_audio_placement_compare_entity(
     return pa->entity < pb->entity ? -1 : (pa->entity > pb->entity);
 }
 
+/** Get the frames a note start of a track moves at most either way.
+ *
+ * @param tk The Track, NULL for none
+ * @param rate Frames per second of the timeline
+ * @return The frames, 0 when its timing is not humanized
+ */
+static double box_audio_seq_timing(
+    const Track *tk,
+    double rate)
+{
+    double result = 0.0;
+    if (tk && isfinite(tk->humanize.timing) && tk->humanize.timing > 0) {
+        result = (tk->humanize.timing < BOX_AUDIO_SEQ_TIMING_MAX ? tk->humanize.timing :
+            BOX_AUDIO_SEQ_TIMING_MAX) / 1000.0 * rate;
+    }
+
+    return result;
+}
+
 /** Rebuild the index of the placements: every ClipPlacement on a child of a Track, disabled
  * ones included, sorted by start, each with the largest end up to it and the beat up to which
  * it was scanned before the rebuild.
  *
  * @param world The world
  * @param seq The sequencer
+ * @return Whether the index was rebuilt
  */
-static void box_audio_sequencer_index(
+static bool box_audio_sequencer_index(
     ecs_world_t *world,
     box_audio_sequencer_t *seq)
 {
@@ -365,6 +385,7 @@ static void box_audio_sequencer_index(
     double reach = -INFINITY;
     int32_t i, count;
     ecs_iter_t it;
+    bool result = seq->dirty;
     if (!seq->dirty) {
         goto done;
     }
@@ -386,11 +407,12 @@ static void box_audio_sequencer_index(
         const ClipPlacement *p = ecs_field(&it, ClipPlacement, 0);
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t track = ecs_get_parent(world, it.entities[i]);
+            const Track *tk = track ? ecs_get(world, track, Track) : NULL;
             const box_audio_placement_t *prev;
             box_audio_placement_t *e;
             const box_audio_clip_t *clip;
             double start, end;
-            if (!track || !ecs_has(world, track, Track)) {
+            if (!tk) {
                 continue;
             }
 
@@ -401,7 +423,10 @@ static void box_audio_sequencer_index(
 
             e = ecs_vec_append_t(NULL, &seq->index, box_audio_placement_t);
             *e = (box_audio_placement_t){ .entity = it.entities[i], .track = track,
-                .start = start, .end = end, .scanned = -INFINITY };
+                .start = start, .end = end, .scanned = -INFINITY,
+                .timing = box_audio_seq_timing(tk, 1.0),
+                .on = !ecs_has_id(world, track, EcsDisabled) &&
+                    !ecs_has_id(world, it.entities[i], EcsDisabled) };
             prev = bsearch(e, ecs_vec_first(&seq->scans), (size_t)ecs_vec_count(&seq->scans),
                 sizeof(box_audio_placement_t), box_audio_placement_compare_entity);
             if (prev) {
@@ -423,7 +448,7 @@ static void box_audio_sequencer_index(
     }
 
 done:
-    return;
+    return result;
 }
 
 /** Find the first note of a clip that starts at or after a beat of the clip.
@@ -560,10 +585,12 @@ static void box_audio_seq_ramps_drop(
  *
  * @param world The world
  * @param state The state
+ * @param live_check Whether the index was rebuilt, so a track or placement may have stopped
  */
 static void box_audio_seq_prune_ramps(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    box_audio_module_t *state,
+    bool live_check)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
     box_audio_seq_ramp_t *r = ecs_vec_first(&seq->ramps);
@@ -571,9 +598,9 @@ static void box_audio_seq_prune_ramps(
     ecs_entity_t track = 0, placement = 0;
     uint64_t clock = state->timeline.clock;
     int32_t i, kept = 0, count = ecs_vec_count(&seq->ramps);
-    bool live = false;
+    bool live = true;
     for (i = 0; i < count; i ++) {
-        if (r[i].track != track || r[i].placement != placement) {
+        if (live_check && (r[i].track != track || r[i].placement != placement)) {
             track = r[i].track;
             placement = r[i].placement;
             live = box_audio_seq_live(world, track, placement);
@@ -590,7 +617,7 @@ static void box_audio_seq_prune_ramps(
     e = ecs_vec_first(&seq->expressed);
     for (i = ecs_vec_count(&seq->expressed) - 1; i >= 0; i --) {
         bool remove = e[i].serial != state->serial || e[i].last < clock;
-        if (!remove && !box_audio_seq_live(world, e[i].track, e[i].placement)) {
+        if (!remove && live_check && !box_audio_seq_live(world, e[i].track, e[i].placement)) {
             box_audio_seq_ramp_cancel(state, e[i].handle);
             remove = true;
         }
@@ -702,10 +729,12 @@ static void box_audio_seq_stop(
  *
  * @param world The world
  * @param state The state
+ * @param live_check Whether the index was rebuilt, so a track or placement may have stopped
  */
 static void box_audio_seq_prune_voices(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    box_audio_module_t *state,
+    bool live_check)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
     uint64_t clock = state->timeline.clock;
@@ -713,7 +742,7 @@ static void box_audio_seq_prune_voices(
     for (i = ecs_vec_count(&seq->voices) - 1; i >= 0; i --) {
         box_audio_clip_voice_t *cv = ecs_vec_get_t(&seq->voices, box_audio_clip_voice_t, i);
         bool remove = cv->serial != state->serial || (cv->stop && cv->stop < clock);
-        if (!remove && !box_audio_seq_live(world, cv->track, cv->placement)) {
+        if (!remove && live_check && !box_audio_seq_live(world, cv->track, cv->placement)) {
             if (!cv->stop || cv->stop > clock) {
                 box_audio_seq_stop(state, cv, 0);
             }
@@ -734,10 +763,12 @@ static void box_audio_seq_prune_voices(
  *
  * @param world The world
  * @param state The state
+ * @param live_check Whether the index was rebuilt, so a track or placement may have stopped
  */
 static void box_audio_seq_prune(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    box_audio_module_t *state,
+    bool live_check)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
     uint64_t clock = state->timeline.clock;
@@ -745,7 +776,7 @@ static void box_audio_seq_prune(
     for (i = ecs_vec_count(&seq->sounding) - 1; i >= 0; i --) {
         box_audio_sounding_t *s = ecs_vec_get_t(&seq->sounding, box_audio_sounding_t, i);
         bool remove = s->serial != state->serial || (s->release && s->release < clock);
-        if (!remove && !box_audio_seq_live(world, s->track, s->placement)) {
+        if (!remove && live_check && !box_audio_seq_live(world, s->track, s->placement)) {
             if (s->start >= clock) {
                 if (box_audio_reserve(state)) {
                     box_audio_write_stop(&state->writer, s->handle, 0);
@@ -764,8 +795,8 @@ static void box_audio_seq_prune(
         }
     }
 
-    box_audio_seq_prune_voices(world, state);
-    box_audio_seq_prune_ramps(world, state);
+    box_audio_seq_prune_voices(world, state, live_check);
+    box_audio_seq_prune_ramps(world, state, live_check);
 }
 
 /** Release every sounding note without a release and stop every voice of an audio clip
@@ -862,37 +893,15 @@ static void box_audio_seq_stops(
 
 /** Get the priority of the voices of a track, clamped to 0..255.
  *
- * @param world The world
- * @param track The track
+ * @param tk The Track
  * @return The priority
  */
 static uint8_t box_audio_track_priority(
-    ecs_world_t *world,
-    ecs_entity_t track)
+    const Track *tk)
 {
-    const Track *tk = ecs_get(world, track, Track);
-    int32_t priority = tk ? tk->priority : BOX_AUDIO_TRACK_PRIORITY;
+    int32_t priority = tk->priority;
 
     return (uint8_t)(priority > 0 ? (priority < 255 ? priority : 255) : 0);
-}
-
-/** Get the frames a note start of a track moves at most either way.
- *
- * @param tk The Track, NULL for none
- * @param rate Frames per second of the timeline
- * @return The frames, 0 when its timing is not humanized
- */
-static double box_audio_seq_timing(
-    const Track *tk,
-    double rate)
-{
-    double result = 0.0;
-    if (tk && isfinite(tk->humanize.timing) && tk->humanize.timing > 0) {
-        result = (tk->humanize.timing < BOX_AUDIO_SEQ_TIMING_MAX ? tk->humanize.timing :
-            BOX_AUDIO_SEQ_TIMING_MAX) / 1000.0 * rate;
-    }
-
-    return result;
 }
 
 /** Swing a beat of the timeline: within each pair of steps from beat 0 the first step
@@ -945,8 +954,7 @@ static double box_audio_seq_uniform(
 typedef struct box_audio_seq_visit_t {
     ecs_entity_t track;     /**< The track */
     ecs_entity_t placement; /**< The placement */
-    ecs_entity_t instrument; /**< The instrument of the track */
-    const Instrument *inst; /**< Its Instrument */
+    box_audio_player_t player; /**< The instrument of the track */
     const ClipPlacement *p; /**< The placement */
     const box_audio_clip_t *clip; /**< The sorted notes of its clip */
     const box_audio_segment_t *seg; /**< The segment */
@@ -1132,7 +1140,7 @@ static void box_audio_seq_pass(
         end = end < pass_end ? end : pass_end;
         end = end < v->end ? end : v->end;
         end = beat < v->loop_end && end > v->loop_end ? v->loop_end : end;
-        handle = box_audio_instrument_voice(world, state, v->instrument, n->pitch + transpose,
+        handle = box_audio_player_note(world, state, &v->player, n->pitch + transpose,
             velocity, v->p->gain, n->pan, when, 0, v->bus, 0, false, v->priority);
         if (!handle) {
             seq->stats.dropped ++;
@@ -1148,14 +1156,14 @@ static void box_audio_seq_pass(
             box_audio_seq_express(state, v, n, handle, when, at, end);
         }
 
-        if (v->inst->gate) {
+        if (v->player.inst->gate) {
             s = ecs_vec_append_t(NULL, &seq->sounding, box_audio_sounding_t);
             *s = (box_audio_sounding_t){
                 .handle = handle,
                 .serial = state->serial,
                 .start = when,
                 .end = end,
-                .fade = v->inst->release,
+                .fade = v->player.inst->release,
                 .pitch = n->pitch + transpose,
                 .track = v->track,
                 .placement = v->placement
@@ -1164,28 +1172,25 @@ static void box_audio_seq_pass(
     }
 }
 
-/** Check that the instrument of a track can play, and log once per track when it cannot.
+/** Resolve the instrument of a track, and log once per track when it cannot play.
  *
  * @param world The world
  * @param state The state
  * @param track The track
- * @param instrument Receives the instrument entity
- * @return Its Instrument, NULL when its sound is not ready
+ * @param tk Its Track
+ * @param player Receives the resolved instrument
+ * @return Whether it can play
  */
-static const Instrument* box_audio_seq_instrument(
+static bool box_audio_seq_instrument(
     ecs_world_t *world,
     box_audio_module_t *state,
     ecs_entity_t track,
-    ecs_entity_t *instrument)
+    const Track *tk,
+    box_audio_player_t *player)
 {
-    const Track *tk = ecs_get(world, track, Track);
-    ecs_entity_t e = tk ? tk->instrument : 0;
-    const Instrument *result = e && ecs_is_alive(world, e) ? ecs_get(world, e, Instrument) :
-        NULL;
+    ecs_entity_t e = tk->instrument;
+    bool result = box_audio_player_init(world, state, e, player);
     AudioTrackState *ts = ecs_get_mut(world, track, AudioTrackState);
-    if (result && !box_audio_sound_of(world, state, result->sound)) {
-        result = NULL;
-    }
 
     if (!result && ts && !ts->warned) {
         char *path = ecs_get_path(world, track);
@@ -1197,8 +1202,6 @@ static const Instrument* box_audio_seq_instrument(
     } else if (result && ts) {
         ts->warned = false;
     }
-
-    *instrument = e;
 
     return result;
 }
@@ -1418,9 +1421,7 @@ static void box_audio_seq_visit(
     box_audio_seq_visit_t nv;
     const Track *tk;
     seq->stats.visits ++;
-    if (!box_audio_seq_live(world, pl->track, pl->entity)) {
-        seq->dirty |= ecs_is_alive(world, pl->entity) &&
-            ecs_get_parent(world, pl->entity) != pl->track;
+    if (!pl->on) {
         goto done;
     }
 
@@ -1436,8 +1437,8 @@ static void box_audio_seq_visit(
     v.end = pl->end;
     v.loop_end = tl->loop && tl->loop_end > tl->loop_start ? tl->loop_end : INFINITY;
     v.bus = box_audio_bus_of(world, state, pl->track);
-    v.priority = box_audio_track_priority(world, pl->track);
     tk = ecs_get(world, pl->track, Track);
+    v.priority = box_audio_track_priority(tk);
     if (isfinite(tk->swing) && tk->swing > 0) {
         v.swing = tk->swing < BOX_AUDIO_SEQ_SWING_MAX ? tk->swing : BOX_AUDIO_SEQ_SWING_MAX;
         v.step = tk->swing_grid == TrackSwing16 ? 0.25 : 0.5;
@@ -1466,8 +1467,7 @@ static void box_audio_seq_visit(
     }
 
     if (ecs_vec_count(&v.clip->notes) && nv.lo < nv.hi) {
-        nv.inst = box_audio_seq_instrument(world, state, pl->track, &nv.instrument);
-        if (nv.inst) {
+        if (box_audio_seq_instrument(world, state, pl->track, tk, &nv.player)) {
             box_audio_seq_passes(world, state, &nv, false);
         }
     }
@@ -1503,8 +1503,7 @@ static void box_audio_sequencer_window(
     int32_t i, k, lo, hi, n;
     bool jump;
     (void)ctx;
-    box_audio_sequencer_index(world, seq);
-    box_audio_seq_prune(world, state);
+    box_audio_seq_prune(world, state, box_audio_sequencer_index(world, seq));
     index = ecs_vec_first(&seq->index);
     n = ecs_vec_count(&seq->index);
     if (!n && !ecs_vec_count(&seq->sounding) && !ecs_vec_count(&seq->voices) &&
@@ -1541,9 +1540,8 @@ static void box_audio_sequencer_window(
             seg->anchor.frames_per_beat;
         for (k = lo; k < n && index[k].start < seg->end + ahead; k ++) {
             if (index[k].end > seg->start && (index[k].start < seg->end ||
-                (ecs_is_alive(world, index[k].track) && index[k].start < seg->end +
-                box_audio_seq_timing(ecs_get(world, index[k].track, Track),
-                (double)state->timeline.rate) / seg->anchor.frames_per_beat)))
+                index[k].start < seg->end + index[k].timing * (double)state->timeline.rate /
+                seg->anchor.frames_per_beat))
             {
                 box_audio_seq_visit(world, state, &index[k], seg, jump);
             }
@@ -1611,7 +1609,8 @@ static void box_audio_sequencer_reset(
     seq->expect = NAN;
 }
 
-/** Mark the index of the placements for a rebuild when a placement or a track changes.
+/** Mark the index of the placements for a rebuild when a placement or a track changes, is
+ * disabled or enabled, or a placement moves to another parent.
  *
  * @param it The iterator of the observer
  */
@@ -1694,6 +1693,46 @@ void box_audio_sequencer_init(
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(Track), .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
+        .callback = BoxAudioPlacementChange,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "TrackDisabled" }),
+        .query.flags = EcsQueryMatchDisabled,
+        .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
+            { .id = ecs_id(Track), .src.id = EcsSelf, .inout = EcsInOutFilter }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxAudioPlacementChange,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "PlacementDisabled" }),
+        .query.flags = EcsQueryMatchDisabled,
+        .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
+            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxAudioPlacementChange,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "PlacementParent" }),
+        .query.flags = EcsQueryMatchDisabled,
+        .query.terms = {{ .id = ecs_childof(EcsWildcard), .src.id = EcsSelf },
+            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
+        .events = { EcsOnAdd, EcsOnRemove },
+        .callback = BoxAudioPlacementChange,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "PlacementParentSet" }),
+        .query.flags = EcsQueryMatchDisabled,
+        .query.terms = {{ .id = ecs_id(EcsParent), .src.id = EcsSelf },
+            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
+        .events = { EcsOnSet, EcsOnRemove },
         .callback = BoxAudioPlacementChange,
         .ctx = state
     });

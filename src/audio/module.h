@@ -562,6 +562,8 @@ typedef struct box_audio_placement_t {
     double reach;           /**< Largest end of this and the placements before it */
     double scanned;         /**< Beat of the timeline up to which its notes were picked,
                              *   -INFINITY when none since the last jump */
+    double timing;          /**< Seconds a note start of its track moves at most either way */
+    bool on;                /**< Its track and it are not disabled */
 } box_audio_placement_t;
 
 /** A note that the sequencer scheduled and that has not ended */
