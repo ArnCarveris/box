@@ -47,6 +47,18 @@ static const float box_impostor_clear[BOX_RENDER_IMPOSTOR_CHANNELS][4] = {
     {1.0f, 1.0f, 1.0f, 0.0f}
 };
 
+/** An entity member of a watched component, such as a map of PbrTextures */
+typedef struct box_impostor_ref_t {
+    ecs_size_t offset;          /**< Offset of the member in the component */
+    int32_t count;              /**< Elements of the member */
+} box_impostor_ref_t;
+
+/** A component the hash reads */
+typedef struct box_impostor_watch_t {
+    bool resolved;              /**< refs holds the entity members of the component */
+    ecs_vec_t refs;             /**< box_impostor_ref_t, the entity members of the component */
+} box_impostor_watch_t;
+
 /** Bake state of one Impostor */
 typedef struct box_impostor_t {
     ecs_entity_t scene;         /**< Scene root of the copy */
@@ -88,7 +100,7 @@ typedef struct box_impostor_read_t {
 /** Impostor state of a world */
 typedef struct box_impostors_t {
     ecs_map_t impostors;        /**< Entity to box_impostor_t* */
-    ecs_map_t watched;          /**< Components the hash reads, mapped to 1 */
+    ecs_map_t watched;          /**< Components the hash reads, to box_impostor_watch_t */
     ecs_map_t members;          /**< Entities and textures the hashes read, mapped to their
                                  *   impostor or BOX_IMPOSTOR_SHARED */
     bool observing;             /**< The observers of the members exist */
@@ -164,6 +176,13 @@ static void box_render_impostors_dtor(
         }
 
         ecs_map_fini(&s->impostors);
+        it = ecs_map_iter(&s->watched);
+        while (ecs_map_next(&it)) {
+            box_impostor_watch_t *w = ecs_map_ptr(&it);
+            ecs_vec_fini_t(NULL, &w->refs, box_impostor_ref_t);
+            ecs_os_free(w);
+        }
+
         ecs_map_fini(&s->watched);
         ecs_map_fini(&s->members);
         ecs_vec_fini_t(NULL, &s->sent, uint32_t);
@@ -334,6 +353,52 @@ void box_impostor_frame_of(
     *y = box_clampi((int32_t)floorf((ey + 1.0f) * 0.5f * n + 0.5f), 0, frames - 1);
 }
 
+/** Add a component to the components the hash reads.
+ *
+ * @param s The impostor state
+ * @param id The component
+ */
+static void box_impostor_watch(
+    box_impostors_t *s,
+    ecs_id_t id)
+{
+    if (!ecs_map_get(&s->watched, id)) {
+        box_impostor_watch_t *w = ecs_map_insert_alloc_t(&s->watched, box_impostor_watch_t, id);
+        w->resolved = false;
+        ecs_vec_init_t(NULL, &w->refs, box_impostor_ref_t, 0);
+    }
+}
+
+/** Get the entity members of a watched component, found in its reflection on first use.
+ *
+ * @param world The world
+ * @param w The watched component
+ * @param id The component
+ * @return The entity members
+ */
+static const ecs_vec_t* box_impostor_watch_refs(
+    const ecs_world_t *world,
+    box_impostor_watch_t *w,
+    ecs_id_t id)
+{
+    if (!w->resolved) {
+        const EcsStruct *st = ecs_get(world, id, EcsStruct);
+        int32_t i, count = st ? ecs_vec_count(&st->members) : 0;
+        for (i = 0; i < count; i ++) {
+            const ecs_member_t *m = ecs_vec_get_t(&st->members, ecs_member_t, i);
+            if (m->type == ecs_id(ecs_entity_t)) {
+                *ecs_vec_append_t(NULL, &w->refs, box_impostor_ref_t) = (box_impostor_ref_t){
+                    .offset = m->offset, .count = glm_imax(m->count, 1)
+                };
+            }
+        }
+
+        w->resolved = true;
+    }
+
+    return &w->refs;
+}
+
 /** Add the components of a module to the components the hash reads.
  *
  * @param world The world
@@ -357,7 +422,7 @@ static void box_impostor_watch_module(
             ecs_entity_t e = it.entities[i];
             const EcsComponent *c = ecs_get(world, e, EcsComponent);
             if (c && c->size > 0 && e != ecs_id(MaterialId) && e != ecs_id(ShapeMesh)) {
-                ecs_map_insert(&s->watched, e, 1);
+                box_impostor_watch(s, e);
             }
         }
     }
@@ -492,7 +557,7 @@ static uint64_t box_impostor_fnv(
  * @param s The impostor state
  * @param imp The impostor
  * @param source The entity with Impostor
- * @param id The component
+ * @param refs box_impostor_ref_t, the entity members of the component
  * @param ptr Its value
  * @param h The hash
  * @return The new hash
@@ -502,19 +567,14 @@ static uint64_t box_impostor_hash_textures(
     box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t source,
-    ecs_id_t id,
+    const ecs_vec_t *refs,
     const void *ptr,
     uint64_t h)
 {
-    const EcsStruct *st = ecs_get(world, id, EcsStruct);
-    int32_t i, k, count = st ? ecs_vec_count(&st->members) : 0;
+    int32_t i, k, count = ecs_vec_count(refs);
     for (i = 0; i < count; i ++) {
-        const ecs_member_t *m = ecs_vec_get_t(&st->members, ecs_member_t, i);
-        if (m->type != ecs_id(ecs_entity_t)) {
-            continue;
-        }
-
-        for (k = 0; k < glm_imax(m->count, 1); k ++) {
+        const box_impostor_ref_t *m = ecs_vec_get_t(refs, box_impostor_ref_t, i);
+        for (k = 0; k < m->count; k ++) {
             ecs_entity_t t = ((const ecs_entity_t*)ECS_OFFSET(ptr, m->offset))[k];
             const TextureStatus *status = t && ecs_is_alive(world, t)
                 ? ecs_get(world, t, TextureStatus) : NULL;
@@ -579,7 +639,8 @@ static uint64_t box_impostor_hash_entity(
             continue;
         }
 
-        if (!ecs_map_get(&s->watched, id) || (root && box_impostor_is_pose(id))) {
+        box_impostor_watch_t *w = ecs_map_get_deref(&s->watched, box_impostor_watch_t, id);
+        if (!w || (root && box_impostor_is_pose(id))) {
             continue;
         }
 
@@ -588,7 +649,8 @@ static uint64_t box_impostor_hash_entity(
         h = box_impostor_fnv(h, &id, ECS_SIZEOF(id));
         if (ti && ptr) {
             h = box_impostor_fnv(h, ptr, ti->size);
-            h = box_impostor_hash_textures(world, s, imp, source, id, ptr, h);
+            h = box_impostor_hash_textures(world, s, imp, source,
+                box_impostor_watch_refs(world, w, id), ptr, h);
         }
     }
 
@@ -1673,10 +1735,10 @@ void box_render_impostors_init(
     ecs_vec_init_t(NULL, &s->reads, box_impostor_read_t, 0);
     box_impostor_watch_module(world, s, "box.geometry");
     box_impostor_watch_module(world, s, "box.material");
-    ecs_map_insert(&s->watched, ecs_id(Position), 1);
-    ecs_map_insert(&s->watched, ecs_id(Rotation), 1);
-    ecs_map_insert(&s->watched, ecs_id(Scale), 1);
-    ecs_map_insert(&s->watched, ecs_id(DrawRange), 1);
+    box_impostor_watch(s, ecs_id(Position));
+    box_impostor_watch(s, ecs_id(Rotation));
+    box_impostor_watch(s, ecs_id(Scale));
+    box_impostor_watch(s, ecs_id(DrawRange));
     s->query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "ImpostorQuery" }),
         .terms = {
