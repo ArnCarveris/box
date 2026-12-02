@@ -209,15 +209,6 @@ ECS_STRUCT(OreConnectRule, {
     bool rotate;            /**< The rule matches either order and turns for a column */
 });
 
-/** A connector a rule placed, on the instance: it sits on the edge between (row, col) and the
- * tile east of it, or south of it when vertical, and is registered in OreMap. Purely visual.
- */
-ECS_STRUCT(OreConnector, {
-    int32_t row;   /**< Row of the west or north tile of the edge */
-    int32_t col;   /**< Column of the west or north tile of the edge */
-    bool vertical; /**< The edge is between (row, col) and (row + 1, col) */
-});
-
 /** Marks the root of a ghost, the translucent preview of a building: the parts below it draw
  * without emission (OreGhostDim)
  */
@@ -275,6 +266,23 @@ ecs_entity_t ore_building_place(
 bool ore_building_demolish(
     ecs_world_t *world,
     ecs_entity_t building);
+
+/** Place, keep or remove the connectors of the edges of tiles whose cells changed by the rules
+ * of rules.flecs, under the run's root of OrePlacement. A connector registers in the tile grid
+ * with an OreTile in the LinkEast or LinkSouth layer.
+ *
+ * @param world The world or a stage
+ * @param map The tile grid
+ * @param grid The grid of cfg
+ * @param tiles The tiles, row major indices
+ * @param count Number of tiles
+ */
+void ore_connectors_sync(
+    ecs_world_t *world,
+    OreMap *map,
+    const ore_grid_t *grid,
+    const int32_t *tiles,
+    int32_t count);
 
 /** Register the buildings: their registration in the tile grid, the connectors of the rules,
  * destroyed buildings and the look of the ghosts.

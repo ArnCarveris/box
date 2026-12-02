@@ -139,7 +139,7 @@ static void OrePlayerMine(
     const Position *p = ecs_field(it, Position, 1);
     const OreActions *a = ecs_field(it, OreActions, 2);
     const OreHover *hover = ecs_field(it, OreHover, 3);
-    OreMap *map = ecs_field(it, OreMap, 4);
+    const OreMap *map = ecs_field(it, OreMap, 4);
     const OreMineMarker *marker = ecs_field(it, OreMineMarker, 5);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
     ore_grid_t grid = ore_grid_get(it->world);
@@ -148,10 +148,10 @@ static void OrePlayerMine(
     bool holding = ore_action_down(it->world, a->mine) && !ore_rocket_aboard(it->world) &&
         !ore_inventory_screen_open(it->world);
     ecs_entity_t *bcell = holding && hover->on_grid ?
-        ore_map_building(map, hover->row, hover->col) : NULL;
+        ore_map_cell(map, OreMapLayerBuilding, hover->row, hover->col) : NULL;
     ecs_entity_t building = bcell && *bcell && ecs_is_alive(it->world, *bcell) ? *bcell : 0;
     ecs_entity_t *cell = holding && hover->on_grid && !building ?
-        ore_map_deposit(map, hover->row, hover->col) : NULL;
+        ore_map_cell(map, OreMapLayerDeposit, hover->row, hover->col) : NULL;
     ecs_entity_t deposit = cell && *cell && ecs_is_alive(it->world, *cell) ? *cell : 0;
     ecs_entity_t target = building ? building : deposit;
     const OreDeposit *d = deposit ? ecs_get(it->world, deposit, OreDeposit) : NULL;

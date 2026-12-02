@@ -43,7 +43,7 @@ typedef struct ore_region_t {
 /** What the placement checks read, gathered once per call */
 typedef struct ore_place_ctx_t {
     const ecs_world_t *world; /**< The world */
-    OreMap *map;              /**< The tile grid */
+    const OreMap *map;        /**< The tile grid */
     ore_grid_t grid;          /**< The grid of cfg */
     float reach;              /**< cfg.reach */
     bool player;              /**< There is an astronaut; without one everything is in reach */
@@ -81,7 +81,7 @@ typedef struct ore_preview_state_t {
  */
 static void ore_place_ctx_init(
     const ecs_world_t *world,
-    OreMap *map,
+    const OreMap *map,
     ore_place_ctx_t *ctx)
 {
     ecs_entity_t player = ore_player(world);
@@ -145,8 +145,8 @@ static bool ore_cell_free(
         ore_on_grid(&ctx->grid, row + h - 1, col + w - 1);
     for (r = row; result && r < row + h; r ++) {
         for (c = col; result && c < col + w; c ++) {
-            ecs_entity_t *building = ore_map_building(ctx->map, r, c);
-            ecs_entity_t *deposit = ore_map_deposit(ctx->map, r, c);
+            ecs_entity_t *building = ore_map_cell(ctx->map, OreMapLayerBuilding, r, c);
+            ecs_entity_t *deposit = ore_map_cell(ctx->map, OreMapLayerDeposit, r, c);
             result = building && !*building && deposit && (*deposit != 0) == wants;
         }
     }
@@ -221,7 +221,7 @@ ecs_entity_t ore_placement_build(
     int32_t row,
     int32_t col)
 {
-    OreMap *map = ecs_singleton_get_mut(world, OreMap);
+    const OreMap *map = ecs_singleton_get(world, OreMap);
     ore_place_ctx_t ctx = { .world = world, .map = map, .grid = ore_grid_get(world) };
     ecs_entity_t result = 0;
     if (map && prefab && ore_cell_free(&ctx, prefab, row, col) &&
@@ -414,7 +414,7 @@ static bool ore_place_region(
     const ore_cell_t *dest,
     bool rect)
 {
-    OreMap *map = ecs_singleton_get_mut(world, OreMap);
+    const OreMap *map = ecs_singleton_get(world, OreMap);
     int32_t rows[ORE_DRAG_MAX], cols[ORE_DRAG_MAX];
     ore_place_ctx_t ctx;
     ore_region_t rg;
@@ -577,7 +577,7 @@ static void ore_pipette_function(
 {
     ecs_world_t *world = ctx->world;
     OrePlacement *pl = ecs_singleton_get_mut(world, OrePlacement);
-    OreMap *map = ecs_singleton_get_mut(world, OreMap);
+    const OreMap *map = ecs_singleton_get(world, OreMap);
     ecs_entity_t *building = NULL, *deposit = NULL, prefab = 0;
     ore_cell_t cell;
     (void)argc;
@@ -590,8 +590,8 @@ static void ore_pipette_function(
     }
 
     if (ore_cursor_cell(world, &cell)) {
-        building = ore_map_building(map, cell.row, cell.col);
-        deposit = ore_map_deposit(map, cell.row, cell.col);
+        building = ore_map_cell(map, OreMapLayerBuilding, cell.row, cell.col);
+        deposit = ore_map_cell(map, OreMapLayerDeposit, cell.row, cell.col);
     }
 
     if (building && *building && ecs_is_alive(world, *building)) {
@@ -999,7 +999,7 @@ static void OrePlacePreview(
 {
     const OrePlacement *pl = ecs_field(it, OrePlacement, 0);
     const OreHover *hover = ecs_field(it, OreHover, 1);
-    OreMap *map = ecs_field(it, OreMap, 2);
+    const OreMap *map = ecs_field(it, OreMap, 2);
     const OrePreview *preview = ecs_field(it, OrePreview, 3);
     const OreActions *a = ecs_field(it, OreActions, 4);
     ore_preview_state_t *state = it->ctx;

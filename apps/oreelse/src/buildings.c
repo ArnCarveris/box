@@ -7,8 +7,9 @@
  * A building is an instance of its prefab (etc/buildings) with OreBuilding, its top left tile;
  * every tile of its footprint maps to it in OreMap while it is set.
  *
- * OreConnectorSync places the connectors of the tiles whose building changed by the rules of
- * rules.flecs, the auto tiling of the original's rules.c, under the run's root of OrePlacement.
+ * ore_connectors_sync (ore_map_sync) places the connectors of the tiles whose cells changed by
+ * the rules of rules.flecs, the auto tiling of the original's rules.c, under the run's root of
+ * OrePlacement.
  */
 
 #include "game.h"
@@ -153,7 +154,7 @@ static void OreBuildingRegister(
         ore_footprint(it->world, it->entities[i], &w, &h);
         for (r = b[i].row; r < b[i].row + h; r ++) {
             for (c = b[i].col; c < b[i].col + w; c ++) {
-                cell = ore_map_building(map, r, c);
+                cell = ore_map_cell(map, OreMapLayerBuilding, r, c);
                 if (cell) {
                     *cell = it->entities[i];
                     ore_map_touch(map, r, c);
@@ -178,30 +179,12 @@ static void OreBuildingUnregister(
         ore_footprint(it->world, it->entities[i], &w, &h);
         for (r = b[i].row; r < b[i].row + h; r ++) {
             for (c = b[i].col; c < b[i].col + w; c ++) {
-                cell = ore_map_building(map, r, c);
+                cell = ore_map_cell(map, OreMapLayerBuilding, r, c);
                 if (cell && *cell == it->entities[i]) {
                     *cell = 0;
                     ore_map_touch(map, r, c);
                 }
             }
-        }
-    }
-}
-
-/** Clear the edges of connectors that are removed.
- *
- * @param it Iterator over the connectors that lose OreConnector
- */
-static void OreConnectorUnregister(
-    ecs_iter_t *it)
-{
-    const OreConnector *k = ecs_field(it, OreConnector, 0);
-    OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
-    int32_t i;
-    for (i = 0; map && i < it->count; i ++) {
-        ecs_entity_t *cell = ore_map_link(map, k[i].row, k[i].col, k[i].vertical);
-        if (cell && *cell == it->entities[i]) {
-            *cell = 0;
         }
     }
 }
@@ -331,9 +314,10 @@ static void ore_connector_sync(
     int32_t col,
     bool vertical)
 {
-    ecs_entity_t *link = ore_map_link(map, row, col, vertical);
-    ecs_entity_t *first = ore_map_building(map, row, col);
-    ecs_entity_t *second = ore_map_building(map, row + vertical, col + !vertical);
+    OreMapLayer layer = vertical ? OreMapLayerLinkSouth : OreMapLayerLinkEast;
+    ecs_entity_t *link = ore_map_cell(map, layer, row, col);
+    ecs_entity_t *first = ore_map_cell(map, OreMapLayerBuilding, row, col);
+    ecs_entity_t *second = ore_map_cell(map, OreMapLayerBuilding, row + vertical, col + !vertical);
     ecs_entity_t out, instance, e;
     float half = grid->tile * 0.5f;
     if (!link || !first || !second) {
@@ -365,7 +349,7 @@ static void ore_connector_sync(
             ore_tile_z(grid, row) + (vertical ? half : 0)
         });
         ecs_set(stage, e, Rotation, { 0, vertical ? GLM_PI_2f : 0, 0 });
-        ecs_set(stage, e, OreConnector, { .row = row, .col = col, .vertical = vertical });
+        ecs_set(stage, e, OreTile, { .layer = layer, .row = row, .col = col });
         *link = e;
     }
 
@@ -373,31 +357,24 @@ done:
     return;
 }
 
-/** Sync the connectors of the edges of every tile whose building changed since the previous
- * frame. Runs in every state, so a restart's deletions and the scenes' buildings are covered.
- *
- * @param it Iterator with the OreMap singleton
- */
-static void OreConnectorSync(
-    ecs_iter_t *it)
+void ore_connectors_sync(
+    ecs_world_t *world,
+    OreMap *map,
+    const ore_grid_t *grid,
+    const int32_t *tiles,
+    int32_t count)
 {
-    OreMap *map = ecs_field(it, OreMap, 0);
-    const OrePlacement *pl = ecs_singleton_get(it->world, OrePlacement);
-    ecs_entity_t root = pl && pl->root && ecs_is_alive(it->world, pl->root) ? pl->root : 0;
-    ore_grid_t grid = ore_grid_get(it->world);
-    int32_t i, row, col, count = ecs_vec_count(&map->dirty);
-    for (i = 0; map->cols > 0 && i < count; i ++) {
-        int32_t index = *ecs_vec_get_t(&map->dirty, int32_t, i);
-        row = index / map->cols;
-        col = index % map->cols;
-        ore_connector_sync(it->world, it->stage, map, &grid, root, row, col - 1, false);
-        ore_connector_sync(it->world, it->stage, map, &grid, root, row, col, false);
-        ore_connector_sync(it->world, it->stage, map, &grid, root, row - 1, col, true);
-        ore_connector_sync(it->world, it->stage, map, &grid, root, row, col, true);
-    }
-
-    if (count) {
-        ecs_vec_clear(&map->dirty);
+    const ecs_world_t *real = ecs_get_world(world);
+    const OrePlacement *pl = ecs_singleton_get(real, OrePlacement);
+    ecs_entity_t root = pl && pl->root && ecs_is_alive(real, pl->root) ? pl->root : 0;
+    int32_t i, row, col;
+    for (i = 0; i < count; i ++) {
+        row = tiles[i] / map->cols;
+        col = tiles[i] % map->cols;
+        ore_connector_sync(real, world, map, grid, root, row, col - 1, false);
+        ore_connector_sync(real, world, map, grid, root, row, col, false);
+        ore_connector_sync(real, world, map, grid, root, row - 1, col, true);
+        ore_connector_sync(real, world, map, grid, root, row, col, true);
     }
 }
 
@@ -484,22 +461,6 @@ void ore_buildings_import(
         .query.terms = {{ .id = ecs_id(OreBuilding), .src.id = EcsSelf, .inout = EcsIn }},
         .events = { EcsOnRemove },
         .callback = OreBuildingUnregister
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OreConnectorUnregister" }),
-        .query.terms = {{ .id = ecs_id(OreConnector), .src.id = EcsSelf, .inout = EcsIn }},
-        .events = { EcsOnRemove },
-        .callback = OreConnectorUnregister
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreConnectorSync" }),
-        .phase = EcsOnLoad,
-        .query.terms = {
-            { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsInOut }
-        },
-        .callback = OreConnectorSync
     });
 
     ecs_system(world, {

@@ -19,49 +19,55 @@ ECS_STRUCT(OreHover, {
     vec3 point;   /**< Point on the ground, kept when the ray misses it */
 });
 
-/** An ore deposit on one tile, registered in the tile grid of OreMap when it is set */
+/** An ore deposit, on the tile of its OreTile (layer Deposit) */
 ECS_STRUCT(OreDeposit, {
     ecs_entity_t resource; /**< Item prefab the deposit yields (resources.flecs) */
     int32_t amount;        /**< Ore left, the deposit is deleted at 0 */
     int32_t capacity;      /**< Ore of the full deposit */
-    int32_t row;           /**< Row of its tile, set when it registers, -1 off the grid */
-    int32_t col;           /**< Column of its tile, set when it registers, -1 off the grid */
 });
 
-/** A plant of the flora (scenery.flecs), registered in the tile grid of OreMap when it is set.
+/** Layers of the tile grid, the type of OreTile.layer: what a cell of a tile holds */
+ECS_ENUM(OreMapLayer, {
+    OreMapLayerDeposit,   /**< The ore deposit on the tile */
+    OreMapLayerBuilding,  /**< The building whose footprint covers the tile */
+    OreMapLayerFlora,     /**< The plant on the tile (scenery.flecs) */
+    OreMapLayerLinkEast,  /**< The connector on the edge to the east neighbor */
+    OreMapLayerLinkSouth  /**< The connector on the edge to the south neighbor */
+});
+
+/** Number of layers of the tile grid */
+#define ORE_MAP_LAYERS (5)
+
+/** The cell of an entity in the tile grid, on the deposits, the plants and the connectors, set
+ * once: it registers in the cell of its layer at (row, col). On a cell another entity holds it is
+ * rejected, row and col -1, and deleted by ore_map_sync; off the grid row and col become -1.
  *
- * ore_map_purge deletes a plant on a tile another plant took or on a deposit's tile; a plant under
- * a building sinks cfg.floraSink below the ground until the building is gone. A plant off the
- * grid keeps row and col at -1 and stays as it is.
+ * ore_map_sync deletes a plant on a deposit's tile; a plant under a building sinks cfg.floraSink
+ * below the ground until the building is gone.
  */
-ECS_STRUCT(OreFlora, {
-    int32_t row; /**< Row of its tile, set when it registers, -1 off the grid */
-    int32_t col; /**< Column of its tile, set when it registers, -1 off the grid */
+ECS_STRUCT(OreTile, {
+    OreMapLayer layer; /**< The layer of the cell */
+    int32_t row;       /**< Row of the tile, of the west or north tile of a connector's edge */
+    int32_t col;       /**< Column of the tile, of the west or north tile of a connector's edge */
 });
 
-/** The tile grid, a singleton: the deposit, the building and the plant on every tile. A deposit
- * and a building can share a tile (a drill sits on a deposit). The cells clear themselves when
- * their entities are deleted, so a restart that deletes the run's entities empties it.
+/** The tile grid, a singleton: the cells of every layer of every tile. A deposit and a building
+ * can share a tile (a drill sits on a deposit).
+ *
+ * The cells clear themselves when their entities are deleted, so a restart that deletes the run's
+ * entities empties it. Modified when ore_map_sync synced tiles whose cells changed.
  */
 ECS_STRUCT(OreMap, {
-    int32_t rows;              /**< Rows of the grid, cfg.rows once a cell was registered */
-    int32_t cols;              /**< Columns of the grid, cfg.cols once a cell was registered */
-ECS_PRIVATE                    /**< The cells are not reflected */
-    ecs_entity_t *deposits;    /**< Deposit of every tile, row major, 0 for none */
-    ecs_entity_t *buildings;   /**< Building of every tile, row major, 0 for none */
-    ecs_entity_t *links;       /**< Connector of the east (2 i) and south (2 i + 1) edge of
-                                *   every tile i, 0 for none */
-    ecs_entity_t *flora;       /**< Plant of every tile, row major, 0 for none */
-    ecs_vec_t rejected;        /**< Deposits and plants that registered on a taken tile, deleted
-                                *   by ore_map_purge: an entity cannot be deleted while the
-                                *   script that creates it still sets it */
-    ecs_vec_t dirty;           /**< Tiles (row major indices) whose building changed, the
-                                *   connectors of their edges to sync */
-    ecs_vec_t flora_new;       /**< Plants that registered (or whose tile got a deposit) since
-                                *   the last ore_map_purge, to check against the deposits once
-                                *   every script of the run created its entities */
-    ecs_vec_t flora_dirty;     /**< Tiles (row major indices) whose building changed, their
-                                *   plants to sink or raise */
+    int32_t rows;          /**< Rows of the grid, cfg.rows once a cell was registered */
+    int32_t cols;          /**< Columns of the grid, cfg.cols once a cell was registered */
+ECS_PRIVATE                /**< The cells are not reflected */
+    ecs_entity_t *cells;   /**< Cells of every layer, layer major: layer l of tile i (row major)
+                            *   at l * rows * cols + i, 0 for none */
+    ecs_vec_t rejected;    /**< Entities that registered on a taken cell, deleted by
+                            *   ore_map_sync: an entity cannot be deleted while the script that
+                            *   creates it still sets it */
+    ecs_vec_t dirty;       /**< Tiles (row major indices) whose cells changed, the connectors of
+                            *   their edges and their plants to sync */
 });
 
 /** The geometry of the tile grid, read from cfg once per system run */
@@ -133,43 +139,19 @@ bool ore_on_grid(
     int32_t row,
     int32_t col);
 
-/** Get the deposit cell of a tile.
+/** Get the cell of a layer of a tile.
  *
  * @param map The tile grid
+ * @param layer The layer
  * @param row The row
  * @param col The column
  * @return The cell, NULL off the grid or before the first registration
  */
-ecs_entity_t* ore_map_deposit(
-    OreMap *map,
+ecs_entity_t* ore_map_cell(
+    const OreMap *map,
+    OreMapLayer layer,
     int32_t row,
     int32_t col);
-
-/** Get the building cell of a tile.
- *
- * @param map The tile grid
- * @param row The row
- * @param col The column
- * @return The cell, NULL off the grid or before the first registration
- */
-ecs_entity_t* ore_map_building(
-    OreMap *map,
-    int32_t row,
-    int32_t col);
-
-/** Get the connector cell of the edge between a tile and its east or south neighbor.
- *
- * @param map The tile grid
- * @param row The row
- * @param col The column
- * @param vertical The edge to the south neighbor, else to the east one
- * @return The cell, NULL off the grid or before the first registration
- */
-ecs_entity_t* ore_map_link(
-    OreMap *map,
-    int32_t row,
-    int32_t col,
-    bool vertical);
 
 /** Give the map the cells of a grid, empty, unless it has them already.
  *
@@ -180,20 +162,8 @@ void ore_map_fit(
     OreMap *map,
     const ore_grid_t *grid);
 
-/** Get the plant cell of a tile.
- *
- * @param map The tile grid
- * @param row The row
- * @param col The column
- * @return The cell, NULL off the grid or before the first registration
- */
-ecs_entity_t* ore_map_flora(
-    OreMap *map,
-    int32_t row,
-    int32_t col);
-
-/** Mark a tile whose building changed, so the connectors of its edges and its plant are
- * synced.
+/** Mark a tile whose cells changed, so ore_map_sync syncs the connectors of its edges and its
+ * plant.
  *
  * @param map The tile grid
  * @param row The row
@@ -216,38 +186,37 @@ bool ore_hover_find(
     const OreView *view,
     OreHover *hover);
 
-/** Delete the deposits that registered on a tile another deposit holds and the plants that
- * registered on a tile another plant holds, then sync the flora (ore_flora_sync). The OnLoad
- * phase does it every frame, restart() right after it reloaded the scripts of the run.
+/** Sync the tile grid: delete the entities that registered on a taken cell, then sync the
+ * connectors (ore_connectors_sync) and the plants (ore_flora_sync) of the tiles whose cells
+ * changed, and mark OreMap modified when there were any.
+ *
+ * The OnLoad phase does it every frame, restart() right after it reloaded the scripts of the run.
  *
  * @param world The world or a stage
  */
-void ore_map_purge(
+void ore_map_sync(
     ecs_world_t *world);
 
-/** Sync the flora with the tile grid: delete the plants that registered since the last sync on
- * a deposit's tile, and sink the plants of those and of the tiles whose building changed under
- * a building (cfg.floraSink below the ground) or raise them back to it.
+/** Sync the plants of tiles whose cells changed: delete a plant on a deposit's tile, sink one
+ * under a building (cfg.floraSink below the ground) or raise it back to the ground.
  *
  * @param world The world or a stage
  * @param map The tile grid
+ * @param tiles The tiles, row major indices
+ * @param count Number of tiles
  */
 void ore_flora_sync(
     ecs_world_t *world,
-    OreMap *map);
+    OreMap *map,
+    const int32_t *tiles,
+    int32_t count);
 
-/** Register the map: the tile grid and the deposits that register in it.
+/** Register the map: the tile grid and the deposits, plants and connectors that register in
+ * it (OreTile).
  *
  * @param world The world
  */
 void ore_map_import(
-    ecs_world_t *world);
-
-/** Register the flora: the plants that register in the tile grid.
- *
- * @param world The world
- */
-void ore_flora_import(
     ecs_world_t *world);
 
 #endif

@@ -83,12 +83,12 @@ static void ore_stress_drills(
     ore_stress_t *s,
     ecs_entity_t drill)
 {
-    OreMap *map = ecs_singleton_get_mut(s->world, OreMap);
+    const OreMap *map = ecs_singleton_get(s->world, OreMap);
     ecs_entity_t *deposit;
     int32_t r, c;
     for (r = 0; map && r < s->grid.rows; r ++) {
         for (c = 0; c < s->grid.cols; c ++) {
-            deposit = ore_map_deposit(map, r, c);
+            deposit = ore_map_cell(map, OreMapLayerDeposit, r, c);
             if (deposit && *deposit) {
                 ore_stress_place(s, drill, r, c);
             }
@@ -197,7 +197,7 @@ static void ore_stress_base(
 static void ore_stress_player(
     ore_stress_t *s)
 {
-    OreMap *map = ecs_singleton_get_mut(s->world, OreMap);
+    const OreMap *map = ecs_singleton_get(s->world, OreMap);
     int32_t center = ORE_CFG_I32(s->world, "stressCenter");
     ecs_entity_t player = ore_player(s->world), *building, *deposit;
     int32_t d, r, c;
@@ -206,8 +206,8 @@ static void ore_stress_player(
     for (d = 0; map && player && !found && d < s->grid.rows; d ++) {
         for (r = center - d; r <= center + d && !found; r ++) {
             for (c = center - d; c <= center + d && !found; c ++) {
-                building = ore_map_building(map, r, c);
-                deposit = ore_map_deposit(map, r, c);
+                building = ore_map_cell(map, OreMapLayerBuilding, r, c);
+                deposit = ore_map_cell(map, OreMapLayerDeposit, r, c);
                 found = (abs(r - center) == d || abs(c - center) == d) &&
                     building && !*building && deposit && !*deposit;
                 if (found) {

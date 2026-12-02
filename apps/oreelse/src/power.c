@@ -182,7 +182,7 @@ static void OreDrillMine(
 {
     OreDrill *drill = ecs_field(it, OreDrill, 0);
     const OreBuilding *b = ecs_field(it, OreBuilding, 1);
-    OreMap *map = ecs_field(it, OreMap, 3);
+    const OreMap *map = ecs_field(it, OreMap, 3);
     const OrePowerState *power = ecs_field(it, OrePowerState, 4);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 5);
     float step = ORE_CFG(it->world, "powerStep");
@@ -197,7 +197,8 @@ static void OreDrillMine(
         before = drill[i];
         drill[i].running = false;
         mul = ore_power_kind_mul(alloc, ore_power_field_category(it, 2, i), step);
-        cell = !power->blackout && mul > 0 ? ore_map_deposit(map, b[i].row, b[i].col) : NULL;
+        cell = !power->blackout && mul > 0 ?
+            ore_map_cell(map, OreMapLayerDeposit, b[i].row, b[i].col) : NULL;
         deposit = cell && *cell && ecs_is_alive(it->world, *cell) ? *cell : 0;
         d = deposit ? ecs_get(it->world, deposit, OreDeposit) : NULL;
         mined = d ? ecs_get(it->world, d->resource, OreMined) : NULL;

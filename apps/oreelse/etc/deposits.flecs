@@ -43,6 +43,7 @@ deposits {
       OreDeposit: {
         resource: items.Luminite, amount: cfg.depositAmount, capacity: cfg.depositAmount
       }
+      OreTile: {layer: Deposit, row: row, col: col}
     }
   }
 
@@ -67,6 +68,7 @@ deposits {
         OreDeposit: {
           resource: items.Iron, amount: cfg.depositAmount, capacity: cfg.depositAmount
         }
+        OreTile: {layer: Deposit, row: row, col: col}
       }
     }
   }
@@ -92,6 +94,7 @@ deposits {
         OreDeposit: {
           resource: items.Copper, amount: cfg.depositAmount, capacity: cfg.depositAmount
         }
+        OreTile: {layer: Deposit, row: row, col: col}
       }
     }
   }
@@ -117,6 +120,7 @@ deposits {
         OreDeposit: {
           resource: items.Stone, amount: cfg.depositAmount, capacity: cfg.depositAmount
         }
+        OreTile: {layer: Deposit, row: row, col: col}
       }
     }
   }
