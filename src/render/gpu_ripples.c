@@ -13,7 +13,7 @@
  * the frame each step first advects the heights and the foam into a scratch texture and back.
  */
 
-#include "gpu.h"
+#include "gpu_water.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -68,8 +68,7 @@ typedef struct box_gpu_ripple_flow_key_t {
 
 /** A field of the backend */
 typedef struct box_gpu_ripple_field_t {
-    ecs_entity_t water;             /**< Water entity, the key */
-    ecs_entity_t scene;             /**< Scene root of the Water */
+    box_gpu_water_entry_t entry;    /**< Water entity and its scene root, the key */
     uint32_t resolution;            /**< Cells per side */
     WGPUTexture textures[2];        /**< The two height textures */
     WGPUTextureView views[2];       /**< Their views */
@@ -101,7 +100,6 @@ typedef struct box_gpu_ripple_field_t {
     float corner[2];                /**< World XZ of the window corner */
     float cell;                     /**< World units of a cell */
     float height;                   /**< World Y of the Water */
-    int64_t frame;                  /**< Frame of the packet it was last in */
 } box_gpu_ripple_field_t;
 
 /** The entry point of a dispatch */
@@ -115,7 +113,7 @@ typedef enum box_gpu_ripple_pass_t {
 
 /** A dispatch of the frame */
 typedef struct box_gpu_ripple_dispatch_t {
-    int32_t field;                  /**< Index of the field */
+    box_gpu_ripple_field_t *field;  /**< The field */
     int32_t group;                  /**< Group of the field */
     uint32_t slot;                  /**< Step uniform */
     box_gpu_ripple_pass_t pass;     /**< The entry point */
@@ -148,7 +146,7 @@ struct box_gpu_ripples_t {
     WGPUTexture none_flow;          /**< 1x1 zero rgba32float, the velocity of views without a
                                      *   field */
     WGPUTextureView none_flow_view; /**< Its view */
-    ecs_vec_t fields;               /**< box_gpu_ripple_field_t* */
+    box_gpu_water_registry_t fields; /**< box_gpu_ripple_field_t by Water and scene */
     ecs_vec_t step_data;            /**< box_gpu_ripple_step_t, one per stride, of the frame */
     ecs_vec_t dispatches;           /**< box_gpu_ripple_dispatch_t of the frame */
 };
@@ -263,6 +261,58 @@ static WGPUBuffer box_gpu_ripples_buffer(
     });
 }
 
+/** Release the bind groups of the frame of a field.
+ *
+ * @param f The field
+ */
+static void box_gpu_ripples_groups_release(
+    box_gpu_ripple_field_t *f)
+{
+    int32_t k;
+    BOX_GPU_RELEASE(f->groups[0], wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->groups[1], wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->flow_group, wgpuBindGroupRelease);
+    for (k = 0; k < 4; k ++) {
+        BOX_GPU_RELEASE(f->advect[k], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(f->settle[k], wgpuBindGroupRelease);
+    }
+}
+
+/** Release the height, foam, velocity and scratch textures of a field.
+ *
+ * @param f The field
+ */
+static void box_gpu_ripples_textures_release(
+    box_gpu_ripple_field_t *f)
+{
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        BOX_GPU_RELEASE(f->views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(f->textures[i], wgpuTextureRelease);
+        BOX_GPU_RELEASE(f->foam_views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(f->foam[i], wgpuTextureRelease);
+    }
+
+    BOX_GPU_RELEASE(f->velocity_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->velocity, wgpuTextureRelease);
+    BOX_GPU_RELEASE(f->scratch_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->scratch, wgpuTextureRelease);
+}
+
+/** Release the textures and buffers of a field and free it.
+ *
+ * @param entry The head of the field
+ */
+static void box_gpu_ripples_field_free(
+    box_gpu_water_entry_t *entry)
+{
+    box_gpu_ripple_field_t *f = (box_gpu_ripple_field_t*)entry;
+    box_gpu_ripples_groups_release(f);
+    box_gpu_ripples_textures_release(f);
+    ecs_vec_fini_t(NULL, &f->flow_rects, box_render_ripple_flow_t);
+    ecs_os_free(f);
+}
+
 void box_gpu_ripples_init(
     box_gpu_t *gpu)
 {
@@ -354,76 +404,22 @@ void box_gpu_ripples_init(
     s->none_view = wgpuTextureCreateView(s->none, NULL);
     s->none_flow = box_gpu_ripples_texture_format(gpu, 1, WGPUTextureFormat_RGBA32Float);
     s->none_flow_view = wgpuTextureCreateView(s->none_flow, NULL);
-    ecs_vec_init_t(NULL, &s->fields, box_gpu_ripple_field_t*, 0);
+    box_gpu_water_registry_init(&s->fields, ECS_SIZEOF(box_gpu_ripple_field_t),
+        box_gpu_ripples_field_free);
     ecs_vec_init_t(NULL, &s->step_data, uint8_t, 0);
     ecs_vec_init_t(NULL, &s->dispatches, box_gpu_ripple_dispatch_t, 0);
     gpu->ripples = s;
-}
-
-/** Release the bind groups of the frame of a field.
- *
- * @param f The field
- */
-static void box_gpu_ripples_groups_release(
-    box_gpu_ripple_field_t *f)
-{
-    int32_t k;
-    BOX_GPU_RELEASE(f->groups[0], wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(f->groups[1], wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(f->flow_group, wgpuBindGroupRelease);
-    for (k = 0; k < 4; k ++) {
-        BOX_GPU_RELEASE(f->advect[k], wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(f->settle[k], wgpuBindGroupRelease);
-    }
-}
-
-/** Release the height, foam, velocity and scratch textures of a field.
- *
- * @param f The field
- */
-static void box_gpu_ripples_textures_release(
-    box_gpu_ripple_field_t *f)
-{
-    int32_t i;
-    for (i = 0; i < 2; i ++) {
-        BOX_GPU_RELEASE(f->views[i], wgpuTextureViewRelease);
-        BOX_GPU_RELEASE(f->textures[i], wgpuTextureRelease);
-        BOX_GPU_RELEASE(f->foam_views[i], wgpuTextureViewRelease);
-        BOX_GPU_RELEASE(f->foam[i], wgpuTextureRelease);
-    }
-
-    BOX_GPU_RELEASE(f->velocity_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(f->velocity, wgpuTextureRelease);
-    BOX_GPU_RELEASE(f->scratch_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(f->scratch, wgpuTextureRelease);
-}
-
-/** Release the textures and buffers of a field and free it.
- *
- * @param f The field
- */
-static void box_gpu_ripples_field_free(
-    box_gpu_ripple_field_t *f)
-{
-    box_gpu_ripples_groups_release(f);
-    box_gpu_ripples_textures_release(f);
-    ecs_vec_fini_t(NULL, &f->flow_rects, box_render_ripple_flow_t);
-    ecs_os_free(f);
 }
 
 void box_gpu_ripples_fini(
     box_gpu_t *gpu)
 {
     box_gpu_ripples_t *s = gpu->ripples;
-    int32_t i;
     if (!s) {
         goto done;
     }
 
-    for (i = 0; i < ecs_vec_count(&s->fields); i ++) {
-        box_gpu_ripples_field_free(*ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, i));
-    }
-
+    box_gpu_water_registry_fini(&s->fields);
     BOX_GPU_RELEASE(s->clear, wgpuComputePipelineRelease);
     BOX_GPU_RELEASE(s->advance, wgpuComputePipelineRelease);
     BOX_GPU_RELEASE(s->flow, wgpuComputePipelineRelease);
@@ -442,7 +438,6 @@ void box_gpu_ripples_fini(
     BOX_GPU_RELEASE(s->none, wgpuTextureRelease);
     BOX_GPU_RELEASE(s->none_flow_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(s->none_flow, wgpuTextureRelease);
-    ecs_vec_fini_t(NULL, &s->fields, box_gpu_ripple_field_t*);
     ecs_vec_fini_t(NULL, &s->step_data, uint8_t);
     ecs_vec_fini_t(NULL, &s->dispatches, box_gpu_ripple_dispatch_t);
     ecs_os_free(s);
@@ -511,28 +506,6 @@ done:
         s->settle;
 }
 
-/** Find the field of a Water.
- *
- * @param s The state
- * @param water The Water entity
- * @return The field, NULL for none
- */
-static box_gpu_ripple_field_t* box_gpu_ripples_find(
-    const box_gpu_ripples_t *s,
-    ecs_entity_t water)
-{
-    box_gpu_ripple_field_t *result = NULL;
-    int32_t i;
-    for (i = 0; s && i < ecs_vec_count(&s->fields) && !result; i ++) {
-        box_gpu_ripple_field_t *f = *ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, i);
-        if (f->water == water) {
-            result = f;
-        }
-    }
-
-    return result;
-}
-
 /** Get the field of a record of a packet, created (flat) when it has none or its resolution
  * changed.
  *
@@ -546,15 +519,13 @@ static box_gpu_ripple_field_t* box_gpu_ripples_ensure(
     const box_render_water_ripples_t *rec,
     bool *fresh)
 {
-    box_gpu_ripples_t *s = gpu->ripples;
-    box_gpu_ripple_field_t *f = box_gpu_ripples_find(s, rec->water);
+    bool created;
+    box_gpu_ripple_field_t *f = (box_gpu_ripple_field_t*)box_gpu_water_ensure(
+        &gpu->ripples->fields, rec->water, rec->scene, &created);
     int32_t i;
     *fresh = false;
-    if (!f) {
-        f = ecs_os_calloc_t(box_gpu_ripple_field_t);
-        f->water = rec->water;
+    if (created) {
         ecs_vec_init_t(NULL, &f->flow_rects, box_render_ripple_flow_t, 0);
-        *ecs_vec_append_t(NULL, &s->fields, box_gpu_ripple_field_t*) = f;
     }
 
     if (!f->textures[0] || f->resolution != rec->resolution) {
@@ -635,14 +606,14 @@ static uint32_t box_gpu_ripples_step(
 /** Append a dispatch of the frame.
  *
  * @param s The state
- * @param field Index of the field
+ * @param field The field
  * @param group Group of the field
  * @param slot Step uniform
  * @param pass The entry point
  */
 static void box_gpu_ripples_dispatch(
     box_gpu_ripples_t *s,
-    int32_t field,
+    box_gpu_ripple_field_t *field,
     int32_t group,
     uint32_t slot,
     box_gpu_ripple_pass_t pass)
@@ -695,7 +666,6 @@ static void box_gpu_ripples_record(
             (float)(rec->resolution / BOX_GPU_RIPPLES_BORDER), rec->cell },
         .c = { rec->resolution, (uint32_t)rec->origin[0], (uint32_t)rec->origin[1], 1u }
     };
-    f->scene = rec->scene;
     f->origin[0] = rec->origin[0];
     f->origin[1] = rec->origin[1];
     f->corner[0] = rec->corner[0];
@@ -881,20 +851,13 @@ void box_gpu_ripples_simulate(
         goto done;
     }
 
-    for (i = ecs_vec_count(&s->fields) - 1; i >= 0; i --) {
-        box_gpu_ripple_field_t *f = *ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, i);
-        bool used = false;
-        int32_t j;
-        for (j = 0; j < count && !used; j ++) {
-            used = ecs_vec_get_t(&packet->water_ripples, box_render_water_ripples_t,
-                j)->water == f->water;
-        }
-
-        if (!used) {
-            box_gpu_ripples_field_free(f);
-            ecs_vec_remove_t(&s->fields, box_gpu_ripple_field_t*, i);
-        }
+    for (i = 0; i < count; i ++) {
+        const box_render_water_ripples_t *rec = ecs_vec_get_t(
+            &packet->water_ripples, box_render_water_ripples_t, i);
+        box_gpu_water_mark(&s->fields, rec->water, rec->scene);
     }
+
+    box_gpu_water_sweep(&s->fields);
 
     if (!count) {
         goto done;
@@ -909,22 +872,16 @@ void box_gpu_ripples_simulate(
         bool fresh;
         box_gpu_ripple_field_t *f = box_gpu_ripples_ensure(gpu, rec, &fresh);
         uint32_t k;
-        f->frame = packet->frame;
         box_gpu_ripples_record(f, rec);
         if (!ready) {
             continue;
-        }
-
-        int32_t field = 0;
-        while (*ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, field) != f) {
-            field ++;
         }
 
         bool sources = rec->steps && rec->source_count;
         bool flow = box_gpu_ripples_flow_changed(f, packet, rec);
         if (f->flat && !sources) {
             if (flow) {
-                box_gpu_ripples_dispatch(s, field, 0,
+                box_gpu_ripples_dispatch(s, f, 0,
                     box_gpu_ripples_step(s, rec, false, 0.0f, false), BoxGpuRipplesFlow);
             }
 
@@ -936,9 +893,9 @@ void box_gpu_ripples_simulate(
             f->height_bound < BOX_GPU_RIPPLES_FLAT_HEIGHT * rec->cell)
         {
             uint32_t all = box_gpu_ripples_step(s, rec, false, 0.0f, true);
-            box_gpu_ripples_dispatch(s, field, 0, all, BoxGpuRipplesClear);
-            box_gpu_ripples_dispatch(s, field, 1, all, BoxGpuRipplesClear);
-            box_gpu_ripples_dispatch(s, field, 0, all, BoxGpuRipplesFlow);
+            box_gpu_ripples_dispatch(s, f, 0, all, BoxGpuRipplesClear);
+            box_gpu_ripples_dispatch(s, f, 1, all, BoxGpuRipplesClear);
+            box_gpu_ripples_dispatch(s, f, 0, all, BoxGpuRipplesFlow);
             f->flat = true;
             f->height_bound = 0.0f;
             f->foam_bound = 0.0f;
@@ -947,12 +904,12 @@ void box_gpu_ripples_simulate(
 
         uint32_t first = box_gpu_ripples_step(s, rec, false, 0.0f, false);
         if (!fresh && !f->flat && (rec->reset || rec->shift[0] || rec->shift[1])) {
-            box_gpu_ripples_dispatch(s, field, 0, first, BoxGpuRipplesClear);
-            box_gpu_ripples_dispatch(s, field, 1, first, BoxGpuRipplesClear);
+            box_gpu_ripples_dispatch(s, f, 0, first, BoxGpuRipplesClear);
+            box_gpu_ripples_dispatch(s, f, 1, first, BoxGpuRipplesClear);
         }
 
         f->flat = false;
-        box_gpu_ripples_dispatch(s, field, 0, first, BoxGpuRipplesFlow);
+        box_gpu_ripples_dispatch(s, f, 0, first, BoxGpuRipplesFlow);
         int32_t current = f->current;
         for (k = 0; k < rec->steps; k ++) {
             uint32_t slot = box_gpu_ripples_step(s, rec, k == 0,
@@ -960,12 +917,12 @@ void box_gpu_ripples_simulate(
             if (rec->flowing) {
                 int32_t moved[3] = { current, 1 - current, 2 + current }, m;
                 for (m = 0; m < 3; m ++) {
-                    box_gpu_ripples_dispatch(s, field, moved[m], slot, BoxGpuRipplesAdvect);
-                    box_gpu_ripples_dispatch(s, field, moved[m], slot, BoxGpuRipplesSettle);
+                    box_gpu_ripples_dispatch(s, f, moved[m], slot, BoxGpuRipplesAdvect);
+                    box_gpu_ripples_dispatch(s, f, moved[m], slot, BoxGpuRipplesSettle);
                 }
             }
 
-            box_gpu_ripples_dispatch(s, field, current, slot, BoxGpuRipplesAdvance);
+            box_gpu_ripples_dispatch(s, f, current, slot, BoxGpuRipplesAdvance);
             current = 1 - current;
         }
     }
@@ -998,8 +955,9 @@ void box_gpu_ripples_simulate(
             (size_t)sources * sizeof(box_render_ripple_source_t));
     }
 
-    for (i = 0; i < ecs_vec_count(&s->fields); i ++) {
-        box_gpu_ripples_groups(gpu, *ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, i));
+    for (i = 0; i < ecs_vec_count(&s->fields.entries); i ++) {
+        box_gpu_ripples_groups(gpu, *ecs_vec_get_t(
+            &s->fields.entries, box_gpu_ripple_field_t*, i));
     }
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
@@ -1008,8 +966,7 @@ void box_gpu_ripples_simulate(
     for (i = 0; i < ecs_vec_count(&s->dispatches); i ++) {
         const box_gpu_ripple_dispatch_t *d = ecs_vec_get_t(
             &s->dispatches, box_gpu_ripple_dispatch_t, i);
-        box_gpu_ripple_field_t *f = *ecs_vec_get_t(
-            &s->fields, box_gpu_ripple_field_t*, d->field);
+        box_gpu_ripple_field_t *f = d->field;
         uint32_t offset = d->slot * BOX_GPU_RIPPLES_STEP_STRIDE;
         uint32_t groups = (f->resolution + BOX_GPU_RIPPLES_GROUP - 1) / BOX_GPU_RIPPLES_GROUP;
         WGPUComputePipeline pipeline = s->advance;
@@ -1056,18 +1013,9 @@ static const box_gpu_ripple_field_t* box_gpu_ripples_of_view(
     const box_gpu_t *gpu,
     const box_render_view_t *v)
 {
-    const box_gpu_ripples_t *s = gpu->ripples;
-    const box_gpu_ripple_field_t *field = NULL;
-    int32_t i;
-    for (i = 0; s && v && i < ecs_vec_count(&s->fields) && !field; i ++) {
-        const box_gpu_ripple_field_t *f = *ecs_vec_get_t(
-            &s->fields, box_gpu_ripple_field_t*, i);
-        if (f->scene == v->scene) {
-            field = f;
-        }
-    }
-
-    return field;
+    return v && gpu->ripples
+        ? (const box_gpu_ripple_field_t*)box_gpu_water_of_scene(&gpu->ripples->fields, v->scene)
+        : NULL;
 }
 
 void box_gpu_ripples_layout(
@@ -1159,17 +1107,11 @@ static bool box_gpu_ripples_read(
     int32_t count)
 {
     bool result = false;
-    box_render_gpu_stats_t stats;
     float *texels = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
-        goto done;
-    }
-
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
-    bool renders = ecs_os_thread_self() == gpu->thread;
-    ecs_assert(renders, ECS_INVALID_OPERATION,
-        "box_render_gpu_read_ripples needs RenderSettings.main_thread and box_render_sync");
-    const box_gpu_ripple_field_t *f = renders ? box_gpu_ripples_find(gpu->ripples, water) : NULL;
+    box_gpu_t *gpu = box_gpu_water_backend(world);
+    const box_gpu_ripple_field_t *f = gpu && gpu->ripples
+        ? (const box_gpu_ripple_field_t*)box_gpu_water_find(&gpu->ripples->fields, water, 0, true)
+        : NULL;
     if (!f || !f->textures[0]) {
         goto done;
     }
