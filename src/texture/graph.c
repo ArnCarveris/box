@@ -83,6 +83,54 @@ box_texture_node_kind_t* box_texture_node_kind(
     return result;
 }
 
+const char* box_texture_node_kind_source(
+    ecs_world_t *world,
+    const box_textures_t *t,
+    box_texture_node_kind_t *kind)
+{
+    box_file_stamp_t stamp = {0};
+    char *found = NULL;
+    if (kind->source) {
+        goto done;
+    }
+
+    found = box_file_locate(kind->file);
+    if (found) {
+        box_file_stamp(found, &stamp);
+        kind->source = box_file_read(found, 0, NULL);
+    }
+
+    if (kind->source) {
+        box_file_watch_add(world, t->watch, kind->component, found, &stamp);
+    } else {
+        char *name = ecs_get_path(world, kind->component);
+        ecs_err("texture node kind '%s': cannot read '%s'", name, kind->file);
+        ecs_os_free(name);
+        kind->source = ecs_os_strdup("");
+    }
+
+done:
+    ecs_os_free(found);
+
+    return kind->source;
+}
+
+void box_texture_node_kind_reload(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t component)
+{
+    box_texture_node_kind_t *kind = ecs_map_get_deref(&t->node_components,
+        box_texture_node_kind_t, component);
+    if (kind && kind->file) {
+        box_file_watch_clear(world, t->watch, component);
+        ecs_os_free(kind->source);
+        kind->source = NULL;
+        kind->sent = false;
+        box_texture_graphs_touch(t, 0);
+    }
+}
+
 /** Free the strings a node kind owns.
  *
  * @param kind The kind
@@ -104,6 +152,7 @@ static void box_texture_node_kind_strings_free(
 
     ecs_os_free(kind->function);
     ecs_os_free(kind->source);
+    ecs_os_free(kind->file);
     ecs_os_free(kind->texture);
     ecs_os_free(kind->linear);
 }
@@ -332,6 +381,7 @@ static int box_texture_node_kind_fill(
 
     kind->function = ecs_os_strdup(desc->function);
     kind->source = ecs_os_strdup(desc->source);
+    kind->file = desc->source ? NULL : ecs_os_strdup(desc->file);
     kind->flags &= ~(BOX_TEXTURE_NODE_SAMPLES | BOX_TEXTURE_NODE_WINDOW);
     kind->window = desc->window;
     kind->window_size = desc->window ? desc->window_size : 0;
@@ -461,7 +511,7 @@ int32_t box_texture_node_register(
     box_textures_t *t = box_textures_get(world);
     box_texture_node_kind_t *kind = NULL, *existing = NULL;
     int32_t result = 0, i, count;
-    if (!t || !desc || !desc->component || !desc->function || !desc->source) {
+    if (!t || !desc || !desc->component || !desc->function || (!desc->source && !desc->file)) {
         ecs_err("box_texture_node_register: invalid node kind description");
         goto done;
     }

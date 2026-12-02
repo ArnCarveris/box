@@ -77,7 +77,8 @@ typedef struct box_texture_node_kind_t {
                                  *   input with the constant of an input without a node, then
                                  *   the max elements of the array */
     char *function;             /**< Name of the WGSL function */
-    char *source;               /**< WGSL source of the function */
+    char *source;               /**< WGSL source of the function, NULL until file is read */
+    char *file;                 /**< WGSL file of the function, NULL when source was given */
     uint32_t flags;             /**< BOX_TEXTURE_NODE_NEIGHBOURHOOD, BOX_TEXTURE_NODE_ANIMATED,
                                  *   BOX_TEXTURE_NODE_TIME_SCALE, BOX_TEXTURE_NODE_PLANE,
                                  *   BOX_TEXTURE_NODE_SAMPLES */
@@ -620,6 +621,30 @@ void box_texture_graph_request(
 box_texture_node_kind_t* box_texture_node_kind(
     const box_textures_t *t,
     int32_t id);
+
+/** Get the WGSL source of a node kind, reading its file the first time and watching it.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param kind The kind
+ * @return The source, empty when the file cannot be read
+ */
+const char* box_texture_node_kind_source(
+    ecs_world_t *world,
+    const box_textures_t *t,
+    box_texture_node_kind_t *kind);
+
+/** Read the file of a node kind again at its next send, after it changed, and build the graphs
+ * again.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param component The component of the kind
+ */
+void box_texture_node_kind_reload(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t component);
 
 /** Get the registry of a world.
  *

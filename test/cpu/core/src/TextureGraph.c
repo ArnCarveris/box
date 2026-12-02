@@ -308,7 +308,8 @@ void TextureGraph_builtin_kinds(void) {
     test_assert(k != NULL);
     test_assert(k->component == ecs_id(TexMix));
     test_int(k->node_size, 16 + 3 * 16);
-    test_assert(strstr(k->source, "fn box_tex_mix(") != NULL);
+    test_assert(strstr(box_texture_node_kind_source(world, t,
+        box_texture_node_kind(t, math)), "fn box_tex_mix(") != NULL);
     test_assert(box_texture_node_kind(t, 0) == NULL);
     test_assert(box_texture_node_kind(t, 1000) == NULL);
 
@@ -1846,7 +1847,8 @@ void TextureGraph_math_kinds(void) {
         test_assert(k != NULL);
         test_assert(k->component == expect[i].component);
         char *fn = flecs_asprintf("fn %s(", expect[i].function);
-        test_assert(strstr(k->source, fn) != NULL);
+        test_assert(strstr(box_texture_node_kind_source(world, t,
+            box_texture_node_kind(t, kind->id)), fn) != NULL);
         ecs_os_free(fn);
     }
 

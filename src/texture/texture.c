@@ -682,6 +682,8 @@ static void box_texture_changed(
     (void)ctx;
     if (path) {
         box_texture_load(world, t, owner);
+    } else if (t) {
+        box_texture_node_kind_reload(world, t, owner);
     }
 }
 

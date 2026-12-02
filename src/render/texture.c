@@ -184,10 +184,12 @@ done:
 
 /** Send the node kinds the backend does not have.
  *
+ * @param world The world
  * @param p The packet
  * @param t The registry
  */
 static void box_render_texture_kinds_send(
+    ecs_world_t *world,
     box_render_packet_t *p,
     box_textures_t *t)
 {
@@ -199,7 +201,8 @@ static void box_render_texture_kinds_send(
         }
 
         uint32_t function_size = (uint32_t)ecs_os_strlen(kind->function) + 1;
-        uint32_t source_size = (uint32_t)ecs_os_strlen(kind->source) + 1;
+        const char *source = box_texture_node_kind_source(world, t, kind);
+        uint32_t source_size = (uint32_t)ecs_os_strlen(source) + 1;
         box_render_texture_node_kind_t *desc = box_render_packet_resource(p,
             BOX_RENDER_TEXTURE_NODE_KIND, BOX_RENDER_CREATE, (uint32_t)id,
             (uint32_t)sizeof(box_render_texture_node_kind_t) + function_size + source_size);
@@ -219,7 +222,7 @@ static void box_render_texture_kinds_send(
         desc->function_size = function_size;
         desc->source_size = source_size;
         ecs_os_memcpy((char*)(desc + 1), kind->function, (ecs_size_t)function_size);
-        ecs_os_memcpy((char*)(desc + 1) + function_size, kind->source,
+        ecs_os_memcpy((char*)(desc + 1) + function_size, source,
             (ecs_size_t)source_size);
         kind->sent = true;
     }
@@ -439,7 +442,7 @@ static void box_render_texture_graphs_send(
     count = ecs_vec_count(&t->graph_queued);
     queued = ecs_vec_first(&t->graph_queued);
     if (count) {
-        box_render_texture_kinds_send(p, t);
+        box_render_texture_kinds_send(world, p, t);
         gpu = box_render_gpu_stats(world, &stats);
     }
 
