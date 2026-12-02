@@ -141,6 +141,7 @@ static void box_render_terrain_draw_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         ecs_os_memset_t(&td[i], 0, RenderTerrainDraw);
+        ecs_vec_init_t(NULL, &td[i].tiles, TerrainTile, 0);
         td[i].batch = -1;
         td[i].version = -1;
         td[i].tick = -1;
