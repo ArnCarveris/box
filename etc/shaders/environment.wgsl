@@ -2,6 +2,7 @@
 // environment source, six layers in WebGPU cube order, the texel directions of cube_direction.
 
 #include "include/cube.wgsl"
+#include "include/fullscreen_triangle.wgsl"
 #include "include/lights.wgsl"
 #include "include/math.wgsl"
 
@@ -58,10 +59,9 @@ struct BackgroundOut {
 };
 
 @vertex fn background_vs(@builtin(vertex_index) i: u32) -> BackgroundOut {
-    let p = vec2f(f32((i << 1u) & 2u), f32(i & 2u)) * 2.0 - 1.0;
     var o: BackgroundOut;
-    o.pos = vec4f(p, 0.0, 1.0);
-    o.ndc = p;
+    o.pos = fullscreen(i).pos;
+    o.ndc = o.pos.xy;
     return o;
 }
 

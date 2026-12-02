@@ -13,6 +13,7 @@ enable clip_distances;
 #include "include/impostor_card.wgsl"
 #include "include/octant.wgsl"
 #include "include/place_local.wgsl"
+#include "include/fullscreen_triangle.wgsl"
 
 // The casters of a WindSway material move by the Wind (Scene.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
@@ -173,8 +174,7 @@ fn octant_distances(world: vec3f) -> vec3f {
 }
 
 @vertex fn vs_clear(@builtin(vertex_index) index: u32) -> @builtin(position) vec4f {
-    let corner = vec2f(f32((index << 1u) & 2u), f32(index & 2u));
-    return vec4f(corner * 2.0 - 1.0, 0.0, 1.0);
+    return fullscreen(index).pos;
 }
 
 // The alpha test attributes of a vertex, with the UV transformed as vs of mesh.wgsl does. Reads
