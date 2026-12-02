@@ -1729,7 +1729,8 @@ typedef struct box_gpu_cull_page_t {
 /** Copies of the cull counters in flight at most */
 #define BOX_GPU_CULL_READBACKS (4)
 
-/** A batch of the packet in the order a cull group adds its draws */
+/** A batch of the packet, or a run of an ordered batch, in the order the cull groups add their
+ * draws */
 typedef struct box_gpu_cull_sort_t {
     int32_t phase;                  /**< Phase of the batch, see box_gpu_cull_phase */
     int32_t batch;                  /**< Index of the batch in the packet */
@@ -1802,8 +1803,11 @@ typedef struct box_gpu_cull_t {
                                      *   draw each batch of the packet */
     ecs_vec_t skips;                /**< uint32_t, the frustums of the group being added that
                                      *   skip each batch of the packet by its bounds */
-    ecs_vec_t sort;                 /**< box_gpu_cull_sort_t, the batches of the group being
-                                     *   added in the order of their draws */
+    ecs_vec_t batch_order;          /**< box_gpu_cull_sort_t, every batch drawn whole and every
+                                     *   run of the packet in the order of their draws, sorted
+                                     *   once per packet (box_gpu_cull_order) */
+    int64_t batch_order_mark;       /**< Resolve of the batches batch_order is sorted for
+                                     *   (box_gpu_batches_t.mark), -1 for none */
     ecs_vec_t frustums;             /**< Frustums of the view being added */
     ecs_vec_t lod_jobs;             /**< box_gpu_cull_lod_job_t of the target, by group */
     ecs_vec_t lod_late;             /**< box_gpu_cull_lod_job_t of the late phase of the group

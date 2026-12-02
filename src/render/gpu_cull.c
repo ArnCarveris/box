@@ -105,7 +105,8 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->entries, int32_t, 0);
     ecs_vec_init_t(NULL, &c->masks, uint32_t, 0);
     ecs_vec_init_t(NULL, &c->skips, uint32_t, 0);
-    ecs_vec_init_t(NULL, &c->sort, box_gpu_cull_sort_t, 0);
+    ecs_vec_init_t(NULL, &c->batch_order, box_gpu_cull_sort_t, 0);
+    c->batch_order_mark = -1;
     ecs_vec_init_t(NULL, &c->frustums, box_gpu_cull_desc_t, 0);
     ecs_vec_init_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t, 0);
     ecs_vec_init_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t, 0);
@@ -162,7 +163,7 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->entries, int32_t);
     ecs_vec_fini_t(NULL, &c->masks, uint32_t);
     ecs_vec_fini_t(NULL, &c->skips, uint32_t);
-    ecs_vec_fini_t(NULL, &c->sort, box_gpu_cull_sort_t);
+    ecs_vec_fini_t(NULL, &c->batch_order, box_gpu_cull_sort_t);
     ecs_vec_fini_t(NULL, &c->frustums, box_gpu_cull_desc_t);
     ecs_vec_fini_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t);

@@ -932,6 +932,51 @@ done:
     return;
 }
 
+/** Order the batches of the packet once per packet for the draws of every cull group: each
+ * batch drawn whole and each run of an ordered batch, sorted by box_gpu_cull_sort_cmp. A group
+ * keeps the entries it draws, in this order.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+static void box_gpu_cull_order(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet)
+{
+    box_gpu_cull_t *c = &gpu->cull;
+    const box_render_run_t *runs = ecs_vec_first(&packet->runs);
+    int32_t i, batches = ecs_vec_count(&packet->batches), count = ecs_vec_count(&packet->runs);
+    if (c->batch_order_mark == gpu->batches->mark) {
+        goto done;
+    }
+
+    c->batch_order_mark = gpu->batches->mark;
+    ecs_vec_clear(&c->batch_order);
+    for (i = 0; i < batches; i ++) {
+        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
+        if (!b->ordered) {
+            box_gpu_cull_sort_key(b, i,
+                ecs_vec_append_t(NULL, &c->batch_order, box_gpu_cull_sort_t));
+        }
+    }
+
+    for (i = 0; i < count; i ++) {
+        box_gpu_cull_sort_t *key = ecs_vec_append_t(
+            NULL, &c->batch_order, box_gpu_cull_sort_t);
+        box_gpu_cull_sort_key(ecs_vec_get_t(&packet->batches, box_render_batch_t, runs[i].batch),
+            runs[i].batch, key);
+        key->run = i;
+    }
+
+    if (ecs_vec_count(&c->batch_order) > 1) {
+        qsort(ecs_vec_first(&c->batch_order), (size_t)ecs_vec_count(&c->batch_order),
+            sizeof(box_gpu_cull_sort_t), box_gpu_cull_sort_cmp);
+    }
+
+done:
+    return;
+}
+
 /** Get the runs of the ordered batches of a scene, consecutive in the packet.
  *
  * @param packet The packet
@@ -1101,36 +1146,23 @@ static void box_gpu_cull_group_add(
         ecs_vec_grow_t(NULL, &c->draws, box_gpu_cull_draw_t, total);
     }
 
-    ecs_vec_clear(&c->sort);
-    for (i = 0; i < batches; i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        if ((masks[i] | skips[i]) && !b->ordered) {
-            box_gpu_cull_sort_key(b, i, ecs_vec_append_t(NULL, &c->sort, box_gpu_cull_sort_t));
-        }
-    }
-
-    for (i = run_first; i < run_first + run_count; i ++) {
-        int32_t batch = runs[i].batch;
-        if (masks[batch]) {
-            box_gpu_cull_sort_t *key = ecs_vec_append_t(NULL, &c->sort, box_gpu_cull_sort_t);
-            box_gpu_cull_sort_key(ecs_vec_get_t(&packet->batches, box_render_batch_t, batch),
-                batch, key);
-            key->run = i;
-        }
-    }
-
-    int32_t sorted = ecs_vec_count(&c->sort);
-    box_gpu_cull_sort_t *order = ecs_vec_first(&c->sort);
-    if (sorted > 1) {
-        qsort(order, (size_t)sorted, sizeof(box_gpu_cull_sort_t), box_gpu_cull_sort_cmp);
-    }
-
+    box_gpu_cull_order(gpu, packet);
+    int32_t sorted = ecs_vec_count(&c->batch_order);
+    const box_gpu_cull_sort_t *order = ecs_vec_first(&c->batch_order);
     for (i = 0; i < sorted; i ++) {
-        int32_t batch = order[i].batch;
+        int32_t batch = order[i].batch, run = order[i].run;
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, batch);
         box_render_run_t whole = { batch, b->first_instance, b->instance_count };
-        if (order[i].run >= 0) {
-            box_gpu_cull_batch_add(gpu, packet, group, &runs[order[i].run], masks[batch],
+        if (run >= 0 && (run < run_first || run >= run_first + run_count || !masks[batch])) {
+            continue;
+        }
+
+        if (run < 0 && !(masks[batch] | skips[batch])) {
+            continue;
+        }
+
+        if (run >= 0) {
+            box_gpu_cull_batch_add(gpu, packet, group, &runs[run], masks[batch],
                 filled, history, hist);
             continue;
         }
