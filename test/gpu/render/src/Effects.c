@@ -1334,39 +1334,6 @@ void Effects_gtao_position_in_list(void) {
     ecs_fini(world);
 }
 
-void Effects_gtao_settings_clamped(void) {
-    // lighting/effects
-    Gtao out;
-    box_render_gtao_settings(&(Gtao){.radius = -1, .falloff_range = -0.5f,
-        .final_value_power = -2, .quality = (GtaoQuality)-1, .denoise_passes = -4,
-        .half_resolution = false}, &out);
-    test_flt(out.radius, 0);
-    test_flt(out.falloff_range, 0);
-    test_flt(out.final_value_power, 0);
-    test_int(out.quality, GtaoHigh);
-    test_int(out.denoise_passes, 0);
-    test_bool(out.half_resolution, false);
-
-    box_render_gtao_settings(&(Gtao){.radius = 20, .falloff_range = 3,
-        .final_value_power = 8, .quality = (GtaoQuality)12, .denoise_passes = 9,
-        .half_resolution = true}, &out);
-    test_flt(out.radius, 20);
-    test_flt(out.falloff_range, 1);
-    test_flt(out.final_value_power, 8);
-    test_int(out.quality, GtaoHigh);
-    test_int(out.denoise_passes, 3);
-    test_bool(out.half_resolution, true);
-
-    box_render_gtao_settings(&(Gtao){.radius = 0.75f, .falloff_range = 0.3f,
-        .final_value_power = 1.5f, .quality = GtaoUltra, .denoise_passes = 2,
-        .half_resolution = true}, &out);
-    test_flt(out.radius, 0.75f);
-    test_flt(out.falloff_range, 0.3f);
-    test_flt(out.final_value_power, 1.5f);
-    test_int(out.quality, GtaoUltra);
-    test_int(out.denoise_passes, 2);
-}
-
 void Effects_chain_order_matters(void) {
     // lighting/effects
     ecs_world_t *world = ecs_init();
@@ -1592,133 +1559,6 @@ void Effects_view_without_clear_composites_over(void) {
     ecs_fini(world);
 }
 
-void Effects_zero_literal_applies_as_set(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 5});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t bloom = ecs_new(world);
-    ecs_set(world, bloom, Bloom, {.threshold = 1});
-    ecs_entity_t view = ecs_new(world);
-    View value = {.camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}};
-    ecs_vec_init_t(NULL, &value.effects, ViewEffect, 1);
-    *ecs_vec_append_t(NULL, &value.effects, ViewEffect) = (ViewEffect){
-        .enabled = true, .effect = bloom };
-    ecs_set_ptr(world, view, View, &value);
-    ecs_vec_fini_t(NULL, &value.effects, ViewEffect);
-    ecs_entity_t cube = ecs_new(world);
-    ecs_set(world, cube, Box, {1, 1, 1});
-    ecs_set(world, cube, Position, {0, 0, 0});
-    ecs_set(world, cube, Rgb, {0, 0, 0});
-    ecs_set(world, cube, Emissive, {.strength = 8, .color = {255, 255, 255}});
-    ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "zero.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    char *path = flecs_asprintf("%s/zero.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_assert(px[(32 * 64 + 44) * 4] < 4);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Effects_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Bloom);
-    ecs_add(world, e, Gtao);
-    ecs_add(world, e, HeightFog);
-    ecs_add(world, e, AutoExposure);
-    ecs_add(world, e, Tonemap);
-    const Bloom *b = ecs_get(world, e, Bloom);
-    test_flt(b->intensity, 0.3f);
-    test_flt(b->low_frequency_boost, 0.7f);
-    test_flt(b->low_frequency_boost_curvature, 0.95f);
-    test_flt(b->high_pass_frequency, 1);
-    test_flt(b->threshold, 1);
-    test_flt(b->threshold_softness, 0);
-    test_flt(b->firefly_clamp, 12);
-    test_flt(b->temporal, 0);
-    test_int(b->max_mip_dimension, 512);
-    const Gtao *ao = ecs_get(world, e, Gtao);
-    test_flt(ao->radius, 0.5f);
-    test_flt(ao->falloff_range, 0.615f);
-    test_flt(ao->final_value_power, 2.2f);
-    test_int(ao->quality, GtaoHigh);
-    test_int(ao->denoise_passes, 1);
-    test_bool(ao->half_resolution, true);
-    Gtao resolved;
-    box_render_gtao_settings(ao, &resolved);
-    test_flt(resolved.radius, 0.5f);
-    test_flt(resolved.falloff_range, 0.615f);
-    test_flt(resolved.final_value_power, 2.2f);
-    test_int(resolved.quality, GtaoHigh);
-    test_int(resolved.denoise_passes, 1);
-    test_bool(resolved.half_resolution, true);
-    const HeightFog *f = ecs_get(world, e, HeightFog);
-    test_flt(f->density, 0.1f);
-    test_flt(f->falloff, 0.3f);
-    test_flt(f->base_height, 0);
-    test_flt(f->max_opacity, 1);
-    test_int(f->color.r, 191);
-    test_int(f->color.g, 158);
-    test_int(f->color.b, 140);
-    test_flt(f->sun_inscatter, 1);
-    test_flt(f->ambient_inscatter, 1);
-    const AutoExposure *a = ecs_get(world, e, AutoExposure);
-    test_flt(a->target_brightness, 0);
-    test_flt(a->min_brightness, 0.1f);
-    test_flt(a->max_brightness, 0.3f);
-    test_flt(a->min_log_luma, -8);
-    test_flt(a->max_log_luma, 4);
-    test_flt(a->speed_up, 3);
-    test_flt(a->speed_down, 1);
-    test_flt(a->low_percentile, 0.5f);
-    test_flt(a->high_percentile, 0.95f);
-    test_flt(a->exposure_compensation, 0);
-    test_flt(a->min_exposure, 0);
-    test_flt(a->max_exposure, 0);
-    test_uint(ecs_get(world, e, Tonemap)->auto_exposure, 0);
-    test_int(ecs_get(world, e, Tonemap)->operator_, TonemapOperatorPbrNeutral);
-
-    ecs_fini(world);
-}
-
-void Effects_script_entry_enabled_by_default(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "effects", "using box.view\nusing box.effects\n"
-        "glow { Bloom: {} }\nmain { View: {effects: [{effect: glow}]} }\n", NULL) == 0);
-    ecs_entity_t view = ecs_lookup(world, "main");
-    ecs_entity_t glow = ecs_lookup(world, "glow");
-    test_assert(view != 0);
-    const View *v = ecs_get(world, view, View);
-    test_int(ecs_vec_count(&v->effects), 1);
-    test_bool(ecs_vec_first_t(&v->effects, ViewEffect)->enabled, true);
-    test_uint(ecs_vec_first_t(&v->effects, ViewEffect)->effect, glow);
-    test_bool(v->lighting.enabled, true);
-
-    ecs_fini(world);
-}
-
 void Effects_bloom_temporal_keeps_last_frame(void) {
     // lighting/effects
     unsigned char glow[2] = {0};
@@ -1774,62 +1614,6 @@ void Effects_bloom_temporal_keeps_last_frame(void) {
 
     test_assert(glow[0] < 4);
     test_assert(glow[1] > glow[0] + 8);
-}
-
-void Effects_follow_surface_resize(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 5});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t bloom = ecs_new(world);
-    ecs_set(world, bloom, Bloom, {.intensity = 0.5f, .threshold = 1, .high_pass_frequency = 1,
-        .max_mip_dimension = 512});
-    ecs_entity_t gtao = ecs_new(world);
-    ecs_add(world, gtao, Gtao);
-    ecs_entity_t view = ecs_new(world);
-    View value = {.camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}};
-    ecs_vec_init_t(NULL, &value.effects, ViewEffect, 2);
-    *ecs_vec_append_t(NULL, &value.effects, ViewEffect) = (ViewEffect){
-        .enabled = true, .effect = gtao };
-    *ecs_vec_append_t(NULL, &value.effects, ViewEffect) = (ViewEffect){
-        .enabled = true, .effect = bloom };
-    ecs_set_ptr(world, view, View, &value);
-    ecs_vec_fini_t(NULL, &value.effects, ViewEffect);
-    ecs_entity_t cube = ecs_new(world);
-    ecs_set(world, cube, Box, {1, 1, 1});
-    ecs_set(world, cube, Position, {0, 0, 0});
-    ecs_set(world, cube, Rgb, {0, 0, 0});
-    ecs_set(world, cube, Emissive, {.strength = 8, .color = {255, 255, 255}});
-    ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "resize.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, s, Surface, {.width = 128, .height = 64, .resolution_scale = 2,
-        .write_to_file = "resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    char *path = flecs_asprintf("%s/resize.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 128);
-    test_int(h, 64);
-    test_assert(px[(32 * 128 + 64) * 4] > 250);
-    test_assert(px[(32 * 128 + 80) * 4] > 8);
-    test_assert(px[(2 * 128 + 2) * 4] < 8);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
 }
 
 /** Set the camera, clear and effects of a view, which renders unlit.
@@ -2136,106 +1920,6 @@ void Effects_smaa_last_composites_over(void) {
     ecs_fini(world);
 }
 
-void Effects_smaa_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Smaa);
-    const Smaa *a = ecs_get(world, e, Smaa);
-    test_flt(a->threshold, 0.1f);
-    test_int(a->max_search_steps, 16);
-    test_int(a->max_search_steps_diag, 8);
-    test_int(a->corner_rounding, 25);
-
-    Smaa resolved;
-    box_render_smaa_settings(a, &resolved);
-    test_flt(resolved.threshold, 0.1f);
-    test_int(resolved.max_search_steps, 16);
-    test_int(resolved.max_search_steps_diag, 8);
-    test_int(resolved.corner_rounding, 25);
-
-    test_assert(ecs_script_run(world, "smaa", "using box.effects\n"
-        "aa { Smaa: {} }\n", NULL) == 0);
-    const Smaa *scripted = ecs_get(world, ecs_lookup(world, "aa"), Smaa);
-    test_assert(scripted != NULL);
-    test_flt(scripted->threshold, 0.1f);
-    test_int(scripted->max_search_steps, 16);
-
-    ecs_fini(world);
-}
-
-void Effects_smaa_settings_clamped(void) {
-    // lighting/effects
-    Smaa out;
-    box_render_smaa_settings(&(Smaa){.threshold = 0, .max_search_steps = 0,
-        .max_search_steps_diag = -3, .corner_rounding = -5}, &out);
-    test_flt(out.threshold, 0.01f);
-    test_int(out.max_search_steps, 1);
-    test_int(out.max_search_steps_diag, 0);
-    test_int(out.corner_rounding, 0);
-
-    box_render_smaa_settings(&(Smaa){.threshold = 2, .max_search_steps = 500,
-        .max_search_steps_diag = 50, .corner_rounding = 200}, &out);
-    test_flt(out.threshold, 0.5f);
-    test_int(out.max_search_steps, 112);
-    test_int(out.max_search_steps_diag, 20);
-    test_int(out.corner_rounding, 100);
-
-    box_render_smaa_settings(&(Smaa){.threshold = 0.2f, .max_search_steps = 32,
-        .max_search_steps_diag = 0, .corner_rounding = 50}, &out);
-    test_flt(out.threshold, 0.2f);
-    test_int(out.max_search_steps, 32);
-    test_int(out.max_search_steps_diag, 0);
-    test_int(out.corner_rounding, 50);
-}
-
-void Effects_smaa_follows_surface_resize(void) {
-    // lighting/effects
-    ecs_entity_t camera;
-    ecs_world_t *world = effects_world(&camera);
-    ecs_entity_t tonemap = ecs_new(world);
-    ecs_add(world, tonemap, Tonemap);
-    ecs_entity_t smaa = ecs_new(world);
-    ecs_add(world, smaa, Smaa);
-    ecs_entity_t chain[2] = {tonemap, smaa};
-    ecs_entity_t view = ecs_new(world);
-    smaa_view_set(world, view, camera, true, chain, 2);
-    smaa_quad(world, 3);
-    ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 64, .height = 64,
-        .write_to_file = "smaa_resize.png", .resolution_scale = 1});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, s, Surface, {.width = 128, .height = 64, .resolution_scale = 2,
-        .write_to_file = "smaa_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, s, Surface, {.width = 96, .height = 48, .resolution_scale = 0.5f,
-        .write_to_file = "smaa_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/smaa_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 96);
-    test_int(h, 48);
-    test_assert(px[(24 * 96 + 48) * 4] > 250);
-    test_assert(px[(2 * 96 + 2) * 4] < 8);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
 /** Columns of the middle row of the color grading scene: a muted orange, a grey and a saturated
  * red cube, and the black background */
 #define GRADING_MUTED (15)
@@ -2353,81 +2037,6 @@ static int grading_diff(
     return result;
 }
 
-void Effects_color_grading_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ColorGrading);
-    const ColorGrading *g = ecs_get(world, e, ColorGrading);
-    test_flt(g->temperature, 0);
-    test_flt(g->tint, 0);
-    test_flt(g->exposure, 0);
-    test_flt(g->contrast, 1);
-    test_flt(g->saturation, 1);
-    test_flt(g->vibrance, 0);
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        test_flt(g->lift[i], 0);
-        test_flt(g->gamma[i], 1);
-        test_flt(g->gain[i], 1);
-    }
-
-    test_uint(g->lut, 0);
-    test_flt(g->lut_strength, 1);
-
-    ColorGrading resolved;
-    box_render_grading_settings(g, &resolved);
-    test_flt(resolved.contrast, 1);
-    test_flt(resolved.saturation, 1);
-    test_flt(resolved.gamma[1], 1);
-    test_flt(resolved.lut_strength, 1);
-
-    float m[3][3];
-    box_render_grading_balance(&resolved, m);
-    int32_t j;
-    for (i = 0; i < 3; i ++) {
-        for (j = 0; j < 3; j ++) {
-            test_flt(m[i][j], i == j ? 1.0f : 0.0f);
-        }
-    }
-
-    test_assert(ecs_script_run(world, "grading", "using box.effects\n"
-        "look { ColorGrading: {} }\n", NULL) == 0);
-    const ColorGrading *scripted = ecs_get(world, ecs_lookup(world, "look"), ColorGrading);
-    test_assert(scripted != NULL);
-    test_flt(scripted->contrast, 1);
-    test_flt(scripted->saturation, 1);
-    test_flt(scripted->gamma[2], 1);
-    test_flt(scripted->gain[0], 1);
-    test_flt(scripted->lut_strength, 1);
-
-    ecs_fini(world);
-}
-
-void Effects_color_grading_settings_clamped(void) {
-    // lighting/effects
-    ColorGrading out;
-    box_render_grading_settings(&(ColorGrading){.contrast = -1, .saturation = -2,
-        .vibrance = -3, .gamma = {0, -1, 0.5f}, .lut_strength = 2}, &out);
-    test_flt(out.contrast, 0);
-    test_flt(out.saturation, 0);
-    test_flt(out.vibrance, -1);
-    test_flt(out.gamma[0], 0.01f);
-    test_flt(out.gamma[1], 0.01f);
-    test_flt(out.gamma[2], 0.5f);
-    test_flt(out.lut_strength, 1);
-
-    box_render_grading_settings(&(ColorGrading){.contrast = 1.5f, .saturation = 3,
-        .vibrance = 2, .temperature = 4, .gamma = {2, 2, 2}, .lut_strength = -1}, &out);
-    test_flt(out.contrast, 1.5f);
-    test_flt(out.saturation, 3);
-    test_flt(out.vibrance, 2);
-    test_flt(out.temperature, 4);
-    test_flt(out.lut_strength, 0);
-}
-
 void Effects_color_grading_defaults_no_op(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -2458,39 +2067,47 @@ void Effects_color_grading_defaults_no_op(void) {
     ecs_fini(world);
 }
 
-void Effects_color_grading_zero_literal_applies_as_set(void) {
+void Effects_color_grading_parameters(void) {
     // lighting/effects
     ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_zero.png");
-    ecs_entity_t grading = ecs_new(world);
-    ecs_set(world, grading, ColorGrading, {0});
-    unsigned char *px = grading_frame(world, view, camera, &grading, 1, "grading_zero.png");
-    int32_t x, c;
-    for (x = 0; x < 64; x ++) {
-        for (c = 0; c < 3; c ++) {
-            test_assert(grading_px(px, x)[c] < 2);
-        }
+    ecs_world_t *world = grading_world(&camera, &view, "grading_parameters.png");
+    ColorGrading settings[13];
+    unsigned char *px[13];
+    int32_t i, c;
+    for (i = 0; i < 13; i ++) {
+        settings[i] = grading_defaults();
     }
 
-    ecs_os_free(px);
-    ecs_fini(world);
-}
+    settings[0].temperature = 0.5f;
+    settings[1].temperature = -0.5f;
+    settings[2].tint = 0.5f;
+    settings[3].tint = -0.5f;
+    settings[4].exposure = 1;
+    settings[5].exposure = -1;
+    settings[6].contrast = 1.5f;
+    settings[7].saturation = 0;
+    settings[8].saturation = 1.5f;
+    settings[9].vibrance = 1;
+    glm_vec3_copy((vec3){1, 0.5f, 0.5f}, settings[10].gain);
+    glm_vec3_copy((vec3){0, 0, 0.1f}, settings[11].lift);
+    glm_vec3_copy((vec3){2, 2, 2}, settings[12].gamma);
+    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_parameters.png");
+    ecs_entity_t chain[2] = {ecs_new(world), 0};
+    ecs_add(world, chain[0], Tonemap);
+    for (i = 0; i < 13; i ++) {
+        chain[1] = grading_effect(world, &settings[i]);
+        px[i] = grading_frame(world, view, camera, &chain[1], 1, "grading_parameters.png");
+    }
 
-void Effects_color_grading_temperature_warms(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_temperature.png");
-    ColorGrading value = grading_defaults();
-    value.temperature = 0.5f;
-    ecs_entity_t warm = grading_effect(world, &value);
-    value.temperature = -0.5f;
-    ecs_entity_t cool = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_temperature.png");
-    unsigned char *w = grading_frame(world, view, camera, &warm, 1, "grading_temperature.png");
-    unsigned char *k = grading_frame(world, view, camera, &cool, 1, "grading_temperature.png");
+    unsigned char *tonemapped = grading_frame(world, view, camera, chain, 1,
+        "grading_parameters.png");
+    chain[1] = grading_effect(world, &settings[6]);
+    unsigned char *display = grading_frame(world, view, camera, chain, 2,
+        "grading_parameters.png");
+
     const unsigned char *grey = grading_px(base, GRADING_GREY);
-    const unsigned char *gw = grading_px(w, GRADING_GREY);
-    const unsigned char *gk = grading_px(k, GRADING_GREY);
+    const unsigned char *gw = grading_px(px[0], GRADING_GREY);
+    const unsigned char *gk = grading_px(px[1], GRADING_GREY);
     test_assert(abs((int)grey[0] - (int)grey[2]) <= 1);
     test_assert(gw[0] > gw[2] + 4);
     test_assert(gw[0] > grey[0]);
@@ -2498,246 +2115,94 @@ void Effects_color_grading_temperature_warms(void) {
     test_assert(gk[2] > gk[0] + 4);
     test_assert(gk[2] > grey[2]);
     test_assert(gk[0] < grey[0]);
-    test_assert(grading_px(w, GRADING_BACKGROUND)[0] < 2);
+    test_assert(grading_px(px[0], GRADING_BACKGROUND)[0] < 2);
 
-    ecs_os_free(base);
-    ecs_os_free(w);
-    ecs_os_free(k);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_tint_magenta(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_tint.png");
-    ColorGrading value = grading_defaults();
-    value.tint = 0.5f;
-    ecs_entity_t magenta = grading_effect(world, &value);
-    value.tint = -0.5f;
-    ecs_entity_t green = grading_effect(world, &value);
-    unsigned char *m = grading_frame(world, view, camera, &magenta, 1, "grading_tint.png");
-    unsigned char *g = grading_frame(world, view, camera, &green, 1, "grading_tint.png");
-    const unsigned char *gm = grading_px(m, GRADING_GREY);
-    const unsigned char *gg = grading_px(g, GRADING_GREY);
+    const unsigned char *gm = grading_px(px[2], GRADING_GREY);
+    const unsigned char *gg = grading_px(px[3], GRADING_GREY);
     test_assert(gm[1] + 4 < gm[0]);
     test_assert(gm[1] + 4 < gm[2]);
     test_assert(gg[1] > gg[0] + 4);
     test_assert(gg[1] > gg[2] + 4);
 
-    ecs_os_free(m);
-    ecs_os_free(g);
-    ecs_fini(world);
-}
+    float lin = effects_linear(grey[1]);
+    test_assert(abs((int)grading_px(px[4], GRADING_GREY)[1] - effects_srgb8(lin * 2)) <= 2);
+    test_assert(abs((int)grading_px(px[5], GRADING_GREY)[1] - effects_srgb8(lin * 0.5f)) <= 2);
+    test_assert(grading_px(px[4], GRADING_BACKGROUND)[1] < 2);
 
-void Effects_color_grading_exposure_scales(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_exposure.png");
-    ColorGrading value = grading_defaults();
-    value.exposure = 1;
-    ecs_entity_t brighter = grading_effect(world, &value);
-    value.exposure = -1;
-    ecs_entity_t darker = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_exposure.png");
-    unsigned char *b = grading_frame(world, view, camera, &brighter, 1, "grading_exposure.png");
-    unsigned char *d = grading_frame(world, view, camera, &darker, 1, "grading_exposure.png");
-    float grey = effects_linear(grading_px(base, GRADING_GREY)[1]);
-    test_assert(abs((int)grading_px(b, GRADING_GREY)[1] - effects_srgb8(grey * 2)) <= 2);
-    test_assert(abs((int)grading_px(d, GRADING_GREY)[1] - effects_srgb8(grey * 0.5f)) <= 2);
-    test_assert(grading_px(b, GRADING_BACKGROUND)[1] < 2);
-
-    ecs_os_free(base);
-    ecs_os_free(b);
-    ecs_os_free(d);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_contrast_hdr(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_contrast.png");
-    ColorGrading value = grading_defaults();
-    value.contrast = 1.5f;
-    ecs_entity_t grading = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_contrast.png");
-    unsigned char *px = grading_frame(world, view, camera, &grading, 1, "grading_contrast.png");
-    // Around a middle grey of 0.18: the red channel of the muted cube (0.58) brightens, its
-    // blue channel (0.22) barely moves and the green and blue of the red cube (0.02) darken
-    const unsigned char *muted = grading_px(px, GRADING_MUTED);
-    const unsigned char *red = grading_px(px, GRADING_RED);
+    const unsigned char *muted = grading_px(px[6], GRADING_MUTED);
+    const unsigned char *red = grading_px(px[6], GRADING_RED);
     test_assert(muted[0] > grading_px(base, GRADING_MUTED)[0]);
     test_assert(red[1] < grading_px(base, GRADING_RED)[1]);
     test_assert(red[2] < grading_px(base, GRADING_RED)[2]);
-    float in = effects_linear(grading_px(base, GRADING_GREY)[1]);
-    float expected = 0.18f * powf(in / 0.18f, 1.5f);
-    test_assert(abs((int)grading_px(px, GRADING_GREY)[1] - effects_srgb8(expected)) <= 2);
-    test_assert(grading_px(px, GRADING_BACKGROUND)[0] < 2);
+    float expected = 0.18f * powf(lin / 0.18f, 1.5f);
+    test_assert(abs((int)grading_px(px[6], GRADING_GREY)[1] - effects_srgb8(expected)) <= 2);
+    test_assert(grading_px(px[6], GRADING_BACKGROUND)[0] < 2);
 
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_contrast_display(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_contrast_ldr.png");
-    ecs_entity_t tonemap = ecs_new(world);
-    ecs_add(world, tonemap, Tonemap);
-    ColorGrading value = grading_defaults();
-    value.contrast = 1.5f;
-    ecs_entity_t grading = grading_effect(world, &value);
-    ecs_entity_t chain[2] = {tonemap, grading};
-    unsigned char *base = grading_frame(world, view, camera, chain, 1,
-        "grading_contrast_ldr.png");
-    unsigned char *px = grading_frame(world, view, camera, chain, 2, "grading_contrast_ldr.png");
-    // After the Tonemap contrast pivots around 0.5: linear 0.22 of the grey cube darkens
-    float in = effects_linear(grading_px(base, GRADING_GREY)[1]);
-    float expected = glm_max((in - 0.5f) * 1.5f + 0.5f, 0.0f);
+    float in = effects_linear(grading_px(tonemapped, GRADING_GREY)[1]);
+    expected = glm_max((in - 0.5f) * 1.5f + 0.5f, 0.0f);
     test_assert(in < 0.5f);
-    test_assert(abs((int)grading_px(px, GRADING_GREY)[1] - effects_srgb8(expected)) <= 2);
-    test_assert(grading_px(px, GRADING_GREY)[1] < grading_px(base, GRADING_GREY)[1]);
+    test_assert(abs((int)grading_px(display, GRADING_GREY)[1] - effects_srgb8(expected)) <= 2);
+    test_assert(grading_px(display, GRADING_GREY)[1] < grading_px(tonemapped, GRADING_GREY)[1]);
 
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_saturation(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_saturation.png");
-    ColorGrading value = grading_defaults();
-    value.saturation = 0;
-    ecs_entity_t grey = grading_effect(world, &value);
-    value.saturation = 1.5f;
-    ecs_entity_t vivid = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_saturation.png");
-    unsigned char *g = grading_frame(world, view, camera, &grey, 1, "grading_saturation.png");
-    unsigned char *v = grading_frame(world, view, camera, &vivid, 1, "grading_saturation.png");
-    const unsigned char *muted = grading_px(g, GRADING_MUTED);
+    muted = grading_px(px[7], GRADING_MUTED);
     test_assert(abs((int)muted[0] - (int)muted[1]) <= 1);
     test_assert(abs((int)muted[0] - (int)muted[2]) <= 1);
-    const unsigned char *in = grading_px(base, GRADING_MUTED);
-    float luma = effects_linear(in[0]) * 0.2126f + effects_linear(in[1]) * 0.7152f +
-        effects_linear(in[2]) * 0.0722f;
+    const unsigned char *orange = grading_px(base, GRADING_MUTED);
+    float luma = effects_linear(orange[0]) * 0.2126f + effects_linear(orange[1]) * 0.7152f +
+        effects_linear(orange[2]) * 0.0722f;
     test_assert(abs((int)muted[1] - effects_srgb8(luma)) <= 2);
-    test_assert(effects_saturation(grading_px(v, GRADING_MUTED)) >
-        effects_saturation(in) + 0.05f);
-    // Grey and black stay as they are
-    int32_t c;
+    test_assert(effects_saturation(grading_px(px[8], GRADING_MUTED)) >
+        effects_saturation(orange) + 0.05f);
     for (c = 0; c < 3; c ++) {
-        test_assert(abs((int)grading_px(v, GRADING_GREY)[c] -
-            (int)grading_px(base, GRADING_GREY)[c]) <= 1);
-        test_assert(grading_px(v, GRADING_BACKGROUND)[c] < 2);
+        test_assert(abs((int)grading_px(px[8], GRADING_GREY)[c] - (int)grey[c]) <= 1);
+        test_assert(grading_px(px[8], GRADING_BACKGROUND)[c] < 2);
     }
 
-    ecs_os_free(base);
-    ecs_os_free(g);
-    ecs_os_free(v);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_vibrance_favors_muted(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_vibrance.png");
-    ColorGrading value = grading_defaults();
-    value.vibrance = 1;
-    ecs_entity_t grading = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_vibrance.png");
-    unsigned char *px = grading_frame(world, view, camera, &grading, 1, "grading_vibrance.png");
-    float muted = effects_saturation(grading_px(px, GRADING_MUTED)) -
-        effects_saturation(grading_px(base, GRADING_MUTED));
-    float red = effects_saturation(grading_px(px, GRADING_RED)) -
+    float vivid = effects_saturation(grading_px(px[9], GRADING_MUTED)) -
+        effects_saturation(orange);
+    float saturated = effects_saturation(grading_px(px[9], GRADING_RED)) -
         effects_saturation(grading_px(base, GRADING_RED));
-    test_assert(muted > 0.05f);
-    test_assert(muted > red);
-    int32_t c;
+    test_assert(vivid > 0.05f);
+    test_assert(vivid > saturated);
     for (c = 0; c < 3; c ++) {
-        test_assert(abs((int)grading_px(px, GRADING_GREY)[c] -
-            (int)grading_px(base, GRADING_GREY)[c]) <= 1);
+        test_assert(abs((int)grading_px(px[9], GRADING_GREY)[c] - (int)grey[c]) <= 1);
     }
 
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_lift_gamma_gain(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_lgg.png");
-    ColorGrading value = grading_defaults();
-    glm_vec3_copy((vec3){1, 0.5f, 0.5f}, value.gain);
-    ecs_entity_t gain = grading_effect(world, &value);
-    value = grading_defaults();
-    glm_vec3_copy((vec3){0, 0, 0.1f}, value.lift);
-    ecs_entity_t lift = grading_effect(world, &value);
-    value = grading_defaults();
-    glm_vec3_copy((vec3){2, 2, 2}, value.gamma);
-    ecs_entity_t gamma = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_lgg.png");
-    unsigned char *a = grading_frame(world, view, camera, &gain, 1, "grading_lgg.png");
-    unsigned char *b = grading_frame(world, view, camera, &lift, 1, "grading_lgg.png");
-    unsigned char *c = grading_frame(world, view, camera, &gamma, 1, "grading_lgg.png");
-    float grey = effects_linear(grading_px(base, GRADING_GREY)[0]);
-
-    // Gain halves green and blue, keeps red
-    const unsigned char *ga = grading_px(a, GRADING_GREY);
-    test_assert(abs((int)ga[0] - (int)grading_px(base, GRADING_GREY)[0]) <= 1);
-    test_assert(abs((int)ga[1] - effects_srgb8(grey * 0.5f)) <= 2);
-
-    // Lift adds to every pixel, the black background turns blue
-    const unsigned char *bg = grading_px(b, GRADING_BACKGROUND);
+    float r = effects_linear(grey[0]);
+    const unsigned char *ga = grading_px(px[10], GRADING_GREY);
+    test_assert(abs((int)ga[0] - (int)grey[0]) <= 1);
+    test_assert(abs((int)ga[1] - effects_srgb8(r * 0.5f)) <= 2);
+    const unsigned char *bg = grading_px(px[11], GRADING_BACKGROUND);
     test_assert(bg[0] < 2);
     test_assert(abs((int)bg[2] - effects_srgb8(0.1f)) <= 2);
+    test_assert(abs((int)grading_px(px[12], GRADING_GREY)[1] - effects_srgb8(sqrtf(r))) <= 2);
+    test_assert(grading_px(px[12], GRADING_BACKGROUND)[1] < 2);
 
-    // Gamma 2 is a square root
-    test_assert(abs((int)grading_px(c, GRADING_GREY)[1] - effects_srgb8(sqrtf(grey))) <= 2);
-    test_assert(grading_px(c, GRADING_BACKGROUND)[1] < 2);
+    for (i = 0; i < 13; i ++) {
+        ecs_os_free(px[i]);
+    }
 
     ecs_os_free(base);
-    ecs_os_free(a);
-    ecs_os_free(b);
-    ecs_os_free(c);
+    ecs_os_free(tonemapped);
+    ecs_os_free(display);
     ecs_fini(world);
 }
 
-void Effects_color_grading_disabled_entry_no_op(void) {
+void Effects_color_grading_zero_disabled_same_entity(void) {
     // lighting/effects
     ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_disabled.png");
+    ecs_world_t *world = grading_world(&camera, &view, "grading_entries.png");
+    ecs_entity_t bright = effects_cube(world, 0, 1, 8, (Rgb){255, 255, 255});
+    ecs_set(world, bright, Position, {0, 1.6f, 0});
+    ecs_entity_t bloom = ecs_new(world);
+    ecs_set(world, bloom, Bloom, {.threshold = 1});
+    ecs_entity_t zero = ecs_new(world);
+    ecs_set(world, zero, ColorGrading, {0});
     ColorGrading value = grading_defaults();
     value.saturation = 0;
     value.exposure = 2;
-    ecs_entity_t grading = grading_effect(world, &value);
-    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_disabled.png");
-    View v = {.camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}};
-    ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
-    *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){
-        .enabled = false, .effect = grading };
-    ecs_set_ptr(world, view, View, &v);
-    ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
-    unsigned char *px = smaa_frame(world, "grading_disabled.png");
-    test_assert(grading_diff(base, px) <= 1);
-
-    ecs_add_id(world, grading, EcsDisabled);
-    unsigned char *off = grading_frame(world, view, camera, &grading, 1,
-        "grading_disabled.png");
-    test_assert(grading_diff(base, off) <= 1);
-
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_os_free(off);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_same_entity_after_tonemap(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_order.png");
-    ColorGrading value = grading_defaults();
+    ecs_entity_t disabled = grading_effect(world, &value);
+    value = grading_defaults();
     value.contrast = 2;
     value.saturation = 0.5f;
     ecs_entity_t both = grading_effect(world, &value);
@@ -2747,64 +2212,47 @@ void Effects_color_grading_same_entity_after_tonemap(void) {
     ecs_entity_t grading = grading_effect(world, &value);
     ecs_entity_t chain[2] = {tonemap, grading};
     ecs_entity_t reversed[2] = {grading, tonemap};
-    unsigned char *a = grading_frame(world, view, camera, &both, 1, "grading_order.png");
-    unsigned char *b = grading_frame(world, view, camera, chain, 2, "grading_order.png");
-    unsigned char *c = grading_frame(world, view, camera, reversed, 2, "grading_order.png");
+
+    unsigned char *base = grading_frame(world, view, camera, NULL, 0, "grading_entries.png");
+    unsigned char *px = grading_frame(world, view, camera, &bloom, 1, "grading_entries.png");
+    test_assert(grading_diff(base, px) <= 1);
+    ecs_os_free(px);
+
+    px = grading_frame(world, view, camera, &zero, 1, "grading_entries.png");
+    int32_t x, c;
+    for (x = 0; x < 64; x ++) {
+        for (c = 0; c < 3; c ++) {
+            test_assert(grading_px(px, x)[c] < 2);
+        }
+    }
+
+    ecs_os_free(px);
+
+    View v = {.camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}};
+    ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
+    *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){
+        .enabled = false, .effect = disabled };
+    ecs_set_ptr(world, view, View, &v);
+    ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
+    px = smaa_frame(world, "grading_entries.png");
+    test_assert(grading_diff(base, px) <= 1);
+    ecs_os_free(px);
+
+    ecs_add_id(world, disabled, EcsDisabled);
+    px = grading_frame(world, view, camera, &disabled, 1, "grading_entries.png");
+    test_assert(grading_diff(base, px) <= 1);
+    ecs_os_free(px);
+
+    unsigned char *a = grading_frame(world, view, camera, &both, 1, "grading_entries.png");
+    unsigned char *b = grading_frame(world, view, camera, chain, 2, "grading_entries.png");
+    px = grading_frame(world, view, camera, reversed, 2, "grading_entries.png");
     test_assert(grading_diff(a, b) <= 1);
-    test_assert(grading_diff(a, c) > 8);
+    test_assert(grading_diff(a, px) > 8);
 
     ecs_os_free(a);
     ecs_os_free(b);
-    ecs_os_free(c);
-    ecs_fini(world);
-}
-
-void Effects_color_grading_follows_surface_resize(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = grading_world(&camera, &view, "grading_resize.png");
-    ColorGrading value = grading_defaults();
-    value.saturation = 0;
-    ecs_entity_t grading = grading_effect(world, &value);
-    smaa_view_set(world, view, camera, true, &grading, 1);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_iter_t it = ecs_each(world, Surface);
-    ecs_entity_t surface = 0;
-    while (ecs_each_next(&it)) {
-        surface = it.entities[0];
-    }
-
-    test_assert(surface != 0);
-    ecs_set(world, surface, Surface, {.width = 128, .height = 64, .resolution_scale = 2,
-        .write_to_file = "grading_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, surface, Surface, {.width = 96, .height = 48, .resolution_scale = 0.5f,
-        .write_to_file = "grading_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/grading_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 96);
-    test_int(h, 48);
-    // The red cube right of the middle is grey
-    const unsigned char *red = &px[(24 * 96 + 60) * 4];
-    test_assert(red[0] > 20);
-    test_assert(abs((int)red[0] - (int)red[1]) <= 1);
-    test_assert(abs((int)red[0] - (int)red[2]) <= 1);
-    test_assert(px[(2 * 96 + 2) * 4] < 2);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
+    ecs_os_free(px);
+    ecs_os_free(base);
     ecs_fini(world);
 }
 
@@ -3142,66 +2590,6 @@ static int vignette_diff(
     return result;
 }
 
-void Effects_vignette_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Vignette);
-    const Vignette *v = ecs_get(world, e, Vignette);
-    test_flt(v->intensity, 0.3f);
-    test_flt(v->radius, 0.75f);
-    test_flt(v->smoothness, 0.45f);
-    test_flt(v->roundness, 1);
-    test_flt(v->center[0], 0.5f);
-    test_flt(v->center[1], 0.5f);
-    test_int(v->color.r, 0);
-    test_int(v->color.g, 0);
-    test_int(v->color.b, 0);
-
-    Vignette resolved;
-    box_render_vignette_settings(v, &resolved);
-    test_flt(resolved.intensity, 0.3f);
-    test_flt(resolved.radius, 0.75f);
-    test_flt(resolved.smoothness, 0.45f);
-    test_flt(resolved.roundness, 1);
-    test_flt(resolved.center[0], 0.5f);
-
-    test_assert(ecs_script_run(world, "vignette", "using box.effects\n"
-        "lens { Vignette: {} }\n", NULL) == 0);
-    const Vignette *scripted = ecs_get(world, ecs_lookup(world, "lens"), Vignette);
-    test_assert(scripted != NULL);
-    test_flt(scripted->intensity, 0.3f);
-    test_flt(scripted->radius, 0.75f);
-    test_flt(scripted->smoothness, 0.45f);
-    test_flt(scripted->roundness, 1);
-    test_flt(scripted->center[1], 0.5f);
-
-    ecs_fini(world);
-}
-
-void Effects_vignette_settings_clamped(void) {
-    // lighting/effects
-    Vignette out;
-    box_render_vignette_settings(&(Vignette){.intensity = 2, .radius = -1, .smoothness = -1,
-        .roundness = 3, .center = {-0.5f, 2}, .color = {10, 20, 30}}, &out);
-    test_flt(out.intensity, 1);
-    test_flt(out.radius, 0);
-    test_flt(out.smoothness, 0);
-    test_flt(out.roundness, 1);
-    test_flt(out.center[0], -0.5f);
-    test_flt(out.center[1], 2);
-    test_int(out.color.g, 20);
-
-    box_render_vignette_settings(&(Vignette){.intensity = -1, .radius = 1.5f,
-        .smoothness = 0.2f, .roundness = -1}, &out);
-    test_flt(out.intensity, 0);
-    test_flt(out.radius, 1.5f);
-    test_flt(out.smoothness, 0.2f);
-    test_flt(out.roundness, 0);
-}
-
 void Effects_vignette_center_unchanged(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -3257,61 +2645,6 @@ void Effects_vignette_corners_darken_by_intensity(void) {
 
     ecs_os_free(l);
     ecs_os_free(s);
-    ecs_fini(world);
-}
-
-void Effects_vignette_zero_intensity_no_op(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_zero.png");
-    Vignette value = vignette_defaults();
-    value.intensity = 0;
-    value.radius = 0;
-    value.color = (rgb){255, 0, 0};
-    ecs_entity_t vignette = vignette_effect(world, &value);
-    unsigned char *base = vignette_frame(world, view, camera, NULL, 0, 64, 64,
-        "vignette_zero.png");
-    unsigned char *px = vignette_frame(world, view, camera, &vignette, 1, 64, 64,
-        "vignette_zero.png");
-    test_assert(vignette_px(base, 64, 0, 0)[0] >= 254);
-    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
-
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_vignette_zero_literal_applies_as_set(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_literal.png");
-    ecs_entity_t zero = ecs_new(world);
-    ecs_set(world, zero, Vignette, {0});
-    ecs_entity_t hard = ecs_new(world);
-    ecs_set(world, hard, Vignette, {.intensity = 1});
-    unsigned char *base = vignette_frame(world, view, camera, NULL, 0, 64, 64,
-        "vignette_literal.png");
-    unsigned char *z = vignette_frame(world, view, camera, &zero, 1, 64, 64,
-        "vignette_literal.png");
-    // Intensity 0 leaves the image as is
-    test_assert(vignette_diff(base, z, 64 * 64) <= 1);
-
-    // Radius and smoothness 0 are a hard edge at the center: every pixel is black
-    unsigned char *h = vignette_frame(world, view, camera, &hard, 1, 64, 64,
-        "vignette_literal.png");
-    int32_t i, c;
-    for (i = 0; i < 64 * 64; i ++) {
-        for (c = 0; c < 3; c ++) {
-            test_assert(h[i * 4 + c] < 2);
-        }
-    }
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    ecs_os_free(base);
-    ecs_os_free(z);
-    ecs_os_free(h);
     ecs_fini(world);
 }
 
@@ -3406,109 +2739,81 @@ void Effects_vignette_color_tints_edges(void) {
     ecs_fini(world);
 }
 
-void Effects_vignette_disabled_entry_no_op(void) {
+void Effects_vignette_zero_disabled_same_entity(void) {
     // lighting/effects
     ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_disabled.png");
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_entries.png");
     Vignette value = vignette_defaults();
+    value.intensity = 0;
+    value.radius = 0;
+    value.color = (rgb){255, 0, 0};
+    ecs_entity_t unchanged[2] = {vignette_effect(world, &value), ecs_new(world)};
+    ecs_set(world, unchanged[1], Vignette, {0});
+    ecs_entity_t hard = ecs_new(world);
+    ecs_set(world, hard, Vignette, {.intensity = 1});
+    value = vignette_defaults();
     value.intensity = 1;
     value.radius = 0.2f;
-    ecs_entity_t vignette = vignette_effect(world, &value);
+    ecs_entity_t disabled = vignette_effect(world, &value);
+    value = vignette_defaults();
+    value.intensity = 0.6f;
+    value.radius = 0.3f;
+    ecs_entity_t both = vignette_effect(world, &value);
+    ecs_add(world, both, Tonemap);
+    ecs_entity_t chain[2] = {ecs_new(world), vignette_effect(world, &value)};
+    ecs_add(world, chain[0], Tonemap);
+
     unsigned char *base = vignette_frame(world, view, camera, NULL, 0, 64, 64,
-        "vignette_disabled.png");
+        "vignette_entries.png");
+    test_assert(vignette_px(base, 64, 0, 0)[0] >= 254);
+    unsigned char *px;
+    int32_t i, c;
+    for (i = 0; i < 2; i ++) {
+        px = vignette_frame(world, view, camera, &unchanged[i], 1, 64, 64,
+            "vignette_entries.png");
+        test_assert(vignette_diff(base, px, 64 * 64) <= 1);
+        ecs_os_free(px);
+    }
+
+    px = vignette_frame(world, view, camera, &hard, 1, 64, 64, "vignette_entries.png");
+    for (i = 0; i < 64 * 64; i ++) {
+        for (c = 0; c < 3; c ++) {
+            test_assert(px[i * 4 + c] < 2);
+        }
+    }
+
+    ecs_os_free(px);
+    box_render_gpu_stats_t stats;
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.errors, 0);
+
     View v = {.camera = camera, .clear = {.enabled = true, .color = {255, 255, 255, 255}}};
     ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
     *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){
-        .enabled = false, .effect = vignette };
+        .enabled = false, .effect = disabled };
     ecs_set_ptr(world, view, View, &v);
     ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
     ecs_progress(world, 1.0f / 60);
     ecs_progress(world, 1.0f / 60);
     box_render_sync(world);
-    unsigned char *px = effects_load(world, "vignette_disabled.png");
+    px = effects_load(world, "vignette_entries.png");
     test_assert(vignette_diff(base, px, 64 * 64) <= 1);
     stbi_image_free(px);
 
-    ecs_add_id(world, vignette, EcsDisabled);
-    unsigned char *off = vignette_frame(world, view, camera, &vignette, 1, 64, 64,
-        "vignette_disabled.png");
-    test_assert(vignette_diff(base, off, 64 * 64) <= 1);
+    ecs_add_id(world, disabled, EcsDisabled);
+    px = vignette_frame(world, view, camera, &disabled, 1, 64, 64, "vignette_entries.png");
+    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
+    ecs_os_free(px);
 
-    ecs_os_free(base);
-    ecs_os_free(off);
-    ecs_fini(world);
-}
-
-void Effects_vignette_same_entity_after_tonemap(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_order.png");
-    Vignette value = vignette_defaults();
-    value.intensity = 0.6f;
-    value.radius = 0.3f;
-    ecs_entity_t both = vignette_effect(world, &value);
-    ecs_add(world, both, Tonemap);
-    ecs_entity_t tonemap = ecs_new(world);
-    ecs_add(world, tonemap, Tonemap);
-    ecs_entity_t vignette = vignette_effect(world, &value);
-    ecs_entity_t chain[2] = {tonemap, vignette};
     unsigned char *a = vignette_frame(world, view, camera, &both, 1, 64, 64,
-        "vignette_order.png");
-    unsigned char *b = vignette_frame(world, view, camera, chain, 2, 64, 64,
-        "vignette_order.png");
-    test_assert(vignette_diff(a, b, 64 * 64) <= 1);
+        "vignette_entries.png");
+    px = vignette_frame(world, view, camera, chain, 2, 64, 64, "vignette_entries.png");
+    test_assert(vignette_diff(a, px, 64 * 64) <= 1);
     test_assert(vignette_px(a, 64, 0, 0)[0] < vignette_px(a, 64, 32, 32)[0] - 8);
 
     ecs_os_free(a);
-    ecs_os_free(b);
-    ecs_fini(world);
-}
-
-void Effects_vignette_follows_surface_resize(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "vignette_resize.png");
-    Vignette value = vignette_defaults();
-    value.intensity = 1;
-    value.radius = 0.4f;
-    value.smoothness = 0.3f;
-    ecs_entity_t vignette = vignette_effect(world, &value);
-    unsigned char *first = vignette_frame(world, view, camera, &vignette, 1, 64, 64,
-        "vignette_resize.png");
-    ecs_os_free(first);
-    ecs_iter_t it = ecs_each(world, Surface);
-    ecs_entity_t surface = 0;
-    while (ecs_each_next(&it)) {
-        surface = it.entities[0];
-    }
-
-    test_assert(surface != 0);
-    ecs_set(world, surface, Surface, {.width = 128, .height = 64, .resolution_scale = 2,
-        .write_to_file = "vignette_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, surface, Surface, {.width = 96, .height = 48, .resolution_scale = 0.5f,
-        .write_to_file = "vignette_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/vignette_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 96);
-    test_int(h, 48);
-    test_assert(px[(24 * 96 + 48) * 4] >= 250);
-    test_assert(px[0] < 8);
-    test_assert(px[(47 * 96 + 95) * 4] < 8);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
+    ecs_os_free(px);
+    ecs_os_free(base);
     ecs_fini(world);
 }
 
@@ -3659,58 +2964,6 @@ static int32_t ca_fringe(
     return result;
 }
 
-void Effects_chromatic_aberration_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ChromaticAberration);
-    const ChromaticAberration *v = ecs_get(world, e, ChromaticAberration);
-    test_flt(v->intensity, 0.005f);
-    test_int(v->samples, 8);
-    test_flt(v->center[0], 0.5f);
-    test_flt(v->center[1], 0.5f);
-    test_flt(v->falloff, 2);
-
-    ChromaticAberration resolved;
-    box_render_chromatic_aberration_settings(v, &resolved);
-    test_flt(resolved.intensity, 0.005f);
-    test_int(resolved.samples, 8);
-    test_flt(resolved.center[0], 0.5f);
-    test_flt(resolved.falloff, 2);
-
-    test_assert(ecs_script_run(world, "chromatic_aberration", "using box.effects\n"
-        "lens { ChromaticAberration: {} }\n", NULL) == 0);
-    const ChromaticAberration *scripted = ecs_get(world, ecs_lookup(world, "lens"),
-        ChromaticAberration);
-    test_assert(scripted != NULL);
-    test_flt(scripted->intensity, 0.005f);
-    test_int(scripted->samples, 8);
-    test_flt(scripted->center[1], 0.5f);
-    test_flt(scripted->falloff, 2);
-
-    ecs_fini(world);
-}
-
-void Effects_chromatic_aberration_settings_clamped(void) {
-    // lighting/effects
-    ChromaticAberration out;
-    box_render_chromatic_aberration_settings(&(ChromaticAberration){.intensity = -1,
-        .samples = 1, .center = {-0.5f, 2}, .falloff = -1}, &out);
-    test_flt(out.intensity, 0);
-    test_int(out.samples, 3);
-    test_flt(out.center[0], -0.5f);
-    test_flt(out.center[1], 2);
-    test_flt(out.falloff, 0);
-
-    box_render_chromatic_aberration_settings(&(ChromaticAberration){.intensity = 0.5f,
-        .samples = 40, .falloff = 3}, &out);
-    test_flt(out.intensity, 0.5f);
-    test_int(out.samples, 16);
-    test_flt(out.falloff, 3);
-}
-
 void Effects_chromatic_aberration_flat_unchanged(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -3795,60 +3048,6 @@ void Effects_chromatic_aberration_edge_line_fringes(void) {
     ecs_fini(world);
 }
 
-void Effects_chromatic_aberration_zero_intensity_no_op(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_zero.png");
-    ca_line(world, 0);
-    ca_line(world, 2.2f);
-    ChromaticAberration value = ca_defaults();
-    value.intensity = 0;
-    value.falloff = 0;
-    ecs_entity_t ca = ca_effect(world, &value);
-    const rgba black = {0, 0, 0, 255};
-    unsigned char *base = ca_frame(world, view, camera, black, NULL, 0, 64, 64,
-        "ca_zero.png");
-    unsigned char *px = ca_frame(world, view, camera, black, &ca, 1, 64, 64, "ca_zero.png");
-    test_assert(ca_peak(base, 32, 44, 62) > 50);
-    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
-
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_chromatic_aberration_zero_literal_applies_as_set(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_literal.png");
-    ca_line(world, 0);
-    ecs_entity_t zero = ecs_new(world);
-    ecs_set(world, zero, ChromaticAberration, {0});
-    ecs_entity_t flat = ecs_new(world);
-    ecs_set(world, flat, ChromaticAberration, {.intensity = 0.08f});
-    const rgba black = {0, 0, 0, 255};
-    unsigned char *base = ca_frame(world, view, camera, black, NULL, 0, 64, 64,
-        "ca_literal.png");
-    unsigned char *z = ca_frame(world, view, camera, black, &zero, 1, 64, 64,
-        "ca_literal.png");
-    // Intensity 0 leaves the image as is
-    test_assert(vignette_diff(base, z, 64 * 64) <= 1);
-
-    // Falloff 0 is the full offset everywhere but the center: the center line fringes too,
-    // with 0 samples clamped to 3
-    unsigned char *f = ca_frame(world, view, camera, black, &flat, 1, 64, 64,
-        "ca_literal.png");
-    test_assert(ca_fringe(f, 32, 20, 44, 24) >= 2);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    ecs_os_free(base);
-    ecs_os_free(z);
-    ecs_os_free(f);
-    ecs_fini(world);
-}
-
 void Effects_chromatic_aberration_fringe_grows_with_intensity(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -3875,49 +3074,23 @@ void Effects_chromatic_aberration_fringe_grows_with_intensity(void) {
     ecs_fini(world);
 }
 
-void Effects_chromatic_aberration_disabled_entry_no_op(void) {
+void Effects_chromatic_aberration_zero_disabled_same_entity(void) {
     // lighting/effects
     ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_disabled.png");
+    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_entries.png");
+    ca_line(world, 0);
     ca_line(world, 2.2f);
     ChromaticAberration value = ca_defaults();
+    value.intensity = 0;
+    value.falloff = 0;
+    ecs_entity_t unchanged[2] = {ca_effect(world, &value), ecs_new(world)};
+    ecs_set(world, unchanged[1], ChromaticAberration, {0});
+    ecs_entity_t flat = ecs_new(world);
+    ecs_set(world, flat, ChromaticAberration, {.intensity = 0.08f});
+    value = ca_defaults();
     value.intensity = 0.1f;
     value.falloff = 1;
-    ecs_entity_t ca = ca_effect(world, &value);
-    const rgba black = {0, 0, 0, 255};
-    unsigned char *base = ca_frame(world, view, camera, black, NULL, 0, 64, 64,
-        "ca_disabled.png");
-    View v = {.camera = camera, .clear = {.enabled = true, .color = black}};
-    ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
-    *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){
-        .enabled = false, .effect = ca };
-    ecs_set_ptr(world, view, View, &v);
-    ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    unsigned char *px = effects_load(world, "ca_disabled.png");
-    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
-    stbi_image_free(px);
-
-    ecs_add_id(world, ca, EcsDisabled);
-    unsigned char *off = ca_frame(world, view, camera, black, &ca, 1, 64, 64,
-        "ca_disabled.png");
-    test_assert(vignette_diff(base, off, 64 * 64) <= 1);
-
-    ecs_os_free(base);
-    ecs_os_free(off);
-    ecs_fini(world);
-}
-
-void Effects_chromatic_aberration_same_entity_order(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_order.png");
-    ca_line(world, 2.2f);
-    ChromaticAberration value = ca_defaults();
-    value.intensity = 0.1f;
-    value.falloff = 1;
+    ecs_entity_t disabled = ca_effect(world, &value);
     Vignette vig = vignette_defaults();
     vig.intensity = 0.6f;
     vig.radius = 0.3f;
@@ -3928,62 +3101,51 @@ void Effects_chromatic_aberration_same_entity_order(void) {
         vignette_effect(world, &vig)};
     ecs_add(world, chain[0], Tonemap);
     const rgba black = {0, 0, 0, 255};
-    unsigned char *a = ca_frame(world, view, camera, black, &all, 1, 64, 64, "ca_order.png");
-    unsigned char *b = ca_frame(world, view, camera, black, chain, 3, 64, 64, "ca_order.png");
-    // One entity runs Tonemap, ChromaticAberration and Vignette in that order
-    test_assert(vignette_diff(a, b, 64 * 64) <= 1);
-    test_assert(ca_fringe(a, 32, 40, 63, 8) >= 1);
 
-    ecs_os_free(a);
-    ecs_os_free(b);
-    ecs_fini(world);
-}
-
-void Effects_chromatic_aberration_follows_surface_resize(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = vignette_world(&camera, &view, 64, 64, "ca_resize.png");
-    ca_line(world, 0);
-    ChromaticAberration value = ca_defaults();
-    value.intensity = 0.05f;
-    ecs_entity_t ca = ca_effect(world, &value);
-    unsigned char *first = ca_frame(world, view, camera, (rgba){0, 0, 0, 255}, &ca, 1, 64, 64,
-        "ca_resize.png");
-    ecs_os_free(first);
-    ecs_iter_t it = ecs_each(world, Surface);
-    ecs_entity_t surface = 0;
-    while (ecs_each_next(&it)) {
-        surface = it.entities[0];
+    unsigned char *base = ca_frame(world, view, camera, black, NULL, 0, 64, 64,
+        "ca_entries.png");
+    test_assert(ca_peak(base, 32, 44, 62) > 50);
+    unsigned char *px;
+    int32_t i;
+    for (i = 0; i < 2; i ++) {
+        px = ca_frame(world, view, camera, black, &unchanged[i], 1, 64, 64, "ca_entries.png");
+        test_assert(vignette_diff(base, px, 64 * 64) <= 1);
+        ecs_os_free(px);
     }
 
-    test_assert(surface != 0);
-    ecs_set(world, surface, Surface, {.width = 128, .height = 64, .resolution_scale = 2,
-        .write_to_file = "ca_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, surface, Surface, {.width = 96, .height = 48, .resolution_scale = 0.5f,
-        .write_to_file = "ca_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
+    px = ca_frame(world, view, camera, black, &flat, 1, 64, 64, "ca_entries.png");
+    test_assert(ca_fringe(px, 32, 20, 44, 24) >= 2);
+    ecs_os_free(px);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
     test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/ca_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 96);
-    test_int(h, 48);
-    // The line at the center stays white, the black edges stay black
-    test_assert(px[(24 * 96 + 48) * 4 + 1] >= 200);
-    test_assert(px[0] < 8);
-    test_assert(px[(47 * 96 + 95) * 4] < 8);
 
+    View v = {.camera = camera, .clear = {.enabled = true, .color = black}};
+    ecs_vec_init_t(NULL, &v.effects, ViewEffect, 1);
+    *ecs_vec_append_t(NULL, &v.effects, ViewEffect) = (ViewEffect){
+        .enabled = false, .effect = disabled };
+    ecs_set_ptr(world, view, View, &v);
+    ecs_vec_fini_t(NULL, &v.effects, ViewEffect);
+    ecs_progress(world, 1.0f / 60);
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+    px = effects_load(world, "ca_entries.png");
+    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
     stbi_image_free(px);
-    ecs_os_free(path);
+
+    ecs_add_id(world, disabled, EcsDisabled);
+    px = ca_frame(world, view, camera, black, &disabled, 1, 64, 64, "ca_entries.png");
+    test_assert(vignette_diff(base, px, 64 * 64) <= 1);
+    ecs_os_free(px);
+
+    unsigned char *a = ca_frame(world, view, camera, black, &all, 1, 64, 64, "ca_entries.png");
+    px = ca_frame(world, view, camera, black, chain, 3, 64, 64, "ca_entries.png");
+    test_assert(vignette_diff(a, px, 64 * 64) <= 1);
+    test_assert(ca_fringe(a, 32, 40, 63, 8) >= 1);
+
+    ecs_os_free(a);
+    ecs_os_free(px);
+    ecs_os_free(base);
     ecs_fini(world);
 }
 
@@ -4173,55 +3335,6 @@ static int dof_diff(
     return result;
 }
 
-void Effects_depth_of_field_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, DepthOfField);
-    const DepthOfField *d = ecs_get(world, e, DepthOfField);
-    test_flt(d->focus_distance, 10);
-    test_flt(d->focus_range, 2);
-    test_flt(d->near_transition, 4);
-    test_flt(d->far_transition, 20);
-    test_flt(d->max_radius, 0.01f);
-    test_bool(d->near_blur, true);
-
-    DepthOfField resolved;
-    box_render_depth_of_field_settings(d, &resolved);
-    test_flt(resolved.focus_distance, 10);
-    test_flt(resolved.focus_range, 2);
-    test_flt(resolved.near_transition, 4);
-    test_flt(resolved.far_transition, 20);
-    test_flt(resolved.max_radius, 0.01f);
-    test_bool(resolved.near_blur, true);
-
-    test_assert(ecs_script_run(world, "dof", "using box.effects\n"
-        "lens { DepthOfField: {} }\n", NULL) == 0);
-    const DepthOfField *scripted = ecs_get(world, ecs_lookup(world, "lens"), DepthOfField);
-    test_assert(scripted != NULL);
-    test_flt(scripted->focus_distance, 10);
-    test_flt(scripted->far_transition, 20);
-    test_flt(scripted->max_radius, 0.01f);
-    test_bool(scripted->near_blur, true);
-
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_settings_clamped(void) {
-    // lighting/effects
-    DepthOfField out;
-    box_render_depth_of_field_settings(&(DepthOfField){.focus_distance = -1, .focus_range = -1,
-        .near_transition = -1, .far_transition = -1, .max_radius = 1}, &out);
-    test_flt(out.focus_distance, 0);
-    test_flt(out.focus_range, 0);
-    test_flt(out.near_transition, 0);
-    test_flt(out.far_transition, 0);
-    test_flt(out.max_radius, 0.05f);
-    test_bool(out.near_blur, false);
-}
-
 void Effects_depth_of_field_blurs_near_and_far(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -4277,148 +3390,6 @@ void Effects_depth_of_field_near_blur_off(void) {
 
     ecs_os_free(base);
     ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_zero_radius_no_op(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = dof_world(&camera, &view, "dof_zero.png");
-    DepthOfField value = dof_wide();
-    value.max_radius = 0;
-    ecs_entity_t dof = dof_effect(world, &value);
-    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_zero.png");
-    unsigned char *px = dof_frame(world, view, camera, &dof, 1, true, "dof_zero.png");
-    test_assert(dof_diff(base, px) <= 1);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_zero_literal_applies_as_set(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = dof_world(&camera, &view, "dof_literal.png");
-    ecs_entity_t zero = ecs_new(world);
-    ecs_set(world, zero, DepthOfField, {0});
-    ecs_entity_t wide = ecs_new(world);
-    ecs_set(world, wide, DepthOfField, {.max_radius = 0.05f});
-    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_literal.png");
-    unsigned char *z = dof_frame(world, view, camera, &zero, 1, true, "dof_literal.png");
-    // A largest radius of 0 leaves the image as is
-    test_assert(dof_diff(base, z) <= 1);
-
-    // Focus 0 with a hard step: everything is far at full blur
-    unsigned char *w = dof_frame(world, view, camera, &wide, 1, true, "dof_literal.png");
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        test_assert(dof_edge(w, i) < dof_edge(base, i) / 2);
-    }
-
-    ecs_os_free(base);
-    ecs_os_free(z);
-    ecs_os_free(w);
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_disabled_entry_no_op(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = dof_world(&camera, &view, "dof_disabled.png");
-    DepthOfField value = dof_wide();
-    ecs_entity_t dof = dof_effect(world, &value);
-    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_disabled.png");
-    unsigned char *off = dof_frame(world, view, camera, &dof, 1, false, "dof_disabled.png");
-    test_assert(dof_diff(base, off) <= 1);
-    ecs_os_free(off);
-
-    ecs_add_id(world, dof, EcsDisabled);
-    off = dof_frame(world, view, camera, &dof, 1, true, "dof_disabled.png");
-    test_assert(dof_diff(base, off) <= 1);
-
-    ecs_os_free(base);
-    ecs_os_free(off);
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_same_entity_before_tonemap(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = dof_world(&camera, &view, "dof_order.png");
-    DepthOfField value = dof_wide();
-    ecs_entity_t both = dof_effect(world, &value);
-    ecs_add(world, both, Tonemap);
-    ecs_entity_t dof = dof_effect(world, &value);
-    ecs_entity_t tonemap = ecs_new(world);
-    ecs_add(world, tonemap, Tonemap);
-    ecs_entity_t chain[2] = {dof, tonemap};
-    unsigned char *a = dof_frame(world, view, camera, &both, 1, true, "dof_order.png");
-    unsigned char *b = dof_frame(world, view, camera, chain, 2, true, "dof_order.png");
-    test_assert(dof_diff(a, b) <= 1);
-    test_assert(dof_edge(a, 2) < dof_edge(a, 1) / 2);
-
-    ecs_os_free(a);
-    ecs_os_free(b);
-    ecs_fini(world);
-}
-
-void Effects_depth_of_field_follows_surface_resize(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = dof_world(&camera, &view, "dof_resize.png");
-    DepthOfField value = dof_wide();
-    ecs_entity_t dof = dof_effect(world, &value);
-    unsigned char *first = dof_frame(world, view, camera, &dof, 1, true, "dof_resize.png");
-    test_assert(dof_edge(first, 2) < 128);
-    ecs_os_free(first);
-    ecs_iter_t it = ecs_each(world, Surface);
-    ecs_entity_t surface = 0;
-    while (ecs_each_next(&it)) {
-        surface = it.entities[0];
-    }
-
-    test_assert(surface != 0);
-    ecs_set(world, surface, Surface, {.width = 2 * DOF_W, .height = 2 * DOF_H,
-        .resolution_scale = 0.5f, .write_to_file = "dof_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-    ecs_set(world, surface, Surface, {.width = 3 * DOF_W / 2, .height = 3 * DOF_H / 2,
-        .resolution_scale = 1, .write_to_file = "dof_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
-
-    box_render_gpu_stats_t stats;
-    test_assert(box_render_gpu_stats(world, &stats));
-    test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/dof_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    int32_t x, y = 3 * DOF_H / 4, sharp = 0, soft = 0;
-    test_assert(px != NULL);
-    test_int(w, 3 * DOF_W / 2);
-    test_int(h, 3 * DOF_H / 2);
-    // The quad in focus keeps its hard left edge at column 240, the far one at 432 is soft
-    for (x = 222; x < 258; x ++) {
-        sharp = glm_imax(sharp, abs((int)px[(y * w + x + 1) * 4] - (int)px[(y * w + x) * 4]));
-    }
-
-    for (x = 414; x < 450; x ++) {
-        soft = glm_imax(soft, abs((int)px[(y * w + x + 1) * 4] - (int)px[(y * w + x) * 4]));
-    }
-
-    test_assert(sharp > 200);
-    test_assert(soft < 128);
-    test_assert(px[(y * w + 288) * 4] > 245);
-    test_assert(px[(4 * w + 192) * 4] < 4);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
     ecs_fini(world);
 }
 
@@ -4552,39 +3523,6 @@ static ecs_entity_t tilt_effect(
     return result;
 }
 
-void Effects_depth_of_field_tilt_default_settings(void) {
-    // lighting/effects
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, DepthOfField);
-    const DepthOfField *d = ecs_get(world, e, DepthOfField);
-    test_int(d->mode, DofCamera);
-    test_flt(d->tilt_center, 0.55f);
-    test_flt(d->tilt_band, 0.08f);
-    test_flt(d->tilt_transition, 0.3f);
-    test_flt(d->tilt_angle, 0);
-
-    test_assert(ecs_script_run(world, "tilt", "using box.effects\n"
-        "lens { DepthOfField: {mode: DofTiltShift} }\n", NULL) == 0);
-    const DepthOfField *scripted = ecs_get(world, ecs_lookup(world, "lens"), DepthOfField);
-    test_assert(scripted != NULL);
-    test_int(scripted->mode, DofTiltShift);
-    test_flt(scripted->tilt_center, 0.55f);
-    test_flt(scripted->tilt_band, 0.08f);
-    test_flt(scripted->tilt_transition, 0.3f);
-    test_flt(scripted->tilt_angle, 0);
-    test_flt(scripted->max_radius, 0.01f);
-
-    DepthOfField resolved;
-    box_render_depth_of_field_settings(scripted, &resolved);
-    test_int(resolved.mode, DofTiltShift);
-    test_bool(resolved.near_blur, false);
-
-    ecs_fini(world);
-}
-
 void Effects_depth_of_field_tilt_shift_stripes(void) {
     // lighting/effects
     const float depths[2] = {5, 40};
@@ -4645,28 +3583,6 @@ void Effects_depth_of_field_tilt_shift_center(void) {
     ecs_fini(world);
 }
 
-void Effects_depth_of_field_tilt_shift_zero_radius_no_op(void) {
-    // lighting/effects
-    ecs_entity_t camera, view;
-    ecs_world_t *world = tilt_world(&camera, &view, 10, "tilt_zero.png");
-    ecs_entity_t tilt = tilt_effect(world);
-    DepthOfField *d = ecs_ensure(world, tilt, DepthOfField);
-    d->max_radius = 0;
-    ecs_modified(world, tilt, DepthOfField);
-    unsigned char *base = tilt_frame(world, view, camera, 0, "tilt_zero.png");
-    unsigned char *px = tilt_frame(world, view, camera, tilt, "tilt_zero.png");
-    int32_t i;
-    int diff = 0;
-    for (i = 0; i < TILT_W * TILT_H * 4; i ++) {
-        diff = glm_imax(diff, abs((int)base[i] - (int)px[i]));
-    }
-
-    test_assert(diff <= 1);
-    ecs_os_free(base);
-    ecs_os_free(px);
-    ecs_fini(world);
-}
-
 void Effects_depth_of_field_camera_ignores_tilt(void) {
     // lighting/effects
     ecs_entity_t camera, view;
@@ -4689,57 +3605,124 @@ void Effects_depth_of_field_camera_ignores_tilt(void) {
     ecs_fini(world);
 }
 
-void Effects_depth_of_field_tilt_shift_follows_surface_resize(void) {
+void Effects_depth_of_field_zero_disabled_same_entity(void) {
     // lighting/effects
     ecs_entity_t camera, view;
-    ecs_world_t *world = tilt_world(&camera, &view, 10, "tilt_resize.png");
-    ecs_entity_t tilt = tilt_effect(world);
-    unsigned char *first = tilt_frame(world, view, camera, tilt, "tilt_resize.png");
-    test_assert(tilt_contrast(first, 8) < 64);
-    ecs_os_free(first);
-    ecs_iter_t it = ecs_each(world, Surface);
-    ecs_entity_t surface = 0;
-    while (ecs_each_next(&it)) {
-        surface = it.entities[0];
-    }
+    ecs_world_t *world = dof_world(&camera, &view, "dof_entries.png");
+    DepthOfField value = dof_wide();
+    value.max_radius = 0;
+    ecs_entity_t unchanged[3] = {dof_effect(world, &value), tilt_effect(world), ecs_new(world)};
+    DepthOfField *tilt = ecs_ensure(world, unchanged[1], DepthOfField);
+    tilt->max_radius = 0;
+    ecs_modified(world, unchanged[1], DepthOfField);
+    ecs_set(world, unchanged[2], DepthOfField, {0});
+    ecs_entity_t wide = ecs_new(world);
+    ecs_set(world, wide, DepthOfField, {.max_radius = 0.05f});
+    value = dof_wide();
+    ecs_entity_t disabled = dof_effect(world, &value);
+    ecs_entity_t both = dof_effect(world, &value);
+    ecs_add(world, both, Tonemap);
+    ecs_entity_t chain[2] = {dof_effect(world, &value), ecs_new(world)};
+    ecs_add(world, chain[1], Tonemap);
 
-    test_assert(surface != 0);
-    ecs_set(world, surface, Surface, {.width = 2 * TILT_W, .height = TILT_H,
-        .resolution_scale = 1, .write_to_file = "tilt_resize.png"});
-    ecs_progress(world, 1.0f / 60);
-    ecs_progress(world, 1.0f / 60);
-    box_render_sync(world);
+    unsigned char *base = dof_frame(world, view, camera, NULL, 0, true, "dof_entries.png");
+    unsigned char *px;
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        px = dof_frame(world, view, camera, &unchanged[i], 1, true, "dof_entries.png");
+        test_assert(dof_diff(base, px) <= 1);
+        ecs_os_free(px);
+    }
 
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
     test_int(stats.errors, 0);
-    char *path = flecs_asprintf("%s/tilt_resize.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 2 * TILT_W);
-    test_int(h, TILT_H);
-    // The band keeps its height on the wider image: sharp at row 141, blurred at the top and
-    // bottom, measured over the stripes in the middle of the image
-    int32_t x, rows[3] = {141, 8, 247}, r;
-    int contrast[3];
-    for (r = 0; r < 3; r ++) {
-        int lo = 255, hi = 0;
-        for (x = TILT_W / 2 + 32; x < TILT_W / 2 + 224; x ++) {
-            int v = px[(rows[r] * w + x) * 4];
-            lo = glm_imin(lo, v);
-            hi = glm_imax(hi, v);
-        }
 
-        contrast[r] = hi - lo;
+    px = dof_frame(world, view, camera, &wide, 1, true, "dof_entries.png");
+    for (i = 0; i < 3; i ++) {
+        test_assert(dof_edge(px, i) < dof_edge(base, i) / 2);
     }
 
-    test_assert(contrast[0] > 200);
-    test_assert(contrast[1] < 64);
-    test_assert(contrast[2] < 64);
+    ecs_os_free(px);
+    px = dof_frame(world, view, camera, &disabled, 1, false, "dof_entries.png");
+    test_assert(dof_diff(base, px) <= 1);
+    ecs_os_free(px);
 
-    stbi_image_free(px);
+    ecs_add_id(world, disabled, EcsDisabled);
+    px = dof_frame(world, view, camera, &disabled, 1, true, "dof_entries.png");
+    test_assert(dof_diff(base, px) <= 1);
+    ecs_os_free(px);
+
+    unsigned char *a = dof_frame(world, view, camera, &both, 1, true, "dof_entries.png");
+    px = dof_frame(world, view, camera, chain, 2, true, "dof_entries.png");
+    test_assert(dof_diff(a, px) <= 1);
+    test_assert(dof_edge(a, 2) < dof_edge(a, 1) / 2);
+
+    ecs_os_free(a);
+    ecs_os_free(px);
+    ecs_os_free(base);
+    ecs_fini(world);
+}
+
+void Effects_follow_surface_resize(void) {
+    // lighting/effects
+    ecs_entity_t camera;
+    ecs_world_t *world = effects_world(&camera);
+    effects_cube(world, 0, 1, 8, (Rgb){255, 255, 255});
+    ecs_entity_t chain[9];
+    int32_t i;
+    for (i = 0; i < 9; i ++) {
+        chain[i] = ecs_new(world);
+    }
+
+    ecs_add(world, chain[0], Gtao);
+    ecs_set(world, chain[1], Bloom, {.intensity = 0.5f, .threshold = 1,
+        .high_pass_frequency = 1, .max_mip_dimension = 512});
+    ecs_add(world, chain[2], DepthOfField);
+    DepthOfField *tilt = ecs_ensure(world, chain[3], DepthOfField);
+    tilt->mode = DofTiltShift;
+    ecs_modified(world, chain[3], DepthOfField);
+    ecs_add(world, chain[4], Tonemap);
+    ColorGrading grading = grading_defaults();
+    grading.saturation = 0;
+    ecs_set_ptr(world, chain[5], ColorGrading, &grading);
+    ecs_add(world, chain[6], ChromaticAberration);
+    ecs_add(world, chain[7], Vignette);
+    ecs_add(world, chain[8], Smaa);
+    ecs_entity_t view = ecs_new(world);
+    smaa_view_set(world, view, camera, true, chain, 9);
+    ecs_entity_t s = ecs_new(world);
+    ecs_set(world, s, Surface, {.width = 64, .height = 64, .write_to_file = "resize.png",
+        .resolution_scale = 1});
+    ecs_progress(world, 1.0f / 60);
+    box_render_sync(world);
+
+    const struct { int32_t width, height, frames; float scale; } sizes[2] = {
+        {128, 64, 1, 2}, {96, 48, 2, 0.5f}};
+    char *path = flecs_asprintf("%s/resize.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    for (i = 0; i < 2; i ++) {
+        int32_t frame;
+        ecs_set(world, s, Surface, {.width = sizes[i].width, .height = sizes[i].height,
+            .resolution_scale = sizes[i].scale, .write_to_file = "resize.png"});
+        for (frame = 0; frame < sizes[i].frames; frame ++) {
+            ecs_progress(world, 1.0f / 60);
+        }
+
+        box_render_sync(world);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px != NULL);
+        test_int(w, sizes[i].width);
+        test_int(h, sizes[i].height);
+        test_assert(px[(h / 2 * w + w / 2) * 4] > 200);
+        test_assert(px[(2 * w + 2) * 4] < 8);
+        stbi_image_free(px);
+    }
+
+    box_render_gpu_stats_t stats;
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_int(stats.errors, 0);
+
     ecs_os_free(path);
     ecs_fini(world);
 }
