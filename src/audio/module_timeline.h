@@ -191,7 +191,19 @@ void box_audio_sidechains_compile(
  * @return The index, 0 when the entity is not a live bus with an index
  */
 uint8_t box_audio_bus_of(
-    ecs_world_t *world,
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    ecs_entity_t bus);
+
+/** Get the bus index of the target of a modulator or a macro map: a bus or the master.
+ *
+ * @param world The world
+ * @param state The state
+ * @param bus The entity
+ * @return The index, 0 for the master, -1 when the entity is no bus with an index
+ */
+int32_t box_audio_target_bus(
+    const ecs_world_t *world,
     const box_audio_module_t *state,
     ecs_entity_t bus);
 

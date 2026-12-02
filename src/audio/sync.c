@@ -97,15 +97,8 @@ static void box_audio_reset(
     }
 }
 
-/** Get the bus index of a bus entity.
- *
- * @param world The world
- * @param state The state
- * @param bus The entity
- * @return The index, 0 when the entity is not a live bus with an index
- */
 uint8_t box_audio_bus_of(
-    ecs_world_t *world,
+    const ecs_world_t *world,
     const box_audio_module_t *state,
     ecs_entity_t bus)
 {
@@ -121,6 +114,22 @@ uint8_t box_audio_bus_of(
     }
 
 done:
+    return result;
+}
+
+int32_t box_audio_target_bus(
+    const ecs_world_t *world,
+    const box_audio_module_t *state,
+    ecs_entity_t bus)
+{
+    int32_t result = -1;
+    if (bus == state->master) {
+        result = 0;
+    } else if (bus) {
+        result = box_audio_bus_of(world, state, bus);
+        result = result ? result : -1;
+    }
+
     return result;
 }
 

@@ -1042,20 +1042,9 @@ int32_t box_audio_module_bus_index(
     const ecs_world_t *world,
     ecs_entity_t bus)
 {
-    box_audio_module_t *state = box_audio_module_get(world);
-    const AudioBusState *s = NULL;
-    int32_t result = 0;
-    if (!state || !bus || !ecs_is_alive(world, bus)) {
-        goto done;
-    }
+    const box_audio_module_t *state = box_audio_module_get(world);
 
-    s = ecs_get(world, bus, AudioBusState);
-    if (s && s->index && state->bus_entity[s->index] == bus) {
-        result = s->index;
-    }
-
-done:
-    return result;
+    return state ? box_audio_bus_of(world, state, bus) : 0;
 }
 
 uint64_t box_audio_module_clock(
