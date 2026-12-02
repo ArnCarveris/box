@@ -620,6 +620,8 @@ static box_cmd_audio_render_job_t* box_cmd_audio_render_job(
     const AudioSongStatus *status = ecs_singleton_get(world, AudioSongStatus);
     const AudioSettings *settings = ecs_singleton_get(world, AudioSettings);
     const Song *s = ecs_singleton_get(world, Song);
+    ecs_vec_init_t(NULL, &job->scripts, box_cmd_audio_render_script_t, 0);
+    ecs_vec_init_t(NULL, &job->frames, float, 0);
     job->release = UINT64_MAX;
     job->end = UINT64_MAX;
     job->start = UINT64_MAX;

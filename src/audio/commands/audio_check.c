@@ -1216,6 +1216,7 @@ static void box_cmd_check_play_init(
     int32_t i, k;
     *p = (box_cmd_check_play_t){ .from = c->from, .steal_beat = -1, .refuse_beat = -1,
         .voices_beat = c->from, .master_beat = c->from };
+    ecs_vec_init_t(NULL, &p->refused_effects, char*, 0);
     box_audio_loudness_acc_init(&p->loudness, 2, BOX_CMD_CHECK_RATE);
     box_cmd_check_entities(world, ecs_id(AudioBus), &list);
     box_cmd_check_entity_t *e = ecs_vec_first(&list);
@@ -1470,6 +1471,8 @@ static void box_cmd_check_init(
 {
     *c = (box_cmd_check_t){ .world = world, .sig = box_audio_signature_get(world),
         .to = INFINITY };
+    ecs_vec_init_t(NULL, &c->named, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &c->sounding, char*, 0);
 }
 
 /** Free a check.
