@@ -51,8 +51,6 @@ void box_gpu_grass_entity_shadows(
         goto done;
     }
 
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     e->shadow_capacity = capacity;
@@ -240,14 +238,14 @@ static bool box_gpu_grass_cast(
 {
     bool result = false;
     uint32_t l;
-    if (s->params_used >= s->params_capacity || !e->shadow_draw_group) {
+    if (s->params_used >= s->params_capacity || !e->shadow_draw_group.group) {
         goto done;
     }
 
     uint32_t offset = s->params_used * BOX_GPU_GRASS_PARAMS_STRIDE;
     s->params_used ++;
     box_gpu_queue_write_buffer(gpu->queue, s->params, offset, params, sizeof(*params));
-    box_gpu_pass_bind_group(pass, 1, e->shadow_draw_group, 1, &offset);
+    box_gpu_pass_bind_group(pass, 1, e->shadow_draw_group.group, 1, &offset);
     for (l = 0; l < BOX_GRASS_LODS; l ++) {
         box_gpu_pass_draw_indirect(pass, e->shadow_counters, (uint64_t)l * 16u);
         gpu->pending.shadow_draws ++;
@@ -270,7 +268,7 @@ void box_gpu_grass_place_shadows(
 {
     box_gpu_grass_params_t params;
     uint32_t offset = 0;
-    if (!e->shadow_place_group || !box_render_grass_cascades(&e->grass, &v->shadows)) {
+    if (!e->shadow_place_group.group || !box_render_grass_cascades(&e->grass, &v->shadows)) {
         goto done;
     }
 
@@ -281,7 +279,9 @@ void box_gpu_grass_place_shadows(
     ecs_os_memcpy_n(params.view_proj, lens->view_proj, float, 16);
     box_gpu_grass_pixel(v, lens, u, params.pixel);
     box_gpu_grass_cast_params(e, light, reach, &params);
-    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group, &offset)) {
+    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
+        &offset))
+    {
         e->shadow_recorded = s->recording;
         e->shadow_params = params;
     }
@@ -450,7 +450,7 @@ static bool box_gpu_grass_atlas_place(
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
         if (e->frame != packet->frame || e->grass.scene != scene ||
-            !e->grass.shadow_lights || !e->shadow_place_group)
+            !e->grass.shadow_lights || !e->shadow_place_group.group)
         {
             continue;
         }
@@ -462,7 +462,7 @@ static bool box_gpu_grass_atlas_place(
         uint32_t n = box_gpu_grass_params(packet, e, camera, e->grass.shadow,
             e->shadow_capacity, &params);
         box_gpu_grass_cast_params(e, up, 0.0f, &params);
-        if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group,
+        if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->shadow_place_group.group,
             &offset))
         {
             e->shadow_recorded = s->recording;

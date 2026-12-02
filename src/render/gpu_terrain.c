@@ -468,20 +468,6 @@ void box_gpu_terrain_init(
     });
 }
 
-/** Release the bind group of a sampled terrain and the references it holds on what the group
- * binds.
- *
- * @param ts The sampled terrain
- */
-static void box_gpu_terrain_sample_unbind(
-    box_gpu_terrain_sample_t *ts)
-{
-    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(ts->group_heights, wgpuBufferRelease);
-    BOX_GPU_RELEASE(ts->group_masks, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(ts->group_grid, wgpuBufferRelease);
-}
-
 /** Release the bindings of a sampled terrain.
  *
  * @param ptr The box_gpu_terrain_sample_t, freed
@@ -490,7 +476,7 @@ static void box_gpu_terrain_sample_free(
     void *ptr)
 {
     box_gpu_terrain_sample_t *ts = ptr;
-    box_gpu_terrain_sample_unbind(ts);
+    box_gpu_group_release(&ts->group);
     BOX_GPU_RELEASE(ts->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
@@ -708,14 +694,6 @@ static void box_gpu_terrain_sample(
     WGPUBuffer heights = m && m->surface_assets ? m->surface_assets : gpu->no_assets;
     WGPUTextureView masks = m && m->terrain && m->terrain->masks.view
         ? m->terrain->masks.view : gpu->white->linear;
-    if (ts->group && ts->group_heights == heights && ts->group_masks == masks &&
-        ts->group_grid == ts->grid)
-    {
-        goto done;
-    }
-
-    box_gpu_terrain_sample_unbind(ts);
-
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
             .binding = 0,
@@ -726,19 +704,8 @@ static void box_gpu_terrain_sample(
         { .binding = 2, .buffer = heights, .size = WGPU_WHOLE_SIZE },
         { .binding = 3, .textureView = masks }
     };
-    ts->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->terrain->sample_layout,
-        .entryCount = BOX_GPU_TERRAIN_SAMPLE_BINDINGS,
-        .entries = entries
-    });
-    ts->group_heights = heights;
-    ts->group_masks = masks;
-    ts->group_grid = ts->grid;
-    wgpuBufferAddRef(heights);
-    wgpuTextureViewAddRef(masks);
-    wgpuBufferAddRef(ts->grid);
-done:
-    return;
+    box_gpu_group_get(gpu, &ts->group, gpu->terrain->sample_layout, entries,
+        BOX_GPU_TERRAIN_SAMPLE_BINDINGS);
 }
 
 void box_gpu_terrain_samples(
@@ -802,7 +769,7 @@ WGPUBindGroup box_gpu_terrain_sample_group(
     box_gpu_terrain_sample_t *ts = terrain && gpu->terrain
         ? ecs_map_get_deref(&gpu->terrain->samples, box_gpu_terrain_sample_t, terrain)
         : NULL;
-    WGPUBindGroup result = ts ? ts->group : NULL;
+    WGPUBindGroup result = ts ? ts->group.group : NULL;
     if (!terrain && gpu->terrain) {
         result = box_gpu_terrain_none(gpu);
     }

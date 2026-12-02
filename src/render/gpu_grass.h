@@ -115,9 +115,8 @@ typedef struct box_gpu_grass_entity_t {
     uint32_t capacity;              /**< Blades a level holds */
     WGPUBuffer blades;              /**< Blades, a range of capacity per level */
     WGPUBuffer counters;            /**< Indirect arguments of the levels and their blades */
-    WGPUBindGroup place_group;      /**< Binds them to the place pass */
-    WGPUBindGroup draw_group;       /**< Binds the blades to the draw */
-    WGPUBuffer group_params;        /**< Params ring the groups bind */
+    box_gpu_group_t place_group;    /**< Binds them to the place pass */
+    box_gpu_group_t draw_group;     /**< Binds the blades to the draw */
     uint64_t recorded;              /**< Recording of the last view that placed its blades */
     uint32_t offset;                /**< Offset of its params in that view */
     bool late;                      /**< That view placed them after its depth pyramid, culled
@@ -126,8 +125,9 @@ typedef struct box_gpu_grass_entity_t {
                                      *   the Grass casts no shadows */
     WGPUBuffer shadow_blades;       /**< Blades that cast shadows, a range per level */
     WGPUBuffer shadow_counters;     /**< Their indirect arguments and counts */
-    WGPUBindGroup shadow_place_group; /**< Binds them to the place pass */
-    WGPUBindGroup shadow_draw_group; /**< Binds them to the shadow draws */
+    box_gpu_group_t shadow_place_group; /**< Binds them to the place pass, no group when the
+                                     *   Grass casts no shadows */
+    box_gpu_group_t shadow_draw_group; /**< Binds them to the shadow draws */
     uint64_t shadow_recorded;       /**< Recording of the last view that placed them */
     box_gpu_grass_params_t shadow_params; /**< Params they were placed with */
 } box_gpu_grass_entity_t;

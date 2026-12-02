@@ -97,11 +97,7 @@ typedef struct box_gpu_terrain_sample_t {
     box_gpu_terrain_sample_params_t written; /**< The params params holds */
     uint32_t *cells;                /**< The cells grid holds */
     int32_t cell_count;             /**< Cells in cells */
-    WGPUBindGroup group;            /**< The bind group of terrain_sample_layout */
-    WGPUBuffer group_heights;       /**< Surface assets the group binds, a reference held so
-                                     *   a buffer made again never has its address */
-    WGPUTextureView group_masks;    /**< Mask atlas view the group binds, a reference held */
-    WGPUBuffer group_grid;          /**< Grid the group binds, a reference held */
+    box_gpu_group_t group;          /**< The bind group of terrain_sample_layout */
     int64_t frame;                  /**< Frame of the last packet that sampled the terrain */
 } box_gpu_terrain_sample_t;
 

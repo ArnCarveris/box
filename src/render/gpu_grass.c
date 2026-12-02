@@ -138,12 +138,12 @@ static void box_gpu_grass_entity_free(
     void *ptr)
 {
     box_gpu_grass_entity_t *e = ptr;
-    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
+    box_gpu_group_release(&e->place_group);
+    box_gpu_group_release(&e->draw_group);
     BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->counters, wgpuBufferRelease);
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
+    box_gpu_group_release(&e->shadow_place_group);
+    box_gpu_group_release(&e->shadow_draw_group);
     BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
     BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     ecs_os_free(e);
@@ -297,54 +297,28 @@ static void box_gpu_grass_entity_groups(
     uint64_t blades = (uint64_t)e->capacity * BOX_GRASS_LODS * sizeof(box_gpu_grass_blade_t);
     uint64_t shadows = (uint64_t)e->shadow_capacity * BOX_GRASS_LODS *
         sizeof(box_gpu_grass_blade_t);
-    if (e->place_group && e->group_params == s->params &&
-        (!e->shadow_blades || e->shadow_place_group))
-    {
-        goto done;
-    }
-
-    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
     WGPUBindGroupEntry place[4] = {
         { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
         { .binding = 1, .buffer = e->blades, .size = blades },
         { .binding = 2, .buffer = e->counters, .size = BOX_GPU_GRASS_COUNTERS },
         { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
     };
-    e->place_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->place_layout,
-        .entryCount = 4,
-        .entries = place
-    });
-    e->draw_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->draw_layout,
-        .entryCount = 2,
-        .entries = place
-    });
-    if (e->shadow_blades) {
-        WGPUBindGroupEntry shadow[4] = {
-            { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
-            { .binding = 1, .buffer = e->shadow_blades, .size = shadows },
-            { .binding = 2, .buffer = e->shadow_counters, .size = BOX_GPU_GRASS_COUNTERS },
-            { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
-        };
-        e->shadow_place_group = wgpuDeviceCreateBindGroup(gpu->device,
-            &(WGPUBindGroupDescriptor){
-                .layout = s->place_layout,
-                .entryCount = 4,
-                .entries = shadow
-            });
-        e->shadow_draw_group = wgpuDeviceCreateBindGroup(gpu->device,
-            &(WGPUBindGroupDescriptor){
-                .layout = s->draw_layout,
-                .entryCount = 2,
-                .entries = shadow
-            });
+    box_gpu_group_get(gpu, &e->place_group, s->place_layout, place, 4);
+    box_gpu_group_get(gpu, &e->draw_group, s->draw_layout, place, 2);
+    if (!e->shadow_blades) {
+        box_gpu_group_release(&e->shadow_place_group);
+        box_gpu_group_release(&e->shadow_draw_group);
+        goto done;
     }
 
-    e->group_params = s->params;
+    WGPUBindGroupEntry shadow[4] = {
+        { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
+        { .binding = 1, .buffer = e->shadow_blades, .size = shadows },
+        { .binding = 2, .buffer = e->shadow_counters, .size = BOX_GPU_GRASS_COUNTERS },
+        { .binding = 3, .buffer = s->stats, .size = BOX_GPU_GRASS_STATS }
+    };
+    box_gpu_group_get(gpu, &e->shadow_place_group, s->place_layout, shadow, 4);
+    box_gpu_group_get(gpu, &e->shadow_draw_group, s->draw_layout, shadow, 2);
 done:
     return;
 }
@@ -373,8 +347,6 @@ static void box_gpu_grass_entity(
     e->grass = *g;
     e->frame = packet->frame;
     if (!e->blades || e->capacity != capacity) {
-        BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
         BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
         e->capacity = capacity;
         e->blades = box_gpu_grass_buffer(gpu,
@@ -810,7 +782,7 @@ static void box_gpu_grass_place_blades(
         params.hiz[2] = hiz->levels;
     }
 
-    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->place_group, &offset)) {
+    if (box_gpu_grass_dispatch(gpu, s, pass, e, &params, n, e->place_group.group, &offset)) {
         e->recorded = s->recording;
         e->offset = offset;
         e->late = hiz != NULL;
@@ -864,7 +836,7 @@ void box_gpu_grass_record(
             continue;
         }
 
-        if (late && (s->shadows_late || !e->shadow_place_group ||
+        if (late && (s->shadows_late || !e->shadow_place_group.group ||
             !box_render_grass_cascades(&e->grass, &v->shadows)))
         {
             continue;
@@ -952,7 +924,7 @@ bool box_gpu_grass_draw(
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-        if (e->recorded != s->recording || !e->recorded || !e->draw_group ||
+        if (e->recorded != s->recording || !e->recorded || !e->draw_group.group ||
             (phase != BOX_GPU_GRASS_ALL && e->late != (phase == BOX_GPU_GRASS_LATE)))
         {
             continue;
@@ -967,7 +939,7 @@ bool box_gpu_grass_draw(
             box_gpu_pass_bind_pipeline(pass, pipeline);
         }
 
-        box_gpu_pass_bind_group(pass, 1, e->draw_group, 1, &e->offset);
+        box_gpu_pass_bind_group(pass, 1, e->draw_group.group, 1, &e->offset);
         for (l = 0; l < BOX_GRASS_LODS; l ++) {
             box_gpu_pass_draw_indirect(pass, e->counters, (uint64_t)l * 16u);
             gpu->pending.draws ++;
