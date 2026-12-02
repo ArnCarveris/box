@@ -47,7 +47,6 @@ a lock) and do nothing without box.task / with a 0 handle.
 | Function | Use |
 |----------|-----|
 | `box_task_id_t box_task_start(world, name, blocking, total)` | Start a report (name copied; `total` 0 = unknown). Returns 0 without box.task |
-| `box_task_advance(world, id, done)` | Add finished units |
 | `box_task_set(world, id, done, total)` | Set progress |
 | `box_task_end(world, id)` | Finished or dropped; ending twice is a no-op |
 | `box_task_remaining(world, &track, name, blocking, remaining)` | Once per frame from a count of remaining work: starts/ends the report itself |

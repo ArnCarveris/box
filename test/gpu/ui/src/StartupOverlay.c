@@ -99,7 +99,7 @@ void StartupOverlay_draws_panel(void) {
     const char *file = "startup_panel.png";
     ecs_world_t *world = startup_world(file);
     box_task_id_t block = box_task_start(world, "Blocking work", true, 2);
-    box_task_advance(world, block, 1);
+    box_task_set(world, block, 1, 2);
     int32_t i;
     for (i = 0; i < 10; i ++) {
         ecs_progress(world, 0);

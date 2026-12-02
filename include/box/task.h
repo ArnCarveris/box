@@ -4,7 +4,7 @@
  * which modules report it.
  *
  * Every module reports its own work, such as the shaders it compiles or the fonts it loads, as
- * tasks it starts, advances and ends. InProgressTask is their aggregate, which box.task writes
+ * tasks it starts, updates and ends. InProgressTask is their aggregate, which box.task writes
  * at the end of every frame: tasks of the same name combine into one entry.
  *
  * A task is blocking when the scene cannot be shown as intended until it finishes, such as a
@@ -107,17 +107,6 @@ box_task_id_t box_task_start(
     const char *name,
     bool blocking,
     int32_t total);
-
-/** Add finished units to a report.
- *
- * @param world The world or a stage
- * @param task The report, 0 does nothing
- * @param done Units that finished
- */
-void box_task_advance(
-    ecs_world_t *world,
-    box_task_id_t task,
-    int32_t done);
 
 /** Set the progress of a report.
  *
