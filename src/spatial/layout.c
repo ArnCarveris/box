@@ -37,15 +37,61 @@ static void depend(
     layout_node_t *dependency)
 {
     int32_t count = ecs_vec_count(&node->deps);
-    layout_node_t **deps = ecs_vec_first(&node->deps);
+    const layout_edge_t *deps = ecs_vec_first(&node->deps);
     bool found = false;
     for (int32_t i = count - 1; !found && i >= 0 && i >= count - 4; i--) {
-        found = deps[i] == dependency;
+        found = deps[i].node == dependency;
     }
 
     if (!found) {
-        *ecs_vec_append_t(NULL, &node->deps, layout_node_t *) = dependency;
+        int32_t back = ecs_vec_count(&dependency->users);
+        *ecs_vec_append_t(NULL, &node->deps, layout_edge_t) =
+            (layout_edge_t){.node = dependency, .back = back};
+        *ecs_vec_append_t(NULL, &dependency->users, layout_edge_t) =
+            (layout_edge_t){.node = node, .back = count};
     }
+}
+
+/** Remove an edge from the deps or users of a node, moving the last edge into its place.
+ *
+ * @param edges The deps or users of the node
+ * @param index Index of the edge
+ * @param deps Whether edges are deps, so the other end holds the edge in its users
+ */
+static void edge_remove(
+    ecs_vec_t *edges,
+    int32_t index,
+    bool deps)
+{
+    layout_edge_t *array = ecs_vec_first(edges);
+    int32_t last = ecs_vec_count(edges) - 1;
+    if (index != last) {
+        array[index] = array[last];
+        layout_node_t *other = array[index].node;
+        ecs_vec_t *mirror = deps ? &other->users : &other->deps;
+        ecs_vec_get_t(mirror, layout_edge_t, array[index].back)->back = index;
+    }
+
+    ecs_vec_remove_last(edges);
+}
+
+/** Remove the edges of a node from the nodes at their other ends, and clear them.
+ *
+ * @param n The node
+ * @param deps Whether to remove the deps of the node, otherwise its users
+ */
+static void edges_clear(
+    layout_node_t *n,
+    bool deps)
+{
+    ecs_vec_t *edges = deps ? &n->deps : &n->users;
+    const layout_edge_t *array = ecs_vec_first(edges);
+    for (int32_t i = 0; i < ecs_vec_count(edges); i++) {
+        layout_node_t *other = array[i].node;
+        edge_remove(deps ? &other->users : &other->deps, array[i].back, !deps);
+    }
+
+    ecs_vec_clear(edges);
 }
 
 /** Add a node to the nodes that are solved and published in the current pass.
@@ -79,6 +125,17 @@ static bool wants(
            (ecs_owns(world, e, Array) && !ecs_has_id(world, e, EcsPrefab));
 }
 
+void box_spatial_layout_node_count(
+    layout_ctx_t *ctx,
+    layout_node_t *n)
+{
+    bool counted = n->requested && n->error.code;
+    if (counted != n->counted) {
+        n->counted = counted;
+        ctx->errors += counted ? 1 : -1;
+    }
+}
+
 /** Clear the results of a node so that it is solved again in the current pass.
  *
  * The array error, the position in the node list and the pass marks are kept.
@@ -91,8 +148,12 @@ static void node_reset(
     layout_node_t *n)
 {
     ecs_world_t *world = ctx->world;
+    edges_clear(n, true);
+    if (n->epoch != ctx->epoch) {
+        ctx->solved++;
+    }
+
     layout_node_t keep = *n;
-    ecs_vec_clear(&keep.deps);
     if (!ecs_owns(world, keep.entity, Array) || ecs_has_id(world, keep.entity, EcsPrefab)) {
         keep.array_error = (SpatialDiagnostic){0};
     }
@@ -105,9 +166,12 @@ static void node_reset(
                          .frame = keep.frame,
                          .mark = keep.mark,
                          .array_epoch = keep.array_epoch,
-                         .deps = keep.deps};
+                         .counted = keep.counted,
+                         .deps = keep.deps,
+                         .users = keep.users};
     glm_vec3_one(n->fit);
     n->requested = wants(world, n->entity);
+    box_spatial_layout_node_count(ctx, n);
     frame_add(ctx, n);
     if (box_transform_dynamic(world, ecs_get_table(world, n->entity))) {
         *ecs_vec_append_t(NULL, &ctx->dynamic, ecs_entity_t) = n->entity;
@@ -123,7 +187,8 @@ layout_node_t *box_spatial_layout_node_get(
         n = ecs_os_calloc_t(layout_node_t);
         n->entity = e;
         n->index = ecs_vec_count(&ctx->list);
-        ecs_vec_init_t(NULL, &n->deps, layout_node_t *, 0);
+        ecs_vec_init_t(NULL, &n->deps, layout_edge_t, 0);
+        ecs_vec_init_t(NULL, &n->users, layout_edge_t, 0);
         *ecs_vec_append_t(NULL, &ctx->list, layout_node_t *) = n;
         ecs_map_insert_ptr(&ctx->nodes, e, n);
         node_reset(ctx, n);
@@ -139,7 +204,8 @@ layout_node_t *box_spatial_layout_node_get(
 static void node_free(
     layout_node_t *n)
 {
-    ecs_vec_fini_t(NULL, &n->deps, layout_node_t *);
+    ecs_vec_fini_t(NULL, &n->deps, layout_edge_t);
+    ecs_vec_fini_t(NULL, &n->users, layout_edge_t);
     ecs_os_free(n);
 }
 
@@ -153,6 +219,16 @@ static void node_remove(
     layout_node_t *n)
 {
     ecs_map_remove(&ctx->nodes, n->entity);
+    edges_clear(n, true);
+    edges_clear(n, false);
+    if (n->epoch == ctx->epoch) {
+        ctx->solved--;
+    }
+
+    if (n->counted) {
+        ctx->errors--;
+    }
+
     layout_node_t **list = ecs_vec_first(&ctx->list);
     int32_t last = ecs_vec_count(&ctx->list) - 1;
     list[n->index] = list[last];
@@ -232,14 +308,13 @@ static bool fail(
 {
     if (!n->error.code) {
         n->error = (SpatialDiagnostic){code, related};
+        box_spatial_layout_node_count(ctx, n);
         frame_add(ctx, n);
     }
 
     if (ctx->current && ctx->current != n) {
         depend(n, ctx->current);
     }
-
-    ctx->ok = false;
 
     return false;
 }
@@ -279,13 +354,13 @@ bool box_spatial_layout_finite3(
     return isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]);
 }
 
-ecs_vec_t box_spatial_layout_children(
+int32_t box_spatial_layout_children(
     ecs_world_t *world,
     ecs_entity_t e,
-    bool prototypes)
+    bool prototypes,
+    ecs_vec_t *out)
 {
-    ecs_vec_t result;
-    ecs_vec_init_t(NULL, &result, ecs_entity_t, 0);
+    int32_t base = ecs_vec_count(out);
     ecs_iter_t it = ecs_children(world, e);
     while (ecs_children_next(&it)) {
         for (int i = 0; i < it.count; i++) {
@@ -302,16 +377,17 @@ ecs_vec_t box_spatial_layout_children(
                 continue;
             }
 
-            *ecs_vec_append_t(NULL, &result, ecs_entity_t) = child;
+            *ecs_vec_append_t(NULL, out, ecs_entity_t) = child;
         }
     }
 
-    if (ecs_vec_count(&result) > 1) {
-        qsort(ecs_vec_first(&result), (size_t)ecs_vec_count(&result), sizeof(ecs_entity_t),
+    int32_t count = ecs_vec_count(out) - base;
+    if (count > 1) {
+        qsort(ecs_vec_get_t(out, ecs_entity_t, base), (size_t)count, sizeof(ecs_entity_t),
               box_entity_compare);
     }
 
-    return result;
+    return count;
 }
 
 /** Compute the local transform of an entity from its Position, Rotation and Scale.
@@ -456,10 +532,12 @@ static bool intrinsic_bounds_solve(
         } else {
             glm_vec3_fill(n->intrinsic_min, FLT_MAX);
             glm_vec3_fill(n->intrinsic_max, -FLT_MAX);
-            ecs_vec_t list = box_spatial_layout_children(ctx->world, n->entity, true);
-            for (int i = 0; i < ecs_vec_count(&list); i++) {
+            int32_t base = ecs_vec_count(&ctx->children);
+            int32_t count =
+                box_spatial_layout_children(ctx->world, n->entity, true, &ctx->children);
+            for (int32_t i = 0; i < count; i++) {
                 layout_node_t *c = box_spatial_layout_node_get(
-                    ctx, *ecs_vec_get_t(&list, ecs_entity_t, i));
+                    ctx, *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i));
                 if (!intrinsic_bounds(ctx, c)) {
                     continue;
                 }
@@ -473,7 +551,7 @@ static bool intrinsic_bounds_solve(
                 n->has_intrinsic = true;
             }
 
-            ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+            ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
         }
 
         n->intrinsic_state = 2;
@@ -699,12 +777,13 @@ static bool bounds_solve(
             goto done;
         }
 
-        ecs_vec_t list = box_spatial_layout_children(world, n->entity, false);
+        int32_t base = ecs_vec_count(&ctx->children);
+        int32_t count = box_spatial_layout_children(world, n->entity, false, &ctx->children);
         glm_vec3_fill(n->min, FLT_MAX);
         glm_vec3_fill(n->max, -FLT_MAX);
-        for (int i = 0; i < ecs_vec_count(&list); i++) {
-            layout_node_t *c =
-                box_spatial_layout_node_get(ctx, *ecs_vec_get_t(&list, ecs_entity_t, i));
+        for (int32_t i = 0; i < count; i++) {
+            layout_node_t *c = box_spatial_layout_node_get(
+                ctx, *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i));
             if (!bounds(ctx, c)) {
                 if (c->error.code) {
                     require(ctx, n, c, false);
@@ -741,7 +820,7 @@ static bool bounds_solve(
             n->has_bounds = true;
         }
 
-        ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+        ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
     }
 
     if (fit) {
@@ -1110,14 +1189,14 @@ static bool arrange_solve(
         goto done;
     }
 
-    ecs_vec_t list = box_spatial_layout_children(ctx->world, n->entity, false);
-    int count = ecs_vec_count(&list);
-    float *lo = count ? ecs_os_malloc_n(float, count) : NULL;
-    float *hi = count ? ecs_os_malloc_n(float, count) : NULL;
+    int32_t base = ecs_vec_count(&ctx->children);
+    int32_t count = box_spatial_layout_children(ctx->world, n->entity, false, &ctx->children);
+    int32_t extent = ecs_vec_count(&ctx->extents);
+    ecs_vec_set_count_t(NULL, &ctx->extents, float, extent + 2 * count);
     float total = 0;
-    for (int i = 0; i < count; i++) {
-        layout_node_t *c =
-            box_spatial_layout_node_get(ctx, *ecs_vec_get_t(&list, ecs_entity_t, i));
+    for (int32_t i = 0; i < count; i++) {
+        layout_node_t *c = box_spatial_layout_node_get(
+            ctx, *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i));
         if (ecs_has(ctx->world, c->entity, SpatialAlign) || !require(ctx, n, c, bounds(ctx, c))) {
             fail(ctx, n, c->error.code ? c->error.code : SpatialConflictingLayout, c->entity);
             break;
@@ -1127,9 +1206,10 @@ static bool arrange_solve(
         vec3 min, max;
         authored_local(ctx->world, c->entity, local);
         transform_bounds(local, c->min, c->max, min, max);
-        lo[i] = min[axis];
-        hi[i] = max[axis];
-        total += hi[i] - lo[i];
+        float *range = ecs_vec_get_t(&ctx->extents, float, extent + 2 * i);
+        range[0] = min[axis];
+        range[1] = max[axis];
+        total += range[1] - range[0];
     }
 
     float free_space = d.span - total, gap = d.gap, cursor = -d.span * 0.5f;
@@ -1156,19 +1236,20 @@ static bool arrange_solve(
             cursor += gap;
         }
 
-        for (int i = 0; !n->error.code && i < count; i++) {
-            layout_node_t *c =
-                box_spatial_layout_node_get(ctx, *ecs_vec_get_t(&list, ecs_entity_t, i));
-            c->placement[axis] = cursor - lo[i];
+        for (int32_t i = 0; !n->error.code && i < count; i++) {
+            layout_node_t *c = box_spatial_layout_node_get(
+                ctx, *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + i));
+            const float *range = ecs_vec_get_t(&ctx->extents, float, extent + 2 * i);
+            c->placement[axis] = cursor - range[0];
             c->placed = true;
             c->requested = true;
-            cursor += hi[i] - lo[i] + gap;
+            box_spatial_layout_node_count(ctx, c);
+            cursor += range[1] - range[0] + gap;
         }
     }
 
-    ecs_os_free(lo);
-    ecs_os_free(hi);
-    ecs_vec_fini_t(NULL, &list, ecs_entity_t);
+    ecs_vec_set_count_t(NULL, &ctx->extents, float, extent);
+    ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
     n->arrange_state = 2;
     ok = !n->error.code;
 done:
@@ -1406,44 +1487,6 @@ static void mark(
     }
 }
 
-/** Fill the users of every node, by node index.
- *
- * The users of node i are users[offsets[i + 1]] up to users[offsets[i + 2]]. offsets[i + 1]
- * counts up to the end of the range of node i and is counted down while the range is filled.
- *
- * @param ctx The layout context
- */
-static void users_build(
-    layout_ctx_t *ctx)
-{
-    int32_t count = ecs_vec_count(&ctx->list);
-    layout_node_t **list = ecs_vec_first(&ctx->list);
-    ecs_vec_set_count_t(NULL, &ctx->offsets, int32_t, count + 2);
-    int32_t *offsets = ecs_vec_first(&ctx->offsets);
-    ecs_os_memset_n(offsets, 0, int32_t, count + 2);
-    for (int32_t i = 0; i < count; i++) {
-        layout_node_t **deps = ecs_vec_first(&list[i]->deps);
-        for (int32_t j = 0; j < ecs_vec_count(&list[i]->deps); j++) {
-            offsets[deps[j]->index + 1]++;
-        }
-    }
-
-    for (int32_t i = 1; i <= count; i++) {
-        offsets[i] += offsets[i - 1];
-    }
-
-    int32_t total = offsets[count];
-    offsets[count + 1] = total;
-    ecs_vec_set_count_t(NULL, &ctx->users, int32_t, total);
-    int32_t *users = ecs_vec_first(&ctx->users);
-    for (int32_t i = 0; i < count; i++) {
-        layout_node_t **deps = ecs_vec_first(&list[i]->deps);
-        for (int32_t j = 0; j < ecs_vec_count(&list[i]->deps); j++) {
-            users[--offsets[deps[j]->index + 1]] = i;
-        }
-    }
-}
-
 /** Reset the nodes of the entities with changed inputs and every node that read from them.
  *
  * Reset nodes are solved and published again, and nodes of deleted entities are removed. The
@@ -1466,17 +1509,11 @@ static void invalidate(
         }
     }
 
-    if (ecs_vec_count(&ctx->queue)) {
-        users_build(ctx);
-    }
-
-    layout_node_t **list = ecs_vec_first(&ctx->list);
-    const int32_t *offsets = ecs_vec_first(&ctx->offsets);
-    const int32_t *users = ecs_vec_first(&ctx->users);
     for (int32_t q = 0; q < ecs_vec_count(&ctx->queue); q++) {
         layout_node_t *n = *ecs_vec_get_t(&ctx->queue, layout_node_t *, q);
-        for (int32_t u = offsets[n->index + 1]; u < offsets[n->index + 2]; u++) {
-            mark(ctx, list[users[u]]);
+        const layout_edge_t *users = ecs_vec_first(&n->users);
+        for (int32_t u = 0; u < ecs_vec_count(&n->users); u++) {
+            mark(ctx, users[u].node);
         }
 
         ecs_entity_t e = n->entity;
@@ -1596,18 +1633,7 @@ bool box_spatial_layout_update(
     }
 
     ctx->writing = false;
-    ctx->ok = true;
-    for (int32_t i = 0; i < ecs_vec_count(&ctx->list); i++) {
-        layout_node_t *n = *ecs_vec_get_t(&ctx->list, layout_node_t *, i);
-        if (n->requested && n->error.code) {
-            ctx->ok = false;
-        }
-
-        if (n->epoch == ctx->epoch) {
-            ctx->solved++;
-        }
-    }
-
+    ctx->ok = !ctx->errors;
     ok = ctx->ok;
 done:
     return ok;
@@ -1748,9 +1774,9 @@ static void layout_free(
         ecs_vec_fini_t(NULL, &ctx->seeds, ecs_entity_t);
         ecs_vec_fini_t(NULL, &ctx->dynamic, ecs_entity_t);
         ecs_vec_fini_t(NULL, &ctx->queue, layout_node_t *);
-        ecs_vec_fini_t(NULL, &ctx->offsets, int32_t);
-        ecs_vec_fini_t(NULL, &ctx->users, int32_t);
         ecs_vec_fini_t(NULL, &ctx->roots, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &ctx->children, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &ctx->extents, float);
         ecs_os_free(ctx);
     }
 }
@@ -1803,9 +1829,9 @@ void box_spatial_layout_init(
     ecs_vec_init_t(NULL, &ctx->seeds, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &ctx->dynamic, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &ctx->queue, layout_node_t *, 0);
-    ecs_vec_init_t(NULL, &ctx->offsets, int32_t, 0);
-    ecs_vec_init_t(NULL, &ctx->users, int32_t, 0);
     ecs_vec_init_t(NULL, &ctx->roots, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &ctx->children, ecs_entity_t, 0);
+    ecs_vec_init_t(NULL, &ctx->extents, float, 0);
     ecs_singleton_set(world, LayoutContext, {ctx});
     ecs_observer(world, {.query.terms = {{.id = ecs_id(ShapeMesh)}},
                          .events = {EcsOnSet},

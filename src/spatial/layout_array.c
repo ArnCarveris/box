@@ -122,7 +122,9 @@ static void sync_prototype(
 
     ecs_vec_fini_t(NULL, &shapes, ecs_id_t);
     ecs_vec_fini_t(NULL, &removed, ecs_id_t);
-    ecs_vec_t descendants = box_spatial_layout_children(world, src, true);
+    ecs_vec_t descendants;
+    ecs_vec_init_t(NULL, &descendants, ecs_entity_t, 0);
+    box_spatial_layout_children(world, src, true, &descendants);
     for (int i = 0; i < ecs_vec_count(&descendants); i++) {
         ecs_entity_t child = *ecs_vec_get_t(&descendants, ecs_entity_t, i);
         const char *name = ecs_get_name(world, child);
@@ -145,8 +147,8 @@ static void sync_prototype(
         sync_prototype(world, copy, child);
     }
 
-    ecs_vec_fini_t(NULL, &descendants, ecs_entity_t);
-    descendants = box_spatial_layout_children(world, dst, true);
+    ecs_vec_clear(&descendants);
+    box_spatial_layout_children(world, dst, true, &descendants);
     for (int i = 0; i < ecs_vec_count(&descendants); i++) {
         ecs_entity_t copy = *ecs_vec_get_t(&descendants, ecs_entity_t, i);
         const PrototypeSource *source = ecs_get(world, copy, PrototypeSource);
@@ -177,7 +179,9 @@ static void prepare_prototype(
         ecs_add_id(world, e, ArrayPrototype);
     }
 
-    ecs_vec_t list = box_spatial_layout_children(world, e, true);
+    ecs_vec_t list;
+    ecs_vec_init_t(NULL, &list, ecs_entity_t, 0);
+    box_spatial_layout_children(world, e, true, &list);
     for (int i = 0; i < ecs_vec_count(&list); i++) {
         prepare_prototype(world, *ecs_vec_get_t(&list, ecs_entity_t, i));
     }
@@ -345,19 +349,20 @@ static void array_sync(
         !box_spatial_layout_finite3(a.scale_step) || ecs_has(world, e, Distribute)) {
         array_fail(n, SpatialImpossible, e);
     } else {
-        ecs_vec_t current = box_spatial_layout_children(world, e, false);
-        for (int j = 0; j < ecs_vec_count(&current); j++) {
-            ecs_entity_t child = *ecs_vec_get_t(&current, ecs_entity_t, j);
+        int32_t base = ecs_vec_count(&ctx->children);
+        int32_t count = box_spatial_layout_children(world, e, false, &ctx->children);
+        for (int32_t j = 0; j < count; j++) {
+            ecs_entity_t child = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + j);
             const ArrayInstance *instance = ecs_get(world, child, ArrayInstance);
             if (instance && instance->owner == e && instance->index >= a.count) {
                 ecs_delete(world, child);
             }
         }
 
-        ecs_vec_fini_t(NULL, &current, ecs_entity_t);
-        ecs_vec_t prototypes = box_spatial_layout_children(world, e, true);
-        for (int p = 0; p < ecs_vec_count(&prototypes); p++) {
-            ecs_entity_t prototype = *ecs_vec_get_t(&prototypes, ecs_entity_t, p);
+        ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
+        count = box_spatial_layout_children(world, e, true, &ctx->children);
+        for (int32_t p = 0; p < count; p++) {
+            ecs_entity_t prototype = *ecs_vec_get_t(&ctx->children, ecs_entity_t, base + p);
             prepare_prototype(world, prototype);
             for (int index = 0; index < a.count; index++) {
                 char name[96];
@@ -381,7 +386,7 @@ static void array_sync(
             }
         }
 
-        ecs_vec_fini_t(NULL, &prototypes, ecs_entity_t);
+        ecs_vec_set_count_t(NULL, &ctx->children, ecs_entity_t, base);
     }
 }
 
@@ -448,6 +453,7 @@ static void arrays_sync(
             array_sync(ctx, n, a);
             if (n->epoch == ctx->epoch) {
                 n->error = n->array_error;
+                box_spatial_layout_node_count(ctx, n);
             } else if (previous.code != n->array_error.code ||
                        previous.related != n->array_error.related) {
                 *ecs_vec_append_t(NULL, &ctx->seeds, ecs_entity_t) = e;

@@ -21,6 +21,13 @@ typedef struct PrototypeSource {
     ecs_entity_t entity; /**< The prototype entity */
 } PrototypeSource;
 
+/** A dependency between two nodes, held by both: in the deps of the node that read and in the
+ * users of the node that was read from */
+typedef struct layout_edge_t {
+    struct layout_node_t *node; /**< The node at the other end */
+    int32_t back;               /**< Index of the edge in the edges of the other node */
+} layout_edge_t;
+
 /** A node keeps its results between passes.
  *
  * It is reset and solved again when an input of its own entity changed, or when a node it read
@@ -47,6 +54,7 @@ typedef struct layout_node_t {
     bool placed;                   /**< A parent Distribute assigned a placement */
     bool requested;                /**< The node is solved and published when it is reset */
     bool arranged;                 /**< The node arranged its children */
+    bool counted;                  /**< The node is counted in layout_ctx_t::errors */
     SpatialDiagnostic error;       /**< First error of the node in the current solve */
     SpatialDiagnostic array_error; /**< Error of the last array sync, kept until the next sync */
     int32_t index;                 /**< Position in layout_ctx_t::list */
@@ -54,7 +62,8 @@ typedef struct layout_node_t {
     uint64_t frame;                /**< Pass that last added the node to layout_ctx_t::frame */
     uint64_t mark;                 /**< Pass that last invalidated the node */
     uint64_t array_epoch;          /**< Pass that last synced the instances of the node */
-    ecs_vec_t deps;                /**< Nodes the results of the node were computed from */
+    ecs_vec_t deps;                /**< layout_edge_t to the nodes the results were computed from */
+    ecs_vec_t users;               /**< layout_edge_t to the nodes that read from the node */
 } layout_node_t;
 
 /** State of the layout solver of a world */
@@ -66,12 +75,13 @@ typedef struct layout_ctx_t {
     ecs_vec_t seeds;        /**< Entities with changed inputs since the last pass */
     ecs_vec_t dynamic;      /**< Entities of nodes that follow DynamicTransform */
     ecs_vec_t queue;        /**< Nodes invalidated in the current pass */
-    ecs_vec_t offsets;      /**< Range in users of the users of every node index */
-    ecs_vec_t users;        /**< Node indices of the nodes that read from a node */
     ecs_vec_t roots;        /**< Arrays with changed content, sorted */
+    ecs_vec_t children;     /**< Stack of the child lists of the nodes being solved */
+    ecs_vec_t extents;      /**< Stack of the child extents of the arranges being solved */
     layout_node_t *current; /**< Node whose results are being computed */
     uint64_t epoch;         /**< Number of the current pass */
     int32_t solved;         /**< Nodes solved in the last pass */
+    int32_t errors;         /**< Requested nodes with an error */
     int32_t synced;         /**< Arrays synced in the last pass */
     bool arrays_dirty;      /**< An Array or ArrayInstance changed since the last pass */
     bool writing;           /**< The layout is publishing its results */
@@ -110,7 +120,8 @@ layout_node_t *box_spatial_layout_node_get(
     layout_ctx_t *ctx,
     ecs_entity_t e);
 
-/** Collect the children of an entity that take part in the layout, sorted by entity.
+/** Append the children of an entity that take part in the layout to a vector, sorted by
+ * entity.
  *
  * Children with an AttachmentFrame and disabled children are skipped. With prototypes, array
  * instances are skipped, otherwise prefabs are.
@@ -118,12 +129,25 @@ layout_node_t *box_spatial_layout_node_get(
  * @param world The world
  * @param e The parent entity
  * @param prototypes Whether to collect prototypes instead of instances
- * @return Vector of child entities, to be freed by the caller
+ * @param out Vector of entities the children are appended to
+ * @return Number of children appended
  */
-ecs_vec_t box_spatial_layout_children(
+int32_t box_spatial_layout_children(
     ecs_world_t *world,
     ecs_entity_t e,
-    bool prototypes);
+    bool prototypes,
+    ecs_vec_t *out);
+
+/** Count a node in the errors of the layout when it is requested and has an error.
+ *
+ * Called after the error or the request of a node changed.
+ *
+ * @param ctx The layout context
+ * @param n The node
+ */
+void box_spatial_layout_node_count(
+    layout_ctx_t *ctx,
+    layout_node_t *n);
 
 /** Get the index of a single axis.
  *
