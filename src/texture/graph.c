@@ -10,7 +10,6 @@
 #include "texture.h"
 #include "../render/render.h"
 #include <math.h>
-#include <stdarg.h>
 
 /** Most nodes of a graph */
 #define BOX_TEXTURE_GRAPH_NODES (1024)
@@ -26,14 +25,12 @@
 
 /** State of the build of one graph */
 typedef struct box_texture_graph_build_t {
+    box_graph_walk_t walk;      /**< The walk from the output, with the index of a node or -1 as
+                                 *   result, of the texture entity with the TextureGraph */
     ecs_world_t *world;         /**< The world or a stage */
     box_textures_t *t;          /**< The registry */
-    ecs_entity_t graph;         /**< The texture entity with the TextureGraph */
-    ecs_map_t index;            /**< Node entity to 0 while it is visited, index + 1 after */
     ecs_vec_t nodes;            /**< box_texture_graph_node_t in topological order */
     ecs_vec_t params;           /**< uint8_t, parameter bytes of the nodes */
-    ecs_vec_t *reached;         /**< ecs_entity_t, the entities the walk reached */
-    ecs_map_t reach;            /**< Entity to 1 for the entities in reached */
     ecs_vec_t textures;         /**< box_texture_graph_texture_t, the textures the nodes sample
                                  *   in node order */
     TextureGraphDomain domain;  /**< Coordinates of the texels of the graph */
@@ -41,13 +38,10 @@ typedef struct box_texture_graph_build_t {
     float spacing[2];           /**< Meters between neighbouring texels on DomainWorld */
     ecs_vec_t window;           /**< uint8_t, window elements of the nodes on DomainWorld, which
                                  *   follow the parameter bytes of every node */
-    char *error;                /**< Why the build failed, NULL while it did not */
-    bool wait;                  /**< Wait for a node without a node component */
-    bool waiting;               /**< The walk found a node without a node component, or a
-                                 *   sampled entity without a texture component */
-    bool held;                  /**< A sampled texture has no image yet, its status or the
-                                 *   status of its surface builds the graph again */
 } box_texture_graph_build_t;
+
+/** Result of a node that was not compiled */
+static const int32_t box_texture_graph_incomplete = -1;
 
 /** Add bytes to a 64 bit FNV-1a hash.
  *
@@ -516,149 +510,6 @@ done:
     return result;
 }
 
-/** Fail a build with an error that names the graph.
- *
- * @param b The build
- * @param fmt Format of the problem, after the name of the graph
- * @param ... Arguments of the format
- */
-static void box_texture_graph_error(
-    box_texture_graph_build_t *b,
-    const char *fmt,
-    ...)
-{
-    va_list args;
-    if (b->error) {
-        goto done;
-    }
-
-    va_start(args, fmt);
-    char *problem = flecs_vasprintf(fmt, args);
-    va_end(args);
-    char *name = ecs_get_path(b->world, b->graph);
-    b->error = flecs_asprintf("texture graph '%s': %s", name, problem);
-    ecs_os_free(name);
-    ecs_os_free(problem);
-done:
-    return;
-}
-
-/** Get the path of an entity for an error, its id when it is not alive.
- *
- * @param world The world or a stage
- * @param e The entity
- * @return The path, freed by the caller
- */
-static char* box_texture_graph_name(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    char *result = ecs_is_alive(world, e)
-        ? ecs_get_path(world, e)
-        : flecs_asprintf("#%u", (uint32_t)e);
-
-    return result;
-}
-
-/** Fail a build with an error about a node that names the graph and the node.
- *
- * @param b The build
- * @param e The node entity
- * @param fmt Format of the problem, after the name of the node
- * @param ... Arguments of the format
- */
-static void box_texture_graph_node_error(
-    box_texture_graph_build_t *b,
-    ecs_entity_t e,
-    const char *fmt,
-    ...)
-{
-    va_list args;
-    if (b->error) {
-        goto done;
-    }
-
-    va_start(args, fmt);
-    char *problem = flecs_vasprintf(fmt, args);
-    va_end(args);
-    char *name = box_texture_graph_name(b->world, e);
-    box_texture_graph_error(b, "node '%s' %s", name, problem);
-    ecs_os_free(name);
-    ecs_os_free(problem);
-done:
-    return;
-}
-
-/** Find the node kinds of the components of an entity and of the entities it inherits from.
- *
- * @param b The build
- * @param e The entity
- * @param depth Inheritance levels above the entity
- * @param result The first kind found, NULL before one
- * @param count Number of different kinds found
- */
-static void box_texture_graph_kinds_of(
-    box_texture_graph_build_t *b,
-    ecs_entity_t e,
-    int32_t depth,
-    box_texture_node_kind_t **result,
-    int32_t *count)
-{
-    const ecs_type_t *type = ecs_get_type(b->world, e);
-    int32_t i;
-    for (i = 0; type && i < type->count; i ++) {
-        ecs_id_t id = type->array[i];
-        if (ECS_IS_PAIR(id) && ECS_PAIR_FIRST(id) == EcsIsA) {
-            if (depth < 32) {
-                box_texture_graph_kinds_of(b, ecs_pair_second(b->world, id), depth + 1, result,
-                    count);
-            }
-
-            continue;
-        }
-
-        box_texture_node_kind_t *kind = box_graph_kind_of(&b->t->node_kinds, id);
-        if (kind && kind != *result) {
-            *result = *result ? *result : kind;
-            (*count) ++;
-        }
-    }
-}
-
-/** Find the node kind of an entity: the kind of the one node component it has.
- *
- * @param b The build
- * @param e The entity
- * @param count Receives the number of node components it has
- * @return The kind, NULL without one
- */
-static box_texture_node_kind_t* box_texture_graph_kind_of(
-    box_texture_graph_build_t *b,
-    ecs_entity_t e,
-    int32_t *count)
-{
-    box_texture_node_kind_t *result = NULL;
-    *count = 0;
-    box_texture_graph_kinds_of(b, e, 0, &result, count);
-
-    return result;
-}
-
-/** Record an entity the walk reached, once.
- *
- * @param b The build
- * @param e The entity
- */
-static void box_texture_graph_reach(
-    box_texture_graph_build_t *b,
-    ecs_entity_t e)
-{
-    if (!ecs_map_get(&b->reach, e)) {
-        ecs_map_insert(&b->reach, e, 1);
-        *ecs_vec_append_t(NULL, b->reached, ecs_entity_t) = e;
-    }
-}
-
 /** Write the array parameter of a node: its header and its elements after the constants of
  * its inputs, failing the build with more elements than the kind takes or invalid ones.
  *
@@ -684,7 +535,7 @@ static void box_texture_graph_array(
     uint32_t *elements = (uint32_t*)(params + first);
     char *problem = NULL;
     if (count > kind->array.max) {
-        box_texture_graph_node_error(b, e, "has %d elements in %s, more than %d", count,
+        box_graph_walk_node_error(&b->walk, e, "has %d elements in %s, more than %d", count,
             kind->array.name, kind->array.max);
         goto done;
     }
@@ -701,8 +552,8 @@ static void box_texture_graph_array(
     }
 
     if (problem) {
-        char *name = box_texture_graph_name(b->world, e);
-        box_texture_graph_error(b, "node '%s': %s", name, problem);
+        char *name = box_graph_entity_name(b->world, e);
+        box_graph_walk_error(&b->walk, "node '%s': %s", name, problem);
         ecs_os_free(name);
         ecs_os_free(problem);
     }
@@ -827,7 +678,7 @@ static int32_t box_texture_graph_append(
         float texels = kind->reach ? kind->reach(ptr, texel) : (float)kind->passes;
         if (!(texels >= 0)) {
             char *component = ecs_get_path(b->world, kind->component);
-            box_texture_graph_node_error(b, e, "(%s) does not work on DomainWorld", component);
+            box_graph_walk_node_error(&b->walk, e, "(%s) does not work on DomainWorld", component);
             ecs_os_free(component);
         }
 
@@ -849,8 +700,6 @@ static int32_t box_texture_graph_append(
         node->inputs[i] = i < kind->input_count ? inputs[i] : -1;
     }
 
-    *ecs_map_ensure(&b->index, e) = (ecs_map_val_t)(result + 1);
-
     return result;
 }
 
@@ -859,7 +708,7 @@ static int32_t box_texture_graph_append(
  * @param b The build
  * @param e The node entity
  * @param output Type of the node
- * @param from Node of the input, 0 for the output of the graph
+ * @param from Node of the input
  * @param input Name of the input
  * @param expected Type the input expects, TexAny for either
  */
@@ -871,11 +720,11 @@ static void box_texture_graph_check_type(
     const char *input,
     TextureValueType expected)
 {
-    if (from && expected != TexAny && output != expected) {
-        char *name = box_texture_graph_name(b->world, e);
-        char *from_name = box_texture_graph_name(b->world, from);
-        box_texture_graph_error(b, "node '%s' outputs %s but input '%s' of node '%s' expects "
-            "%s", name, output == TexScalar ? "Scalar" : "Vector", input, from_name,
+    if (expected != TexAny && output != expected) {
+        char *name = box_graph_entity_name(b->world, e);
+        char *from_name = box_graph_entity_name(b->world, from);
+        box_graph_walk_error(&b->walk, "node '%s' outputs %s but input '%s' of node '%s' "
+            "expects %s", name, output == TexScalar ? "Scalar" : "Vector", input, from_name,
             expected == TexScalar ? "Scalar" : "Vector");
         ecs_os_free(from_name);
         ecs_os_free(name);
@@ -935,7 +784,8 @@ static bool box_texture_graph_node_samples_back(
     ecs_map_t *nodes)
 {
     const box_texture_node_kind_t *kind;
-    const uint8_t *ptr;
+    const uint8_t *ptr = NULL;
+    ecs_entity_t component;
     bool result = false;
     int32_t i, kinds;
     if (!ecs_is_alive(b->world, node) || ecs_map_get(nodes, node)) {
@@ -943,15 +793,15 @@ static bool box_texture_graph_node_samples_back(
     }
 
     ecs_map_insert(nodes, node, 1);
-    kind = box_texture_graph_kind_of(b, node, &kinds);
-    if (!kind) {
+    kind = box_graph_kind_find(b->world, &b->t->node_kinds, node, &component, &kinds);
+    ptr = kind ? ecs_get_id(b->world, node, component) : NULL;
+    if (!ptr) {
         goto done;
     }
 
-    ptr = ecs_get_id(b->world, node, kind->component);
     if (kind->texture) {
         ecs_entity_t texture = *(const ecs_entity_t*)(ptr + kind->texture_offset);
-        result = texture == b->graph ||
+        result = texture == b->walk.graph ||
             (texture && box_texture_graph_samples_back(b, texture, textures, nodes));
     }
 
@@ -1003,40 +853,41 @@ static int32_t box_texture_graph_sample(
     ecs_map_t textures, nodes;
     bool cycle;
     if (!texture) {
-        box_texture_graph_node_error(b, e, "samples no texture");
+        box_graph_walk_node_error(&b->walk, e, "samples no texture");
         goto done;
     }
 
-    box_texture_graph_reach(b, texture);
+    box_graph_walk_reach(&b->walk, texture);
     if (!ecs_is_alive(b->world, texture)) {
-        box_texture_graph_node_error(b, e, "samples a missing texture #%u", (uint32_t)texture);
+        box_graph_walk_node_error(&b->walk, e, "samples a missing texture #%u", (uint32_t)texture);
         goto done;
     }
 
     ecs_map_init(&textures, NULL);
     ecs_map_init(&nodes, NULL);
-    cycle = texture == b->graph ||
+    cycle = texture == b->walk.graph ||
         box_texture_graph_samples_back(b, texture, &textures, &nodes);
     ecs_map_fini(&textures);
     ecs_map_fini(&nodes);
     if (cycle) {
         texture_name = ecs_get_path(b->world, texture);
-        box_texture_graph_node_error(b, e, "samples texture '%s', which samples this graph: "
+        box_graph_walk_node_error(&b->walk, e, "samples texture '%s', which samples this graph: "
             "a cycle of graphs", texture_name);
         goto done;
     }
 
     if (box_surface_texture_size(b->world, texture, &width, &height)) {
-        b->held = b->held || !width || !height;
+        if (!width || !height) {
+            box_graph_walk_hold(&b->walk);
+        }
+
         goto bind;
     }
 
     if (!box_texture_graph_is_texture(b, texture)) {
-        if (b->wait) {
-            b->waiting = true;
-        } else {
+        if (!box_graph_walk_wait(&b->walk)) {
             texture_name = ecs_get_path(b->world, texture);
-            box_texture_graph_node_error(b, e, "samples '%s', which is not a texture",
+            box_graph_walk_node_error(&b->walk, e, "samples '%s', which is not a texture",
                 texture_name);
         }
 
@@ -1046,13 +897,13 @@ static int32_t box_texture_graph_sample(
     status = ecs_get(b->world, texture, TextureStatus);
     if (status && status->state == LoadFailed) {
         texture_name = ecs_get_path(b->world, texture);
-        box_texture_graph_node_error(b, e, "samples texture '%s', which failed: %s",
+        box_graph_walk_node_error(&b->walk, e, "samples texture '%s', which failed: %s",
             texture_name, status->error ? status->error : "no image");
         goto done;
     }
 
     if (!status || (status->state != LoadReady && !status->revision)) {
-        b->held = true;
+        box_graph_walk_hold(&b->walk);
     }
 
 bind:
@@ -1065,109 +916,55 @@ done:
     return result;
 }
 
-/** Visit a node, compiling its inputs before it.
+/** Visit a node entity of a kind: visit its inputs, check their types and the texture it
+ * samples, then compile it unless the walk waits or failed.
  *
- * @param b The build
+ * @param walk The walk of the build
  * @param e The node entity
- * @param from Node whose input it is, 0 for the output of the graph
- * @param input Name of that input
- * @param expected Type that input expects, TexAny for either
- * @return Index of the node, -1 when the build failed or waits
+ * @param kind_ptr Its kind
+ * @param component Its node component
+ * @param result Receives the index of the node, -1 when it was not compiled
  */
-static int32_t box_texture_graph_visit(
-    box_texture_graph_build_t *b,
+static void box_texture_graph_node(
+    box_graph_walk_t *walk,
     ecs_entity_t e,
-    ecs_entity_t from,
-    const char *input,
-    TextureValueType expected)
+    void *kind_ptr,
+    const void *component,
+    void *result)
 {
-    int32_t result = -1, i, kinds = 0, texture = -1;
+    box_texture_graph_build_t *b = (box_texture_graph_build_t*)walk;
+    const box_texture_node_kind_t *kind = kind_ptr;
+    const uint8_t *ptr = component;
     int32_t inputs[BOX_TEXTURE_NODE_INPUTS] = { -1, -1, -1, -1 };
-    box_texture_node_kind_t *kind = NULL;
-    const ecs_map_val_t *visited = NULL;
-    const uint8_t *ptr = NULL;
-    box_texture_graph_reach(b, e);
-    if (!ecs_is_alive(b->world, e)) {
-        char *from_name = from ? box_texture_graph_name(b->world, from) : NULL;
-        if (from_name) {
-            box_texture_graph_error(b, "input '%s' of node '%s' is a missing node #%u", input,
-                from_name, (uint32_t)e);
-        } else {
-            box_texture_graph_error(b, "the output is a missing node #%u", (uint32_t)e);
-        }
-
-        ecs_os_free(from_name);
-        goto done;
-    }
-
-    visited = ecs_map_get(&b->index, e);
-    if (visited && !*visited) {
-        box_texture_graph_node_error(b, e, "is part of a cycle");
-        goto done;
-    }
-
-    if (visited) {
-        result = (int32_t)*visited - 1;
-        box_texture_graph_check_type(b, e,
-            ecs_vec_get_t(&b->nodes, box_texture_graph_node_t, result)->output, from, input,
-            expected);
-        goto done;
-    }
-
-    kind = box_texture_graph_kind_of(b, e, &kinds);
-    if (kinds > 1) {
-        box_texture_graph_node_error(b, e, "has more than one node component");
-        goto done;
-    }
-
-    if (!kind && b->wait) {
-        b->waiting = true;
-        goto done;
-    }
-
-    if (!kind) {
-        box_texture_graph_node_error(b, e, "has no node component");
-        goto done;
-    }
-
+    int32_t i, texture = -1;
     if ((kind->flags & BOX_TEXTURE_NODE_PLANE) && b->domain != DomainPlane) {
-        char *component = ecs_get_path(b->world, kind->component);
-        box_texture_graph_node_error(b, e, "(%s) works on DomainPlane only, the graph is on "
-            "%s", component, b->domain == DomainWorld ? "DomainWorld" : "DomainSphere");
-        ecs_os_free(component);
+        char *name = ecs_get_path(b->world, kind->component);
+        box_graph_walk_node_error(walk, e, "(%s) works on DomainPlane only, the graph is on "
+            "%s", name, b->domain == DomainWorld ? "DomainWorld" : "DomainSphere");
+        ecs_os_free(name);
     }
 
-    if (ecs_vec_count(&b->nodes) >= BOX_TEXTURE_GRAPH_NODES) {
-        box_texture_graph_error(b, "more than %d nodes", BOX_TEXTURE_GRAPH_NODES);
-    }
-
-    if (b->error) {
-        goto done;
-    }
-
-    ptr = ecs_get_id(b->world, e, kind->component);
-    *ecs_map_ensure(&b->index, e) = 0;
-    for (i = 0; i < kind->input_count && !b->error && !b->waiting; i ++) {
+    for (i = 0; i < kind->input_count && walk->state != BOX_GRAPH_WALK_ERROR; i ++) {
         ecs_entity_t in = *(const ecs_entity_t*)(ptr + kind->inputs[i].offset);
-        if (in) {
-            inputs[i] = box_texture_graph_visit(b, in, e, kind->inputs[i].name,
-                kind->inputs[i].type);
+        if (!in) {
+            continue;
+        }
+
+        box_graph_walk_visit(walk, in, e, kind->inputs[i].name, &inputs[i]);
+        if (inputs[i] >= 0) {
+            box_texture_graph_check_type(b, in,
+                ecs_vec_get_t(&b->nodes, box_texture_graph_node_t, inputs[i])->output, e,
+                kind->inputs[i].name, kind->inputs[i].type);
         }
     }
 
-    if (!b->error && !b->waiting && (kind->flags & BOX_TEXTURE_NODE_SAMPLES)) {
+    if (walk->state != BOX_GRAPH_WALK_ERROR && (kind->flags & BOX_TEXTURE_NODE_SAMPLES)) {
         texture = box_texture_graph_sample(b, e, kind, ptr);
     }
 
-    if (!b->error && !b->waiting) {
-        result = box_texture_graph_append(b, e, kind, ptr, inputs, texture);
-        box_texture_graph_check_type(b, e,
-            ecs_vec_get_t(&b->nodes, box_texture_graph_node_t, result)->output, from, input,
-            expected);
+    if (walk->state <= BOX_GRAPH_WALK_HOLD) {
+        *(int32_t*)result = box_texture_graph_append(b, e, kind, ptr, inputs, texture);
     }
-
-done:
-    return result;
 }
 
 /** Resolve the longitude and latitude range of a graph on the sphere: an empty range is the
@@ -1460,9 +1257,16 @@ static void box_texture_graph_build(
     const TextureGraph *graph = ecs_get(world, e, TextureGraph);
     box_texture_t *tex = box_texture_entry(t, e);
     box_texture_graph_build_t b = {
-        .world = world, .t = t, .graph = e, .reached = &tex->reached, .wait = wait,
-        .domain = graph->domain
+        .walk = {
+            .world = world, .kinds = &t->node_kinds, .what = "texture graph", .graph = e,
+            .node = box_texture_graph_node, .result_size = ECS_SIZEOF(int32_t),
+            .incomplete = &box_texture_graph_incomplete, .limit = BOX_TEXTURE_GRAPH_NODES,
+            .wait = wait, .reached = &tex->reached
+        },
+        .world = world, .t = t, .domain = graph->domain
     };
+    box_graph_walk_state_t state;
+    int32_t output;
     tex->graph_dirty = false;
     tex->graph_waiting = false;
     if (ecs_has(world, e, TexturePath) || ecs_has(world, e, TextureGen)) {
@@ -1476,36 +1280,27 @@ static void box_texture_graph_build(
         box_texture_graph_window(graph, width, height, b.origin, b.spacing);
     }
 
-    ecs_map_init(&b.index, NULL);
-    ecs_map_init(&b.reach, NULL);
     ecs_vec_init_t(NULL, &b.window, uint8_t, 0);
     ecs_vec_init_t(NULL, &b.nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b.params, uint8_t, 0);
     ecs_vec_init_t(NULL, &b.textures, box_texture_graph_texture_t, 0);
     box_graph_reach_drop(&t->reach, tex->entity, &tex->reached);
     ecs_vec_clear(&tex->reached);
-    if (!graph->output) {
-        box_texture_graph_error(&b, "no output node");
-    } else {
-        box_texture_graph_visit(&b, graph->output, 0, NULL, TexVector);
-    }
-
+    state = box_graph_walk_run(&b.walk, graph->output, &output);
     box_graph_reach_add(&t->reach, e, &tex->reached);
-    if (b.error) {
-        box_texture_fail(world, t, e, b.error);
-    } else if (b.waiting) {
+    if (state == BOX_GRAPH_WALK_ERROR) {
+        box_texture_fail(world, t, e, b.walk.error);
+    } else if (state == BOX_GRAPH_WALK_WAIT) {
         tex->graph_waiting = true;
         box_texture_graph_list(t, tex);
         box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
-    } else if (b.held) {
+    } else if (state == BOX_GRAPH_WALK_HOLD) {
         box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
     } else {
         box_texture_graph_accept(world, t, e, box_texture_graph_compile(&b, graph));
     }
 
-    ecs_os_free(b.error);
-    ecs_map_fini(&b.index);
-    ecs_map_fini(&b.reach);
+    ecs_os_free(b.walk.error);
     ecs_vec_fini_t(NULL, &b.nodes, box_texture_graph_node_t);
     ecs_vec_fini_t(NULL, &b.params, uint8_t);
     ecs_vec_fini_t(NULL, &b.textures, box_texture_graph_texture_t);
