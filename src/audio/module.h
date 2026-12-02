@@ -938,8 +938,7 @@ typedef struct box_audio_macros_t {
 /** The state of the module in a world */
 typedef struct box_audio_module_t {
     ecs_query_t *buses;           /**< AudioBus, disabled ones included */
-    ecs_query_t *sources;         /**< AudioSource without AudioSpatial, disabled ones included */
-    ecs_query_t *spatial;         /**< AudioSource with AudioSpatial, change detected */
+    ecs_query_t *sources;         /**< AudioSource, disabled ones included, change detected */
     ecs_query_t *listeners;       /**< AudioListener with WorldTransform */
     ecs_query_t *views;           /**< Enabled views, for a camera that listens */
     ecs_query_t *sounds;          /**< AudioPcm */
@@ -1015,7 +1014,7 @@ typedef struct box_audio_module_t {
     box_audio_macros_t macros;    /**< The macros and their maps */
     box_audio_song_t song;           /**< The song of AudioSong */
     bool listener_warned;         /**< The warning of several listeners was logged */
-    bool spatial_dirty;           /**< Update every spatial source, not only changed ones */
+    bool sources_dirty;           /**< Update every source, not only changed ones */
     bool waiting;                 /**< The page waited for a gesture in the last frame */
     double time;                  /**< Seconds of output since the module started */
     float rate;                   /**< Frames per second of the output */

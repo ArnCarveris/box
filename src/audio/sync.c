@@ -87,7 +87,7 @@ static void box_audio_reset(
     state->voices_stolen = 0;
     state->voices_refused = 0;
     box_audio_music_reset(state);
-    state->spatial_dirty = true;
+    state->sources_dirty = true;
     ecs_os_memset_n(state->meters, 0, box_audio_meter_window_t, BOX_AUDIO_BUS_MAX);
     if (state->capture.path && state->capture.serial) {
         ecs_err("box.audio: the output changed, the capture of '%s' is dropped",
@@ -173,7 +173,7 @@ static void box_audio_events(
 
                 if (v) {
                     ecs_map_remove(&state->voices, e->id);
-                    state->spatial_dirty = true;
+                    state->sources_dirty = true;
                 }
 
                 AudioVoice *voice = src && ecs_is_alive(world, src) ?
@@ -273,6 +273,7 @@ static void box_audio_synths(
                 }
 
                 state->sound_used[s[i].id] = 1;
+                state->sources_dirty = true;
             }
 
             if (box_audio_reserve(state)) {
@@ -349,7 +350,7 @@ static void box_audio_sounds(
             s[i].id = box_audio_sound_send(state, t, ecs_vec_first_t(&pcm[i].samples, float),
                 frames, channels, pcm[i].sample_rate);
             s[i].serial = state->serial;
-            state->spatial_dirty |= s[i].id != 0;
+            state->sources_dirty |= s[i].id != 0;
         }
     }
 
@@ -362,7 +363,7 @@ static void box_audio_sounds(
         sample->id = box_audio_sound_send(state, t, sample->data, sample->frames,
             sample->channels, sample->sample_rate);
         sample->serial = state->serial;
-        state->spatial_dirty |= sample->id != 0;
+        state->sources_dirty |= sample->id != 0;
     }
 
     box_audio_wavetables(world, state, t);
@@ -685,31 +686,6 @@ done:
     return;
 }
 
-/** Update the voices of every source.
- *
- * @param world The world
- * @param state The state
- * @param waiting Whether the page waits for a gesture
- */
-static void box_audio_sources(
-    ecs_world_t *world,
-    box_audio_module_t *state,
-    bool waiting)
-{
-    ecs_iter_t it = ecs_query_iter(world, state->sources);
-    int32_t i;
-    while (ecs_query_next(&it)) {
-        AudioSource *src = ecs_field(&it, AudioSource, 0);
-        AudioVoice *v = ecs_field(&it, AudioVoice, 1);
-        const AudioOutput *out = ecs_field(&it, AudioOutput, 2);
-        bool muted = ecs_table_has_id(world, it.table, EcsDisabled);
-        for (i = 0; i < it.count; i ++) {
-            box_audio_source(world, state, it.entities[i], &src[i], out ? &out[i] : NULL,
-                &v[i], muted, waiting, NULL);
-        }
-    }
-}
-
 /** Compute where a spatial source is heard from the listener.
  *
  * @param state The state
@@ -733,44 +709,48 @@ static box_audio_place_t box_audio_place(
     return result;
 }
 
-/** Update the voices of the spatial sources whose table changed, every one when the listener
- * moved or something they depend on changed, and the ones whose static transform moved.
+/** Update the voices of the sources whose table changed, every one when the listener moved
+ * or something they depend on changed, and the spatial ones whose static transform moved.
  *
  * @param world The world
  * @param state The state
  * @param waiting Whether the page waits for a gesture
  */
-static void box_audio_spatial_sources(
+static void box_audio_sources(
     ecs_world_t *world,
     box_audio_module_t *state,
     bool waiting)
 {
-    ecs_iter_t it = ecs_query_iter(world, state->spatial);
+    ecs_iter_t it = ecs_query_iter(world, state->sources);
     ecs_entity_t *moved = ecs_vec_first(&state->moved);
     int32_t i;
     while (ecs_query_next(&it)) {
-        bool spread = box_transform_spread(world, it.table);
-        if (!state->spatial_dirty && !ecs_iter_changed(&it) && !spread) {
+        const AudioSpatial *spatial = ecs_field(&it, AudioSpatial, 3);
+        bool spread = spatial && box_transform_spread(world, it.table);
+        if (!state->sources_dirty && !ecs_iter_changed(&it) && !spread) {
             ecs_iter_skip(&it);
             continue;
         }
 
         AudioSource *src = ecs_field(&it, AudioSource, 0);
         AudioVoice *v = ecs_field(&it, AudioVoice, 1);
-        const AudioSpatial *spatial = ecs_field(&it, AudioSpatial, 2);
-        const WorldTransform *wt = ecs_field(&it, WorldTransform, 3);
-        const AudioOutput *out = ecs_field(&it, AudioOutput, 4);
+        const AudioOutput *out = ecs_field(&it, AudioOutput, 2);
+        const WorldTransform *wt = ecs_field(&it, WorldTransform, 4);
         bool muted = ecs_table_has_id(world, it.table, EcsDisabled);
         for (i = 0; i < it.count; i ++) {
             WorldTransform buf;
-            box_audio_place_t place = box_audio_place(state, &spatial[i], spread ?
-                box_transform_world(world, it.entities[i], &buf) : wt ? &wt[i] : NULL);
+            box_audio_place_t place;
+            if (spatial) {
+                place = box_audio_place(state, &spatial[i], spread ?
+                    box_transform_world(world, it.entities[i], &buf) : wt ? &wt[i] : NULL);
+            }
+
             box_audio_source(world, state, it.entities[i], &src[i], out ? &out[i] : NULL,
-                &v[i], muted, waiting, &place);
+                &v[i], muted, waiting, spatial ? &place : NULL);
         }
     }
 
-    for (i = 0; !state->spatial_dirty && i < ecs_vec_count(&state->moved); i ++) {
+    for (i = 0; !state->sources_dirty && i < ecs_vec_count(&state->moved); i ++) {
         ecs_entity_t e = moved[i];
         if (!ecs_is_alive(world, e) || ecs_has_id(world, e, EcsPrefab)) {
             continue;
@@ -1225,7 +1205,7 @@ static void BoxAudioSync(
     waiting = t && t->state(t) == BOX_AUDIO_STATE_WAITING;
     if (waiting != state->waiting) {
         state->waiting = waiting;
-        state->spatial_dirty = true;
+        state->sources_dirty = true;
     }
 
     box_audio_listener_find(world, state, &listener);
@@ -1233,7 +1213,7 @@ static void BoxAudioSync(
         !box_transform_equal(&listener.t, &state->listener.t))
     {
         state->listener = listener;
-        state->spatial_dirty = true;
+        state->sources_dirty = true;
         listener_moved = true;
     }
 
@@ -1252,9 +1232,8 @@ static void BoxAudioSync(
         box_audio_effects_sync(world, state, t);
         box_audio_sounds(world, state, t);
         state->rate = t->sample_rate;
-        box_audio_sources(world, state, waiting);
         box_audio_music_update(world, state, t, waiting);
-        box_audio_spatial_sources(world, state, waiting);
+        box_audio_sources(world, state, waiting);
         if (listener_moved) {
             box_audio_spatial_oneshots(state);
         }
@@ -1267,7 +1246,7 @@ static void BoxAudioSync(
         box_audio_timeline_update(world, state, t, waiting);
         box_audio_timeline_quantized(world, state, waiting);
         box_audio_meter_job_sync(state, serial);
-        state->spatial_dirty = false;
+        state->sources_dirty = false;
     } else {
         box_audio_music_update(world, state, NULL, false);
         ecs_vec_clear(&state->moved);
@@ -1345,6 +1324,20 @@ done:
     return;
 }
 
+/** Update every source when the AudioOutput of an entity that is not a source changes, such as
+ * the one of a sound its sources play on.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioOutputChange(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    if (!ecs_is_fini(it->world)) {
+        state->sources_dirty = true;
+    }
+}
+
 /** Release the sound of changed or removed samples, and of removed synth sounds. Voices that
  * play changed samples finish first, one shots of removed ones fade out as sources of a
  * deleted sound do.
@@ -1374,7 +1367,7 @@ static void BoxAudioPcmChange(
         }
     }
 
-    state->spatial_dirty = true;
+    state->sources_dirty = true;
 
 done:
     return;
@@ -1456,21 +1449,10 @@ void box_audio_sync_init(
             { .id = ecs_id(AudioSource), .src.id = EcsSelf },
             { .id = ecs_id(AudioVoice), .src.id = EcsSelf },
             { .id = ecs_id(AudioOutput), .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(AudioSpatial), .src.id = EcsSelf, .oper = EcsNot }
-        },
-        .flags = EcsQueryMatchDisabled,
-        .cache_kind = EcsQueryCacheAuto
-    });
-
-    state->spatial = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "SpatialSources" }),
-        .terms = {
-            { .id = ecs_id(AudioSource), .src.id = EcsSelf },
-            { .id = ecs_id(AudioVoice), .src.id = EcsSelf },
-            { .id = ecs_id(AudioSpatial), .inout = EcsIn, .src.id = EcsSelf },
-            { .id = ecs_id(WorldTransform), .inout = EcsIn, .src.id = EcsSelf,
+            { .id = ecs_id(AudioSpatial), .inout = EcsIn, .src.id = EcsSelf,
                 .oper = EcsOptional },
-            { .id = ecs_id(AudioOutput), .inout = EcsIn, .oper = EcsOptional }
+            { .id = ecs_id(WorldTransform), .inout = EcsIn, .src.id = EcsSelf,
+                .oper = EcsOptional }
         },
         .flags = EcsQueryMatchDisabled | EcsQueryDetectChanges,
         .cache_kind = EcsQueryCacheAuto
@@ -1561,6 +1543,16 @@ void box_audio_sync_init(
         .query.terms = {{ .id = ecs_id(AudioSource), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
         .callback = BoxAudioSourceRemove,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OutputChange" }),
+        .query.flags = EcsQueryMatchPrefab,
+        .query.terms = {{ .id = ecs_id(AudioOutput), .src.id = EcsSelf },
+            { .id = ecs_id(AudioSource), .src.id = EcsSelf, .oper = EcsNot }},
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxAudioOutputChange,
         .ctx = state
     });
 

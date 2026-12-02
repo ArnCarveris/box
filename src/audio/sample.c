@@ -289,7 +289,8 @@ int32_t box_audio_sample_count(
     return state ? ecs_vec_count(&state->samples) : 0;
 }
 
-/** Take the sample of the path of every set SoundFile and release the previous one.
+/** Take the sample of the path of every set SoundFile and release the previous one, and update
+ * the sources, whose sound changed.
  *
  * @param it The iterator of the observer
  */
@@ -299,6 +300,7 @@ static void BoxAudioSoundFileSet(
     box_audio_module_t *state = it->ctx;
     const SoundFile *files = ecs_field(it, SoundFile, 0);
     int32_t i;
+    state->sources_dirty = true;
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
         AudioSample *s = ecs_get_mut(it->world, e, AudioSample);
@@ -328,7 +330,8 @@ static void BoxAudioSoundFileSet(
     }
 }
 
-/** Release the sample of every removed SoundFile, on deletes too.
+/** Release the sample of every removed SoundFile, on deletes too, and update the sources,
+ * whose sound went away.
  *
  * @param it The iterator of the observer
  */
@@ -342,6 +345,7 @@ static void BoxAudioSoundFileRemove(
         goto done;
     }
 
+    state->sources_dirty = true;
     for (i = 0; i < it->count; i ++) {
         AudioSample *s = ecs_get_mut(it->world, it->entities[i], AudioSample);
         if (s && s->sample) {
