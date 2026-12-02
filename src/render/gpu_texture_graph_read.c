@@ -434,8 +434,7 @@ void box_gpu_tg_copies(
             continue;
         }
 
-        tex = ev || graph->written
-            ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, graph->handle) : NULL;
+        tex = ev || graph->written ? box_gpu_texture_get(gpu, graph->handle) : NULL;
         if (tex) {
             box_gpu_tg_copy(gpu, encoder, r, tex->texture,
                 box_gpu_tg_image_format(graph->desc.format), 0,

@@ -301,7 +301,7 @@ void box_gpu_impostor_render(
     for (i = 0; i < reads; i ++) {
         const box_render_impostor_read_t *r = ecs_vec_get_t(
             &packet->impostor_reads, box_render_impostor_read_t, i);
-        box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, r->atlas);
+        box_gpu_texture_t *tex = box_gpu_texture_get(gpu, r->atlas);
         if (tex) {
             captures[i] = box_gpu_capture_texture(gpu, encoder, tex->texture);
         } else {

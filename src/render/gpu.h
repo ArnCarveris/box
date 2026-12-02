@@ -538,6 +538,52 @@ void box_gpu_texture_mips(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
+/** Create a 2D view of a range of mip levels of one layer of a texture. An sRGB view leaves out
+ * the storage usage of the texture, which sRGB formats do not have.
+ *
+ * @param texture The texture
+ * @param format Format of the view
+ * @param level First mip level
+ * @param count Mip levels of the view
+ * @param layer Array layer of the view
+ * @return The view
+ */
+WGPUTextureView box_gpu_texture_level_view(
+    WGPUTexture texture,
+    WGPUTextureFormat format,
+    uint32_t level,
+    uint32_t count,
+    uint32_t layer);
+
+/** Create a 2D texture with its linear and sRGB views and a new serial. An RGBA8Unorm texture
+ * has an sRGB view; the sRGB view of another format is a second view as stored.
+ *
+ * @param gpu The backend
+ * @param width Width of the first level
+ * @param height Height of the first level
+ * @param format Format of the texture
+ * @param mips Mip levels
+ * @param usage Usage of the texture
+ * @return The texture, not in the map of the handles
+ */
+box_gpu_texture_t* box_gpu_texture_create(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format,
+    uint32_t mips,
+    WGPUTextureUsage usage);
+
+/** Get the texture of a handle.
+ *
+ * @param gpu The backend
+ * @param handle Texture handle
+ * @return The texture, NULL for 0, a target handle or a handle without one
+ */
+box_gpu_texture_t* box_gpu_texture_get(
+    const box_gpu_t *gpu,
+    uint32_t handle);
+
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
  * (unless R8Unorm) and a full mip chain (one level for R32Float and RGBA32Float, which are not
  * filterable) when the handle has none of the size and format; a replaced image of the handle

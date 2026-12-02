@@ -29,24 +29,6 @@ static const uint8_t box_gpu_white[4] = { 255, 255, 255, 255 };
 /** Pixel of the default normal layer, a normal along the surface normal */
 static const uint8_t box_gpu_flat[4] = { 128, 128, 255, 255 };
 
-/** Color space the mip levels of a texture are averaged in */
-typedef enum box_gpu_mip_space_t {
-    BOX_GPU_MIP_UNKNOWN,    /**< No layer bound the texture yet */
-    BOX_GPU_MIP_LINEAR,     /**< As stored, for the ORM, normal and distance layers */
-    BOX_GPU_MIP_SRGB        /**< In linear light through the sRGB view, for the color layers */
-} box_gpu_mip_space_t;
-
-/** A texture of the backend with the color space of its mip levels */
-typedef struct box_gpu_texture_entry_t {
-    box_gpu_texture_t base;     /**< The texture, first so the entry is used as one */
-    box_gpu_mip_space_t space;  /**< Space of the generated levels or of the layer that binds it */
-    bool single;                /**< BOX_GPU_TEXTURE_SINGLE, whose levels average stored values */
-    uint32_t serial;            /**< Serial of the image it holds, unique across textures, which
-                                 *   the blend arrays and groups compare */
-    WGPUTextureFormat format;   /**< Format of the texture of a texture graph, undefined for
-                                 *   an uploaded image */
-} box_gpu_texture_entry_t;
-
 /** Count the mip levels of a full chain.
  *
  * @param width Width of the first level
@@ -66,27 +48,19 @@ static uint32_t box_gpu_mip_count(
     return result;
 }
 
-/** Create a view of a range of mip levels of a texture. An sRGB view leaves out the storage
- * usage of the texture, which sRGB formats do not have.
- *
- * @param texture The texture
- * @param format Format of the view
- * @param level First mip level
- * @param count Mip levels of the view
- * @return The view
- */
-static WGPUTextureView box_gpu_texture_view(
+WGPUTextureView box_gpu_texture_level_view(
     WGPUTexture texture,
     WGPUTextureFormat format,
     uint32_t level,
-    uint32_t count)
+    uint32_t count,
+    uint32_t layer)
 {
     WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
     desc.format = format;
     desc.dimension = WGPUTextureViewDimension_2D;
     desc.baseMipLevel = level;
     desc.mipLevelCount = count;
-    desc.baseArrayLayer = 0;
+    desc.baseArrayLayer = layer;
     desc.arrayLayerCount = 1;
     desc.aspect = WGPUTextureAspect_All;
     if (format == BOX_GPU_TEXTURE_SRGB) {
@@ -94,6 +68,50 @@ static WGPUTextureView box_gpu_texture_view(
     }
 
     return wgpuTextureCreateView(texture, &desc);
+}
+
+box_gpu_texture_t* box_gpu_texture_create(
+    box_gpu_t *gpu,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format,
+    uint32_t mips,
+    WGPUTextureUsage usage)
+{
+    box_gpu_texture_t *result = ecs_os_calloc_t(box_gpu_texture_t);
+    bool rgba8 = format == BOX_GPU_TEXTURE_FORMAT;
+    WGPUTextureFormat srgb = rgba8 ? BOX_GPU_TEXTURE_SRGB : format;
+    result->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = usage,
+        .dimension = WGPUTextureDimension_2D,
+        .size = { width, height, 1 },
+        .format = format,
+        .mipLevelCount = mips,
+        .sampleCount = 1,
+        .viewFormatCount = rgba8 ? 1 : 0,
+        .viewFormats = rgba8 ? &srgb : NULL
+    });
+    result->linear = box_gpu_texture_level_view(result->texture, format, 0, mips, 0);
+    result->srgb = box_gpu_texture_level_view(result->texture, srgb, 0, mips, 0);
+    result->format = format;
+    result->width = width;
+    result->height = height;
+    result->mips = mips;
+    result->serial = ++ gpu->texture_serial;
+    result->single = format == BOX_GPU_TEXTURE_SINGLE;
+    result->space = result->single ? BOX_GPU_MIP_LINEAR : BOX_GPU_MIP_UNKNOWN;
+    result->mipped = mips == 1;
+
+    return result;
+}
+
+box_gpu_texture_t* box_gpu_texture_get(
+    const box_gpu_t *gpu,
+    uint32_t handle)
+{
+    return handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
+        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
+        : NULL;
 }
 
 /** Create a texture and upload its first mip level.
@@ -113,33 +131,11 @@ static box_gpu_texture_t* box_gpu_texture_new(
     const uint8_t *pixels,
     bool single)
 {
-    box_gpu_texture_entry_t *entry = ecs_os_calloc_t(box_gpu_texture_entry_t);
-    box_gpu_texture_t *result = &entry->base;
-    WGPUTextureFormat format = single ? BOX_GPU_TEXTURE_SINGLE : BOX_GPU_TEXTURE_FORMAT;
-    WGPUTextureFormat srgb = single ? BOX_GPU_TEXTURE_SINGLE : BOX_GPU_TEXTURE_SRGB;
     uint32_t texel = single ? 1 : 4;
-    result->mips = box_gpu_mip_count(width, height);
-    WGPUTextureDescriptor desc = {
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
-            WGPUTextureUsage_RenderAttachment,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { width, height, 1 },
-        .format = format,
-        .mipLevelCount = result->mips,
-        .sampleCount = 1,
-        .viewFormatCount = single ? 0 : 1,
-        .viewFormats = single ? NULL : &srgb
-    };
-    entry->single = single;
-    entry->serial = ++ gpu->texture_serial;
-    if (single) {
-        entry->space = BOX_GPU_MIP_LINEAR;
-    }
-
-    result->texture = wgpuDeviceCreateTexture(gpu->device, &desc);
-    result->linear = box_gpu_texture_view(result->texture, format, 0, result->mips);
-    result->srgb = box_gpu_texture_view(result->texture, srgb, 0, result->mips);
-    result->mipped = result->mips == 1;
+    box_gpu_texture_t *result = box_gpu_texture_create(gpu, width, height,
+        single ? BOX_GPU_TEXTURE_SINGLE : BOX_GPU_TEXTURE_FORMAT, box_gpu_mip_count(width, height),
+        WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
+            WGPUTextureUsage_RenderAttachment);
     WGPUTexelCopyTextureInfo dst = {
         .texture = result->texture,
         .aspect = WGPUTextureAspect_All
@@ -331,26 +327,9 @@ static box_gpu_texture_t* box_gpu_texture_single(
     uint32_t width,
     uint32_t height)
 {
-    box_gpu_texture_entry_t *entry = ecs_os_calloc_t(box_gpu_texture_entry_t);
-    box_gpu_texture_t *result = &entry->base;
-    WGPUTextureFormat srgb = BOX_GPU_TEXTURE_SRGB;
-    WGPUTextureDescriptor desc = {
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { width, height, 1 },
-        .format = BOX_GPU_TEXTURE_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1,
-        .viewFormatCount = 1,
-        .viewFormats = &srgb
-    };
-    entry->space = BOX_GPU_MIP_LINEAR;
-    entry->serial = ++ gpu->texture_serial;
-    result->mips = 1;
-    result->mipped = true;
-    result->texture = wgpuDeviceCreateTexture(gpu->device, &desc);
-    result->linear = box_gpu_texture_view(result->texture, BOX_GPU_TEXTURE_FORMAT, 0, 1);
-    result->srgb = box_gpu_texture_view(result->texture, srgb, 0, 1);
+    box_gpu_texture_t *result = box_gpu_texture_create(gpu, width, height,
+        BOX_GPU_TEXTURE_FORMAT, 1, WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst);
+    result->space = BOX_GPU_MIP_LINEAR;
 
     return result;
 }
@@ -375,8 +354,7 @@ static void box_gpu_texture_update(
         goto done;
     }
 
-    if (tex && (tex->mips != 1 || wgpuTextureGetWidth(tex->texture) != width ||
-        wgpuTextureGetHeight(tex->texture) != height))
+    if (tex && (tex->mips != 1 || tex->width != width || tex->height != height))
     {
         box_gpu_materials_clear(gpu);
         ecs_map_remove(&gpu->textures, handle);
@@ -402,7 +380,7 @@ static void box_gpu_texture_update(
     WGPUExtent3D extent = { region->width, region->height, 1 };
     wgpuQueueWriteTexture(gpu->queue, &dst, region + 1,
         (size_t)region->width * region->height * 4, &layout, &extent);
-    ((box_gpu_texture_entry_t*)tex)->serial = ++ gpu->texture_serial;
+    tex->serial = ++ gpu->texture_serial;
 done:
     return;
 }
@@ -422,7 +400,7 @@ void box_gpu_texture_apply(
     box_gpu_mip_space_t space = BOX_GPU_MIP_UNKNOWN;
     box_gpu_materials_clear(gpu);
     if (tex) {
-        space = ((box_gpu_texture_entry_t*)tex)->space;
+        space = tex->space;
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(tex);
         gpu->texture_serial ++;
@@ -435,7 +413,7 @@ void box_gpu_texture_apply(
     tex = box_gpu_texture_new(gpu, desc->width, desc->height, (const uint8_t*)(desc + 1),
         desc->single_channel);
     if (!desc->single_channel) {
-        ((box_gpu_texture_entry_t*)tex)->space = space;
+        tex->space = space;
     }
 
     ecs_map_insert_ptr(&gpu->textures, handle, tex);
@@ -456,47 +434,30 @@ box_gpu_texture_t* box_gpu_texture_output(
     bool color)
 {
     box_gpu_texture_t *result = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
-    box_gpu_texture_entry_t *entry = (box_gpu_texture_entry_t*)result;
     box_gpu_mip_space_t space = BOX_GPU_MIP_UNKNOWN;
     bool rgba8 = format == BOX_GPU_TEXTURE_FORMAT;
-    WGPUTextureFormat srgb = rgba8 ? BOX_GPU_TEXTURE_SRGB : format;
-    if (result && entry->format == format && wgpuTextureGetWidth(result->texture) == width &&
-        wgpuTextureGetHeight(result->texture) == height)
+    if (result && result->output && result->format == format && result->width == width &&
+        result->height == height)
     {
         goto done;
     }
 
     box_gpu_materials_clear(gpu);
     if (result) {
-        space = entry->space;
+        space = result->space;
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(result);
     }
 
-    entry = ecs_os_calloc_t(box_gpu_texture_entry_t);
-    result = &entry->base;
-    result->mips = format == WGPUTextureFormat_R32Float ||
-        format == WGPUTextureFormat_RGBA32Float ? 1 : box_gpu_mip_count(width, height);
-    WGPUTextureDescriptor desc = {
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
+    result = box_gpu_texture_create(gpu, width, height, format,
+        format == WGPUTextureFormat_R32Float || format == WGPUTextureFormat_RGBA32Float
+            ? 1 : box_gpu_mip_count(width, height),
+        WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst |
             WGPUTextureUsage_CopySrc | WGPUTextureUsage_RenderAttachment |
-            (format != BOX_GPU_TEXTURE_SINGLE ? WGPUTextureUsage_StorageBinding : 0),
-        .dimension = WGPUTextureDimension_2D,
-        .size = { width, height, 1 },
-        .format = format,
-        .mipLevelCount = result->mips,
-        .sampleCount = 1,
-        .viewFormatCount = rgba8 ? 1 : 0,
-        .viewFormats = rgba8 ? &srgb : NULL
-    };
-    entry->format = format;
-    entry->single = format == BOX_GPU_TEXTURE_SINGLE;
-    entry->serial = ++ gpu->texture_serial;
-    entry->space = entry->single || !rgba8 ? BOX_GPU_MIP_LINEAR
+            (format != BOX_GPU_TEXTURE_SINGLE ? WGPUTextureUsage_StorageBinding : 0));
+    result->output = true;
+    result->space = result->single || !rgba8 ? BOX_GPU_MIP_LINEAR
         : color ? BOX_GPU_MIP_SRGB : space;
-    result->texture = wgpuDeviceCreateTexture(gpu->device, &desc);
-    result->linear = box_gpu_texture_view(result->texture, format, 0, result->mips);
-    result->srgb = box_gpu_texture_view(result->texture, srgb, 0, result->mips);
     result->mipped = true;
     ecs_map_insert_ptr(&gpu->textures, handle, result);
 done:
@@ -513,7 +474,7 @@ void box_gpu_texture_output_written(
         goto done;
     }
 
-    ((box_gpu_texture_entry_t*)tex)->serial = ++ gpu->texture_serial;
+    tex->serial = ++ gpu->texture_serial;
     if (tex->mips == 1 || !tex->mipped) {
         goto done;
     }
@@ -539,7 +500,7 @@ done:
 static bool box_gpu_texture_filterable(
     const box_gpu_texture_t *tex)
 {
-    WGPUTextureFormat format = ((const box_gpu_texture_entry_t*)tex)->format;
+    WGPUTextureFormat format = tex->format;
 
     return format != WGPUTextureFormat_R32Float && format != WGPUTextureFormat_RGBA32Float;
 }
@@ -548,11 +509,9 @@ uint32_t box_gpu_texture_serial(
     box_gpu_t *gpu,
     uint32_t handle)
 {
-    box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-        : NULL;
+    box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
 
-    return tex ? ((box_gpu_texture_entry_t*)tex)->serial : 0;
+    return tex ? tex->serial : 0;
 }
 
 WGPUTextureView box_gpu_texture_sampled_view(
@@ -560,9 +519,7 @@ WGPUTextureView box_gpu_texture_sampled_view(
     uint32_t handle,
     bool linear)
 {
-    box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-        : NULL;
+    box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
     box_gpu_target_t *target = handle & BOX_RENDER_TEXTURE_TARGET
         ? ecs_map_get_deref(&gpu->targets, box_gpu_target_t, handle & ~BOX_RENDER_TEXTURE_TARGET)
         : NULL;
@@ -590,10 +547,10 @@ bool box_gpu_texture_output_blit(
     WGPUTextureView src)
 {
     box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
-    box_gpu_texture_entry_t *entry = (box_gpu_texture_entry_t*)tex;
-    WGPURenderPipeline pipeline = tex ? box_gpu_blit_pipeline(gpu, entry->format) : NULL;
+    WGPURenderPipeline pipeline = tex && tex->output
+        ? box_gpu_blit_pipeline(gpu, tex->format) : NULL;
     if (pipeline) {
-        WGPUTextureView dst = box_gpu_texture_view(tex->texture, entry->format, 0, 1);
+        WGPUTextureView dst = box_gpu_texture_level_view(tex->texture, tex->format, 0, 1, 0);
         box_gpu_texture_blit(gpu, encoder, pipeline, src, dst);
         wgpuTextureViewRelease(dst);
     }
@@ -664,20 +621,19 @@ static void box_gpu_texture_mip_chain(
     box_gpu_mip_space_t space,
     WGPUCommandEncoder encoder)
 {
-    if (((box_gpu_texture_entry_t*)tex)->single) {
+    if (tex->single) {
         space = BOX_GPU_MIP_LINEAR;
     }
 
-    WGPUTextureFormat stored = ((box_gpu_texture_entry_t*)tex)->format;
-    WGPUTextureFormat format = ((box_gpu_texture_entry_t*)tex)->single
+    WGPUTextureFormat format = tex->single
         ? BOX_GPU_TEXTURE_SINGLE
-        : stored && stored != BOX_GPU_TEXTURE_FORMAT ? stored
+        : tex->format != BOX_GPU_TEXTURE_FORMAT ? tex->format
         : space == BOX_GPU_MIP_SRGB ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
     WGPURenderPipeline pipeline = box_gpu_blit_pipeline(gpu, format);
     uint32_t level;
     for (level = 1; pipeline && level < tex->mips; level ++) {
-        WGPUTextureView src = box_gpu_texture_view(tex->texture, format, level - 1, 1);
-        WGPUTextureView dst = box_gpu_texture_view(tex->texture, format, level, 1);
+        WGPUTextureView src = box_gpu_texture_level_view(tex->texture, format, level - 1, 1, 0);
+        WGPUTextureView dst = box_gpu_texture_level_view(tex->texture, format, level, 1, 0);
         box_gpu_texture_blit(gpu, encoder, pipeline, src, dst);
         wgpuTextureViewRelease(src);
         wgpuTextureViewRelease(dst);
@@ -685,7 +641,7 @@ static void box_gpu_texture_mip_chain(
 
     if (pipeline) {
         tex->mipped = true;
-        ((box_gpu_texture_entry_t*)tex)->space = space;
+        tex->space = space;
     }
 }
 
@@ -712,11 +668,9 @@ static void box_gpu_texture_mips_usage(
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
         for (slot = 0; slot < BOX_GPU_COLOR_LAYERS; slot ++) {
             uint32_t handle = b->textures[slot];
-            box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-                ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-                : NULL;
-            if (tex && !tex->mipped && !((box_gpu_texture_entry_t*)tex)->single) {
-                ((box_gpu_texture_entry_t*)tex)->space = BOX_GPU_MIP_SRGB;
+            box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
+            if (tex && !tex->mipped && !tex->single) {
+                tex->space = BOX_GPU_MIP_SRGB;
             }
         }
 
@@ -724,11 +678,9 @@ static void box_gpu_texture_mips_usage(
             ? box_render_packet_data(packet, b->blend_layers) : NULL;
         for (slot = 0; r && slot < (int32_t)r->count && slot < BOX_RENDER_BLEND_SLICES; slot ++) {
             uint32_t handle = r->layers[slot][BOX_RENDER_BLEND_ALBEDO];
-            box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-                ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-                : NULL;
-            if (tex && !tex->mipped && !((box_gpu_texture_entry_t*)tex)->single) {
-                ((box_gpu_texture_entry_t*)tex)->space = BOX_GPU_MIP_SRGB;
+            box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
+            if (tex && !tex->mipped && !tex->single) {
+                tex->space = BOX_GPU_MIP_SRGB;
             }
         }
     }
@@ -749,13 +701,12 @@ void box_gpu_texture_mips(
     for (i = 0; i < count; i ++) {
         uint32_t handle = *ecs_vec_get_t(&gpu->mips, uint32_t, i);
         box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
-        box_gpu_texture_entry_t *entry = (box_gpu_texture_entry_t*)tex;
         if (!tex || tex->mipped) {
             continue;
         }
 
-        if (entry->space == BOX_GPU_MIP_UNKNOWN) {
-            entry->space = BOX_GPU_MIP_LINEAR;
+        if (tex->space == BOX_GPU_MIP_UNKNOWN) {
+            tex->space = BOX_GPU_MIP_LINEAR;
         }
 
         if (passes && passes + tex->mips > BOX_GPU_MIP_PASSES) {
@@ -765,7 +716,7 @@ void box_gpu_texture_mips(
         }
 
         passes += tex->mips;
-        box_gpu_texture_mip_chain(gpu, tex, entry->space, encoder);
+        box_gpu_texture_mip_chain(gpu, tex, tex->space, encoder);
         if (!tex->mipped) {
             *ecs_vec_get_t(&gpu->mips, uint32_t, kept ++) = handle;
         }
@@ -956,17 +907,14 @@ void box_gpu_material_mips(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_COLOR_LAYERS; i ++) {
-        box_gpu_texture_t *tex = textures[i] && !(textures[i] & BOX_RENDER_TEXTURE_TARGET)
-            ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, textures[i])
-            : NULL;
-        box_gpu_texture_entry_t *entry = (box_gpu_texture_entry_t*)tex;
-        if (!tex || tex->mips == 1 || !tex->mipped || entry->single ||
-            entry->space == BOX_GPU_MIP_SRGB)
+        box_gpu_texture_t *tex = box_gpu_texture_get(gpu, textures[i]);
+        if (!tex || tex->mips == 1 || !tex->mipped || tex->single ||
+            tex->space == BOX_GPU_MIP_SRGB)
         {
             continue;
         }
 
-        entry->space = BOX_GPU_MIP_SRGB;
+        tex->space = BOX_GPU_MIP_SRGB;
         tex->mipped = false;
         *ecs_vec_append_t(NULL, &gpu->mips, uint32_t) = textures[i];
     }
@@ -986,9 +934,7 @@ WGPUTextureView box_gpu_material_view(
     uint32_t handle,
     int32_t slot)
 {
-    box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-        : NULL;
+    box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
     box_gpu_target_t *target = handle & BOX_RENDER_TEXTURE_TARGET
         ? ecs_map_get_deref(&gpu->targets, box_gpu_target_t, handle & ~BOX_RENDER_TEXTURE_TARGET)
         : NULL;
@@ -1024,9 +970,7 @@ WGPUTextureView box_gpu_texture_cookie(
     box_gpu_t *gpu,
     uint32_t handle)
 {
-    box_gpu_texture_t *tex = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-        : NULL;
+    box_gpu_texture_t *tex = box_gpu_texture_get(gpu, handle);
     box_gpu_texture_graph_sampled(gpu, handle);
 
     return tex && box_gpu_texture_filterable(tex) ? tex->linear : NULL;
@@ -1137,9 +1081,7 @@ box_gpu_texture_t* box_gpu_blend_source(
     box_gpu_t *gpu,
     uint32_t handle)
 {
-    box_gpu_texture_t *result = handle && !(handle & BOX_RENDER_TEXTURE_TARGET)
-        ? ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle)
-        : NULL;
+    box_gpu_texture_t *result = box_gpu_texture_get(gpu, handle);
 
     return result && box_gpu_texture_filterable(result) ? result : NULL;
 }
@@ -1156,7 +1098,7 @@ uint32_t box_gpu_blend_serial(
 {
     box_gpu_texture_t *tex = box_gpu_blend_source(gpu, handle);
 
-    return tex ? ((box_gpu_texture_entry_t*)tex)->serial : 0;
+    return tex ? tex->serial : 0;
 }
 
 /** Get the grid mesh whose mask atlas a terrain blend binds.
@@ -1202,35 +1144,6 @@ WGPUTextureView box_gpu_blend_mask_view(
     return m ? m->terrain_mask_view : mask ? mask->linear : gpu->white->linear;
 }
 
-/** Create a view of one level of one slice of a texture array.
- *
- * @param texture The array
- * @param format Format of the view
- * @param level Mip level
- * @param slice Array layer
- * @return The view
- */
-static WGPUTextureView box_gpu_blend_slice(
-    WGPUTexture texture,
-    WGPUTextureFormat format,
-    uint32_t level,
-    uint32_t slice)
-{
-    WGPUTextureViewDescriptor desc = WGPU_TEXTURE_VIEW_DESCRIPTOR_INIT;
-    desc.format = format;
-    desc.dimension = WGPUTextureViewDimension_2D;
-    desc.baseMipLevel = level;
-    desc.mipLevelCount = 1;
-    desc.baseArrayLayer = slice;
-    desc.arrayLayerCount = 1;
-    desc.aspect = WGPUTextureAspect_All;
-    if (format == BOX_GPU_TEXTURE_SRGB) {
-        desc.usage = wgpuTextureGetUsage(texture) & ~WGPUTextureUsage_StorageBinding;
-    }
-
-    return wgpuTextureCreateView(texture, &desc);
-}
-
 /** Release the texture of a blend array.
  *
  * @param gpu The backend
@@ -1271,10 +1184,10 @@ static void box_gpu_blend_array_build(
     uint32_t width = 1, height = 1, largest, mips, s, level;
     for (s = 0; s < a->count; s ++) {
         src[s] = box_gpu_blend_source(gpu, a->sources[s]);
-        a->serials[s] = src[s] ? ((box_gpu_texture_entry_t*)src[s])->serial : 0;
+        a->serials[s] = src[s] ? src[s]->serial : 0;
         if (src[s]) {
-            uint32_t w = wgpuTextureGetWidth(src[s]->texture);
-            uint32_t h = wgpuTextureGetHeight(src[s]->texture);
+            uint32_t w = src[s]->width;
+            uint32_t h = src[s]->height;
             width = w > width ? w : width;
             height = h > height ? h : height;
         }
@@ -1345,17 +1258,14 @@ static void box_gpu_blend_array_build(
             tex = (a->flat >> s) & 1u ? gpu->flat : gpu->white;
         }
 
-        const box_gpu_texture_entry_t *entry = (const box_gpu_texture_entry_t*)tex;
-        WGPUTextureFormat from = entry->single ? BOX_GPU_TEXTURE_SINGLE : format;
-        if (!entry->single && entry->format != WGPUTextureFormat_Undefined &&
-            entry->format != BOX_GPU_TEXTURE_FORMAT)
-        {
-            from = entry->format;
+        WGPUTextureFormat from = tex->single ? BOX_GPU_TEXTURE_SINGLE : format;
+        if (!tex->single && tex->format != BOX_GPU_TEXTURE_FORMAT) {
+            from = tex->format;
         }
 
-        WGPUTextureView sv = box_gpu_texture_view(tex->texture, from, 0,
-            tex->mipped ? tex->mips : 1);
-        WGPUTextureView dv = box_gpu_blend_slice(a->texture, format, 0, s);
+        WGPUTextureView sv = box_gpu_texture_level_view(tex->texture, from, 0,
+            tex->mipped ? tex->mips : 1, 0);
+        WGPUTextureView dv = box_gpu_texture_level_view(a->texture, format, 0, 1, s);
         box_gpu_texture_blit(gpu, encoder, pipeline, sv, dv);
         wgpuTextureViewRelease(sv);
         wgpuTextureViewRelease(dv);
@@ -1367,8 +1277,8 @@ static void box_gpu_blend_array_build(
                 continue;
             }
 
-            WGPUTextureView sv = box_gpu_blend_slice(a->texture, format, level - 1, s);
-            WGPUTextureView dv = box_gpu_blend_slice(a->texture, format, level, s);
+            WGPUTextureView sv = box_gpu_texture_level_view(a->texture, format, level - 1, 1, s);
+            WGPUTextureView dv = box_gpu_texture_level_view(a->texture, format, level, 1, s);
             box_gpu_texture_blit(gpu, encoder, pipeline, sv, dv);
             wgpuTextureViewRelease(sv);
             wgpuTextureViewRelease(dv);
@@ -1522,7 +1432,7 @@ static void box_gpu_blend_group_bind(
     ecs_os_memcpy(u.transforms, g->blend.transforms, ECS_SIZEOF(u.transforms));
     u.count = g->arrays[0]->count;
     u.flags = (mask ? BOX_GPU_BLEND_MASKED : 0) |
-        (mask && ((box_gpu_texture_entry_t*)mask)->single ? BOX_GPU_BLEND_SINGLE : 0) |
+        (mask && mask->single ? BOX_GPU_BLEND_SINGLE : 0) |
         (g->blend.tiles ? BOX_GPU_BLEND_TILES : 0) |
         (g->blend.terrain ? BOX_GPU_BLEND_TERRAIN : 0) |
         (terrain ? BOX_GPU_BLEND_MASKED : 0);

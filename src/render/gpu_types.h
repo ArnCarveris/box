@@ -697,15 +697,34 @@ typedef struct box_gpu_placeholder_entry_t {
     WGPUTextureView view;           /**< Its view */
 } box_gpu_placeholder_entry_t;
 
+/** Color space the mip levels of a texture are averaged in */
+typedef enum box_gpu_mip_space_t {
+    BOX_GPU_MIP_UNKNOWN,            /**< No layer bound the texture yet */
+    BOX_GPU_MIP_LINEAR,             /**< As stored, for the ORM, normal and distance layers */
+    BOX_GPU_MIP_SRGB                /**< In linear light through the sRGB view, for the color
+                                     *   layers */
+} box_gpu_mip_space_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
-    WGPUTexture texture;            /**< The texture, BOX_GPU_TEXTURE_FORMAT or
-                                     *   BOX_GPU_TEXTURE_SINGLE */
+    WGPUTexture texture;            /**< The texture */
     WGPUTextureView linear;         /**< View of every mip level as stored */
     WGPUTextureView srgb;           /**< View of every mip level decoded from sRGB, as stored
-                                     *   for a single channel texture */
+                                     *   for a format without an sRGB variant */
+    WGPUTextureFormat format;       /**< Format of the texture, BOX_GPU_TEXTURE_FORMAT or
+                                     *   BOX_GPU_TEXTURE_SINGLE for an uploaded image */
+    uint32_t width;                 /**< Width of the first level */
+    uint32_t height;                /**< Height of the first level */
     uint32_t mips;                  /**< Mip levels of the texture */
+    uint32_t serial;                /**< Serial of the image it holds, unique across textures,
+                                     *   which the blend arrays and groups compare */
+    box_gpu_mip_space_t space;      /**< Space of the generated levels or of the layer that
+                                     *   binds it */
     bool mipped;                    /**< The levels below the first were generated */
+    bool single;                    /**< BOX_GPU_TEXTURE_SINGLE, whose levels average stored
+                                     *   values */
+    bool output;                    /**< The output of a texture graph (box_gpu_texture_output),
+                                     *   not an uploaded image */
 } box_gpu_texture_t;
 
 /** Textures of the key of a material group: the layers, then the foam texture of a water batch */
