@@ -11,6 +11,7 @@
  */
 
 #include "gpu.h"
+#include "../portal/portal.h"
 #include <stdlib.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -170,6 +171,37 @@ static bool box_gpu_cull_outside(
         result = w > 0.0f && front > b->radius * size[2] &&
             2.0f * b->radius * size[0] < size[1] * front;
     }
+
+done:
+    return result;
+}
+
+/** Check whether the portal block of a frustum sees no area that owns a batch, so the frustum
+ * can skip the batch as a whole, as a VisArea that is not seen costs nothing. A portal owner is
+ * seen when either of its areas is (box_portal_block_sees).
+ *
+ * A batch without bounds tests a huge box, so it is skipped only when its areas have no entry.
+ * The box is finite, as 0 times infinity in the plane test is not a number.
+ *
+ * @param b The batch
+ * @param f The frustum
+ * @return Whether the frustum sees no area of the batch, false for a frustum without a portal
+ * block, a batch every block sees or a batch of one view
+ */
+static bool box_gpu_cull_unseen(
+    const box_render_batch_t *b,
+    const box_gpu_cull_desc_t *f)
+{
+    static const float huge_min[3] = { -1e30f, -1e30f, -1e30f };
+    static const float huge_max[3] = { 1e30f, 1e30f, 1e30f };
+    bool result = false;
+    if (!f->portals || f->portal_count <= 0 || b->area == 0 || b->view != -1) {
+        goto done;
+    }
+
+    const float *min = b->bounds ? b->min : huge_min;
+    const float *max = b->bounds ? b->max : huge_max;
+    result = !box_portal_block_sees(f->portals, b->area, min, max);
 
 done:
     return result;
@@ -1011,9 +1043,9 @@ static uint32_t box_gpu_cull_portals(
  * follow the plain ones. The opaque meshes are grouped by pipeline state and material group
  * within their phase (box_gpu_cull_sort_cmp), the rest keep packet order.
  *
- * A batch is one job with the mask of the frustums that draw it, less those that skip it by
- * its bounds (box_gpu_cull_outside) but for the one with a history, so the history is written
- * as without the bounds. Each keeps a draw that skips, so its passes still request the batch.
+ * A batch is one job for the frustums that draw it, less those that see none of its areas
+ * (box_gpu_cull_unseen) and those outside its bounds (box_gpu_cull_outside) but the one with a
+ * history, which writes it as without bounds. Each keeps a draw that skips, for its pipelines.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -1087,11 +1119,14 @@ static void box_gpu_cull_group_add(
     uint32_t *skips = ecs_vec_first(&c->skips);
     for (i = 0; i < batches; i ++) {
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        uint32_t mask = 0, skip = 0;
+        uint32_t mask = 0, skip = 0, unseen = 0;
         for (f = 0; f < count; f ++) {
             if (box_gpu_cull_wants(gpu, b, scene, &frustums[f])) {
                 mask |= 1u << f;
-                if (box_gpu_cull_outside(b, &frustums[f])) {
+                if (box_gpu_cull_unseen(b, &frustums[f])) {
+                    skip |= 1u << f;
+                    unseen |= 1u << f;
+                } else if (box_gpu_cull_outside(b, &frustums[f])) {
                     skip |= 1u << f;
                 }
             }
@@ -1100,6 +1135,7 @@ static void box_gpu_cull_group_add(
         if (mask && !box_gpu_cull_ready(gpu, b)) {
             mask = 0;
             skip = 0;
+            unseen = 0;
         }
 
         for (f = 0; skip && f < count; f ++) {
@@ -1110,7 +1146,7 @@ static void box_gpu_cull_group_add(
             box_gpu_cull_view_t *cv = ecs_vec_get_t(
                 &c->views, box_gpu_cull_view_t, g->first_view + f);
             cv->skipped ++;
-            if (f != hist) {
+            if (f != hist || ((unseen >> f) & 1u)) {
                 mask &= ~(1u << f);
                 cv->skipped_untested += (int32_t)b->instance_count;
             }

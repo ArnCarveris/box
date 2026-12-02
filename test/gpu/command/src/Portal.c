@@ -351,6 +351,33 @@ static int32_t portal_gpu_water(
     return portal_gpu_water_at(t, t->camera, at, -1.2f, 0, file, NULL, NULL);
 }
 
+/** Run frames until the CullStatus of the view has a number of skipped batches, or 50 frames.
+ *
+ * @param t The world
+ * @param skipped The skipped batches to wait for, -1 to run 10 frames
+ * @return The skipped batches of the last status, -1 for none
+ */
+static int32_t portal_gpu_skipped(
+    portal_gpu_t *t,
+    int32_t skipped)
+{
+    int32_t frames = skipped < 0 ? 10 : 50, i;
+
+    for (i = 0; i < frames; i ++) {
+        const CullStatus *st = ecs_get(t->world, t->view, CullStatus);
+        if (skipped >= 0 && st && st->instances && st->batches_skipped == skipped) {
+            break;
+        }
+
+        ecs_progress(t->world, 0.1f);
+        box_render_sync(t->world);
+    }
+
+    const CullStatus *st = ecs_get(t->world, t->view, CullStatus);
+
+    return st && st->instances ? st->batches_skipped : -1;
+}
+
 /** Free a world.
  *
  * @param t The world
@@ -635,6 +662,39 @@ void Portal_owned_shape_hidden_when_area_unseen(void) {
 
     test_assert(unowned > owned + 100);
     test_assert(live > owned + 100);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_unseen_area_skips_batch(void) {
+    // command/portal: the batch of an area that the traversal does not see is skipped as a
+    // whole, while the same batch owned by the area of the camera is culled by instance
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    ecs_world_t *world = t.world;
+    ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
+    ecs_entity_t vault = ecs_lookup(world, "rooms.vault");
+    test_assert(hall != 0);
+    test_assert(vault != 0);
+
+    // A crate in the hall in front of the camera, a batch of its own
+    ecs_entity_t crate = ecs_entity(world, { .name = "crate" });
+    ecs_set(world, crate, Position, {0, 1.5f, 7});
+    ecs_set(world, crate, Box, {1, 1, 1});
+    ecs_set(world, crate, Rgb, {200, 200, 200});
+    ecs_add_pair(world, crate, InArea, hall);
+    int32_t seen = portal_gpu_skipped(&t, -1);
+    test_assert(seen >= 0);
+
+    // Owned by the vault, which the hall does not see
+    ecs_remove_pair(world, crate, InArea, EcsWildcard);
+    ecs_add_pair(world, crate, InArea, vault);
+    test_int(portal_gpu_skipped(&t, seen + 1), seen + 1);
+
+    // Owned by the hall again
+    ecs_remove_pair(world, crate, InArea, EcsWildcard);
+    ecs_add_pair(world, crate, InArea, hall);
+    test_int(portal_gpu_skipped(&t, seen), seen);
 
     portal_gpu_fini(&t);
 }
