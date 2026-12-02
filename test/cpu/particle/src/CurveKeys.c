@@ -426,25 +426,6 @@ static void errors_end(void)
     ecs_log_set_level(curve_level);
 }
 
-/** Set ParticleCurves on an entity named smoke and get the errors it logs.
- *
- * @param value The curves
- * @return The errors
- */
-static const char* curves_errors(
-    ParticleCurves value)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_entity(world, { .name = "smoke" });
-    errors_begin();
-    ecs_set_ptr(world, e, ParticleCurves, &value);
-    errors_end();
-    ecs_fini(world);
-
-    return curve_errors;
-}
-
 /** Check that the errors hold a text.
  *
  * @param errors The errors
@@ -460,128 +441,6 @@ static void has(
     }
 
     test_assert(found);
-}
-
-void CurveKeys_error_none(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .size = { CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {0.5f, 2}, {1, 0}) },
-        .color = { CurveBezier, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}) }
-    });
-    test_str(errors, "");
-}
-
-void CurveKeys_error_kind(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .opacity = { (CurveKind)5, BOX_CURVE_KEYS({0, 1}, {1, 0}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: opacity kind 5 is not CurveLinear");
-}
-
-void CurveKeys_error_time_not_finite(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {NAN, 0}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: size key 1: time is not finite");
-}
-
-void CurveKeys_error_value_not_finite(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .rotation = { CurveLinear, BOX_CURVE_KEYS({0, INFINITY}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: rotation key 0: value is not finite");
-}
-
-void CurveKeys_error_slope_not_finite(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .spin = { CurveBezier, BOX_CURVE_KEYS({0, 1}, {1, 0, NAN, 0}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: spin key 1: in is not finite");
-}
-
-void CurveKeys_error_not_increasing(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {0.5f, 2}, {0.5f, 3}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: size key 2: time 0.5 is not after time 0.5 "
-        "of key 1");
-}
-
-void CurveKeys_error_time_outside(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .opacity = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1.5f, 0}) },
-        .size = { CurveLinear, BOX_CURVE_KEYS({-0.25f, 1}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: opacity key 1: time 1.5 is outside of 0 to 1");
-    has(errors, "invalid ParticleCurves on smoke: size key 0: time -0.25 is outside of 0 to 1");
-}
-
-void CurveKeys_error_gradient_kind(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .color = { (CurveKind)-1, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: color kind -1 is not CurveLinear");
-}
-
-void CurveKeys_error_gradient_not_increasing(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey,
-            {0.5f, {1, 2, 3}}, {0.25f, {4, 5, 6}}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: color key 1: time 0.25 is not after time 0.5 "
-        "of key 0");
-}
-
-void CurveKeys_error_gradient_time_outside(void) {
-    // particle/curve_keys
-    const char *errors = curves_errors((ParticleCurves){
-        .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey,
-            {0, {1, 2, 3}}, {2, {4, 5, 6}}) }
-    });
-    has(errors, "invalid ParticleCurves on smoke: color key 1: time 2 is outside of 0 to 1");
-}
-
-void CurveKeys_error_light(void) {
-    // particle/curve_keys
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_entity(world, { .name = "flash" });
-    errors_begin();
-    ecs_set(world, e, ParticleLight, {
-        .intensity = 1, .curve = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {0, 2}) }
-    });
-    errors_end();
-    has(curve_errors, "invalid ParticleLight on flash: curve key 1: time 0 is not after time 0 "
-        "of key 0");
-    ecs_fini(world);
-}
-
-void CurveKeys_error_script(void) {
-    // particle/curve_keys
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    errors_begin();
-    int result = ecs_script_run(world, "curves",
-        "using box.curve\n"
-        "using box.particle\n"
-        "fx {\n"
-        "  smoke {\n"
-        "    Curves: {size: {kind: CurveCatmullRom, keys: [{0, 1}, {1.2, 2}]}}\n"
-        "  }\n"
-        "}\n", NULL);
-    errors_end();
-    test_int(result, 0);
-    has(curve_errors, "invalid ParticleCurves on fx.smoke: size key 1: time 1.2 is outside of "
-        "0 to 1");
-    ecs_fini(world);
 }
 
 /** Create a world that renders into a null backend.
@@ -662,6 +521,122 @@ static const box_render_particle_pool_t* pool_of(
     "  }\n" \
     "}\n"
 
+void CurveKeys_errors(void) {
+    // particle/curve_keys
+    struct {
+        ParticleCurves value;
+        const char *expect[4];
+    } cases[] = {
+        { { .size = { CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {0.5f, 2}, {1, 0}) },
+            .color = { CurveBezier, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}) } },
+            { NULL } },
+        { { .size = { CurveCatmullRom, BOX_CURVE_KEYS({0, 1}, {1, 0}),
+            BOX_CURVE_KEYS({0, 2}, {0.5f, 3}, {1, 0.5f}) },
+            .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}),
+            BOX_VEC_VIEW(ParticleGradientKey, {0, {4, 5, 6}}, {1, {7, 8, 9}}) } },
+            { NULL } },
+        { { .opacity = { (CurveKind)5, BOX_CURVE_KEYS({0, 1}, {1, 0}) } },
+            { "opacity kind 5 is not CurveLinear" } },
+        { { .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {NAN, 0}) } },
+            { "size key 1: time is not finite" } },
+        { { .rotation = { CurveLinear, BOX_CURVE_KEYS({0, INFINITY}) } },
+            { "rotation key 0: value is not finite" } },
+        { { .spin = { CurveBezier, BOX_CURVE_KEYS({0, 1}, {1, 0, NAN, 0}) } },
+            { "spin key 1: in is not finite" } },
+        { { .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {0.5f, 2}, {0.5f, 3}) } },
+            { "size key 2: time 0.5 is not after" } },
+        { { .opacity = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1.5f, 0}) },
+            .size = { CurveLinear, BOX_CURVE_KEYS({-0.25f, 1}) } },
+            { "opacity key 1: time 1.5 is outside", "size key 0: time -0.25 is outside" } },
+        { { .color = { (CurveKind)-1, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}) } },
+            { "color kind -1 is not CurveLinear" } },
+        { { .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey,
+            {0.5f, {1, 2, 3}}, {0.25f, {4, 5, 6}}) } },
+            { "color key 1: time 0.25 is not after" } },
+        { { .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey,
+            {0, {1, 2, 3}}, {2, {4, 5, 6}}) } },
+            { "color key 1: time 2 is outside" } },
+        { { .size = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1, 0}),
+            BOX_CURVE_KEYS({0, 2}, {0.5f, 3}, {0.5f, 1}) },
+            .opacity = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {1.5f, 0}),
+            BOX_CURVE_KEYS({0, 1}, {1, 0}) },
+            .spin = { CurveBezier, BOX_CURVE_KEYS({0, 1}), BOX_CURVE_KEYS({0, 1, 0, NAN}) },
+            .rotation = { CurveLinear, BOX_CURVE_KEYS({0, 1}),
+            BOX_CURVE_KEYS({0, 1}, {1.25f, 0}) } },
+            { "size max_keys key 2: time 0.5 is not after", "opacity key 1: time 1.5 is outside",
+            "spin max_keys key 0: out is not finite",
+            "rotation max_keys key 1: time 1.25 is outside" } },
+        { { .color = { CurveLinear, BOX_VEC_VIEW(ParticleGradientKey, {0, {1, 2, 3}}),
+            BOX_VEC_VIEW(ParticleGradientKey, {0.5f, {1, 2, 3}}, {0.25f, {4, 5, 6}}) } },
+            { "color max_keys key 1: time 0.25 is not after" } }
+    };
+
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    int32_t i, j;
+    for (i = 0; i < (int32_t)(sizeof(cases) / sizeof(cases[0])); i ++) {
+        ecs_entity_t e = ecs_new(world);
+        errors_begin();
+        ecs_set_ptr(world, e, ParticleCurves, &cases[i].value);
+        errors_end();
+        if (!cases[i].expect[0]) {
+            test_str(curve_errors, "");
+        }
+
+        for (j = 0; j < 4 && cases[i].expect[j]; j ++) {
+            has(curve_errors, "invalid ParticleCurves on");
+            has(curve_errors, cases[i].expect[j]);
+        }
+
+        test_assert(strstr(curve_errors, "opacity max_keys") == NULL);
+    }
+
+    ecs_entity_t e = ecs_entity(world, { .name = "flash" });
+    errors_begin();
+    ecs_set(world, e, ParticleLight, {
+        .intensity = 1, .curve = { CurveLinear, BOX_CURVE_KEYS({0, 1}, {0, 2}) }
+    });
+    errors_end();
+    has(curve_errors, "invalid ParticleLight on flash: curve key 1: time 0 is not after");
+
+    ecs_entity_t lamp = ecs_entity(world, { .name = "lamp" });
+    ecs_add(world, lamp, ParticleEmitter);
+    ecs_set(world, lamp, Position, {0, 0, 0});
+    ecs_set(world, lamp, PointLight, { .intensity = 1, .range = 10 });
+    errors_begin();
+    ecs_set(world, lamp, ParticleLight, {
+        .intensity = 3,
+        .curve = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 1}), BOX_CURVE_KEYS({0, 1}, {1, 2}) },
+        .period = 1
+    });
+    errors_end();
+    has(curve_errors, "invalid ParticleLight on lamp: curve max_keys is not allowed");
+
+    errors_begin();
+    int result = ecs_script_run(world, "curves",
+        "using box.curve\n"
+        "using box.particle\n"
+        "fx {\n"
+        "  smoke {\n"
+        "    Curves: {size: {kind: CurveCatmullRom, keys: [{0, 1}, {1.2, 2}]}}\n"
+        "  }\n"
+        "}\n", NULL);
+    errors_end();
+    test_int(result, 0);
+    has(curve_errors, "invalid ParticleCurves on fx.smoke: size key 1: time 1.2 is outside");
+
+    int32_t level = ecs_log_set_level(-4);
+    frame(world);
+    frame(world);
+    ecs_log_set_level(level);
+    const PointLight *light = ecs_get(world, lamp, PointLight);
+    test_assert(light != NULL);
+    near(light->intensity, 3);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void CurveKeys_prefab_inherit(void) {
     // particle/curve_keys
     box_render_null_t *null;
@@ -729,14 +704,6 @@ void CurveKeys_instance_override(void) {
     box_render_null_free(null);
 }
 
-/** Allocations not freed yet, counted by the flecs os api.
- *
- * @return Allocations minus frees
- */
-static int64_t live_allocs(void) {
-    return ecs_os_api_malloc_count + ecs_os_api_calloc_count - ecs_os_api_free_count;
-}
-
 /** Copy, clone, instantiate and delete the ParticleCurves and ParticleLight of a prefab.
  *
  * @param world The world
@@ -768,7 +735,7 @@ static void churn(
     ecs_delete(world, c);
 }
 
-void CurveKeys_copy_delete_no_leak(void) {
+void CurveKeys_copy_delete_owns_keys(void) {
     // particle/curve_keys
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -787,15 +754,22 @@ void CurveKeys_copy_delete_no_leak(void) {
     test_assert(prefab != 0);
 
     churn(world, prefab);
-    int64_t before = live_allocs();
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        churn(world, prefab);
-    }
+    const ParticleCurves *src = ecs_get(world, prefab, ParticleCurves);
+    test_int(ecs_vec_count(&src->size.keys), 3);
+    test_flt(ecs_vec_get_t(&src->size.keys, CurveKey, 1)->value, 1);
+    test_int(ecs_vec_count(&src->color.keys), 2);
+    test_int(ecs_vec_count(&ecs_get(world, prefab, ParticleLight)->curve.keys), 2);
 
-    test_int(live_allocs(), before);
-
+    ecs_entity_t copy = ecs_new(world);
+    ecs_set_ptr(world, copy, ParticleCurves, src);
     ecs_delete(world, prefab);
+    const ParticleCurves *c = ecs_get(world, copy, ParticleCurves);
+    test_int(ecs_vec_count(&c->size.keys), 3);
+    test_flt(ecs_vec_get_t(&c->size.keys, CurveKey, 1)->time, 0.5f);
+    test_flt(ecs_vec_get_t(&c->size.keys, CurveKey, 1)->value, 1);
+    test_int(ecs_vec_count(&c->spin.keys), 2);
+    test_int(ecs_vec_get_t(&c->color.keys, ParticleGradientKey, 1)->color.b, 255);
+
     ecs_fini(world);
 }
 

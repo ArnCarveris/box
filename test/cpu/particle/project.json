@@ -196,21 +196,10 @@
                     "gradient_each_kind",
                     "gradient_one_and_no_key",
                     "overshoot_clamps",
-                    "error_none",
-                    "error_kind",
-                    "error_time_not_finite",
-                    "error_value_not_finite",
-                    "error_slope_not_finite",
-                    "error_not_increasing",
-                    "error_time_outside",
-                    "error_gradient_kind",
-                    "error_gradient_not_increasing",
-                    "error_gradient_time_outside",
-                    "error_light",
-                    "error_script",
+                    "errors",
                     "prefab_inherit",
                     "instance_override",
-                    "copy_delete_no_leak",
+                    "copy_delete_owns_keys",
                     "effect_instance",
                     "script_reload"
                 ]
@@ -231,11 +220,7 @@
                     "flat_curves_take_rows",
                     "equal_curves_share_rows",
                     "copy_owns_max_keys",
-                    "error_none",
-                    "error_max_keys",
-                    "error_gradient_max_keys",
-                    "bad_max_keys_default",
-                    "error_light"
+                    "bad_max_keys_default"
                 ]
             },
             {
