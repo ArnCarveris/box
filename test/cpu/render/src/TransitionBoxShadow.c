@@ -155,8 +155,8 @@ static void tr_shadow_shading_near(
 {
     float ca[4], cb[4];
     int32_t i;
-    box_draws_color_unpack(ca, a->color);
-    box_draws_color_unpack(cb, b->color);
+    tr_color_unpack(ca, a->color);
+    tr_color_unpack(cb, b->color);
     for (i = 0; i < 4; i ++) {
         test_assert(fabsf(a->emissive[i] - b->emissive[i]) <= TR_SHADOW_EPS);
         test_assert(fabsf(a->material[i] - b->material[i]) <= TR_SHADOW_EPS);

@@ -939,7 +939,7 @@ void Transition_active_agrees(void) {
     const box_render_transitions_t *s = box_render_transitions_get(world);
     uint32_t node_e = box_render_transition_test_node(world, e);
     uint32_t node_d = box_render_transition_test_node(world, d);
-    int32_t i, active = 0;
+    int32_t i, c, active = 0;
     for (i = 0; i < 16; i ++) {
         if (i == 1 || i == 3 || i == 9) {
             ecs_set(world, e, Position, {(float)i, 0, 0});
@@ -952,7 +952,12 @@ void Transition_active_agrees(void) {
         tr_frame(world);
         bool active_e = box_render_transitions_active(
             s, node_e, BOX_RENDER_TRANSITION_POSITION, null->time);
-        bool active_d = box_render_transitions_node_active(s, node_d, null->time);
+        bool active_d = false;
+        for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+            active_d |= box_render_transitions_active(
+                s, node_d, (box_render_transition_component_t)c, null->time);
+        }
+
         test_int(box_render_transition_test_active(world), active_e + active_d);
         test_bool(active_e, tr_position(world, e).x != ecs_get(world, e, Position)->x);
         test_bool(active_d, tr_position(world, d).x != ecs_get(world, d, Position)->x);
@@ -1863,7 +1868,7 @@ void Transition_cost_contract(void) {
 
         tr_frame(world);
         test_int(box_render_transition_test_active(world), 0);
-        test_int(box_render_transitions_material_visited(s), 0);
+        test_int(ecs_map_count(&s->visited), 0);
         test_int(ecs_vec_count(&null->last.transitions), 0);
     }
 

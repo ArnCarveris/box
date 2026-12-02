@@ -610,7 +610,7 @@ void TransitionMaterial_prefab_one_slot(void) {
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADING), 0);
-        test_int(box_render_transitions_material_visited(box_render_transitions_get(world)), 1);
+        test_int(ecs_map_count(&box_render_transitions_get(world)->visited), 1);
         test_assert(tr_material_rendered(world, null, slot, &rendered));
         test_uint(rendered.color, tr_color_word(50 * k, 25 * k, 10 * k));
         for (j = 0; j < 32; j ++) {
@@ -656,7 +656,7 @@ void TransitionMaterial_unrelated_owners(void) {
         box_draws_material_pack(&expected[i], &m);
     }
 
-    test_int(box_render_transitions_material_visited(s), 0);
+    test_int(ecs_map_count(&s->visited), 0);
 
     ecs_set(world, e, Rgb, {200, 100, 40});
     for (i = 0; i < 4; i ++) {
@@ -664,7 +664,7 @@ void TransitionMaterial_unrelated_owners(void) {
         int32_t j;
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_int(box_render_transitions_material_visited(s), 1);
+        test_int(ecs_map_count(&s->visited), 1);
         test_assert(tr_material_rendered(world, null, slot, &rendered));
         test_uint(rendered.color, tr_color_word(50 * k, 25 * k, 10 * k));
         for (j = 0; j < 64; j ++) {
@@ -677,7 +677,7 @@ void TransitionMaterial_unrelated_owners(void) {
 
     tr_frame(world);
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 0);
-    test_int(box_render_transitions_material_visited(s), 0);
+    test_int(ecs_map_count(&s->visited), 0);
     test_assert(tr_material_rendered(world, null, slot, &rendered));
     test_uint(rendered.color, tr_color_word(200, 100, 40));
     tr_fini(world, null);
@@ -779,7 +779,7 @@ void TransitionMaterial_prefab_nested_instance(void) {
         uint32_t k = (uint32_t)i;
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 2);
-        test_int(box_render_transitions_material_visited(s), 3);
+        test_int(ecs_map_count(&s->visited), 3);
         test_assert(tr_material_rendered(world, null, slot_p, &rendered));
         test_uint(rendered.color, tr_color_word(50 * k, 25 * k, 10 * k));
         test_assert(tr_material_rendered(world, null, slot_b, &rendered));
@@ -1061,7 +1061,7 @@ static void tr_test_prefab_material(
         int32_t j;
         tr_frame(world);
         test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_MATERIAL), 1);
-        test_int(box_render_transitions_material_visited(s), 2);
+        test_int(ecs_map_count(&s->visited), 2);
         tr_material_mix(mc, (float)i / 4.0f, mid);
         box_draws_material_of(world, prefab, 0, &m);
         tr_material_set(&m, mc->c, mid);
@@ -1122,7 +1122,7 @@ static void tr_test_material_idle(
     for (i = 0; i < 3; i ++) {
         tr_frame(world);
         test_int(ecs_vec_count(&null->last.transitions), 0);
-        test_int(box_render_transitions_material_visited(s), 0);
+        test_int(ecs_map_count(&s->visited), 0);
         test_assert(!ecs_has_id(world, e, TransitionMaterial));
     }
 
@@ -1132,7 +1132,7 @@ static void tr_test_material_idle(
     uint32_t slot = ecs_get(world, plain, MaterialId)->value;
     test_assert(slot != ecs_get(world, e, MaterialId)->value);
     test_int(ecs_vec_count(&null->last.transitions), 0);
-    test_int(box_render_transitions_material_visited(s), 0);
+    test_int(ecs_map_count(&s->visited), 0);
     test_assert(!ecs_has_id(world, plain, TransitionMaterial));
     test_int(ecs_get(world, plain, DrawSlot)->batch, batch);
     box_draws_material_of(world, plain, 0, &m);

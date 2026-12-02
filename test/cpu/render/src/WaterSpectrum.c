@@ -363,9 +363,7 @@ void WaterSpectrum_regenerates_on_change(void) {
     ecs_world_t *world = world_new(&null);
     ecs_entity_t sea = sea_new(world);
     frame_dt(world, 1.0f / 60);
-    uint32_t first = spectrum_of(null, sea)->revision, revision;
-    test_assert(box_render_spectrum_revision(world, sea, &revision));
-    test_uint(revision, first);
+    uint32_t first = spectrum_of(null, sea)->revision;
 
     /* Frames that change nothing keep the initial spectrum */
     frame_dt(world, 1.0f / 60);
@@ -533,13 +531,10 @@ void WaterSpectrum_removed(void) {
     ecs_entity_t sea = sea_new(world);
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_spectra), 1);
-    uint32_t revision;
-    test_assert(box_render_spectrum_revision(world, sea, &revision));
 
     ecs_remove(world, sea, WaterSpectrum);
     frame_dt(world, 1.0f / 60);
     test_int(ecs_vec_count(&null->last.water_spectra), 0);
-    test_assert(!box_render_spectrum_revision(world, sea, &revision));
 
     ecs_fini(world);
     box_render_null_free(null);

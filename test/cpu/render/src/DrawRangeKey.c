@@ -106,7 +106,7 @@ void DrawRangeKey_none(void) {
     frame(world);
     range_check(world, e, 0, 0, 0);
     float range[3] = {1, 1, 1};
-    test_bool(box_draws_range(world, e, range), false);
+    test_bool(box_draws_range(world, box_draws_state(world), e, range), false);
     test_flt(range[0], 0);
     test_flt(range[1], 0);
     test_flt(range[2], 0);

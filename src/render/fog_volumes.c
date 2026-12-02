@@ -36,7 +36,6 @@ struct box_render_fog_t {
     ecs_vec_t fog_over;     /**< ecs_entity_t, the views that saw more fog volumes than they
                              *   draw in the last frame, which were warned about */
     ecs_vec_t fog_over_next; /**< ecs_entity_t, those views of this frame */
-    box_render_fog_stats_t stats; /**< Counters of the last extract */
 };
 
 /** Singleton that owns the state of the fog volume extract */
@@ -406,10 +405,8 @@ static void BoxRenderExtractFogVolumes(
     box_render_fog_t *l = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = box_render_packet(world);
-    box_render_fog_stats_t *stats = &l->stats;
     const box_fog_volume_t *fogs = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), fog_count = 0;
-    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
     ecs_vec_clear(&l->fog_over_next);
     box_fog_collect(world, l, p);
     fogs = ecs_vec_first_t(&l->fog_volumes, box_fog_volume_t);
@@ -460,7 +457,6 @@ static void BoxRenderExtractFogVolumes(
             }
 
             *ecs_vec_append_t(NULL, &l->fog_over_next, ecs_entity_t) = v->view;
-            stats->dropped += seen - BOX_RENDER_FOG_VOLUMES_MAX;
             seen = BOX_RENDER_FOG_VOLUMES_MAX;
         }
 
@@ -472,14 +468,12 @@ static void BoxRenderExtractFogVolumes(
         }
 
         v->fog_count = seen;
-        stats->volumes += seen;
     }
 
     ecs_vec_t swap = l->fog_over;
     l->fog_over = l->fog_over_next;
     l->fog_over_next = swap;
 }
-
 
 /** Free the state of the fog volume extract.
  *
@@ -529,17 +523,6 @@ void box_render_fog_init(
     });
     box_state_hooks(world, RenderFog, box_fog_free);
     ecs_singleton_set(world, RenderFog, { result });
-}
-
-void box_render_fog_stats(
-    const ecs_world_t *world,
-    box_render_fog_stats_t *stats)
-{
-    const box_render_fog_t *fog = box_state(world, RenderFog);
-    ecs_os_memset_t(stats, 0, box_render_fog_stats_t);
-    if (fog) {
-        *stats = fog->stats;
-    }
 }
 
 float box_render_fog_distance(

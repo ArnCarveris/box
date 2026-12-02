@@ -360,7 +360,7 @@ static void bench_tr_run(
     bench_set_items(bench, 1);
     while (bench_iter(bench)) {
         bench_tr_frame(b);
-        visited = box_render_transitions_material_visited(s);
+        visited = ecs_map_count(&s->visited);
         bench_keep(visited);
     }
 

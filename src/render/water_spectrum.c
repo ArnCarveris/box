@@ -199,34 +199,6 @@ done:
     return result;
 }
 
-/** Get the state of the spectrum extract of a world.
- *
- * @param world The world
- * @return The state, NULL before box.render was imported
- */
-static box_render_spectrum_state_t* box_spectrum_state(
-    const ecs_world_t *world)
-{
-    return box_state(world, RenderSpectrum);
-}
-
-bool box_render_spectrum_revision(
-    const ecs_world_t *world,
-    ecs_entity_t water,
-    uint32_t *out)
-{
-    const box_render_spectrum_state_t *l = box_spectrum_state(world);
-    const RenderWaterSpectrum *st = l && ecs_is_alive(world, water) &&
-        ecs_owns(world, water, RenderWaterSpectrum)
-        ? ecs_get(world, water, RenderWaterSpectrum) : NULL;
-    bool result = st && st->seen && st->seen == l->frame;
-    if (result) {
-        *out = st->revision;
-    }
-
-    return result;
-}
-
 /** Find the owner of the WaterSpectrum a scene binds this frame, and remember the scene with an
  * owner when it has none yet.
  *

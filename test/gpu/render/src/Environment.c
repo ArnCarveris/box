@@ -7,6 +7,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "environment.h"
+#include "render_test.h"
 
 /** Resolution of the cubemap of the tests */
 #define RES (16)

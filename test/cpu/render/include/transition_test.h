@@ -97,6 +97,21 @@ static inline Rgb tr_rgb(
     return result;
 }
 
+/** Unpack the unorm16x4 color of a 2D shading, as unpack2x16unorm does.
+ *
+ * @param out Four floats receiving r, g, b, a
+ * @param packed The two words of the packed color
+ */
+static inline void tr_color_unpack(
+    float *out,
+    const uint32_t *packed)
+{
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        out[i] = (float)((packed[i / 2] >> (16 * (i % 2))) & 0xFFFFu) / 65535.0f;
+    }
+}
+
 /** Count the records of an op in the last packet.
  *
  * @param null The backend

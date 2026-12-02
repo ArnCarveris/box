@@ -60,16 +60,6 @@ uint32_t box_render_environment_handle(
     ecs_world_t *world,
     ecs_entity_t e);
 
-/** Get the handle of the cubemap of an environment source without creating it.
- *
- * @param world The world
- * @param e Entity with Environment
- * @return The handle, 0 when the backend has no cubemap of the entity
- */
-uint32_t box_render_environment_find(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
 /** Get the content the cubemap of an environment source holds.
  *
  * @param world The world

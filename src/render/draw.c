@@ -829,7 +829,7 @@ void box_draws_key(
         ecs_get(world, e, WindSway) != NULL;
     key->skin = !shape2d && kind == (float)BOX_SKIN_SURFACE;
     if (!shape2d) {
-        box_draws_range_of(world, d, e, key->range);
+        box_draws_range(world, d, e, key->range);
     }
 
     key->transmissive = !shape2d && (key->features & BOX_RENDER_FEATURE_TRANSMISSION) &&

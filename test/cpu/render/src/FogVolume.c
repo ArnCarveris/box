@@ -418,11 +418,6 @@ void FogVolume_back_to_front(void) {
     test_flt(record_of(null, v, 2)->center[2], -10);
     test_flt(record_of(null, v, 3)->center[2], 0);
 
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, 4);
-    test_int(stats.dropped, 0);
-
     ecs_fini(world);
 }
 
@@ -451,11 +446,6 @@ void FogVolume_limit_keeps_nearest(void) {
     test_flt(record_of(null, v, 0)->center[2],
         -1.0f - 2.0f * (float)(BOX_RENDER_FOG_VOLUMES_MAX - 1));
     test_flt(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 1)->center[2], -1);
-
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, BOX_RENDER_FOG_VOLUMES_MAX);
-    test_int(stats.dropped, 8);
 
     ecs_fini(world);
 }
@@ -869,11 +859,6 @@ void FogVolume_unbounded_not_culled(void) {
     test_flt(record_of(null, v, 2)->height_falloff, 0.2f);
     test_flt(record_of(null, v, 2)->density, 0.05f);
 
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, 3);
-    test_int(stats.dropped, 0);
-
     ecs_fini(world);
 }
 
@@ -916,11 +901,6 @@ void FogVolume_unbounded_kept_over_limit(void) {
     test_int(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 1)->shape, FogVolumeUnbounded);
     test_int(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 2)->shape, FogVolumeUnbounded);
     test_flt(record_of(null, v, BOX_RENDER_FOG_VOLUMES_MAX - 3)->center[2], -1);
-
-    box_render_fog_stats_t stats;
-    box_render_fog_stats(world, &stats);
-    test_int(stats.volumes, BOX_RENDER_FOG_VOLUMES_MAX);
-    test_int(stats.dropped, 6);
 
     ecs_fini(world);
 }

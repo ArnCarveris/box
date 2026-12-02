@@ -162,19 +162,6 @@ void box_terrain_query_counters(
     int32_t *updates,
     int32_t *statuses);
 
-/** Get how often the render extract built the heights of the tiles that draw and the grid of a
- * terrain with TerrainSampled, for tests: a frame that appends what was built before does not
- * count.
- *
- * @param world The world
- * @param heights Receives the builds of the heights
- * @param grids Receives the builds of the grids
- */
-void box_render_terrain_counters(
-    const ecs_world_t *world,
-    int32_t *heights,
-    int32_t *grids);
-
 /** Get the vertices per edge of a tile from a resolution: odd, 5 to 257, 65 for 0 or less.
  *
  * @param resolution The resolution

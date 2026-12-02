@@ -187,7 +187,7 @@ static void cards_range(
     float fade)
 {
     float r[3];
-    test_bool(box_draws_range(world, e, r), true);
+    test_bool(box_draws_range(world, box_draws_state(world), e, r), true);
     test_flt(r[0], near);
     test_flt(r[1], far);
     test_flt(r[2], fade);
@@ -260,7 +260,7 @@ void ImpostorCards_children_fade_out(void) {
     ecs_entity_t top = ecs_lookup_child(world, inst, "top");
     test_assert(top != 0);
     float range[3];
-    test_bool(box_draws_range(world, top, range), true);
+    test_bool(box_draws_range(world, box_draws_state(world), top, range), true);
     test_flt(range[0], 0);
     test_flt(range[1], 50);
     test_flt(range[2], 5);
@@ -396,7 +396,7 @@ void ImpostorCards_remove_impostor_removes_cards(void) {
     test_assert(cards_card_of(world, inst) == NULL);
     test_assert(!ecs_owns(world, inst, DrawRange));
     float range[3];
-    test_bool(box_draws_range(world, inst, range), false);
+    test_bool(box_draws_range(world, box_draws_state(world), inst, range), false);
     box_render_draws_stats_t stats;
     box_render_draws_stats(world, &stats);
     test_int(stats.impostors, 0);

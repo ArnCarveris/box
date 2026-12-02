@@ -187,15 +187,6 @@ void box_draws_color_pack(
     uint32_t *out,
     const float *color);
 
-/** Unpack the unorm16x4 color of a 2D shading, as unpack2x16unorm does.
- *
- * @param out Four floats receiving r, g, b, a
- * @param packed The two words of the packed color
- */
-void box_draws_color_unpack(
-    float *out,
-    const uint32_t *packed);
-
 /** Pack the material components of the owner of a slot into its record of the material table.
  *
  * It holds the display encoded base color (default without Rgb), metallic, roughness, emission,
@@ -371,24 +362,12 @@ float box_draws_alpha(
  * At an instance with a card (box_draws_card_range) the range ends where the card starts.
  *
  * @param world The world
- * @param e The entity
- * @param out Receives near, far and fade, all 0 without a DrawRange
- * @return Whether the shape has a near or a far distance
- */
-bool box_draws_range(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    float *out);
-
-/** Resolve the DrawRange of a shape as box_draws_range, with the state of the draw extract.
- *
- * @param world The world
  * @param d The state, NULL without the draw extract
  * @param e The entity
  * @param out Receives near, far and fade, all 0 without a DrawRange
  * @return Whether the shape has a near or a far distance
  */
-bool box_draws_range_of(
+bool box_draws_range(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,

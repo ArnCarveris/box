@@ -41,7 +41,7 @@ static float tr_channel(
     int32_t c)
 {
     float color[4];
-    box_draws_color_unpack(color, shading->color);
+    tr_color_unpack(color, shading->color);
 
     return color[c];
 }

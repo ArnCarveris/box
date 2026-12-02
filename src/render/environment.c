@@ -7,6 +7,7 @@
  */
 
 #include "environment.h"
+#include "render_test.h"
 
 /** First handle of the cubemaps of environments */
 #define BOX_ENV_HANDLE_FIRST (1)

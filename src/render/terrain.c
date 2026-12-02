@@ -19,6 +19,7 @@
 #include "draw_mover.h"
 #include "packet_material.h"
 #include "packet_terrain.h"
+#include "render_test.h"
 #include <math.h>
 
 /** Private component of a terrain with TerrainSampled, added with the tag: the terrain as it was

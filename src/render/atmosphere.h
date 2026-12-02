@@ -10,12 +10,6 @@
 #include "render.h"
 #include "packet_atmosphere.h"
 
-/** Counters of the fog volume extract of a world */
-typedef struct box_render_fog_stats_t {
-    int32_t volumes;            /**< Fog volume records of every view */
-    int32_t dropped;            /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
-} box_render_fog_stats_t;
-
 /** State of the fog volume extract */
 typedef struct box_render_fog_t box_render_fog_t;
 
@@ -87,15 +81,6 @@ uint32_t box_render_planet_light_slot(
  */
 void box_render_fog_init(
     ecs_world_t *world);
-
-/** Read the counters of the fog volume extract of a world.
- *
- * @param world The world
- * @param stats Receives the counters, all zero without the extract
- */
-void box_render_fog_stats(
-    const ecs_world_t *world,
-    box_render_fog_stats_t *stats);
 
 /** Generate the texels of the fog volume noise texture, the same on every call and platform.
  *
@@ -297,16 +282,6 @@ int32_t box_render_atmosphere_version(
     ecs_entity_t scene,
     ecs_entity_t entity,
     int32_t current);
-
-/** Get the handle of the atmosphere LUTs of a scene.
- *
- * @param world The world
- * @param scene The scene, 0 for the default scene
- * @return Handle of its BOX_RENDER_ATMOSPHERE, 0 when the scene has no valid Atmosphere
- */
-uint32_t box_render_atmosphere_handle(
-    const ecs_world_t *world,
-    ecs_entity_t scene);
 
 /** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
  *

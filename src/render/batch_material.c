@@ -191,16 +191,6 @@ void box_draws_color_pack(
     out[1] = box_draws_unorm16(color[2]) | (box_draws_unorm16(color[3]) << 16);
 }
 
-void box_draws_color_unpack(
-    float *out,
-    const uint32_t *packed)
-{
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        out[i] = (float)((packed[i / 2] >> (16 * (i % 2))) & 0xFFFFu) / 65535.0f;
-    }
-}
-
 /** Mix the color of a shape toward its tints and write the shape of a 2D shape.
  *
  * Kept out of line so the plain material path does not pay for the registers it needs.
@@ -1508,14 +1498,6 @@ void box_draws_batch_textures(
 }
 
 bool box_draws_range(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    float *out)
-{
-    return box_draws_range_of(world, box_draws_state(world), e, out);
-}
-
-bool box_draws_range_of(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,

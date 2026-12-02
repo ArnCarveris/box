@@ -1152,28 +1152,4 @@ bool box_render_transitions_active(
     box_render_transition_component_t component,
     double time);
 
-/** Check whether any component of a node has a running transition at a time.
- *
- * @param s The state of the transition extract
- * @param node The node id
- * @param time World time, the time of the packet
- * @return Whether one of its components is active
- */
-bool box_render_transitions_node_active(
-    const box_render_transitions_t *s,
-    uint32_t node,
-    double time);
-
-/** Count the entities the material extract visited in the last frame, 0 in a frame without an
- * active material transition.
- *
- * Those are the nodes of the transitions and their IsA instances that own a material slot, have
- * 2D or text shading or are IsA bases; mesh instances that inherit their material are skipped.
- *
- * @param s The state of the transition extract
- * @return The entities
- */
-int32_t box_render_transitions_material_visited(
-    const box_render_transitions_t *s);
-
 #endif

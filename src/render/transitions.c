@@ -1702,28 +1702,6 @@ bool box_render_transitions_active(
         box_render_transition_running(slot->start, slot->delay, slot->duration, time);
 }
 
-bool box_render_transitions_node_active(
-    const box_render_transitions_t *s,
-    uint32_t node,
-    double time)
-{
-    const box_transition_node_t *n = box_transitions_node_state(s, node);
-    bool result = false;
-    int32_t c;
-    for (c = 0; n && n->live && c < BOX_RENDER_TRANSITION_COMPONENTS && !result; c ++) {
-        result = box_render_transitions_active(
-            s, node, (box_render_transition_component_t)c, time);
-    }
-
-    return result;
-}
-
-int32_t box_render_transitions_material_visited(
-    const box_render_transitions_t *s)
-{
-    return ecs_map_count(&s->visited);
-}
-
 void box_render_transitions_init(
     ecs_world_t *world)
 {

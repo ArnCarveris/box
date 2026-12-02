@@ -17,6 +17,7 @@
 #include "packet_atmosphere.h"
 #include "packet_light.h"
 #include "atmosphere.h"
+#include "render_test.h"
 #include "shadows.h"
 #include "../atmosphere/atmosphere.h"
 #include "../texture/texture.h"

@@ -246,7 +246,7 @@ static float tr_channel(
     int32_t c)
 {
     float color[4];
-    box_draws_color_unpack(color, shading->color);
+    tr_color_unpack(color, shading->color);
 
     return color[c];
 }
@@ -983,7 +983,7 @@ void TransitionAddRemove_box_shadow_add(void) {
     test_assert(ecs_has_id(world, e, TransitionBoxShadow));
     test_int(tr_ops(world, null, BOX_RENDER_TRANSITION_SHADOW_BOX), 1);
     tr_shadow_rendered(world, null, e, &transform, &first);
-    box_draws_color_unpack(color, first.color);
+    tr_color_unpack(color, first.color);
     test_assert(fabsf(color[3]) <= TR_SHADOW_COLOR_EPS);
 
     tr_frames(world, 2);
@@ -999,8 +999,8 @@ void TransitionAddRemove_box_shadow_add(void) {
 
     for (i = 0; i < 4; i ++) {
         float a[4], b[4];
-        box_draws_color_unpack(a, shading.color);
-        box_draws_color_unpack(b, expected_shading.color);
+        tr_color_unpack(a, shading.color);
+        tr_color_unpack(b, expected_shading.color);
         test_assert(fabsf(a[i] - b[i]) <= TR_SHADOW_COLOR_EPS);
         test_assert(fabsf(shading.material[i] - expected_shading.material[i]) <
             TR_TRANSFORM_EPS);

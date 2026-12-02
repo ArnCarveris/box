@@ -207,16 +207,4 @@ double box_render_spectrum_variance(
     int32_t cascade,
     bool slope);
 
-/** Get the revision of the spectrum of a WaterSpectrum the last extract appended, for tests.
- *
- * @param world The world
- * @param water The entity that owns the WaterSpectrum
- * @param out Receives the revision
- * @return Whether the extract knows the spectrum
- */
-bool box_render_spectrum_revision(
-    const ecs_world_t *world,
-    ecs_entity_t water,
-    uint32_t *out);
-
 #endif

@@ -929,12 +929,6 @@ static void test_packed_color(
         int32_t exact = (int32_t)(expected[i] * 65535.0f + 0.5f);
         test_assert(abs(word - exact) <= UNORM_EPS);
     }
-
-    float unpacked[4];
-    box_draws_color_unpack(unpacked, shading->color);
-    for (i = 0; i < 4; i ++) {
-        test_assert(fabsf(unpacked[i] - expected[i]) < 1e-4f);
-    }
 }
 
 /** A 2D shape packs its linear color and alpha as unorm16x4 into a 64 byte shading record,
