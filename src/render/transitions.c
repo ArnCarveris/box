@@ -13,6 +13,13 @@
  */
 
 #include "transitions.h"
+#include "draw_batch.h"
+#include "draw_box_shadow.h"
+#include "draw_material.h"
+#include "draw_mover.h"
+#include "draw_text.h"
+#include "draw_transition.h"
+#include "draw_water.h"
 #include <string.h>
 
 ECS_TAG_DECLARE(TransitionTransform);

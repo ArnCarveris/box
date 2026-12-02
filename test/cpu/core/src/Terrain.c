@@ -15,6 +15,7 @@
 #include "terrain.h"
 #include "mesh_cache.h"
 #include "draw.h"
+#include "draw_material.h"
 
 /** Edge of a tile of level 0 in the tests */
 #define TT_TILE (16.0f)

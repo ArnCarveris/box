@@ -11,6 +11,13 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_box_shadow.h"
+#include "draw_clip.h"
+#include "draw_material.h"
+#include "draw_mover.h"
+#include "draw_order.h"
+#include "draw_store.h"
 #include <math.h>
 
 /** Most slots of one blended draw, so the ordered cull pass spreads a long run over jobs */

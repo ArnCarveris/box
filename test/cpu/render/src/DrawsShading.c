@@ -11,6 +11,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_order.h"
 #include <string.h>
 
 /** Levels of the hierarchy below the root */

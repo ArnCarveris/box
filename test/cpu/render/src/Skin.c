@@ -10,6 +10,8 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_mover.h"
 
 static const char *skin_scene =
     "using box.transform\n"

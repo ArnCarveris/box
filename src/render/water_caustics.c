@@ -12,6 +12,8 @@
  */
 
 #include "draw.h"
+#include "draw_material.h"
+#include "draw_water.h"
 #include <math.h>
 
 float box_draws_water_caustics_frequency(

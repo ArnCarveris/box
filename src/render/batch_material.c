@@ -7,6 +7,10 @@
  */
 
 #include "draw.h"
+#include "draw_material.h"
+#include "draw_store.h"
+#include "draw_text.h"
+#include "draw_water.h"
 #include "../terrain/terrain.h"
 #include <math.h>
 #include <float.h>

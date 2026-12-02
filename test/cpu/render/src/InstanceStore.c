@@ -11,6 +11,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_store.h"
 #include "../../../geometry_assets.h"
 
 /** Bytes of one scatter entry of the transform stream: the slot and the transform */

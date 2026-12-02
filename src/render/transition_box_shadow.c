@@ -9,6 +9,8 @@
  */
 
 #include "transitions.h"
+#include "draw_batch.h"
+#include "draw_box_shadow.h"
 
 /** Add the entity of a node with an active BoxShadow or Border transition when it draws a
  * shadow: the cutout and the cover alpha of the shadow follow the Border of its shape.

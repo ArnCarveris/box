@@ -9,6 +9,11 @@
  */
 
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_mover.h"
+#include "draw_order.h"
+#include "draw_store.h"
 
 /** The card of an instance: its slot in the card batch of its impostor */
 typedef struct box_draw_card_t {

@@ -14,6 +14,8 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_store.h"
 
 /** Seconds every frame advances the world, a power of two so the clock is exact */
 #define WIND_DELTA (1.0f / 64.0f)

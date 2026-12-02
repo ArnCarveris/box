@@ -8,6 +8,7 @@
  */
 
 #include "draw.h"
+#include "draw_mover.h"
 #include <math.h>
 
 void box_render_skin_clock(

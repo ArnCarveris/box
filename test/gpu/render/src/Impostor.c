@@ -17,6 +17,7 @@
 #include <stdlib.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_store.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

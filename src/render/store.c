@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "draw_store.h"
 
 /** Get the slots a page of a layout holds at most: BOX_DRAWS_PAGE_BYTES over its largest
  * stride, so no buffer of the page exceeds it.

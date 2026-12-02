@@ -14,6 +14,10 @@
 #include <stdlib.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_order.h"
+#include "draw_text.h"
 #include "transition_test.h"
 
 /** Units of unorm16 a patched tint word may differ by from the expected one: the resolver

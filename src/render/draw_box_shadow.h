@@ -2,12 +2,14 @@
  * @file render/draw_box_shadow.h
  * @brief Box shadows of 2D shapes drawn by the instanced batches.
  *
- * Included by draw.h. Each BoxShadow of a 2D shape gets a slot of its own in a 2D batch, which
+ * Each BoxShadow of a 2D shape gets a slot of its own in a 2D batch, which
  * these functions add, update, transition and remove alongside the shape.
  */
 
 #ifndef BOX_RENDER_DRAW_BOX_SHADOW_H
 #define BOX_RENDER_DRAW_BOX_SHADOW_H
+
+#include "draw.h"
 
 /** Register the shadows of the 2D shapes: the BoxShadowSlot of every BoxShadow.
  *

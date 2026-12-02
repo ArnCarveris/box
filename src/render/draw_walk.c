@@ -7,6 +7,8 @@
  */
 
 #include "draw.h"
+#include "draw_material.h"
+#include "draw_order.h"
 
 void box_draws_fade_step(
     const Opacity *opacity,

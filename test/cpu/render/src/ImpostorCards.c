@@ -13,6 +13,9 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_store.h"
 
 /** Frames a case runs at most for a bake */
 #define CARDS_FRAMES_MAX (200)

@@ -15,6 +15,7 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
 
 /** Create a world that renders into a null backend, its default scene with
  * Scene.planar_reflections.

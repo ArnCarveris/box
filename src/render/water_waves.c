@@ -12,6 +12,7 @@
  */
 
 #include "draw.h"
+#include "draw_water.h"
 #include <math.h>
 
 /** 2 pi in double precision */

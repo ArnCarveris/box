@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "draw.h"
+#include "draw_clip.h"
 
 /** Texels of the side of the frame texture the tests slice, as test/integration/visual/assets/
  * frame.png, with insets of FRAME_INSET */

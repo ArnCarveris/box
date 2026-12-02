@@ -14,6 +14,9 @@
 #include <math.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
+#include "draw_transition.h"
 #include "transition_test.h"
 #include "../../../geometry_assets.h"
 

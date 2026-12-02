@@ -12,6 +12,8 @@
 #include <bake_test.h>
 #include "render.h"
 #include "draw.h"
+#include "draw_batch.h"
+#include "draw_material.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
