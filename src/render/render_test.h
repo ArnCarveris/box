@@ -12,26 +12,6 @@
 #include "packet_probe.h"
 #include "packet_texture_graph.h"
 
-/** Copy the transmittance or the multi scattering LUT of an atmosphere into memory, waiting for
- * the copy.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param handle Handle of the BOX_RENDER_ATMOSPHERE
- * @param lut BOX_RENDER_ATMOS_TRANSMITTANCE or BOX_RENDER_ATMOS_MULTI
- * @param out Receives the linear RGBA texels row by row, four floats each
- * @param count Floats out holds
- * @return Whether the LUTs exist, were built and the texels were copied
- */
-bool box_render_gpu_read_atmosphere(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_atmos_pass_t lut,
-    float *out,
-    int32_t count);
-
 /** Backend that renders nothing and records what it received, installed by tests */
 typedef struct box_render_null_t {
     int32_t inits;              /**< Calls to init */
@@ -347,98 +327,6 @@ void box_render_null_free(
  */
 box_render_backend_t box_render_null_backend(
     box_render_null_t *null);
-
-/** Build the depth pyramid of the GPU backend from a depth image and read back its levels,
- * for tests. Only call this when the main thread renders (RenderSettings.main_thread), after
- * box_render_sync and a cull pass with occlusion, which makes the pyramid shaders.
- *
- * The first level is the largest powers of two not larger than the image, each next level
- * half the one before down to one texel, as the pyramid of a view of that render size.
- *
- * @param world The world
- * @param width Width of the image
- * @param height Height of the image
- * @param depth The width * height depths, row by row
- * @param out Receives the levels one after the other, each row by row
- * @param capacity Texels out holds
- * @return The levels, 0 without the GPU backend or the pyramid shaders
- */
-int32_t box_render_gpu_hiz_levels(
-    ecs_world_t *world,
-    int32_t width,
-    int32_t height,
-    const float *depth,
-    float *out,
-    int32_t capacity);
-
-/** Get the bytes of a buffer the GPU backend of a world created for a handle.
- *
- * Only call this when the main thread renders (RenderSettings.main_thread), after
- * box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param handle Handle of the buffer
- * @return The bytes, 0 when the backend has no buffer for the handle or is not the GPU backend
- */
-uint64_t box_render_gpu_buffer_size(
-    ecs_world_t *world,
-    uint32_t handle);
-
-/** A grass blade the GPU backend placed, read back for tests */
-typedef struct box_render_grass_blade_t {
-    float position[3];          /**< Local world position of its base in the packet that
-                                 *   placed it */
-    float yaw;                  /**< Angle of its facing around the vertical in radians */
-    float height;               /**< Height in meters, shrunk where it fades out */
-    float width;                /**< Width at its base in meters, widened with distance and
-                                 *   to about a pixel */
-    float tint[3];              /**< Factor of its color from the variation over the world */
-    float stiffness;            /**< How stiffly it resists the wind, 0 to 1, in sixteenths */
-    float phase;                /**< Phase of the swing of its clump in the wind, 0 to 1, in
-                                 *   sixteenths */
-    int32_t level;              /**< Level of detail it is drawn with */
-} box_render_grass_blade_t;
-
-/** Read back the blades of a Grass as the last view that placed them left them, waiting for the
- * copy, for tests. Only call this when the main thread renders, after box_render_sync.
- *
- * @param world The world
- * @param grass The Grass entity
- * @param out Receives box_render_grass_blade_t, the blades of level 0 first
- * @return Whether the backend placed blades of the Grass and they were read
- */
-bool box_render_gpu_grass_blades(
-    ecs_world_t *world,
-    ecs_entity_t grass,
-    ecs_vec_t *out);
-
-/** Run a compute shader that reads a terrain with TerrainSampled (terrain_sample.wgsl) and copy
- * what it wrote into memory, waiting for the copy, for tests. Only call this when the main thread
- * renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * The shader file is preprocessed like the engine shaders; its entry point main gets the terrain
- * bindings of the last packet at group 0, its input as read only storage at group 1 binding 0
- * and its output as read write storage at group 1 binding 1.
- *
- * @param world The world
- * @param terrain The terrain entity, with TerrainSampled
- * @param path The WGSL file
- * @param in The input, NULL when in_size is 0
- * @param in_size Bytes of the input, a multiple of 4, 0 for an empty buffer
- * @param out Receives the output
- * @param out_size Bytes of the output, a multiple of 4
- * @param groups Workgroups dispatched along x
- * @return Whether the last packet sampled the terrain and the output was copied
- */
-bool box_render_gpu_terrain_compute(
-    ecs_world_t *world,
-    ecs_entity_t terrain,
-    const char *path,
-    const void *in,
-    uint32_t in_size,
-    void *out,
-    uint32_t out_size,
-    uint32_t groups);
 
 /** Read back what one frustum of the cull pass of a view kept in the last target the GPU
  * backend rendered: the view itself or one of its cascades.

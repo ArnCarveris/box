@@ -11,6 +11,7 @@
 #include "render_test.h"
 #include "packet_atmosphere.h"
 #include "atmosphere.h"
+#include "gpu_probes.h"
 
 /** Largest difference of a transmittance read from the LUT and the CPU transmittance */
 #define TRANSMITTANCE_TOLERANCE (0.01f)

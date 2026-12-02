@@ -16,6 +16,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "terrain.h"
+#include "gpu_probes.h"
 
 /** Seconds of a frame */
 #define TS_DELTA (1.0f / 60.0f)

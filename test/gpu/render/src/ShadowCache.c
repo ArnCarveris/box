@@ -22,6 +22,7 @@
 #include "../../../../src/posix.h"
 #include "render.h"
 #include "lights.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

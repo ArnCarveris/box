@@ -21,6 +21,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "terrain.h"
+#include "gpu_probes.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

@@ -8,6 +8,9 @@
         ]
     },
     "lang.c": {
+        "defines": [
+            "BOX_RENDER_WGPU"
+        ],
         "include": [
             "../../../src/render",
             "../../../src/texture",

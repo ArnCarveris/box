@@ -682,24 +682,6 @@ bool box_render_gpu_cull_stats(
     ecs_entity_t view,
     box_render_cull_stats_t *out);
 
-/** Read back what the cull pass kept of the shadow casters of one tile of the shadow atlases of
- * the last packet the GPU backend rendered.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_cull_stats. The backend copies the counts of the tiles only while the detail
- * stats are on (box_render_gpu_options_t.stats_detail).
- *
- * @param world The world
- * @param tile Index of the tile in the shadow tiles of the packet
- * @param out Receives the casters tested and drawn in tested and visible, summed over the
- * octants of a point light tile
- * @return Whether the last packet culled the tile, false for a tile it kept instead of rendering
- */
-bool box_render_gpu_cull_tile(
-    ecs_world_t *world,
-    int32_t tile,
-    box_render_cull_stats_t *out);
-
 /** Take the culling status of the views the GPU backend read back since the last call.
  *
  * @param world The world
