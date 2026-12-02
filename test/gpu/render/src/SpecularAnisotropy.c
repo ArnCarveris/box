@@ -57,6 +57,7 @@ static ecs_world_t* aniso_world(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -256,12 +257,41 @@ static void aniso_expect_same(
     stbi_image_free(b);
 }
 
+/** A strength of zero leaves the highlight unchanged; an unlit quad and a 2D shape ignore any
+ * anisotropy. */
 void SpecularAnisotropy_strength_zero_unchanged(void) {
     // materials/pbr
-    SpecularAnisotropy anisotropy = {.strength = 0, .rotation = 1};
-    unsigned char *plain = aniso_highlight(NULL, true, "aniso_zero_plain.png");
+    SpecularAnisotropy zero = {.strength = 0, .rotation = 1};
+    SpecularAnisotropy full = {.strength = 1, .rotation = 0};
+    ecs_world_t *world = aniso_world(true);
+    ecs_entity_t e = aniso_quad(world, 0, NULL);
+    aniso_light(world, 0, 10);
+    unsigned char *plain = aniso_render(world, "aniso_zero_plain.png");
     test_assert(aniso_sum(plain, 64, 48) > 100);
-    aniso_expect_same(plain, aniso_highlight(&anisotropy, true, "aniso_zero.png"));
+    ecs_set_ptr(world, e, SpecularAnisotropy, &zero);
+    aniso_expect_same(plain, aniso_render(world, "aniso_zero.png"));
+    ecs_fini(world);
+
+    world = aniso_world(false);
+    e = aniso_quad(world, 0, NULL);
+    aniso_light(world, 0, 10);
+    plain = aniso_render(world, "aniso_unlit_plain.png");
+    ecs_set_ptr(world, e, SpecularAnisotropy, &full);
+    aniso_expect_same(plain, aniso_render(world, "aniso_unlit.png"));
+    ecs_fini(world);
+
+    world = aniso_world(true);
+    aniso_light(world, 0, 100);
+    e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Rect, {4, 2});
+    ecs_set(world, e, Rgb, {200, 120, 40});
+    ecs_set(world, e, PbrMaterial, {.metallic = 0, .roughness = 0.5f});
+    plain = aniso_render(world, "aniso_rect_plain.png");
+    test_assert(aniso_sum(plain, 64, 48) > 30);
+    ecs_set_ptr(world, e, SpecularAnisotropy, &full);
+    aniso_expect_same(plain, aniso_render(world, "aniso_rect.png"));
+    ecs_fini(world);
 }
 
 void SpecularAnisotropy_stretches_highlight(void) {
@@ -337,6 +367,7 @@ static unsigned char* aniso_probe(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 
@@ -517,48 +548,6 @@ void SpecularAnisotropy_degenerate_uvs_isotropic(void) {
     test_assert(aniso_extent(plain, 0, ANISO_W, &wx, &wy) > 300);
     test_assert(abs(wx - wy) <= 2 + wx / 5);
     aniso_expect_same(plain, flat);
-}
-
-void SpecularAnisotropy_ignored_by_unlit(void) {
-    // materials/pbr
-    SpecularAnisotropy anisotropy = {.strength = 1, .rotation = 0};
-    aniso_expect_same(aniso_highlight(NULL, false, "aniso_unlit_plain.png"),
-        aniso_highlight(&anisotropy, false, "aniso_unlit.png"));
-}
-
-/** Render a 2D rectangle in a lit view under a point light.
- *
- * @param anisotropy The SpecularAnisotropy of the rectangle, NULL for none
- * @param name File name of the capture
- * @return The pixels
- */
-static unsigned char* aniso_rect(
-    const SpecularAnisotropy *anisotropy,
-    const char *name)
-{
-    ecs_world_t *world = aniso_world(true);
-    aniso_light(world, 0, 100);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {0, 0, 0});
-    ecs_set(world, e, Rect, {4, 2});
-    ecs_set(world, e, Rgb, {200, 120, 40});
-    ecs_set(world, e, PbrMaterial, {.metallic = 0, .roughness = 0.5f});
-    if (anisotropy) {
-        ecs_set_ptr(world, e, SpecularAnisotropy, anisotropy);
-    }
-
-    unsigned char *px = aniso_render(world, name);
-    ecs_fini(world);
-
-    return px;
-}
-
-void SpecularAnisotropy_ignored_by_2d(void) {
-    // materials/pbr
-    SpecularAnisotropy anisotropy = {.strength = 1, .rotation = 0};
-    unsigned char *plain = aniso_rect(NULL, "aniso_rect_plain.png");
-    test_assert(aniso_sum(plain, 64, 48) > 30);
-    aniso_expect_same(plain, aniso_rect(&anisotropy, "aniso_rect.png"));
 }
 
 void SpecularAnisotropy_prefab(void) {

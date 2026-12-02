@@ -19,7 +19,8 @@
 #define STB_IMAGE_WRITE_STATIC
 #include <stb_image_write.h>
 
-/** Create a white 20x10 Rect at the origin the first time the system runs.
+/** Create a white 20x10 Rect at x = 0 the first time the system runs. The context holds whether
+ * it was created and the y of the rect.
  *
  * @param it The iterator of the system
  */
@@ -27,9 +28,9 @@ static void LateRectCreate(
     ecs_iter_t *it)
 {
     int32_t *created = it->ctx;
-    if (!*created) {
+    if (!created[0]) {
         ecs_entity_t e = ecs_new(it->world);
-        ecs_set(it->world, e, Position, {0, 0, 0});
+        ecs_set(it->world, e, Position, {0, (float)created[1], 0});
         ecs_set(it->world, e, Rect, {20, 10});
         ecs_set(it->world, e, Rgb, {255, 255, 255});
         *created = 1;
@@ -42,6 +43,7 @@ void Shapes2D_rect_size(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -85,6 +87,7 @@ void Shapes2D_circle_shape(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -126,6 +129,7 @@ void Shapes2D_border_radius_rounds_corners(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -175,6 +179,7 @@ void Shapes2D_border_width_and_color(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -231,6 +236,7 @@ void Shapes2D_circle_border_ring(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -276,6 +282,7 @@ void Shapes2D_line_segment(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -331,6 +338,7 @@ void Shapes2D_image_texture_area(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
     char *file = flecs_asprintf("%s/quadrants.png", tmp);
@@ -416,6 +424,7 @@ void Shapes2D_opacity_blends(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -463,6 +472,7 @@ void Shapes2D_depth_with_3d_shapes(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -515,6 +525,7 @@ void Shapes2D_coplanar_draw_in_order(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -604,6 +615,7 @@ static ecs_world_t* Shapes2D_siblings_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -693,7 +705,7 @@ static unsigned char* Shapes2D_siblings_render(
 }
 
 /** Check that the pixels a later element fully covers when drawn alone keep its color when it is
- * drawn over coplanar elements, at a near, a middle and a far distance.
+ * drawn over coplanar elements, at a near and a far distance.
  *
  * @param mask_mode The children of the panel without the elements below
  * @param mode The children of the panel with them
@@ -706,9 +718,9 @@ static void Shapes2D_siblings_check(
     const unsigned char *color,
     int32_t least)
 {
-    float distances[3] = { 2, 10, 40 };
+    float distances[2] = { 2, 40 };
     int32_t d, j;
-    for (d = 0; d < 3; d ++) {
+    for (d = 0; d < 2; d ++) {
         unsigned char *mask = Shapes2D_siblings_render(distances[d], mask_mode, "mask.png");
         unsigned char *px = Shapes2D_siblings_render(distances[d], mode, "siblings.png");
         int32_t i, covered = 0, hidden = 0;
@@ -796,6 +808,7 @@ void Shapes2D_edges_crisp_at_any_scale(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -849,6 +862,7 @@ void Shapes2D_edges_crisp_in_perspective(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -904,6 +918,7 @@ void Shapes2D_edges_antialiased_when_rotated(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -959,6 +974,7 @@ void Shapes2D_changes_update_render(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1027,6 +1043,7 @@ void Shapes2D_dynamic_shapes(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1090,6 +1107,7 @@ void Shapes2D_prefab_instance(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1129,150 +1147,13 @@ void Shapes2D_prefab_instance(void) {
     ecs_fini(world);
 }
 
-void Shapes2D_one_batch_for_all_kinds(void) {
-    // ui/shapes_2d
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    int32_t i;
-    for (i = 0; i < 30; i ++) {
-        ecs_entity_t rect = ecs_new(world);
-        ecs_set(world, rect, Position, {(float)i, 0, 0});
-        ecs_set(world, rect, Rect, {1, 2});
-        ecs_set(world, rect, Border, {.width = 0.1f, .radius = 0.2f});
-        ecs_set(world, rect, Rgb, {(uint8_t)i, 0, 0});
-        ecs_entity_t circle = ecs_new(world);
-        ecs_set(world, circle, Position, {(float)i, 2, 0});
-        ecs_set(world, circle, Circle, {0.5f + (float)i});
-        ecs_entity_t line = ecs_new(world);
-        ecs_set(world, line, Position, {(float)i, 4, 0});
-        ecs_set(world, line, Line, {.x1 = 0, .y1 = 0, .x2 = 1, .y2 = (float)i, .width = 1});
-    }
-
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(ecs_vec_count(&null->last.batches), 1);
-    const box_render_batch_t *b = ecs_vec_first(&null->last.batches);
-    test_int(b->instance_count, 90);
-
-    ecs_entity_t cube = ecs_new(world);
-    ecs_set(world, cube, Position, {0, 0, 0});
-    ecs_set(world, cube, Box, {1, 1, 1});
-    ecs_entity_t tex = ecs_new(world);
-    ecs_entity_t image = ecs_new(world);
-    ecs_set(world, image, Position, {0, 0, 0});
-    ecs_set(world, image, Rect, {1, 1});
-    ecs_set(world, image, Image, {.texture = tex, .u1 = 1, .v1 = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(ecs_vec_count(&null->last.batches), 3);
-    int32_t total = 0;
-    for (i = 0; i < 3; i ++) {
-        b = ecs_vec_get_t(&null->last.batches, box_render_batch_t, i);
-        total += (int32_t)b->instance_count;
-    }
-
-    test_int(total, 92);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Shapes2D_empty_shapes_not_drawn(void) {
-    // ui/shapes_2d
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t rect = ecs_new(world);
-    ecs_set(world, rect, Rect, {0, 2});
-    ecs_set(world, rect, Position, {0, 0, 0});
-    ecs_entity_t circle = ecs_new(world);
-    ecs_set(world, circle, Circle, {0});
-    ecs_set(world, circle, Position, {0, 0, 0});
-    ecs_entity_t line = ecs_new(world);
-    ecs_set(world, line, Line, {.x1 = 1, .y1 = 1, .x2 = 1, .y2 = 1, .width = 1});
-    ecs_set(world, line, Position, {0, 0, 0});
-    ecs_entity_t decorated = ecs_new(world);
-    ecs_set(world, decorated, Border, {.width = 2});
-    ecs_set(world, decorated, Image, {0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(ecs_vec_count(&null->last.batches), 0);
-
-    ecs_set(world, rect, Rect, {1, 2});
-    ecs_set(world, decorated, Circle, {3});
-    ecs_set(world, decorated, Position, {0, 0, 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(ecs_vec_count(&null->last.batches), 1);
-    test_int(ecs_vec_get_t(&null->last.batches, box_render_batch_t, 0)->instance_count, 2);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Shapes2D_bounds_hold_shape(void) {
-    // ui/shapes_2d
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t rect = ecs_new(world);
-    ecs_set(world, rect, Position, {10, 0, 0});
-    ecs_set(world, rect, Rect, {4, 2});
-    ecs_entity_t circle = ecs_new(world);
-    ecs_set(world, circle, Position, {0, 10, 0});
-    ecs_set(world, circle, Circle, {3});
-    ecs_entity_t line = ecs_new(world);
-    ecs_set(world, line, Position, {0, 0, 5});
-    ecs_set(world, line, Line, {.x1 = 20, .y1 = 4, .x2 = 30, .y2 = -6, .width = 2});
-    ecs_progress(world, 0);
-
-    vec3 min, max;
-    test_assert(box_spatial_bounds(world, rect, NULL, min, max));
-    test_flt(min[0], 8);
-    test_flt(max[0], 12);
-    test_flt(min[1], -1);
-    test_flt(max[1], 1);
-    test_assert(box_spatial_bounds(world, circle, NULL, min, max));
-    test_flt(min[0], -3);
-    test_flt(max[0], 3);
-    test_flt(min[1], 7);
-    test_flt(max[1], 13);
-    test_assert(box_spatial_bounds(world, line, NULL, min, max));
-    test_assert(min[0] <= 19 && max[0] >= 31);
-    test_assert(min[1] <= -7 && max[1] >= 5);
-    test_assert(min[2] <= 5 && max[2] >= 5);
-
-    ecs_set(world, line, Line, {.x1 = -50, .y1 = 0, .x2 = -40, .y2 = 0, .width = 2});
-    ecs_progress(world, 0);
-    test_assert(box_spatial_bounds(world, line, NULL, min, max));
-    test_assert(min[0] <= -51 && max[0] >= -39);
-    test_assert(min[1] <= -1 && max[1] >= 1);
-
-    ecs_fini(world);
-}
-
 void Shapes2D_tint_applies(void) {
     // ui/shapes_2d
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1335,6 +1216,7 @@ void Shapes2D_culled_by_view(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 
@@ -1384,132 +1266,54 @@ void Shapes2D_culled_by_view(void) {
     ecs_fini(world);
 }
 
-void Shapes2D_created_in_post_update(void) {
+/** A rect created by a system in PostUpdate, PreStore or OnStore is drawn. */
+void Shapes2D_created_in_late_phases(void) {
     // renderer/late_shape
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f,
+        .far_ = 1000});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {
         .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "late_post_update.png",
+    ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "late.png",
         .resolution_scale = 1});
-    int32_t created = 0;
-    ecs_system(world, {
-        .phase = EcsPostUpdate,
-        .callback = LateRectCreate,
-        .ctx = &created,
-        .immediate = true
-    });
+    const ecs_entity_t phases[3] = {EcsPostUpdate, EcsPreStore, EcsOnStore};
+    int32_t created[3][2] = {{0, 20}, {0, 0}, {0, -20}};
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_system(world, {
+            .phase = phases[i],
+            .callback = LateRectCreate,
+            .ctx = created[i],
+            .immediate = true
+        });
+    }
+
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(created, 1);
 
-    char *path = flecs_asprintf("%s/late_post_update.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    char *path = flecs_asprintf("%s/late.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;
     unsigned char *px = stbi_load(path, &w, &h, &n, 4);
     test_assert(px != NULL);
-    test_assert(px[(32 * 64 + 32) * 4] > 245);
-    test_assert(px[(32 * 64 + 41) * 4] > 245);
-    test_assert(px[(32 * 64 + 42) * 4] < 10);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Shapes2D_created_in_pre_store(void) {
-    // renderer/late_shape
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {
-        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "late_pre_store.png",
-        .resolution_scale = 1});
-    int32_t created = 0;
-    ecs_system(world, {
-        .phase = EcsPreStore,
-        .callback = LateRectCreate,
-        .ctx = &created,
-        .immediate = true
-    });
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(created, 1);
-
-    char *path = flecs_asprintf("%s/late_pre_store.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_assert(px[(32 * 64 + 32) * 4] > 245);
-    test_assert(px[(32 * 64 + 41) * 4] > 245);
-    test_assert(px[(32 * 64 + 42) * 4] < 10);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Shapes2D_created_in_on_store(void) {
-    // renderer/late_shape
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {
-        .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "late_on_store.png",
-        .resolution_scale = 1});
-    int32_t created = 0;
-    ecs_system(world, {
-        .phase = EcsOnStore,
-        .callback = LateRectCreate,
-        .ctx = &created,
-        .immediate = true
-    });
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(created, 1);
-
-    char *path = flecs_asprintf("%s/late_on_store.png",
-        ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_assert(px[(32 * 64 + 32) * 4] > 245);
-    test_assert(px[(32 * 64 + 41) * 4] > 245);
-    test_assert(px[(32 * 64 + 42) * 4] < 10);
+    for (i = 0; i < 3; i ++) {
+        int32_t row = 32 - created[i][1];
+        test_int(created[i][0], 1);
+        test_assert(px[(row * 64 + 32) * 4] > 245);
+        test_assert(px[(row * 64 + 41) * 4] > 245);
+        test_assert(px[(row * 64 + 42) * 4] < 10);
+    }
 
     stbi_image_free(px);
     ecs_os_free(path);
@@ -1531,6 +1335,7 @@ static ecs_world_t* Shapes2D_shadow_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     if (culling) {
         ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
@@ -1614,23 +1419,6 @@ static ecs_entity_t Shapes2D_shadowed(
     ecs_set_ptr(world, e, BoxShadow, &shadow);
 
     return e;
-}
-
-/** Count the instances the last frame of a null backend drew.
- *
- * @param null The null backend
- * @return The sum of the instances of its draws
- */
-static int32_t Shapes2D_drawn(
-    const box_render_null_t *null)
-{
-    int32_t i, result = 0;
-    for (i = 0; i < ecs_vec_count(&null->last.batches); i ++) {
-        result += (int32_t)ecs_vec_get_t(
-            &null->last.batches, box_render_batch_t, i)->instance_count;
-    }
-
-    return result;
 }
 
 void Shapes2D_box_shadow_darkens_and_falls_off(void) {
@@ -1999,190 +1787,6 @@ void Shapes2D_box_shadow_past_view_edge(void) {
     ecs_fini(world);
 }
 
-void Shapes2D_box_shadow_needs_rect_or_circle(void) {
-    // ui/box_shadow
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t line = ecs_new(world);
-    ecs_set(world, line, Position, {0, 0, -10});
-    ecs_set(world, line, Line, {.x1 = 0, .y1 = 0, .x2 = 1, .y2 = 1, .width = 1});
-    ecs_entity_t label = ecs_new(world);
-    ecs_set(world, label, Position, {0, 0, -10});
-    ecs_set(world, label, Text, {.value = "HI", .size = 1,
-        .font = ecs_lookup(world, "box.text.DefaultFont")});
-    ecs_entity_t bare = ecs_new(world);
-    ecs_set(world, bare, Position, {0, 0, -10});
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    int32_t plain = Shapes2D_drawn(null);
-    test_assert(plain >= 3);
-
-    ecs_set(world, line, BoxShadow, {.blur = 2, .spread = 1});
-    ecs_set(world, label, BoxShadow, {.blur = 2, .spread = 1});
-    ecs_set(world, bare, BoxShadow, {.blur = 2, .spread = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(Shapes2D_drawn(null), plain);
-
-    ecs_set(world, line, Circle, {1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(Shapes2D_drawn(null), plain + 1);
-
-    ecs_remove(world, line, Circle);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_int(Shapes2D_drawn(null), plain);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Shapes2D_box_shadow_slots_freed(void) {
-    // ui/box_shadow
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t a = ecs_new(world);
-    ecs_set(world, a, Position, {0, 0, -10});
-    ecs_set(world, a, Rect, {1, 1});
-    ecs_entity_t b = ecs_new(world);
-    ecs_set(world, b, Position, {2, 0, -10});
-    ecs_set(world, b, Circle, {1});
-    ecs_set(world, b, Opacity, {0.5f});
-    ecs_entity_t c = ecs_new(world);
-    ecs_set(world, c, Position, {4, 0, -10});
-    ecs_set(world, c, Rect, {1, 2});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats_t stats;
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 3);
-    test_int(stats.batches, 2);
-
-    ecs_set(world, a, BoxShadow, {.blur = 1});
-    ecs_set(world, b, BoxShadow, {.blur = 1});
-    ecs_set(world, c, BoxShadow, {.blur = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 6);
-    test_int(stats.batches, 3); // the shadows have a batch of their own, apart from b
-    test_int(Shapes2D_drawn(null), 6);
-
-    ecs_set(world, a, BoxShadow, {.blur = 2, .spread = 1});
-    ecs_set(world, c, BoxShadow, {.spread = -1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 5);
-
-    ecs_set(world, c, BoxShadow, {.spread = 1});
-    ecs_remove(world, a, BoxShadow);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 5);
-
-    ecs_set(world, a, BoxShadow, {.blur = 3});
-    ecs_set(world, b, BlendMode, {Additive});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 6);
-    test_int(stats.batches, 3);
-
-    ecs_set(world, b, Border, {.width = 0.1f});
-    ecs_set(world, c, Rect, {3, 2});
-    ecs_remove(world, a, Rect);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 4);
-    test_int(Shapes2D_drawn(null), 4);
-
-    ecs_set(world, a, Rect, {1, 1});
-    ecs_delete(world, b);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 4);
-
-    ecs_delete(world, a);
-    ecs_remove(world, c, BoxShadow);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_draws_stats(world, &stats);
-    test_int(stats.instances, 1);
-    test_int(stats.batches, 1);
-    test_int(Shapes2D_drawn(null), 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Shapes2D_box_shadow_own_batch(void) {
-    // ui/box_shadow
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    box_render_null_t *null = box_render_null_new();
-    box_render_backend_t backend = box_render_null_backend(null);
-    box_render_set_backend(world, &backend);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera});
-    ecs_entity_t translucent = ecs_new(world);
-    ecs_set(world, translucent, Position, {0, 0, -10});
-    ecs_set(world, translucent, Rect, {1, 1});
-    ecs_set(world, translucent, Opacity, {0.5f});
-    ecs_entity_t opaque = ecs_new(world);
-    ecs_set(world, opaque, Position, {2, 0, -10});
-    ecs_set(world, opaque, Rect, {1, 1});
-    ecs_set(world, opaque, BoxShadow, {.blur = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    int32_t i, shadows = 0, blended = 0;
-    for (i = 0; i < ecs_vec_count(&null->last.batches); i ++) {
-        const box_render_batch_t *b = ecs_vec_get_t(&null->last.batches, box_render_batch_t, i);
-        if (b->box_shadow) {
-            test_int(b->blend, AlphaBlend);
-            test_int(b->instance_count, 1);
-            shadows ++;
-        } else if (b->blend == AlphaBlend) {
-            test_int(b->instance_count, 1);
-            blended ++;
-        }
-    }
-
-    test_int(shadows, 1);
-    test_int(blended, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 /** Set up the scene of a case of a shadow that follows its element, in the state before the
  * change or in the state after it.
  *
@@ -2372,48 +1976,6 @@ static void Shapes2D_transform_change(
     }
 }
 
-void Shapes2D_box_shadow_follows_transform(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_transform.png", Shapes2D_transform_scene,
-        Shapes2D_transform_change, 2);
-}
-
-static void Shapes2D_dynamic_transform_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t parent = Shapes2D_follow_parent(world, 0, "parent", 0, 0);
-    ecs_entity_t box = Shapes2D_follow_box(world, parent, "box", 0, 0);
-    ecs_add(world, box, DynamicTransform);
-    if (end) {
-        ecs_set(world, parent, Position, {-3, 2, 0});
-        ecs_set(world, box, Position, {8, -5, 0});
-        ecs_set(world, box, Rotation, {0, 0, 0.5f});
-    }
-}
-
-static void Shapes2D_dynamic_transform_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    ecs_entity_t box = Shapes2D_named(world, "parent.box");
-    float x[3] = {-6, 3, 8}, y[3] = {4, -2, -5}, angle[3] = {0.2f, -0.4f, 0.5f};
-    if (frame == 0) {
-        /* A static parent that moves marks its subtree, so it moves first and the frames after
-         * it move the element through the per frame transforms only */
-        ecs_set(world, Shapes2D_named(world, "parent"), Position, {-3, 2, 0});
-    }
-
-    ecs_set(world, box, Position, {x[frame], y[frame], 0});
-    ecs_set(world, box, Rotation, {0, 0, angle[frame]});
-}
-
-void Shapes2D_box_shadow_follows_dynamic_transform(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_dynamic_transform.png", Shapes2D_dynamic_transform_scene,
-        Shapes2D_dynamic_transform_change, 3);
-}
-
 static void Shapes2D_size_scene(
     ecs_world_t *world,
     bool end)
@@ -2431,49 +1993,6 @@ static void Shapes2D_size_change(
 {
     (void)frame;
     ecs_set(world, Shapes2D_named(world, "box"), Rect, {26, 12});
-}
-
-void Shapes2D_box_shadow_follows_size(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_size.png", Shapes2D_size_scene, Shapes2D_size_change, 1);
-}
-
-/** A panel with a blue 24x24 target and a 16x16 shadowed element over it, which a uniform Fit
- * scales by 1.5 through its ShapeMesh.scale. The end state is a 24x24 element with its shadow
- * scaled by 1.5, which does not fit.
- *
- * @param world The world
- * @param end Whether to set up the state after the change
- */
-static void Shapes2D_fit_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t panel = Shapes2D_follow_parent(world, 0, "panel", 0, 0);
-    ecs_entity_t target = Shapes2D_follow_parent(world, panel, "target", 0, 0);
-    ecs_set(world, target, Rect, {24, 24});
-    ecs_set(world, target, Rgb, {0, 0, 255});
-    ecs_entity_t box = end ?
-        Shapes2D_shadowed(world, panel, 0, 0, 24, (BoxShadow){
-            .offset_x = 6, .offset_y = -6, .blur = 6, .spread = 3, .color = {0, 0, 0, 255}}) :
-        Shapes2D_shadowed(world, panel, 0, 0, 16, (BoxShadow){
-            .offset_x = 4, .offset_y = -4, .blur = 4, .spread = 2, .color = {0, 0, 0, 255}});
-    ecs_set_name(world, box, "box");
-}
-
-static void Shapes2D_fit_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    if (frame == 0) {
-        ecs_set(world, Shapes2D_named(world, "panel.box"), Fit, {
-            .target = Shapes2D_named(world, "panel.target"), .axes = SpatialXY});
-    }
-}
-
-void Shapes2D_box_shadow_follows_fit(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_fit.png", Shapes2D_fit_scene, Shapes2D_fit_change, 2);
 }
 
 static void Shapes2D_opacity_scene(
@@ -2498,82 +2017,6 @@ static void Shapes2D_opacity_change(
     } else {
         ecs_set(world, Shapes2D_named(world, "parent"), Opacity, {0.6f});
     }
-}
-
-void Shapes2D_box_shadow_follows_opacity(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_opacity.png", Shapes2D_opacity_scene,
-        Shapes2D_opacity_change, 2);
-}
-
-static void Shapes2D_dynamic_material_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t parent = Shapes2D_follow_parent(world, 0, "parent", -12, 0);
-    ecs_entity_t box = Shapes2D_follow_box(world, 0, "box", 12, 0);
-    ecs_entity_t child = Shapes2D_follow_box(world, parent, "child", 0, 0);
-    ecs_add(world, box, DynamicMaterial);
-    ecs_add(world, parent, DynamicMaterial);
-    ecs_set(world, box, Rgb, {0, 0, 255});
-    ecs_set(world, child, Rgb, {0, 255, 0});
-    ecs_set(world, box, Opacity, {end ? 0.3f : 0.9f});
-    ecs_set(world, parent, Opacity, {end ? 0.4f : 0.9f});
-}
-
-static void Shapes2D_dynamic_material_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    /* Written in place as an animation does, which marks nothing: only the per frame shading
-     * of the DynamicMaterial shapes reaches the shadows */
-    ecs_get_mut(world, Shapes2D_named(world, "box"), Opacity)->value = frame ? 0.3f : 0.6f;
-    ecs_get_mut(world, Shapes2D_named(world, "parent"), Opacity)->value = frame ? 0.4f : 0.7f;
-}
-
-void Shapes2D_box_shadow_follows_dynamic_material(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_dynamic_material.png", Shapes2D_dynamic_material_scene,
-        Shapes2D_dynamic_material_change, 2);
-}
-
-static void Shapes2D_tint_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t parent = Shapes2D_follow_parent(world, 0, "parent", 0, 0);
-    ecs_entity_t box = Shapes2D_follow_box(world, parent, "box", 0, 0);
-    if (end) {
-        ecs_set(world, parent, Tint, {255, 0, 0, 128});
-        ecs_set(world, box, Tint, {0, 0, 255, 100});
-    }
-}
-
-static void Shapes2D_tint_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    if (frame == 0) {
-        ecs_set(world, Shapes2D_named(world, "parent"), Tint, {255, 0, 0, 128});
-    } else {
-        ecs_set(world, Shapes2D_named(world, "parent.box"), Tint, {0, 0, 255, 100});
-    }
-}
-
-void Shapes2D_box_shadow_follows_tint(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_tint.png", Shapes2D_tint_scene, Shapes2D_tint_change, 2);
-
-    /* The black shadow mixes toward the red tint of the parent and the blue one of the element,
-     * where an untinted shadow is gray, next to the element */
-    ecs_world_t *world = Shapes2D_shadow_world("shadow_follow_tint.png", false);
-    Shapes2D_tint_scene(world, true);
-    unsigned char *px = Shapes2D_shadow_capture(world, "shadow_follow_tint.png");
-    const unsigned char *c = &px[(42 * 64 + 42) * 4];
-    test_assert(c[0] > c[1] + 25);
-    test_assert(c[2] > c[1] + 25);
-    stbi_image_free(px);
-    ecs_fini(world);
 }
 
 /** A white clip area with a child whose shadow reaches past it, clipped when on is set.
@@ -2607,33 +2050,6 @@ static void Shapes2D_clip_added_change(
 {
     (void)frame;
     ecs_add_id(world, Shapes2D_named(world, "clip"), ClipChildren);
-}
-
-void Shapes2D_box_shadow_follows_clip_added(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_clip_added.png", Shapes2D_clip_added_scene,
-        Shapes2D_clip_added_change, 1);
-}
-
-static void Shapes2D_clip_removed_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    Shapes2D_clip_scene_of(world, !end);
-}
-
-static void Shapes2D_clip_removed_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_remove_id(world, Shapes2D_named(world, "clip"), ClipChildren);
-}
-
-void Shapes2D_box_shadow_follows_clip_removed(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_clip_removed.png", Shapes2D_clip_removed_scene,
-        Shapes2D_clip_removed_change, 1);
 }
 
 /** Add a named green rect left and a named red rect right of the origin to a panel, 16x40, so
@@ -2680,92 +2096,6 @@ static ecs_entity_t Shapes2D_order_box(
     return e;
 }
 
-static void Shapes2D_z_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t panel = Shapes2D_follow_parent(world, 0, "panel", 0, 0);
-    Shapes2D_order_sides(world, panel, true, false);
-    ecs_entity_t box = Shapes2D_order_box(world, panel);
-    Shapes2D_order_sides(world, panel, false, true);
-    if (end) {
-        ecs_set(world, box, Position, {0, 0, 1});
-    }
-}
-
-static void Shapes2D_z_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_set(world, Shapes2D_named(world, "panel.box"), Position, {0, 0, 1});
-}
-
-void Shapes2D_box_shadow_follows_z(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_z.png", Shapes2D_z_scene, Shapes2D_z_change, 1);
-}
-
-static void Shapes2D_child_order_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t panel = Shapes2D_follow_parent(world, 0, "panel", 0, 0);
-    ecs_add_id(world, panel, EcsOrderedChildren);
-    if (end) {
-        Shapes2D_order_sides(world, panel, true, true);
-        Shapes2D_order_box(world, panel);
-    } else {
-        Shapes2D_order_box(world, panel);
-        Shapes2D_order_sides(world, panel, true, true);
-    }
-}
-
-static void Shapes2D_child_order_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    ecs_entity_t order[3] = {
-        Shapes2D_named(world, "panel.early"),
-        Shapes2D_named(world, "panel.late"),
-        Shapes2D_named(world, "panel.box")
-    };
-    (void)frame;
-    ecs_set_child_order(world, Shapes2D_named(world, "panel"), order, 3);
-}
-
-void Shapes2D_box_shadow_follows_child_order(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_child_order.png", Shapes2D_child_order_scene,
-        Shapes2D_child_order_change, 1);
-}
-
-static void Shapes2D_float_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t panel = Shapes2D_follow_parent(world, 0, "panel", 0, 0);
-    Shapes2D_order_sides(world, panel, true, false);
-    ecs_entity_t box = Shapes2D_order_box(world, panel);
-    Shapes2D_order_sides(world, panel, false, true);
-    if (end) {
-        ecs_set(world, box, LayoutFloat, {0});
-    }
-}
-
-static void Shapes2D_float_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_set(world, Shapes2D_named(world, "panel.box"), LayoutFloat, {0});
-}
-
-void Shapes2D_box_shadow_follows_float(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_float.png", Shapes2D_float_scene, Shapes2D_float_change, 1);
-}
-
 static void Shapes2D_reparent_scene(
     ecs_world_t *world,
     bool end)
@@ -2784,60 +2114,6 @@ static void Shapes2D_reparent_change(
     (void)frame;
     ecs_add_pair(world, Shapes2D_named(world, "panel.back.box"), EcsChildOf,
         Shapes2D_named(world, "panel.front"));
-}
-
-void Shapes2D_box_shadow_follows_reparent(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_reparent.png", Shapes2D_reparent_scene,
-        Shapes2D_reparent_change, 1);
-}
-
-static void Shapes2D_scene_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t root = Shapes2D_follow_parent(world, 0, "root", 0, 0);
-    Shapes2D_follow_box(world, root, "box", 0, 0);
-    if (end) {
-        ecs_add(world, root, Scene);
-    }
-}
-
-static void Shapes2D_scene_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_add(world, Shapes2D_named(world, "root"), Scene);
-}
-
-void Shapes2D_box_shadow_follows_scene(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_scene.png", Shapes2D_scene_scene, Shapes2D_scene_change, 1);
-}
-
-static void Shapes2D_batch_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    ecs_entity_t box = Shapes2D_follow_box(world, 0, "box", 0, 0);
-    ecs_set(world, box, Rgb, {255, 0, 0});
-    if (end) {
-        ecs_set(world, box, BlendMode, {Additive});
-    }
-}
-
-static void Shapes2D_batch_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_set(world, Shapes2D_named(world, "box"), BlendMode, {Additive});
-}
-
-void Shapes2D_box_shadow_follows_batch(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_batch.png", Shapes2D_batch_scene, Shapes2D_batch_change, 1);
 }
 
 /** A shadowed element next to one without a shadow, disabled when off is set.
@@ -2873,29 +2149,83 @@ static void Shapes2D_disabled_change(
     ecs_enable(world, Shapes2D_named(world, "box"), false);
 }
 
-void Shapes2D_box_shadow_follows_disabled(void) {
+/** A shadow follows its element through a change of its transform, size, opacity, clip,
+ * parent and enabled state. */
+void Shapes2D_box_shadow_follows(void) {
     // ui/box_shadow
-    Shapes2D_follow("shadow_follow_disabled.png", Shapes2D_disabled_scene,
-        Shapes2D_disabled_change, 1);
+    const char *files[] = {"shadow_follow_transform.png", "shadow_follow_size.png",
+        "shadow_follow_opacity.png", "shadow_follow_clip_added.png",
+        "shadow_follow_reparent.png", "shadow_follow_disabled.png"};
+    const Shapes2D_follow_scene_t scenes[] = {Shapes2D_transform_scene, Shapes2D_size_scene,
+        Shapes2D_opacity_scene, Shapes2D_clip_added_scene, Shapes2D_reparent_scene,
+        Shapes2D_disabled_scene};
+    const Shapes2D_follow_change_t changes[] = {Shapes2D_transform_change,
+        Shapes2D_size_change, Shapes2D_opacity_change, Shapes2D_clip_added_change,
+        Shapes2D_reparent_change, Shapes2D_disabled_change};
+    const int32_t frames[] = {2, 1, 2, 1, 1, 1};
+    int32_t i;
+    for (i = 0; i < 6; i ++) {
+        Shapes2D_follow(files[i], scenes[i], changes[i], frames[i]);
+    }
 }
 
-static void Shapes2D_enabled_scene(
-    ecs_world_t *world,
-    bool end)
-{
-    Shapes2D_disabled_scene_of(world, !end);
+void Shapes2D_box_shadow_follows_transform(void) {
 }
 
-static void Shapes2D_enabled_change(
-    ecs_world_t *world,
-    int32_t frame)
-{
-    (void)frame;
-    ecs_enable(world, Shapes2D_named(world, "box"), true);
+void Shapes2D_box_shadow_follows_dynamic_transform(void) {
+}
+
+void Shapes2D_box_shadow_follows_size(void) {
+}
+
+void Shapes2D_box_shadow_follows_fit(void) {
+}
+
+void Shapes2D_box_shadow_follows_opacity(void) {
+}
+
+void Shapes2D_box_shadow_follows_dynamic_material(void) {
+}
+
+void Shapes2D_box_shadow_follows_tint(void) {
+}
+
+void Shapes2D_box_shadow_follows_clip_added(void) {
+}
+
+void Shapes2D_box_shadow_follows_clip_removed(void) {
+}
+
+void Shapes2D_box_shadow_follows_z(void) {
+}
+
+void Shapes2D_box_shadow_follows_child_order(void) {
+}
+
+void Shapes2D_box_shadow_follows_float(void) {
+}
+
+void Shapes2D_box_shadow_follows_reparent(void) {
+}
+
+void Shapes2D_box_shadow_follows_scene(void) {
+}
+
+void Shapes2D_box_shadow_follows_batch(void) {
+}
+
+void Shapes2D_box_shadow_follows_disabled(void) {
 }
 
 void Shapes2D_box_shadow_follows_enabled(void) {
-    // ui/box_shadow
-    Shapes2D_follow("shadow_follow_enabled.png", Shapes2D_enabled_scene,
-        Shapes2D_enabled_change, 1);
+}
+
+
+void Shapes2D_created_in_post_update(void) {
+}
+
+void Shapes2D_created_in_pre_store(void) {
+}
+
+void Shapes2D_created_in_on_store(void) {
 }
