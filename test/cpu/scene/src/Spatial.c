@@ -3268,3 +3268,53 @@ void Spatial_overlap_shapes(void) {
     ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
     ecs_fini(world);
 }
+
+void Spatial_shape_owner(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t body = ecs_new(world);
+    ecs_set(world, body, Position, {0, 0, 0});
+    ecs_entity_t arm = ecs_new_w_pair(world, EcsChildOf, body);
+    ecs_set(world, arm, Position, {1, 0, 0});
+    ecs_set(world, arm, Box, {1, 1, 1});
+    ecs_entity_t rider = ecs_new(world);
+    ecs_set(world, rider, Position, {10, 0, 0});
+    ecs_add(world, rider, DynamicTransform);
+    ecs_entity_t seat = ecs_new_w_pair(world, EcsChildOf, rider);
+    ecs_set(world, seat, Position, {0, 0, 0});
+    ecs_set(world, seat, Box, {1, 1, 1});
+    ecs_progress(world, 0);
+
+    box_spatial_shape_t shape;
+    test_assert(box_spatial_shape_of(world, arm, &shape));
+    test_uint(shape.owner, 0);
+    test_assert(box_spatial_shape_of(world, seat, &shape));
+    test_uint(shape.owner, 0);
+
+    ecs_add_id(world, body, SpatialOwner);
+    ecs_add(world, rider, FirstPersonController);
+    test_assert(ecs_has_id(world, rider, SpatialOwner));
+    ecs_progress(world, 0);
+
+    test_assert(box_spatial_shape_of(world, arm, &shape));
+    test_uint(shape.owner, body);
+    test_assert(box_spatial_shape_of(world, seat, &shape));
+    test_uint(shape.owner, rider);
+
+    ecs_vec_t out;
+    ecs_vec_init_t(NULL, &out, box_spatial_shape_t, 0);
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){8, -2, -2}, (vec3){12, 2, 2}, &out),
+        1);
+    test_uint(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->owner, rider);
+    ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
+
+    ecs_remove(world, rider, FirstPersonController);
+    test_assert(!ecs_has_id(world, rider, SpatialOwner));
+    ecs_progress(world, 0);
+
+    test_assert(box_spatial_shape_of(world, seat, &shape));
+    test_uint(shape.owner, 0);
+
+    ecs_fini(world);
+}

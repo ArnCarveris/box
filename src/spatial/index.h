@@ -56,6 +56,8 @@ typedef struct box_spatial_item_t {
     vec3 shape_min;      /**< Minimum corner of the local bounds of the entity */
     vec3 shape_max;      /**< Maximum corner of the local bounds of the entity */
     box_spatial_solid_t solid; /**< Solid of a shape, classified when it is indexed */
+    ecs_entity_t owner;  /**< Owner of a shape (box_spatial_shape_t), resolved when it is
+                          *   indexed */
 } box_spatial_item_t;
 
 /** A shape under a mover */
@@ -64,6 +66,7 @@ typedef struct box_spatial_member_t {
     vec3 shape_min;      /**< Minimum corner of the local bounds of the shape */
     vec3 shape_max;      /**< Maximum corner of the local bounds of the shape */
     box_spatial_solid_t solid; /**< Solid of the shape, classified when it joins */
+    ecs_entity_t owner;  /**< Owner of the shape (box_spatial_shape_t), resolved when it joins */
     vec3 min;            /**< Minimum corner of the bounds in the frame of the mover */
     vec3 max;            /**< Maximum corner of the bounds in the frame of the mover */
     bool disabled;       /**< The shape is disabled, queries skip it */
@@ -349,6 +352,7 @@ void box_spatial_movers_fini(
  * @param shape_min Minimum corner of the local bounds of the shape
  * @param shape_max Maximum corner of the local bounds of the shape
  * @param solid Solid of the shape
+ * @param owner Owner of the shape, 0 for none
  * @param disabled The shape is disabled
  */
 void box_spatial_mover_join(
@@ -359,6 +363,7 @@ void box_spatial_mover_join(
     const vec3 shape_min,
     const vec3 shape_max,
     box_spatial_solid_t solid,
+    ecs_entity_t owner,
     bool disabled);
 
 /** Take a shape out of its mover.

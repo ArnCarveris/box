@@ -530,6 +530,7 @@ static bool box_spatial_visit_expand(
                 glm_vec3_copy(ECS_CONST_CAST(float*, member->shape_min), s->min);
                 glm_vec3_copy(ECS_CONST_CAST(float*, member->shape_max), s->max);
                 s->solid = member->solid;
+                s->owner = member->owner;
             } else {
                 *ecs_vec_append_t(NULL, x->out, ecs_entity_t) = member->entity;
             }
@@ -668,6 +669,7 @@ static bool box_spatial_visit_shapes(
         glm_vec3_copy(ECS_CONST_CAST(float*, it->shape_min), s->min);
         glm_vec3_copy(ECS_CONST_CAST(float*, it->shape_max), s->max);
         s->solid = it->solid;
+        s->owner = it->owner;
         w->count ++;
     }
 
@@ -711,17 +713,20 @@ bool box_spatial_shape_of(
         : NULL;
     const float *min = NULL, *max = NULL;
     box_spatial_solid_t solid = BoxSpatialSolidBox;
+    ecs_entity_t owner = 0;
     if (p && p->mover >= 0) {
         const box_spatial_member_t *m = ecs_vec_get_t(
             &box_spatial_mover(index, p->mover)->members, box_spatial_member_t, p->member);
         min = m->shape_min;
         max = m->shape_max;
         solid = m->solid;
+        owner = m->owner;
     } else if (s && box_spatial_item(s, p->item)->tree != BOX_SPATIAL_UI) {
         const box_spatial_item_t *it = box_spatial_item(s, p->item);
         min = it->shape_min;
         max = it->shape_max;
         solid = it->solid;
+        owner = it->owner;
     }
 
     if (min) {
@@ -729,6 +734,7 @@ bool box_spatial_shape_of(
         glm_vec3_copy(ECS_CONST_CAST(float*, min), out->min);
         glm_vec3_copy(ECS_CONST_CAST(float*, max), out->max);
         out->solid = solid;
+        out->owner = owner;
     }
 
     return min != NULL;

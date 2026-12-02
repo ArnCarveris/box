@@ -104,28 +104,6 @@ typedef struct box_move_ray_t {
     vec3 origin;                       /**< Origin of the ray */
 } box_move_ray_t;
 
-/** Test whether a shape belongs to the controlled entity.
- *
- * @param world The world
- * @param body The body
- * @param e The shape
- * @return true when the shape is the entity or below it
- */
-static bool box_move_own(
-    const ecs_world_t *world,
-    const box_controller_body_t *body,
-    ecs_entity_t e)
-{
-    ecs_entity_t p = e;
-    bool result = false;
-    while (p && !result) {
-        result = p == body->entity;
-        p = ecs_get_parent(world, p);
-    }
-
-    return result;
-}
-
 /** Get the segment of the capsule of a body at a position.
  *
  * @param body The body
@@ -230,7 +208,7 @@ static bool box_move_gather(
     for (i = 0; i < count; i ++) {
         const box_spatial_shape_t *shape = ecs_vec_get_t(found, box_spatial_shape_t, i);
         box_move_shape_t s;
-        if (box_move_own(m->world, m->body, shape->entity)) {
+        if (shape->owner == m->body->entity) {
             continue;
         }
 
@@ -1245,8 +1223,8 @@ static bool box_move_ground_filter(
     box_spatial_shape_t shape;
     box_collider_t c;
     vec3 down = { 0, -1, 0 };
-    bool result = !box_move_own(r->world, r->body, e) &&
-        box_spatial_shape_of(r->world, e, &shape);
+    bool result = box_spatial_shape_of(r->world, e, &shape) &&
+        shape.owner != r->body->entity;
     if (result) {
         box_collider_resolve(r->world, &shape, r->feet, &c);
         result = box_collider_ray(&c, r->origin, down, FLT_MAX, distance, NULL);

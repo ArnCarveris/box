@@ -19,6 +19,7 @@ ECS_COMPONENT_DECLARE(SpatialProxy);
 ECS_COMPONENT_DECLARE(SpatialPose);
 ECS_COMPONENT_DECLARE(SpatialIndex);
 ECS_TAG_DECLARE(SpatialIgnore);
+ECS_TAG_DECLARE(SpatialOwner);
 
 /** Construct SpatialProxy values that are not indexed.
  *
@@ -453,19 +454,25 @@ static void box_spatial_pose(
     }
 }
 
-/** Check whether an entity or one of its ancestors has SpatialIgnore.
+/** Check whether an entity or one of its ancestors has SpatialIgnore, and find its owner.
  *
  * @param world The world
  * @param e The entity
+ * @param owner Receives the nearest of it and its ancestors with SpatialOwner, 0 for none
  * @return Whether the entity stays out of the index
  */
 static bool box_spatial_ignored(
     const ecs_world_t *world,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    ecs_entity_t *owner)
 {
     bool result = false;
+    *owner = 0;
     for (; e && !result; e = ecs_get_parent(world, e)) {
         result = ecs_has_id(world, e, SpatialIgnore);
+        if (!*owner && ecs_has_id(world, e, SpatialOwner)) {
+            *owner = e;
+        }
     }
 
     return result;
@@ -501,7 +508,8 @@ static void box_spatial_refresh(
     WorldTransform t_buf;
     vec3 l_min, l_max;
     bool ui = false;
-    bool candidate = !ecs_has_id(world, e, EcsPrefab) && !box_spatial_ignored(world, e);
+    ecs_entity_t owner = 0;
+    bool candidate = !ecs_has_id(world, e, EcsPrefab) && !box_spatial_ignored(world, e, &owner);
     const WorldTransform *t = candidate ? box_transform_world(world, e, &t_buf) : NULL;
     bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui);
     if (indexed) {
@@ -521,7 +529,7 @@ static void box_spatial_refresh(
     }
 
     if (mover) {
-        box_spatial_mover_join(index, p, e, mover, l_min, l_max, solid,
+        box_spatial_mover_join(index, p, e, mover, l_min, l_max, solid, owner,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
         box_spatial_pose(world, e, false, t);
@@ -545,6 +553,7 @@ static void box_spatial_refresh(
         glm_vec3_copy(l_min, item->shape_min);
         glm_vec3_copy(l_max, item->shape_max);
         item->solid = solid;
+        item->owner = owner;
     }
 
     if (item && tree != BOX_SPATIAL_DYNAMIC) {
@@ -952,6 +961,9 @@ static void box_spatial_observers(
     box_spatial_observer(world, "SpatialOnIgnore", (ecs_observer_desc_t){
         .query.terms = {{ .id = SpatialIgnore }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
+    box_spatial_observer(world, "SpatialOnOwner", (ecs_observer_desc_t){
+        .query.terms = {{ .id = SpatialOwner }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
     box_spatial_transform_observers(world, index);
     box_spatial_local_observers(world);
 }
@@ -979,6 +991,7 @@ void BoxSpatialImport(
     ECS_COMPONENT_DEFINE(world, SpatialPose);
     ecs_set_hooks(world, SpatialPose, { .ctor = flecs_default_ctor });
     ECS_TAG_DEFINE(world, SpatialIgnore);
+    ECS_TAG_DEFINE(world, SpatialOwner);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
     box_state_hooks(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
