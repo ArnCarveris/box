@@ -246,6 +246,25 @@ int32_t box_audio_vorbis_read(
     int32_t frames,
     bool loop);
 
+/** Mix frames of more than two channels down to stereo: each side is the mean of the channels
+ * on it, a channel of both sides (a center) counts on both and the LFE on none. May write over
+ * interleaved input, whose frames it reads before it writes them.
+ *
+ * @param in The first sample of each channel
+ * @param step Floats from one sample of a channel to the next: the channels when interleaved
+ * @param sides Side of each channel: -1 left, 1 right, 0 both, 2 none
+ * @param channels Number of channels
+ * @param frames Number of frames
+ * @param out Receives interleaved stereo frames
+ */
+void box_audio_mix_down(
+    const float *const *in,
+    int32_t step,
+    const int8_t *sides,
+    int32_t channels,
+    int64_t frames,
+    float *out);
+
 /** Decode the file of a job on a worker: WAV or FLAC to float frames, more than two channels
  * mixed down to stereo, at the sample rate of the file.
  *

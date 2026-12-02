@@ -2,8 +2,8 @@
  * @file audio/native.c
  * @brief The native output: the core on the audio thread of a miniaudio device.
  *
- * Only the device API of miniaudio is used: its engine, node graph, decoders and resampling
- * for playback are compiled out or not called. The main thread and the device callback talk
+ * Only the device API of miniaudio is used (miniaudio_config.h); its decoders serve decode.c
+ * and its resampling for playback is not called. The main thread and the device callback talk
  * over two lock-free rings (ring.h), commands and sounds one way, events the other.
  *
  * The web does not compile this file's device part; see docs/audio.md for the link flags of
@@ -17,59 +17,7 @@
 
 #ifndef __EMSCRIPTEN__
 
-#define MA_NO_ENGINE
-#define MA_NO_NODE_GRAPH
-#define MA_NO_RESOURCE_MANAGER
-#define MA_NO_DECODING
-#define MA_NO_ENCODING
-#define MA_NO_GENERATION
-#define MA_NO_NULL
-#define MINIAUDIO_IMPLEMENTATION
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#pragma clang diagnostic ignored "-Wunused-parameter"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#pragma clang diagnostic ignored "-Wunused-but-set-variable"
-#pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wmissing-field-initializers"
-#pragma clang diagnostic ignored "-Wcast-qual"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#pragma clang diagnostic ignored "-Wconversion"
-#pragma clang diagnostic ignored "-Wshorten-64-to-32"
-#pragma clang diagnostic ignored "-Wdouble-promotion"
-#pragma clang diagnostic ignored "-Wbad-function-cast"
-#pragma clang diagnostic ignored "-Wcomma"
-#pragma clang diagnostic ignored "-Wfloat-equal"
-#pragma clang diagnostic ignored "-Wimplicit-fallthrough"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-function"
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#pragma GCC diagnostic ignored "-Wconversion"
-#pragma GCC diagnostic ignored "-Wdouble-promotion"
-#pragma GCC diagnostic ignored "-Wbad-function-cast"
-#pragma GCC diagnostic ignored "-Wfloat-equal"
-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-#endif
-#ifdef _WIN32
-#define AlphaBlend box_win32_AlphaBlend
-#endif
-#include <miniaudio.h>
-#ifdef _WIN32
-#undef AlphaBlend
-#endif
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
+#include "miniaudio_config.h"
 
 /** Seconds between two attempts to reopen a lost device */
 #define BOX_AUDIO_NATIVE_RETRY 2.0f

@@ -181,7 +181,8 @@ creates (it may name `master`, give `box.audio.Song` an `Rgb`), never write `Tra
   -std=c11 -ffreestanding -nostdlib`) to its own wasm, embedded via `.bake/generated/box_audio_core_wasm.h`.
   The worklet loads from a Blob URL and talks over its port: no shared memory, COOP/COEP or extra link
   flags. Needs a secure context; `Status` is `WaitingForGesture` until a key/click, `Suspended` if hidden.
-- `decode.c` (miniaudio WAV/FLAC decoders only, all static) also compiles on the web, as C11; file
+- `miniaudio.c` compiles miniaudio once (`miniaudio_config.h`: device API and WAV/FLAC decoders, no
+  device IO on the web); `decode.c` also compiles on the web, as C11; file
   decodes stall the web main thread, so load sounds early.
 - Native: miniaudio runtime-links its backends (no audio link flags). Notarized macOS builds need
   `-DMA_NO_RUNTIME_LINKING` and `-framework CoreFoundation -framework CoreAudio -framework AudioToolbox`.

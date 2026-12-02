@@ -13,50 +13,9 @@
 #define STB_VORBIS_NO_PUSHDATA_API
 #define STB_VORBIS_NO_STDIO
 #define STB_VORBIS_NO_INTEGER_CONVERSION
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#pragma clang diagnostic ignored "-Wunused-parameter"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#pragma clang diagnostic ignored "-Wunused-but-set-variable"
-#pragma clang diagnostic ignored "-Wunused-value"
-#pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wmissing-field-initializers"
-#pragma clang diagnostic ignored "-Wcast-qual"
-#pragma clang diagnostic ignored "-Wconversion"
-#pragma clang diagnostic ignored "-Wshorten-64-to-32"
-#pragma clang diagnostic ignored "-Wdouble-promotion"
-#pragma clang diagnostic ignored "-Wbad-function-cast"
-#pragma clang diagnostic ignored "-Wcomma"
-#pragma clang diagnostic ignored "-Wfloat-equal"
-#pragma clang diagnostic ignored "-Wimplicit-fallthrough"
-#pragma clang diagnostic ignored "-Wshadow"
-#pragma clang diagnostic ignored "-Wtautological-compare"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-function"
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-#pragma GCC diagnostic ignored "-Wunused-value"
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#pragma GCC diagnostic ignored "-Wconversion"
-#pragma GCC diagnostic ignored "-Wdouble-promotion"
-#pragma GCC diagnostic ignored "-Wbad-function-cast"
-#pragma GCC diagnostic ignored "-Wfloat-equal"
-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-#pragma GCC diagnostic ignored "-Wshadow"
-#pragma GCC diagnostic ignored "-Wmisleading-indentation"
-#pragma GCC diagnostic ignored "-Wmaybe-uninitialized"
-#endif
+#include "vendor_begin.h"
 #include <stb_vorbis.c>
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
+#include "vendor_end.h"
 
 /** Channels of a file the decoder reads at most */
 #define BOX_AUDIO_VORBIS_CHANNELS (8)
@@ -216,7 +175,7 @@ static void box_audio_vorbis_write(
     float *out,
     int32_t frames)
 {
-    int32_t i, c, left = 0, right = 0;
+    int32_t i;
     if (v->channels == 1) {
         memcpy(out, v->temp[0], (size_t)frames * sizeof(float));
     } else if (v->channels == 2) {
@@ -225,27 +184,8 @@ static void box_audio_vorbis_write(
             out[i * 2 + 1] = v->temp[1][i];
         }
     } else {
-        const int8_t *sides = box_audio_vorbis_sides[v->channels];
-        for (c = 0; c < v->channels; c ++) {
-            left += sides[c] <= 0;
-            right += sides[c] == 0 || sides[c] == 1;
-        }
-
-        for (i = 0; i < frames; i ++) {
-            float l = 0, r = 0;
-            for (c = 0; c < v->channels; c ++) {
-                if (sides[c] <= 0) {
-                    l += v->temp[c][i];
-                }
-
-                if (sides[c] == 0 || sides[c] == 1) {
-                    r += v->temp[c][i];
-                }
-            }
-
-            out[i * 2] = left ? l / (float)left : 0.0f;
-            out[i * 2 + 1] = right ? r / (float)right : 0.0f;
-        }
+        box_audio_mix_down((const float *const *)v->temp, 1,
+            box_audio_vorbis_sides[v->channels], v->channels, frames, out);
     }
 }
 

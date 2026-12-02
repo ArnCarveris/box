@@ -2,76 +2,14 @@
  * @file audio/decode.c
  * @brief Decodes WAV and FLAC files into float frames with the decoders of miniaudio.
  *
- * Only the decoders are compiled: no device IO, engine, resource manager, encoders, MP3 or
- * threading, and every function of miniaudio is static so it does not clash with the device
- * part that native.c builds. The web compiles this file too, with -std=c11 (docs/audio.md).
+ * miniaudio.c compiles the decoders with the device part (miniaudio_config.h). The web compiles
+ * this file too, with -std=c11 (docs/audio.md).
  */
 
 #include "module.h"
 #include "../app/watch.h"
+#include "miniaudio_config.h"
 #include <stdio.h>
-
-#define MA_NO_DEVICE_IO
-#define MA_NO_ENGINE
-#define MA_NO_NODE_GRAPH
-#define MA_NO_RESOURCE_MANAGER
-#define MA_NO_ENCODING
-#define MA_NO_GENERATION
-#define MA_NO_MP3
-#define MA_NO_VORBIS
-#define MA_NO_THREADING
-#define MA_API static
-#define MA_MALLOC(size) ecs_os_malloc((ecs_size_t)(size))
-#define MA_REALLOC(ptr, size) ecs_os_realloc(ptr, (ecs_size_t)(size))
-#define MA_FREE(ptr) ecs_os_free(ptr)
-/* native.c defines the same global for the device part */
-#define ma_atomic_global_lock box_audio_decode_global_lock
-#define MINIAUDIO_IMPLEMENTATION
-#if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#pragma clang diagnostic ignored "-Wunused-parameter"
-#pragma clang diagnostic ignored "-Wunused-variable"
-#pragma clang diagnostic ignored "-Wunused-but-set-variable"
-#pragma clang diagnostic ignored "-Wsign-compare"
-#pragma clang diagnostic ignored "-Wmissing-field-initializers"
-#pragma clang diagnostic ignored "-Wcast-qual"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#pragma clang diagnostic ignored "-Wconversion"
-#pragma clang diagnostic ignored "-Wshorten-64-to-32"
-#pragma clang diagnostic ignored "-Wdouble-promotion"
-#pragma clang diagnostic ignored "-Wbad-function-cast"
-#pragma clang diagnostic ignored "-Wcomma"
-#pragma clang diagnostic ignored "-Wfloat-equal"
-#pragma clang diagnostic ignored "-Wimplicit-fallthrough"
-#elif defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wunused-function"
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#pragma GCC diagnostic ignored "-Wunused-but-set-variable"
-#pragma GCC diagnostic ignored "-Wsign-compare"
-#pragma GCC diagnostic ignored "-Wmissing-field-initializers"
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#pragma GCC diagnostic ignored "-Wdeprecated-declarations"
-#pragma GCC diagnostic ignored "-Wconversion"
-#pragma GCC diagnostic ignored "-Wdouble-promotion"
-#pragma GCC diagnostic ignored "-Wbad-function-cast"
-#pragma GCC diagnostic ignored "-Wfloat-equal"
-#pragma GCC diagnostic ignored "-Wimplicit-fallthrough"
-#endif
-#ifdef _WIN32
-#define AlphaBlend box_win32_AlphaBlend
-#endif
-#include <miniaudio.h>
-#ifdef _WIN32
-#undef AlphaBlend
-#endif
-#if defined(__clang__)
-#pragma clang diagnostic pop
-#elif defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 
 /** Frames read from the decoder at once */
 #define BOX_AUDIO_DECODE_CHUNK (4096)
@@ -84,10 +22,10 @@
  * @param position The position of the channel
  * @return -1 for the left, 1 for the right, 0 for both, 2 for none (the LFE)
  */
-static int32_t box_audio_side(
+static int8_t box_audio_side(
     ma_channel position)
 {
-    int32_t result = 0;
+    int8_t result = 0;
     switch (position) {
     case MA_CHANNEL_FRONT_LEFT:
     case MA_CHANNEL_BACK_LEFT:
@@ -115,43 +53,36 @@ static int32_t box_audio_side(
     return result;
 }
 
-/** Mix frames of more than two channels down to stereo, in place: each side is the mean of
- * the channels on it, a channel without a side (a center) counts on both and the LFE on none.
- *
- * @param data Interleaved frames, the stereo result is written to the start
- * @param frames Number of frames
- * @param channels Channels of the frames, more than 2
- * @param map Position of each channel
- */
-static void box_audio_mix_down(
-    float *data,
-    int64_t frames,
+void box_audio_mix_down(
+    const float *const *in,
+    int32_t step,
+    const int8_t *sides,
     int32_t channels,
-    const ma_channel *map)
+    int64_t frames,
+    float *out)
 {
-    int32_t side[BOX_AUDIO_DECODE_CHANNELS], c, left = 0, right = 0;
+    int32_t c, left = 0, right = 0;
     int64_t i;
     for (c = 0; c < channels; c ++) {
-        side[c] = box_audio_side(map[c]);
-        left += side[c] <= 0;
-        right += side[c] == 0 || side[c] == 1;
+        left += sides[c] <= 0;
+        right += sides[c] == 0 || sides[c] == 1;
     }
 
     for (i = 0; i < frames; i ++) {
-        const float *in = data + i * channels;
         float l = 0, r = 0;
         for (c = 0; c < channels; c ++) {
-            if (side[c] <= 0) {
-                l += in[c];
+            float v = in[c][i * step];
+            if (sides[c] <= 0) {
+                l += v;
             }
 
-            if (side[c] == 0 || side[c] == 1) {
-                r += in[c];
+            if (sides[c] == 0 || sides[c] == 1) {
+                r += v;
             }
         }
 
-        data[i * 2] = left ? l / (float)left : 0.0f;
-        data[i * 2 + 1] = right ? r / (float)right : 0.0f;
+        out[i * 2] = left ? l / (float)left : 0.0f;
+        out[i * 2 + 1] = right ? r / (float)right : 0.0f;
     }
 }
 
@@ -223,7 +154,15 @@ static void box_audio_decode_memory(
     }
 
     if (channels > 2) {
-        box_audio_mix_down(data, frames, (int32_t)channels, map);
+        const float *in[BOX_AUDIO_DECODE_CHANNELS];
+        int8_t sides[BOX_AUDIO_DECODE_CHANNELS];
+        ma_uint32 c;
+        for (c = 0; c < channels; c ++) {
+            in[c] = data + c;
+            sides[c] = box_audio_side(map[c]);
+        }
+
+        box_audio_mix_down(in, (int32_t)channels, sides, (int32_t)channels, frames, data);
         job->source_channels = (int32_t)channels;
         channels = 2;
     } else {
