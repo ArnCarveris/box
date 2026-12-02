@@ -1278,6 +1278,7 @@
                     "missing_file_appears",
                     "remove_removes_status",
                     "engine_shaders_are_components",
+                    "write_records",
                     "copy_owns_strings",
                     "directive_errors"
                 ]

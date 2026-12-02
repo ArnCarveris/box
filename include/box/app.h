@@ -71,6 +71,8 @@ ECS_STRUCT(App, {
     float camera_at_distance; /**< Distance of the camera from it, 0 to fit it in the view */
     float camera_at_angle;    /**< Degrees the camera is turned around it, 0 looks along -Z */
     char *out;          /**< Image file the surface is written to, set by --out, NULL for none */
+    char *shaders;      /**< File the preprocessed shaders are written to instead of a run, set
+                         *   by --shaders (box_shader_write), NULL for none */
     bool no_audio;      /**< Open no audio output, set by --no-audio */
     bool fail_on_error; /**< A run during which an error was logged fails, by --fail-on-error */
     bool benchmark;     /**< Time BOX_APP_BENCHMARK_FRAMES settled, unpaced frames without
@@ -283,11 +285,14 @@ double box_wait_until(
  * frame is ecs_progress(world, App.delta_time), and nothing else runs in the loop.
  *
  * The run fails when App.scene is set and the scene is still not loaded when the run ends, and
- * with App.fail_on_error when an error was logged since the world was created.
+ * with App.fail_on_error when an error was logged since the world was created. With
+ * App.shaders it writes the preprocessed shaders to that file (box_shader_write) and returns
+ * without running.
  *
  * @param world The world
  * @return 0 when the run completed, nonzero when it was refused, failed to start, ended with
- *         its scene not loaded or, with App.fail_on_error, logged an error
+ *         its scene not loaded or, with App.fail_on_error, logged an error, or the shaders of
+ *         App.shaders were not written
  */
 int box_app_run(
     ecs_world_t *world);

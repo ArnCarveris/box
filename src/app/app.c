@@ -1124,7 +1124,14 @@ int box_app_run(
     ecs_world_t *world)
 {
     AppStatus *status;
-    int result = box_app_start(world);
+    const App *app = ecs_singleton_get(world, App);
+    int result;
+    if (app && app->shaders) {
+        result = box_shader_write(world, app->shaders);
+        goto done;
+    }
+
+    result = box_app_start(world);
     if (result) {
         goto done;
     }
@@ -1163,7 +1170,7 @@ void BoxAppImport(
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });
     box_owned_hooks(world, App, BOX_OWNED_STR(App, scene), BOX_OWNED_STR(App, camera),
-        BOX_OWNED_STR(App, camera_at), BOX_OWNED_STR(App, out));
+        BOX_OWNED_STR(App, camera_at), BOX_OWNED_STR(App, out), BOX_OWNED_STR(App, shaders));
     box_owned_hooks(world, AppStatus, BOX_OWNED_STR(AppStatus, tmp_dir));
     ECS_META_COMPONENT(world, FileWatch);
     ECS_META_COMPONENT(world, FileWatchStatus);

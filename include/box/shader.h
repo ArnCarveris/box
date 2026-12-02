@@ -46,6 +46,22 @@ ECS_STRUCT(ShaderStatus, {
     char *error;        /**< First error as file:line: message, NULL when ok */
 });
 
+/** Preprocess every Shader of a world and write the outcome to a file, for tools that check the
+ * code the engine compiles (tools/wgsl_check.mjs).
+ *
+ * The file holds a record per shader of three strings, each ended by a null character: the
+ * path of the shader entity, its preprocessed code, and the file and line every line of the
+ * code comes from as file:line, one per line. A shader that fails to preprocess logs its error
+ * and has no record.
+ *
+ * @param world The world
+ * @param path The file to write
+ * @return 0 on success, nonzero when a shader failed to preprocess or the file was not written
+ */
+int box_shader_write(
+    ecs_world_t *world,
+    const char *path);
+
 /** Register the box.shader module.
  *
  * @param world The world

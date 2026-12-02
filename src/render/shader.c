@@ -13,6 +13,7 @@
 #define BOX_SHADER_IMPL
 #include "preprocess.h"
 #include "environment.h"
+#include <stdio.h>
 
 /** Engine side of a Shader: its handle, files and the code the backend last received */
 typedef struct box_shader_t {
@@ -1029,6 +1030,79 @@ static void box_shader_builtin(
     bool on_demand)
 {
     box_shader_builtin_defines(world, state, parent, name, path, NULL, handle, on_demand);
+}
+
+/** Write the record of a preprocessed shader: its name, its code and the file and line of every
+ * line of the code, each ended by a null character.
+ *
+ * @param f The file
+ * @param name Name of the shader
+ * @param out The preprocessing of the shader
+ */
+static void box_shader_record(
+    FILE *f,
+    const char *name,
+    const box_shader_output_t *out)
+{
+    int32_t i;
+    const box_shader_loc_t *lines = ecs_vec_first(&out->lines);
+    char **sources = ecs_vec_first(&out->sources);
+    fprintf(f, "%s%c%s%c", name, '\0', out->code, '\0');
+    for (i = 0; i < ecs_vec_count(&out->lines); i ++) {
+        fprintf(f, "%s:%d\n", sources[lines[i].file], lines[i].line);
+    }
+
+    fputc('\0', f);
+}
+
+int box_shader_write(
+    ecs_world_t *world,
+    const char *path)
+{
+    int result = -1;
+    bool failed = false;
+    FILE *f = fopen(path, "wb");
+    if (!f) {
+        ecs_err("cannot open '%s' to write the shaders to", path);
+        goto done;
+    }
+
+    ecs_iter_t it = ecs_each(world, Shader);
+    while (ecs_each_next(&it)) {
+        const Shader *shaders = ecs_field(&it, Shader, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            box_shader_output_t out;
+            box_shader_preprocess(&(box_shader_desc_t){
+                .path = shaders[i].path,
+                .defines = shaders[i].defines
+            }, &out);
+            if (out.error) {
+                ecs_err("%s", out.error);
+                failed = true;
+            } else {
+                char *name = ecs_get_path(world, it.entities[i]);
+                box_shader_record(f, name, &out);
+                ecs_os_free(name);
+            }
+
+            box_shader_output_fini(&out);
+        }
+    }
+
+    if (ferror(f)) {
+        ecs_err("cannot write the shaders to '%s'", path);
+        failed = true;
+    }
+
+    result = failed ? -1 : 0;
+done:
+    if (f && fclose(f)) {
+        ecs_err("cannot write the shaders to '%s'", path);
+        result = -1;
+    }
+
+    return result;
 }
 
 void BoxShaderImport(

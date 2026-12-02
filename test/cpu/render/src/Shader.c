@@ -895,6 +895,69 @@ void Shader_engine_shaders_are_components(void)
     ecs_fini(world);
 }
 
+void Shader_write_records(void)
+{
+    // renderer/shader
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
+    char *path = flecs_asprintf("%s/main.wgsl", tmp);
+    FILE *f = fopen(path, "w");
+    fputs("fn n() -> u32 { return N; }\n", f);
+    fclose(f);
+    ecs_entity_t e = ecs_entity(world, { .name = "app_shader" });
+    ecs_set(world, e, Shader, {.path = path, .defines = "N=2"});
+
+    char *out = flecs_asprintf("%s/shaders", tmp);
+    test_int(box_shader_write(world, out), 0);
+
+    f = fopen(out, "rb");
+    test_assert(f != NULL);
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    char *data = ecs_os_malloc(size + 1);
+    test_int((long)fread(data, 1, (size_t)size, f), size);
+    data[size] = '\0';
+    fclose(f);
+
+    char *origin = flecs_asprintf("%s:1\n", path);
+    bool app_found = false, variant_found = false;
+    long at = 0;
+    while (at < size) {
+        const char *name = &data[at];
+        const char *code = name + strlen(name) + 1;
+        const char *lines = code + strlen(code) + 1;
+        if (!strcmp(name, "app_shader")) {
+            test_str(code, "fn n() -> u32 { return 2; }\n");
+            test_str(lines, origin);
+            app_found = true;
+        }
+
+        if (!strcmp(name, "box.shader.builtin.terrain_layers")) {
+            test_assert(strstr(code, "#ifdef") == NULL);
+            test_assert(strstr(code, "#include") == NULL);
+            variant_found = true;
+        }
+
+        at = (lines + strlen(lines) + 1) - data;
+    }
+
+    test_bool(app_found, true);
+    test_bool(variant_found, true);
+
+    ecs_os_free(origin);
+    ecs_os_free(data);
+    ecs_os_free(out);
+    ecs_os_free(path);
+    ecs_fini(world);
+}
+
 void Shader_copy_owns_strings(void)
 {
     // renderer/shader
