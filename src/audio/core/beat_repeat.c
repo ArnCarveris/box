@@ -428,15 +428,3 @@ bool box_audio_beat_repeat_render(
 
     return false;
 }
-
-void box_audio_beat_repeat_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
-    (void)core;
-    (void)frames;
-    br->valid = 0;
-    box_audio_ramp_set(&br->mix, br->mix.target);
-}

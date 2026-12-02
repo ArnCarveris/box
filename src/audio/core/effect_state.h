@@ -586,7 +586,8 @@ typedef struct box_audio_effect_def_t {
                               * Process a block of left and right samples in place, given whether
                               * the input is silent; returns whether a kind with a tail decayed */
     void (*rest)(box_audio_core_t *core, box_audio_effect_t *fx, int32_t frames); /**< A block
-                              * of frames skipped while idle and the input is silent */
+                              * of frames skipped while idle and the input is silent; only a
+                              * kind with a tail is skipped, NULL for any other */
 } box_audio_effect_def_t;
 
 #endif

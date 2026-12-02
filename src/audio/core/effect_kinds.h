@@ -395,17 +395,6 @@ bool box_audio_beat_repeat_render(
     int32_t frames,
     bool silent);
 
-/** The beat repeat kind: a block skipped while idle.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_beat_repeat_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
-
 /** The tape stop kind, in tape_stop.c: floats of its memory at a rate.
  *
  * @param sample_rate Frames per second of the core
@@ -452,17 +441,6 @@ bool box_audio_tape_stop_render(
     int32_t frames,
     bool silent);
 
-/** The tape stop kind: a block skipped while idle.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_tape_stop_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
-
 /** The equalizer kind, in eq.c: start at the params of fx.
  *
  * @param core The core
@@ -501,17 +479,6 @@ bool box_audio_eq_render(
     int32_t frames,
     bool silent);
 
-/** The equalizer kind: a block skipped while idle, which it never is.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_eq_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
-
 /** The filter kind, in filter.c: start at the params of fx.
  *
  * @param core The core
@@ -549,17 +516,6 @@ bool box_audio_filter_render(
     float *r,
     int32_t frames,
     bool silent);
-
-/** The filter kind: a block skipped while idle, which it never is.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_filter_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
 
 /** The compressor kind, in dynamics.c: start at the params of fx.
  *
@@ -637,17 +593,6 @@ bool box_audio_gate_render(
     float *r,
     int32_t frames,
     bool silent);
-
-/** The compressor and the gate: a block skipped while idle, which they never are.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_dynamics_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
 
 /** The saturator kind, in saturator.c: start at the params of fx.
  *
@@ -793,17 +738,6 @@ bool box_audio_vocoder_render(
     float *r,
     int32_t frames,
     bool silent);
-
-/** The vocoder kind: a block skipped while idle.
- *
- * @param core The core
- * @param fx The effect, in core->effects
- * @param frames Frames of the skipped block
- */
-void box_audio_vocoder_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames);
 
 /** The frequency shifter kind, in frequency_shifter.c: start at the params of fx.
  *

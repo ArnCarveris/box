@@ -522,13 +522,3 @@ void box_audio_transient_shaper_rest(
     box_audio_ramp_set(&t->attack, t->attack.target);
     box_audio_ramp_set(&t->sustain, t->sustain.target);
 }
-
-void box_audio_dynamics_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    (void)frames;
-    (void)core;
-    (void)fx;
-}

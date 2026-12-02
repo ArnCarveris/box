@@ -426,18 +426,3 @@ bool box_audio_vocoder_render(
 done:
     return false;
 }
-
-void box_audio_vocoder_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    box_audio_vocoder_t *v = &fx->data.vocoder;
-    (void)frames;
-    if (v->swap || v->bands != (int32_t)v->target.bands) {
-        box_audio_vocoder_settle(core, v);
-    }
-
-    box_audio_ramp_set(&v->unvoiced, v->unvoiced.target);
-    box_audio_ramp_set(&v->mix, v->mix.target);
-}

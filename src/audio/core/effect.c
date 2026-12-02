@@ -28,26 +28,22 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
     [BOX_AUDIO_EFFECT_EQ] = {
         .start = box_audio_eq_start,
         .command = box_audio_eq_command,
-        .render = box_audio_eq_render,
-        .rest = box_audio_eq_rest
+        .render = box_audio_eq_render
     },
     [BOX_AUDIO_EFFECT_FILTER] = {
         .start = box_audio_filter_start,
         .command = box_audio_filter_command,
-        .render = box_audio_filter_render,
-        .rest = box_audio_filter_rest
+        .render = box_audio_filter_render
     },
     [BOX_AUDIO_EFFECT_COMPRESSOR] = {
         .start = box_audio_compressor_start,
         .command = box_audio_compressor_command,
-        .render = box_audio_compressor_render,
-        .rest = box_audio_dynamics_rest
+        .render = box_audio_compressor_render
     },
     [BOX_AUDIO_EFFECT_GATE] = {
         .start = box_audio_gate_start,
         .command = box_audio_gate_command,
-        .render = box_audio_gate_render,
-        .rest = box_audio_dynamics_rest
+        .render = box_audio_gate_render
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
         .tail = true,
@@ -90,8 +86,7 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .floats = box_audio_vocoder_floats,
         .start = box_audio_vocoder_start,
         .command = box_audio_vocoder_command,
-        .render = box_audio_vocoder_render,
-        .rest = box_audio_vocoder_rest
+        .render = box_audio_vocoder_render
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
         .tail = true,
@@ -127,15 +122,13 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .floats = box_audio_beat_repeat_floats,
         .start = box_audio_beat_repeat_start,
         .command = box_audio_beat_repeat_command,
-        .render = box_audio_beat_repeat_render,
-        .rest = box_audio_beat_repeat_rest
+        .render = box_audio_beat_repeat_render
     },
     [BOX_AUDIO_EFFECT_TAPE_STOP] = {
         .floats = box_audio_tape_stop_floats,
         .start = box_audio_tape_stop_start,
         .command = box_audio_tape_stop_command,
-        .render = box_audio_tape_stop_render,
-        .rest = box_audio_tape_stop_rest
+        .render = box_audio_tape_stop_render
     }
 };
 
