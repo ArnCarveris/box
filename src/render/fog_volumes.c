@@ -238,11 +238,7 @@ void box_render_fog_offset(
         (double)glm_max(fog->noise_scale, BOX_RENDER_FOG_NOISE_SCALE_MIN);
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        double v = fmod((double)fog->wind[i] * time, period);
-        out[i] = (float)(v < 0 ? v + period : v);
-        if (out[i] >= (float)period) {
-            out[i] = 0.0f;
-        }
+        out[i] = box_wrapf((double)fog->wind[i] * time, period);
     }
 }
 
@@ -297,7 +293,7 @@ static void box_fog_record(
     if (origin[0] != 0.0 || origin[1] != 0.0 || origin[2] != 0.0) {
         double period = BOX_RENDER_FOG_NOISE_PERIOD * (double)out->noise_scale;
         for (k = 0; k < 3; k ++) {
-            out->offset[k] = box_render_origin_wrap_float(
+            out->offset[k] = box_wrapf(
                 (double)out->offset[k] - origin[k], period);
         }
     }

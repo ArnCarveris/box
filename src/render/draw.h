@@ -1954,14 +1954,6 @@ double box_draws_water_wave_rate(
     const WaterWave *wave,
     const WaterFlow *flow);
 
-/** Wrap a phase to 0..2 pi, 0 when not finite.
- *
- * @param phase The phase
- * @return The wrapped phase
- */
-double box_draws_water_phase_wrap(
-    double phase);
-
 /** Advance the phases of the waves of a WaterWaves by a time step in double precision, at the
  * rates of box_draws_water_wave_rate, wrapped to 0..2 pi.
  *
@@ -2041,15 +2033,6 @@ void box_draws_water_waves_upload(
 void box_draws_water_waves_fini(
     box_draw_materials_t *m);
 
-/** Wrap an offset of the water frame of WaterCaustics to 0..BOX_RENDER_CAUSTICS_PERIOD cells,
- * 0 when not finite.
- *
- * @param offset The offset in cells
- * @return The wrapped offset
- */
-double box_draws_water_caustics_wrap(
-    double offset);
-
 /** Get the cells per world unit of a WaterCaustics: 1 over its scale, which is at least
  * BOX_RENDER_CAUSTICS_MIN; 1 over the default scale for a scale that is not finite.
  *
@@ -2071,8 +2054,8 @@ float box_draws_water_caustics_phase(
     double time);
 
 /** Advance the water frame of WaterCaustics by a time step in double precision: the WaterFlow
- * velocity times the frequency of the caustics times the step, wrapped
- * (box_draws_water_caustics_wrap).
+ * velocity times the frequency of the caustics times the step, wrapped to
+ * 0..BOX_RENDER_CAUSTICS_PERIOD cells, 0 when not finite.
  *
  * @param frame The X and Z offset of the frame in cells
  * @param caustics The caustics

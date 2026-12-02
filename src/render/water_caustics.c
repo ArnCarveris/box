@@ -14,24 +14,6 @@
 #include "draw.h"
 #include <math.h>
 
-double box_draws_water_caustics_wrap(
-    double offset)
-{
-    double result = 0.0;
-    if (isfinite(offset)) {
-        result = fmod(offset, BOX_RENDER_CAUSTICS_PERIOD);
-        if (result < 0.0) {
-            result += BOX_RENDER_CAUSTICS_PERIOD;
-        }
-
-        if (result >= BOX_RENDER_CAUSTICS_PERIOD) {
-            result = 0.0;
-        }
-    }
-
-    return result;
-}
-
 float box_draws_water_caustics_frequency(
     const WaterCaustics *caustics)
 {
@@ -47,20 +29,7 @@ float box_draws_water_caustics_phase(
     float speed,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(speed) && isfinite(time)) {
-        double v = fmod((double)speed * time / BOX_RENDER_CAUSTICS_LOOP, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf((double)speed * time / BOX_RENDER_CAUSTICS_LOOP, 1.0);
 }
 
 void box_draws_water_caustics_step(
@@ -77,7 +46,7 @@ void box_draws_water_caustics_step(
     double frequency = (double)box_draws_water_caustics_frequency(caustics);
     for (i = 0; i < 2; i ++) {
         double v = isfinite(flow->velocity[i]) ? (double)flow->velocity[i] : 0.0;
-        frame[i] = box_draws_water_caustics_wrap(frame[i] + v * frequency * dt);
+        frame[i] = box_wrap(frame[i] + v * frequency * dt, BOX_RENDER_CAUSTICS_PERIOD);
     }
 
 done:
@@ -124,13 +93,12 @@ void box_draws_water_caustics_frame(
     for (i = 0; i < 2; i ++) {
         double v = isfinite(flow->velocity[i]) ? (double)flow->velocity[i] : 0.0;
         if (isfinite(dt) && dt > 0.0) {
-            s->frame[i] = box_draws_water_caustics_wrap(s->frame[i] + s->rate[i] * dt);
+            s->frame[i] = box_wrap(s->frame[i] + s->rate[i] * dt, BOX_RENDER_CAUSTICS_PERIOD);
         }
 
         s->rate[i] = v * frequency;
-        s->base[i] = box_draws_water_caustics_wrap(s->frame[i] - s->rate[i] * since);
-        out[i] = (float)s->base[i];
-        out[i] = out[i] < (float)BOX_RENDER_CAUSTICS_PERIOD ? out[i] : 0.0f;
+        s->base[i] = box_wrap(s->frame[i] - s->rate[i] * since, BOX_RENDER_CAUSTICS_PERIOD);
+        out[i] = box_wrapf(s->base[i], BOX_RENDER_CAUSTICS_PERIOD);
     }
 
     s->time = m->time;

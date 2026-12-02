@@ -30,13 +30,13 @@ static double wos_phase_distance(
 
 void RenderOriginShading_wrap(void) {
     // render/render_origin_shading
-    test_flt(box_render_origin_wrap(7, 3), 1);
-    test_flt(box_render_origin_wrap(-1, 3), 2);
-    test_flt(box_render_origin_wrap(-6, 3), 0);
-    test_flt(box_render_origin_wrap(NAN, 3), 0);
-    test_flt(box_render_origin_wrap(5, 0), 0);
-    test_assert(box_render_origin_wrap_float(-1e-12, 1.0) < 1.0f);
-    test_assert(box_render_origin_wrap_float(-1e-12, 1.0) >= 0.0f);
+    test_flt(box_wrap(7, 3), 1);
+    test_flt(box_wrap(-1, 3), 2);
+    test_flt(box_wrap(-6, 3), 0);
+    test_flt(box_wrap(NAN, 3), 0);
+    test_flt(box_wrap(5, 0), 0);
+    test_assert(box_wrapf(-1e-12, 1.0) < 1.0f);
+    test_assert(box_wrapf(-1e-12, 1.0) >= 0.0f);
 }
 
 void RenderOriginShading_origin_follows_focus(void) {
@@ -226,8 +226,8 @@ void RenderOriginShading_wind_frame(void) {
     s->clock = 1234.5;
     ecs_modified(world, ecs_id(Wind), WindStatus);
     box_render_wind_frame(world, &far);
-    test_flt(far.offset[0], (float)box_render_origin_wrap(12.5 - 3072, 160));
-    test_flt(far.offset[1], (float)box_render_origin_wrap(3 + 1024, 160));
+    test_flt(far.offset[0], (float)box_wrap(12.5 - 3072, 160));
+    test_flt(far.offset[1], (float)box_wrap(3 + 1024, 160));
 
     /* The clock of the flutter and the branches does not move with the origin */
     test_assert(at_zero.clock == 1234.5);

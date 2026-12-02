@@ -292,11 +292,11 @@ void WaterWaves_resolve(void) {
 }
 
 void WaterWaves_phase_wrapped(void) {
-    test_assert(box_draws_water_phase_wrap(0) == 0);
-    test_assert(fabs(box_draws_water_phase_wrap(TAU + 1) - 1) < 1e-12);
-    test_assert(fabs(box_draws_water_phase_wrap(-1) - (TAU - 1)) < 1e-12);
-    test_assert(box_draws_water_phase_wrap(NAN) == 0);
-    test_assert(box_draws_water_phase_wrap(INFINITY) == 0);
+    test_assert(box_wrap(0, TAU) == 0);
+    test_assert(fabs(box_wrap(TAU + 1, TAU) - 1) < 1e-12);
+    test_assert(fabs(box_wrap(-1, TAU) - (TAU - 1)) < 1e-12);
+    test_assert(box_wrap(NAN, TAU) == 0);
+    test_assert(box_wrap(INFINITY, TAU) == 0);
 
     /* After hours the phases stay in 0..2 pi and exact in double precision */
     WaterWaves waves = swell();

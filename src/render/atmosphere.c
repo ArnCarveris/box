@@ -635,20 +635,6 @@ static void box_atmos_view_fog(
     }
 }
 
-/** Wrap a texture coordinate to [0, 1).
- *
- * @param v The coordinate
- * @return The wrapped coordinate
- */
-static float box_atmos_cloud_wrap(
-    double v)
-{
-    double w = v - floor(v);
-    float result = (float)w;
-
-    return result >= 1.0f ? 0.0f : result;
-}
-
 /** Write the cloud layers of a scene seen from a point: those with a size above 0 and a texture
  * the backend has an image of, in the order of the scene.
  *
@@ -688,8 +674,8 @@ static int32_t box_atmos_clouds_from(
         l->altitude = value->altitude;
         l->offset[0] = c->offset[0];
         l->offset[1] = c->offset[1];
-        l->origin[0] = box_atmos_cloud_wrap((x + (double)c->offset[0]) / size);
-        l->origin[1] = box_atmos_cloud_wrap((z + (double)c->offset[1]) / size);
+        l->origin[0] = box_wrapf((x + (double)c->offset[0]) / size, 1.0);
+        l->origin[1] = box_wrapf((z + (double)c->offset[1]) / size, 1.0);
         l->threshold = value->threshold;
         l->softness = glm_max(value->softness, 0.0f);
         l->density = glm_max(value->density, 0.0f);

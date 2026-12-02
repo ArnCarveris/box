@@ -78,22 +78,45 @@ static inline int32_t box_clampi(
     return v < lo ? lo : (v > hi ? hi : v);
 }
 
-/** Wrap a value to 0..period, a value that is not finite to 0.
+/** Wrap a value to 0..period, 0 when it or the period is not finite or the period is not
+ * above 0.
  *
  * @param v The value
- * @param period The period, above 0
+ * @param period The period
  * @return The wrapped value, below period
  */
 static inline double box_wrap(
     double v,
     double period)
 {
-    double result = isfinite(v) ? fmod(v, period) : 0.0;
-    if (result < 0.0) {
-        result += period;
+    double result = 0.0;
+    if (isfinite(v) && isfinite(period) && period > 0.0) {
+        result = fmod(v, period);
+        if (result < 0.0) {
+            result += period;
+        }
+
+        if (result >= period) {
+            result = 0.0;
+        }
     }
 
-    return result >= period ? 0.0 : result;
+    return result;
+}
+
+/** Wrap a value to 0..period in double precision and round it to a float below the period.
+ *
+ * @param v The value
+ * @param period The period
+ * @return The wrapped value, 0 when it or the period is not finite
+ */
+static inline float box_wrapf(
+    double v,
+    double period)
+{
+    float result = (float)box_wrap(v, period);
+
+    return result >= (float)period ? 0.0f : result;
 }
 
 /** Decode a display encoded (sRGB) channel to linear.

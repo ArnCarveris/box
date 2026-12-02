@@ -62,24 +62,6 @@ int32_t box_render_spectrum_cascades(
         : cascades > BOX_RENDER_SPECTRUM_CASCADES ? BOX_RENDER_SPECTRUM_CASCADES : cascades;
 }
 
-double box_render_spectrum_time(
-    double time)
-{
-    double result = 0.0;
-    if (isfinite(time)) {
-        result = fmod(time, BOX_RENDER_SPECTRUM_PERIOD);
-        if (result < 0.0) {
-            result += BOX_RENDER_SPECTRUM_PERIOD;
-        }
-
-        if (result >= BOX_RENDER_SPECTRUM_PERIOD) {
-            result = 0.0;
-        }
-    }
-
-    return result;
-}
-
 void box_render_spectrum_params(
     const WaterSpectrum *spectrum,
     box_render_water_spectrum_t *out)
@@ -339,7 +321,7 @@ static void box_spectrum_append(
     rec->water = water;
     rec->scene = scene;
     rec->revision = st->revision;
-    rec->time = (float)box_render_spectrum_time(p->time);
+    rec->time = (float)box_wrap(p->time, BOX_RENDER_SPECTRUM_PERIOD);
     rec->offset[0] = (float)box_wrap(p->origin[0] - st->frame[0], size);
     rec->offset[1] = (float)box_wrap(p->origin[2] - st->frame[1], size);
     rec->height_scale = st->height_scale;

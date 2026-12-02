@@ -450,20 +450,7 @@ float box_draws_water_shore_phase(
     float period,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(period) && period > 0.0f && isfinite(time)) {
-        double v = fmod(time / (double)period, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return isfinite(period) && period > 0.0f ? box_wrapf(time / (double)period, 1.0) : 0.0f;
 }
 
 /** Pack the shore waves of a Water into the shore words of its record, which hold the
@@ -495,20 +482,7 @@ static void box_draws_water_shore_pack(
 float box_draws_water_flow_phase(
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(time)) {
-        double v = fmod(time / BOX_RENDER_WATER_FLOW_PERIOD, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf(time / BOX_RENDER_WATER_FLOW_PERIOD, 1.0);
 }
 
 /** Pack the WaterFlow of a Water into the flow words of its record, which hold the Distortion of
@@ -582,10 +556,10 @@ static void box_draws_water_caustics_pack(
     out->caustics_offset[1] = isfinite(frame[1]) ? frame[1] : 0.0f;
     if (origin[0] != 0.0 || origin[2] != 0.0) {
         double frequency = (double)out->caustics_frequency;
-        out->caustics_offset[0] = box_render_origin_wrap_float(
+        out->caustics_offset[0] = box_wrapf(
             (double)out->caustics_offset[0] - origin[0] * frequency,
             BOX_RENDER_CAUSTICS_PERIOD);
-        out->caustics_offset[1] = box_render_origin_wrap_float(
+        out->caustics_offset[1] = box_wrapf(
             (double)out->caustics_offset[1] - origin[2] * frequency,
             BOX_RENDER_CAUSTICS_PERIOD);
     }
@@ -607,20 +581,7 @@ float box_draws_distortion_phase(
     float speed,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(speed) && isfinite(time)) {
-        double v = fmod((double)speed * time, 1.0);
-        if (v < 0.0) {
-            v += 1.0;
-        }
-
-        result = (float)v;
-        if (result >= 1.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf((double)speed * time, 1.0);
 }
 
 /** Pack a Distortion into the distortion words of a material record: its strength when
@@ -686,20 +647,7 @@ static float box_draws_scroll_axis(
     float velocity,
     double time)
 {
-    float result = 0.0f;
-    if (isfinite(velocity) && isfinite(time)) {
-        double v = fmod((double)velocity * time, 2.0);
-        if (v < 0.0) {
-            v += 2.0;
-        }
-
-        result = (float)v;
-        if (result >= 2.0f) {
-            result = 0.0f;
-        }
-    }
-
-    return result;
+    return box_wrapf((double)velocity * time, 2.0);
 }
 
 void box_draws_texture_scroll(
@@ -918,11 +866,11 @@ void box_draws_material_pack(
         double s = (double)out->mapping_size, rs = box_draws_half_round(out->water_ripple_scale);
         double u = material->origin[2] / s * (double)out->uv[0];
         double v = material->origin[0] / s * (double)out->uv[1];
-        u -= box_render_origin_wrap(u, BOX_RENDER_WATER_ORIGIN_PERIOD);
-        v -= box_render_origin_wrap(v, BOX_RENDER_WATER_ORIGIN_PERIOD);
-        out->water_ripple_offset[0] = box_render_origin_wrap_float(
+        u -= box_wrap(u, BOX_RENDER_WATER_ORIGIN_PERIOD);
+        v -= box_wrap(v, BOX_RENDER_WATER_ORIGIN_PERIOD);
+        out->water_ripple_offset[0] = box_wrapf(
             (double)out->water_ripple_offset[0] + rs * u, 1.0);
-        out->water_ripple_offset[1] = box_render_origin_wrap_float(
+        out->water_ripple_offset[1] = box_wrapf(
             (double)out->water_ripple_offset[1] - rs * v, 1.0);
     }
 }

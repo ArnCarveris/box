@@ -368,14 +368,14 @@ void WaterSpectrum_variance_grows_with_wind(void) {
 
 void WaterSpectrum_time_wraps(void) {
     double period = BOX_RENDER_SPECTRUM_PERIOD;
-    test_flt(box_render_spectrum_time(0), 0);
-    test_flt(box_render_spectrum_time(10.5), 10.5);
-    test_assert(fabs(box_render_spectrum_time(period + 3.25) - 3.25) < 1e-9);
-    test_assert(fabs(box_render_spectrum_time(1000 * period + 7.5) - 7.5) < 1e-6);
-    test_assert(fabs(box_render_spectrum_time(-1.0) - (period - 1.0)) < 1e-9);
-    test_flt(box_render_spectrum_time(period), 0);
-    test_flt(box_render_spectrum_time(NAN), 0);
-    test_flt(box_render_spectrum_time(INFINITY), 0);
+    test_flt(box_wrap(0, BOX_RENDER_SPECTRUM_PERIOD), 0);
+    test_flt(box_wrap(10.5, BOX_RENDER_SPECTRUM_PERIOD), 10.5);
+    test_assert(fabs(box_wrap(period + 3.25, BOX_RENDER_SPECTRUM_PERIOD) - 3.25) < 1e-9);
+    test_assert(fabs(box_wrap(1000 * period + 7.5, BOX_RENDER_SPECTRUM_PERIOD) - 7.5) < 1e-6);
+    test_assert(fabs(box_wrap(-1.0, BOX_RENDER_SPECTRUM_PERIOD) - (period - 1.0)) < 1e-9);
+    test_flt(box_wrap(period, BOX_RENDER_SPECTRUM_PERIOD), 0);
+    test_flt(box_wrap(NAN, BOX_RENDER_SPECTRUM_PERIOD), 0);
+    test_flt(box_wrap(INFINITY, BOX_RENDER_SPECTRUM_PERIOD), 0);
 
     /* The record of a frame carries the render time wrapped */
     box_render_null_t *null;
@@ -386,7 +386,7 @@ void WaterSpectrum_time_wraps(void) {
     frame_dt(world, 100);
     const box_render_water_spectrum_t *r = spectrum_of(null, sea);
     test_assert(r != NULL);
-    double expect = box_render_spectrum_time(null->last.time);
+    double expect = box_wrap(null->last.time, BOX_RENDER_SPECTRUM_PERIOD);
     test_assert(null->last.time > period);
     test_assert(fabs(r->time - expect) < 1e-3);
     test_assert(r->time >= 0 && r->time < period);

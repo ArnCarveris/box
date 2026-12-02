@@ -719,27 +719,6 @@ void box_render_transform_from_mat4(
 void box_render_origin_import(
     ecs_world_t *world);
 
-/** Wrap a value to [0, period) in double precision, 0 when it or the period is not finite or
- * the period not above 0.
- *
- * @param v The value
- * @param period The period
- * @return The wrapped value
- */
-double box_render_origin_wrap(
-    double v,
-    double period);
-
-/** Wrap a value to [0, period) in double precision and round it to a float below the period.
- *
- * @param v The value
- * @param period The period
- * @return The wrapped value
- */
-float box_render_origin_wrap_float(
-    double v,
-    double period);
-
 /** Get the offset a MappingWorld projection (and a MappingFrame one without a frame) adds to the
  * projected local position of a fragment for the absolute position.
  *
@@ -1227,16 +1206,6 @@ int32_t box_render_spectrum_resolution(
  */
 int32_t box_render_spectrum_cascades(
     int32_t cascades);
-
-/** Wrap a render time to 0..BOX_RENDER_SPECTRUM_PERIOD in double precision, the time the
- * spectrum of a WaterSpectrum evolves to: as its angular frequencies are multiples of 2 pi over
- * the period, the waves are the same at a time and at the time plus the period.
- *
- * @param time Total render time in seconds
- * @return The wrapped time, 0 when not finite
- */
-double box_render_spectrum_time(
-    double time);
 
 /** Fill the parameters of the initial spectrum of a record from a WaterSpectrum: the validated
  * resolution, cascades, tiles, cuts, wind, directionality, amplitude, seed and detail. The

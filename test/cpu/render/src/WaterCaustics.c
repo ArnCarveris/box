@@ -193,12 +193,12 @@ void WaterCaustics_defaults(void) {
 
 void WaterCaustics_frame_wrapped(void) {
     double P = BOX_RENDER_CAUSTICS_PERIOD;
-    test_assert(box_draws_water_caustics_wrap(0) == 0);
-    test_assert(fabs(box_draws_water_caustics_wrap(P + 1) - 1) < 1e-12);
-    test_assert(fabs(box_draws_water_caustics_wrap(-1) - (P - 1)) < 1e-12);
-    test_assert(box_draws_water_caustics_wrap(P) == 0);
-    test_assert(box_draws_water_caustics_wrap(NAN) == 0);
-    test_assert(box_draws_water_caustics_wrap(INFINITY) == 0);
+    test_assert(box_wrap(0, BOX_RENDER_CAUSTICS_PERIOD) == 0);
+    test_assert(fabs(box_wrap(P + 1, BOX_RENDER_CAUSTICS_PERIOD) - 1) < 1e-12);
+    test_assert(fabs(box_wrap(-1, BOX_RENDER_CAUSTICS_PERIOD) - (P - 1)) < 1e-12);
+    test_assert(box_wrap(P, BOX_RENDER_CAUSTICS_PERIOD) == 0);
+    test_assert(box_wrap(NAN, BOX_RENDER_CAUSTICS_PERIOD) == 0);
+    test_assert(box_wrap(INFINITY, BOX_RENDER_CAUSTICS_PERIOD) == 0);
 
     /* The frequency is 1 over the scale, a broken scale the default or the smallest */
     WaterCaustics c = { .strength = 1, .scale = 2, .speed = 0.5f, .depth = 2 };
