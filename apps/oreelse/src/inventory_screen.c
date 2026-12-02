@@ -169,7 +169,7 @@ static void ore_inventory_pick_function(
 }
 
 /** A click on a slot button of the construct section: order one of its item, a batch of
- * cfg.craftBatch with Shift held at the click. The screen stays open.
+ * OreCraftConfig.craft_batch with Shift held at the click. The screen stays open.
  *
  * @param ctx Call context
  * @param argc Number of arguments
@@ -185,7 +185,7 @@ static void ore_inventory_order_function(
     ecs_world_t *world = ctx->world;
     ecs_entity_t item = *(ecs_entity_t*)argv[0].ptr;
     bool batch = *(bool*)argv[1].ptr;
-    int32_t count = batch ? ORE_CFG_I32(world, "craftBatch") : 1;
+    int32_t count = batch ? ecs_singleton_get(world, OreCraftConfig)->craft_batch : 1;
     (void)argc;
 
     box_script_resolve_bool(future, item && ecs_is_alive(world, item) &&

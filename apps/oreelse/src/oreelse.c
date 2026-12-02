@@ -54,7 +54,9 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreIcon);
     ECS_META_COMPONENT(world, OreMined);
     ECS_META_COMPONENT(world, OreRecipe);
+    ECS_META_COMPONENT(world, OreInventoryConfig);
     ECS_META_COMPONENT(world, OreInventory);
+    ECS_META_COMPONENT(world, OreCraftConfig);
     ECS_META_COMPONENT(world, OreCrafter);
     ECS_META_COMPONENT(world, OreCraftBag);
     ECS_META_COMPONENT(world, OreCraftEntry);

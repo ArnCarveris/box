@@ -7,20 +7,34 @@
 #ifndef OREELSE_CRAFT_H
 #define OREELSE_CRAFT_H
 
-/** Orders the order book holds, the size of OreCraftBook.orders and the most cfg.craftOrders */
+/** Orders the order book holds, the size of OreCraftBook.orders and the most
+ * OreCraftConfig.craft_orders */
 #define ORE_CRAFT_ORDERS (8)
 
-/** Entries an order holds, the size of OreCraftOrder.entries and the most cfg.craftEntries */
+/** Entries an order holds, the size of OreCraftOrder.entries and the most
+ * OreCraftConfig.craft_entries */
 #define ORE_CRAFT_ENTRIES (8)
 
 /** Item kinds a pool of an order holds, the size of OreCraftBag.stacks */
 #define ORE_CRAFT_BAG (24)
 
-/** Rows of the queue, the size of OreCraftBook.rows and the most cfg.craftRows */
+/** Rows of the queue, the size of OreCraftBook.rows and the most OreCraftConfig.craft_rows */
 #define ORE_CRAFT_ROWS (16)
 
 /** Raw ores, the size of OreNeeds.ores */
 #define ORE_RAW_ORES (4)
+
+/** Constants of the order book, a singleton config.flecs sets. Placing or growing an order that
+ * breaks a limit is refused.
+ */
+ECS_STRUCT(OreCraftConfig, {
+    int32_t craft_orders;  /**< Orders at most, up to ORE_CRAFT_ORDERS */
+    int32_t craft_entries; /**< Crafted items of an order at most, up to ORE_CRAFT_ENTRIES */
+    int32_t craft_hold;    /**< Item kinds an order holds at most, up to ORE_CRAFT_BAG */
+    int32_t craft_rows;    /**< Rows of the queue at most, up to ORE_CRAFT_ROWS */
+    int32_t craft_depth;   /**< Levels of recipes planned at most */
+    int32_t craft_batch;   /**< Units a batch order asks for */
+});
 
 /** A worker of the order book: the astronaut, later every factory. An idle worker starts the
  * first startable entry of the oldest order; a craft takes the recipe's time divided by speed.

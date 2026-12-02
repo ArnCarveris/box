@@ -57,24 +57,6 @@ cfg {
   export const placePoofY: f32 = 0.4
   export const demolishPoofY: f32 = 0.6
 
-  // The inventory holds at most inventorySlots kinds of items with a count above 0 (up to 15,
-  // the slots of OreInventory)
-  export const inventorySlots: i32 = 15
-
-  // The order book: at most craftOrders orders, craftEntries crafted items per order,
-  // craftHold item kinds held per order (its pool, what it borrows and what it plans) and
-  // craftRows queue rows in total, where an order counts max(1, entries); recipes are planned
-  // at most craftDepth levels deep. Placing or growing an order that breaks one is refused
-  // (orders, entries and rows up to 8, 8 and 16, the arrays of OreCraftBook)
-  export const craftOrders: i32 = 8
-  export const craftEntries: i32 = 8
-  export const craftHold: i32 = 12
-  export const craftRows: i32 = 16
-  export const craftDepth: i32 = 8
-
-  // Units a batch order (shift) asks for
-  export const craftBatch: i32 = 5
-
   // The health bar of a damaged building (etc/ui/health_bar.flecs): hpBarHeight pixels tall,
   // hpBarMargin above the top of the projection of the building's model box and as wide as it,
   // not shown when narrower than hpBarMinWidth. A hpBarBack plate with a 1 pixel hpBarEdge and a
@@ -152,6 +134,32 @@ $ {
 
     // The camera covers camera_glide * dt of the distance to its target every frame
     camera_glide: 5
+  }
+}
+
+$ {
+  OreInventoryConfig: {
+    // The inventory holds at most inventory_slots kinds of items with a count above 0 (up to 15,
+    // the slots of OreInventory)
+    inventory_slots: 15
+  }
+}
+
+$ {
+  OreCraftConfig: {
+    // The order book: at most craft_orders orders, craft_entries crafted items per order,
+    // craft_hold item kinds held per order (its pool, what it borrows and what it plans) and
+    // craft_rows queue rows in total, where an order counts max(1, entries); recipes are planned
+    // at most craft_depth levels deep. Placing or growing an order that breaks one is refused
+    // (orders, entries and rows up to 8, 8 and 16, the arrays of OreCraftBook)
+    craft_orders: 8,
+    craft_entries: 8,
+    craft_hold: 12,
+    craft_rows: 16,
+    craft_depth: 8,
+
+    // Units a batch order (shift) asks for
+    craft_batch: 5
   }
 }
 

@@ -11,13 +11,13 @@
 /** Seconds of a craft whose recipe has no time */
 #define ORE_CRAFT_TIME (0.5f)
 
-/** The limits of the order book, read from cfg once per system run or call */
+/** The limits of the order book, read from OreCraftConfig once per system run or call */
 typedef struct ore_craft_limits_t {
-    int32_t orders;  /**< Orders at most, cfg.craftOrders */
-    int32_t entries; /**< Entries of an order at most, cfg.craftEntries */
-    int32_t hold;    /**< Item kinds an order holds at most, cfg.craftHold */
-    int32_t rows;    /**< Rows of the queue at most, cfg.craftRows */
-    int32_t depth;   /**< Levels of recipes planned at most, cfg.craftDepth */
+    int32_t orders;  /**< Orders at most, OreCraftConfig.craft_orders */
+    int32_t entries; /**< Entries of an order at most, OreCraftConfig.craft_entries */
+    int32_t hold;    /**< Item kinds an order holds at most, OreCraftConfig.craft_hold */
+    int32_t rows;    /**< Rows of the queue at most, OreCraftConfig.craft_rows */
+    int32_t depth;   /**< Levels of recipes planned at most, OreCraftConfig.craft_depth */
 } ore_craft_limits_t;
 
 /** The plan of the demand of an order */
@@ -35,7 +35,7 @@ typedef struct ore_plan_t {
                                             *   failing the plan */
 } ore_plan_t;
 
-/** Clamp a limit of cfg to the size of its array.
+/** Clamp a limit of OreCraftConfig to the size of its array.
  *
  * @param value The limit
  * @param max The size of the array
@@ -48,7 +48,7 @@ static int32_t ore_craft_clamp(
     return value < 0 ? 0 : (value > max ? max : value);
 }
 
-/** Read the limits of the order book from cfg.
+/** Read the limits of the order book from OreCraftConfig.
  *
  * @param world The world or a stage
  * @return The limits
@@ -56,12 +56,13 @@ static int32_t ore_craft_clamp(
 static ore_craft_limits_t ore_craft_limits(
     const ecs_world_t *world)
 {
+    const OreCraftConfig *cfg = ecs_singleton_get(world, OreCraftConfig);
     ore_craft_limits_t result = {
-        .orders = ore_craft_clamp(ORE_CFG_I32(world, "craftOrders"), ORE_CRAFT_ORDERS),
-        .entries = ore_craft_clamp(ORE_CFG_I32(world, "craftEntries"), ORE_CRAFT_ENTRIES),
-        .hold = ore_craft_clamp(ORE_CFG_I32(world, "craftHold"), ORE_CRAFT_BAG),
-        .rows = ore_craft_clamp(ORE_CFG_I32(world, "craftRows"), ORE_CRAFT_ROWS),
-        .depth = ORE_CFG_I32(world, "craftDepth")
+        .orders = ore_craft_clamp(cfg->craft_orders, ORE_CRAFT_ORDERS),
+        .entries = ore_craft_clamp(cfg->craft_entries, ORE_CRAFT_ENTRIES),
+        .hold = ore_craft_clamp(cfg->craft_hold, ORE_CRAFT_BAG),
+        .rows = ore_craft_clamp(cfg->craft_rows, ORE_CRAFT_ROWS),
+        .depth = cfg->craft_depth
     };
 
     return result;
@@ -1199,7 +1200,7 @@ static bool ore_craft_cancel(
     }
 
     result = ore_plan_order(world, order->item, &pool, &running, demand, false, false,
-        ORE_CFG_I32(world, "craftDepth"), &plan);
+        ecs_singleton_get(world, OreCraftConfig)->craft_depth, &plan);
     if (!result) {
         goto done;
     }

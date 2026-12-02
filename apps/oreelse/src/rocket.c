@@ -835,8 +835,8 @@ static void ore_rocket_launch_function(
     box_script_resolve_bool(future, ore_rocket_launch(ctx->world));
 }
 
-/** Order an item with a key while playing: one order of one unit, of cfg.craftBatch units with
- * the run key held (see ore_craft_order).
+/** Order an item with a key while playing: one order of one unit, of OreCraftConfig.craft_batch
+ * units with the run key held (see ore_craft_order).
  *
  * @param ctx Call context
  * @param argc Number of arguments
@@ -853,7 +853,7 @@ static void ore_craft_key_function(
     ecs_entity_t item = ore_key_item(world, *(ecs_entity_t*)argv[0].ptr);
     const OreActions *actions = ecs_singleton_get(world, OreActions);
     int32_t count = actions && ore_action_down(world, actions->run) ?
-        ORE_CFG_I32(world, "craftBatch") : 1;
+        ecs_singleton_get(world, OreCraftConfig)->craft_batch : 1;
     (void)argc;
 
     box_script_resolve_bool(future, item && ore_state_is(world, OreGameStatePlaying) &&

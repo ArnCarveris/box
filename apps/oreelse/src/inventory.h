@@ -47,8 +47,14 @@ ECS_STRUCT(OreRecipe, {
     float time;         /**< Seconds one craft takes */
 });
 
+/** Constants of the inventory, a singleton config.flecs sets */
+ECS_STRUCT(OreInventoryConfig, {
+    int32_t inventory_slots; /**< Kinds of items the inventory holds at most, up to
+                              *   ORE_INVENTORY_SLOTS */
+});
+
 /** The player's pack, a singleton run.flecs sets to the starting crate: any amount of an item
- * kind, at most cfg.inventorySlots kinds. Modified when an amount changes.
+ * kind, at most OreInventoryConfig.inventory_slots kinds. Modified when an amount changes.
  *
  * A new kind takes the first free slot and keeps it until its count drops to 0, so the slot
  * order is the order the inventory screen shows.
