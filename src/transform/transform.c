@@ -346,34 +346,26 @@ done:
     return;
 }
 
-/** Get the world transform of an entity (box_transform_world) with the cache of the world.
+/** Get the world transform of a spread entity through the cache of the world.
  *
  * @param world The world
- * @param cache The cache, NULL for none
- * @param e The entity, 0 for none
- * @param buf Receives the transform when it is computed
- * @return The world transform, NULL when the entity has no WorldTransform
+ * @param e The spread entity
+ * @param buf Receives the transform
+ * @return buf
  */
-static const WorldTransform* transformWorldIn(
+static const WorldTransform* transformSpreadWorld(
     const ecs_world_t *world,
-    transform_world_cache_t *cache,
     ecs_entity_t e,
     WorldTransform *buf)
 {
+    transform_world_cache_t *cache = transformWorldCache(world);
     transform_world_cached_t *entry;
     ecs_entity_t anchor = 0;
     WorldTransform rel;
-    const WorldTransform *result = NULL;
-    if (e && transformRelCached(cache, e, &entry)) {
+    if (transformRelCached(cache, e, &entry)) {
         anchor = entry->anchor;
         rel = entry->rel;
     } else {
-        const ecs_table_t *table = e ? ecs_get_table(world, e) : NULL;
-        if (!box_transform_spread(world, table)) {
-            result = table ? ecs_get(world, e, WorldTransform) : NULL;
-            goto done;
-        }
-
         transformRelIn(world, cache, e, &anchor, &rel);
     }
 
@@ -384,8 +376,22 @@ static const WorldTransform* transformWorldIn(
         *buf = rel;
     }
 
-    result = buf;
-done:
+    return buf;
+}
+
+const WorldTransform* box_transform_world(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    WorldTransform *buf)
+{
+    const ecs_table_t *table = e ? ecs_get_table(world, e) : NULL;
+    const WorldTransform *result = NULL;
+    if (box_transform_spread(world, table)) {
+        result = transformSpreadWorld(world, e, buf);
+    } else if (table) {
+        result = ecs_get(world, e, WorldTransform);
+    }
+
     return result;
 }
 
@@ -394,24 +400,15 @@ const WorldTransform* transformGetParentWorldTransform(
     ecs_entity_t parent,
     WorldTransform *buf)
 {
-    transform_world_cache_t *cache = transformWorldCache(world);
-    const WorldTransform *t = transformWorldIn(world, cache, parent, buf);
+    const WorldTransform *t = box_transform_world(world, parent, buf);
     while (!t && parent) {
         parent = ecs_get_parent(world, parent);
         if (parent) {
-            t = transformWorldIn(world, cache, parent, buf);
+            t = box_transform_world(world, parent, buf);
         }
     }
 
     return t;
-}
-
-const WorldTransform* box_transform_world(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    WorldTransform *buf)
-{
-    return transformWorldIn(world, transformWorldCache(world), e, buf);
 }
 
 const WorldTransform* box_transform_world_field(
@@ -423,7 +420,7 @@ const WorldTransform* box_transform_world_field(
 {
     const WorldTransform *result = field ? &field[row] : NULL;
     if (result && box_transform_spread(world, it->table)) {
-        result = box_transform_world(world, it->entities[row], buf);
+        result = transformSpreadWorld(world, it->entities[row], buf);
     }
 
     return result;
