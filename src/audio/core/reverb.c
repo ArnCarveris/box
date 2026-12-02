@@ -113,9 +113,8 @@ int32_t box_audio_reverb_floats(
     float sample_rate)
 {
     int32_t room[BOX_AUDIO_REVERB_LINES], pre;
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
 
-    return box_audio_reverb_layout(rate, room, &pre);
+    return box_audio_reverb_layout(sample_rate, room, &pre);
 }
 
 /** Check whether a number is prime.

@@ -32,9 +32,7 @@ static int32_t box_audio_tape_stop_length(
 int32_t box_audio_tape_stop_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_tape_stop_length(rate) * 2;
+    return box_audio_tape_stop_length(sample_rate) * 2;
 }
 
 /** Clamp the params of an effect into the target of its tape stop; NaN becomes the low end,

@@ -70,9 +70,7 @@ static int32_t box_audio_beat_repeat_length(
 int32_t box_audio_beat_repeat_floats(
     float sample_rate)
 {
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
-
-    return box_audio_beat_repeat_length(rate) * 2;
+    return box_audio_beat_repeat_length(sample_rate) * 2;
 }
 
 /** Clamp the params of an effect into the target of its beat repeat; NaN becomes the low end,
