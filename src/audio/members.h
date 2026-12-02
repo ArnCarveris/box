@@ -17,7 +17,7 @@ typedef enum box_audio_unit_t {
     BOX_AUDIO_UNIT_HERTZ = 3,     /**< EcsHertz */
     BOX_AUDIO_UNIT_DECIBELS = 4,  /**< EcsDeciBel */
     BOX_AUDIO_UNIT_METERS = 5,    /**< EcsMeters */
-    BOX_AUDIO_UNIT_DEGREES = 6    /**< EcsDegrees */
+    BOX_AUDIO_UNIT_RADIANS = 6    /**< EcsRadians */
 } box_audio_unit_t;
 
 /** The range and unit of a member of an audio component, by name */
@@ -69,6 +69,14 @@ void box_audio_members_set(
     ecs_entity_t type,
     const box_audio_member_t *members,
     int32_t count);
+
+/** Set the ranges and the units of the members of the synth components, from the clamps of
+ * box_audio_synth_patch_clamp in the core.
+ *
+ * @param world The world
+ */
+void box_audio_synth_members_init(
+    ecs_world_t *world);
 
 /** Set the ranges and the units of members of the audio component T, one
  * box_audio_member_t each */

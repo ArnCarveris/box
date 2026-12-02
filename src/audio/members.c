@@ -21,7 +21,7 @@ static ecs_entity_t box_audio_unit(
     case BOX_AUDIO_UNIT_HERTZ: result = EcsHertz; break;
     case BOX_AUDIO_UNIT_DECIBELS: result = EcsDeciBel; break;
     case BOX_AUDIO_UNIT_METERS: result = EcsMeters; break;
-    case BOX_AUDIO_UNIT_DEGREES: result = EcsDegrees; break;
+    case BOX_AUDIO_UNIT_RADIANS: result = EcsRadians; break;
     case BOX_AUDIO_UNIT_NONE: break;
     }
 
@@ -124,4 +124,105 @@ void box_audio_members_set(
         ecs_assert(member != 0, ECS_INVALID_PARAMETER, m->name);
         box_audio_member_set(world, member, m->min, m->max, (box_audio_unit_t)m->unit);
     }
+}
+
+/** The members of an envelope of a synth, of SynthEnvelope, SynthFilterEnvelope and
+ * SynthModEnvelope */
+#define BOX_AUDIO_SYNTH_ENVELOPE_MEMBERS \
+    { "attack", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS }, \
+    { "decay", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS }, \
+    { "sustain", 0, 1 }, \
+    { "release", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS }, \
+    { "hold", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS }, \
+    { "curve", -BOX_AUDIO_SYNTH_CURVE_MAX, BOX_AUDIO_SYNTH_CURVE_MAX }, \
+    { "attack_curve", -BOX_AUDIO_SYNTH_CURVE_MAX, BOX_AUDIO_SYNTH_CURVE_MAX }
+
+void box_audio_synth_members_init(
+    ecs_world_t *world)
+{
+    box_audio_members(world, SynthOscillator,
+        { "frequency", BOX_AUDIO_SYNTH_FREQUENCY_MIN, BOX_AUDIO_SYNTH_FREQUENCY_MAX,
+            BOX_AUDIO_UNIT_HERTZ },
+        { "frequency_end", 0, BOX_AUDIO_SYNTH_FREQUENCY_MAX, BOX_AUDIO_UNIT_HERTZ },
+        { "sweep", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS },
+        { "level", 0, BOX_AUDIO_VOLUME_MAX },
+        { "index", 0, BOX_AUDIO_SYNTH_INDEX_MAX },
+        { "feedback", 0, BOX_AUDIO_SYNTH_FEEDBACK_MAX, BOX_AUDIO_UNIT_RADIANS },
+        { "pulse_width", BOX_AUDIO_SYNTH_PULSE_MIN, 1 - BOX_AUDIO_SYNTH_PULSE_MIN },
+        { "sub", 0, 1 },
+        { "sub_octave", 1, 2 },
+        { "velocity", 0, 1 },
+        { "sync", 1, BOX_AUDIO_SYNTH_SYNC_MAX });
+    box_audio_members(world, SynthString,
+        { "decay", BOX_AUDIO_SYNTH_PLUCK_DECAY_MIN, BOX_AUDIO_SYNTH_PLUCK_DECAY_MAX,
+            BOX_AUDIO_UNIT_SECONDS },
+        { "brightness", 0, 1 },
+        { "hardness", 0, 1 },
+        { "velocity", 0, 1 });
+    box_audio_members(world, SynthBow,
+        { "pressure", 0, 1 },
+        { "speed", 0, 1 },
+        { "position", BOX_AUDIO_SYNTH_BOW_POSITION_MIN, BOX_AUDIO_SYNTH_BOW_POSITION_MAX },
+        { "brightness", 0, 1 },
+        { "noise", 0, 1 },
+        { "velocity", 0, 1 });
+    box_audio_members(world, Wavetable,
+        { "frame_size", BOX_AUDIO_WAVETABLE_FRAME_SIZE_MIN, BOX_AUDIO_WAVETABLE_FRAME_SIZE_MAX });
+    box_audio_members(world, SynthTable,
+        { "position", 0, BOX_AUDIO_TABLE_FRAMES_MAX - 1 },
+        { "envelope", -BOX_AUDIO_TABLE_FRAMES_MAX, BOX_AUDIO_TABLE_FRAMES_MAX });
+    box_audio_members(world, SynthEnvelope,
+        BOX_AUDIO_SYNTH_ENVELOPE_MEMBERS,
+        { "key_scale", 0, 1 });
+    box_audio_members(world, SynthModEnvelope,
+        BOX_AUDIO_SYNTH_ENVELOPE_MEMBERS,
+        { "key_scale", 0, 1 });
+    box_audio_members(world, SynthFilterEnvelope,
+        BOX_AUDIO_SYNTH_ENVELOPE_MEMBERS,
+        { "amount", -BOX_AUDIO_SYNTH_OCTAVES_MAX, BOX_AUDIO_SYNTH_OCTAVES_MAX },
+        { "velocity", 0, 1 },
+        { "vowel", -BOX_AUDIO_SYNTH_VOWEL_MAX, BOX_AUDIO_SYNTH_VOWEL_MAX });
+    box_audio_members(world, SynthUnison,
+        { "voices", 1, BOX_AUDIO_SYNTH_UNISON_MAX },
+        { "detune", 0, BOX_AUDIO_SYNTH_DETUNE_MAX },
+        { "width", 0, 1 });
+    box_audio_members(world, SynthFilter,
+        { "cutoff", BOX_AUDIO_SYNTH_CUTOFF_MIN, BOX_AUDIO_SYNTH_FREQUENCY_MAX,
+            BOX_AUDIO_UNIT_HERTZ },
+        { "resonance", 0, 1 },
+        { "drive", 0, 1 },
+        { "velocity", -BOX_AUDIO_SYNTH_OCTAVES_MAX, BOX_AUDIO_SYNTH_OCTAVES_MAX },
+        { "keytrack", 0, 1 },
+        { "vowel", 0, BOX_AUDIO_SYNTH_VOWEL_MAX },
+        { "feedback", -BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX, BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX },
+        { "tune", BOX_AUDIO_SYNTH_TUNE_MIN, BOX_AUDIO_SYNTH_TUNE_MAX });
+    box_audio_members(world, SynthPitchEnvelope,
+        { "amount", -BOX_AUDIO_SYNTH_PITCH_SEMITONES, BOX_AUDIO_SYNTH_PITCH_SEMITONES },
+        { "decay", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS },
+        { "curve", -BOX_AUDIO_SYNTH_CURVE_MAX, BOX_AUDIO_SYNTH_CURVE_MAX },
+        { "release_amount", -BOX_AUDIO_SYNTH_PITCH_SEMITONES,
+            BOX_AUDIO_SYNTH_PITCH_SEMITONES },
+        { "sync", -BOX_AUDIO_SYNTH_PITCH_SEMITONES, BOX_AUDIO_SYNTH_PITCH_SEMITONES });
+    box_audio_members(world, SynthDrive,
+        { "drive", 0, 1 },
+        { "asymmetry", 0, 1 });
+    box_audio_members(world, SynthGlide,
+        { "time", 0, BOX_AUDIO_SYNTH_GLIDE_MAX, BOX_AUDIO_UNIT_SECONDS });
+    box_audio_members(world, SynthLfo,
+        { "rate", 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX, BOX_AUDIO_UNIT_HERTZ },
+        { "delay", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS },
+        { "fade", 0, BOX_AUDIO_SYNTH_LENGTH_MAX, BOX_AUDIO_UNIT_SECONDS },
+        { "phase", 0, 1 },
+        { "pitch", -BOX_AUDIO_SYNTH_CENTS_MAX, BOX_AUDIO_SYNTH_CENTS_MAX },
+        { "amplitude", 0, 1 },
+        { "cutoff", -BOX_AUDIO_SYNTH_OCTAVES_MAX, BOX_AUDIO_SYNTH_OCTAVES_MAX },
+        { "pulse_width", BOX_AUDIO_SYNTH_PULSE_MIN - 0.5f, 0.5f - BOX_AUDIO_SYNTH_PULSE_MIN },
+        { "hard_sync", -BOX_AUDIO_SYNTH_SYNC_SEMITONES, BOX_AUDIO_SYNTH_SYNC_SEMITONES },
+        { "vowel", -BOX_AUDIO_SYNTH_VOWEL_MAX, BOX_AUDIO_SYNTH_VOWEL_MAX },
+        { "position", -BOX_AUDIO_TABLE_FRAMES_MAX, BOX_AUDIO_TABLE_FRAMES_MAX },
+        { "sync", 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX });
+    box_audio_members(world, SynthSound,
+        { "pitch_variance", 0, 1 },
+        { "level_variance", 0, 1 },
+        { "drift", 0, BOX_AUDIO_SYNTH_DRIFT_MAX });
 }

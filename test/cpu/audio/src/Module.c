@@ -795,6 +795,24 @@ void Module_member_ranges(void) {
     test_assert(!ecs_has(world, ping_pong, EcsMemberRanges));
     test_assert(!ecs_has(world, mode, EcsMemberRanges));
 
+    ecs_entity_t attack = ecs_lookup_child(world, ecs_id(SynthEnvelope), "attack");
+    ecs_entity_t voices = ecs_lookup_child(world, ecs_id(SynthUnison), "voices");
+    ecs_entity_t channel = ecs_lookup_child(world, ecs_id(SynthGlide), "channel");
+    test_assert(attack && voices && channel);
+
+    r = ecs_get(world, attack, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, BOX_AUDIO_SYNTH_LENGTH_MAX);
+    test_uint(ecs_get(world, attack, EcsMember)->unit, EcsSeconds);
+
+    r = ecs_get(world, voices, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 1);
+    test_flt(r->value.max, BOX_AUDIO_SYNTH_UNISON_MAX);
+
+    test_assert(!ecs_has(world, channel, EcsMemberRanges));
+
     const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
     const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
     int32_t i, found = 0;

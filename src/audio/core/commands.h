@@ -125,8 +125,14 @@
 /** Smallest curve of a segment of a synth envelope that bends it; a smaller one is linear */
 #define BOX_AUDIO_SYNTH_CURVE_MIN 0.001f
 
+/** Lowest frequency of an oscillator in Hz */
+#define BOX_AUDIO_SYNTH_FREQUENCY_MIN 1.0f
+
 /** Highest frequency of an oscillator in Hz, the top of the audible range */
 #define BOX_AUDIO_SYNTH_FREQUENCY_MAX 20000.0f
+
+/** Lowest cutoff in Hz */
+#define BOX_AUDIO_SYNTH_CUTOFF_MIN 10.0f
 
 /** Largest index of phase modulation in radians, before the limit against the frequency */
 #define BOX_AUDIO_SYNTH_INDEX_MAX 32.0f

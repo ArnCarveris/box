@@ -19,12 +19,6 @@
  * find a part for each of its layers ends the quietest synth voices until it does */
 #define BOX_AUDIO_SYNTH_PARTS (BOX_AUDIO_VOICE_SLOTS * 4)
 
-/** Lowest frequency of an oscillator in Hz */
-#define BOX_AUDIO_SYNTH_FREQUENCY_MIN 1.0f
-
-/** Lowest cutoff in Hz */
-#define BOX_AUDIO_SYNTH_CUTOFF_MIN 10.0f
-
 /** Highest frequency or cutoff a patch keeps in Hz, before the clamp to the rate */
 #define BOX_AUDIO_SYNTH_HZ_MAX 1000000.0f
 

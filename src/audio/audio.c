@@ -917,6 +917,7 @@ static void box_audio_synth_register(
     ECS_META_COMPONENT(world, SynthSound);
     BOX_AUDIO_COMPONENT_NAMED(world, AudioSynth, "State");
     BOX_AUDIO_COMPONENT_NAMED(world, AudioWavetable, "WavetableState");
+    box_audio_synth_members_init(world);
     box_audio_synth_scope_pop(world, scope);
 }
 
