@@ -241,53 +241,6 @@ static uint64_t box_cmd_audio_render_frames(
     return seconds > 0 ? (uint64_t)llround(seconds * BOX_CMD_AUDIO_RENDER_RATE) : 0;
 }
 
-/** Parse a note: a MIDI number or a name such as C2, F#3 or Bb-1, where C4 is 60.
- *
- * @param text The note
- * @param out Receives the MIDI note
- * @return 0 on success
- */
-static int box_cmd_audio_render_note(
-    const char *text,
-    float *out)
-{
-    static const int8_t semitones[] = { 9, 11, 0, 2, 4, 5, 7 };
-    char *end = NULL;
-    double value = strtod(text, &end);
-    int result = -1;
-    if (end != text && !end[0]) {
-        result = value >= 0 && value <= 127 ? 0 : -1;
-        *out = (float)value;
-        goto done;
-    }
-
-    char letter = text[0] >= 'a' && text[0] <= 'g' ? (char)(text[0] - 'a' + 'A') : text[0];
-    if (letter < 'A' || letter > 'G') {
-        goto done;
-    }
-
-    int32_t semitone = semitones[letter - 'A'];
-    const char *ptr = text + 1;
-    if (ptr[0] == '#') {
-        semitone ++;
-        ptr ++;
-    } else if (ptr[0] == 'b') {
-        semitone --;
-        ptr ++;
-    }
-
-    long octave = strtol(ptr, &end, 10);
-    if (end == ptr || end[0]) {
-        goto done;
-    }
-
-    value = (double)((octave + 1) * 12 + semitone);
-    result = value >= 0 && value <= 127 ? 0 : -1;
-    *out = (float)value;
-done:
-    return result;
-}
-
 /** Parse a range a..b of two numbers.
  *
  * @param text The range
@@ -329,31 +282,28 @@ done:
     return result;
 }
 
-/** Parse a number option.
+/** Parse a number option key=number into a float.
  *
+ * @param option The option
  * @param key Name of the option
- * @param text The value
  * @param min Smallest value
  * @param max Largest value
  * @param out Receives the value
  * @return 0 on success, nonzero with an error logged
  */
 static int box_cmd_audio_render_number(
+    const char *option,
     const char *key,
-    const char *text,
     double min,
     double max,
     float *out)
 {
-    char *end = NULL;
-    double value = strtod(text, &end);
-    int result = 0;
-    if (end == text || end[0] || !(value >= min) || !(value <= max)) {
-        ecs_err("invalid %s '%s', expected %g to %g", key, text, min, max);
-        result = -1;
+    double value = 0;
+    int result = -1;
+    if (box_cmd_option_number(option, key, min, max, &value) == BoxCmdOptionMatched) {
+        *out = (float)value;
+        result = 0;
     }
-
-    *out = (float)value;
 
     return result;
 }
@@ -433,38 +383,35 @@ static int box_cmd_audio_render_options(
 
         if (len == 4 && !ecs_os_strncmp(options[i], "note", 4) && note) {
             job->has_note = true;
-            if (box_cmd_audio_render_note(value, &job->note)) {
+            if (!box_cmd_audio_note_parse(value, &job->note)) {
                 ecs_err("invalid note '%s', expected a name such as C2 or a MIDI number "
                     "0 to 127", value);
                 goto done;
             }
         } else if (len == 3 && !ecs_os_strncmp(options[i], "vel", 3) && note) {
-            if (box_cmd_audio_render_number("vel", value, 0, 1, &job->velocity)) {
+            if (box_cmd_audio_render_number(options[i], "vel", 0, 1, &job->velocity)) {
                 goto done;
             }
         } else if (len == 3 && !ecs_os_strncmp(options[i], "dur", 3) &&
             job->mode != BOX_CMD_AUDIO_RENDER_TIMELINE)
         {
-            if (box_cmd_audio_render_number("dur", value, 0.001,
+            if (box_cmd_audio_render_number(options[i], "dur", 0.001,
                 BOX_AUDIO_CAPTURE_MAX, &job->duration))
             {
                 goto done;
             }
         } else if (len == 4 && !ecs_os_strncmp(options[i], "tail", 4)) {
-            if (box_cmd_audio_render_number("tail", value, 0, BOX_AUDIO_CAPTURE_MAX,
+            if (box_cmd_audio_render_number(options[i], "tail", 0, BOX_AUDIO_CAPTURE_MAX,
                 &job->tail))
             {
                 goto done;
             }
         } else if (len == 4 && !ecs_os_strncmp(options[i], "bars", 4) && !note) {
-            double a = 0, b = 0;
+            int32_t a = 0, b = 0;
             const Transport *tr = ecs_singleton_get(world, Transport);
             double top = tr && tr->beats_per_bar > 0 ? tr->beats_per_bar : 4;
             double unit = tr && tr->beat_unit > 0 ? tr->beat_unit : 4;
-            if (box_cmd_audio_render_range(value, true, &a, &b) || a < 1 || a != floor(a) ||
-                b != floor(b))
-            {
-                ecs_err("invalid bars '%s', expected a..b, from bar 1 on", value);
+            if (box_cmd_option_bars(value, &a, &b)) {
                 goto done;
             }
 

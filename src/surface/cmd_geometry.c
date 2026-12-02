@@ -105,23 +105,6 @@ typedef struct box_cmd_geometry_check_t {
 /** Axis along which box_cmd_geometry_shape_cmp orders the shapes */
 static int32_t box_cmd_geometry_axis;
 
-/** Get a string argument of a command.
- *
- * @param argc Number of arguments
- * @param argv The arguments
- * @param index Index of the argument
- * @return The argument, an empty string when it is missing
- */
-static const char* box_cmd_geometry_arg(
-    int32_t argc,
-    const ecs_value_t *argv,
-    int32_t index)
-{
-    const char *result = argc > index ? *(const char**)argv[index].ptr : NULL;
-
-    return result ? result : "";
-}
-
 /** Add a shape and its world space triangles to a check. The normals point out of the shape,
  * also under a mirroring transform. A shape without a WorldTransform is not drawn, so it is
  * only counted.
@@ -735,32 +718,6 @@ static void box_cmd_geometry_sweep(
     }
 }
 
-/** Parse an option key=number.
- *
- * @param arg The argument
- * @param key The key
- * @param out Receives the number
- * @return 0 when the argument is the option, 1 when it is another argument, -1 when the number
- * is invalid or negative
- */
-static int box_cmd_geometry_number(
-    const char *arg,
-    const char *key,
-    double *out)
-{
-    int32_t len = ecs_os_strlen(key);
-    char *end = NULL;
-    int result = 1;
-    if (ecs_os_strncmp(arg, key, len) || arg[len] != '=') {
-        goto done;
-    }
-
-    *out = strtod(arg + len + 1, &end);
-    result = (!end || end == arg + len + 1 || end[0] || !isfinite(*out) || *out < 0) ? -1 : 0;
-done:
-    return result;
-}
-
 /** Parse the arguments of geometry.check: the root and the options in any order.
  *
  * @param c The check
@@ -778,17 +735,24 @@ static int box_cmd_geometry_args(
     for (i = 0; i < argc; i ++) {
         const char *arg = argv[i] ? argv[i] : "";
         double value = 0;
-        int r = 0;
+        int32_t max = 0;
+        box_cmd_option_t r;
         if (!arg[0]) {
             continue;
         }
 
-        if ((r = box_cmd_geometry_number(arg, "tolerance", &value)) != 1) {
+        if ((r = box_cmd_option_number(arg, "tolerance", 0, HUGE_VAL, &value)) !=
+            BoxCmdOptionOther)
+        {
             c->tolerance = (float)value;
-        } else if ((r = box_cmd_geometry_number(arg, "area", &value)) != 1) {
+        } else if ((r = box_cmd_option_number(arg, "area", 0, HUGE_VAL, &value)) !=
+            BoxCmdOptionOther)
+        {
             c->area = (float)value;
-        } else if ((r = box_cmd_geometry_number(arg, "max", &value)) != 1) {
-            c->max = (int32_t)value;
+        } else if ((r = box_cmd_option_int(arg, "max", 0, INT32_MAX, &max)) !=
+            BoxCmdOptionOther)
+        {
+            c->max = max;
         } else if (!ecs_os_strcmp(arg, "hidden")) {
             c->list_hidden = true;
         } else if (strchr(arg, '=')) {
@@ -798,7 +762,6 @@ static int box_cmd_geometry_args(
             ecs_err("invalid argument '%s', the root is already set", arg);
             goto done;
         } else {
-            r = 0;
             c->root = ecs_lookup_path_w_sep(c->world, box_command_scope(c->world), arg, ".",
                 NULL, true);
             if (!c->root) {
@@ -807,8 +770,7 @@ static int box_cmd_geometry_args(
             }
         }
 
-        if (r < 0) {
-            ecs_err("invalid value in '%s', expected a number of 0 or more", arg);
+        if (r == BoxCmdOptionInvalid) {
             goto done;
         }
     }
@@ -1023,10 +985,7 @@ static void box_cmd_geometry_check_cmd(
     ecs_value_t *result)
 {
     const char *args[BOX_CMD_GEOMETRY_OPTIONS_MAX];
-    int32_t i, count = 0;
-    for (i = 0; i < argc && count < BOX_CMD_GEOMETRY_OPTIONS_MAX; i ++) {
-        args[count ++] = box_cmd_geometry_arg(argc, argv, i);
-    }
+    int32_t count = box_cmd_arg_list(argc, argv, 0, BOX_CMD_GEOMETRY_OPTIONS_MAX, args);
 
     *(char**)result->ptr = box_cmd_geometry_check(ctx->world, count, args);
 }
@@ -1034,7 +993,6 @@ static void box_cmd_geometry_check_cmd(
 void box_cmd_geometry_init(
     ecs_world_t *world)
 {
-    int32_t i;
     ecs_entity_t geometry = box_command_register(world,
         "Print the number of shapes, triangles and cached meshes; the geometry.* commands "
         "inspect them",
@@ -1051,13 +1009,10 @@ void box_cmd_geometry_init(
         .callback = box_cmd_geometry_check_cmd
     };
 
-    for (i = 0; i < BOX_CMD_GEOMETRY_OPTIONS_MAX; i ++) {
-        check.params[i] = (ecs_script_parameter_t){
-            .name = "options", .type = ecs_id(ecs_string_t), .optional = true,
-            .brief = "Entity whose descendants to check (default: the world), tolerance=units "
-                "(default 0.0001), area=units^2 (default 0.0001), max=findings (default 100), "
-                "hidden to also list the faces that fight where it cannot be seen" };
-    }
+    box_cmd_options_register(&check, 0, BOX_CMD_GEOMETRY_OPTIONS_MAX,
+        "Entity whose descendants to check (default: the world), tolerance=units "
+        "(default 0.0001), area=units^2 (default 0.0001), max=findings (default 100), "
+        "hidden to also list the faces that fight where it cannot be seen");
 
     box_command_register(world,
         "List pairs of 3D shapes with faces that lie in the same plane, face the same way "

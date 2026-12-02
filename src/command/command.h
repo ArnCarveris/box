@@ -41,6 +41,172 @@ bool box_cmd_switch_apply(
     box_cmd_switch_t state,
     bool current);
 
+/** Most bar a bars= option may name */
+#define BOX_CMD_BARS_MAX (100000)
+
+/** Get a string argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @return The argument, an empty string when it is missing
+ */
+const char* box_cmd_arg_str(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index);
+
+/** Get an i32 argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @param fallback Value when the argument is missing
+ * @return The argument
+ */
+int32_t box_cmd_arg_i32(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index,
+    int32_t fallback);
+
+/** Get an f32 argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @param fallback Value when the argument is missing
+ * @return The argument
+ */
+float box_cmd_arg_f32(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index,
+    float fallback);
+
+/** Get an f64 argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @param fallback Value when the argument is missing
+ * @return The argument
+ */
+double box_cmd_arg_f64(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index,
+    double fallback);
+
+/** Get a bool argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @param fallback Value when the argument is missing
+ * @return The argument
+ */
+bool box_cmd_arg_bool(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index,
+    bool fallback);
+
+/** Get an entity argument of a command.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param index Index of the argument
+ * @param fallback Value when the argument is missing
+ * @return The argument
+ */
+ecs_entity_t box_cmd_arg_entity(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t index,
+    ecs_entity_t fallback);
+
+/** Collect the string arguments of a command from an index on, as the options that
+ * box_cmd_options_register added.
+ *
+ * @param argc Number of arguments
+ * @param argv The arguments
+ * @param first Index of the first argument
+ * @param max Most arguments to collect
+ * @param out Receives the arguments, room for max
+ * @return Number of arguments collected
+ */
+int32_t box_cmd_arg_list(
+    int32_t argc,
+    const ecs_value_t *argv,
+    int32_t first,
+    int32_t max,
+    const char **out);
+
+/** Add the optional string parameters named options of a command that takes a list of options.
+ *
+ * @param desc The command
+ * @param first Index of the first option parameter
+ * @param count Number of option parameters
+ * @param brief Description of the options
+ */
+void box_cmd_options_register(
+    ecs_function_desc_t *desc,
+    int32_t first,
+    int32_t count,
+    const char *brief);
+
+/** What box_cmd_option_number found in an argument */
+typedef enum box_cmd_option_t {
+    BoxCmdOptionMatched,        /**< The argument is the option, the number is valid */
+    BoxCmdOptionOther,          /**< The argument is not the option */
+    BoxCmdOptionInvalid         /**< The argument is the option, the number is not valid */
+} box_cmd_option_t;
+
+/** Parse an option key=number with a number from min to max.
+ *
+ * @param arg The argument
+ * @param key The key
+ * @param min Smallest value
+ * @param max Largest value, HUGE_VAL for no limit
+ * @param out Receives the number of a valid option
+ * @return Whether the argument is the option, BoxCmdOptionInvalid with an error logged
+ */
+box_cmd_option_t box_cmd_option_number(
+    const char *arg,
+    const char *key,
+    double min,
+    double max,
+    double *out);
+
+/** Parse an option key=integer with an integer from min to max.
+ *
+ * @param arg The argument
+ * @param key The key
+ * @param min Smallest value
+ * @param max Largest value
+ * @param out Receives the integer of a valid option
+ * @return Whether the argument is the option, BoxCmdOptionInvalid with an error logged
+ */
+box_cmd_option_t box_cmd_option_int(
+    const char *arg,
+    const char *key,
+    int32_t min,
+    int32_t max,
+    int32_t *out);
+
+/** Parse the bars of a bars= option: a, or a..b, with 1 <= a <= b <= BOX_CMD_BARS_MAX.
+ *
+ * @param text The bars, after bars=
+ * @param first Receives a
+ * @param last Receives b, a when only a is given
+ * @return Zero on success, nonzero with an error logged
+ */
+int box_cmd_option_bars(
+    const char *text,
+    int32_t *first,
+    int32_t *last);
+
 /** Register a command as a script function in box.command.commands.
  *
  * @param world The world

@@ -313,47 +313,6 @@ done:
     return result;
 }
 
-/** Parse bars=a..b or bars=a.
- *
- * @param arg The argument
- * @param bars Receives the bars
- * @return Zero on success, nonzero with an error logged
- */
-static int box_cmd_notes_parse_bars(
-    const char *arg,
-    box_cmd_bars_t *bars)
-{
-    const char *ptr = arg + 5;
-    char *end = NULL;
-    long a = strtol(ptr, &end, 10), b = a;
-    int result = -1;
-    if (end == ptr) {
-        goto error;
-    }
-
-    if (end[0] == '.' && end[1] == '.') {
-        ptr = end + 2;
-        b = strtol(ptr, &end, 10);
-        if (end == ptr) {
-            goto error;
-        }
-    }
-
-    if (end[0] || a < 1 || b < a || b > 100000) {
-        goto error;
-    }
-
-    bars->first = (int32_t)a;
-    bars->last = (int32_t)b;
-    bars->set = true;
-    result = 0;
-    goto done;
-error:
-    ecs_err("invalid bars '%s', expected bars=a..b with 1 <= a <= b", arg + 5);
-done:
-    return result;
-}
-
 /** Fill in the bars of the whole timeline when bars= is not given: from bar 1 to the bar of the
  * end of the song or of the last note.
  *
@@ -594,9 +553,11 @@ char* box_cmd_audio_notes(
 
     for (i = 1; i < argc; i ++) {
         if (!ecs_os_strncmp(argv[i], "bars=", 5)) {
-            if (box_cmd_notes_parse_bars(argv[i], &bars)) {
+            if (box_cmd_option_bars(argv[i] + 5, &bars.first, &bars.last)) {
                 goto done;
             }
+
+            bars.set = true;
         } else if (!ecs_os_strcmp(argv[i], "roll")) {
             roll = true;
         } else {
@@ -681,9 +642,11 @@ static int box_cmd_chords_tracks(
     int32_t i, named = 0, result = -1;
     for (i = 0; i < argc; i ++) {
         if (!ecs_os_strncmp(argv[i], "bars=", 5)) {
-            if (box_cmd_notes_parse_bars(argv[i], bars)) {
+            if (box_cmd_option_bars(argv[i] + 5, &bars->first, &bars->last)) {
                 goto done;
             }
+
+            bars->set = true;
 
             continue;
         }

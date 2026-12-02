@@ -1117,20 +1117,24 @@ static int box_cmd_ablate_options(
     abl->settle = BOX_CMD_ABLATE_SETTLE;
     abl->rounds = BOX_CMD_ABLATE_ROUNDS;
     for (i = 0; i < argc && !result; i ++) {
-        const char *arg = *(const char**)argv[i].ptr;
-        arg = arg ? arg : "";
+        const char *arg = box_cmd_arg_str(argc, argv, i);
+        box_cmd_option_t r;
         if (!ecs_os_strcmp(arg, "stop")) {
             *stop = true;
         } else if (!ecs_os_strcmp(arg, "start")) {
             continue;
-        } else if (!ecs_os_strncmp(arg, "frames=", 7) && atoi(arg + 7) > 0) {
-            abl->frames = atoi(arg + 7);
-        } else if (!ecs_os_strncmp(arg, "settle=", 7) && atoi(arg + 7) > 0) {
-            abl->settle = atoi(arg + 7);
-        } else if (!ecs_os_strncmp(arg, "rounds=", 7) && atoi(arg + 7) > 0 &&
-            atoi(arg + 7) <= BOX_CMD_ABLATE_ROUNDS_MAX)
+        } else if ((r = box_cmd_option_int(arg, "frames", 1, BOX_COMMAND_FRAMES_MAX,
+            &abl->frames)) != BoxCmdOptionOther)
         {
-            abl->rounds = atoi(arg + 7);
+            result = r == BoxCmdOptionInvalid ? -1 : 0;
+        } else if ((r = box_cmd_option_int(arg, "settle", 1, BOX_COMMAND_FRAMES_MAX,
+            &abl->settle)) != BoxCmdOptionOther)
+        {
+            result = r == BoxCmdOptionInvalid ? -1 : 0;
+        } else if ((r = box_cmd_option_int(arg, "rounds", 1, BOX_CMD_ABLATE_ROUNDS_MAX,
+            &abl->rounds)) != BoxCmdOptionOther)
+        {
+            result = r == BoxCmdOptionInvalid ? -1 : 0;
         } else if (!ecs_os_strncmp(arg, "view=", 5)) {
             view[0] = ecs_lookup_from(world, box_command_scope(world), arg + 5);
             if (!view[0] || !ecs_has(world, view[0], View)) {
@@ -1524,7 +1528,6 @@ void box_cmd_ablate_init(
         .callback = box_cmd_ablate,
         .ctx = abl
     };
-    int32_t i;
     abl->world = world;
     ecs_vec_init_t(NULL, &abl->steps, box_cmd_ablate_step_t, 0);
     ecs_vec_init_t(NULL, &abl->samples, double, 0);
@@ -1538,13 +1541,10 @@ void box_cmd_ablate_init(
         .immediate = true
     });
 
-    for (i = 0; i < BOX_CMD_ABLATE_OPTIONS_MAX; i ++) {
-        desc.params[i] = (ecs_script_parameter_t){
-            .name = "options", .type = ecs_id(ecs_string_t), .optional = true,
-            .brief = "start (default when idle), stop, frames=n timed per step (default 120), "
-                "settle=n settled frames before timing (default 30), rounds=n of every step "
-                "(default 3), view=path (default: the view of the active camera)" };
-    }
+    box_cmd_options_register(&desc, 0, BOX_CMD_ABLATE_OPTIONS_MAX,
+        "start (default when idle), stop, frames=n timed per step (default 120), "
+        "settle=n settled frames before timing (default 30), rounds=n of every step "
+        "(default 3), view=path (default: the view of the active camera)");
 
     box_command_register(world,
         "Find what a scene spends its frames on: time the uncapped frames of the view with each "

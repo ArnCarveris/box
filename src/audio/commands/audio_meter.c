@@ -85,46 +85,6 @@ done:
     return result;
 }
 
-/** Parse bars=a..b or bars=a.
- *
- * @param arg The argument
- * @param span Receives the bars
- * @return Zero on success, nonzero with an error logged
- */
-static int box_cmd_meter_bars(
-    const char *arg,
-    box_cmd_meter_span_t *span)
-{
-    const char *ptr = arg + 5;
-    char *end = NULL;
-    long a = strtol(ptr, &end, 10), b = a;
-    int result = -1;
-    if (end == ptr) {
-        goto error;
-    }
-
-    if (end[0] == '.' && end[1] == '.') {
-        ptr = end + 2;
-        b = strtol(ptr, &end, 10);
-        if (end == ptr) {
-            goto error;
-        }
-    }
-
-    if (end[0] || a < 1 || b < a || b > 100000) {
-        goto error;
-    }
-
-    span->first = (int32_t)a;
-    span->last = (int32_t)b;
-    result = 0;
-    goto done;
-error:
-    ecs_err("invalid bars '%s', expected bars=a..b with 1 <= a <= b", arg + 5);
-done:
-    return result;
-}
-
 /** Seek the transport to the first bar of a span and play, and get its seconds.
  *
  * @param world The world
@@ -200,7 +160,7 @@ static char* box_cmd_meter_start(
 
         number = strtod(arg, &end);
         if (!ecs_os_strncmp(arg, "bars=", 5)) {
-            if (box_cmd_meter_bars(arg, &span)) {
+            if (box_cmd_option_bars(arg + 5, &span.first, &span.last)) {
                 goto error;
             }
         } else if (end != arg && !end[0]) {

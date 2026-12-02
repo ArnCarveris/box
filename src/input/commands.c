@@ -13,50 +13,11 @@
 #include <stdlib.h>
 #include <string.h>
 
-/** Get the argument of a parameter as a string.
- *
- * @param argc Number of arguments
- * @param argv The arguments
- * @param i Index of the argument
- * @return The string, NULL when the argument was omitted
- */
-static const char* box_cmd_input_str(
-    int32_t argc,
-    const ecs_value_t *argv,
-    int32_t i)
-{
-    return i < argc ? *(char**)argv[i].ptr : NULL;
-}
+/** State of a key_down or action_down command: the key or action goes down */
+static const bool box_cmd_input_down = true;
 
-/** Get the argument of a parameter as an i32.
- *
- * @param argc Number of arguments
- * @param argv The arguments
- * @param i Index of the argument
- * @return The value, 0 when the argument was omitted
- */
-static int32_t box_cmd_input_i32(
-    int32_t argc,
-    const ecs_value_t *argv,
-    int32_t i)
-{
-    return i < argc ? *(ecs_i32_t*)argv[i].ptr : 0;
-}
-
-/** Get the argument of a parameter as a bool.
- *
- * @param argc Number of arguments
- * @param argv The arguments
- * @param i Index of the argument
- * @return The value, false when the argument was omitted
- */
-static bool box_cmd_input_bool(
-    int32_t argc,
-    const ecs_value_t *argv,
-    int32_t i)
-{
-    return i < argc ? *(ecs_bool_t*)argv[i].ptr : false;
-}
+/** State of a key_up or action_up command: the key or action comes up */
+static const bool box_cmd_input_up = false;
 
 /** Set the result of a command that queues input: the frames until the queue is drained.
  *
@@ -322,10 +283,10 @@ static int box_cmd_input_walk(
     box_input_sweep_t *walk)
 {
     int ret = -1;
-    walk->steps = box_cmd_input_i32(argc, argv, first + 2);
-    walk->frames = box_cmd_input_i32(argc, argv, first + 3);
-    if (box_cmd_input_pos("from", box_cmd_input_str(argc, argv, first), walk->from) ||
-        box_cmd_input_pos("to", box_cmd_input_str(argc, argv, first + 1), walk->to) ||
+    walk->steps = box_cmd_arg_i32(argc, argv, first + 2, 0);
+    walk->frames = box_cmd_arg_i32(argc, argv, first + 3, 0);
+    if (box_cmd_input_pos("from", box_cmd_arg_str(argc, argv, first), walk->from) ||
+        box_cmd_input_pos("to", box_cmd_arg_str(argc, argv, first + 1), walk->to) ||
         box_cmd_input_count("steps", walk->steps, BOX_COMMAND_STEPS_MAX) ||
         box_cmd_input_frames("dur", walk->frames))
     {
@@ -350,13 +311,13 @@ static void box_cmd_key_press(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    int32_t frames = box_cmd_input_i32(argc, argv, 1);
+    int32_t frames = box_cmd_arg_i32(argc, argv, 1, 0);
     Key key;
     if (box_cmd_input_frames("dur", frames)) {
         goto done;
     }
 
-    key = box_cmd_input_key(box_cmd_input_str(argc, argv, 0));
+    key = box_cmd_input_key(box_cmd_arg_str(argc, argv, 0));
     if (key) {
         box_input_key_press(ctx->world, key, frames);
         box_cmd_input_pending(ctx, result);
@@ -368,7 +329,7 @@ done:
 
 /** The key_down and key_up commands: a key goes down or comes up.
  *
- * @param ctx The call context, ctx->ctx is non NULL for key_down
+ * @param ctx The call context, ctx->ctx points to whether the key goes down
  * @param argc Number of arguments
  * @param argv The key
  * @param result Receives the frames until the input queue is drained
@@ -380,9 +341,9 @@ static void box_cmd_key_down_up(
     ecs_value_t *result)
 {
     Key key;
-    key = box_cmd_input_key(box_cmd_input_str(argc, argv, 0));
+    key = box_cmd_input_key(box_cmd_arg_str(argc, argv, 0));
     if (key) {
-        box_input_key(ctx->world, key, ctx->ctx != NULL);
+        box_input_key(ctx->world, key, *(const bool*)ctx->ctx);
         box_cmd_input_pending(ctx, result);
     }
 
@@ -403,8 +364,8 @@ static void box_cmd_key_repeat(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    int32_t count = box_cmd_input_i32(argc, argv, 1);
-    int32_t frames = box_cmd_input_i32(argc, argv, 2);
+    int32_t count = box_cmd_arg_i32(argc, argv, 1, 0);
+    int32_t frames = box_cmd_arg_i32(argc, argv, 2, 0);
     int32_t i;
     Key key;
     if (box_cmd_input_count("count", count, BOX_COMMAND_STEPS_MAX) ||
@@ -413,7 +374,7 @@ static void box_cmd_key_repeat(
         goto done;
     }
 
-    key = box_cmd_input_key(box_cmd_input_str(argc, argv, 0));
+    key = box_cmd_input_key(box_cmd_arg_str(argc, argv, 0));
     for (i = 0; key && i < (count > 0 ? count : 1); i ++) {
         box_input_queue(ctx->world, &(InputEvent){
             .kind = InputKeyDown,
@@ -444,9 +405,9 @@ static void box_cmd_key_type(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    int32_t frames = box_cmd_input_i32(argc, argv, 1);
+    int32_t frames = box_cmd_arg_i32(argc, argv, 1, 0);
     if (!box_cmd_input_frames("dur", frames)) {
-        box_input_key_type(ctx->world, box_cmd_input_str(argc, argv, 0), frames);
+        box_input_key_type(ctx->world, box_cmd_arg_str(argc, argv, 0), frames);
         box_cmd_input_pending(ctx, result);
     }
 }
@@ -465,8 +426,8 @@ static void box_cmd_mouse_move(
     ecs_value_t *result)
 {
     vec2 pos;
-    if (!box_cmd_input_pos("pos", box_cmd_input_str(argc, argv, 0), pos)) {
-        box_input_mouse_move(ctx->world, pos[0], pos[1], box_cmd_input_bool(argc, argv, 1));
+    if (!box_cmd_input_pos("pos", box_cmd_arg_str(argc, argv, 0), pos)) {
+        box_input_mouse_move(ctx->world, pos[0], pos[1], box_cmd_arg_bool(argc, argv, 1, false));
         box_cmd_input_pending(ctx, result);
     }
 }
@@ -524,9 +485,9 @@ static void box_cmd_mouse_button(
     ecs_value_t *result)
 {
     Key button;
-    button = box_cmd_input_button(box_cmd_input_str(argc, argv, 0));
+    button = box_cmd_input_button(box_cmd_arg_str(argc, argv, 0));
     if (button) {
-        box_input_key(ctx->world, button, box_cmd_input_bool(argc, argv, 1));
+        box_input_key(ctx->world, button, box_cmd_arg_bool(argc, argv, 1, false));
         box_cmd_input_pending(ctx, result);
     }
 
@@ -547,9 +508,9 @@ static void box_cmd_mouse_click(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    const char *str = box_cmd_input_str(argc, argv, 1);
-    int32_t frames = box_cmd_input_i32(argc, argv, 2);
-    bool has_pos = str && strcmp(str, "-");
+    const char *str = box_cmd_arg_str(argc, argv, 1);
+    int32_t frames = box_cmd_arg_i32(argc, argv, 2, 0);
+    bool has_pos = argc > 1 && strcmp(str, "-");
     vec2 pos = {0};
     Key button;
     if ((has_pos && box_cmd_input_pos("pos", str, pos)) ||
@@ -558,7 +519,7 @@ static void box_cmd_mouse_click(
         goto done;
     }
 
-    button = box_cmd_input_button(box_cmd_input_str(argc, argv, 0));
+    button = box_cmd_input_button(box_cmd_arg_str(argc, argv, 0));
     if (button) {
         box_input_mouse_click(ctx->world, button, has_pos ? pos : NULL, false, frames);
         box_cmd_input_pending(ctx, result);
@@ -586,7 +547,7 @@ static void box_cmd_mouse_drag(
         goto done;
     }
 
-    walk.button = box_cmd_input_button(box_cmd_input_str(argc, argv, 0));
+    walk.button = box_cmd_input_button(box_cmd_arg_str(argc, argv, 0));
     if (walk.button) {
         box_input_mouse_drag(ctx->world, &walk);
         box_cmd_input_pending(ctx, result);
@@ -609,8 +570,7 @@ static void box_cmd_mouse_scroll(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    (void)argc;
-    double dx = *(ecs_f64_t*)argv[0].ptr, dy = *(ecs_f64_t*)argv[1].ptr;
+    double dx = box_cmd_arg_f64(argc, argv, 0, 0), dy = box_cmd_arg_f64(argc, argv, 1, 0);
     if (!isfinite(dx) || !isfinite(dy)) {
         ecs_err("%s: %g is not a finite number", isfinite(dx) ? "dy" : "dx",
             isfinite(dx) ? dy : dx);
@@ -652,7 +612,7 @@ static void box_cmd_input_focus(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    box_input_focus(ctx->world, box_cmd_input_bool(argc, argv, 0));
+    box_input_focus(ctx->world, box_cmd_arg_bool(argc, argv, 0, false));
     box_cmd_input_pending(ctx, result);
 }
 
@@ -690,7 +650,7 @@ static void box_cmd_clipboard_set(
     ecs_value_t *result)
 {
     (void)result;
-    box_input_clipboard_set(ctx->world, box_cmd_input_str(argc, argv, 0));
+    box_input_clipboard_set(ctx->world, box_cmd_arg_str(argc, argv, 0));
 }
 
 /** The clipboard_get command: return the text on the clipboard.
@@ -724,13 +684,13 @@ static void box_cmd_action_press(
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    int32_t frames = box_cmd_input_i32(argc, argv, 1);
+    int32_t frames = box_cmd_arg_i32(argc, argv, 1, 0);
     ecs_entity_t action;
     if (box_cmd_input_frames("dur", frames)) {
         goto done;
     }
 
-    action = box_cmd_input_action(ctx, box_cmd_input_str(argc, argv, 0));
+    action = box_cmd_input_action(ctx, box_cmd_arg_str(argc, argv, 0));
     if (action) {
         box_input_action_press(ctx->world, action, frames);
         box_cmd_input_pending(ctx, result);
@@ -742,7 +702,7 @@ done:
 
 /** The action_down and action_up commands: a synthetic hold of an action starts or ends.
  *
- * @param ctx The call context, ctx->ctx is non NULL for action_down
+ * @param ctx The call context, ctx->ctx points to whether the action goes down
  * @param argc Number of arguments
  * @param argv The action
  * @param result Receives the frames until the input queue is drained
@@ -754,9 +714,9 @@ static void box_cmd_action_down_up(
     ecs_value_t *result)
 {
     ecs_entity_t action;
-    action = box_cmd_input_action(ctx, box_cmd_input_str(argc, argv, 0));
+    action = box_cmd_input_action(ctx, box_cmd_arg_str(argc, argv, 0));
     if (action) {
-        box_input_action(ctx->world, action, ctx->ctx != NULL);
+        box_input_action(ctx->world, action, *(const bool*)ctx->ctx);
         box_cmd_input_pending(ctx, result);
     }
 
@@ -783,7 +743,7 @@ static void box_cmd_action_drag(
         goto done;
     }
 
-    action = box_cmd_input_action(ctx, box_cmd_input_str(argc, argv, 0));
+    action = box_cmd_input_action(ctx, box_cmd_arg_str(argc, argv, 0));
     if (action) {
         box_input_action_drag(ctx->world, action, &walk);
         box_cmd_input_pending(ctx, result);
@@ -920,14 +880,15 @@ static void box_cmd_input_keys(
             .name = "key_down",
             .params = { BOX_CMD_INPUT_KEY },
             .callback = box_cmd_key_down_up,
-            .ctx = world
+            .ctx = (void*)&box_cmd_input_down
         });
 
     box_cmd_input_register(world, "Release a key",
         (ecs_function_desc_t){
             .name = "key_up",
             .params = { BOX_CMD_INPUT_KEY },
-            .callback = box_cmd_key_down_up
+            .callback = box_cmd_key_down_up,
+            .ctx = (void*)&box_cmd_input_up
         });
 
     box_cmd_input_register(world,
@@ -1050,14 +1011,15 @@ static void box_cmd_input_action_cmds(
             .name = "action_down",
             .params = { BOX_CMD_INPUT_ACTION },
             .callback = box_cmd_action_down_up,
-            .ctx = world
+            .ctx = (void*)&box_cmd_input_down
         });
 
     box_cmd_input_register(world, "Release a held action",
         (ecs_function_desc_t){
             .name = "action_up",
             .params = { BOX_CMD_INPUT_ACTION },
-            .callback = box_cmd_action_down_up
+            .callback = box_cmd_action_down_up,
+            .ctx = (void*)&box_cmd_input_up
         });
 
     box_cmd_input_register(world, "Hold an action while the cursor walks from [x, y] to [x, y]",

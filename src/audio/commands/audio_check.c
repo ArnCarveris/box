@@ -1420,8 +1420,6 @@ static int box_cmd_check_args(
     *dynamic = true;
     for (i = 0; i < argc; i ++) {
         const char *arg = argv[i] ? argv[i] : "";
-        char *end = NULL;
-        long a, b;
         if (!arg[0]) {
             continue;
         } else if (!ecs_os_strcmp(arg, "static")) {
@@ -1432,24 +1430,13 @@ static int box_cmd_check_args(
             goto done;
         }
 
-        a = strtol(arg + 5, &end, 10);
-        b = a;
-        if (end && end[0] == '.' && end[1] == '.') {
-            const char *from = end + 2;
-            b = strtol(from, &end, 10);
-            end = end == from ? NULL : end;
-        }
-
-        if (!end || end == arg + 5 || end[0] || a < 1 || b < a) {
-            ecs_err("invalid bars '%s', expected a..b, from bar 1 on", arg + 5);
+        if (box_cmd_option_bars(arg + 5, &c->first_bar, &c->last_bar)) {
             goto done;
         }
 
         c->bars = true;
-        c->first_bar = (int32_t)a;
-        c->last_bar = (int32_t)b;
-        c->from = (double)(a - 1) * c->sig.bar;
-        c->to = (double)b * c->sig.bar;
+        c->from = (double)(c->first_bar - 1) * c->sig.bar;
+        c->to = (double)c->last_bar * c->sig.bar;
     }
 
     result = 0;
