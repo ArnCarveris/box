@@ -46,21 +46,10 @@
 /** Nanoseconds above which a measured pass is dropped as a stale timestamp */
 #define BOX_GPU_ATMOS_MEASURE_MAX (1e9)
 
-/** State of a timestamp readback */
-typedef enum box_gpu_atmos_stamp_state_t {
-    BOX_GPU_ATMOS_FREE,         /**< Unused */
-    BOX_GPU_ATMOS_RECORDING,    /**< The passes of the packet being rendered write into it */
-    BOX_GPU_ATMOS_WRITTEN,      /**< Submitted, resolved a packet later */
-    BOX_GPU_ATMOS_COPIED,       /**< Resolved and copied, not yet mapping */
-    BOX_GPU_ATMOS_MAPPING,      /**< Waiting for the map */
-    BOX_GPU_ATMOS_MAPPED,       /**< Mapped, the timestamps can be read */
-    BOX_GPU_ATMOS_FAILED        /**< The map failed */
-} box_gpu_atmos_stamp_state_t;
-
 /** The timestamps of the atmosphere passes of a packet */
 typedef struct box_gpu_atmos_readback_t {
     WGPUBuffer buffer;              /**< Mappable copy of the resolved timestamps */
-    int32_t state;                  /**< box_gpu_atmos_stamp_state_t */
+    int32_t state;                  /**< box_gpu_readback_state_t */
     uint32_t count;                 /**< Timestamps the passes wrote */
     uint8_t kinds[BOX_GPU_ATMOS_STAMPS / 2]; /**< box_render_atmos_pass_t of each pass */
 } box_gpu_atmos_readback_t;
@@ -458,7 +447,7 @@ void box_gpu_atmosphere_fini(
 
     for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
         box_gpu_atmos_readback_t *r = &a->readbacks[i];
-        if (r->state == BOX_GPU_ATMOS_MAPPED) {
+        if (r->state == BOX_GPU_READBACK_MAPPED) {
             wgpuBufferUnmap(r->buffer);
         }
 
@@ -553,29 +542,6 @@ static bool box_gpu_atmos_pipelines(
         BOX_RENDER_ATMOS_PASSES);
 }
 
-/** Record the outcome of the map of a timestamp readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_atmos_readback_t
- * @param userdata2 Unused
- */
-static void box_gpu_atmos_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_atmos_readback_t *r = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        r->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_ATMOS_MAPPED
-            : BOX_GPU_ATMOS_FAILED;
-    }
-}
-
 /** Add the times of the passes of a mapped readback to the counters of the backend.
  *
  * @param gpu The backend
@@ -618,7 +584,7 @@ static void box_gpu_atmos_stamps(
 
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        if (a->readbacks[i].state == BOX_GPU_ATMOS_MAPPING) {
+        if (a->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
             box_gpu_poll(gpu);
             break;
         }
@@ -628,21 +594,15 @@ static void box_gpu_atmos_stamps(
     for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
         box_gpu_atmos_readback_t *r = &a->readbacks[i];
         uint64_t offset = (uint64_t)i * BOX_GPU_ATMOS_STAMP_BYTES;
-        if (r->state == BOX_GPU_ATMOS_MAPPED) {
+        if (r->state == BOX_GPU_READBACK_MAPPED) {
             box_gpu_atmos_measured(gpu, r);
             wgpuBufferUnmap(r->buffer);
-            r->state = BOX_GPU_ATMOS_FREE;
-        } else if (r->state == BOX_GPU_ATMOS_FAILED) {
-            r->state = BOX_GPU_ATMOS_FREE;
-        } else if (r->state == BOX_GPU_ATMOS_COPIED) {
-            r->state = BOX_GPU_ATMOS_MAPPING;
-            wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, BOX_GPU_ATMOS_STAMP_BYTES,
-                (WGPUBufferMapCallbackInfo){
-                    .mode = WGPUCallbackMode_AllowSpontaneous,
-                    .callback = box_gpu_atmos_on_map,
-                    .userdata1 = r
-                });
-        } else if (r->state == BOX_GPU_ATMOS_WRITTEN) {
+            r->state = BOX_GPU_READBACK_FREE;
+        } else if (r->state == BOX_GPU_READBACK_FAILED) {
+            r->state = BOX_GPU_READBACK_FREE;
+        } else if (r->state == BOX_GPU_READBACK_COPIED) {
+            box_gpu_readback_map(r->buffer, BOX_GPU_ATMOS_STAMP_BYTES, &r->state);
+        } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
             if (!encoder) {
                 encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
             }
@@ -651,7 +611,7 @@ static void box_gpu_atmos_stamps(
                 (uint32_t)i * BOX_GPU_ATMOS_STAMPS, r->count, a->resolve, offset);
             box_gpu_encoder_copy_buffer(encoder, a->resolve, offset, r->buffer, 0,
                 (uint64_t)r->count * sizeof(uint64_t));
-            r->state = BOX_GPU_ATMOS_COPIED;
+            r->state = BOX_GPU_READBACK_COPIED;
         }
     }
 
@@ -661,13 +621,13 @@ static void box_gpu_atmos_stamps(
 
     if (a->current != -1) {
         box_gpu_atmos_readback_t *r = &a->readbacks[a->current];
-        r->state = r->count ? BOX_GPU_ATMOS_WRITTEN : BOX_GPU_ATMOS_FREE;
+        r->state = r->count ? BOX_GPU_READBACK_WRITTEN : BOX_GPU_READBACK_FREE;
         a->current = -1;
     }
 
     for (i = 0; i < BOX_GPU_ATMOS_READBACKS; i ++) {
-        if (a->readbacks[i].state == BOX_GPU_ATMOS_FREE) {
-            a->readbacks[i].state = BOX_GPU_ATMOS_RECORDING;
+        if (a->readbacks[i].state == BOX_GPU_READBACK_FREE) {
+            a->readbacks[i].state = BOX_GPU_READBACK_RECORDING;
             a->readbacks[i].count = 0;
             a->current = i;
             break;

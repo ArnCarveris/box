@@ -41,23 +41,10 @@ typedef enum box_gpu_bake_kind_t {
     BOX_GPU_BAKE_KINDS              /**< Kinds of captures */
 } box_gpu_bake_kind_t;
 
-/** State of a timestamp readback */
-typedef enum box_gpu_bake_readback_state_t {
-    BOX_GPU_BAKE_FREE,              /**< Unused */
-    BOX_GPU_BAKE_RECORDED,          /**< The timestamps are recorded before the captures of the
-                                     *   packet, which turn them written */
-    BOX_GPU_BAKE_WRITTEN,           /**< The timestamps are submitted, resolved once the queue
-                                     *   finished them */
-    BOX_GPU_BAKE_COPIED,            /**< The copy is submitted, mapped at the next capture */
-    BOX_GPU_BAKE_MAPPING,           /**< Waiting for the map */
-    BOX_GPU_BAKE_MAPPED,            /**< Mapped, the timestamps can be read */
-    BOX_GPU_BAKE_FAILED             /**< The map failed */
-} box_gpu_bake_readback_state_t;
-
 /** A copy of the two timestamps around the captures of a packet */
 typedef struct box_gpu_bake_readback_t {
     WGPUBuffer buffer;              /**< Mappable copy of the resolved timestamps */
-    int32_t state;                  /**< box_gpu_bake_readback_state_t */
+    int32_t state;                  /**< box_gpu_readback_state_t */
     bool finished;                  /**< The queue finished the commands of the timestamps */
     int32_t probes;                 /**< Probes the measured captures held, or environments
                                      *   processed */

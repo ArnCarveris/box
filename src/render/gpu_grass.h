@@ -120,22 +120,10 @@ typedef struct box_gpu_grass_blade_t {
 
 _Static_assert(sizeof(box_gpu_grass_blade_t) == 64, "GrassBlade of grass.wgsl");
 
-/** State of a readback of the counts and timestamps of a packet */
-typedef enum box_gpu_grass_read_state_t {
-    BOX_GPU_GRASS_FREE,             /**< Unused */
-    BOX_GPU_GRASS_RECORDING,        /**< The passes of the packet being rendered write into it */
-    BOX_GPU_GRASS_WRITTEN,          /**< Its counts copied, its timestamps resolved a packet
-                                     *   later */
-    BOX_GPU_GRASS_COPIED,           /**< Resolved and copied, not yet mapping */
-    BOX_GPU_GRASS_MAPPING,          /**< Waiting for the map */
-    BOX_GPU_GRASS_MAPPED,           /**< Mapped, the counts can be read */
-    BOX_GPU_GRASS_FAILED            /**< The map failed */
-} box_gpu_grass_read_state_t;
-
 /** A readback of the counts and timestamps of a packet */
 typedef struct box_gpu_grass_readback_t {
     WGPUBuffer buffer;              /**< Mappable copy of the counts and timestamps */
-    int32_t state;                  /**< box_gpu_grass_read_state_t */
+    int32_t state;                  /**< box_gpu_readback_state_t */
     uint32_t stamps;                /**< Timestamps the passes wrote */
 } box_gpu_grass_readback_t;
 

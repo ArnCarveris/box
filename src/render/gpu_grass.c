@@ -215,29 +215,6 @@ done:
     return;
 }
 
-/** Record the outcome of the map of a readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_grass_readback_t
- * @param userdata2 Unused
- */
-static void box_gpu_grass_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_grass_readback_t *r = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        r->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_GRASS_MAPPED
-            : BOX_GPU_GRASS_FAILED;
-    }
-}
-
 /** Add the counts and the times of the passes of a mapped readback to the counters of the
  * backend.
  *
@@ -297,21 +274,15 @@ static void box_gpu_grass_readback_step(
 {
     box_gpu_grass_readback_t *r = &s->readbacks[i];
     uint64_t offset = (uint64_t)i * BOX_GPU_GRASS_STAMP_BYTES;
-    if (r->state == BOX_GPU_GRASS_MAPPED) {
+    if (r->state == BOX_GPU_READBACK_MAPPED) {
         box_gpu_grass_measured(gpu, r);
         wgpuBufferUnmap(r->buffer);
-        r->state = BOX_GPU_GRASS_FREE;
-    } else if (r->state == BOX_GPU_GRASS_FAILED) {
-        r->state = BOX_GPU_GRASS_FREE;
-    } else if (r->state == BOX_GPU_GRASS_COPIED) {
-        r->state = BOX_GPU_GRASS_MAPPING;
-        wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, BOX_GPU_GRASS_READBACK_BYTES,
-            (WGPUBufferMapCallbackInfo){
-                .mode = WGPUCallbackMode_AllowSpontaneous,
-                .callback = box_gpu_grass_on_map,
-                .userdata1 = r
-            });
-    } else if (r->state == BOX_GPU_GRASS_WRITTEN) {
+        r->state = BOX_GPU_READBACK_FREE;
+    } else if (r->state == BOX_GPU_READBACK_FAILED) {
+        r->state = BOX_GPU_READBACK_FREE;
+    } else if (r->state == BOX_GPU_READBACK_COPIED) {
+        box_gpu_readback_map(r->buffer, BOX_GPU_GRASS_READBACK_BYTES, &r->state);
+    } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
         if (r->stamps && s->queries) {
             if (!*encoder) {
                 *encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
@@ -323,7 +294,7 @@ static void box_gpu_grass_readback_step(
                 BOX_GPU_GRASS_STATS, (uint64_t)r->stamps * sizeof(uint64_t));
         }
 
-        r->state = BOX_GPU_GRASS_COPIED;
+        r->state = BOX_GPU_READBACK_COPIED;
     }
 }
 
@@ -342,7 +313,7 @@ static void box_gpu_grass_readbacks(
     int32_t i;
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        if (s->readbacks[i].state == BOX_GPU_GRASS_MAPPING) {
+        if (s->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
             box_gpu_poll(gpu);
             break;
         }
@@ -359,8 +330,8 @@ static void box_gpu_grass_readbacks(
 
     s->current = -1;
     for (i = 0; s->active && box_gpu_profile_timed(gpu) && i < BOX_GPU_GRASS_READBACKS; i ++) {
-        if (s->readbacks[i].state == BOX_GPU_GRASS_FREE) {
-            s->readbacks[i].state = BOX_GPU_GRASS_RECORDING;
+        if (s->readbacks[i].state == BOX_GPU_READBACK_FREE) {
+            s->readbacks[i].state = BOX_GPU_READBACK_RECORDING;
             s->readbacks[i].stamps = 0;
             s->current = i;
             break;
@@ -597,7 +568,7 @@ void box_gpu_grass_end(
     box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
-    r->state = BOX_GPU_GRASS_WRITTEN;
+    r->state = BOX_GPU_READBACK_WRITTEN;
     s->current = -1;
 done:
     return;

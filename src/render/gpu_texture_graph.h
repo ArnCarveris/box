@@ -237,20 +237,10 @@ typedef struct box_gpu_tg_read_t {
     WGPUTextureFormat format;   /**< Format of the texels of the copy */
 } box_gpu_tg_read_t;
 
-/** Where the timestamps of an evaluation are */
-typedef enum box_gpu_tg_stamp_state_t {
-    BOX_GPU_TG_STAMP_FREE,      /**< Unused */
-    BOX_GPU_TG_STAMP_WRITTEN,   /**< A pass wrote them, resolved in the next packet */
-    BOX_GPU_TG_STAMP_COPIED,    /**< Resolved and copied into the readback */
-    BOX_GPU_TG_STAMP_MAPPING,   /**< The readback maps */
-    BOX_GPU_TG_STAMP_MAPPED,    /**< The readback mapped */
-    BOX_GPU_TG_STAMP_FAILED     /**< The map failed */
-} box_gpu_tg_stamp_state_t;
-
 /** Timestamps of the evaluations of one packet */
 typedef struct box_gpu_tg_stamp_t {
     WGPUBuffer buffer;          /**< Readback of the two timestamps */
-    box_gpu_tg_stamp_state_t state; /**< Where it is */
+    int32_t state;              /**< box_gpu_readback_state_t */
 } box_gpu_tg_stamp_t;
 
 /** What an evaluation of a packet holds until its copies are recorded */

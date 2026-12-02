@@ -1499,7 +1499,7 @@ void box_gpu_texture_graphs_evaluate(
     count = ecs_vec_count(&evals);
     passes = box_gpu_tg_eval_passes(tg, ecs_vec_first(&evals), count);
     for (i = 0; i < BOX_GPU_TG_STAMPS && passes == 1 && tg->queries && stamp < 0; i ++) {
-        if (tg->stamps[i].state == BOX_GPU_TG_STAMP_FREE) {
+        if (tg->stamps[i].state == BOX_GPU_READBACK_FREE) {
             stamp = i;
         }
     }
@@ -1543,7 +1543,7 @@ void box_gpu_texture_graphs_evaluate(
     }
 
     if (stamp >= 0) {
-        tg->stamps[stamp].state = BOX_GPU_TG_STAMP_WRITTEN;
+        tg->stamps[stamp].state = BOX_GPU_READBACK_WRITTEN;
     }
 
     box_gpu_tg_copies(gpu, tg, encoder, ecs_vec_first(&evals), count);

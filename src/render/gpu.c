@@ -1291,6 +1291,41 @@ void box_gpu_written_free(
     ecs_os_memset_t(w, 0, box_gpu_written_t);
 }
 
+/** Record the outcome of the map of a readback.
+ *
+ * @param status Outcome of the request
+ * @param message Error text
+ * @param userdata1 The box_gpu_readback_state_t of the readback
+ * @param userdata2 Unused
+ */
+static void box_gpu_readback_on_map(
+    WGPUMapAsyncStatus status,
+    WGPUStringView message,
+    void *userdata1,
+    void *userdata2)
+{
+    int32_t *state = userdata1;
+    (void)message;
+    (void)userdata2;
+    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
+        *state = status == WGPUMapAsyncStatus_Success
+            ? BOX_GPU_READBACK_MAPPED : BOX_GPU_READBACK_FAILED;
+    }
+}
+
+void box_gpu_readback_map(
+    WGPUBuffer buffer,
+    uint64_t size,
+    int32_t *state)
+{
+    *state = BOX_GPU_READBACK_MAPPING;
+    wgpuBufferMapAsync(buffer, WGPUMapMode_Read, 0, (size_t)size, (WGPUBufferMapCallbackInfo){
+        .mode = WGPUCallbackMode_AllowSpontaneous,
+        .callback = box_gpu_readback_on_map,
+        .userdata1 = state
+    });
+}
+
 double box_gpu_timestamp_period(
     box_gpu_t *gpu)
 {

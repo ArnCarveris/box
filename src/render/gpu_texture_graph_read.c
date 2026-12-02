@@ -28,28 +28,6 @@ static void box_gpu_tg_deliver(
     gpu->pending.texture_graph_reads ++;
 }
 
-/** Record the outcome of the map of a timestamp readback.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_tg_stamp_t
- * @param userdata2 Unused
- */
-static void box_gpu_tg_on_stamp(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_tg_stamp_t *st = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        st->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_TG_STAMP_MAPPED : BOX_GPU_TG_STAMP_FAILED;
-    }
-}
-
 /** Record the outcome of the map of a readback.
  *
  * @param status Outcome of the request
@@ -189,7 +167,7 @@ void box_gpu_tg_poll(
     }
 
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        mapping = mapping || tg->stamps[i].state == BOX_GPU_TG_STAMP_MAPPING;
+        mapping = mapping || tg->stamps[i].state == BOX_GPU_READBACK_MAPPING;
     }
 
 #ifndef __EMSCRIPTEN__
@@ -220,7 +198,7 @@ void box_gpu_tg_poll(
 
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
         box_gpu_tg_stamp_t *st = &tg->stamps[i];
-        if (st->state == BOX_GPU_TG_STAMP_MAPPED) {
+        if (st->state == BOX_GPU_READBACK_MAPPED) {
             const uint64_t *t = wgpuBufferGetConstMappedRange(st->buffer, 0,
                 2 * sizeof(uint64_t));
             double ns = t && t[1] > t[0]
@@ -231,9 +209,9 @@ void box_gpu_tg_poll(
             }
 
             wgpuBufferUnmap(st->buffer);
-            st->state = BOX_GPU_TG_STAMP_FREE;
-        } else if (st->state == BOX_GPU_TG_STAMP_FAILED) {
-            st->state = BOX_GPU_TG_STAMP_FREE;
+            st->state = BOX_GPU_READBACK_FREE;
+        } else if (st->state == BOX_GPU_READBACK_FAILED) {
+            st->state = BOX_GPU_READBACK_FREE;
         }
     }
 }
@@ -405,12 +383,12 @@ void box_gpu_tg_stamps_resolve(
     int32_t i;
     for (i = 0; tg->queries && i < BOX_GPU_TG_STAMPS; i ++) {
         uint64_t offset = (uint64_t)i * BOX_GPU_TG_STAMP_STRIDE;
-        if (tg->stamps[i].state == BOX_GPU_TG_STAMP_WRITTEN) {
+        if (tg->stamps[i].state == BOX_GPU_READBACK_WRITTEN) {
             box_gpu_encoder_resolve_queries(encoder, tg->queries, (uint32_t)i * 2, 2,
                 tg->resolve, offset);
             box_gpu_encoder_copy_buffer(encoder, tg->resolve, offset,
                 tg->stamps[i].buffer, 0, 2 * sizeof(uint64_t));
-            tg->stamps[i].state = BOX_GPU_TG_STAMP_COPIED;
+            tg->stamps[i].state = BOX_GPU_READBACK_COPIED;
         }
     }
 }
@@ -433,14 +411,8 @@ void box_gpu_tg_map(
     }
 
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        if (tg->stamps[i].state == BOX_GPU_TG_STAMP_COPIED) {
-            tg->stamps[i].state = BOX_GPU_TG_STAMP_MAPPING;
-            wgpuBufferMapAsync(tg->stamps[i].buffer, WGPUMapMode_Read, 0,
-                2 * sizeof(uint64_t), (WGPUBufferMapCallbackInfo){
-                    .mode = WGPUCallbackMode_AllowSpontaneous,
-                    .callback = box_gpu_tg_on_stamp,
-                    .userdata1 = &tg->stamps[i]
-                });
+        if (tg->stamps[i].state == BOX_GPU_READBACK_COPIED) {
+            box_gpu_readback_map(tg->stamps[i].buffer, 2 * sizeof(uint64_t), &tg->stamps[i].state);
         }
     }
 }
@@ -451,7 +423,7 @@ bool box_gpu_tg_busy(
     bool result = false;
     int32_t i;
     for (i = 0; i < BOX_GPU_TG_STAMPS; i ++) {
-        result = result || tg->stamps[i].state == BOX_GPU_TG_STAMP_WRITTEN;
+        result = result || tg->stamps[i].state == BOX_GPU_READBACK_WRITTEN;
     }
 
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {

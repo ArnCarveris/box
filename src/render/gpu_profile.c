@@ -36,18 +36,9 @@
 /** Bytes of the timestamps of the passes of a slot */
 #define BOX_GPU_PROFILE_SLOT_BYTES (2 * BOX_GPU_PROFILE_PASSES * sizeof(uint64_t))
 
-/** State of a slot of the ring */
-typedef enum box_gpu_profile_state_t {
-    BOX_GPU_PROFILE_FREE = 0,   /**< Not in use */
-    BOX_GPU_PROFILE_RECORDING,  /**< Passes of the frame being rendered write into it */
-    BOX_GPU_PROFILE_MAPPING,    /**< Resolved, copied and being mapped */
-    BOX_GPU_PROFILE_MAPPED,     /**< Mapped, to read */
-    BOX_GPU_PROFILE_FAILED      /**< The map failed */
-} box_gpu_profile_state_t;
-
 /** A slot of the ring: the passes of one frame */
 typedef struct box_gpu_profile_slot_t {
-    box_gpu_profile_state_t state; /**< Its state */
+    int32_t state;              /**< box_gpu_readback_state_t */
     WGPUBuffer readback;        /**< Copy of its resolved timestamps to map */
     int64_t frame;              /**< Frame of the packet the passes rendered */
     int32_t passes;             /**< Passes that wrote timestamps */
@@ -150,9 +141,9 @@ static box_gpu_profile_slot_t* box_gpu_profile_slot(
     }
 
     for (i = 0; p->current < 0 && i < BOX_GPU_PROFILE_SLOTS; i ++) {
-        if (p->slots[i].state == BOX_GPU_PROFILE_FREE) {
+        if (p->slots[i].state == BOX_GPU_READBACK_FREE) {
             p->current = i;
-            p->slots[i].state = BOX_GPU_PROFILE_RECORDING;
+            p->slots[i].state = BOX_GPU_READBACK_RECORDING;
             p->slots[i].passes = 0;
         }
     }
@@ -280,28 +271,6 @@ WGPUComputePassEncoder box_gpu_compute_pass(
 
     return box_gpu_compute_pass_begin(encoder,
         &(WGPUComputePassDescriptor){ .timestampWrites = writes });
-}
-
-/** Mark a slot whose readback was mapped.
- *
- * @param status Outcome of the map
- * @param message Error text
- * @param userdata1 The slot
- * @param userdata2 Unused
- */
-static void box_gpu_profile_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_profile_slot_t *s = userdata1;
-    (void)message;
-    (void)userdata2;
-    if (status != WGPUMapAsyncStatus_CallbackCancelled) {
-        s->state = status == WGPUMapAsyncStatus_Success
-            ? BOX_GPU_PROFILE_MAPPED : BOX_GPU_PROFILE_FAILED;
-    }
 }
 
 /** Compare two timed passes by their start, for qsort.
@@ -447,17 +416,17 @@ static void box_gpu_profile_read(
     int32_t i;
     for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
         box_gpu_profile_slot_t *s = &p->slots[i];
-        if (s->state == BOX_GPU_PROFILE_FAILED) {
-            s->state = BOX_GPU_PROFILE_FREE;
+        if (s->state == BOX_GPU_READBACK_FAILED) {
+            s->state = BOX_GPU_READBACK_FREE;
         }
 
-        if (s->state != BOX_GPU_PROFILE_MAPPED) {
+        if (s->state != BOX_GPU_READBACK_MAPPED) {
             continue;
         }
 
         box_gpu_profile_timing(gpu, s, &t);
         wgpuBufferUnmap(s->readback);
-        s->state = BOX_GPU_PROFILE_FREE;
+        s->state = BOX_GPU_READBACK_FREE;
         if (p->log) {
             box_gpu_profile_log(p, &t);
         }
@@ -506,13 +475,7 @@ static void box_gpu_profile_submit(
     }
 
     box_gpu_submit(gpu, encoder);
-    s->state = BOX_GPU_PROFILE_MAPPING;
-    wgpuBufferMapAsync(s->readback, WGPUMapMode_Read, 0, BOX_GPU_PROFILE_SLOT_BYTES,
-        (WGPUBufferMapCallbackInfo){
-            .mode = WGPUCallbackMode_AllowSpontaneous,
-            .callback = box_gpu_profile_on_map,
-            .userdata1 = s
-        });
+    box_gpu_readback_map(s->readback, BOX_GPU_PROFILE_SLOT_BYTES, &s->state);
 }
 
 void box_gpu_profile_frame(
@@ -531,7 +494,7 @@ void box_gpu_profile_frame(
         if (s->passes) {
             box_gpu_profile_submit(gpu, p, s);
         } else {
-            s->state = BOX_GPU_PROFILE_FREE;
+            s->state = BOX_GPU_READBACK_FREE;
         }
 
         p->current = -1;

@@ -47,15 +47,6 @@
  * the job and the workgroup in the job, as LIST_WORDS of cull.wgsl */
 #define BOX_GPU_CULL_LIST_WORDS (4)
 
-/** State of a counter copy */
-typedef enum box_gpu_cull_readback_state_t {
-    BOX_GPU_READBACK_FREE,          /**< Unused */
-    BOX_GPU_READBACK_COPIED,        /**< The copy is recorded, mapped once it was submitted */
-    BOX_GPU_READBACK_MAPPING,       /**< Waiting for the map */
-    BOX_GPU_READBACK_MAPPED,        /**< Mapped, the counters can be read */
-    BOX_GPU_READBACK_FAILED         /**< The map failed */
-} box_gpu_cull_readback_state_t;
-
 void box_gpu_cull_init(
     box_gpu_t *gpu)
 {
@@ -259,27 +250,6 @@ done:
     return s && s->module && c->parallel && c->ordered && c->scan && c->write && c->lod;
 }
 
-/** Record the outcome of the map of a counter copy.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_cull_readback_t
- * @param userdata2 Unused
- */
-static void box_gpu_cull_on_map(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_cull_readback_t *r = userdata1;
-    (void)message;
-    (void)userdata2;
-    r->state = status == WGPUMapAsyncStatus_Success
-        ? BOX_GPU_READBACK_MAPPED
-        : BOX_GPU_READBACK_FAILED;
-}
-
 /** Count the triangles of a list of draw arguments read back: indices times instances, over 3.
  *
  * @param args The draw arguments
@@ -414,13 +384,7 @@ static void box_gpu_cull_readback_poll(
         } else if (r->state == BOX_GPU_READBACK_FAILED) {
             r->state = BOX_GPU_READBACK_FREE;
         } else if (r->state == BOX_GPU_READBACK_COPIED) {
-            r->state = BOX_GPU_READBACK_MAPPING;
-            wgpuBufferMapAsync(r->buffer, WGPUMapMode_Read, 0, (size_t)r->used,
-                (WGPUBufferMapCallbackInfo){
-                    .mode = WGPUCallbackMode_AllowSpontaneous,
-                    .callback = box_gpu_cull_on_map,
-                    .userdata1 = r
-                });
+            box_gpu_readback_map(r->buffer, r->used, &r->state);
         }
     }
 

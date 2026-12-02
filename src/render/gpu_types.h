@@ -1646,12 +1646,23 @@ typedef struct box_gpu_cull_glass_t {
     int32_t count;                  /**< Its draw arguments there */
 } box_gpu_cull_glass_t;
 
+/** State of a readback of the backend: a mappable copy of what its passes wrote */
+typedef enum box_gpu_readback_state_t {
+    BOX_GPU_READBACK_FREE,          /**< Unused */
+    BOX_GPU_READBACK_RECORDING,     /**< The passes of the packet being rendered write into it */
+    BOX_GPU_READBACK_WRITTEN,       /**< Submitted, resolved or copied a packet later */
+    BOX_GPU_READBACK_COPIED,        /**< The copy is recorded, mapped once it was submitted */
+    BOX_GPU_READBACK_MAPPING,       /**< Waiting for the map (box_gpu_readback_map) */
+    BOX_GPU_READBACK_MAPPED,        /**< Mapped, the copy can be read */
+    BOX_GPU_READBACK_FAILED         /**< The map failed */
+} box_gpu_readback_state_t;
+
 /** A copy of the cull counters of a target on its way back to the main thread */
 typedef struct box_gpu_cull_readback_t {
     WGPUBuffer buffer;              /**< Mappable copy of the counters */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes copied into it */
-    int32_t state;                  /**< Free, copied, mapping, mapped or failed */
+    int32_t state;                  /**< box_gpu_readback_state_t */
     int64_t frame;                  /**< Frame of the packet */
     ecs_vec_t records;              /**< box_gpu_cull_record_t of the views */
     uint64_t stamp_offset;          /**< Byte offset of the timestamps after the counters */

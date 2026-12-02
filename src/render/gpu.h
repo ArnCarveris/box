@@ -365,6 +365,18 @@ bool box_gpu_write_changed(
 void box_gpu_written_free(
     box_gpu_written_t *w);
 
+/** Map a readback whose copy was submitted: its state is mapping until the map finishes, then
+ * mapped or failed. A map the backend cancels leaves it mapping.
+ *
+ * @param buffer The mappable copy
+ * @param size Bytes to map from its start
+ * @param state The box_gpu_readback_state_t of the readback, which must outlive the map
+ */
+void box_gpu_readback_map(
+    WGPUBuffer buffer,
+    uint64_t size,
+    int32_t *state);
+
 /** Get the nanoseconds of one tick of the timestamps.
  *
  * @param gpu The backend
