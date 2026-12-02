@@ -17,6 +17,7 @@
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
+#include "bench_field.h"
 
 /** Run the measured frames of a world, waiting for the GPU after each, and add the counters.
  *
@@ -55,12 +56,6 @@ static void bench_cull_frames(
     bench_render_memory(b, &stats);
 }
 
-/** Boxes along x */
-#define BENCH_CULL_X (400)
-
-/** Boxes along z */
-#define BENCH_CULL_Z (250)
-
 /** Render frames of 100k boxes lit by a sun.
  *
  * @param b The benchmark
@@ -76,51 +71,9 @@ static void bench_cull(
     bool shadows,
     float far)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    bench_world_gpu(world);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 60, 160});
-    ecs_set(world, camera, Rotation, {-0.4f, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = fov, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
-        .color = {24, 28, 36, 255}}, .lighting.enabled = true,
-        .culling = {.enabled = culled, .occlusion = culled, .min_dimension_px = 1},
-        .shadows = {.enabled = shadows, .cascades = 4, .resolution = 2048,
-            .max_distance = 200, .split_lambda = 0.7f, .depth_bias = 2,
-            .normal_offset = 2, .filter_size = 3, .fade = 0.2f, .blend = 0.1f}});
-    ecs_entity_t sun = ecs_new(world);
-    ecs_set(world, sun, Rotation, {0.5423041f, 2.3679806f, -0.4669112f});
-    ecs_set(world, sun, DirectionalLight, {.intensity = 1.5f * GLM_PIf});
-    ecs_entity_t floor = ecs_new(world);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {204, 0.2f, 129});
-    ecs_set(world, floor, Rgb, {90, 96, 104});
-    int32_t x, z;
-    for (x = 0; x < BENCH_CULL_X; x ++) {
-        for (z = 0; z < BENCH_CULL_Z; z ++) {
-            ecs_entity_t e = ecs_new(world);
-            ecs_set(world, e, Position, {(float)x * 0.5f - 99.75f,
-                0.3f + (float)(x % 5) * 0.1f, (float)z * 0.5f - 62.25f});
-            ecs_set(world, e, Box, {0.35f, 0.6f + (float)(x % 5) * 0.2f, 0.35f});
-            ecs_set(world, e, Rgb, {200, 120, 80});
-            if (far > 0) {
-                ecs_set(world, e, DrawRange, {.far_ = far, .fade = far * 0.1f});
-            }
-        }
-    }
-
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {.width = 1280, .height = 720, .resolution_scale = 1});
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-    }
-
-    bench_cull_frames(b, world, BENCH_CULL_X * BENCH_CULL_Z);
+    ecs_world_t *world = bench_field(&(bench_field_desc_t){
+        .fov = fov, .unculled = !culled, .shadows = shadows, .far = far });
+    bench_cull_frames(b, world, BENCH_FIELD_X * BENCH_FIELD_Z);
     ecs_fini(world);
 }
 
