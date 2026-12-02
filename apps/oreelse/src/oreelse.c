@@ -17,6 +17,10 @@
 ECS_TAG_DECLARE(OreRunScript);
 ECS_TAG_DECLARE(OreGhost);
 ECS_TAG_DECLARE(OreWorkEmitter);
+ECS_TAG_DECLARE(OreDroneWeld);
+ECS_TAG_DECLARE(OreTurretHead);
+ECS_TAG_DECLARE(OreTurretFx);
+ECS_TAG_DECLARE(OreTurretHitFx);
 ECS_TAG_DECLARE(OreHoming);
 ECS_TAG_DECLARE(OreBarOf);
 
@@ -72,6 +76,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreDroneBay);
     ECS_META_COMPONENT(world, OreDroneState);
     ECS_META_COMPONENT(world, OreDrone);
+    ECS_META_COMPONENT(world, OreDroneRotor);
     ECS_META_COMPONENT(world, OreStatusLamp);
     ECS_META_COMPONENT(world, OreWorkRate);
     ECS_META_COMPONENT(world, OreSpinner);
@@ -139,6 +144,10 @@ void OreelseImport(
     ECS_TAG_DEFINE(world, OreRunScript);
     ECS_TAG_DEFINE(world, OreGhost);
     ECS_TAG_DEFINE(world, OreWorkEmitter);
+    ECS_TAG_DEFINE(world, OreDroneWeld);
+    ECS_TAG_DEFINE(world, OreTurretHead);
+    ECS_TAG_DEFINE(world, OreTurretFx);
+    ECS_TAG_DEFINE(world, OreTurretHitFx);
     ECS_TAG_DEFINE(world, OreHoming);
     ECS_TAG_DEFINE(world, OreBarOf);
 

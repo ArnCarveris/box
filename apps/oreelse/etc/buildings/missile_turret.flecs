@@ -3,8 +3,9 @@
 // launch pods tilted up toward +Z, each with two red missile tips. Its origin is the center of
 // its tile on the ground and the head faces +Z.
 //
-// Named parts: head (turns about y to aim), head/fx (above the pods, where the missiles launch,
-// with its MuzzleFlash, which every launch flashes) and pillar/light (status lamp, Light).
+// Named parts: head (OreTurretHead, turns about y to aim), head/fx (OreTurretFx, above the pods,
+// where the missiles launch, with its MuzzleFlash, which every launch flashes) and pillar/light
+// (status lamp, Light).
 
 using box.transform
 using box.geometry
@@ -98,6 +99,7 @@ prefab MissileTurret {
   head {
     Position: {0, 1.16, -0.18}
     Rotation: {0, 0, 0}
+    OreTurretHead
 
     rack {
       Position: {0, 0, 0}
@@ -169,6 +171,7 @@ prefab MissileTurret {
     fx {
       Position: {0, 0.64, 0.62}
       MuzzleFlash: {color: {255, 214, 171}, peak: 6, fade: 20, radius: 7}
+      OreTurretFx
     }
   }
 }

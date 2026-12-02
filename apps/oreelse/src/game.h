@@ -469,6 +469,18 @@ ECS_STRUCT(OreDrone, {
     float phase;         /**< Phase of the bob of the weld in radians */
 });
 
+/** A rotor of a drone, on its part in RepairDrone: OreDroneRotors moves the speed of its
+ * OreSpinner toward cfg.droneRotor times dir in flight and toward 0 docked
+ */
+ECS_STRUCT(OreDroneRotor, {
+    float dir; /**< 1 for a rotor that spins one way, -1 for one that spins the other way */
+});
+
+/** Marks the weld of a drone, its part in RepairDrone where the WeldSparks play while the drone
+ * repairs
+ */
+extern ECS_TAG_DECLARE(OreDroneWeld);
+
 /** The bulb of a status lamp, which the Light template (etc/props/light.flecs) sets with the
  * colors of its props: OrePower colors it by the power of the building it is part of.
  */
@@ -1047,13 +1059,22 @@ ECS_STRUCT(OreLaunchFx, {
     ecs_entity_t burst; /**< The effect template, MissileLaunch, authored along -Z */
 });
 
+/** Marks the head of a turret, its part in the prefab that turns about Y to aim */
+extern ECS_TAG_DECLARE(OreTurretHead);
+
+/** Marks the muzzle of a turret, the part of its head where the shots and the beam start */
+extern ECS_TAG_DECLARE(OreTurretFx);
+
+/** Marks the part of a laser turret that moves to where its beam hits */
+extern ECS_TAG_DECLARE(OreTurretHitFx);
+
 /** The state of a turret, on a turret prefab (copied). Its OreTarget comes with it. */
 ECS_STRUCT(OreTurret, {
-    ecs_entity_t head;   /**< The instance's part the head, found when it first plays, 0 before */
-    ecs_entity_t fx;     /**< The head's part fx, found with the head: the muzzle, with the
+    ecs_entity_t head;   /**< The instance's OreTurretHead, found when it first plays, 0 before */
+    ecs_entity_t fx;     /**< The head's OreTurretFx, found with the head: the muzzle, with the
                           *   MuzzleFlash of a gun or missile turret and the BeamGlow of a laser */
-    ecs_entity_t hit_fx; /**< The instance's part hit_fx of a laser turret, found with the head:
-                          *   it moves to where the beam hits, with the BeamSparks */
+    ecs_entity_t hit_fx; /**< The instance's OreTurretHitFx of a laser turret, found with the
+                          *   head: it moves to where the beam hits, with the BeamSparks */
     ecs_entity_t beam;   /**< The instance of OreBeam.prefab under the turret that the turret
                           *   moves, shows and hides, created when it first plays, 0 before */
     float aim;           /**< Angle of the head about Y in radians, atan2(dx, dz) of the aim */
