@@ -185,15 +185,17 @@ static void box_fps_gpu_work(
  * @param now The counters of the renderer
  * @param base The counters at the last update
  * @param draws The counters of the draw extract
+ * @param timestamps The device has timestamp queries
  * @param out Receives the stats
  */
 static void box_fps_gpu_resources(
     const box_render_gpu_stats_t *now,
     const box_render_gpu_stats_t *base,
     const box_render_draws_stats_t *draws,
+    bool timestamps,
     GpuStats *out)
 {
-    int32_t i, n = now->packets - base->packets, timed = 0;
+    int32_t i, n = now->packets - base->packets;
     int64_t atmosphere = 0;
     GpuMemoryStats *m = &out->memory;
     m->buffers = now->buffers;
@@ -206,13 +208,9 @@ static void box_fps_gpu_resources(
         now->texture_graph_key_bytes;
     for (i = 0; i < BOX_RENDER_ATMOS_PASSES; i ++) {
         atmosphere += now->atmosphere_ns[i] - base->atmosphere_ns[i];
-        timed += now->atmosphere_passes[i] - base->atmosphere_passes[i];
     }
 
-    timed += now->cull_passes - base->cull_passes;
-    timed += now->texture_graph_timed - base->texture_graph_timed;
-    timed += now->grass_timed - base->grass_timed;
-    out->time.measured = timed > 0;
+    out->time.measured = timestamps;
     out->time.cull_ms = box_fps_gpu_rate(now->cull_ns, base->cull_ns, n) * 1e-6;
     out->time.texture_graph_ms = box_fps_gpu_rate(
         now->texture_graph_ns, base->texture_graph_ns, n) * 1e-6;
@@ -286,6 +284,8 @@ static void box_fps_gpu_publish(
     const box_mesh_graph_stats_t *mesh)
 {
     GpuStats out;
+    box_render_gpu_device_t device;
+    box_render_gpu_device(world, &device);
     ecs_os_memset_t(&out, 0, GpuStats);
     out.gpu = gpu;
     out.frames = g->frames;
@@ -293,7 +293,7 @@ static void box_fps_gpu_publish(
     box_fps_gpu_scene(world, g, now, draws, &out.scene);
     box_fps_gpu_commands(now, &g->base, &out.commands);
     box_fps_gpu_work(now, &g->base, &out);
-    box_fps_gpu_resources(now, &g->base, draws, &out);
+    box_fps_gpu_resources(now, &g->base, draws, device.timestamps, &out);
     box_fps_gpu_grass(now, &g->base, &out.grass);
     box_fps_gpu_mesh(g, mesh, &out.mesh_graphs);
     out.packet.processed = g->frames ? g->processed / g->frames : 0;
