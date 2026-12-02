@@ -2,8 +2,8 @@
  * @file game.h
  * @brief The yeon module: components of the kite fight and the import of its systems.
  *
- * The scene (apps/yeon/etc) holds the constants cfg.*, the kites, the scenery and the state of a
- * run; the systems in yeon.c fly the kite, spawn rivals and lanterns and simulate the strings.
+ * The scene (apps/yeon/etc) holds the YeonConfig singleton, the kites, the scenery and the state
+ * of a run; the systems in yeon.c fly the kite, spawn rivals and lanterns and simulate the strings.
  */
 
 #ifndef YEON_GAME_H
@@ -17,6 +17,38 @@
 #define ECS_META_IMPL EXTERN
 #endif
 
+/** Constants of the game, a singleton config.flecs sets. Scripts read it as
+ * `YeonConfig[YeonConfig]`.
+ */
+ECS_STRUCT(YeonConfig, {
+    float kite_x;               /**< X of the player kite */
+    float min_y;                /**< Lowest height the player kite flies at */
+    float max_y;                /**< Highest height the player kite flies at */
+    float fall_floor_y;         /**< Height the kite falls to once the game is over */
+    float climb_speed;          /**< Vertical speed of the kite while a control is held */
+    float climb_accel;          /**< Rate at which the kite reaches its climb speed */
+    float gravity;              /**< Vertical acceleration of the falling kite */
+    float spawn_x;              /**< Rivals and lanterns spawn at this x */
+    float despawn_x;            /**< Rivals and lanterns below this x are deleted */
+    float rival_reach;          /**< A rival this close to the player kite cuts a string */
+    float lantern_reach;        /**< A lantern this close to the player kite is caught */
+    float rival_gap_min;        /**< Least distance scrolled between two rivals */
+    float rival_gap_max;        /**< Most distance scrolled between two rivals */
+    float lantern_gap_min;      /**< Least distance scrolled between two lanterns */
+    float lantern_gap_max;      /**< Most distance scrolled between two lanterns */
+    float player_anchor_dx;     /**< X of the anchor of the player's string from the kite */
+    float rival_anchor_dx;      /**< X of the anchor of a rival's string from the kite */
+    float anchor_y;             /**< Height of the anchors of the strings */
+    float rope_slack;           /**< Slack of the strings */
+    float rope_gravity;         /**< Gravity of the strings */
+    float invuln_time;          /**< Seconds a hit kite cannot be hit again */
+    int32_t max_lives;          /**< Strings the kite starts with */
+    float initial_speed;        /**< Scroll speed of a new run */
+    float speed_up;             /**< Scroll speed a run gains every speed_up_lanterns catches */
+    int32_t speed_up_lanterns;  /**< Lanterns caught before the run gets faster */
+    uint64_t seed;              /**< Seed of the scenery layout and of the spawns */
+});
+
 /** State of the game, an exclusive relationship on its own singleton entity. Gameplay systems
  * match (YeonGameState, Playing); restart() reloads the run once the game is over.
  */
@@ -29,7 +61,8 @@ ECS_ENUM(YeonGameState, {
 ECS_STRUCT(YeonGame, {
     int32_t lanterns;             /**< Lanterns caught this run */
     int32_t max_lives;            /**< Strings the kite starts with, shown by the HUD */
-    float speed;                  /**< Scroll speed of the village, raised by cfg.speedUp */
+    float speed;                  /**< Scroll speed of the village, raised by
+                                   *   YeonConfig.speed_up */
     float time;                   /**< Seconds played, drives the rivals, lanterns and strings */
     float distance_since_rival;   /**< Distance scrolled since the last rival spawned */
     float next_rival_distance;    /**< Distance at which the next rival spawns */

@@ -7,12 +7,6 @@
 #include "game.h"
 #include <math.h>
 
-/** Read the float constant cfg.<name> of the scene (etc/config.flecs) */
-#define YEON_CFG(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_f32_t)
-
-/** Read the integer constant cfg.<name> of the scene (etc/config.flecs) */
-#define YEON_CFG_I(world, name) ecs_const_var_get_t(world, "cfg." name, ecs_i32_t)
-
 /** Test whether the game is in a state.
  *
  * @param world The world
@@ -74,10 +68,10 @@ static bool yeon_action_down(
 }
 
 /** Climb or dive the player kite with the controls and lean it with its climb while playing;
- * once the game is over the kite falls to cfg.fallFloorY, spinning and drifting back. The sway
- * of the kite is an animation of the scene.
+ * once the game is over the kite falls to YeonConfig.fall_floor_y, spinning and drifting back.
+ * The sway of the kite is an animation of the scene.
  *
- * @param it Iterator over the player kite, with YeonControls and whether it plays
+ * @param it Iterator over the player kite, with YeonControls, whether it plays and YeonConfig
  */
 static void YeonFlight(
     ecs_iter_t *it)
@@ -87,12 +81,13 @@ static void YeonFlight(
     YeonKite *k = ecs_field(it, YeonKite, 2);
     const YeonControls *c = ecs_field(it, YeonControls, 3);
     bool playing = ecs_field_is_set(it, 4);
+    const YeonConfig *cfg = ecs_field(it, YeonConfig, 5);
     float dt = it->delta_time;
-    float min_y = YEON_CFG(it->world, "minY");
-    float max_y = YEON_CFG(it->world, "maxY");
-    float climb = YEON_CFG(it->world, "climbSpeed");
-    float accel = YEON_CFG(it->world, "climbAccel");
-    float floor_y = YEON_CFG(it->world, "fallFloorY");
+    float min_y = cfg->min_y;
+    float max_y = cfg->max_y;
+    float climb = cfg->climb_speed;
+    float accel = cfg->climb_accel;
+    float floor_y = cfg->fall_floor_y;
     float input = 0.0f;
 
     if (c) {
@@ -116,7 +111,7 @@ static void YeonFlight(
             r[i].roll = -k[i].v * 0.025f;
             r[i].pitch = -0.25f;
         } else if (p[i].y > floor_y) {
-            k[i].v += YEON_CFG(it->world, "gravity") * dt;
+            k[i].v += cfg->gravity * dt;
             p[i].y = fmaxf(p[i].y + k[i].v * dt, floor_y);
             p[i].x -= 3.0f * dt;
             r[i].roll += k[i].spin * dt;
@@ -141,9 +136,10 @@ static void YeonInvulnerability(
     }
 }
 
-/** Drift the rival kites toward the player while they sway, deleting those past cfg.despawnX.
+/** Drift the rival kites toward the player while they sway, deleting those past
+ * YeonConfig.despawn_x.
  *
- * @param it Iterator over the rivals, with YeonGame
+ * @param it Iterator over the rivals, with YeonGame and YeonConfig
  */
 static void YeonRivalMove(
     ecs_iter_t *it)
@@ -152,7 +148,7 @@ static void YeonRivalMove(
     YeonPose *r = ecs_field(it, YeonPose, 1);
     const YeonRival *rv = ecs_field(it, YeonRival, 2);
     const YeonGame *g = ecs_field(it, YeonGame, 3);
-    float despawn_x = YEON_CFG(it->world, "despawnX");
+    float despawn_x = ecs_field(it, YeonConfig, 5)->despawn_x;
 
     for (int32_t i = 0; i < it->count; i ++) {
         float a = g->time * rv[i].frequency + rv[i].phase;
@@ -166,10 +162,11 @@ static void YeonRivalMove(
     }
 }
 
-/** Scroll and bob the lanterns. A lantern within cfg.lanternReach of the player is caught: it
- * plays the sparkle, counts and every cfg.speedUpLanterns catches speeds the run up.
+/** Scroll and bob the lanterns. A lantern within YeonConfig.lantern_reach of the player is
+ * caught: it plays the sparkle, counts and every YeonConfig.speed_up_lanterns catches speeds the
+ * run up.
  *
- * @param it Iterator over the lanterns, with YeonGame
+ * @param it Iterator over the lanterns, with YeonGame and YeonConfig
  */
 static void YeonLanternMove(
     ecs_iter_t *it)
@@ -177,10 +174,9 @@ static void YeonLanternMove(
     Position *p = ecs_field(it, Position, 0);
     const YeonLantern *l = ecs_field(it, YeonLantern, 1);
     YeonGame *g = ecs_field(it, YeonGame, 2);
+    const YeonConfig *cfg = ecs_field(it, YeonConfig, 4);
     const Position *kp = ecs_get(it->world, g->player, Position);
-    float despawn_x = YEON_CFG(it->world, "despawnX");
-    float reach = YEON_CFG(it->world, "lanternReach");
-    int32_t speed_up_every = YEON_CFG_I(it->world, "speedUpLanterns");
+    float reach = cfg->lantern_reach;
 
     for (int32_t i = 0; i < it->count; i ++) {
         p[i].x -= g->speed * it->delta_time;
@@ -191,12 +187,12 @@ static void YeonLanternMove(
             box_particle_burst_at(it->world, g->sparkle, (dvec3){ p[i].x, p[i].y, p[i].z }, 0.0f);
             ecs_delete(it->stage, it->entities[i]);
             g->lanterns ++;
-            if (!(g->lanterns % speed_up_every)) {
-                g->speed += YEON_CFG(it->world, "speedUp");
+            if (!(g->lanterns % cfg->speed_up_lanterns)) {
+                g->speed += cfg->speed_up;
             }
 
             ecs_singleton_modified(it->stage, YeonGame);
-        } else if (p[i].x < despawn_x) {
+        } else if (p[i].x < cfg->despawn_x) {
             ecs_delete(it->stage, it->entities[i]);
         }
     }
@@ -221,10 +217,11 @@ static void YeonSceneryScroll(
     }
 }
 
-/** Spawn an instance of a prefab at cfg.spawnX under the sky parent.
+/** Spawn an instance of a prefab at YeonConfig.spawn_x under the sky parent.
  *
  * @param world The world or stage
  * @param g The game
+ * @param cfg The constants of the game
  * @param prefab The prefab to instantiate
  * @param y Height of the instance
  * @param z Depth of the instance
@@ -233,6 +230,7 @@ static void YeonSceneryScroll(
 static ecs_entity_t yeon_spawn(
     ecs_world_t *world,
     const YeonGame *g,
+    const YeonConfig *cfg,
     ecs_entity_t prefab,
     float y,
     float z)
@@ -240,7 +238,7 @@ static ecs_entity_t yeon_spawn(
     ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, g->sky_parent);
     ecs_add(world, e, DynamicTransform);
     ecs_add_pair(world, e, EcsIsA, prefab);
-    ecs_set(world, e, Position, { YEON_CFG(world, "spawnX"), y, z });
+    ecs_set(world, e, Position, { cfg->spawn_x, y, z });
 
     return e;
 }
@@ -248,15 +246,16 @@ static ecs_entity_t yeon_spawn(
 /** Advance the time and the scrolled distance, and spawn a rival or a lantern with random
  * parameters each time the distance to the next one is reached.
  *
- * @param it Iterator over YeonGame
+ * @param it Iterator over YeonGame, with YeonConfig
  */
 static void YeonSpawn(
     ecs_iter_t *it)
 {
     YeonGame *g = ecs_field(it, YeonGame, 0);
+    const YeonConfig *cfg = ecs_field(it, YeonConfig, 2);
     float step = g->speed * it->delta_time;
-    float min_y = YEON_CFG(it->world, "minY");
-    float max_y = YEON_CFG(it->world, "maxY");
+    float min_y = cfg->min_y;
+    float max_y = cfg->max_y;
 
     g->time += it->delta_time;
     g->distance_since_rival += step;
@@ -268,7 +267,7 @@ static void YeonSpawn(
             : pick < 0.67f ? g->rival_blue : g->rival_yellow;
         float amplitude = yeon_random_range(g, 0.4f, 2.2f);
         float base_y = yeon_random_range(g, min_y, max_y);
-        ecs_entity_t e = yeon_spawn(it->stage, g, prefab, base_y, 0.0f);
+        ecs_entity_t e = yeon_spawn(it->stage, g, cfg, prefab, base_y, 0.0f);
         ecs_set(it->stage, e, YeonRival, {
             .base_y = base_y,
             .amplitude = amplitude,
@@ -277,41 +276,42 @@ static void YeonSpawn(
             .drift = yeon_random_range(g, 1.1f, 1.6f)
         });
         ecs_set(it->stage, e, YeonRope, {
-            .anchor_dx = YEON_CFG(it->world, "rivalAnchorDx"),
-            .anchor_y = YEON_CFG(it->world, "anchorY"),
+            .anchor_dx = cfg->rival_anchor_dx,
+            .anchor_y = cfg->anchor_y,
             .attach_y = -0.1f,
-            .slack = YEON_CFG(it->world, "ropeSlack"),
-            .gravity = YEON_CFG(it->world, "ropeGravity")
+            .slack = cfg->rope_slack,
+            .gravity = cfg->rope_gravity
         });
         g->distance_since_rival = 0.0f;
-        g->next_rival_distance = yeon_random_range(g,
-            YEON_CFG(it->world, "rivalGapMin"), YEON_CFG(it->world, "rivalGapMax"));
+        g->next_rival_distance = yeon_random_range(g, cfg->rival_gap_min, cfg->rival_gap_max);
     }
 
     if (g->distance_since_lantern >= g->next_lantern_distance) {
         float base_y = yeon_random_range(g, min_y + 0.5f, max_y - 0.5f);
-        ecs_entity_t e = yeon_spawn(it->stage, g, g->lantern, base_y, 0.0f);
+        ecs_entity_t e = yeon_spawn(it->stage, g, cfg, g->lantern, base_y, 0.0f);
         ecs_set(it->stage, e, YeonLantern, {
             .base_y = base_y,
             .phase = yeon_random_range(g, 0.0f, 2.0f * GLM_PIf)
         });
         g->distance_since_lantern = 0.0f;
         g->next_lantern_distance = yeon_random_range(g,
-            YEON_CFG(it->world, "lanternGapMin"), YEON_CFG(it->world, "lanternGapMax"));
+            cfg->lantern_gap_min, cfg->lantern_gap_max);
     }
 
     ecs_singleton_modified(it->stage, YeonGame);
 }
 
 /** Cut a string of the player kite. The last cut ends the game and cuts its rope loose;
- * otherwise the kite is invulnerable for cfg.invulnTime.
+ * otherwise the kite is invulnerable for YeonConfig.invuln_time.
  *
  * @param world The world or stage
  * @param g The game
+ * @param cfg The constants of the game
  */
 static void yeon_hit(
     ecs_world_t *world,
-    const YeonGame *g)
+    const YeonGame *g,
+    const YeonConfig *cfg)
 {
     const Position *p = ecs_get(world, g->player, Position);
     YeonLives *lives = ecs_get_mut(world, g->player, YeonLives);
@@ -328,11 +328,11 @@ static void yeon_hit(
             ecs_modified(world, g->player, YeonRope);
         }
     } else {
-        ecs_set(world, g->player, YeonInvulnerable, { YEON_CFG(world, "invulnTime") });
+        ecs_set(world, g->player, YeonInvulnerable, { cfg->invuln_time });
     }
 }
 
-/** Hit the player kite when a rival is within cfg.rivalReach, at most once per frame and
+/** Hit the player kite when a rival is within YeonConfig.rival_reach, at most once per frame and
  * not while it is invulnerable.
  *
  * @param it Iterator over the rivals
@@ -341,8 +341,9 @@ static void YeonCollision(
     ecs_iter_t *it)
 {
     const YeonGame *g = ecs_singleton_get(it->world, YeonGame);
+    const YeonConfig *cfg = ecs_singleton_get(it->world, YeonConfig);
     const Position *kp = ecs_get(it->world, g->player, Position);
-    float reach = YEON_CFG(it->world, "rivalReach");
+    float reach = cfg->rival_reach;
     bool done = ecs_has(it->world, g->player, YeonInvulnerable);
 
     while (!done && ecs_iter_next(it)) {
@@ -353,7 +354,7 @@ static void YeonCollision(
         }
 
         if (done) {
-            yeon_hit(it->stage, g);
+            yeon_hit(it->stage, g, cfg);
         }
     }
 
@@ -579,6 +580,7 @@ void YeonImport(
     ECS_MODULE(world, Yeon);
     ECS_IMPORT(world, Box);
 
+    ECS_META_COMPONENT(world, YeonConfig);
     ECS_META_COMPONENT(world, YeonGameState);
     ECS_META_COMPONENT(world, YeonGame);
     ECS_META_COMPONENT(world, YeonControls);
@@ -610,7 +612,7 @@ void YeonImport(
     ecs_add_pair(world, ecs_id(YeonScenery), EcsWith, DynamicTransform);
 
     ecs_entity_t state = ecs_id(YeonGameState), game = ecs_id(YeonGame);
-    ecs_entity_t controls = ecs_id(YeonControls);
+    ecs_entity_t controls = ecs_id(YeonControls), config = ecs_id(YeonConfig);
     ecs_id_t playing = ecs_pair(state, ecs_lookup_child(world, state, "Playing"));
 
     ecs_system(world, {
@@ -619,7 +621,8 @@ void YeonImport(
         .query.terms = {
             { .id = ecs_id(Position) }, { .id = ecs_id(YeonPose) }, { .id = ecs_id(YeonKite) },
             { .id = controls, .src.id = controls, .inout = EcsIn, .oper = EcsOptional },
-            { .id = playing, .src.id = state, .oper = EcsOptional }
+            { .id = playing, .src.id = state, .oper = EcsOptional },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonFlight
     });
@@ -640,7 +643,8 @@ void YeonImport(
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonPose), .src.id = EcsSelf },
             { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsIn }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsIn }, { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonRivalMove
     });
@@ -651,7 +655,8 @@ void YeonImport(
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonLantern), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonLanternMove
     });
@@ -671,7 +676,8 @@ void YeonImport(
         .entity = ecs_entity(world, { .name = "YeonSpawn" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonSpawn
     });

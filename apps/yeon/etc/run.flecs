@@ -1,21 +1,23 @@
 using box.transform
 using yeon
 
+const cfg = YeonConfig[YeonConfig]
+
 player {
-  Position: {cfg.kiteX, 9, 0}
+  Position: {cfg.kite_x, 9, 0}
   YeonKite: {v: 0, spin: 0}
   YeonPose: {pitch: -0.25, roll: 0}
   YeonRope: {
-    anchor_dx: cfg.playerAnchorDx,
-    anchor_y: cfg.anchorY,
+    anchor_dx: cfg.player_anchor_dx,
+    anchor_y: cfg.anchor_y,
     attach_y: -0.2,
-    slack: cfg.ropeSlack,
-    gravity: cfg.ropeGravity,
+    slack: cfg.rope_slack,
+    gravity: cfg.rope_gravity,
     segment: 0,
     cut: false,
     ready: false
   }
-  YeonLives: {lives_left: cfg.maxLives}
+  YeonLives: {lives_left: cfg.max_lives}
   PlayerKite: {hurt: player?[YeonInvulnerable]}
 }
 
@@ -24,8 +26,8 @@ sky {}
 $ {
   YeonGame: {
     lanterns: 0,
-    max_lives: cfg.maxLives,
-    speed: cfg.initialSpeed,
+    max_lives: cfg.max_lives,
+    speed: cfg.initial_speed,
     time: 0,
     distance_since_rival: 0,
     next_rival_distance: 30,
