@@ -41,11 +41,11 @@ void box_gpu_terrain_bake(
     WGPUBindGroup group,
     int32_t slot);
 
-/** Release the bake atlas of a terrain grid mesh.
+/** Release the slots and atlases of a terrain grid mesh.
  *
  * @param m The mesh
  */
-void box_gpu_terrain_bake_free(
+void box_gpu_terrain_mesh_free(
     box_gpu_mesh_t *m);
 
 /** Create the bind group layout of the sampled terrains (terrain_sample.wgsl).

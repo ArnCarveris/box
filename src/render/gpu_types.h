@@ -659,6 +659,37 @@ typedef struct box_gpu_shader_t {
     int32_t revision;               /**< Times the module was compiled under its handle */
 } box_gpu_shader_t;
 
+/** An atlas of the cells of the slots of a terrain grid mesh, made again with more rows when a
+ * slot does not fit */
+typedef struct box_gpu_terrain_atlas_t {
+    WGPUTexture texture;            /**< The atlas, NULL until a tile needs a cell */
+    WGPUTextureView view;           /**< View of the atlas */
+    uint32_t texels;                /**< Texels along an edge of a tile, the height of a cell */
+    uint32_t columns;               /**< Cells across the atlas */
+    uint32_t rows;                  /**< Cells down the atlas */
+    uint32_t version;               /**< Texture serial taken when the atlas is made again, so
+                                     *   the blend groups that bound it bind the new one */
+} box_gpu_terrain_atlas_t;
+
+/** The slots and atlases of a grid mesh of terrain tiles */
+typedef struct box_gpu_terrain_mesh_t {
+    uint32_t *serials;              /**< Serials of the heights and of the rough heights copied
+                                     *   into each slot of its surface assets, two per slot, 0
+                                     *   for none */
+    int32_t slots;                  /**< Slots its surface assets hold */
+    uint64_t slot_size;             /**< Bytes of a slot */
+    box_gpu_terrain_atlas_t masks;  /**< Masks of the tiles, a cell twice as wide as high per
+                                     *   slot (box_render_terrain_height_t) */
+    uint32_t *mask_serials;         /**< Serials of the masks and the coarse masks copied into
+                                     *   each cell, two per slot, 0 for none */
+    WGPUTextureFormat mask_format;  /**< Format of the mask atlas, that of the masks */
+    box_gpu_terrain_atlas_t bake;   /**< Bakes of the tiles, BOX_GPU_TERRAIN_BAKE_LAYERS layers,
+                                     *   a cell per slot (box_render_terrain_bake_t); the coarse
+                                     *   bake right of a bake has half as many intervals */
+    struct box_gpu_terrain_bake_key_t *bake_keys; /**< What each cell was baked from, one per
+                                     *   slot */
+} box_gpu_terrain_mesh_t;
+
 /** Vertex and index buffers of a mesh */
 typedef struct box_gpu_mesh_t {
     WGPUBuffer surface_assets;      /**< Surface assets the shaders read, one vec4 without any */
@@ -689,37 +720,7 @@ typedef struct box_gpu_mesh_t {
     bool wire_reported;             /**< The error of a mesh that is not wireable was logged */
     float center[3];                /**< Center of the box around the vertex positions */
     float extent[3];                /**< Half size of the box around the vertex positions */
-    uint32_t *terrain_serials;      /**< Grid mesh of terrain tiles: serials of the heights and
-                                     *   of the rough heights copied into each slot of its
-                                     *   surface assets, two per slot, 0 for none */
-    int32_t terrain_slots;          /**< Slots its surface assets hold */
-    uint64_t terrain_slot_size;     /**< Bytes of a slot */
-    WGPUTexture terrain_masks;      /**< Grid mesh of terrain tiles with masks: the mask atlas,
-                                     *   a cell per slot (box_render_terrain_height_t), NULL
-                                     *   until a tile has masks */
-    WGPUTextureView terrain_mask_view; /**< View of the mask atlas */
-    uint32_t *terrain_mask_serials; /**< Serials of the masks and the coarse masks copied into
-                                     *   each cell, two per slot, 0 for none */
-    uint32_t terrain_mask_texels;   /**< Texels along an edge of the masks of a tile, the height
-                                     *   of a cell, half its width */
-    uint32_t terrain_mask_columns;  /**< Cells across the atlas */
-    uint32_t terrain_mask_rows;     /**< Cells down the atlas */
-    WGPUTextureFormat terrain_mask_format; /**< Format of the atlas, that of the masks */
-    uint32_t terrain_mask_version;  /**< Texture serial taken when the atlas is made again, so
-                                     *   the blend groups that bound it bind the new one */
-    WGPUTexture terrain_bake;       /**< Grid mesh of terrain tiles with masks: the bake atlas,
-                                     *   BOX_GPU_TERRAIN_BAKE_LAYERS layers, a cell per slot
-                                     *   (box_render_terrain_bake_t), NULL until a tile bakes */
-    WGPUTextureView terrain_bake_view; /**< Array view of the bake atlas */
-    struct box_gpu_terrain_bake_key_t *terrain_bake_keys; /**< What each cell was baked from,
-                                     *   one per slot */
-    uint32_t terrain_bake_texels;   /**< Texels along an edge of the bake of a tile, the height
-                                     *   of a cell; the coarse bake right of it has half as many
-                                     *   intervals */
-    uint32_t terrain_bake_columns;  /**< Cells across the bake atlas */
-    uint32_t terrain_bake_rows;     /**< Cells down the bake atlas */
-    uint32_t terrain_bake_version;  /**< Texture serial taken when the bake atlas is made again,
-                                     *   so the blend groups that bound it bind the new one */
+    box_gpu_terrain_mesh_t terrain; /**< Grid mesh of terrain tiles: its slots and atlases */
 } box_gpu_mesh_t;
 
 /** Layers of the bake atlas of a terrain grid mesh: the albedo with the occlusion, the normal
@@ -1843,6 +1844,43 @@ typedef struct box_gpu_terrain_sample_t {
     int64_t frame;                  /**< Frame of the last packet that sampled the terrain */
 } box_gpu_terrain_sample_t;
 
+/** Backend state of the terrains: their sampling, the walk of the tiles of the last packet
+ * and the bakes of a packet */
+typedef struct box_gpu_terrain_t {
+    WGPUBindGroupLayout sample_layout; /**< Bind group layout of a sampled terrain
+                                     *   (terrain_sample.wgsl), compute, vertex and fragment */
+    ecs_map_t samples;              /**< Terrain entity to its box_gpu_terrain_sample_t, the
+                                     *   terrains the last packet sampled */
+    WGPUBuffer none_params;         /**< Zero params of the sampled terrain of no terrain */
+    WGPUBuffer none_grid;           /**< Empty grid of the sampled terrain of no terrain */
+    WGPUBindGroup none;             /**< Binds them, the sampled terrain of terrain 0 */
+    box_render_terrain_height_t *tiles; /**< The terrain tiles of the last packet whose
+                                     *   heights and masks were walked (box_gpu_terrain_heights) */
+    int32_t tile_count;             /**< Tiles in tiles, -1 before the first walk */
+    uint32_t tile_textures;         /**< Texture serial of the backend after that walk */
+    uint32_t tile_meshes;           /**< Mesh serial of the backend at that walk */
+    WGPUBindGroupLayout bake_layout; /**< Group 3 of the terrain bake pipelines: the
+                                     *   terrain indices and the parameters of a bake, made on
+                                     *   first use */
+    WGPUPipelineLayout bake_layouts[2]; /**< Pipeline layouts of the terrain bakes of
+                                     *   the blend and the blend layers variants */
+    WGPUBuffer bake_params;         /**< Parameters of the bakes of a packet, one per draw at
+                                     *   a dynamic offset */
+    uint64_t bake_params_size;      /**< Bytes of bake_params */
+    WGPUBuffer bake_index;          /**< Terrain indices of the bakes of a packet */
+    uint64_t bake_index_size;       /**< Bytes of bake_index */
+    WGPUBuffer bake_slots;          /**< Instance slots of the bakes of a packet */
+    uint64_t bake_slots_size;       /**< Bytes of bake_slots */
+    WGPUTexture scratch;            /**< Image the bakes of a packet render into before
+                                     *   they are copied into the bake atlases, which the
+                                     *   material groups of the bakes sample */
+    WGPUTextureView scratch_layers[3]; /**< View of each layer of the scratch */
+    uint32_t scratch_texels;        /**< Texels of the bakes of a cell of the scratch */
+    uint32_t scratch_columns;       /**< Cells across the scratch */
+    WGPUTextureView bake_empty_view; /**< One texel array the terrain blends without a
+                                     *   bake atlas bind */
+} box_gpu_terrain_t;
+
 /** The webgpu backend: device, shared objects and targets */
 typedef struct box_gpu_t {
     WGPUInstance instance;          /**< The instance */
@@ -1883,26 +1921,6 @@ typedef struct box_gpu_t {
     WGPUPipelineLayout layer_mesh_layout; /**< mesh_layout with layer_layout */
     WGPUPipelineLayout blend_layer_mesh_layout; /**< mesh_layout with blend_layer_layout */
     WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer */
-    WGPUBindGroupLayout terrain_bake_layout; /**< Group 3 of the terrain bake pipelines: the
-                                     *   terrain indices and the parameters of a bake, made on
-                                     *   first use */
-    WGPUPipelineLayout terrain_bake_layouts[2]; /**< Pipeline layouts of the terrain bakes of
-                                     *   the blend and the blend layers variants */
-    WGPUBuffer terrain_bake_params; /**< Parameters of the bakes of a packet, one per draw at
-                                     *   a dynamic offset */
-    uint64_t terrain_bake_params_size; /**< Bytes of terrain_bake_params */
-    WGPUBuffer terrain_bake_index;  /**< Terrain indices of the bakes of a packet */
-    uint64_t terrain_bake_index_size; /**< Bytes of terrain_bake_index */
-    WGPUBuffer terrain_bake_slots;  /**< Instance slots of the bakes of a packet */
-    uint64_t terrain_bake_slots_size; /**< Bytes of terrain_bake_slots */
-    WGPUTexture terrain_bake_scratch; /**< Image the bakes of a packet render into before
-                                     *   they are copied into the bake atlases, which the
-                                     *   material groups of the bakes sample */
-    WGPUTextureView terrain_bake_scratch_layers[3]; /**< View of each layer of the scratch */
-    uint32_t terrain_bake_scratch_texels; /**< Texels of the bakes of a cell of the scratch */
-    uint32_t terrain_bake_scratch_columns; /**< Cells across the scratch */
-    WGPUTextureView terrain_bake_empty_view; /**< One texel array the terrain blends without a
-                                              *   bake atlas bind */
     box_gpu_layer_buffer_t *layer_buffers; /**< Buffers of the layer entities */
     box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
     uint64_t blend_bytes;           /**< Bytes of the blend arrays */
@@ -1925,14 +1943,10 @@ typedef struct box_gpu_t {
                                      *   groups keep checking their arrays */
     uint32_t mesh_serial;           /**< Mesh creates, replacements and destroys applied, which
                                      *   the caches keyed on a mesh compare */
-    box_render_terrain_height_t *terrain_tiles; /**< The terrain tiles of the last packet whose
-                                     *   heights and masks were walked (box_gpu_terrain_heights) */
-    int32_t terrain_tile_count;     /**< Tiles in terrain_tiles, -1 before the first walk */
-    uint32_t terrain_tile_textures; /**< Texture serial of the backend after that walk */
-    uint32_t terrain_tile_meshes;   /**< Mesh serial of the backend at that walk */
     WGPUPipelineLayout mesh_layout; /**< Pipeline layout of the forward pass */
     WGPUBindGroupLayout prepass_empty_layout; /**< An empty bind group layout */
     WGPUBindGroup prepass_empty;    /**< The empty bind group of prepass_empty_layout */
+    box_gpu_terrain_t terrain;      /**< Terrain sampling, walks and bakes */
     WGPUBindGroupLayout volume_layout; /**< Binds the probe volume a view samples */
     ecs_map_t volumes;              /**< Handle to box_gpu_volume_t */
     box_gpu_volume_t *no_volume;    /**< 1x1x1 volume of the views that use the hemisphere */
@@ -2152,13 +2166,6 @@ typedef struct box_gpu_t {
     uint64_t texture_graph_key_bytes; /**< Bytes of the key images of interpolated graphs */
     uint64_t texture_graph_cached_bytes; /**< Bytes of the cached texture graph values */
     int32_t texture_graph_cached;   /**< Cached texture graph values */
-    WGPUBindGroupLayout terrain_sample_layout; /**< Bind group layout of a sampled terrain
-                                     *   (terrain_sample.wgsl), compute, vertex and fragment */
-    ecs_map_t terrain_samples;      /**< Terrain entity to its box_gpu_terrain_sample_t, the
-                                     *   terrains the last packet sampled */
-    WGPUBuffer terrain_none_params; /**< Zero params of the sampled terrain of no terrain */
-    WGPUBuffer terrain_none_grid;   /**< Empty grid of the sampled terrain of no terrain */
-    WGPUBindGroup terrain_none;     /**< Binds them, the sampled terrain of terrain 0 */
     bool lost;                      /**< The device was lost, the ring recreates it */
     bool lose;                      /**< box_render_gpu_lose_device asked to destroy it, under
                                      *   the lock */

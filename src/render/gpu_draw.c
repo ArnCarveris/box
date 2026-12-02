@@ -131,12 +131,7 @@ static void box_gpu_mesh_free(
 {
     box_gpu_debug_mesh_free(m);
     wgpuBufferRelease(m->surface_assets);
-    ecs_os_free(m->terrain_serials);
-    ecs_os_free(m->terrain_mask_serials);
-    BOX_GPU_RELEASE(m->terrain_mask_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(m->terrain_masks, wgpuTextureRelease);
-
-    box_gpu_terrain_bake_free(m);
+    box_gpu_terrain_mesh_free(m);
     if (m->buffer) {
         box_gpu_mesh_pool_free(gpu, m->page, m->offset, m->alloc_size);
     }
