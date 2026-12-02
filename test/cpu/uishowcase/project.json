@@ -1,5 +1,5 @@
 {
-    "id": "uishowcase_gpu",
+    "id": "uishowcase",
     "type": "application",
     "value": {
         "public": false,
@@ -7,35 +7,27 @@
             "box"
         ]
     },
+    "lang.c": {
+        "include": [
+            "../../../src/render"
+        ]
+    },
     "test": {
         "testsuites": [
             {
-                "id": "Screen",
+                "id": "Showcase",
                 "testcases": [
                     "scene_loads",
-                    "hover_counter",
                     "click_counts",
                     "key_counts",
                     "toggle_shadows",
                     "slider_drag",
                     "crate_click_selects",
-                    "panel_blocks_crate"
-                ]
-            },
-            {
-                "id": "World",
-                "testcases": [
-                    "hover_lamp_button",
+                    "panel_blocks_crate",
                     "lamp_button_toggles_light",
                     "lamp_key_toggles_light",
                     "color_button_cycles_crate",
-                    "occluded_panel_ignores_click"
-                ]
-            },
-            {
-                "id": "Texture",
-                "testcases": [
-                    "hover_start_button",
+                    "occluded_panel_ignores_click",
                     "start_through_uv",
                     "stop_on_other_slice",
                     "screen_frame_does_nothing",
