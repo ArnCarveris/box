@@ -419,10 +419,13 @@ static int box_gpu_init(
 done:
     box_gpu_stats_publish(gpu);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.ready = result == 0;
-    gpu->stats.failed = result != 0;
-    gpu->stats.texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0;
-    gpu->stats.clip_distances = result == 0 && gpu->clip_distances;
+    gpu->device_info = (box_render_gpu_device_t){
+        .ready = result == 0,
+        .failed = result != 0,
+        .timestamps = result == 0 && gpu->timestamps,
+        .clip_distances = result == 0 && gpu->clip_distances,
+        .texture_layers = result == 0 ? box_gpu_texture_layers(gpu) : 0
+    };
     ecs_os_mutex_unlock(gpu->lock);
 
     return result;
@@ -651,8 +654,9 @@ static void box_gpu_render(
     box_gpu_stats_publish(gpu);
 }
 
-/** Destroy the device when box_render_gpu_lose_device asked for it, which loses it, and check
- * whether the device was lost.
+/** Take the options and the device loss request of the main thread, which the ring does before
+ * each packet; destroy the device when box_render_gpu_lose_device asked for it, which loses it,
+ * and check whether the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -663,6 +667,7 @@ static bool box_gpu_lost(
     box_gpu_t *gpu = ctx;
     bool lose;
     ecs_os_mutex_lock(gpu->lock);
+    gpu->options = gpu->options_set;
     lose = gpu->lose;
     gpu->lose = false;
     ecs_os_mutex_unlock(gpu->lock);
@@ -750,9 +755,7 @@ static void box_gpu_fini(
     BOX_GPU_RELEASE(gpu->instance, wgpuInstanceRelease);
     box_gpu_stats_publish(gpu);
     ecs_os_mutex_lock(gpu->lock);
-    gpu->stats.ready = false;
-    gpu->stats.texture_layers = 0;
-    gpu->stats.clip_distances = false;
+    gpu->device_info = (box_render_gpu_device_t){ .failed = gpu->device_info.failed };
     ecs_os_mutex_unlock(gpu->lock);
 }
 
@@ -783,6 +786,7 @@ static void box_gpu_free(
     ecs_vec_fini_t(NULL, &gpu->graph_requests, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->graph_reads, box_render_texture_read_t);
     ecs_vec_fini_t(NULL, &gpu->timings, box_render_gpu_timing_t);
+    ecs_vec_fini_t(NULL, &gpu->held_compiles, void*);
     ecs_os_mutex_free(gpu->lock);
     ecs_os_free(gpu);
 }
@@ -1195,11 +1199,14 @@ box_render_backend_t box_render_gpu_backend(void)
 {
     box_gpu_t *gpu = ecs_os_calloc_t(box_gpu_t);
     gpu->lock = ecs_os_mutex_new();
-    gpu->cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options_set.cull_window = BOX_GPU_CULL_WINDOW;
+    gpu->options = gpu->options_set;
+    gpu->profile_log = getenv("BOX_GPU_PROFILE") != NULL;
     ecs_vec_init_t(NULL, &gpu->results, box_render_shader_result_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_results, box_render_texture_graph_result_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_requests, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &gpu->graph_reads, box_render_texture_read_t, 0);
+    ecs_vec_init_t(NULL, &gpu->held_compiles, void*, 0);
     box_render_backend_t result = {
         .ctx = gpu,
         .init = box_gpu_init,
@@ -1213,50 +1220,68 @@ box_render_backend_t box_render_gpu_backend(void)
     return result;
 }
 
+box_gpu_t* box_render_gpu(
+    const ecs_world_t *world)
+{
+    const box_render_backend_t *backend = box_render_get_backend(world);
+
+    return backend->render == box_gpu_render ? backend->ctx : NULL;
+}
+
 bool box_render_gpu_stats(
     ecs_world_t *world,
     box_render_gpu_stats_t *stats)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
+    box_gpu_t *gpu = box_render_gpu(world);
     ecs_os_memset_t(stats, 0, box_render_gpu_stats_t);
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         *stats = gpu->stats;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
-bool box_render_gpu_stats_detail(
+bool box_render_gpu_device(
     ecs_world_t *world,
-    bool detail)
+    box_render_gpu_device_t *device)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    ecs_os_memset_t(device, 0, box_render_gpu_device_t);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
-        gpu->stats_detail = detail;
+        *device = gpu->device_info;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
-bool box_render_gpu_timing(
+bool box_render_gpu_get_options(
     ecs_world_t *world,
-    bool enable)
+    box_render_gpu_options_t *options)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    ecs_os_memset_t(options, 0, box_render_gpu_options_t);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
-        gpu->timing = enable;
-        result = gpu->stats.ready && gpu->timestamps;
+        *options = gpu->options_set;
+        ecs_os_mutex_unlock(gpu->lock);
+    }
+
+    return gpu != NULL;
+}
+
+bool box_render_gpu_set_options(
+    ecs_world_t *world,
+    const box_render_gpu_options_t *options)
+{
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu && options->cull_window > 0 && options->cull_copies >= 0;
+    if (result) {
+        ecs_os_mutex_lock(gpu->lock);
+        gpu->options_set = *options;
         ecs_os_mutex_unlock(gpu->lock);
     }
 
@@ -1268,10 +1293,9 @@ int32_t box_render_gpu_timings(
     box_render_gpu_timing_t *out,
     int32_t count)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t result = 0;
-    if (backend->render == box_gpu_render && count > 0) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu && count > 0) {
         ecs_os_mutex_lock(gpu->lock);
         int32_t available = ecs_vec_count(&gpu->timings);
         result = available < count ? available : count;
@@ -1290,115 +1314,33 @@ int32_t box_render_gpu_timings(
     return result;
 }
 
-bool box_render_gpu_compile_delivery(
-    ecs_world_t *world,
-    box_render_compile_delivery_t delivery)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->delivery = delivery;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
 bool box_render_gpu_capture_pending(
     ecs_world_t *world,
     const char *path)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
 
-    return backend->render == box_gpu_render && box_gpu_capture_pending(backend->ctx, path);
+    return gpu && box_gpu_capture_pending(gpu, path);
 }
 
 void box_render_gpu_lose_device(
     ecs_world_t *world)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    if (backend->render == box_gpu_render) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         gpu->lose = true;
         ecs_os_mutex_unlock(gpu->lock);
     }
 }
 
-bool box_render_gpu_cull_window(
-    ecs_world_t *world,
-    uint32_t slots)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render && slots > 0;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->cull_window = slots;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_cull_copies(
-    ecs_world_t *world,
-    int32_t copies)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render && copies >= 0;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->cull_copies = copies;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_shadow_core(
-    ecs_world_t *world,
-    bool core)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->shadow_core_request = core;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
-bool box_render_gpu_readback_delivery(
-    ecs_world_t *world,
-    box_render_readback_delivery_t delivery)
-{
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = backend->render == box_gpu_render;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->readbacks = delivery;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-
-    return result;
-}
-
 bool box_render_gpu_shader_result(
     ecs_world_t *world,
     box_render_shader_result_t *result)
 {
-    const box_render_backend_t *backend = box_render_get_backend(world);
+    box_gpu_t *gpu = box_render_gpu(world);
     bool found = false;
-    if (backend->render == box_gpu_render) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         if (ecs_vec_count(&gpu->results)) {
             *result = *ecs_vec_first_t(&gpu->results, box_render_shader_result_t);
@@ -1421,6 +1363,14 @@ box_render_backend_t box_render_gpu_backend(void)
     return result;
 }
 
+struct box_gpu_t* box_render_gpu(
+    const ecs_world_t *world)
+{
+    (void)world;
+
+    return NULL;
+}
+
 bool box_render_gpu_stats(
     ecs_world_t *world,
     box_render_gpu_stats_t *stats)
@@ -1431,22 +1381,32 @@ bool box_render_gpu_stats(
     return false;
 }
 
-bool box_render_gpu_stats_detail(
+bool box_render_gpu_device(
     ecs_world_t *world,
-    bool detail)
+    box_render_gpu_device_t *device)
 {
     (void)world;
-    (void)detail;
+    ecs_os_memset_t(device, 0, box_render_gpu_device_t);
 
     return false;
 }
 
-bool box_render_gpu_timing(
+bool box_render_gpu_get_options(
     ecs_world_t *world,
-    bool enable)
+    box_render_gpu_options_t *options)
 {
     (void)world;
-    (void)enable;
+    ecs_os_memset_t(options, 0, box_render_gpu_options_t);
+
+    return false;
+}
+
+bool box_render_gpu_set_options(
+    ecs_world_t *world,
+    const box_render_gpu_options_t *options)
+{
+    (void)world;
+    (void)options;
 
     return false;
 }
@@ -1463,62 +1423,12 @@ int32_t box_render_gpu_timings(
     return 0;
 }
 
-bool box_render_gpu_compile_delivery(
-    ecs_world_t *world,
-    box_render_compile_delivery_t delivery)
-{
-    (void)world;
-    (void)delivery;
-
-    return false;
-}
-
 bool box_render_gpu_capture_pending(
     ecs_world_t *world,
     const char *path)
 {
     (void)world;
     (void)path;
-
-    return false;
-}
-
-bool box_render_gpu_cull_window(
-    ecs_world_t *world,
-    uint32_t slots)
-{
-    (void)world;
-    (void)slots;
-
-    return false;
-}
-
-bool box_render_gpu_cull_copies(
-    ecs_world_t *world,
-    int32_t copies)
-{
-    (void)world;
-    (void)copies;
-
-    return false;
-}
-
-bool box_render_gpu_shadow_core(
-    ecs_world_t *world,
-    bool core)
-{
-    (void)world;
-    (void)core;
-
-    return false;
-}
-
-bool box_render_gpu_readback_delivery(
-    ecs_world_t *world,
-    box_render_readback_delivery_t delivery)
-{
-    (void)world;
-    (void)delivery;
 
     return false;
 }

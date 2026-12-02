@@ -153,6 +153,7 @@ void BatchChunks_shapes_across_batches_stay_drawn(void) {
 
 void BatchChunks_lowered_limits_render_like_defaults(void) {
     // render_fixes/unbounded_batches
+    box_render_gpu_options_t options;
     unsigned char *images[2] = {NULL, NULL};
     int32_t run, i;
     for (run = 0; run < 2; run ++) {
@@ -214,7 +215,9 @@ void BatchChunks_lowered_limits_render_like_defaults(void) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
         if (run) {
-            test_bool(box_render_gpu_cull_window(world, 4), true);
+            test_bool(box_render_gpu_get_options(world, &options), true);
+            options.cull_window = 4;
+            test_bool(box_render_gpu_set_options(world, &options), true);
         }
 
         for (i = 0; i < 4; i ++) {
@@ -344,6 +347,7 @@ void BatchChunks_lowered_pages_render_like_defaults(void) {
 
 void BatchChunks_batch_over_cull_window_splits_frustums(void) {
     // gpu_instance_data/store_chunk_size
+    box_render_gpu_options_t options;
     unsigned char *images[2] = {NULL, NULL};
     int32_t slots[2] = {0, 0};
     int32_t run, i;
@@ -384,7 +388,9 @@ void BatchChunks_batch_over_cull_window_splits_frustums(void) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
         if (run) {
-            test_bool(box_render_gpu_cull_window(world, 256), true);
+            test_bool(box_render_gpu_get_options(world, &options), true);
+            options.cull_window = 256;
+            test_bool(box_render_gpu_set_options(world, &options), true);
         }
 
         for (i = 0; i < 4; i ++) {

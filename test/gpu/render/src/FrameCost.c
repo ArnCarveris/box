@@ -11,6 +11,7 @@
 
 void FrameCost_compute_passes_share_a_pass(void) {
     // render/gpu
+    box_render_gpu_options_t options;
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
@@ -76,7 +77,9 @@ void FrameCost_compute_passes_share_a_pass(void) {
     test_int(status->frustum_culled, 1);
     test_int(status->occlusion_culled, 1);
 
-    test_bool(box_render_gpu_stats_detail(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     for (int32_t i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
         box_render_sync(world);

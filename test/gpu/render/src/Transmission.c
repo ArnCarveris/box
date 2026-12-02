@@ -1567,6 +1567,7 @@ static void tr_first_frame(
  * darker than the frames after the shader arrives. */
 void Transmission_first_frame_not_dark(void) {
     // materials/transmission
+    box_render_gpu_options_t options;
     ecs_world_t *world = tr_world();
     ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
         .cookies = true, .environment = true, .aerial_perspective = true,
@@ -1584,7 +1585,9 @@ void Transmission_first_frame_not_dark(void) {
     unsigned char first[4], later[4];
     int32_t i, c;
     tr_frames(world, 3);
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_HOLD), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_HOLD;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
     ecs_set(world, glass, Rgb, {255, 128, 255});
     ecs_set(world, glass, PbrMaterial, {.metallic = 0, .roughness = 1});
@@ -1594,7 +1597,9 @@ void Transmission_first_frame_not_dark(void) {
     test_int(tr_frames(world, 0).transmission_snapshots - before.transmission_snapshots, 1);
     test_int(tr_frames(world, 0).compiles, before.compiles);
 
-    box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE);
+    box_render_gpu_get_options(world, &options);
+    options.compile_delivery = BOX_RENDER_COMPILE_AT_ONCE;
+    box_render_gpu_set_options(world, &options);
     for (i = 0; i < TR_FIRST_FRAMES; i ++) {
         tr_first_frame(world, path, later);
         printf("frame %d after it: center %d %d %d\n", i + 1, later[0], later[1], later[2]);

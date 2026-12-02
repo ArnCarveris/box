@@ -487,7 +487,7 @@ static box_gpu_hiz_page_t* box_gpu_hiz_page_new(
     uint64_t words,
     uint32_t least)
 {
-    uint32_t window = gpu->cull.window;
+    uint32_t window = gpu->options.cull_window;
     uint64_t capacity = BOX_GPU_HIZ_MIN_WORDS;
     while (capacity < words * 2 && capacity < window) {
         capacity *= 2;

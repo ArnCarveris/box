@@ -680,11 +680,11 @@ static void box_gpu_cull_batch_part(
 
     box_gpu_cull_page_t *pg = c->page_count
         ? ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, c->page_count - 1) : NULL;
-    if (!pg || (pg->used && (uint64_t)pg->used + slots > c->window)) {
+    if (!pg || (pg->used && (uint64_t)pg->used + slots > gpu->options.cull_window)) {
         pg = box_gpu_cull_page_next(c);
     }
 
-    ecs_assert(pg->used + slots <= c->window || box_gpu_cull_bits(mask) == 1,
+    ecs_assert(pg->used + slots <= gpu->options.cull_window || box_gpu_cull_bits(mask) == 1,
         ECS_INTERNAL_ERROR, NULL);
 
     for (f = 0; f < g->view_count; f ++) {
@@ -879,7 +879,7 @@ static void box_gpu_cull_batch_add(
         }
 
         uint64_t own = box_gpu_cull_draw_slots(range->count, late && f == hist, levels);
-        if (part && slots + own > c->window) {
+        if (part && slots + own > gpu->options.cull_window) {
             box_gpu_cull_batch_part(gpu, packet, group, range, part, filled, history, hist);
             part = 0;
             slots = 0;
@@ -1382,7 +1382,7 @@ void box_gpu_cull_add(
     box_gpu_hiz_t *hiz = NULL;
     bool draws = box_camera_has_depth(&v->camera_data);
     int32_t i, cascades = draws ? (int32_t)u->shadow_config[0] : 0;
-    int32_t count = cascades ? cascades + c->copies : 0;
+    int32_t count = cascades ? cascades + gpu->options.cull_copies : 0;
     uint32_t renders = box_gpu_shadow_renders(gpu, slot);
     box_gpu_cull_base_init(gpu, &base);
     box_gpu_cull_desc_init(&view, v->view, slot, -1, index, draws ? 0 : BOX_GPU_CULL_EMPTY);

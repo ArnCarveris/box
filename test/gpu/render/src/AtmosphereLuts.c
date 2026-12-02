@@ -151,9 +151,11 @@ static int32_t lut_version(
 static box_render_gpu_stats_t gpu_stats(
     ecs_world_t *world)
 {
+    box_render_gpu_device_t device;
     box_render_gpu_stats_t result = {0};
     test_assert(box_render_gpu_stats(world, &result));
-    test_assert(result.ready);
+    test_assert(box_render_gpu_device(world, &device));
+    test_assert(device.ready);
 
     return result;
 }

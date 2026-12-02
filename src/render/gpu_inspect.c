@@ -17,13 +17,13 @@ box_gpu_t* box_gpu_inspect(
     ecs_world_t *world,
     const char *fn)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     box_gpu_t *result = NULL;
-    if (!box_render_gpu_stats(world, &stats) || !stats.ready) {
+    if (!box_render_gpu_device(world, &device) || !device.ready) {
         goto done;
     }
 
-    result = box_render_get_backend(world)->ctx;
+    result = box_render_gpu(world);
     bool renders = ecs_os_thread_self() == result->thread;
     ecs_assert(renders, ECS_INVALID_OPERATION,
         "%s needs RenderSettings.main_thread and box_render_sync", fn);

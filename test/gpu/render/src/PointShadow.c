@@ -393,13 +393,14 @@ void PointShadow_octant_seams_lit_evenly(void) {
 
 void PointShadow_core_matches_clip_distances(void) {
     // lighting/shadows
+    box_render_gpu_options_t options;
     ecs_entity_t camera;
     ecs_world_t *world = point_room(true, &camera);
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     point_room_face(world, camera, 0);
     point_warm(world);
-    test_assert(box_render_gpu_stats(world, &stats));
-    if (!stats.clip_distances) {
+    test_assert(box_render_gpu_device(world, &device));
+    if (!device.clip_distances) {
         printf("PointShadow.core_matches_clip_distances: skipped, the device has no clip "
             "distances\n");
         goto done;
@@ -409,7 +410,9 @@ void PointShadow_core_matches_clip_distances(void) {
     ecs_set(world, camera, Rotation, {-0.6f, 0, 0});
     ecs_set(world, camera, Camera, {.fov = 100, .near_ = 0.05f, .far_ = 20});
     unsigned char *clip = point_capture(world, "point_clip.png");
-    test_bool(box_render_gpu_shadow_core(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.shadow_core = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     point_warm(world);
     unsigned char *core = point_capture(world, "point_core.png");
     int32_t i, c, off = 0, max = 0;
@@ -427,7 +430,9 @@ void PointShadow_core_matches_clip_distances(void) {
     test_assert(max <= POINT_MAX_DELTA || off <= POINT_OFF_PIXELS);
     stbi_image_free(clip);
     stbi_image_free(core);
-    test_bool(box_render_gpu_shadow_core(world, false), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.shadow_core = false;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     point_no_errors(world);
 done:
     ecs_fini(world);
@@ -437,6 +442,7 @@ done:
  * the tile renders every frame without the shadow cache */
 void PointShadow_range_culls_casters(void) {
     // lighting/shadows
+    box_render_gpu_options_t options;
     ecs_entity_t light, slab;
     ecs_world_t *world = point_scene(&light, &slab);
     test_bool(box_render_shadow_cache(world, false), true);
@@ -447,7 +453,9 @@ void PointShadow_range_culls_casters(void) {
     stbi_image_free(px);
 
     box_render_gpu_stats_t before, after;
-    test_bool(box_render_gpu_stats_detail(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);
@@ -540,6 +548,7 @@ void PointShadow_baked_light_has_no_tile(void) {
 /* Without the shadow cache, so the tile renders in every frame */
 void PointShadow_draws_per_light(void) {
     // lighting/shadows
+    box_render_gpu_options_t options;
     ecs_world_t *world = point_world(false);
     test_bool(box_render_shadow_cache(world, false), true);
     point_view(world, 4, true, NULL);
@@ -550,7 +559,9 @@ void PointShadow_draws_per_light(void) {
     int32_t round;
     for (round = 0; round < 2; round ++) {
         box_render_gpu_stats_t before, after;
-        test_bool(box_render_gpu_shadow_core(world, round == 1), true);
+        test_bool(box_render_gpu_get_options(world, &options), true);
+        options.shadow_core = round == 1;
+        test_bool(box_render_gpu_set_options(world, &options), true);
         point_warm(world);
         test_assert(box_render_gpu_stats(world, &before));
         ecs_progress(world, 0);

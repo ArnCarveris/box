@@ -1015,10 +1015,10 @@ static void box_reflect_views(
 static int32_t box_reflect_capacity(
     ecs_world_t *world)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     int32_t layers = BOX_RENDER_REFLECT_LAYERS;
-    if (box_render_gpu_stats(world, &stats) && stats.ready && stats.texture_layers > 0) {
-        layers = stats.texture_layers;
+    if (box_render_gpu_device(world, &device) && device.ready && device.texture_layers > 0) {
+        layers = device.texture_layers;
     }
 
     return layers / BOX_REFLECT_FACES;
@@ -1480,8 +1480,8 @@ static void BoxRenderExtractReflect(
     box_render_packet_t *p = box_render_packet(world);
     const App *app = ecs_singleton_get(world, App);
     const RenderStatus *status = ecs_singleton_get(world, RenderStatus);
-    box_render_gpu_stats_t stats;
-    bool gpu = box_render_gpu_stats(world, &stats) && !stats.failed;
+    box_render_gpu_device_t device;
+    bool gpu = box_render_gpu_device(world, &device) && !device.failed;
     int32_t i, j, capacity = box_reflect_capacity(world);
     if (p->generation != r->generation) {
         r->generation = p->generation;

@@ -199,9 +199,7 @@ void box_gpu_tg_poll(
     (void)mapping;
 #endif
 
-    ecs_os_mutex_lock(gpu->lock);
-    delivery = gpu->readbacks;
-    ecs_os_mutex_unlock(gpu->lock);
+    delivery = gpu->options.readback_delivery;
     for (i = 0; i < ecs_vec_count(&tg->reads); i ++) {
         box_gpu_tg_read_t *r = *ecs_vec_get_t(&tg->reads, box_gpu_tg_read_t*, i);
         if (r->state == BOX_GPU_TG_READ_FAILED) {
@@ -467,12 +465,9 @@ bool box_render_gpu_texture_graph_results(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t i;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         for (i = 0; i < ecs_vec_count(&gpu->graph_results); i ++) {
             *ecs_vec_append_t(NULL, out, box_render_texture_graph_result_t) =
@@ -483,7 +478,7 @@ bool box_render_gpu_texture_graph_results(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 bool box_render_gpu_texture_graph_read(
@@ -492,11 +487,8 @@ bool box_render_gpu_texture_graph_read(
     int32_t node,
     uint32_t ticket)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    box_gpu_t *gpu = box_render_gpu(world);
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         *ecs_vec_append_t(NULL, &gpu->graph_requests, box_render_texture_read_t) =
             (box_render_texture_read_t){
@@ -507,19 +499,16 @@ bool box_render_gpu_texture_graph_read(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 bool box_render_gpu_texture_graph_reads(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    const box_render_backend_t *backend = box_render_get_backend(world);
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
     int32_t i;
-    if (result) {
-        box_gpu_t *gpu = backend->ctx;
+    if (gpu) {
         ecs_os_mutex_lock(gpu->lock);
         for (i = 0; i < ecs_vec_count(&gpu->graph_reads); i ++) {
             *ecs_vec_append_t(NULL, out, box_render_texture_read_t) =
@@ -530,7 +519,7 @@ bool box_render_gpu_texture_graph_reads(
         ecs_os_mutex_unlock(gpu->lock);
     }
 
-    return result;
+    return gpu != NULL;
 }
 
 #else

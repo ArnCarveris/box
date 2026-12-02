@@ -259,7 +259,8 @@ float box_gpu_half_to_float(
  *
  * The first request of a descriptor starts the creation; requests get NULL until the outcome is
  * delivered at the start of a packet, then a reference, NULL again when it failed. A headless or
- * capturing packet creates it during the request, unless box_render_gpu_compile_delivery holds.
+ * capturing packet creates it during the request, unless
+ * box_render_gpu_options_t.compile_delivery holds.
  *
  * @param gpu The backend
  * @param desc The pipeline
@@ -329,9 +330,10 @@ void box_gpu_compute_pipelines_release(
     WGPUComputePipeline *pipelines,
     int32_t count);
 
-/** Deliver the pipelines whose creation finished, unless box_render_gpu_compile_delivery holds
- * them, at the start of a packet. A packet that waits for its pipelines (headless or with a
- * capture) first waits for the creations in progress.
+/** Deliver the pipelines whose creation finished, unless
+ * box_render_gpu_options_t.compile_delivery holds them, at the start of a packet. A packet that
+ * waits for its pipelines (headless or with a capture) first waits for the creations in
+ * progress.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -458,7 +460,7 @@ void box_gpu_shader_pipeline_failed(
     WGPUShaderModule module,
     const char *message);
 
-/** Finish the compiles whose outcome box_render_gpu_compile_delivery held.
+/** Finish the compiles whose outcome box_render_gpu_options_t.compile_delivery held.
  *
  * @param gpu The backend
  */
@@ -1470,7 +1472,7 @@ void box_gpu_terrain_bake(
     int32_t slot);
 
 /** Get the timestamp writes of a pass to measure with the GPU profile (gpu_profile.c), on
- * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_timing turned it on.
+ * when the BOX_GPU_PROFILE environment variable is set or box_render_gpu_options_t.timing is on.
  *
  * @param gpu The backend
  * @param label Label of the pass, a string that outlives the backend
@@ -1495,8 +1497,8 @@ void box_gpu_profile_borrow(
     const WGPUPassTimestampWrites *writes);
 
 /** Check whether the passes that time themselves write their timestamps: while the detailed
- * stats (box_render_gpu_stats_detail) or the GPU profile are on. A pass with timestamps is a
- * pass of its own, so without them the compute passes of a frame share one
+ * stats (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A pass with
+ * timestamps is a pass of its own, so without them the compute passes of a frame share one
  * (box_gpu_api_compute_pass).
  *
  * @param gpu The backend

@@ -361,7 +361,7 @@ done:
 
 /** Copy the draw arguments the cull of the tiles wrote and remember the draws of each tile, so
  * box_render_gpu_cull_tile can read what each tile kept. Runs only while the detail stats are
- * on (box_render_gpu_stats_detail).
+ * on (box_render_gpu_options_t.stats_detail).
  *
  * @param gpu The backend
  * @param encoder The encoder, after the cull dispatches
@@ -428,10 +428,7 @@ void box_gpu_atlas_render(
         goto done;
     }
 
-    ecs_os_mutex_lock(gpu->lock);
-    gpu->shadow_core = gpu->shadow_core_request;
-    detail = gpu->stats_detail;
-    ecs_os_mutex_unlock(gpu->lock);
+    detail = gpu->options.stats_detail;
     pipeline = box_gpu_shadow_pipeline(gpu);
     if (!pipeline) {
         goto done;

@@ -1519,10 +1519,10 @@ static void box_bake_progress(
     box_render_bake_t *b,
     box_render_packet_t *p)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
     const App *app = ecs_singleton_get(it->world, App);
     const RenderStatus *status = ecs_singleton_get(it->world, RenderStatus);
-    bool gpu = box_render_gpu_stats(it->world, &stats) && !stats.failed;
+    bool gpu = box_render_gpu_device(it->world, &device) && !device.failed;
     int32_t i, packet = (status ? status->submitted : 0) + 1;
     int32_t rendered = status ? status->rendered : 0;
     box_bake_timing(it->world, b);

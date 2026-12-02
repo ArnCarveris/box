@@ -7,8 +7,9 @@
  * bake, texture graph miss, terrain tile, impostor bake, capture or resize. Such work during the
  * measurement throws the frames away, so the benchmark settles and measures again.
  *
- * The GPU timing of the backend (box_render_gpu_timing) is on from the first frame, so the
- * timestamps cost the same while settling, and reports the GPU time of the measured frames.
+ * The GPU timing of the backend (box_render_gpu_options_t.timing) is on from the first frame,
+ * so the timestamps cost the same while settling, and reports the GPU time of the measured
+ * frames.
  */
 
 #include "app.h"
@@ -397,7 +398,16 @@ static void box_benchmark_gpu(
         goto done;
     }
 
-    b->timing = b->timing || box_render_gpu_timing(world, true);
+    if (!b->timing) {
+        box_render_gpu_options_t options;
+        box_render_gpu_device_t device;
+        if (box_render_gpu_get_options(world, &options) && !options.timing) {
+            options.timing = true;
+            box_render_gpu_set_options(world, &options);
+        }
+
+        b->timing = box_render_gpu_device(world, &device) && device.timestamps;
+    }
     while (count == BOX_BENCHMARK_TIMINGS) {
         count = box_render_gpu_timings(world, timings, BOX_BENCHMARK_TIMINGS);
         for (i = 0; i < count; i ++) {

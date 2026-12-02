@@ -138,17 +138,17 @@ static int32_t converge(
 static int32_t capacity_of(
     ecs_world_t *world)
 {
-    box_render_gpu_stats_t stats = {0};
+    box_render_gpu_device_t device = {0};
     int32_t frame;
-    for (frame = 0; frame < 50 && !stats.texture_layers; frame ++) {
+    for (frame = 0; frame < 50 && !device.texture_layers; frame ++) {
         ecs_progress(world, 0);
         box_render_sync(world);
-        box_render_gpu_stats(world, &stats);
+        box_render_gpu_device(world, &device);
     }
 
-    test_assert(stats.texture_layers > 0);
+    test_assert(device.texture_layers > 0);
 
-    return stats.texture_layers / 6;
+    return device.texture_layers / 6;
 }
 
 void ReflectionCapture_converges_headless(void) {

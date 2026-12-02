@@ -544,14 +544,14 @@ static void box_shader_results(
  *
  * @param state The module state
  * @param s The shader
- * @param stats Counters of the GPU backend
+ * @param device The device of the GPU backend
  */
 static void box_shader_await(
     box_shader_state_t *state,
     box_shader_t *s,
-    const box_render_gpu_stats_t *stats)
+    const box_render_gpu_device_t *device)
 {
-    if (s->handle != BOX_RENDER_SHADER_SHADOW_CLIP || stats->clip_distances) {
+    if (s->handle != BOX_RENDER_SHADER_SHADOW_CLIP || device->clip_distances) {
         state->waiting += !s->awaited;
         s->awaited = s->revision;
         state->sent ++;
@@ -564,15 +564,17 @@ static void box_shader_await(
  *
  * @param world The world or a stage
  * @param state The module state
+ * @param device The device of the GPU backend
  * @param stats Counters of the GPU backend
  */
 static void box_shader_report(
     ecs_world_t *world,
     box_shader_state_t *state,
+    const box_render_gpu_device_t *device,
     const box_render_gpu_stats_t *stats)
 {
     int32_t waiting;
-    if (stats->failed && state->waiting) {
+    if (device->failed && state->waiting) {
         ecs_map_iter_t it = ecs_map_iter(&state->shaders);
         while (ecs_map_next(&it)) {
             ((box_shader_t*)ecs_map_ptr(&it))->awaited = 0;
@@ -615,8 +617,8 @@ static void BoxShaderExtract(
     box_shader_state_t *state = it->ctx;
     ecs_world_t *world = it->stage;
     box_render_packet_t *p = box_render_packet(world);
-    box_render_gpu_stats_t stats;
-    bool gpu = box_render_gpu_stats(world, &stats);
+    box_render_gpu_device_t device;
+    bool gpu = box_render_gpu_device(world, &device);
     int32_t i, count, kept = 0;
     box_shader_backend(state, p->generation);
     box_shader_results(world, state);
@@ -645,8 +647,8 @@ static void BoxShaderExtract(
 
         if (s->code && (!s->sent || s->pending)) {
             box_shader_send(world, s);
-            if (gpu && !stats.failed) {
-                box_shader_await(state, s, &stats);
+            if (gpu && !device.failed) {
+                box_shader_await(state, s, &device);
             }
         }
 
@@ -655,7 +657,9 @@ static void BoxShaderExtract(
 
     ecs_vec_set_count_t(NULL, &state->active, box_shader_t*, kept);
     if (gpu) {
-        box_shader_report(world, state, &stats);
+        box_render_gpu_stats_t stats;
+        box_render_gpu_stats(world, &stats);
+        box_shader_report(world, state, &device, &stats);
     }
 }
 

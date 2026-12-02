@@ -4,7 +4,7 @@
  *
  * A module replaces the module of its handle once its outcome arrives (at once natively, from
  * the event loop in the browser) if no newer compile of the handle started; a module that
- * fails keeps the previous one. box_render_gpu_compile_delivery delays native outcomes.
+ * fails keeps the previous one. box_render_gpu_options_t.compile_delivery delays native outcomes.
  */
 
 #include "gpu.h"
@@ -36,21 +36,6 @@ struct box_gpu_compile_t {
     bool arrived;                   /**< The outcome arrived */
     bool held;                      /**< The outcome arrived and waits for the next packet */
 };
-
-/** Get when compile outcomes apply.
- *
- * @param gpu The backend
- * @return The delivery box_render_gpu_compile_delivery set
- */
-static box_render_compile_delivery_t box_gpu_shader_delivery(
-    box_gpu_t *gpu)
-{
-    ecs_os_mutex_lock(gpu->lock);
-    box_render_compile_delivery_t result = gpu->delivery;
-    ecs_os_mutex_unlock(gpu->lock);
-
-    return result;
-}
 
 /** Free a compile and the module it still holds.
  *
@@ -105,6 +90,16 @@ static void box_gpu_shader_slot_free(
         c->slot = NULL;
         c->next = NULL;
         if (c->held) {
+            box_gpu_compile_t **held = ecs_vec_first(&gpu->held_compiles);
+            int32_t i = 0, count = ecs_vec_count(&gpu->held_compiles);
+            while (i < count && held[i] != c) {
+                i ++;
+            }
+
+            if (i < count) {
+                ecs_vec_remove_ordered_t(&gpu->held_compiles, box_gpu_compile_t*, i);
+            }
+
             box_gpu_compile_free(c);
         }
 
@@ -218,8 +213,9 @@ static void box_gpu_compile_finish(
 
 /** Take the outcome of a compile; one that waits is finished and freed here.
  *
- * With a delayed box_render_gpu_compile_delivery an outcome arriving during the compile is held
- * until box_gpu_shader_deliver, the way the browser delivers it after the frame.
+ * With a delayed box_render_gpu_options_t.compile_delivery an outcome arriving during the
+ * compile is held until box_gpu_shader_deliver, the way the browser delivers it after the
+ * frame.
  *
  * @param compile The compile
  * @param failed Whether the module failed to compile
@@ -238,9 +234,10 @@ static void box_gpu_compile_arrive(
     }
 
     if (!compile->slot && compile->gpu &&
-        box_gpu_shader_delivery(compile->gpu) != BOX_RENDER_COMPILE_AT_ONCE)
+        compile->gpu->options.compile_delivery != BOX_RENDER_COMPILE_AT_ONCE)
     {
         compile->held = true;
+        *ecs_vec_append_t(NULL, &compile->gpu->held_compiles, box_gpu_compile_t*) = compile;
         goto done;
     }
 
@@ -409,26 +406,14 @@ done:
 void box_gpu_shader_deliver(
     box_gpu_t *gpu)
 {
-    box_render_compile_delivery_t delivery = box_gpu_shader_delivery(gpu);
-    ecs_vec_t held;
-    int32_t i, count;
-    if (!ecs_map_is_init(&gpu->shaders) || delivery == BOX_RENDER_COMPILE_HOLD) {
+    box_render_compile_delivery_t delivery = gpu->options.compile_delivery;
+    ecs_vec_t held = gpu->held_compiles;
+    int32_t i, count = ecs_vec_count(&held);
+    if (!count || delivery == BOX_RENDER_COMPILE_HOLD) {
         goto done;
     }
 
-    ecs_vec_init_t(NULL, &held, box_gpu_compile_t*, 0);
-    ecs_map_iter_t it = ecs_map_iter(&gpu->shaders);
-    while (ecs_map_next(&it)) {
-        box_gpu_shader_slot_t *slot = ecs_map_ptr(&it);
-        box_gpu_compile_t *c;
-        for (c = slot->pending; c; c = c->next) {
-            if (c->held) {
-                *ecs_vec_append_t(NULL, &held, box_gpu_compile_t*) = c;
-            }
-        }
-    }
-
-    count = ecs_vec_count(&held);
+    ecs_vec_init_t(NULL, &gpu->held_compiles, box_gpu_compile_t*, 0);
     for (i = 0; i < count; i ++) {
         int32_t at = delivery == BOX_RENDER_COMPILE_NEWEST_FIRST ? count - 1 - i : i;
         box_gpu_compile_t *c = *ecs_vec_get_t(&held, box_gpu_compile_t*, at);

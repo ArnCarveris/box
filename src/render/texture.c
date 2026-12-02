@@ -434,7 +434,6 @@ static void box_render_texture_graphs_send(
     box_render_packet_t *p,
     box_textures_t *t)
 {
-    box_render_gpu_stats_t stats;
     int32_t i, count;
     ecs_entity_t *queued;
     bool gpu = false;
@@ -443,7 +442,7 @@ static void box_render_texture_graphs_send(
     queued = ecs_vec_first(&t->graph_queued);
     if (count) {
         box_render_texture_kinds_send(world, p, t);
-        gpu = box_render_gpu_stats(world, &stats);
+        gpu = box_render_gpu(world) != NULL;
     }
 
     for (i = 0; i < count; i ++) {

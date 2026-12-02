@@ -598,13 +598,16 @@ void LightFixture_light_leaves_fixture(void) {
  * same mesh next to it, and draws the floor and the sphere */
 void LightFixture_tile_counts(void) {
     // lighting/shadows
+    box_render_gpu_options_t options;
     ecs_world_t *world = fixture_world();
     test_bool(box_render_shadow_cache(world, false), true);
     fixture_point(world, (vec3){0, FIXTURE_HEIGHT, 0}, 10, 4 * GLM_PIf);
     fixture_sphere(world, (vec3){0, FIXTURE_HEIGHT, 0}, FIXTURE_RADIUS, true);
     fixture_sphere(world, (vec3){1.5f, 1, 0}, FIXTURE_RADIUS, false);
     stbi_image_free(fixture_render(world, "fixture_counts.png"));
-    test_bool(box_render_gpu_stats_detail(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_progress(world, 0);
     box_render_sync(world);
 
@@ -626,10 +629,13 @@ static void fixture_renders_one(
     ecs_world_t *world,
     int32_t tile)
 {
+    box_render_gpu_options_t options;
     box_render_gpu_stats_t before, after;
     box_render_cull_stats_t cull;
     int32_t i;
-    test_bool(box_render_gpu_stats_detail(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);

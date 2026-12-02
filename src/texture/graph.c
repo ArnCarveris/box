@@ -1431,9 +1431,9 @@ static bool box_texture_graph_same(
 static bool box_texture_graph_deferred(
     ecs_world_t *world)
 {
-    box_render_gpu_stats_t stats;
+    box_render_gpu_device_t device;
 
-    return box_render_gpu_stats(world, &stats) && !stats.failed;
+    return box_render_gpu_device(world, &device) && !device.failed;
 }
 
 /** Take a compiled graph into the entry of its texture and queue it for the backend, unless

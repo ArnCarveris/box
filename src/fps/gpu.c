@@ -338,7 +338,12 @@ static void BoxFpsGpuSample(
     box_mesh_graph_stats_t mesh;
     double time;
     if (open != g->active) {
-        box_render_gpu_stats_detail(world, open);
+        box_render_gpu_options_t options;
+        if (box_render_gpu_get_options(world, &options)) {
+            options.stats_detail = open;
+            box_render_gpu_set_options(world, &options);
+        }
+
         g->active = open;
         g->published = false;
     }

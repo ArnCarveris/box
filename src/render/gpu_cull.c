@@ -125,7 +125,6 @@ void box_gpu_cull_init(
         });
     }
 
-    c->window = BOX_GPU_CULL_WINDOW;
     ecs_vec_init_t(NULL, &c->arg_data, uint32_t, 0);
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
@@ -395,7 +394,7 @@ static void box_gpu_cull_publish(
 
 /** Map the counter copies that were submitted and publish the ones that arrived.
  *
- * Mapped copies publish in slot order, or as box_render_gpu_readback_delivery asks.
+ * Mapped copies publish in slot order, or as box_render_gpu_options_t.readback_delivery asks.
  *
  * @param gpu The backend
  */
@@ -405,9 +404,7 @@ static void box_gpu_cull_readback_poll(
     box_gpu_cull_t *c = &gpu->cull;
     box_gpu_cull_readback_t *mapped[BOX_GPU_CULL_READBACKS];
     int32_t i, j, count = 0;
-    ecs_os_mutex_lock(gpu->lock);
-    box_render_readback_delivery_t delivery = gpu->readbacks;
-    ecs_os_mutex_unlock(gpu->lock);
+    box_render_readback_delivery_t delivery = gpu->options.readback_delivery;
 #ifndef __EMSCRIPTEN__
     for (i = 0; i < BOX_GPU_CULL_READBACKS; i ++) {
         if (c->readbacks[i].state == BOX_GPU_READBACK_MAPPING) {
@@ -460,11 +457,6 @@ void box_gpu_cull_begin(
     c->frame = packet->frame;
     c->stamp ++;
     c->stamp_count = 0;
-    ecs_os_mutex_lock(gpu->lock);
-    c->window = gpu->cull_window;
-    c->copies = gpu->cull_copies;
-    c->detail = gpu->stats_detail;
-    ecs_os_mutex_unlock(gpu->lock);
     box_gpu_cull_readback_poll(gpu);
     if (!(c->stamp % BOX_GPU_CULL_PURGE)) {
         box_gpu_hiz_purge(gpu);
@@ -1362,7 +1354,7 @@ void box_gpu_cull_finish(
     uint64_t stamp_offset = (size + 7) & ~(uint64_t)7;
     uint64_t args_offset = stamp_offset + c->stamp_count * sizeof(uint64_t);
     bool glass = box_gpu_cull_glass_list(c, packet, NULL) != 0;
-    uint32_t args_words = (c->detail || glass) && c->args
+    uint32_t args_words = (gpu->options.stats_detail || glass) && c->args
         ? (uint32_t)ecs_vec_count(&c->arg_data) : 0;
     r = box_gpu_cull_readback(gpu, args_offset + args_words * sizeof(uint32_t));
     if (!r) {
@@ -1373,7 +1365,7 @@ void box_gpu_cull_finish(
     ecs_vec_clear(&r->view_args);
     ecs_vec_clear(&r->shadow_args);
     r->args_words = 0;
-    if (args_words && c->detail) {
+    if (args_words && gpu->options.stats_detail) {
         box_gpu_cull_args_list(c, r);
     }
 
@@ -1730,14 +1722,13 @@ bool box_render_gpu_cull_status(
     ecs_world_t *world,
     ecs_vec_t *out)
 {
-    box_render_gpu_stats_t stats;
-    bool result = box_render_gpu_stats(world, &stats);
+    box_gpu_t *gpu = box_render_gpu(world);
+    bool result = gpu != NULL;
     ecs_vec_clear(out);
     if (!result) {
         goto done;
     }
 
-    box_gpu_t *gpu = box_render_get_backend(world)->ctx;
     ecs_os_mutex_lock(gpu->lock);
     int32_t count = ecs_vec_count(&gpu->cull.status);
     if (count) {

@@ -195,9 +195,12 @@ static unsigned char* cache_capture(
 static void cache_first(
     const cache_scene_t *s)
 {
+    box_render_gpu_options_t options;
     box_render_gpu_stats_t stats;
     stbi_image_free(cache_capture(s->world, "cache_first.png"));
-    test_bool(box_render_gpu_stats_detail(s->world, true), true);
+    test_bool(box_render_gpu_get_options(s->world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(s->world, &options), true);
     test_int(ecs_singleton_get(s->world, RenderStatus)->shadow_tiles, CACHE_TILES);
     test_int(ecs_singleton_get(s->world, RenderStatus)->shadow_dropped, 0);
     test_assert(box_render_gpu_stats(s->world, &stats));

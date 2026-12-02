@@ -292,6 +292,7 @@ void Transition_mesh_color_mid_transition(void) {
  */
 void Transition_shape_ends_before_scatter_shader_compiles(void) {
     // engine_core/transition
+    box_render_gpu_options_t options;
     ecs_world_t *world = trans_world();
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {-2, 0.5f, 0});
@@ -304,7 +305,9 @@ void Transition_shape_ends_before_scatter_shader_compiles(void) {
 
     box_render_gpu_stats_t before;
     test_assert(box_render_gpu_stats(world, &before));
-    test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_NEXT_PACKET), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.compile_delivery = BOX_RENDER_COMPILE_NEXT_PACKET;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     ecs_set(world, e, Position, {2, 0.5f, 0});
     int32_t i;
     for (i = 1; i <= 5; i ++) {

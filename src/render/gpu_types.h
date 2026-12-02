@@ -1362,7 +1362,6 @@ typedef struct box_gpu_cull_t {
     box_gpu_written_t jobs_written; /**< Jobs last written to the job buffer */
     ecs_vec_t pages;                /**< box_gpu_cull_page_t, kept between targets */
     int32_t page_count;             /**< Pages the draws of the target use */
-    uint32_t window;                /**< Slots of a page and words of a history page */
     bool bound;                     /**< A pass uploaded its buffers and bound its pages */
     WGPUBuffer empty_history;       /**< History of the cull views without occlusion */
     WGPUTextureView empty_hiz_view; /**< Pyramid of the cull views without occlusion */
@@ -1376,8 +1375,6 @@ typedef struct box_gpu_cull_t {
     uint32_t next_hiz;              /**< Id of the next pyramid */
     int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
-    bool detail;                    /**< Copies also read back the draw arguments of the views
-                                     *   and cascades, gpu->stats_detail at the begin */
     int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
     ecs_vec_t status;               /**< box_render_cull_status_t, under the lock of the gpu */
     ecs_vec_t glass;                /**< box_gpu_cull_glass_t, the last counts read back of each
@@ -1408,7 +1405,6 @@ typedef struct box_gpu_cull_t {
                                      *   being added, appended after its other jobs */
     ecs_vec_t lods;                 /**< box_gpu_cull_lod_t of the target */
     int32_t lod_levels;             /**< Levels of detail of the group being added, 0 for none */
-    int32_t copies;                 /**< Copies of cascade 0 added to each view, for tests */
     uint32_t exclude_page;          /**< Instance page of the instance the jobs of the group
                                      *   being added leave out, 0 for none */
     uint32_t exclude_slot;          /**< Its slot in the page */
@@ -1902,8 +1898,6 @@ typedef struct box_gpu_t {
     uint32_t shadow_point_shader;   /**< Handle of the shadow shader variant they were made
                                      *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */
     int32_t shadow_point_revision;  /**< Revision of that shader */
-    bool shadow_core;               /**< Point light tiles discard instead of clipping in this
-                                     *   packet, see box_render_gpu_shadow_core */
     WGPUSampler shadow_sampler;     /**< Comparison sampler of the shadow lookups */
     WGPUTextureView shadow_empty_view; /**< Shadow map bound by views without shadows */
     box_gpu_shadow_map_t shadow_map; /**< Shadow map the views render their cascades into */
@@ -2000,22 +1994,21 @@ typedef struct box_gpu_t {
     ecs_vec_t copy_modes;           /**< box_gpu_copy_mode_t by copy, scratch of box_gpu_copy */
     ecs_map_t targets;              /**< Handle to box_gpu_target_t */
     ecs_map_t shaders;              /**< Handle to box_gpu_shader_t */
+    ecs_vec_t held_compiles;        /**< box_gpu_compile_t* whose outcome arrived during a
+                                     *   delayed compile delivery, oldest first (gpu_shader.c) */
     ecs_vec_t results;              /**< box_render_shader_result_t not yet taken */
     ecs_os_mutex_t lock;            /**< Protects the counters and the results */
-    box_render_compile_delivery_t delivery; /**< When compile outcomes apply, under the lock */
-    box_render_readback_delivery_t readbacks; /**< When cull counters publish, under the lock */
-    uint32_t cull_window;           /**< Slots of a cull page from the next pass, under the lock */
-    int32_t cull_copies;            /**< Copies of cascade 0 the views cull from the next pass,
-                                     *   under the lock */
-    bool shadow_core_request;       /**< Point light tiles discard instead of clipping from the
-                                     *   next packet, under the lock */
-    bool stats_detail;              /**< The read back of the cull counters also copies the
-                                     *   draw arguments to count triangles, under the lock */
-    bool timing;                    /**< The passes are timed (box_render_gpu_timing), under the
-                                     *   lock */
+    box_render_gpu_options_t options_set; /**< Options box_render_gpu_set_options set, under
+                                     *   the lock */
+    box_render_gpu_options_t options; /**< Options of this packet, render thread only: a copy
+                                     *   of options_set taken before the packet */
+    box_render_gpu_device_t device_info; /**< The device box_render_gpu_device reads, under
+                                     *   the lock */
     ecs_vec_t timings;              /**< box_render_gpu_timing_t not yet taken, under the lock */
     struct box_gpu_profile_t *profile; /**< Timestamps of the passes (gpu_profile.c), created
                                      *   when the timing or BOX_GPU_PROFILE first needs them */
+    bool profile_log;               /**< The BOX_GPU_PROFILE environment variable is set: the
+                                     *   passes are timed and their means logged */
     uint64_t buffer_writes;         /**< Writes to buffers, the version of the last one */
     box_render_gpu_stats_t stats;   /**< Counters read by the main thread */
     box_render_gpu_stats_t pending; /**< Counter changes not yet published, render thread only */
@@ -2085,7 +2078,8 @@ typedef struct box_gpu_t {
     WGPUBuffer terrain_none_grid;   /**< Empty grid of the sampled terrain of no terrain */
     WGPUBindGroup terrain_none;     /**< Binds them, the sampled terrain of terrain 0 */
     bool lost;                      /**< The device was lost, the ring recreates it */
-    bool lose;                      /**< box_render_gpu_lose_device asked to destroy it */
+    bool lose;                      /**< box_render_gpu_lose_device asked to destroy it, under
+                                     *   the lock */
 } box_gpu_t;
 
 /** Render and compute pipelines of the backend and the workers that create them */

@@ -341,6 +341,7 @@ void SpotShadow_atlas_full_drops_farthest(void) {
  * the tile renders every frame without the shadow cache */
 void SpotShadow_light_view_culls_casters(void) {
     // lighting/shadows
+    box_render_gpu_options_t options;
     ecs_entity_t light, slab;
     ecs_world_t *world = spot_scene(&light, &slab);
     test_bool(box_render_shadow_cache(world, false), true);
@@ -350,7 +351,9 @@ void SpotShadow_light_view_culls_casters(void) {
     test_assert(spot_red(px, 32, 32) < SPOT_DARK);
     stbi_image_free(px);
 
-    test_bool(box_render_gpu_stats_detail(world, true), true);
+    test_bool(box_render_gpu_get_options(world, &options), true);
+    options.stats_detail = true;
+    test_bool(box_render_gpu_set_options(world, &options), true);
     test_assert(box_render_gpu_stats(world, &before));
     ecs_progress(world, 0);
     box_render_sync(world);

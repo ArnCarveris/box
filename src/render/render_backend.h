@@ -17,8 +17,6 @@
 
 /** Counters of the GPU backend, written on the render thread */
 typedef struct box_render_gpu_stats_t {
-    bool ready;                 /**< The device exists */
-    bool failed;                /**< Creating the device failed */
     int32_t targets;            /**< Targets alive */
     int32_t created;            /**< Targets created */
     int32_t configured;         /**< Times a target was configured, creation included */
@@ -95,7 +93,6 @@ typedef struct box_render_gpu_stats_t {
     int64_t cull_ns;            /**< GPU time of the cull passes of views read back, 0 without
                                  *   timestamp queries */
     int32_t cull_passes;        /**< Cull passes whose GPU time cull_ns holds */
-    int32_t texture_layers;     /**< maxTextureArrayLayers of the device, 0 before it exists */
     int32_t atmosphere_luts;    /**< Atmospheres whose transmittance and multi scattering LUTs
                                  *   exist */
     int32_t atmosphere_views;   /**< Views and targets whose sky view and aerial perspective
@@ -129,7 +126,8 @@ typedef struct box_render_gpu_stats_t {
                                  *   behind it, read back */
     int32_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
                                  *   culled patches and blades hold: those rendered while
-                                 *   box_render_gpu_stats_detail or the GPU timing is on */
+                                 *   box_render_gpu_options_t.stats_detail or the GPU timing
+                                 *   is on */
     int32_t shadow_tiles;       /**< Shadow atlas tiles rendered */
     int32_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */
@@ -149,8 +147,6 @@ typedef struct box_render_gpu_stats_t {
     int64_t copy_staging;       /**< Bytes of the staging buffer of the copies now, 0 while it
                                  *   is released (BOX_RENDER_COPY_STAGING_FRAMES) */
     int64_t copy_staging_peak;  /**< Most bytes copy_staging held at a publish */
-    bool clip_distances;        /**< The device has the clip distances feature, which clips the
-                                 *   octants of the point light tiles */
     int64_t blend_bytes;        /**< Bytes of the texture arrays of the TextureBlend layers now,
                                  *   with their mip levels */
     int32_t blend_arrays;       /**< Texture arrays of the TextureBlend layers alive */
@@ -216,7 +212,7 @@ typedef struct box_render_gpu_stats_t {
     int32_t api_command_buffers; /**< Command buffers submitted */
     int32_t api_bundles;        /**< Render bundles executed */
     int64_t view_triangles;     /**< Triangles the indirect draws of views drew after culling,
-                                 *   read back while box_render_gpu_stats_detail is on */
+                                 *   read back while box_render_gpu_options_t.stats_detail is on */
     int64_t shadow_triangles;   /**< Triangles the indirect draws of shadow cascades drew after
                                  *   culling, read back like view_triangles */
     int32_t triangle_reads;     /**< Frames whose triangles view_triangles and
@@ -635,7 +631,7 @@ typedef struct box_render_texture_read_t {
  *
  * The backend copies it after the next evaluation that has it, or at once from the image of a
  * graph that is evaluated, and delivers it once the copy mapped, unless
- * box_render_gpu_readback_delivery holds. The output node reads as the image.
+ * box_render_gpu_options_t.readback_delivery holds. The output node reads as the image.
  *
  * @param world The world
  * @param handle Texture handle of the graph
@@ -715,6 +711,14 @@ box_render_backend_t box_render_null_backend(
  */
 box_render_backend_t box_render_gpu_backend(void);
 
+/** Get the GPU backend of a world.
+ *
+ * @param world The world
+ * @return The backend state, NULL when the world renders with another backend
+ */
+struct box_gpu_t* box_render_gpu(
+    const ecs_world_t *world);
+
 /** Read the counters of the GPU backend of a world.
  *
  * @param world The world
@@ -725,18 +729,25 @@ bool box_render_gpu_stats(
     ecs_world_t *world,
     box_render_gpu_stats_t *stats);
 
-/** Turn on or off the counters of the GPU backend of a world that cost GPU work: the triangles
- * the indirect draws drew, which the read back of the cull counters then also copies.
- *
- * Applies from the next cull pass; off by default.
+/** The device of the GPU backend, set when it is created or released */
+typedef struct box_render_gpu_device_t {
+    bool ready;                 /**< The device exists */
+    bool failed;                /**< Creating the device failed */
+    bool timestamps;            /**< The device has timestamp queries, which GPU timing needs */
+    bool clip_distances;        /**< The device has the clip distances feature, which clips the
+                                 *   octants of the point light tiles */
+    int32_t texture_layers;     /**< maxTextureArrayLayers of the device, 0 before it exists */
+} box_render_gpu_device_t;
+
+/** Read the device of the GPU backend of a world.
  *
  * @param world The world
- * @param detail Whether the costly counters are on
+ * @param device The device
  * @return Whether the world renders with the GPU backend
  */
-bool box_render_gpu_stats_detail(
+bool box_render_gpu_device(
     ecs_world_t *world,
-    bool detail);
+    box_render_gpu_device_t *device);
 
 /** Pass labels a GPU timing tells apart at most; the passes of further labels count only in
  * the totals */
@@ -761,20 +772,6 @@ typedef struct box_render_gpu_timing_t {
     double label_ms[BOX_RENDER_GPU_TIMING_LABELS]; /**< Milliseconds the passes of each label
                              *   added to busy_ms */
 } box_render_gpu_timing_t;
-
-/** Turn on or off the GPU timing of the backend of a world: every pass of a packet writes
- * timestamps, and each packet yields a box_render_gpu_timing_t once the GPU finished it.
- *
- * Applies from the next packet; off by default. Needs a device with timestamp queries.
- *
- * @param world The world
- * @param enable Whether the passes are timed
- * @return Whether the world renders with the GPU backend and its device has timestamp queries,
- *         false before the device exists
- */
-bool box_render_gpu_timing(
-    ecs_world_t *world,
-    bool enable);
 
 /** Take the GPU timings of the packets the GPU finished since the last call, oldest first.
  *
@@ -820,19 +817,6 @@ typedef enum box_render_compile_delivery_t {
     BOX_RENDER_COMPILE_NEWEST_FIRST = 3 /**< At the start of the next packet, newest first */
 } box_render_compile_delivery_t;
 
-/** Set when the GPU backend of a world applies shader compile and pipeline outcomes, for tests.
- *
- * Outcomes held when the delivery returns to BOX_RENDER_COMPILE_AT_ONCE are applied at the
- * start of the next packet, oldest first. A held pipeline is not drawn with until then.
- *
- * @param world The world
- * @param delivery When outcomes are applied
- * @return Whether the world renders with the GPU backend
- */
-bool box_render_gpu_compile_delivery(
-    ecs_world_t *world,
-    box_render_compile_delivery_t delivery);
-
 /** When the GPU backend publishes the cull counters it read back.
  *
  * Copies finish mapping in any order; tests hold them and publish them newest first to make
@@ -845,33 +829,57 @@ typedef enum box_render_readback_delivery_t {
     BOX_RENDER_READBACK_ONE_NEWEST = 3   /**< Only the newest mapped copy per frame */
 } box_render_readback_delivery_t;
 
-/** Set the slots one page of the cull pass holds, for tests.
- *
- * The visible slots of the draws of a target and the occlusion history of a view are split
- * over pages of at most this many 4 byte words, each bound whole as storage; the default is
- * the 128 MiB storage binding every WebGPU device supports. Applies from the next cull pass.
- *
- * @param world The world
- * @param slots Words per page, at least 1
- * @return Whether the world renders with the GPU backend
- */
-bool box_render_gpu_cull_window(
-    ecs_world_t *world,
-    uint32_t slots);
+/** Options of the GPU backend of a world, for tests and tools. The backend takes them at the
+ * start of each packet. */
+typedef struct box_render_gpu_options_t {
+    bool stats_detail;          /**< The counters that cost GPU work are on: the read back of
+                                 *   the cull counters also copies the draw arguments to count
+                                 *   the triangles the indirect draws drew. Off by default */
+    bool timing;                /**< Every pass of a packet writes timestamps, and each packet
+                                 *   yields a box_render_gpu_timing_t once the GPU finished it.
+                                 *   Needs box_render_gpu_device_t.timestamps. Off by default */
+    bool shadow_core;           /**< The octants of the point light tiles render the core
+                                 *   WebGPU way, discarding the fragments outside an octant,
+                                 *   even when the device has clip distances */
+    box_render_compile_delivery_t compile_delivery; /**< When shader compile and pipeline
+                                 *   outcomes apply. Outcomes held when it returns to
+                                 *   BOX_RENDER_COMPILE_AT_ONCE apply at the start of the next
+                                 *   packet, oldest first; a held pipeline is not drawn with
+                                 *   until then */
+    box_render_readback_delivery_t readback_delivery; /**< When and in which order mapped
+                                 *   copies of the cull counters are published */
+    uint32_t cull_window;       /**< Words one page of the cull pass holds, at least 1. The
+                                 *   visible slots of the draws of a target and the occlusion
+                                 *   history of a view are split over pages of at most this many
+                                 *   4 byte words, each bound whole as storage; the default is
+                                 *   the 128 MiB storage binding every WebGPU device supports */
+    int32_t cull_copies;        /**< Copies of the frustum of cascade 0 each view with shadows
+                                 *   culls, at least 0. A copy is culled like a cascade, as
+                                 *   cascade cascades + i of the view, and nothing draws it;
+                                 *   box_render_gpu_cull_frustum reads it. It makes a view cull
+                                 *   more frustums than one cull group holds
+                                 *   (BOX_GPU_CULL_GROUP_VIEWS) */
+} box_render_gpu_options_t;
 
-/** Add copies of the frustum of cascade 0 to the cull of every view with shadows, for tests.
- *
- * A copy is culled like a cascade, as cascade cascades + i of the view, and nothing draws it;
- * box_render_gpu_cull_frustum reads it. It makes a view cull more frustums than one cull group
- * holds (BOX_GPU_CULL_GROUP_VIEWS). Applies from the next cull pass.
+/** Read the options of the GPU backend of a world.
  *
  * @param world The world
- * @param copies Copies per view, 0 for none
+ * @param options The options
  * @return Whether the world renders with the GPU backend
  */
-bool box_render_gpu_cull_copies(
+bool box_render_gpu_get_options(
     ecs_world_t *world,
-    int32_t copies);
+    box_render_gpu_options_t *options);
+
+/** Set the options of the GPU backend of a world, which apply from its next packet.
+ *
+ * @param world The world
+ * @param options The options
+ * @return Whether the world renders with the GPU backend and the options are valid
+ */
+bool box_render_gpu_set_options(
+    ecs_world_t *world,
+    const box_render_gpu_options_t *options);
 
 /** Build the depth pyramid of the GPU backend from a depth image and read back its levels,
  * for tests. Only call this when the main thread renders (RenderSettings.main_thread), after
@@ -895,28 +903,6 @@ int32_t box_render_gpu_hiz_levels(
     const float *depth,
     float *out,
     int32_t capacity);
-
-/** Make the GPU backend of a world render the octants of the point light tiles the core
- * WebGPU way, discarding the fragments outside an octant, even when the device has clip
- * distances, for tests. Applies from the next packet.
- *
- * @param world The world
- * @param core Whether to discard instead of clipping
- * @return Whether the world renders with the GPU backend
- */
-bool box_render_gpu_shadow_core(
-    ecs_world_t *world,
-    bool core);
-
-/** Set when the GPU backend of a world publishes cull counters, for tests.
- *
- * @param world The world
- * @param delivery When and in which order mapped copies are published
- * @return Whether the world renders with the GPU backend
- */
-bool box_render_gpu_readback_delivery(
-    ecs_world_t *world,
-    box_render_readback_delivery_t delivery);
 
 /** Take the oldest shader compile result the GPU backend of a world has not handed out yet.
  *
@@ -1074,7 +1060,7 @@ bool box_render_gpu_cull_frustum(
  *
  * Only call this when the main thread renders, after box_render_sync, as
  * box_render_gpu_cull_stats. The backend copies the counts of the tiles only while the detail
- * stats are on (box_render_gpu_stats_detail).
+ * stats are on (box_render_gpu_options_t.stats_detail).
  *
  * @param world The world
  * @param tile Index of the tile in the shadow tiles of the packet

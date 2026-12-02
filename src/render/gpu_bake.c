@@ -1669,8 +1669,8 @@ static void box_gpu_bake_batch(
     WGPUTextureView kept = box_gpu_bake_shadow_kept(b, pass), shadow = kept;
     int32_t first, chunk = box_gpu_bake_chunk(packet, pass->scene, pass->size, pass->count);
     if (pass->cube) {
-        int32_t layers = gpu->stats.texture_layers > 0
-            ? gpu->stats.texture_layers
+        int32_t layers = gpu->device_info.texture_layers > 0
+            ? gpu->device_info.texture_layers
             : BOX_RENDER_REFLECT_LAYERS;
         chunk = glm_imin(chunk, glm_imax(layers / 6, 1));
     }

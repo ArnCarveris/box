@@ -1,7 +1,7 @@
 /**
  * @file render/gpu_profile.c
  * @brief GPU time of the passes of the webgpu backend, measured with timestamp queries while
- * box_render_gpu_timing turned it on or the BOX_GPU_PROFILE environment variable is set.
+ * box_render_gpu_options_t.timing is on or the BOX_GPU_PROFILE environment variable is set.
  *
  * The passes of a tiled GPU overlap: a pass begins while the fragments of the one before it
  * still run. A pass counts the time from where the passes before it ended to where it ends, so
@@ -96,7 +96,7 @@ static box_gpu_profile_t* box_gpu_profile_get(
     bool on)
 {
     box_gpu_profile_t *p = gpu->profile;
-    bool log = getenv("BOX_GPU_PROFILE") != NULL;
+    bool log = gpu->profile_log;
     int32_t i;
     if (p || (!on && !log) || !gpu->timestamps || !gpu->device) {
         goto done;
@@ -492,12 +492,8 @@ void box_gpu_profile_frame(
     box_gpu_t *gpu,
     const box_render_packet_t *packet)
 {
-    box_gpu_profile_t *p;
-    bool on;
-    ecs_os_mutex_lock(gpu->lock);
-    on = gpu->timing;
-    ecs_os_mutex_unlock(gpu->lock);
-    p = box_gpu_profile_get(gpu, on);
+    bool on = gpu->options.timing;
+    box_gpu_profile_t *p = box_gpu_profile_get(gpu, on);
     if (!p) {
         goto done;
     }
@@ -524,7 +520,7 @@ done:
 bool box_gpu_profile_timed(
     box_gpu_t *gpu)
 {
-    return gpu->cull.detail || (gpu->profile && gpu->profile->on);
+    return gpu->options.stats_detail || (gpu->profile && gpu->profile->on);
 }
 
 void box_gpu_profile_fini(

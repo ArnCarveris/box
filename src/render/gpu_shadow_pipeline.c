@@ -217,7 +217,7 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
 {
     uint32_t handle = BOX_RENDER_SHADER_SHADOW;
     box_gpu_shader_t *s = NULL;
-    if (gpu->clip_distances && !gpu->shadow_core) {
+    if (gpu->clip_distances && !gpu->options.shadow_core) {
         s = ecs_map_get_deref(&gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_SHADOW_CLIP);
         handle = BOX_RENDER_SHADER_SHADOW_CLIP;
     }
