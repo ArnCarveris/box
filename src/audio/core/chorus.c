@@ -149,10 +149,8 @@ static void box_audio_chorus_settle(
 {
     ch->voices = (int32_t)ch->target.voices;
     ch->gain = box_audio_chorus_gain[ch->voices];
-    ch->swap = false;
     box_audio_chorus_pan(ch);
     box_audio_chorus_place(ch, ch->phase);
-    box_audio_ramp_set(&ch->fade, 1);
 }
 
 /** Get the control blocks of a ramp of BOX_AUDIO_MODULATION_RAMP.
@@ -203,14 +201,15 @@ void box_audio_chorus_command(
     box_audio_ramp_to(&ch->delay, ch->target.delay * ms, controls);
     box_audio_ramp_to(&ch->spread, ch->target.spread, controls);
     box_audio_ramp_to(&ch->feedback, ch->target.feedback, ramp);
-    if ((int32_t)ch->target.voices != ch->voices) {
-        if (fx->idle) {
-            box_audio_chorus_settle(ch);
-        } else if (!ch->swap) {
-            ch->swap = true;
-            box_audio_ramp_to(&ch->fade, 0, ramp);
-        }
-    }
+    box_audio_effect_swap(core, fx, (int32_t)ch->target.voices != ch->voices);
+}
+
+void box_audio_chorus_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    (void)core;
+    box_audio_chorus_settle(&fx->data.chorus);
 }
 
 /** Read a line frames back, as box_audio_line_read.
@@ -297,7 +296,6 @@ static void box_audio_chorus_control(
  * a read whose gain is at most 1 keeps the loop stable under a feedback of 1 at any voices. The
  * feedback reads the tap with a cubic, the voices with a linear interpolation.
  *
- * @param core The core
  * @param ch The chorus
  * @param l Left samples, the input and the output
  * @param r Right samples
@@ -306,7 +304,6 @@ static void box_audio_chorus_control(
  * was 0 or the first tap read under BOX_AUDIO_CHORUS_SILENCE
  */
 static int32_t box_audio_chorus_block(
-    const box_audio_core_t *core,
     box_audio_chorus_t *ch,
     float *l,
     float *r,
@@ -316,7 +313,7 @@ static int32_t box_audio_chorus_block(
     int32_t i, v, still = 0;
     for (i = 0; i < frames; i ++) {
         float fb = box_audio_ramp_next(&ch->feedback);
-        float wl = 0, wr = 0, xl = l[i], xr = r[i], fade;
+        float wl = 0, wr = 0, xl = l[i], xr = r[i];
         if (ch->control == 0) {
             box_audio_chorus_control(ch);
             ch->control = BOX_AUDIO_MODULATION_CONTROL;
@@ -347,15 +344,8 @@ static int32_t box_audio_chorus_block(
         ch->pos = ch->pos + 1 < ch->length ? ch->pos + 1 : 0;
         ch->valid = ch->valid < ch->length ? ch->valid + 1 : ch->valid;
         ch->phase += ch->step;
-        fade = box_audio_ramp_next(&ch->fade);
-        l[i] = wl * fade;
-        r[i] = wr * fade;
-        if (ch->swap && ch->fade.left == 0 && ch->fade.value == 0) {
-            int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
-            box_audio_chorus_settle(ch);
-            box_audio_ramp_set(&ch->fade, 0);
-            box_audio_ramp_to(&ch->fade, 1, ramp);
-        }
+        l[i] = wl;
+        r[i] = wr;
     }
 
     return still;
@@ -372,21 +362,18 @@ bool box_audio_chorus_render(
     box_audio_chorus_t *ch = &fx->data.chorus;
     int32_t still;
     bool result = false;
+    (void)core;
     if (ch->stale) {
         ch->stale = false;
         box_audio_chorus_place(ch, ch->phase + (uint32_t)ch->control * ch->step);
     }
 
-    still = box_audio_chorus_block(core, ch, l, r, frames);
+    still = box_audio_chorus_block(ch, l, r, frames);
     ch->still = still < frames ? still :
         (ch->still < (1 << 30) ? ch->still + frames : ch->still);
     if (silent && fx->quiet >= ch->length && ch->still >= ch->length) {
         ch->valid = 0;
         ch->still = 0;
-        if (ch->swap) {
-            box_audio_chorus_settle(ch);
-        }
-
         result = true;
     }
 
@@ -408,9 +395,5 @@ void box_audio_chorus_rest(
     box_audio_ramp_set(&ch->delay, ch->delay.target);
     box_audio_ramp_set(&ch->spread, ch->spread.target);
     box_audio_ramp_set(&ch->feedback, ch->feedback.target);
-    if (ch->swap || ch->voices != (int32_t)ch->target.voices) {
-        box_audio_chorus_settle(ch);
-    } else {
-        box_audio_chorus_pan(ch);
-    }
+    box_audio_chorus_pan(ch);
 }

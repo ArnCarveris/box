@@ -107,8 +107,8 @@ void EffectFilterDrive_zero_identical(void) {
 
             ya = box_audio_svf_next(&svf[0], BOX_AUDIO_SYNTH_BANDPASS, ya);
             yb = box_audio_svf_next(&svf_r[0], BOX_AUDIO_SYNTH_BANDPASS, yb);
-            test_assert(fl_a_l[i] == a + (ya - a) * 1.0f);
-            test_assert(fl_a_r[i] == b + (yb - b) * 1.0f);
+            test_assert(fl_a_l[i] == ya);
+            test_assert(fl_a_r[i] == yb);
         }
     }
 

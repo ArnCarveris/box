@@ -34,6 +34,15 @@ void box_audio_reverb_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
+/** The reverb kind: apply the lines for the size and the predelay of its target, on clear lines.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_reverb_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The reverb kind: process a block.
  *
  * @param core The core
@@ -136,6 +145,15 @@ void box_audio_phaser_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
+/** The phaser kind: apply the stages of its target on a clear chain.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_phaser_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The phaser kind: process a block.
  *
  * @param core The core
@@ -188,6 +206,15 @@ void box_audio_chorus_start(
  * @param fx The effect, in core->effects
  */
 void box_audio_chorus_command(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
+/** The chorus kind: apply the voices of its target, its taps at the phase that runs.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_chorus_reshape(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
@@ -472,6 +499,15 @@ void box_audio_filter_command(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 
+/** The filter kind: apply the kind and the slope of its target on clear stages.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_filter_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
 /** The filter kind: process a block.
  *
  * @param core The core
@@ -690,6 +726,15 @@ void box_audio_vocoder_start(
  * @param fx The effect, in core->effects
  */
 void box_audio_vocoder_command(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx);
+
+/** The vocoder kind: apply the bands of its target on clear bands.
+ *
+ * @param core The core
+ * @param fx The effect, in core->effects
+ */
+void box_audio_vocoder_reshape(
     box_audio_core_t *core,
     box_audio_effect_t *fx);
 

@@ -1366,6 +1366,34 @@ void box_audio_effect_feed_in(
     const box_audio_core_t *core,
     box_audio_effect_t *fx);
 
+/** Get the samples of the key bus of an effect that line up with a stretch of its bus, when
+ * the key bus renders before it.
+ *
+ * @param core The core
+ * @param fx The effect, on a bus
+ * @param l Left samples of the stretch, in the buffer of its bus
+ * @param key Receives the left and right samples of the key bus
+ * @return Whether the effect has a key bus that rendered
+ */
+bool box_audio_effect_key(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx,
+    const float *l,
+    const float **key);
+
+/** Ask for a reshape of the kind of an effect, or call one off, from the command of its kind.
+ * A running effect fades its wet signal out, reshapes and fades it back in; an idle one
+ * reshapes at once.
+ *
+ * @param core The core
+ * @param fx The effect
+ * @param needed Whether the target of its kind asks for another structure than it has
+ */
+void box_audio_effect_swap(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx,
+    bool needed);
+
 /** Run the kind of an effect on its params after they changed, when it runs.
  *
  * @param core The core

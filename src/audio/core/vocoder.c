@@ -174,9 +174,7 @@ static void box_audio_vocoder_settle(
     }
 
     v->bands = (int32_t)v->target.bands;
-    v->swap = false;
     box_audio_vocoder_coefs(core, v);
-    box_audio_ramp_set(&v->fade, 1);
 }
 
 /** Get the control blocks of a ramp of BOX_AUDIO_VOCODER_RAMP.
@@ -221,10 +219,14 @@ void box_audio_vocoder_command(
     box_audio_ramp_to(&v->q, v->target.q, controls);
     box_audio_ramp_to(&v->shift, v->target.shift, controls);
     box_audio_ramp_to(&v->unvoiced, v->target.unvoiced, ramp);
-    if ((int32_t)v->target.bands != v->bands && !v->swap) {
-        v->swap = true;
-        box_audio_ramp_to(&v->fade, 0, ramp);
-    }
+    box_audio_effect_swap(core, fx, (int32_t)v->target.bands != v->bands);
+}
+
+void box_audio_vocoder_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_vocoder_settle(core, &fx->data.vocoder);
 }
 
 /** Filter a frame through two cascaded state variable bandpasses of the same coefficients,
@@ -254,8 +256,8 @@ static inline float box_audio_vocoder_bandpass(
 }
 
 /** Sum the scaled carrier bands of a chunk of frames, band by band, with the state of a band
- * in locals over the chunk. A chunk ends at the next update of the coefficients, or where the
- * fade of a swap of the bands ends, never at the end of a block.
+ * in locals over the chunk. A chunk ends at the next update of the coefficients or at the end
+ * of a block.
  *
  * @param v The vocoder
  * @param x The carrier per channel, the noise added from the band v->unvoiced_from up in xn
@@ -331,18 +333,12 @@ bool box_audio_vocoder_render(
     float *io[2] = { l, r };
     float xn[2][BOX_AUDIO_VOCODER_CONTROL], wet[2][BOX_AUDIO_VOCODER_CONTROL];
     const float *key[2], *x[2], *m[2];
-    uint32_t bus = fx->key;
     int32_t i, j, c, n;
     (void)silent;
-    if (!(bus < BOX_AUDIO_BUS_MAX && fx->bus < BOX_AUDIO_BUS_MAX && bus != fx->bus &&
-        core->bus_active[bus] && core->bus_active[fx->bus] &&
-        core->bus_position[bus] < core->bus_position[fx->bus]))
-    {
+    if (!box_audio_effect_key(core, fx, l, key)) {
         goto done;
     }
 
-    key[0] = core->buses[bus].l;
-    key[1] = core->buses[bus].r;
     for (i = 0; i < frames; i += n) {
         if (v->control == 0) {
             if (v->low.left || v->high.left || v->q.left || v->shift.left) {
@@ -357,10 +353,6 @@ bool box_audio_vocoder_render(
         }
 
         n = frames - i < v->control ? frames - i : v->control;
-        if (v->swap) {
-            n = v->fade.left > 0 && v->fade.left < n ? v->fade.left :
-                (v->fade.left > 0 ? n : 1);
-        }
 
         v->control -= n;
         for (c = 0; c < 2; c ++) {
@@ -378,17 +370,9 @@ bool box_audio_vocoder_render(
 
         box_audio_vocoder_bands(v, x, xn[0], m, wet[0], n);
         for (j = 0; j < n; j ++) {
-            float fade = box_audio_ramp_next(&v->fade);
             for (c = 0; c < 2; c ++) {
-                io[c][i + j] = wet[c][j] * fade;
+                io[c][i + j] = wet[c][j];
             }
-        }
-
-        if (v->swap && v->fade.left == 0 && v->fade.value == 0) {
-            box_audio_vocoder_settle(core, v);
-            box_audio_ramp_set(&v->fade, 0);
-            box_audio_ramp_to(&v->fade, 1, (int32_t)(BOX_AUDIO_VOCODER_RAMP *
-                core->sample_rate));
         }
     }
 

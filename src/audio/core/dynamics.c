@@ -183,21 +183,14 @@ bool box_audio_compressor_render(
     bool silent)
 {
     box_audio_compressor_t *c = &fx->data.compressor;
-    const float *kl = l, *kr = r;
-    uint32_t key = fx->key;
+    const float *key[2] = { l, r };
     float most = 0;
     int32_t i;
     (void)silent;
-    if (key < BOX_AUDIO_BUS_MAX && fx->bus < BOX_AUDIO_BUS_MAX && key != fx->bus &&
-        core->bus_active[key] && core->bus_active[fx->bus] &&
-        core->bus_position[key] < core->bus_position[fx->bus])
-    {
-        kl = core->buses[key].l;
-        kr = core->buses[key].r;
-    }
+    box_audio_effect_key(core, fx, l, key);
 
     for (i = 0; i < frames; i ++) {
-        float x = box_audio_peak_next(&c->peak, kl[i], kr[i]);
+        float x = box_audio_peak_next(&c->peak, key[0][i], key[1][i]);
         float db = x > BOX_AUDIO_DYNAMICS_TINY ?
             BOX_AUDIO_DYNAMICS_DB * box_audio_log2f(x) : BOX_AUDIO_DYNAMICS_FLOOR;
         float threshold = box_audio_ramp_next(&c->threshold);

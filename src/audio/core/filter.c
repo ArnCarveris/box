@@ -82,7 +82,6 @@ static void box_audio_filter_apply(
     f->slope = (uint32_t)f->target.slope;
     f->stages = box_audio_svf_init(f->svf, f->slope, f->resonance);
     box_audio_svf_init(f->svf_r, f->slope, f->resonance);
-    f->swap = false;
     box_audio_filter_coefs(core, f);
 }
 
@@ -101,7 +100,6 @@ void box_audio_filter_start(
     f->moving = false;
     box_audio_filter_apply(core, f);
     box_audio_ramp_set(&f->drive, f->target.drive);
-    box_audio_ramp_set(&f->fade, 1);
 }
 
 void box_audio_filter_command(
@@ -114,13 +112,15 @@ void box_audio_filter_command(
     f->moving = f->moving || f->octave != f->octave_target ||
         f->resonance != f->target.resonance;
     box_audio_ramp_to(&f->drive, f->target.drive, ramp);
-    if ((int32_t)f->target.kind != f->kind || (uint32_t)f->target.slope != f->slope) {
-        f->swap = true;
-        box_audio_ramp_to(&f->fade, 0, ramp);
-    } else if (f->swap) {
-        f->swap = false;
-        box_audio_ramp_to(&f->fade, 1, ramp);
-    }
+    box_audio_effect_swap(core, fx,
+        (int32_t)f->target.kind != f->kind || (uint32_t)f->target.slope != f->slope);
+}
+
+void box_audio_filter_reshape(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_filter_apply(core, &fx->data.filter);
 }
 
 /** Move the cutoff and the resonance a step toward their targets, for a control block.
@@ -175,20 +175,15 @@ bool box_audio_filter_render(
     int32_t i;
     (void)silent;
     for (i = 0; i < frames; i ++) {
-        float a = l[i], b = r[i], wet, drive;
+        float drive;
         if (f->moving && -- f->control <= 0) {
             f->control = BOX_AUDIO_FILTER_CONTROL;
             box_audio_filter_smooth(core, f);
         }
 
-        wet = box_audio_ramp_next(&f->fade);
         drive = box_audio_ramp_next(&f->drive);
-        l[i] = a + (box_audio_filter_next(f, f->svf, a, drive) - a) * wet;
-        r[i] = b + (box_audio_filter_next(f, f->svf_r, b, drive) - b) * wet;
-        if (f->swap && f->fade.left == 0 && f->fade.value == 0) {
-            box_audio_filter_apply(core, f);
-            box_audio_ramp_to(&f->fade, 1, (int32_t)(BOX_AUDIO_FILTER_RAMP * core->sample_rate));
-        }
+        l[i] = box_audio_filter_next(f, f->svf, l[i], drive);
+        r[i] = box_audio_filter_next(f, f->svf_r, r[i], drive);
     }
 
     return false;
