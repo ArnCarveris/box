@@ -15,6 +15,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_store.h"
+#include "transitions.h"
 #include "packet_transition.h"
 
 /** Seconds every frame advances the world, a power of two so the clock is exact */

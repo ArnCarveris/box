@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "textures.h"
 #include "../texture/texture.h"
 #include <math.h>
 #include <stb_image_write.h>

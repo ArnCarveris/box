@@ -8,6 +8,7 @@
 #define BOX_RENDER_GPU_SHADOW_H
 
 #include "gpu.h"
+#include "shadows.h"
 #include "packet_light.h"
 #include "gpu_forward.h"
 

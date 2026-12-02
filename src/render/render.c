@@ -13,6 +13,8 @@
 #include "reflect.h"
 #include "shadows.h"
 #include "transitions.h"
+#include "captures.h"
+#include "textures.h"
 #include "packet_light.h"
 #include "packet_material.h"
 #include "packet_probe.h"

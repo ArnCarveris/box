@@ -14,6 +14,8 @@
 #include "../app/load.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "reflect.h"
+#include "shadows.h"
 #include "packet_light.h"
 #include "packet_probe.h"
 #include "gpu_forward.h"

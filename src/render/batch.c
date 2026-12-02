@@ -18,6 +18,7 @@
 #include "draw_mover.h"
 #include "draw_order.h"
 #include "draw_store.h"
+#include "shadows.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
 #include <math.h>

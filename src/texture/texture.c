@@ -10,6 +10,7 @@
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
 #include "../render/render.h"
+#include "../render/textures.h"
 #include <math.h>
 #include <stdarg.h>
 

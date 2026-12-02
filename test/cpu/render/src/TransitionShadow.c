@@ -16,6 +16,8 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_transition.h"
+#include "shadows.h"
+#include "transitions.h"
 #include "mesh_cache.h"
 #include "transition_test.h"
 

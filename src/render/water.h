@@ -9,6 +9,11 @@
 #include "render.h"
 #include "packet_water.h"
 
+/** Repeats the projection of the render origin of a Water record wraps to in the shaders
+ * (WATER_ORIGIN_PERIOD of material.wgsl): foam UVs scaled by Water.foam_scale and a rotated 1.63
+ * (0.8, 0.6) stay whole repeats over this many for foam scales of a few binary decimals */
+#define BOX_RENDER_WATER_ORIGIN_PERIOD (5000.0)
+
 /** Register the system that steps the fields of WaterRipples on the main thread: the water
  * frame of each field, its window, its steps and its sources, appended to the packet for the
  * backend (gpu_ripples.c), after the views.

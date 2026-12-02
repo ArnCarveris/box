@@ -13,6 +13,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_mover.h"
+#include "shadows.h"
 #include "wind.h"
 #include <float.h>
 #include <math.h>

@@ -10,6 +10,7 @@
  */
 
 #include "render.h"
+#include "textures.h"
 #include "../texture/texture.h"
 #include <string.h>
 

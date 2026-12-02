@@ -14,6 +14,7 @@
 #include "commands.h"
 #include "../geometry/shape2d.h"
 #include "../render/render.h"
+#include "../render/captures.h"
 #include "surface.h"
 #include <float.h>
 #include <math.h>

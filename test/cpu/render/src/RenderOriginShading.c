@@ -12,6 +12,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_material.h"
+#include "water.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
 #include "wind.h"

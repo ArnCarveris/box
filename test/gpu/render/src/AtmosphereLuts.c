@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "render_test.h"
 #include "packet_atmosphere.h"
 #include "atmosphere.h"
 

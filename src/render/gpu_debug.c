@@ -19,6 +19,7 @@
 #include "gpu_cull.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
+#include "reflect.h"
 
 #ifdef BOX_RENDER_WGPU
 

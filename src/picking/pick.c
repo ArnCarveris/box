@@ -8,6 +8,7 @@
 
 #include "picking.h"
 #include "../render/render.h"
+#include "../render/textures.h"
 #include "../spatial/spatial.h"
 #include "../geometry/mesh_cache.h"
 #include "../geometry/shape2d.h"

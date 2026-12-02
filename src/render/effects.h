@@ -9,6 +9,15 @@
 
 #include "render.h"
 
+/** Texels along each edge of the Tony McMapface LUT */
+#define BOX_RENDER_TONY_SIZE (48)
+
+/** Texels of the Tony McMapface LUT */
+#define BOX_RENDER_TONY_TEXELS (BOX_RENDER_TONY_SIZE * BOX_RENDER_TONY_SIZE * BOX_RENDER_TONY_SIZE)
+
+/** File of the Tony McMapface LUT, found like a shader file */
+#define BOX_RENDER_TONY_PATH "etc/luts/tony_mc_mapface.dds"
+
 /** Register the system that adds the effect passes of every view to the packet.
  *
  * Runs after the light extract, because fog is lit by the lights of the scene of the view.

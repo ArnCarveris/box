@@ -12,6 +12,7 @@
  */
 
 #include "render.h"
+#include "textures.h"
 #include "packet_texture_graph.h"
 #include "../texture/texture.h"
 

@@ -9,6 +9,7 @@
 #define BOX_RENDER_GPU_TYPES_H
 
 #include "render.h"
+#include "shadows.h"
 #include "packet_light.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"

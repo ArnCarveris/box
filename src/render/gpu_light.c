@@ -15,6 +15,7 @@
 #include "gpu_environment.h"
 #include "gpu_atmosphere.h"
 #include "gpu_bake.h"
+#include "reflect.h"
 #include "packet_light.h"
 #include "packet_water.h"
 #include "gpu_effects.h"

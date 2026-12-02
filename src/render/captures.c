@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "captures.h"
 #include "stats.h"
 #include <math.h>
 

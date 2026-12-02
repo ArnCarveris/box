@@ -16,6 +16,7 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
+#include "transitions.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

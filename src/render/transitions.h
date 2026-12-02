@@ -10,6 +10,160 @@
 #include "draw.h"
 #include "packet_transition.h"
 
+/** Kind of a field of a transitionable component */
+typedef enum box_render_transition_kind_t {
+    BOX_RENDER_TRANSITION_F32 = 0,  /**< float, interpolated linearly */
+    BOX_RENDER_TRANSITION_U8,       /**< uint8_t, interpolated in float and rounded */
+    BOX_RENDER_TRANSITION_F64       /**< double, interpolated linearly in double */
+} box_render_transition_kind_t;
+
+/** A field of a transitionable component */
+typedef struct box_render_transition_field_t {
+    uint16_t offset;                /**< Byte offset in the component */
+    uint16_t kind;                  /**< box_render_transition_kind_t */
+} box_render_transition_field_t;
+
+/** The extract keeps the per field range of the targets of a component: Position, Rotation
+ * and Scale, whose range bounds the world matrices a node renders with, BoxShadow and lights */
+#define BOX_RENDER_TRANSITION_RANGED (1u << 0)
+
+/** The component is a value of a slot of the material table */
+#define BOX_RENDER_TRANSITION_TABLE (1u << 1)
+
+/** The component is a material lobe that keeps a shape on the extended mesh shader while it
+ * leaves (box_render_transitions_leaving): Sheen, ClearCoat, SpecularAnisotropy,
+ * DiffuseTransmission, Fresnel and Distortion */
+#define BOX_RENDER_TRANSITION_LOBE (1u << 2)
+
+/** The description of a transitionable component, the one place that lists what each
+ * component is to the extract and the resolver */
+typedef struct box_render_transition_layout_t {
+    const ecs_entity_t *id;         /**< The component id */
+    uint32_t flags;                 /**< BOX_RENDER_TRANSITION_RANGED, _TABLE and _LOBE */
+    int32_t material;               /**< Offset of its value in box_draw_transition_material_t,
+                                     *   -1 for a component a material does not have */
+    int32_t size;                   /**< Size of the component, at most
+                                     *   BOX_RENDER_TRANSITION_VALUE */
+    int32_t count;                  /**< Fields */
+    box_render_transition_field_t fields[BOX_RENDER_TRANSITION_FIELDS]; /**< The fields */
+} box_render_transition_layout_t;
+
+/** Transition of one component of a node on the render thread */
+typedef struct box_render_transition_value_t {
+    TimingFunction timing_function; /**< Curve */
+    TransitionBezier bezier;        /**< Handles of a CubicBezier */
+    float delay;                    /**< Seconds the value holds still after the start */
+    float duration;                 /**< Seconds from the end of the delay to the target */
+    double start;                   /**< World time of the start */
+    uint8_t from[BOX_RENDER_TRANSITION_VALUE];    /**< Value at the start */
+    uint8_t current[BOX_RENDER_TRANSITION_VALUE]; /**< Value at the time of the last packet */
+    uint8_t target[BOX_RENDER_TRANSITION_VALUE];  /**< Value at the end */
+} box_render_transition_value_t;
+
+/** A transition node on the render thread, one per entity with Transition */
+typedef struct box_render_transition_node_t {
+    bool alive;                     /**< A create record made it and no destroy dropped it */
+    bool listed;                    /**< The node is in the active list */
+    uint32_t present;               /**< 1 << component per component a record set, the
+                                     *   components of values */
+    uint32_t running;               /**< 1 << component per value whose transition runs */
+    int64_t posed;                  /**< Frame of the packet whose pose record set world, so
+                                     *   a slot or child of a node without one is skipped */
+    mat4 world;                     /**< Rendered world matrix of the node in that packet */
+    int64_t faded;                  /**< Frame of the packet whose fade record set the tints
+                                     *   and alphas below, so a slot or child of a node without
+                                     *   one is skipped */
+    float above_add[3];             /**< Composed tints of the ancestors of the node, rendered:
+                                     *   the color c becomes c * above_keep + above_add */
+    float above_keep;               /**< See above_add */
+    float above_alpha;              /**< Product of the rendered opacities of the ancestors */
+    float fade_add[3];              /**< Composed tints of the node and its ancestors, rendered,
+                                     *   what its descendants inherit */
+    float fade_keep;                /**< See fade_add */
+    float fade_alpha;               /**< Product of the rendered opacities of the node and its
+                                     *   ancestors */
+    box_render_transition_value_t *values; /**< A value per bit of present, in the order of
+                                     *   box_render_transition_component_t */
+    int32_t capacity;               /**< Values the storage of values holds, kept when the node
+                                     *   is reset so a reused node does not allocate */
+} box_render_transition_node_t;
+
+/** Transition resolver state of the consumer of the packets, not backend state, so it survives
+ * a device loss and a new backend */
+typedef struct box_render_transition_table_t {
+    ecs_vec_t nodes;                /**< box_render_transition_node_t by node id, 0 unused */
+    ecs_vec_t active;               /**< uint32_t ids of the nodes with a running transition,
+                                     *   its size at least the count of nodes */
+} box_render_transition_table_t;
+
+/** Game thread state of the transition extract */
+typedef struct box_render_transitions_t box_render_transitions_t;
+
+/** Private tag of the entities a transform transition moves in this frame: an entity with an
+ * active transition of Position, Rotation or Scale and its drawn descendants. It keys their
+ * slots as dynamic_transform and out of the bakes; the transition extract adds and removes it.
+ */
+extern ECS_TAG_DECLARE(TransitionTransform);
+
+/** Private tag of the drawn entities whose shading an active transition patches in this
+ * frame: the 2D shapes and texts of a material transition, and every drawn shape or text at or
+ * below an entity with an active Tint or Opacity transition.
+ *
+ * It keys their slots as dynamic_material and out of the bakes; the transition extract adds and
+ * removes it. A mesh shape of a material transition alone reads the patched material table. */
+extern ECS_TAG_DECLARE(TransitionMaterial);
+
+/** Private tag of the drawn entities at or below an entity with an active Opacity transition.
+ *
+ * Their key is computed as if their alpha were below 1 (box_draws_blend), so they draw in a
+ * blended batch and cast no shadow while the transition runs; the transition extract adds and
+ * removes it, which rekeys them to the batch of their target at the end. */
+extern ECS_TAG_DECLARE(TransitionOpacity);
+
+/** Private tag of the drawn entities whose BoxShadow has an active transition in this frame.
+ *
+ * It keys the slot of their shadow as dynamic_transform and dynamic_material, and keeps it while
+ * the target shadow box has no area; the transition extract adds and removes it, which rekeys
+ * the shadow to its static batch at the end. The slot of the shape keeps its key. */
+extern ECS_TAG_DECLARE(TransitionBoxShadow);
+
+/** Singleton that owns the state of the transition extract, set by
+ * box_render_transitions_init */
+typedef struct RenderTransitionState {
+    box_render_transitions_t *state; /**< The state */
+} RenderTransitionState;
+
+/** Component id of RenderTransitionState */
+extern ECS_COMPONENT_DECLARE(RenderTransitionState);
+
+/** A light the transition extract found in this frame whose PointLight or SpotLight runs or
+ * leaves, or whose Rgb runs: the light extract keeps it lit and sends a light record for it */
+typedef struct box_render_light_transition_t {
+    ecs_entity_t entity;    /**< The light entity */
+    int32_t kind;           /**< 0 for a directional, 1 for a point and 2 for a spot light */
+    bool leaving;           /**< The entity no longer has its light, which renders its way to
+                             *   the neutral value of on_remove */
+    uint32_t node;          /**< Node whose PointLight or SpotLight the light renders, 0 when
+                             *   it renders its target */
+    uint32_t rgb_node;      /**< Node whose Rgb the light renders, 0 for its target */
+    float range;            /**< Largest range the light can render in this frame: its target
+                             *   and the range of the targets since its node was last idle */
+    float outer;            /**< Largest outer angle of a spot light, the same way */
+    uint8_t value[BOX_RENDER_TRANSITION_VALUE]; /**< Target light, packed: the PointLight or
+                             *   SpotLight, of a leaving light the neutral value it renders its
+                             *   way to, the DirectionalLight intensity in the first float */
+    Rgb rgb;                /**< Target Rgb, white without one */
+    bool has_rgb;           /**< The light has an Rgb, owned or inherited */
+} box_render_light_transition_t;
+
+/** Get the transition resolver table of a ring, used by the consumer of its packets.
+ *
+ * @param ring The ring
+ * @return The table
+ */
+box_render_transition_table_t* box_render_ring_transitions(
+    box_render_ring_t *ring);
+
 /** Components a slot of the material table reads */
 #define BOX_TRANSITION_MASK_TABLE \
     box_render_transition_mask(BOX_RENDER_TRANSITION_TABLE)

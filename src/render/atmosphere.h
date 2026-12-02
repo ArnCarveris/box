@@ -10,6 +10,75 @@
 #include "render.h"
 #include "packet_atmosphere.h"
 
+/** Counters of the fog volume extract of a world */
+typedef struct box_render_fog_stats_t {
+    int32_t volumes;            /**< Fog volume records of every view */
+    int32_t dropped;            /**< Fog volumes views saw beyond BOX_RENDER_FOG_VOLUMES_MAX */
+} box_render_fog_stats_t;
+
+/** State of the fog volume extract */
+typedef struct box_render_fog_t box_render_fog_t;
+
+/** Texels along each edge of the fog volume noise texture */
+#define BOX_RENDER_FOG_NOISE_SIZE (BOX_FROXEL_NOISE_SIZE)
+
+/** State of the star field extract */
+typedef struct box_render_stars_t box_render_stars_t;
+
+/** Radius in pixels below which a star is drawn as a point, its energy spread with a tent filter
+ * over the at most two by two pixels nearest its center */
+#define BOX_RENDER_STAR_MIN_RADIUS (0.5f)
+
+/** A star of a star field as etc/shaders/star_field.wgsl generates it */
+typedef struct box_render_star_t {
+    float direction[3];     /**< Unit world direction toward the star */
+    float relative;         /**< Relative brightness, u^falloff, 0 to 1 */
+    float temperature;      /**< Temperature in kelvin */
+    float radius;           /**< Radius of its disc in pixels, size * sqrt(relative) */
+    float drawn;            /**< Radius of the disc it is drawn with, radius, or 0 for a point
+                             *   when radius is below BOX_RENDER_STAR_MIN_RADIUS */
+    float peak;             /**< Emission at the center of a disc of radius r, brightness * r^2
+                             *   / (r^2 + 1/12): with its pixel ramp it keeps brightness * pi *
+                             *   r^2; of a point, that energy in the pixel it is centered on */
+    float color[3];         /**< Linear color, the brightest channel 1 */
+} box_render_star_t;
+
+/** Relative change of the color of the sun or moon, against its brightest channel, above
+ * which the environment of an atmosphere is rendered again */
+#define BOX_RENDER_ATMOS_ENV_COLOR (0.02f)
+
+/** Smallest ramp of the coverage remap of a CloudLayer, which makes a softness of 0 a step at
+ * the threshold, COOKIE_MIN_RAMP of the cookie remap */
+#define BOX_RENDER_CLOUD_MIN_RAMP (1e-5f)
+
+/** Fraction of the size of a CloudLayer its offset moves before the environment of its
+ * Atmosphere is rendered again */
+#define BOX_RENDER_CLOUD_ENV_MOVE (1.0f / 64.0f)
+
+/** Make the draw extract follow PlanetAtmosphere: a mesh shape whose nearest PlanetAtmosphere
+ * at or above it changes, by an added or removed PlanetAtmosphere or by a new parent, takes the
+ * planet light slot of the new one in its batch key. Called by box.atmosphere.
+ *
+ * @param world The world
+ */
+void box_render_planet_observers(
+    ecs_world_t *world);
+
+/** Get the planet light slot the mesh shapes at or below a PlanetAtmosphere entity reference in
+ * their shading, which the planet light of the entity in the packet carries.
+ *
+ * A slot is taken by the first mesh shape the draw extract keys under the entity in a scene
+ * with Scene.planet_light, the lowest free one, and given back when the entity loses its
+ * PlanetAtmosphere.
+ *
+ * @param world The world
+ * @param planet The entity with the PlanetAtmosphere
+ * @return The slot, 1 to BOX_RENDER_PLANET_LIGHT_MAX - 1, 0 for none
+ */
+uint32_t box_render_planet_light_slot(
+    const ecs_world_t *world,
+    ecs_entity_t planet);
+
 /** Create the fog volume extract, which gives every lit view with LightSettings.fog_volumes the
  * FogVolumes of the scene of its camera that may be in its frustum and the FogVolumeUnbounded
  * ones, back to front, and its LightSettings.fog_distance.

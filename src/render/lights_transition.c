@@ -5,6 +5,7 @@
  */
 
 #include "lights.h"
+#include "transitions.h"
 #include "packet_light.h"
 #include "packet_transition.h"
 

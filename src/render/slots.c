@@ -14,6 +14,7 @@
 #include "draw_mover.h"
 #include "draw_order.h"
 #include "draw_store.h"
+#include "transitions.h"
 #include "packet_light.h"
 
 /** The card of an instance: its slot in the card batch of its impostor */

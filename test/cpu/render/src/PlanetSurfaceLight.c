@@ -11,6 +11,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "atmosphere.h"
 #include "packet_light.h"
 #include "packet_material.h"
 #include "render_test.h"

@@ -13,6 +13,7 @@
 
 #include "draw.h"
 #include "draw_store.h"
+#include "captures.h"
 #include "packet_probe.h"
 #include "../geometry/mesh_cache.h"
 #include "../spatial/spatial.h"

@@ -8,9 +8,20 @@
 #define BOX_RENDER_LIGHTS_H
 
 #include "bake.h"
+#include "transitions.h"
 #include "packet_light.h"
 #include "packet_transition.h"
 #include "../atmosphere/atmosphere.h"
+
+/** Counters of the light extract of a world */
+typedef struct box_render_lights_stats_t {
+    int32_t scenes;             /**< Scenes that have lights */
+    int32_t lights;             /**< Lights that light something, of every scene */
+    int32_t culled;             /**< Point and spot lights no view of their scene sees */
+    int64_t upload_bytes;       /**< Bytes the last extract uploaded into light buffers */
+    int32_t shadow_tiles;       /**< Shadow atlas tiles of every scene */
+    int32_t shadow_dropped;     /**< Shadow casting lights a view sees that got no tile */
+} box_render_lights_stats_t;
 
 /** Smallest range a light record of a transition writes, as a range of 0 is a directional
  * light */

@@ -13,6 +13,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include "render.h"
+#include "transitions.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

@@ -12,6 +12,12 @@
 #include "packet_probe.h"
 #include "../geometry/mesh_cache.h"
 
+/** A probe of the volume of a scene */
+typedef struct box_render_probe_t {
+    vec3 position;          /**< World position of the probe */
+    bool valid;             /**< A static surface can use the probe, so views sample it */
+} box_render_probe_t;
+
 /** Bounces a bake may have at most, as the range of Godot's LightmapGI */
 #define BOX_BAKE_BOUNCES_MAX (16)
 

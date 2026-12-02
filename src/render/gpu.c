@@ -12,6 +12,7 @@
 #include "gpu_bake.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
+#include "reflect.h"
 #include "packet_atmosphere.h"
 #include "packet_light.h"
 #include "packet_probe.h"

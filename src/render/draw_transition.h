@@ -8,6 +8,7 @@
 #define BOX_RENDER_DRAW_TRANSITION_H
 
 #include "draw.h"
+#include "shadows.h"
 #include "packet_transition.h"
 
 /** Copy the material components of a record into the target material of a material

@@ -10,6 +10,65 @@
 #include "render.h"
 #include "packet_light.h"
 
+/** A cascade fitted to a slice of the view frustum */
+typedef struct box_render_cascade_t {
+    mat4 matrix;            /**< World to shadow clip space, reversed Z: 1 nearest the light */
+    float texel;            /**< World size of a texel of the cascade */
+    float depth_range;      /**< World distance the depth of the cascade spans */
+} box_render_cascade_t;
+
+/** A light that asks for a tile of a shadow atlas */
+typedef struct box_render_shadow_request_t {
+    ecs_entity_t light;     /**< Entity of the light, which breaks ties */
+    int32_t size;           /**< Tile edge it asks for, a power of two */
+    float distance;         /**< Distance from the nearest camera to its range sphere, 0 inside */
+} box_render_shadow_request_t;
+
+/** A request as the allocation orders it */
+typedef struct box_render_shadow_order_t {
+    ecs_entity_t light;     /**< Entity of the light */
+    float distance;         /**< Distance of the request */
+    int32_t size;           /**< Tile edge asked for, then the edge allocated */
+    int32_t index;          /**< Index of the request */
+} box_render_shadow_order_t;
+
+/** Where a light got its tile */
+typedef struct box_render_shadow_place_t {
+    int32_t size;           /**< Edge of the tile in texels, 0 for no tile */
+    int32_t x;              /**< Left column of the tile in the atlas */
+    int32_t y;              /**< Top row of the tile in the atlas */
+} box_render_shadow_place_t;
+
+/** A region a shadow caster covered or covers after a change: it moved, was added or removed,
+ * changed mesh, scale or surface, started or stopped casting, or, alpha tested, changed what its
+ * alpha test reads: its alpha, the cutoff or UV transform of its material or its albedo image */
+typedef struct box_render_shadow_region_t {
+    ecs_entity_t scene;     /**< Scene root of the caster, 0 for the default scene */
+    float min[3];           /**< Minimum corner of its world bounds */
+    float max[3];           /**< Maximum corner of its world bounds */
+} box_render_shadow_region_t;
+
+/** Get the regions the shadow casters of a world covered before and after their changes since
+ * the light extract last took them, recorded on the main thread by the draw extract.
+ *
+ * The caller clears the vector once it tested the regions against the tiles.
+ *
+ * @param world The world
+ * @return box_render_shadow_region_t, NULL without the draw extract
+ */
+ecs_vec_t* box_render_draws_shadow_regions(
+    const ecs_world_t *world);
+
+/** Set whether the draw extract of a world records the regions of changed shadow casters: while
+ * a scene has a shadow atlas tile to keep. A tile that appears renders anyway.
+ *
+ * @param world The world
+ * @param record Whether to record them
+ */
+void box_render_draws_shadow_record(
+    const ecs_world_t *world,
+    bool record);
+
 /** Get the offset a LightCookie moves its pattern by at a time: its offset plus its velocity
  * times the time, computed in double precision and wrapped to [0, size) on each axis.
  *

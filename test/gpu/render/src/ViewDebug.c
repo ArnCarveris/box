@@ -29,6 +29,7 @@
 #include "render.h"
 #include "bake.h"
 #include "reflect.h"
+#include "captures.h"
 #include "packet_probe.h"
 #include "render_test.h"
 #include "stats.h"

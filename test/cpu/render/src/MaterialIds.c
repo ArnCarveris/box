@@ -12,6 +12,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "shadows.h"
 #include "packet_material.h"
 #include "render_test.h"
 #include "stats.h"

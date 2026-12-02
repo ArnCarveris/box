@@ -8,8 +8,29 @@
 #define BOX_RENDER_TEST_H
 
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "packet_probe.h"
 #include "packet_texture_graph.h"
+
+/** Copy the transmittance or the multi scattering LUT of an atmosphere into memory, waiting for
+ * the copy.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_read_buffer.
+ *
+ * @param world The world
+ * @param handle Handle of the BOX_RENDER_ATMOSPHERE
+ * @param lut BOX_RENDER_ATMOS_TRANSMITTANCE or BOX_RENDER_ATMOS_MULTI
+ * @param out Receives the linear RGBA texels row by row, four floats each
+ * @param count Floats out holds
+ * @return Whether the LUTs exist, were built and the texels were copied
+ */
+bool box_render_gpu_read_atmosphere(
+    ecs_world_t *world,
+    uint32_t handle,
+    box_render_atmos_pass_t lut,
+    float *out,
+    int32_t count);
 
 /** Backend that renders nothing and records what it received, installed by tests */
 typedef struct box_render_null_t {
