@@ -78,6 +78,14 @@ void box_audio_members_set(
 void box_audio_synth_members_init(
     ecs_world_t *world);
 
+/** Set the ranges and the units of the members of AudioModulator, AudioMacro and
+ * AudioMacroMap, from the clamps of the modulators and macros of the core.
+ *
+ * @param world The world
+ */
+void box_audio_modulator_members_init(
+    ecs_world_t *world);
+
 /** Set the ranges and the units of members of the audio component T, one
  * box_audio_member_t each */
 #define box_audio_members(world, T, ...) \

@@ -813,6 +813,17 @@ void Module_member_ranges(void) {
 
     test_assert(!ecs_has(world, channel, EcsMemberRanges));
 
+    ecs_entity_t follow = ecs_lookup_child(world, ecs_id(AudioModulator), "attack");
+    ecs_entity_t depth_mod = ecs_lookup_child(world, ecs_id(AudioModulator), "depth");
+    test_assert(follow && depth_mod);
+
+    r = ecs_get(world, follow, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_MOD_FOLLOW_MIN);
+    test_flt(r->value.max, BOX_AUDIO_MOD_FOLLOW_MAX);
+    test_uint(ecs_get(world, follow, EcsMember)->unit, EcsSeconds);
+    test_assert(!ecs_has(world, depth_mod, EcsMemberRanges));
+
     const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
     const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
     int32_t i, found = 0;

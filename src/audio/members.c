@@ -226,3 +226,22 @@ void box_audio_synth_members_init(
         { "level_variance", 0, 1 },
         { "drift", 0, BOX_AUDIO_SYNTH_DRIFT_MAX });
 }
+
+void box_audio_modulator_members_init(
+    ecs_world_t *world)
+{
+    box_audio_members(world, AudioModulator,
+        { "rate", 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX, BOX_AUDIO_UNIT_HERTZ },
+        { "sync", 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX },
+        { "phase", 0, 1 },
+        { "steps", -1, 1 },
+        { "step_count", 1, BOX_AUDIO_MOD_STEP_MAX },
+        { "smooth", 0, 1 },
+        { "attack", BOX_AUDIO_MOD_FOLLOW_MIN, BOX_AUDIO_MOD_FOLLOW_MAX, BOX_AUDIO_UNIT_SECONDS },
+        { "release", BOX_AUDIO_MOD_FOLLOW_MIN, BOX_AUDIO_MOD_FOLLOW_MAX,
+            BOX_AUDIO_UNIT_SECONDS });
+    box_audio_members(world, AudioMacro,
+        { "value", 0, 1 });
+    box_audio_members(world, AudioMacroMap,
+        { "curve", -1, 1 });
+}

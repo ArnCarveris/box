@@ -1037,6 +1037,7 @@ static void box_audio_music_register(
     box_types_default(world, AudioModulator, { .rate = 1.0f, .step_count = 16, .attack = 0.01f,
         .release = 0.1f });
     box_audio_macro_components(world);
+    box_audio_modulator_members_init(world);
     ECS_META_COMPONENT(world, TrackSwingGrid);
     ECS_META_COMPONENT(world, TrackHumanize);
     ECS_META_COMPONENT(world, Track);
