@@ -63,6 +63,7 @@ static ecs_world_t* tg_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -381,7 +382,8 @@ static ecs_entity_t ti_register_shift(
 }
 
 /** A plane graph of the size of the image reads it back texel by texel: as stored with linear,
- * and decoded and encoded again through GraphColor without. */
+ * and decoded and encoded again through GraphColor without. Binding another texture compiles
+ * nothing, a structure edit compiles. */
 void TextureNodesImage_sample_plane(void) {
     // textures/graph
     ecs_world_t *world = tg_world();
@@ -409,6 +411,48 @@ void TextureNodesImage_sample_plane(void) {
 
     ecs_os_free(a);
     ecs_os_free(b);
+
+    const float red[4] = {1, 0, 0, 1}, blue[4] = {0, 0, 1, 1};
+    ecs_entity_t src_red = ti_constant(world, red, NULL);
+    ecs_entity_t src_blue = ti_constant(world, blue, NULL);
+    ecs_entity_t node;
+    ecs_entity_t tex = ti_graph(world, src_red, 0, AddressWrap, true, 8, 8, DomainPlane,
+        GraphHdr, &node);
+    tg_ready(world, src_red, 1);
+    tg_ready(world, src_blue, 1);
+    tg_ready(world, tex, 1);
+    tg_frames(world, 2);
+
+    float *texels = tg_read(world, tex, 8, 8);
+    tg_expect(texels, 8, 3, 3, red, TG_TOLERANCE_16);
+    ecs_os_free(texels);
+
+    box_render_gpu_stats_t before = tg_stats(world);
+    ecs_set(world, node, TexImage, {.texture = src_blue, .linear = true});
+    tg_ready(world, tex, 2);
+    box_render_gpu_stats_t after = tg_stats(world);
+    test_int(after.compiles, before.compiles);
+    test_int(after.texture_graph_programs, before.texture_graph_programs);
+
+    texels = tg_read(world, tex, 8, 8);
+    tg_expect(texels, 8, 3, 3, blue, TG_TOLERANCE_16);
+    ecs_os_free(texels);
+
+    ecs_entity_t constant = ecs_new(world);
+    ecs_entity_t sum = ecs_new(world);
+    ecs_set(world, constant, TexConstant, {.value = {0.25f, 0.25f, 0.25f, 0}});
+    ecs_set(world, sum, TexAdd, {.a = constant, .b = node});
+    before = tg_stats(world);
+    ecs_set(world, tex, TextureGraph, {.output = sum, .width = 8, .height = 8,
+        .format = GraphHdr});
+    tg_ready(world, tex, 3);
+    after = tg_stats(world);
+    test_assert(after.compiles > before.compiles);
+
+    texels = tg_read(world, tex, 8, 8);
+    const float sum_expect[4] = {0.25f, 0.25f, 1.25f, 1};
+    tg_expect(texels, 8, 3, 3, sum_expect, TG_TOLERANCE_16 * 2);
+    ecs_os_free(texels);
     ecs_fini(world);
 }
 
@@ -775,55 +819,6 @@ void TextureNodesImage_animated_source(void) {
     test_assert(s == t);
     test_int(after.texture_graph_evaluations, before.texture_graph_evaluations);
     test_int(ecs_get(world, image, TextureStatus)->revision, 1);
-    ecs_fini(world);
-}
-
-/** Rebinding a TexImage to another texture only changes the bindings: nothing compiles and the
- * image samples the new texture; adding a TexImage to a graph changes its structure. */
-void TextureNodesImage_rebind_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tg_world();
-    const float red[4] = {1, 0, 0, 1}, blue[4] = {0, 0, 1, 1};
-    ecs_entity_t a = ti_constant(world, red, NULL);
-    ecs_entity_t b = ti_constant(world, blue, NULL);
-    ecs_entity_t node;
-    ecs_entity_t tex = ti_graph(world, a, 0, AddressWrap, true, 8, 8, DomainPlane, GraphHdr,
-        &node);
-    tg_ready(world, a, 1);
-    tg_ready(world, b, 1);
-    tg_ready(world, tex, 1);
-    tg_frames(world, 2);
-
-    float *texels = tg_read(world, tex, 8, 8);
-    tg_expect(texels, 8, 3, 3, red, TG_TOLERANCE_16);
-    ecs_os_free(texels);
-
-    box_render_gpu_stats_t before = tg_stats(world);
-    ecs_set(world, node, TexImage, {.texture = b, .linear = true});
-    tg_ready(world, tex, 2);
-    box_render_gpu_stats_t after = tg_stats(world);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
-
-    texels = tg_read(world, tex, 8, 8);
-    tg_expect(texels, 8, 3, 3, blue, TG_TOLERANCE_16);
-    ecs_os_free(texels);
-
-    ecs_entity_t constant = ecs_new(world);
-    ecs_entity_t sum = ecs_new(world);
-    ecs_set(world, constant, TexConstant, {.value = {0.25f, 0.25f, 0.25f, 0}});
-    ecs_set(world, sum, TexAdd, {.a = constant, .b = node});
-    before = tg_stats(world);
-    ecs_set(world, tex, TextureGraph, {.output = sum, .width = 8, .height = 8,
-        .format = GraphHdr});
-    tg_ready(world, tex, 3);
-    after = tg_stats(world);
-    test_assert(after.compiles > before.compiles);
-
-    texels = tg_read(world, tex, 8, 8);
-    const float expect[4] = {0.25f, 0.25f, 1.25f, 1};
-    tg_expect(texels, 8, 3, 3, expect, TG_TOLERANCE_16 * 2);
-    ecs_os_free(texels);
     ecs_fini(world);
 }
 

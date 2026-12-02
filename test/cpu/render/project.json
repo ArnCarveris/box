@@ -1297,6 +1297,13 @@
                     "box_shadow_slots_freed",
                     "box_shadow_own_batch"
                 ]
+            },
+            {
+                "id": "TextureNodeKind",
+                "testcases": [
+                    "blur_follows_input_type",
+                    "erosion_defaults"
+                ]
             }
         ]
     }

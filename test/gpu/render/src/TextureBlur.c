@@ -82,6 +82,7 @@ static ecs_world_t* tb_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -483,12 +484,13 @@ static void tb_expect_reference(
 /** Check that the blur of a constant is the constant in a domain, for a constant node and for
  * the constant of the input without a node.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tb_constant_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tb_world();
     const float value[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     int32_t x, y, c, w = 64, h = 32;
     ecs_entity_t constant = ecs_new(world);
@@ -521,21 +523,19 @@ static void tb_constant_in(
 
     ecs_os_free(texels_fallback);
     ecs_os_free(texels);
+}
+
+void TextureBlur_constant(void) {
+    // textures/graph
+    ecs_world_t *world = tb_world();
+    tb_constant_in(world, DomainPlane);
+    tb_constant_in(world, DomainSphere);
     ecs_fini(world);
 }
 
-void TextureBlur_constant_plane(void) {
-    // textures/graph
-    tb_constant_in(DomainPlane);
-}
-
-void TextureBlur_constant_sphere(void) {
-    // textures/graph
-    tb_constant_in(DomainSphere);
-}
-
 /** Check the blur of an impulse on the plane: the discrete normalized gaussian of a standard
- * deviation of a third of the radius, scaled with the width, wrapped around the edges.
+ * deviation of a third of the radius, scaled with the width, wrapped around the edges. Editing
+ * the radius after compiles nothing and keeps the program.
  *
  * @param w Width
  * @param h Height
@@ -585,6 +585,16 @@ static void tb_impulse_in(
     test_assert(fabs(moment - variance) < 1e-3 * variance);
     test_assert(variance > 0.8 * sigma * sigma && variance < 1.01 * sigma * sigma);
     ecs_os_free(texels);
+
+    box_render_gpu_stats_t before, after;
+    test_bool(box_render_gpu_stats(world, &before), true);
+    ecs_set(world, blur, TexBlur, {.input = impulse, .radius = 100});
+    const TextureStatus *status = tb_wait(world, tex, 2);
+    test_int(status->state, LoadReady);
+    test_int(status->revision, 2);
+    test_bool(box_render_gpu_stats(world, &after), true);
+    test_int(after.compiles, before.compiles);
+    test_int(after.texture_graph_programs, before.texture_graph_programs);
     ecs_fini(world);
 }
 
@@ -807,78 +817,5 @@ void TextureBlur_sphere_poles(void) {
     ecs_fini(world);
 }
 
-/** The radius is a parameter: editing it writes the parameter buffer, no stage compiles and
- * the program is kept, and the image follows the new radius. The blur takes two dispatches
- * after the stage of its input. */
 void TextureBlur_radius_edit_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tb_world();
-    int32_t w = 64, h = 32;
-    box_render_gpu_stats_t before, after;
-    ecs_entity_t impulse_c = tb_impulse_kind(world);
-    ecs_entity_t impulse = ecs_new(world), blur;
-    TbImpulse imp = {.x = 20, .y = 10};
-    ecs_set_id(world, impulse, impulse_c, ECS_SIZEOF(TbImpulse), &imp);
-    tb_frames(world, 1);
-    test_bool(box_render_gpu_stats(world, &before), true);
-    ecs_entity_t tex = tb_scalar_graph(world, impulse, 16, w, h, DomainPlane, &blur);
-    const TextureStatus *status = tb_wait(world, tex, 1);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 1);
-    test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 1);
-    test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 3);
-    test_int(after.texture_graph_programs, 1);
-
-    float *input = tb_read(world, tex, impulse, w, h);
-    float *texels = tb_read(world, tex, blur, w, h);
-    tb_expect_reference(input, texels, w, h, false, 16);
-    ecs_os_free(texels);
-    test_bool(box_render_gpu_stats(world, &before), true);
-
-    ecs_set(world, blur, TexBlur, {.input = impulse, .radius = 100});
-    status = tb_wait(world, tex, 2);
-    test_int(status->state, LoadReady);
-    test_int(status->revision, 2);
-    test_bool(box_render_gpu_stats(world, &after), true);
-    test_int(after.compiles, before.compiles);
-    test_int(after.texture_graph_programs, before.texture_graph_programs);
-
-    texels = tb_read(world, tex, blur, w, h);
-    tb_expect_reference(input, texels, w, h, false, 100);
-    ecs_os_free(texels);
-    ecs_os_free(input);
-    ecs_fini(world);
-}
-
-/** The value of a blur has the type of its input: a scalar blur into an input that expects a
- * vector fails the graph. TextureNodeKind describes the two passes. */
-void TextureBlur_follows_input_type(void) {
-    // textures/graph
-    ecs_world_t *world = tb_world();
-    ecs_entity_t wave_c = tb_wave_kind(world);
-    ecs_entity_t wave = ecs_new(world);
-    ecs_entity_t blur = ecs_new(world);
-    ecs_entity_t split = ecs_new(world);
-    ecs_entity_t tex = ecs_new(world);
-    TbWave wv = {0};
-    ecs_set_id(world, wave, wave_c, ECS_SIZEOF(TbWave), &wv);
-    ecs_set(world, blur, TexBlur, {.input = wave, .radius = 8});
-    ecs_set(world, split, TexSplit, {.input = blur});
-    ecs_set(world, tex, TextureGraph, {.output = split, .width = 8, .height = 8,
-        .format = GraphHdr});
-    ecs_log_set_level(-4);
-    const TextureStatus *status = tb_wait(world, tex, 1);
-    ecs_log_set_level(-1);
-    test_int(status->state, LoadFailed);
-    test_assert(status->error != NULL);
-    test_assert(strstr(status->error, "Scalar") != NULL);
-
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexBlur), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->passes, 2);
-    test_bool(kind->neighbourhood, true);
-    test_int(kind->output, TexAny);
-    test_int(kind->inputs[0].type, TexAny);
-    ecs_fini(world);
 }

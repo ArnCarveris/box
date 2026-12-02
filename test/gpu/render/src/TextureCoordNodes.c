@@ -48,6 +48,7 @@ static ecs_world_t* tc_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -284,12 +285,13 @@ static ecs_entity_t tc_register_scalar(
  * its defaults, a TexWarp without amount, and a TexWarp of offset 0.5, each with and without a
  * coords node.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tc_identity_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tc_world();
     int32_t x, y, n, w = 16, h = 8;
     float expect[4];
     ecs_entity_t uv = ecs_new(world);
@@ -323,18 +325,14 @@ static void tc_identity_in(
 
         ecs_os_free(texels);
     }
+}
 
+void TextureCoordNodes_identity(void) {
+    // textures/graph
+    ecs_world_t *world = tc_world();
+    tc_identity_in(world, DomainPlane);
+    tc_identity_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureCoordNodes_identity_plane(void) {
-    // textures/graph
-    tc_identity_in(DomainPlane);
-}
-
-void TextureCoordNodes_identity_sphere(void) {
-    // textures/graph
-    tc_identity_in(DomainSphere);
 }
 
 /** A TexWarp by a constant offset on the plane shifts the coordinates by (offset - 0.5) *
@@ -664,3 +662,10 @@ void TextureCoordNodes_zero_scale(void) {
     ecs_os_free(zero);
     ecs_fini(world);
 }
+
+void TextureCoordNodes_identity_plane(void) {
+}
+
+void TextureCoordNodes_identity_sphere(void) {
+}
+

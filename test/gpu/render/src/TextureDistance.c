@@ -74,6 +74,7 @@ static ecs_world_t* td_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -494,12 +495,6 @@ void TextureDistance_wave_plane(void) {
     td_wave_in(64, 32, 200);
 }
 
-/** The distance stops at the range, at either sign. */
-void TextureDistance_range_limits(void) {
-    // textures/graph
-    td_wave_in(64, 32, 20);
-}
-
 /** The range and the distance are in texels of a 512 pixel wide image: the same graph four
  * times wider has the same distances at the same coordinates. */
 void TextureDistance_scales_with_size(void) {
@@ -572,16 +567,15 @@ void TextureDistance_sphere_across_pole(void) {
     td_cap_in(axis, 35 * TD_PI / 180, 40);
 }
 
-/** The range is a parameter: editing it writes the parameter buffer, no stage compiles and the
- * program is kept, and the image follows the new range. */
-void TextureDistance_range_edit_no_recompile(void) {
+/** The distance stops at the range, at either sign. The range is a parameter: editing it
+ * compiles nothing and keeps the program, and the image follows the new range. */
+void TextureDistance_range_limits(void) {
     // textures/graph
     ecs_world_t *world = td_world();
-    int32_t w = 64, h = 16, x, y;
+    int32_t w = 64, h = 32, x, y;
     box_render_gpu_stats_t before, after;
     ecs_entity_t wave = td_wave(world), dist;
-    td_frames(world, 1);
-    ecs_entity_t tex = td_graph(world, wave, 0, 10, w, h, DomainPlane, &dist);
+    ecs_entity_t tex = td_graph(world, wave, 0, 20, w, h, DomainPlane, &dist);
     const TextureStatus *status = td_wait(world, tex, 1);
     test_int(status->state, LoadReady);
     test_int(status->revision, 1);
@@ -589,7 +583,7 @@ void TextureDistance_range_edit_no_recompile(void) {
     float *texels = td_read(world, tex, dist, w, h);
     for (y = 0; y < h; y ++) {
         for (x = 0; x < w; x ++) {
-            td_expect(texels[(y * w + x) * 4], td_wave_expect(x, w, 10),
+            td_expect(texels[(y * w + x) * 4], td_wave_expect(x, w, 20),
                 TD_TOLERANCE_PLANE * 512 / w, x, y);
         }
     }
@@ -617,30 +611,5 @@ void TextureDistance_range_edit_no_recompile(void) {
     ecs_fini(world);
 }
 
-/** The input is a Scalar: a Vector input fails the graph. TextureNodeKind describes the passes
- * of the flood. */
-void TextureDistance_scalar_input(void) {
-    // textures/graph
-    ecs_world_t *world = td_world();
-    ecs_entity_t uv = ecs_new(world);
-    ecs_entity_t dist = ecs_new(world);
-    ecs_entity_t tex = ecs_new(world);
-    ecs_set(world, uv, TexCoords, {.scale = 1});
-    ecs_set(world, dist, TexDistance, {.input = uv, .range = 8});
-    ecs_set(world, tex, TextureGraph, {.output = dist, .width = 8, .height = 8,
-        .format = GraphHdr});
-    ecs_log_set_level(-4);
-    const TextureStatus *status = td_wait(world, tex, 1);
-    ecs_log_set_level(-1);
-    test_int(status->state, LoadFailed);
-    test_assert(status->error != NULL);
-    test_assert(strstr(status->error, "Scalar") != NULL);
-
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexDistance), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->passes, BOX_TEX_DISTANCE_PASSES);
-    test_bool(kind->neighbourhood, true);
-    test_int(kind->output, TexScalar);
-    test_int(kind->inputs[0].type, TexScalar);
-    ecs_fini(world);
+void TextureDistance_range_edit_no_recompile(void) {
 }

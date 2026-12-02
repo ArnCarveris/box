@@ -110,6 +110,7 @@ static ecs_world_t* tm_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -701,14 +702,15 @@ typedef struct tm_case_t {
 /** Check every operation on the inputs of a sweep in a mode and a domain against the
  * reference, reading back the value of the math node of each.
  *
+ * @param world The world
  * @param mode How the inputs are connected
  * @param domain The domain
  */
 static void tm_sweep(
+    ecs_world_t *world,
     tm_mode_t mode,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tm_world();
     tm_case_t cases[TM_OPS];
     int32_t op, x, y, c, k;
     char what[64];
@@ -789,48 +791,38 @@ static void tm_sweep(
 
         ecs_os_free(texels);
     }
+}
 
+void TextureNodesMath_vector(void) {
+    // textures/graph
+    ecs_world_t *world = tm_world();
+    tm_sweep(world, TmVector, DomainPlane);
+    tm_sweep(world, TmVector, DomainSphere);
     ecs_fini(world);
 }
 
-void TextureNodesMath_vector_plane(void) {
+void TextureNodesMath_scalar(void) {
     // textures/graph
-    tm_sweep(TmVector, DomainPlane);
+    ecs_world_t *world = tm_world();
+    tm_sweep(world, TmScalar, DomainPlane);
+    tm_sweep(world, TmScalar, DomainSphere);
+    ecs_fini(world);
 }
 
-void TextureNodesMath_vector_sphere(void) {
+void TextureNodesMath_broadcast(void) {
     // textures/graph
-    tm_sweep(TmVector, DomainSphere);
+    ecs_world_t *world = tm_world();
+    tm_sweep(world, TmMixed, DomainPlane);
+    tm_sweep(world, TmMixed, DomainSphere);
+    ecs_fini(world);
 }
 
-void TextureNodesMath_scalar_plane(void) {
+void TextureNodesMath_scalar_constants(void) {
     // textures/graph
-    tm_sweep(TmScalar, DomainPlane);
-}
-
-void TextureNodesMath_scalar_sphere(void) {
-    // textures/graph
-    tm_sweep(TmScalar, DomainSphere);
-}
-
-void TextureNodesMath_broadcast_plane(void) {
-    // textures/graph
-    tm_sweep(TmMixed, DomainPlane);
-}
-
-void TextureNodesMath_broadcast_sphere(void) {
-    // textures/graph
-    tm_sweep(TmMixed, DomainSphere);
-}
-
-void TextureNodesMath_scalar_constants_plane(void) {
-    // textures/graph
-    tm_sweep(TmScalarConst, DomainPlane);
-}
-
-void TextureNodesMath_scalar_constants_sphere(void) {
-    // textures/graph
-    tm_sweep(TmScalarConst, DomainSphere);
+    ecs_world_t *world = tm_world();
+    tm_sweep(world, TmScalarConst, DomainPlane);
+    tm_sweep(world, TmScalarConst, DomainSphere);
+    ecs_fini(world);
 }
 
 /** An edge case of an operation with constant inputs and its expected values */
@@ -923,12 +915,13 @@ static ecs_entity_t tm_edge_graph(
 
 /** Check the edge cases on Vector and Scalar inputs in a domain.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tm_edges_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tm_world();
     int32_t count = (int32_t)(sizeof(tm_edges) / sizeof(tm_edges[0]));
     int32_t i, ch, c, x, y;
     char what[64];
@@ -965,29 +958,26 @@ static void tm_edges_in(
             ecs_os_free(texels);
         }
     }
+}
 
+void TextureNodesMath_edge_cases(void) {
+    // textures/graph
+    ecs_world_t *world = tm_world();
+    tm_edges_in(world, DomainPlane);
+    tm_edges_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureNodesMath_edge_cases_plane(void) {
-    // textures/graph
-    tm_edges_in(DomainPlane);
-}
-
-void TextureNodesMath_edge_cases_sphere(void) {
-    // textures/graph
-    tm_edges_in(DomainSphere);
 }
 
 /** Split a vector into its four channels and combine them again, in order and reversed: each
  * split reads back as its channel, the combine in order as the vector.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tm_split_round_trip(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tm_world();
     ecs_entity_t uv = ecs_new(world);
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t reversed_tex = ecs_new(world);
@@ -1044,28 +1034,26 @@ static void tm_split_round_trip(
 
     ecs_os_free(back);
     ecs_os_free(image);
+}
+
+void TextureNodesMath_split_round_trip(void) {
+    // textures/graph
+    ecs_world_t *world = tm_world();
+    tm_split_round_trip(world, DomainPlane);
+    tm_split_round_trip(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureNodesMath_split_round_trip_plane(void) {
-    // textures/graph
-    tm_split_round_trip(DomainPlane);
-}
-
-void TextureNodesMath_split_round_trip_sphere(void) {
-    // textures/graph
-    tm_split_round_trip(DomainSphere);
 }
 
 /** Combine two Scalar nodes and two constants into a vector and split each channel out again,
  * combined once more as the output: each split reads back as its Scalar.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tm_combine_round_trip(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tm_world();
     ecs_entity_t uv = ecs_new(world);
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t wave = ecs_new(world);
@@ -1123,17 +1111,14 @@ static void tm_combine_round_trip(
 
     ecs_os_free(combined);
     ecs_os_free(image);
+}
+
+void TextureNodesMath_combine_round_trip(void) {
+    // textures/graph
+    ecs_world_t *world = tm_world();
+    tm_combine_round_trip(world, DomainPlane);
+    tm_combine_round_trip(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureNodesMath_combine_round_trip_plane(void) {
-    // textures/graph
-    tm_combine_round_trip(DomainPlane);
-}
-
-void TextureNodesMath_combine_round_trip_sphere(void) {
-    // textures/graph
-    tm_combine_round_trip(DomainSphere);
 }
 
 /** TexSplit, TexCombine and a clamped remap authored in a script from test/assets: the

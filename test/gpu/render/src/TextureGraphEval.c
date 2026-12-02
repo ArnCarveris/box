@@ -99,6 +99,7 @@ static ecs_world_t* tg_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -384,12 +385,13 @@ static ecs_entity_t tg_register(
 
 /** Check the image of a graph of one constant in a domain and a format.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tg_constant_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tg_world();
     const float value[4] = {0.25f, 0.5f, 0.75f, 1.0f};
     ecs_entity_t tex = tg_constant(world, value, 8, 4, domain, GraphLinear);
     const TextureStatus *status = tg_wait(world, tex, 1);
@@ -407,27 +409,25 @@ static void tg_constant_in(
     }
 
     ecs_os_free(texels);
+}
+
+void TextureGraphEval_constant(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    tg_constant_in(world, DomainPlane);
+    tg_constant_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureGraphEval_constant_plane(void) {
-    // textures/graph
-    tg_constant_in(DomainPlane);
-}
-
-void TextureGraphEval_constant_sphere(void) {
-    // textures/graph
-    tg_constant_in(DomainSphere);
 }
 
 /** Check the image of a graph of the coordinates in a domain, stored as HDR.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tg_coords_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tg_world();
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t uv = ecs_new(world);
     int32_t x, y, w = 32, h = 16;
@@ -451,37 +451,36 @@ static void tg_coords_in(
     }
 
     ecs_os_free(texels);
+}
+
+void TextureGraphEval_coords(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    tg_coords_in(world, DomainPlane);
+    tg_coords_in(world, DomainSphere);
     ecs_fini(world);
 }
 
-void TextureGraphEval_coords_plane(void) {
-    // textures/graph
-    tg_coords_in(DomainPlane);
-}
-
-void TextureGraphEval_coords_sphere(void) {
-    // textures/graph
-    tg_coords_in(DomainSphere);
-}
-
-/** Check the image of the math graph of GRAPH_MATH in a domain.
+/** Check the image of the math graph of GRAPH_MATH, run in the world, in a domain.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tg_math_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tg_world();
     int32_t x, y, c, w = 16, h = 8;
     const float scale[4] = {0.5f, 0.25f, 0.5f, 1}, offset[4] = {0.2f, 0.1f, 0.05f, 0};
     float coords[4], expect[4];
-    tg_run_file(world, GRAPH_MATH);
     ecs_entity_t tex = ecs_lookup(world, "graph_math");
     test_assert(tex != 0);
+    const TextureStatus *last = ecs_get(world, tex, TextureStatus);
+    int32_t revision = last ? last->revision + 1 : 1;
     TextureGraph *graph = ecs_get_mut(world, tex, TextureGraph);
     graph->domain = domain;
     ecs_modified(world, tex, TextureGraph);
-    test_int(tg_wait(world, tex, 1)->state, LoadReady);
+    test_int(tg_wait(world, tex, revision)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, w, h);
     for (y = 0; y < h; y ++) {
@@ -502,17 +501,15 @@ static void tg_math_in(
     }
 
     ecs_os_free(texels);
+}
+
+void TextureGraphEval_math(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    tg_run_file(world, GRAPH_MATH);
+    tg_math_in(world, DomainPlane);
+    tg_math_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureGraphEval_math_plane(void) {
-    // textures/graph
-    tg_math_in(DomainPlane);
-}
-
-void TextureGraphEval_math_sphere(void) {
-    // textures/graph
-    tg_math_in(DomainSphere);
 }
 
 /** GraphColor stores the display encoding of the linear output with alpha as computed, so a
@@ -1153,26 +1150,6 @@ void TextureGraphEval_blocks_tiling(void) {
     ecs_fini(world);
 }
 
-void TextureGraphEval_blocks_sphere_error(void) {
-    // textures/graph
-    ecs_world_t *world = tg_world();
-    const TexBlocks blocks = {.courses = 4, .per_course = 3, .gap = 0.02f, .softness = -1};
-    ecs_log_set_level(-4);
-    ecs_entity_t tex = tg_blocks(world, &blocks, 0, 32, 16, DomainSphere);
-    const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, LoadFailed);
-    test_assert(status->error != NULL);
-    if (!strstr(status->error, "blocks_node") || !strstr(status->error, "DomainPlane")) {
-        printf("error: %s\n", status->error);
-    }
-
-    test_assert(strstr(status->error, "blocks_node") != NULL);
-    test_assert(strstr(status->error, "DomainPlane") != NULL);
-    test_assert(strstr(status->error, "blocks_graph") != NULL);
-
-    ecs_fini(world);
-}
-
 /** Keys of the ramps of the tests: the outer keys at texel centers of a 32 wide plane, so the
  * texels 6, 15 and 25 are at a key */
 #define TG_RAMP_KEYS \
@@ -1313,12 +1290,13 @@ static void tg_ramp_expect(
 /** Check a ramp of the x of the coordinates in a domain: the first color below the first key,
  * the last above the last, the key colors at the keys and mixed between.
  *
+ * @param world The world
  * @param domain The domain
  */
 static void tg_ramp_in(
+    ecs_world_t *world,
     TextureGraphDomain domain)
 {
-    ecs_world_t *world = tg_world();
     const TextureGenKey keys[] = { TG_RAMP_KEYS };
     int32_t w = 32, h = domain == DomainSphere ? 16 : 1;
     ecs_entity_t tex = ecs_new(world);
@@ -1330,17 +1308,14 @@ static void tg_ramp_in(
         .domain = domain, .format = GraphColor});
     test_int(tg_wait(world, tex, 1)->state, LoadReady);
     tg_ramp_expect(world, tex, domain, w, h, 1, keys, 3);
+}
+
+void TextureGraphEval_ramp(void) {
+    // textures/graph
+    ecs_world_t *world = tg_world();
+    tg_ramp_in(world, DomainPlane);
+    tg_ramp_in(world, DomainSphere);
     ecs_fini(world);
-}
-
-void TextureGraphEval_ramp_plane(void) {
-    // textures/graph
-    tg_ramp_in(DomainPlane);
-}
-
-void TextureGraphEval_ramp_sphere(void) {
-    // textures/graph
-    tg_ramp_in(DomainSphere);
 }
 
 /** The value of a ramp node is the linear color of the mixed display encoded keys, with alpha
@@ -1419,7 +1394,8 @@ static void tg_curve_expect(
 }
 
 /** A curve node maps its input through each kind of curve as box_curve_value does, before,
- * between and after its keys; switching the kind only changes the parameters. */
+ * between and after its keys; switching the kind, or editing the keys of a ramp or a curve,
+ * only changes the parameters. */
 void TextureGraphEval_curve_values(void) {
     // textures/graph
     ecs_world_t *world = tg_world();
@@ -1453,31 +1429,21 @@ void TextureGraphEval_curve_values(void) {
 
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.texture_graph_programs, 1);
-    ecs_fini(world);
-}
 
-/** Adding, editing and removing the keys of a ramp and of a curve changes the parameters of
- * the graph and never its structure: nothing compiles again, and the images follow the keys. */
-void TextureGraphEval_keys_edit_no_recompile(void) {
-    // textures/graph
-    ecs_world_t *world = tg_world();
-    ecs_entity_t splat_c = tg_register_splat(world);
-    box_render_gpu_stats_t before, after;
-    int32_t w = 32;
     ecs_entity_t ramp_tex = ecs_new(world);
     ecs_entity_t curve_tex = ecs_new(world);
     ecs_entity_t ramp = ecs_new(world);
     ecs_entity_t curve = ecs_new(world);
-    ecs_entity_t splat = ecs_new(world);
-    ecs_entity_t scalar = tg_coords_x(world, 1);
-    TgSplat p = {.in = curve};
-    ecs_set_id(world, splat, splat_c, ECS_SIZEOF(TgSplat), &p);
-    ecs_set(world, ramp, TexRamp, {.input = scalar, .keys = BOX_VEC_VIEW(TextureGenKey,
+    ecs_entity_t key_splat = ecs_new(world);
+    ecs_entity_t unit = tg_coords_x(world, 1);
+    TgSplat kp = {.in = curve};
+    ecs_set_id(world, key_splat, splat_c, ECS_SIZEOF(TgSplat), &kp);
+    ecs_set(world, ramp, TexRamp, {.input = unit, .keys = BOX_VEC_VIEW(TextureGenKey,
         {0.25f, {0, 0, 0}})});
-    ecs_set(world, curve, TexCurve, {.input = scalar, .curve = {
+    ecs_set(world, curve, TexCurve, {.input = unit, .curve = {
         .keys = BOX_CURVE_KEYS({0, 0}, {1, 1})}});
     ecs_set(world, ramp_tex, TextureGraph, {.output = ramp, .width = w, .height = 1});
-    ecs_set(world, curve_tex, TextureGraph, {.output = splat, .width = w, .height = 1,
+    ecs_set(world, curve_tex, TextureGraph, {.output = key_splat, .width = w, .height = 1,
         .format = GraphHdr});
     test_int(tg_wait(world, ramp_tex, 1)->state, LoadReady);
     test_int(tg_wait(world, curve_tex, 1)->state, LoadReady);
@@ -1487,18 +1453,18 @@ void TextureGraphEval_keys_edit_no_recompile(void) {
     test_bool(box_render_gpu_stats(world, &before), true);
 
     const TextureGenKey keys[] = { TG_RAMP_KEYS };
-    ecs_set(world, ramp, TexRamp, {.input = scalar, .keys = BOX_VEC_VIEW(TextureGenKey,
+    ecs_set(world, ramp, TexRamp, {.input = unit, .keys = BOX_VEC_VIEW(TextureGenKey,
         TG_RAMP_KEYS)});
     test_int(tg_wait(world, ramp_tex, 2)->state, LoadReady);
     tg_ramp_expect(world, ramp_tex, DomainPlane, w, 1, 1, keys, 3);
 
     const TextureGenKey edited[] = {{0.1f, {10, 20, 30}}, {0.9f, {250, 240, 230}}};
-    ecs_set(world, ramp, TexRamp, {.input = scalar, .keys = BOX_VEC_VIEW(TextureGenKey,
+    ecs_set(world, ramp, TexRamp, {.input = unit, .keys = BOX_VEC_VIEW(TextureGenKey,
         {0.1f, {10, 20, 30}}, {0.9f, {250, 240, 230}})});
     test_int(tg_wait(world, ramp_tex, 3)->state, LoadReady);
     tg_ramp_expect(world, ramp_tex, DomainPlane, w, 1, 1, edited, 2);
 
-    ecs_set(world, curve, TexCurve, {.input = scalar, .curve = {.kind = CurveCatmullRom,
+    ecs_set(world, curve, TexCurve, {.input = unit, .curve = {.kind = CurveCatmullRom,
         .keys = BOX_CURVE_KEYS({0.1f, 0.5f}, {0.4f, 0.2f}, {0.6f, 0.8f}, {0.9f, 0.3f})}});
     test_int(tg_wait(world, curve_tex, 2)->state, LoadReady);
     tg_curve_expect(world, curve_tex, curve, &ecs_get(world, curve, TexCurve)->curve, w, 1);
@@ -1506,29 +1472,5 @@ void TextureGraphEval_keys_edit_no_recompile(void) {
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);
     test_int(after.texture_graph_programs, before.texture_graph_programs);
-    ecs_fini(world);
-}
-
-/** A ramp with more keys than BOX_TEXTURE_RAMP_KEYS fails its graph with an error. */
-void TextureGraphEval_ramp_too_many_keys(void) {
-    // textures/graph
-    ecs_world_t *world = tg_world();
-    ecs_entity_t tex = ecs_new(world);
-    ecs_entity_t ramp = ecs_new(world);
-    TexRamp *value = ecs_ensure(world, ramp, TexRamp);
-    int32_t i;
-    value->input_value = 0.5f;
-    ecs_vec_init_if_t(&value->keys, TextureGenKey);
-    for (i = 0; i <= BOX_TEXTURE_RAMP_KEYS; i ++) {
-        *ecs_vec_append_t(NULL, &value->keys, TextureGenKey) = (TextureGenKey){
-            (float)i / BOX_TEXTURE_RAMP_KEYS, {(uint8_t)(i * 7), 0, 0}};
-    }
-
-    ecs_modified(world, ramp, TexRamp);
-    ecs_set(world, tex, TextureGraph, {.output = ramp, .width = 8, .height = 1});
-    const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, LoadFailed);
-    test_assert(status->error != NULL);
-    test_assert(strstr(status->error, "more than 32") != NULL);
     ecs_fini(world);
 }

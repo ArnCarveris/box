@@ -28,6 +28,7 @@ static ecs_world_t* te_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -165,32 +166,6 @@ static ecs_entity_t te_erosion(
         .octaves = octaves, .lacunarity = 2, .gain = 0.5f, .seed = 7, .scale = 1, .branch = 1});
 
     return node;
-}
-
-void TextureErosion_defaults(void) {
-    // materials/textures
-    ecs_world_t *world = te_world();
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, TexErosion);
-    const TexErosion *erosion = ecs_get(world, e, TexErosion);
-    test_flt(erosion->frequency, 4);
-    test_int(erosion->octaves, 5);
-    test_flt(erosion->lacunarity, 2);
-    test_flt(erosion->gain, 0.5f);
-    test_flt(erosion->scale, 1);
-    test_flt(erosion->branch, 1);
-    test_int(erosion->seed, 0);
-    test_assert(erosion->slope == 0);
-    test_assert(erosion->coords == 0);
-    test_assert(ecs_lookup(world, "box.texture.nodes.Erosion") == ecs_id(TexErosion));
-    test_assert(ecs_lookup(world, "box.texture.nodes.Center") == ecs_id(TexCenter));
-    const TextureNodeKind *kind = ecs_get(world, ecs_id(TexErosion), TextureNodeKind);
-    test_assert(kind != NULL);
-    test_int(kind->output, TexScalar);
-    test_int(kind->input_count, 2);
-    test_bool(kind->neighbourhood, false);
-
-    ecs_fini(world);
 }
 
 void TextureErosion_flat_is_zero(void) {

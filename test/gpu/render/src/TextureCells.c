@@ -40,6 +40,7 @@ static ecs_world_t* tc_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t e = ecs_new(world);
@@ -642,18 +643,19 @@ void TextureCells_sphere_cell_count(void) {
 /** Check that evolve moves the points continuously in a domain: a small change of evolve
  * changes F1 no more than the points can move, a large one moves them.
  *
+ * @param world The world
  * @param domain The domain
  * @param w Width
  * @param h Height
  * @param bound Largest change of F1 for a change of evolve of 0.01
  */
 static void tc_evolve_in(
+    ecs_world_t *world,
     TextureGraphDomain domain,
     int32_t w,
     int32_t h,
     float bound)
 {
-    ecs_world_t *world = tc_world();
     int32_t i, n = w * h;
     double moved = 0;
     TexCells cells = {.count = 16, .jitter = 1, .seed = 21, .evolve_value = 3};
@@ -678,20 +680,16 @@ static void tc_evolve_in(
     ecs_os_free(start);
     ecs_os_free(small_step);
     ecs_os_free(large_step);
+}
+
+/** evolve moves the points of the plane and the sphere continuously: a point moves at most
+ * 0.02 cells per axis for 0.01 of evolve. */
+void TextureCells_evolve(void) {
+    // textures/graph
+    ecs_world_t *world = tc_world();
+    tc_evolve_in(world, DomainPlane, 64, 64, 0.02f * 1.4143f);
+    tc_evolve_in(world, DomainSphere, 64, 32, 0.02f * 1.7321f);
     ecs_fini(world);
-}
-
-/** evolve moves the points of the plane continuously: a point moves at most 0.02 cells per
- * axis for 0.01 of evolve. */
-void TextureCells_evolve_plane(void) {
-    // textures/graph
-    tc_evolve_in(DomainPlane, 64, 64, 0.02f * 1.4143f);
-}
-
-/** evolve moves the points of the sphere continuously. */
-void TextureCells_evolve_sphere(void) {
-    // textures/graph
-    tc_evolve_in(DomainSphere, 64, 32, 0.02f * 1.7321f);
 }
 
 /** The coords input replaces the coordinates of the texel: on the plane a shift by whole
