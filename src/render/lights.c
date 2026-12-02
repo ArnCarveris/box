@@ -1140,7 +1140,7 @@ static void box_lights_views(
                 glm_vec3_copy(sun->position, out->sun);
                 glm_vec3_copy(sun->color, out->sun_color);
                 box_render_cookie_resolve(world,
-                    *ecs_vec_first_t(&list->entities, ecs_entity_t), l->time, &out->cookie);
+                    *ecs_vec_first_t(&list->entities, ecs_entity_t), p->time, &out->cookie);
             }
         } else {
             box_lights_send_default(l, p);
@@ -1529,7 +1529,6 @@ static void BoxRenderExtractLights(
 
     ecs_os_memset_t(&l->stats, 0, box_render_lights_stats_t);
     box_dvec3_copy(p->origin, l->origin);
-    l->time += (double)it->delta_time;
     box_lights_reset(l);
     box_lights_collect_bakes(world, l);
     box_lights_collect_atmospheres(world, l);

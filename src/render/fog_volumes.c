@@ -328,15 +328,13 @@ static void box_fog_record(
  *
  * @param world The world
  * @param l The fog state
- * @param time Seconds the world has advanced in total, the time of the packet
+ * @param p The packet, with the time and render origin of the frame
  */
 static void box_fog_collect(
     ecs_world_t *world,
     box_render_fog_t *l,
-    double time)
+    const box_render_packet_t *p)
 {
-    double origin[3];
-    box_render_origin(world, origin);
     ecs_vec_clear(&l->fog_volumes);
     ecs_iter_t it = ecs_query_iter(world, l->query);
     while (ecs_query_next(&it)) {
@@ -348,7 +346,7 @@ static void box_fog_collect(
             f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
             box_fog_record(&fogs[i], box_transform_world_field(world, &it, transforms, i, &buf),
-                time, origin, &f->record);
+                p->time, p->origin, &f->record);
         }
     }
 }
@@ -460,7 +458,7 @@ void box_render_fog_views(
     const box_fog_volume_t *fogs = NULL;
     int32_t i, j, count = ecs_vec_count(&p->views), fog_count = 0;
     ecs_vec_clear(&l->fog_over_next);
-    box_fog_collect(world, l, p->time);
+    box_fog_collect(world, l, p);
     fogs = ecs_vec_first_t(&l->fog_volumes, box_fog_volume_t);
     fog_count = ecs_vec_count(&l->fog_volumes);
     for (i = 0; i < count; i ++) {

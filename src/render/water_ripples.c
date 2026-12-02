@@ -858,7 +858,7 @@ static void BoxRenderExtractRipples(
     bool *known = queued ? ecs_os_calloc_n(bool, queued) : NULL;
     double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
     l->frame ++;
-    box_render_origin(world, l->origin);
+    box_dvec3_copy(p->origin, l->origin);
     ecs_vec_clear(&l->scenes);
     box_ripples_sources(world, l, delta);
 

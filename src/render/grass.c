@@ -35,20 +35,21 @@ static float box_render_grass_linear(
  *
  * @param world The world
  * @param terrain The terrain
+ * @param origin Render origin of the frame
  * @param out The grass
  * @return Whether the terrain is a Terrain
  */
 static bool box_render_grass_terrain(
     const ecs_world_t *world,
     ecs_entity_t terrain,
+    const double *origin,
     box_render_grass_t *out)
 {
     const Terrain *t = ecs_is_alive(world, terrain) ? ecs_get(world, terrain, Terrain) : NULL;
-    double position[3], origin[3];
+    double position[3];
     float low = BOX_RENDER_GRASS_MIN_HEIGHT, high = BOX_RENDER_GRASS_MAX_HEIGHT;
     if (t) {
         box_terrain_position(world, terrain, position);
-        box_render_origin(world, origin);
         if (t->max_height > t->min_height) {
             low = t->min_height;
             high = t->max_height;
@@ -111,7 +112,7 @@ static void box_render_grass(
     out.terrain = g.terrain;
     out.scene = box_view_scene_of(world, e);
     if (g.terrain) {
-        if (!box_render_grass_terrain(world, g.terrain, &out)) {
+        if (!box_render_grass_terrain(world, g.terrain, p->origin, &out)) {
             goto done;
         }
     } else {

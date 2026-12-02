@@ -177,8 +177,6 @@ typedef struct box_render_lights_t {
                                  *   planar reflection renders the lights of a scene beyond its
                                  *   views */
     box_render_lights_stats_t stats; /**< Counters of the last extract */
-    double time;                /**< Seconds the world advanced over the extracts, in double
-                                 *   precision for the offset of the light cookies */
 } box_render_lights_t;
 
 /** Find the views the point and spot lights are culled against in this frame, from the views of

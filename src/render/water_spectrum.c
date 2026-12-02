@@ -313,7 +313,6 @@ static void box_spectrum_append(
     ecs_entity_t scene)
 {
     double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
-    double origin[3];
     box_render_water_spectrum_t params;
     int32_t c;
     ecs_os_memset_t(&params, 0, box_render_water_spectrum_t);
@@ -352,7 +351,6 @@ static void box_spectrum_append(
         }
     }
 
-    box_render_origin(world, origin);
     box_render_water_spectrum_t *rec = ecs_vec_append_t(
         NULL, &p->water_spectra, box_render_water_spectrum_t);
     *rec = st->params;
@@ -360,8 +358,8 @@ static void box_spectrum_append(
     rec->scene = scene;
     rec->revision = st->revision;
     rec->time = (float)box_render_spectrum_time(p->time);
-    rec->offset[0] = (float)box_spectrum_wrap(origin[0] - st->frame[0], size);
-    rec->offset[1] = (float)box_spectrum_wrap(origin[2] - st->frame[1], size);
+    rec->offset[0] = (float)box_spectrum_wrap(p->origin[0] - st->frame[0], size);
+    rec->offset[1] = (float)box_spectrum_wrap(p->origin[2] - st->frame[1], size);
     rec->height_scale = st->height_scale;
 }
 

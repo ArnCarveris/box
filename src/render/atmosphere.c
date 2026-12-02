@@ -97,7 +97,6 @@ typedef struct box_atmos_planet_order_t {
 typedef struct box_render_atmos_t {
     ecs_query_t *atmospheres;   /**< Atmosphere and Scene(self|up), NULL without box.atmosphere */
     ecs_query_t *clouds;        /**< CloudLayer and Scene(self|up), NULL without box.atmosphere */
-    double time;                /**< Seconds the world advanced in total, the wind time */
     bool clouds_warned;         /**< A scene had more than BOX_CLOUD_LAYER_MAX layers */
     ecs_vec_t scenes;           /**< box_atmos_scene_t */
     ecs_query_t *planets;       /**< PlanetAtmosphere, WorldTransform and Scene(self|up), NULL
@@ -376,10 +375,12 @@ static int box_atmos_cloud_compare(
  *
  * @param world The world
  * @param a The state
+ * @param time Seconds the world advanced in total, the time of the packet
  */
 static void box_atmos_collect_clouds(
     ecs_world_t *world,
-    box_render_atmos_t *a)
+    box_render_atmos_t *a,
+    double time)
 {
     int32_t i, j;
     for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {
@@ -408,7 +409,7 @@ static void box_atmos_collect_clouds(
                 .offset = { c->value.offset[0], c->value.offset[1] },
                 .velocity = { c->value.velocity[0], c->value.velocity[1] }
             };
-            box_render_cookie_offset(&wind, a->time, c->offset);
+            box_render_cookie_offset(&wind, time, c->offset);
         }
     }
 }
@@ -511,9 +512,7 @@ static void box_atmos_collect_planets(
                 const WorldTransform *t = box_transform_world_field(
                     world, &it, transforms, i, &buf);
                 if (t) {
-                    double origin[3];
-                    box_render_origin(world, origin);
-                    box_dvec3_rel(t->position, origin, l->center);
+                    box_dvec3_rel(t->position, p->origin, l->center);
                     l->scale = box_transform_world_scale(t);
                 } else {
                     glm_vec3_zero(l->center);
@@ -573,7 +572,6 @@ static void BoxRenderExtractAtmosphere(
     ecs_world_t *world = it->world;
     box_render_packet_t *p = NULL;
     int32_t i;
-    a->time += (double)it->delta_time;
     if (!a->atmospheres && !ecs_vec_count(&a->scenes) && !ecs_vec_count(&a->planet_luts)) {
         goto done;
     }
@@ -606,7 +604,7 @@ static void BoxRenderExtractAtmosphere(
     }
 
     if (a->clouds) {
-        box_atmos_collect_clouds(world, a);
+        box_atmos_collect_clouds(world, a, p->time);
     }
 
     for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {
@@ -721,16 +719,16 @@ static int32_t box_atmos_clouds_from(
  *
  * @param world The world
  * @param s The LUTs of the scene of the view
+ * @param origin Render origin of the frame
  * @param v The view
  */
 static void box_atmos_view_clouds(
     const ecs_world_t *world,
     const box_atmos_scene_t *s,
+    const double *origin,
     box_render_view_t *v)
 {
     box_render_view_atmos_t *out = &v->atmos;
-    double origin[3];
-    box_render_origin(world, origin);
     out->cloud_count = box_atmos_clouds_from(world, s,
         origin[0] + (double)v->camera_transform[3][0],
         origin[1] + (double)v->camera_transform[3][1],
@@ -742,12 +740,14 @@ static void box_atmos_view_clouds(
  * @param world The world
  * @param lights The state of the light extract
  * @param s The LUTs of the scene of the view
+ * @param origin Render origin of the frame
  * @param v The view
  */
 static void box_atmos_view(
     const ecs_world_t *world,
     const void *lights,
     const box_atmos_scene_t *s,
+    const double *origin,
     box_render_view_t *v)
 {
     const Atmosphere *value = &s->value;
@@ -755,8 +755,6 @@ static void box_atmos_view(
         ? ecs_get(world, v->view, View)
         : NULL;
     box_render_view_atmos_t *out = &v->atmos;
-    double origin[3];
-    box_render_origin(world, origin);
     float camera_y = (float)(origin[1] + (double)v->camera_transform[3][1]);
     float scale = value->night_intensity;
     ecs_os_memset_t(out, 0, box_render_view_atmos_t);
@@ -796,7 +794,7 @@ static void box_atmos_view(
     out->sky = view ? view->lighting.atmosphere : true;
     out->entity = s->entity;
     if (out->sky) {
-        box_atmos_view_clouds(world, s, v);
+        box_atmos_view_clouds(world, s, origin, v);
     }
 }
 
@@ -992,7 +990,7 @@ static void BoxRenderExtractAtmosphereViews(
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         const box_atmos_scene_t *s = box_atmos_find(a, v->scene);
         if (s && s->seen) {
-            box_atmos_view(it->world, lights, s, v);
+            box_atmos_view(it->world, lights, s, p->origin, v);
         }
 
         box_atmos_view_planets(it->world, lights, a, p, v);
