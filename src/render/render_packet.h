@@ -2959,7 +2959,7 @@ typedef struct box_render_backend_t {
                                  *   the extract send everything again */
 } box_render_backend_t;
 
-/** Backend that renders nothing and records what it received, the default backend */
+/** Backend that renders nothing and records what it received, installed by tests */
 typedef struct box_render_null_t {
     int32_t inits;              /**< Calls to init */
     int32_t finis;              /**< Calls to fini */

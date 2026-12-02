@@ -2846,7 +2846,7 @@ void box_render_pause(
 void box_render_sync(
     ecs_world_t *world);
 
-/** Create a packet ring with the null backend.
+/** Create a packet ring with an empty backend that drops every packet.
  *
  * @return The ring, freed by box_render_ring_free
  */
@@ -2908,7 +2908,7 @@ void box_render_ring_set_backend(
 const box_render_backend_t* box_render_ring_backend(
     const box_render_ring_t *ring);
 
-/** Check whether a ring still has the null backend it was created with.
+/** Check whether a ring still has the empty backend it was created with.
  *
  * @param ring The ring
  * @return Whether no backend was set

@@ -1423,8 +1423,7 @@ bool box_render_gpu_shader_result(
 
 box_render_backend_t box_render_gpu_backend(void)
 {
-    box_render_backend_t result = box_render_null_backend(box_render_null_new());
-    result.free = box_render_null_free;
+    box_render_backend_t result = {0};
 
     return result;
 }

@@ -1063,7 +1063,7 @@ const box_render_backend_t* box_render_get_backend(
 /** Render with the GPU backend unless the world was given a backend of its own.
  *
  * The box.surface module calls this when a surface is set, so a world without surfaces never
- * creates a device. Without BOX_RENDER_WGPU the null backend stays.
+ * creates a device. Without BOX_RENDER_WGPU the empty backend stays.
  *
  * @param world The world
  */

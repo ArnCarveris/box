@@ -431,9 +431,6 @@ box_render_ring_t* box_render_ring_new(void)
     result->lock = ecs_os_mutex_new();
     result->can_write = ecs_os_cond_new();
     result->can_read = ecs_os_cond_new();
-    box_render_null_t *null = box_render_null_new();
-    result->backend = box_render_null_backend(null);
-    result->backend.free = box_render_null_free;
     result->backend.generation = result->generation;
 
     return result;

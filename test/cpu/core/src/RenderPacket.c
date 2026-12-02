@@ -763,6 +763,9 @@ void RenderPacket_null_backend_copy_shrinks(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_singleton_set(world, RenderSettings, { .in_flight = 2 });
     extract_large_size = RENDER_PACKET_LARGE;
     ecs_system(world, {

@@ -14,7 +14,7 @@ materials (material.md), effects (effects.md), atmosphere, textures, surfaces.
 | `box.render.Submit` phase | main thread | hands the packet to the ring; `TaskPublish` (box.task) runs after it |
 | backend `render` | render thread, or main thread when `Settings.main_thread` | gpu backend (`box_render_gpu_backend`) or null backend |
 
-- A world uses the null backend until a `Surface` is set or a capture is requested
+- A world uses an empty backend that drops every packet until a `Surface` is set or a capture is requested
   (`box_render_use_gpu`); a world without surfaces never creates a device.
 - Pipelines build in the background; a batch whose pipeline is not ready is skipped that frame.
   Headless runs and frames with a capture wait for their pipelines. Compiling reports the blocking
