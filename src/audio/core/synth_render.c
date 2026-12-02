@@ -2,7 +2,7 @@
  * @file audio/core/synth_render.c
  * @brief The render of the synth source in runs: its envelopes, LFOs and glide into the
  * buffers of a run, a kernel per layer for its oscillators, wavetables, strings, bows and unison
- * voices, then per frame its drive, filters and comb filter.
+ * voices, then a loop per run for its drive, its filter or comb filter and its output.
  */
 
 #include "synth_wave.h"
@@ -622,7 +622,7 @@ static inline double box_audio_synth_speed(
     return d < src->inc_max ? d : src->inc_max;
 }
 
-/** Render a frame of the unison voices of a layer and advance them, with the sweep of its
+/** Render a frame of the unison voices of a layer and advance them, with the phase of its
  * oscillator.
  *
  * @param src The source
@@ -1319,6 +1319,154 @@ static inline bool box_audio_synth_comb_rings(
     return src->comb_ringing;
 }
 
+/** Run a run of the mix of the layers of a source through its drive, in place.
+ *
+ * @param src The source, with a drive
+ * @param run The run
+ * @param n Frames of the run
+ */
+static void box_audio_synth_drive_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t n)
+{
+    int32_t j;
+    for (j = 0; j < n; j ++) {
+        run->left[j] = box_audio_synth_drive_next(src, 0, run->left[j]);
+    }
+
+    for (j = 0; src->stereo && j < n; j ++) {
+        run->right[j] = box_audio_synth_drive_next(src, 1, run->right[j]);
+    }
+}
+
+/** Move the key of a source by a frame of a run after the first, which moved it in its start.
+ *
+ * @param src The source
+ * @param j The frame of the run
+ * @param rate Frames per second
+ */
+static inline void box_audio_synth_key_run(
+    box_audio_synth_source_t *src,
+    int32_t j,
+    float rate)
+{
+    if (j > 0 && src->key_left > 0) {
+        box_audio_synth_key_next(src, rate);
+    }
+}
+
+/** Run a run of the mix of the layers of a source through its filter, in place, the loop of its
+ * kind chosen once per run: per frame the key and the filter envelope move the cutoff, then the
+ * stages of the filter run on each channel.
+ *
+ * @param src The source
+ * @param run The run
+ * @param n Frames of the run
+ * @param tail Whether the comb filter rings on alone, without input
+ * @param rate Frames per second
+ */
+static void box_audio_synth_filter_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t n,
+    bool tail,
+    float rate)
+{
+    float *l = run->left, *r = run->right;
+    bool stereo = src->stereo;
+    int32_t j;
+    if (src->filter == BOX_AUDIO_SYNTH_FORMANT) {
+        for (j = 0; j < n; j ++) {
+            box_audio_synth_key_run(src, j, rate);
+            box_audio_synth_formant_control(src, rate);
+            l[j] = box_audio_formant_next(&src->formant, src->formant.svf, l[j], src->drive);
+            if (stereo) {
+                r[j] = box_audio_formant_next(&src->formant, src->formant.svf_r, r[j],
+                    src->drive);
+            }
+        }
+    } else if (src->filter == BOX_AUDIO_SYNTH_COMB) {
+        for (j = 0; j < n; j ++) {
+            box_audio_synth_key_run(src, j, rate);
+            box_audio_synth_control(src, rate);
+            box_audio_synth_comb_control(src, rate);
+            l[j] = box_audio_synth_comb_next(src, src->comb[0], tail ? 0.0f : l[j]);
+            if (stereo) {
+                r[j] = box_audio_synth_comb_next(src, src->comb[1], tail ? 0.0f : r[j]);
+            }
+        }
+    } else if (src->filter && src->model == BOX_AUDIO_SYNTH_LADDER) {
+        for (j = 0; j < n; j ++) {
+            box_audio_synth_key_run(src, j, rate);
+            box_audio_synth_control(src, rate);
+            l[j] = box_audio_ladder_next(&src->ladder[0], &src->ladder_coefs, l[j]);
+            if (stereo) {
+                r[j] = box_audio_ladder_next(&src->ladder[1], &src->ladder_coefs, r[j]);
+            }
+        }
+    } else if (src->filter) {
+        for (j = 0; j < n; j ++) {
+            box_audio_synth_key_run(src, j, rate);
+            box_audio_synth_control(src, rate);
+            if (src->stages > 1) {
+                l[j] = box_audio_svf_drive(&src->svf[1], src->filter, l[j], src->drive);
+                if (stereo) {
+                    r[j] = box_audio_svf_drive(&src->svf_r[1], src->filter, r[j], src->drive);
+                }
+            }
+
+            l[j] = box_audio_svf_drive(&src->svf[0], src->filter, l[j], src->drive);
+            if (stereo) {
+                r[j] = box_audio_svf_drive(&src->svf_r[0], src->filter, r[j], src->drive);
+            }
+        }
+    } else {
+        for (j = 0; j < n; j ++) {
+            box_audio_synth_key_run(src, j, rate);
+        }
+    }
+}
+
+/** Write a run of the mix of a source to the output of the core: times its amp and its tremolo,
+ * then its pan.
+ *
+ * @param core The core
+ * @param src The source
+ * @param run The run
+ * @param at Frame of the block the run starts at
+ * @param n Frames of the run
+ */
+static void box_audio_synth_out_run(
+    box_audio_core_t *core,
+    const box_audio_synth_source_t *src,
+    const box_audio_synth_run_t *run,
+    int32_t at,
+    int32_t n)
+{
+    float *out_l = core->src_l + at, *out_r = core->src_r + at, l, r;
+    bool stereo = src->stereo;
+    int32_t j;
+    for (j = 0; j < n; j ++) {
+        l = run->left[j] * src->amp;
+        r = run->right[j] * src->amp;
+        if (src->mods) {
+            l = l * run->amp[j];
+            r = r * run->amp[j];
+        }
+
+        if (src->panned) {
+            out_r[j] = box_audio_clean((stereo ? r : l) * run->pan_r[j]);
+            out_l[j] = box_audio_clean(l * run->pan_l[j]);
+        } else {
+            out_l[j] = box_audio_clean(l);
+            if (stereo) {
+                out_r[j] = box_audio_clean(r);
+            }
+        }
+    }
+}
+
 /** Shorten a run of a source to the frames before the window of one of its strings that rings
  * ends, so a string falls silent only in the last frame of a run.
  *
@@ -1350,7 +1498,8 @@ static int32_t box_audio_synth_strings_run(
  * have ended; it moves the glide, the key, the envelopes of the routes and the LFOs, whose
  * control block runs only in the first frame of a run.
  *
- * The other frames advance the envelopes into the levels of the run.
+ * The other frames advance the envelopes into the levels of the run, and the envelopes of the
+ * routes, which only the control block reads.
  *
  * @param core The core
  * @param src The source
@@ -1368,7 +1517,7 @@ static int32_t box_audio_synth_run_start(
 {
     float rate = core->sample_rate;
     bool playing = box_audio_synth_envs_run(src, run, 0, 1) > 0, envs;
-    int32_t n = left < BOX_AUDIO_SYNTH_RUN ? left : BOX_AUDIO_SYNTH_RUN;
+    int32_t n = left < BOX_AUDIO_SYNTH_RUN ? left : BOX_AUDIO_SYNTH_RUN, j;
     if (src->strings) {
         playing = box_audio_synth_strings_play(src, playing);
     }
@@ -1429,6 +1578,10 @@ static int32_t box_audio_synth_run_start(
         n = envs && end < n ? end : n;
     }
 
+    for (j = 1; src->routes && j < n; j ++) {
+        box_audio_synth_route_envs_next(src);
+    }
+
     if (src->mods) {
         src->lfo_control -= n - 1;
     }
@@ -1446,9 +1599,8 @@ int32_t box_audio_synth_render(
     box_audio_synth_source_t *src,
     int32_t frames)
 {
-    float *out_l = core->src_l, *out_r = core->src_r, rate = core->sample_rate;
     box_audio_synth_run_t *run = &core->synth_run;
-    bool stereo = src->stereo, tail;
+    bool tail;
     int32_t i, j, n;
     for (j = 0; j < BOX_AUDIO_SYNTH_RUN; j ++) {
         run->levels[BOX_AUDIO_SYNTH_ENV_FREE][j] = 1;
@@ -1466,85 +1618,12 @@ int32_t box_audio_synth_render(
         }
 
         box_audio_synth_layers_run(src, run, n);
-
-        for (j = 0; j < n; j ++) {
-            float l, r;
-            if (j > 0) {
-                if (src->key_left > 0) {
-                    box_audio_synth_key_next(src, rate);
-                }
-
-                if (src->routes) {
-                    box_audio_synth_route_envs_next(src);
-                }
-            }
-
-            l = run->left[j];
-            r = run->right[j];
-            if (src->has_drive) {
-                l = box_audio_synth_drive_next(src, 0, l);
-                if (stereo) {
-                    r = box_audio_synth_drive_next(src, 1, r);
-                }
-            }
-
-            if (src->filter == BOX_AUDIO_SYNTH_FORMANT) {
-                box_audio_synth_formant_control(src, rate);
-                l = box_audio_formant_next(&src->formant, src->formant.svf, l, src->drive);
-                if (stereo) {
-                    r = box_audio_formant_next(&src->formant, src->formant.svf_r, r,
-                        src->drive);
-                }
-            } else if (src->filter == BOX_AUDIO_SYNTH_COMB) {
-                box_audio_synth_control(src, rate);
-                box_audio_synth_comb_control(src, rate);
-                if (tail) {
-                    l = 0;
-                    r = 0;
-                }
-
-                l = box_audio_synth_comb_next(src, src->comb[0], l);
-                if (stereo) {
-                    r = box_audio_synth_comb_next(src, src->comb[1], r);
-                }
-            } else if (src->filter && src->model == BOX_AUDIO_SYNTH_LADDER) {
-                box_audio_synth_control(src, rate);
-                l = box_audio_ladder_next(&src->ladder[0], &src->ladder_coefs, l);
-                if (stereo) {
-                    r = box_audio_ladder_next(&src->ladder[1], &src->ladder_coefs, r);
-                }
-            } else if (src->filter) {
-                box_audio_synth_control(src, rate);
-                if (src->stages > 1) {
-                    l = box_audio_svf_drive(&src->svf[1], src->filter, l, src->drive);
-                    if (stereo) {
-                        r = box_audio_svf_drive(&src->svf_r[1], src->filter, r, src->drive);
-                    }
-                }
-
-                l = box_audio_svf_drive(&src->svf[0], src->filter, l, src->drive);
-                if (stereo) {
-                    r = box_audio_svf_drive(&src->svf_r[0], src->filter, r, src->drive);
-                }
-            }
-
-            l = l * src->amp;
-            r = r * src->amp;
-            if (src->mods) {
-                l = l * run->amp[j];
-                r = r * run->amp[j];
-            }
-
-            if (src->panned) {
-                out_r[i + j] = box_audio_clean((stereo ? r : l) * run->pan_r[j]);
-                out_l[i + j] = box_audio_clean(l * run->pan_l[j]);
-            } else {
-                out_l[i + j] = box_audio_clean(l);
-                if (stereo) {
-                    out_r[i + j] = box_audio_clean(r);
-                }
-            }
+        if (src->has_drive) {
+            box_audio_synth_drive_run(src, run, n);
         }
+
+        box_audio_synth_filter_run(src, run, n, tail, core->sample_rate);
+        box_audio_synth_out_run(core, src, run, i, n);
     }
 
     return i;
