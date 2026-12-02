@@ -26,7 +26,8 @@ struct Froxel {
     // down, width / (grid.x * tile) and height / (grid.y * tile)
     size: vec4f,
     // x: segment of the rays an apply draw takes, SEGMENT_* of fog_volume.wgsl, y: 1 when the
-    // apply draw also applies the height fog of the view
+    // apply draw also applies the height fog of the view, z: first record of the view in the
+    // records of the packet
     segment: vec4u,
     // depth_plane of the previous frame
     prev_depth_plane: vec4f,

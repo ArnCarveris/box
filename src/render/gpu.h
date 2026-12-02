@@ -2748,12 +2748,15 @@ void box_gpu_fog_volumes_fini(
     box_gpu_t *gpu);
 
 /** Start the fog volume passes of a packet, which fill the buffer of the passes from its start,
- * and release the grids of views that drew no fog volumes for a while.
+ * write the fog volume records of the packet once, and release the grids of views that drew
+ * no fog volumes for a while.
  *
  * @param gpu The backend
+ * @param packet The packet
  */
 void box_gpu_fog_volumes_begin(
-    box_gpu_t *gpu);
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
 
 /** Check whether a view draws fog volumes: it has records and the shader and its compute
  * pipelines exist, so it injects its grid and its forward pass splits around the apply draw.

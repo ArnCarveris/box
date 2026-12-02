@@ -7,17 +7,16 @@
  * compute pass lights every cell for all its volumes blended with its previous frame (inject) and
  * accumulates the cells front to back along every column (integrate). No volumes, no passes.
  *
- * The forward pass ends after the opaque meshes and the sky and continues in a pass that reads
- * the depth, where one fullscreen draw applies the grid before the particles. The uniforms and
- * records of a packet share one buffer; a grid unused for BOX_GPU_FROXELS_IDLE packets is freed.
+ * The forward pass continues after the opaque meshes and the sky in a pass that reads the depth,
+ * where one fullscreen draw applies the grid. Uniforms share a buffer, the records of a packet
+ * another written once; a grid unused for BOX_GPU_FROXELS_IDLE packets is freed.
  */
 
 #include "gpu.h"
 
 #ifdef BOX_RENDER_WGPU
 
-/** Bytes the uniform of a pass takes at the start of its range: the offset alignment of webgpu,
- * so the records after it start at an aligned offset */
+/** Bytes a uniform of a pass takes in the buffer: the offset alignment of webgpu */
 #define BOX_GPU_FOG_UNIFORM_STRIDE (256u)
 
 /** Bytes of the uniform of a pass, Froxel in froxel.wgsl */
@@ -45,7 +44,9 @@ typedef struct box_gpu_fog_uniforms_t {
     float range[4];                 /**< Tile in pixels, view depth of the near plane and of
                                      *   the far end of the grid, 1 for orthographic */
     float size[4];                  /**< Render size and the share of the grid it covers */
-    uint32_t segment[4];            /**< box_gpu_fog_segment_t an apply draw takes */
+    uint32_t segment[4];            /**< box_gpu_fog_segment_t an apply draw takes, whether it
+                                     *   applies the height fog, and the first record of the
+                                     *   view in the records of the packet */
     float prev_depth_plane[4];      /**< depth_plane of the previous frame */
     float prev_range[4];            /**< View depth of the near plane and of the far end of the
                                      *   grid in the previous frame, 1 for orthographic, and 1
@@ -59,6 +60,8 @@ typedef struct box_gpu_froxels_t {
     WGPUTextureView integrated_view; /**< View of integrated */
     uint32_t size[3];               /**< Cells across, down and slices */
     uint64_t used;                  /**< Packet the grid was injected in last */
+    uint64_t derived;               /**< Packet uniforms was derived in */
+    box_gpu_fog_uniforms_t uniforms; /**< Uniform of the passes of the packet, derived once */
     box_gpu_fog_uniforms_t current; /**< Uniform of the last frame the grid was injected in */
     box_gpu_fog_uniforms_t previous; /**< Uniform of the frame before that one */
     float current_distance;         /**< Fog distance of current */
@@ -86,9 +89,11 @@ struct box_gpu_fog_volumes_t {
     int32_t revision;               /**< Revision of the shader of the apply pipelines */
     ecs_map_t grids;                /**< View and target to box_gpu_froxels_t */
     uint64_t packet;                /**< Packets begun */
-    WGPUBuffer buffer;              /**< Uniforms and records of the passes of the packet */
+    WGPUBuffer buffer;              /**< Uniforms of the passes of the packet */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes of the buffer the passes of the packet took */
+    WGPUBuffer records;             /**< The fog volume records of the packet, written once */
+    uint64_t records_size;          /**< Bytes of records */
     WGPUTexture noise;              /**< Noise texture, NULL until a volume with noise draws */
     WGPUTextureView noise_view;     /**< View of the noise texture */
     WGPUTexture placeholder;        /**< Texture of one texel views without noise bind */
@@ -517,6 +522,7 @@ void box_gpu_fog_volumes_fini(
     WGPUComputePipeline pipelines[2] = { f->inject, f->integrate };
     box_gpu_compute_pipelines_release(pipelines, 2);
     BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(f->records, wgpuBufferRelease);
     BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(f->noise, wgpuTextureRelease);
 
@@ -539,7 +545,8 @@ done:
 }
 
 void box_gpu_fog_volumes_begin(
-    box_gpu_t *gpu)
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
     if (!f) {
@@ -548,6 +555,27 @@ void box_gpu_fog_volumes_begin(
 
     f->used = 0;
     f->packet ++;
+    uint64_t records = (uint64_t)ecs_vec_count(&packet->fog_volumes) *
+        sizeof(box_render_fog_volume_t);
+    if (records && records > f->records_size) {
+        uint64_t size = f->records_size ? f->records_size : BOX_GPU_FOG_BUFFER_MIN;
+        while (size < records) {
+            size *= 2;
+        }
+
+        BOX_GPU_RELEASE(f->records, wgpuBufferRelease);
+        f->records = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+            .size = size
+        });
+        f->records_size = size;
+    }
+
+    if (records) {
+        wgpuQueueWriteBuffer(gpu->queue, f->records, 0, ecs_vec_first(&packet->fog_volumes),
+            (size_t)records);
+    }
+
     ecs_map_iter_t it = ecs_map_iter(&f->grids);
     while (ecs_map_next(&it)) {
         box_gpu_froxels_t *g = ecs_map_ptr(&it);
@@ -705,7 +733,7 @@ bool box_gpu_fog_volumes_ready(
         box_gpu_fog_compute_pipelines(gpu);
 }
 
-/** Make room for the uniform and the records of a pass in the buffer of the packet, replacing
+/** Make room for the uniforms of a pass in the buffer of the packet, replacing
  * the buffer with a larger one when they do not fit; earlier passes keep the old one through
  * their bind groups.
  *
@@ -726,10 +754,8 @@ static uint64_t box_gpu_fog_reserve(
         }
 
         BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
-
         f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_Storage |
-                WGPUBufferUsage_CopyDst,
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
             .size = size
         });
         f->size = size;
@@ -742,17 +768,15 @@ static uint64_t box_gpu_fog_reserve(
     return offset;
 }
 
-/** Fill the uniform of a pass of a view in a target.
+/** Fill the uniform of the passes of a view in a target, for the full segment.
  *
  * @param t The target, whose size the projection and the grid follow
  * @param v The view
- * @param segment The segment an apply draw takes, FULL for the compute passes
  * @param u Receives the uniform
  */
 static void box_gpu_fog_uniforms(
     const box_gpu_target_t *t,
     const box_render_view_t *v,
-    box_gpu_fog_segment_t segment,
     box_gpu_fog_uniforms_t *u)
 {
     mat4 proj, view_proj;
@@ -787,7 +811,8 @@ static void box_gpu_fog_uniforms(
     u->size[1] = (float)height;
     u->size[2] = (float)width / (float)(grid[0] * grid[2]);
     u->size[3] = (float)height / (float)(grid[1] * grid[2]);
-    u->segment[0] = (uint32_t)segment;
+    u->segment[0] = BOX_GPU_FOG_SEGMENT_FULL;
+    u->segment[2] = (uint32_t)v->fog_first;
 }
 
 /** Create the integrated 3D texture of the grid that the compute stage writes and the passes
@@ -872,6 +897,34 @@ static box_gpu_froxels_t* box_gpu_froxels_get(
     return result;
 }
 
+/** Get the grid of a view in a target with the uniform of its passes, derived once per packet.
+ *
+ * @param gpu The backend
+ * @param t The target, whose size the projection and the grid follow
+ * @param v The view
+ * @return The grid
+ */
+static box_gpu_froxels_t* box_gpu_froxels_of(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v)
+{
+    box_gpu_fog_volumes_t *f = gpu->fog_volumes;
+    box_gpu_froxels_t *result = ecs_map_get_deref(
+        &f->grids, box_gpu_froxels_t, box_gpu_froxels_key(t, v));
+    box_gpu_fog_uniforms_t u;
+    if (result && result->derived == f->packet) {
+        goto done;
+    }
+
+    box_gpu_fog_uniforms(t, v, &u);
+    result = box_gpu_froxels_get(gpu, t, v, u.grid);
+    result->uniforms = u;
+    result->derived = f->packet;
+done:
+    return result;
+}
+
 /** Check whether the blended draws of a view fog themselves with its grid: a lit view, not an
  * impostor frame, that draws fog volumes in a target.
  *
@@ -894,21 +947,20 @@ void box_gpu_fog_volumes_uniforms(
     const box_render_view_t *v,
     box_gpu_view_uniforms_t *u)
 {
-    box_gpu_fog_uniforms_t f;
     glm_vec4_zero(u->fog_grid);
     glm_vec4_zero(u->fog_range);
     if (!box_gpu_fog_blends(gpu, t, v)) {
         goto done;
     }
 
-    box_gpu_fog_uniforms(t, v, BOX_GPU_FOG_SEGMENT_FULL, &f);
-    u->fog_grid[0] = f.size[2];
-    u->fog_grid[1] = f.size[3];
-    u->fog_grid[2] = (float)f.grid[2];
+    const box_gpu_fog_uniforms_t *f = &box_gpu_froxels_of(gpu, t, v)->uniforms;
+    u->fog_grid[0] = f->size[2];
+    u->fog_grid[1] = f->size[3];
+    u->fog_grid[2] = (float)f->grid[2];
     u->fog_grid[3] = 1.0f;
-    u->fog_range[0] = f.range[1];
-    u->fog_range[1] = f.range[2];
-    u->fog_range[2] = f.range[3];
+    u->fog_range[0] = f->range[1];
+    u->fog_range[1] = f->range[2];
+    u->fog_range[2] = f->range[3];
 done:
     return;
 }
@@ -919,11 +971,9 @@ WGPUTextureView box_gpu_fog_volumes_grid_view(
     const box_render_view_t *v)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    box_gpu_fog_uniforms_t u;
     WGPUTextureView result = f->no_grid_view;
     if (box_gpu_fog_blends(gpu, t, v)) {
-        box_gpu_fog_uniforms(t, v, BOX_GPU_FOG_SEGMENT_FULL, &u);
-        result = box_gpu_froxels_get(gpu, t, v, u.grid)->integrated_view;
+        result = box_gpu_froxels_of(gpu, t, v)->integrated_view;
     }
 
     return result;
@@ -1042,8 +1092,8 @@ void box_gpu_fog_volumes_inject(
         }
     }
 
-    box_gpu_fog_uniforms(t, v, BOX_GPU_FOG_SEGMENT_FULL, &u);
-    box_gpu_froxels_t *g = box_gpu_froxels_get(gpu, t, v, u.grid);
+    box_gpu_froxels_t *g = box_gpu_froxels_of(gpu, t, v);
+    u = g->uniforms;
     box_gpu_history_desc_t desc = {
         .target = t->handle,
         .view = v->view,
@@ -1060,22 +1110,10 @@ void box_gpu_fog_volumes_inject(
     }
 
     box_gpu_froxels_history(g, packet, box_render_fog_distance(v->fog_distance), h.valid, &u);
-    uint64_t records = (uint64_t)v->fog_count * sizeof(box_render_fog_volume_t);
-    uint64_t offset = box_gpu_fog_reserve(gpu, BOX_GPU_FOG_UNIFORM_STRIDE + records);
-    uint8_t *block = ecs_os_calloc((ecs_size_t)(BOX_GPU_FOG_UNIFORM_STRIDE + records));
-    ecs_os_memcpy(block, &u, sizeof(u));
-    ecs_os_memcpy(block + BOX_GPU_FOG_UNIFORM_STRIDE, fogs, (ecs_size_t)records);
-    wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset, block,
-        (size_t)(BOX_GPU_FOG_UNIFORM_STRIDE + records));
-    ecs_os_free(block);
-
+    uint64_t offset = box_gpu_fog_reserve(gpu, BOX_GPU_FOG_UNIFORM_STRIDE);
+    wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry inject[7] = {
-        {
-            .binding = 0,
-            .buffer = f->buffer,
-            .offset = offset + BOX_GPU_FOG_UNIFORM_STRIDE,
-            .size = records
-        },
+        { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         {
             .binding = 1,
             .buffer = f->buffer,
@@ -1174,7 +1212,8 @@ bool box_gpu_fog_volumes_draw(
         goto done;
     }
 
-    box_gpu_fog_uniforms(t, v, segment, &u);
+    u = g->uniforms;
+    u.segment[0] = (uint32_t)segment;
     if (segment == BOX_GPU_FOG_SEGMENT_FULL &&
         box_gpu_effects_height_fog(gpu, t, packet, v, &height, &sky))
     {
@@ -1182,24 +1221,15 @@ bool box_gpu_fog_volumes_draw(
         g->height_fog = f->packet;
     }
 
-    uint64_t records = (uint64_t)v->fog_count * sizeof(box_render_fog_volume_t);
-    uint64_t offset = box_gpu_fog_reserve(gpu, 2 * BOX_GPU_FOG_UNIFORM_STRIDE + records);
+    uint64_t offset = box_gpu_fog_reserve(gpu, 2 * BOX_GPU_FOG_UNIFORM_STRIDE);
     wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset, &u, sizeof(u));
     if (u.segment[1]) {
         wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
             &height, sizeof(height));
     }
 
-    wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset + 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
-        ecs_vec_get_t(&packet->fog_volumes, box_render_fog_volume_t, v->fog_first),
-        (size_t)records);
     WGPUBindGroupEntry entries[8] = {
-        {
-            .binding = 0,
-            .buffer = f->buffer,
-            .offset = offset + 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
-            .size = records
-        },
+        { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         {
             .binding = 1,
             .buffer = f->buffer,
