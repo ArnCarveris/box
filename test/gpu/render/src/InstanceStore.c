@@ -26,6 +26,7 @@ static ecs_world_t* world_new(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -699,6 +700,7 @@ void InstanceStore_plain_pages_bind_no_surface_buffer(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 

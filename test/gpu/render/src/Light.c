@@ -23,6 +23,7 @@ void Light_point_light_reaches_its_range(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -70,6 +71,7 @@ void Light_point_light_color(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -122,6 +124,7 @@ void Light_spot_light_cone(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -169,6 +172,7 @@ void Light_directional_light_direction(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -223,6 +227,7 @@ void Light_lights_replace_default_sun(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -282,6 +287,7 @@ void Light_light_scoped_to_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -332,6 +338,7 @@ void Light_nested_scene_keeps_its_lights(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t outer = ecs_new(world);
@@ -382,6 +389,7 @@ void Light_lighting_disabled_is_unlit(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -436,6 +444,7 @@ void Light_ambient_light_of_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -501,6 +510,7 @@ void Light_intensity_zero_lights_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -544,6 +554,7 @@ void Light_moved_light_follows_transform(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -596,6 +607,7 @@ void Light_many_point_lights(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -701,6 +713,7 @@ void Light_cluster_lists_every_light(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -752,6 +765,7 @@ void Light_spot_light_lights_its_whole_cone(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -801,6 +815,7 @@ void Light_point_light_inverse_square(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -887,6 +902,7 @@ void Light_directional_light_irradiance_unit(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -937,6 +953,7 @@ void Light_point_light_fades_smoothly_to_range(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -989,6 +1006,7 @@ void Light_cluster_list_grows_to_every_light(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1043,6 +1061,7 @@ void Light_cluster_list_kept_per_target(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1080,7 +1099,7 @@ void Light_cluster_list_kept_per_target(void) {
     ecs_entity_t texture = ecs_new(world);
     ecs_entity_t ui = ecs_new(world);
     ecs_set(world, ui, Surface, {.width = 16, .height = 16, .texture = texture,
-        .view_root = root});
+        .view_root = root, .resolution_scale = 1});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "targets.png",
         .resolution_scale = 1});
@@ -1124,6 +1143,7 @@ static ecs_world_t* cluster_flash_world(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);

@@ -74,6 +74,7 @@ void LightModes_realtime_light_left_out_of_bake(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -189,6 +190,7 @@ void LightModes_baked_light_only_in_probes(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -278,6 +280,7 @@ void LightModes_modes_identical_without_bake(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t camera = ecs_new(world);
@@ -352,6 +355,7 @@ void LightModes_mode_change_rebakes_reach(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -412,6 +416,7 @@ void LightModes_baked_sun_leaves_shadows_to_next(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_singleton_set(world, LightBake, {.probe_spacing = 10, .bounds_padding = 0,
@@ -480,6 +485,7 @@ void LightModes_first_realtime_light_drops_default_sun(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -552,6 +558,7 @@ void LightModes_baked_light_lights_probes_like_mixed(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -646,6 +653,7 @@ void LightModes_captures_follow_first_non_realtime_sun(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_singleton_set(world, LightBake, {.probe_spacing = 1, .bounds_padding = 0,

@@ -76,6 +76,7 @@ void Bounces_zero_bounces_bakes_one_pass(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -126,6 +127,7 @@ void Bounces_out_of_range_bakes_nothing(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_singleton_set(world, LightBake, {.probe_spacing = 2, .bounds_padding = 0.5f,
@@ -176,6 +178,7 @@ void Bounces_changing_bounces_restarts(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -277,6 +280,7 @@ void Bounces_image_stable_once_converged(void) {
     ecs_set(world, lamp, Emissive, {.strength = 8, .color = {255, 255, 255}});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/stable.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -372,6 +376,7 @@ void Bounces_view_keeps_last_complete_pass(void) {
     ecs_set(world, lamp, Emissive, {.strength = 8, .color = {255, 255, 255}});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/passes.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -455,6 +460,7 @@ void Bounces_far_end_brightens_with_bounces(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -562,6 +568,7 @@ void Bounces_colored_walls_bleed_with_bounces(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);

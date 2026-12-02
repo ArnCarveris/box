@@ -51,6 +51,7 @@ static ecs_world_t* impostor_world(
     ecs_singleton_set(world, Scene, {.shader_features.Extended.alpha_cutout = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     box_render_use_gpu(world);

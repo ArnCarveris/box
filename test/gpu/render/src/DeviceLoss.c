@@ -53,6 +53,7 @@ void DeviceLoss_pipeline_error_keeps_previous(void) {
     ecs_singleton_set(world, FileWatch, {.interval = -1});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -120,6 +121,7 @@ void DeviceLoss_lost_device_recovers(void) {
     ecs_singleton_set(world, RenderSettings, {.in_flight = 3});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     const char *tmp = ecs_singleton_get(world, AppStatus)->tmp_dir;
     char *file = flecs_asprintf("%s/stripes.png", tmp);

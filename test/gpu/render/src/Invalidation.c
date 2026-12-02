@@ -19,6 +19,7 @@ void Invalidation_static_move_rebakes_nearby_probes(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -110,6 +111,7 @@ void Invalidation_dynamic_move_rebakes_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -164,6 +166,7 @@ void Invalidation_point_light_change_limited_to_range(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -231,6 +234,7 @@ void Invalidation_directional_light_change_rebakes_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -292,6 +296,7 @@ void Invalidation_removed_and_recolored_shapes_rebake(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -388,6 +393,7 @@ void Invalidation_moved_emissive_leaves_no_light_behind(void) {
             .shader_features.Extended.diffuse_transmission = true});
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -486,6 +492,7 @@ void Invalidation_requeued_probes_keep_values(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/keep.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -596,6 +603,7 @@ void Invalidation_edge_changes_keep_the_volume(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/edge.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -720,6 +728,7 @@ void Invalidation_deleting_uncaptured_shapes_rebakes_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -781,6 +790,7 @@ void Invalidation_parent_opacity_and_prefab_textures_rebake(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -857,6 +867,7 @@ void Invalidation_newly_valid_probe_hidden_until_baked(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/valid.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -959,6 +970,7 @@ void Invalidation_full_rebakes_keep_values(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
         char *path = flecs_asprintf("%s/full.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
         app = ecs_singleton_get_mut(world, App);
@@ -1066,6 +1078,7 @@ void Invalidation_tint_rebakes_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -1134,6 +1147,7 @@ void Invalidation_bake_ignores_tint(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *path = flecs_asprintf("%s/bake_tint.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     app = ecs_singleton_get_mut(world, App);
@@ -1204,6 +1218,7 @@ void Invalidation_same_transform_rebakes_nothing(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -1266,6 +1281,7 @@ void Invalidation_moved_caster_matches_fresh_bake(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);

@@ -199,6 +199,7 @@ void LightBake_scene_renders_identically(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_entity_t scene = ecs_new(world);
@@ -253,6 +254,7 @@ void LightBake_projected_anchor_not_baked(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t scene = ecs_new(world);
@@ -760,6 +762,7 @@ void LightBake_compute_follows_checkbox(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     char *widgets = box_app_locate("test/assets/ui/widgets.flecs");
     test_assert(ecs_script(world, {
