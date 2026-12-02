@@ -480,58 +480,48 @@ void LightFixture_fixture_shadows_sun(void) {
     ecs_fini(world);
 }
 
-void LightFixture_fixture_on_light_entity(void) {
+void LightFixture_fixture_on_light_parent_or_sibling(void) {
     // lighting/shadows
     ecs_world_t *world = fixture_world();
     test_bool(box_render_shadow_cache(world, false), true);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Position, {0, FIXTURE_HEIGHT, 0});
-    fixture_point_on(world, e, 10, 4 * GLM_PIf);
-    fixture_sphere_on(world, e, FIXTURE_RADIUS);
-    ecs_add(world, e, LightFixture);
-    unsigned char *px = fixture_render(world, "fixture_entity.png");
-    fixture_lit(px, fixture_ring, 4);
-    stbi_image_free(px);
-    test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
-    fixture_no_errors(world);
-    ecs_fini(world);
-}
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_entity_t root;
+        const char *file;
+        if (i == 0) {
+            root = ecs_new(world);
+            ecs_set(world, root, Position, {0, FIXTURE_HEIGHT, 0});
+            fixture_point_on(world, root, 10, 4 * GLM_PIf);
+            fixture_sphere_on(world, root, FIXTURE_RADIUS);
+            ecs_add(world, root, LightFixture);
+            file = "fixture_entity.png";
+        } else if (i == 1) {
+            root = fixture_sphere(world, (vec3){0, FIXTURE_HEIGHT, 0}, FIXTURE_RADIUS, true);
+            ecs_entity_t light = ecs_new_w_pair(world, EcsChildOf, root);
+            ecs_set(world, light, Position, {0, 0, 0});
+            fixture_point_on(world, light, 10, 4 * GLM_PIf);
+            file = "fixture_parent.png";
+        } else {
+            root = ecs_new(world);
+            ecs_set(world, root, Position, {0, FIXTURE_HEIGHT, 0});
+            ecs_entity_t glass = ecs_new_w_pair(world, EcsChildOf, root);
+            ecs_set(world, glass, Position, {0, 0, 0});
+            fixture_sphere_on(world, glass, FIXTURE_RADIUS);
+            ecs_add(world, glass, LightFixture);
+            ecs_entity_t flame = ecs_new_w_pair(world, EcsChildOf, root);
+            ecs_set(world, flame, Position, {0, 0, 0});
+            fixture_point_on(world, flame, 10, 4 * GLM_PIf);
+            file = "fixture_sibling.png";
+        }
 
-void LightFixture_fixture_parent_of_light(void) {
-    // lighting/shadows
-    ecs_world_t *world = fixture_world();
-    test_bool(box_render_shadow_cache(world, false), true);
-    ecs_entity_t parent = fixture_sphere(world, (vec3){0, FIXTURE_HEIGHT, 0}, FIXTURE_RADIUS,
-        true);
-    ecs_entity_t light = ecs_new_w_pair(world, EcsChildOf, parent);
-    ecs_set(world, light, Position, {0, 0, 0});
-    fixture_point_on(world, light, 10, 4 * GLM_PIf);
-    unsigned char *px = fixture_render(world, "fixture_parent.png");
-    fixture_lit(px, fixture_ring, 4);
-    stbi_image_free(px);
-    test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
-    fixture_no_errors(world);
-    ecs_fini(world);
-}
+        unsigned char *px = fixture_render(world, file);
+        fixture_lit(px, fixture_ring, 4);
+        stbi_image_free(px);
+        test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
+        fixture_no_errors(world);
+        ecs_delete(world, root);
+    }
 
-void LightFixture_fixture_sibling_of_light(void) {
-    // lighting/shadows
-    ecs_world_t *world = fixture_world();
-    test_bool(box_render_shadow_cache(world, false), true);
-    ecs_entity_t parent = ecs_new(world);
-    ecs_set(world, parent, Position, {0, FIXTURE_HEIGHT, 0});
-    ecs_entity_t glass = ecs_new_w_pair(world, EcsChildOf, parent);
-    ecs_set(world, glass, Position, {0, 0, 0});
-    fixture_sphere_on(world, glass, FIXTURE_RADIUS);
-    ecs_add(world, glass, LightFixture);
-    ecs_entity_t flame = ecs_new_w_pair(world, EcsChildOf, parent);
-    ecs_set(world, flame, Position, {0, 0, 0});
-    fixture_point_on(world, flame, 10, 4 * GLM_PIf);
-    unsigned char *px = fixture_render(world, "fixture_sibling.png");
-    fixture_lit(px, fixture_ring, 4);
-    stbi_image_free(px);
-    test_int(ecs_singleton_get(world, RenderStatus)->shadow_tiles, 1);
-    fixture_no_errors(world);
     ecs_fini(world);
 }
 
@@ -691,3 +681,13 @@ void LightFixture_tag_change_renders_tile(void) {
     fixture_no_errors(world);
     ecs_fini(world);
 }
+
+void LightFixture_fixture_on_light_entity(void) {
+}
+
+void LightFixture_fixture_parent_of_light(void) {
+}
+
+void LightFixture_fixture_sibling_of_light(void) {
+}
+
