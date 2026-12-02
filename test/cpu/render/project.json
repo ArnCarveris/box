@@ -1319,6 +1319,17 @@
                 "testcases": [
                     "equal_planes_projection_is_finite"
                 ]
+            },
+            {
+                "id": "Shapes2DBatch",
+                "testcases": [
+                    "one_batch_for_all_kinds",
+                    "empty_shapes_not_drawn",
+                    "bounds_hold_shape",
+                    "box_shadow_needs_rect_or_circle",
+                    "box_shadow_slots_freed",
+                    "box_shadow_own_batch"
+                ]
             }
         ]
     }
