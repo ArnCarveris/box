@@ -92,6 +92,20 @@ size_t box_gpu_mesh_vertex_constants(
 void box_gpu_draw_init(
     box_gpu_t *gpu);
 
+/** Create the maps of the meshes and buffers and the pages of the mesh pool.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_resources_init(
+    box_gpu_t *gpu);
+
+/** Release the meshes, the buffers and the mesh pool.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_resources_fini(
+    box_gpu_t *gpu);
+
 /** Release the meshes, buffers, pipelines and layouts of the forward pass.
  *
  * @param gpu The backend
