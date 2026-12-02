@@ -355,20 +355,7 @@ static box_gpu_tg_entry_t* box_gpu_tg_cache_take(
     result = ecs_os_calloc_t(box_gpu_tg_entry_t);
     result->hash = hash;
     result->sampling = graph->sampling[node];
-    result->value.width = w;
-    result->value.height = h;
-    result->value.format = format;
-    result->value.texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_StorageBinding | WGPUTextureUsage_TextureBinding |
-            WGPUTextureUsage_CopySrc,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { w, h, 1 },
-        .format = format,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    result->value.view = wgpuTextureCreateView(result->value.texture, NULL);
-    result->bytes = (uint64_t)w * h * box_gpu_tg_texel_size(format);
+    result->bytes = box_gpu_tg_pooled_init(gpu, &result->value, w, h, format);
     ecs_map_insert_ptr(&tg->cache, hash, result);
     gpu->texture_graph_cached_bytes += result->bytes;
     gpu->texture_graph_cached ++;
@@ -436,8 +423,7 @@ static void box_gpu_tg_entry_free(
     box_gpu_tg_entry_t *e)
 {
     ecs_map_remove(&tg->cache, e->hash);
-    wgpuTextureViewRelease(e->value.view);
-    wgpuTextureRelease(e->value.texture);
+    box_gpu_tg_pooled_fini(&e->value);
     gpu->texture_graph_cached_bytes -= e->bytes;
     gpu->texture_graph_cached --;
     ecs_os_free(e);

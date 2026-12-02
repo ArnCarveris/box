@@ -683,6 +683,31 @@ void box_gpu_tg_read_fail(
     box_gpu_texgraphs_t *tg,
     int32_t index);
 
+/** Create the one level storage texture of an intermediate, a cached value or a key image and
+ * its view.
+ *
+ * @param gpu The backend
+ * @param p The image to fill in
+ * @param width Width
+ * @param height Height
+ * @param format Format
+ * @return Bytes of the texture
+ */
+uint64_t box_gpu_tg_pooled_init(
+    box_gpu_t *gpu,
+    box_gpu_tg_pooled_t *p,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format);
+
+/** Release the texture and the view of an intermediate, a cached value or a key image.
+ *
+ * @param p The image, its texture NULL when it has none
+ * @return Bytes of the released texture, 0 when it had none
+ */
+uint64_t box_gpu_tg_pooled_fini(
+    box_gpu_tg_pooled_t *p);
+
 /** Take a pooled intermediate of a size and format, creating it when none is free.
  *
  * @param gpu The backend
