@@ -12,6 +12,10 @@
 /** Frames between two updates of the coefficients of a filter whose cutoff an envelope moves */
 #define BOX_AUDIO_SYNTH_CONTROL 8
 
+/** Most frames of a run of a synth source: frames it renders together, over which no control
+ * block runs after the first */
+#define BOX_AUDIO_SYNTH_RUN 32
+
 /** Largest share of the sample rate an oscillator plays at, under Nyquist with room for the
  * correction of the band limited waves */
 #define BOX_AUDIO_SYNTH_NYQUIST 0.48
