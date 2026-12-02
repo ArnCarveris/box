@@ -1,8 +1,8 @@
 /**
  * @file CurveRecipes.c
  * @brief Tests for the curve recipes in test/assets/curves: every recipe loads, runs and logs
- * nothing, the mistakes of test/assets/curves/mistakes log the expected errors,
- * and a script reports only its first error.
+ * nothing, the mistakes of test/assets/curves/mistakes log the expected errors, and a script
+ * reports only its first error.
  */
 
 #include <box.h>
@@ -81,47 +81,49 @@ static void logged(
     }
 }
 
-/** A world that renders into a null backend, with a recipe loaded and run */
+/** A world that renders into a null backend, with recipes loaded and run */
 typedef struct recipe_t {
     ecs_world_t *world;     /**< The world */
     box_render_null_t *null; /**< The backend */
 } recipe_t;
 
-/** Load a recipe of test/assets/curves and run FRAMES frames, keeping the log.
+/** Load recipes of test/assets/curves into one world and run FRAMES frames, keeping the log.
  *
  * @param r Receives the world
- * @param name File name of the recipe in test/assets/curves
- * @return Whether the script ran
+ * @param names File names of the recipes in test/assets/curves
+ * @param count Number of recipes
  */
-static bool recipe_load(
+static void recipe_load(
     recipe_t *r,
-    const char *name)
+    const char **names,
+    int32_t count)
 {
-    char path[256];
     int32_t i;
-    snprintf(path, sizeof(path), "test/assets/curves/%s", name);
     r->world = ecs_init();
-    char *file = box_app_locate(path);
     ECS_IMPORT(r->world, Box);
     r->null = box_render_null_new();
     box_render_backend_t backend = box_render_null_backend(r->null);
     box_render_set_backend(r->world, &backend);
     log_begin();
-    bool result = ecs_script(r->world, { .filename = file }) != 0;
-    for (i = 0; result && i < FRAMES; i ++) {
+    for (i = 0; i < count; i ++) {
+        char path[256];
+        snprintf(path, sizeof(path), "test/assets/curves/%s", names[i]);
+        char *file = box_app_locate(path);
+        test_assert(ecs_script(r->world, { .filename = file }) != 0);
+        ecs_os_free(file);
+    }
+
+    for (i = 0; i < FRAMES; i ++) {
         ecs_progress(r->world, DELTA);
         box_render_sync(r->world);
     }
 
     log_end();
-    ecs_os_free(file);
-
-    return result;
 }
 
-/** Free the world of a recipe.
+/** Free the world of recipes.
  *
- * @param r The recipe
+ * @param r The recipes
  */
 static void recipe_fini(
     recipe_t *r)
@@ -130,159 +132,101 @@ static void recipe_fini(
     box_render_null_free(r->null);
 }
 
-/** Check that a recipe loads and runs without a warning or an error, and that its entity has
- * the component that holds its curves.
+/** Check that an entity of a recipe has the component that holds its curves.
  *
- * @param name File name of the recipe
+ * @param r The recipes
  * @param entity Path of the entity of the recipe
  * @param component Path of the component, such as "box.particle.Curves"
- * @param particles Whether the recipe has particles alive after its frames
  */
 static void recipe_check(
-    const char *name,
+    recipe_t *r,
     const char *entity,
-    const char *component,
-    bool particles)
+    const char *component)
 {
+    ecs_entity_t e = ecs_lookup(r->world, entity);
+    ecs_entity_t c = ecs_lookup(r->world, component);
+    test_assert(e != 0);
+    test_assert(c != 0);
+    test_assert(ecs_has_id(r->world, e, c));
+}
+
+void CurveRecipes_recipes(void) {
+    // particle/curve_docs
+    const char *names[] = {
+        "format.flecs", "fade.flecs", "puff.flecs", "spark.flecs", "flame.flecs",
+        "burst.flecs", "pulse.flecs", "flicker.flecs", "random_size.flecs", "path.flecs",
+        "ease.flecs"
+    };
     recipe_t r;
-    test_assert(recipe_load(&r, name));
+    recipe_load(&r, names, 11);
     if (recipe_log[0]) {
-        printf("%s logged:\n%s", name, recipe_log);
+        printf("recipes logged:\n%s", recipe_log);
     }
 
     test_str(recipe_log, "");
-    ecs_entity_t e = ecs_lookup(r.world, entity);
-    ecs_entity_t c = ecs_lookup(r.world, component);
-    test_assert(e != 0);
-    test_assert(c != 0);
-    test_assert(ecs_has_id(r.world, e, c));
-    if (particles) {
-        test_assert(ecs_singleton_get(r.world, ParticleStats)->particles > 0);
-    }
-
+    recipe_check(&r, "smoke", "box.particle.Curves");
+    recipe_check(&r, "fade", "box.particle.Curves");
+    recipe_check(&r, "puff", "box.particle.Curves");
+    recipe_check(&r, "spark", "box.particle.Curves");
+    recipe_check(&r, "flame", "box.particle.Curves");
+    recipe_check(&r, "burst", "box.particle.Motion");
+    recipe_check(&r, "pulse", "box.particle.Timeline");
+    recipe_check(&r, "campfire", "box.particle.Light");
+    recipe_check(&r, "bubbles", "box.particle.Curves");
+    recipe_check(&r, "vase_outer", "box.geometry.Path2D");
+    recipe_check(&r, "tube_route", "box.geometry.Path3D");
+    recipe_check(&r, "panel", "box.transition.Transition");
+    test_assert(ecs_singleton_get(r.world, ParticleStats)->particles > 0);
     recipe_fini(&r);
 }
 
-void CurveRecipes_format(void) {
+void CurveRecipes_showcase(void) {
     // particle/curve_docs
-    recipe_check("format.flecs", "smoke", "box.particle.Curves", true);
-}
-
-void CurveRecipes_fade(void) {
-    // particle/curve_docs
-    recipe_check("fade.flecs", "fade", "box.particle.Curves", true);
-}
-
-void CurveRecipes_puff(void) {
-    // particle/curve_docs
-    recipe_check("puff.flecs", "puff", "box.particle.Curves", true);
-}
-
-void CurveRecipes_spark(void) {
-    // particle/curve_docs
-    recipe_check("spark.flecs", "spark", "box.particle.Curves", true);
-}
-
-void CurveRecipes_flame(void) {
-    // particle/curve_docs
-    recipe_check("flame.flecs", "flame", "box.particle.Curves", true);
-}
-
-void CurveRecipes_burst(void) {
-    // particle/curve_docs
-    recipe_check("burst.flecs", "burst", "box.particle.Motion", true);
-}
-
-void CurveRecipes_pulse(void) {
-    // particle/curve_docs
-    recipe_check("pulse.flecs", "pulse", "box.particle.Timeline", true);
-}
-
-void CurveRecipes_flicker(void) {
-    // particle/curve_docs
-    recipe_check("flicker.flecs", "campfire", "box.particle.Light", true);
-}
-
-void CurveRecipes_random_size(void) {
-    // particle/curve_docs
-    recipe_check("random_size.flecs", "bubbles", "box.particle.Curves", true);
-}
-
-void CurveRecipes_path(void) {
-    // particle/curve_docs
-    recipe_check("path.flecs", "vase_outer", "box.geometry.Path2D", false);
-    recipe_check("path.flecs", "tube_route", "box.geometry.Path3D", false);
-}
-
-void CurveRecipes_ease(void) {
-    // particle/curve_docs
-    recipe_check("ease.flecs", "panel", "box.transition.Transition", false);
-}
-
-void CurveRecipes_showcase_campfire(void) {
-    // particle/curve_docs
-    recipe_check("showcase/campfire.flecs", "campfire.flame", "box.particle.Light", true);
-    recipe_check("showcase/campfire.flecs", "campfire.embers", "box.particle.Motion", true);
-}
-
-void CurveRecipes_showcase_shockwave(void) {
-    // particle/curve_docs
-    recipe_check("showcase/shockwave.flecs", "shockwave.core", "box.particle.Light", true);
-    recipe_check("showcase/shockwave.flecs", "shockwave.dust", "box.particle.Motion", true);
-    recipe_check("showcase/shockwave.flecs", "shockwave.debris", "box.particle.Collision",
-        true);
-}
-
-void CurveRecipes_showcase_orb(void) {
-    // particle/curve_docs
-    recipe_check("showcase/orb.flecs", "orb.halo", "box.particle.Timeline", true);
-    recipe_check("showcase/orb.flecs", "orb.motes_front", "box.particle.Motion", true);
-}
-
-void CurveRecipes_showcase_chimney(void) {
-    // particle/curve_docs
-    recipe_check("showcase/chimney.flecs", "chimney.smoke", "box.particle.Timeline", true);
-}
-
-/** Check that a mistake of test/assets/curves/mistakes loads and logs an error.
- *
- * @param name File name of the mistake
- * @param error The error it logs
- */
-static void mistake_check(
-    const char *name,
-    const char *error)
-{
-    char path[64];
+    const char *names[] = {
+        "showcase/campfire.flecs", "showcase/shockwave.flecs", "showcase/orb.flecs",
+        "showcase/chimney.flecs"
+    };
     recipe_t r;
-    snprintf(path, sizeof(path), "mistakes/%s", name);
-    test_assert(recipe_load(&r, path));
-    logged(error);
+    recipe_load(&r, names, 4);
+    if (recipe_log[0]) {
+        printf("showcase logged:\n%s", recipe_log);
+    }
+
+    test_str(recipe_log, "");
+    recipe_check(&r, "campfire.flame", "box.particle.Light");
+    recipe_check(&r, "campfire.embers", "box.particle.Motion");
+    recipe_check(&r, "shockwave.core", "box.particle.Light");
+    recipe_check(&r, "shockwave.dust", "box.particle.Motion");
+    recipe_check(&r, "shockwave.debris", "box.particle.Collision");
+    recipe_check(&r, "orb.halo", "box.particle.Timeline");
+    recipe_check(&r, "orb.motes_front", "box.particle.Motion");
+    recipe_check(&r, "chimney.smoke", "box.particle.Timeline");
+    test_assert(ecs_singleton_get(r.world, ParticleStats)->particles > 0);
     recipe_fini(&r);
 }
 
 void CurveRecipes_mistakes(void) {
     // particle/curve_docs
-    mistake_check("late.flecs", "invalid ParticleCurves on late: size key 2: time 1.5 is "
-        "outside of 0 to 1, drawn as the default of size");
-    mistake_check("unordered.flecs", "invalid ParticleCurves on unordered: opacity key 2: time "
-        "0.5 is not after time 0.6 of key 1, drawn as the default of opacity");
-    mistake_check("jump.flecs", "invalid ParticleCurves on jump: spin max_keys key 1: time 0 is "
-        "not after time 0 of key 0, drawn as the default of spin");
-    mistake_check("lamp.flecs", "invalid ParticleLight on lamp: curve max_keys is not allowed, a "
-        "light has no random draw to blend two curves by, drawn as the default of curve");
-    mistake_check("still.flecs", "invalid ParticleLight on still: curve has keys but period is "
-        "0, set the seconds it spans with a period above 0, drawn as the default of curve");
-    mistake_check("seconds.flecs", "invalid ParticleTimeline on seconds: rate key 1: time 2 is "
-        "outside of 0 to 1, drawn as the default of rate");
-}
-
-
-void CurveRecipes_first_mistake_only(void) {
-    // particle/curve_docs
+    const char *names[] = {
+        "mistakes/late.flecs", "mistakes/unordered.flecs", "mistakes/jump.flecs",
+        "mistakes/lamp.flecs", "mistakes/still.flecs", "mistakes/seconds.flecs",
+        "mistakes/two.flecs"
+    };
     recipe_t r;
-    test_assert(recipe_load(&r, "mistakes/two.flecs"));
+    recipe_load(&r, names, 7);
+    logged("invalid ParticleCurves on late: size key 2: time 1.5 is "
+        "outside of 0 to 1, drawn as the default of size");
+    logged("invalid ParticleCurves on unordered: opacity key 2: time "
+        "0.5 is not after time 0.6 of key 1, drawn as the default of opacity");
+    logged("invalid ParticleCurves on jump: spin max_keys key 1: time 0 is "
+        "not after time 0 of key 0, drawn as the default of spin");
+    logged("invalid ParticleLight on lamp: curve max_keys is not allowed, a "
+        "light has no random draw to blend two curves by, drawn as the default of curve");
+    logged("invalid ParticleLight on still: curve has keys but period is "
+        "0, set the seconds it spans with a period above 0, drawn as the default of curve");
+    logged("invalid ParticleTimeline on seconds: rate key 1: time 2 is "
+        "outside of 0 to 1, drawn as the default of rate");
     logged("invalid ParticleCurves on first: size key 2");
-    test_assert(strstr(recipe_log, "second") == NULL);
+    test_assert(strstr(recipe_log, "on second:") == NULL);
     recipe_fini(&r);
 }

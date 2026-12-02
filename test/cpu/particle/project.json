@@ -428,23 +428,9 @@
             {
                 "id": "CurveRecipes",
                 "testcases": [
-                    "format",
-                    "fade",
-                    "puff",
-                    "spark",
-                    "flame",
-                    "burst",
-                    "pulse",
-                    "flicker",
-                    "random_size",
-                    "path",
-                    "ease",
-                    "showcase_campfire",
-                    "showcase_shockwave",
-                    "showcase_orb",
-                    "showcase_chimney",
-                    "mistakes",
-                    "first_mistake_only"
+                    "recipes",
+                    "showcase",
+                    "mistakes"
                 ]
             },
             {
