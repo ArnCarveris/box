@@ -134,15 +134,18 @@ typedef struct box_transition_table_t {
 
 /** Main thread state of the transition extract */
 struct box_render_transitions_t {
-    ecs_query_t *query;             /**< Transition(self|up IsA) and each transitioned
-                                     *   component, prefabs and disabled entities included,
-                                     *   whose changed tables the extract visits */
+    ecs_query_t *query;             /**< Transition(self|up IsA), each transitioned
+                                     *   component and TransitionNode, prefabs and disabled
+                                     *   entities included, whose changed tables the extract
+                                     *   visits */
     const ecs_world_t *world;       /**< The world, read for the TransitionNode of an entity */
     int32_t node_count;             /**< Nodes that belong to an entity */
-    ecs_vec_t dirty;                /**< ecs_entity_t of the tables of query that changed
-                                     *   since the last extract and that lost Transition */
+    ecs_vec_t dirty;                /**< ecs_entity_t of the entities that lost Transition
+                                     *   since the last extract */
     ecs_vec_t gone;                 /**< uint32_t ids of the nodes whose entity lost
                                      *   TransitionNode, as a deleted entity does */
+    ecs_vec_t created;              /**< uint32_t ids of the nodes made by the visits whose
+                                     *   entity does not have their TransitionNode yet */
     ecs_vec_t active;               /**< uint32_t ids of the nodes in which a transition runs
                                      *   or a slot leaves, kept across extracts: a visit adds
                                      *   and removes them, the extract ends their leaving slots

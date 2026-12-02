@@ -1,11 +1,11 @@
 /**
  * @file render/transition_nodes.c
- * @brief Nodes of the transition extract and the entities it visits: observers collect the
- * entities whose Transition, transitioned components or Disabled changed, owned or inherited
- * over IsA, and the extract visits those and advances the nodes whose transitions run or leave
- * without visiting them.
+ * @brief Nodes of the transition extract and the entities it visits: a change detecting query
+ * finds the tables whose Transition, transitioned components or Disabled changed, owned or
+ * inherited over IsA, and the extract visits their entities and advances the nodes whose
+ * transitions run or leave without visiting them.
  *
- * The first extract visits every entity of the query, so entities made before the observers
+ * The first extract visits every entity of the query, so entities made before the query
  * existed get their nodes.
  */
 
@@ -58,17 +58,16 @@ void box_transitions_node_define(
     ecs_add_pair(world, ecs_id(TransitionNode), EcsOnInstantiate, EcsDontInherit);
 }
 
-/** Give an entity a node, reusing a freed id first, send its creation and store its id in the
- * TransitionNode of the entity, which moves it to another table.
+/** Give an entity a node, reusing a freed id first, send its creation and add it to the nodes
+ * whose id box_transitions_created stores in the TransitionNode of their entity, which moves
+ * the entity to another table.
  *
- * @param world The world
  * @param s The state of the extract
  * @param p The packet
  * @param entity The entity
  * @return The node id
  */
 static uint32_t box_transitions_node_new(
-    ecs_world_t *world,
     box_render_transitions_t *s,
     box_render_packet_t *p,
     ecs_entity_t entity)
@@ -95,9 +94,31 @@ static uint32_t box_transitions_node_new(
     node->entity = entity;
     s->node_count ++;
     box_render_packet_transition(p, BOX_RENDER_TRANSITION_CREATE, result);
-    ecs_ensure(world, entity, TransitionNode)->id = result;
+    *ecs_vec_append_t(NULL, &s->created, uint32_t) = result;
 
     return result;
+}
+
+/** Store the ids of the nodes made since the last call in the TransitionNode of their entity,
+ * after the visits that made them so that the entities do not move while visited.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ */
+static void box_transitions_created(
+    ecs_world_t *world,
+    box_render_transitions_t *s)
+{
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&s->created); i ++) {
+        uint32_t id = *ecs_vec_get_t(&s->created, uint32_t, i);
+        const box_transition_node_t *node = box_transitions_node_state(s, id);
+        if (node && node->entity && ecs_is_alive(world, node->entity)) {
+            ecs_ensure(world, node->entity, TransitionNode)->id = id;
+        }
+    }
+
+    ecs_vec_clear(&s->created);
 }
 
 /** Add a node to the active nodes or remove it from them.
@@ -167,43 +188,6 @@ static bool box_transitions_node_leaves(
     return result;
 }
 
-/** Get the values of the transitioned components an entity owns: the components its
- * Transition map lists and those of the live slots of its node.
- *
- * @param world The world
- * @param e The entity
- * @param map The Transition map of the entity
- * @param live The live slots of its node, 0 for none
- * @param values Receives the value of each component, NULL when the entity owns none
- */
-static void box_transitions_values(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    const Transition *map,
-    uint32_t live,
-    void **values)
-{
-    box_render_transition_component_t component;
-    uint32_t want = live;
-    int32_t c;
-    ecs_os_memset_n(values, 0, void*, BOX_RENDER_TRANSITION_COMPONENTS);
-    if (ecs_map_is_init(map)) {
-        ecs_map_iter_t it = ecs_map_iter(map);
-        while (ecs_map_next(&it)) {
-            if (box_render_transition_component(ecs_map_key(&it), &component)) {
-                want |= 1u << component;
-            }
-        }
-    }
-
-    for (c = 0; want >> c; c ++) {
-        if (want & (1u << c)) {
-            values[c] = ecs_get_mut_id(world, e,
-                box_transitions_id((box_render_transition_component_t)c));
-        }
-    }
-}
-
 /** Compare the transitioned components of an entity to the last targets its node sent, giving
  * it a node when it becomes one and freeing its node when it no longer is one.
  *
@@ -214,21 +198,25 @@ static void box_transitions_values(
  * @param s The state of the extract
  * @param p The packet
  * @param e The entity
+ * @param id The node id of its TransitionNode, 0 for none
+ * @param is_node Whether the entity is a node
+ * @param values The value of each transitioned component the entity owns, NULL for none
+ * @param specs The spec of each component its Transition map lists, NULL for none
+ * @param mask 1 << component per component with a spec
  */
 static void box_transitions_visit(
     ecs_world_t *world,
     box_render_transitions_t *s,
     box_render_packet_t *p,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    uint32_t id,
+    bool is_node,
+    void *const *values,
+    const TransitionSpec *const *specs,
+    uint32_t mask)
 {
-    void *values[BOX_RENDER_TRANSITION_COMPONENTS];
-    const TransitionSpec *specs[BOX_RENDER_TRANSITION_COMPONENTS];
-    ecs_table_t *table = ecs_get_table(world, e);
-    const TransitionNode *own = ecs_get(world, e, TransitionNode);
-    const Transition *map = NULL;
-    uint32_t id = own ? own->id : 0, mask = 0, visit;
     box_transition_node_t *node = box_transitions_node_state(s, id);
-    bool is_node = false;
+    uint32_t visit;
     int32_t c;
     if (node && node->entity != e) {
         node = NULL;
@@ -237,16 +225,6 @@ static void box_transitions_visit(
 
     if (node && node->seen == s->stamp) {
         goto done;
-    }
-
-    if (table && !ecs_table_has_flags(table, EcsTableIsDisabled)) {
-        map = ecs_get(world, e, Transition);
-    }
-
-    if (map) {
-        box_transitions_values(world, e, map, node ? node->live : 0, values);
-        is_node = box_transitions_specs(world, map, values, specs, &mask) ||
-            ecs_owns(world, e, Transition);
     }
 
     if (!is_node) {
@@ -258,11 +236,8 @@ static void box_transitions_visit(
     }
 
     if (!node) {
-        id = box_transitions_node_new(world, s, p, e);
+        id = box_transitions_node_new(s, p, e);
         node = ecs_vec_get_t(&s->nodes, box_transition_node_t, (int32_t)id);
-        map = ecs_get(world, e, Transition);
-        box_transitions_values(world, e, map, 0, values);
-        box_transitions_specs(world, map, values, specs, &mask);
     }
 
     node->seen = s->stamp;
@@ -286,24 +261,132 @@ done:
     return;
 }
 
-/** Add the entities of the tables of the query whose Transition, transitioned components or
- * table changed since the last extract to the changed entities. A table the query matches anew
- * counts as changed, so the first extract visits every entity.
+/** Visit the entities of a table of the query that changed, resolving the specs once for the
+ * table when it inherits Transition and reading the values from the fields of the query.
  *
  * @param world The world
  * @param s The state of the extract
+ * @param p The packet
+ * @param it The iterator of the query at the table
  */
-static void box_transitions_collect(
+static void box_transitions_visit_table(
     ecs_world_t *world,
-    box_render_transitions_t *s)
+    box_render_transitions_t *s,
+    box_render_packet_t *p,
+    ecs_iter_t *it)
+{
+    void *columns[BOX_RENDER_TRANSITION_COMPONENTS];
+    void *values[BOX_RENDER_TRANSITION_COMPONENTS];
+    ecs_size_t sizes[BOX_RENDER_TRANSITION_COMPONENTS];
+    const TransitionSpec *specs[BOX_RENDER_TRANSITION_COMPONENTS];
+    const Transition *maps = NULL;
+    const TransitionNode *own = NULL;
+    bool owns = ecs_field_is_self(it, 0), listed = false;
+    uint32_t mask = 0;
+    int32_t i, c;
+    if (!ecs_table_has_flags(it->table, EcsTableIsDisabled)) {
+        maps = ecs_field(it, Transition, 0);
+    }
+
+    if (ecs_field_is_set(it, BOX_RENDER_TRANSITION_COMPONENTS + 1)) {
+        own = ecs_field(it, TransitionNode, BOX_RENDER_TRANSITION_COMPONENTS + 1);
+    }
+
+    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+        int8_t field = (int8_t)(c + 1);
+        columns[c] = NULL;
+        sizes[c] = 0;
+        if (ecs_field_is_set(it, field) && ecs_field_is_self(it, field)) {
+            sizes[c] = (ecs_size_t)ecs_field_size(it, field);
+            columns[c] = ecs_field_w_size(it, (size_t)sizes[c], field);
+        }
+    }
+
+    if (maps && !owns) {
+        listed = box_transitions_specs(world, maps, columns, specs, &mask);
+    }
+
+    for (i = 0; i < it->count; i ++) {
+        for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+            values[c] = columns[c] ? ECS_ELEM(columns[c], sizes[c], i) : NULL;
+        }
+
+        if (maps && owns) {
+            listed = box_transitions_specs(world, &maps[i], values, specs, &mask);
+        }
+
+        box_transitions_visit(world, s, p, it->entities[i], own ? own[i].id : 0,
+            maps && (listed || owns), values, specs, mask);
+    }
+}
+
+/** Visit an entity that lost Transition, which leaves the query when it no longer inherits it.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param p The packet
+ * @param e The entity
+ */
+static void box_transitions_visit_entity(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_render_packet_t *p,
+    ecs_entity_t e)
+{
+    void *values[BOX_RENDER_TRANSITION_COMPONENTS];
+    const TransitionSpec *specs[BOX_RENDER_TRANSITION_COMPONENTS];
+    ecs_table_t *table = ecs_get_table(world, e);
+    const TransitionNode *own = ecs_get(world, e, TransitionNode);
+    const Transition *map = NULL;
+    uint32_t mask = 0;
+    bool listed = false;
+    int32_t c;
+    if (table && !ecs_table_has_flags(table, EcsTableIsDisabled)) {
+        map = ecs_get(world, e, Transition);
+    }
+
+    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+        values[c] = ecs_get_mut_id(world, e,
+            box_transitions_id((box_render_transition_component_t)c));
+    }
+
+    if (map) {
+        listed = box_transitions_specs(world, map, values, specs, &mask);
+    }
+
+    box_transitions_visit(world, s, p, e, own ? own->id : 0,
+        map && (listed || ecs_owns(world, e, Transition)), values, specs, mask);
+    box_transitions_created(world, s);
+}
+
+/** Visit the entities of the tables of the query whose Transition, transitioned components or
+ * table changed since the last extract. A table the query matches anew counts as changed, so
+ * the first extract visits every entity.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param p The packet, acquired when a table changed and NULL is passed
+ * @return The packet
+ */
+static box_render_packet_t* box_transitions_collect(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    box_render_packet_t *p)
 {
     ecs_iter_t it = ecs_query_iter(world, s->query);
     while (ecs_query_next(&it)) {
         if (ecs_iter_changed(&it)) {
-            ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &s->dirty, ecs_entity_t, it.count),
-                it.entities, ecs_entity_t, it.count);
+            if (!p) {
+                p = box_render_packet(world);
+            }
+
+            box_transitions_visit_table(world, s, p, &it);
         }
     }
+
+    box_transitions_created(world, s);
+
+    return p;
 }
 
 /** Advance the active nodes no change visited in this extract, drop the nodes that went idle
@@ -348,7 +431,6 @@ box_render_packet_t* box_transitions_changes(
     s->stamp ++;
     s->leaving = 0;
     ecs_vec_clear(&s->running);
-    box_transitions_collect(world, s);
 
     if (s->node_count || ecs_vec_count(&s->dirty)) {
         p = box_render_packet(world);
@@ -362,10 +444,12 @@ box_render_packet_t* box_transitions_changes(
         }
     }
 
+    p = box_transitions_collect(world, s, p);
+
     for (i = 0; i < ecs_vec_count(&s->dirty); i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&s->dirty, ecs_entity_t, i);
         if (ecs_is_alive(world, e)) {
-            box_transitions_visit(world, s, p, e);
+            box_transitions_visit_entity(world, s, p, e);
         }
     }
 
@@ -458,6 +542,12 @@ void box_transitions_tracking(
         };
     }
 
+    desc.terms[BOX_RENDER_TRANSITION_COMPONENTS + 1] = (ecs_term_t){
+        .id = ecs_id(TransitionNode),
+        .src.id = EcsSelf,
+        .inout = EcsIn,
+        .oper = EcsOptional
+    };
     s->query = ecs_query_init(world, &desc);
     box_transitions_observer(world, "TransitionsOnRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Transition), .src.id = EcsSelf | EcsUp, .trav = EcsIsA }},
