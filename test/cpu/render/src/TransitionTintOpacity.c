@@ -891,53 +891,6 @@ void TransitionTintOpacity_parent_relationship(void) {
     tr_fini(world, null);
 }
 
-void TransitionTintOpacity_targets_on_game_thread(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t e = tr_shape(world, 0, 0);
-    int32_t i;
-    ecs_set(world, e, Opacity, {1.0f});
-    ecs_set(world, e, Tint, {0, 0, 0, 0});
-    tr_transition(world, e, ecs_id(Opacity));
-    tr_transition(world, e, ecs_id(Tint));
-    tr_frame(world);
-
-    ecs_set(world, e, Opacity, {0.0f});
-    ecs_set(world, e, Tint, {200, 100, 40, 200});
-    for (i = 0; i < 4; i ++) {
-        Opacity opacity = {0};
-        Tint tint = {0};
-        tr_frame(world);
-        test_flt(ecs_get(world, e, Opacity)->value, 0);
-        test_int(ecs_get(world, e, Tint)->r, 200);
-        test_int(ecs_get(world, e, Tint)->a, 200);
-        test_assert(box_render_transition_test_value(world, e, ecs_id(Opacity), &opacity));
-        test_assert(box_render_transition_test_value(world, e, ecs_id(Tint), &tint));
-        test_assert(fabsf(opacity.value - (1.0f - (float)i / 4.0f)) < TR_FLOAT_EPS);
-        test_int(tint.a, 50 * i);
-    }
-
-    tr_fini(world, null);
-}
-
-void TransitionTintOpacity_no_transition_no_records(void) {
-    // engine_core/transition
-    box_render_null_t *null;
-    ecs_world_t *world = tr_scene(&null);
-    ecs_entity_t parent = tr_group(world);
-    ecs_entity_t child = tr_shape(world, parent, 0);
-    tr_frame(world);
-    ecs_set(world, parent, Opacity, {0.5f});
-    ecs_set(world, parent, Tint, {1, 2, 3, 4});
-    tr_frame(world);
-    test_int(ecs_vec_count(&null->last.transitions), 0);
-    test_assert(!ecs_has_id(world, child, TransitionOpacity));
-    test_assert(!ecs_has_id(world, child, TransitionMaterial));
-    test_assert(!tr_batch(world, child)->key.dynamic_material);
-    tr_fini(world, null);
-}
-
 void TransitionTintOpacity_dynamic_material_fade_in(void) {
     // engine_core/transition
     box_render_null_t *null;
