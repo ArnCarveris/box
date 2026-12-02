@@ -697,14 +697,49 @@ bool box_gpu_vertex_data(
     const box_gpu_t *gpu,
     const box_render_batch_t *b);
 
-/** Vertex buffer layout of the per vertex data stream of the _data entry points of the mesh
- * and shadow shaders: data0 to data3 at locations 4 to 7 (VertexData).
+/** Number of the scene override constants of the vertex stage of a mesh shader, the leading
+ * BOX_GPU_MESH_VERTEX_PLAIN of which a plain mesh shader has */
+#define BOX_GPU_MESH_VERTEX_SCENE (6)
+
+/** Number of the scene override constants of the vertex stage of a plain mesh shader:
+ * material_texture_scroll and scene_planet_light */
+#define BOX_GPU_MESH_VERTEX_PLAIN (2)
+
+/** Most override constants box_gpu_mesh_vertex_constants writes */
+#define BOX_GPU_MESH_VERTEX_CONSTANTS (BOX_GPU_MESH_VERTEX_SCENE + 2)
+
+/** The draw_range override constant, set, of the stages of the pipelines of instances with a
+ * DrawRange */
+extern const WGPUConstantEntry box_gpu_draw_range;
+
+/** Vertex buffer layouts of the mesh draws of the mesh, prepass, bake and shadow pipelines.
  *
- * @param attrs Receives the BOX_RENDER_DATA_VECS attributes the layout points to
- * @return The layout
+ * Slot 0 holds the vertices of the mesh (box_vertex_t), slot 1 the slot of the instance and
+ * slot 2 the per vertex data stream of the _data entry points (VertexData, locations 4 to 7).
+ *
+ * @param out Receives the three layouts, which point to static attributes
  */
-WGPUVertexBufferLayout box_gpu_vertex_data_layout(
-    WGPUVertexAttribute *attrs);
+void box_gpu_mesh_vertex_layout(
+    WGPUVertexBufferLayout *out);
+
+/** Fill the override constants of the vertex stage of a mesh pipeline.
+ *
+ * @param overrides The overrides that are true (box_render_mesh_overrides); the water and
+ * material_distortion constants follow BOX_RENDER_OVERRIDE_WATER and
+ * BOX_RENDER_OVERRIDE_DISTORTION
+ * @param scene The number of scene constants: 0 for a stage without them,
+ * BOX_GPU_MESH_VERTEX_PLAIN or BOX_GPU_MESH_VERTEX_SCENE
+ * @param wind Whether to add material_wind, set
+ * @param range Whether to add draw_range, set
+ * @param out Receives the constants, at most BOX_GPU_MESH_VERTEX_CONSTANTS
+ * @return The number of constants
+ */
+size_t box_gpu_mesh_vertex_constants(
+    uint32_t overrides,
+    size_t scene,
+    bool wind,
+    bool range,
+    WGPUConstantEntry *out);
 
 /** Check whether a batch draws with the layers variants of the mesh pipelines: an opaque,
  * alpha tested or blended batch of a mesh shader with TextureLayers, not transmissive, or a

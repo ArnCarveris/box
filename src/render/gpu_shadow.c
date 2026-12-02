@@ -733,24 +733,10 @@ static WGPURenderPipeline box_gpu_shadow_create(
     bool range,
     bool impostor)
 {
-    WGPUConstantEntry vertex_constants[2];
-    WGPUConstantEntry range_constant = {
-        .key = { .data = "draw_range", .length = WGPU_STRLEN },
-        .value = 1.0
-    };
-    size_t vertex_count = 0;
     range = range && !point;
     impostor = impostor && !point;
-    if (wind) {
-        vertex_constants[vertex_count ++] = (WGPUConstantEntry){
-            .key = { .data = "material_wind", .length = WGPU_STRLEN },
-            .value = 1.0
-        };
-    }
-
-    if (range) {
-        vertex_constants[vertex_count ++] = range_constant;
-    }
+    WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
+    size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
 
     static const char *vertex[2][2][2] = {
         { { "vs", "vs_surface" }, { "vs_cutout", "vs_cutout_surface" } },
@@ -791,30 +777,8 @@ static WGPURenderPipeline box_gpu_shadow_create(
         data = true;
     }
 
-    WGPUVertexAttribute vertex_attrs[3] = {
-        { .format = WGPUVertexFormat_Float32x3, .offset = 0, .shaderLocation = 0 },
-        { .format = WGPUVertexFormat_Float32x3, .offset = 12, .shaderLocation = 1 },
-        { .format = WGPUVertexFormat_Float32x2, .offset = 24, .shaderLocation = 2 }
-    };
-    WGPUVertexAttribute slot_attr = {
-        .format = WGPUVertexFormat_Uint32, .offset = 0, .shaderLocation = 3
-    };
-    WGPUVertexAttribute data_attrs[BOX_RENDER_DATA_VECS];
-    WGPUVertexBufferLayout buffers[3] = {
-        {
-            .stepMode = WGPUVertexStepMode_Vertex,
-            .arrayStride = sizeof(box_vertex_t),
-            .attributeCount = 3,
-            .attributes = vertex_attrs
-        },
-        {
-            .stepMode = WGPUVertexStepMode_Instance,
-            .arrayStride = sizeof(uint32_t),
-            .attributeCount = 1,
-            .attributes = &slot_attr
-        }
-    };
-    buffers[2] = box_gpu_vertex_data_layout(data_attrs);
+    WGPUVertexBufferLayout buffers[3];
+    box_gpu_mesh_vertex_layout(buffers);
     WGPUDepthStencilState depth = {
         .format = BOX_GPU_SHADOW_FORMAT,
         .depthWriteEnabled = WGPUOptionalBool_True,
@@ -826,7 +790,7 @@ static WGPURenderPipeline box_gpu_shadow_create(
         .module = module,
         .entryPoint = { .data = fs, .length = WGPU_STRLEN },
         .constantCount = range ? 1 : 0,
-        .constants = range ? &range_constant : NULL
+        .constants = range ? &box_gpu_draw_range : NULL
     };
     WGPURenderPipelineDescriptor desc = {
         .layout = layout,
