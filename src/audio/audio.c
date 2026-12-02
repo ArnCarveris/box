@@ -24,6 +24,7 @@ _Static_assert(BOX_AUDIO_MACRO_MAPS == BOX_AUDIO_MACRO_MAP_EACH,
 
 ECS_COMPONENT_DECLARE(AudioModuleState);
 ECS_TAG_DECLARE(AudioListener);
+ECS_TAG_DECLARE(AudioEffect);
 ECS_COMPONENT_DECLARE(AudioSoundId);
 ECS_COMPONENT_DECLARE(AudioBusState);
 ECS_COMPONENT_DECLARE(AudioVoice);
@@ -1043,7 +1044,33 @@ static void box_audio_music_register(
     box_types_default(world, ClipPlacement, { .gain = 1.0f });
 }
 
-/** Give every effect component the AudioEffectState of its slot.
+/** Copy an AudioEffectState: the copy keeps the effect component and its kind, which the
+ * copied entity has as well, and has no slot.
+ *
+ * @param dst The destination
+ * @param src The source
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_audio_effect_state_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    AudioEffectState *d = dst;
+    const AudioEffectState *s = src;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t component = s[i].component;
+        uint8_t kind = s[i].kind;
+        ecs_os_memset(&d[i], 0, ti->size);
+        d[i].component = component;
+        d[i].kind = kind;
+    }
+}
+
+/** Mark every effect component with AudioEffect and give it the AudioEffectState of its slot.
  *
  * @param world The world
  */
@@ -1053,6 +1080,7 @@ static void box_audio_effects_with_state(
     int32_t i, count;
     const box_audio_effect_desc_t *effects = box_audio_effect_descs(&count);
     for (i = 0; i < count; i ++) {
+        ecs_add(world, *effects[i].component, AudioEffect);
         ecs_add_pair(world, *effects[i].component, EcsWith, ecs_id(AudioEffectState));
     }
 }
@@ -1069,6 +1097,7 @@ static void box_audio_state_register(
     ECS_COMPONENT_DEFINE(world, AudioBusState);
     ECS_COMPONENT_DEFINE(world, AudioVoice);
     ECS_COMPONENT_DEFINE(world, AudioEffectState);
+    ECS_TAG_DEFINE(world, AudioEffect);
     ECS_COMPONENT_DEFINE(world, AudioModulatorState);
     ECS_COMPONENT_DEFINE(world, AudioSample);
     ECS_COMPONENT_DEFINE(world, AudioMusic);
@@ -1090,7 +1119,7 @@ static void box_audio_state_register(
     });
     ecs_set_hooks(world, AudioBusState, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioVoice, { .copy = box_audio_track_copy });
-    ecs_set_hooks(world, AudioEffectState, { .copy = box_audio_track_copy });
+    ecs_set_hooks(world, AudioEffectState, { .copy = box_audio_effect_state_copy });
     ecs_set_hooks(world, AudioModulatorState, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioSample, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioMusic, { .copy = box_audio_track_copy });
@@ -1156,6 +1185,8 @@ void BoxAudioImport(
     ecs_singleton_set(world, AudioModuleState, { .state = state });
 
     box_audio_sync_init(world, state);
+    box_audio_sidechains_init(world);
+    box_audio_effect_kinds_init(world);
     box_audio_emitter_init(world, state);
     box_audio_sample_init(world, state);
     box_audio_music_init(world, state);

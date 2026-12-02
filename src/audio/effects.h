@@ -50,6 +50,8 @@ typedef struct AudioEffectState {
     uint8_t index;          /**< Index of the insert slot within the bus */
     bool unkeyed;           /**< The error that a vocoder has no modulator was logged */
     ecs_entity_t modulator; /**< Modulator of the vocoder when that error was logged */
+    ecs_entity_t component; /**< Effect component of the entity, which gives its kind */
+    uint8_t kind;           /**< A box_audio_effect_kind_t, BOX_AUDIO_EFFECT_NONE for none */
 } AudioEffectState;
 
 /** What box.audio sent for an effect slot of the core */
@@ -126,7 +128,8 @@ int32_t box_audio_effect_member_param(
     bool *frequency);
 
 /** Get the effect component of an entity: the first of box_audio_effect_descs it has, which
- * gives its kind.
+ * gives its kind. An observer keeps it in AudioEffectState when effect components are added
+ * and removed.
  *
  * @param world The world
  * @param e The entity
@@ -150,6 +153,13 @@ uint32_t box_audio_module_effect_params(
     ecs_entity_t component,
     const void *ptr,
     float *params);
+
+/** Create the observer that keeps the effect component and kind of AudioEffectState.
+ *
+ * @param world The world
+ */
+void box_audio_effect_kinds_init(
+    ecs_world_t *world);
 
 /** Give the effects that the insert slots of the channels name their slots of the pool and
  * their memory, and send their kind, place and parameters when they changed, into the batch of

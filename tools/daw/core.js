@@ -2,18 +2,6 @@
 
 const A = "box.audio.";
 
-const EFFECTS = [
-  "Reverb", "Equalizer", "Filter", "Compressor", "Gate", "Delay", "Phaser", "Chorus",
-  "Saturator", "TransientShaper", "Vocoder", "FrequencyShifter", "PitchShifter", "PatternGate",
-  "Rotary", "BeatRepeat", "TapeStop"
-];
-
-const NOT_EFFECTS = new Set([
-  "Bus", "Meter", "Output", "Track", "EffectState", "BusState",
-  "TrackState", "Instrument", "Source", "Stream", "Spatial", "Modulator",
-  "Macro", "MacroMap", "ClipPlacement", "NoteClip", "Clip", "AutomationClip"
-]);
-
 const STRUCTURE_QUERIES = [
   { expr: A + "Bus" },
   { expr: A + "EffectState" },
@@ -36,6 +24,7 @@ const DAW = window.DAW = {
   connected: false,
   hasAudio: false,
   ents: {},
+  effectKinds: [],
   types: {},
   single: {},
   meters: {},
@@ -71,11 +60,7 @@ DAW.isEffect = (rec) => {
   return Object.keys(rec.comps).some((c) => DAW.effectComp(c));
 };
 
-DAW.effectComp = (comp) => {
-  const s = DAW.short(comp);
-  if (EFFECTS.includes(s)) return true;
-  return false;
-};
+DAW.effectComp = (comp) => DAW.effectKinds.includes(comp);
 
 DAW.effectComps = (rec) => rec ? Object.keys(rec.comps).filter((c) => DAW.effectComp(c)) : [];
 
@@ -218,6 +203,11 @@ async function pollStructure(epoch) {
       if (epoch !== DAW.epoch) return;
       const singles = await Promise.all(SINGLETONS.map((s) => DAW.getComponent(A + s)));
       if (epoch !== DAW.epoch) return;
+      if (!DAW.effectKinds.length) {
+        const kinds = await query(A + "Effect", { values: false, table: false }).catch(() => null);
+        if (epoch !== DAW.epoch) return;
+        if (kinds) DAW.effectKinds = (kinds.results || []).map((r) => r.parent + "." + r.name);
+      }
       replies.forEach((r) => {
         if (r.error) return;
         if (r.type_info) {
@@ -381,6 +371,7 @@ DAW.disconnect = () => {
   DAW.connected = false;
   DAW.hasAudio = false;
   DAW.ents = {};
+  DAW.effectKinds = [];
   DAW.single = {};
   DAW.meters = {};
   DAW.pending = {};

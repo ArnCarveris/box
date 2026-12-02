@@ -339,22 +339,10 @@ ecs_entity_t box_audio_module_effect_component(
     const ecs_world_t *world,
     ecs_entity_t e)
 {
-    const box_audio_effect_desc_t *descs;
-    ecs_entity_t result = 0;
-    int32_t i, count;
-    if (!e || !ecs_is_alive(world, e)) {
-        goto done;
-    }
+    const AudioEffectState *es = e && ecs_is_alive(world, e) ?
+        ecs_get(world, e, AudioEffectState) : NULL;
 
-    descs = box_audio_effect_descs(&count);
-    for (i = 0; i < count && !result; i ++) {
-        if (ecs_has_id(world, e, *descs[i].component)) {
-            result = *descs[i].component;
-        }
-    }
-
-done:
-    return result;
+    return es ? es->component : 0;
 }
 
 uint32_t box_audio_module_effect_kind(
@@ -362,10 +350,66 @@ uint32_t box_audio_module_effect_kind(
     ecs_entity_t e,
     float *params)
 {
-    ecs_entity_t component = box_audio_module_effect_component(world, e);
+    const AudioEffectState *es = e && ecs_is_alive(world, e) ?
+        ecs_get(world, e, AudioEffectState) : NULL;
+    uint32_t result = es ? es->kind : BOX_AUDIO_EFFECT_NONE;
+    if (params) {
+        result = box_audio_module_effect_params(world, es ? es->component : 0,
+            es && es->component ? ecs_get_id(world, e, es->component) : NULL, params);
+    }
 
-    return box_audio_module_effect_params(world, component,
-        component ? ecs_get_id(world, e, component) : NULL, params);
+    return result;
+}
+
+/** Keep the effect component and kind of AudioEffectState: the first effect component the
+ * entity has, without the one that is removed, and mark the sidechains dirty.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxAudioEffectKind(
+    ecs_iter_t *it)
+{
+    box_audio_module_t *state = it->ctx;
+    ecs_entity_t removed = it->event == EcsOnRemove ? ecs_field_id(it, 0) : 0;
+    const box_audio_effect_desc_t *descs;
+    int32_t i, j, count;
+    descs = box_audio_effect_descs(&count);
+    for (i = 0; i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        AudioEffectState *es = ecs_get_mut(it->world, e, AudioEffectState);
+        if (!es) {
+            continue;
+        }
+
+        es->component = 0;
+        es->kind = BOX_AUDIO_EFFECT_NONE;
+        for (j = 0; j < count && !es->component; j ++) {
+            ecs_entity_t c = *descs[j].component;
+            if (c != removed && ecs_has_id(it->world, e, c)) {
+                es->component = c;
+                es->kind = (uint8_t)descs[j].kind;
+            }
+        }
+    }
+
+    state->sidechains_dirty = true;
+}
+
+void box_audio_effect_kinds_init(
+    ecs_world_t *world)
+{
+    const box_audio_effect_desc_t *descs;
+    int32_t i, count;
+    descs = box_audio_effect_descs(&count);
+    for (i = 0; i < count; i ++) {
+        box_state_observer(world, AudioModuleState, {
+            .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
+            .query.terms = {{ .id = *descs[i].component, .src.id = EcsSelf }},
+            .events = { EcsOnAdd, EcsOnRemove },
+            .yield_existing = true,
+            .callback = BoxAudioEffectKind
+        });
+    }
 }
 
 /** Write an effect command and remember what it sent.
@@ -426,15 +470,9 @@ static void box_audio_effect_claims(
     int32_t j;
     for (j = 0; j < BOX_AUDIO_EFFECT_SLOTS; j ++) {
         ecs_entity_t e = bus->effects[j];
-        AudioEffectState *es;
-        if (!e || !ecs_is_alive(world, e) ||
-            box_audio_module_effect_kind(world, e, NULL) == BOX_AUDIO_EFFECT_NONE)
-        {
-            continue;
-        }
-
-        es = ecs_get_mut(world, e, AudioEffectState);
-        if (!es) {
+        AudioEffectState *es = e && ecs_is_alive(world, e) ?
+            ecs_get_mut(world, e, AudioEffectState) : NULL;
+        if (!es || es->kind == BOX_AUDIO_EFFECT_NONE) {
             continue;
         }
 
@@ -484,7 +522,7 @@ static uint64_t box_audio_effects_free(
         AudioEffectState *es = e && ecs_is_alive(world, e) ?
             ecs_get_mut(world, e, AudioEffectState) : NULL;
         if (!e || (es && es->slot == i + 1 && es->frame == state->effect_frame &&
-            box_audio_module_effect_kind(world, e, NULL) != BOX_AUDIO_EFFECT_NONE))
+            es->kind != BOX_AUDIO_EFFECT_NONE))
         {
             continue;
         }
@@ -650,7 +688,8 @@ void box_audio_effects_sync(
         ecs_entity_t e = claimed[i];
         AudioEffectState *es = ecs_get_mut(world, e, AudioEffectState);
         float params[BOX_AUDIO_EFFECT_PARAMS];
-        uint32_t kind = box_audio_module_effect_kind(world, e, params), send, key;
+        uint32_t kind = box_audio_module_effect_params(world, es->component,
+            ecs_get_id(world, e, es->component), params), send, key;
         int32_t slot, need = box_audio_effect_floats(kind, t->sample_rate);
         box_audio_effect_sent_t *sent;
         if (es->twice_frame != state->effect_frame) {

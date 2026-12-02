@@ -459,7 +459,8 @@ V.duplicatePlacement = async (rec) => {
 };
 
 V.addEffectMenu = (e, bus, slot) => {
-  const items = EFFECTS.map((fx) => ({ label: fx, action: () => V.addEffect(bus, slot, fx) }));
+  const items = DAW.effectKinds.map((c) => DAW.short(c))
+    .map((fx) => ({ label: fx, action: () => V.addEffect(bus, slot, fx) }));
   const loose = DAW.effects().filter((r) => !DAW.busOfEffect(r.path));
   if (loose.length) {
     items.push(null);

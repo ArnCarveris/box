@@ -6,7 +6,7 @@ gcov
 bin
 .clangd
 __pycache__/
-include/box/bake_config.h
+bake_config.h
 test/*/*/src/main.c
 bench/*/src/main.c
 test/integration/out

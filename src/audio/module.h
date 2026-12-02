@@ -202,6 +202,8 @@ typedef struct box_audio_module_t {
                                    *   the vocoder in each insert slot of each bus index,
                                    *   BOX_AUDIO_BUS_NONE for none */
     int32_t sidechain_count;      /**< Insert slots with a sidechain at the last compile */
+    bool sidechains_dirty;        /**< A Compressor, Vocoder, AudioBus or effect component
+                                   *   changed since the last sidechain check */
     uint64_t solo;                /**< Bus indices soloed this frame */
     uint64_t solo_safe;           /**< Bus indices of returns and SFX buses this frame */
     uint64_t audible;             /**< Bus indices the solo keeps, all when none is soloed */
@@ -257,9 +259,17 @@ typedef struct AudioModuleState {
 
 extern ECS_COMPONENT_DECLARE(AudioModuleState);
 
+/** Create the observers that mark the sidechains dirty when a Compressor, Vocoder or AudioBus
+ * changes.
+ *
+ * @param world The world
+ */
+void box_audio_sidechains_init(
+    ecs_world_t *world);
+
 /** Mark the order dirty when the sidechain of a Compressor, or the modulator of a Vocoder, in
- * an insert slot changed since the last compile. Costs nothing while no Compressor and no
- * Vocoder exists and none had a sidechain.
+ * an insert slot changed since the last compile. Costs nothing while no Compressor, Vocoder,
+ * AudioBus or effect component changed since the last check.
  *
  * @param world The world
  * @param state The state
