@@ -153,7 +153,7 @@ typedef struct box_render_particle_pool_t {
     box_render_particle_block_t block; /**< Parameters of the frame */
 } box_render_particle_pool_t;
 
-/** State of the particle extract, private to particles.c */
+/** State of the particle extract, private to particles.c and particle_pools.c */
 typedef struct box_render_particles_t box_render_particles_t;
 
 /** Register the system that keeps a particle pool for every enabled ParticleEmitter, spawns
