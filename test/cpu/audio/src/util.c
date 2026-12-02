@@ -196,8 +196,9 @@ void audio_workload(
 {
     static uint8_t bytes[4096];
     box_audio_route_t routes[] = {
-        AUDIO_ROUTE(3, 1, 2), AUDIO_OUT(4, 2), AUDIO_ROUTE(1, 0, 2), AUDIO_OUT(2, 0),
-        AUDIO_MASTER
+        BOX_AUDIO_ROUTE(3, 1, 2), BOX_AUDIO_ROUTE_OUT(4, 2), BOX_AUDIO_ROUTE(1, 0, 2),
+        BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER
     };
     box_audio_event_t events[64];
     box_audio_writer_t w;

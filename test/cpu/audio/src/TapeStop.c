@@ -70,7 +70,7 @@ static void ts_run(
     int32_t size)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_TAPE_STOP, AUDIO_RATE), i;
     float params[BOX_AUDIO_EFFECT_PARAMS] = {0}, *memory;
     box_audio_core_t *core = box_audio_core_new(&desc);

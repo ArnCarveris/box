@@ -18,9 +18,7 @@
 #include <core.h>
 #include <module.h>
 #include <bake_bench.h>
-
-/** Sample rate of the benchmarks */
-#define BENCH_RATE 48000
+#include "bench_audio.h"
 
 /** Options of the patch of bench_synth_core, zero for the plain patch.
  *
@@ -260,36 +258,12 @@ static box_audio_core_t* bench_pluck_core(
     return core;
 }
 
-/** Render quanta of a core until the benchmark ends.
- *
- * @param b The benchmark
- * @param core The core
- */
-static void bench_synth_render(
-    bench_t *b,
-    box_audio_core_t *core)
-{
-    static float left[BOX_AUDIO_CORE_QUANTUM], right[BOX_AUDIO_CORE_QUANTUM];
-    box_audio_event_t events[64];
-    int32_t i;
-    for (i = 0; i < 64; i ++) {
-        box_audio_core_render(core, left, right, BOX_AUDIO_CORE_QUANTUM);
-    }
-
-    bench_set_items(b, BOX_AUDIO_CORE_QUANTUM);
-    while (bench_iter(b)) {
-        box_audio_core_render(core, left, right, BOX_AUDIO_CORE_QUANTUM);
-        box_audio_core_read_events(core, events, 64);
-        bench_keep(left);
-    }
-}
-
 void Synth_voices_64(
     bench_t *b)
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){0});
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -298,7 +272,7 @@ void Synth_voices_64_filter_envelope(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .envelope = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -308,7 +282,7 @@ void Synth_voices_64_filter_24(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24 });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -318,7 +292,7 @@ void Synth_voices_64_ladder(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24, .ladder = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -328,7 +302,7 @@ void Synth_voices_64_formant(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .envelope = true, .formant = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -338,7 +312,7 @@ void Synth_voices_32_comb(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .envelope = true, .comb = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -347,7 +321,7 @@ void Synth_voices_64_drive(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .drive = 1 });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -357,7 +331,7 @@ void Synth_voices_64_filter_24_drive(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .envelope = true, .slope = BOX_AUDIO_SYNTH_SLOPE_24, .drive = 1 });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -367,7 +341,7 @@ void Synth_voices_64_pre_drive(
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){
         .pre = true, .pre_drive = 0.6f });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -376,7 +350,7 @@ void Synth_voices_64_lfo(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .lfo = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -385,7 +359,7 @@ void Synth_voices_64_fm(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .fm = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -394,7 +368,7 @@ void Synth_voices_64_curved(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .curved = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -403,7 +377,7 @@ void Synth_voices_64_sub(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sub = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -412,7 +386,7 @@ void Synth_voices_64_drift(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .drift = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -421,7 +395,7 @@ void Synth_voices_64_sync(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sync = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -430,7 +404,7 @@ void Synth_voices_64_pink(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .pink = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -439,7 +413,7 @@ void Synth_voices_64_pitch(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .pitch = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -448,7 +422,7 @@ void Synth_voices_64_pitch_sync(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .sync = true, .pitch = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -457,7 +431,7 @@ void Synth_voices_64_express(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .express = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -466,7 +440,7 @@ void Synth_voices_64_routes(
 {
     // audio/synth
     box_audio_core_t *core = bench_synth_core(&(bench_synth_desc_t){ .lfo = true, .routes = true });
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -475,7 +449,7 @@ void Synth_voices_32_pluck(
 {
     // audio/synth
     box_audio_core_t *core = bench_pluck_core(1, false);
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -484,7 +458,7 @@ void Synth_voices_32_pluck_vibrato(
 {
     // audio/synth
     box_audio_core_t *core = bench_pluck_core(1, true);
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -493,7 +467,7 @@ void Synth_voices_8_pluck_unison(
 {
     // audio/synth
     box_audio_core_t *core = bench_pluck_core(4, false);
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -595,7 +569,7 @@ void Synth_voices_32_bowed(
 {
     // audio/synth
     box_audio_core_t *core = bench_bowed_core();
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
 }
 
@@ -605,7 +579,7 @@ void Synth_voices_64_wavetable(
     // audio/synth
     float *table = NULL;
     box_audio_core_t *core = bench_wavetable_core(&table);
-    bench_synth_render(b, core);
+    bench_audio_render(b, core);
     box_audio_core_free(core);
     ecs_os_free(table);
 }

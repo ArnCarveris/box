@@ -545,6 +545,18 @@ typedef struct box_audio_route_t {
     uint8_t unused;  /**< Padding, 0 */
 } box_audio_route_t;
 
+/** Initializer of a box_audio_route_t of a bus to an output with send 0 to a bus, the other sends
+ * unused */
+#define BOX_AUDIO_ROUTE(bus, output, send)\
+    { (bus), (output), { (send), BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE, BOX_AUDIO_BUS_NONE },\
+        0, 0 }
+
+/** Initializer of a box_audio_route_t of a bus to an output without sends */
+#define BOX_AUDIO_ROUTE_OUT(bus, output) BOX_AUDIO_ROUTE(bus, output, BOX_AUDIO_BUS_NONE)
+
+/** Initializer of the box_audio_route_t of the master, last in an order */
+#define BOX_AUDIO_ROUTE_MASTER BOX_AUDIO_ROUTE_OUT(0, BOX_AUDIO_BUS_NONE)
+
 /** Replace the processing order, followed by count box_audio_route_t.
  *
  * The master comes last and outputs and sends nowhere; every other bus outputs and sends only

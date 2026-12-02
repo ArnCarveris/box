@@ -40,7 +40,7 @@ static float meter_rms(
 void MeterCore_sine(void) {
     // audio/meter
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_meter_t meters[BOX_AUDIO_BUS_MAX];
     audio_sine(audio_sound_a, AUDIO_FRAMES, 1000, 0.5f);
     test_assert(box_audio_core_sound(core, 1, audio_sound_a, AUDIO_FRAMES, 1, AUDIO_RATE));
@@ -89,7 +89,7 @@ void MeterCore_read_resets(void) {
 void MeterCore_not_in_order(void) {
     // audio/meter
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     box_audio_meter_t meters[BOX_AUDIO_BUS_MAX];
     int32_t i;
     audio_fill(audio_sound_a, 1000, 0.25f);

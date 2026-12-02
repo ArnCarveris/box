@@ -92,7 +92,7 @@ static void dl_open(
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
     box_audio_route_t routes[] = {
-        AUDIO_OUT(1, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER
     };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_DELAY, AUDIO_RATE);
     test_assert(floats >= (int32_t)(BOX_AUDIO_DELAY_MAX * AUDIO_RATE) * 2);
@@ -562,7 +562,7 @@ static void dl_tone(
     float *r)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_DELAY, AUDIO_RATE), i;
     box_audio_core_t *core = box_audio_core_new(&desc);
     float *memory = calloc((size_t)floats, sizeof(float));

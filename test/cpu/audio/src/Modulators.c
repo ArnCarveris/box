@@ -612,7 +612,8 @@ static box_audio_core_t* mt_core(
     bool beats)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(2, 0), AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(2, 0), BOX_AUDIO_ROUTE_OUT(1, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 1000, 0.2f, 0, 1, 0 };
     box_audio_cmd_modulator_t m;
     uint8_t bytes[512];
@@ -778,7 +779,7 @@ void Modulators_release(void) {
 void Modulators_no_zipper(void) {
     // audio/modulators
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     float params[BOX_AUDIO_EFFECT_PARAMS] = { BOX_AUDIO_SYNTH_LOWPASS, 2000, 0, 0, 1, 0 };
     const double zippers[] = { 1500, 3000, 6000 };
     box_audio_cmd_modulator_t m = { .slot = 0, .target = BOX_AUDIO_MOD_TARGET_EFFECT,

@@ -89,7 +89,7 @@ static box_audio_core_t* eq_open(
     bool loop)
 {
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     audio_order(core, routes, 2);
     if (params) {
         eq_command(core, 0, 1, params);
@@ -260,7 +260,7 @@ void Equalizer_stable(void) {
     // audio/eq
     float extremes[6][BOX_AUDIO_EFFECT_PARAMS];
     box_audio_core_t *core = audio_new();
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t i, b, block, frames = AUDIO_RATE / 4;
     float peak = 0;
     for (b = 0; b < BOX_AUDIO_EQ_BANDS; b ++) {

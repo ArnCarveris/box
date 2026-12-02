@@ -121,7 +121,7 @@ static void rv_open(
 {
     box_audio_core_desc_t desc = { .sample_rate = rate };
     box_audio_route_t routes[] = {
-        AUDIO_OUT(1, 0), AUDIO_MASTER
+        BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER
     };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_REVERB, rate);
     if (counted) {

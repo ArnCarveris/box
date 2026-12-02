@@ -202,7 +202,7 @@ static void md_open(
     bool play)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(kind, AUDIO_RATE);
     md->core = box_audio_core_new(&desc);
     test_assert(md->core != NULL);
@@ -1165,7 +1165,8 @@ static uint64_t md_sized(
     bool idle)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_OUT(2, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_OUT(2, 0),
+        BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_CHORUS, AUDIO_RATE), k;
     float *memory = malloc((size_t)floats * sizeof(float));
     box_audio_core_t *core = box_audio_core_new(&desc);

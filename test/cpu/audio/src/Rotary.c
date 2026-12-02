@@ -111,7 +111,7 @@ static void rt_open(
     int32_t frames)
 {
     box_audio_core_desc_t desc = { .sample_rate = AUDIO_RATE };
-    box_audio_route_t routes[] = { AUDIO_OUT(1, 0), AUDIO_MASTER };
+    box_audio_route_t routes[] = { BOX_AUDIO_ROUTE_OUT(1, 0), BOX_AUDIO_ROUTE_MASTER };
     int32_t floats = box_audio_effect_floats(BOX_AUDIO_EFFECT_ROTARY, AUDIO_RATE);
     rt->core = box_audio_core_new(&desc);
     test_assert(rt->core != NULL);
