@@ -10,10 +10,9 @@
 #include "include/particle_draw.wgsl"
 #include "include/fog_blend.wgsl"
 #include "include/math.wgsl"
+#include "include/aerial.wgsl"
 
 @group(0) @binding(0) var<uniform> view: View;
-@group(0) @binding(9) var aerial_volume: texture_3d<f32>;
-@group(0) @binding(10) var aerial_sampler: sampler;
 
 // The blocks of the pools of the packet, BOX_GPU_PARTICLE_STRIDE apart
 @group(1) @binding(0) var<storage, read> blocks: array<EmitterBlock>;
@@ -245,11 +244,7 @@ fn particle_light(world: vec3f, n: vec3f, nearest: f32) -> vec3f {
 // Color of a fragment seen through the atmosphere: an alpha particle is attenuated and adds the
 // in scattered light by its coverage, the light an additive one adds is only attenuated.
 fn aerial_perspective(color: vec3f, pos: vec4f, world: vec3f, blend: u32) -> vec3f {
-    let uv = pos.xy * view.viewport.zw;
-    let km = length(world - view.camera.xyz) * view.aerial.x;
-    let slices = view.aerial.z;
-    let w = (km * view.aerial.y * (slices - 1.0) + 0.5) / slices;
-    let ap = textureSampleLevel(aerial_volume, aerial_sampler, vec3f(uv, w), 0.0);
+    let ap = aerial_sample(pos, world);
     if (blend == PARTICLE_ADDITIVE) {
         return color * ap.a;
     }
