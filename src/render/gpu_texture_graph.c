@@ -18,28 +18,6 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Add bytes to a 64 bit FNV-1a hash.
- *
- * @param hash The hash so far
- * @param data The bytes
- * @param size Number of bytes
- * @return The hash with the bytes
- */
-static uint64_t box_gpu_tg_hash(
-    uint64_t hash,
-    const void *data,
-    size_t size)
-{
-    const uint8_t *bytes = data;
-    size_t i;
-    for (i = 0; i < size; i ++) {
-        hash ^= bytes[i];
-        hash *= BOX_GPU_TG_FNV_PRIME;
-    }
-
-    return hash;
-}
-
 /** Get the texture graph state, creating it on first use.
  *
  * @param gpu The backend
@@ -178,29 +156,29 @@ static uint64_t box_gpu_tg_key(
     box_gpu_texgraphs_t *tg,
     const box_gpu_tg_graph_t *graph)
 {
-    uint64_t result = BOX_GPU_TG_FNV_BASIS;
+    uint64_t result = BOX_HASH_SEED;
     WGPUTextureFormat format = box_gpu_tg_output_format(graph->desc.format);
     uint32_t i, world = graph->desc.domain == DomainWorld;
-    result = box_gpu_tg_hash(result, &graph->desc.structure_hash, sizeof(uint64_t));
-    result = box_gpu_tg_hash(result, &graph->desc.node_count, sizeof(uint32_t));
-    result = box_gpu_tg_hash(result, &format, sizeof(format));
-    result = box_gpu_tg_hash(result, &world, sizeof(uint32_t));
-    result = box_gpu_tg_hash(result, &tg->prelude_hash, sizeof(uint64_t));
+    result = box_hash_bytes(result, &graph->desc.structure_hash, ECS_SIZEOF(uint64_t));
+    result = box_hash_bytes(result, &graph->desc.node_count, ECS_SIZEOF(uint32_t));
+    result = box_hash_bytes(result, &format, ECS_SIZEOF(format));
+    result = box_hash_bytes(result, &world, ECS_SIZEOF(uint32_t));
+    result = box_hash_bytes(result, &tg->prelude_hash, ECS_SIZEOF(uint64_t));
     for (i = 0; i < graph->desc.node_count; i ++) {
         const box_gpu_tg_kind_t *kind = box_gpu_tg_kind(tg, graph->nodes[i].kind);
         uint64_t h = kind ? kind->hash : 0;
-        result = box_gpu_tg_hash(result, &h, sizeof(uint64_t));
-        result = box_gpu_tg_hash(result, graph->nodes[i].inputs,
-            sizeof(graph->nodes[i].inputs));
-        result = box_gpu_tg_hash(result, &graph->nodes[i].params, sizeof(uint32_t));
-        result = box_gpu_tg_hash(result, &graph->nodes[i].output, sizeof(uint32_t));
-        result = box_gpu_tg_hash(result, &graph->nodes[i].texture, sizeof(int32_t));
-        result = box_gpu_tg_hash(result, &graph->nodes[i].window, sizeof(uint32_t));
-        result = box_gpu_tg_hash(result, &graph->animated[i], sizeof(bool));
+        result = box_hash_bytes(result, &h, ECS_SIZEOF(uint64_t));
+        result = box_hash_bytes(result, graph->nodes[i].inputs,
+            ECS_SIZEOF(graph->nodes[i].inputs));
+        result = box_hash_bytes(result, &graph->nodes[i].params, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &graph->nodes[i].output, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &graph->nodes[i].texture, ECS_SIZEOF(int32_t));
+        result = box_hash_bytes(result, &graph->nodes[i].window, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &graph->animated[i], ECS_SIZEOF(bool));
     }
 
-    result = box_gpu_tg_hash(result, ecs_vec_first(&graph->forced),
-        (size_t)ecs_vec_count(&graph->forced) * sizeof(int32_t));
+    result = box_hash_bytes(result, ecs_vec_first(&graph->forced),
+        ecs_vec_count(&graph->forced) * ECS_SIZEOF(int32_t));
 
     return result ? result : 1;
 }
@@ -229,7 +207,7 @@ static void box_gpu_tg_hashes(
     for (i = 0; i < n; i ++) {
         const box_render_texture_graph_node_t *node = &graph->nodes[i];
         const box_gpu_tg_kind_t *kind = box_gpu_tg_kind(tg, node->kind);
-        uint64_t h = BOX_GPU_TG_FNV_BASIS, kind_hash = kind ? kind->hash : 0;
+        uint64_t h = BOX_HASH_SEED, kind_hash = kind ? kind->hash : 0;
         bool animated = kind && (kind->flags & BOX_TEXTURE_NODE_ANIMATED);
         if (animated && (kind->flags & BOX_TEXTURE_NODE_TIME_SCALE) && node->param_size >= 4) {
             float scale;
@@ -241,31 +219,31 @@ static void box_gpu_tg_hashes(
         if (sampling) {
             const box_render_texture_graph_texture_t *src = &graph->textures[node->texture];
             uint64_t serial = box_gpu_tg_source_serial(gpu, tg, graph, node->texture);
-            h = box_gpu_tg_hash(h, &src->handle, sizeof(uint32_t));
-            h = box_gpu_tg_hash(h, &src->flags, sizeof(uint32_t));
-            h = box_gpu_tg_hash(h, &serial, sizeof(uint64_t));
+            h = box_hash_bytes(h, &src->handle, ECS_SIZEOF(uint32_t));
+            h = box_hash_bytes(h, &src->flags, ECS_SIZEOF(uint32_t));
+            h = box_hash_bytes(h, &serial, ECS_SIZEOF(uint64_t));
         }
 
-        h = box_gpu_tg_hash(h, &kind_hash, sizeof(uint64_t));
-        h = box_gpu_tg_hash(h, &node->output, sizeof(uint32_t));
-        h = box_gpu_tg_hash(h, &tg->prelude_hash, sizeof(uint64_t));
-        h = box_gpu_tg_hash(h, &graph->desc.width, sizeof(uint32_t));
-        h = box_gpu_tg_hash(h, &graph->desc.height, sizeof(uint32_t));
-        h = box_gpu_tg_hash(h, &graph->desc.domain, sizeof(uint32_t));
-        h = box_gpu_tg_hash(h, graph->desc.region, sizeof(graph->desc.region));
-        h = box_gpu_tg_hash(h, graph->desc.origin, sizeof(graph->desc.origin));
-        h = box_gpu_tg_hash(h, graph->desc.spacing, sizeof(graph->desc.spacing));
-        h = box_gpu_tg_hash(h, &graph->desc.apron, sizeof(uint32_t));
-        h = box_gpu_tg_hash(h, graph->params + node->params, node->param_size);
+        h = box_hash_bytes(h, &kind_hash, ECS_SIZEOF(uint64_t));
+        h = box_hash_bytes(h, &node->output, ECS_SIZEOF(uint32_t));
+        h = box_hash_bytes(h, &tg->prelude_hash, ECS_SIZEOF(uint64_t));
+        h = box_hash_bytes(h, &graph->desc.width, ECS_SIZEOF(uint32_t));
+        h = box_hash_bytes(h, &graph->desc.height, ECS_SIZEOF(uint32_t));
+        h = box_hash_bytes(h, &graph->desc.domain, ECS_SIZEOF(uint32_t));
+        h = box_hash_bytes(h, graph->desc.region, ECS_SIZEOF(graph->desc.region));
+        h = box_hash_bytes(h, graph->desc.origin, ECS_SIZEOF(graph->desc.origin));
+        h = box_hash_bytes(h, graph->desc.spacing, ECS_SIZEOF(graph->desc.spacing));
+        h = box_hash_bytes(h, &graph->desc.apron, ECS_SIZEOF(uint32_t));
+        h = box_hash_bytes(h, graph->params + node->params, (ecs_size_t)node->param_size);
         if (node->window && node->window < graph->desc.param_size) {
-            h = box_gpu_tg_hash(h, graph->params + node->window,
-                graph->desc.param_size - node->window);
+            h = box_hash_bytes(h, graph->params + node->window,
+                (ecs_size_t)(graph->desc.param_size - node->window));
         }
 
         for (j = 0; j < BOX_TEXTURE_NODE_INPUTS; j ++) {
             int32_t in = node->inputs[j];
             uint64_t input = in >= 0 ? graph->hashes[in] : 0;
-            h = box_gpu_tg_hash(h, &input, sizeof(uint64_t));
+            h = box_hash_bytes(h, &input, ECS_SIZEOF(uint64_t));
             animated = animated || (in >= 0 && graph->animated[in]);
             sampling = sampling || (in >= 0 && graph->sampling[in]);
         }
@@ -1083,9 +1061,9 @@ void box_gpu_texture_node_kind_apply(
         ? BOX_TEXTURE_NODE_PASSES : desc->passes;
     kind->function = ecs_os_strdup(box_render_texture_node_kind_function(desc));
     kind->source = ecs_os_strdup(box_render_texture_node_kind_source(desc));
-    kind->hash = box_gpu_tg_hash(BOX_GPU_TG_FNV_BASIS, desc, sizeof(*desc));
-    kind->hash = box_gpu_tg_hash(kind->hash, kind->function, strlen(kind->function));
-    kind->hash = box_gpu_tg_hash(kind->hash, kind->source, strlen(kind->source));
+    kind->hash = box_hash_bytes(BOX_HASH_SEED, desc, ECS_SIZEOF(*desc));
+    kind->hash = box_hash_bytes(kind->hash, kind->function, ecs_os_strlen(kind->function));
+    kind->hash = box_hash_bytes(kind->hash, kind->source, ecs_os_strlen(kind->source));
     ecs_map_insert_ptr(&tg->kinds, handle, kind);
 stale:
     if (tg) {
@@ -1114,7 +1092,7 @@ void box_gpu_texture_graph_prelude(
     tg->prelude_hash = 0;
     if (op != BOX_RENDER_DESTROY && code && desc->code_size) {
         tg->prelude = ecs_os_strdup(code);
-        tg->prelude_hash = box_gpu_tg_hash(BOX_GPU_TG_FNV_BASIS, code, strlen(code));
+        tg->prelude_hash = box_hash_bytes(BOX_HASH_SEED, code, ecs_os_strlen(code));
         box_gpu_shader_report(gpu, BOX_RENDER_SHADER_TEXTURE_GRAPH, desc->revision, NULL,
             code + desc->code_size);
     }

@@ -322,24 +322,6 @@ static void box_gpu_key_compute(
         desc->compute.constants, desc->compute.constantCount);
 }
 
-/** Hash a key, FNV-1a.
- *
- * @param key The key
- * @return The hash
- */
-static uint64_t box_gpu_key_hash(
-    const ecs_vec_t *key)
-{
-    const uint8_t *data = ecs_vec_first(key);
-    uint64_t result = 14695981039346656037ull;
-    int32_t i, count = ecs_vec_count(key);
-    for (i = 0; i < count; i ++) {
-        result = (result ^ data[i]) * 1099511628211ull;
-    }
-
-    return result;
-}
-
 /** Copy memory a descriptor of a pipeline points into, owned by the pipeline.
  *
  * @param p The pipeline
@@ -992,7 +974,7 @@ static box_gpu_pipeline_t* box_gpu_pipeline_request(
         box_gpu_key_compute(&c->scratch, compute);
     }
 
-    hash = box_gpu_key_hash(&c->scratch);
+    hash = box_hash_bytes(BOX_HASH_SEED, ecs_vec_first(&c->scratch), ecs_vec_count(&c->scratch));
     box_gpu_pipeline_t *p = box_gpu_pipeline_find(c, hash, &c->scratch);
     if (p) {
         goto done;

@@ -64,12 +64,6 @@
 /** Longest evaluation measured in nanoseconds, longer ones are discarded as invalid */
 #define BOX_GPU_TG_MEASURE_MAX (1e9)
 
-/** Offset basis of the 64 bit FNV-1a hash of the program keys */
-#define BOX_GPU_TG_FNV_BASIS (14695981039346656037ull)
-
-/** Prime of the 64 bit FNV-1a hash of the program keys */
-#define BOX_GPU_TG_FNV_PRIME (1099511628211ull)
-
 /** A node kind the main thread sent */
 typedef struct box_gpu_tg_kind_t {
     uint32_t input_count;       /**< Inputs of a node */

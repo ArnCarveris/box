@@ -420,52 +420,31 @@ WGPUBindGroup box_gpu_forward_group(
         ? box_gpu_layer_group(gpu, packet, b) : box_gpu_material_group(gpu, packet, b);
 }
 
-/** Hash bytes (FNV-1a) into a hash.
- *
- * @param hash The hash so far
- * @param data The bytes
- * @param size Number of bytes
- * @return The hash
- */
-static uint64_t box_gpu_content_hash(
-    uint64_t hash,
-    const void *data,
-    size_t size)
-{
-    const uint8_t *bytes = data;
-    size_t i;
-    for (i = 0; i < size; i ++) {
-        hash = (hash ^ bytes[i]) * 0x100000001B3ull;
-    }
-
-    return hash;
-}
-
 uint64_t box_gpu_forward_content(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     const box_render_batch_t *b)
 {
-    uint64_t result = 0xCBF29CE484222325ull;
+    uint64_t result = BOX_HASH_SEED;
     box_gpu_binding_t *e = box_gpu_batch_binding(gpu, b);
     WGPUBindGroup group = box_gpu_forward_group(gpu, packet, b);
     if (box_gpu_texture_blends(b)) {
         const box_gpu_blend_group_t *bg = &e->blend;
-        result = box_gpu_content_hash(result, &bg->blend, sizeof(bg->blend));
-        result = box_gpu_content_hash(result, bg->versions, sizeof(bg->versions));
+        result = box_hash_bytes(result, &bg->blend, ECS_SIZEOF(bg->blend));
+        result = box_hash_bytes(result, bg->versions, ECS_SIZEOF(bg->versions));
         uint32_t emissive = box_gpu_blend_serial(gpu, bg->emissive);
-        result = box_gpu_content_hash(result, &emissive, sizeof(uint32_t));
-        result = box_gpu_content_hash(result, &bg->wrap, sizeof(uint32_t));
-        result = box_gpu_content_hash(result, &bg->anisotropy, sizeof(uint32_t));
+        result = box_hash_bytes(result, &emissive, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &bg->wrap, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &bg->anisotropy, ECS_SIZEOF(uint32_t));
     }
 
     if (box_gpu_layered(b) && group) {
         const box_gpu_layer_group_t *g = box_gpu_layer_group_of(gpu, e, b);
-        result = box_gpu_content_hash(result, &e->desc.layers, sizeof(e->desc.layers));
-        result = box_gpu_content_hash(result, g->textures, sizeof(g->textures));
-        result = box_gpu_content_hash(result, &e->desc.wrap, sizeof(uint32_t));
-        result = box_gpu_content_hash(result, &g->anisotropy, sizeof(uint32_t));
-        result = box_gpu_content_hash(result, &g->version, sizeof(g->version));
+        result = box_hash_bytes(result, &e->desc.layers, ECS_SIZEOF(e->desc.layers));
+        result = box_hash_bytes(result, g->textures, ECS_SIZEOF(g->textures));
+        result = box_hash_bytes(result, &e->desc.wrap, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &g->anisotropy, ECS_SIZEOF(uint32_t));
+        result = box_hash_bytes(result, &g->version, ECS_SIZEOF(g->version));
     }
 
     return result;
