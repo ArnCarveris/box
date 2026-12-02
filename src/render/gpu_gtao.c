@@ -23,9 +23,6 @@
 /** Invocations along each axis of a workgroup of the Gtao passes */
 #define BOX_GPU_GTAO_GROUP (8)
 
-/** Most denoise passes of Gtao */
-#define BOX_GPU_GTAO_DENOISE_MAX (3)
-
 /** Compute passes of Gtao: the prefilter to mip 3, the prefilter of mip 4, the main pass, the
  * denoise and the last denoise */
 #define BOX_GPU_GTAO_PASSES (5)

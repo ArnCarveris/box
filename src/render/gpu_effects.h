@@ -183,7 +183,6 @@ typedef struct box_gpu_fx_pass_t {
     WGPUBuffer uniforms;            /**< Uniforms at binding 2, NULL for none */
     WGPUBuffer exposure;            /**< Exposure at binding 5, NULL for 0 stops */
     WGPUTextureView lut;            /**< Volume at binding 6, NULL for the placeholder */
-    WGPUTextureView depth;          /**< Depth at binding 3 */
     WGPUTextureView output;         /**< Image the pass writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */

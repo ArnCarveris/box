@@ -431,20 +431,11 @@ static void box_gpu_fx_pipelines_free(
     }
 
     ecs_vec_clear(&fx->pipelines);
-    if (fx->histogram) {
-        wgpuComputePipelineRelease(fx->histogram);
-        fx->histogram = NULL;
-    }
-
-    if (fx->adapt) {
-        wgpuComputePipelineRelease(fx->adapt);
-        fx->adapt = NULL;
-    }
-
+    box_gpu_fx_compute_release(&fx->histogram);
+    box_gpu_fx_compute_release(&fx->adapt);
     for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
         box_gpu_fx_compute_release(&fx->bloom[i]);
     }
-
 }
 
 void box_gpu_effects_fini(
