@@ -54,6 +54,12 @@ typedef struct box_shape_t {
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
 } box_shape_t;
 
+/** Storage for a key of any registered size */
+typedef union box_shape_key_buf_t {
+    box_shape_key_t key;                 /**< The key */
+    char bytes[BOX_SHAPE_KEY_SIZE_MAX];  /**< Room for the largest key */
+} box_shape_key_buf_t;
+
 /** Mesh and instance scale an entity's shape resolved to; holds a reference to the mesh */
 typedef struct ShapeMesh {
     uint32_t mesh; /**< Mesh handle, 0 for none */

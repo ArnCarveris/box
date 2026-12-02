@@ -766,9 +766,18 @@ typedef struct box_profile_bevel_t {
     int32_t steps; /**< Steps per rim */
 } box_profile_bevel_t;
 
+/** Key of a shape built from assets */
+typedef struct box_asset_key_t {
+    box_shape_key_t base; /**< Steps, rings, surface kind and shape kind, and proportions */
+    uint64_t assets;      /**< Hash of the asset vectors of the surface */
+    float ratio;          /**< Ratio of the scale of a Sweep */
+    float rims[4];        /**< Rims, steps per rim and depth of a beveled ProfileExtrusion */
+} box_asset_key_t;
+
 static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
     const box_profile_bevel_t *bevel, box_shape_key_t *key)
 {
+    box_asset_key_t *k = (box_asset_key_t*)key;
     box_surface_data_t d = {0};
     vec3 min, max;
     if (!box_resolve(world, value, kind, &d, min, max)) {
@@ -788,32 +797,21 @@ static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
     key->i[1] = box_steps(rings, 24);
     key->i[2] = (int)d.p[3][3];
     key->i[3] = kind;
-    uint64_t hash = 14695981039346656037ull;
-    const uint8_t *bytes = (const uint8_t*)d.assets;
-    for (size_t i = 0; i < (size_t)d.asset_count * sizeof(vec4); i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
+    k->assets = box_hash_bytes(BOX_HASH_SEED, d.assets, d.asset_count * ECS_SIZEOF(vec4));
     if (kind == 1) {
         /* The texture coordinates around the profile follow its length with the scale, which
          * only the ratio of the scale changes */
         float sx = fabsf(d.p[2][0]), sy = fabsf(d.p[2][1]);
-        float ratio = sx > sy ? (sx ? sy / sx : 0) : (sy ? 2 - sx / sy : 0);
-        bytes = (const uint8_t*)&ratio;
-        for (size_t i = 0; i < sizeof(ratio); i ++) {
-            hash = (hash ^ bytes[i]) * 1099511628211ull;
-        }
+        k->ratio = sx > sy ? (sx ? sy / sx : 0) : (sy ? 2 - sx / sy : 0);
     }
     if (bevel) {
-        /* Only the bevel variant hashes its rims, so that plain extrusions keep their keys. The
-         * rims are in units while the mesh spans a unit depth, so the depth changes the mesh */
-        float rims[4] = {bevel->bottom, bevel->top, (float)bevel->steps,
-            box_shape_quantize(d.p[1][1])};
-        bytes = (const uint8_t*)rims;
-        for (size_t i = 0; i < sizeof(rims); i ++) {
-            hash = (hash ^ bytes[i]) * 1099511628211ull;
-        }
+        /* The rims are in units while the mesh spans a unit depth, so the depth changes the
+         * mesh */
+        k->rims[0] = bevel->bottom;
+        k->rims[1] = bevel->top;
+        k->rims[2] = (float)bevel->steps;
+        k->rims[3] = box_shape_quantize(d.p[1][1]);
     }
-    ecs_os_memcpy(key->f, &hash, sizeof(hash));
     key->f[2] = d.p[4][1];
     key->f[3] = d.p[4][3];
     ecs_os_free(d.assets);
@@ -1174,7 +1172,7 @@ static void box_profile_bevel_of(
     out->steps = box_bevel_segments(bevel);
 }
 
-/** Key of a beveled ProfileExtrusion: the key of the extrusion with its rims hashed in and
+/** Key of a beveled ProfileExtrusion: the key of the extrusion with its rims and
  * the steps per rim in i[0], which the generator reads.
  *
  * @param world The world
@@ -1779,14 +1777,15 @@ void box_geometry_profiles_init(
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Sweep),
         .key_world = box_sweep_key, .generate_world = box_sweep_generate,
         .surface_world = box_sweep_surface, .lod_world = box_sweep_lod,
-        .surface_key_world = box_sweep_surface_key});
+        .surface_key_world = box_sweep_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Loft),
         .key_world = box_loft_key, .generate_world = box_loft_generate,
         .surface_world = box_loft_surface, .lod_world = box_loft_lod,
-        .surface_key_world = box_loft_surface_key});
+        .surface_key_world = box_loft_surface_key, .key_size = ECS_SIZEOF(box_asset_key_t)});
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(Lathe),
         .key_world = box_lathe_key, .generate_world = box_lathe_generate,
-        .surface_world = box_lathe_surface, .lod_world = box_lathe_lod});
+        .surface_world = box_lathe_surface, .lod_world = box_lathe_lod,
+        .key_size = ECS_SIZEOF(box_asset_key_t)});
 
     box_shape_t *loft = box_mesh_cache_shape(box_mesh_cache_of(world), ecs_id(Loft));
     if (loft) {
@@ -1796,10 +1795,11 @@ void box_geometry_profiles_init(
 
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(ProfileExtrusion),
         .key_world = box_profile_key, .generate_world = box_profile_generate,
-        .surface_world = box_profile_surface, .exclude = ecs_id(Bevel)});
+        .surface_world = box_profile_surface, .exclude = ecs_id(Bevel),
+        .key_size = ECS_SIZEOF(box_asset_key_t)});
     box_geometry_bevel_host(world, &(box_shape_desc_t){.key_world = box_profile_bevel_key,
         .generate_world = box_profile_bevel_generate, .surface_world = box_profile_bevel_surface,
-        .lod_world = box_profile_bevel_lod},
+        .lod_world = box_profile_bevel_lod, .key_size = ECS_SIZEOF(box_asset_key_t)},
         ecs_id(ProfileExtrusion), ECS_SIZEOF(ProfileExtrusion),
         (ecs_size_t)offsetof(box_bevel_extrusion_t, bevel), ECS_SIZEOF(box_bevel_extrusion_t),
         box_profile_bevel_flat);

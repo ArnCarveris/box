@@ -149,6 +149,21 @@ int box_entity_compare(
     const void *a,
     const void *b);
 
+/** Starting value of a hash built with box_hash_bytes, the FNV-1a offset basis */
+#define BOX_HASH_SEED (14695981039346656037ull)
+
+/** Hash bytes into a running 64-bit FNV-1a hash.
+ *
+ * @param hash The running hash, BOX_HASH_SEED to start a new one
+ * @param data The bytes
+ * @param size Number of bytes
+ * @return The new hash
+ */
+uint64_t box_hash_bytes(
+    uint64_t hash,
+    const void *data,
+    ecs_size_t size);
+
 /** Most levels of detail of a shape mesh, level 0 (the mesh as authored) included */
 #define BOX_LOD_LEVELS_MAX (4)
 

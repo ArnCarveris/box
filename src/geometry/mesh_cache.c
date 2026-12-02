@@ -9,8 +9,10 @@
 typedef struct box_mesh_entry_t {
     box_mesh_t mesh;          /**< Mesh data */
     const box_shape_t *shape; /**< Shape that generated the mesh, NULL for a free slot */
-    box_shape_key_t key;      /**< Key the mesh was generated from */
+    box_shape_key_t *key;     /**< Key the mesh was generated from, of the key size of the
+                               *   shape */
     uint64_t hash;            /**< Hash of shape and key */
+    uint32_t generation;      /**< Incremented each time the slot holds a new mesh */
     int32_t refs;             /**< Reference count */
     int32_t holds;            /**< References of modules that follow the mesh, part of refs */
     uint32_t next;            /**< Next handle with the same hash, 0 for none */
@@ -53,26 +55,17 @@ static box_mesh_entry_t* box_mesh_cache_entry(
 /** Hash a shape and a key.
  *
  * @param shape The shape
- * @param key The key
+ * @param key The key, of the key size of the shape
  * @return The hash
  */
 static uint64_t box_mesh_cache_hash(
     const box_shape_t *shape,
     const box_shape_key_t *key)
 {
-    uint64_t hash = 14695981039346656037ull;
     uintptr_t ptr = (uintptr_t)shape;
-    const uint8_t *bytes = (const uint8_t*)&ptr;
-    for (size_t i = 0; i < sizeof(ptr); i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &ptr, ECS_SIZEOF(ptr));
 
-    bytes = (const uint8_t*)key;
-    for (size_t i = 0; i < sizeof(box_shape_key_t); i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
-
-    return hash;
+    return box_hash_bytes(hash, key, shape->desc.key_size);
 }
 
 /** Free the copy of the shape value of an entry.
@@ -111,6 +104,7 @@ void box_mesh_cache_free(
     for (int32_t i = 0; i < ecs_vec_count(&cache->entries); i ++) {
         if (entries[i].shape) {
             box_mesh_cache_value_fini(&entries[i]);
+            ecs_os_free(entries[i].key);
         }
 
         box_mesh_fini(&entries[i].mesh);
@@ -163,7 +157,9 @@ static uint32_t box_mesh_cache_find(
     uint32_t handle = head ? (uint32_t)*head : 0;
     while (handle) {
         box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
-        if (entry->shape == shape && !ecs_os_memcmp_t(&entry->key, key, box_shape_key_t)) {
+        if (entry->shape == shape &&
+            !ecs_os_memcmp(entry->key, key, shape->desc.key_size))
+        {
             result = handle;
             break;
         }
@@ -179,26 +175,25 @@ static uint32_t box_mesh_cache_find(
  * @param cache The cache
  * @param shape The shape
  * @param value The shape value to generate the mesh from
- * @param key_ptr The key
+ * @param key The key, of the key size of the shape
  * @return The mesh handle
  */
 static uint32_t box_mesh_cache_insert(
     box_mesh_cache_t *cache,
     const box_shape_t *shape,
     const void *value,
-    const box_shape_key_t *key_ptr)
+    const box_shape_key_t *key)
 {
-    box_shape_key_t key = *key_ptr;
-    uint64_t hash = box_mesh_cache_hash(shape, &key);
-    uint32_t handle = box_mesh_cache_find(cache, shape, &key, hash);
+    uint64_t hash = box_mesh_cache_hash(shape, key);
+    uint32_t handle = box_mesh_cache_find(cache, shape, key, hash);
     if (!handle) {
         box_mesh_t mesh = {0};
         ecs_time_t start;
         ecs_os_get_time(&start);
         if (shape->desc.generate_world) {
-            shape->desc.generate_world(shape->world, value, &key, &mesh);
+            shape->desc.generate_world(shape->world, value, key, &mesh);
         } else {
-            shape->desc.generate(value, &key, &mesh);
+            shape->desc.generate(value, key, &mesh);
         }
 
         box_mesh_bounds(&mesh);
@@ -208,7 +203,7 @@ static uint32_t box_mesh_cache_insert(
             handle = *ecs_vec_last_t(&cache->free_list, uint32_t);
             ecs_vec_remove_last(&cache->free_list);
         } else {
-            ecs_vec_append_t(NULL, &cache->entries, box_mesh_entry_t);
+            *ecs_vec_append_t(NULL, &cache->entries, box_mesh_entry_t) = (box_mesh_entry_t){0};
             handle = (uint32_t)ecs_vec_count(&cache->entries);
         }
 
@@ -217,8 +212,9 @@ static uint32_t box_mesh_cache_insert(
         *entry = (box_mesh_entry_t){
             .mesh = mesh,
             .shape = shape,
-            .key = key,
+            .key = ecs_os_memdup(key, shape->desc.key_size),
             .hash = hash,
+            .generation = entry->generation + 1,
             .next = head ? (uint32_t)*head : 0
         };
         if (head) {
@@ -240,15 +236,15 @@ uint32_t box_mesh_cache_acquire(
     const box_shape_t *shape,
     const void *value)
 {
-    box_shape_key_t key;
-    ecs_os_memset_t(&key, 0, box_shape_key_t);
+    box_shape_key_buf_t key;
+    ecs_os_memset(&key, 0, shape->desc.key_size);
     if (shape->desc.key_world) {
-        shape->desc.key_world(shape->world, value, &key);
+        shape->desc.key_world(shape->world, value, &key.key);
     } else {
-        shape->desc.key(value, &key);
+        shape->desc.key(value, &key.key);
     }
 
-    uint32_t handle = box_mesh_cache_insert(cache, shape, value, &key);
+    uint32_t handle = box_mesh_cache_insert(cache, shape, value, &key.key);
     cache->stats.acquired ++;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
     if (!entry->value && (shape->desc.lod || shape->desc.lod_world) && shape->size > 0) {
@@ -270,7 +266,7 @@ const box_shape_key_t* box_mesh_cache_key(
     const box_shape_key_t *result = NULL;
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
     if (entry && entry->shape) {
-        result = &entry->key;
+        result = entry->key;
     }
 
     return result;
@@ -362,6 +358,8 @@ void box_mesh_cache_release(
         box_mesh_cache_unlink(cache, handle);
         box_mesh_cache_value_fini(entry);
         box_mesh_fini(&entry->mesh);
+        ecs_os_free(entry->key);
+        entry->key = NULL;
         entry->shape = NULL;
         entry->next = 0;
         ecs_os_memset_n(entry->lod, 0, uint32_t, BOX_LOD_LEVELS_MAX);
@@ -420,6 +418,10 @@ box_shape_t* box_mesh_cache_add_shape(
 
     result = ecs_os_calloc_t(box_shape_t);
     result->desc = *desc;
+    if (!result->desc.key_size) {
+        result->desc.key_size = ECS_SIZEOF(box_shape_key_t);
+    }
+
     result->cache = cache;
     *ecs_vec_append_t(NULL, &cache->shapes, box_shape_t*) = result;
 done:
@@ -446,27 +448,33 @@ box_shape_t* box_mesh_cache_shape(
 typedef struct box_resolved_mesh_t {
     const ShapeMesh *shape;   /**< Shape with the surface parameters */
     const box_mesh_t *mesh;   /**< Source grid mesh */
-    uint64_t source_hash;     /**< Cache hash of the source mesh */
+    uint32_t source;          /**< Handle of the source mesh */
+    uint32_t generation;      /**< Generation of the slot of the source mesh */
 } box_resolved_mesh_t;
 
-/** Compute the cache key of a resolved mesh from the source hash and surface parameters.
+/** Surface vectors that shape a resolved mesh, those before the material vectors */
+#define BOX_RESOLVED_SURFACE_VECTORS (20)
+
+/** Cache key of a resolved mesh: the source mesh in i[0] and i[1], and the surface */
+typedef struct box_resolved_key_t {
+    box_shape_key_t base;                       /**< Handle and generation of the source */
+    vec4 surface[BOX_RESOLVED_SURFACE_VECTORS]; /**< Surface parameters */
+} box_resolved_key_t;
+
+/** Compute the cache key of a resolved mesh from the source mesh and surface parameters.
  *
  * @param value The box_resolved_mesh_t value.
- * @param key Output cache key.
+ * @param key Output cache key, a box_resolved_key_t.
  */
 static void box_resolved_mesh_key(
     const void *value,
     box_shape_key_t *key)
 {
     const box_resolved_mesh_t *resolved = value;
-    uint64_t hash = 14695981039346656037ull;
-    const uint8_t *bytes = (const uint8_t*)resolved->shape->surface.p;
-    for (size_t i = 0; i < 20 * sizeof(vec4); i ++) {
-        hash = (hash ^ bytes[i]) * 1099511628211ull;
-    }
-
-    ecs_os_memcpy(key->i, &resolved->source_hash, sizeof(uint64_t));
-    ecs_os_memcpy(key->f, &hash, sizeof(hash));
+    box_resolved_key_t *k = (box_resolved_key_t*)key;
+    k->base.i[0] = (int32_t)resolved->source;
+    k->base.i[1] = (int32_t)resolved->generation;
+    ecs_os_memcpy(k->surface, resolved->shape->surface.p, ECS_SIZEOF(k->surface));
 }
 
 /** Generate a mesh by sampling the surface at each (u, v, region) vertex of the source mesh.
@@ -527,7 +535,11 @@ done:
 
 /** Shape of the meshes resolved against a parametric surface */
 static const box_shape_t box_resolved_shape = {
-    .desc = {.key = box_resolved_mesh_key, .generate = box_resolved_mesh_generate}
+    .desc = {
+        .key = box_resolved_mesh_key,
+        .generate = box_resolved_mesh_generate,
+        .key_size = ECS_SIZEOF(box_resolved_key_t)
+    }
 };
 
 uint32_t box_mesh_cache_resolve(
@@ -543,7 +555,7 @@ uint32_t box_mesh_cache_resolve(
         goto done;
     }
 
-    box_resolved_mesh_t value = {shape, &source->mesh, source->hash};
+    box_resolved_mesh_t value = {shape, &source->mesh, shape->mesh, source->generation};
     bool lod = source->value != NULL;
     handle = box_mesh_cache_acquire(cache, &box_resolved_shape, &value);
     const box_mesh_t *mesh = box_mesh_cache_get(cache, handle);
@@ -600,7 +612,7 @@ static uint32_t box_mesh_cache_resolved_lod(
     if (from->shape->desc.surface_key_world) {
         box_surface_data_t surface = {0};
         vec3 min, max;
-        from->shape->desc.surface_key_world(from->shape->world, from->value, &to->key,
+        from->shape->desc.surface_key_world(from->shape->world, from->value, to->key,
             &surface, min, max);
         ecs_os_free(surface.assets);
         if (!surface.p[0][0]) {
@@ -616,7 +628,7 @@ static uint32_t box_mesh_cache_resolved_lod(
 
     shape.surface.assets = to->mesh.surface_assets;
     shape.surface.asset_count = to->mesh.surface_asset_count;
-    box_resolved_mesh_t value = {&shape, &to->mesh, to->hash};
+    box_resolved_mesh_t value = {&shape, &to->mesh, mesh, to->generation};
     uint32_t resolved = box_mesh_cache_acquire(cache, &box_resolved_shape, &value);
     const box_mesh_t *m = box_mesh_cache_get(cache, resolved);
     if (!m || !m->vertex_count || !m->index_count || resolved == previous) {
@@ -656,17 +668,19 @@ uint32_t box_mesh_cache_lod(
 
     const box_shape_t *shape = entry->shape;
     void *value = entry->value;
-    box_shape_key_t key;
-    ecs_os_memset_t(&key, 0, box_shape_key_t);
+    box_shape_key_buf_t key;
+    ecs_os_memset(&key, 0, shape->desc.key_size);
     if (shape->desc.lod_world) {
-        shape->desc.lod_world(shape->world, value, level, &key);
+        shape->desc.lod_world(shape->world, value, level, &key.key);
     } else {
-        shape->desc.lod(value, level, &key);
+        shape->desc.lod(value, level, &key.key);
     }
 
     result = previous;
-    if (ecs_os_memcmp_t(&box_mesh_cache_entry(cache, previous)->key, &key, box_shape_key_t)) {
-        result = box_mesh_cache_insert(cache, shape, value, &key);
+    if (ecs_os_memcmp(box_mesh_cache_entry(cache, previous)->key, &key,
+        shape->desc.key_size))
+    {
+        result = box_mesh_cache_insert(cache, shape, value, &key.key);
         if (result == handle) {
             box_mesh_cache_release(cache, result);
         }
