@@ -9,6 +9,7 @@
 
 #include "render.h"
 #include <math.h>
+#include <stdlib.h>
 
 /** Edge of a shadow atlas without ShadowAtlas */
 #define BOX_SHADOW_ATLAS_DEFAULT (2048)
@@ -76,44 +77,54 @@ int32_t box_render_shadow_request_size(
     return box_shadow_clamp(box_shadow_pow2(resolution), atlas->min_tile, atlas->resolution);
 }
 
-/** Check whether a request comes before another in priority: nearer, then larger, then the
- * lower entity.
+/** Order two requests by priority: nearer, then larger, then the lower entity, then the earlier
+ * request.
  *
- * @param a The first request
- * @param b The second request
- * @return Whether a comes first
+ * @param pa The first box_render_shadow_order_t
+ * @param pb The second box_render_shadow_order_t
+ * @return Negative when the first comes first, positive when the second does
  */
-static bool box_shadow_before(
-    const box_render_shadow_request_t *a,
-    const box_render_shadow_request_t *b)
+static int box_shadow_priority_compare(
+    const void *pa,
+    const void *pb)
 {
-    bool result;
+    const box_render_shadow_order_t *a = pa, *b = pb;
+    int result;
     if (a->distance != b->distance) {
-        result = a->distance < b->distance;
+        result = a->distance < b->distance ? -1 : 1;
     } else if (a->size != b->size) {
-        result = a->size > b->size;
+        result = a->size > b->size ? -1 : 1;
+    } else if (a->light != b->light) {
+        result = a->light < b->light ? -1 : 1;
     } else {
-        result = a->light < b->light;
+        result = a->index < b->index ? -1 : (a->index > b->index);
     }
 
     return result;
 }
 
-/** Check whether a tile is placed before another: larger, then of the lower entity.
+/** Order two allocated tiles by placement: larger, then of the lower entity, then the earlier
+ * request.
  *
- * @param a The light of the first tile
- * @param sa The edge of the first tile
- * @param b The light of the second tile
- * @param sb The edge of the second tile
- * @return Whether the first tile is placed first
+ * @param pa The first box_render_shadow_order_t, its size the allocated edge
+ * @param pb The second box_render_shadow_order_t, its size the allocated edge
+ * @return Negative when the first is placed first, positive when the second is
  */
-static bool box_shadow_placed_before(
-    ecs_entity_t a,
-    int32_t sa,
-    ecs_entity_t b,
-    int32_t sb)
+static int box_shadow_placement_compare(
+    const void *pa,
+    const void *pb)
 {
-    return sa != sb ? sa > sb : a < b;
+    const box_render_shadow_order_t *a = pa, *b = pb;
+    int result;
+    if (a->size != b->size) {
+        result = a->size > b->size ? -1 : 1;
+    } else if (a->light != b->light) {
+        result = a->light < b->light ? -1 : 1;
+    } else {
+        result = a->index < b->index ? -1 : (a->index > b->index);
+    }
+
+    return result;
 }
 
 /** Get the coordinate in the even bits of a Morton index.
@@ -137,23 +148,33 @@ int32_t box_render_shadow_allocate(
     int32_t count,
     const ShadowAtlas *atlas,
     box_render_shadow_place_t *out,
-    int32_t *dropped)
+    int32_t *dropped,
+    ecs_vec_t *scratch)
 {
-    int32_t *order = count > 0 ? ecs_os_malloc_n(int32_t, count) : NULL;
+    ecs_vec_t local = {0};
+    ecs_vec_t *vec = scratch ? scratch : &local;
     int64_t left = (int64_t)atlas->resolution * atlas->resolution, cursor = 0;
-    int32_t i, j, tiles = 0, lost = 0, min_tile = glm_max(atlas->min_tile, 1);
+    int32_t i, tiles = 0, lost = 0, min_tile = glm_max(atlas->min_tile, 1);
+    ecs_vec_set_count_t(NULL, vec, box_render_shadow_order_t, count);
+    box_render_shadow_order_t *order = ecs_vec_first(vec);
     for (i = 0; i < count; i ++) {
         out[i] = (box_render_shadow_place_t){0};
-        for (j = i; j > 0 && box_shadow_before(&requests[i], &requests[order[j - 1]]); j --) {
-            order[j] = order[j - 1];
-        }
+        order[i] = (box_render_shadow_order_t){
+            .light = requests[i].light,
+            .distance = requests[i].distance,
+            .size = requests[i].size,
+            .index = i
+        };
+    }
 
-        order[j] = i;
+    if (count > 1) {
+        qsort(order, (size_t)count, sizeof(box_render_shadow_order_t),
+            box_shadow_priority_compare);
     }
 
     for (i = 0; i < count; i ++) {
-        const box_render_shadow_request_t *r = &requests[order[i]];
-        int32_t size = box_shadow_pow2(glm_min(glm_max(r->size, min_tile), atlas->resolution));
+        int32_t size = box_shadow_pow2(glm_min(glm_max(order[i].size, min_tile),
+            atlas->resolution));
         while (size >= min_tile && (int64_t)size * size > left) {
             size >>= 1;
         }
@@ -163,29 +184,20 @@ int32_t box_render_shadow_allocate(
             continue;
         }
 
-        out[order[i]].size = size;
+        out[order[i].index].size = size;
         left -= (int64_t)size * size;
+        order[tiles] = order[i];
+        order[tiles].size = size;
         tiles ++;
     }
 
-    for (i = 0, j = 0; i < count; i ++) {
-        int32_t k;
-        if (!out[i].size) {
-            continue;
-        }
-
-        for (k = j; k > 0 && box_shadow_placed_before(requests[i].light, out[i].size,
-            requests[order[k - 1]].light, out[order[k - 1]].size); k --)
-        {
-            order[k] = order[k - 1];
-        }
-
-        order[k] = i;
-        j ++;
+    if (tiles > 1) {
+        qsort(order, (size_t)tiles, sizeof(box_render_shadow_order_t),
+            box_shadow_placement_compare);
     }
 
     for (i = 0; i < tiles; i ++) {
-        box_render_shadow_place_t *place = &out[order[i]];
+        box_render_shadow_place_t *place = &out[order[i].index];
         int64_t area = (int64_t)place->size * place->size;
         int64_t cell = cursor / area;
         place->x = box_shadow_morton(cell) * place->size;
@@ -197,7 +209,9 @@ int32_t box_render_shadow_allocate(
         *dropped = lost;
     }
 
-    ecs_os_free(order);
+    if (!scratch) {
+        ecs_vec_fini_t(NULL, &local, box_render_shadow_order_t);
+    }
 
     return tiles;
 }

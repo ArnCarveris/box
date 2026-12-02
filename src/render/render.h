@@ -1796,6 +1796,14 @@ typedef struct box_render_shadow_request_t {
     float distance;         /**< Distance from the nearest camera to its range sphere, 0 inside */
 } box_render_shadow_request_t;
 
+/** A request as the allocation orders it */
+typedef struct box_render_shadow_order_t {
+    ecs_entity_t light;     /**< Entity of the light */
+    float distance;         /**< Distance of the request */
+    int32_t size;           /**< Tile edge asked for, then the edge allocated */
+    int32_t index;          /**< Index of the request */
+} box_render_shadow_order_t;
+
 /** Where a light got its tile */
 typedef struct box_render_shadow_place_t {
     int32_t size;           /**< Edge of the tile in texels, 0 for no tile */
@@ -1817,6 +1825,7 @@ typedef struct box_render_shadow_place_t {
  * @param atlas Resolved settings of the atlas
  * @param out Receives where each light got its tile, in the order of requests
  * @param dropped Receives the lights that got no tile, NULL for none
+ * @param scratch box_render_shadow_order_t, reused between calls, NULL to allocate one
  * @return Tiles allocated
  */
 int32_t box_render_shadow_allocate(
@@ -1824,7 +1833,8 @@ int32_t box_render_shadow_allocate(
     int32_t count,
     const ShadowAtlas *atlas,
     box_render_shadow_place_t *out,
-    int32_t *dropped);
+    int32_t *dropped,
+    ecs_vec_t *scratch);
 
 /** Write the tile record of a spot light: the reversed Z perspective along its axis from
  * near max(0.005 range, 0.001) to far max(range, 2 near), over its outer angle widened by the

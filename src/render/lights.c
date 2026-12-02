@@ -1341,7 +1341,7 @@ static void box_lights_shadow_tiles(
     }
 
     l->stats.shadow_tiles += box_render_shadow_allocate(ecs_vec_first(&l->requests), n,
-        &a->settings, ecs_vec_first(&l->places), &dropped);
+        &a->settings, ecs_vec_first(&l->places), &dropped, &l->order);
     l->stats.shadow_dropped += dropped;
     for (i = 0; i < n; i ++) {
         const box_render_shadow_place_t *place = ecs_vec_get_t(
@@ -1582,6 +1582,7 @@ static void box_lights_free(
     ecs_vec_fini_t(NULL, &l->free_buffers, uint32_t);
     ecs_vec_fini_t(NULL, &l->free_atlases, uint32_t);
     ecs_vec_fini_t(NULL, &l->requests, box_render_shadow_request_t);
+    ecs_vec_fini_t(NULL, &l->order, box_render_shadow_order_t);
     ecs_vec_fini_t(NULL, &l->places, box_render_shadow_place_t);
     ecs_vec_fini_t(NULL, &l->candidates, int32_t);
     ecs_vec_fini_t(NULL, &l->views, int32_t);
@@ -1669,6 +1670,7 @@ void box_render_lights_init(
     ecs_vec_init_t(NULL, &l->free_buffers, uint32_t, 0);
     ecs_vec_init_t(NULL, &l->free_atlases, uint32_t, 0);
     ecs_vec_init_t(NULL, &l->requests, box_render_shadow_request_t, 0);
+    ecs_vec_init_t(NULL, &l->order, box_render_shadow_order_t, 0);
     ecs_vec_init_t(NULL, &l->places, box_render_shadow_place_t, 0);
     ecs_vec_init_t(NULL, &l->candidates, int32_t, 0);
     ecs_vec_init_t(NULL, &l->views, int32_t, 0);

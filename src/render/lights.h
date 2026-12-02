@@ -164,6 +164,7 @@ typedef struct box_render_lights_t {
     uint32_t next_atlas;        /**< Next shadow atlas handle */
     ecs_vec_t requests;         /**< box_render_shadow_request_t, scratch of the allocation */
     ecs_vec_t places;           /**< box_render_shadow_place_t, scratch of the allocation */
+    ecs_vec_t order;            /**< box_render_shadow_order_t, scratch of the allocation */
     ecs_vec_t candidates;       /**< int32_t, scratch: the spot of each request */
     ecs_vec_t views;            /**< int32_t, scratch: the views that sample an atlas */
     ecs_vec_t *regions;         /**< box_render_shadow_region_t the shadow casters changed since
