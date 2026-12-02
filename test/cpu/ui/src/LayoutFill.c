@@ -18,7 +18,8 @@ void LayoutFill_offscreen_surface_resize(void) {
 
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 320, .height = 200, .texture = tex});
+    ecs_set(world, s, Surface, {.width = 320, .height = 200, .resolution_scale = 1,
+        .texture = tex});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, LayoutFill, {.surface = s});
 
@@ -37,7 +38,8 @@ void LayoutFill_offscreen_surface_resize(void) {
     test_flt(item->width.value, 320);
     test_flt(item->height.value, 200);
 
-    ecs_set(world, s, Surface, {.width = 640, .height = 480, .texture = tex});
+    ecs_set(world, s, Surface, {.width = 640, .height = 480, .resolution_scale = 1,
+        .texture = tex});
     ecs_progress(world, 0);
 
     item = ecs_get(world, e, LayoutItem);
@@ -64,7 +66,8 @@ static void LayoutFill_check_offscreen_size(
 
     ecs_entity_t tex = ecs_new(world);
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = width, .height = height, .texture = tex});
+    ecs_set(world, s, Surface, {.width = width, .height = height, .resolution_scale = 1,
+        .texture = tex});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, LayoutFill, {.surface = s});
 

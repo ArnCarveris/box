@@ -799,7 +799,8 @@ static ecs_entity_t fit_surface(
     ecs_set(world, view, View, { .camera = camera });
     ecs_entity_t result = ecs_new(world);
     ecs_set(world, result, Surface, {
-        .width = width, .height = height, .texture = ecs_new(world), .view_root = root });
+        .width = width, .height = height, .resolution_scale = 1, .texture = ecs_new(world),
+        .view_root = root });
 
     return result;
 }
@@ -858,7 +859,7 @@ void Fit_aspect_of_claimed_view_surface(void) {
     // A wide surface without view_root first, then a tall surface that claims the view
     ecs_entity_t wide = ecs_new(world);
     ecs_set(world, wide, Surface, {
-        .width = 1000, .height = 500, .texture = ecs_new(world) });
+        .width = 1000, .height = 500, .resolution_scale = 1, .texture = ecs_new(world) });
     fit_surface(world, 500, 1000, camera);
     ecs_entity_t box = fit_box(world, 0, (Position){0, 0, 0}, (Box){4, 4, 1});
     ecs_progress(world, 0);
