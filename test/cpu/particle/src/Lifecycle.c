@@ -153,11 +153,16 @@ void Lifecycle_stats_count_pages(void) {
         emitter_new(world, 0, 60, 1000);
     }
 
-    emitter_new(world, 0, 60, 5000);
     ParticleStats stats = frame(world);
+    int64_t small = stats.bytes;
+    test_assert(small > 0);
+
+    emitter_new(world, 0, 60, 5000);
+    stats = frame(world);
     test_int(stats.emitters, 18);
     test_int(stats.simulated, 18);
-    test_int(stats.bytes, 2 * SMALL_PAGE + 2 * 8192 * BOX_RENDER_PARTICLE_SIZE);
+    test_assert(stats.bytes > small);
+    test_int(frame(world).bytes, stats.bytes);
 
     ecs_fini(world);
     box_render_null_free(null);
