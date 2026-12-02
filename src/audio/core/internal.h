@@ -647,17 +647,32 @@ typedef enum box_audio_mod_bus_param_t {
     BOX_AUDIO_MOD_BUS_PARAMS = 3 + BOX_AUDIO_SENDS /**< Number of them */
 } box_audio_mod_bus_param_t;
 
-/** A modulator of the core */
-typedef struct box_audio_mod_t {
-    box_audio_cmd_modulator_t cmd; /**< Its settings, clamped; target NONE for a free slot */
-    box_audio_cmd_modulator_t next; /**< Settings it takes once it faded out of its target */
-    bool on;                  /**< It runs or fades out */
-    bool pending;             /**< next waits for the fade out */
+/** What a modulator or a map of a macro moves */
+typedef struct box_audio_mod_aim_t {
+    uint32_t target;          /**< A box_audio_mod_target_t */
+    uint32_t index;           /**< Bus, effect slot or macro */
+    uint32_t param;           /**< Parameter of the bus or of the effect */
+    uint32_t kind;            /**< Kind of the effect it expects in the slot */
+    uint32_t scale;           /**< A box_audio_mod_scale_t of an effect parameter */
     uint32_t bus_param;       /**< box_audio_mod_bus_param_t of a bus target */
+} box_audio_mod_aim_t;
+
+/** The slot of a modulator or a map of a macro: its target and its fade in and out */
+typedef struct box_audio_mod_slot_t {
+    box_audio_mod_aim_t aim;  /**< What it moves */
+    bool on;                  /**< It runs or fades out */
+    bool pending;             /**< The settings of another target wait for the fade out */
     float gain0;              /**< Fade at fade_at, 0..1 */
     float fade_dir;           /**< Change of the fade per frame: positive while it fades in,
                                * negative while it fades out */
     uint64_t fade_at;         /**< Frame of gain0 */
+} box_audio_mod_slot_t;
+
+/** A modulator of the core */
+typedef struct box_audio_mod_t {
+    box_audio_cmd_modulator_t cmd; /**< Its settings, clamped; target NONE for a free slot */
+    box_audio_cmd_modulator_t next; /**< Settings it takes once it faded out of its target */
+    box_audio_mod_slot_t slot; /**< Its target and its fade */
     double cycles0;           /**< Cycles, or steps, of a free running source at cycles_at */
     uint64_t cycles_at;       /**< Frame of cycles0 */
     float env;                /**< Envelope of a follower, linear */
@@ -670,16 +685,10 @@ typedef struct box_audio_mod_t {
 typedef struct box_audio_macro_map_t {
     box_audio_cmd_macro_map_t cmd; /**< Its settings, clamped; target NONE for a free slot */
     box_audio_cmd_macro_map_t next; /**< Settings it takes once it faded out of its target */
-    bool on;                  /**< It runs or fades out */
-    bool pending;             /**< next waits for the fade out */
+    box_audio_mod_slot_t slot; /**< Its target and its fade */
     bool held;                /**< It fades out at hold rather than at the value of its macro,
                                * which another macro may take over */
     float hold;               /**< Value of its macro when it was released, 0..1 */
-    uint32_t bus_param;       /**< box_audio_mod_bus_param_t of a bus target */
-    float gain0;              /**< Fade at fade_at, 0..1 */
-    float fade_dir;           /**< Change of the fade per frame: positive while it fades in,
-                               * negative while it fades out */
-    uint64_t fade_at;         /**< Frame of gain0 */
 } box_audio_macro_map_t;
 
 /** The modulators of a core and what they move */

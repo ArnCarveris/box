@@ -23,6 +23,18 @@
 /** Largest depth in the units of a parameter */
 #define BOX_AUDIO_MOD_DEPTH_MAX 1e6f
 
+/** What the caller of box_audio_slot_command does with the settings of a command: nothing */
+#define BOX_AUDIO_SLOT_KEEP 0
+
+/** Start the slot on the settings */
+#define BOX_AUDIO_SLOT_START 1
+
+/** Take the settings on the target of the slot */
+#define BOX_AUDIO_SLOT_SAME 2
+
+/** Keep the settings for when the slot faded out of its target */
+#define BOX_AUDIO_SLOT_NEXT 3
+
 /** Frames an edge is looked for at most ahead, so that a slow source does not overflow */
 #define BOX_AUDIO_MOD_AHEAD ((uint64_t)1 << 40)
 
@@ -146,17 +158,17 @@ void box_audio_beat_command(
     core->mods.dirty = core->mods.dirty || core->mods.on;
 }
 
-/** Get the fade of a modulator at a frame.
+/** Get the fade of a modulator or a map at a frame.
  *
- * @param m The modulator
+ * @param s The slot
  * @param frame The frame, at or after its fade_at
  * @return The fade, 0..1
  */
-static float box_audio_mod_gain(
-    const box_audio_mod_t *m,
+static float box_audio_slot_gain(
+    const box_audio_mod_slot_t *s,
     uint64_t frame)
 {
-    float g = m->gain0 + m->fade_dir * (float)(int64_t)(frame - m->fade_at);
+    float g = s->gain0 + s->fade_dir * (float)(int64_t)(frame - s->fade_at);
 
     return g < 0 ? 0.0f : (g > 1 ? 1.0f : g);
 }
@@ -368,12 +380,152 @@ static void box_audio_mods_keys(
     ms->keys = 0;
     for (i = 0; i < BOX_AUDIO_MOD_MAX; i ++) {
         const box_audio_mod_t *m = &ms->mod[i];
-        if (m->on && m->cmd.source == BOX_AUDIO_MOD_FOLLOWER &&
+        if (m->slot.on && m->cmd.source == BOX_AUDIO_MOD_FOLLOWER &&
             m->cmd.key < BOX_AUDIO_BUS_MAX)
         {
             ms->keys |= (uint64_t)1 << m->cmd.key;
         }
     }
+}
+
+/** Start a slot on a target: it fades in from 0 at the clock.
+ *
+ * @param core The core
+ * @param s The slot
+ * @param aim Its target, checked
+ */
+static void box_audio_slot_start(
+    const box_audio_core_t *core,
+    box_audio_mod_slot_t *s,
+    const box_audio_mod_aim_t *aim)
+{
+    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
+    s->aim = *aim;
+    s->on = true;
+    s->pending = false;
+    s->gain0 = 0;
+    s->fade_at = core->clock;
+    s->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
+}
+
+/** Fade a slot in or out from where its fade stands at the clock.
+ *
+ * @param core The core
+ * @param s The slot
+ * @param dir 1 to fade in, -1 to fade out
+ */
+static void box_audio_slot_fade(
+    const box_audio_core_t *core,
+    box_audio_mod_slot_t *s,
+    float dir)
+{
+    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
+    s->gain0 = box_audio_slot_gain(s, core->clock);
+    s->fade_at = core->clock;
+    s->fade_dir = dir / (fade > 1 ? fade : 1.0f);
+}
+
+/** Check the target of a modulator or a map and clamp what it does not use: a bus takes a
+ * volume, pan, width or send, an effect a parameter of a kind, a macro only a modulator.
+ *
+ * @param aim The target, its kind, param and scale clamped
+ * @param macro Whether a macro is a valid target
+ * @return Whether the target is valid, NONE included
+ */
+static bool box_audio_aim_check(
+    box_audio_mod_aim_t *aim,
+    bool macro)
+{
+    bool result;
+    aim->bus_param = 0;
+    if (aim->target == BOX_AUDIO_MOD_TARGET_BUS) {
+        result = aim->index < BOX_AUDIO_BUS_MAX && (aim->param == BOX_AUDIO_PARAM_VOLUME ||
+            aim->param == BOX_AUDIO_PARAM_PAN || aim->param == BOX_AUDIO_PARAM_WIDTH ||
+            aim->param == BOX_AUDIO_PARAM_SEND || (aim->param >= BOX_AUDIO_PARAM_SEND_1 &&
+            aim->param <= BOX_AUDIO_PARAM_SEND_3));
+        aim->kind = 0;
+        aim->scale = BOX_AUDIO_MOD_LINEAR;
+        aim->bus_param = box_audio_mod_bus_param(aim->param);
+    } else if (aim->target == BOX_AUDIO_MOD_TARGET_EFFECT) {
+        result = aim->index < BOX_AUDIO_EFFECT_MAX && aim->param < BOX_AUDIO_EFFECT_PARAMS &&
+            aim->kind > BOX_AUDIO_EFFECT_NONE && aim->kind < BOX_AUDIO_EFFECT_KINDS;
+        aim->scale = aim->scale == BOX_AUDIO_MOD_OCTAVES ? BOX_AUDIO_MOD_OCTAVES :
+            BOX_AUDIO_MOD_LINEAR;
+    } else if (macro && aim->target == BOX_AUDIO_MOD_TARGET_MACRO) {
+        result = aim->index < BOX_AUDIO_MACRO_MAX;
+        aim->param = 0;
+        aim->kind = 0;
+        aim->scale = BOX_AUDIO_MOD_LINEAR;
+    } else {
+        result = aim->target == BOX_AUDIO_MOD_TARGET_NONE;
+    }
+
+    return result;
+}
+
+/** Run a command through the states of a slot. A free slot starts on a target; a target of
+ * NONE fades it out; the same target, and source, takes the new settings and fades back in;
+ * another target waits for the fade out.
+ *
+ * @param core The core
+ * @param s The slot
+ * @param aim The target of the command, checked
+ * @param same Whether the source of the command is the one of the slot
+ * @return A BOX_AUDIO_SLOT_ action for the settings of the command
+ */
+static int32_t box_audio_slot_command(
+    const box_audio_core_t *core,
+    box_audio_mod_slot_t *s,
+    const box_audio_mod_aim_t *aim,
+    bool same)
+{
+    int32_t result = BOX_AUDIO_SLOT_KEEP;
+    if (!s->on) {
+        result = aim->target != BOX_AUDIO_MOD_TARGET_NONE ? BOX_AUDIO_SLOT_START :
+            BOX_AUDIO_SLOT_KEEP;
+    } else if (aim->target == BOX_AUDIO_MOD_TARGET_NONE) {
+        s->pending = false;
+        if (s->fade_dir > 0) {
+            box_audio_slot_fade(core, s, -1);
+        }
+    } else if (same && aim->target == s->aim.target && aim->index == s->aim.index &&
+        aim->param == s->aim.param && aim->kind == s->aim.kind)
+    {
+        s->aim = *aim;
+        s->pending = false;
+        if (s->fade_dir < 0) {
+            box_audio_slot_fade(core, s, 1);
+        }
+
+        result = BOX_AUDIO_SLOT_SAME;
+    } else {
+        s->pending = true;
+        if (s->fade_dir > 0) {
+            box_audio_slot_fade(core, s, -1);
+        }
+
+        result = BOX_AUDIO_SLOT_NEXT;
+    }
+
+    return result;
+}
+
+/** End a slot that faded out.
+ *
+ * @param core The core
+ * @param s The slot
+ * @return Whether it ended
+ */
+static bool box_audio_slot_retire(
+    const box_audio_core_t *core,
+    box_audio_mod_slot_t *s)
+{
+    bool result = s->on && s->fade_dir < 0 && box_audio_slot_gain(s, core->clock) <= 0;
+    if (result) {
+        s->on = false;
+    }
+
+    return result;
 }
 
 /** Start a modulator on its target: it fades in from 0 at the clock, a free source from its
@@ -382,81 +534,46 @@ static void box_audio_mods_keys(
  * @param core The core
  * @param slot Slot of the modulator
  * @param cmd Its settings, clamped
+ * @param aim Its target, checked
  */
 static void box_audio_mod_start(
     box_audio_core_t *core,
     uint32_t slot,
-    const box_audio_cmd_modulator_t *cmd)
+    const box_audio_cmd_modulator_t *cmd,
+    const box_audio_mod_aim_t *aim)
 {
     box_audio_mod_t *m = &core->mods.mod[slot];
-    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
     m->cmd = *cmd;
-    m->on = true;
-    m->pending = false;
-    m->gain0 = 0;
-    m->fade_at = core->clock;
-    m->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
+    box_audio_slot_start(core, &m->slot, aim);
     m->cycles0 = (double)cmd->phase *
         (cmd->source == BOX_AUDIO_MOD_STEPS ? (double)cmd->step_count : 1.0);
     m->cycles_at = core->clock;
     m->env = 0;
-    if (cmd->target == BOX_AUDIO_MOD_TARGET_BUS) {
-        m->bus_param = box_audio_mod_bus_param(cmd->param);
-    }
-
     box_audio_mod_follow_coefs(core, m);
     core->mods.on |= (uint64_t)1 << slot;
-}
-
-/** Fade a modulator out from where its fade stands.
- *
- * @param core The core
- * @param m The modulator
- */
-static void box_audio_mod_release(
-    box_audio_core_t *core,
-    box_audio_mod_t *m)
-{
-    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
-    m->gain0 = box_audio_mod_gain(m, core->clock);
-    m->fade_at = core->clock;
-    m->fade_dir = -1.0f / (fade > 1 ? fade : 1.0f);
 }
 
 /** Clamp the settings of a modulator command.
  *
  * @param cmd The command
  * @param out Receives the clamped settings
+ * @param aim Receives its target
  * @return Whether the target is valid, NONE included
  */
 static bool box_audio_mod_check(
     const box_audio_cmd_modulator_t *cmd,
-    box_audio_cmd_modulator_t *out)
+    box_audio_cmd_modulator_t *out,
+    box_audio_mod_aim_t *aim)
 {
-    bool result = true;
+    bool result;
     float phase;
     int32_t i;
     *out = *cmd;
-    if (cmd->target == BOX_AUDIO_MOD_TARGET_BUS) {
-        result = cmd->index < BOX_AUDIO_BUS_MAX && (cmd->param == BOX_AUDIO_PARAM_VOLUME ||
-            cmd->param == BOX_AUDIO_PARAM_PAN || cmd->param == BOX_AUDIO_PARAM_WIDTH ||
-            cmd->param == BOX_AUDIO_PARAM_SEND || (cmd->param >= BOX_AUDIO_PARAM_SEND_1 &&
-            cmd->param <= BOX_AUDIO_PARAM_SEND_3));
-        out->scale = BOX_AUDIO_MOD_LINEAR;
-    } else if (cmd->target == BOX_AUDIO_MOD_TARGET_EFFECT) {
-        result = cmd->index < BOX_AUDIO_EFFECT_MAX && cmd->param < BOX_AUDIO_EFFECT_PARAMS &&
-            cmd->kind > BOX_AUDIO_EFFECT_NONE && cmd->kind < BOX_AUDIO_EFFECT_KINDS;
-        out->scale = cmd->scale == BOX_AUDIO_MOD_OCTAVES ? BOX_AUDIO_MOD_OCTAVES :
-            BOX_AUDIO_MOD_LINEAR;
-    } else if (cmd->target == BOX_AUDIO_MOD_TARGET_MACRO) {
-        result = cmd->index < BOX_AUDIO_MACRO_MAX;
-        out->param = 0;
-        out->kind = 0;
-        out->scale = BOX_AUDIO_MOD_LINEAR;
-    } else {
-        result = cmd->target == BOX_AUDIO_MOD_TARGET_NONE;
-    }
-
+    *aim = (box_audio_mod_aim_t){ cmd->target, cmd->index, cmd->param, cmd->kind, cmd->scale };
+    result = box_audio_aim_check(aim, true);
+    out->param = aim->param;
+    out->kind = aim->kind;
+    out->scale = aim->scale;
     out->source = cmd->source <= BOX_AUDIO_MOD_FOLLOWER ? cmd->source : BOX_AUDIO_MOD_LFO;
     out->wave = cmd->wave <= BOX_AUDIO_MOD_RANDOM ? cmd->wave : BOX_AUDIO_MOD_SINE;
     out->unipolar = cmd->unipolar ? 1u : 0u;
@@ -488,48 +605,32 @@ void box_audio_mod_command(
     const box_audio_cmd_modulator_t *cmd)
 {
     box_audio_cmd_modulator_t c;
+    box_audio_mod_aim_t aim;
     box_audio_mod_t *m;
-    bool same;
-    if (cmd->slot >= BOX_AUDIO_MOD_MAX || !box_audio_mod_check(cmd, &c)) {
+    if (cmd->slot >= BOX_AUDIO_MOD_MAX || !box_audio_mod_check(cmd, &c, &aim)) {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_MODULATOR, 0);
         goto done;
     }
 
     m = &core->mods.mod[cmd->slot];
-    if (!m->on) {
-        if (c.target != BOX_AUDIO_MOD_TARGET_NONE) {
-            box_audio_mod_start(core, cmd->slot, &c);
+    switch (box_audio_slot_command(core, &m->slot, &aim, c.source == m->cmd.source)) {
+    case BOX_AUDIO_SLOT_START:
+        box_audio_mod_start(core, cmd->slot, &c, &aim);
+        break;
+    case BOX_AUDIO_SLOT_SAME:
+        if (c.sync <= 0) {
+            m->cycles0 = box_audio_mod_cycles(core, m, core->clock);
+            m->cycles_at = core->clock;
         }
-    } else if (c.target == BOX_AUDIO_MOD_TARGET_NONE) {
-        m->pending = false;
-        if (m->fade_dir > 0) {
-            box_audio_mod_release(core, m);
-        }
-    } else {
-        same = c.target == m->cmd.target && c.index == m->cmd.index &&
-            c.param == m->cmd.param && c.kind == m->cmd.kind && c.source == m->cmd.source;
-        if (same) {
-            if (c.sync <= 0) {
-                m->cycles0 = box_audio_mod_cycles(core, m, core->clock);
-                m->cycles_at = core->clock;
-            }
 
-            m->cmd = c;
-            m->pending = false;
-            box_audio_mod_follow_coefs(core, m);
-            if (m->fade_dir < 0) {
-                float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
-                m->gain0 = box_audio_mod_gain(m, core->clock);
-                m->fade_at = core->clock;
-                m->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
-            }
-        } else {
-            m->next = c;
-            m->pending = true;
-            if (m->fade_dir > 0) {
-                box_audio_mod_release(core, m);
-            }
-        }
+        m->cmd = c;
+        box_audio_mod_follow_coefs(core, m);
+        break;
+    case BOX_AUDIO_SLOT_NEXT:
+        m->next = c;
+        break;
+    default:
+        break;
     }
 
     box_audio_mods_keys(core);
@@ -553,21 +654,6 @@ done:
     return;
 }
 
-/** Get the fade of a map at a frame.
- *
- * @param m The map
- * @param frame The frame, at or after its fade_at
- * @return The fade, 0..1
- */
-static float box_audio_map_gain(
-    const box_audio_macro_map_t *m,
-    uint64_t frame)
-{
-    float g = m->gain0 + m->fade_dir * (float)(int64_t)(frame - m->fade_at);
-
-    return g < 0 ? 0.0f : (g > 1 ? 1.0f : g);
-}
-
 /** Get the value of the macro of a map, 0..1: the value of its commands plus what its
  * modulators added at the last update, or the one it held when it was released.
  *
@@ -583,78 +669,25 @@ static float box_audio_map_macro(
         ms->macro_add[m->cmd.macro], 0, 1);
 }
 
-/** Start a map on its target: it fades in from 0 at the clock.
- *
- * @param core The core
- * @param slot Slot of the map
- * @param cmd Its settings, clamped
- */
-static void box_audio_map_start(
-    box_audio_core_t *core,
-    uint32_t slot,
-    const box_audio_cmd_macro_map_t *cmd)
-{
-    box_audio_macro_map_t *m = &core->mods.map[slot];
-    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
-    m->cmd = *cmd;
-    m->on = true;
-    m->pending = false;
-    m->held = false;
-    m->gain0 = 0;
-    m->fade_at = core->clock;
-    m->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
-    m->bus_param = cmd->target == BOX_AUDIO_MOD_TARGET_BUS ?
-        box_audio_mod_bus_param(cmd->param) : 0;
-    core->mods.maps ++;
-}
-
-/** Fade a map out from where its fade stands, at the value its macro has now.
- *
- * @param core The core
- * @param m The map
- */
-static void box_audio_map_release(
-    box_audio_core_t *core,
-    box_audio_macro_map_t *m)
-{
-    float fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
-    m->gain0 = box_audio_map_gain(m, core->clock);
-    m->fade_at = core->clock;
-    m->fade_dir = -1.0f / (fade > 1 ? fade : 1.0f);
-    if (!m->held) {
-        m->hold = box_audio_map_macro(&core->mods, m);
-        m->held = true;
-    }
-}
-
 /** Clamp the settings of a map command.
  *
  * @param cmd The command
  * @param out Receives the clamped settings
+ * @param aim Receives its target
  * @return Whether the target is valid, NONE included
  */
 static bool box_audio_map_check(
     const box_audio_cmd_macro_map_t *cmd,
-    box_audio_cmd_macro_map_t *out)
+    box_audio_cmd_macro_map_t *out,
+    box_audio_mod_aim_t *aim)
 {
-    bool result = true;
+    bool result;
     *out = *cmd;
-    if (cmd->target == BOX_AUDIO_MOD_TARGET_BUS) {
-        result = cmd->index < BOX_AUDIO_BUS_MAX && (cmd->param == BOX_AUDIO_PARAM_VOLUME ||
-            cmd->param == BOX_AUDIO_PARAM_PAN || cmd->param == BOX_AUDIO_PARAM_WIDTH ||
-            cmd->param == BOX_AUDIO_PARAM_SEND || (cmd->param >= BOX_AUDIO_PARAM_SEND_1 &&
-            cmd->param <= BOX_AUDIO_PARAM_SEND_3));
-        out->kind = 0;
-        out->scale = BOX_AUDIO_MOD_LINEAR;
-    } else if (cmd->target == BOX_AUDIO_MOD_TARGET_EFFECT) {
-        result = cmd->index < BOX_AUDIO_EFFECT_MAX && cmd->param < BOX_AUDIO_EFFECT_PARAMS &&
-            cmd->kind > BOX_AUDIO_EFFECT_NONE && cmd->kind < BOX_AUDIO_EFFECT_KINDS;
-        out->scale = cmd->scale == BOX_AUDIO_MOD_OCTAVES ? BOX_AUDIO_MOD_OCTAVES :
-            BOX_AUDIO_MOD_LINEAR;
-    } else {
-        result = cmd->target == BOX_AUDIO_MOD_TARGET_NONE;
-    }
-
+    *aim = (box_audio_mod_aim_t){ cmd->target, cmd->index, cmd->param, cmd->kind, cmd->scale };
+    result = box_audio_aim_check(aim, false);
+    out->param = aim->param;
+    out->kind = aim->kind;
+    out->scale = aim->scale;
     result = result && (cmd->target == BOX_AUDIO_MOD_TARGET_NONE ||
         cmd->macro < BOX_AUDIO_MACRO_MAX);
     out->macro = cmd->macro < BOX_AUDIO_MACRO_MAX ? cmd->macro : 0;
@@ -672,44 +705,36 @@ void box_audio_macro_map_command(
     const box_audio_cmd_macro_map_t *cmd)
 {
     box_audio_cmd_macro_map_t c;
+    box_audio_mod_aim_t aim;
     box_audio_macro_map_t *m;
-    float fade;
-    bool same;
-    if (cmd->slot >= BOX_AUDIO_MACRO_MAP_MAX || !box_audio_map_check(cmd, &c)) {
+    if (cmd->slot >= BOX_AUDIO_MACRO_MAP_MAX || !box_audio_map_check(cmd, &c, &aim)) {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_MACRO_MAP, 0);
         goto done;
     }
 
     m = &core->mods.map[cmd->slot];
-    if (!m->on) {
-        if (c.target != BOX_AUDIO_MOD_TARGET_NONE) {
-            box_audio_map_start(core, cmd->slot, &c);
-        }
-    } else if (c.target == BOX_AUDIO_MOD_TARGET_NONE) {
-        m->pending = false;
-        if (m->fade_dir > 0) {
-            box_audio_map_release(core, m);
-        }
-    } else {
-        same = c.target == m->cmd.target && c.index == m->cmd.index &&
-            c.param == m->cmd.param && c.kind == m->cmd.kind && c.macro == m->cmd.macro;
-        if (same) {
-            m->cmd = c;
-            m->pending = false;
-            if (m->fade_dir < 0) {
-                fade = BOX_AUDIO_MOD_FADE * core->sample_rate;
-                m->gain0 = box_audio_map_gain(m, core->clock);
-                m->fade_at = core->clock;
-                m->fade_dir = 1.0f / (fade > 1 ? fade : 1.0f);
-                m->held = false;
-            }
-        } else {
-            m->next = c;
-            m->pending = true;
-            if (m->fade_dir > 0) {
-                box_audio_map_release(core, m);
-            }
-        }
+    switch (box_audio_slot_command(core, &m->slot, &aim, c.macro == m->cmd.macro)) {
+    case BOX_AUDIO_SLOT_START:
+        m->cmd = c;
+        m->held = false;
+        box_audio_slot_start(core, &m->slot, &aim);
+        core->mods.maps ++;
+        break;
+    case BOX_AUDIO_SLOT_SAME:
+        m->cmd = c;
+        break;
+    case BOX_AUDIO_SLOT_NEXT:
+        m->next = c;
+        break;
+    default:
+        break;
+    }
+
+    if (m->slot.on && m->slot.fade_dir < 0 && !m->held) {
+        m->hold = box_audio_map_macro(&core->mods, m);
+        m->held = true;
+    } else if (m->slot.fade_dir > 0) {
+        m->held = false;
     }
 
     core->mods.dirty = true;
@@ -717,8 +742,8 @@ done:
     return;
 }
 
-/** Retire the modulators that faded out: a pending one starts on its new target, another
- * frees its slot.
+/** Retire the modulators and maps that faded out: a pending one starts on its new target,
+ * another frees its slot.
  *
  * @param core The core
  */
@@ -727,20 +752,21 @@ static void box_audio_mods_retire(
 {
     box_audio_mods_t *ms = &core->mods;
     box_audio_cmd_modulator_t next;
+    box_audio_cmd_macro_map_t map;
+    box_audio_mod_aim_t aim;
     uint32_t i;
     bool changed = false;
     for (i = 0; i < BOX_AUDIO_MOD_MAX; i ++) {
         box_audio_mod_t *m = &ms->mod[i];
-        if (!m->on || m->fade_dir >= 0 || box_audio_mod_gain(m, core->clock) > 0) {
+        if (!box_audio_slot_retire(core, &m->slot)) {
             continue;
         }
 
-        m->on = false;
         ms->on &= ~((uint64_t)1 << i);
         changed = true;
-        if (m->pending) {
-            next = m->next;
-            box_audio_mod_start(core, i, &next);
+        if (m->slot.pending) {
+            box_audio_mod_check(&m->next, &next, &aim);
+            box_audio_mod_start(core, i, &next, &aim);
         }
     }
 
@@ -750,16 +776,17 @@ static void box_audio_mods_retire(
 
     for (i = 0; i < BOX_AUDIO_MACRO_MAP_MAX && ms->maps; i ++) {
         box_audio_macro_map_t *m = &ms->map[i];
-        box_audio_cmd_macro_map_t map;
-        if (!m->on || m->fade_dir >= 0 || box_audio_map_gain(m, core->clock) > 0) {
+        if (!box_audio_slot_retire(core, &m->slot)) {
             continue;
         }
 
-        m->on = false;
         ms->maps --;
-        if (m->pending) {
-            map = m->next;
-            box_audio_map_start(core, i, &map);
+        if (m->slot.pending) {
+            box_audio_map_check(&m->next, &map, &aim);
+            m->cmd = map;
+            m->held = false;
+            box_audio_slot_start(core, &m->slot, &aim);
+            ms->maps ++;
         }
     }
 }
@@ -782,6 +809,50 @@ static void box_audio_mods_effect_clear(
     }
 }
 
+/** Get what an update adds the value of a slot to: a parameter of its bus, or one of its effect
+ * when the effect slot holds its kind; the first time an update moves a bus or an effect, what
+ * it added to it before is cleared.
+ *
+ * @param core The core
+ * @param aim The target of the slot, a bus or an effect
+ * @param fx What the update adds to the parameters of the effects in, a row of
+ * BOX_AUDIO_EFFECT_PARAMS per slot
+ * @param buses The buses the update moved so far, a bit each
+ * @param effects The effect slots it moved so far
+ * @return The sum to add to, NULL when it moves nothing
+ */
+static float* box_audio_mods_aim(
+    box_audio_core_t *core,
+    const box_audio_mod_aim_t *aim,
+    float *fx,
+    uint64_t *buses,
+    uint64_t *effects)
+{
+    box_audio_mods_t *ms = &core->mods;
+    uint64_t bit = (uint64_t)1 << aim->index;
+    float *result = NULL;
+    int32_t j;
+    if (aim->target == BOX_AUDIO_MOD_TARGET_BUS) {
+        if (!(*buses & bit)) {
+            for (j = 0; j < BOX_AUDIO_MOD_BUS_PARAMS; j ++) {
+                ms->bus_add[aim->index][j] = 0;
+            }
+        }
+
+        *buses |= bit;
+        result = &ms->bus_add[aim->index][aim->bus_param];
+    } else if (core->effects[aim->index].target_kind == aim->kind) {
+        if (!(*effects & bit)) {
+            box_audio_mods_effect_clear(ms, (int32_t)aim->index);
+        }
+
+        *effects |= bit;
+        result = &fx[aim->index * BOX_AUDIO_EFFECT_PARAMS + aim->param];
+    }
+
+    return result;
+}
+
 /** Update the modulators at the clock: sum what they add to each parameter and macro at the
  * frame before the next update, shape the macros into their maps, and ramp the buses and set
  * the effects to it. A bus or an effect nothing moves any more gets its own values again.
@@ -794,6 +865,7 @@ static void box_audio_mods_update(
     box_audio_mods_t *ms = &core->mods;
     uint64_t t0 = core->clock, t1, e = UINT64_MAX, f, buses = 0, effects = 0, macro_buses = 0;
     uint64_t mask, bit;
+    float *add;
     int32_t i, j, frames, ramp;
     bool edge = t0 >= ms->edge;
     box_audio_mods_retire(core);
@@ -804,7 +876,7 @@ static void box_audio_mods_update(
     t1 = ((t0 + (edge ? BOX_AUDIO_MOD_EDGE : 0)) / BOX_AUDIO_MOD_CONTROL + 1) *
         BOX_AUDIO_MOD_CONTROL;
     for (i = 0; i < BOX_AUDIO_MOD_MAX; i ++) {
-        if (ms->mod[i].on) {
+        if (ms->mod[i].slot.on) {
             f = box_audio_mod_edge(core, &ms->mod[i], t0);
             e = f < e ? f : e;
         }
@@ -816,34 +888,18 @@ static void box_audio_mods_update(
         const box_audio_mod_t *m = &ms->mod[i];
         const box_audio_cmd_modulator_t *c = &m->cmd;
         float a;
-        if (!m->on) {
+        if (!m->slot.on) {
             continue;
         }
 
-        a = box_audio_mod_gain(m, f) * c->depth * box_audio_mod_value(core, m, f);
-        if (c->target == BOX_AUDIO_MOD_TARGET_MACRO) {
-            ms->macro_add[c->index] += a;
-        } else if (c->target == BOX_AUDIO_MOD_TARGET_BUS) {
-            bit = (uint64_t)1 << c->index;
-            if (!(buses & bit)) {
-                for (j = 0; j < BOX_AUDIO_MOD_BUS_PARAMS; j ++) {
-                    ms->bus_add[c->index][j] = 0;
-                }
-            }
-
-            buses |= bit;
-            ms->bus_add[c->index][m->bus_param] += a;
-        } else if (core->effects[c->index].target_kind == c->kind) {
-            bit = (uint64_t)1 << c->index;
-            if (!(effects & bit)) {
-                box_audio_mods_effect_clear(ms, (int32_t)c->index);
-            }
-
-            effects |= bit;
-            if (c->scale == BOX_AUDIO_MOD_OCTAVES) {
-                ms->fx_octaves[c->index][c->param] += a;
-            } else {
-                ms->fx_add[c->index][c->param] += a;
+        a = box_audio_slot_gain(&m->slot, f) * c->depth * box_audio_mod_value(core, m, f);
+        if (m->slot.aim.target == BOX_AUDIO_MOD_TARGET_MACRO) {
+            ms->macro_add[m->slot.aim.index] += a;
+        } else {
+            add = box_audio_mods_aim(core, &m->slot.aim, m->slot.aim.scale ==
+                BOX_AUDIO_MOD_OCTAVES ? ms->fx_octaves[0] : ms->fx_add[0], &buses, &effects);
+            if (add) {
+                *add += a;
             }
         }
     }
@@ -852,34 +908,20 @@ static void box_audio_mods_update(
         const box_audio_macro_map_t *m = &ms->map[i];
         const box_audio_cmd_macro_map_t *c = &m->cmd;
         float g, value;
-        if (!m->on) {
+        if (!m->slot.on) {
             continue;
         }
 
-        g = box_audio_map_gain(m, f);
+        g = box_audio_slot_gain(&m->slot, f);
         value = box_audio_macro_map_value(box_audio_map_macro(ms, m), c->min, c->max, c->curve,
             c->scale);
-        if (c->target == BOX_AUDIO_MOD_TARGET_BUS) {
-            bit = (uint64_t)1 << c->index;
-            if (!(buses & bit)) {
-                for (j = 0; j < BOX_AUDIO_MOD_BUS_PARAMS; j ++) {
-                    ms->bus_add[c->index][j] = 0;
-                }
-            }
-
-            buses |= bit;
-            macro_buses |= bit;
-            ms->bus_add[c->index][m->bus_param] += g *
-                (value - box_audio_mod_bus_value(&core->buses[c->index], m->bus_param));
-        } else if (core->effects[c->index].target_kind == c->kind) {
-            bit = (uint64_t)1 << c->index;
-            if (!(effects & bit)) {
-                box_audio_mods_effect_clear(ms, (int32_t)c->index);
-            }
-
-            effects |= bit;
-            ms->fx_macro[c->index][c->param] += g *
-                (value - core->effects[c->index].base[c->param]);
+        add = box_audio_mods_aim(core, &m->slot.aim, ms->fx_macro[0], &buses, &effects);
+        if (add && m->slot.aim.target == BOX_AUDIO_MOD_TARGET_BUS) {
+            macro_buses |= (uint64_t)1 << m->slot.aim.index;
+            *add += g * (value - box_audio_mod_bus_value(&core->buses[m->slot.aim.index],
+                m->slot.aim.bus_param));
+        } else if (add) {
+            *add += g * (value - core->effects[m->slot.aim.index].base[m->slot.aim.param]);
         }
     }
 
@@ -959,7 +1001,7 @@ void box_audio_mods_follow(
     for (k = 0; k < BOX_AUDIO_MOD_MAX; k ++) {
         box_audio_mod_t *m = &ms->mod[k];
         float env, rise, fall;
-        if (!m->on || m->cmd.source != BOX_AUDIO_MOD_FOLLOWER || m->cmd.key != bus) {
+        if (!m->slot.on || m->cmd.source != BOX_AUDIO_MOD_FOLLOWER || m->cmd.key != bus) {
             continue;
         }
 
