@@ -172,10 +172,9 @@ bool box_render_gpu_read_ripple_foam(
     float *out,
     int32_t count);
 
-/** Copy the velocity of the water of the field of WaterRipples of a Water into memory like
- * box_render_gpu_read_ripples copies its heights, two floats per cell: the world velocity X and Z
- * of cell x, z of the window at out[(z * resolution + x) * 2], world units per second, as the
- * flow pass last wrote it.
+/** Copy the water velocity of the WaterRipples field of a Water into memory as the flow pass
+ * last wrote it, like box_render_gpu_read_ripples copies its heights: two floats per cell, the
+ * world velocity X and Z of cell x, z at out[(z * resolution + x) * 2] in units per second.
  *
  * @param world The world
  * @param water The Water entity
@@ -192,11 +191,12 @@ bool box_render_gpu_read_ripple_flow(
     int32_t count);
 
 /** Copy a cascade of the spectrum of the WaterSpectrum owned by an entity into memory, waiting
- * for the copy, as the backend last evolved it: four floats per texel of its largest mip, the
- * slope along X and Z, the height and the square of the slope of texel x, z at
- * out[(z * resolution + x) * 4]. Texel x, z covers the world XZ
- * (x, z) * size / resolution - offset of the tile of the cascade. Only call this when the main
- * thread renders, after box_render_sync, as box_render_gpu_read_buffer.
+ * for the copy, as the backend last evolved it. Only call this when the main thread renders,
+ * after box_render_sync, as box_render_gpu_read_buffer.
+ *
+ * Four floats per texel of its largest mip: the slope along X and Z, the height and the slope
+ * squared of texel x, z at out[(z * resolution + x) * 4]. Texel x, z covers the world XZ
+ * (x, z) * size / resolution - offset of the tile of the cascade.
  *
  * @param world The world
  * @param water The entity that owns the WaterSpectrum
@@ -390,12 +390,12 @@ bool box_render_gpu_grass_blades(
     ecs_vec_t *out);
 
 /** Run a compute shader that reads a terrain with TerrainSampled (terrain_sample.wgsl) and copy
- * what it wrote into memory, waiting for the copy, for tests.
+ * what it wrote into memory, waiting for the copy, for tests. Only call this when the main thread
+ * renders, after box_render_sync, as box_render_gpu_read_buffer.
  *
- * The shader file is preprocessed as the engine shaders are; its entry point main gets the
- * bindings of the terrain of the last packet at group 0, its input as a read only storage buffer
- * at group 1 binding 0 and its output as a read write storage buffer at group 1 binding 1. Only
- * call this when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
+ * The shader file is preprocessed like the engine shaders; its entry point main gets the terrain
+ * bindings of the last packet at group 0, its input as read only storage at group 1 binding 0
+ * and its output as read write storage at group 1 binding 1.
  *
  * @param world The world
  * @param terrain The terrain entity, with TerrainSampled

@@ -30,10 +30,9 @@ void box_gpu_cull_fini(
 
 /** Create the bind group layouts of the instance pages.
  *
- * instance_layout binds the transform stream (0), the surface assets of the mesh (1), the shading
- * stream (2), the surface stream (3), the material table (4) and the frame stream (5);
- * transform_layout every binding but the shading stream, the material table and the frame
- * stream. Only the transform stream is visible to compute.
+ * instance_layout binds the transform stream (0), mesh surface assets (1), shading stream (2),
+ * surface stream (3), material table (4) and frame stream (5); transform_layout all but 2, 4
+ * and 5. Only the transform stream is visible to compute.
  *
  * A plain mesh page and a 2D page have no surface stream and bind gpu->no_surfaces at 3; every
  * page but a frame page has no frame stream and binds gpu->no_frames at 5.
@@ -372,10 +371,9 @@ void box_gpu_cull_glass_publish(
  * counts read back are of a frame at most BOX_GPU_CULL_GLASS_FRAMES ago, of as many transmissive
  * instances as the view tests now, and none of them was visible.
  *
- * A view whose counts are not known draws its transmissive instances: the first frames of a
- * view, a view that just got or lost some of them and a view the GPU is far behind on. So a
- * transmissive surface that comes into view shows as many frames late as the counts take to
- * arrive, and a view that never shows one takes no snapshot.
+ * A view whose counts are not known draws them: its first frames, after it got or lost some, or
+ * when the GPU is far behind. So a transmissive surface coming into view shows as late as the
+ * counts take to arrive, and a view that never shows one takes no snapshot.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -641,10 +639,9 @@ int32_t box_gpu_draw_run(
  * box_gpu_cull_draw with its arguments unchanged, the shared sequence 0, 1, 2, ... as the index
  * buffer and the visible slots at vertex slot 0; the shader loads index and vertex itself.
  *
- * The arguments have a firstIndex, baseVertex and firstInstance of 0 (gpu_cull_group.c), so
- * vertex_index runs over 0 to index_count - 1. Binds the depth only instance group at group; the
- * caller binds the group of the mesh with its vertices and indices. It draws every instance the
- * cull kept with the mesh of the batch, level 0, also for a draw with levels of detail.
+ * firstIndex, baseVertex and firstInstance are 0 (gpu_cull_group.c), so vertex_index runs 0 to
+ * index_count - 1. Binds the depth only instance group at group, the caller the mesh group. Every
+ * kept instance draws with the batch mesh at level 0, also for a draw with levels of detail.
  *
  * @param gpu The backend
  * @param pass The render pass

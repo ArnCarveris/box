@@ -58,8 +58,7 @@ typedef struct box_render_gpu_stats_t {
                                  *   frame it renders; their draw calls count among draws */
     int32_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
                                  *   view one before its first transmissive draw and one before
-                                 *   each later one that overlaps the draws since the last one,
-                                 *   at most 4 */
+                                 *   each later one overlapping the draws since, at most 4 */
     int32_t transmission_textures; /**< Snapshot textures created for transmission, one per
                                  *   color format of the views of a target that draw a
                                  *   Transmission shape, again only when its render size changes */
@@ -76,10 +75,9 @@ typedef struct box_render_gpu_stats_t {
     int32_t instance_binds;     /**< Instance bind groups set in the cull, depth prepass,
                                  *   forward, shadow and capture passes, only when the page or
                                  *   surface assets differ from the ones bound last in the pass */
-    int32_t data_binds;         /**< Per vertex data streams bound in the depth prepass,
-                                 *   forward, shadow and capture passes for the draws of a mesh
-                                 *   with data (Mesh3.data0 to data3), only when the stream
-                                 *   differs from the one bound last; never for a mesh without */
+    int32_t data_binds;         /**< Per vertex data streams (Mesh3.data0 to data3) bound in
+                                 *   the depth prepass, forward, shadow and capture passes, only
+                                 *   when the stream differs from the one bound last */
     int32_t cull_dispatches;    /**< Compute dispatches the cull passes of views recorded:
                                  *   cull_instances, cull_ordered, cull_scan and cull_write,
                                  *   not the pyramid reductions nor the probe capture culls */
@@ -103,11 +101,9 @@ typedef struct box_render_gpu_stats_t {
                                  *   queries */
     int32_t atmosphere_passes[BOX_RENDER_ATMOS_PASSES]; /**< Passes whose GPU time
                                  *   atmosphere_ns holds */
-    int32_t grass_passes;       /**< Compute passes that placed the grass blades of a view,
-                                 *   one per frame of a lit view whose scene has a Grass, plus
-                                 *   one before the depth pyramid of a view that culls by
-                                 *   occlusion for the blades that cast into its cascades, and
-                                 *   those that placed the blades that cast into light tiles */
+    int32_t grass_passes;       /**< Compute passes placing grass blades: per frame one per lit
+                                 *   view with a Grass, one before the depth pyramid of an occlusion
+                                 *   culled view for its cascades, and those for light tiles */
     int64_t grass_ns;           /**< GPU time of the grass compute passes and of the passes that
                                  *   draw the blades into the shadows read back, 0 without
                                  *   timestamp queries */
@@ -126,8 +122,7 @@ typedef struct box_render_gpu_stats_t {
                                  *   behind it, read back */
     int32_t grass_reads;        /**< Packets whose blades grass_generated, grass_drawn and the
                                  *   culled patches and blades hold: those rendered while
-                                 *   box_render_gpu_options_t.stats_detail or the GPU timing
-                                 *   is on */
+                                 *   box_render_gpu_options_t.stats_detail or GPU timing is on */
     int32_t shadow_tiles;       /**< Shadow atlas tiles rendered */
     int32_t shadow_reused;      /**< Shadow atlas tiles kept from an earlier frame instead of
                                  *   rendered */
@@ -180,10 +175,9 @@ typedef struct box_render_gpu_stats_t {
     int32_t texture_graph_updates; /**< Evaluations of animated texture graphs that only
                                  *   updated them over time, also counted in
                                  *   texture_graph_evaluations */
-    int32_t texture_graph_visits; /**< Texture graphs the packets looked at: the ones that
-                                 *   changed, the live ones (animated, or sampling a target or
-                                 *   a live graph) and, after an image was written, the ones
-                                 *   that sample textures; none for a graph that is up to date */
+    int32_t texture_graph_visits; /**< Texture graphs the packets looked at: changed ones,
+                                 *   live ones (animated, or sampling a target or live graph)
+                                 *   and after an image write those sampling textures */
     int32_t terrain_height_scans; /**< Packets that walked their terrain tiles for heights and
                                  *   masks to copy: the ones whose tiles differ from those of
                                  *   the packet before, or that follow a texture or mesh change */
@@ -294,14 +288,15 @@ bool box_render_gpu_reflect_timing(
     box_render_bake_timing_t *out);
 
 /** Run the inverse FFT of the spectrum shader on a square grid of complex values and copy the
- * result into memory, waiting for it, for tests: two complex values per texel, in[(z *
- * resolution + x) * 4] the first (real, imaginary) and in[... + 2] the second; out receives,
- * per texel at out[(z * resolution + x) * 4], the real and imaginary parts of the transform of
- * the first, the real part of the transform of the second and the sum of the squares of the
- * first two, sum over (u, v) of in(u, v) e^(2 pi i (u x + v z) / resolution), without
- * normalization, rounded to half floats as the slopes of a spectrum are. Needs the spectrum
- * shader, which the backend creates once a packet has a WaterSpectrum. Only call this when the
- * main thread renders, after box_render_sync.
+ * result into memory, waiting for it, for tests. Needs the spectrum shader, which exists once a
+ * packet has a WaterSpectrum. Only call this when the main thread renders, after box_render_sync.
+ *
+ * in has two complex values per texel, (real, imaginary) at in[(z * resolution + x) * 4] and
+ * in[... + 2]. out[(z * resolution + x) * 4] receives the real and imaginary transform of the
+ * first, the real transform of the second and the sum of squares of the first two.
+ *
+ * The transform is the sum over (u, v) of in(u, v) e^(2 pi i (u x + v z) / resolution), without
+ * normalization, rounded to half floats as the slopes of a spectrum are.
  *
  * @param world The world
  * @param resolution Texels per side, a power of two from
@@ -316,10 +311,9 @@ bool box_render_gpu_spectrum_fft(
     const float *in,
     float *out);
 
-/** vec4 of a probe of a BOX_RENDER_VOLUME on the GPU, which stores its irradiance as ZH3
- * (Roughton et al., "ZH3: Quadratic Zonal Harmonics"): (E0, z.r), (E1, z.g), (E2, z.b),
- * (E3, 0), with bands 0 and 1 of the L2 coefficients and z the zonal band 2 coefficient along
- * the axis of the luminance of band 1 */
+/** vec4 of a probe of a BOX_RENDER_VOLUME on the GPU, which stores irradiance as ZH3 (Roughton
+ * et al., "ZH3: Quadratic Zonal Harmonics"): (E0, z.r), (E1, z.g), (E2, z.b), (E3, 0), with L2
+ * bands 0 and 1 and z the zonal band 2 coefficient along the axis of the band 1 luminance */
 #define BOX_RENDER_ZH3_VECTORS (4)
 
 /** Length of the luminance of band 1 below which a ZH3 probe takes +z as its axis */
@@ -597,23 +591,16 @@ typedef struct box_render_gpu_options_t {
                                  *   WebGPU way, discarding the fragments outside an octant,
                                  *   even when the device has clip distances */
     box_render_compile_delivery_t compile_delivery; /**< When shader compile and pipeline
-                                 *   outcomes apply. Outcomes held when it returns to
-                                 *   BOX_RENDER_COMPILE_AT_ONCE apply at the start of the next
-                                 *   packet, oldest first; a held pipeline is not drawn with
-                                 *   until then */
+                                 *   outcomes apply. After a return to BOX_RENDER_COMPILE_AT_ONCE
+                                 *   held ones apply oldest first next packet, unused till then */
     box_render_readback_delivery_t readback_delivery; /**< When and in which order mapped
                                  *   copies of the cull counters are published */
-    uint32_t cull_window;       /**< Words one page of the cull pass holds, at least 1. The
-                                 *   visible slots of the draws of a target and the occlusion
-                                 *   history of a view are split over pages of at most this many
-                                 *   4 byte words, each bound whole as storage; the default is
-                                 *   the 128 MiB storage binding every WebGPU device supports */
-    int32_t cull_copies;        /**< Copies of the frustum of cascade 0 each view with shadows
-                                 *   culls, at least 0. A copy is culled like a cascade, as
-                                 *   cascade cascades + i of the view, and nothing draws it;
-                                 *   box_render_gpu_cull_frustum reads it. It makes a view cull
-                                 *   more frustums than one cull group holds
-                                 *   (BOX_GPU_CULL_GROUP_VIEWS) */
+    uint32_t cull_window;       /**< Max 4 byte words per cull page, bound whole as storage, at
+                                 *   least 1, by default the 128 MiB all WebGPU devices bind;
+                                 *   draw visible slots and view occlusion history use pages */
+    int32_t cull_copies;        /**< Undrawn copies of the cascade 0 frustum each shadowed view
+                                 *   culls (>= 0), read by box_render_gpu_cull_frustum, so it can
+                                 *   cull more than BOX_GPU_CULL_GROUP_VIEWS, as cascades + i */
 } box_render_gpu_options_t;
 
 /** Read the options of the GPU backend of a world.
@@ -759,10 +746,9 @@ typedef struct box_render_history_t {
 
 /** Advance the history of a view in a target to a frame and get what the frame renders with.
  *
- * The history restarts, invalid and at frame index 0, on the first frame of the view in the
- * target, and when the render size, the camera entity or the projection changed or the view has
- * history_reset. A second call in the same frame returns what the first one did. A move of the
- * render origin keeps the history: the previous frame is moved into the new render space.
+ * The history restarts, invalid at frame index 0, on the first frame of the view in the target,
+ * when the render size, camera entity or projection changed, or with history_reset. A second call
+ * in a frame returns the same. A render origin move keeps it, moving the previous frame along.
  *
  * @param histories box_render_history_t of the backend
  * @param target Handle of the target

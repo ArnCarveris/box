@@ -27,15 +27,6 @@
 /** Distinct curves a table remembers the rows of, by kind, before it forgets them all */
 #define BOX_PARTICLE_ROWS_KNOWN (1024)
 
-/** The curve table: the entries that hand out rows and the rows as they were sent.
- *
- * The table remembers the rows of the ParticleCurves and ParticleMotion it sampled by the hash
- * of their keys, so a pool whose curves were seen before, such as a new instance of an effect,
- * takes their rows without sampling them.
- *
- * Within a frame it remembers the hash of the last ParticleCurves and ParticleMotion by address,
- * so the instances that share the curves of their template hash them once.
- */
 /** Uses of the curves of one component, ParticleCurves or ParticleMotion, remembered by the hash
  * of their keys */
 typedef struct box_particle_rows_known_t {
@@ -45,6 +36,15 @@ typedef struct box_particle_rows_known_t {
     uint64_t last_hash;     /**< Its hash */
 } box_particle_rows_known_t;
 
+/** The curve table: the entries that hand out rows and the rows as they were sent.
+ *
+ * The table remembers the rows of the ParticleCurves and ParticleMotion it sampled by the hash
+ * of their keys, so a pool whose curves were seen before, such as a new instance of an effect,
+ * takes their rows without sampling them.
+ *
+ * Within a frame it remembers the hash of the last ParticleCurves and ParticleMotion by address,
+ * so the instances that share the curves of their template hash them once.
+ */
 typedef struct box_particle_rows_t {
     ecs_vec_t entries;      /**< box_particle_rows_entry_t of particle_rows.c */
     ecs_map_t by_hash;      /**< Hash of the kind and content of an entry to its index, so a

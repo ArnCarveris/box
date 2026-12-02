@@ -126,18 +126,16 @@ typedef struct box_transition_table_t {
     bool glyphs;                    /**< Its entities have the glyphs of a Text to shade */
     bool claims;                    /**< Its entities are mesh shapes that own a MaterialId, so
                                      *   the walk gives them a slot when they have none yet */
-    bool reads;                     /**< Its entities own a slot of the material table
-                                     *   (MaterialId) or have the shading of a 2D shape or text;
-                                     *   a mesh shape that inherits its material reads the slot
-                                     *   of its base and has nothing to patch */
+    bool reads;                     /**< Its entities own a material table slot (MaterialId)
+                                     *   or have 2D shape or text shading; a mesh shape that
+                                     *   inherits its material reads its base's slot, no patch */
 } box_transition_table_t;
 
 /** Main thread state of the transition extract */
 struct box_render_transitions_t {
     ecs_query_t *query;             /**< Transition(self|up IsA), each transitioned
                                      *   component and TransitionNode, prefabs and disabled
-                                     *   entities included, whose changed tables the extract
-                                     *   visits */
+                                     *   included; the extract visits its changed tables */
     const ecs_world_t *world;       /**< The world, read for the TransitionNode of an entity */
     int32_t node_count;             /**< Nodes that belong to an entity */
     ecs_vec_t dirty;                /**< ecs_entity_t of the entities that lost Transition
@@ -146,10 +144,9 @@ struct box_render_transitions_t {
                                      *   TransitionNode, as a deleted entity does */
     ecs_vec_t created;              /**< uint32_t ids of the nodes made by the visits whose
                                      *   entity does not have their TransitionNode yet */
-    ecs_vec_t active;               /**< uint32_t ids of the nodes in which a transition runs
-                                     *   or a slot leaves, kept across extracts: a visit adds
-                                     *   and removes them, the extract ends their leaving slots
-                                     *   and drops the ones that went idle */
+    ecs_vec_t active;               /**< uint32_t ids of nodes where a transition runs or a
+                                     *   slot leaves, kept across extracts and updated by visits;
+                                     *   the extract ends leaving slots and drops idle nodes */
     ecs_vec_t nodes;               /**< box_transition_node_t by node id, 0 unused */
     ecs_vec_t free;                 /**< uint32_t node ids to reuse */
     ecs_vec_t running;              /**< int32_t ids of the nodes a transition can run or leave
