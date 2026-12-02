@@ -422,9 +422,6 @@
                 "id": "InstanceStore",
                 "testcases": [
                     "static_changes_one_scatter_per_page",
-                    "freed_run_reused_lowest",
-                    "outgrown_run_moves",
-                    "lowered_pages_spread",
                     "dynamic_uploads_one_range_per_batch",
                     "new_backend_sends_pages_again",
                     "page_memory_mesh_and_2d",
@@ -436,16 +433,8 @@
                     "parametric_shapes_use_surface_store",
                     "every_surface_kind_uses_surface_store",
                     "shape_moves_to_surface_store_and_back",
-                    "store_chunk_from_largest_stride",
-                    "plain_batch_not_split_at_surface_chunk",
                     "grow_steps",
-                    "runs_grow_by_half",
-                    "page_grows_by_half",
-                    "page_growth_stops_at_page_slots",
-                    "top_run_grows_in_place",
-                    "new_batch_gets_exact_run",
-                    "new_small_batch_gets_min_run",
-                    "exact_run_grows_moved",
+                    "run_allocation",
                     "spawn_grows_pages_without_moves"
                 ]
             },
