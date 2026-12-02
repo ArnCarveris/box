@@ -1595,19 +1595,16 @@ static void box_bake_report(
     }
 
     if (busy) {
-        if (!b->task) {
-            b->task = box_task_start(world, BOX_TASK_PROBES, false, total);
-        }
-
-        box_task_set(world, b->task, done, total);
+        box_task_report(world, BOX_TASK_PROBES, false, done, total);
+        b->task = true;
         b->task_total = total;
         b->task_finished = false;
     } else if (b->task && !b->task_finished) {
-        box_task_set(world, b->task, b->task_total, b->task_total);
+        box_task_report(world, BOX_TASK_PROBES, false, b->task_total, b->task_total);
         b->task_finished = true;
     } else if (b->task) {
-        box_task_end(world, b->task);
-        b->task = 0;
+        box_task_report(world, BOX_TASK_PROBES, false, 0, BOX_TASK_END);
+        b->task = false;
         b->task_finished = false;
     }
 }

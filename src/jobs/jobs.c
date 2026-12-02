@@ -29,7 +29,9 @@ typedef struct box_jobs_group_t {
     int32_t count;                  /**< Jobs that did not complete, main thread */
     ecs_map_t requests;             /**< Entity to its request in the low and its jobs in
                                      *   flight in the high 32 bits, main thread */
-    box_task_track_t task;          /**< Report of the jobs in flight, main thread */
+    int32_t task_done;              /**< Jobs completed since the group was last idle, main
+                                     *   thread */
+    int32_t task_total;             /**< Jobs submitted since the group was last idle */
 } box_jobs_group_t;
 
 typedef struct box_jobs_t box_jobs_t;
@@ -483,6 +485,7 @@ static void BoxJobsComplete(
         for (job = last[i] ? first[i] : NULL; job; job = job->next) {
             box_jobs_complete(it->world, jobs, job);
             jobs->groups[i].count --;
+            jobs->groups[i].task_done ++;
             count ++;
         }
     }
@@ -500,9 +503,15 @@ static void BoxJobsComplete(
     ecs_os_mutex_unlock(jobs->lock);
     for (i = 0; i < jobs->group_count; i ++) {
         box_jobs_group_t *group = &jobs->groups[i];
-        if (group->desc.task) {
-            box_task_remaining(it->world, &group->task, group->desc.task,
-                group->desc.blocking, group->count);
+        if (!group->desc.task || !group->task_total) {
+            continue;
+        }
+
+        box_task_report(it->world, group->desc.task, group->desc.blocking, group->task_done,
+            group->count ? group->task_total : BOX_TASK_END);
+        if (!group->count) {
+            group->task_done = 0;
+            group->task_total = 0;
         }
     }
 }
@@ -584,6 +593,7 @@ int box_job_submit(
     group->tail = job;
     group->working ++;
     group->count ++;
+    group->task_total ++;
     if (jobs->pending_tail) {
         jobs->pending_tail->next_pending = job;
     } else {

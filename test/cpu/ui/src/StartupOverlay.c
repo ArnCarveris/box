@@ -109,7 +109,7 @@ void StartupOverlay_closed_by_default(void) {
     test_bool(o->open, false);
     test_bool(o->finished, false);
 
-    box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     startup_frames(world, 3);
     test_bool(startup_open(world), false);
     test_assert(ecs_lookup(world, BOX_STARTUP_VIEW) == 0);
@@ -120,7 +120,7 @@ void StartupOverlay_closed_by_default(void) {
 
 void StartupOverlay_opens_while_blocking(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Blocking work", true, 3);
+    box_task_report(world, "Blocking work", true, 0, 3);
     startup_enable(world);
     startup_frames(world, 2);
 
@@ -142,7 +142,7 @@ void StartupOverlay_opens_while_blocking(void) {
 
 void StartupOverlay_not_for_non_blocking(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Baking", false, 3);
+    box_task_report(world, "Baking", false, 0, 3);
     startup_enable(world);
     startup_frames(world, 3);
 
@@ -154,9 +154,9 @@ void StartupOverlay_not_for_non_blocking(void) {
 
 void StartupOverlay_lists_tasks(void) {
     ecs_world_t *world = startup_world();
-    box_task_id_t refine = box_task_start(world, "Refining", false, 0);
-    box_task_id_t block = box_task_start(world, "Blocking work", true, 4);
-    box_task_set(world, block, 1, 4);
+    box_task_report(world, "Refining", false, 0, 0);
+    box_task_report(world, "Blocking work", true, 0, 4);
+    box_task_report(world, "Blocking work", true, 1, 4);
     startup_enable(world);
     startup_frames(world, 3);
     test_bool(startup_open(world), true);
@@ -173,24 +173,24 @@ void StartupOverlay_lists_tasks(void) {
     snprintf(path, sizeof(path), BOX_STARTUP_PANEL ".task_%d.label.progress", last);
     test_assert(ecs_lookup(world, path) == 0);
 
-    box_task_set(world, block, 3, 4);
+    box_task_report(world, "Blocking work", true, 3, 4);
     startup_frames(world, 2);
     test_str(startup_text(world, BOX_STARTUP_PANEL ".task_0.label.progress"), "3 / 4");
 
-    box_task_end(world, refine);
-    box_task_end(world, block);
+    box_task_report(world, "Refining", false, 0, BOX_TASK_END);
+    box_task_report(world, "Blocking work", true, 0, BOX_TASK_END);
     ecs_fini(world);
 }
 
 void StartupOverlay_closes_when_none_blocks(void) {
     ecs_world_t *world = startup_world();
-    box_task_id_t block = box_task_start(world, "Blocking work", true, 1);
-    box_task_id_t refine = box_task_start(world, "Refining", false, 0);
+    box_task_report(world, "Blocking work", true, 0, 1);
+    box_task_report(world, "Refining", false, 0, 0);
     startup_enable(world);
     startup_frames(world, 2);
     test_bool(startup_open(world), true);
 
-    box_task_end(world, block);
+    box_task_report(world, "Blocking work", true, 0, BOX_TASK_END);
     test_bool(startup_wait_closed(world), true);
     const StartupOverlay *o = ecs_singleton_get(world, StartupOverlay);
     test_bool(o->finished, true);
@@ -198,27 +198,27 @@ void StartupOverlay_closes_when_none_blocks(void) {
     test_assert(ecs_lookup(world, BOX_STARTUP_UI) == 0);
     test_assert(box_task_find(ecs_singleton_get(world, InProgressTask), "Refining") != NULL);
 
-    box_task_end(world, refine);
+    box_task_report(world, "Refining", false, 0, BOX_TASK_END);
     ecs_fini(world);
 }
 
 void StartupOverlay_does_not_reopen(void) {
     ecs_world_t *world = startup_world();
-    box_task_id_t block = box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     startup_enable(world);
     startup_frames(world, 2);
     test_bool(startup_open(world), true);
-    box_task_end(world, block);
+    box_task_report(world, "Blocking work", true, 0, BOX_TASK_END);
     test_bool(startup_wait_closed(world), true);
 
-    block = box_task_start(world, "Rebaking", true, 1);
+    box_task_report(world, "Rebaking", true, 0, 1);
     startup_frames(world, 5);
     test_bool(startup_open(world), false);
     test_bool(ecs_singleton_get(world, StartupOverlay)->finished, true);
     test_assert(ecs_lookup(world, BOX_STARTUP_VIEW) == 0);
     test_int(ecs_singleton_get(world, InProgressTask)->blocking, 1);
 
-    box_task_end(world, block);
+    box_task_report(world, "Rebaking", true, 0, BOX_TASK_END);
     ecs_fini(world);
 }
 
@@ -229,18 +229,18 @@ void StartupOverlay_no_task_in_first_frames(void) {
     test_bool(startup_open(world), false);
     test_bool(ecs_singleton_get(world, StartupOverlay)->finished, true);
 
-    box_task_id_t block = box_task_start(world, "Late work", true, 1);
+    box_task_report(world, "Late work", true, 0, 1);
     startup_frames(world, 3);
     test_bool(startup_open(world), false);
     test_assert(ecs_lookup(world, BOX_STARTUP_VIEW) == 0);
 
-    box_task_end(world, block);
+    box_task_report(world, "Late work", true, 0, BOX_TASK_END);
     ecs_fini(world);
 }
 
 void StartupOverlay_disabled(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     StartupOverlay *o = ecs_singleton_get_mut(world, StartupOverlay);
     o->enabled = true;
     o->disabled = true;
@@ -254,7 +254,7 @@ void StartupOverlay_disabled(void) {
 
 void StartupOverlay_app_run_with_window(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     AppStatus *status = ecs_singleton_get_mut(world, AppStatus);
     status->running = true;
     ecs_singleton_modified(world, AppStatus);
@@ -270,7 +270,7 @@ void StartupOverlay_app_run_with_window(void) {
 
 void StartupOverlay_headless_never_opens(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
     ecs_singleton_modified(world, App);
@@ -289,7 +289,7 @@ void StartupOverlay_headless_never_opens(void) {
 
 void StartupOverlay_script_from_test_folder(void) {
     ecs_world_t *world = startup_world();
-    box_task_start(world, "Blocking work", true, 1);
+    box_task_report(world, "Blocking work", true, 0, 1);
     startup_enable(world);
     startup_frames(world, 2);
 

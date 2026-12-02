@@ -310,7 +310,8 @@ void box_fps_load_init(
 
     ecs_entity_t end = ecs_entity(world, { .name = "LoadEnd" });
     ecs_add_id(world, end, EcsPhase);
-    ecs_add_pair(world, end, EcsDependsOn, TaskPublish);
+    ecs_add_pair(world, end, EcsDependsOn, EcsPostFrame);
+    ecs_add_pair(world, end, EcsDependsOn, RenderSubmit);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "LoadSample" }),

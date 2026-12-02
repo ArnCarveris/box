@@ -25,18 +25,16 @@
                 "id": "InProgressTask",
                 "testcases": [
                     "empty_by_default",
-                    "start_lists_task",
-                    "advance_and_set",
+                    "report_lists_task",
+                    "report_sets_progress",
                     "end_removes_task",
-                    "same_name_combines",
-                    "combined_unknown_total",
                     "blocking_first",
+                    "blocking_change_moves",
                     "limit",
-                    "remaining",
                     "find",
-                    "publish_now",
                     "unchanged_not_set",
                     "reflected",
+                    "job_group",
                     "without_world"
                 ]
             },

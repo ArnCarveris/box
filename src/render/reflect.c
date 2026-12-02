@@ -96,7 +96,8 @@ typedef struct box_render_reflect_t {
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
-    box_task_id_t task;     /**< Report of the captures left, 0 while no scene progresses */
+    bool task;              /**< The captures left are reported, false while no scene
+                             *   progresses */
     dvec3 origin;           /**< Render origin of the extract: the probes are kept relative to
                              *   the origin of the world and sent relative to it */
 } box_render_reflect_t;
@@ -1491,16 +1492,13 @@ static void box_reflect_report(
         }
     }
 
-    if (busy && !r->task) {
-        r->task = box_task_start(world, BOX_TASK_REFLECTIONS, false, total);
+    if (busy) {
+        box_task_report(world, BOX_TASK_REFLECTIONS, false, done, total);
+    } else if (r->task) {
+        box_task_report(world, BOX_TASK_REFLECTIONS, false, 0, BOX_TASK_END);
     }
 
-    if (busy) {
-        box_task_set(world, r->task, done, total);
-    } else if (r->task) {
-        box_task_end(world, r->task);
-        r->task = 0;
-    }
+    r->task = busy;
 }
 
 /** Keep the probes of every scene with ReflectionBake, give them slots, upload them and
