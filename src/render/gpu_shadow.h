@@ -22,6 +22,39 @@ void box_gpu_shadow_origin(
     const double origin[3],
     void *block);
 
+/** Get a block of a set of shadow uniform blocks, which grows the bytes of the set to hold it
+ * and zeroes the blocks it adds.
+ *
+ * @param blocks The set
+ * @param index Index of the block
+ * @return The BOX_GPU_CASCADE_STRIDE bytes of the block
+ */
+uint8_t* box_gpu_shadow_block(
+    box_gpu_shadow_blocks_t *blocks,
+    int32_t index);
+
+/** Write the first blocks of a set to its buffer, unless they are the bytes written last. The
+ * buffer grows by doubling from a number of blocks, which writes them again.
+ *
+ * @param gpu The backend
+ * @param blocks The set
+ * @param count Blocks to write, at most the blocks of the set
+ * @param min Blocks of the first buffer
+ * @return The bind group of the buffer
+ */
+WGPUBindGroup box_gpu_shadow_blocks_upload(
+    box_gpu_t *gpu,
+    box_gpu_shadow_blocks_t *blocks,
+    int32_t count,
+    int32_t min);
+
+/** Release the buffer, group and bytes of a set of shadow uniform blocks.
+ *
+ * @param blocks The set
+ */
+void box_gpu_shadow_blocks_fini(
+    box_gpu_shadow_blocks_t *blocks);
+
 /** Make a shadow map hold a resolution and a number of cascades: created again with its array
  * view and the view of each layer when either differs, which drops what its layers held.
  *

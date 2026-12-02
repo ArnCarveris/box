@@ -1607,8 +1607,6 @@ typedef struct box_gpu_atlas_t {
 /** Packets a cascade store outlives the last packet that rendered its view */
 #define BOX_GPU_CASCADE_STORE_FRAMES (16)
 
-/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
- * its own, so no other view renders into it, with the cascade each layer was rendered with */
 /** A shadow map: a BOX_GPU_SHADOW_FORMAT texture with a layer per cascade */
 typedef struct box_gpu_shadow_map_t {
     WGPUTexture texture;            /**< The texture, NULL before it exists */
@@ -1619,6 +1617,18 @@ typedef struct box_gpu_shadow_map_t {
     int32_t cascades;               /**< Layers */
 } box_gpu_shadow_map_t;
 
+/** Uniform blocks of BOX_GPU_CASCADE_STRIDE bytes the shadow passes bind one of through
+ * shadow_layout at a dynamic offset (box_gpu_shadow_blocks_upload) */
+typedef struct box_gpu_shadow_blocks_t {
+    WGPUBuffer buffer;              /**< The blocks, NULL before the first upload */
+    box_gpu_group_t group;          /**< Binds a block of the buffer */
+    ecs_vec_t data;                 /**< uint8_t, the bytes of the blocks of the packet */
+    int32_t capacity;               /**< Blocks the buffer holds */
+    box_gpu_written_t written;      /**< Bytes last written to the buffer */
+} box_gpu_shadow_blocks_t;
+
+/** The shadow map of a view that keeps cascades between frames (box_render_view_shadows_t.reuse):
+ * its own, so no other view renders into it, with the cascade each layer was rendered with */
 typedef struct box_gpu_cascade_store_t {
     ecs_entity_t view;              /**< The view entity */
     box_gpu_shadow_map_t map;       /**< The shadow map, sampled by the forward pass */
@@ -1970,26 +1980,18 @@ typedef struct box_gpu_t {
     ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
                                      *   that keep cascades between frames */
     ecs_vec_t cascade_slots;        /**< box_gpu_cascade_slot_t of each view slot of a target */
-    WGPUBuffer shadow_buffer;       /**< Cascade matrices of the views of a target */
-    WGPUBindGroup shadow_group;     /**< Binds a cascade of shadow_buffer for the shadow passes,
-                                     *   made with the buffer */
-    int32_t shadow_capacity;        /**< Views the cascade buffer holds */
-    ecs_vec_t shadow_data;          /**< Bytes of the cascade matrices of a target */
-    box_gpu_written_t shadow_written; /**< Cascade matrices last written to shadow_buffer */
+    box_gpu_shadow_blocks_t cascade_blocks; /**< Cascade matrices of the views of a target,
+                                     *   BOX_RENDER_SHADOW_CASCADES blocks per view slot */
     double origin[3];               /**< Render origin of the packet being rendered, which the
                                      *   world data on the GPU is relative to */
     box_gpu_shadow_map_t capture_shadow; /**< Shadow map of the probe captures, one cascade */
-    WGPUBuffer capture_shadow_buffer; /**< Matrix of the cascade of the captures */
-    WGPUBindGroup capture_shadow_group; /**< Binds the matrix to the shadow pipeline */
+    box_gpu_shadow_blocks_t capture_blocks; /**< Matrix of the cascade of the captures */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
     WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
     WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
-    WGPUBuffer atlas_buffer;        /**< Tile matrices of the atlases of a packet */
-    box_gpu_group_t atlas_group;    /**< Binds the tile matrices to the shadow pipeline */
-    int32_t atlas_capacity;         /**< Blocks the matrix buffer holds */
-    ecs_vec_t atlas_data;           /**< Bytes of the tile matrices of a packet, one block of
-                                     *   BOX_GPU_CASCADE_STRIDE per spot light tile and one per
-                                     *   octant of a point light tile */
+    box_gpu_shadow_blocks_t tile_blocks; /**< Tile matrices of the atlases of a packet, one
+                                     *   block per spot light tile and one per octant of a point
+                                     *   light tile */
     ecs_vec_t atlas_blocks;         /**< int32_t, the first block of each tile of a packet */
     ecs_vec_t atlas_renders;        /**< bool, whether each tile of a packet renders: its render
                                      *   flag, or every tile of an atlas that cannot keep them */

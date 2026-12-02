@@ -59,35 +59,6 @@ void box_gpu_shadow_capture_fit(
     out->depth_range = range;
 }
 
-/** Create the shadow map of the probe captures, its uniform buffer and bind group.
- *
- * @param gpu The backend
- */
-static void box_gpu_shadow_capture_ensure(
-    box_gpu_t *gpu)
-{
-    if (gpu->capture_shadow.texture) {
-        goto done;
-    }
-
-    box_gpu_shadow_map_ensure(gpu, &gpu->capture_shadow, BOX_GPU_CAPTURE_SHADOW_RESOLUTION, 1);
-    gpu->capture_shadow_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-        .size = BOX_GPU_CASCADE_STRIDE
-    });
-    WGPUBindGroupEntry entry = {
-        .binding = 0, .buffer = gpu->capture_shadow_buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
-    };
-    gpu->capture_shadow_group = wgpuDeviceCreateBindGroup(gpu->device,
-        &(WGPUBindGroupDescriptor){
-            .layout = gpu->shadow_layout,
-            .entryCount = 1,
-            .entries = &entry
-        });
-done:
-    return;
-}
-
 WGPUTextureView box_gpu_shadow_capture(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
@@ -103,11 +74,11 @@ WGPUTextureView box_gpu_shadow_capture(
         goto done;
     }
 
-    box_gpu_shadow_capture_ensure(gpu);
-    uint8_t block[BOX_GPU_SHADOW_UNIFORM_SIZE] = {0};
+    box_gpu_shadow_map_ensure(gpu, &gpu->capture_shadow, BOX_GPU_CAPTURE_SHADOW_RESOLUTION, 1);
+    uint8_t *block = box_gpu_shadow_block(&gpu->capture_blocks, 0);
     ecs_os_memcpy(block, cascade->matrix, sizeof(mat4));
     box_gpu_shadow_origin(packet->origin, block);
-    wgpuQueueWriteBuffer(gpu->queue, gpu->capture_shadow_buffer, 0, block, sizeof(block));
+    WGPUBindGroup group = box_gpu_shadow_blocks_upload(gpu, &gpu->capture_blocks, 1, 1);
     WGPURenderPassDepthStencilAttachment depth = {
         .view = gpu->capture_shadow.layers[0],
         .depthLoadOp = WGPULoadOp_Clear,
@@ -117,7 +88,7 @@ WGPUTextureView box_gpu_shadow_capture(
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "shadow cascades");
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->capture_shadow_group, 1, &offset);
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     if (cv) {
         box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow, gpu->shadow_cutout, false,
             false);

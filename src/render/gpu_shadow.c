@@ -57,10 +57,8 @@ void box_gpu_shadow_init(
         .usage = WGPUBufferUsage_Uniform,
         .size = BOX_GPU_ATLAS_TILES_SIZE
     });
-    ecs_vec_init_t(NULL, &gpu->shadow_data, uint8_t, 0);
     ecs_vec_init_t(NULL, &gpu->cascade_stores, box_gpu_cascade_store_t, 0);
     ecs_vec_init_t(NULL, &gpu->cascade_slots, box_gpu_cascade_slot_t, 0);
-    ecs_vec_init_t(NULL, &gpu->atlas_data, uint8_t, 0);
     ecs_vec_init_t(NULL, &gpu->atlas_blocks, int32_t, 0);
     ecs_vec_init_t(NULL, &gpu->atlas_renders, bool, 0);
     ecs_vec_init_t(NULL, &gpu->atlas_reads, box_gpu_atlas_read_t, 0);
@@ -105,8 +103,7 @@ static void box_gpu_cascade_store_free(
 static void box_gpu_shadow_capture_free(
     box_gpu_t *gpu)
 {
-    BOX_GPU_RELEASE(gpu->capture_shadow_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(gpu->capture_shadow_buffer, wgpuBufferRelease);
+    box_gpu_shadow_blocks_fini(&gpu->capture_blocks);
     box_gpu_shadow_map_free(&gpu->capture_shadow);
 }
 
@@ -129,8 +126,6 @@ void box_gpu_shadow_fini(
     ecs_vec_fini_t(NULL, &gpu->cascade_stores, box_gpu_cascade_store_t);
     ecs_vec_fini_t(NULL, &gpu->cascade_slots, box_gpu_cascade_slot_t);
     box_gpu_shadow_capture_free(gpu);
-    ecs_vec_fini_t(NULL, &gpu->shadow_data, uint8_t);
-    ecs_vec_fini_t(NULL, &gpu->atlas_data, uint8_t);
     ecs_vec_fini_t(NULL, &gpu->atlas_blocks, int32_t);
     ecs_vec_fini_t(NULL, &gpu->atlas_renders, bool);
     ecs_vec_fini_t(NULL, &gpu->atlas_reads, box_gpu_atlas_read_t);
@@ -140,12 +135,7 @@ void box_gpu_shadow_fini(
         gpu->atlas_counts_size = 0;
     }
 
-    box_gpu_group_release(&gpu->atlas_group);
-    if (gpu->atlas_buffer) {
-        wgpuBufferRelease(gpu->atlas_buffer);
-        gpu->atlas_buffer = NULL;
-        gpu->atlas_capacity = 0;
-    }
+    box_gpu_shadow_blocks_fini(&gpu->tile_blocks);
 
     BOX_GPU_RELEASE(gpu->no_tiles, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->shadow, wgpuRenderPipelineRelease);
@@ -159,13 +149,7 @@ void box_gpu_shadow_fini(
 
     gpu->shadow_point_shader = 0;
 
-    if (gpu->shadow_buffer) {
-        wgpuBindGroupRelease(gpu->shadow_group);
-        gpu->shadow_group = NULL;
-        wgpuBufferRelease(gpu->shadow_buffer);
-        gpu->shadow_buffer = NULL;
-        box_gpu_written_free(&gpu->shadow_written);
-    }
+    box_gpu_shadow_blocks_fini(&gpu->cascade_blocks);
 
     BOX_GPU_RELEASE(gpu->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->shadow_blend_layout, wgpuPipelineLayoutRelease);
@@ -218,6 +202,65 @@ void box_gpu_shadow_filter_uniforms(
     u->shadow_edge[1] = blend;
     u->shadow_config[0] = (uint32_t)cascades;
     u->shadow_config[1] = (uint32_t)filter_size;
+}
+
+uint8_t* box_gpu_shadow_block(
+    box_gpu_shadow_blocks_t *blocks,
+    int32_t index)
+{
+    int32_t count = ecs_vec_count(&blocks->data);
+    int32_t size = (index + 1) * BOX_GPU_CASCADE_STRIDE;
+    if (count < size) {
+        ecs_vec_set_count_t(NULL, &blocks->data, uint8_t, size);
+        ecs_os_memset(ecs_vec_get_t(&blocks->data, uint8_t, count), 0, size - count);
+    }
+
+    return ecs_vec_get_t(&blocks->data, uint8_t, index * BOX_GPU_CASCADE_STRIDE);
+}
+
+WGPUBindGroup box_gpu_shadow_blocks_upload(
+    box_gpu_t *gpu,
+    box_gpu_shadow_blocks_t *blocks,
+    int32_t count,
+    int32_t min)
+{
+    int32_t capacity = blocks->capacity ? blocks->capacity : min;
+    int32_t size = ecs_vec_count(&blocks->data);
+    int32_t used = count * BOX_GPU_CASCADE_STRIDE;
+    bool fresh = !blocks->buffer || count > blocks->capacity;
+    if (fresh) {
+        while (capacity < count) {
+            capacity *= 2;
+        }
+
+        BOX_GPU_RELEASE(blocks->buffer, wgpuBufferRelease);
+        blocks->capacity = capacity;
+        blocks->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .size = (uint64_t)capacity * BOX_GPU_CASCADE_STRIDE
+        });
+    }
+
+    if (size) {
+        box_gpu_write_changed(gpu, &blocks->written, fresh, blocks->buffer, 0,
+            ecs_vec_first(&blocks->data), (size_t)(used < size ? used : size));
+    }
+
+    WGPUBindGroupEntry entry = {
+        .binding = 0, .buffer = blocks->buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
+    };
+
+    return box_gpu_group_get(gpu, &blocks->group, gpu->shadow_layout, &entry, 1);
+}
+
+void box_gpu_shadow_blocks_fini(
+    box_gpu_shadow_blocks_t *blocks)
+{
+    box_gpu_group_release(&blocks->group);
+    BOX_GPU_RELEASE(blocks->buffer, wgpuBufferRelease);
+    box_gpu_written_free(&blocks->written);
+    ecs_vec_fini_t(NULL, &blocks->data, uint8_t);
+    blocks->capacity = 0;
 }
 
 bool box_gpu_shadow_map_ensure(
@@ -387,11 +430,6 @@ void box_gpu_shadow_uniforms(
         goto done;
     }
 
-    int32_t size = (slot + 1) * BOX_RENDER_SHADOW_CASCADES * BOX_GPU_CASCADE_STRIDE;
-    if (ecs_vec_count(&gpu->shadow_data) < size) {
-        ecs_vec_set_count_t(NULL, &gpu->shadow_data, uint8_t, size);
-    }
-
     cs->renders = (1u << n) - 1u;
     if (s->reuse && v->view) {
         cs->store = box_gpu_cascade_store(gpu, v, frame);
@@ -425,8 +463,8 @@ void box_gpu_shadow_uniforms(
             cascade = store->fits[i];
         }
 
-        uint8_t *block = ecs_vec_get_t(&gpu->shadow_data, uint8_t,
-            (slot * BOX_RENDER_SHADOW_CASCADES + i) * BOX_GPU_CASCADE_STRIDE);
+        uint8_t *block = box_gpu_shadow_block(&gpu->cascade_blocks,
+            slot * BOX_RENDER_SHADOW_CASCADES + i);
         ecs_os_memcpy(block, cascade.matrix, sizeof(mat4));
         box_gpu_shadow_origin(gpu->origin, block);
         box_gpu_shadow_cascade_uniforms(u, i, &cascade, s->depth_bias, s->normal_offset,
@@ -445,43 +483,10 @@ void box_gpu_shadow_upload(
     box_gpu_t *gpu,
     int32_t count)
 {
-    int32_t capacity = gpu->shadow_capacity ? gpu->shadow_capacity : 4;
-    int32_t size = ecs_vec_count(&gpu->shadow_data);
-    int32_t used = count * BOX_RENDER_SHADOW_CASCADES * BOX_GPU_CASCADE_STRIDE;
-    if (!size) {
-        goto done;
+    if (ecs_vec_count(&gpu->cascade_blocks.data)) {
+        box_gpu_shadow_blocks_upload(gpu, &gpu->cascade_blocks,
+            count * BOX_RENDER_SHADOW_CASCADES, 4 * BOX_RENDER_SHADOW_CASCADES);
     }
-
-    bool fresh = !gpu->shadow_buffer || count > gpu->shadow_capacity;
-    if (fresh) {
-        while (capacity < count) {
-            capacity *= 2;
-        }
-
-        if (gpu->shadow_buffer) {
-            wgpuBindGroupRelease(gpu->shadow_group);
-            wgpuBufferRelease(gpu->shadow_buffer);
-        }
-
-        gpu->shadow_capacity = capacity;
-        gpu->shadow_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = (uint64_t)capacity * BOX_RENDER_SHADOW_CASCADES * BOX_GPU_CASCADE_STRIDE
-        });
-        WGPUBindGroupEntry entry = {
-            .binding = 0, .buffer = gpu->shadow_buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
-        };
-        gpu->shadow_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = gpu->shadow_layout,
-            .entryCount = 1,
-            .entries = &entry
-        });
-    }
-
-    box_gpu_write_changed(gpu, &gpu->shadow_written, fresh, gpu->shadow_buffer, 0,
-        ecs_vec_first(&gpu->shadow_data), (size_t)(used < size ? used : size));
-done:
-    return;
 }
 
 void box_gpu_shadow_render(
@@ -508,7 +513,7 @@ void box_gpu_shadow_render(
     }
 
     pipeline = box_gpu_shadow_pipeline(gpu);
-    if (!pipeline || !gpu->shadow_buffer) {
+    if (!pipeline || !gpu->cascade_blocks.buffer) {
         goto done;
     }
 
@@ -518,7 +523,7 @@ void box_gpu_shadow_render(
         store->revision = gpu->shadow_revision;
     }
 
-    WGPUBindGroup group = gpu->shadow_group;
+    WGPUBindGroup group = gpu->cascade_blocks.group.group;
     for (i = 0; i < v->shadows.cascades; i ++) {
         uint32_t offset = (uint32_t)((slot * BOX_RENDER_SHADOW_CASCADES + i) *
             BOX_GPU_CASCADE_STRIDE);
@@ -539,7 +544,7 @@ void box_gpu_shadow_render(
         if (cs->grass & (1u << i)) {
             wgpuCommandEncoderCopyTextureToTexture(encoder, &copy, &layer, &extent);
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadow_data, uint8_t, offset), false);
+                &gpu->cascade_blocks.data, uint8_t, offset), false);
             gpu->pending.shadow_cascades_kept ++;
             continue;
         }
@@ -573,7 +578,7 @@ void box_gpu_shadow_render(
         }
 
         box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-            &gpu->shadow_data, uint8_t, offset), false);
+            &gpu->cascade_blocks.data, uint8_t, offset), false);
         gpu->pending.shadow_cascades ++;
         if (store && complete) {
             store->valid |= 1u << i;
@@ -601,7 +606,7 @@ void box_gpu_shadow_grass_late(
         : NULL;
     WGPUTextureView const *layers = store ? store->map.layers : gpu->shadow_map.layers;
     int32_t i;
-    if (!v->shadows.enabled || !cs || !gpu->shadow_buffer) {
+    if (!v->shadows.enabled || !cs || !gpu->cascade_blocks.buffer) {
         goto done;
     }
 
@@ -614,7 +619,7 @@ void box_gpu_shadow_grass_late(
             BOX_GPU_CASCADE_STRIDE);
         if ((cs->renders | cs->grass) & (1u << i)) {
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
-                &gpu->shadow_data, uint8_t, offset), true);
+                &gpu->cascade_blocks.data, uint8_t, offset), true);
         }
     }
 
