@@ -1,9 +1,10 @@
 /**
  * @file gpu_probes.h
  * @brief Readbacks of the webgpu backend that only the GPU tests use, such as the size of a
- * buffer, the levels of a depth pyramid, the environment and reflection cubemaps, the history
- * pairs and the blades of a Grass, and the device loss the recovery tests ask for. Only call the
- * readbacks when the main thread renders, after box_render_sync.
+ * buffer, the levels of a depth pyramid, the environment and reflection cubemaps, the planar
+ * reflections, the water fields, the history pairs and the blades of a Grass, and the device
+ * loss the recovery tests ask for. Only call the readbacks when the main thread renders, after
+ * box_render_sync.
  */
 
 #ifndef GPU_PROBES_H
@@ -18,8 +19,10 @@
 #include "gpu_environment.h"
 #include "gpu_grass.h"
 #include "gpu_history.h"
+#include "gpu_planar.h"
 #include "gpu_shadow.h"
 #include "gpu_terrain.h"
+#include "gpu_water.h"
 #include "preprocess.h"
 #include "render_test.h"
 
@@ -851,6 +854,329 @@ static inline void box_render_gpu_lose_device(
         gpu->lose = true;
         ecs_os_mutex_unlock(gpu->lock);
     }
+}
+
+/** Copy the image of a planar reflection of a view into memory, waiting for the copy, for
+ * tests. Texel (x, y), y down, lines up with the screen of the view.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_read_buffer. A view rendered by several targets has one image per target;
+ * the first one found is read.
+ *
+ * @param world The world
+ * @param view The view entity
+ * @param slot Slot of the plane in the view, 0 for the nearest
+ * @param width Receives the width of the image, NULL for none
+ * @param height Receives the height of the image, NULL for none
+ * @param out Receives width times height linear RGBA texels, four floats each, NULL to only
+ * check the image exists and get its size
+ * @param count Floats out holds
+ * @return Whether the image exists and, with out, its texels were copied
+ */
+static inline bool box_render_gpu_read_planar(
+    ecs_world_t *world,
+    ecs_entity_t view,
+    int32_t slot,
+    int32_t *width,
+    int32_t *height,
+    float *out,
+    int32_t count)
+{
+    bool result = false;
+    const box_gpu_planar_image_t *img = NULL;
+    int32_t i;
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_planar");
+    for (i = 0; gpu && gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img; i ++) {
+        const box_gpu_planar_image_t *candidate = *ecs_vec_get_t(
+            &gpu->planar->images, box_gpu_planar_image_t*, i);
+        if (candidate->view == view && candidate->slot == slot) {
+            img = candidate;
+        }
+    }
+
+    if (!img) {
+        goto done;
+    }
+
+    if (width) {
+        *width = (int32_t)img->width;
+    }
+
+    if (height) {
+        *height = (int32_t)img->height;
+    }
+
+    if (!out) {
+        result = true;
+        goto done;
+    }
+
+    if ((int64_t)img->width * img->height * 4 > count) {
+        goto done;
+    }
+
+    result = box_gpu_read_texture(gpu, img->color, 0, (WGPUOrigin3D){0}, img->width,
+        img->height, WGPUTextureFormat_RGBA16Float, out);
+done:
+    return result;
+}
+
+/** The window of a field of WaterRipples the backend last stepped */
+typedef struct box_render_ripples_read_t {
+    int32_t resolution;     /**< Cells per side */
+    float cell;             /**< World units of a cell */
+    float corner[2];        /**< World XZ of the corner of the window: cell x, z covers
+                             *   corner + (x, z) * cell .. corner + (x + 1, z + 1) * cell */
+    float height;           /**< World Y of the Water */
+} box_render_ripples_read_t;
+
+/** What box_gpu_ripples_read copies */
+typedef enum box_gpu_ripple_read_t {
+    BoxGpuRipplesReadHeights,       /**< The heights */
+    BoxGpuRipplesReadFoam,          /**< The foam */
+    BoxGpuRipplesReadFlow           /**< The world velocity X and Z */
+} box_gpu_ripple_read_t;
+
+/** Copy the heights, the foam or the velocity of the field of a Water into memory, see
+ * box_render_gpu_read_ripples.
+ *
+ * @param world The world
+ * @param water The Water entity
+ * @param what What to copy
+ * @param info Receives the window, NULL for none
+ * @param out Receives the values, NULL for the window only
+ * @param count Floats out holds
+ * @return Whether the field exists and was copied
+ */
+static inline bool box_gpu_ripples_read(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_gpu_ripple_read_t what,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    bool result = false;
+    float *texels = NULL;
+    box_gpu_t *gpu = box_gpu_inspect(world, "reading ripples");
+    const box_gpu_ripple_field_t *f = gpu && gpu->ripples
+        ? (const box_gpu_ripple_field_t*)box_gpu_water_find(&gpu->ripples->fields, water, 0, true)
+        : NULL;
+    if (!f || !f->textures[0]) {
+        goto done;
+    }
+
+    if (info) {
+        info->resolution = (int32_t)f->resolution;
+        info->cell = f->cell;
+        info->corner[0] = f->corner[0];
+        info->corner[1] = f->corner[1];
+        info->height = f->height;
+    }
+
+    if (!out) {
+        result = true;
+        goto done;
+    }
+
+    uint32_t texel = what == BoxGpuRipplesReadFlow ? 4 : 1;
+    uint32_t values = what == BoxGpuRipplesReadFlow ? 2 : 1, c;
+    uint32_t x, z, res = f->resolution;
+    if ((int64_t)res * res * values > count) {
+        goto done;
+    }
+
+    texels = ecs_os_malloc_n(float, (int32_t)(res * res * texel));
+    result = box_gpu_read_texture(gpu, what == BoxGpuRipplesReadFlow ? f->velocity
+            : what == BoxGpuRipplesReadFoam ? f->foam[f->current] : f->textures[f->current],
+        0, (WGPUOrigin3D){0}, res, res,
+        texel == 4 ? WGPUTextureFormat_RGBA32Float : WGPUTextureFormat_R32Float, texels);
+    for (z = 0; result && z < res; z ++) {
+        const float *line = texels + (size_t)((z + (uint32_t)f->origin[1]) % res) * res * texel;
+        for (x = 0; x < res; x ++) {
+            for (c = 0; c < values; c ++) {
+                out[((size_t)z * res + x) * values + c] =
+                    line[((x + (uint32_t)f->origin[0]) % res) * texel + c];
+            }
+        }
+    }
+
+done:
+    ecs_os_free(texels);
+    return result;
+}
+
+/** Copy the heights of the field of WaterRipples of a Water into memory, waiting for the copy,
+ * in the order of its window: cell x, z of the window at out[z * resolution + x]. Only call this
+ * when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
+ *
+ * @param world The world
+ * @param water The Water entity
+ * @param info Receives the window, NULL for none
+ * @param out Receives resolution squared heights in world units, NULL to only get the window
+ * @param count Floats out holds
+ * @return Whether the field exists and, with out, its heights were copied
+ */
+static inline bool box_render_gpu_read_ripples(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadHeights, info, out, count);
+}
+
+/** Copy the foam of the field of WaterRipples of a Water into memory like
+ * box_render_gpu_read_ripples copies its heights: cell x, z of the window at
+ * out[z * resolution + x], 0..1.
+ *
+ * @param world The world
+ * @param water The Water entity
+ * @param info Receives the window, NULL for none
+ * @param out Receives resolution squared foam values, NULL to only get the window
+ * @param count Floats out holds
+ * @return Whether the field exists and, with out, its foam was copied
+ */
+static inline bool box_render_gpu_read_ripple_foam(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadFoam, info, out, count);
+}
+
+/** Copy the water velocity of the WaterRipples field of a Water into memory as the flow pass
+ * last wrote it, like box_render_gpu_read_ripples copies its heights: two floats per cell, the
+ * world velocity X and Z of cell x, z at out[(z * resolution + x) * 2] in units per second.
+ *
+ * @param world The world
+ * @param water The Water entity
+ * @param info Receives the window, NULL for none
+ * @param out Receives twice resolution squared floats, NULL to only get the window
+ * @param count Floats out holds
+ * @return Whether the field exists and, with out, its velocity was copied
+ */
+static inline bool box_render_gpu_read_ripple_flow(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadFlow, info, out, count);
+}
+
+/** Copy a cascade of the spectrum of the WaterSpectrum owned by an entity into memory, waiting
+ * for the copy, as the backend last evolved it. Only call this when the main thread renders,
+ * after box_render_sync, as box_render_gpu_read_buffer.
+ *
+ * Four floats per texel of its largest mip: the slope along X and Z, the height and the slope
+ * squared of texel x, z at out[(z * resolution + x) * 4]. Texel x, z covers the world XZ
+ * (x, z) * size / resolution - offset of the tile of the cascade.
+ *
+ * @param world The world
+ * @param water The entity that owns the WaterSpectrum
+ * @param cascade The cascade
+ * @param resolution Receives the texels per side, NULL for none
+ * @param out Receives four times resolution squared floats, NULL to only get the resolution
+ * @param count Floats out holds
+ * @return Whether the spectrum and the cascade exist and, with out, it was copied
+ */
+static inline bool box_render_gpu_read_spectrum(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    int32_t cascade,
+    int32_t *resolution,
+    float *out,
+    int32_t count)
+{
+    bool result = false;
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_spectrum");
+    const box_gpu_spectrum_t *f = gpu && gpu->spectra
+        ? (const box_gpu_spectrum_t*)box_gpu_water_find(&gpu->spectra->spectra, water, 0, true)
+        : NULL;
+    if (!f || !f->texture || !f->evolved || cascade < 0 || cascade >= (int32_t)f->cascades) {
+        goto done;
+    }
+
+    if (resolution) {
+        *resolution = (int32_t)f->resolution;
+    }
+
+    if (!out) {
+        result = true;
+        goto done;
+    }
+
+    if ((int64_t)f->resolution * f->resolution * 4 > count) {
+        goto done;
+    }
+
+    result = box_gpu_read_texture(gpu, f->texture, 0, (WGPUOrigin3D){ 0, 0, (uint32_t)cascade },
+        f->resolution, f->resolution, WGPUTextureFormat_RGBA16Float, out);
+done:
+    return result;
+}
+
+/** Run the inverse FFT of the spectrum shader on a square grid of complex values and copy the
+ * result into memory, waiting for it, for tests. Needs the spectrum shader, which exists once a
+ * packet has a WaterSpectrum. Only call this when the main thread renders, after box_render_sync.
+ *
+ * in has two complex values per texel, (real, imaginary) at in[(z * resolution + x) * 4] and
+ * in[... + 2]. out[(z * resolution + x) * 4] receives the real and imaginary transform of the
+ * first, the real transform of the second and the sum of squares of the first two.
+ *
+ * The transform is the sum over (u, v) of in(u, v) e^(2 pi i (u x + v z) / resolution), without
+ * normalization, rounded to half floats as the slopes of a spectrum are.
+ *
+ * @param world The world
+ * @param resolution Texels per side, a power of two from
+ * BOX_MATERIAL_SPECTRUM_RESOLUTION_MIN to BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX
+ * @param in Four times resolution squared floats
+ * @param out Receives four times resolution squared floats
+ * @return Whether the shader was ready and the result copied
+ */
+static inline bool box_render_gpu_spectrum_fft(
+    ecs_world_t *world,
+    int32_t resolution,
+    const float *in,
+    float *out)
+{
+    bool result = false;
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_spectrum_fft");
+    box_gpu_spectrum_t f = {0};
+    if (!gpu || !gpu->spectra || resolution < BOX_MATERIAL_SPECTRUM_RESOLUTION_MIN ||
+        resolution > BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX ||
+        (resolution & (resolution - 1)) || !box_gpu_spectra_pipelines(gpu))
+    {
+        goto done;
+    }
+
+    box_render_water_spectrum_t rec = {
+        .resolution = (uint32_t)resolution,
+        .cascades = 1,
+        .sizes = { 1.0f },
+        .cuts = { 0.0f, BOX_RENDER_SPECTRUM_K_MAX }
+    };
+    box_gpu_spectrum_params_t params;
+    box_gpu_spectrum_create(gpu, &f, (uint32_t)resolution, 1);
+    box_gpu_spectrum_params(&rec, true, &params);
+    box_gpu_queue_write_buffer(gpu->queue, f.params, 0, &params, sizeof(params));
+    box_gpu_queue_write_buffer(gpu->queue, f.initial, 0, in,
+        (size_t)resolution * (size_t)resolution * 4 * sizeof(float));
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    WGPUComputePassEncoder pass = box_gpu_compute_pass_begin(encoder, NULL);
+    box_gpu_spectrum_dispatch(gpu->spectra, pass, &f, false);
+    box_gpu_compute_pass_end(pass);
+    box_gpu_submit(gpu, encoder);
+    result = box_gpu_read_texture(gpu, f.texture, 0, (WGPUOrigin3D){0}, (uint32_t)resolution,
+        (uint32_t)resolution, WGPUTextureFormat_RGBA16Float, out);
+    box_gpu_spectrum_release(&f);
+done:
+    return result;
 }
 
 #endif

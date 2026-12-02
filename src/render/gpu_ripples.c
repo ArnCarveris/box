@@ -16,7 +16,6 @@
 #include "gpu_water.h"
 #include "gpu_draw.h"
 #include "packet_water.h"
-#include "render_test.h"
 #include "gpu_texture.h"
 #include <math.h>
 
@@ -45,66 +44,12 @@ typedef struct box_gpu_ripple_step_t {
     uint32_t flows[4];              /**< First flowing Water rectangle, rectangles */
 } box_gpu_ripple_step_t;
 
-/** The ripple members of View of view.wgsl (ripple_a, ripple_b, ripple_c) */
-typedef struct box_gpu_ripple_record_t {
-    float a[4];                     /**< World XZ of the window corner, 1 / cell, strength */
-    float b[4];                     /**< World Y of the Water, tolerance, border cells, cell */
-    uint32_t c[4];                  /**< Resolution, texel of the window corner X and Z, 1 for a
-                                     *   field */
-} box_gpu_ripple_record_t;
-
 /** Height of a cell in cells below which a field without sources counts as flat: the slope
  * between two cells is then below what a normal shows */
 #define BOX_GPU_RIPPLES_FLAT_HEIGHT (1e-5f)
 
 /** Foam of a cell below which a field without sources counts as flat */
 #define BOX_GPU_RIPPLES_FLAT_FOAM (1e-4f)
-
-/** What the flow pass of a field reads besides its rectangles: while it is the same the
- * velocity texture is */
-typedef struct box_gpu_ripple_flow_key_t {
-    uint32_t resolution;            /**< Cells per side */
-    int32_t origin[2];              /**< Texel of the window corner */
-    float velocity[2];              /**< Velocity of the frame */
-    float cell;                     /**< World units of a cell */
-    bool valid;                     /**< The velocity texture was written */
-} box_gpu_ripple_flow_key_t;
-
-/** A field of the backend */
-typedef struct box_gpu_ripple_field_t {
-    box_gpu_water_entry_t entry;    /**< Water entity and its scene root, the key */
-    uint32_t resolution;            /**< Cells per side */
-    WGPUTexture textures[2];        /**< The two height textures */
-    WGPUTextureView views[2];       /**< Their views */
-    WGPUTexture foam[2];            /**< The two foam textures, foam[k] goes with textures[k] */
-    WGPUTextureView foam_views[2];  /**< Their views */
-    WGPUTexture velocity;           /**< rgba32float velocity of the water of every cell: world
-                                     *   velocity (xy) and velocity relative to the frame (zw) */
-    WGPUTextureView velocity_view;  /**< Its view */
-    WGPUTexture scratch;            /**< r32float texture the advect pass writes into */
-    WGPUTextureView scratch_view;   /**< Its view */
-    box_gpu_ripple_record_t record; /**< Record the views of its scene take */
-    WGPUBindGroup groups[2];        /**< Group k reads textures[k] and foam[k] and writes the
-                                     *   others, for the frame */
-    WGPUBindGroup flow_group;       /**< Group of the flow pass, for the frame */
-    WGPUBindGroup advect[4];        /**< Group k advects textures[0], textures[1], foam[0] or
-                                     *   foam[1] into the scratch texture, for the frame */
-    WGPUBindGroup settle[4];        /**< Group k copies the scratch texture back into the
-                                     *   texture of advect[k], for the frame */
-    uint32_t groups_serial;         /**< Serial of the buffers of the state the groups bind */
-    bool flat;                      /**< The heights and the foam are zero in every cell, which
-                                     *   the steps without a source keep, so none is recorded */
-    float height_bound;             /**< Estimate of the largest height of a cell: what the
-                                     *   sources added, less what the steps since damped */
-    float foam_bound;               /**< The same for the foam, at most 1 */
-    box_gpu_ripple_flow_key_t flow_key; /**< What the velocity texture was written from */
-    ecs_vec_t flow_rects;           /**< box_render_ripple_flow_t it was written from */
-    int32_t current;                /**< Texture of the latest heights */
-    int32_t origin[2];              /**< Texel of the window corner */
-    float corner[2];                /**< World XZ of the window corner */
-    float cell;                     /**< World units of a cell */
-    float height;                   /**< World Y of the Water */
-} box_gpu_ripple_field_t;
 
 /** The entry point of a dispatch */
 typedef enum box_gpu_ripple_pass_t {
@@ -127,32 +72,6 @@ typedef struct box_gpu_ripple_dispatch_t {
     uint32_t slot;                  /**< Step uniform */
     box_gpu_ripple_pass_t pass;     /**< The entry point */
 } box_gpu_ripple_dispatch_t;
-
-struct box_gpu_ripples_t {
-    WGPUBindGroupLayout layout;     /**< Current, previous, step, sources, foam current, foam
-                                     *   next */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the passes */
-    WGPUBindGroupLayout flow_layout; /**< Step, rectangles, velocity written */
-    WGPUPipelineLayout flow_pipeline_layout; /**< Pipeline layout of the flow pass */
-    WGPUBindGroupLayout advect_layout; /**< Step, texture read, texture written, velocity */
-    WGPUPipelineLayout advect_pipeline_layout; /**< Pipeline layout of advect and settle */
-    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_ripple_pass_t */
-    WGPUBuffer steps;               /**< Step uniforms of the frame */
-    uint64_t steps_size;            /**< Bytes of the step buffer */
-    WGPUBuffer sources;             /**< box_render_ripple_source_t of the frame */
-    uint64_t sources_size;          /**< Bytes of the source buffer */
-    WGPUBuffer flows;               /**< box_render_ripple_flow_t of the frame */
-    uint64_t flows_size;            /**< Bytes of the rectangle buffer */
-    uint32_t buffers_serial;        /**< Times one of the three buffers was created, which the
-                                     *   groups of the fields compare */
-    WGPUTextureView none_view;      /**< One texel zero r32float, bound by views without a
-                                     *   field */
-    WGPUTextureView none_flow_view; /**< One texel zero rgba32float, the velocity of views
-                                     *   without a field */
-    box_gpu_water_registry_t fields; /**< box_gpu_ripple_field_t by Water and scene */
-    ecs_vec_t step_data;            /**< box_gpu_ripple_step_t, one per stride, of the frame */
-    ecs_vec_t dispatches;           /**< box_gpu_ripple_dispatch_t of the frame */
-};
 
 /** Create a texture the passes read and write as storage.
  *
@@ -931,113 +850,6 @@ void box_gpu_ripples_uniforms(
     ecs_os_memcpy_n(u->ripple_a, r->a, float, 4);
     ecs_os_memcpy_n(u->ripple_b, r->b, float, 4);
     ecs_os_memcpy_n(u->ripple_c, r->c, uint32_t, 4);
-}
-
-/** What box_gpu_ripples_read copies */
-typedef enum box_gpu_ripple_read_t {
-    BoxGpuRipplesReadHeights,       /**< The heights */
-    BoxGpuRipplesReadFoam,          /**< The foam */
-    BoxGpuRipplesReadFlow           /**< The world velocity X and Z */
-} box_gpu_ripple_read_t;
-
-/** Copy the heights, the foam or the velocity of the field of a Water into memory, see
- * box_render_gpu_read_ripples.
- *
- * @param world The world
- * @param water The Water entity
- * @param what What to copy
- * @param info Receives the window, NULL for none
- * @param out Receives the values, NULL for the window only
- * @param count Floats out holds
- * @return Whether the field exists and was copied
- */
-static bool box_gpu_ripples_read(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_gpu_ripple_read_t what,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    float *texels = NULL;
-    box_gpu_t *gpu = box_gpu_inspect(world, "reading ripples");
-    const box_gpu_ripple_field_t *f = gpu && gpu->ripples
-        ? (const box_gpu_ripple_field_t*)box_gpu_water_find(&gpu->ripples->fields, water, 0, true)
-        : NULL;
-    if (!f || !f->textures[0]) {
-        goto done;
-    }
-
-    if (info) {
-        info->resolution = (int32_t)f->resolution;
-        info->cell = f->cell;
-        info->corner[0] = f->corner[0];
-        info->corner[1] = f->corner[1];
-        info->height = f->height;
-    }
-
-    if (!out) {
-        result = true;
-        goto done;
-    }
-
-    uint32_t texel = what == BoxGpuRipplesReadFlow ? 4 : 1;
-    uint32_t values = what == BoxGpuRipplesReadFlow ? 2 : 1, c;
-    uint32_t x, z, res = f->resolution;
-    if ((int64_t)res * res * values > count) {
-        goto done;
-    }
-
-    texels = ecs_os_malloc_n(float, (int32_t)(res * res * texel));
-    result = box_gpu_read_texture(gpu, what == BoxGpuRipplesReadFlow ? f->velocity
-            : what == BoxGpuRipplesReadFoam ? f->foam[f->current] : f->textures[f->current],
-        0, (WGPUOrigin3D){0}, res, res,
-        texel == 4 ? WGPUTextureFormat_RGBA32Float : WGPUTextureFormat_R32Float, texels);
-    for (z = 0; result && z < res; z ++) {
-        const float *line = texels + (size_t)((z + (uint32_t)f->origin[1]) % res) * res * texel;
-        for (x = 0; x < res; x ++) {
-            for (c = 0; c < values; c ++) {
-                out[((size_t)z * res + x) * values + c] =
-                    line[((x + (uint32_t)f->origin[0]) % res) * texel + c];
-            }
-        }
-    }
-
-done:
-    ecs_os_free(texels);
-
-    return result;
-}
-
-bool box_render_gpu_read_ripples(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadHeights, info, out, count);
-}
-
-bool box_render_gpu_read_ripple_foam(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadFoam, info, out, count);
-}
-
-bool box_render_gpu_read_ripple_flow(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    return box_gpu_ripples_read(world, water, BoxGpuRipplesReadFlow, info, out, count);
 }
 
 #endif

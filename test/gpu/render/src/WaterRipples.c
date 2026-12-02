@@ -14,6 +14,7 @@
 #include <string.h>
 #include "render.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 /** Seconds of a frame */
 #define RIPPLES_DT (1.0f / 60)

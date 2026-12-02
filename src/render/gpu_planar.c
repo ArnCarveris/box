@@ -23,28 +23,12 @@
 #include "gpu_planar.h"
 #include "gpu_texture.h"
 #include "reflect.h"
-#include "render_test.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
 
 /** Mips of a reflection array at most */
 #define BOX_GPU_PLANAR_MIPS (12)
-
-/** The images of a planar reflection of a view in a target */
-typedef struct box_gpu_planar_image_t {
-    uint32_t target;                /**< Handle of the target */
-    ecs_entity_t view;              /**< View entity */
-    int32_t slot;                   /**< Slot of the plane in the view */
-    int64_t frame;                  /**< Frame of the last packet that rendered it */
-    uint32_t width;                 /**< Width in pixels */
-    uint32_t height;                /**< Height in pixels */
-    WGPUTexture color;              /**< BOX_GPU_HDR_FORMAT image of the reflection */
-    WGPUTextureView color_view;     /**< View rendered into and sampled */
-    WGPUBindGroup copy_group;       /**< Binds the color view to the copy into the pyramid */
-    WGPUTexture depth;              /**< Depth of the reflection */
-    WGPUTextureView depth_view;     /**< View rendered into */
-} box_gpu_planar_image_t;
 
 /** The reflection array of a view in a target: a layer per plane slot, each image in the
  * corner of its layer, and a blur pyramid */
@@ -87,19 +71,6 @@ typedef struct box_gpu_planar_pass_t {
     vec4 owner[3];                  /**< Transform of the instance of the shape of the plane */
     uint32_t owner_slot;            /**< Page slot plus one of that instance, 0 for none */
 } box_gpu_planar_pass_t;
-
-struct box_gpu_planar_t {
-    ecs_vec_t images;               /**< box_gpu_planar_image_t* */
-    ecs_vec_t arrays;               /**< box_gpu_planar_array_t* */
-    ecs_vec_t passes;               /**< box_gpu_planar_pass_t of the target being rendered */
-    WGPUBindGroupLayout layout;     /**< Source image and sampler of a pyramid pass */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the pyramid passes */
-    WGPUSampler sampler;            /**< Linear clamp sampler of the downsample */
-    box_gpu_render_stage_t copy;    /**< Pipeline that writes mip 0 */
-    box_gpu_render_stage_t down;    /**< Pipeline that writes the mips above */
-    WGPUTextureView none_view;      /**< One texel transparent array of the views without
-                                     *   reflections */
-};
 
 void box_gpu_planar_init(
     box_gpu_t *gpu)
@@ -903,59 +874,6 @@ void box_gpu_planar_sweep(
             ecs_vec_remove_t(&p->arrays, box_gpu_planar_array_t*, i);
         }
     }
-}
-
-bool box_render_gpu_read_planar(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t slot,
-    int32_t *width,
-    int32_t *height,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    const box_gpu_planar_image_t *img = NULL;
-    int32_t i;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_planar");
-    if (!gpu) {
-        goto done;
-    }
-
-    for (i = 0; gpu->planar && i < ecs_vec_count(&gpu->planar->images) && !img; i ++) {
-        const box_gpu_planar_image_t *candidate = *ecs_vec_get_t(
-            &gpu->planar->images, box_gpu_planar_image_t*, i);
-        if (candidate->view == view && candidate->slot == slot) {
-            img = candidate;
-        }
-    }
-
-    if (!img) {
-        goto done;
-    }
-
-    if (width) {
-        *width = (int32_t)img->width;
-    }
-
-    if (height) {
-        *height = (int32_t)img->height;
-    }
-
-    if (!out) {
-        result = true;
-        goto done;
-    }
-
-    if ((int64_t)img->width * img->height * 4 > count) {
-        goto done;
-    }
-
-    result = box_gpu_read_texture(gpu, img->color, 0, (WGPUOrigin3D){0}, img->width,
-        img->height, WGPUTextureFormat_RGBA16Float, out);
-done:
-
-    return result;
 }
 
 #endif

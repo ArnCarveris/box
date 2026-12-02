@@ -229,8 +229,7 @@ typedef struct box_render_water_ripples_t {
  * grid, would show as a plaid of texels where the texture is magnified */
 #define BOX_RENDER_SPECTRUM_NYQUIST (2.0f / 3.0f)
 
-/** Wave number above all waves, the upper cut of the spectrum box_render_gpu_spectrum_fft
- * transforms */
+/** Wave number above all waves, the upper cut of a spectrum the passes transform as is */
 #define BOX_RENDER_SPECTRUM_K_MAX (1e30f)
 
 /** A spectrum of WaterSpectrum of a frame, evolved and inverse FFT'd by the backend before the

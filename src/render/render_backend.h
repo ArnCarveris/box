@@ -305,30 +305,6 @@ bool box_render_gpu_reflect_timing(
     ecs_world_t *world,
     box_render_bake_timing_t *out);
 
-/** Run the inverse FFT of the spectrum shader on a square grid of complex values and copy the
- * result into memory, waiting for it, for tests. Needs the spectrum shader, which exists once a
- * packet has a WaterSpectrum. Only call this when the main thread renders, after box_render_sync.
- *
- * in has two complex values per texel, (real, imaginary) at in[(z * resolution + x) * 4] and
- * in[... + 2]. out[(z * resolution + x) * 4] receives the real and imaginary transform of the
- * first, the real transform of the second and the sum of squares of the first two.
- *
- * The transform is the sum over (u, v) of in(u, v) e^(2 pi i (u x + v z) / resolution), without
- * normalization, rounded to half floats as the slopes of a spectrum are.
- *
- * @param world The world
- * @param resolution Texels per side, a power of two from
- * BOX_MATERIAL_SPECTRUM_RESOLUTION_MIN to BOX_MATERIAL_SPECTRUM_RESOLUTION_MAX
- * @param in Four times resolution squared floats
- * @param out Receives four times resolution squared floats
- * @return Whether the shader was ready and the result copied
- */
-bool box_render_gpu_spectrum_fft(
-    ecs_world_t *world,
-    int32_t resolution,
-    const float *in,
-    float *out);
-
 /** vec4 of a probe of a BOX_RENDER_VOLUME on the GPU, which stores irradiance as ZH3 (Roughton
  * et al., "ZH3: Quadratic Zonal Harmonics"): (E0, z.r), (E1, z.g), (E2, z.b), (E3, 0), with L2
  * bands 0 and 1 and z the zonal band 2 coefficient along the axis of the band 1 luminance */

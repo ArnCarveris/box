@@ -1,14 +1,12 @@
 /**
  * @file render/gpu_inspect.c
  * @brief Readbacks of the webgpu backend that inspect its state from the main thread: the
- * shared preamble of every box_render_gpu_read_*, the blocking buffer and texture reads they
- * use, the read of a buffer and the stubs of the read API for builds without the webgpu
- * backend.
+ * shared preamble of every readback, the blocking buffer and texture reads they use, the read
+ * of a buffer and its stub for builds without the webgpu backend.
  */
 
 #include "gpu.h"
 #include "../app/load.h"
-#include "render_test.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -205,106 +203,6 @@ bool box_render_gpu_read_buffer(
     (void)handle;
     (void)offset;
     (void)size;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_ripple_flow(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_ripples(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_ripple_foam(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_planar(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t slot,
-    int32_t *width,
-    int32_t *height,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)view;
-    (void)slot;
-    (void)width;
-    (void)height;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_spectrum(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    int32_t cascade,
-    int32_t *resolution,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)cascade;
-    (void)resolution;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_spectrum_fft(
-    ecs_world_t *world,
-    int32_t resolution,
-    const float *in,
-    float *out)
-{
-    (void)world;
-    (void)resolution;
-    (void)in;
     (void)out;
 
     return false;
