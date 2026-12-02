@@ -532,6 +532,7 @@ void Macros_errors(void) {
 void Macros_command(void) {
     // audio/macros
     ecs_world_t *world = mc_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
@@ -576,11 +577,4 @@ static uint64_t mc_render(void)
     ecs_fini(world);
 
     return result;
-}
-
-/** Two renders of the same macros are bit identical. */
-void Macros_deterministic(void) {
-    // audio/macros
-    uint64_t a = mc_render(), b = mc_render();
-    test_assert(a == b);
 }

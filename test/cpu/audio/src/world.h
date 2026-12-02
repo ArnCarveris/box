@@ -45,7 +45,8 @@ void audio_world_tap(
     int32_t frames,
     void *ctx);
 
-/** Create a world with box and a null output at AUDIO_RATE whose frames go to the tap.
+/** Create a world with box.audio, box.app and a null output at AUDIO_RATE whose frames go to
+ * the tap.
  *
  * @return The world
  */

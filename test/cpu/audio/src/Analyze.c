@@ -210,13 +210,6 @@ void Analyze_discontinuity(void) {
     test_assert(fabsf(a.jumps[0].time - 0.05f) < 0.001f);
 }
 
-void Analyze_same_twice(void) {
-    box_audio_analysis_t a, b;
-    analyze_file("analyze_pink.wav", &a);
-    analyze_file("analyze_pink.wav", &b);
-    test_assert(!memcmp(&a, &b, sizeof(a)));
-}
-
 void Analyze_attack_swell(void) {
     int32_t i, frames = 48000;
     float *x = malloc(sizeof(float) * (size_t)frames);

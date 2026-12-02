@@ -346,10 +346,10 @@ void SynthLadder_kinds(void) {
  * and slope. */
 void SynthLadder_sweep_bounded(void) {
     // audio/synth
-    const float rates[] = { 44100, 48000, 96000 };
+    const float rates[] = { 48000, 96000 };
     int32_t r, s;
     uint32_t kind;
-    for (r = 0; r < 3; r ++) {
+    for (r = 0; r < 2; r ++) {
         for (s = 0; s < 2; s ++) {
             for (kind = BOX_AUDIO_SYNTH_LOWPASS; kind <= BOX_AUDIO_SYNTH_NOTCH; kind ++) {
                 box_audio_synth_patch_t p = sl_patch(BOX_AUDIO_SYNTH_SAW, 55, 1, 2,

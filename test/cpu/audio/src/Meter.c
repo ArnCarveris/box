@@ -271,6 +271,7 @@ void Meter_bus_deleted(void) {
 void Meter_command(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     ecs_entity_t music = audio_bus(world, "music", 0, 1);
     bool error = false;

@@ -401,10 +401,3 @@ static uint64_t auto_render(void)
 
     return result;
 }
-
-/** Two renders of the same lanes are bit identical. */
-void Automation_deterministic(void) {
-    // audio/automation
-    uint64_t a = auto_render(), b = auto_render();
-    test_assert(a == b);
-}

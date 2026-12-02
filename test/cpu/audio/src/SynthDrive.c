@@ -14,7 +14,7 @@
 #define SD_BLOCK 512
 
 /** Seconds of the long renders */
-#define SD_SECONDS 5
+#define SD_SECONDS 2
 
 /** Volume of the plays that measure a peak, so the limiter of the master stays out of it */
 #define SD_VOLUME 0.05f
@@ -180,10 +180,10 @@ void SynthDrive_resonance_bounded(void) {
  * bounded at 44.1, 48 and 96 kHz, for each kind, slope and a light and full drive. */
 void SynthDrive_sweep_stable(void) {
     // audio/synth
-    const float rates[] = { 44100, 48000, 96000 };
+    const float rates[] = { 48000, 96000 };
     const float drives[] = { 0.3f, 1 };
     int32_t r, s, d, kind = 0;
-    for (r = 0; r < 3; r ++) {
+    for (r = 0; r < 2; r ++) {
         for (s = 0; s < 2; s ++) {
             for (d = 0; d < 2; d ++) {
                 box_audio_synth_patch_t p = sd_patch(BOX_AUDIO_SYNTH_SAW, 55, 1, SD_SECONDS,

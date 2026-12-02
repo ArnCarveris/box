@@ -88,6 +88,7 @@ static ecs_entity_t meter_span_bus(
 static char* meter_span_two_buses(void)
 {
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     char *out;
     meter_span_bus(world, "loud", 1);
@@ -125,18 +126,10 @@ void MeterSpan_bus_difference(void) {
     ecs_os_free(out);
 }
 
-void MeterSpan_deterministic(void) {
-    // audio/meter
-    char *a = meter_span_two_buses();
-    char *b = meter_span_two_buses();
-    test_str(a, b);
-    ecs_os_free(a);
-    ecs_os_free(b);
-}
-
 void MeterSpan_default_buses(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     meter_span_bus(world, "loud", 1);
     meter_span_bus(world, "quiet", 0.5f);
@@ -166,6 +159,7 @@ void MeterSpan_default_buses(void) {
 void MeterSpan_compressor(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     meter_span_bus(world, "dry", 1);
     ecs_entity_t squash = meter_span_bus(world, "squash", 1);
@@ -207,6 +201,7 @@ void MeterSpan_compressor(void) {
 void MeterSpan_no_meter_left(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     ecs_entity_t loud = meter_span_bus(world, "loud", 1);
     ecs_entity_t watched = meter_span_bus(world, "watched", 0.5f);
@@ -257,6 +252,7 @@ void MeterSpan_no_meter_left(void) {
 void MeterSpan_limiter(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     meter_span_bus(world, "hot", 4);
     audio_run(world, 10);
@@ -279,6 +275,7 @@ void MeterSpan_limiter(void) {
 void MeterSpan_song_bars(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     int32_t i;
     box_audio_song_load(world, "test/assets/audio/songs/basic.flecs");

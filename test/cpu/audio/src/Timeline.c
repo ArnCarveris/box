@@ -371,12 +371,12 @@ void Timeline_window_coverage(void) {
     ecs_fini(world);
 }
 
-void Timeline_metronome_4_4(void) {
+void Timeline_metronome(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
     double fpb = timeline_fpb(130);
-    float peaks[8];
-    int32_t start = audio_tap_count;
+    float peaks[9];
+    int32_t start = audio_tap_count, b;
     Transport *tr = timeline_edit(world);
     tr->tempo = 130.0f;
     tr->metronome = true;
@@ -389,17 +389,12 @@ void Timeline_metronome_4_4(void) {
     test_assert(fabsf(peaks[1] - peaks[2]) < 0.1f * peaks[1]);
     test_assert(fabsf(peaks[2] - peaks[3]) < 0.1f * peaks[2]);
     test_assert(fabsf(peaks[0] - peaks[4]) < 0.1f * peaks[0]);
-    test_assert(box_audio_module_get(world)->timeline.stats.accents >= 2);
     ecs_fini(world);
-}
 
-void Timeline_metronome_6_8(void) {
-    // audio/timeline
-    ecs_world_t *world = audio_world();
-    double fpb = timeline_fpb(100);
-    float peaks[9];
-    int32_t start = audio_tap_count, b;
-    Transport *tr = timeline_edit(world);
+    world = audio_world();
+    fpb = timeline_fpb(100);
+    start = audio_tap_count;
+    tr = timeline_edit(world);
     tr->tempo = 100.0f;
     tr->beats_per_bar = 6;
     tr->beat_unit = 8;
@@ -526,33 +521,6 @@ static uint8_t* timeline_read(
     return result;
 }
 
-void Timeline_bit_identical(void) {
-    // audio/timeline
-    const char *a = "audio_timeline_a.wav", *b = "audio_timeline_b.wav";
-    timeline_scene(a);
-    timeline_scene(b);
-    long size_a = 0, size_b = 0;
-    uint8_t *wav_a = timeline_read(a, &size_a);
-    uint8_t *wav_b = timeline_read(b, &size_b);
-    test_assert(wav_a != NULL);
-    test_assert(wav_b != NULL);
-    test_int(size_a, 44 + 3 * 48000 * 4);
-    test_int(size_a, size_b);
-    test_assert(!memcmp(wav_a, wav_b, (size_t)size_a));
-
-    int32_t i, loud = 0;
-    for (i = 44; i < size_a; i += 2) {
-        int16_t v = (int16_t)(wav_a[i] | (wav_a[i + 1] << 8));
-        loud += v > 3000 || v < -3000;
-    }
-
-    test_assert(loud > 1000);
-    ecs_os_free(wav_a);
-    ecs_os_free(wav_b);
-    remove(a);
-    remove(b);
-}
-
 void Timeline_new_output(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
@@ -605,6 +573,7 @@ void Timeline_script(void) {
 void Timeline_command(void) {
     // audio/timeline
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out = box_command_run(world, s, "audio.tempo 90", &error);

@@ -36,7 +36,8 @@ void audio_world_tap(
 
 ecs_world_t* audio_world(void) {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxAudio);
+    ECS_IMPORT(world, BoxApp);
     audio_tap_count = 0;
     box_audio_output_open(world, &(box_audio_output_desc_t){
         .headless = true, .output = audio_world_tap });

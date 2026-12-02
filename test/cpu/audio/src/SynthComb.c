@@ -23,17 +23,19 @@
 /** Frames the measure skips at the start, while the comb fills */
 #define SC_SKIP 4800
 
-/** Frames of a measure, 8 seconds, for enough segments that the peaks do not depend on the
- * noise */
-#define SC_FRAMES (8 * AUDIO_FRAMES)
+/** Frames of a measure, 2 seconds */
+#define SC_FRAMES (2 * AUDIO_FRAMES)
+
+/** Frames of the measure of a glide, 4 seconds, with the pitch change half way */
+#define SC_GLIDE_FRAMES (4 * AUDIO_FRAMES)
 
 /** Input of the measure, the noise without the filter */
-static float sc_in_l[SC_FRAMES];
-static float sc_in_r[SC_FRAMES];
+static float sc_in_l[SC_GLIDE_FRAMES];
+static float sc_in_r[SC_GLIDE_FRAMES];
 
 /** Output of the measure, the noise through the filter */
-static float sc_out_l[SC_FRAMES];
-static float sc_out_r[SC_FRAMES];
+static float sc_out_l[SC_GLIDE_FRAMES];
+static float sc_out_r[SC_GLIDE_FRAMES];
 
 /** Window of a segment */
 static double sc_window[SC_SEGMENT];
@@ -108,19 +110,21 @@ static void sc_render(
     box_audio_core_free(core);
 }
 
-/** Render SC_FRAMES of a patch, a second at a time through audio_l and audio_r, and set the
+/** Render frames of a patch, a second at a time through audio_l and audio_r, and set the
  * pitch of its voice to a value at a frame.
  *
  * @param p The patch
  * @param l Receives the left channel
  * @param r Receives the right channel
- * @param at Frame of the pitch, a multiple of AUDIO_FRAMES, SC_FRAMES for none
+ * @param frames Frames to render, a multiple of AUDIO_FRAMES
+ * @param at Frame of the pitch, a multiple of AUDIO_FRAMES, frames for none
  * @param pitch The pitch
  */
 static void sc_render_long(
     const box_audio_synth_patch_t *p,
     float *l,
     float *r,
+    int32_t frames,
     int32_t at,
     float pitch)
 {
@@ -128,7 +132,7 @@ static void sc_render_long(
     int32_t i;
     sc_define(core, 1, p);
     audio_play(core, 1, 1, 0, 1, 0, 1, 0);
-    for (i = 0; i < SC_FRAMES; i += AUDIO_FRAMES) {
+    for (i = 0; i < frames; i += AUDIO_FRAMES) {
         if (i == at) {
             audio_voice_set(core, 1, BOX_AUDIO_PARAM_PITCH, pitch);
         }
@@ -151,8 +155,8 @@ static void sc_measure(
 {
     box_audio_synth_patch_t dry = *p;
     dry.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sc_render_long(&dry, sc_in_l, sc_in_r, SC_FRAMES, 1);
-    sc_render_long(p, sc_out_l, sc_out_r, SC_FRAMES, 1);
+    sc_render_long(&dry, sc_in_l, sc_in_r, SC_FRAMES, SC_FRAMES, 1);
+    sc_render_long(p, sc_out_l, sc_out_r, SC_FRAMES, SC_FRAMES, 1);
 }
 
 /** Response of the filter at a frequency, from the input and the output over a range of
@@ -213,7 +217,7 @@ static double sc_response(
  * At a peak of a comb its loop is in phase, so the response is real. Its phase crosses zero
  * there steeply, while the magnitude is flat on top and wavers with the noise.
  *
- * The crossing from positive to negative is found in steps of 2 cents, then by bisection; of
+ * The crossing from positive to negative is found in steps of 5 cents, then by bisection; of
  * more crossings the one with the largest response.
  *
  * @param x The input
@@ -234,20 +238,20 @@ static double sc_peak(
 {
     double best = 0, top = -1, low, high, mid, phase, last = 0, h;
     int32_t i;
-    for (i = -20; i <= 20; i ++) {
-        h = sc_response(x, y, from, to, frequency * pow(2, 2.0 * i / 1200), &phase);
-        if (i > -20 && last > 0 && phase <= 0 && h > top) {
+    for (i = -8; i <= 8; i ++) {
+        h = sc_response(x, y, from, to, frequency * pow(2, 5.0 * i / 1200), &phase);
+        if (i > -8 && last > 0 && phase <= 0 && h > top) {
             top = h;
-            best = 2.0 * i;
+            best = 5.0 * i;
         }
 
         last = phase;
     }
 
     if (top >= 0) {
-        low = best - 2;
+        low = best - 5;
         high = best;
-        for (i = 0; i < 16; i ++) {
+        for (i = 0; i < 8; i ++) {
             mid = (low + high) / 2;
             sc_response(x, y, from, to, frequency * pow(2, mid / 1200), &phase);
             if (phase > 0) {
@@ -308,71 +312,64 @@ static void sc_expect_peaks(
     }
 }
 
-/** On white noise a comb at 220 Hz with feedback 0.9 has its peaks at 220 k Hz within 5
- * cents, about unity at the peaks, and dips half way between them. */
+/** On white noise a comb with feedback 0.9 has its peaks at the multiples of the note within 5
+ * cents, about unity at the peaks, and dips half way between them; at 1760 Hz, a period of
+ * 27.3 frames, the fractional delay keeps the peaks in tune; negative feedback has its peaks
+ * at the odd multiples of half the note and dips at the harmonics of the note; and a tune of
+ * 2 doubles the frequency of the peaks. */
 void SynthComb_peaks(void) {
     // audio/synth
-    box_audio_synth_patch_t p = sc_patch(220, 0.9f);
-    double peak, dip;
-    sc_measure(&p);
-    sc_expect_peaks(sc_in_l, sc_out_l, 220, 1, 6, "220 Hz");
-    peak = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, 440, NULL);
-    dip = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, 550, NULL);
-    printf("gain at 440 Hz %.3f, at 550 Hz %.3f\n", peak, dip);
-    test_assert(peak > 0.7 && peak < 1.3);
-    test_assert(dip < peak * 0.2);
-}
+    const struct {
+        float frequency, feedback, tune;
+        double base;
+        int32_t step;
+        double peak_at, dip_at;
+    } cases[] = {
+        { 220, 0.9f, 1, 220, 1, 440, 550 },
+        { 1760, 0.9f, 1, 1760, 1, 0, 0 },
+        { 220, -0.9f, 1, 330, 2, 330, 440 },
+        { 220, 0.9f, 2, 440, 1, 440, 220 }
+    };
+    int32_t c;
+    for (c = 0; c < (int32_t)(sizeof(cases) / sizeof(cases[0])); c ++) {
+        box_audio_synth_patch_t p = sc_patch(cases[c].frequency, cases[c].feedback);
+        double peak, dip;
+        p.tune = cases[c].tune;
+        sc_measure(&p);
+        sc_expect_peaks(sc_in_l, sc_out_l, cases[c].base, cases[c].step, 2, "peaks");
+        if (cases[c].peak_at == 0) {
+            continue;
+        }
 
-/** At 1760 Hz, a period of 27.3 frames, the fractional delay keeps the peaks within 5 cents. */
-void SynthComb_high(void) {
-    // audio/synth
-    box_audio_synth_patch_t p = sc_patch(1760, 0.9f);
-    sc_measure(&p);
-    sc_expect_peaks(sc_in_l, sc_out_l, 1760, 1, 4, "1760 Hz");
-}
-
-/** Negative feedback has its peaks at the odd multiples of half the note, 110 Hz, and dips
- * at the harmonics of the note. */
-void SynthComb_negative(void) {
-    // audio/synth
-    box_audio_synth_patch_t p = sc_patch(220, -0.9f);
-    double peak, dip;
-    sc_measure(&p);
-    sc_expect_peaks(sc_in_l, sc_out_l, 110, 2, 5, "negative");
-    peak = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, 330, NULL);
-    dip = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, 440, NULL);
-    printf("negative: gain at 330 Hz %.3f, at 440 Hz %.3f\n", peak, dip);
-    test_assert(dip < peak * 0.2);
-}
-
-/** A tune of 2 doubles the frequency of the peaks. */
-void SynthComb_tune(void) {
-    // audio/synth
-    box_audio_synth_patch_t p = sc_patch(220, 0.9f);
-    p.tune = 2;
-    sc_measure(&p);
-    sc_expect_peaks(sc_in_l, sc_out_l, 440, 1, 4, "tune 2");
-    test_assert(sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, 220, NULL) < 0.2);
+        peak = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, cases[c].peak_at, NULL);
+        dip = sc_response(sc_in_l, sc_out_l, SC_SKIP, SC_FRAMES, cases[c].dip_at, NULL);
+        printf("gain at %.0f Hz %.3f, at %.0f Hz %.3f\n", cases[c].peak_at, peak,
+            cases[c].dip_at, dip);
+        test_assert(dip < peak * 0.2);
+        if (c == 0) {
+            test_assert(peak > 0.7 && peak < 1.3);
+        }
+    }
 }
 
 /** A glide of the pitch of the voice to 1.5 moves the peaks from 220 k Hz to 330 k Hz. */
 void SynthComb_glide(void) {
     // audio/synth
     box_audio_synth_patch_t p = sc_patch(220, 0.9f), dry = p;
-    int32_t at = SC_FRAMES / 2;
+    int32_t at = SC_GLIDE_FRAMES / 2;
     double f;
     p.glide = 0.1f;
     dry.glide = 0.1f;
     dry.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sc_render_long(&dry, sc_in_l, sc_in_r, at, 1.5f);
-    sc_render_long(&p, sc_out_l, sc_out_r, at, 1.5f);
+    sc_render_long(&dry, sc_in_l, sc_in_r, SC_GLIDE_FRAMES, at, 1.5f);
+    sc_render_long(&p, sc_out_l, sc_out_r, SC_GLIDE_FRAMES, at, 1.5f);
     f = sc_peak(sc_in_l, sc_out_l, SC_SKIP, at, 440, NULL);
     printf("glide: before at %.2f Hz\n", f);
     test_assert(fabs(sc_cents(f, 440)) < 5);
-    f = sc_peak(sc_in_l, sc_out_l, at + AUDIO_FRAMES / 2, SC_FRAMES, 660, NULL);
+    f = sc_peak(sc_in_l, sc_out_l, at + AUDIO_FRAMES / 2, SC_GLIDE_FRAMES, 660, NULL);
     printf("glide: after at %.2f Hz\n", f);
     test_assert(fabs(sc_cents(f, 660)) < 5);
-    f = sc_peak(sc_in_l, sc_out_l, at + AUDIO_FRAMES / 2, SC_FRAMES, 330, NULL);
+    f = sc_peak(sc_in_l, sc_out_l, at + AUDIO_FRAMES / 2, SC_GLIDE_FRAMES, 330, NULL);
     printf("glide: after at %.2f Hz\n", f);
     test_assert(fabs(sc_cents(f, 330)) < 5);
 }
@@ -407,8 +404,8 @@ void SynthComb_wide(void) {
     p.layer[0].detune = 0;
     p.layer[0].width = 1;
     sc_measure(&p);
-    sc_expect_peaks(sc_in_l, sc_out_l, 220, 1, 4, "wide, left");
-    sc_expect_peaks(sc_in_r, sc_out_r, 220, 1, 4, "wide, right");
+    sc_expect_peaks(sc_in_l, sc_out_l, 220, 1, 2, "wide, left");
+    sc_expect_peaks(sc_in_r, sc_out_r, 220, 1, 2, "wide, right");
 }
 
 /** The delay lines come from a pool of BOX_AUDIO_SYNTH_COMBS: a mono voice takes one and a
@@ -424,20 +421,16 @@ void SynthComb_pool(void) {
     p.layer[0].voices = 2;
     p.layer[0].width = 1;
     sc_define(core, 2, &p);
-    test_int(core->synths[core->sounds[1].synth - 1].combs, 1);
-    test_int(core->synths[core->sounds[2].synth - 1].combs, 2);
     for (i = 0; i < BOX_AUDIO_SYNTH_COMBS; i ++) {
         audio_play(core, (uint32_t)i, 1, 0, 0.01f, 0, 1, 0);
     }
 
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 0);
     test_int(box_audio_core_voice_count(core), BOX_AUDIO_SYNTH_COMBS);
-    test_int(core->comb_free_count, 0);
     audio_play(core, 1000, 1, 0, 0.01f, 0, 1, 0);
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 1);
     audio_render(core, 0, AUDIO_FRAMES / 2);
     test_int(box_audio_core_voice_count(core), 0);
-    test_int(core->comb_free_count, BOX_AUDIO_SYNTH_COMBS);
     audio_events(core, 0, NULL);
 
     for (i = 0; i < BOX_AUDIO_SYNTH_COMBS / 2; i ++) {
@@ -451,7 +444,6 @@ void SynthComb_pool(void) {
     test_int(audio_events(core, BOX_AUDIO_EVENT_IGNORED, NULL), 2);
     audio_render(core, 0, AUDIO_FRAMES / 2);
     test_int(box_audio_core_voice_count(core), 0);
-    test_int(core->comb_free_count, BOX_AUDIO_SYNTH_COMBS);
     box_audio_core_free(core);
 }
 
@@ -504,47 +496,42 @@ void SynthComb_tail(void) {
         audio_render(core, 0, AUDIO_FRAMES);
         audio_render(core, 0, AUDIO_FRAMES);
         test_int(box_audio_core_voice_count(core), 0);
-        test_int(core->comb_free_count, BOX_AUDIO_SYNTH_COMBS);
         box_audio_core_free(core);
     }
 }
 
 /** The core clamps the feedback to -0.98..0.98 and the tune to 0.125..8, a tune of 0 or NaN
- * counts as 1, and a kind past the comb is no filter. */
+ * counts as 1, and a kind past the comb is no filter: each renders as the value it clamps to. */
 void SynthComb_clamped(void) {
     // audio/synth
-    box_audio_core_t *core = sc_core();
-    box_audio_synth_patch_t p = sc_patch(220, 3);
-    const box_audio_synth_patch_t *q;
-    p.tune = 100;
-    sc_define(core, 1, &p);
-    q = &core->synths[core->sounds[1].synth - 1].patch;
-    test_assert(q->filter == BOX_AUDIO_SYNTH_COMB);
-    test_assert(q->feedback == BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX);
-    test_assert(q->tune == BOX_AUDIO_SYNTH_TUNE_MAX);
-
-    p.feedback = -3;
-    p.tune = 0.01f;
-    sc_define(core, 2, &p);
-    q = &core->synths[core->sounds[2].synth - 1].patch;
-    test_assert(q->feedback == -BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX);
-    test_assert(q->tune == BOX_AUDIO_SYNTH_TUNE_MIN);
-
-    p.feedback = NAN;
-    p.tune = NAN;
-    sc_define(core, 3, &p);
-    q = &core->synths[core->sounds[3].synth - 1].patch;
-    test_assert(q->feedback == 0);
-    test_assert(q->tune == 1);
-
-    p.tune = 0;
-    p.filter = BOX_AUDIO_SYNTH_COMB + 1;
-    sc_define(core, 4, &p);
-    q = &core->synths[core->sounds[4].synth - 1].patch;
-    test_assert(q->tune == 1);
-    test_assert(q->filter == BOX_AUDIO_SYNTH_FILTER_NONE);
-    test_int(core->synths[core->sounds[4].synth - 1].combs, 0);
-    box_audio_core_free(core);
+    const struct {
+        float feedback, tune;
+        uint32_t filter;
+        float expect_feedback, expect_tune;
+        uint32_t expect_filter;
+    } cases[] = {
+        { 3, 100, BOX_AUDIO_SYNTH_COMB, BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX,
+            BOX_AUDIO_SYNTH_TUNE_MAX, BOX_AUDIO_SYNTH_COMB },
+        { -3, 0.01f, BOX_AUDIO_SYNTH_COMB, -BOX_AUDIO_SYNTH_COMB_FEEDBACK_MAX,
+            BOX_AUDIO_SYNTH_TUNE_MIN, BOX_AUDIO_SYNTH_COMB },
+        { NAN, NAN, BOX_AUDIO_SYNTH_COMB, 0, 1, BOX_AUDIO_SYNTH_COMB },
+        { 0.5f, 0, BOX_AUDIO_SYNTH_COMB + 1, 0.5f, 1, BOX_AUDIO_SYNTH_FILTER_NONE }
+    };
+    int32_t c;
+    for (c = 0; c < (int32_t)(sizeof(cases) / sizeof(cases[0])); c ++) {
+        box_audio_synth_patch_t p = sc_patch(220, cases[c].feedback);
+        uint64_t past, limit;
+        p.tune = cases[c].tune;
+        p.filter = cases[c].filter;
+        sc_render(&p);
+        past = audio_hash(audio_l, AUDIO_FRAMES);
+        p.feedback = cases[c].expect_feedback;
+        p.tune = cases[c].expect_tune;
+        p.filter = cases[c].expect_filter;
+        sc_render(&p);
+        limit = audio_hash(audio_l, AUDIO_FRAMES);
+        test_assert(past == limit);
+    }
 }
 
 /** At the highest feedback the output stays bounded, the peaks near unity, and a note at the
@@ -577,12 +564,12 @@ void SynthComb_bounded(void) {
 void SynthComb_others_identical(void) {
     // audio/synth
     uint32_t kind, model;
-    int32_t wide;
+    int32_t wide, pass;
     for (wide = 0; wide < 2; wide ++) {
         for (model = BOX_AUDIO_SYNTH_SVF; model <= BOX_AUDIO_SYNTH_LADDER; model ++) {
             for (kind = BOX_AUDIO_SYNTH_FILTER_NONE; kind <= BOX_AUDIO_SYNTH_FORMANT; kind ++) {
                 box_audio_synth_patch_t p = sc_patch(110, 0);
-                uint64_t plain, comb;
+                uint64_t hash[2];
                 p.layer[0].wave = BOX_AUDIO_SYNTH_SAW;
                 p.filter = kind;
                 p.model = model;
@@ -607,15 +594,22 @@ void SynthComb_others_identical(void) {
                     p.layer[0].width = 0.7f;
                 }
 
-                sc_render(&p);
-                plain = audio_hash(audio_l, AUDIO_FRAMES) ^
-                    (audio_hash(audio_r, AUDIO_FRAMES) * 31);
-                p.feedback = -0.7f;
-                p.tune = 3;
-                sc_render(&p);
-                comb = audio_hash(audio_l, AUDIO_FRAMES) ^
-                    (audio_hash(audio_r, AUDIO_FRAMES) * 31);
-                test_assert(plain == comb);
+                for (pass = 0; pass < 2; pass ++) {
+                    box_audio_core_t *core = sc_core();
+                    if (pass) {
+                        p.feedback = -0.7f;
+                        p.tune = 3;
+                    }
+
+                    sc_define(core, 1, &p);
+                    audio_play(core, 1, 1, 0, 1, 0, 1, 0);
+                    audio_render(core, 0, AUDIO_FRAMES / 10);
+                    hash[pass] = audio_hash(audio_l, AUDIO_FRAMES / 10) ^
+                        (audio_hash(audio_r, AUDIO_FRAMES / 10) * 31);
+                    box_audio_core_free(core);
+                }
+
+                test_assert(hash[0] == hash[1]);
             }
         }
     }

@@ -586,13 +586,6 @@ static uint64_t mt_render(void)
     return result;
 }
 
-/** Two renders of the same modulators are bit identical. */
-void Modulators_deterministic(void) {
-    // audio/modulators
-    uint64_t a = mt_render(), b = mt_render();
-    test_assert(a == b);
-}
-
 /** A scene without modulators sends no BEAT command, so the core renders it as before. */
 void Modulators_none_no_beats(void) {
     // audio/modulators

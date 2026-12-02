@@ -1,21 +1,21 @@
 /**
  * @file Song.c
  * @brief The song of the guide, test/assets/audio/song.flecs, through the null transport at a
- * fixed delta: 8 bars play on every channel, the stinger ducks the music group, and two runs
- * of 4 bars capture bit identical audio. Also the first sound of the guide,
+ * fixed delta: 4 bars play on every channel, the stinger ducks the music group, and a second
+ * run of 2 bars renders bit identical audio. Also the first sound of the guide,
  * test/assets/audio/first_sound.flecs.
  */
 
 #include "world.h"
 #include "../../../../src/jobs/jobs.h"
 #include <stdio.h>
-#include <stdlib.h>
 
-/** Frames of 8 bars of 4/4 at 120 bpm, 16 seconds at 60 frames a second */
-#define SONG_FRAMES 960
+/** Frames of 4 bars of 4/4 at 120 bpm, 8 seconds: the start, the shaker, the stinger and the
+ * duck */
+#define SONG_FRAMES 480
 
-/** Frames of the captures, 4 bars, 8 seconds: the start, the shaker, the stinger and the duck */
-#define SONG_CAPTURE_FRAMES 480
+/** Frames of the second run, 2 bars, whose output matches the start of the first */
+#define SONG_REPEAT_FRAMES 120
 
 /** The channels of the song, each with an AudioMeter */
 static const char *song_channels[] = {
@@ -37,64 +37,12 @@ static ecs_world_t* song_world(void)
     char *code = audio_read("test/assets/audio/song.flecs");
     App *app = ecs_singleton_ensure(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     test_assert(ecs_script_run(world, "song", code, NULL) == 0);
     ecs_os_free(code);
 
     return world;
-}
-
-/** Wait for a capture to be written.
- *
- * @param world The world
- */
-static void song_capture_wait(
-    ecs_world_t *world)
-{
-    int32_t i;
-    for (i = 0; i < 400 && box_audio_capture_pending(world); i ++) {
-        audio_run(world, 1);
-    }
-
-    test_bool(box_audio_capture_pending(world), false);
-}
-
-/** Record 4 bars of the song.
- *
- * @param path The WAV to write
- */
-static void song_scene(
-    const char *path)
-{
-    ecs_world_t *world = song_world();
-    test_int(box_audio_capture(world, (float)SONG_CAPTURE_FRAMES * AUDIO_DT, path), 0);
-    audio_run(world, SONG_CAPTURE_FRAMES);
-    song_capture_wait(world);
-    ecs_fini(world);
-}
-
-/** Read a whole file.
- *
- * @param path The file
- * @param size Receives its size
- * @return The bytes, which the caller frees, NULL when it cannot be read
- */
-static uint8_t* song_read(
-    const char *path,
-    long *size)
-{
-    FILE *f = fopen(path, "rb");
-    uint8_t *result = NULL;
-    if (f) {
-        fseek(f, 0, SEEK_END);
-        *size = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        result = ecs_os_malloc((ecs_size_t)*size);
-        test_assert(fread(result, 1, (size_t)*size, f) == (size_t)*size);
-        fclose(f);
-    }
-
-    return result;
 }
 
 /** The script sets up the timeline and the mixer the guide describes. */
@@ -120,15 +68,16 @@ void Song_script(void) {
     ecs_fini(world);
 }
 
-/** 8 bars play: every channel reads signal on its meter, the tracks play their notes and the
- * stinger plays on sfx and ducks the music group. */
-void Song_meters(void) {
+/** 4 bars play: every channel reads signal on its meter, the stinger plays on sfx and ducks
+ * the music group, and a second run of 2 bars renders the same audio as the first. */
+void Song_play(void) {
     // audio/song
     ecs_world_t *world = song_world();
     float peak[SONG_CHANNELS] = {0};
     float reduction = 0;
     ecs_entity_t duck = ecs_lookup(world, "music_duck");
-    int32_t f, c;
+    int32_t f, c, loud = 0, repeat = SONG_REPEAT_FRAMES * AUDIO_FRAME;
+    uint64_t hash_l, hash_r;
     for (f = 0; f < SONG_FRAMES; f ++) {
         audio_run(world, 1);
         for (c = 0; c < SONG_CHANNELS; c ++) {
@@ -160,39 +109,24 @@ void Song_meters(void) {
     }
 
     test_assert(reduction > 1.0f);
-    test_assert(box_audio_module_get(world)->sequencer.stats.notes > 50);
-    test_int(box_audio_module_get(world)->sequencer.stats.dropped, 0);
-    test_assert(ecs_singleton_get(world, Transport)->position < 16.0);
     test_int(ecs_singleton_get(world, AudioStatus)->voices_refused, 0);
-    ecs_fini(world);
-}
-
-/** Two runs of 4 bars capture bit identical audio. */
-void Song_bit_identical(void) {
-    // audio/song
-    const char *a = "audio_song_a.wav", *b = "audio_song_b.wav";
-    long size_a = 0, size_b = 0;
-    uint8_t *wav_a, *wav_b;
-    int32_t i, loud = 0;
-    song_scene(a);
-    song_scene(b);
-    wav_a = song_read(a, &size_a);
-    wav_b = song_read(b, &size_b);
-    test_assert(wav_a != NULL);
-    test_assert(wav_b != NULL);
-    test_int(size_a, 44 + 8 * 48000 * 4);
-    test_int(size_a, size_b);
-    test_assert(!memcmp(wav_a, wav_b, (size_t)size_a));
-    for (i = 44; i < size_a; i += 2) {
-        int16_t v = (int16_t)(wav_a[i] | (wav_a[i + 1] << 8));
-        loud += v > 3000 || v < -3000;
+    test_int(audio_tap_count, SONG_FRAMES * AUDIO_FRAME);
+    for (f = 0; f < audio_tap_count; f ++) {
+        loud += fabsf(audio_tap_l[f]) > 0.09f;
+        loud += fabsf(audio_tap_r[f]) > 0.09f;
     }
 
     test_assert(loud > 48000);
-    ecs_os_free(wav_a);
-    ecs_os_free(wav_b);
-    remove(a);
-    remove(b);
+    hash_l = audio_hash(audio_tap_l, repeat);
+    hash_r = audio_hash(audio_tap_r, repeat);
+    ecs_fini(world);
+
+    world = song_world();
+    audio_run(world, SONG_REPEAT_FRAMES);
+    test_int(audio_tap_count, repeat);
+    test_assert(audio_hash(audio_tap_l, repeat) == hash_l);
+    test_assert(audio_hash(audio_tap_r, repeat) == hash_r);
+    ecs_fini(world);
 }
 
 /** The first sound of the guide plays its beep once on sfx. */

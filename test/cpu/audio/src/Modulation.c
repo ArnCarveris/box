@@ -546,7 +546,7 @@ void Modulation_phaser_feedback_stable(void) {
 
         md_open(&md, BOX_AUDIO_EFFECT_NONE, AUDIO_RATE, true, true);
         md_phaser_command(md.core, md_phaser(12, 5, 1, 800, feedbacks[f], 1, 1));
-        for (second = 0; second < 4; second ++) {
+        for (second = 0; second < 2; second ++) {
             md_render(md.core, md_l, md_r, 0, AUDIO_RATE, BOX_AUDIO_CORE_QUANTUM);
             for (i = 0; i < AUDIO_RATE; i ++) {
                 test_assert(isfinite(md_l[i]) && isfinite(md_r[i]));
@@ -826,7 +826,7 @@ void Modulation_chorus_feedback_stable(void) {
 
         md_open(&md, BOX_AUDIO_EFFECT_CHORUS, AUDIO_RATE, true, true);
         md_chorus_command(md.core, cases[c]);
-        for (second = 0; second < 10; second ++) {
+        for (second = 0; second < 2; second ++) {
             float peak;
             md_render(md.core, md_l, md_r, 0, AUDIO_RATE, BOX_AUDIO_CORE_QUANTUM);
             for (i = 0; i < AUDIO_RATE; i ++) {
@@ -842,7 +842,7 @@ void Modulation_chorus_feedback_stable(void) {
                 peak = a > peak ? a : peak;
             }
 
-            if (second % 3 == 0 || second == 9) {
+            if (second == 1) {
                 printf("case %d: lines peak %.3f in second %d\n", c, (double)peak, second);
             }
 

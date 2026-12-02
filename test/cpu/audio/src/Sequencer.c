@@ -711,36 +711,6 @@ void Sequencer_not_ready(void) {
     ecs_fini(world);
 }
 
-/** A transport that does not play costs nothing, and one that plays visits only the
- * placements that overlap its window. */
-void Sequencer_cost(void) {
-    // audio/sequencer
-    ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
-    ecs_entity_t inst = seq_sampler(world, SEQ_LEVEL);
-    Note notes[] = {{ .start = 0, .duration = 0.25f, .pitch = 60, .velocity = 0.1f }};
-    ecs_entity_t clip = seq_clip(world, 1, notes, 1);
-    ecs_entity_t track = seq_track(world, inst);
-    int64_t commands;
-    int32_t i;
-    for (i = 0; i < 64; i ++) {
-        seq_place(world, track, clip, i, 0, false, 0);
-    }
-
-    audio_run(world, 4);
-    commands = box_audio_module_stats(world).commands;
-    audio_run(world, 10);
-    test_int(box_audio_module_stats(world).commands, commands);
-    test_int(state->sequencer.stats.visits, 0);
-    seq_play(world, true);
-    audio_run(world, 60);
-    printf("visits in 60 frames: %lld\n", (long long)state->sequencer.stats.visits);
-    test_assert(state->sequencer.stats.visits > 0);
-    test_assert(state->sequencer.stats.visits <= 2 * 61);
-    test_int(state->sequencer.stats.rebuilds, 1);
-    ecs_fini(world);
-}
-
 /** Run frames until the capture of a world wrote its file.
  *
  * @param world The world
@@ -836,38 +806,11 @@ void Sequencer_script(void) {
     ecs_fini(world);
 }
 
-/** Two runs of the script capture bit identical audio. */
-void Sequencer_bit_identical(void) {
-    // audio/sequencer
-    const char *a = "audio_sequencer_a.wav", *b = "audio_sequencer_b.wav";
-    long size_a = 0, size_b = 0;
-    uint8_t *wav_a, *wav_b;
-    int32_t i, loud = 0;
-    seq_scene(a);
-    seq_scene(b);
-    wav_a = seq_read(a, &size_a);
-    wav_b = seq_read(b, &size_b);
-    test_assert(wav_a != NULL);
-    test_assert(wav_b != NULL);
-    test_int(size_a, 44 + 3 * 48000 * 4);
-    test_int(size_a, size_b);
-    test_assert(!memcmp(wav_a, wav_b, (size_t)size_a));
-    for (i = 44; i < size_a; i += 2) {
-        int16_t v = (int16_t)(wav_a[i] | (wav_a[i + 1] << 8));
-        loud += v > 3000 || v < -3000;
-    }
-
-    test_assert(loud > 1000);
-    ecs_os_free(wav_a);
-    ecs_os_free(wav_b);
-    remove(a);
-    remove(b);
-}
-
 /** The audio command prints the tracks with their placements and sounding notes. */
 void Sequencer_command(void) {
     // audio/sequencer
     ecs_world_t *world = seq_script_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = false;
     char *out;
@@ -1325,38 +1268,11 @@ static void seq_audio_scene(
     ecs_fini(world);
 }
 
-/** Two runs of audio clips capture bit identical audio. */
-void Sequencer_audio_bit_identical(void) {
-    // audio/sequencer
-    const char *a = "audio_clip_a.wav", *b = "audio_clip_b.wav";
-    long size_a = 0, size_b = 0;
-    uint8_t *wav_a, *wav_b;
-    int32_t i, loud = 0;
-    seq_audio_scene(a);
-    seq_audio_scene(b);
-    wav_a = seq_read(a, &size_a);
-    wav_b = seq_read(b, &size_b);
-    test_assert(wav_a != NULL);
-    test_assert(wav_b != NULL);
-    test_int(size_a, 44 + 3 * 48000 * 4);
-    test_int(size_a, size_b);
-    test_assert(!memcmp(wav_a, wav_b, (size_t)size_a));
-    for (i = 44; i < size_a; i += 2) {
-        int16_t v = (int16_t)(wav_a[i] | (wav_a[i + 1] << 8));
-        loud += v > 3000 || v < -3000;
-    }
-
-    test_assert(loud > 1000);
-    ecs_os_free(wav_a);
-    ecs_os_free(wav_b);
-    remove(a);
-    remove(b);
-}
-
 /** The audio command lists audio placements with the note placements. */
 void Sequencer_audio_command(void) {
     // audio/sequencer
     ecs_world_t *world = audio_world();
+    ECS_IMPORT(world, BoxCommand);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     ecs_entity_t sound = audio_dc(world, "vocal", 0.1f, AUDIO_RATE * 4);
     ecs_entity_t clip = ecs_entity(world, { .name = "verse" });

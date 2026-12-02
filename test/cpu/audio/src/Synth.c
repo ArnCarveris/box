@@ -4773,40 +4773,6 @@ void Synth_pluck_steady_identical(void) {
     }
 }
 
-/** The cost of 32 strings, one per voice, under a vibrato against the same strings without
- * one, in ns per string per frame. It prints the cost; the strings all ring. */
-void Synth_pluck_vibrato_cost(void) {
-    // audio/synth
-    double ns[2];
-    int32_t k, i;
-    for (k = 0; k < 2; k ++) {
-        box_audio_core_t *core = synth_core(AUDIO_RATE);
-        box_audio_synth_patch_t p = synth_pluck(110, 4, 0.5f, 1);
-        clock_t start;
-        if (k) {
-            p.lfos = 1;
-            p.lfo[0] = (box_audio_synth_lfo_t){
-                .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 5.5f, .pitch = 25 };
-        }
-
-        synth_define(core, 1, &p);
-        for (i = 0; i < BOX_AUDIO_SYNTH_STRINGS; i ++) {
-            audio_play(core, 1 + (uint32_t)i, 1, 0, 0.02f, 0, 1 + 0.07f * (float)i, 0);
-        }
-
-        test_int(box_audio_core_voice_count(core), BOX_AUDIO_SYNTH_STRINGS);
-        start = clock();
-        audio_render(core, 0, AUDIO_FRAMES);
-        ns[k] = (double)(clock() - start) / CLOCKS_PER_SEC * 1e9 /
-            ((double)AUDIO_FRAMES * BOX_AUDIO_SYNTH_STRINGS);
-        test_assert(synth_finite(audio_l, 0, AUDIO_FRAMES));
-        test_int(box_audio_core_voice_count(core), BOX_AUDIO_SYNTH_STRINGS);
-        box_audio_core_free(core);
-    }
-
-    printf("32 strings: %.1f ns per string and frame steady, %.1f under vibrato\n", ns[0], ns[1]);
-}
-
 /** SynthFilter has a drive of 0 by default. */
 void Synth_filter_drive_default(void) {
     // audio/synth

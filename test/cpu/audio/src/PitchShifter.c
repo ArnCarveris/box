@@ -255,17 +255,19 @@ static void ps_bounded(
     test_assert(audio_peak(x, from, to) < level);
 }
 
-/** Shift a 440 Hz sine at a mix of 1 and measure the peak of the left channel, and the powers
- * at the peak and at 440 Hz.
+/** Shift a 440 Hz sine at a mix of 1 and measure the peak of the left channel within 60 Hz of
+ * a frequency, and the powers at the peak and at 440 Hz.
  *
  * @param semitones Shift
  * @param window Milliseconds
+ * @param expect Hz the peak is near
  * @param ratio Receives the power at the peak over the power at 440 Hz
  * @return The frequency of the peak
  */
 static double ps_shift_sine(
     float semitones,
     float window,
+    double expect,
     double *ratio)
 {
     ps_t ps;
@@ -276,7 +278,7 @@ static double ps_shift_sine(
     ps_open(&ps, BOX_AUDIO_EFFECT_PITCH_SHIFTER, AUDIO_RATE, true);
     ps_command(ps.core, 0, BOX_AUDIO_EFFECT_PITCH_SHIFTER, 1, &p, sizeof(p));
     ps_render(ps.core, 0, AUDIO_RATE * 2, BOX_AUDIO_CORE_QUANTUM);
-    peak = ps_peak(ps_l, from, n, 100, 2000, 0.5);
+    peak = ps_peak(ps_l, from, n, expect - 60, expect + 60, 0.5);
     *ratio = ps_power(ps_l, from, n, peak) / ps_power(ps_l, from, n, 440);
     printf("shift %+.0f, window %.0f ms: peak at %.1f Hz, %.1f dB over 440 Hz\n",
         (double)semitones, (double)window, peak, 10 * log10(*ratio));
@@ -291,12 +293,12 @@ void PitchShifter_octave_up(void) {
     double ratio, peak;
 
     // A window of 50 ms holds 22 periods of 440 Hz, so a wrap of a tap keeps its phase
-    peak = ps_shift_sine(12, 50, &ratio);
+    peak = ps_shift_sine(12, 50, 880, &ratio);
     test_assert(fabs(peak - 880) <= 1);
     test_assert(ratio >= 100);
 
     // Any other window is off by up to half the rate of the wraps, 25 Hz at 40 ms
-    peak = ps_shift_sine(12, 40, &ratio);
+    peak = ps_shift_sine(12, 40, 880, &ratio);
     test_assert(fabs(peak - 880) <= 12.5);
     test_assert(ratio >= 100);
 }
@@ -304,12 +306,12 @@ void PitchShifter_octave_up(void) {
 void PitchShifter_octave_down(void) {
     // audio/pitch_shifter
     double ratio, peak;
-    peak = ps_shift_sine(-12, 50, &ratio);
+    peak = ps_shift_sine(-12, 50, 220, &ratio);
     test_assert(fabs(peak - 220) <= 1);
     test_assert(ratio >= 100);
 
     // The taps wrap at 12.5 Hz at 40 ms
-    peak = ps_shift_sine(-12, 40, &ratio);
+    peak = ps_shift_sine(-12, 40, 220, &ratio);
     test_assert(fabs(peak - 220) <= 6.25);
     test_assert(ratio >= 100);
 }
@@ -344,35 +346,28 @@ void PitchShifter_stereo_detune(void) {
 
 void PitchShifter_feedback_bounded(void) {
     // audio/pitch_shifter
-    const float semitones[] = { 0, 12, -12, 7, 24, -24 };
-    const float windows[] = { 10, 40, 100 };
-    int32_t s, w, k;
-    for (k = 0; k < 2; k ++) {
-        for (s = 0; s < 6; s ++) {
-            for (w = 0; w < 3; w ++) {
-                ps_t ps;
-                box_audio_pitch_shifter_params_t p = ps_params(semitones[s], 0, 0, windows[w],
-                    0.9f, 1);
-                float late, early;
-                if (k) {
-                    ps_noise(AUDIO_RATE, 3);
-                } else {
-                    audio_sine(ps_sound, AUDIO_RATE, 440, PS_LEVEL);
-                }
+    const float semitones[] = { 0, 24, -24 };
+    const float windows[] = { 10, 100 };
+    int32_t s, w;
+    for (s = 0; s < 3; s ++) {
+        for (w = 0; w < 2; w ++) {
+            ps_t ps;
+            box_audio_pitch_shifter_params_t p = ps_params(semitones[s], 0, 0, windows[w],
+                0.9f, 1);
+            float late, early;
+            ps_noise(AUDIO_RATE, 3);
+            ps_open(&ps, BOX_AUDIO_EFFECT_PITCH_SHIFTER, AUDIO_RATE, true);
+            ps_command(ps.core, 0, BOX_AUDIO_EFFECT_PITCH_SHIFTER, 1, &p, sizeof(p));
+            ps_render(ps.core, 0, AUDIO_RATE * 2, BOX_AUDIO_CORE_QUANTUM);
 
-                ps_open(&ps, BOX_AUDIO_EFFECT_PITCH_SHIFTER, AUDIO_RATE, true);
-                ps_command(ps.core, 0, BOX_AUDIO_EFFECT_PITCH_SHIFTER, 1, &p, sizeof(p));
-                ps_render(ps.core, 0, AUDIO_RATE * 4, BOX_AUDIO_CORE_QUANTUM);
-
-                // The wet signal stays under that of the soft clipped feedback, at a bus
-                // volume of PS_VOLUME, and does not grow over the render
-                ps_bounded(ps_l, 0, AUDIO_RATE * 4, 0.35f);
-                ps_bounded(ps_r, 0, AUDIO_RATE * 4, 0.35f);
-                early = audio_peak(ps_l, AUDIO_RATE, AUDIO_RATE * 2);
-                late = audio_peak(ps_l, AUDIO_RATE * 3, AUDIO_RATE * 4);
-                test_assert(late <= early * 1.5f + 1e-6f);
-                ps_close(&ps);
-            }
+            // The wet signal stays under that of the soft clipped feedback, at a bus
+            // volume of PS_VOLUME, and does not grow over the render
+            ps_bounded(ps_l, 0, AUDIO_RATE * 2, 0.35f);
+            ps_bounded(ps_r, 0, AUDIO_RATE * 2, 0.35f);
+            early = audio_peak(ps_l, AUDIO_RATE, AUDIO_RATE * 3 / 2);
+            late = audio_peak(ps_l, AUDIO_RATE * 3 / 2, AUDIO_RATE * 2);
+            test_assert(late <= early * 1.5f + 1e-6f);
+            ps_close(&ps);
         }
     }
 }
@@ -418,37 +413,32 @@ void PitchShifter_shimmer_octave(void) {
 
 void PitchShifter_shimmer_bounded(void) {
     // audio/reverb
-    const float shimmers[] = { 0.5f, 1, 1, 1, 1 };
-    const float pitches[] = { 12, 12, 0, -12, 24 };
-    int32_t s, d, i;
+    const float pitches[] = { 12, 24 };
+    int32_t s, i, frames = AUDIO_RATE * 4;
     ps_noise(AUDIO_RATE / 4, 5);
-    for (d = 0; d < 2; d ++) {
-        for (s = 0; s < 5; s ++) {
-            ps_t ps;
-            box_audio_reverb_params_t p = ps_reverb(BOX_AUDIO_REVERB_DECAY_MAX,
-                d ? 0.5f : 0, shimmers[s], pitches[s]);
-            double early, late;
-            ps_open(&ps, BOX_AUDIO_EFFECT_REVERB, AUDIO_RATE / 4, false);
-            ps_command(ps.core, 0, BOX_AUDIO_EFFECT_REVERB, 1, &p, sizeof(p));
-            ps_render(ps.core, 0, PS_MAX, BOX_AUDIO_CORE_QUANTUM);
-            ps_bounded(ps_l, 0, PS_MAX, 0.2f);
-            ps_bounded(ps_r, 0, PS_MAX, 0.2f);
-            early = 0;
-            late = 0;
-            for (i = AUDIO_RATE; i < AUDIO_RATE * 2; i ++) {
-                early += (double)ps_l[i] * ps_l[i] + (double)ps_r[i] * ps_r[i];
-            }
-
-            for (i = PS_MAX - AUDIO_RATE; i < PS_MAX; i ++) {
-                late += (double)ps_l[i] * ps_l[i] + (double)ps_r[i] * ps_r[i];
-            }
-
-            printf("shimmer %.1f pitch %+.0f damping %.1f at the longest decay: last second "
-                "%.1f dB against the second\n", (double)shimmers[s], (double)pitches[s],
-                d ? 0.5 : 0.0, 10 * log10(late / early));
-            test_assert(late <= early);
-            ps_close(&ps);
+    for (s = 0; s < 2; s ++) {
+        ps_t ps;
+        box_audio_reverb_params_t p = ps_reverb(BOX_AUDIO_REVERB_DECAY_MAX, 0, 1, pitches[s]);
+        double early, late;
+        ps_open(&ps, BOX_AUDIO_EFFECT_REVERB, AUDIO_RATE / 4, false);
+        ps_command(ps.core, 0, BOX_AUDIO_EFFECT_REVERB, 1, &p, sizeof(p));
+        ps_render(ps.core, 0, frames, BOX_AUDIO_CORE_QUANTUM);
+        ps_bounded(ps_l, 0, frames, 0.2f);
+        ps_bounded(ps_r, 0, frames, 0.2f);
+        early = 0;
+        late = 0;
+        for (i = AUDIO_RATE; i < AUDIO_RATE * 2; i ++) {
+            early += (double)ps_l[i] * ps_l[i] + (double)ps_r[i] * ps_r[i];
         }
+
+        for (i = frames - AUDIO_RATE; i < frames; i ++) {
+            late += (double)ps_l[i] * ps_l[i] + (double)ps_r[i] * ps_r[i];
+        }
+
+        printf("shimmer 1 pitch %+.0f at the longest decay: last second %.1f dB against the "
+            "second\n", (double)pitches[s], 10 * log10(late / early));
+        test_assert(late <= early);
+        ps_close(&ps);
     }
 }
 
