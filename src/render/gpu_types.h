@@ -161,10 +161,6 @@ typedef struct box_gpu_planets_t box_gpu_planets_t;
 typedef struct box_gpu_debug_t box_gpu_debug_t;
 
 /** Frozen cameras of the debug passes (gpu_debug_frustum.c) */
-typedef struct box_gpu_frustum_t box_gpu_frustum_t;
-
-typedef struct box_gpu_cascades_t box_gpu_cascades_t;
-
 /** Images of the planar reflections of the views, per target, view and plane slot */
 typedef struct box_gpu_planar_t box_gpu_planar_t;
 
@@ -211,6 +207,13 @@ typedef struct box_gpu_pass_desc_t {
     WGPUCompareFunction depth;      /**< Test against a depth target it does not write,
                                      *   Undefined without a depth target */
     WGPUCullMode cull;              /**< Faces culled */
+    WGPUPrimitiveTopology topology; /**< Primitives, Undefined for a triangle list */
+    int32_t depth_bias;             /**< Constant depth bias, in the smallest depth steps */
+    float depth_slope;              /**< Slope scaled depth bias */
+    const WGPUVertexBufferLayout *buffers; /**< Vertex buffers, NULL for none */
+    size_t buffer_count;            /**< Vertex buffers */
+    const WGPUConstantEntry *constants; /**< Constants of the fragment stage, NULL for none */
+    size_t constant_count;          /**< Constants of the fragment stage */
 } box_gpu_pass_desc_t;
 
 /** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
@@ -1177,8 +1180,6 @@ typedef struct box_gpu_t {
     box_gpu_star_fields_t *star_fields; /**< Star field draws */
     box_gpu_planets_t *planets;     /**< Planet atmosphere shell draws */
     box_gpu_debug_t *debug;         /**< Debug passes of the views */
-    box_gpu_frustum_t *frustum;     /**< Frozen cameras of the debug passes */
-    box_gpu_cascades_t *cascades;   /**< Shadow cascades of the debug passes */
     box_gpu_planar_t *planar;       /**< Planar reflections of the views */
     struct box_gpu_env_process_t *environment_process; /**< Processing of the environments,
                                                         *   created on first use */

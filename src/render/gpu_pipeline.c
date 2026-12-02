@@ -1215,6 +1215,8 @@ WGPURenderPipeline box_gpu_render_stage(
     WGPUFragmentState fragment = {
         .module = s->module,
         .entryPoint = { .data = desc->fragment ? desc->fragment : "fs", .length = WGPU_STRLEN },
+        .constantCount = desc->constant_count,
+        .constants = desc->constants,
         .targetCount = 1,
         .targets = &target
     };
@@ -1223,17 +1225,21 @@ WGPURenderPipeline box_gpu_render_stage(
         .depthWriteEnabled = WGPUOptionalBool_False,
         .depthCompare = desc->depth,
         .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
+        .stencilBack = { .compare = WGPUCompareFunction_Always },
+        .depthBias = desc->depth_bias,
+        .depthBiasSlopeScale = desc->depth_slope
     };
     WGPURenderPipeline *current = &stage->pipeline;
     WGPURenderPipeline next = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
         .layout = desc->layout,
         .vertex = {
             .module = s->module,
-            .entryPoint = { .data = desc->vertex ? desc->vertex : "vs", .length = WGPU_STRLEN }
+            .entryPoint = { .data = desc->vertex ? desc->vertex : "vs", .length = WGPU_STRLEN },
+            .bufferCount = desc->buffer_count,
+            .buffers = desc->buffers
         },
         .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
+            .topology = desc->topology ? desc->topology : WGPUPrimitiveTopology_TriangleList,
             .frontFace = WGPUFrontFace_CCW,
             .cullMode = desc->cull
         },

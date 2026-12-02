@@ -49,163 +49,21 @@ typedef struct box_gpu_frustum_uniforms_t {
 _Static_assert(sizeof(box_gpu_frustum_uniforms_t) <= BOX_GPU_FRUSTUM_STRIDE,
     "the uniforms of a frozen camera fit in their stride");
 
-struct box_gpu_frustum_t {
-    WGPUBindGroupLayout layout;     /**< Uniform of a draw, at a dynamic offset */
-    WGPUPipelineLayout pipeline_layout; /**< The group of a draw */
-    ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
-    box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
-    box_gpu_group_t group;          /**< Binds the ring at a dynamic offset */
-};
-
 void box_gpu_frustum_init(
     box_gpu_t *gpu)
 {
-    box_gpu_frustum_t *f = ecs_os_calloc_t(box_gpu_frustum_t);
+    box_gpu_debug_t *d = gpu->debug;
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_dynamic(0, WGPUShaderStage_Vertex,
         sizeof(box_gpu_frustum_uniforms_t));
-    f->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    d->frustum_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
-    f->pipeline_layout = box_gpu_pipeline_layout1(gpu, f->layout);
-    ecs_map_init(&f->pipelines, NULL);
-    gpu->frustum = f;
-}
-
-/** Release the pipelines of every format.
- *
- * @param f The frustum state
- */
-static void box_gpu_frustum_pipelines_free(
-    box_gpu_frustum_t *f)
-{
-    ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
-    while (ecs_map_next(&it)) {
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_map_clear(&f->pipelines);
-}
-
-void box_gpu_frustum_fini(
-    box_gpu_t *gpu)
-{
-    box_gpu_frustum_t *f = gpu->frustum;
-    if (!f) {
-        goto done;
-    }
-
-    box_gpu_frustum_pipelines_free(f);
-    ecs_map_fini(&f->pipelines);
-    box_gpu_group_release(&f->group);
-    box_gpu_ring_fini(&f->ring);
-
-    wgpuPipelineLayoutRelease(f->pipeline_layout);
-    wgpuBindGroupLayoutRelease(f->layout);
-    ecs_os_free(f);
-    gpu->frustum = NULL;
-done:
-    return;
-}
-
-void box_gpu_frustum_begin(
-    box_gpu_t *gpu)
-{
-    if (gpu->frustum) {
-        gpu->frustum->ring.used = 0;
-    }
+    d->frustum_pipeline_layout = box_gpu_pipeline_layout1(gpu, d->frustum_layout);
 }
 
 bool box_gpu_frustum_enabled(
     const box_render_view_t *v)
 {
     return v->freeze.enabled && box_camera_has_depth(&v->freeze.camera_data);
-}
-
-/** Create the pipeline that draws the lines into a color format.
- *
- * The lines test the depth of the view with GreaterEqual and do not write it; the
- * premultiplied color and alpha blend over the target.
- *
- * @param gpu The backend
- * @param module The shader
- * @param format The format of the color target
- * @return The pipeline, NULL while it is created
- */
-static WGPURenderPipeline box_gpu_frustum_pipeline_new(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    WGPUTextureFormat format)
-{
-    WGPUBlendComponent over = {
-        .operation = WGPUBlendOperation_Add,
-        .srcFactor = WGPUBlendFactor_One,
-        .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-    };
-    WGPUBlendState blend = { .color = over, .alpha = over };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_GreaterEqual,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-
-    return box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = gpu->frustum->pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-}
-
-WGPURenderPipeline box_gpu_frustum_pipeline(
-    box_gpu_t *gpu,
-    WGPUTextureFormat format)
-{
-    box_gpu_frustum_t *f = gpu->frustum;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_DEBUG_FRUSTUM);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    if (!f || !shader || !shader->module) {
-        goto done;
-    }
-
-    if (f->revision != shader->revision) {
-        box_gpu_frustum_pipelines_free(f);
-        f->revision = shader->revision;
-    }
-
-    cached = ecs_map_ensure(&f->pipelines, (ecs_map_key_t)(uint32_t)format);
-    if (!*cached) {
-        *cached = (ecs_map_val_t)(uintptr_t)box_gpu_frustum_pipeline_new(
-            gpu, shader->module, format);
-    }
-
-    result = (WGPURenderPipeline)(uintptr_t)*cached;
-done:
-    return result;
 }
 
 /** Append a line.
@@ -326,15 +184,15 @@ static uint32_t box_gpu_frustum_lines(
 static uint32_t box_gpu_frustum_reserve(
     box_gpu_t *gpu)
 {
-    box_gpu_frustum_t *f = gpu->frustum;
-    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FRUSTUM_STRIDE,
+    box_gpu_debug_t *d = gpu->debug;
+    uint64_t offset = box_gpu_ring_reserve(gpu, &d->frustum_ring, BOX_GPU_FRUSTUM_STRIDE,
         WGPUBufferUsage_Uniform, BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE);
     WGPUBindGroupEntry entry = {
         .binding = 0,
-        .buffer = f->ring.buffer,
+        .buffer = d->frustum_ring.buffer,
         .size = sizeof(box_gpu_frustum_uniforms_t)
     };
-    box_gpu_group_get(gpu, &f->group, f->layout, &entry, 1);
+    box_gpu_group_get(gpu, &d->frustum_group, d->frustum_layout, &entry, 1);
 
     return (uint32_t)offset;
 }
@@ -346,7 +204,7 @@ static uint32_t box_gpu_frustum_reserve(
  * @param t The target
  * @param u The uniform, its viewport is written
  * @param count The lines
- * @param pipeline The pipeline (box_gpu_frustum_pipeline)
+ * @param pipeline The pipeline (BOX_GPU_DEBUG_FRUSTUM)
  */
 static void box_gpu_frustum_submit(
     box_gpu_t *gpu,
@@ -359,8 +217,8 @@ static void box_gpu_frustum_submit(
     uint32_t offset = box_gpu_frustum_reserve(gpu);
     u->viewport[0] = (float)t->desc.render_width;
     u->viewport[1] = (float)t->desc.render_height;
-    box_gpu_queue_write_buffer(gpu->queue, gpu->frustum->ring.buffer, offset, u, sizeof(*u));
-    box_gpu_pass_bind_group(pass, 0, gpu->frustum->group.group, 1, &offset);
+    box_gpu_queue_write_buffer(gpu->queue, gpu->debug->frustum_ring.buffer, offset, u, sizeof(*u));
+    box_gpu_pass_bind_group(pass, 0, gpu->debug->frustum_group.group, 1, &offset);
     box_gpu_pass_bind_pipeline(pass, pipeline);
     box_gpu_pass_draw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
     gpu->pending.draws ++;
