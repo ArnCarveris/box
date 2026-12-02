@@ -211,11 +211,13 @@ void box_gpu_light_init(
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_reflection_probe_t)
     };
-    gpu->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->cluster_layout);
-    gpu->no_lights = wgpuDeviceCreateBuffer(gpu->device, &empty);
-    gpu->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
-    gpu->no_clips = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+    box_gpu_lights_t *l = ecs_os_calloc_t(box_gpu_lights_t);
+    gpu->lights = l;
+    l->cluster_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    l->cluster_pipeline_layout = box_gpu_pipeline_layout1(gpu, l->cluster_layout);
+    l->none = wgpuDeviceCreateBuffer(gpu->device, &empty);
+    l->no_probes = wgpuDeviceCreateBuffer(gpu->device, &no_probes);
+    l->no_clips = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage,
         .size = sizeof(box_render_clip_t)
     });
@@ -224,12 +226,21 @@ void box_gpu_light_init(
 void box_gpu_light_fini(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_release(&gpu->cluster);
-    BOX_GPU_RELEASE(gpu->no_lights, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->no_clips, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->no_probes, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->cluster_layout, wgpuBindGroupLayoutRelease);
+    box_gpu_lights_t *l = gpu->lights;
+    if (!l) {
+        goto done;
+    }
+
+    box_gpu_compute_set_release(&l->cluster);
+    BOX_GPU_RELEASE(l->none, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->no_clips, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->no_probes, wgpuBufferRelease);
+    BOX_GPU_RELEASE(l->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(l->cluster_layout, wgpuBindGroupLayoutRelease);
+    ecs_os_free(l);
+    gpu->lights = NULL;
+done:
+    return;
 }
 
 /** Get the light buffer of a view.
@@ -561,8 +572,8 @@ WGPUBuffer box_gpu_cluster_buffer(
 static WGPUComputePipeline box_gpu_cluster_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_t *set = &gpu->cluster;
-    box_gpu_compute_entry_t entry = { gpu->cluster_pipeline_layout, "main" };
+    box_gpu_compute_set_t *set = &gpu->lights->cluster;
+    box_gpu_compute_entry_t entry = { gpu->lights->cluster_pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_CLUSTER, &entry, 1)
         ? set->pipelines[0] : NULL;
@@ -622,7 +633,7 @@ WGPUBuffer box_gpu_light_binding(
     box_gpu_buffer_t *b = box_gpu_light_buffer(gpu, v);
     *size = b ? b->size : sizeof(box_render_light_t);
 
-    return b ? b->buffer : gpu->no_lights;
+    return b ? b->buffer : gpu->lights->none;
 }
 
 /** Record the cluster pass of a view with explicit buffers, when it has point or spot lights or
@@ -667,11 +678,11 @@ static void box_gpu_light_cluster_with(
         { .binding = 2, .buffer = clusters, .size = size },
         {
             .binding = 3,
-            .buffer = p ? p->buffer : gpu->no_probes,
+            .buffer = p ? p->buffer : gpu->lights->no_probes,
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         }
     };
-    WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->cluster_layout, entries, 4);
+    WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->lights->cluster_layout, entries, 4);
     box_gpu_encoder_clear_buffer(encoder, clusters, 0, sizeof(uint32_t));
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "light clusters");
     box_gpu_compute_bind_pipeline(pass, pipeline);
@@ -826,7 +837,7 @@ static void box_gpu_light_entries(
         { .binding = 4, .sampler = gpu->shadow_sampler },
         {
             .binding = 5,
-            .buffer = p ? p->buffer : gpu->no_probes,
+            .buffer = p ? p->buffer : gpu->lights->no_probes,
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         },
         { .binding = 6, .textureView = cube->cube },
@@ -834,7 +845,7 @@ static void box_gpu_light_entries(
         { .binding = 8, .buffer = cube->sh, .size = wgpuBufferGetSize(cube->sh) },
         [11] = {
             .binding = 11,
-            .buffer = clips ? clips->buffer : gpu->no_clips,
+            .buffer = clips ? clips->buffer : gpu->lights->no_clips,
             .size = clips ? clips->size : sizeof(box_render_clip_t)
         },
         [14] = { .binding = 14, .textureView = ao ? ao : box_gpu_gtao_white(gpu) },

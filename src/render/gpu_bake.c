@@ -1056,7 +1056,7 @@ typedef struct box_gpu_bake_target_t {
                                      *   BOX_GPU_PROBE_SIZE for the L2 SH of cubemap slots */
     WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_SIZE per probe */
     uint32_t count;                 /**< Probes both buffers hold */
-    WGPUBuffer lights;              /**< Baked lights, gpu->no_lights for none */
+    WGPUBuffer lights;              /**< Baked lights, gpu->lights->none for none */
     uint64_t lights_size;           /**< Bytes of the light buffer */
 } box_gpu_bake_target_t;
 
@@ -1146,7 +1146,7 @@ static void box_gpu_bake_project(
             .stride = BOX_GPU_VOLUME_PROBE_SIZE,
             .visibility = volume->visibility,
             .count = volume->count,
-            .lights = baked ? baked->buffer : gpu->no_lights,
+            .lights = baked ? baked->buffer : gpu->lights->none,
             .lights_size = baked ? baked->size : sizeof(box_render_light_t)
         }, count, writes);
     ecs_os_mutex_lock(gpu->lock);
@@ -1205,7 +1205,7 @@ static bool box_gpu_bake_store(
             .stride = BOX_GPU_PROBE_SIZE,
             .visibility = cube->visibility,
             .count = cube->cubes,
-            .lights = gpu->no_lights,
+            .lights = gpu->lights->none,
             .lights_size = sizeof(box_render_light_t)
         }, count, writes);
 

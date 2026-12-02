@@ -10,6 +10,16 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** The cluster pass and the light bindings of the views without lights */
+typedef struct box_gpu_lights_t {
+    WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
+    WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
+    box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
+    WGPUBuffer none;                /**< Light buffer of a view whose light buffer is missing */
+    WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
+    WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
+} box_gpu_lights_t;
+
 /** Create the view group layout of the forward pass and fog grid compute (no storage textures):
  * view uniforms, lights, clusters, shadows, reflections, aerial perspective, environment, ambient
  * occlusion, cookie, opaque snapshot, planar images, planet lights, water and fog grid.
@@ -20,14 +30,15 @@
 WGPUBindGroupLayout box_gpu_light_layout(
     box_gpu_t *gpu);
 
-/** Create the layouts of the cluster pass and the empty light buffer.
+/** Create the light state of the backend: the layouts of the cluster pass and the empty light
+ * buffer.
  *
  * @param gpu The backend
  */
 void box_gpu_light_init(
     box_gpu_t *gpu);
 
-/** Release the pipeline, layouts and buffers of the cluster pass.
+/** Release the pipeline, layouts and buffers of the cluster pass and the light state.
  *
  * @param gpu The backend
  */

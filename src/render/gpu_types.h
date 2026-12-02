@@ -1026,14 +1026,10 @@ typedef struct box_gpu_t {
     ecs_map_t forward_previous;     /**< Forward pipelines of the modules a recompile replaced,
                                      *   by the same key, drawn with until the pipeline of the
                                      *   new module of their key exists */
+    struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
+                                     *   without lights (gpu_light.h) */
     WGPUBuffer view_buffer;         /**< Uniforms of the views of a target */
     int32_t view_capacity;          /**< Views the view buffer holds */
-    WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
-    WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
-    box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
-    WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
-    WGPUBuffer no_probes;           /**< Reflection probe buffer of a cluster pass without probes */
-    WGPUBuffer no_clips;            /**< Clip buffer of the views while no element clips */
     ecs_vec_t view_data;            /**< Bytes of the view uniforms of a target */
     ecs_vec_t lenses;               /**< box_gpu_lens_t per view slot of the target */
     ecs_vec_t view_unfogged;        /**< int32_t per view slot: the slot of a copy of its uniforms
@@ -1100,14 +1096,8 @@ typedef struct box_gpu_t {
     WGPUBuffer no_water_waves;      /**< A zero wave table, bound by the view groups before
                                      *   the main thread sent one: no waves */
     struct box_gpu_cull_t *cull;    /**< Cull pass state (gpu_cull.h) */
-    WGPUBindGroupLayout scatter_layout; /**< Bind group layout of the scatter pass */
-    WGPUPipelineLayout scatter_pipeline_layout; /**< Pipeline layout of the scatter pass */
-    box_gpu_compute_set_t scatter;  /**< Scatter pipeline */
-    WGPUBindGroupLayout compose_layout; /**< Bind group layout of the compose pass */
-    WGPUPipelineLayout compose_pipeline_layout; /**< Pipeline layout of the compose pass */
-    box_gpu_compute_set_t compose;  /**< Compose pipeline */
-    WGPUBuffer compose_sink;        /**< One writable record, the frame output of the compose of
-                                     *   a mover page without the frame stream */
+    struct box_gpu_scatter_t *scatter; /**< Scatter pass (gpu_scatter.c) */
+    struct box_gpu_compose_t *compose; /**< Compose pass (gpu_compose.c) */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
     ecs_vec_t mesh_pages;           /**< box_gpu_mesh_page_t, the pages of the mesh pool */
     uint64_t mesh_ids;              /**< Last id given to a mesh */

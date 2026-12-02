@@ -23,6 +23,13 @@
 /** Largest workgroup count of one dispatch dimension */
 #define BOX_GPU_SCATTER_GROUPS_MAX (65535)
 
+/** Layouts and pipeline of the scatter pass */
+typedef struct box_gpu_scatter_t {
+    WGPUBindGroupLayout layout;     /**< Bind group layout of the scatter pass */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the scatter pass */
+    box_gpu_compute_set_t set;      /**< Scatter pipeline */
+} box_gpu_scatter_t;
+
 void box_gpu_scatter_init(
     box_gpu_t *gpu)
 {
@@ -31,16 +38,26 @@ void box_gpu_scatter_init(
         box_gpu_entry_storage(1, WGPUShaderStage_Compute)
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 2, .entries = entries };
-    gpu->scatter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    gpu->scatter_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->scatter_layout);
+    gpu->scatter = ecs_os_calloc_t(box_gpu_scatter_t);
+    gpu->scatter->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    gpu->scatter->pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->scatter->layout);
 }
 
 void box_gpu_scatter_fini(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_release(&gpu->scatter);
-    BOX_GPU_RELEASE(gpu->scatter_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RELEASE(gpu->scatter_layout, wgpuBindGroupLayoutRelease);
+    box_gpu_scatter_t *s = gpu->scatter;
+    if (!s) {
+        goto done;
+    }
+
+    box_gpu_compute_set_release(&s->set);
+    BOX_GPU_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
+    ecs_os_free(s);
+    gpu->scatter = NULL;
+done:
+    return;
 }
 
 /** Get the scatter pipeline, created again when the scatter shader was recompiled; the
@@ -52,8 +69,8 @@ void box_gpu_scatter_fini(
 static WGPUComputePipeline box_gpu_scatter_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_compute_set_t *set = &gpu->scatter;
-    box_gpu_compute_entry_t entry = { gpu->scatter_pipeline_layout, "main" };
+    box_gpu_compute_set_t *set = &gpu->scatter->set;
+    box_gpu_compute_entry_t entry = { gpu->scatter->pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_SCATTER, &entry, 1)
         ? set->pipelines[0] : NULL;
@@ -88,7 +105,7 @@ static uint32_t box_gpu_scatter_one(
         { .binding = 1, .buffer = dst->buffer, .offset = 0, .size = dst->size }
     };
     WGPUBindGroupDescriptor desc = {
-        .layout = gpu->scatter_layout,
+        .layout = gpu->scatter->layout,
         .entryCount = 2,
         .entries = entries
     };
