@@ -105,15 +105,6 @@ struct Material {
     // (world X and Z), the phase of the flow mapping (0..1 over WATER_FLOW_PERIOD seconds) and
     // WATER_FLOW_TEXTURES (vo_water_flow)
     distortion_flags: u32,
-    // The Wind of a WindSway material (Scene.wind), all 0 without one: its normalized world X and
-    // Z direction, the wrapped world offset of its gust field, its speed, gust (0..1), 1 over its
-    // gust scale and the phase of its sway (0..1)
-    wind_direction: vec2f,
-    wind_offset: vec2f,
-    wind_speed: f32,
-    wind_gust: f32,
-    wind_frequency: f32,
-    wind_sway: f32,
     // WindSway bend, height, base, flutter and flutter reach, and the phase of its flutter (0..1)
     wind_bend: f32,
     wind_height: f32,
@@ -149,6 +140,26 @@ struct Material {
     // phase of its sway (y).
     motion: array<vec4f, 4>,
 };
+
+// The Wind of the frame (Scene.wind), which record 0 holds (box_render_material_clock_t): its
+// normalized world X and Z direction, the wrapped world offset of its gust field, its speed,
+// gust (0..1), 1 over its gust scale and the phase of its sway (0..1).
+struct FrameWind {
+    direction: vec2f,
+    offset: vec2f,
+    speed: f32,
+    gust: f32,
+    frequency: f32,
+    sway: f32,
+};
+
+// The Wind of the frame, which every WindSway material sways in.
+fn frame_wind() -> FrameWind {
+    let c0 = materials[0].motion[0];
+    let c1 = materials[0].motion[1];
+    let c2 = materials[0].motion[2];
+    return FrameWind(c1.xy, c0.zw, c1.z, c1.w, c2.x, c2.y);
+}
 
 // Water.scatter_color of a Water record, display encoded, r | g << 8 | b << 16, 0 without a
 // scatter.
@@ -265,8 +276,8 @@ fn revealed(edge: f32, pixel: vec2f) -> bool {
 // Record of a material id at the time of the frame; an id past the table reads the default
 // material of slot 0. The words that change with the time are packed for the epoch of the
 // table and moved on here by their motion words times the clock of the frame, which record 0
-// holds, so the CPU packs a record only when its material changes. The Wind of a WindSway
-// record is that of the frame.
+// holds, so the CPU packs a record only when its material changes. A WindSway record reads the
+// Wind of the frame with frame_wind.
 fn material_fetch(id: u32) -> Material {
     let at = select(0u, id, id < arrayLength(&materials));
     var m = materials[at];
@@ -296,14 +307,6 @@ fn material_fetch(id: u32) -> Material {
         m.distortion_phase = fract(m.distortion_phase + rates.z * t);
     }
     if ((m.flags & 1u) != 0u) {
-        let c1 = materials[0].motion[1];
-        let c2 = materials[0].motion[2];
-        m.wind_offset = c0.zw;
-        m.wind_direction = c1.xy;
-        m.wind_speed = c1.z;
-        m.wind_gust = c1.w;
-        m.wind_frequency = c2.x;
-        m.wind_sway = c2.y;
         m.wind_flutter_phase = fract(m.wind_flutter_phase + rates.w * c0.y);
         m.wind_branch_phase = fract(m.wind_branch_phase + m.motion[3].x * c0.y);
     }

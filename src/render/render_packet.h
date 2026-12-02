@@ -1999,13 +1999,6 @@ typedef struct box_render_material_t {
                                      *   flow, 0 without */
         };
     };
-    float wind_direction[2]; /**< Normalized world X and Z the Wind blows toward, of a record
-                             *   with a WindSway (Scene.wind), 0 without one */
-    float wind_offset[2];   /**< Wrapped world X and Z offset of the gust field, 0 without one */
-    float wind_speed;       /**< Wind.speed, 0 without a WindSway or when calm */
-    float wind_gust;        /**< Wind.gust clamped to 0..1, 0 without a WindSway */
-    float wind_frequency;   /**< 1 over Wind.gust_scale, 0 without a WindSway */
-    float wind_sway;        /**< Phase of the sway of the Wind, 0..1, 0 without a WindSway */
     float wind_bend;        /**< WindSway.bend, 0 without one or when not finite */
     float wind_height;      /**< WindSway.height, at least BOX_RENDER_WIND_MIN, 0 without one */
     float wind_base;        /**< WindSway.base relative to the render origin, or as it is
@@ -3013,8 +3006,6 @@ typedef struct box_render_wind_t {
     float sway;             /**< Phase of the sway, 0..1 */
     double time;            /**< Seconds the wind was advanced */
     double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
-    double origin_y;        /**< Y of the render origin, which the WindSway.base of a record
-                             *   is made relative to */
 } box_render_wind_t;
 
 /** Vectors of a packet, box_render_packet_t.vecs */

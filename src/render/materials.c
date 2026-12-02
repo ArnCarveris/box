@@ -336,10 +336,7 @@ void box_draws_material_epoch(
 {
     material->time = m->epoch;
     if (material->sway) {
-        material->wind.offset[0] = 0.0f;
-        material->wind.offset[1] = 0.0f;
-        material->wind.sway = 0.0f;
-        material->wind.clock = m->clock_epoch;
+        material->wind_clock = m->clock_epoch;
     }
 }
 
@@ -1247,10 +1244,6 @@ void box_draws_material_of(
         uint32_t features = box_materials_features(world, owner);
         out->scroll = features & BOX_RENDER_FEATURE_TEXTURE_SCROLL ? out->scroll : NULL;
         out->sway = features & BOX_RENDER_FEATURE_WIND ? out->sway : NULL;
-        if (out->sway) {
-            box_render_wind_frame(world, &out->wind);
-        }
-
         out->water = features & BOX_RENDER_FEATURE_WATER ? out->water : NULL;
         out->waves = out->water ? out->waves : NULL;
         out->flow = out->water ? out->flow : NULL;

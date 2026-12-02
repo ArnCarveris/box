@@ -144,8 +144,8 @@ fn wind_branch_phase(pivot: vec3f) -> f32 {
 // How much the local gust stirs a branch or a leaf, 0..1: the gust factor g over its top
 // 1 + gust, squared, so the swing and the flutter grow as a gust passes and settle between
 // gusts; 1 in a steady wind.
-fn wind_stir(g: f32, m: Material) -> f32 {
-    let e = clamp(g / (1.0 + m.wind_gust), 0.0, 1.0);
+fn wind_stir(g: f32, w: FrameWind) -> f32 {
+    let e = clamp(g / (1.0 + w.gust), 0.0, 1.0);
     return e * e;
 }
 
@@ -154,16 +154,17 @@ fn wind_stir(g: f32, m: Material) -> f32 {
 // The branch leans about the horizontal axis across the wind by the strength of g and swings
 // around its lean at level times the branch frequency, offset by its phase and travelling along
 // the wind like the sway, by as much as the gust stirs it, and swings less about the wind axis.
-fn wind_turn(pivot: vec3f, level: f32, stiffness: f32, phase0: f32, g: f32, m: Material) -> vec4f {
+fn wind_turn(pivot: vec3f, level: f32, stiffness: f32, phase0: f32, g: f32, m: Material,
+    w: FrameWind) -> vec4f {
     var result = vec4f(0.0, 0.0, 0.0, 1.0);
     let free = 1.0 - clamp(stiffness, 0.0, 1.0);
     if (level >= 1.0 && free > 0.0 && m.wind_branch != 0.0) {
-        let dir = m.wind_direction;
-        let strength = m.wind_speed * g;
-        let stir = wind_stir(g, m);
+        let dir = w.direction;
+        let strength = w.speed * g;
+        let stir = wind_stir(g, w);
         let amount = m.wind_branch * free * clamp(strength / WIND_FULL, 0.0, 1.0);
         let phase = WIND_TAU * (level * m.wind_branch_phase + phase0) -
-            0.5 * dot(pivot.xz, dir) * m.wind_frequency;
+            0.5 * dot(pivot.xz, dir) * w.frequency;
         let along = WIND_BRANCH_LEAN + (1.0 - WIND_BRANCH_LEAN) * stir * sin(phase);
         let cross = WIND_BRANCH_CROSS * stir * sin(2.0 * phase + 1.3);
         // A turn about (dir.y, 0, -dir.x) moves the vertices above the pivot along the wind, one
@@ -207,18 +208,19 @@ fn wind_pivot_cells() -> array<vec3f, 4> {
 
 // Whether a material moves its vertices: it has a WindSway and the wind blows.
 fn wind_sways(m: Material) -> bool {
-    return (m.flags & WIND_PRESENT) != 0u && m.wind_speed > 0.0;
+    return (m.flags & WIND_PRESENT) != 0u && frame_wind().speed > 0.0;
 }
 
 // The move of a vertex at a world position of a shape placed by model, whose origin is its
-// translation, by the WindSway and the wind of its material; wind_sways(m) is true. absolute is
-// the render origin, which the phase of the flutter takes.
+// translation, by the WindSway of its material and the Wind of the frame; wind_sways(m) is
+// true. absolute is the render origin, which the phase of the flutter takes.
 fn wind_move(world: vec3f, model: mat4x4f, m: Material, absolute: RenderOrigin) -> WindMove {
     let origin = model[3].xyz;
     let pivots = wind_pivots(m);
-    let dir = m.wind_direction;
+    let w = frame_wind();
+    let dir = w.direction;
     let across = vec2f(-dir.y, dir.x);
-    let phase = WIND_TAU * m.wind_sway - 0.5 * dot(world.xz, dir) * m.wind_frequency;
+    let phase = WIND_TAU * w.sway - 0.5 * dot(world.xz, dir) * w.frequency;
     let along = 1.0 + WIND_SWAY * sin(phase);
     let cross = WIND_CROSS * sin(2.0 * phase + 1.3);
 
@@ -228,9 +230,9 @@ fn wind_move(world: vec3f, model: mat4x4f, m: Material, absolute: RenderOrigin) 
     let t = clamp(h / m.wind_height, 0.0, 1.0);
     // The gust at the vertex, or with pivots at the origin of the shape, read further downwind
     // higher up so the top follows the lower part
-    let gust_at = select(world.xz, origin.xz, pivots) + dir * (WIND_LAG * m.wind_speed * t);
-    let g = wind_gust(gust_at, m.wind_offset, dir, m.wind_frequency, m.wind_gust);
-    let strength = m.wind_speed * g;
+    let gust_at = select(world.xz, origin.xz, pivots) + dir * (WIND_LAG * w.speed * t);
+    let g = wind_gust(gust_at, w.offset, dir, w.frequency, w.gust);
+    let strength = w.speed * g;
     let amount = m.wind_bend * strength;
     let bend = amount * t * t;
     let d = dir * (bend * along) + across * (bend * cross);
@@ -260,7 +262,7 @@ fn wind_move(world: vec3f, model: mat4x4f, m: Material, absolute: RenderOrigin) 
             }
             let rest = cells[k] / WIND_GRID;
             let pivot = (model * vec4f(rest, 1.0)).xyz;
-            let turn = wind_turn(pivot, at, stiffness[k], wind_branch_phase(rest), g, m);
+            let turn = wind_turn(pivot, at, stiffness[k], wind_branch_phase(rest), g, m, w);
             moved = pivot + wind_rotate(moved - pivot, turn);
             o.turn = wind_compose(turn, o.turn);
         }
@@ -272,7 +274,7 @@ fn wind_move(world: vec3f, model: mat4x4f, m: Material, absolute: RenderOrigin) 
             reach = weight;
         }
         // A leaf flutters by the gust that bends it
-        let size = m.wind_flutter * clamp(strength / WIND_FULL, 0.0, 1.0) * wind_stir(g, m) *
+        let size = m.wind_flutter * clamp(strength / WIND_FULL, 0.0, 1.0) * wind_stir(g, w) *
             reach;
         let q = dot(world, WIND_FLUTTER_AXIS) + WIND_FLUTTER_PERIOD *
             origin_phase_dot(absolute, WIND_FLUTTER_AXIS / WIND_FLUTTER_PERIOD);

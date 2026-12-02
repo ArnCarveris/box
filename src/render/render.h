@@ -541,18 +541,21 @@ void box_render_wind_frame(
     const ecs_world_t *world,
     box_render_wind_t *out);
 
-/** Pack the WindSway fields of a material record: the wind of the frame and the sway, the flutter
- * and branch phases computed from the time of the wind in double precision; all 0 without a
- * sway.
+/** Pack the WindSway fields of a material record: the sway, and the flutter and branch phases
+ * computed from the wind clock in double precision; all 0 without a sway. The wind of the frame
+ * is not in the record: the shaders read it from record 0.
  *
  * @param out The record
  * @param sway The WindSway, NULL for none
- * @param wind The wind of the frame
+ * @param clock The wind clock (WindStatus.clock) the phases are packed for
+ * @param origin_y Y of the render origin, which a WindSway.base without local_base is made
+ *     relative to
  */
 void box_render_wind_pack(
     box_render_material_t *out,
     const WindSway *sway,
-    const box_render_wind_t *wind);
+    double clock,
+    double origin_y);
 
 /** Largest world distance a WindSway moves a vertex in a wind, which the bounds of its shapes
  * grow by: the bend along and across the wind at the strongest gust and sway (the drop that keeps

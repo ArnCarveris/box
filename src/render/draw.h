@@ -333,7 +333,8 @@ typedef struct box_draw_material_t {
     float caustics_frame[2];    /**< Offset of the water frame of the caustics in cells, wrapped
                                  *   (box_draws_water_caustics_frame), 0 for still water */
     const WindSway *sway;       /**< Wind sway of a 3D shape, ignored by 2D shapes */
-    box_render_wind_t wind;     /**< Wind of the frame the sway is packed with, read with sway */
+    double wind_clock;          /**< Wind clock the phases of the sway are packed for, read
+                                 *   with sway */
     const VertexReveal *reveal; /**< Hides the parts of a 3D mesh by its per vertex data, ignored
                                  *   by 2D shapes */
     const VertexOcclusion *occlusion; /**< Occludes the indirect light of a 3D mesh by its per
@@ -412,7 +413,7 @@ typedef struct box_draw_transition_material_t {
     VertexOcclusion occlusion; /**< VertexOcclusion, which has no transition: the record keeps
                              *   it */
     bool occluded;          /**< The material has a VertexOcclusion */
-    box_render_wind_t wind; /**< Wind of the frame the sway was packed with */
+    double wind_clock;      /**< Wind clock the phases of the sway were packed for */
     Opacity opacity;        /**< Opacity of the shape itself */
     Tint tint;              /**< Tint of the shape itself */
     box_draw_tint_t inherited; /**< Tints of the ancestors, when tinted */

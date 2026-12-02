@@ -755,7 +755,7 @@ static void box_draws_material_pack_wind(
     box_render_material_t *out,
     const box_draw_material_t *material)
 {
-    box_render_wind_pack(out, material->sway, &material->wind);
+    box_render_wind_pack(out, material->sway, material->wind_clock, material->origin[1]);
     box_draws_reveal_pack(out, material->shape2d ? NULL : material->reveal);
     box_draws_occlusion_pack(out, material->shape2d ? NULL : material->occlusion);
 }

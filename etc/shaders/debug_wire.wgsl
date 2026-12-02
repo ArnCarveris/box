@@ -48,8 +48,8 @@ struct WireOut {
     @location(1) @interpolate(flat) single: vec3u,
 };
 
-// m: the material of the instance, moving the vertex by the wind with wind.
-fn wire_place(index: u32, slot: u32, m: Material, wind: bool) -> Placed {
+// The placement of a vertex of the wire mesh by the instance of a slot.
+fn wire_place(index: u32, slot: u32) -> Placed {
     let base = index * WIRE_VERTEX_FLOATS;
     var v: VertexIn;
     v.vertex = index;
@@ -58,8 +58,13 @@ fn wire_place(index: u32, slot: u32, m: Material, wind: bool) -> Placed {
         wire_vertices[base + 5u]);
     v.uv = vec2f(wire_vertices[base + 6u], wire_vertices[base + 7u]);
     v.slot = slot;
-    let p = place(v);
-    if (wind && wind_sways(m)) {
+    return place(v);
+}
+
+// wire_place moved by the wind of the frame with m, the material of the instance.
+fn wire_place_wind(index: u32, slot: u32, m: Material) -> Placed {
+    let p = wire_place(index, slot);
+    if (wind_sways(m)) {
         return place_wind(p, m);
     }
     return p;
@@ -71,7 +76,7 @@ fn wire_place_data(index: u32, slot: u32, m: Material) -> Placed {
     let d = index * WIRE_DATA_VECS;
     wind_vertex_data(wire_data[d], wire_data[d + 2u], wire_data[d + 3u]);
     skin_vertex_data(wire_data[d], wire_data[d + 1u], materials[0].motion[2].zw);
-    return wire_place(index, slot, m, true);
+    return wire_place_wind(index, slot, m);
 }
 
 // Whether the triangle a, b, c of world positions faces the camera.
@@ -126,13 +131,12 @@ fn wire_vertex(i: u32, corners: array<u32, 6>, placed: array<vec4f, 6>, pos: vec
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @location(0) slot: u32) -> WireOut {
-    var m: Material;
     var c = wire_corners(i);
     var world: array<vec4f, 6>;
     var pos = vec4f(0.0);
     for (var k = 0u; k < 6u; k++) {
         if (c[k] != WIRE_NONE) {
-            let p = wire_place(c[k], slot, m, false);
+            let p = wire_place(c[k], slot);
             world[k] = p.world;
             pos = select(pos, p.pos, k == i % 3u);
         }
@@ -147,7 +151,7 @@ fn wire_vertex(i: u32, corners: array<u32, 6>, placed: array<vec4f, 6>, pos: vec
     var pos = vec4f(0.0);
     for (var k = 0u; k < 6u; k++) {
         if (c[k] != WIRE_NONE) {
-            let p = wire_place(c[k], slot, m, true);
+            let p = wire_place_wind(c[k], slot, m);
             world[k] = p.world;
             pos = select(pos, p.pos, k == i % 3u);
         }
