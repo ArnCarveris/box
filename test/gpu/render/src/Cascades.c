@@ -44,72 +44,30 @@ void Cascades_off_no_pass(void) {
         .debug = {.cascades = false},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 128, .height = 128, .write_to_file = "cascades_off.png",
-        .resolution_scale = 1});
+    ecs_set(world, s, Surface, {.width = 128, .height = 128, .resolution_scale = 1});
 
-    for (i = 0; i < 4; i ++) {
+    for (int32_t pass = 0; pass < 2; pass ++) {
+        if (pass == 1) {
+            View *v = ecs_get_mut(world, view, View);
+            v->shadows.enabled = false;
+            v->debug.cascades = true;
+            ecs_modified(world, view, View);
+        }
+
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+        }
+
+        box_render_gpu_stats_t before, after;
+        box_render_gpu_stats(world, &before);
         ecs_progress(world, 0);
         box_render_sync(world);
+        box_render_gpu_stats(world, &after);
+        test_int(after.debug_passes - before.debug_passes, 0);
+        test_int(after.errors, 0);
+        test_int(after.shader_errors, 0);
     }
-
-    box_render_gpu_stats_t before, after;
-    box_render_gpu_stats(world, &before);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 0);
-    test_int(after.errors, 0);
-    test_int(after.shader_errors, 0);
-    ecs_fini(world);
-}
-
-void Cascades_no_shadows_no_pass(void) {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
-    int32_t i;
-
-    ecs_singleton_set(world, AmbientLight, {.intensity = 1});
-    ecs_entity_t sun = ecs_new(world);
-    ecs_set(world, sun, Rotation, {GLM_PI_2f - 0.1f, 0, 0});
-    ecs_set(world, sun, DirectionalLight, {.intensity = 1});
-    ecs_entity_t floor = ecs_new(world);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {400, 0.2f, 400});
-    ecs_set(world, floor, Rgb, {128, 128, 128});
-    ecs_set(world, floor, PbrMaterial, {.roughness = 1});
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 2, 0});
-    ecs_set(world, camera, Rotation, {0, 0, 0});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 1, .far_ = 1000});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera,
-        .lighting = {.enabled = true, .depth_prepass = true},
-        .shadows = {.enabled = false, .cascades = 2, .resolution = 512, .max_distance = 40,
-            .split_lambda = 1, .filter_size = 3, .interval = {1, 1}},
-        .debug = {.cascades = true},
-        .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-    ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 128, .height = 128, .write_to_file = "cascades_no_shadows.png",
-        .resolution_scale = 1});
-
-    for (i = 0; i < 4; i ++) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-    }
-
-    box_render_gpu_stats_t before, after;
-    box_render_gpu_stats(world, &before);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    box_render_gpu_stats(world, &after);
-    test_int(after.debug_passes - before.debug_passes, 0);
-    test_int(after.errors, 0);
-    test_int(after.shader_errors, 0);
     ecs_fini(world);
 }
 

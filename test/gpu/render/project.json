@@ -102,7 +102,6 @@
                 "id": "Cascades",
                 "testcases": [
                     "off_no_pass",
-                    "no_shadows_no_pass",
                     "tint_per_cascade",
                     "tint_beyond_distance",
                     "tint_removed",
