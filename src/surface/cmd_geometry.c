@@ -782,6 +782,30 @@ done:
     return result;
 }
 
+/** Initialize a check with the default thresholds and empty lists.
+ *
+ * @param c The check
+ * @param world The world
+ */
+static void box_cmd_geometry_check_init(
+    box_cmd_geometry_check_t *c,
+    ecs_world_t *world)
+{
+    *c = (box_cmd_geometry_check_t){
+        .world = world,
+        .tolerance = BOX_CMD_GEOMETRY_TOLERANCE,
+        .area = BOX_CMD_GEOMETRY_AREA,
+        .max = BOX_CMD_GEOMETRY_MAX
+    };
+    ecs_vec_init_t(NULL, &c->tris, box_cmd_geometry_tri_t, 0);
+    ecs_vec_init_t(NULL, &c->shapes, box_cmd_geometry_shape_t, 0);
+    ecs_vec_init_t(NULL, &c->findings, box_cmd_geometry_finding_t, 0);
+    ecs_vec_init_t(NULL, &c->list_a, int32_t, 0);
+    ecs_vec_init_t(NULL, &c->list_b, int32_t, 0);
+    ecs_vec_init_t(NULL, &c->box_a, box_cmd_geometry_box_t, 0);
+    ecs_vec_init_t(NULL, &c->box_b, box_cmd_geometry_box_t, 0);
+}
+
 /** Free a check.
  *
  * @param c The check
@@ -909,14 +933,10 @@ char* box_cmd_geometry_check(
     int32_t argc,
     const char **argv)
 {
-    box_cmd_geometry_check_t c = {
-        .world = world,
-        .tolerance = BOX_CMD_GEOMETRY_TOLERANCE,
-        .area = BOX_CMD_GEOMETRY_AREA,
-        .max = BOX_CMD_GEOMETRY_MAX
-    };
+    box_cmd_geometry_check_t c;
     ecs_strbuf_t out = ECS_STRBUF_INIT;
     char *result = NULL;
+    box_cmd_geometry_check_init(&c, world);
     if (box_cmd_geometry_args(&c, argc, argv)) {
         goto done;
     }
