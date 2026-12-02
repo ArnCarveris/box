@@ -14,6 +14,8 @@
  * of the playback clock, once and then its last key or with loop, across its wraps.
  *
  * @param timeline The ParticleTimeline of the emitter, NULL for none
+ * @param valid Whether its rate curve is valid (box_particle_clock_curve_valid), checked once
+ *        when it was set
  * @param t0 Playback microseconds before the frame
  * @param t1 Playback microseconds after the frame
  * @param delta Seconds of the frame, the result without a curve
@@ -21,6 +23,7 @@
  */
 double box_particle_timeline_seconds(
     const ParticleTimeline *timeline,
+    bool valid,
     uint64_t t0,
     uint64_t t1,
     double delta);
@@ -28,11 +31,14 @@ double box_particle_timeline_seconds(
 /** Get the multiplier of the start speed of a ParticleTimeline at a time of the playback clock.
  *
  * @param timeline The ParticleTimeline of the emitter, NULL for none
+ * @param valid Whether its speed curve is valid (box_particle_clock_curve_valid), checked once
+ *        when it was set
  * @param time Microseconds of the playback clock
  * @return The multiplier, 1 without a curve
  */
 float box_particle_timeline_speed(
     const ParticleTimeline *timeline,
+    bool valid,
     uint64_t time);
 
 #endif

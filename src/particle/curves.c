@@ -178,12 +178,13 @@ float box_particle_clock_t(
 
 float box_particle_clock_curve(
     const ParticleCurve *curve,
+    bool valid,
     bool loop,
     float t)
 {
     Curve view = { .kind = curve->kind, .keys = curve->keys };
     float result = 1.0f;
-    if (ecs_vec_count(&curve->keys) && box_particle_clock_curve_valid(curve)) {
+    if (valid && ecs_vec_count(&curve->keys)) {
         result = box_curve_loop_value(&view, loop ? 1.0f : 0.0f, t, 1.0f);
         result = isfinite(result) ? result : 1.0f;
     }

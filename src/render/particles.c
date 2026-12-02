@@ -67,6 +67,11 @@ typedef struct box_particle_pool_t {
     bool stopped;           /**< ParticleStopped since the last frame it played */
     bool curved;            /**< The emitter had ParticleCurves or ParticleMotion in the last
                              *   frame; else the extract reads neither curves nor motion */
+    bool clocks_stale;      /**< ParticleTimeline or ParticleLight was set since rate_valid,
+                             *   speed_valid and light_valid were checked */
+    bool rate_valid;        /**< The rate curve of its ParticleTimeline is valid */
+    bool speed_valid;       /**< The speed curve of its ParticleTimeline is valid */
+    bool light_valid;       /**< The curve of its ParticleLight is valid */
     uint32_t next;          /**< Spawn index of the next particle */
     int32_t live;           /**< Particles alive */
     uint32_t used;          /**< Slots from the start that were handed out */
@@ -481,6 +486,7 @@ static box_particle_pool_t* box_particles_pool_new(
     result->max = max;
     result->capacity = box_particles_class(max);
     result->card = card;
+    result->clocks_stale = true;
     ecs_vec_init_t(NULL, &result->deaths, box_particle_death_t, 0);
     ecs_vec_init_t(NULL, &result->free_slots, uint32_t, 0);
     box_particles_range_alloc(s, p, result);
@@ -1237,9 +1243,30 @@ static uint32_t box_particles_texture(
     return result;
 }
 
+/** Check the curves of the ParticleTimeline and of the ParticleLight of an emitter, when either
+ * was set since they were checked.
+ *
+ * @param pool The pool of the emitter
+ * @param timeline Its ParticleTimeline, NULL for none
+ * @param light Its ParticleLight, NULL for none
+ */
+static void box_particles_clocks(
+    box_particle_pool_t *pool,
+    const ParticleTimeline *timeline,
+    const ParticleLight *light)
+{
+    if (pool->clocks_stale) {
+        pool->rate_valid = timeline && box_particle_clock_curve_valid(&timeline->rate);
+        pool->speed_valid = timeline && box_particle_clock_curve_valid(&timeline->speed);
+        pool->light_valid = light && box_particle_clock_curve_valid(&light->curve);
+        pool->clocks_stale = false;
+    }
+}
+
 /** Get the intensity a ParticleLight gives its light.
  *
  * @param light The ParticleLight
+ * @param valid Whether its curve is valid
  * @param time Microseconds of the playback clock
  * @param stopped Whether the emitter stopped since it last played
  * @param faded Microseconds of stopped frames since it stopped
@@ -1247,6 +1274,7 @@ static uint32_t box_particles_texture(
  */
 static float box_particles_light_value(
     const ParticleLight *light,
+    bool valid,
     uint64_t time,
     bool stopped,
     uint64_t faded)
@@ -1256,7 +1284,7 @@ static float box_particles_light_value(
     float result = light->intensity, t;
     if (period) {
         t = box_particle_clock_t(light->loop, period, time);
-        result *= box_particle_clock_curve(&light->curve, light->loop, t);
+        result *= box_particle_clock_curve(&light->curve, valid, light->loop, t);
     }
 
     if (stopped) {
@@ -1354,12 +1382,17 @@ static void box_particles_emitter(
     uint64_t faded = UINT64_MAX;
     bool moves;
     vec3 velocity;
+    if (pool) {
+        box_particles_clocks(pool, timeline, lights->light);
+    }
+
     if (max <= 0) {
         goto done;
     }
 
     if (!pool) {
         pool = box_particles_pool_new(s, p, e, max, card);
+        box_particles_clocks(pool, timeline, lights->light);
     } else if (pool->max != max || pool->card != card) {
         box_particles_range_free(s, p, pool);
         box_particles_empty(pool);
@@ -1424,7 +1457,8 @@ static void box_particles_emitter(
         uint64_t t0 = pool->time;
         pool->time += delta_us;
         count = box_particles_owed(pool, emitter,
-            box_particle_timeline_seconds(timeline, t0, pool->time, f->delta),
+            box_particle_timeline_seconds(timeline, pool->rate_valid, t0, pool->time,
+                f->delta),
             box_particles_bursts_owed(s, e, t0, pool->time, !pool->started));
         pool->started = true;
     }
@@ -1470,7 +1504,7 @@ static void box_particles_emitter(
         box_render_particles_collision(world, collision, transform, &ground), velocity,
         age_us ? f->delta : 0.0f, scale, &entry->block);
     if (timeline) {
-        float speed = box_particle_timeline_speed(timeline, pool->time);
+        float speed = box_particle_timeline_speed(timeline, pool->speed_valid, pool->time);
         entry->block.speed[0] *= speed;
         entry->block.speed[1] *= speed;
     }
@@ -1525,8 +1559,10 @@ done:
     }
 
     if (lights->light) {
+        bool valid = pool
+            ? pool->light_valid : box_particle_clock_curve_valid(&lights->light->curve);
         box_particles_light_write(lights,
-            box_particles_light_value(lights->light, time, stopped, faded));
+            box_particles_light_value(lights->light, valid, time, stopped, faded));
     }
 }
 
@@ -1792,11 +1828,41 @@ void box_render_particles_init(
     ecs_singleton_set(world, RenderParticles, { s });
 }
 
+/** Observer of a set ParticleTimeline or ParticleLight: the pool of the emitter checks its clock
+ * curves again.
+ *
+ * @param it The iterator
+ */
+static void box_particles_clocks_set(
+    ecs_iter_t *it)
+{
+    box_render_particles_t *s = box_particles_state(it->world);
+    int32_t i;
+    for (i = 0; s && i < it->count; i ++) {
+        box_particle_pool_t *pool = ecs_map_get_deref(
+            &s->by_entity, box_particle_pool_t, it->entities[i]);
+        if (pool) {
+            pool->clocks_stale = true;
+        }
+    }
+}
+
 void box_render_particles_import(
     ecs_world_t *world)
 {
     box_render_particles_t *s = box_particles_state(world);
     if (s && !s->emitters) {
+        const ecs_entity_t clocks[] = { ecs_id(ParticleTimeline), ecs_id(ParticleLight) };
+        int32_t i;
+        for (i = 0; i < 2; i ++) {
+            ecs_observer(world, {
+                .query.terms = {{ .id = clocks[i] }},
+                .events = { EcsOnSet },
+                .callback = box_particles_clocks_set
+            });
+        }
+
+
         s->emitters = ecs_query(world, {
             .entity = ecs_entity(world, { .name = "ParticleEmitters" }),
             .terms = {
