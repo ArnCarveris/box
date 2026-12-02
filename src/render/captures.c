@@ -223,6 +223,7 @@ static void box_render_capture_send(
     desc->height = desc->render_height = d->height;
 
     glm_mat4_inv(view.camera_transform, view.view_matrix);
+    box_render_view_frustum(&view);
     view.clear = d->clear;
     view.target = handle;
     box_render_view_t *v = box_render_packet_view(p);

@@ -875,11 +875,36 @@ void box_render_star_sample(
     uint32_t index,
     box_render_star_t *out);
 
-/** Check whether a sphere may reach into the frustum of a view.
+/** Fill the frustum of a view from the camera it culls with, once its camera, its view matrix
+ * and its frozen camera are set.
  *
- * A camera that follows the aspect of its surface is tested with a wide aspect of 4, an
- * orthographic one sized by its surface only by its depth range, so a sphere the view may see
- * is never left out.
+ * A camera that follows the aspect of its surface gets a wide aspect of 4, an orthographic one
+ * sized by its surface only its near and far planes, so a shape the view may see is never left
+ * out.
+ *
+ * @param v The view
+ */
+void box_render_view_frustum(
+    box_render_view_t *v);
+
+/** Check whether a sphere or a box may be in a frustum: whether it is on the inner side of
+ * every plane, by the radius of the sphere or the extent of the box along the normal.
+ *
+ * @param f The frustum
+ * @param center World center of the shape
+ * @param radius Radius of the sphere, used without axes
+ * @param axes Unit axes of the box, NULL for a sphere
+ * @param extent Half size of the box along its axes, used with axes
+ * @return Whether the shape is not entirely outside a plane of the frustum
+ */
+bool box_render_frustum_sees(
+    const box_render_frustum_t *f,
+    const float *center,
+    float radius,
+    const vec4 *axes,
+    const float *extent);
+
+/** Check whether a sphere may reach into the frustum of a view (box_render_view_frustum).
  *
  * @param v The view
  * @param center World center of the sphere

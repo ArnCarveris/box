@@ -14,9 +14,6 @@
 /** Projected diameter in pixels below which the range sphere of a light is culled */
 #define BOX_LIGHTS_CULL_PIXELS (2.0f)
 
-/** Aspect ratio a camera that follows its surface is assumed to have at most */
-#define BOX_LIGHTS_CULL_ASPECT (4.0f)
-
 /** Get the largest height in pixels a view renders at, of every surface.
  *
  * @param world The world
@@ -41,7 +38,7 @@ done:
     return result;
 }
 
-/** Write the cull view of a view: the planes of its frustum, the position of its camera and its
+/** Write the cull view of a view: the frustum of the view, the position of its camera and its
  * pixels per unit.
  *
  * @param v The view
@@ -54,29 +51,7 @@ static void box_lights_cull_view(
     box_light_cull_view_t *out)
 {
     const Camera *c = box_render_view_cull_camera(v);
-    bool sides = !c->ortho || c->ortho_scale <= 0;
-    float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_LIGHTS_CULL_ASPECT;
-    mat4 proj, m;
-    int32_t i, j;
-    box_camera_projection(c, aspect, 1.0f, proj);
-    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
-    out->plane_count = 0;
-    for (i = sides ? 0 : 4; i < 6; i ++) {
-        vec4 plane;
-        for (j = 0; j < 4; j ++) {
-            if (i < 4) {
-                plane[j] = m[j][3] + ((i & 1) ? -1.0f : 1.0f) * m[j][i / 2];
-            } else {
-                plane[j] = i == 4 ? m[j][3] - m[j][2] : m[j][2];
-            }
-        }
-
-        float len = sqrtf(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
-        if (len > 1e-12f) {
-            glm_vec4_scale(plane, 1.0f / len, out->planes[out->plane_count ++]);
-        }
-    }
-
+    out->frustum = v->frustum;
     glm_vec3_copy(box_render_view_cull_transform(v)[3], out->eye);
     out->pixels = 0.0f;
     if (!c->ortho && height > 0 && c->fov > 0) {
@@ -118,14 +93,7 @@ static bool box_lights_cull_sees(
     const float *center,
     float radius)
 {
-    bool result = true;
-    int32_t i;
-    for (i = 0; i < cv->plane_count && result; i ++) {
-        const float *plane = cv->planes[i];
-        result = plane[0] * center[0] + plane[1] * center[1] + plane[2] * center[2] +
-            plane[3] >= -radius;
-    }
-
+    bool result = box_render_frustum_sees(&cv->frustum, center, radius, NULL, NULL);
     if (result && cv->pixels > 0) {
         float dist = glm_vec3_distance(ECS_CONST_CAST(float*, cv->eye),
             ECS_CONST_CAST(float*, center));

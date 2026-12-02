@@ -1040,6 +1040,7 @@ static void box_impostor_send(
         v.cull.min_dimension = 0;
         glm_mat4_copy(view_matrix, v.view_matrix);
         glm_mat4_inv(view_matrix, v.camera_transform);
+        box_render_view_frustum(&v);
         v.target = handle;
         v.impostor = c + 1;
         *box_render_packet_view(p) = v;

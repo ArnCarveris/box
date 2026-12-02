@@ -5,7 +5,12 @@
 
 #define BOX_RENDER_IMPL
 #include "environment.h"
+#include <math.h>
 #include <stdlib.h>
+
+/** Aspect ratio the frustum of a camera that follows its surface is assumed to have at most,
+ * so a shape it may see is never left out */
+#define BOX_RENDER_FRUSTUM_ASPECT (4.0f)
 
 /** Whether the main thread renders by default: in the browser there is no render thread */
 #ifdef __EMSCRIPTEN__
@@ -372,6 +377,70 @@ done:
     return;
 }
 
+void box_render_view_frustum(
+    box_render_view_t *v)
+{
+    const Camera *c = box_render_view_cull_camera(v);
+    bool sides = !c->ortho || c->ortho_scale <= 0;
+    float aspect = c->aspect_ratio > 0 ? c->aspect_ratio : BOX_RENDER_FRUSTUM_ASPECT;
+    box_render_frustum_t *f = &v->frustum;
+    mat4 proj, m;
+    int32_t i, j;
+    box_camera_projection(c, aspect, 1.0f, proj);
+    glm_mat4_mul(proj, box_render_view_cull_matrix(v), m);
+    f->count = 0;
+    for (i = sides ? 0 : 4; i < 6; i ++) {
+        vec4 plane;
+        for (j = 0; j < 4; j ++) {
+            if (i < 4) {
+                plane[j] = m[j][3] + ((i & 1) ? -1.0f : 1.0f) * m[j][i / 2];
+            } else {
+                plane[j] = i == 4 ? m[j][3] - m[j][2] : m[j][2];
+            }
+        }
+
+        float len = sqrtf(plane[0] * plane[0] + plane[1] * plane[1] + plane[2] * plane[2]);
+        if (len > 1e-12f) {
+            glm_vec4_scale(plane, 1.0f / len, f->planes[f->count ++]);
+        }
+    }
+}
+
+bool box_render_frustum_sees(
+    const box_render_frustum_t *f,
+    const float *center,
+    float radius,
+    const vec4 *axes,
+    const float *extent)
+{
+    bool result = true;
+    int32_t i, k;
+    for (i = 0; i < f->count && result; i ++) {
+        const float *plane = f->planes[i];
+        float r = radius;
+        if (axes) {
+            r = 0;
+            for (k = 0; k < 3; k ++) {
+                r += extent[k] * fabsf(plane[0] * axes[k][0] + plane[1] * axes[k][1] +
+                    plane[2] * axes[k][2]);
+            }
+        }
+
+        result = plane[0] * center[0] + plane[1] * center[1] + plane[2] * center[2] +
+            plane[3] >= -r;
+    }
+
+    return result;
+}
+
+bool box_render_view_sees(
+    const box_render_view_t *v,
+    const float *center,
+    float radius)
+{
+    return box_render_frustum_sees(&v->frustum, center, radius, NULL, NULL);
+}
+
 /** Capture the camera of a frozen view in the first frame it renders, and write its frozen camera
  * to the packet.
  *
@@ -461,6 +530,7 @@ static void box_render_extract_view(
 
     glm_mat4_inv(v->camera_transform, v->view_matrix);
     box_render_extract_freeze(world, p, v, transform);
+    box_render_view_frustum(v);
 done:
     return;
 }

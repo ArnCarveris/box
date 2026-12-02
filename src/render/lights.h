@@ -134,8 +134,7 @@ typedef struct box_light_scene_t {
 /** A view that point and spot lights of its scene are culled against */
 typedef struct box_light_cull_view_t {
     ecs_entity_t scene;     /**< Scene whose lights the view shades with */
-    vec4 planes[6];         /**< Planes of its frustum, normals of unit length facing inward */
-    int32_t plane_count;    /**< Planes in planes */
+    box_render_frustum_t frustum; /**< Frustum of the view */
     vec3 eye;               /**< Position of its camera */
     float pixels;           /**< Pixels per world unit at a distance of 1 for a perspective
                              *   camera, 0 to cull by the frustum only */

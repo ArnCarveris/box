@@ -1076,6 +1076,13 @@ done:
     return result;
 }
 
+/** Planes of the frustum a view culls with, box_render_view_frustum */
+typedef struct box_render_frustum_t {
+    vec4 planes[6];         /**< Normals of unit length facing inward */
+    int32_t count;          /**< Planes in planes, only the near and far ones for an
+                             *   orthographic camera sized by its surface */
+} box_render_frustum_t;
+
 /** The frozen camera of a view (ViewFreeze), which culls in place of the camera that draws */
 typedef struct box_render_view_freeze_t {
     bool enabled;           /**< The view is frozen, else the other members are zero */
@@ -1101,6 +1108,8 @@ typedef struct box_render_view_t {
     Camera camera_data;         /**< Settings of the camera */
     box_render_view_freeze_t freeze; /**< Frozen camera of the view, read what culls through
                                  *   box_render_view_cull_camera and its siblings */
+    box_render_frustum_t frustum; /**< Frustum of the camera it culls with, which the extracts
+                                 *   test shapes against (box_render_view_sees) */
     ClearSettings clear;        /**< Clear settings of the view */
     LightSettings light_settings; /**< View.lighting with its scene resolved to the scene whose
                                  *   lights light the view; all zero but the scene, which is
