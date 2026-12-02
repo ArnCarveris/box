@@ -2871,6 +2871,9 @@ typedef struct box_render_transition_record_t {
                                      *   padding zeroed */
 } box_render_transition_record_t;
 
+/** Vectors of a packet, box_render_packet_t.vecs */
+#define BOX_RENDER_PACKET_VECS (35)
+
 /** Everything the renderer needs of one frame, filled on the main thread.
  *
  * The vectors keep their storage when the packet is reused, so a frame that needs no more
@@ -2896,55 +2899,63 @@ typedef struct box_render_packet_t {
                              *   bounds the mips of the opaque snapshot that render */
     int64_t texture_graph_budget; /**< Bytes the cache of the texture graph values holds at
                              *   most (TextureGraphCache.budget), 0 for the default */
-    ecs_vec_t resources;    /**< box_render_resource_t in the order they were made */
-    ecs_vec_t uploads;      /**< box_render_upload_t in the order they were made */
-    ecs_vec_t scatters;     /**< box_render_scatter_t, run after the uploads */
-    ecs_vec_t composes;     /**< box_render_compose_t, run after the scatters */
-    ecs_vec_t copies;       /**< box_render_copy_t, run after the resources and before the
-                             *   uploads */
-    ecs_vec_t views;        /**< box_render_view_t in render order */
-    ecs_vec_t batches;      /**< box_render_batch_t */
-    ecs_vec_t targets;      /**< box_render_target_t in the order they render */
-    ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
-    ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */
-    ecs_vec_t probes;       /**< box_render_probe_capture_t of the bake and reflection batches */
-    ecs_vec_t reflections;  /**< box_render_reflect_batch_t, the reflection captures of the frame */
-    ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
-    ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
-    ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
-    ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
-    ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere shells
-                             *   of the views */
-    ecs_vec_t star_fields;  /**< box_render_star_field_t, the star fields of the views */
-    ecs_vec_t planet_lights; /**< box_render_planet_light_t, the planets whose sun the mesh
-                             *   instances with a planet light slot are lit by */
-    ecs_vec_t planar_reflections; /**< box_render_planar_t, the planar reflections of the
-                             *   views */
-    ecs_vec_t water_ripples; /**< box_render_water_ripples_t, the fields of WaterRipples,
-                             *   stepped before the targets */
-    ecs_vec_t ripple_sources; /**< box_render_ripple_source_t of those fields */
-    ecs_vec_t ripple_flows; /**< box_render_ripple_flow_t of those fields */
-    ecs_vec_t water_spectra; /**< box_render_water_spectrum_t, the spectra of WaterSpectrum,
-                             *   evolved before the targets */
-    ecs_vec_t impostor_blits; /**< box_render_impostor_blit_t, the impostor frames copied into
-                             *   their atlases after the targets rendered */
-    ecs_vec_t impostor_reads; /**< box_render_impostor_read_t, impostor atlases written to PNG
-                             *   files after the blits */
-    ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the terrain
-                             *   tiles that draw, copied after the texture graphs evaluated */
-    ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw with
-                             *   a bake atlas */
-    ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
-    ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
-                             *   TerrainSampled, bound after their heights were copied */
-    ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the lit
-                             *   views of their scene place and draw */
-    ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index trees
-                             *   of the views */
-    ecs_vec_t debug_poses;  /**< mat4, the matrices that place the boxes of the views */
-    ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were made,
-                             *   empty in a world without Transition */
-    ecs_vec_t data;         /**< Bytes the resources and uploads point into */
+    union {                 /**< The vectors, by name or as vecs */
+        struct {            /**< The vectors by name */
+            ecs_vec_t resources;    /**< box_render_resource_t in the order they were made */
+            ecs_vec_t uploads;      /**< box_render_upload_t in the order they were made */
+            ecs_vec_t scatters;     /**< box_render_scatter_t, run after the uploads */
+            ecs_vec_t composes;     /**< box_render_compose_t, run after the scatters */
+            ecs_vec_t copies;       /**< box_render_copy_t, run after the resources and before
+                                     *   the uploads */
+            ecs_vec_t views;        /**< box_render_view_t in render order */
+            ecs_vec_t batches;      /**< box_render_batch_t */
+            ecs_vec_t targets;      /**< box_render_target_t in the order they render */
+            ecs_vec_t effects;      /**< box_render_effect_t, the effect passes of the views */
+            ecs_vec_t bakes;        /**< box_render_bake_batch_t, the probe captures of the frame */
+            ecs_vec_t probes;       /**< box_render_probe_capture_t of the bake and reflection
+                                     *   batches */
+            ecs_vec_t reflections;  /**< box_render_reflect_batch_t, the reflection captures of
+                                     *   the frame */
+            ecs_vec_t particles;    /**< box_render_particle_pool_t, simulated after the scatters */
+            ecs_vec_t shadow_atlases; /**< box_render_shadow_atlas_t, the atlases with tiles */
+            ecs_vec_t shadow_tiles; /**< box_render_shadow_tile_t of those atlases */
+            ecs_vec_t fog_volumes;  /**< box_render_fog_volume_t, the fog volumes of the views */
+            ecs_vec_t planet_atmospheres; /**< box_render_planet_atmos_t, the planet atmosphere
+                                     *   shells of the views */
+            ecs_vec_t star_fields;  /**< box_render_star_field_t, the star fields of the views */
+            ecs_vec_t planet_lights; /**< box_render_planet_light_t, the planets whose sun the
+                                     *   mesh instances with a planet light slot are lit by */
+            ecs_vec_t planar_reflections; /**< box_render_planar_t, the planar reflections of the
+                                     *   views */
+            ecs_vec_t water_ripples; /**< box_render_water_ripples_t, the fields of WaterRipples,
+                                     *   stepped before the targets */
+            ecs_vec_t ripple_sources; /**< box_render_ripple_source_t of those fields */
+            ecs_vec_t ripple_flows; /**< box_render_ripple_flow_t of those fields */
+            ecs_vec_t water_spectra; /**< box_render_water_spectrum_t, the spectra of
+                                     *   WaterSpectrum, evolved before the targets */
+            ecs_vec_t impostor_blits; /**< box_render_impostor_blit_t, the impostor frames copied
+                                     *   into their atlases after the targets rendered */
+            ecs_vec_t impostor_reads; /**< box_render_impostor_read_t, impostor atlases written
+                                     *   to PNG files after the blits */
+            ecs_vec_t terrain_heights; /**< box_render_terrain_height_t, the heights of the
+                                     *   terrain tiles that draw, copied after the texture graphs
+                                     *   evaluated */
+            ecs_vec_t terrain_bakes; /**< box_render_terrain_bake_t, the terrain tiles that draw
+                                     *   with a bake atlas */
+            ecs_vec_t terrain_indices; /**< box_render_terrain_index_t of their terrains */
+            ecs_vec_t terrain_samples; /**< box_render_terrain_sample_t, the terrains with
+                                     *   TerrainSampled, bound after their heights were copied */
+            ecs_vec_t grasses;      /**< box_render_grass_t, the Grass entities, whose blades the
+                                     *   lit views of their scene place and draw */
+            ecs_vec_t debug_boxes;  /**< box_render_debug_box_t, the boxes of the spatial index
+                                     *   trees of the views */
+            ecs_vec_t debug_poses;  /**< mat4, the matrices that place the boxes of the views */
+            ecs_vec_t transitions;  /**< box_render_transition_record_t in the order they were
+                                     *   made, empty in a world without Transition */
+            ecs_vec_t data;         /**< Bytes the resources and uploads point into */
+        };
+        ecs_vec_t vecs[BOX_RENDER_PACKET_VECS]; /**< The vectors above, in their order */
+    };
     int32_t generation;     /**< Backend generation the extract built it for, the ring drops a
                              *   packet of an older generation instead of rendering it */
     int32_t data_idle;      /**< Resets in a row whose frame used little of a data block above
