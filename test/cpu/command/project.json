@@ -266,6 +266,30 @@
                     "invalid_rounds",
                     "not_a_view"
                 ]
+            },
+            {
+                "id": "Limits",
+                "testcases": [
+                    "f64_not_finite",
+                    "sweep_steps_out_of_range",
+                    "drag_steps_out_of_range",
+                    "action_drag_steps_out_of_range",
+                    "dur_out_of_range"
+                ]
+            },
+            {
+                "id": "Render",
+                "testcases": [
+                    "capture_unknown_camera",
+                    "capture_no_active_camera",
+                    "render_scene_deleted_next_frame",
+                    "render_entity_copy",
+                    "render_unknown",
+                    "render_builtin",
+                    "render_session_closed",
+                    "names_unique",
+                    "resources_in_tmp_dir"
+                ]
             }
         ]
     }

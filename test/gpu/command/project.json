@@ -16,16 +16,6 @@
     "test": {
         "testsuites": [
             {
-                "id": "Limits",
-                "testcases": [
-                    "f64_not_finite",
-                    "sweep_steps_out_of_range",
-                    "drag_steps_out_of_range",
-                    "action_drag_steps_out_of_range",
-                    "dur_out_of_range"
-                ]
-            },
-            {
                 "id": "Render",
                 "testcases": [
                     "capture_active_camera",
@@ -34,27 +24,18 @@
                     "capture_size_of_surface",
                     "capture_clear_of_view",
                     "capture_not_a_camera",
-                    "capture_unknown_camera",
-                    "capture_no_active_camera",
                     "capture_view_root_of_surface",
                     "capture_size_of_view_surface",
                     "render_prefab_private_scene",
-                    "render_scene_deleted_next_frame",
                     "render_template",
-                    "render_entity_copy",
                     "render_fits_bounds",
-                    "render_unknown",
-                    "render_builtin",
-                    "render_session_closed",
-                    "names_unique",
                     "gpu_capture_png",
                     "gpu_capture_first_frame",
                     "gpu_capture_effects",
                     "gpu_capture_surface",
                     "gpu_capture_surface_write_to_file",
                     "gpu_render_isolated",
-                    "http_resource",
-                    "resources_in_tmp_dir"
+                    "http_resource"
                 ]
             }
         ]
