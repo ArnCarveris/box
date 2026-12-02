@@ -742,21 +742,16 @@
                 "id": "Invalidation",
                 "testcases": [
                     "static_move_rebakes_nearby_probes",
-                    "dynamic_move_rebakes_nothing",
-                    "point_light_change_limited_to_range",
+                    "unbaked_changes_rebake_nothing",
+                    "local_changes_rebake_near_them",
                     "directional_light_change_rebakes_scene",
-                    "removed_and_recolored_shapes_rebake",
                     "moved_emissive_leaves_no_light_behind",
                     "requeued_probes_keep_values",
                     "edge_changes_keep_the_volume",
-                    "deleting_uncaptured_shapes_rebakes_nothing",
-                    "parent_opacity_and_prefab_textures_rebake",
                     "newly_valid_probe_hidden_until_baked",
-                    "moved_caster_matches_fresh_bake",
                     "full_rebakes_keep_values",
-                    "tint_rebakes_nothing",
                     "bake_ignores_tint",
-                    "same_transform_rebakes_nothing"
+                    "moved_caster_matches_fresh_bake"
                 ]
             },
             {

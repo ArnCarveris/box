@@ -46,7 +46,7 @@ void Invalidation_static_move_rebakes_nearby_probes(void) {
     char *path = flecs_asprintf("%s/static.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
 
     int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -73,7 +73,7 @@ void Invalidation_static_move_rebakes_nearby_probes(void) {
     test_assert((baked - status->baked) * 4 < probes);
 
     frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -105,7 +105,7 @@ void Invalidation_static_move_rebakes_nearby_probes(void) {
     ecs_fini(world);
 }
 
-void Invalidation_dynamic_move_rebakes_nothing(void) {
+void Invalidation_unbaked_changes_rebake_nothing(void) {
     // baked_lighting/invalidation
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -133,11 +133,31 @@ void Invalidation_dynamic_move_rebakes_nothing(void) {
     ecs_set(world, mover, Position, {-6, 0.5f, 0});
     ecs_set(world, mover, Box, {1, 1, 1});
     ecs_set(world, mover, Emissive, {.strength = 2, .color = {255, 200, 100}});
+    ecs_entity_t hidden = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_add(world, hidden, NoBake);
+    ecs_set(world, hidden, Position, {0, 0.5f, 0});
+    ecs_set(world, hidden, Box, {1, 1, 1});
+    ecs_entity_t manual = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_add(world, manual, ManualTransform);
+    ecs_set(world, manual, Box, {1, 1, 1});
+    WorldTransform placed = { .position = {4, 0.5, 0}, .basis = GLM_MAT3_IDENTITY_INIT };
+    ecs_set_ptr(world, manual, WorldTransform, &placed);
+    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, group, Position, {-12, 0, 0});
+    ecs_set(world, group, Rotation, {0, 0.5f, 0});
+    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, block, Position, {0, 0.5f, 0});
+    ecs_set(world, block, Box, {1, 1, 1});
+    ecs_entity_t faded = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, faded, Position, {12, 0.5f, 0});
+    ecs_set(world, faded, Box, {1, 1, 1});
+    ecs_set(world, faded, Tint, {.r = 255, .g = 0, .b = 0, .a = 0});
+    box_transition_set(world, faded, ecs_id(Tint), &(TransitionSpec){ .duration = 1.0f });
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
 
-    int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    int32_t frames = 0, i, j;
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -157,10 +177,48 @@ void Invalidation_dynamic_move_rebakes_nothing(void) {
         test_int(status->baked, baked);
     }
 
+    for (i = 0; i < 5; i ++) {
+        if (i == 0) {
+            ecs_set(world, group, Tint, {.r = 255, .g = 0, .b = 0, .a = 128});
+        } else if (i == 1) {
+            ecs_set(world, block, Tint, {.r = 0, .g = 255, .b = 0, .a = 128});
+        } else if (i == 2) {
+            ecs_remove(world, group, Tint);
+        } else if (i == 3) {
+            ecs_set(world, faded, Tint, {.r = 255, .g = 0, .b = 0, .a = 128});
+        } else {
+            ecs_set(world, group, Position, {-12, 0, 0});
+            ecs_set(world, group, Rotation, {0, 0.5f, 0});
+        }
+
+        for (j = 0; j < 3; j ++) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+            status = ecs_get(world, scene, LightBakeStatus);
+            test_bool(status->converged, true);
+            test_int(status->baked, baked);
+        }
+    }
+
+    ecs_entity_t gone[3] = {mover, hidden, manual};
+    for (i = 0; i < 3; i ++) {
+        ecs_delete(world, gone[i]);
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        status = ecs_get(world, scene, LightBakeStatus);
+        test_bool(status->converged, true);
+        test_int(status->baked, baked);
+    }
+
+    ecs_set(world, group, Position, {-11, 0, 0});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    test_bool(ecs_get(world, scene, LightBakeStatus)->converged, false);
+
     ecs_fini(world);
 }
 
-void Invalidation_point_light_change_limited_to_range(void) {
+void Invalidation_local_changes_rebake_near_them(void) {
     // baked_lighting/invalidation
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -186,11 +244,33 @@ void Invalidation_point_light_change_limited_to_range(void) {
     ecs_entity_t lamp = ecs_new_w_pair(world, EcsChildOf, scene);
     ecs_set(world, lamp, Position, {16, 1, 0});
     ecs_set(world, lamp, PointLight, {.intensity = 2 * GLM_PIf, .range = 3});
+    ecs_entity_t glow = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, glow, Position, {-12, 0.5f, 0});
+    ecs_set(world, glow, Box, {1, 1, 1});
+    ecs_set(world, glow, Emissive, {.strength = 2, .color = {255, 200, 100}});
+    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, block, Position, {12, 0.5f, 0});
+    ecs_set(world, block, Box, {1, 1, 1});
+    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, scene);
+    ecs_set(world, group, Position, {-4, 0, 0});
+    ecs_entity_t lit = ecs_new_w_pair(world, EcsChildOf, group);
+    ecs_set(world, lit, Position, {0, 0.5f, 0});
+    ecs_set(world, lit, Box, {1, 1, 1});
+    ecs_set(world, lit, Emissive, {.strength = 2, .color = {255, 255, 255}});
+    ecs_entity_t texture = ecs_new(world);
+    ecs_entity_t other = ecs_new(world);
+    ecs_entity_t prefab = ecs_new(world);
+    ecs_add_id(world, prefab, EcsPrefab);
+    ecs_set(world, prefab, PbrTextures, {.albedo = texture});
+    ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
+    ecs_add_pair(world, instance, EcsChildOf, scene);
+    ecs_set(world, instance, Position, {4, 0.5f, 0});
+    ecs_set(world, instance, Box, {1, 1, 1});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
 
-    int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    int32_t frames = 0, i;
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -200,30 +280,44 @@ void Invalidation_point_light_change_limited_to_range(void) {
     test_bool(status->converged, true);
     int32_t probes = status->probes, baked = status->baked;
 
-    ecs_set(world, lamp, PointLight, {.intensity = 4 * GLM_PIf, .range = 3});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, false);
-    test_assert(status->baked < baked);
-    test_assert((baked - status->baked) * 8 < probes);
+    for (i = 0; i < 6; i ++) {
+        int32_t share = 4;
+        if (i == 0) {
+            ecs_set(world, lamp, PointLight, {.intensity = 4 * GLM_PIf, .range = 3});
+            share = 8;
+        } else if (i == 1) {
+            ecs_set(world, glow, Emissive, {.strength = 4, .color = {100, 200, 255}});
+        } else if (i == 2) {
+            ecs_delete(world, block);
+        } else if (i == 3) {
+            ecs_set(world, group, Opacity, {.value = 0.5f});
+        } else if (i == 4) {
+            ecs_set(world, prefab, PbrTextures, {.albedo = other});
+        } else {
+            ecs_set(world, lamp, Position, {-16, 1, 0});
+        }
 
-    frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
         ecs_progress(world, 0);
         box_render_sync(world);
-        frames ++;
+        status = ecs_get(world, scene, LightBakeStatus);
+        test_bool(status->converged, false);
+        if (i != 2) {
+            test_assert(status->baked < baked);
+        }
+
+        test_assert((baked - status->baked) * share < probes);
+        frames = 0;
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
+            ecs_progress(world, 0);
+            box_render_sync(world);
+            frames ++;
+        }
+
+        status = ecs_get(world, scene, LightBakeStatus);
+        test_bool(status->converged, true);
+        test_assert(status->baked >= baked);
+        baked = status->baked;
     }
-
-    test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-
-    ecs_set(world, lamp, Position, {-16, 1, 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, false);
-    test_assert(status->baked < baked);
-    test_assert((baked - status->baked) * 4 < probes);
 
     ecs_fini(world);
 }
@@ -258,7 +352,7 @@ void Invalidation_directional_light_change_rebakes_scene(void) {
     ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
 
     int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -277,7 +371,7 @@ void Invalidation_directional_light_change_rebakes_scene(void) {
     test_int(status->baked, 0);
 
     frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -286,88 +380,6 @@ void Invalidation_directional_light_change_rebakes_scene(void) {
     status = ecs_get(world, scene, LightBakeStatus);
     test_bool(status->converged, true);
     test_int(status->baked, baked);
-
-    ecs_fini(world);
-}
-
-void Invalidation_removed_and_recolored_shapes_rebake(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-        .capture_size = 8, .budget_ms = 2, .bounces = 0, .compute = true});
-    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, camera, Position, {0, 4, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-        .lighting.baked = true});
-    ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {48, 0.2f, 4});
-    ecs_entity_t glow = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, glow, Position, {-12, 0.5f, 0});
-    ecs_set(world, glow, Box, {1, 1, 1});
-    ecs_set(world, glow, Emissive, {.strength = 2, .color = {255, 200, 100}});
-    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, block, Position, {12, 0.5f, 0});
-    ecs_set(world, block, Box, {1, 1, 1});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
-
-    int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    int32_t probes = status->probes, baked = status->baked;
-
-    ecs_set(world, glow, Emissive, {.strength = 4, .color = {100, 200, 255}});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, false);
-    test_assert(status->baked < baked);
-    test_assert((baked - status->baked) * 4 < probes);
-
-    frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-
-    ecs_delete(world, block);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, false);
-    test_assert((baked - status->baked) * 4 < probes);
-
-    frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    test_assert(status->baked >= baked);
 
     ecs_fini(world);
 }
@@ -426,7 +438,7 @@ void Invalidation_moved_emissive_leaves_no_light_behind(void) {
         char *path = flecs_asprintf("%s/moved.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
 
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -444,7 +456,7 @@ void Invalidation_moved_emissive_leaves_no_light_behind(void) {
             box_render_sync(world);
             test_bool(ecs_get(world, scene, LightBakeStatus)->converged, false);
             frames = 0;
-            while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+            while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
                 ecs_progress(world, 0);
                 box_render_sync(world);
                 frames ++;
@@ -532,7 +544,7 @@ void Invalidation_requeued_probes_keep_values(void) {
         .resolution_scale = 1});
 
     int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -579,7 +591,7 @@ void Invalidation_requeued_probes_keep_values(void) {
         lowest = sum < lowest ? sum : lowest;
         partial += !ecs_get(world, scene, LightBakeStatus)->converged;
         frames ++;
-    } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000);
+    } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000);
 
     test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
     test_assert(partial > 10);
@@ -653,7 +665,7 @@ void Invalidation_edge_changes_keep_the_volume(void) {
         .resolution_scale = 1});
 
     int32_t frames = 0, change, n = 0, iw = 0, ih = 0, x, y;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -711,7 +723,7 @@ void Invalidation_edge_changes_keep_the_volume(void) {
             lowest = sum < lowest ? sum : lowest;
             partial += !status->converged;
             frames ++;
-        } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000);
+        } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000);
 
         test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
         test_assert(partial > 3);
@@ -719,145 +731,6 @@ void Invalidation_edge_changes_keep_the_volume(void) {
     }
 
     ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Invalidation_deleting_uncaptured_shapes_rebakes_nothing(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-        .capture_size = 8, .budget_ms = 2, .bounces = 0, .compute = true});
-    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, camera, Position, {0, 4, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-        .lighting.baked = true});
-    ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {16, 0.2f, 4});
-    ecs_entity_t mover = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_add(world, mover, DynamicTransform);
-    ecs_set(world, mover, Position, {-4, 0.5f, 0});
-    ecs_set(world, mover, Box, {1, 1, 1});
-    ecs_entity_t hidden = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_add(world, hidden, NoBake);
-    ecs_set(world, hidden, Position, {0, 0.5f, 0});
-    ecs_set(world, hidden, Box, {1, 1, 1});
-    ecs_entity_t manual = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_add(world, manual, ManualTransform);
-    ecs_set(world, manual, Box, {1, 1, 1});
-    WorldTransform placed = { .position = {4, 0.5, 0}, .basis = GLM_MAT3_IDENTITY_INIT };
-    ecs_set_ptr(world, manual, WorldTransform, &placed);
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
-
-    int32_t frames = 0, i;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    int32_t baked = status->baked;
-    ecs_entity_t gone[3] = {mover, hidden, manual};
-    for (i = 0; i < 3; i ++) {
-        ecs_delete(world, gone[i]);
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        status = ecs_get(world, scene, LightBakeStatus);
-        test_bool(status->converged, true);
-        test_int(status->baked, baked);
-    }
-
-    ecs_fini(world);
-}
-
-void Invalidation_parent_opacity_and_prefab_textures_rebake(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-        .capture_size = 8, .budget_ms = 2, .bounces = 0, .compute = true});
-    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, camera, Position, {0, 4, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-        .lighting.baked = true});
-    ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {48, 0.2f, 4});
-    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, group, Position, {-12, 0, 0});
-    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, group);
-    ecs_set(world, block, Position, {0, 0.5f, 0});
-    ecs_set(world, block, Box, {1, 1, 1});
-    ecs_set(world, block, Emissive, {.strength = 2, .color = {255, 255, 255}});
-    ecs_entity_t texture = ecs_new(world);
-    ecs_entity_t other = ecs_new(world);
-    ecs_entity_t prefab = ecs_new(world);
-    ecs_add_id(world, prefab, EcsPrefab);
-    ecs_set(world, prefab, PbrTextures, {.albedo = texture});
-    ecs_entity_t instance = ecs_new_w_pair(world, EcsIsA, prefab);
-    ecs_add_pair(world, instance, EcsChildOf, scene);
-    ecs_set(world, instance, Position, {12, 0.5f, 0});
-    ecs_set(world, instance, Box, {1, 1, 1});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
-
-    int32_t frames = 0, i;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    int32_t probes = status->probes, baked = status->baked;
-    for (i = 0; i < 2; i ++) {
-        if (i == 0) {
-            ecs_set(world, group, Opacity, {.value = 0.5f});
-        } else {
-            ecs_set(world, prefab, PbrTextures, {.albedo = other});
-        }
-
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        status = ecs_get(world, scene, LightBakeStatus);
-        test_bool(status->converged, false);
-        test_assert(status->baked < baked);
-        test_assert((baked - status->baked) * 4 < probes);
-        frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-            ecs_progress(world, 0);
-            box_render_sync(world);
-            frames ++;
-        }
-
-        test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
-    }
-
     ecs_fini(world);
 }
 
@@ -915,7 +788,7 @@ void Invalidation_newly_valid_probe_hidden_until_baked(void) {
         .resolution_scale = 1});
 
     int32_t frames = 0, n = 0, iw = 0, ih = 0, x, y;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -952,7 +825,7 @@ void Invalidation_newly_valid_probe_hidden_until_baked(void) {
         lowest = sum < lowest ? sum : lowest;
         last = sum;
         frames ++;
-    } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000);
+    } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000);
 
     test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
     test_assert(frames > 10);
@@ -1011,7 +884,7 @@ void Invalidation_full_rebakes_keep_values(void) {
             .resolution_scale = 1});
 
         int32_t frames = 0, n = 0, iw = 0, ih = 0, x, y;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -1062,7 +935,7 @@ void Invalidation_full_rebakes_keep_values(void) {
             lowest = sum < lowest ? sum : lowest;
             partial += !ecs_get(world, scene, LightBakeStatus)->converged;
             frames ++;
-        } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000);
+        } while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000);
 
         test_bool(ecs_get(world, scene, LightBakeStatus)->converged, true);
         test_assert(partial > 3);
@@ -1070,75 +943,6 @@ void Invalidation_full_rebakes_keep_values(void) {
         ecs_os_free(path);
         ecs_fini(world);
     }
-}
-
-void Invalidation_tint_rebakes_nothing(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-        .capture_size = 8, .budget_ms = 2, .bounces = 0, .compute = true});
-    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, camera, Position, {0, 4, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-        .lighting.baked = true});
-    ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {48, 0.2f, 4});
-    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, group, Position, {-12, 0, 0});
-    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, group);
-    ecs_set(world, block, Position, {0, 0.5f, 0});
-    ecs_set(world, block, Box, {1, 1, 1});
-    ecs_entity_t faded = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, faded, Position, {12, 0.5f, 0});
-    ecs_set(world, faded, Box, {1, 1, 1});
-    ecs_set(world, faded, Tint, {.r = 255, .g = 0, .b = 0, .a = 0});
-    box_transition_set(world, faded, ecs_id(Tint), &(TransitionSpec){ .duration = 1.0f });
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
-
-    int32_t frames = 0, i, j;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    int32_t baked = status->baked;
-    for (i = 0; i < 4; i ++) {
-        if (i == 0) {
-            ecs_set(world, group, Tint, {.r = 255, .g = 0, .b = 0, .a = 128});
-        } else if (i == 1) {
-            ecs_set(world, block, Tint, {.r = 0, .g = 255, .b = 0, .a = 128});
-        } else if (i == 2) {
-            ecs_remove(world, group, Tint);
-        } else {
-            ecs_set(world, faded, Tint, {.r = 255, .g = 0, .b = 0, .a = 128});
-        }
-
-        for (j = 0; j < 3; j ++) {
-            ecs_progress(world, 0);
-            box_render_sync(world);
-            status = ecs_get(world, scene, LightBakeStatus);
-            test_bool(status->converged, true);
-            test_int(status->baked, baked);
-        }
-    }
-
-    ecs_fini(world);
 }
 
 void Invalidation_bake_ignores_tint(void) {
@@ -1185,7 +989,7 @@ void Invalidation_bake_ignores_tint(void) {
         .resolution_scale = 1});
 
     int32_t frames = 0, n = 0, iw = 0, ih = 0, x, y;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -1209,66 +1013,6 @@ void Invalidation_bake_ignores_tint(void) {
 
     stbi_image_free(image);
     ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Invalidation_same_transform_rebakes_nothing(void) {
-    // baked_lighting/invalidation
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_set(world, scene, LightBake, {.probe_spacing = 2, .bounds_padding = 1,
-        .capture_size = 8, .budget_ms = 2, .bounces = 0, .compute = true});
-    ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, camera, Position, {0, 4, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .lighting.enabled = true,
-        .lighting.baked = true});
-    ecs_entity_t floor = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, floor, Position, {0, -0.1f, 0});
-    ecs_set(world, floor, Box, {48, 0.2f, 4});
-    ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, group, Position, {-12, 0, 0});
-    ecs_set(world, group, Rotation, {0, 0.5f, 0});
-    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, group);
-    ecs_set(world, block, Position, {0, 0.5f, 0});
-    ecs_set(world, block, Box, {1, 1, 1});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
-
-    int32_t frames = 0, j;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        frames ++;
-    }
-
-    const LightBakeStatus *status = ecs_get(world, scene, LightBakeStatus);
-    test_bool(status->converged, true);
-    int32_t baked = status->baked;
-    ecs_set(world, group, Position, {-12, 0, 0});
-    ecs_set(world, group, Rotation, {0, 0.5f, 0});
-    for (j = 0; j < 3; j ++) {
-        ecs_progress(world, 0);
-        box_render_sync(world);
-        status = ecs_get(world, scene, LightBakeStatus);
-        test_bool(status->converged, true);
-        test_int(status->baked, baked);
-    }
-
-    ecs_set(world, group, Position, {-11, 0, 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    test_bool(ecs_get(world, scene, LightBakeStatus)->converged, false);
-
     ecs_fini(world);
 }
 
@@ -1318,7 +1062,7 @@ void Invalidation_moved_caster_matches_fresh_bake(void) {
             ecs_singleton_get(world, AppStatus)->tmp_dir);
 
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -1331,7 +1075,7 @@ void Invalidation_moved_caster_matches_fresh_bake(void) {
             box_render_sync(world);
             test_bool(ecs_get(world, scene, LightBakeStatus)->converged, false);
             frames = 0;
-            while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+            while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
                 ecs_progress(world, 0);
                 box_render_sync(world);
                 frames ++;
