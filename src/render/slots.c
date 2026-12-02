@@ -556,16 +556,6 @@ const DrawSlot* box_draws_card(
     return c ? &c->slot : NULL;
 }
 
-ecs_entity_t box_draws_card_source(
-    const box_render_draws_t *d,
-    ecs_entity_t impostor)
-{
-    const box_draw_impostor_t *imp = d
-        ? ecs_map_get_deref(&d->impostors, box_draw_impostor_t, impostor) : NULL;
-
-    return imp ? imp->card : 0;
-}
-
 bool box_render_draws_instance(
     const ecs_world_t *world,
     ecs_entity_t e,

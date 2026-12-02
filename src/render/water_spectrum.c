@@ -129,15 +129,6 @@ bool box_render_spectrum_same(
         a->amplitude == b->amplitude;
 }
 
-double box_render_spectrum_omega(
-    double k)
-{
-    double step = 2.0 * GLM_PI / BOX_RENDER_SPECTRUM_PERIOD;
-    double omega = k > 0.0 ? sqrt((double)BOX_MATERIAL_WATER_GRAVITY * k) : 0.0;
-
-    return floor(omega / step) * step;
-}
-
 double box_render_spectrum_density(
     const box_render_water_spectrum_t *s,
     double kx,

@@ -227,21 +227,6 @@ void WaterSpectrum_params_validated(void) {
     test_flt(r.detail, 0);
 }
 
-void WaterSpectrum_omega_quantized(void) {
-    double step = TAU / BOX_RENDER_SPECTRUM_PERIOD;
-    double k;
-    for (k = 0.1; k < 600.0; k *= 1.37) {
-        double w = box_render_spectrum_omega(k);
-        double exact = sqrt((double)BOX_MATERIAL_WATER_GRAVITY * k);
-        double n = w / step;
-        test_assert(fabs(n - round(n)) < 1e-6);
-        test_assert(w <= exact + 1e-9);
-        test_assert(exact - w < step);
-    }
-
-    test_flt(box_render_spectrum_omega(0), 0);
-}
-
 void WaterSpectrum_density(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);

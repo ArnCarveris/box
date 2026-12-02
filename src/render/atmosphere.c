@@ -1426,19 +1426,3 @@ done:
     return result;
 }
 
-float box_render_cloud_coverage(
-    float t,
-    float threshold,
-    float softness)
-{
-    float ramp = glm_max(2.0f * softness, BOX_RENDER_CLOUD_MIN_RAMP);
-
-    return glm_clamp((t - threshold) / ramp + 0.5f, 0.0f, 1.0f);
-}
-
-float box_render_cloud_alpha(
-    float coverage,
-    float density)
-{
-    return glm_clamp(coverage * density, 0.0f, 1.0f);
-}

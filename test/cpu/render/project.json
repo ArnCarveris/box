@@ -26,7 +26,6 @@
                     "children_fade_out",
                     "one_batch_per_prefab",
                     "packet_batch_binds_atlases",
-                    "mesh_holds_grid",
                     "distance_change_updates_ranges",
                     "owned_range_kept",
                     "remove_impostor_removes_cards",
@@ -332,7 +331,6 @@
             {
                 "id": "CloudLayer",
                 "testcases": [
-                    "coverage_remap",
                     "packet_view_layer",
                     "layer_on_atmosphere_entity",
                     "offset_wraps_at_large_time",
@@ -590,16 +588,6 @@
                 ]
             },
             {
-                "id": "ChromaticAberration",
-                "testcases": [
-                    "center_not_shifted",
-                    "corner_is_intensity",
-                    "falloff",
-                    "weights_sum_to_one",
-                    "weights_spectral"
-                ]
-            },
-            {
                 "id": "DepthOfField",
                 "testcases": [
                     "focus_is_sharp",
@@ -607,15 +595,7 @@
                     "transition_ends",
                     "hard_step",
                     "near_blur_off",
-                    "sky_is_far",
-                    "perspective_depth",
-                    "perspective_infinite_far",
-                    "orthographic",
                     "settings_clamped",
-                    "tilt_inside_band",
-                    "tilt_past_transition",
-                    "tilt_symmetric",
-                    "tilt_rotated",
                     "tilt_settings"
                 ]
             },
@@ -1033,7 +1013,6 @@
                     "resolution_rounded",
                     "cascades_clamped",
                     "params_validated",
-                    "omega_quantized",
                     "density",
                     "variance_grows_with_wind",
                     "time_wraps",

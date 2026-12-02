@@ -252,24 +252,6 @@ static box_render_ripples_state_t* box_ripples_state(
     return box_state(world, RenderRipples);
 }
 
-bool box_render_ripples_velocity(
-    const ecs_world_t *world,
-    ecs_entity_t source,
-    float *out)
-{
-    const box_render_ripples_state_t *l = box_ripples_state(world);
-    const RenderRippleMover *m = l && ecs_is_alive(world, source)
-        ? ecs_get(world, source, RenderRippleMover) : NULL;
-    bool result = m && m->seen && m->seen == l->frame;
-    if (result) {
-        out[0] = m->velocity[0];
-        out[1] = m->velocity[1];
-        out[2] = m->velocity[2];
-    }
-
-    return result;
-}
-
 /** Collect the RippleSource entities of the frame and update their velocities; the ones that
  * were not seen in the previous frame start still. A source that got RippleSource before the
  * module gets its record at the end of the extract.

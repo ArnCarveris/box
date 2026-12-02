@@ -345,46 +345,6 @@ void ImpostorCards_packet_batch_binds_atlases(void) {
     box_render_null_free(null);
 }
 
-void ImpostorCards_mesh_holds_grid(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = cards_world(&null);
-    ecs_entity_t prefab = cards_prefab(world, 50, 5);
-    ecs_entity_t inst = cards_instance(world, prefab, 0);
-    cards_wait(world, prefab);
-    test_assert(cards_card_of(world, inst) != NULL);
-    const ImpostorStatus *s = ecs_get(world, prefab, ImpostorStatus);
-    const Mesh3 *m = ecs_get(world, box_draws_card_source(box_draws_state(world), prefab), Mesh3);
-    test_assert(m != NULL);
-    test_int(ecs_vec_count(&m->vertices), 4);
-    test_int(ecs_vec_count(&m->indices), 6);
-    test_int(ecs_vec_count(&m->data0), 4);
-    test_int(ecs_vec_count(&m->data1), 4);
-    const float *d0 = *ecs_vec_get_t(&m->data0, vec4, 0);
-    const float *d1 = *ecs_vec_get_t(&m->data1, vec4, 3);
-    float half = d0[3];
-    test_flt(d0[0], (float)s->frames);
-    test_flt(d0[1], 1);
-    test_assert(half > s->radius);
-    test_flt(d0[2], s->radius / half);
-    test_flt(d1[0], s->center[0]);
-    test_flt(d1[1], s->center[1]);
-    test_flt(d1[2], s->center[2]);
-
-    /* The positions span the box of the bake, whose half diagonal is its radius */
-    const float *lo = *ecs_vec_get_t(&m->vertices, vec3, 0);
-    const float *hi = *ecs_vec_get_t(&m->vertices, vec3, 3);
-    for (int32_t k = 0; k < 3; k ++) {
-        test_assert(lo[k] < hi[k]);
-        test_flt((lo[k] + hi[k]) * 0.5f, s->center[k]);
-    }
-
-    test_flt(glm_vec3_distance(ECS_CONST_CAST(float*, lo), ECS_CONST_CAST(float*, hi)) * 0.5f,
-        s->radius);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void ImpostorCards_distance_change_updates_ranges(void) {
     box_render_null_t *null;
     ecs_world_t *world = cards_world(&null);

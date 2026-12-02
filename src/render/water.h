@@ -131,19 +131,6 @@ void box_render_ripples_foam(
     float *keep,
     float *crest);
 
-/** Get the world velocity of a RippleSource the last ripple extract computed from the change of
- * its world position, for tests.
- *
- * @param world The world
- * @param source The entity with RippleSource
- * @param out Receives the velocity, X, Y and Z
- * @return Whether the extract knows the entity
- */
-bool box_render_ripples_velocity(
-    const ecs_world_t *world,
-    ecs_entity_t source,
-    float *out);
-
 /** Register the system that appends the spectra of WaterSpectrum on the main thread: the
  * parameters of the spectrum of each scene, the time wrapped to its period and its water frame,
  * appended to the packet for the backend (gpu_spectrum.c), after the views.
@@ -191,16 +178,6 @@ void box_render_spectrum_params(
 bool box_render_spectrum_same(
     const box_render_water_spectrum_t *a,
     const box_render_water_spectrum_t *b);
-
-/** Get the angular frequency of a wave of a WaterSpectrum: the deep water dispersion
- * sqrt(g k) rounded down to a multiple of 2 pi / BOX_RENDER_SPECTRUM_PERIOD, as evolved
- * computes it in water_spectrum.wgsl.
- *
- * @param k Wave number, radians per world unit
- * @return Radians per second
- */
-double box_render_spectrum_omega(
-    double k);
 
 /** Get the directional wave spectrum of a record at a wave vector, the C twin of spectrum_density
  * of water_spectrum.wgsl: height variance per wave vector area (JONSWAP of a fully developed sea,

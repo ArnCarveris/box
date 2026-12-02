@@ -1,9 +1,9 @@
 /**
  * @file render/tonemap.c
- * @brief The Tony McMapface LUT and the C twins of the tone map operators of tonemap.wgsl.
+ * @brief The Tony McMapface LUT and the C twin of its tone map operator in tonemap.wgsl.
  *
  * The LUT is read from its DDS file: a DX10 header that declares a 48^3 RGB9E5 volume, then the
- * texels. The twins map one color as the shader does, for tests and tools.
+ * texels. The twin maps one color as the shader does, for the tests.
  */
 
 #include "render.h"
@@ -107,39 +107,6 @@ void box_render_rgb9e5_decode(
     out[0] = (float)(texel & 0x1FFu) * scale;
     out[1] = (float)((texel >> 9) & 0x1FFu) * scale;
     out[2] = (float)((texel >> 18) & 0x1FFu) * scale;
-}
-
-void box_render_tonemap_pbr_neutral(
-    const float *in,
-    float *out)
-{
-    const float start = 0.8f - 0.04f, desaturation = 0.15f;
-    float c[3], low, offset, peak, d, new_peak, g;
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        c[i] = glm_max(in[i], 0.0f);
-    }
-
-    low = glm_min(c[0], glm_min(c[1], c[2]));
-    offset = low < 0.08f ? low - 6.25f * low * low : 0.04f;
-    for (i = 0; i < 3; i ++) {
-        c[i] -= offset;
-    }
-
-    peak = glm_max(c[0], glm_max(c[1], c[2]));
-    if (peak >= start) {
-        d = 1.0f - start;
-        new_peak = 1.0f - d * d / (peak + d - start);
-        g = 1.0f - 1.0f / (desaturation * (peak - new_peak) + 1.0f);
-        for (i = 0; i < 3; i ++) {
-            c[i] *= new_peak / peak;
-            c[i] += (new_peak - c[i]) * g;
-        }
-    }
-
-    for (i = 0; i < 3; i ++) {
-        out[i] = c[i];
-    }
 }
 
 void box_render_tonemap_tony(

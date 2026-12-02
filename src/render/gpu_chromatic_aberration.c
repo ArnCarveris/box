@@ -6,8 +6,28 @@
 #include "gpu_effects.h"
 #include "effects.h"
 #include "packet_effect.h"
+#include <math.h>
 
 #ifdef BOX_RENDER_WGPU
+
+/** Get the distance from the center to its farthest image corner in pixels, the distance at
+ * which the offset of a chromatic aberration reaches its intensity.
+ *
+ * @param ca The resolved settings
+ * @param width Width of the image in pixels
+ * @param height Height of the image in pixels
+ * @return The distance, at least 1
+ */
+static float box_gpu_chromatic_aberration_corner(
+    const ChromaticAberration *ca,
+    float width,
+    float height)
+{
+    float dx = glm_max(ca->center[0], 1.0f - ca->center[0]) * width;
+    float dy = glm_max(ca->center[1], 1.0f - ca->center[1]) * height;
+
+    return glm_max(sqrtf(dx * dx + dy * dy), 1.0f);
+}
 
 bool box_gpu_fx_chromatic_aberration(
     box_gpu_t *gpu,
@@ -22,7 +42,7 @@ bool box_gpu_fx_chromatic_aberration(
     u.params[0] = ca->intensity * w;
     u.params[1] = (float)ca->samples;
     u.params[2] = ca->falloff;
-    u.params[3] = 1.0f / box_render_chromatic_aberration_corner(ca, w, h);
+    u.params[3] = 1.0f / box_gpu_chromatic_aberration_corner(ca, w, h);
     u.shape[0] = ca->center[0] * w;
     u.shape[1] = ca->center[1] * h;
     u.shape[2] = 1.0f / w;

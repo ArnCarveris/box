@@ -151,16 +151,6 @@ const DrawSlot* box_draws_card(
     const box_render_draws_t *d,
     ecs_entity_t inst);
 
-/** Get the prefab with the mesh and material of the cards of an impostor.
- *
- * @param d The state
- * @param impostor The entity with the Impostor
- * @return The prefab, 0 while the impostor has no cards
- */
-ecs_entity_t box_draws_card_source(
-    const box_render_draws_t *d,
-    ecs_entity_t impostor);
-
 /** Initialize a store of instance pages, without pages. Its pages hold and its batches keep at
  * most the chunk of its layout (box_draws_layout_chunk).
  *

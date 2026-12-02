@@ -125,27 +125,6 @@ static ecs_entity_t cloud_layer(
     return result;
 }
 
-void CloudLayer_coverage_remap(void) {
-    // atmosphere/clouds
-    test_flt(box_render_cloud_coverage(0.55f, 0.55f, 0.15f), 0.5f);
-    test_assert(fabsf(box_render_cloud_coverage(0.4f, 0.55f, 0.15f)) < 1e-5f);
-    test_assert(fabsf(box_render_cloud_coverage(0.7f, 0.55f, 0.15f) - 1.0f) < 1e-5f);
-    test_assert(fabsf(box_render_cloud_coverage(0.625f, 0.55f, 0.15f) - 0.75f) < 1e-5f);
-    test_flt(box_render_cloud_coverage(0.0f, 0.55f, 0.15f), 0.0f);
-    test_flt(box_render_cloud_coverage(1.0f, 0.55f, 0.15f), 1.0f);
-
-    /* A softness of 0 is a step at the threshold, finite everywhere */
-    test_flt(box_render_cloud_coverage(0.5f, 0.5f, 0.0f), 0.5f);
-    test_flt(box_render_cloud_coverage(0.49f, 0.5f, 0.0f), 0.0f);
-    test_flt(box_render_cloud_coverage(0.51f, 0.5f, 0.0f), 1.0f);
-    test_assert(isfinite(box_render_cloud_coverage(0.5f, 0.5f, 0.0f)));
-
-    test_flt(box_render_cloud_alpha(1.0f, 1.0f), 1.0f);
-    test_flt(box_render_cloud_alpha(1.0f, 0.0f), 0.0f);
-    test_flt(box_render_cloud_alpha(0.5f, 0.5f), 0.25f);
-    test_flt(box_render_cloud_alpha(1.0f, 3.0f), 1.0f);
-}
-
 void CloudLayer_packet_view_layer(void) {
     // atmosphere/clouds
     box_render_null_t *null;

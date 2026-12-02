@@ -92,26 +92,17 @@ void Tonemap_black_stays_black(void) {
     test_assert(out[0] >= 0 && out[0] < 0.5f / 255.0f);
     test_assert(out[1] >= 0 && out[1] < 0.5f / 255.0f);
     test_assert(out[2] >= 0 && out[2] < 0.5f / 255.0f);
-    box_render_tonemap_pbr_neutral(black, out);
-    test_flt(out[0], 0);
-    test_flt(out[1], 0);
-    test_flt(out[2], 0);
     ecs_os_free(lut);
 }
 
-/* PBR Neutral subtracts its toe offset of 0.04 from a gray this bright. */
 void Tonemap_mid_gray(void) {
     // lighting/effects
     uint32_t *lut = tony_lut();
-    float gray[3] = {0.18f, 0.18f, 0.18f}, out[3], pbr[3];
+    float gray[3] = {0.18f, 0.18f, 0.18f}, out[3];
     box_render_tonemap_tony(lut, gray, out);
     test_assert(out[0] > 0.16f && out[0] < 0.18f);
     test_assert(fabsf(out[0] - out[1]) < 1e-3f);
     test_assert(fabsf(out[0] - out[2]) < 1e-3f);
-
-    box_render_tonemap_pbr_neutral(gray, pbr);
-    test_assert(fabsf(pbr[0] - 0.14f) < 1e-5f);
-    test_flt(pbr[1], pbr[0]);
     ecs_os_free(lut);
 }
 
@@ -133,8 +124,7 @@ void Tonemap_brightness_rolls_off_to_white(void) {
     ecs_os_free(lut);
 }
 
-/* A bright orange and a bright grass green keep their hue, the order of their channels, and
- * keep less of their chroma than with PBR Neutral. */
+/* A bright orange and a bright grass green keep their hue and the order of their channels. */
 void Tonemap_saturated_color_loses_chroma(void) {
     // lighting/effects
     uint32_t *lut = tony_lut();
@@ -144,10 +134,8 @@ void Tonemap_saturated_color_loses_chroma(void) {
     };
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        float tony[3], pbr[3];
+        float tony[3];
         box_render_tonemap_tony(lut, colors[i], tony);
-        box_render_tonemap_pbr_neutral(colors[i], pbr);
-        test_assert(saturation(tony) < saturation(pbr) - 0.04f);
         test_assert(saturation(tony) > 0.5f);
         test_assert((tony[0] > tony[1]) == (colors[i][0] > colors[i][1]));
         test_assert(tony[1] > tony[2]);
