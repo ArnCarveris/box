@@ -480,6 +480,9 @@ typedef struct box_audio_synth_source_t {
 typedef struct box_audio_synth_run_t {
     float levels[2 + BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Level of each envelope
                            * for each frame, 1 for the envelope of the layers without one */
+    double inc[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Turns per frame of the
+                           * oscillator of each layer for each frame, with its glide and its
+                           * sweep, without its vibrato */
     double vibrato[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Vibrato of each layer for
                            * each frame, with LFOs */
     double width[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Pulse width of each layer

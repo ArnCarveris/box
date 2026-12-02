@@ -30,6 +30,71 @@ static void box_audio_synth_glide_next(
     }
 }
 
+/** Whether the oscillator of a layer advances over a run: always, but that of a string only
+ * while one of its strings rings.
+ *
+ * @param part The part of the layer
+ * @return Whether it advances
+ */
+static bool box_audio_synth_advances(
+    const box_audio_synth_part_t *part)
+{
+    const box_audio_synth_string_t *s = part->string;
+    bool result = s == NULL;
+    for (; s && !result; s = s->next) {
+        result = s->ringing;
+    }
+
+    return result;
+}
+
+/** Move the turns per frame of each oscillator of a source over the frames of a run after the
+ * first into the buffers of the run: its glide before each frame, the glide of its first
+ * frame already moved, and its sweep after each frame it advances.
+ *
+ * @param src The source
+ * @param run The run
+ * @param n Frames of the run, through which a glide that runs goes on
+ */
+static void box_audio_synth_glide_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t n)
+{
+    bool glide = src->glide_left > 0, sweep;
+    double inc, end;
+    int32_t l, j;
+    for (l = 0; l < src->layers; l ++) {
+        box_audio_synth_osc_t *o = &src->part[l]->osc;
+        sweep = o->sweep > 0 && box_audio_synth_advances(src->part[l]);
+        inc = o->inc;
+        end = o->inc_end;
+        for (j = 0; j < n; j ++) {
+            if (j > 0 && glide) {
+                inc = inc * o->glide;
+                inc = inc < src->inc_max ? inc : src->inc_max;
+                if (o->sweep > 0) {
+                    end = end * o->glide;
+                    end = end < src->inc_max ? end : src->inc_max;
+                }
+            }
+
+            run->inc[l][j] = inc;
+            if (sweep && o->sweep > 0) {
+                o->sweep --;
+                inc = o->sweep ? inc * o->ratio : end;
+            }
+        }
+
+        o->inc = inc;
+        o->inc_end = end;
+    }
+
+    if (glide) {
+        src->glide_left -= n - 1;
+    }
+}
+
 /** Advance the LFOs of a source by a control block, through their delays, fades and phases,
  * and its pitch envelopes, and aim every destination at their values at the end of the
  * block.
@@ -704,7 +769,7 @@ static inline float box_audio_synth_sub(
         box_audio_synth_blep(s < 0.5 ? s + 0.5 : s - 0.5, dt);
 }
 
-/** Advance the phase and the sweep of an oscillator by a frame.
+/** Advance the phase of an oscillator by a frame.
  *
  * @param o The oscillator
  * @param inc Turns of the frame: its inc, or its inc times the vibrato of the LFOs
@@ -716,10 +781,6 @@ static inline void box_audio_synth_osc_advance(
     double t = o->phase + inc;
     o->wraps += t >= 1;
     o->phase = t >= 1 ? t - 1 : t;
-    if (o->sweep > 0) {
-        o->sweep --;
-        o->inc = o->sweep ? o->inc * o->ratio : o->inc_end;
-    }
 }
 
 /** Render a frame of an oscillator that is not a string, and advance it.
@@ -1010,16 +1071,16 @@ static inline bool box_audio_synth_strings_play(
 /** Turns per frame of an oscillator with the vibrato of the LFOs, under the top.
  *
  * @param src The source
- * @param o The oscillator
+ * @param inc Turns per frame of the oscillator
  * @param vibrato The vibrato of its layer for the frame
  * @return The turns
  */
 static inline double box_audio_synth_osc_inc(
     const box_audio_synth_source_t *src,
-    const box_audio_synth_osc_t *o,
+    double inc,
     double vibrato)
 {
-    double inc = o->inc * vibrato;
+    inc *= vibrato;
 
     return inc < src->inc_max ? inc : src->inc_max;
 }
@@ -1273,7 +1334,8 @@ static inline void box_audio_synth_mix(
         ratio = lfo && o->synced ? run->sync[n][j] : o->sync;
         drift = run->drift[n][j];
         level = lfo ? run->levels[o->env][j] * tremolo : run->levels[o->env][j];
-        inc = lfo ? box_audio_synth_osc_inc(src, o, run->vibrato[n][j]) : o->inc;
+        inc = lfo ? box_audio_synth_osc_inc(src, run->inc[n][j], run->vibrato[n][j]) :
+            run->inc[n][j];
         dt = inc;
         t = o->phase;
         shift = 0;
@@ -1584,6 +1646,7 @@ static int32_t box_audio_synth_run_start(
 
     if (src->glide_left > 0) {
         box_audio_synth_glide_next(src);
+        n = src->glide_left > 0 && src->glide_left < n ? src->glide_left : n;
     }
 
     if (src->key_left > 0) {
@@ -1592,6 +1655,10 @@ static int32_t box_audio_synth_run_start(
 
     if (src->routes) {
         box_audio_synth_route_envs_next(src);
+    }
+
+    if (src->filter == BOX_AUDIO_SYNTH_COMB) {
+        n = src->comb_control < n ? src->comb_control : n;
     }
 
     if (src->mods) {
@@ -1648,6 +1715,7 @@ int32_t box_audio_synth_render(
             break;
         }
 
+        box_audio_synth_glide_run(src, run, n);
         if (src->mods) {
             box_audio_synth_lfo_run(src, run, n);
         }
@@ -1655,10 +1723,6 @@ int32_t box_audio_synth_render(
         for (j = 0; j < n; j ++) {
             float l, r;
             if (j > 0) {
-                if (src->glide_left > 0) {
-                    box_audio_synth_glide_next(src);
-                }
-
                 if (src->key_left > 0) {
                     box_audio_synth_key_next(src, rate);
                 }
