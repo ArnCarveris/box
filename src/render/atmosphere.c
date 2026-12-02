@@ -1387,23 +1387,6 @@ uint32_t box_render_atmosphere_handle(
     return s ? s->luts.handle : 0;
 }
 
-void box_render_atmos_transmittance_uv(
-    float bottom,
-    float top,
-    float r,
-    float mu,
-    float *uv)
-{
-    float h = sqrtf(glm_max(0.0f, top * top - bottom * bottom));
-    float rho = sqrtf(glm_max(0.0f, r * r - bottom * bottom));
-    float disc = glm_max(0.0f, r * r * (mu * mu - 1.0f) + top * top);
-    float d = glm_max(0.0f, -r * mu + sqrtf(disc));
-    float d_min = top - r, d_max = rho + h;
-    float x_mu = d_max > d_min + 1e-6f ? (d - d_min) / (d_max - d_min) : 0.0f;
-    uv[0] = glm_clamp(x_mu, 0.0f, 1.0f);
-    uv[1] = glm_clamp(rho / glm_max(h, 1e-6f), 0.0f, 1.0f);
-}
-
 bool box_render_cloud_moved(
     const float *was,
     const float *now,

@@ -23,20 +23,6 @@ typedef struct box_render_stars_t box_render_stars_t;
  * over the at most two by two pixels nearest its center */
 #define BOX_RENDER_STAR_MIN_RADIUS (0.5f)
 
-/** A star of a star field as etc/shaders/star_field.wgsl generates it */
-typedef struct box_render_star_t {
-    float direction[3];     /**< Unit world direction toward the star */
-    float relative;         /**< Relative brightness, u^falloff, 0 to 1 */
-    float temperature;      /**< Temperature in kelvin */
-    float radius;           /**< Radius of its disc in pixels, size * sqrt(relative) */
-    float drawn;            /**< Radius of the disc it is drawn with, radius, or 0 for a point
-                             *   when radius is below BOX_RENDER_STAR_MIN_RADIUS */
-    float peak;             /**< Emission at the center of a disc of radius r, brightness * r^2
-                             *   / (r^2 + 1/12): with its pixel ramp it keeps brightness * pi *
-                             *   r^2; of a point, that energy in the pixel it is centered on */
-    float color[3];         /**< Linear color, the brightest channel 1 */
-} box_render_star_t;
-
 /** Relative change of the color of the sun or moon, against its brightest channel, above
  * which the environment of an atmosphere is rendered again */
 #define BOX_RENDER_ATMOS_ENV_COLOR (0.02f)
@@ -131,37 +117,6 @@ void box_render_froxel_grid(
     int32_t height,
     int32_t *out);
 
-/** Get the view depth at a share of the depth of a froxel grid, froxel_depth of froxel.wgsl:
- * exponential from the near plane for a perspective camera (BOX_FROXEL_EXPONENT), linear for an
- * orthographic one.
- *
- * @param share Share of the depth of the grid, 0 at the near plane and 1 at its far end
- * @param near_ View depth of the near plane
- * @param far_ View depth of the far end of the grid, near_ plus the fog distance
- * @param ortho Whether the camera is orthographic
- * @return The view depth
- */
-float box_render_froxel_depth(
-    float share,
-    float near_,
-    float far_,
-    bool ortho);
-
-/** Get the share of the depth of a froxel grid of a view depth, the inverse of
- * box_render_froxel_depth, clamped to 0..1; froxel_share of froxel.wgsl.
- *
- * @param depth The view depth
- * @param near_ View depth of the near plane
- * @param far_ View depth of the far end of the grid
- * @param ortho Whether the camera is orthographic
- * @return The share
- */
-float box_render_froxel_share(
-    float depth,
-    float near_,
-    float far_,
-    bool ortho);
-
 /** Get the offset the wind of a FogVolume moves its noise by at a time: its wind times the time
  * on each axis, computed in double precision and wrapped to [0, BOX_RENDER_FOG_NOISE_PERIOD
  * times its noise_scale), the distance over which both noise samples of the shader repeat.
@@ -197,35 +152,6 @@ void box_render_star_record(
     const WorldTransform *transform,
     ecs_entity_t entity,
     box_render_star_field_t *out);
-
-/** Hash a 32 bit integer, the hash of etc/shaders/star_field.wgsl.
- *
- * @param x The integer
- * @return The hash
- */
-uint32_t box_render_star_hash(
-    uint32_t x);
-
-/** Get the display encoded blackbody color of a temperature, the fit of Tanner Helland that the
- * planet scene uses: the brightest channel is 255.
- *
- * @param kelvin The temperature, clamped to 1000..40000
- * @param out Receives r, g and b from 0 to 255
- */
-void box_render_star_blackbody(
-    float kelvin,
-    float *out);
-
-/** Generate a star of a star field as the shader does.
- *
- * @param field The record of the star field
- * @param index Index of the star, 0 to count - 1
- * @param out Receives the star
- */
-void box_render_star_sample(
-    const box_render_star_field_t *field,
-    uint32_t index,
-    box_render_star_t *out);
 
 /** Register the system that keeps the transmittance and multi scattering LUTs of every scene
  * with a valid Atmosphere, a BOX_RENDER_ATMOSPHERE per scene.
@@ -282,21 +208,6 @@ int32_t box_render_atmosphere_version(
     ecs_entity_t scene,
     ecs_entity_t entity,
     int32_t current);
-
-/** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
- *
- * @param bottom Radius of the ground in km
- * @param top Radius of the top of the atmosphere in km
- * @param r Radius of the start of the ray in km
- * @param mu Cosine of the angle between the ray and the up direction
- * @param uv Receives the texture coordinates, 0 to 1, v 0 at the first row
- */
-void box_render_atmos_transmittance_uv(
-    float bottom,
-    float top,
-    float r,
-    float mu,
-    float *uv);
 
 /** Check whether the offset of a CloudLayer moved far enough since the last render of the
  * environment of its Atmosphere to render it again: by more than BOX_RENDER_CLOUD_ENV_MOVE of

@@ -358,6 +358,55 @@ static void fv_expect(
 /** Near plane of the cameras of the cases */
 #define FV_NEAR (0.1f)
 
+/** Get the view depth at a share of the depth of a froxel grid, froxel_depth of froxel.wgsl:
+ * exponential from the near plane for a perspective camera (BOX_FROXEL_EXPONENT), linear for an
+ * orthographic one.
+ *
+ * @param share Share of the depth of the grid, 0 at the near plane and 1 at its far end
+ * @param near_ View depth of the near plane
+ * @param far_ View depth of the far end of the grid, near_ plus the fog distance
+ * @param ortho Whether the camera is orthographic
+ * @return The view depth
+ */
+static float fv_froxel_depth(
+    float share,
+    float near_,
+    float far_,
+    bool ortho)
+{
+    float x = share;
+    if (!ortho) {
+        x = (exp2f((float)BOX_FROXEL_EXPONENT * share) - 1.0f) /
+            (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f);
+    }
+
+    return near_ + (far_ - near_) * x;
+}
+
+/** Get the share of the depth of a froxel grid of a view depth, the inverse of
+ * fv_froxel_depth, clamped to 0..1; froxel_share of froxel.wgsl.
+ *
+ * @param depth The view depth
+ * @param near_ View depth of the near plane
+ * @param far_ View depth of the far end of the grid
+ * @param ortho Whether the camera is orthographic
+ * @return The share
+ */
+static float fv_froxel_share(
+    float depth,
+    float near_,
+    float far_,
+    bool ortho)
+{
+    float x = glm_clamp((depth - near_) / glm_max(far_ - near_, 1e-6f), 0.0f, 1.0f);
+    if (!ortho) {
+        x = log2f(1.0f + x * (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f)) /
+            (float)BOX_FROXEL_EXPONENT;
+    }
+
+    return x;
+}
+
 /** Transmittance the froxel grid of a view gives at a view depth through the middle of the
  * image, for an absorbing volume with hard faces between two view depths.
  *
@@ -386,8 +435,8 @@ static float fv_grid_transmittance(
     float t[BOX_FROXEL_SLICES], tau = 0, result;
     int32_t k;
     for (k = 0; k < n; k ++) {
-        float lo = box_render_froxel_depth((float)k / n, FV_NEAR, far_, ortho);
-        float hi = box_render_froxel_depth((float)(k + 1) / n, FV_NEAR, far_, ortho);
+        float lo = fv_froxel_depth((float)k / n, FV_NEAR, far_, ortho);
+        float hi = fv_froxel_depth((float)(k + 1) / n, FV_NEAR, far_, ortho);
         int32_t j, inside = 0;
         for (j = 0; j < BOX_FROXEL_SAMPLES; j ++) {
             float c = lo + (hi - lo) * ((float)j + 0.5f) / BOX_FROXEL_SAMPLES;
@@ -400,7 +449,7 @@ static float fv_grid_transmittance(
     }
 
     float share = depth > 0
-        ? box_render_froxel_share(depth, FV_NEAR, far_, ortho) * (float)n
+        ? fv_froxel_share(depth, FV_NEAR, far_, ortho) * (float)n
         : (float)n;
     if (share <= 1) {
         result = 1 + (t[0] - 1) * share;

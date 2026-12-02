@@ -12,23 +12,6 @@
 #include "render.h"
 #include "effects.h"
 
-/** Load the LUT, failing the test when it does not load.
- *
- * @return The texels
- */
-static uint32_t* tony_lut(void) {
-    char *error = NULL;
-    uint32_t *result = box_render_tony_load(BOX_RENDER_TONY_PATH, &error);
-    if (!result) {
-        printf("%s\n", error);
-    }
-
-    test_assert(result != NULL);
-    test_assert(error == NULL);
-
-    return result;
-}
-
 /** Get the saturation of a color: (max - min) / max.
  *
  * @param c The color
@@ -65,81 +48,5 @@ void Tonemap_lut_missing_file_fails(void) {
 
 /* Exponent 15 is a scale of 2^-9, so a mantissa of 256 is 0.5; the first texel of the LUT has
  * mantissas 0x11f and exponent 3. */
-void Tonemap_rgb9e5_decode(void) {
-    // lighting/effects
-    float c[3];
-    box_render_rgb9e5_decode(0, c);
-    test_flt(c[0], 0);
-    test_flt(c[1], 0);
-    test_flt(c[2], 0);
-
-    box_render_rgb9e5_decode((15u << 27) | (128u << 18) | (256u << 9) | 511u, c);
-    test_flt(c[0], 511.0f / 512.0f);
-    test_flt(c[1], 0.5f);
-    test_flt(c[2], 0.25f);
-
-    box_render_rgb9e5_decode(0x1c7e3f1f, c);
-    test_flt(c[0], 287.0f / 2097152.0f);
-    test_flt(c[1], c[0]);
-    test_flt(c[2], c[0]);
-}
-
-void Tonemap_black_stays_black(void) {
-    // lighting/effects
-    uint32_t *lut = tony_lut();
-    float black[3] = {0, 0, 0}, out[3];
-    box_render_tonemap_tony(lut, black, out);
-    test_assert(out[0] >= 0 && out[0] < 0.5f / 255.0f);
-    test_assert(out[1] >= 0 && out[1] < 0.5f / 255.0f);
-    test_assert(out[2] >= 0 && out[2] < 0.5f / 255.0f);
-    ecs_os_free(lut);
-}
-
-void Tonemap_mid_gray(void) {
-    // lighting/effects
-    uint32_t *lut = tony_lut();
-    float gray[3] = {0.18f, 0.18f, 0.18f}, out[3];
-    box_render_tonemap_tony(lut, gray, out);
-    test_assert(out[0] > 0.16f && out[0] < 0.18f);
-    test_assert(fabsf(out[0] - out[1]) < 1e-3f);
-    test_assert(fabsf(out[0] - out[2]) < 1e-3f);
-    ecs_os_free(lut);
-}
-
-void Tonemap_brightness_rolls_off_to_white(void) {
-    // lighting/effects
-    uint32_t *lut = tony_lut();
-    float levels[5] = {0.05f, 0.5f, 1.0f, 4.0f, 100.0f};
-    float last = 0, c[3], out[3];
-    int32_t i;
-    for (i = 0; i < 5; i ++) {
-        c[0] = c[1] = c[2] = levels[i];
-        box_render_tonemap_tony(lut, c, out);
-        test_assert(out[1] > last);
-        test_assert(out[1] < 1.0f);
-        last = out[1];
-    }
-
-    test_assert(last > 0.99f);
-    ecs_os_free(lut);
-}
 
 /* A bright orange and a bright grass green keep their hue and the order of their channels. */
-void Tonemap_saturated_color_loses_chroma(void) {
-    // lighting/effects
-    uint32_t *lut = tony_lut();
-    float colors[2][3] = {
-        {1.0f, 0.2f, 0.05f},
-        {0.6f, 0.9f, 0.1f}
-    };
-    int32_t i;
-    for (i = 0; i < 2; i ++) {
-        float tony[3];
-        box_render_tonemap_tony(lut, colors[i], tony);
-        test_assert(saturation(tony) > 0.5f);
-        test_assert((tony[0] > tony[1]) == (colors[i][0] > colors[i][1]));
-        test_assert(tony[1] > tony[2]);
-    }
-
-    ecs_os_free(lut);
-}

@@ -239,13 +239,142 @@ static void sf_record(
         r);
 }
 
+/** Odd constant the hash keys of a star and of its values are spread by */
+#define SF_GOLDEN (0x9e3779b9u)
+
+/** Pi */
+#define SF_PI (3.14159265358979f)
+
+/** A star of a star field as etc/shaders/star_field.wgsl generates it */
+typedef struct sf_star_t {
+    float direction[3];     /**< Unit world direction toward the star */
+    float relative;         /**< Relative brightness, u^falloff, 0 to 1 */
+    float temperature;      /**< Temperature in kelvin */
+    float radius;           /**< Radius of its disc in pixels, size * sqrt(relative) */
+    float drawn;            /**< Radius of the disc it is drawn with, radius, or 0 for a point
+                             *   when radius is below BOX_RENDER_STAR_MIN_RADIUS */
+    float peak;             /**< Emission at the center of a disc of radius r, brightness * r^2
+                             *   / (r^2 + 1/12): with its pixel ramp it keeps brightness * pi *
+                             *   r^2; of a point, that energy in the pixel it is centered on */
+    float color[3];         /**< Linear color, the brightest channel 1 */
+} sf_star_t;
+
+/** Hash a 32 bit integer, the hash of etc/shaders/star_field.wgsl.
+ *
+ * @param x The integer
+ * @return The hash
+ */
+static uint32_t sf_hash(
+    uint32_t x)
+{
+    x ^= x >> 16;
+    x *= 0x7feb352du;
+    x ^= x >> 15;
+    x *= 0x846ca68bu;
+    x ^= x >> 16;
+
+    return x;
+}
+
+/** Get a value of a star uniform in (0, 1].
+ *
+ * @param key Key of the star
+ * @param k Index of the value
+ * @return The value
+ */
+static float sf_unit(
+    uint32_t key,
+    uint32_t k)
+{
+    uint32_t h = sf_hash(key + k * SF_GOLDEN);
+
+    return ((float)(h >> 8) + 1.0f) / 16777216.0f;
+}
+
+/** Get the display encoded blackbody color of a temperature, the fit of Tanner Helland that the
+ * planet scene uses: the brightest channel is 255.
+ *
+ * @param kelvin The temperature, clamped to 1000..40000
+ * @param out Receives r, g and b from 0 to 255
+ */
+static void sf_blackbody(
+    float kelvin,
+    float *out)
+{
+    float t = glm_clamp(kelvin, 1000.0f, 40000.0f) / 100.0f;
+    float r = t <= 66.0f ? 255.0f : 329.698727446f * powf(glm_max(t - 60.0f, 1.0f),
+        -0.1332047592f);
+    float g = t <= 66.0f
+        ? 99.4708025861f * logf(t) - 161.1195681661f
+        : 288.1221695283f * powf(glm_max(t - 60.0f, 1.0f), -0.0755148492f);
+    float b = t >= 66.0f ? 255.0f : (t <= 19.0f ? 0.0f :
+        138.5177312231f * logf(glm_max(t - 10.0f, 1.0f)) - 305.0447927307f);
+    out[0] = glm_clamp(r, 0.0f, 255.0f);
+    out[1] = glm_clamp(g, 0.0f, 255.0f);
+    out[2] = glm_clamp(b, 0.0f, 255.0f);
+}
+
+/** Generate a star of a star field as the shader does.
+ *
+ * @param field The record of the star field
+ * @param index Index of the star, 0 to count - 1
+ * @param out Receives the star
+ */
+static void sf_sample(
+    const box_render_star_field_t *f,
+    uint32_t index,
+    sf_star_t *out)
+{
+    uint32_t key = sf_hash(index ^ sf_hash(f->seed + SF_GOLDEN));
+    float u[6], local[3], y, rxz, phi, bb[3];
+    int32_t k;
+    for (k = 0; k < 6; k ++) {
+        u[k] = sf_unit(key, (uint32_t)k);
+    }
+
+    phi = 2.0f * SF_PI * u[1];
+    if (u[0] <= f->band) {
+        float g = sqrtf(-2.0f * logf(u[2])) * cosf(2.0f * SF_PI * u[3]);
+        y = sinf(glm_clamp(g * f->band_width, -0.5f * SF_PI, 0.5f * SF_PI));
+    } else {
+        y = 2.0f * u[2] - 1.0f;
+    }
+
+    rxz = sqrtf(glm_max(1.0f - y * y, 0.0f));
+    local[0] = rxz * cosf(phi);
+    local[1] = y;
+    local[2] = rxz * sinf(phi);
+    for (k = 0; k < 3; k ++) {
+        out->direction[k] = local[0] * f->rotation[0][k] + local[1] * f->rotation[1][k] +
+            local[2] * f->rotation[2][k];
+    }
+
+    out->relative = f->falloff > 0.0f ? powf(u[4], f->falloff) : 1.0f;
+    out->temperature = f->temperature_min + (f->temperature_max - f->temperature_min) * u[5];
+    out->radius = f->size * sqrtf(out->relative);
+    if (out->radius < BOX_RENDER_STAR_MIN_RADIUS) {
+        out->drawn = 0.0f;
+        out->peak = f->brightness * SF_PI * out->radius * out->radius;
+    } else {
+        out->drawn = out->radius;
+        out->peak = f->brightness * out->radius * out->radius /
+            (out->radius * out->radius + 1.0f / 12.0f);
+    }
+
+    sf_blackbody(out->temperature, bb);
+    for (k = 0; k < 3; k ++) {
+        float c = box_srgb_to_linear(bb[k] / 255.0f);
+        out->color[k] = 1.0f + (c - 1.0f) * f->saturation;
+    }
+}
+
 /** Get the energy of a star, its emission summed over the pixels it covers.
  *
  * @param s The star
  * @return The energy
  */
 static float sf_star_energy(
-    const box_render_star_t *s)
+    const sf_star_t *s)
 {
     return s->drawn > 0
         ? s->peak * 3.14159265f * (s->drawn * s->drawn + 1.0f / 12.0f)
@@ -259,7 +388,7 @@ static float sf_star_energy(
  * @return The emission
  */
 static float sf_star_min(
-    const box_render_star_t *s)
+    const sf_star_t *s)
 {
     return s->drawn > 0 ? 0.5f * s->peak : 0.25f * s->peak;
 }
@@ -285,9 +414,9 @@ static int32_t sf_check_stars(
     *inner = 0;
     *edge = 0;
     for (i = 0; i < r->count; i ++) {
-        box_render_star_t s;
+        sf_star_t s;
         float p[2];
-        box_render_star_sample(r, (uint32_t)i, &s);
+        sf_sample(r, (uint32_t)i, &s);
         if (!sf_project(s.direction, p)) {
             continue;
         }
@@ -412,9 +541,9 @@ void StarField_hidden_by_opaque(void) {
     int32_t i, left = 0, right = 0, x, y;
     sf_record(world, e, &r);
     for (i = 0; i < r.count; i ++) {
-        box_render_star_t s;
+        sf_star_t s;
         float p[2];
-        box_render_star_sample(&r, (uint32_t)i, &s);
+        sf_sample(&r, (uint32_t)i, &s);
         if (!sf_project(s.direction, p) || p[1] < SF_MARGIN || p[1] > SF_SIZE - SF_MARGIN) {
             continue;
         }
@@ -516,9 +645,9 @@ void StarField_under_additive(void) {
     int32_t i, checked = 0;
     sf_record(world, e, &r);
     for (i = 0; i < r.count; i ++) {
-        box_render_star_t s;
+        sf_star_t s;
         float p[2];
-        box_render_star_sample(&r, (uint32_t)i, &s);
+        sf_sample(&r, (uint32_t)i, &s);
         if (!sf_project(s.direction, p) || p[0] < SF_MARGIN || p[1] < SF_MARGIN ||
             p[0] > SF_SIZE - SF_MARGIN || p[1] > SF_SIZE - SF_MARGIN)
         {

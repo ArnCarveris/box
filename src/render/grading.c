@@ -1,6 +1,6 @@
 /**
  * @file render/grading.c
- * @brief White balance matrix of a ColorGrading and the C twin of etc/shaders/grading.wgsl.
+ * @brief White balance matrix of a ColorGrading.
  */
 
 #include "render.h"
@@ -20,9 +20,6 @@ static const float box_grading_lms_to_lin[3][3] = {
     {-2.10182e-1f, 1.15820e+0f, 3.24281e-4f},
     {-4.18120e-2f, -1.18169e-1f, 1.06867e+0f}
 };
-
-/** Log2 of the middle grey contrast pivots around in HDR */
-#define BOX_GRADING_LOG_GREY (-2.4739312f)
 
 /** Get the scale of each LMS channel that adapts the white of a temperature and tint to D65.
  *
@@ -77,160 +74,3 @@ void box_render_grading_balance(
     }
 }
 
-/** Luminance of a linear color, as luminance() of etc/shaders/include/effect.wgsl.
- *
- * @param c The color
- * @return The luminance
- */
-static float box_grading_luminance(
-    const float *c)
-{
-    return c[0] * 0.2126f + c[1] * 0.7152f + c[2] * 0.0722f;
-}
-
-/** Fetch a texel of a strip LUT.
- *
- * @param lut The rows of the strip
- * @param n Slices of the strip
- * @param x Column within the slice
- * @param y Row
- * @param slice The slice
- * @param out Receives the texel, 0..1 as stored
- */
-static void box_grading_texel(
-    const uint8_t *lut,
-    int32_t n,
-    int32_t x,
-    int32_t y,
-    int32_t slice,
-    float *out)
-{
-    const uint8_t *px = &lut[((size_t)y * (size_t)(n * n) + (size_t)(slice * n + x)) * 4];
-    int32_t c;
-    for (c = 0; c < 3; c ++) {
-        out[c] = (float)px[c] / 255.0f;
-    }
-}
-
-/** Sample a strip LUT with trilinear filtering: bilinear within the two nearest slices,
- * blended by blue.
- *
- * @param lut The rows of the strip
- * @param n Slices of the strip
- * @param e The sRGB encoded color in 0..1
- * @param out Receives the encoded result
- */
-static void box_grading_lut(
-    const uint8_t *lut,
-    int32_t n,
-    const float *e,
-    float *out)
-{
-    float last = (float)(n - 1);
-    float fx = e[0] * last, fy = e[1] * last, fb = e[2] * last;
-    int32_t x0 = (int32_t)floorf(fx), y0 = (int32_t)floorf(fy), s0 = (int32_t)floorf(fb);
-    int32_t x1 = glm_imin(x0 + 1, n - 1), y1 = glm_imin(y0 + 1, n - 1);
-    int32_t s1 = glm_imin(s0 + 1, n - 1);
-    int32_t slices[2] = {s0, s1};
-    float tx = fx - (float)x0, ty = fy - (float)y0, tb = fb - (float)s0;
-    float slice[2][3];
-    int32_t i, c;
-    for (i = 0; i < 2; i ++) {
-        float a[3], b[3], d[3], f[3];
-        box_grading_texel(lut, n, x0, y0, slices[i], a);
-        box_grading_texel(lut, n, x1, y0, slices[i], b);
-        box_grading_texel(lut, n, x0, y1, slices[i], d);
-        box_grading_texel(lut, n, x1, y1, slices[i], f);
-        for (c = 0; c < 3; c ++) {
-            float top = a[c] + (b[c] - a[c]) * tx;
-            float bottom = d[c] + (f[c] - d[c]) * tx;
-            slice[i][c] = top + (bottom - top) * ty;
-        }
-    }
-
-    for (c = 0; c < 3; c ++) {
-        out[c] = slice[0][c] + (slice[1][c] - slice[0][c]) * tb;
-    }
-}
-
-/** Blend a color toward its luminance or away from it, and clamp it at 0.
- *
- * @param c The color, changed in place
- * @param amount 0 for grey, 1 for the color
- */
-static void box_grading_saturate(
-    float *c,
-    float amount)
-{
-    float luma = box_grading_luminance(c);
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        c[i] = glm_max(luma + (c[i] - luma) * amount, 0.0f);
-    }
-}
-
-void box_render_grading_apply(
-    const ColorGrading *g,
-    bool display,
-    const uint8_t *lut,
-    int32_t lut_size,
-    const float *in,
-    float *out)
-{
-    float m[3][3], c[3];
-    int32_t i;
-    box_render_grading_balance(g, m);
-    for (i = 0; i < 3; i ++) {
-        c[i] = m[i][0] * in[0] + m[i][1] * in[1] + m[i][2] * in[2];
-    }
-
-    if (g->contrast != 1.0f) {
-        for (i = 0; i < 3; i ++) {
-            if (display) {
-                c[i] = (c[i] - 0.5f) * g->contrast + 0.5f;
-            } else {
-                c[i] = c[i] > 0 ? exp2f((log2f(c[i]) - BOX_GRADING_LOG_GREY) * g->contrast +
-                    BOX_GRADING_LOG_GREY) : 0.0f;
-            }
-
-            c[i] = glm_max(c[i], 0.0f);
-        }
-    }
-
-    if (g->saturation != 1.0f) {
-        box_grading_saturate(c, g->saturation);
-    }
-
-    if (g->vibrance != 0.0f) {
-        float hi = glm_max(c[0], glm_max(c[1], c[2]));
-        float lo = glm_min(c[0], glm_min(c[1], c[2]));
-        float s = hi > 1e-6f ? glm_clamp((hi - lo) / hi, 0.0f, 1.0f) : 0.0f;
-        box_grading_saturate(c, 1.0f + g->vibrance * (1.0f - s));
-    }
-
-    bool curve = false;
-    for (i = 0; i < 3; i ++) {
-        curve = curve || g->lift[i] != 0.0f || g->gamma[i] != 1.0f;
-    }
-
-    for (i = 0; i < 3; i ++) {
-        c[i] = c[i] * g->gain[i] + g->lift[i];
-        if (curve) {
-            c[i] = c[i] > 0 ? powf(c[i], 1.0f / g->gamma[i]) : 0.0f;
-        }
-    }
-
-    if (lut && lut_size > 1 && g->lut_strength > 0) {
-        float e[3], r[3];
-        for (i = 0; i < 3; i ++) {
-            e[i] = box_linear_to_srgb(glm_clamp(c[i], 0.0f, 1.0f));
-        }
-
-        box_grading_lut(lut, lut_size, e, r);
-        for (i = 0; i < 3; i ++) {
-            c[i] += (box_srgb_to_linear(r[i]) - c[i]) * g->lut_strength;
-        }
-    }
-
-    glm_vec3_copy(c, out);
-}

@@ -151,23 +151,6 @@ void box_render_grading_balance(
     const ColorGrading *g,
     float out[3][3]);
 
-/** Grade a linear color as etc/shaders/grading.wgsl does.
- *
- * @param g The resolved settings
- * @param display The input is in display range, after a Tonemap
- * @param lut RGBA8 rows of a strip LUT of lut_size slices as stored, sRGB encoded, NULL for none
- * @param lut_size Slices of the LUT, its height
- * @param in The color
- * @param out Receives the graded color
- */
-void box_render_grading_apply(
-    const ColorGrading *g,
-    bool display,
-    const uint8_t *lut,
-    int32_t lut_size,
-    const float *in,
-    float *out);
-
 /** Load the Tony McMapface LUT from its DDS file: 48^3 RGB9E5 texels, x fastest, then y, then z.
  *
  * @param path The file, relative paths are found like shader files
@@ -177,26 +160,5 @@ void box_render_grading_apply(
 uint32_t* box_render_tony_load(
     const char *path,
     char **error);
-
-/** Decode a texel of the shared exponent format RGB9E5.
- *
- * @param texel The texel: 9 bit mantissas of r, g and b from the low bits, 5 bit exponent on top
- * @param out Receives the linear color
- */
-void box_render_rgb9e5_decode(
-    uint32_t texel,
-    float *out);
-
-/** Map a linear color with Tony McMapface, as etc/shaders/tonemap.wgsl does without its dither:
- * the LUT sampled with trilinear filtering at c / (c + 1), with half texel insets.
- *
- * @param lut The texels of the LUT, as box_render_tony_load returns them
- * @param in The color, after the exposure
- * @param out Receives the mapped color
- */
-void box_render_tonemap_tony(
-    const uint32_t *lut,
-    const float *in,
-    float *out);
 
 #endif

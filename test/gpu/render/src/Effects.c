@@ -428,6 +428,60 @@ void Effects_tonemap_keeps_hue_of_bright_colors(void) {
     ecs_fini(world);
 }
 
+/** Decode a texel of the shared exponent format RGB9E5.
+ *
+ * @param texel The texel: 9 bit mantissas of r, g and b from the low bits, 5 bit exponent on top
+ * @param out Receives the linear color
+ */
+static void effects_rgb9e5_decode(
+    uint32_t texel,
+    float *out)
+{
+    int32_t exponent = (int32_t)(texel >> 27) - 15 - 9;
+    float scale = ldexpf(1.0f, exponent);
+    out[0] = (float)(texel & 0x1FFu) * scale;
+    out[1] = (float)((texel >> 9) & 0x1FFu) * scale;
+    out[2] = (float)((texel >> 18) & 0x1FFu) * scale;
+}
+
+/** Map a linear color with Tony McMapface, as etc/shaders/tonemap.wgsl does without its dither:
+ * the LUT sampled with trilinear filtering at c / (c + 1), with half texel insets.
+ *
+ * @param lut The texels of the LUT, as box_render_tony_load returns them
+ * @param in The color, after the exposure
+ * @param out Receives the mapped color
+ */
+static void effects_tony(
+    const uint32_t *lut,
+    const float *in,
+    float *out)
+{
+    const int32_t n = BOX_RENDER_TONY_SIZE;
+    int32_t lo[3], hi[3], i, corner;
+    float f[3];
+    for (i = 0; i < 3; i ++) {
+        float c = glm_max(in[i], 0.0f);
+        float p = glm_clamp(c / (c + 1.0f), 0.0f, 1.0f) * (float)(n - 1);
+        lo[i] = (int32_t)floorf(p);
+        hi[i] = lo[i] + 1 < n ? lo[i] + 1 : n - 1;
+        f[i] = p - (float)lo[i];
+        out[i] = 0.0f;
+    }
+
+    for (corner = 0; corner < 8; corner ++) {
+        int32_t x = corner & 1 ? hi[0] : lo[0];
+        int32_t y = corner & 2 ? hi[1] : lo[1];
+        int32_t z = corner & 4 ? hi[2] : lo[2];
+        float w = (corner & 1 ? f[0] : 1.0f - f[0]) * (corner & 2 ? f[1] : 1.0f - f[1]) *
+            (corner & 4 ? f[2] : 1.0f - f[2]);
+        float texel[3];
+        effects_rgb9e5_decode(lut[(z * n + y) * n + x], texel);
+        for (i = 0; i < 3; i ++) {
+            out[i] += texel[i] * w;
+        }
+    }
+}
+
 /* Mid gray, white and yellow cubes against black match the C twin of the shader; mid gray stays
  * a neutral gray a little darker than its input and white is not clipped. */
 void Effects_tonemap_tony_mc_mapface_matches_lut(void) {
@@ -456,7 +510,7 @@ void Effects_tonemap_tony_mc_mapface_matches_lut(void) {
     for (i = 0; i < 3; i ++) {
         float expect[3];
         const unsigned char *p = &px[(32 * 64 + columns[i]) * 4];
-        box_render_tonemap_tony(lut, hdr[i], expect);
+        effects_tony(lut, hdr[i], expect);
         for (c = 0; c < 3; c ++) {
             test_assert(abs((int)p[c] - effects_srgb8(expect[c])) <= 3);
         }
@@ -2342,6 +2396,176 @@ void Effects_color_grading_lut_identity_no_op(void) {
     ecs_fini(world);
 }
 
+/** Log2 of the middle grey contrast pivots around in HDR */
+#define GRADING_LOG_GREY (-2.4739312f)
+
+/** Luminance of a linear color, as luminance() of etc/shaders/include/effect.wgsl.
+ *
+ * @param c The color
+ * @return The luminance
+ */
+static float grading_luminance(
+    const float *c)
+{
+    return c[0] * 0.2126f + c[1] * 0.7152f + c[2] * 0.0722f;
+}
+
+/** Fetch a texel of a strip LUT.
+ *
+ * @param lut The rows of the strip
+ * @param n Slices of the strip
+ * @param x Column within the slice
+ * @param y Row
+ * @param slice The slice
+ * @param out Receives the texel, 0..1 as stored
+ */
+static void grading_texel(
+    const uint8_t *lut,
+    int32_t n,
+    int32_t x,
+    int32_t y,
+    int32_t slice,
+    float *out)
+{
+    const uint8_t *px = &lut[((size_t)y * (size_t)(n * n) + (size_t)(slice * n + x)) * 4];
+    int32_t c;
+    for (c = 0; c < 3; c ++) {
+        out[c] = (float)px[c] / 255.0f;
+    }
+}
+
+/** Sample a strip LUT with trilinear filtering: bilinear within the two nearest slices,
+ * blended by blue.
+ *
+ * @param lut The rows of the strip
+ * @param n Slices of the strip
+ * @param e The sRGB encoded color in 0..1
+ * @param out Receives the encoded result
+ */
+static void grading_sample_lut(
+    const uint8_t *lut,
+    int32_t n,
+    const float *e,
+    float *out)
+{
+    float last = (float)(n - 1);
+    float fx = e[0] * last, fy = e[1] * last, fb = e[2] * last;
+    int32_t x0 = (int32_t)floorf(fx), y0 = (int32_t)floorf(fy), s0 = (int32_t)floorf(fb);
+    int32_t x1 = glm_imin(x0 + 1, n - 1), y1 = glm_imin(y0 + 1, n - 1);
+    int32_t s1 = glm_imin(s0 + 1, n - 1);
+    int32_t slices[2] = {s0, s1};
+    float tx = fx - (float)x0, ty = fy - (float)y0, tb = fb - (float)s0;
+    float slice[2][3];
+    int32_t i, c;
+    for (i = 0; i < 2; i ++) {
+        float a[3], b[3], d[3], f[3];
+        grading_texel(lut, n, x0, y0, slices[i], a);
+        grading_texel(lut, n, x1, y0, slices[i], b);
+        grading_texel(lut, n, x0, y1, slices[i], d);
+        grading_texel(lut, n, x1, y1, slices[i], f);
+        for (c = 0; c < 3; c ++) {
+            float top = a[c] + (b[c] - a[c]) * tx;
+            float bottom = d[c] + (f[c] - d[c]) * tx;
+            slice[i][c] = top + (bottom - top) * ty;
+        }
+    }
+
+    for (c = 0; c < 3; c ++) {
+        out[c] = slice[0][c] + (slice[1][c] - slice[0][c]) * tb;
+    }
+}
+
+/** Blend a color toward its luminance or away from it, and clamp it at 0.
+ *
+ * @param c The color, changed in place
+ * @param amount 0 for grey, 1 for the color
+ */
+static void grading_saturate(
+    float *c,
+    float amount)
+{
+    float luma = grading_luminance(c);
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        c[i] = glm_max(luma + (c[i] - luma) * amount, 0.0f);
+    }
+}
+
+/** Grade a linear color as etc/shaders/grading.wgsl does.
+ *
+ * @param g The resolved settings
+ * @param display The input is in display range, after a Tonemap
+ * @param lut RGBA8 rows of a strip LUT of lut_size slices as stored, sRGB encoded, NULL for none
+ * @param lut_size Slices of the LUT, its height
+ * @param in The color
+ * @param out Receives the graded color
+ */
+static void grading_apply(
+    const ColorGrading *g,
+    bool display,
+    const uint8_t *lut,
+    int32_t lut_size,
+    const float *in,
+    float *out)
+{
+    float m[3][3], c[3];
+    int32_t i;
+    box_render_grading_balance(g, m);
+    for (i = 0; i < 3; i ++) {
+        c[i] = m[i][0] * in[0] + m[i][1] * in[1] + m[i][2] * in[2];
+    }
+
+    if (g->contrast != 1.0f) {
+        for (i = 0; i < 3; i ++) {
+            if (display) {
+                c[i] = (c[i] - 0.5f) * g->contrast + 0.5f;
+            } else {
+                c[i] = c[i] > 0 ? exp2f((log2f(c[i]) - GRADING_LOG_GREY) * g->contrast +
+                    GRADING_LOG_GREY) : 0.0f;
+            }
+
+            c[i] = glm_max(c[i], 0.0f);
+        }
+    }
+
+    if (g->saturation != 1.0f) {
+        grading_saturate(c, g->saturation);
+    }
+
+    if (g->vibrance != 0.0f) {
+        float hi = glm_max(c[0], glm_max(c[1], c[2]));
+        float lo = glm_min(c[0], glm_min(c[1], c[2]));
+        float s = hi > 1e-6f ? glm_clamp((hi - lo) / hi, 0.0f, 1.0f) : 0.0f;
+        grading_saturate(c, 1.0f + g->vibrance * (1.0f - s));
+    }
+
+    bool curve = false;
+    for (i = 0; i < 3; i ++) {
+        curve = curve || g->lift[i] != 0.0f || g->gamma[i] != 1.0f;
+    }
+
+    for (i = 0; i < 3; i ++) {
+        c[i] = c[i] * g->gain[i] + g->lift[i];
+        if (curve) {
+            c[i] = c[i] > 0 ? powf(c[i], 1.0f / g->gamma[i]) : 0.0f;
+        }
+    }
+
+    if (lut && lut_size > 1 && g->lut_strength > 0) {
+        float e[3], r[3];
+        for (i = 0; i < 3; i ++) {
+            e[i] = box_linear_to_srgb(glm_clamp(c[i], 0.0f, 1.0f));
+        }
+
+        grading_sample_lut(lut, lut_size, e, r);
+        for (i = 0; i < 3; i ++) {
+            c[i] += (box_srgb_to_linear(r[i]) - c[i]) * g->lut_strength;
+        }
+    }
+
+    glm_vec3_copy(c, out);
+}
+
 /** Load a strip LUT of test/assets/luts as stored.
  *
  * @param file File name in test/assets/luts
@@ -2398,9 +2622,9 @@ void Effects_color_grading_lut_sepia_matches(void) {
         float expected[3], expected_half[3];
         box_render_grading_settings(&(ColorGrading){.contrast = 1, .saturation = 1,
             .gamma = {1, 1, 1}, .gain = {1, 1, 1}, .lut_strength = 1}, &resolved);
-        box_render_grading_apply(&resolved, true, lut, size, lin, expected);
+        grading_apply(&resolved, true, lut, size, lin, expected);
         resolved.lut_strength = 0.5f;
-        box_render_grading_apply(&resolved, true, lut, size, lin, expected_half);
+        grading_apply(&resolved, true, lut, size, lin, expected_half);
         const unsigned char *out = grading_px(full, columns[i]);
         const unsigned char *mid = grading_px(blend, columns[i]);
         for (c = 0; c < 3; c ++) {

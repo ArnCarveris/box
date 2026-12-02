@@ -188,6 +188,31 @@ static void sample_lut(
     }
 }
 
+/** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
+ *
+ * @param bottom Radius of the ground in km
+ * @param top Radius of the top of the atmosphere in km
+ * @param r Radius of the start of the ray in km
+ * @param mu Cosine of the angle between the ray and the up direction
+ * @param uv Receives the texture coordinates, 0 to 1, v 0 at the first row
+ */
+static void transmittance_uv(
+    float bottom,
+    float top,
+    float r,
+    float mu,
+    float *uv)
+{
+    float h = sqrtf(glm_max(0.0f, top * top - bottom * bottom));
+    float rho = sqrtf(glm_max(0.0f, r * r - bottom * bottom));
+    float disc = glm_max(0.0f, r * r * (mu * mu - 1.0f) + top * top);
+    float d = glm_max(0.0f, -r * mu + sqrtf(disc));
+    float d_min = top - r, d_max = rho + h;
+    float x_mu = d_max > d_min + 1e-6f ? (d - d_min) / (d_max - d_min) : 0.0f;
+    uv[0] = glm_clamp(x_mu, 0.0f, 1.0f);
+    uv[1] = glm_clamp(rho / glm_max(h, 1e-6f), 0.0f, 1.0f);
+}
+
 /** Check that the transmittance LUT of a scene whose sun is at an elevation holds the CPU
  * transmittance toward the sun from the ground altitude.
  *
@@ -210,7 +235,7 @@ static void transmittance_matches(
         BOX_RENDER_ATMOS_TRANSMITTANCE, texels,
         BOX_RENDER_ATMOS_TRANSMITTANCE_WIDTH * BOX_RENDER_ATMOS_TRANSMITTANCE_HEIGHT * 4));
     const AtmosphereMedium *m = &a->medium;
-    box_render_atmos_transmittance_uv(m->planet_radius, m->planet_radius + m->thickness,
+    transmittance_uv(m->planet_radius, m->planet_radius + m->thickness,
         m->planet_radius + a->ground_altitude, sinf(glm_rad(elevation)), uv);
     sample_lut(texels, uv, gpu);
     for (c = 0; c < 3; c ++) {

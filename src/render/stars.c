@@ -1,13 +1,12 @@
 /**
  * @file render/stars.c
- * @brief Gives every lit 3D view the StarFields of its scene and generates the stars as
- * etc/shaders/star_field.wgsl does.
+ * @brief Gives every lit 3D view the StarFields of its scene.
  *
  * The fields are collected once per frame by entity id; a lit view with a perspective camera
  * with a depth range gets those of the scene of its camera.
  *
  * The stars are not in the packet: the shader generates star i of a field from a hash of i and
- * the seed, and box_render_star_sample repeats that on the CPU for the tests.
+ * the seed.
  */
 
 #include "render.h"
@@ -16,9 +15,6 @@
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
-
-/** Odd constant the hash keys of a star and of its values are spread by */
-#define BOX_STAR_GOLDEN (0x9e3779b9u)
 
 /** Pi */
 #define BOX_STAR_PI (3.14159265358979f)
@@ -178,98 +174,6 @@ static void BoxRenderExtractStarFields(
             box_render_packet_use(p, BOX_RENDER_SHADER_STAR_FIELD);
             v->star_count ++;
         }
-    }
-}
-
-uint32_t box_render_star_hash(
-    uint32_t x)
-{
-    x ^= x >> 16;
-    x *= 0x7feb352du;
-    x ^= x >> 15;
-    x *= 0x846ca68bu;
-    x ^= x >> 16;
-
-    return x;
-}
-
-/** Get a value of a star uniform in (0, 1].
- *
- * @param key Key of the star
- * @param k Index of the value
- * @return The value
- */
-static float box_star_unit(
-    uint32_t key,
-    uint32_t k)
-{
-    uint32_t h = box_render_star_hash(key + k * BOX_STAR_GOLDEN);
-
-    return ((float)(h >> 8) + 1.0f) / 16777216.0f;
-}
-
-void box_render_star_blackbody(
-    float kelvin,
-    float *out)
-{
-    float t = box_star_clamp(kelvin, 1000.0f, 40000.0f) / 100.0f;
-    float r = t <= 66.0f ? 255.0f : 329.698727446f * powf(glm_max(t - 60.0f, 1.0f),
-        -0.1332047592f);
-    float g = t <= 66.0f
-        ? 99.4708025861f * logf(t) - 161.1195681661f
-        : 288.1221695283f * powf(glm_max(t - 60.0f, 1.0f), -0.0755148492f);
-    float b = t >= 66.0f ? 255.0f : (t <= 19.0f ? 0.0f :
-        138.5177312231f * logf(glm_max(t - 10.0f, 1.0f)) - 305.0447927307f);
-    out[0] = glm_clamp(r, 0.0f, 255.0f);
-    out[1] = glm_clamp(g, 0.0f, 255.0f);
-    out[2] = glm_clamp(b, 0.0f, 255.0f);
-}
-
-void box_render_star_sample(
-    const box_render_star_field_t *f,
-    uint32_t index,
-    box_render_star_t *out)
-{
-    uint32_t key = box_render_star_hash(index ^ box_render_star_hash(f->seed + BOX_STAR_GOLDEN));
-    float u[6], local[3], y, rxz, phi, bb[3];
-    int32_t k;
-    for (k = 0; k < 6; k ++) {
-        u[k] = box_star_unit(key, (uint32_t)k);
-    }
-
-    phi = 2.0f * BOX_STAR_PI * u[1];
-    if (u[0] <= f->band) {
-        float g = sqrtf(-2.0f * logf(u[2])) * cosf(2.0f * BOX_STAR_PI * u[3]);
-        y = sinf(glm_clamp(g * f->band_width, -0.5f * BOX_STAR_PI, 0.5f * BOX_STAR_PI));
-    } else {
-        y = 2.0f * u[2] - 1.0f;
-    }
-
-    rxz = sqrtf(glm_max(1.0f - y * y, 0.0f));
-    local[0] = rxz * cosf(phi);
-    local[1] = y;
-    local[2] = rxz * sinf(phi);
-    for (k = 0; k < 3; k ++) {
-        out->direction[k] = local[0] * f->rotation[0][k] + local[1] * f->rotation[1][k] +
-            local[2] * f->rotation[2][k];
-    }
-
-    out->relative = f->falloff > 0.0f ? powf(u[4], f->falloff) : 1.0f;
-    out->temperature = f->temperature_min + (f->temperature_max - f->temperature_min) * u[5];
-    out->radius = f->size * sqrtf(out->relative);
-    if (out->radius < BOX_RENDER_STAR_MIN_RADIUS) {
-        out->drawn = 0.0f;
-        out->peak = f->brightness * BOX_STAR_PI * out->radius * out->radius;
-    } else {
-        out->drawn = out->radius;
-        out->peak = f->brightness * out->radius * out->radius /
-            (out->radius * out->radius + 1.0f / 12.0f);
-    }
-
-    box_render_star_blackbody(out->temperature, bb);
-    for (k = 0; k < 3; k ++) {
-        float c = box_srgb_to_linear(bb[k] / 255.0f);
-        out->color[k] = 1.0f + (c - 1.0f) * f->saturation;
     }
 }
 

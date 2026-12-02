@@ -547,33 +547,3 @@ void box_render_froxel_grid(
     out[2] = tile;
 }
 
-float box_render_froxel_depth(
-    float share,
-    float near_,
-    float far_,
-    bool ortho)
-{
-    float x = share;
-    if (!ortho) {
-        x = (exp2f((float)BOX_FROXEL_EXPONENT * share) - 1.0f) /
-            (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f);
-    }
-
-    return near_ + (far_ - near_) * x;
-}
-
-float box_render_froxel_share(
-    float depth,
-    float near_,
-    float far_,
-    bool ortho)
-{
-    float x = glm_clamp((depth - near_) / glm_max(far_ - near_, 1e-6f), 0.0f, 1.0f);
-    if (!ortho) {
-        x = log2f(1.0f + x * (exp2f((float)BOX_FROXEL_EXPONENT) - 1.0f)) /
-            (float)BOX_FROXEL_EXPONENT;
-    }
-
-    return x;
-}
-

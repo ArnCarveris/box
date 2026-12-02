@@ -126,7 +126,6 @@
                     "offset_record",
                     "fog_distance",
                     "froxel_grid_size",
-                    "froxel_slices",
                     "falloff_record",
                     "falloff_clamped",
                     "unbounded_script",
@@ -142,12 +141,7 @@
                     "clamped_values",
                     "view_filters",
                     "two_fields_by_entity",
-                    "records_follow_add",
-                    "sample_deterministic",
-                    "sample_band",
-                    "sample_falloff",
-                    "sample_energy",
-                    "blackbody"
+                    "records_follow_add"
                 ]
             },
             {
@@ -575,16 +569,7 @@
                 "setup": true,
                 "testcases": [
                     "balance_identity_at_defaults",
-                    "balance_tiny_shift_close_to_identity",
-                    "temperature_warms",
-                    "tint_magenta",
-                    "defaults_no_op",
-                    "contrast_pivots",
-                    "saturation_zero_is_grey",
-                    "vibrance_favors_muted",
-                    "lift_gamma_gain",
-                    "lut_identity_no_op",
-                    "lut_strength_blends"
+                    "balance_tiny_shift_close_to_identity"
                 ]
             },
             {
@@ -603,12 +588,7 @@
                 "id": "Tonemap",
                 "setup": true,
                 "testcases": [
-                    "lut_missing_file_fails",
-                    "rgb9e5_decode",
-                    "black_stays_black",
-                    "mid_gray",
-                    "brightness_rolls_off_to_white",
-                    "saturated_color_loses_chroma"
+                    "lut_missing_file_fails"
                 ]
             },
             {
