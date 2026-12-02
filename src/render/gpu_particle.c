@@ -13,6 +13,11 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
+#include "gpu_light.h"
+#include "gpu_particle.h"
+#include "gpu_terrain.h"
+#include "gpu_texture.h"
 
 #ifdef BOX_RENDER_WGPU
 

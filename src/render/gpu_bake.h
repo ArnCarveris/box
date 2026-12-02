@@ -375,6 +375,248 @@ bool box_gpu_bake_ready(
     box_gpu_t *gpu,
     box_gpu_bake_t *b);
 
+/** Create the layout of the probe volumes and the volume of views without one.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_volume_init(
+    box_gpu_t *gpu);
+
+/** Release the probe volumes and their layout.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_volume_fini(
+    box_gpu_t *gpu);
+
+/** Write the grids of every probe volume relative to the render origin of the backend, after
+ * it moved.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_volumes_origin(
+    box_gpu_t *gpu);
+
+/** Create, refill or release a probe volume from a BOX_RENDER_VOLUME resource.
+ *
+ * @param gpu The backend
+ * @param op What happens to the volume
+ * @param handle Handle of the volume
+ * @param desc Grid, SH and validity mask, NULL for a release
+ * @param size Bytes of the description with its mask
+ */
+void box_gpu_volume_apply(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    uint32_t handle,
+    const box_render_volume_desc_t *desc,
+    uint32_t size);
+
+/** Get the bind group of the probe volume a view samples.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @return The group of its volume, or of the 1x1x1 volume that leaves the hemisphere ambient
+ */
+WGPUBindGroup box_gpu_volume_group(
+    box_gpu_t *gpu,
+    const box_render_view_t *v);
+
+/** Create the layouts of the reflection cubemap passes.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_reflect_init(
+    box_gpu_t *gpu);
+
+/** Release the reflection cubemaps, their pipelines and layouts.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_reflect_fini(
+    box_gpu_t *gpu);
+
+/** Create or release the cubemap array of a scene from a BOX_RENDER_REFLECTION resource.
+ *
+ * A create of an existing handle at the same resolution copies every mip level of the slots
+ * both arrays have into the new one.
+ *
+ * @param gpu The backend
+ * @param op What happens to the array
+ * @param handle Handle of the array
+ * @param desc Resolution and slots, NULL for a release
+ */
+void box_gpu_reflect_apply(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    uint32_t handle,
+    const box_render_reflection_desc_t *desc);
+
+/** Get the cubemap array a view samples its reflection probes from.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @return The cubemap array of the scene of the view, NULL when the view samples no reflection
+ *         probes or the backend lacks their buffer or array
+ */
+const box_gpu_reflect_t* box_gpu_reflect_of(
+    box_gpu_t *gpu,
+    const box_render_view_t *v);
+
+/** Request the store, mip and prefilter pipelines from the module of the bake shader.
+ *
+ * @param gpu The backend
+ * @param module The module
+ * @param next Receives the store, mip and prefilter pipelines, NULL while one is created
+ * @param current Receives the fields they replace
+ */
+void box_gpu_reflect_pipelines(
+    box_gpu_t *gpu,
+    WGPUShaderModule module,
+    WGPUComputePipeline *next,
+    WGPUComputePipeline **current);
+
+/** Create a cube array and its views: the slots of a scene with mips down to
+ * BOX_GPU_REFLECT_MIN_MIP texels and their SH, or source cubes with a full mip chain.
+ *
+ * @param gpu The backend
+ * @param resolution Face edge of mip 0 in texels
+ * @param cubes Cubemap slots
+ * @param source Whether the cubes are source cubes
+ * @return The cube array
+ */
+box_gpu_reflect_t* box_gpu_reflect_new(
+    box_gpu_t *gpu,
+    uint32_t resolution,
+    uint32_t cubes,
+    bool source);
+
+/** Release a cube array and its views.
+ *
+ * @param c The cube array
+ */
+void box_gpu_reflect_free(
+    box_gpu_reflect_t *c);
+
+/** Create the texture, views and buffers of a cube array in place.
+ *
+ * @param gpu The backend
+ * @param c The cube array, zeroed
+ * @param desc What to create
+ */
+void box_gpu_reflect_create(
+    box_gpu_t *gpu,
+    box_gpu_reflect_t *c,
+    const box_gpu_reflect_desc_t *desc);
+
+/** Release the texture, views and buffers of a cube array without freeing it.
+ *
+ * @param c The cube array
+ */
+void box_gpu_reflect_release(
+    box_gpu_reflect_t *c);
+
+/** Check whether the store, mip and prefilter pipelines exist.
+ *
+ * @param gpu The backend
+ * @return Whether the bake shader made them
+ */
+bool box_gpu_reflect_ready(
+    const box_gpu_t *gpu);
+
+/** Record into a compute pass the reflect_mip dispatches that box filter each mip level of a
+ * cube array from the level above, level 1 to the last.
+ *
+ * @param gpu The backend
+ * @param pass The compute pass
+ * @param params Uniforms, Params of bake_sh.wgsl whose size.y is the cubes the faces cover
+ * @param params_size Bytes of the uniforms
+ * @param levels 2D array view of each mip level
+ * @param resolution Face edge of mip 0 in texels
+ * @param mips Mip levels
+ * @param faces Layers the dispatches cover, six per cube
+ */
+void box_gpu_reflect_mip_chain(
+    box_gpu_t *gpu,
+    WGPUComputePassEncoder pass,
+    WGPUBuffer params,
+    uint64_t params_size,
+    const WGPUTextureView *levels,
+    uint32_t resolution,
+    uint32_t mips,
+    uint32_t faces);
+
+/** Record into a compute pass the reflect_prefilter dispatches that fill mip levels 1 to the
+ * last of a cube array with the GGX prefiltered radiance of box filtered source cubes.
+ *
+ * @param gpu The backend
+ * @param pass The compute pass
+ * @param params Uniforms, Params of bake_sh.wgsl with the resolution as size.x, the cubes as
+ *               size.y and the layer of each cube in probes
+ * @param params_size Bytes of the uniforms
+ * @param source Cube array view of the source cubes with their full mip chain
+ * @param levels 2D array view of each mip level written
+ * @param resolution Face edge of mip 0 in texels
+ * @param mips Mip levels, the last one at least BOX_GPU_REFLECT_MIN_MIP texels
+ * @param faces Layers the dispatches cover, six per cube
+ */
+void box_gpu_reflect_prefilter_chain(
+    box_gpu_t *gpu,
+    WGPUComputePassEncoder pass,
+    WGPUBuffer params,
+    uint64_t params_size,
+    WGPUTextureView source,
+    const WGPUTextureView *levels,
+    uint32_t resolution,
+    uint32_t mips,
+    uint32_t faces);
+
+/** Record the pass that writes the faces of a chunk of reflection captures into mip 0 of their
+ * slots and fills every higher mip level of those slots with the GGX prefiltered radiance.
+ *
+ * The faces go to source cubes of the chunk as well, whose box filtered mips the prefilter
+ * samples by the solid angle of each sample. The SH of the slots is the projection's.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder of the chunk
+ * @param cube The cubemap array
+ * @param params Uniforms of the chunk, Params of bake_sh.wgsl with the slots as its probes
+ * @param params_size Bytes of the uniforms
+ * @param atlas View of the face atlas of the chunk
+ * @param environment Cube view of the environment texels nothing covered see when
+ *        params.size.z is set, NULL for the black cube
+ * @param count Probes of the chunk
+ * @param writes Timestamps the pass writes, NULL for none
+ * @return Whether the pass was recorded, false while the pipelines do not exist
+ */
+bool box_gpu_reflect_store(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_reflect_t *cube,
+    WGPUBuffer params,
+    uint64_t params_size,
+    WGPUTextureView atlas,
+    WGPUTextureView environment,
+    int32_t count,
+    const WGPUPassTimestampWrites *writes);
+
+/** Release the state of the probe captures.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_bake_fini(
+    box_gpu_t *gpu);
+
+/** Render the probe captures of a packet and project them onto the SH of their volumes, then
+ * render its reflection captures into their cubemaps.
+ *
+ * @param gpu The backend
+ * @param packet The packet, after its resources, uploads and scatters applied
+ */
+void box_gpu_bake_capture(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
 #endif
 
 #endif

@@ -8,6 +8,9 @@
 
 #include "gpu.h"
 #include "../app/load.h"
+#include "gpu_draw.h"
+#include "gpu_material.h"
+#include "gpu_transmission.h"
 
 #ifdef BOX_RENDER_WGPU
 

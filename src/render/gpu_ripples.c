@@ -14,6 +14,8 @@
  */
 
 #include "gpu_water.h"
+#include "gpu_draw.h"
+#include "gpu_texture.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

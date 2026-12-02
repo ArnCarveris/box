@@ -12,6 +12,12 @@
 
 #include "gpu_bake.h"
 #include "../app/load.h"
+#include "gpu_cull.h"
+#include "gpu_draw.h"
+#include "gpu_forward.h"
+#include "gpu_light.h"
+#include "gpu_material.h"
+#include "gpu_shadow.h"
 #include <float.h>
 #include <stddef.h>
 

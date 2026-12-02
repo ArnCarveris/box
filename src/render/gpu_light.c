@@ -13,6 +13,16 @@
 
 #include "gpu.h"
 #include "gpu_environment.h"
+#include "gpu_atmosphere.h"
+#include "gpu_bake.h"
+#include "gpu_effects.h"
+#include "gpu_fog_volume.h"
+#include "gpu_light.h"
+#include "gpu_planar.h"
+#include "gpu_shadow.h"
+#include "gpu_texture.h"
+#include "gpu_transmission.h"
+#include "gpu_water.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -13,6 +13,8 @@
 
 #include "gpu_environment.h"
 #include "gpu_bake.h"
+#include "gpu_draw.h"
+#include "gpu_texture.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

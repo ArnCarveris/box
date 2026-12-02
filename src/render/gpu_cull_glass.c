@@ -5,6 +5,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
 
 #ifdef BOX_RENDER_WGPU
 

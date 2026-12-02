@@ -8,6 +8,9 @@
  */
 
 #include "gpu_shadow.h"
+#include "gpu_cull.h"
+#include "gpu_draw.h"
+#include "gpu_material.h"
 
 #ifdef BOX_RENDER_WGPU
 

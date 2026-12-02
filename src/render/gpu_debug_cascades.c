@@ -6,6 +6,7 @@
 
 #include "gpu.h"
 #include "../../etc/shaders/include/cascade_color.h"
+#include "gpu_debug.h"
 
 #ifdef BOX_RENDER_WGPU
 

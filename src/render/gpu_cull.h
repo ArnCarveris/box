@@ -2,13 +2,17 @@
  * @file render/gpu_cull.h
  * @brief GPU culling and hierarchical depth of the webgpu backend.
  *
- * Included by gpu.h. The cull pass tests the instances of a view and its shadow cascades against
+ * The cull pass tests the instances of a view and its shadow cascades against
  * their frusta, size and depth pyramid (gpu_hiz.c) and compacts the visible ones into indirect
  * draws.
  */
 
 #ifndef BOX_RENDER_GPU_CULL_H
 #define BOX_RENDER_GPU_CULL_H
+
+#include "gpu.h"
+
+#ifdef BOX_RENDER_WGPU
 
 /** Create the layouts of the cull pass and the layout that binds instance buffers.
  *
@@ -584,5 +588,7 @@ bool box_gpu_cull_draw_wire(
     WGPUBuffer sequence,
     bool shading,
     WGPUBindGroup *bound);
+
+#endif
 
 #endif

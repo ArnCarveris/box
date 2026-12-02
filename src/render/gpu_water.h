@@ -222,6 +222,62 @@ void box_gpu_ripples_uniforms(
     const box_render_view_t *v,
     box_gpu_view_uniforms_t *u);
 
+/** Create the layouts and placeholders of the fields of WaterRipples and the spectra of
+ * WaterSpectrum.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_water_fields_init(
+    box_gpu_t *gpu);
+
+/** Release the fields of WaterRipples and the spectra of WaterSpectrum.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_water_fields_fini(
+    box_gpu_t *gpu);
+
+/** Fill the view layout entries of the field of WaterRipples and the spectrum of WaterSpectrum.
+ *
+ * @param entries The entries of the view layout
+ */
+void box_gpu_water_fields_layout(
+    WGPUBindGroupLayoutEntry *entries);
+
+/** Step the fields of WaterRipples and evolve the spectra of WaterSpectrum of a packet, after
+ * its scatters and before its targets.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_water_fields_simulate(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Fill the view group entries of the field of WaterRipples and the spectrum of WaterSpectrum
+ * of the scene of a view, placeholders without them.
+ *
+ * @param gpu The backend
+ * @param v The view, NULL for none
+ * @param entries The entries of the view group
+ */
+void box_gpu_water_fields_bindings(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    WGPUBindGroupEntry *entries);
+
+/** Write the records of the field of WaterRipples and the spectrum of WaterSpectrum of the
+ * scene of a view into its uniforms.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param u The uniforms
+ */
+void box_gpu_water_fields_uniforms(
+    const box_gpu_t *gpu,
+    const box_render_view_t *v,
+    box_gpu_view_uniforms_t *u);
+
 #endif
 
 #endif

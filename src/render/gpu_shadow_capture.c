@@ -5,6 +5,7 @@
  */
 
 #include "gpu_shadow.h"
+#include "gpu_cull.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

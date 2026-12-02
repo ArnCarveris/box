@@ -7,6 +7,9 @@
  */
 
 #include "gpu_forward.h"
+#include "gpu_draw.h"
+#include "gpu_material.h"
+#include "gpu_planar.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

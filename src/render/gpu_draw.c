@@ -12,6 +12,23 @@
  */
 
 #include "gpu_forward.h"
+#include "gpu_atmosphere.h"
+#include "gpu_bake.h"
+#include "gpu_cull.h"
+#include "gpu_debug.h"
+#include "gpu_draw.h"
+#include "gpu_effects.h"
+#include "gpu_fog_volume.h"
+#include "gpu_grass.h"
+#include "gpu_history.h"
+#include "gpu_light.h"
+#include "gpu_material.h"
+#include "gpu_particle.h"
+#include "gpu_planar.h"
+#include "gpu_shadow.h"
+#include "gpu_terrain.h"
+#include "gpu_transmission.h"
+#include "gpu_water.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

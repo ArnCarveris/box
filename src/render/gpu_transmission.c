@@ -12,6 +12,9 @@
  */
 
 #include "gpu.h"
+#include "gpu_cull.h"
+#include "gpu_texture.h"
+#include "gpu_transmission.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

@@ -12,6 +12,7 @@
 
 #include "smaa/AreaTex.inc"
 #include "smaa/SearchTex.inc"
+#include "gpu_effects.h"
 
 _Static_assert(sizeof(areaTexBytes) == AREATEX_SIZE, "AreaTex.inc must hold the whole image");
 _Static_assert(sizeof(searchTexBytes) == SEARCHTEX_SIZE, "SearchTex.inc must hold the whole image");

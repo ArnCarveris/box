@@ -902,6 +902,98 @@ void box_gpu_tg_map(
 bool box_gpu_tg_busy(
     const box_gpu_texgraphs_t *tg);
 
+/** Create, replace or release a node kind of the texture graphs from a
+ * BOX_RENDER_TEXTURE_NODE_KIND resource.
+ *
+ * @param gpu The backend
+ * @param op What happens to the kind
+ * @param handle Id of the kind
+ * @param desc The kind followed by its function name and source, NULL for a release
+ * @param size Bytes of desc
+ */
+void box_gpu_texture_node_kind_apply(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    uint32_t handle,
+    const box_render_texture_node_kind_t *desc,
+    uint32_t size);
+
+/** Create, replace or release a texture graph from a BOX_RENDER_TEXTURE_GRAPH resource. A
+ * graph of a new structure compiles its stages; until they exist its texture keeps the image
+ * it has.
+ *
+ * @param gpu The backend
+ * @param op What happens to the graph
+ * @param handle Texture handle of the graph
+ * @param desc The graph followed by its nodes and parameters, NULL for a release
+ * @param size Bytes of desc
+ */
+void box_gpu_texture_graph_apply(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    uint32_t handle,
+    const box_render_texture_graph_t *desc,
+    uint32_t size);
+
+/** Take the shared code of the texture graph stages (BOX_RENDER_SHADER_TEXTURE_GRAPH), which is
+ * not compiled alone; the stages are generated again with new code.
+ *
+ * @param gpu The backend
+ * @param op What happens to the code
+ * @param desc The code, NULL for a release
+ */
+void box_gpu_texture_graph_prelude(
+    box_gpu_t *gpu,
+    box_render_resource_op_t op,
+    const box_render_shader_desc_t *desc);
+
+/** Learn the outcome of the compile or of the pipeline of a generated texture graph stage.
+ *
+ * @param gpu The backend
+ * @param handle Handle of the stage, from BOX_GPU_TEXTURE_GRAPH_SHADER_FIRST
+ * @param message Error text, NULL when it compiled
+ */
+void box_gpu_texture_graph_compiled(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    const char *message);
+
+/** Evaluate the texture graphs whose stages exist and whose image is out of date or, animated,
+ * due an update at the time of the packet, deliver their outcomes and readbacks and evict cached
+ * values over the budget.
+ *
+ * A packet that does not wait for its loads (box_render_packet_t.spread) evaluates the graphs
+ * out of date up to BOX_GPU_TG_SPREAD_TEXELS texels of nodes per sixtieth of a second, or one
+ * BOX_GPU_TG_SPREAD_SHARE of those waiting if that is more, and leaves the rest to the next
+ * packets, so a burst of streamed graphs does not land in one frame.
+ *
+ * It runs after the resources of a packet applied and before the mip levels are generated, so
+ * the passes of the packet sample the new images.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+void box_gpu_texture_graphs_evaluate(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet);
+
+/** Note that a draw of the current packet samples a texture, so its texture graph, when it is
+ * animated, updates in the next packet.
+ *
+ * @param gpu The backend
+ * @param handle Texture handle, 0 or a target handle for none
+ */
+void box_gpu_texture_graph_sampled(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
+/** Release the texture graphs, their programs, intermediates and cached values.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_texture_graphs_fini(
+    box_gpu_t *gpu);
+
 #endif
 
 #endif

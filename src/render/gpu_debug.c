@@ -15,6 +15,10 @@
  */
 
 #include "gpu.h"
+#include "gpu_bake.h"
+#include "gpu_cull.h"
+#include "gpu_debug.h"
+#include "gpu_draw.h"
 
 #ifdef BOX_RENDER_WGPU
 

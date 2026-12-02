@@ -1,0 +1,167 @@
+/**
+ * @file render/gpu_light.h
+ * @brief Lights, light clusters, cookies and the view bind group of the webgpu backend.
+ */
+
+#ifndef BOX_RENDER_GPU_LIGHT_H
+#define BOX_RENDER_GPU_LIGHT_H
+
+#include "gpu.h"
+
+#ifdef BOX_RENDER_WGPU
+
+/** Create the layout of the view group of the forward pass and the fog grid compute (all but the
+ * storage textures): view uniforms, lights, clusters, shadows, reflections, aerial perspective,
+ * environment, ambient occlusion, cookie, opaque snapshot, planar images, planet lights, water,
+ * fog grid.
+ *
+ * @param gpu The backend
+ * @return The layout
+ */
+WGPUBindGroupLayout box_gpu_light_layout(
+    box_gpu_t *gpu);
+
+/** Create the layouts of the cluster pass and the empty light buffer.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_light_init(
+    box_gpu_t *gpu);
+
+/** Release the pipeline, layouts and buffers of the cluster pass.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_light_fini(
+    box_gpu_t *gpu);
+
+/** Write the light members of the uniforms of a view.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param proj Projection of the view for its target
+ * @param u The uniforms
+ */
+void box_gpu_light_uniforms(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    mat4 proj,
+    box_gpu_view_uniforms_t *u);
+
+/** Record the cluster pass of a view when it has point or spot lights or reflection probes.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
+ * @param encoder The encoder of the frame
+ * @param v The view
+ * @param slot Slot of the view in the view buffer
+ * @param group Slot that keeps the bind group of the pass
+ */
+void box_gpu_light_cluster(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    WGPUCommandEncoder encoder,
+    const box_render_view_t *v,
+    int32_t slot,
+    box_gpu_group_t *group);
+
+/** Release the cluster buffers of the views no target rendered for a while.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_light_purge(
+    box_gpu_t *gpu);
+
+/** Get the cluster buffer of a view in a target, holding at least the budget of the view's
+ * lights and probes.
+ *
+ * A list larger than the view's lights need is kept: it shrinks only in box_gpu_cluster_fit,
+ * after it stayed too large for a while, so a light that comes and goes doesn't recreate it.
+ *
+ * @param gpu The backend
+ * @param t The target that renders the view
+ * @param v The view
+ * @return The buffer
+ */
+WGPUBuffer box_gpu_cluster_buffer(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v);
+
+/** Get the light buffer a view binds.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param size Receives the bytes of the buffer
+ * @return The light buffer of the view, or the empty buffer when the backend lacks it
+ */
+WGPUBuffer box_gpu_light_binding(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    uint64_t *size);
+
+/** Write the light cookie members of the uniforms of a view: the LightCookie of its first
+ * directional light, applied when the view is lit and the backend has the image of its texture.
+ * The probe and reflection captures leave them zero, so they never apply a cookie.
+ *
+ * @param gpu The backend
+ * @param v The view
+ * @param u The uniforms
+ */
+void box_gpu_cookie_uniforms(
+    box_gpu_t *gpu,
+    const box_render_view_t *v,
+    box_gpu_view_uniforms_t *u);
+
+/** Create the bind group of the forward pass of a view with explicit buffers.
+ *
+ * @param gpu The backend
+ * @param t The target whose aerial perspective volume of the view it binds, NULL for the
+ * placeholder volume, the black environment, the zero environment SH, the empty shadow atlas,
+ * the zero tile records and the white light cookie of the probe and reflection captures
+ * @param v The view
+ * @param uniforms Buffer with the uniforms, bound with a dynamic offset
+ * @param clusters Cluster buffer of the view
+ * @param shadow Array view of the shadow map the view samples
+ * @param ao Ambient occlusion image of the view (box_gpu_gtao_begin), NULL for the white image
+ * @param snapshot Opaque snapshot of the view (box_gpu_transmission_view), NULL for the white
+ * image, as the probe and reflection captures bind
+ * @param snapshot_depth Depth copy of the opaque snapshot (box_gpu_transmission_depth_view),
+ * NULL for the 1x1 depth placeholder, as the probe and reflection captures bind
+ * @return The bind group, released by the caller
+ */
+WGPUBindGroup box_gpu_light_group_with(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    WGPUBuffer uniforms,
+    WGPUBuffer clusters,
+    WGPUTextureView shadow,
+    WGPUTextureView ao,
+    WGPUTextureView snapshot,
+    WGPUTextureView snapshot_depth);
+
+/** Get the bind group of the forward pass of a view: its uniforms, lights, clusters, shadow
+ * map, aerial perspective volume, environment, ambient occlusion, shadow atlas, tile records,
+ * light cookie and opaque snapshot with its depth copy.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param v The view
+ * @param slot Slot that keeps the group, made again when a bound object changes
+ * @param ao Ambient occlusion image of the view (box_gpu_gtao_begin), NULL for the white image
+ * @param snapshot Opaque snapshot of the view (box_gpu_transmission_begin), NULL for the white
+ * image and the depth placeholder
+ * @return The bind group, owned by the slot
+ */
+WGPUBindGroup box_gpu_light_group(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    box_gpu_group_t *slot,
+    WGPUTextureView ao,
+    const box_gpu_snapshot_t *snapshot);
+
+#endif
+
+#endif

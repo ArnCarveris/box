@@ -8,6 +8,22 @@
 
 #include "gpu_environment.h"
 #include "../app/load.h"
+#include "gpu_atmosphere.h"
+#include "gpu_bake.h"
+#include "gpu_debug.h"
+#include "gpu_draw.h"
+#include "gpu_effects.h"
+#include "gpu_fog_volume.h"
+#include "gpu_grass.h"
+#include "gpu_history.h"
+#include "gpu_impostor.h"
+#include "gpu_particle.h"
+#include "gpu_planar.h"
+#include "gpu_shadow.h"
+#include "gpu_terrain.h"
+#include "gpu_texture.h"
+#include "gpu_texture_graph.h"
+#include "gpu_water.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

@@ -10,6 +10,9 @@
 
 #include "gpu.h"
 #include "gpu_texture_blend.h"
+#include "gpu_material.h"
+#include "gpu_texture.h"
+#include "gpu_texture_graph.h"
 #include <stddef.h>
 
 #ifdef BOX_RENDER_WGPU

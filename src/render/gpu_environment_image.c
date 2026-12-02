@@ -6,6 +6,7 @@
  */
 
 #include "gpu_environment.h"
+#include "gpu_texture.h"
 
 #ifdef BOX_RENDER_WGPU
 

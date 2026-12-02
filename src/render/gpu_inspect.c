@@ -10,6 +10,9 @@
 #include "gpu_cull.h"
 #include "gpu_grass.h"
 #include "preprocess.h"
+#include "gpu_atmosphere.h"
+#include "gpu_draw.h"
+#include "gpu_terrain.h"
 
 #ifdef BOX_RENDER_WGPU
 
