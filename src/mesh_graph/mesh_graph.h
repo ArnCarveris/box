@@ -43,6 +43,7 @@ typedef struct box_mg_kind_t {
     box_mesh_node_capture_t capture; /**< Reads a source node on the main thread */
     box_mesh_node_eval_t eval;   /**< Computes the value on a worker */
     box_mesh_node_lod_t lod;     /**< Reduces a snapshot for a level of detail, NULL for none */
+    box_mesh_lod_rule_t lod_rule; /**< Reduces a member of a snapshot for a level of detail */
     uint32_t flags;              /**< BOX_MESH_NODE_RANDOM, BOX_MESH_NODE_DETAIL */
 } box_mg_kind_t;
 
@@ -415,6 +416,17 @@ float box_mg_lod_factor(
     float fallback,
     int32_t level);
 
+/** Apply the level of detail rule of a node kind to a snapshot of a node.
+ *
+ * @param rule The rule
+ * @param node The snapshot
+ * @param level The level of detail
+ */
+void box_mg_lod_rule_apply(
+    const box_mesh_lod_rule_t *rule,
+    void *node,
+    int32_t level);
+
 /** Name of a value type for errors.
  *
  * @param type The type
@@ -447,6 +459,14 @@ void box_mg_rand_seed(
 float box_mg_rand_float(
     box_mg_rand_t *rand);
 
+/** Draw a float in -1..1.
+ *
+ * @param rand The sequence
+ * @return The float
+ */
+float box_mg_rand_signed(
+    box_mg_rand_t *rand);
+
 /** Sine and cosine of an angle from IEEE operations only, the same on every platform.
  *
  * @param angle The angle in radians
@@ -466,6 +486,26 @@ void box_mg_sincos(
 void box_mg_euler(
     const vec3 angles,
     mat3 out);
+
+/** Fix a scale of 0 to 1.
+ *
+ * @param in The scale
+ * @param out Receives the scale without zeros
+ */
+void box_mg_scale(
+    const vec3 in,
+    vec3 out);
+
+/** Turn a vector about a unit axis, from IEEE operations only.
+ *
+ * @param v The vector, turned in place
+ * @param axis The unit axis
+ * @param angle The angle in radians, counter-clockwise looking down the axis
+ */
+void box_mg_turn(
+    vec3 v,
+    const vec3 axis,
+    float angle);
 
 /** Fractal gradient noise of a point, about -1..1.
  *

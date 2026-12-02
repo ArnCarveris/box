@@ -66,17 +66,6 @@ static float box_mg_pow(
     return ldexpf(ex, (int)whole);
 }
 
-/** Draw a float in -1..1.
- *
- * @param rand The sequence
- * @return The float
- */
-static float box_mg_rand_signed(
-    box_mg_rand_t *rand)
-{
-    return box_mg_rand_float(rand) * 2.0f - 1.0f;
-}
-
 /** Add the attributes of branching curves that a node writes, empty, when they are missing.
  *
  * @param c The curves
@@ -136,27 +125,6 @@ static void box_mg_branch_attrs(
             ph[i] = phase;
         }
     }
-}
-
-/** Turn a vector about a unit axis by an angle, from IEEE operations only.
- *
- * @param v The vector, turned in place
- * @param axis The unit axis
- * @param angle The angle in radians, counter-clockwise looking down the axis
- */
-static void box_mg_turn(
-    vec3 v,
-    const vec3 axis,
-    float angle)
-{
-    float s, co;
-    vec3 across, result;
-    box_mg_sincos(angle, &s, &co);
-    glm_vec3_cross((float*)axis, v, across);
-    glm_vec3_scale(v, co, result);
-    glm_vec3_muladds(across, s, result);
-    glm_vec3_muladds((float*)axis, glm_vec3_dot((float*)axis, v) * (1.0f - co), result);
-    glm_vec3_copy(result, v);
 }
 
 /** Turn of a growing curve about its axis after a point: curve over the segments of the
@@ -586,49 +554,6 @@ static void box_mg_curves_drop(
 
         rounds ++;
     }
-}
-
-/** Grow the drop of a node by its lod_drop per level of detail.
- *
- * @param drop The drop of the node
- * @param lod_drop The lod_drop of the node
- * @param level The level
- */
-static void box_mg_drop_lod(
-    float *drop,
-    float lod_drop,
-    int32_t level)
-{
-    float grow = lod_drop > 0.0f ? lod_drop : (lod_drop < 0.0f ? 0.0f : 0.08f);
-    if (grow > 0.0f) {
-        *drop = glm_max(*drop, 0.0f) + grow * (float)level;
-    }
-}
-
-/** Reduce a MeshBranches for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshBranches
- * @param level The level
- */
-static void box_mesh_branches_lod(
-    void *node,
-    int32_t level)
-{
-    MeshBranches *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
-}
-
-/** Reduce a MeshPrune for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshPrune
- * @param level The level
- */
-static void box_mesh_prune_lod(
-    void *node,
-    int32_t level)
-{
-    MeshPrune *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
 }
 
 /** Resolve the settings of a Branches and find the level of its parents.
@@ -1240,19 +1165,6 @@ static int box_mesh_pipe_model_eval(
     return 0;
 }
 
-/** Reduce a MeshPipeModel for a level of detail: its drop grows by lod_drop per level.
- *
- * @param node The snapshot of the MeshPipeModel
- * @param level The level
- */
-static void box_mesh_pipe_model_lod(
-    void *node,
-    int32_t level)
-{
-    MeshPipeModel *n = node;
-    box_mg_drop_lod(&n->drop, n->lod_drop, level);
-}
-
 /** Construct MeshStem values with the documented defaults.
  *
  * @param ptr The values
@@ -1359,7 +1271,8 @@ void box_mesh_nodes_branch_register(
             BOX_MG_PARAM(MeshBranches, curve_variation)
         },
         .eval = box_mesh_branches_eval,
-        .lod = box_mesh_branches_lod,
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshBranches, drop),
+            (ecs_size_t)offsetof(MeshBranches, lod_drop) },
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
@@ -1376,7 +1289,8 @@ void box_mesh_nodes_branch_register(
             BOX_MG_PARAM(MeshPrune, drop), BOX_MG_PARAM(MeshPrune, lod_drop)
         },
         .eval = box_mesh_prune_eval,
-        .lod = box_mesh_prune_lod
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPrune, drop),
+            (ecs_size_t)offsetof(MeshPrune, lod_drop) }
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshPipeModel),
@@ -1388,6 +1302,7 @@ void box_mesh_nodes_branch_register(
             BOX_MG_PARAM(MeshPipeModel, drop), BOX_MG_PARAM(MeshPipeModel, lod_drop)
         },
         .eval = box_mesh_pipe_model_eval,
-        .lod = box_mesh_pipe_model_lod
+        .lod_rule = { BOX_MESH_LOD_DROP, (ecs_size_t)offsetof(MeshPipeModel, drop),
+            (ecs_size_t)offsetof(MeshPipeModel, lod_drop) }
     });
 }

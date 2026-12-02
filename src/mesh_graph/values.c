@@ -429,6 +429,26 @@ float box_mg_lod_factor(
     return result;
 }
 
+void box_mg_lod_rule_apply(
+    const box_mesh_lod_rule_t *rule,
+    void *node,
+    int32_t level)
+{
+    float *value = ECS_OFFSET(node, rule->value);
+    float rate = *(const float*)ECS_OFFSET(node, rule->rate);
+    if (rule->kind == BOX_MESH_LOD_DROP) {
+        float grow = rate > 0.0f ? rate : (rate < 0.0f ? 0.0f : 0.08f);
+        if (grow > 0.0f) {
+            *value = glm_max(*value, 0.0f) + grow * (float)level;
+        }
+    } else if (rule->kind == BOX_MESH_LOD_KEEP) {
+        float f = box_mg_lod_factor(rate, 0.5f, level);
+        if (f < 1.0f) {
+            *value = (*value > 0.0f ? glm_min(*value, 1.0f) : 1.0f) * f;
+        }
+    }
+}
+
 /** Mix the bits of a 64 bit number, the SplitMix64 finalizer.
  *
  * @param x The number
@@ -479,6 +499,12 @@ void box_mg_sincos(
     int32_t q = (int32_t)quarter & 3;
     *sine = q == 0 ? s : (q == 1 ? c : (q == 2 ? -s : -c));
     *cosine = q == 0 ? c : (q == 1 ? -s : (q == 2 ? -c : s));
+}
+
+float box_mg_rand_signed(
+    box_mg_rand_t *rand)
+{
+    return box_mg_rand_float(rand) * 2.0f - 1.0f;
 }
 
 void box_mg_euler(
@@ -590,7 +616,7 @@ float box_mg_noise(
  * @param tangent The tangent
  * @param out Receives the normal
  */
-static void box_mg_perpendicular(
+static void box_mg_pick_normal(
     const vec3 tangent,
     vec3 out)
 {
@@ -647,7 +673,7 @@ void box_mg_curves_frames_range(
         }
 
         box_mg_curve_tangents(curves, first, count);
-        box_mg_perpendicular(curves->tangents[first], curves->normals[first]);
+        box_mg_pick_normal(curves->tangents[first], curves->normals[first]);
         for (i = 1; i < count; i ++) {
             float *x0 = curves->positions[first + i - 1], *x1 = curves->positions[first + i];
             float *t0 = curves->tangents[first + i - 1], *t1 = curves->tangents[first + i];
@@ -674,7 +700,7 @@ void box_mg_curves_frames_range(
             glm_vec3_scale(t1, glm_vec3_dot(rl, t1), v2);
             glm_vec3_sub(rl, v2, rl);
             if (glm_vec3_norm2(rl) < 1e-12f) {
-                box_mg_perpendicular(t1, r1);
+                box_mg_pick_normal(t1, r1);
             } else {
                 glm_vec3_normalize_to(rl, r1);
             }
@@ -722,4 +748,31 @@ void box_mg_curves_tips(
     }
 
     ecs_os_free(parent);
+}
+
+void box_mg_scale(
+    const vec3 in,
+    vec3 out)
+{
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        out[i] = in[i] != 0.0f ? in[i] : 1.0f;
+    }
+}
+
+void box_mg_turn(
+    vec3 v,
+    const vec3 axis,
+    float angle)
+{
+    float s = 0.0f, c = 1.0f, d = glm_vec3_dot((float*)axis, v);
+    vec3 cross, out;
+    if (angle != 0.0f) {
+        box_mg_sincos(angle, &s, &c);
+        glm_vec3_cross((float*)axis, v, cross);
+        glm_vec3_scale(v, c, out);
+        glm_vec3_muladds(cross, s, out);
+        glm_vec3_muladds((float*)axis, d * (1.0f - c), out);
+        glm_vec3_copy(out, v);
+    }
 }

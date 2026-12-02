@@ -14,21 +14,6 @@ typedef struct box_mg_weld_t {
     int32_t vertex;              /**< The vertex */
 } box_mg_weld_t;
 
-/** Fix a scale of 0 to 1.
- *
- * @param in The scale
- * @param out Receives the scale without zeros
- */
-static void box_mg_scale(
-    const vec3 in,
-    vec3 out)
-{
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        out[i] = in[i] != 0.0f ? in[i] : 1.0f;
-    }
-}
-
 /** Turn and normalize a normal through a rotation and the inverse of a scale.
  *
  * @param r The rotation

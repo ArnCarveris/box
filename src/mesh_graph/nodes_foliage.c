@@ -68,17 +68,6 @@ typedef struct box_mg_crown_t {
     float *density;              /**< Density per cell, 1 at the densest, NULL for an ellipsoid */
 } box_mg_crown_t;
 
-/** Draw a float in -1..1.
- *
- * @param rand The sequence
- * @return The float
- */
-static float box_mg_leaf_signed(
-    box_mg_rand_t *rand)
-{
-    return box_mg_rand_float(rand) * 2.0f - 1.0f;
-}
-
 /** e to the power x from IEEE operations only, the same on every platform.
  *
  * @param x The exponent
@@ -93,29 +82,6 @@ static float box_mg_exp(
         g * (1.0f / 120.0f + g * (1.0f / 720.0f))))));
 
     return ldexpf(ex, (int)whole);
-}
-
-/** Turn a vector about a unit axis.
- *
- * @param v The vector, turned in place
- * @param axis The unit axis
- * @param angle The angle in radians, counter-clockwise looking down the axis
- */
-static void box_mg_turn(
-    vec3 v,
-    const vec3 axis,
-    float angle)
-{
-    float s = 0.0f, c = 1.0f, d = glm_vec3_dot((float*)axis, v);
-    vec3 cross, out;
-    if (angle != 0.0f) {
-        box_mg_sincos(angle, &s, &c);
-        glm_vec3_cross((float*)axis, v, cross);
-        glm_vec3_scale(v, c, out);
-        glm_vec3_muladds(cross, s, out);
-        glm_vec3_muladds((float*)axis, d * (1.0f - c), out);
-        glm_vec3_copy(out, v);
-    }
 }
 
 /** The part of a vector perpendicular to a unit direction, normalized.
@@ -481,9 +447,9 @@ static int32_t box_mg_leaves_curve(
         box_mg_curve_sample(c, first, count, f->lengths, t * length, &s);
         for (j = 0; j < per_node; j ++, k ++) {
             float roll = (float)i * phyllotaxis + (float)j * 2.0f * GLM_PIf / (float)per_node;
-            float r_size = box_mg_leaf_signed(&rand);
-            float r_tilt = box_mg_leaf_signed(&rand);
-            float r_bank = box_mg_leaf_signed(&rand);
+            float r_size = box_mg_rand_signed(&rand);
+            float r_tilt = box_mg_rand_signed(&rand);
+            float r_bank = box_mg_rand_signed(&rand);
             float seed = box_mg_rand_float(&rand);
             float hue = box_mg_rand_float(&rand);
             float scale = size * (1.0f + (tip - 1.0f) * u) *
@@ -768,50 +734,6 @@ done:
     ecs_os_free(area);
 }
 
-/** The keep of a Leaves or a Needles at a level of detail: lod_keep to the power of the level
- * times its keep.
- *
- * @param keep The keep of the node
- * @param lod_keep The lod_keep of the node
- * @param level The level
- */
-static void box_mg_keep_lod(
-    float *keep,
-    float lod_keep,
-    int32_t level)
-{
-    float f = box_mg_lod_factor(lod_keep, 0.5f, level);
-    if (f < 1.0f) {
-        *keep = (*keep > 0.0f ? glm_min(*keep, 1.0f) : 1.0f) * f;
-    }
-}
-
-/** Reduce a MeshLeaves for a level of detail: fewer, larger leaves.
- *
- * @param node The snapshot of the MeshLeaves
- * @param level The level
- */
-static void box_mesh_leaves_lod(
-    void *node,
-    int32_t level)
-{
-    MeshLeaves *n = node;
-    box_mg_keep_lod(&n->keep, n->lod_keep, level);
-}
-
-/** Reduce a MeshNeedles for a level of detail: fewer, larger cards.
- *
- * @param node The snapshot of the MeshNeedles
- * @param level The level
- */
-static void box_mesh_needles_lod(
-    void *node,
-    int32_t level)
-{
-    MeshNeedles *n = node;
-    box_mg_keep_lod(&n->keep, n->lod_keep, level);
-}
-
 /** Place the leaves of a MeshLeaves on branching curves.
  *
  * @param node The MeshLeaves
@@ -916,7 +838,7 @@ static int32_t box_mg_needles_curve(
         }
 
         for (j = 0; j < per; j ++, k ++) {
-            float r_tilt = box_mg_leaf_signed(&rand);
+            float r_tilt = box_mg_rand_signed(&rand);
             float seed = box_mg_rand_float(&rand);
             float hue = box_mg_rand_float(&rand);
             float bank = per > 1 ? (j ? -n->bank : n->bank) : 0.0f;
@@ -1805,7 +1727,8 @@ void box_mesh_nodes_foliage_register(
             BOX_MG_PARAM(MeshLeaves, keep), BOX_MG_PARAM(MeshLeaves, lod_keep)
         },
         .eval = box_mesh_leaves_eval,
-        .lod = box_mesh_leaves_lod,
+        .lod_rule = { BOX_MESH_LOD_KEEP, (ecs_size_t)offsetof(MeshLeaves, keep),
+            (ecs_size_t)offsetof(MeshLeaves, lod_keep) },
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
@@ -1822,7 +1745,8 @@ void box_mesh_nodes_foliage_register(
             BOX_MG_PARAM(MeshNeedles, lod_keep)
         },
         .eval = box_mesh_needles_eval,
-        .lod = box_mesh_needles_lod,
+        .lod_rule = { BOX_MESH_LOD_KEEP, (ecs_size_t)offsetof(MeshNeedles, keep),
+            (ecs_size_t)offsetof(MeshNeedles, lod_keep) },
         .flags = BOX_MESH_NODE_RANDOM
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){

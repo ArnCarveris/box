@@ -18,21 +18,6 @@ typedef struct box_mg_profile_t {
     bool closed;                 /**< The last point repeats the first */
 } box_mg_profile_t;
 
-/** Fix a scale of 0 to 1.
- *
- * @param in The scale
- * @param out Receives the scale without zeros
- */
-static void box_mg_scale(
-    const vec3 in,
-    vec3 out)
-{
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        out[i] = in[i] != 0.0f ? in[i] : 1.0f;
-    }
-}
-
 /** Build the profile of a tube: the first curve of a Curves, or a circle.
  *
  * @param profile The Curves of the profile, NULL for a circle
@@ -1236,7 +1221,7 @@ static int box_mesh_jitter_eval(
     box_mg_points_t *p = &out->points;
     box_mg_rand_seed(&rand, n->seed, 0);
     for (i = 0; i < p->count; i ++) {
-        float spin = (box_mg_rand_float(&rand) * 2.0f - 1.0f) * n->spin;
+        float spin = box_mg_rand_signed(&rand) * n->spin;
         float tilt = box_mg_rand_float(&rand) * n->tilt;
         float heading = box_mg_rand_float(&rand) * 2.0f * GLM_PIf;
         float scale = lo + (hi - lo) * box_mg_rand_float(&rand);

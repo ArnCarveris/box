@@ -410,6 +410,10 @@ static int32_t box_mg_walk_node(
         kind->lod(node.params, w->level);
     }
 
+    if (kind->lod_rule.kind != BOX_MESH_LOD_NONE && w->level > 0) {
+        box_mg_lod_rule_apply(&kind->lod_rule, node.params, w->level);
+    }
+
     node.hash = box_mg_hash(BOX_MG_HASH_SEED, &kind->id, ECS_SIZEOF(int32_t));
     node.hash = box_mg_hash(node.hash, node.params, kind->size);
     node.hash = box_mg_hash(node.hash, node.counts, ECS_SIZEOF(node.counts));

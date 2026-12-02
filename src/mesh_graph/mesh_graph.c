@@ -136,6 +136,7 @@ static int box_mesh_kind_fill(
     kind->capture = desc->capture;
     kind->eval = desc->eval;
     kind->lod = desc->lod;
+    kind->lod_rule = desc->lod_rule;
     kind->flags = desc->flags;
     for (i = 0; i < BOX_MESH_NODE_INPUTS && desc->inputs[i].name; i ++) {
         kind->inputs[i] = desc->inputs[i];
@@ -156,6 +157,13 @@ static int box_mesh_kind_fill(
         {
             result = -1;
         }
+    }
+
+    if (desc->lod_rule.kind != BOX_MESH_LOD_NONE && (desc->lod_rule.value < 0 ||
+        desc->lod_rule.rate < 0 || desc->lod_rule.value + ECS_SIZEOF(float) > kind->size ||
+        desc->lod_rule.rate + ECS_SIZEOF(float) > kind->size))
+    {
+        result = -1;
     }
 
     if (!ti || callbacks != (detail ? 0 : 1) || (detail && !kind->input_count) ||
@@ -183,7 +191,8 @@ static void box_mesh_kind_reflect(
         .param_count = kind->param_count,
         .source = kind->capture != NULL,
         .random = (kind->flags & BOX_MESH_NODE_RANDOM) != 0,
-        .detail = kind->lod != NULL || (kind->flags & BOX_MESH_NODE_DETAIL) != 0
+        .detail = kind->lod != NULL || kind->lod_rule.kind != BOX_MESH_LOD_NONE ||
+            (kind->flags & BOX_MESH_NODE_DETAIL) != 0
     };
     int32_t i;
     for (i = 0; i < kind->input_count; i ++) {

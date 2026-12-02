@@ -910,6 +910,22 @@ typedef void (*box_mesh_node_lod_t)(
     void *node,
     int32_t level);
 
+/** Kind of a rule that reduces a float member of a node per level of detail */
+typedef enum box_mesh_lod_rule_kind_t {
+    BOX_MESH_LOD_NONE = 0, /**< No rule */
+    BOX_MESH_LOD_DROP = 1, /**< The member, a drop, grows by the rate per level: 0.08 for a
+                            *   rate of 0, none for a negative rate */
+    BOX_MESH_LOD_KEEP = 2  /**< The member, a keep, is multiplied by the rate to the power of the
+                            *   level: 0.5 for a rate of 0, 1 for a negative rate */
+} box_mesh_lod_rule_kind_t;
+
+/** A rule that reduces a float member of a node per level of detail, by a rate member */
+typedef struct box_mesh_lod_rule_t {
+    box_mesh_lod_rule_kind_t kind; /**< Kind of the rule */
+    ecs_size_t value;              /**< Offset of the float member the rule reduces */
+    ecs_size_t rate;               /**< Offset of the float member of its rate per level */
+} box_mesh_lod_rule_t;
+
 /** Description of a node kind for box_mesh_node_register, with capture or eval, or neither
  * for a BOX_MESH_NODE_DETAIL kind */
 typedef struct box_mesh_node_desc_t {
@@ -922,6 +938,8 @@ typedef struct box_mesh_node_desc_t {
     box_mesh_node_eval_t eval;    /**< Computes the value, NULL for a source kind */
     box_mesh_node_lod_t lod;      /**< Reduces the node for a level of detail, NULL for a kind
                                    *   that is the same at every level */
+    box_mesh_lod_rule_t lod_rule; /**< Reduces a member of the node for a level of detail after
+                                   *   lod, BOX_MESH_LOD_NONE for none */
     uint32_t flags;               /**< BOX_MESH_NODE_RANDOM, BOX_MESH_NODE_DETAIL */
 } box_mesh_node_desc_t;
 
