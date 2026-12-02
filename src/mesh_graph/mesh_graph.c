@@ -20,11 +20,7 @@ static ECS_COMPONENT_DECLARE(MeshGraphRegistry);
 box_mesh_graphs_t* box_mesh_graphs_get(
     const ecs_world_t *world)
 {
-    const MeshGraphRegistry *r = ecs_id(MeshGraphRegistry)
-        ? ecs_singleton_get(world, MeshGraphRegistry)
-        : NULL;
-
-    return r ? r->graphs : NULL;
+    return box_state(world, MeshGraphRegistry);
 }
 
 box_mg_kind_t* box_mesh_kind(
@@ -660,16 +656,13 @@ static void BoxMeshGraphBuild(
 
 /** Free the state of the mesh graphs of a world.
  *
- * @param world The world
  * @param ctx The state
  */
 static void box_mesh_graphs_fini(
-    ecs_world_t *world,
     void *ctx)
 {
     box_mesh_graphs_t *g = ctx;
     int32_t i, count = ecs_vec_count(&g->kinds);
-    (void)world;
     for (i = 0; i < count; i ++) {
         box_mg_kind_t *kind = *ecs_vec_get_t(&g->kinds, box_mg_kind_t*, i);
         box_mesh_kind_fini(kind);
@@ -842,6 +835,7 @@ void BoxMeshImport(
 
     box_mesh_register(world);
     ECS_COMPONENT_DEFINE(world, MeshGraphRegistry);
+    box_state_hooks(world, MeshGraphRegistry, box_mesh_graphs_fini);
     box_mesh_graphs_t *g = ecs_os_calloc_t(box_mesh_graphs_t);
     ecs_vec_init_t(NULL, &g->kinds, box_mg_kind_t*, 0);
     ecs_map_init(&g->kind_index, NULL);
@@ -855,7 +849,6 @@ void BoxMeshImport(
         .headless_wait = BOX_MESH_HEADLESS_WAIT
     });
     ecs_singleton_set(world, MeshGraphRegistry, { .graphs = g });
-    ecs_atfini(world, box_mesh_graphs_fini, g);
 
     box_mesh_graph_shape_init(world);
     box_mesh_nodes_source_register(world);
