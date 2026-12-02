@@ -7,32 +7,6 @@
 #include "console.h"
 #include <string.h>
 
-/** Prefix of the types of the results of the shell commands */
-#define BOX_CONSOLE_SHELL_TYPE "flecs.script.shell."
-
-/** The result types of the shell commands the console lays out itself */
-typedef enum box_console_type_t {
-    BoxTypeCommandInfo,     /**< help */
-    BoxTypeTreeNode,        /**< tree */
-    BoxTypeComponentValue,  /**< Component and value */
-    BoxTypeEntityInfo,      /**< inspect, cat */
-    BoxTypeDocInfo,         /**< doc, man */
-    BoxTypeQueryRow,        /**< query */
-    BoxTypeGrepMatch,       /**< grep */
-    BoxTypeScriptInfo,      /**< scripts */
-    BoxTypeScriptLine,      /**< script_read, script_replace, script_patch, script_set */
-    BoxTypeScriptMatch,     /**< script_grep */
-    BoxTypeScriptLocation,  /**< script_where */
-    BoxTypeScriptError,     /**< script_errors */
-    BoxTypeCount            /**< Number of types */
-} box_console_type_t;
-
-/** Names of the result types, in the order of box_console_type_t */
-static const char *box_console_type_names[BoxTypeCount] = {
-    "CommandInfo", "TreeNode", "ComponentValue", "EntityInfo", "DocInfo", "QueryRow",
-    "GrepMatch", "ScriptInfo", "ScriptLine", "ScriptMatch", "ScriptLocation", "ScriptError"
-};
-
 /** Keywords of flecs script, colored in script lines */
 static const char *box_console_script_keywords[] = {
     "using", "module", "template", "prop", "const", "if", "else", "for", "in", "with",
@@ -55,7 +29,7 @@ typedef struct box_console_fmt_t {
     const char *pattern;        /**< First argument of the command, the text a grep looks for */
     int32_t number_width;       /**< Digits of the widest line number of script lines */
     bool comment;               /**< Whether the next script line starts inside a block comment */
-    ecs_entity_t types[BoxTypeCount]; /**< The result types, 0 for a type that is not there */
+    const BoxCommandTypes *types; /**< The result types of the shell, NULL for none */
 } box_console_fmt_t;
 
 void box_console_out_init(
@@ -542,7 +516,7 @@ static void box_console_fmt_entity(
     box_console_match_t match)
 {
     const ecs_world_t *world = fmt->world;
-    char *path = NULL, *scope = NULL;
+    char *path = NULL;
     const char *shown;
     int32_t i, len, name = 0, start = box_console_out_len(fmt->out);
     if (!e || !ecs_is_alive(world, e)) {
@@ -552,15 +526,13 @@ static void box_console_fmt_entity(
         goto done;
     }
 
-    path = ecs_get_path(world, e);
-    shown = path;
     if (fmt->scope && e != fmt->scope && ecs_is_alive(world, fmt->scope)) {
-        scope = ecs_get_path(world, fmt->scope);
-        len = (int32_t)strlen(scope);
-        if (!strncmp(path, scope, (size_t)len) && path[len] == '.') {
-            shown = &path[len + 1];
-        }
+        path = ecs_get_path_w_sep(world, fmt->scope, e, ".", NULL);
+    } else {
+        path = ecs_get_path(world, e);
     }
+
+    shown = path;
 
     len = (int32_t)strlen(shown);
     for (i = 0; i < len; i ++) {
@@ -580,7 +552,6 @@ static void box_console_fmt_entity(
     }
 
 done:
-    ecs_os_free(scope);
     ecs_os_free(path);
 }
 
@@ -750,7 +721,8 @@ static void box_console_fmt_value_json(
 }
 
 /** Append a command as terminal-help.vue lists it: its name, its parameters, its description and
- * a line for every parameter with its type and description.
+ * a line for every parameter with its type and description. Optional parameters that repeat a
+ * name are listed once, as [name...].
  *
  * @param fmt The formatting state
  * @param info The command
@@ -764,9 +736,17 @@ static void box_console_fmt_info(
     int32_t i, count = ecs_vec_count(&info->params);
     box_console_out_add(out, BoxOutputCommand, info->name ? info->name : "", -1);
     for (i = 0; i < count; i ++) {
+        if (box_command_param_repeats(params, i)) {
+            continue;
+        }
+
         box_console_out_add(out, BoxSpanNone, " ", 1);
         box_console_out_add(out, BoxOutputDim, params[i].optional ? "[" : "<", 1);
         box_console_out_add(out, BoxOutputParam, params[i].name ? params[i].name : "", -1);
+        if (i + 1 < count && box_command_param_repeats(params, i + 1)) {
+            box_console_out_add(out, BoxOutputDim, "...", 3);
+        }
+
         box_console_out_add(out, BoxOutputDim, params[i].optional ? "]" : ">", 1);
     }
 
@@ -778,6 +758,10 @@ static void box_console_fmt_info(
     for (i = 0; i < count; i ++) {
         const char *type = params[i].type && ecs_is_alive(fmt->world, params[i].type) ?
             ecs_get_name(fmt->world, params[i].type) : NULL;
+        if (box_command_param_repeats(params, i)) {
+            continue;
+        }
+
         box_console_out_add(out, BoxSpanNone, "\n    ", 5);
         box_console_out_add(out, BoxOutputParam, params[i].name ? params[i].name : "", -1);
         if (type) {
@@ -1215,27 +1199,6 @@ static void box_console_fmt_diff(
     }
 }
 
-/** Find the result type a type is.
- *
- * @param fmt The formatting state
- * @param type The type
- * @return The result type, BoxTypeCount for a type the console does not lay out itself
- */
-static box_console_type_t box_console_fmt_type(
-    const box_console_fmt_t *fmt,
-    ecs_entity_t type)
-{
-    int32_t i;
-    box_console_type_t result = BoxTypeCount;
-    for (i = 0; i < BoxTypeCount && result == BoxTypeCount; i ++) {
-        if (type && fmt->types[i] == type) {
-            result = (box_console_type_t)i;
-        }
-    }
-
-    return result;
-}
-
 static void box_console_fmt_value(
     box_console_fmt_t *fmt,
     ecs_entity_t type,
@@ -1255,18 +1218,18 @@ static void box_console_fmt_elements(
     int32_t count)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(fmt->world, type);
-    box_console_type_t t = box_console_fmt_type(fmt, type);
+    box_command_type_t t = box_command_type(fmt->types, type);
     int32_t i, max = 0;
     if (!ti || !count) {
         goto done;
     }
 
-    if (t == BoxTypeTreeNode) {
+    if (t == BoxCommandTreeNode) {
         box_console_fmt_tree(fmt, elems, count);
         goto done;
     }
 
-    if (t == BoxTypeScriptLine) {
+    if (t == BoxCommandScriptLine) {
         const ecs_shell_script_line_t *lines = elems;
         for (i = 0; i < count; i ++) {
             max = lines[i].line > max ? lines[i].line : max;
@@ -1330,16 +1293,16 @@ static void box_console_fmt_value(
     } else if (at) {
         box_console_fmt_elements(fmt, at->type, ptr, at->count);
     } else {
-        switch (box_console_fmt_type(fmt, type)) {
-        case BoxTypeCommandInfo: box_console_fmt_info(fmt, ptr); break;
-        case BoxTypeTreeNode: box_console_fmt_tree(fmt, ptr, 1); break;
-        case BoxTypeComponentValue: box_console_fmt_component(fmt, ptr); break;
-        case BoxTypeEntityInfo: box_console_fmt_inspect(fmt, ptr); break;
-        case BoxTypeDocInfo: box_console_fmt_doc(fmt, ptr); break;
-        case BoxTypeQueryRow: box_console_fmt_row(fmt, ptr); break;
-        case BoxTypeGrepMatch: box_console_fmt_grep(fmt, ptr); break;
-        case BoxTypeScriptInfo: box_console_fmt_script_info(fmt, ptr); break;
-        case BoxTypeScriptLine:
+        switch (box_command_type(fmt->types, type)) {
+        case BoxCommandInfo: box_console_fmt_info(fmt, ptr); break;
+        case BoxCommandTreeNode: box_console_fmt_tree(fmt, ptr, 1); break;
+        case BoxCommandComponentValue: box_console_fmt_component(fmt, ptr); break;
+        case BoxCommandEntityInfo: box_console_fmt_inspect(fmt, ptr); break;
+        case BoxCommandDocInfo: box_console_fmt_doc(fmt, ptr); break;
+        case BoxCommandQueryRow: box_console_fmt_row(fmt, ptr); break;
+        case BoxCommandGrepMatch: box_console_fmt_grep(fmt, ptr); break;
+        case BoxCommandScriptInfo: box_console_fmt_script_info(fmt, ptr); break;
+        case BoxCommandScriptLine:
             if (!fmt->number_width) {
                 fmt->number_width = box_console_digits(
                     ((const ecs_shell_script_line_t*)ptr)->line);
@@ -1347,10 +1310,10 @@ static void box_console_fmt_value(
 
             box_console_fmt_script_line(fmt, ptr);
             break;
-        case BoxTypeScriptMatch: box_console_fmt_script_match(fmt, ptr); break;
-        case BoxTypeScriptLocation: box_console_fmt_script_location(fmt, ptr); break;
-        case BoxTypeScriptError: box_console_fmt_script_error(fmt, ptr); break;
-        case BoxTypeCount:
+        case BoxCommandScriptMatch: box_console_fmt_script_match(fmt, ptr); break;
+        case BoxCommandScriptLocation: box_console_fmt_script_location(fmt, ptr); break;
+        case BoxCommandScriptError: box_console_fmt_script_error(fmt, ptr); break;
+        case BoxCommandTypeCount:
         default:
             box_console_fmt_value_json(fmt, type, ptr);
             break;
@@ -1439,14 +1402,9 @@ void box_console_out_run(
     box_console_fmt_t fmt = {
         .world = world,
         .out = out,
-        .scope = line_scope
+        .scope = line_scope,
+        .types = ecs_singleton_get(world, BoxCommandTypes)
     };
-
-    for (i = 0; i < BoxTypeCount; i ++) {
-        char *path = flecs_asprintf(BOX_CONSOLE_SHELL_TYPE "%s", box_console_type_names[i]);
-        fmt.types[i] = ecs_lookup(world, path);
-        ecs_os_free(path);
-    }
 
     ecs_value_t *results = ecs_vec_first(&r.results);
     int32_t result_count = count ? 0 : ecs_vec_count(&r.results);

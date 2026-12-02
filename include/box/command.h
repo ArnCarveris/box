@@ -31,6 +31,53 @@ extern "C" {
 /** Most frames a command argument such as dur may span */
 #define BOX_COMMAND_FRAMES_MAX (36000)
 
+/** The result types of the flecs shell commands that box lays out itself */
+typedef enum box_command_type_t {
+    BoxCommandInfo,             /**< help */
+    BoxCommandTreeNode,         /**< tree */
+    BoxCommandComponentValue,   /**< Component and value */
+    BoxCommandEntityInfo,       /**< inspect, cat */
+    BoxCommandDocInfo,          /**< doc, man */
+    BoxCommandQueryRow,         /**< query */
+    BoxCommandGrepMatch,        /**< grep */
+    BoxCommandScriptInfo,       /**< scripts */
+    BoxCommandScriptLine,       /**< script_read, script_replace, script_patch, script_set */
+    BoxCommandScriptMatch,      /**< script_grep */
+    BoxCommandScriptLocation,   /**< script_where */
+    BoxCommandScriptError,      /**< script_errors */
+    BoxCommandTypeCount         /**< Number of types */
+} box_command_type_t;
+
+/** Singleton with the entities of the result types of the flecs shell, found once when
+ * box.command is imported */
+typedef struct BoxCommandTypes {
+    ecs_entity_t types[BoxCommandTypeCount]; /**< The types, 0 for a type that is not there */
+} BoxCommandTypes;
+
+/** The BoxCommandTypes component */
+extern ECS_COMPONENT_DECLARE(BoxCommandTypes);
+
+/** Find which result type of the flecs shell a type is.
+ *
+ * @param types The result types, NULL for none
+ * @param type The type
+ * @return The result type, BoxCommandTypeCount for another type
+ */
+box_command_type_t box_command_type(
+    const BoxCommandTypes *types,
+    ecs_entity_t type);
+
+/** Test whether a parameter of a command repeats the one before it, an optional one with the
+ * same name. Help lists such a parameter once, as [name...].
+ *
+ * @param params The parameters
+ * @param i The index of the parameter
+ * @return Whether it repeats
+ */
+bool box_command_param_repeats(
+    const ecs_shell_param_info_t *params,
+    int32_t i);
+
 /** Register the box.command module.
  *
  * Imports the flecs script shell and adds box.command.commands to the front of

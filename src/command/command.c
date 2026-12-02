@@ -7,6 +7,29 @@
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(box_cmd_switch_t);
+ECS_COMPONENT_DECLARE(BoxCommandTypes);
+
+/** Names of the result types of the flecs shell, in the order of box_command_type_t */
+static const char *box_command_type_names[BoxCommandTypeCount] = {
+    "CommandInfo", "TreeNode", "ComponentValue", "EntityInfo", "DocInfo", "QueryRow",
+    "GrepMatch", "ScriptInfo", "ScriptLine", "ScriptMatch", "ScriptLocation", "ScriptError"
+};
+
+box_command_type_t box_command_type(
+    const BoxCommandTypes *types,
+    ecs_entity_t type)
+{
+    int32_t i;
+    box_command_type_t result = BoxCommandTypeCount;
+    for (i = 0; types && type && i < BoxCommandTypeCount; i ++) {
+        if (types->types[i] == type) {
+            result = (box_command_type_t)i;
+            break;
+        }
+    }
+
+    return result;
+}
 
 box_cmd_switch_t box_cmd_switch_arg(
     int32_t argc,
@@ -149,16 +172,7 @@ ecs_entity_t box_command_scope(
     return result;
 }
 
-/** Path of the type of the elements that the help command of the shell returns */
-#define BOX_COMMAND_INFO_TYPE "flecs.script.shell.CommandInfo"
-
-/** Test whether a parameter repeats the one before it, an optional one with the same name.
- *
- * @param params The parameters
- * @param i The index of the parameter
- * @return Whether it repeats
- */
-static bool box_command_param_repeats(
+bool box_command_param_repeats(
     const ecs_shell_param_info_t *params,
     int32_t i)
 {
@@ -218,12 +232,14 @@ char* box_command_resource_file(
  * element per line.
  *
  * @param world The world
+ * @param types The result types of the shell, NULL for none
  * @param type The type of the value
  * @param ptr The value
  * @param buf The buffer
  */
 static void box_command_format_buf(
     const ecs_world_t *world,
+    const BoxCommandTypes *types,
     ecs_entity_t type,
     const void *ptr,
     ecs_strbuf_t *buf)
@@ -233,7 +249,7 @@ static void box_command_format_buf(
     const ecs_type_info_t *ti = NULL;
     const void *elems = NULL;
     int32_t i, count = 0;
-    if (type == ecs_lookup(world, BOX_COMMAND_INFO_TYPE)) {
+    if (box_command_type(types, type) == BoxCommandInfo) {
         box_command_format_info(ptr, buf);
     } else if (type == ecs_id(ecs_string_t)) {
         const char *str = *(char* const*)ptr;
@@ -253,7 +269,7 @@ static void box_command_format_buf(
                 ecs_strbuf_appendch(buf, '\n');
             }
 
-            box_command_format_buf(world, type, ECS_ELEM(elems, ti->size, i), buf);
+            box_command_format_buf(world, types, type, ECS_ELEM(elems, ti->size, i), buf);
         }
     } else if (ecs_ptr_to_json_buf(world, type, ptr, buf)) {
         ecs_strbuf_appendlit(buf, "null");
@@ -266,7 +282,8 @@ char* box_command_format(
 {
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     if (value->type && value->ptr) {
-        box_command_format_buf(world, value->type, value->ptr, &buf);
+        box_command_format_buf(world, ecs_singleton_get(world, BoxCommandTypes),
+            value->type, value->ptr, &buf);
     }
 
     char *result = ecs_strbuf_get(&buf);
@@ -294,7 +311,7 @@ char* box_command_run(
     ecs_value_t *results = ecs_vec_first(&r.results);
     int32_t i, count = ecs_vec_count(&r.errors);
     int32_t result_count = count ? 0 : ecs_vec_count(&r.results);
-
+    const BoxCommandTypes *types = ecs_singleton_get(world, BoxCommandTypes);
     for (i = 0; i < result_count; i ++) {
         if (!results[i].type || !results[i].ptr) {
             continue;
@@ -304,7 +321,7 @@ char* box_command_run(
             ecs_strbuf_appendch(&buf, '\n');
         }
 
-        box_command_format_buf(world, results[i].type, results[i].ptr, &buf);
+        box_command_format_buf(world, types, results[i].type, results[i].ptr, &buf);
     }
 
     for (i = 0; i < count; i ++) {
@@ -349,6 +366,16 @@ void BoxCommandImport(
     ECS_MODULE(world, BoxCommand);
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, FlecsScriptShell);
+    ECS_COMPONENT_DEFINE(world, BoxCommandTypes);
+    BoxCommandTypes *types = ecs_singleton_ensure(world, BoxCommandTypes);
+    int32_t i;
+    for (i = 0; i < BoxCommandTypeCount; i ++) {
+        char *path = flecs_asprintf("flecs.script.shell.%s", box_command_type_names[i]);
+        types->types[i] = ecs_lookup(world, path);
+        ecs_os_free(path);
+    }
+
+    ecs_singleton_modified(world, BoxCommandTypes);
 
     box_command_path_prepend(world, ecs_entity(world, { .name = "commands" }));
     ecs_id(box_cmd_switch_t) = ecs_enum_init(world, &(ecs_enum_desc_t){
