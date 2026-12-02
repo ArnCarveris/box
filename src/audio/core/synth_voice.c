@@ -855,14 +855,12 @@ void box_audio_source_synth(
     src->unison = false;
     src->stereo = false;
     src->strings = 0;
-    src->tables = false;
     for (l = 0; l < src->layers; l ++) {
         src->part[l] = &core->synth_parts[core->synth_free[-- core->synth_free_count]];
         src->part[l]->layer = p->layer[l];
         src->part[l]->string = NULL;
         box_audio_synth_table_take(core, &src->part[l]->osc,
             p->layer[l].wave == BOX_AUDIO_SYNTH_WAVETABLE ? p->layer[l].table : 0);
-        src->tables = src->tables || src->part[l]->osc.table != NULL;
         box_audio_synth_unison_init(src->part[l]);
         if (src->part[l]->unison.voices > 1) {
             src->unison = true;

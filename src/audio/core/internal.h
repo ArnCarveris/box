@@ -346,7 +346,7 @@ typedef struct box_audio_synth_source_t {
     uint32_t envs;        /**< Bit of each envelope a layer uses: 0 the one of the patch, 1 +
                            * layer its own */
     bool modulated;       /**< Whether a layer modulates another or itself, which renders
-                           * through the modulating mixer */
+                           * through the modulating instance of the layer kernels */
     double inc_max;       /**< Largest turns per frame of an oscillator */
     uint32_t rng;         /**< State of the noise, xorshift32, never 0 */
     float pitch;          /**< Pitch ratio of the voice, the variance of the play included */
@@ -379,7 +379,7 @@ typedef struct box_audio_synth_source_t {
     box_audio_oversample_t drive_os[2]; /**< Oversampler of the drive, left then right */
     box_audio_dc_t drive_blocker[2]; /**< DC blocker of the drive, left then right */
     bool unison;          /**< Whether a layer has unison voices, which renders through
-                           * the stereo mixer */
+                           * the stereo instance of the layer kernels */
     bool stereo;          /**< Whether a layer with unison voices has width, so the source
                            * renders a right channel too */
     double cutoff;        /**< Cutoff in Hz */
@@ -425,8 +425,6 @@ typedef struct box_audio_synth_source_t {
     int32_t ringing_free; /**< Strings of layers without an envelope still over the silence */
     int32_t bowing;       /**< Bowed strings still over the silence or under the bow, which keep
                            * the voice playing once its envelopes ended */
-    bool tables;          /**< Whether a layer plays a wavetable, whose position moves per
-                           * frame */
     double bend;          /**< Factor of the pitch from the bend of the voice, 1 without; the
                            * turns of the oscillators and the key carry it */
     double mod;           /**< Factor of the depth of the pitch of the LFOs from the mod of the
@@ -496,6 +494,12 @@ typedef struct box_audio_synth_run_t {
     double drift[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN][BOX_AUDIO_SYNTH_UNISON_MAX]; /**< Of
                            * each unison voice of each layer for each frame, its factor of the
                            * pitch from its drift, with drift */
+    double offset[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Turns its modulators move
+                           * the phase of each layer by for each frame */
+    float ring[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Factor its ring modulators
+                           * multiply each layer by for each frame */
+    float left[BOX_AUDIO_SYNTH_RUN]; /**< Left mix of the layers for each frame */
+    float right[BOX_AUDIO_SYNTH_RUN]; /**< Right mix of the layers, with unison voices */
     float amp[BOX_AUDIO_SYNTH_RUN]; /**< Tremolo of the output for each frame, with LFOs */
     float pan_l[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the left channel for each frame, panned */
     float pan_r[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the right channel for each frame, panned */

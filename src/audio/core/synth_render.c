@@ -1,7 +1,8 @@
 /**
  * @file audio/core/synth_render.c
- * @brief The render of the synth source: per frame its envelopes, LFOs, oscillators,
- * wavetables, strings, bows, unison voices, drive, filters and comb filter.
+ * @brief The render of the synth source in runs: its envelopes, LFOs and glide into the
+ * buffers of a run, a kernel per layer for its oscillators, wavetables, strings, bows and unison
+ * voices, then per frame its drive, filters and comb filter.
  */
 
 #include "synth_internal.h"
@@ -227,34 +228,6 @@ static void box_audio_synth_lfo_run(
     if (src->panned) {
         box_audio_synth_ramp_run_f(&src->pan_l, src->pan_l_step, run->pan_l, n);
         box_audio_synth_ramp_run_f(&src->pan_r, src->pan_r_step, run->pan_r, n);
-    }
-}
-
-/** Move the position of every wavetable layer of a source for a frame: its position, plus
- * that of the LFOs, plus its depth times the level of its envelope, clamped to the frames of
- * its table.
- *
- * @param src The source, with a wavetable layer
- * @param run The run
- * @param j The frame of the run
- */
-static inline void box_audio_synth_tables_next(
-    box_audio_synth_source_t *src,
-    const box_audio_synth_run_t *run,
-    int32_t j)
-{
-    double p, top;
-    int32_t l;
-    for (l = 0; l < src->layers; l ++) {
-        box_audio_synth_osc_t *o = &src->part[l]->osc;
-        if (!o->table) {
-            continue;
-        }
-
-        p = o->position_base + (src->mods ? run->position[l][j] : o->position_lfo) +
-            (double)(o->position_env * run->levels[o->env][j]);
-        top = (double)(o->table_frames - 1);
-        o->position = p > 0 ? (p < top ? p : top) : 0.0;
     }
 }
 
@@ -514,7 +487,8 @@ static inline float box_audio_synth_table(
  * time and the step changes sign with the direction, the polyBLAMP is even in time and the
  * change of slope keeps its sign, so both corrections stay the same function of the phase.
  *
- * @param o The oscillator, whose wave and wavetable it renders
+ * @param o The oscillator, whose wavetable it renders
+ * @param wave The wave of the oscillator
  * @param t Phase in turns, 0..1
  * @param dt Turns per frame, the magnitude of the speed of the phase
  * @param width Square: share of the period it is high
@@ -523,13 +497,14 @@ static inline float box_audio_synth_table(
  */
 static inline float box_audio_synth_wave(
     const box_audio_synth_osc_t *o,
+    int32_t wave,
     double t,
     double dt,
     double width,
     uint32_t *rng)
 {
     float x;
-    switch (o->wave) {
+    switch (wave) {
     case BOX_AUDIO_SYNTH_SAW:
         x = (float)(2 * t - 1) - box_audio_synth_blep(t, dt);
         break;
@@ -716,7 +691,7 @@ static inline float box_audio_synth_sync(
 
     ds = ds < BOX_AUDIO_SYNTH_NYQUIST ? ds : BOX_AUDIO_SYNTH_NYQUIST;
     if (t >= dt && t <= 1 - dt) {
-        x = box_audio_synth_wave(o, box_audio_synth_wrap(u), ds, width, rng);
+        x = box_audio_synth_wave(o, o->wave, box_audio_synth_wrap(u), ds, width, rng);
     } else {
         if (o->wave == BOX_AUDIO_SYNTH_SQUARE && width != 0.5) {
             lo = ds < 0.5 ? ds : 0.5;
@@ -781,50 +756,6 @@ static inline void box_audio_synth_osc_advance(
     double t = o->phase + inc;
     o->wraps += t >= 1;
     o->phase = t >= 1 ? t - 1 : t;
-}
-
-/** Render a frame of an oscillator that is not a string, and advance it.
- *
- * @param src The source
- * @param part The part of the layer
- * @param t Phase of the wave in turns, 0..1: its phase, moved by its modulation and feedback
- * @param dt Turns per frame of the wave, for the corrections of its edges
- * @param inc Turns of the frame of its oscillator: its inc, or that times its vibrato
- * @param width Square: share of the period it is high
- * @param ratio Ratio of a synced wave to its oscillator
- * @param shift Turns added to the phase of a synced wave, its modulation and feedback
- * @param moved Change of the shift since the last frame
- * @param sub Receives the sub of the oscillator, 0 without one
- * @return The sample of the wave, without its sub
- */
-static inline float box_audio_synth_osc_frame(
-    box_audio_synth_source_t *src,
-    box_audio_synth_part_t *part,
-    double t,
-    double dt,
-    double inc,
-    double width,
-    double ratio,
-    double shift,
-    double moved,
-    float *sub)
-{
-    box_audio_synth_osc_t *o = &part->osc;
-    float x = o->synced ?
-        box_audio_synth_sync(o, o->phase, inc, ratio, width, shift, moved, &src->rng) :
-        box_audio_synth_wave(o, t, dt, width, &src->rng);
-    if (part->color.sections) {
-        x = box_audio_synth_color_next(&part->color, 0, x);
-    }
-
-    *sub = 0;
-    if (o->sub != 0) {
-        *sub = o->sub * box_audio_synth_sub(o->phase, o->wraps, o->sub_octave, inc);
-    }
-
-    box_audio_synth_osc_advance(o, inc);
-
-    return x;
 }
 
 /** Render a frame of a string that rings and advance it.
@@ -1171,7 +1102,7 @@ static inline void box_audio_synth_unison_next(
             x = box_audio_synth_sync(o, u->phase[k], dt, ratio, width, shift, 0, &src->rng);
         } else {
             t = shift != 0 ? box_audio_synth_wrap(u->phase[k] + shift) : u->phase[k];
-            x = box_audio_synth_wave(o, t, dt, width, &src->rng);
+            x = box_audio_synth_wave(o, o->wave, t, dt, width, &src->rng);
         }
 
         if (part->color.sections) {
@@ -1290,172 +1221,426 @@ static inline void box_audio_synth_bows_next(
     *right = r;
 }
 
-/** Render a frame of the layers of a source, from the last: each modulator adds its wave times
- * its envelope, scaled by its index, to the phase of its target, or multiplies it. The edges of
- * a modulated wave are smoothed with the speed of its modulated phase.
+/** Turns of the oscillator of a layer for a frame of a run: with its vibrato under the top when
+ * the source has LFOs.
+ *
+ * @param src The source
+ * @param run The run
+ * @param l The layer
+ * @param j The frame
+ * @param lfo Whether the source has LFOs, a constant of each kernel
+ * @return The turns
+ */
+static inline double box_audio_synth_turns(
+    const box_audio_synth_source_t *src,
+    const box_audio_synth_run_t *run,
+    int32_t l,
+    int32_t j,
+    bool lfo)
+{
+    return lfo ? box_audio_synth_osc_inc(src, run->inc[l][j], run->vibrato[l][j]) :
+        run->inc[l][j];
+}
+
+/** Move the position of a wavetable layer for a frame of a run: its position, plus that of the
+ * LFOs, plus its depth times the level of its envelope, clamped to the frames of its table.
+ *
+ * @param src The source
+ * @param run The run
+ * @param o The oscillator of the layer, with a table
+ * @param l The layer
+ * @param j The frame
+ */
+static inline void box_audio_synth_table_next(
+    const box_audio_synth_source_t *src,
+    const box_audio_synth_run_t *run,
+    box_audio_synth_osc_t *o,
+    int32_t l,
+    int32_t j)
+{
+    double p = o->position_base + (src->mods ? run->position[l][j] : o->position_lfo) +
+        (double)(o->position_env * run->levels[o->env][j]);
+    double top = (double)(o->table_frames - 1);
+    o->position = p > 0 ? (p < top ? p : top) : 0.0;
+}
+
+/** Turns the modulation and the feedback of a layer move its phase by in a frame, which it keeps
+ * for the speed of its edges in the next.
+ *
+ * @param src The source
+ * @param o The oscillator of the layer
+ * @param offset Turns its modulators move it by in the frame
+ * @param inc Turns of the frame of the oscillator
+ * @param dt Receives the turns per frame of its modulated phase, for the corrections of its edges
+ * @param moved Receives the change of the shift since the last frame
+ * @return The shift
+ */
+static inline double box_audio_synth_shift(
+    const box_audio_synth_source_t *src,
+    box_audio_synth_osc_t *o,
+    double offset,
+    double inc,
+    double *dt,
+    double *moved)
+{
+    double shift = offset;
+    if (o->feedback != 0) {
+        shift += (double)(o->feedback * 0.5f * (o->fb1 + o->fb2));
+    }
+
+    *moved = shift - o->shift;
+    *dt = inc;
+    if (shift != o->shift) {
+        *dt = box_audio_synth_speed(src, inc + *moved);
+        o->shift = shift;
+    }
+
+    return shift;
+}
+
+/** Mix a frame of a layer into the mix of the run, after the ring modulation of its modulators:
+ * a modulator adds its output times its level, scaled by its index, to the phase of its target,
+ * or multiplies it, and mixes in only when audible.
+ *
+ * @param run The run
+ * @param o The oscillator of the layer
+ * @param l The layer
+ * @param j The frame
+ * @param x The output of the layer, the mean of its channels
+ * @param xl Its left output
+ * @param xr Its right output
+ * @param level The level it mixes at
+ * @param modulated Whether a layer of the source modulates, a constant of each kernel
+ * @param wide Whether a layer of the source has unison voices, so both channels mix, a constant
+ */
+static inline void box_audio_synth_mix_frame(
+    box_audio_synth_run_t *run,
+    const box_audio_synth_osc_t *o,
+    int32_t l,
+    int32_t j,
+    float x,
+    float xl,
+    float xr,
+    float level,
+    bool modulated,
+    bool wide)
+{
+    float signal, gain;
+    bool heard = true;
+    if (modulated) {
+        x *= run->ring[l][j];
+        xl *= run->ring[l][j];
+        xr *= run->ring[l][j];
+        if (o->target >= 0) {
+            signal = x * level;
+            if (o->ring) {
+                run->ring[o->target][j] *= 1 - o->index + o->index * signal;
+            } else {
+                run->offset[o->target][j] += (double)(o->index * signal);
+            }
+
+            heard = o->audible;
+        }
+    }
+
+    if (heard) {
+        gain = o->level * level;
+        run->left[j] += xl * gain;
+        if (wide) {
+            run->right[j] += xr * gain;
+        }
+    }
+}
+
+/** Render a run of the oscillator of a layer that is not a string into the mix and advance it,
+ * a kernel of one wave: per frame its wave, hard synced or at its phase moved by its modulation
+ * and feedback, colored, plus its sub.
+ *
+ * @param src The source
+ * @param run The run
+ * @param l The layer
+ * @param n Frames of the run
+ * @param wave The wave of the oscillator, a constant of each kernel
+ * @param lfo Whether the source has LFOs, a constant of each kernel
+ * @param modulated Whether a layer of the source modulates, a constant of each kernel
+ * @param wide Whether a layer of the source has unison voices, a constant of each kernel
+ */
+static inline void box_audio_synth_osc_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t l,
+    int32_t n,
+    int32_t wave,
+    bool lfo,
+    bool modulated,
+    bool wide)
+{
+    box_audio_synth_part_t *part = src->part[l];
+    box_audio_synth_osc_t *o = &part->osc;
+    const float *env = run->levels[o->env];
+    double inc, dt, t, shift, moved, width;
+    float x, sub;
+    int32_t j;
+    for (j = 0; j < n; j ++) {
+        inc = box_audio_synth_turns(src, run, l, j, lfo);
+        width = lfo ? run->width[l][j] : o->width;
+        dt = inc;
+        t = o->phase;
+        shift = 0;
+        moved = 0;
+        if (modulated) {
+            shift = box_audio_synth_shift(src, o, run->offset[l][j], inc, &dt, &moved);
+            t = box_audio_synth_wrap(o->phase + shift);
+        }
+
+        if (o->table) {
+            box_audio_synth_table_next(src, run, o, l, j);
+        }
+
+        x = o->synced ? box_audio_synth_sync(o, o->phase, inc, lfo ? run->sync[l][j] : o->sync,
+            width, shift, moved, &src->rng) :
+            box_audio_synth_wave(o, wave, t, dt, width, &src->rng);
+        if (part->color.sections) {
+            x = box_audio_synth_color_next(&part->color, 0, x);
+        }
+
+        sub = 0;
+        if (o->sub != 0) {
+            sub = o->sub * box_audio_synth_sub(o->phase, o->wraps, o->sub_octave, inc);
+        }
+
+        box_audio_synth_osc_advance(o, inc);
+        if (modulated) {
+            o->fb2 = o->fb1;
+            o->fb1 = x;
+        }
+
+        if (o->sub != 0) {
+            x += sub;
+        }
+
+        box_audio_synth_mix_frame(run, o, l, j, x, x, x,
+            lfo ? env[j] * run->tremolo[l][j] : env[j], modulated, wide);
+    }
+}
+
+/** Render a run of the oscillator of a layer that is not a string through the kernel of its
+ * wave.
+ *
+ * @param src The source
+ * @param run The run
+ * @param l The layer
+ * @param n Frames of the run
+ * @param lfo Whether the source has LFOs, a constant of each call
+ * @param modulated Whether a layer of the source modulates, a constant of each call
+ * @param wide Whether a layer of the source has unison voices, a constant of each call
+ */
+static inline void box_audio_synth_osc_kernel(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t l,
+    int32_t n,
+    bool lfo,
+    bool modulated,
+    bool wide)
+{
+    switch (src->part[l]->osc.wave) {
+    case BOX_AUDIO_SYNTH_SAW:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_SAW, lfo, modulated, wide);
+        break;
+    case BOX_AUDIO_SYNTH_SQUARE:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_SQUARE, lfo, modulated, wide);
+        break;
+    case BOX_AUDIO_SYNTH_TRIANGLE:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_TRIANGLE, lfo, modulated, wide);
+        break;
+    case BOX_AUDIO_SYNTH_NOISE:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_NOISE, lfo, modulated, wide);
+        break;
+    case BOX_AUDIO_SYNTH_WAVETABLE:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_WAVETABLE, lfo, modulated,
+            wide);
+        break;
+    default:
+        box_audio_synth_osc_run(src, run, l, n, BOX_AUDIO_SYNTH_SINE, lfo, modulated, wide);
+        break;
+    }
+}
+
+/** Render a run of the string of a pluck layer, or of a bowed layer, of one voice into the mix
+ * and advance it while it rings. A bowed layer mixes at its tremolo alone: the level of its
+ * envelope is the speed of its bow.
+ *
+ * @param src The source
+ * @param run The run
+ * @param l The layer
+ * @param n Frames of the run
+ * @param lfo Whether the source has LFOs, a constant of each call
+ * @param modulated Whether a layer of the source modulates, a constant of each call
+ * @param wide Whether a layer of the source has unison voices, a constant of each call
+ */
+static inline void box_audio_synth_string_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t l,
+    int32_t n,
+    bool lfo,
+    bool modulated,
+    bool wide)
+{
+    box_audio_synth_part_t *part = src->part[l];
+    box_audio_synth_osc_t *o = &part->osc;
+    const float *env = run->levels[o->env];
+    bool bowed = o->wave == BOX_AUDIO_SYNTH_BOWED;
+    double inc, dt, moved;
+    float x, level;
+    int32_t j;
+    for (j = 0; j < n; j ++) {
+        inc = box_audio_synth_turns(src, run, l, j, lfo);
+        if (modulated) {
+            box_audio_synth_shift(src, o, run->offset[l][j], inc, &dt, &moved);
+        }
+
+        if (bowed) {
+            x = box_audio_synth_bowed_next(src, part, inc, env[j]);
+            level = lfo ? run->tremolo[l][j] : 1.0f;
+        } else {
+            x = box_audio_synth_string_next(src, part, inc);
+            level = lfo ? env[j] * run->tremolo[l][j] : env[j];
+        }
+
+        if (modulated) {
+            o->fb2 = o->fb1;
+            o->fb1 = x;
+        }
+
+        box_audio_synth_mix_frame(run, o, l, j, x, x, x, level, modulated, wide);
+    }
+}
+
+/** Render a run of the unison voices of a layer into both channels of the mix and advance them:
+ * of its oscillator, its pluck strings or its bowed strings.
+ *
+ * @param src The source, with unison voices
+ * @param run The run
+ * @param l The layer, with more than one voice
+ * @param n Frames of the run
+ * @param lfo Whether the source has LFOs, a constant of each call
+ */
+static inline void box_audio_synth_unison_run(
+    box_audio_synth_source_t *src,
+    box_audio_synth_run_t *run,
+    int32_t l,
+    int32_t n,
+    bool lfo)
+{
+    box_audio_synth_part_t *part = src->part[l];
+    box_audio_synth_osc_t *o = &part->osc;
+    const float *env = run->levels[o->env];
+    double inc, shift, dt, moved;
+    float xl, xr, x, sub, level;
+    int32_t j;
+    for (j = 0; j < n; j ++) {
+        inc = box_audio_synth_turns(src, run, l, j, lfo);
+        level = lfo ? env[j] * run->tremolo[l][j] : env[j];
+        shift = box_audio_synth_shift(src, o, run->offset[l][j], inc, &dt, &moved);
+        sub = 0;
+        if (o->wave == BOX_AUDIO_SYNTH_BOWED) {
+            box_audio_synth_bows_next(src, part, inc, env[j], run->drift[l][j], &xl, &xr);
+            level = lfo ? run->tremolo[l][j] : 1.0f;
+        } else if (part->string) {
+            box_audio_synth_strings_next(src, part, inc, run->drift[l][j], &xl, &xr);
+        } else {
+            if (o->table) {
+                box_audio_synth_table_next(src, run, o, l, j);
+            }
+
+            box_audio_synth_unison_next(src, part, shift, inc,
+                lfo ? run->width[l][j] : o->width, lfo ? run->sync[l][j] : o->sync,
+                run->drift[l][j], &xl, &xr, &sub);
+        }
+
+        x = 0.5f * (xl + xr);
+        o->fb2 = o->fb1;
+        o->fb1 = o->sub != 0 ? x - sub : x;
+        box_audio_synth_mix_frame(run, o, l, j, x, xl, xr, level, true, true);
+    }
+}
+
+/** Render a run of the layers of a source into the mix of the run, from the last, so every
+ * modulator renders before the layers it modulates, each through the kernel of its kind.
  *
  * A unison layer modulates with the mean of its channels and its modulation moves the phase of
  * each of its voices; a layer without unison is the same on both channels.
  *
  * @param src The source
  * @param run The run
- * @param j The frame of the run
+ * @param n Frames of the run
  * @param lfo Whether the source has LFOs, the vibrato and tremolo of each layer, a constant
  * @param modulated Whether a layer modulates another or itself, a constant of each call
  * @param wide Whether a layer has unison voices, so both channels render, a constant
- * @param left Receives the left mix of the layers
- * @param right Receives the right mix, when wide
  */
-static inline void box_audio_synth_mix(
+static inline void box_audio_synth_mix_run(
     box_audio_synth_source_t *src,
-    const box_audio_synth_run_t *run,
-    int32_t j,
+    box_audio_synth_run_t *run,
+    int32_t n,
     bool lfo,
     bool modulated,
-    bool wide,
-    float *left,
-    float *right)
+    bool wide)
 {
-    double offset[BOX_AUDIO_SYNTH_LAYERS], shift, moved, t, inc, dt, width, ratio;
-    float ring[BOX_AUDIO_SYNTH_LAYERS], l = 0, r = 0, x, xl, xr, gain, signal, sub, level;
-    float tremolo;
-    const double *drift;
-    int32_t n;
-    for (n = 0; modulated && n < src->layers; n ++) {
-        offset[n] = 0;
-        ring[n] = 1;
+    int32_t l, j;
+    for (j = 0; j < n; j ++) {
+        run->left[j] = 0;
+        run->right[j] = 0;
     }
 
-    for (n = src->layers - 1; n >= 0; n --) {
-        box_audio_synth_part_t *part = src->part[n];
-        box_audio_synth_osc_t *o = &part->osc;
-        tremolo = lfo ? run->tremolo[n][j] : 1.0f;
-        width = lfo ? run->width[n][j] : o->width;
-        ratio = lfo && o->synced ? run->sync[n][j] : o->sync;
-        drift = run->drift[n][j];
-        level = lfo ? run->levels[o->env][j] * tremolo : run->levels[o->env][j];
-        inc = lfo ? box_audio_synth_osc_inc(src, run->inc[n][j], run->vibrato[n][j]) :
-            run->inc[n][j];
-        dt = inc;
-        t = o->phase;
-        shift = 0;
-        moved = 0;
-        if (modulated) {
-            shift = offset[n];
-            if (o->feedback != 0) {
-                shift += (double)(o->feedback * 0.5f * (o->fb1 + o->fb2));
-            }
-
-            moved = shift - o->shift;
-            if (shift != o->shift) {
-                dt = box_audio_synth_speed(src, inc + moved);
-                o->shift = shift;
-            }
-
-            t = box_audio_synth_wrap(o->phase + shift);
+    for (l = 0; modulated && l < src->layers; l ++) {
+        for (j = 0; j < n; j ++) {
+            run->offset[l][j] = 0;
+            run->ring[l][j] = 1;
         }
+    }
 
-        sub = 0;
+    for (l = src->layers - 1; l >= 0; l --) {
+        box_audio_synth_part_t *part = src->part[l];
         if (wide && part->unison.voices > 1) {
-            if (o->wave == BOX_AUDIO_SYNTH_BOWED) {
-                box_audio_synth_bows_next(src, part, inc, run->levels[o->env][j], drift, &xl,
-                    &xr);
-                level = tremolo;
-            } else if (part->string) {
-                box_audio_synth_strings_next(src, part, inc, drift, &xl, &xr);
-            } else {
-                box_audio_synth_unison_next(src, part, shift, inc, width, ratio, drift, &xl, &xr,
-                    &sub);
-            }
-
-            x = 0.5f * (xl + xr);
-            o->fb2 = o->fb1;
-            o->fb1 = o->sub != 0 ? x - sub : x;
+            box_audio_synth_unison_run(src, run, l, n, lfo);
+        } else if (part->string) {
+            box_audio_synth_string_run(src, run, l, n, lfo, modulated, wide);
         } else {
-            if (o->wave == BOX_AUDIO_SYNTH_BOWED) {
-                x = box_audio_synth_bowed_next(src, part, inc, run->levels[o->env][j]);
-                level = tremolo;
-            } else if (o->wave == BOX_AUDIO_SYNTH_PLUCK) {
-                x = box_audio_synth_string_next(src, part, inc);
-            } else {
-                x = box_audio_synth_osc_frame(src, part, t, dt, inc, width, ratio, shift, moved,
-                    &sub);
-            }
-
-            if (modulated) {
-                o->fb2 = o->fb1;
-                o->fb1 = x;
-            }
-
-            if (o->sub != 0) {
-                x += sub;
-            }
-
-            xl = x;
-            xr = x;
-        }
-
-        if (modulated) {
-            x *= ring[n];
-            xl *= ring[n];
-            xr *= ring[n];
-            if (o->target >= 0) {
-                signal = x * level;
-                if (o->ring) {
-                    ring[o->target] *= 1 - o->index + o->index * signal;
-                } else {
-                    offset[o->target] += (double)(o->index * signal);
-                }
-
-                if (!o->audible) {
-                    continue;
-                }
-            }
-        }
-
-        gain = o->level * level;
-        l += xl * gain;
-        if (wide) {
-            r += xr * gain;
+            box_audio_synth_osc_kernel(src, run, l, n, lfo, modulated, wide);
         }
     }
-
-    *left = l;
-    *right = r;
 }
 
-/** Render a frame of the layers of a source through the mixer of its kind: with or without
- * LFOs, modulation and unison voices, each a constant of its own instance of the mixer.
+/** Render a run of the layers of a source into the mix of the run through the instance of its
+ * kind: with or without LFOs, modulation and unison voices, each a constant of its instance.
  *
  * @param src The source
  * @param run The run
- * @param j The frame of the run
- * @param left Receives the left mix of the layers
- * @param right Receives the right mix, when the source has unison voices
+ * @param n Frames of the run
  */
-static inline void box_audio_synth_layers(
+static void box_audio_synth_layers_run(
     box_audio_synth_source_t *src,
-    const box_audio_synth_run_t *run,
-    int32_t j,
-    float *left,
-    float *right)
+    box_audio_synth_run_t *run,
+    int32_t n)
 {
     if (src->unison) {
         if (src->mods) {
-            box_audio_synth_mix(src, run, j, true, true, true, left, right);
+            box_audio_synth_mix_run(src, run, n, true, true, true);
         } else {
-            box_audio_synth_mix(src, run, j, false, true, true, left, right);
+            box_audio_synth_mix_run(src, run, n, false, true, true);
         }
     } else if (src->modulated) {
         if (src->mods) {
-            box_audio_synth_mix(src, run, j, true, true, false, left, right);
+            box_audio_synth_mix_run(src, run, n, true, true, false);
         } else {
-            box_audio_synth_mix(src, run, j, false, true, false, left, right);
+            box_audio_synth_mix_run(src, run, n, false, true, false);
         }
     } else if (src->mods) {
-        box_audio_synth_mix(src, run, j, true, false, false, left, right);
+        box_audio_synth_mix_run(src, run, n, true, false, false);
     } else {
-        box_audio_synth_mix(src, run, j, false, false, false, left, right);
+        box_audio_synth_mix_run(src, run, n, false, false, false);
     }
 }
 
@@ -1720,6 +1905,8 @@ int32_t box_audio_synth_render(
             box_audio_synth_lfo_run(src, run, n);
         }
 
+        box_audio_synth_layers_run(src, run, n);
+
         for (j = 0; j < n; j ++) {
             float l, r;
             if (j > 0) {
@@ -1732,11 +1919,8 @@ int32_t box_audio_synth_render(
                 }
             }
 
-            if (src->tables) {
-                box_audio_synth_tables_next(src, run, j);
-            }
-
-            box_audio_synth_layers(src, run, j, &l, &r);
+            l = run->left[j];
+            r = run->right[j];
             if (src->has_drive) {
                 l = box_audio_synth_drive_next(src, 0, l);
                 if (stereo) {
