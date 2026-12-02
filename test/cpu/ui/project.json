@@ -870,7 +870,8 @@
                 "testcases": [
                     "scrolled_list_picks_row_under_cursor",
                     "float_takes_click_over_sibling",
-                    "picking_follows_clip"
+                    "picking_follows_clip",
+                    "picking_follows_clip_away_from_origin"
                 ]
             }
         ]

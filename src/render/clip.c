@@ -202,13 +202,19 @@ bool box_render_clip_contains(
     ecs_entity_t top = e, cur = box_draws_clip_up(world, e);
     int32_t depth = 0, clips = 0;
     bool result = true;
+    double origin[3];
+    float local[3];
+    box_render_origin(world, origin);
+    local[0] = (float)((double)point[0] - origin[0]);
+    local[1] = (float)((double)point[1] - origin[1]);
+    local[2] = (float)((double)point[2] - origin[2]);
     for (; cur && result && depth < BOX_DRAWS_CLIP_WALK && clips < BOX_RENDER_CLIP_DEPTH;
         top = cur, cur = box_draws_clip_up(world, cur))
     {
         if (ecs_has_id(world, cur, ClipChildren)) {
             box_draws_clip_record(world, cur, 0, &clip);
             result = clip.area[0] > 0 && clip.area[1] > 0 &&
-                box_draws_clip_distance(&clip, point) <= 0;
+                box_draws_clip_distance(&clip, local) <= 0;
             clips ++;
         }
 
