@@ -611,7 +611,7 @@ int box_app_views(
         });
         ecs_entity_t target = ecs_new(world);
         ecs_entity_t texture = ecs_new(world);
-        ecs_entity_t target_root = ecs_new(world);
+        ecs_entity_t target_root = ecs_new_w_id(world, EcsOrderedChildren);
         ecs_entity_t target_view = box_app_child(world, target_root, box_design_names[i]);
         design->target[i] = target;
         design->view[i] = target_view;
