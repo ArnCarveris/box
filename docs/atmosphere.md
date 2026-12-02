@@ -9,11 +9,11 @@ Atmosphere distances are in km.
 
 | Component | Key fields (defaults) | What it does |
 |---|---|---|
-| `Atmosphere` | `sun`, `moon` (DirectionalLight entities, 0 = none), `planet_radius` 6360, `thickness` 100, `ground_altitude` 0.5, `sea_level` 0 (world Y of ground_altitude), `units_per_km` 1000, `rayleigh` {8, 1}, `mie` {1.2, 0.8, 1, {255,255,255}}, `ozone_scale` 1, `ground_albedo` {77,77,77}, `night_tint` {70,110,230}, `night_intensity` 0.003, `sun_disk_intensity` 1, `sun_radius` 0.266 deg, `moon_disk_intensity` 1, `moon_radius` 0.259, `moon_albedo` 0.12, `earthshine` 0, `aerial_distance` 32 km, `aerial_intensity` 1, `ibl_update_angle` 0.5 deg | Sky of a scene, aerial perspective, attenuates sun/moon light |
+| `Atmosphere` | `sun`, `moon` (DirectionalLight entities, 0 = none), `medium` (AtmosphereMedium), `ground_altitude` 0.5, `sea_level` 0 (world Y of ground_altitude), `units_per_km` 1000, `night_tint` {70,110,230}, `night_intensity` 0.003, `sun_disk_intensity` 1, `sun_radius` 0.266 deg, `moon_disk_intensity` 1, `moon_radius` 0.259, `moon_albedo` 0.12, `earthshine` 0, `aerial_distance` 32 km, `aerial_intensity` 1, `ibl_update_angle` 0.5 deg | Sky of a scene, aerial perspective, attenuates sun/moon light |
 | `AtmosphereRayleigh` (script `Rayleigh`) | `scale_height` 8, `scattering_scale` 1 (0 = none) | Air molecules |
 | `AtmosphereMie` (script `Mie`) | `scale_height` 1.2, `anisotropy` 0.8 (-1..1), `scattering_scale` 1, `tint` | Aerosols / haze |
 | `AtmosphereStatus` (script `atmosphere.Status`) | `sun_transmittance`, `moon_transmittance` (vec3), `moon_illumination`, `lut_version`, `error` | Engine written; added/removed with `Atmosphere` |
-| `PlanetAtmosphere` | `sun` (0 = first DirectionalLight of the scene), `radius` 1 (local units, times uniform world scale), `planet_radius` 6360 km, `thickness` 100, `rayleigh`, `mie`, `ozone_scale` 1, `ground_albedo`, `intensity` 1, `sun_radius` 0.266 | Shell around a planet sphere centered on the entity's world position |
+| `PlanetAtmosphere` | `sun` (0 = first DirectionalLight of the scene), `radius` 1 (local units, times uniform world scale), `medium` (AtmosphereMedium, its `planet_radius` in km), `intensity` 1, `sun_radius` 0.266 | Shell around a planet sphere centered on the entity's world position |
 | `PlanetAtmosphereStatus` | `lut_version`, `error` | Engine written |
 | `CloudLayer` | `texture` (red channel read), `size` 4000, `altitude` 1500 (world Y), `offset`, `velocity` (vec2, X/Z), `threshold` 0.55, `softness` 0.15, `density` 1, `tint` | Horizontal cloud plane in the sky of the scene's Atmosphere |
 | `TimeOfDay` | `hour` 12, `day_of_year` 80, `latitude` 45, `north` 0 (deg yaw; 0 = north +Z, east -X), `time_scale` 0 (sim hours per real second), `moon_offset` 0, `sun`, `moon` | Drives sun and moon Rotation |
@@ -65,8 +65,8 @@ Planet seen from space (from `etc/scenes/planet/planet.flecs`):
 $ { Scene: {planet_light: true} }
 axis {
   Position: {0, 0, 0}
-  PlanetAtmosphere: {sun: sun, radius: 10, thickness: 60,
-    rayleigh: {scale_height: 8, scattering_scale: 1}, ozone_scale: 0}
+  PlanetAtmosphere: {sun: sun, radius: 10, medium: {thickness: 60,
+    rayleigh: {scale_height: 8, scattering_scale: 1}, ozone_scale: 0}}
   globe { Position: {0, 0, 0}; Sphere: {radius: 10, segments: 128, smooth: true} }
 }
 ```

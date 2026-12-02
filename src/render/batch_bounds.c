@@ -668,7 +668,7 @@ bool box_draws_layer_of(
         t = box_transform_world(d->world, b->key.atmosphere, &buf);
     }
 
-    if (!a || !t || !(a->radius > 0.0f) || !(a->planet_radius > 0.0f) || !b->local_valid) {
+    if (!a || !t || !(a->radius > 0.0f) || !(a->medium.planet_radius > 0.0f) || !b->local_valid) {
         goto done;
     }
 
@@ -679,7 +679,7 @@ bool box_draws_layer_of(
     out->center[1] = (float)t->position[1];
     out->center[2] = (float)t->position[2];
     out->ground = a->radius;
-    out->top = a->radius * (1.0f + glm_max(a->thickness, 0.0f) / a->planet_radius);
+    out->top = a->radius * (1.0f + glm_max(a->medium.thickness, 0.0f) / a->medium.planet_radius);
     result = true;
 done:
     return result;

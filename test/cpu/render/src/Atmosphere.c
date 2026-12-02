@@ -240,7 +240,7 @@ void Atmosphere_singleton_has_status(void) {
 
     ecs_singleton_add(world, Atmosphere);
     test_assert(ecs_has(world, ecs_id(Atmosphere), AtmosphereStatus));
-    test_flt(ecs_singleton_get(world, Atmosphere)->planet_radius, 6360);
+    test_flt(ecs_singleton_get(world, Atmosphere)->medium.planet_radius, 6360);
     ecs_entity_t sun = ecs_new(world);
     ecs_set(world, sun, DirectionalLight, {.intensity = 1});
     ecs_set(world, sun, Rgb, {255, 255, 255});
@@ -267,13 +267,13 @@ void Atmosphere_invalid_values_set_error(void) {
 
     ecs_entity_t valid = scene_new(world);
     ecs_entity_t radius = scene_new(world);
-    ecs_get_mut(world, radius, Atmosphere)->planet_radius = -1;
+    ecs_get_mut(world, radius, Atmosphere)->medium.planet_radius = -1;
     ecs_modified(world, radius, Atmosphere);
     ecs_entity_t sun_radius = scene_new(world);
     ecs_get_mut(world, sun_radius, Atmosphere)->sun_radius = -1;
     ecs_modified(world, sun_radius, Atmosphere);
     ecs_entity_t thickness = scene_new(world);
-    ecs_get_mut(world, thickness, Atmosphere)->thickness = 0;
+    ecs_get_mut(world, thickness, Atmosphere)->medium.thickness = 0;
     ecs_modified(world, thickness, Atmosphere);
     ecs_entity_t units = scene_new(world);
     ecs_get_mut(world, units, Atmosphere)->units_per_km = 0;
@@ -309,11 +309,11 @@ void Atmosphere_error_clears_when_valid(void) {
 
     ecs_entity_t scene = scene_new(world);
     ecs_get_mut(world, scene, Atmosphere)->sun = light_new(world, scene, 30, 0, 1);
-    ecs_get_mut(world, scene, Atmosphere)->thickness = 0;
+    ecs_get_mut(world, scene, Atmosphere)->medium.thickness = 0;
     ecs_modified(world, scene, Atmosphere);
     test_assert(frame_status(world, scene)->error != NULL);
 
-    ecs_get_mut(world, scene, Atmosphere)->thickness = 100;
+    ecs_get_mut(world, scene, Atmosphere)->medium.thickness = 100;
     ecs_modified(world, scene, Atmosphere);
     const AtmosphereStatus *status = frame_status(world, scene);
     test_assert(status->error == NULL);
@@ -346,7 +346,7 @@ void Atmosphere_transmittance(void) {
 
     sun_transmittance(world, &a, 10, with);
     Atmosphere no_ozone = a;
-    no_ozone.ozone_scale = 0;
+    no_ozone.medium.ozone_scale = 0;
     sun_transmittance(world, &no_ozone, 10, without);
     test_assert(without[0] > with[0]);
     test_assert(without[1] > with[1]);
@@ -355,7 +355,7 @@ void Atmosphere_transmittance(void) {
     test_assert(without[0] - with[0] > without[2] - with[2]);
 
     Atmosphere no_rayleigh = a;
-    no_rayleigh.rayleigh.scattering_scale = 0;
+    no_rayleigh.medium.rayleigh.scattering_scale = 0;
     sun_transmittance(world, &no_rayleigh, 10, without);
     test_assert(without[0] > with[0]);
     test_assert(without[1] > with[1]);

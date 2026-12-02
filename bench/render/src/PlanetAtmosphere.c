@@ -61,8 +61,8 @@ static void bench_planets(
             if (atmosphere) {
                 ecs_add(world, e, PlanetAtmosphere);
                 PlanetAtmosphere *a = ecs_get_mut(world, e, PlanetAtmosphere);
-                a->planet_radius = 2000;
-                a->rayleigh.scattering_scale = 1 + (float)(i % 3);
+                a->medium.planet_radius = 2000;
+                a->medium.rayleigh.scattering_scale = 1 + (float)(i % 3);
                 ecs_modified(world, e, PlanetAtmosphere);
             }
 

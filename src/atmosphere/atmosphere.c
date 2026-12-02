@@ -47,6 +47,19 @@
 /** Error of a negative aerial perspective distance */
 #define BOX_ATMOS_AERIAL_ERROR "aerial_distance must not be negative"
 
+/** The Earth medium, the default of Atmosphere.medium and PlanetAtmosphere.medium */
+#define BOX_ATMOS_MEDIUM_DEFAULT { \
+    .planet_radius = 6360.0f, \
+    .thickness = 100.0f, \
+    .rayleigh = { .scale_height = 8.0f, .scattering_scale = 1.0f }, \
+    .mie = { \
+        .scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1.0f, \
+        .tint = {255, 255, 255} \
+    }, \
+    .ozone_scale = 1.0f, \
+    .ground_albedo = {77, 77, 77} \
+}
+
 /** Construct Atmosphere values with the Earth defaults.
  *
  * @param ptr The components
@@ -63,17 +76,9 @@ static void box_atmosphere_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         values[i] = (Atmosphere){
-            .planet_radius = 6360.0f,
-            .thickness = 100.0f,
+            .medium = BOX_ATMOS_MEDIUM_DEFAULT,
             .ground_altitude = 0.5f,
             .units_per_km = 1000.0f,
-            .rayleigh = { .scale_height = 8.0f, .scattering_scale = 1.0f },
-            .mie = {
-                .scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1.0f,
-                .tint = {255, 255, 255}
-            },
-            .ozone_scale = 1.0f,
-            .ground_albedo = {77, 77, 77},
             .night_tint = {70, 110, 230},
             .night_intensity = 0.003f,
             .sun_disk_intensity = 1.0f,
@@ -107,75 +112,69 @@ static void box_atmosphere_add(
     }
 }
 
+/** Check the values of the medium of an atmosphere.
+ *
+ * @param m The medium
+ * @return Why it renders nothing, NULL when it is valid
+ */
+static const char* box_atmos_medium_error(
+    const AtmosphereMedium *m)
+{
+    const char *result = NULL;
+    if (!(m->planet_radius > 0)) {
+        result = BOX_ATMOS_RADIUS_ERROR;
+    } else if (!(m->thickness > 0)) {
+        result = BOX_ATMOS_THICKNESS_ERROR;
+    } else if (!(m->rayleigh.scale_height > 0) || !(m->mie.scale_height > 0)) {
+        result = BOX_ATMOS_HEIGHT_ERROR;
+    } else if (!(m->rayleigh.scattering_scale >= 0) || !(m->mie.scattering_scale >= 0) ||
+        !(m->ozone_scale >= 0))
+    {
+        result = BOX_ATMOS_SCALE_ERROR;
+    } else if (!(m->mie.anisotropy > -1 && m->mie.anisotropy < 1)) {
+        result = BOX_ATMOS_ANISOTROPY_ERROR;
+    }
+
+    return result;
+}
+
 const char* box_atmos_planet_error(
     const PlanetAtmosphere *a)
 {
-    const char *result = NULL;
-    if (!(a->radius > 0)) {
-        result = BOX_ATMOS_PLANET_RADIUS_ERROR;
-    } else if (!(a->planet_radius > 0)) {
-        result = BOX_ATMOS_RADIUS_ERROR;
-    } else if (!(a->thickness > 0)) {
-        result = BOX_ATMOS_THICKNESS_ERROR;
-    } else if (!(a->rayleigh.scale_height > 0) || !(a->mie.scale_height > 0)) {
-        result = BOX_ATMOS_HEIGHT_ERROR;
-    } else if (!(a->rayleigh.scattering_scale >= 0) || !(a->mie.scattering_scale >= 0) ||
-        !(a->ozone_scale >= 0))
-    {
-        result = BOX_ATMOS_SCALE_ERROR;
-    } else if (!(a->mie.anisotropy > -1 && a->mie.anisotropy < 1)) {
-        result = BOX_ATMOS_ANISOTROPY_ERROR;
-    } else if (!(a->sun_radius >= 0)) {
+    const char *result = a->radius > 0
+        ? box_atmos_medium_error(&a->medium)
+        : BOX_ATMOS_PLANET_RADIUS_ERROR;
+    if (!result && !(a->sun_radius >= 0)) {
         result = BOX_ATMOS_SUN_RADIUS_ERROR;
     }
 
     return result;
 }
 
-void box_atmos_planet_medium(
-    const PlanetAtmosphere *a,
-    Atmosphere *out)
-{
-    box_atmosphere_ctor(out, 1, NULL);
-    out->planet_radius = a->planet_radius;
-    out->thickness = a->thickness;
-    out->rayleigh = a->rayleigh;
-    out->mie = a->mie;
-    out->ozone_scale = a->ozone_scale;
-    out->ground_albedo = a->ground_albedo;
-}
-
 const char* box_atmos_error(
     const Atmosphere *a)
 {
-    const char *result = NULL;
-    if (!(a->planet_radius > 0)) {
-        result = BOX_ATMOS_RADIUS_ERROR;
-    } else if (!(a->thickness > 0)) {
-        result = BOX_ATMOS_THICKNESS_ERROR;
-    } else if (!(a->ground_altitude >= 0 && a->ground_altitude <= a->thickness)) {
+    const char *result = box_atmos_medium_error(&a->medium);
+    if (result) {
+        goto done;
+    }
+
+    if (!(a->ground_altitude >= 0 && a->ground_altitude <= a->medium.thickness)) {
         result = BOX_ATMOS_GROUND_ERROR;
     } else if (!(a->units_per_km > 0)) {
         result = BOX_ATMOS_UNITS_ERROR;
-    } else if (!(a->rayleigh.scale_height > 0) || !(a->mie.scale_height > 0)) {
-        result = BOX_ATMOS_HEIGHT_ERROR;
-    } else if (!(a->rayleigh.scattering_scale >= 0) || !(a->mie.scattering_scale >= 0) ||
-        !(a->ozone_scale >= 0))
-    {
-        result = BOX_ATMOS_SCALE_ERROR;
-    } else if (!(a->mie.anisotropy > -1 && a->mie.anisotropy < 1)) {
-        result = BOX_ATMOS_ANISOTROPY_ERROR;
     } else if (!(a->sun_radius >= 0) || !(a->moon_radius >= 0)) {
         result = BOX_ATMOS_DISK_ERROR;
     } else if (!(a->aerial_distance >= 0)) {
         result = BOX_ATMOS_AERIAL_ERROR;
     }
 
+done:
     return result;
 }
 
 void box_atmos_medium(
-    const Atmosphere *a,
+    const AtmosphereMedium *a,
     box_atmos_medium_t *out)
 {
     const float tint[3] = {
@@ -315,6 +314,7 @@ void BoxAtmosphereImport(
     ecs_set_name_prefix(world, "Atmosphere");
     ECS_META_COMPONENT(world, AtmosphereRayleigh);
     ECS_META_COMPONENT(world, AtmosphereMie);
+    ECS_META_COMPONENT(world, AtmosphereMedium);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Atmosphere);
     ecs_set_hooks(world, Atmosphere, { .ctor = box_atmosphere_ctor });
@@ -325,15 +325,7 @@ void BoxAtmosphereImport(
     ECS_META_COMPONENT(world, PlanetAtmosphere);
     box_types_default(world, PlanetAtmosphere, {
         .radius = 1.0f,
-        .planet_radius = 6360.0f,
-        .thickness = 100.0f,
-        .rayleigh = { .scale_height = 8.0f, .scattering_scale = 1.0f },
-        .mie = {
-            .scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1.0f,
-            .tint = {255, 255, 255}
-        },
-        .ozone_scale = 1.0f,
-        .ground_albedo = {77, 77, 77},
+        .medium = BOX_ATMOS_MEDIUM_DEFAULT,
         .intensity = 1.0f,
         .sun_radius = 0.266f
     });

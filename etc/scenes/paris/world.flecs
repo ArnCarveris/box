@@ -67,10 +67,12 @@ sky {
     sun: sun,
     moon: moon,
     units_per_km: 100,
-    rayleigh: {scale_height: 8, scattering_scale: 1.2},
-    mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 1.4, tint: {255, 220, 190}},
-    ozone_scale: 2,
-    ground_albedo: {60, 60, 70},
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 1.2},
+      mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 1.4, tint: {255, 220, 190}},
+      ozone_scale: 2,
+      ground_albedo: {60, 60, 70}
+    },
     night_tint: {58, 84, 190},
     night_intensity: 0.05,
     sun_disk_intensity: 4,

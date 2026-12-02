@@ -204,8 +204,9 @@ static void transmittance_matches(
     test_assert(box_render_gpu_read_atmosphere(world, box_render_atmosphere_handle(world, scene),
         BOX_RENDER_ATMOS_TRANSMITTANCE, texels,
         BOX_RENDER_ATMOS_TRANSMITTANCE_WIDTH * BOX_RENDER_ATMOS_TRANSMITTANCE_HEIGHT * 4));
-    box_render_atmos_transmittance_uv(a->planet_radius, a->planet_radius + a->thickness,
-        a->planet_radius + a->ground_altitude, sinf(glm_rad(elevation)), uv);
+    const AtmosphereMedium *m = &a->medium;
+    box_render_atmos_transmittance_uv(m->planet_radius, m->planet_radius + m->thickness,
+        m->planet_radius + a->ground_altitude, sinf(glm_rad(elevation)), uv);
     sample_lut(texels, uv, gpu);
     for (c = 0; c < 3; c ++) {
         test_assert(status->sun_transmittance[c] > 0);
@@ -248,18 +249,18 @@ void AtmosphereLuts_version_follows_medium(void) {
     test_int(lut_version(world, scene), version);
     test_int(gpu_stats(world).atmosphere_builds, builds);
 
-    ecs_get_mut(world, scene, Atmosphere)->rayleigh.scattering_scale = 2;
+    ecs_get_mut(world, scene, Atmosphere)->medium.rayleigh.scattering_scale = 2;
     ecs_modified(world, scene, Atmosphere);
     frames(world, 1);
     test_int(lut_version(world, scene), version + 1);
     test_int(gpu_stats(world).atmosphere_builds, builds + 1);
 
-    ecs_get_mut(world, scene, Atmosphere)->ground_albedo = (rgb){200, 200, 200};
+    ecs_get_mut(world, scene, Atmosphere)->medium.ground_albedo = (rgb){200, 200, 200};
     ecs_modified(world, scene, Atmosphere);
     frames(world, 1);
     test_int(lut_version(world, scene), version + 2);
 
-    ecs_get_mut(world, scene, Atmosphere)->mie.tint = (rgb){255, 128, 128};
+    ecs_get_mut(world, scene, Atmosphere)->medium.mie.tint = (rgb){255, 128, 128};
     ecs_modified(world, scene, Atmosphere);
     frames(world, 1);
     test_int(lut_version(world, scene), version + 3);

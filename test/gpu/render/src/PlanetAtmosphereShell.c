@@ -138,8 +138,8 @@ static PlanetAtmosphere* pa_atmosphere(
     ecs_add(world, planet, PlanetAtmosphere);
     PlanetAtmosphere *a = ecs_get_mut(world, planet, PlanetAtmosphere);
     a->radius = 1;
-    a->planet_radius = PA_PLANET_KM;
-    a->thickness = PA_THICKNESS_KM;
+    a->medium.planet_radius = PA_PLANET_KM;
+    a->medium.thickness = PA_THICKNESS_KM;
     ecs_modified(world, planet, PlanetAtmosphere);
 
     return ecs_get_mut(world, planet, PlanetAtmosphere);
@@ -420,9 +420,9 @@ void PlanetAtmosphereShell_no_scattering_unchanged(void) {
     pa_view(world, 3, 0);
     ecs_entity_t planet = pa_planet(world, 0, 0);
     PlanetAtmosphere *a = pa_atmosphere(world, planet);
-    a->rayleigh.scattering_scale = 0;
-    a->mie.scattering_scale = 0;
-    a->ozone_scale = 0;
+    a->medium.rayleigh.scattering_scale = 0;
+    a->medium.mie.scattering_scale = 0;
+    a->medium.ozone_scale = 0;
     ecs_modified(world, planet, PlanetAtmosphere);
     unsigned char *px = pa_render(world, "planet_no_scattering.png");
     ecs_fini(world);
@@ -574,12 +574,12 @@ static unsigned char* pa_two(
     if (orange) {
         ecs_entity_t planet = pa_planet(world, 1.6f, 0);
         PlanetAtmosphere *a = pa_atmosphere(world, planet);
-        a->rayleigh.scattering_scale = 0;
-        a->mie.scale_height = 8;
-        a->mie.anisotropy = 0;
-        a->mie.scattering_scale = 4;
-        a->mie.tint = (rgb){255, 120, 40};
-        a->ozone_scale = 0;
+        a->medium.rayleigh.scattering_scale = 0;
+        a->medium.mie.scale_height = 8;
+        a->medium.mie.anisotropy = 0;
+        a->medium.mie.scattering_scale = 4;
+        a->medium.mie.tint = (rgb){255, 120, 40};
+        a->medium.ozone_scale = 0;
         ecs_modified(world, planet, PlanetAtmosphere);
     }
 

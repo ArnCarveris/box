@@ -52,10 +52,12 @@ sky {
   Atmosphere: {
     sun: sky,
     units_per_km: 100,
-    rayleigh: {scale_height: 8, scattering_scale: 2.5},
-    mie: {scale_height: 1.4, anisotropy: 0.76, scattering_scale: 3, tint: {255, 222, 184}},
-    ozone_scale: 3,
-    ground_albedo: {118, 128, 104},
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 2.5},
+      mie: {scale_height: 1.4, anisotropy: 0.76, scattering_scale: 3, tint: {255, 222, 184}},
+      ozone_scale: 3,
+      ground_albedo: {118, 128, 104}
+    },
     sun_disk_intensity: 10,
     sun_radius: 0.75
   }

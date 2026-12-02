@@ -29,15 +29,21 @@ typedef struct box_atmos_cloud_t {
     float offset[2];        /**< Its offset at the total time, wrapped to [0, size) */
 } box_atmos_cloud_t;
 
-/** The LUTs of the atmosphere of a scene */
-typedef struct box_atmos_scene_t {
-    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
-    ecs_entity_t entity;    /**< Entity with the Atmosphere the LUTs are built from */
+/** A BOX_RENDER_ATMOSPHERE, the LUTs of an Atmosphere or a PlanetAtmosphere */
+typedef struct box_atmos_luts_t {
     uint32_t handle;        /**< Handle of the BOX_RENDER_ATMOSPHERE */
     bool sent;              /**< The backend has the LUTs */
-    bool seen;              /**< The scene has a valid Atmosphere in this frame */
+    bool seen;              /**< Their component is valid in this frame */
     int32_t version;        /**< lut_version of the last build */
-    box_render_atmosphere_desc_t key; /**< Medium of the last build */
+    AtmosphereMedium medium; /**< Medium of the last build */
+    box_render_atmosphere_desc_t key; /**< That medium as the LUT passes read it */
+} box_atmos_luts_t;
+
+/** The LUTs of the atmosphere of a scene */
+typedef struct box_atmos_scene_t {
+    box_atmos_luts_t luts;  /**< The LUTs */
+    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
+    ecs_entity_t entity;    /**< Entity with the Atmosphere the LUTs are built from */
     Atmosphere value;       /**< Values of the Atmosphere in this frame */
     bool env_sent;          /**< The sky was rendered into the environment of env_entity */
     ecs_entity_t env_entity; /**< Entity whose environment the sky was last rendered into */
@@ -51,13 +57,9 @@ typedef struct box_atmos_scene_t {
 
 /** The LUTs of a PlanetAtmosphere */
 typedef struct box_atmos_planet_t {
+    box_atmos_luts_t luts;  /**< The LUTs */
     ecs_entity_t entity;    /**< Entity with the PlanetAtmosphere */
     ecs_entity_t scene;     /**< Its scene root, 0 for the default scene */
-    uint32_t handle;        /**< Handle of the BOX_RENDER_ATMOSPHERE */
-    bool sent;              /**< The backend has the LUTs */
-    bool seen;              /**< The entity has a valid PlanetAtmosphere in this frame */
-    int32_t version;        /**< lut_version of the last build */
-    box_render_atmosphere_desc_t key; /**< Medium of the last build */
     PlanetAtmosphere value; /**< Values of the PlanetAtmosphere in this frame */
     float center[3];        /**< Position of the entity in this frame relative to the render
                              *   origin */
@@ -128,24 +130,24 @@ static box_atmos_scene_t* box_atmos_find(
 
 /** Write the medium of a valid atmosphere as the LUT passes read it.
  *
- * @param value The atmosphere
+ * @param medium The medium
  * @param out Receives the medium, every padding member zero
  */
 static void box_atmos_desc(
-    const Atmosphere *value,
+    const AtmosphereMedium *medium,
     box_render_atmosphere_desc_t *out)
 {
     box_atmos_medium_t m;
     int32_t c;
-    box_atmos_medium(value, &m);
+    box_atmos_medium(medium, &m);
     ecs_os_memset_t(out, 0, box_render_atmosphere_desc_t);
     out->radii[0] = m.bottom;
     out->radii[1] = m.top;
     out->radii[2] = m.rayleigh_height;
     out->radii[3] = m.mie_height;
-    out->ground_albedo[0] = box_srgb8_to_linear(value->ground_albedo.r);
-    out->ground_albedo[1] = box_srgb8_to_linear(value->ground_albedo.g);
-    out->ground_albedo[2] = box_srgb8_to_linear(value->ground_albedo.b);
+    out->ground_albedo[0] = box_srgb8_to_linear(medium->ground_albedo.r);
+    out->ground_albedo[1] = box_srgb8_to_linear(medium->ground_albedo.g);
+    out->ground_albedo[2] = box_srgb8_to_linear(medium->ground_albedo.b);
     for (c = 0; c < 3; c ++) {
         out->rayleigh[c] = m.rayleigh_scattering[c];
         out->mie_scattering[c] = m.mie_scattering[c];
@@ -154,51 +156,69 @@ static void box_atmos_desc(
     }
 }
 
-/** Build the LUTs of a scene: create them on the backend or build them again, and count the
- * build in the lut_version.
+/** Test whether two colors are equal.
  *
- * @param world The world
- * @param p The packet
- * @param s The LUTs
- * @param key The medium to build them from
+ * @param a The first color
+ * @param b The second color
+ * @return Whether every channel is equal
  */
-static void box_atmos_build(
-    ecs_world_t *world,
-    box_render_packet_t *p,
-    box_atmos_scene_t *s,
-    const box_render_atmosphere_desc_t *key)
+static bool box_atmos_rgb_equal(
+    rgb a,
+    rgb b)
 {
-    const AtmosphereStatus *status = ecs_get(world, s->entity, AtmosphereStatus);
-    box_render_atmosphere_desc_t *desc = box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE,
-        s->sent ? BOX_RENDER_UPDATE : BOX_RENDER_CREATE, s->handle,
-        sizeof(box_render_atmosphere_desc_t));
-    if (desc) {
-        *desc = *key;
-    }
-
-    s->key = *key;
-    s->sent = true;
-    s->version = (status ? status->lut_version : s->version) + 1;
+    return a.r == b.r && a.g == b.g && a.b == b.b;
 }
 
-/** Destroy the LUTs of a scene on the backend and remove them.
+/** Test whether LUTs must be built: the backend lacks them, or a member of the medium they read
+ * changed since their last build. The Mie anisotropy is not one, the views read it.
  *
- * @param a The state
- * @param p The packet, receives the destroy
- * @param index Index of the LUTs
+ * @param l The LUTs
+ * @param m The medium of their component in this frame
+ * @return Whether they must be built
  */
-static void box_atmos_remove(
-    box_render_atmos_t *a,
-    box_render_packet_t *p,
-    int32_t index)
+static bool box_atmos_luts_stale(
+    const box_atmos_luts_t *l,
+    const AtmosphereMedium *m)
 {
-    box_atmos_scene_t *s = ecs_vec_get_t(&a->scenes, box_atmos_scene_t, index);
-    if (s->sent) {
-        box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE, BOX_RENDER_DESTROY, s->handle, 0);
+    const AtmosphereMedium *was = &l->medium;
+
+    return !l->sent ||
+        was->planet_radius != m->planet_radius ||
+        was->thickness != m->thickness ||
+        was->rayleigh.scale_height != m->rayleigh.scale_height ||
+        was->rayleigh.scattering_scale != m->rayleigh.scattering_scale ||
+        was->mie.scale_height != m->mie.scale_height ||
+        was->mie.scattering_scale != m->mie.scattering_scale ||
+        !box_atmos_rgb_equal(was->mie.tint, m->mie.tint) ||
+        was->ozone_scale != m->ozone_scale ||
+        !box_atmos_rgb_equal(was->ground_albedo, m->ground_albedo);
+}
+
+/** Build LUTs: create them on the backend or build them again, and count the build in the
+ * lut_version.
+ *
+ * @param p The packet
+ * @param l The LUTs
+ * @param medium The medium to build them from
+ * @param version The lut_version of their component
+ */
+static void box_atmos_luts_build(
+    box_render_packet_t *p,
+    box_atmos_luts_t *l,
+    const AtmosphereMedium *medium,
+    int32_t version)
+{
+    box_render_atmosphere_desc_t *desc = box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE,
+        l->sent ? BOX_RENDER_UPDATE : BOX_RENDER_CREATE, l->handle,
+        sizeof(box_render_atmosphere_desc_t));
+    box_atmos_desc(medium, &l->key);
+    if (desc) {
+        *desc = l->key;
     }
 
-    *ecs_vec_append_t(NULL, &a->free_handles, uint32_t) = s->handle;
-    ecs_vec_remove_t(&a->scenes, box_atmos_scene_t, index);
+    l->medium = *medium;
+    l->sent = true;
+    l->version = version + 1;
 }
 
 /** Take a handle of a BOX_RENDER_ATMOSPHERE, a released one first.
@@ -220,6 +240,24 @@ static uint32_t box_atmos_handle(
     return result;
 }
 
+/** Destroy LUTs on the backend and release their handle.
+ *
+ * @param a The state
+ * @param p The packet, receives the destroy
+ * @param l The LUTs
+ */
+static void box_atmos_luts_release(
+    box_render_atmos_t *a,
+    box_render_packet_t *p,
+    const box_atmos_luts_t *l)
+{
+    if (l->sent) {
+        box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE, BOX_RENDER_DESTROY, l->handle, 0);
+    }
+
+    *ecs_vec_append_t(NULL, &a->free_handles, uint32_t) = l->handle;
+}
+
 /** Add the LUTs of a scene that got a valid atmosphere.
  *
  * @param a The state
@@ -233,7 +271,7 @@ static box_atmos_scene_t* box_atmos_add(
     box_atmos_scene_t *result = ecs_vec_append_t(NULL, &a->scenes, box_atmos_scene_t);
     ecs_os_memset_t(result, 0, box_atmos_scene_t);
     result->scene = scene;
-    result->handle = box_atmos_handle(a);
+    result->luts.handle = box_atmos_handle(a);
 
     return result;
 }
@@ -257,8 +295,7 @@ static void box_atmos_collect(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t scene = box_view_scene_field(&it, 1, i);
             box_atmos_scene_t *s = box_atmos_find(a, scene);
-            box_render_atmosphere_desc_t key;
-            if ((s && s->seen) || box_atmos_error(&values[i])) {
+            if ((s && s->luts.seen) || box_atmos_error(&values[i])) {
                 continue;
             }
 
@@ -266,14 +303,13 @@ static void box_atmos_collect(
                 s = box_atmos_add(a, scene);
             }
 
-            box_atmos_desc(&values[i], &key);
-            s->seen = true;
+            s->luts.seen = true;
             s->value = values[i];
-            if (!s->sent || s->entity != it.entities[i] ||
-                ecs_os_memcmp_t(&key, &s->key, box_render_atmosphere_desc_t))
-            {
+            if (s->entity != it.entities[i] || box_atmos_luts_stale(&s->luts, &values[i].medium)) {
+                const AtmosphereStatus *status = ecs_get(world, it.entities[i], AtmosphereStatus);
                 s->entity = it.entities[i];
-                box_atmos_build(world, p, s, &key);
+                box_atmos_luts_build(p, &s->luts, &values[i].medium,
+                    status ? status->lut_version : s->luts.version);
             }
         }
     }
@@ -361,7 +397,7 @@ static void box_atmos_collect_clouds(
         const CloudLayer *values = ecs_field(&it, CloudLayer, 0);
         for (i = 0; i < it.count; i ++) {
             box_atmos_scene_t *s = box_atmos_find(a, box_view_scene_field(&it, 1, i));
-            if (s && s->seen) {
+            if (s && s->luts.seen) {
                 box_atmos_cloud_add(a, s, it.entities[i], &values[i]);
             }
         }
@@ -404,39 +440,9 @@ static int32_t box_atmos_planet_find(
     return result;
 }
 
-/** Write the lut_version and the error of a PlanetAtmosphere into its status when they changed.
- *
- * @param world The world
- * @param entity The entity with the PlanetAtmosphere
- * @param version The lut_version
- * @param error The error, NULL for none
- */
-static void box_atmos_planet_status(
-    ecs_world_t *world,
-    ecs_entity_t entity,
-    int32_t version,
-    const char *error)
-{
-    const PlanetAtmosphereStatus *status = ecs_get(world, entity, PlanetAtmosphereStatus);
-    if (!status) {
-        goto done;
-    }
-
-    bool same_error = error ? status->error && !strcmp(status->error, error) : !status->error;
-    if (!same_error || status->lut_version != version) {
-        PlanetAtmosphereStatus value = {
-            .lut_version = version,
-            .error = ECS_CONST_CAST(char*, error)
-        };
-        ecs_set_ptr(world, entity, PlanetAtmosphereStatus, &value);
-    }
-
-done:
-    return;
-}
-
 /** Visit every PlanetAtmosphere, build the LUTs of a valid one when the backend lacks them or
- * its medium changed, and write its status.
+ * its medium changed, and write the lut_version and the error into its status when they
+ * changed.
  *
  * @param world The world
  * @param a The state
@@ -451,31 +457,28 @@ static void box_atmos_collect_planets(
     while (ecs_query_next(&it)) {
         const PlanetAtmosphere *values = ecs_field(&it, PlanetAtmosphere, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        const PlanetAtmosphereStatus *statuses = ecs_field(&it, PlanetAtmosphereStatus, 3);
         bool spread = box_transform_spread(world, it.table);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
-            const PlanetAtmosphereStatus *status = ecs_get(world, e, PlanetAtmosphereStatus);
+            const PlanetAtmosphereStatus *status = statuses ? &statuses[i] : NULL;
             const char *error = box_atmos_planet_error(&values[i]);
             int32_t index = box_atmos_planet_find(a, e);
             int32_t version = status ? status->lut_version : 0;
             box_atmos_planet_t *l = index != -1
                 ? ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, index)
                 : NULL;
-            if (!error && (!l || !l->seen)) {
-                box_render_atmosphere_desc_t key;
-                Atmosphere medium;
+            if (!error && (!l || !l->luts.seen)) {
                 if (!l) {
                     l = ecs_vec_append_t(NULL, &a->planet_luts, box_atmos_planet_t);
                     ecs_os_memset_t(l, 0, box_atmos_planet_t);
                     l->entity = e;
-                    l->handle = box_atmos_handle(a);
-                    l->version = version;
+                    l->luts.handle = box_atmos_handle(a);
+                    l->luts.version = version;
                 }
 
-                box_atmos_planet_medium(&values[i], &medium);
-                box_atmos_desc(&medium, &key);
-                l->seen = true;
+                l->luts.seen = true;
                 l->scene = box_view_scene_field(&it, 2, i);
                 l->value = values[i];
                 WorldTransform buf;
@@ -489,45 +492,25 @@ static void box_atmos_collect_planets(
                     l->scale = 1.0f;
                 }
 
-                if (!l->sent || ecs_os_memcmp_t(&key, &l->key, box_render_atmosphere_desc_t)) {
-                    box_render_atmosphere_desc_t *desc = box_render_packet_resource(p,
-                        BOX_RENDER_ATMOSPHERE, l->sent ? BOX_RENDER_UPDATE : BOX_RENDER_CREATE,
-                        l->handle, sizeof(box_render_atmosphere_desc_t));
-                    if (desc) {
-                        *desc = key;
-                    }
-
-                    l->key = key;
-                    l->sent = true;
-                    l->version = version + 1;
+                if (box_atmos_luts_stale(&l->luts, &values[i].medium)) {
+                    box_atmos_luts_build(p, &l->luts, &values[i].medium, version);
                 }
 
-                version = l->version;
+                version = l->luts.version;
             }
 
-            box_atmos_planet_status(world, e, version, error);
+            bool same_error = !status || (error
+                ? status->error && !strcmp(status->error, error)
+                : !status->error);
+            if (status && (!same_error || status->lut_version != version)) {
+                PlanetAtmosphereStatus value = {
+                    .lut_version = version,
+                    .error = ECS_CONST_CAST(char*, error)
+                };
+                ecs_set_ptr(world, e, PlanetAtmosphereStatus, &value);
+            }
         }
     }
-}
-
-/** Destroy the LUTs of a PlanetAtmosphere on the backend and remove them.
- *
- * @param a The state
- * @param p The packet, receives the destroy
- * @param index Index of the LUTs
- */
-static void box_atmos_planet_remove(
-    box_render_atmos_t *a,
-    box_render_packet_t *p,
-    int32_t index)
-{
-    box_atmos_planet_t *l = ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, index);
-    if (l->sent) {
-        box_render_packet_resource(p, BOX_RENDER_ATMOSPHERE, BOX_RENDER_DESTROY, l->handle, 0);
-    }
-
-    *ecs_vec_append_t(NULL, &a->free_handles, uint32_t) = l->handle;
-    ecs_vec_remove_t(&a->planet_luts, box_atmos_planet_t, index);
 }
 
 /** Keep the LUTs of the scenes with a valid Atmosphere and of the valid PlanetAtmospheres, and
@@ -549,18 +532,18 @@ static void BoxRenderExtractAtmosphere(
     p = box_render_packet(world);
     if (p->generation != a->generation) {
         for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {
-            ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->sent = false;
+            ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->luts.sent = false;
         }
 
         for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {
-            ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->sent = false;
+            ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->luts.sent = false;
         }
 
         a->generation = p->generation;
     }
 
     for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {
-        ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->seen = false;
+        ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->luts.seen = false;
     }
 
     if (a->atmospheres) {
@@ -568,8 +551,10 @@ static void BoxRenderExtractAtmosphere(
     }
 
     for (i = ecs_vec_count(&a->scenes) - 1; i >= 0; i --) {
-        if (!ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i)->seen) {
-            box_atmos_remove(a, p, i);
+        box_atmos_scene_t *s = ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i);
+        if (!s->luts.seen) {
+            box_atmos_luts_release(a, p, &s->luts);
+            ecs_vec_remove_t(&a->scenes, box_atmos_scene_t, i);
         }
     }
 
@@ -578,7 +563,7 @@ static void BoxRenderExtractAtmosphere(
     }
 
     for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {
-        ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->seen = false;
+        ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->luts.seen = false;
     }
 
     if (a->planets) {
@@ -586,8 +571,10 @@ static void BoxRenderExtractAtmosphere(
     }
 
     for (i = ecs_vec_count(&a->planet_luts) - 1; i >= 0; i --) {
-        if (!ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i)->seen) {
-            box_atmos_planet_remove(a, p, i);
+        box_atmos_planet_t *l = ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i);
+        if (!l->luts.seen) {
+            box_atmos_luts_release(a, p, &l->luts);
+            ecs_vec_remove_t(&a->planet_luts, box_atmos_planet_t, i);
         }
     }
 
@@ -711,7 +698,7 @@ static void box_atmos_view(
     float camera_y = (float)(origin[1] + (double)v->camera_transform[3][1]);
     float scale = value->night_intensity;
     ecs_os_memset_t(out, 0, box_render_view_atmos_t);
-    v->atmosphere = s->handle;
+    v->atmosphere = s->luts.handle;
     if (!box_render_lights_atmos_sun(lights, v->scene, out->sun, out->sun_color)) {
         glm_vec3_copy((vec3){0, -1, 0}, out->sun);
         glm_vec3_zero(out->sun_color);
@@ -739,7 +726,7 @@ static void box_atmos_view(
     out->moon_disk[3] = glm_max(value->earthshine, 0.0f);
     out->altitude = glm_max(value->ground_altitude +
         (camera_y - value->sea_level) / value->units_per_km, (float)BOX_ATMOS_PLANET_OFFSET);
-    out->mie_anisotropy = value->mie.anisotropy;
+    out->mie_anisotropy = value->medium.mie.anisotropy;
     out->aerial_distance = value->aerial_distance;
     out->aerial_intensity = value->aerial_intensity;
     out->km_per_unit = 1.0f / value->units_per_km;
@@ -781,7 +768,7 @@ static float box_atmos_planet_km(
 {
     float radius = l->value.radius * l->scale;
 
-    return radius > 0.0f ? l->value.planet_radius / radius : 0.0f;
+    return radius > 0.0f ? l->value.medium.planet_radius / radius : 0.0f;
 }
 
 /** Write the shell of a planet as a view draws it, lit by its sun.
@@ -797,7 +784,7 @@ static void box_atmos_planet_record(
 {
     const PlanetAtmosphere *value = &l->value;
     ecs_os_memset_t(out, 0, box_render_planet_atmos_t);
-    out->medium = l->key;
+    out->medium = l->luts.key;
     glm_vec3_copy(ECS_CONST_CAST(float*, l->center), out->center);
     out->center[3] = box_atmos_planet_km(l);
     if (!box_render_lights_planet_sun(lights, l->scene, value->sun, out->sun, out->sun_color)) {
@@ -805,9 +792,9 @@ static void box_atmos_planet_record(
         glm_vec3_zero(out->sun_color);
     }
 
-    out->sun[3] = value->mie.anisotropy;
+    out->sun[3] = value->medium.mie.anisotropy;
     out->sun_color[3] = glm_max(value->intensity, 0.0f);
-    out->atmosphere = l->handle;
+    out->atmosphere = l->luts.handle;
     out->entity = l->entity;
 }
 
@@ -835,9 +822,10 @@ static void box_atmos_view_planets(
     ecs_vec_clear(&a->planet_order);
     for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {
         const box_atmos_planet_t *l = ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i);
-        float top = (l->value.planet_radius + l->value.thickness) * l->value.radius *
-            l->scale / l->value.planet_radius;
-        if (!l->seen || !(top > 0.0f) || l->scene != v->scene ||
+        const AtmosphereMedium *m = &l->value.medium;
+        float top = (m->planet_radius + m->thickness) * l->value.radius * l->scale /
+            m->planet_radius;
+        if (!l->luts.seen || !(top > 0.0f) || l->scene != v->scene ||
             !box_render_view_sees(v, l->center, top))
         {
             continue;
@@ -886,7 +874,7 @@ static void box_atmos_planet_lights(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {
         const box_atmos_planet_t *l = ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t, i);
-        uint32_t slot = l->seen ? box_render_planet_light_slot(world, l->entity) : 0u;
+        uint32_t slot = l->luts.seen ? box_render_planet_light_slot(world, l->entity) : 0u;
         float color[4];
         if (!slot) {
             continue;
@@ -897,8 +885,8 @@ static void box_atmos_planet_lights(
         ecs_os_memset_t(out, 0, box_render_planet_light_t);
         glm_vec3_copy(ECS_CONST_CAST(float*, l->center), out->center);
         out->center[3] = box_atmos_planet_km(l);
-        out->radii[0] = l->key.radii[0];
-        out->radii[1] = l->key.radii[1];
+        out->radii[0] = l->luts.key.radii[0];
+        out->radii[1] = l->luts.key.radii[1];
         out->radii[3] = glm_max(l->value.intensity, 0.0f);
         if (box_render_lights_planet_sun(lights, l->scene, l->value.sun, out->sun, color) &&
             glm_vec3_norm(out->sun) > 0.0f)
@@ -910,7 +898,7 @@ static void box_atmos_planet_lights(
 
         out->sun[3] = glm_rad(glm_clamp(l->value.sun_radius, 0.0f, 90.0f));
         out->slot = slot;
-        out->atmosphere = l->handle;
+        out->atmosphere = l->luts.handle;
         out->entity = l->entity;
     }
 }
@@ -937,7 +925,7 @@ static void BoxRenderExtractAtmosphereViews(
     for (i = 0; i < count; i ++) {
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         const box_atmos_scene_t *s = box_atmos_find(a, v->scene);
-        if (s && s->seen) {
+        if (s && s->luts.seen) {
             box_atmos_view(it->world, lights, s, p->origin, v);
         }
 
@@ -965,9 +953,9 @@ static void box_atmos_env_inputs(
     const Atmosphere *value = &s->value;
     float scale = value->night_intensity;
     ecs_os_memset_t(out, 0, box_render_atmosphere_env_t);
-    out->atmosphere = s->handle;
+    out->atmosphere = s->luts.handle;
     out->altitude = glm_max(value->ground_altitude, (float)BOX_ATMOS_PLANET_OFFSET);
-    out->mie_anisotropy = value->mie.anisotropy;
+    out->mie_anisotropy = value->medium.mie.anisotropy;
     if (!box_render_lights_atmos_sun(lights, s->scene, out->sun, out->sun_color)) {
         glm_vec3_copy((vec3){0, -1, 0}, out->sun);
     }
@@ -1088,7 +1076,7 @@ static box_atmos_env_change_t box_atmos_env_changed(
         !box_render_environment_content(world, s->entity);
     box_atmos_env_change_t result = BOX_ATMOS_ENV_SAME;
     if (!changed) {
-        changed = ecs_os_memcmp_t(&s->env_key, &s->key, box_render_atmosphere_desc_t) ||
+        changed = ecs_os_memcmp_t(&s->env_key, &s->luts.key, box_render_atmosphere_desc_t) ||
             was->atmosphere != in->atmosphere || was->altitude != in->altitude ||
             was->mie_anisotropy != in->mie_anisotropy ||
             ecs_os_memcmp(was->night, in->night, ECS_SIZEOF(float) * 4);
@@ -1144,7 +1132,7 @@ static void box_atmos_environment(
     }
 
     s->env = in;
-    s->env_key = s->key;
+    s->env_key = s->luts.key;
     s->env_entity = s->entity;
     s->env_handle = handle;
     s->env_sent = true;
@@ -1170,7 +1158,7 @@ static void BoxRenderExtractAtmosphereEnvironment(
     p = box_render_packet(it->world);
     for (i = 0; i < ecs_vec_count(&a->scenes); i ++) {
         box_atmos_scene_t *s = ecs_vec_get_t(&a->scenes, box_atmos_scene_t, i);
-        if (s->seen) {
+        if (s->luts.seen) {
             box_atmos_environment(it->world, lights, p, s);
         }
     }
@@ -1268,7 +1256,8 @@ void box_render_atmosphere_import(
                     .trav = EcsChildOf,
                     .inout = EcsInOutNone,
                     .oper = EcsOptional
-                }
+                },
+                { .id = ecs_id(PlanetAtmosphereStatus), .inout = EcsIn, .oper = EcsOptional }
             },
             .cache_kind = EcsQueryCacheAuto
         });
@@ -1302,7 +1291,7 @@ int32_t box_render_atmosphere_version(
     const box_render_atmos_t *a = box_atmos_state(world);
     const box_atmos_scene_t *s = a ? box_atmos_find(a, scene) : NULL;
 
-    return s && s->sent && s->entity == entity ? s->version : current;
+    return s && s->luts.sent && s->entity == entity ? s->luts.version : current;
 }
 
 uint32_t box_render_atmosphere_handle(
@@ -1312,7 +1301,7 @@ uint32_t box_render_atmosphere_handle(
     const box_render_atmos_t *a = box_atmos_state(world);
     const box_atmos_scene_t *s = a ? box_atmos_find(a, scene) : NULL;
 
-    return s ? s->handle : 0;
+    return s ? s->luts.handle : 0;
 }
 
 bool box_render_atmosphere_use(

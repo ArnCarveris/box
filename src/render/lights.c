@@ -616,7 +616,7 @@ static void box_lights_collect_atmospheres(
                     a->value = values[i];
                     a->error = box_atmos_error(&values[i]);
                     if (!a->error) {
-                        box_atmos_medium(&values[i], &a->medium);
+                        box_atmos_medium(&values[i].medium, &a->medium);
                     }
                 }
             }

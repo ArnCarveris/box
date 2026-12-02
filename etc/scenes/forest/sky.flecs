@@ -118,15 +118,17 @@ sky {
     units_per_km: 1000,
     sea_level: 0,
     ground_altitude: 0.4,
-    rayleigh: {scale_height: 8, scattering_scale: 1},
-    mie: {
-      scale_height: 1.2,
-      anisotropy: 0.78,
-      scattering_scale: forest_seasonal(season, 1.25, 1.45, 1.7, 1.15) + 1.1 * precipitation,
-      tint: {255, 240 + 12 * precipitation, 222 + 26 * precipitation}
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 1},
+      mie: {
+        scale_height: 1.2,
+        anisotropy: 0.78,
+        scattering_scale: forest_seasonal(season, 1.25, 1.45, 1.7, 1.15) + 1.1 * precipitation,
+        tint: {255, 240 + 12 * precipitation, 222 + 26 * precipitation}
+      },
+      ozone_scale: 1,
+      ground_albedo: {forest_seasonal(season, 62, 58, 92, 74), forest_seasonal(season, 88, 80, 72, 70), forest_seasonal(season, 46, 46, 40, 64)}
     },
-    ozone_scale: 1,
-    ground_albedo: {forest_seasonal(season, 62, 58, 92, 74), forest_seasonal(season, 88, 80, 72, 70), forest_seasonal(season, 46, 46, 40, 64)},
     night_intensity: 0.03,
     sun_disk_intensity: 6,
     sun_radius: 0.6,

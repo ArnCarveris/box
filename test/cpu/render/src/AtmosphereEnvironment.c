@@ -487,7 +487,7 @@ void AtmosphereEnvironment_medium_change_renders(void) {
     test_int(version_of(world, scene), 1);
 
     a = ecs_get_mut(world, scene, Atmosphere);
-    a->rayleigh.scattering_scale = 2;
+    a->medium.rayleigh.scattering_scale = 2;
     ecs_modified(world, scene, Atmosphere);
     frame(world);
     test_int(renders(null, NULL), 1);
@@ -511,10 +511,13 @@ void AtmosphereEnvironment_moon_scatters_into_environment(void) {
     ecs_entity_t sun = light_new(world, scene, -30, 1);
     ecs_entity_t moon = light_new(world, scene, 40, 0.01f);
     ecs_set(world, scene, Atmosphere, {
-        .sun = sun, .moon = moon, .planet_radius = 6360, .thickness = 100,
+        .sun = sun, .moon = moon,
+        .medium = {
+            .planet_radius = 6360, .thickness = 100,
+            .rayleigh = {.scale_height = 8, .scattering_scale = 1},
+            .mie = {.scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1}
+        },
         .ground_altitude = 0.5f, .units_per_km = 1000,
-        .rayleigh = {.scale_height = 8, .scattering_scale = 1},
-        .mie = {.scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1},
         .ibl_update_angle = 0.5f
     });
     box_render_atmosphere_env_t desc;

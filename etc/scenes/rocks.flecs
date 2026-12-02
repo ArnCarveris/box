@@ -39,10 +39,12 @@ sky {
   Atmosphere: {
     sun: sun,
     units_per_km: 100,
-    rayleigh: {scale_height: 8, scattering_scale: 1.2},
-    mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 1.2},
-    ozone_scale: 2,
-    ground_albedo: {70, 66, 56},
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 1.2},
+      mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 1.2},
+      ozone_scale: 2,
+      ground_albedo: {70, 66, 56}
+    },
     sun_disk_intensity: 4
   }
   TimeOfDay: {hour: 15.5, day_of_year: 200, latitude: 47, north: 200, sun: sun}

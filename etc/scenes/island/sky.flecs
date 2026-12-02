@@ -95,18 +95,20 @@ sky {
     units_per_km: 1000,
     sea_level: 0,
     ground_altitude: 0,
-    rayleigh: {scale_height: 8, scattering_scale: 1.05},
-    mie: {
-      scale_height: 1.1,
-      anisotropy: 0.76,
-      scattering_scale: forest_seasonal(season, 0.85, 0.95, 1.05, 0.9) + 1.1 * precipitation,
-      tint: {255, 250 + 4 * precipitation, 244 + 10 * precipitation}
-    },
-    ozone_scale: 1,
-    ground_albedo: {
-      forest_seasonal(season, 34, 36, 40, 44),
-      forest_seasonal(season, 64, 64, 62, 62),
-      forest_seasonal(season, 70, 68, 66, 72)
+    medium: {
+      rayleigh: {scale_height: 8, scattering_scale: 1.05},
+      mie: {
+        scale_height: 1.1,
+        anisotropy: 0.76,
+        scattering_scale: forest_seasonal(season, 0.85, 0.95, 1.05, 0.9) + 1.1 * precipitation,
+        tint: {255, 250 + 4 * precipitation, 244 + 10 * precipitation}
+      },
+      ozone_scale: 1,
+      ground_albedo: {
+        forest_seasonal(season, 34, 36, 40, 44),
+        forest_seasonal(season, 64, 64, 62, 62),
+        forest_seasonal(season, 70, 68, 66, 72)
+      }
     },
     night_intensity: 0.03,
     sun_disk_intensity: 6,
