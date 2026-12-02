@@ -407,7 +407,6 @@
                     "cells_tiles",
                     "cells_nearest_tiles",
                     "pattern_wraps",
-                    "same_seed_same_bytes",
                     "other_seed_other_bytes",
                     "height_spans_unit",
                     "flat_normal",
@@ -426,9 +425,7 @@
                     "remove",
                     "default_size",
                     "capped_by_quality",
-                    "hash_noise",
-                    "hash_blocks",
-                    "hash_cells",
+                    "hash",
                     "tone_checker",
                     "tone_checker_staggered",
                     "tone_courses",
@@ -439,8 +436,7 @@
                     "palette_ramp_multiply",
                     "palette_cells",
                     "palette_layer_invalid",
-                    "palette_ignored_for_normal",
-                    "hash_blocks_tones"
+                    "palette_ignored_for_normal"
                 ]
             },
             {
