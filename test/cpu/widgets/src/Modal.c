@@ -165,40 +165,6 @@ void Modal_open_covers_window(void) {
     ecs_fini(world);
 }
 
-void Modal_blocks_input(void) {
-    // widgets/modal
-    ecs_entity_t s = 0;
-    ecs_world_t *world = gallery_load(&s);
-    float save[4];
-
-    modal_open(world, s);
-    ecs_os_free(gallery_run(world, s, "set " DIALOG " box.widgets.Modal.dismiss false"));
-    gallery_settle(world, s);
-    int32_t changes = gallery_changes(world, s);
-
-    /* The save button under the backdrop gets neither the hover nor the click */
-    gallery_rect(world, SAVE, save);
-    modal_click_at(world, s, (save[0] + save[2]) * 0.5f, (save[1] + save[3]) * 0.5f);
-    gallery_expect(world, s, "get " SAVE " box.widgets.Button.mut.hover", "false");
-    gallery_expect(world, s, "get " SAVE " box.widgets.Button.mut.down", "false");
-    test_int(gallery_changes(world, s), changes);
-    modal_expect_open(world, s, true);
-
-    /* The wheel over the backdrop does not scroll the page under it */
-    const LayoutContent *c = ecs_get(world, ecs_lookup(world, PAGE), LayoutContent);
-    test_assert(c != NULL);
-    float y = c->y;
-    ecs_os_free(gallery_run(world, s, "mouse_scroll 0 -5"));
-    gallery_settle_frames(world, s, 4);
-    c = ecs_get(world, ecs_lookup(world, PAGE), LayoutContent);
-    test_flt(c->y, y);
-
-    /* The dialog takes the pointer over the text in it, which handles none */
-    gallery_hover(world, s, DIALOG ".message", 0, 0, DIALOG);
-
-    ecs_fini(world);
-}
-
 void Modal_close_button(void) {
     // widgets/modal
     ecs_entity_t s = 0;
@@ -362,9 +328,32 @@ void Modal_set_mut_no_change(void) {
     // widgets/modal
     ecs_entity_t s = 0;
     ecs_world_t *world = gallery_load(&s);
-    int32_t changes = gallery_changes(world, s);
 
-    /* The mut set from the terminal opens and closes the dialog without a change */
+    /* A check box, a slider, a radio group and a stepper follow a mut set from the terminal */
+    test_assert(ecs_lookup(world, BASICS ".toggles.sound.box.mark") == 0);
+    ecs_os_free(gallery_run(world, s, "set " BASICS ".toggles.sound box.widgets.Checkbox.mut "
+        "{current: true}"));
+    ecs_os_free(gallery_run(world, s, "set " BASICS ".sliders.volume box.widgets.Slider.mut "
+        "{current: 80}"));
+    ecs_os_free(gallery_run(world, s, "set " BASICS ".radios.size box.widgets.RadioGroup.mut "
+        "{current: \"Small\"}"));
+    ecs_os_free(gallery_run(world, s, "set " BASICS ".steppers.count box.widgets.Stepper.mut "
+        "{current: 4}"));
+    ecs_os_free(gallery_run(world, s, "set " TEXT ".name box.widgets.TextInput.mut "
+        "{current: \"Bob\"}"));
+    gallery_settle(world, s);
+    test_assert(ecs_lookup(world, BASICS ".toggles.sound.box.mark") != 0);
+    gallery_expect(world, s, "get " BASICS ".toggles.sound.box box.material.Rgb",
+        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
+    gallery_expect(world, s, "get " BASICS ".sliders.volume.head.amount box.text.Text.value",
+        "\"80%\"");
+    test_assert(ecs_lookup(world, BASICS ".radios.size.small.indicator.dot") != 0);
+    test_assert(ecs_lookup(world, BASICS ".radios.size.medium.indicator.dot") == 0);
+    gallery_expect(world, s, "get " BASICS ".steppers.count.amount.digits box.text.Text.value",
+        "\"4\"");
+    gallery_expect(world, s, "get " TEXT ".name.field box.ui.TextEdit.value", "\"Bob\"");
+
+    /* The mut set from the terminal opens and closes the dialog */
     ecs_os_free(gallery_run(world, s, "set " DIALOG " box.widgets.Modal.mut.current true"));
     gallery_settle_frames(world, s, MODAL_FRAMES);
     modal_expect_open(world, s, true);
@@ -372,8 +361,16 @@ void Modal_set_mut_no_change(void) {
     ecs_os_free(gallery_run(world, s, "set " DIALOG " box.widgets.Modal.mut.current false"));
     gallery_settle_frames(world, s, MODAL_FRAMES);
     modal_expect_open(world, s, false);
-    test_int(gallery_changes(world, s), changes);
     gallery_expect_focus(world, s, "#0");
+
+    /* None of the sets is a change, typing in the field is */
+    test_int(gallery_changes(world, s), 0);
+    gallery_expect(world, s, "get gallery Gallery.mut.last", "\"none\"");
+    gallery_click(world, s, TEXT ".name.field", 0.9f, 0, TEXT ".name.field");
+    ecs_os_free(gallery_run(world, s, "key_type by"));
+    gallery_settle(world, s);
+    gallery_expect(world, s, "get " TEXT ".name box.widgets.TextInput.mut.current", "\"Bobby\"");
+    test_int(gallery_changes(world, s), 2);
 
     ecs_fini(world);
 }

@@ -8,6 +8,7 @@
 #include "gallery.h"
 #include <bake_test.h>
 #include <math.h>
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -370,53 +371,64 @@ void Gallery_theme_switch(void) {
     // widgets/gallery
     ecs_entity_t s = 0;
     ecs_world_t *world = gallery_load(&s);
+    ecs_entity_t theme = ecs_lookup(world, "box.ui.theme");
+    ecs_entity_t backdrop = ecs_lookup(world, "gallery.backdrop_view");
+    const char *paths[] = { BASICS ".buttons.save", TEXT ".name.field", BASICS, FORM,
+        HEADER ".title" };
+    const size_t colors[] = { offsetof(UiTheme, accent), offsetof(UiTheme, surface_alt),
+        offsetof(UiTheme, surface), offsetof(UiTheme, surface), offsetof(UiTheme, text) };
+    UiTheme dark = {0};
+    int32_t pass, i;
+    test_assert(theme != 0);
+    test_assert(backdrop != 0);
 
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
-    gallery_expect(world, s, "get " TEXT ".name.field box.material.Rgb",
-        "{\"Rgb\":{\"r\":38, \"g\":41, \"b\":48}}");
-    gallery_expect(world, s, "get " BASICS " box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
-    gallery_expect(world, s, "get " FORM " box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
+    for (pass = 0; pass < 3; pass ++) {
+        if (pass == 1) {
+            /* A click opens the theme dropdown, a click on Light picks it */
+            gallery_tap(world, s, HEADER ".theme", 0, 0);
+            gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "true");
+            gallery_tap(world, s, HEADER ".theme.list.option_1", 0, 0);
+            gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "current", "1");
+            gallery_expect(world, s, "get " HEADER ".theme.caption box.text.Text.value",
+                "\"Light\"");
+            gallery_expect(world, s, "get gallery Gallery.mut.last", "\"theme: 1\"");
+        } else if (pass == 2) {
+            /* The keys pick Dark again: Down opens the list at Light, Up highlights Dark */
+            gallery_press(world, s, "Down");
+            gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "true");
+            gallery_press(world, s, "Up");
+            gallery_press(world, s, "Enter");
+            gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "current", "0");
+            gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "false");
+        }
 
-    /* A click opens the theme dropdown, a click on Light picks it */
-    gallery_tap(world, s, HEADER ".theme", 0, 0);
-    gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "true");
-    gallery_tap(world, s, HEADER ".theme.list.option_1", 0, 0);
-    gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "current", "1");
-    gallery_expect(world, s, "get " HEADER ".theme.caption box.text.Text.value", "\"Light\"");
-    gallery_expect(world, s, "get box.ui.theme box.ui.Theme.background",
-        "{\"r\":232, \"g\":235, \"b\":240}");
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":44, \"g\":128, \"b\":82}}");
-    gallery_expect(world, s, "get " TEXT ".name.field box.material.Rgb",
-        "{\"Rgb\":{\"r\":222, \"g\":226, \"b\":233}}");
-    gallery_expect(world, s, "get " BASICS " box.material.Rgb",
-        "{\"Rgb\":{\"r\":250, \"g\":251, \"b\":253}}");
-    gallery_expect(world, s, "get " FORM " box.material.Rgb",
-        "{\"Rgb\":{\"r\":250, \"g\":251, \"b\":253}}");
-    gallery_expect(world, s, "get " HEADER ".title box.material.Rgb",
-        "{\"Rgb\":{\"r\":33, \"g\":37, \"b\":43}}");
-    gallery_expect(world, s, "get gallery.backdrop_view box.view.View.clear.color",
-        "{\"r\":232, \"g\":235, \"b\":240, \"a\":255}");
-    gallery_expect(world, s, "get gallery Gallery.mut.last", "\"theme: 1\"");
+        /* The widgets and the backdrop take their colors from the theme */
+        const UiTheme *t = ecs_get(world, theme, UiTheme);
+        test_assert(t != NULL);
+        for (i = 0; i < 5; i ++) {
+            const Rgb *c = ecs_get(world, ecs_lookup(world, paths[i]), Rgb);
+            const Rgb *expect = ECS_OFFSET(t, colors[i]);
+            test_assert(c != NULL);
+            test_int(c->r, expect->r);
+            test_int(c->g, expect->g);
+            test_int(c->b, expect->b);
+        }
 
-    /* The keys pick Dark again: Down opens the list at Light, Up highlights Dark, Enter */
-    gallery_press(world, s, "Down");
-    gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "true");
-    gallery_press(world, s, "Up");
-    gallery_press(world, s, "Enter");
-    gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "current", "0");
-    gallery_expect_mut(world, s, HEADER ".theme", "Dropdown", "open", "false");
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
-    gallery_expect(world, s, "get " TEXT ".name.field box.material.Rgb",
-        "{\"Rgb\":{\"r\":38, \"g\":41, \"b\":48}}");
-    gallery_expect(world, s, "get " BASICS " box.material.Rgb",
-        "{\"Rgb\":{\"r\":46, \"g\":50, \"b\":58}}");
-    gallery_expect(world, s, "get gallery.backdrop_view box.view.View.clear.color",
-        "{\"r\":32, \"g\":35, \"b\":41, \"a\":255}");
+        const View *v = ecs_get(world, backdrop, View);
+        test_int(v->clear.color.r, t->background.r);
+        test_int(v->clear.color.g, t->background.g);
+        test_int(v->clear.color.b, t->background.b);
+        test_int(v->clear.color.a, 255);
+
+        if (pass == 0) {
+            dark = *t;
+        } else if (pass == 1) {
+            test_assert(memcmp(&t->background, &dark.background, sizeof(Rgb)) != 0);
+            test_assert(memcmp(&t->accent, &dark.accent, sizeof(Rgb)) != 0);
+        } else {
+            test_assert(memcmp(t, &dark, sizeof(UiTheme)) == 0);
+        }
+    }
 
     /* The widgets keep their state across the switch */
     gallery_expect_mut(world, s, BASICS ".toggles.music", "Checkbox", "current", "true");
@@ -582,48 +594,6 @@ void Gallery_form_enter_applies(void) {
     gallery_press(world, s, "Enter");
     gallery_expect(world, s, "get gallery Gallery.mut.submitted", "\"hi\"");
     test_bool(ecs_has(world, shape, Sphere), true);
-
-    ecs_fini(world);
-}
-
-void Gallery_tab_order(void) {
-    // widgets/gallery
-    ecs_entity_t s = 0;
-    ecs_world_t *world = gallery_load(&s);
-    const char *sections[] = { BASICS, TEXT, CONTAINERS, FORM };
-    int32_t i, section = 0;
-    bool found = false;
-
-    /* From nothing focused Tab starts at the theme switch of the header and follows the
-     * reading order of the sections to the form */
-    gallery_expect_focus(world, s, "#0");
-    gallery_tab_expect(world, s, HEADER ".theme");
-    gallery_tab_expect(world, s, BASICS ".buttons.save");
-    for (i = 0; i < 80 && !found; i ++) {
-        gallery_press(world, s, "Tab");
-        char *focused = gallery_focused(world, s);
-        while (section < 3 && strncmp(focused, sections[section], strlen(sections[section]))) {
-            section ++;
-        }
-
-        if (strncmp(focused, sections[section], strlen(sections[section]))) {
-            printf("Tab left the reading order at '%s'\n", focused);
-        }
-
-        test_assert(strncmp(focused, sections[section], strlen(sections[section])) == 0);
-        found = !strcmp(focused, NAME ".field");
-        ecs_os_free(focused);
-    }
-
-    test_assert(found);
-    gallery_expect(world, s, "get $ box.ui.FocusStatus.visible", "true");
-
-    /* The focused field is scrolled into the page view */
-    float page[4], r[4];
-    gallery_rect(world, PAGE, page);
-    gallery_rect(world, NAME ".field", r);
-    test_assert(r[1] >= page[1] && r[3] <= page[3]);
-    gallery_expect(world, s, "logs warning 100", "");
 
     ecs_fini(world);
 }

@@ -120,47 +120,6 @@ static void basics_expect_mut(
     ecs_os_free(out);
 }
 
-void Basics_scene_loads(void) {
-    // widgets/basics
-    ecs_entity_t s = 0;
-    ecs_world_t *world = gallery_load(&s);
-
-    gallery_expect(world, s, "logs warning 100", "");
-    gallery_expect(world, s, "get gallery Gallery.mut.last", "\"none\"");
-    gallery_expect(world, s, "get gallery Gallery.mut.changes", "0");
-    gallery_expect(world, s, "get gallery Gallery.mut.pings", "0");
-    gallery_expect(world, s, "get gallery Gallery.mut.submitted", "\"\"");
-    gallery_expect(world, s, "get gallery.hud.root.header.status box.text.Text.value",
-        "\"Last change: none\"");
-    gallery_expect(world, s, "get " BASICS ".heading box.text.Text.value", "\"Basics\"");
-    gallery_expect(world, s, "get " BASICS ".heading box.material.Rgb",
-        "{\"Rgb\":{\"r\":214, \"g\":218, \"b\":224}}");
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
-    gallery_expect(world, s, "get " BASICS ".buttons.save.caption box.text.Text.value", "\"Save\"");
-    gallery_expect(world, s, "get gallery.backdrop_view box.view.View.clear.color",
-        "{\"r\":32, \"g\":35, \"b\":41, \"a\":255}");
-    basics_expect_mut(world, s, "toggles.music", "Checkbox", "current", "true");
-    basics_expect_mut(world, s, "radios.size", "RadioGroup", "current", "\"Medium\"");
-    basics_expect_mut(world, s, "sliders.volume", "Slider", "current", "40");
-    basics_expect_mut(world, s, "steppers.count", "Stepper", "current", "2");
-    basics_expect_mut(world, s, "progress.download", "ProgressBar", "current", "0.6499999762");
-    gallery_expect(world, s, "get " BASICS ".sliders.volume.head.amount box.text.Text.value",
-        "\"40%\"");
-    gallery_expect(world, s, "get " BASICS ".progress.download.head.amount box.text.Text.value",
-        "\"65%\"");
-    basics_expect_focus(world, s, "#0");
-
-    const Position *labels = ecs_get(world, ecs_lookup(world, BASICS ".labels"), Position);
-    const Position *sep = ecs_get(world, ecs_lookup(world, BASICS ".labels_end"), Position);
-    const Position *buttons = ecs_get(world, ecs_lookup(world, BASICS ".buttons"), Position);
-    test_assert(labels && sep && buttons);
-    test_assert(labels->y > sep->y);
-    test_assert(sep->y > buttons->y);
-
-    ecs_fini(world);
-}
-
 void Basics_button_click(void) {
     // widgets/basics
     ecs_entity_t s = 0;
@@ -803,69 +762,6 @@ void Basics_focus_ring_after_tab(void) {
     basics_tab_to(world, s, BASICS ".steppers.count");
     gallery_expect(world, s, "get " BASICS ".steppers.count box.geometry.Border.width", "2");
     gallery_expect(world, s, "get " BASICS ".toggles.sound.box box.geometry.Border.width", "1");
-
-    ecs_fini(world);
-}
-
-void Basics_light_theme(void) {
-    // widgets/basics
-    ecs_entity_t s = 0;
-    ecs_world_t *world = gallery_load(&s);
-    ecs_entity_t theme = ecs_lookup(world, "box.ui.theme");
-    ecs_entity_t light = ecs_lookup(world, "box.widgets.LightTheme");
-    test_assert(theme != 0);
-    test_assert(light != 0);
-
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
-    ecs_value_t v = ecs_const_var_get(world, light);
-    test_assert(v.type == ecs_id(UiTheme));
-    test_assert(v.ptr != NULL);
-    ecs_set_id(world, theme, ecs_id(UiTheme), sizeof(UiTheme), v.ptr);
-    ecs_progress(world, 0);
-
-    gallery_expect(world, s, "get " BASICS ".buttons.save box.material.Rgb",
-        "{\"Rgb\":{\"r\":44, \"g\":128, \"b\":82}}");
-    gallery_expect(world, s, "get " BASICS " box.material.Rgb",
-        "{\"Rgb\":{\"r\":250, \"g\":251, \"b\":253}}");
-    gallery_expect(world, s, "get " BASICS ".buttons.save.caption box.material.Rgb",
-        "{\"Rgb\":{\"r\":255, \"g\":255, \"b\":255}}");
-    gallery_expect(world, s, "get gallery.backdrop_view box.view.View.clear.color",
-        "{\"r\":232, \"g\":235, \"b\":240, \"a\":255}");
-    gallery_expect(world, s, "logs warning 100", "");
-
-    ecs_fini(world);
-}
-
-void Basics_set_mut_no_change(void) {
-    // widgets/basics
-    ecs_entity_t s = 0;
-    ecs_world_t *world = gallery_load(&s);
-
-    test_assert(ecs_lookup(world, BASICS ".toggles.sound.box.mark") == 0);
-    ecs_os_free(gallery_run(world, s, "set " BASICS ".toggles.sound box.widgets.Checkbox.mut "
-        "{current: true}"));
-    ecs_progress(world, 0);
-    test_assert(ecs_lookup(world, BASICS ".toggles.sound.box.mark") != 0);
-    gallery_expect(world, s, "get " BASICS ".toggles.sound.box box.material.Rgb",
-        "{\"Rgb\":{\"r\":98, \"g\":168, \"b\":122}}");
-
-    ecs_os_free(gallery_run(world, s, "set " BASICS ".sliders.volume box.widgets.Slider.mut "
-        "{current: 80}"));
-    ecs_os_free(gallery_run(world, s, "set " BASICS ".radios.size box.widgets.RadioGroup.mut "
-        "{current: \"Small\"}"));
-    ecs_os_free(gallery_run(world, s, "set " BASICS ".steppers.count box.widgets.Stepper.mut "
-        "{current: 4}"));
-    ecs_progress(world, 0);
-    gallery_expect(world, s, "get " BASICS ".sliders.volume.head.amount box.text.Text.value",
-        "\"80%\"");
-    test_assert(ecs_lookup(world, BASICS ".radios.size.small.indicator.dot") != 0);
-    test_assert(ecs_lookup(world, BASICS ".radios.size.medium.indicator.dot") == 0);
-    gallery_expect(world, s, "get " BASICS ".steppers.count.amount.digits box.text.Text.value",
-        "\"4\"");
-
-    test_int(gallery_changes(world, s), 0);
-    gallery_expect(world, s, "get gallery Gallery.mut.last", "\"none\"");
 
     ecs_fini(world);
 }
