@@ -39,10 +39,26 @@ ECS_STRUCT(OreDroneBay, {
 
 /** States of a repair drone, the type of OreDrone.state */
 ECS_ENUM(OreDroneState, {
-    OreDroneStateDocked,    /**< Parked over its bay, looking for a target every cfg.droneScan */
-    OreDroneStateFlying,    /**< Flying straight to cfg.droneCruise above its target */
-    OreDroneStateRepairing, /**< Within cfg.droneArrive of its target, welding it */
-    OreDroneStateReturning  /**< Flying back to its bay, looking for a target every cfg.droneScan */
+    OreDroneStateDocked,    /**< Parked over its bay, scanning every OreDroneConfig.drone_scan */
+    OreDroneStateFlying,    /**< Flying straight to OreDroneConfig.drone_cruise above its target */
+    OreDroneStateRepairing, /**< Within OreDroneConfig.drone_arrive of its target, welding it */
+    OreDroneStateReturning  /**< Flying back to its bay, scanning every OreDroneConfig.drone_scan */
+});
+
+/** Constants of the repair drones, a singleton config.flecs sets */
+ECS_STRUCT(OreDroneConfig, {
+    float drone_speed;       /**< Units a second a drone flies */
+    float drone_cruise;      /**< Height above the ground a drone cruises at */
+    float drone_arrive;      /**< Distance to its goal a drone arrives within */
+    float drone_ease;        /**< Distance to its goal a drone slows down within */
+    float drone_repair;      /**< Hit points a second a drone repairs */
+    float drone_hp_per_iron; /**< Hit points repaired for every Iron spent */
+    float drone_scan;        /**< Seconds between two target searches of an idle drone */
+    float drone_turn;        /**< Most radians a second a drone turns */
+    float drone_bob;         /**< Height a welding drone bobs up and down */
+    float drone_bob_rate;    /**< Radians of the bob phase a second */
+    float drone_rotor;       /**< Radians a second the rotors spin in flight */
+    float drone_spin_up;     /**< Factor of drone_rotor a second the rotors gain or lose */
 });
 
 /** A repair drone of a drone pad, on the instance: a child of the pad, so it goes with it. Its
@@ -59,7 +75,7 @@ ECS_STRUCT(OreDrone, {
 });
 
 /** A rotor of a drone, on its part in RepairDrone: OreDroneRotors moves the speed of its
- * OreSpinner toward cfg.droneRotor times dir in flight and toward 0 docked
+ * OreSpinner toward OreDroneConfig.drone_rotor times dir in flight and toward 0 docked
  */
 ECS_STRUCT(OreDroneRotor, {
     float dir; /**< 1 for a rotor that spins one way, -1 for one that spins the other way */

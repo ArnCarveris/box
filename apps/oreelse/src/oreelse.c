@@ -77,6 +77,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreWorker);
     ECS_META_COMPONENT(world, OreDroneBay);
     ECS_META_COMPONENT(world, OreDroneState);
+    ECS_META_COMPONENT(world, OreDroneConfig);
     ECS_META_COMPONENT(world, OreDrone);
     ECS_META_COMPONENT(world, OreDroneRotor);
     ECS_META_COMPONENT(world, OreStatusLamp);

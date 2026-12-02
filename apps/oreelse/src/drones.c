@@ -8,17 +8,18 @@
  * is ready without a blackout and with 1 of the cost item (Iron), else it flies home and docks;
  * its target is the nearest damaged building of the map no other drone of its pad targets.
  *
- * Docked -> Flying (to cfg.droneCruise above the target) -> Repairing (within cfg.droneArrive)
- * -> the next target, or Returning -> Docked. Repairing heals cfg.droneRepair hit points a
- * second; every cfg.droneHpPerIron of them one cost item leaves the inventory.
+ * Docked -> Flying (to OreDroneConfig.drone_cruise above the target) -> Repairing (within
+ * OreDroneConfig.drone_arrive) -> the next target, or Returning -> Docked. Repairing heals
+ * OreDroneConfig.drone_repair hit points a second; every OreDroneConfig.drone_hp_per_iron of them
+ * one cost item leaves the inventory.
  */
 
 #include "game.h"
 #include <float.h>
 #include <math.h>
 
-/** Slack of the comparison of the iron credit with cfg.droneHpPerIron, so the sum of the heals
- * of a whole number of payments is not a rounding error short of it
+/** Slack of the comparison of the iron credit with OreDroneConfig.drone_hp_per_iron, so the sum of
+ * the heals of a whole number of payments is not a rounding error short of it
  */
 #define ORE_DRONE_CREDIT_SLACK (1e-3f)
 
@@ -31,24 +32,15 @@ typedef struct ore_drone_queries_t {
     ecs_query_t *repairs; /**< The buildings with their health and position */
 } ore_drone_queries_t;
 
-/** The constants of the drones and what a run of OreDrones shares */
+/** What a run of OreDrones shares */
 typedef struct ore_drone_ctx_t {
-    ecs_world_t *world;    /**< The world */
-    ecs_world_t *stage;    /**< The stage of the system */
-    ecs_query_t *drones;   /**< Every drone, to find the targets of a pad's drones */
-    ecs_query_t *repairs;  /**< The buildings with their health and position */
-    bool blackout;         /**< The base is in a blackout */
-    float dt;              /**< Seconds of the frame */
-    float speed;           /**< cfg.droneSpeed */
-    float cruise;          /**< cfg.droneCruise */
-    float arrive;          /**< cfg.droneArrive */
-    float ease;            /**< cfg.droneEase */
-    float repair;          /**< cfg.droneRepair */
-    float per_iron;        /**< cfg.droneHpPerIron */
-    float scan;            /**< cfg.droneScan */
-    float turn;            /**< cfg.droneTurn */
-    float bob;             /**< cfg.droneBob */
-    float bob_rate;        /**< cfg.droneBobRate */
+    ecs_world_t *world;        /**< The world */
+    ecs_world_t *stage;        /**< The stage of the system */
+    ecs_query_t *drones;       /**< Every drone, to find the targets of a pad's drones */
+    ecs_query_t *repairs;      /**< The buildings with their health and position */
+    bool blackout;             /**< The base is in a blackout */
+    float dt;                  /**< Seconds of the frame */
+    const OreDroneConfig *cfg; /**< The constants of the drones */
 } ore_drone_ctx_t;
 
 /** Get the dock of a bay, relative to the pad's center.
@@ -96,15 +88,15 @@ static bool ore_drone_pad_has(
 }
 
 /** Park the drones of a placed drone pad over its bays, docked, their scan timer at
- * cfg.droneScan * U(0, 1). A pad that has drones gets none, and none spawn while the world shuts
- * down (it deletes the pads, and the prefabs under them).
+ * OreDroneConfig.drone_scan * U(0, 1). A pad that has drones gets none, and none spawn while the
+ * world shuts down (it deletes the pads, and the prefabs under them).
  *
  * @param it Iterator over the buildings whose OreBuilding was set
  */
 static void OreDronePadPlace(
     ecs_iter_t *it)
 {
-    float scan = ORE_CFG(it->world, "droneScan");
+    float scan = ecs_singleton_get(it->world, OreDroneConfig)->drone_scan;
     const OreDroneBay *bay;
     int32_t i, b;
     ecs_entity_t pad, e;
@@ -248,9 +240,9 @@ static bool ore_drone_take(
     return next != 0;
 }
 
-/** Fly a drone a frame toward a goal: at cfg.droneSpeed, scaled from 20% to 100% within
- * cfg.droneEase of it, never past it. Farther than 0.08 from it across the ground it turns
- * toward it, at most cfg.droneTurn radians a second.
+/** Fly a drone a frame toward a goal: at OreDroneConfig.drone_speed, scaled from 20% to 100% within
+ * OreDroneConfig.drone_ease of it, never past it. Farther than 0.08 from it across the ground it
+ * turns toward it, at most OreDroneConfig.drone_turn radians a second.
  *
  * @param ctx The context of the system run
  * @param pos Its position, relative to the pad
@@ -268,7 +260,7 @@ static void ore_drone_move(
     float dz = goal[2] - pos->z;
     float dist = sqrtf(dx * dx + dy * dy + dz * dz);
     float h = sqrtf(dx * dx + dz * dz);
-    float v = ctx->speed, step, diff, max;
+    float v = ctx->cfg->drone_speed, step, diff, max;
     if (h > 0.08f) {
         diff = atan2f(dx, dz) - rot->y;
         while (diff > GLM_PIf) {
@@ -279,13 +271,13 @@ static void ore_drone_move(
             diff += 2.0f * GLM_PIf;
         }
 
-        max = ctx->turn * ctx->dt;
+        max = ctx->cfg->drone_turn * ctx->dt;
         rot->y += glm_clamp(diff, -max, max);
     }
 
     if (dist > 0.0001f) {
-        if (ctx->ease > 0 && dist < ctx->ease) {
-            v = ctx->speed * (0.2f + 0.8f * dist / ctx->ease);
+        if (ctx->cfg->drone_ease > 0 && dist < ctx->cfg->drone_ease) {
+            v = ctx->cfg->drone_speed * (0.2f + 0.8f * dist / ctx->cfg->drone_ease);
         }
 
         step = v * ctx->dt;
@@ -296,9 +288,10 @@ static void ore_drone_move(
     }
 }
 
-/** Weld a target a frame: it heals cfg.droneRepair * dt up to its maximum, and every
- * cfg.droneHpPerIron hit points of the drone's credit one cost item leaves the inventory. The
- * credit counts the hit points the target gained, not the heal, which rounds at its health.
+/** Weld a target a frame: it heals OreDroneConfig.drone_repair * dt up to its maximum, and every
+ * OreDroneConfig.drone_hp_per_iron hit points of the drone's credit one cost item leaves the
+ * inventory. The credit counts the hit points the target gained, not the heal, which rounds at its
+ * health.
  *
  * @param ctx The context of the system run
  * @param drone The drone
@@ -311,17 +304,18 @@ static void ore_drone_weld(
     ecs_entity_t cost,
     OreHealth *health)
 {
-    float heal = ctx->repair * ctx->dt;
+    float heal = ctx->cfg->drone_repair * ctx->dt;
+    float per_iron = ctx->cfg->drone_hp_per_iron;
     float before = health->value;
     float room = health->max - before;
     heal = heal > room ? room : heal;
     health->value = heal < room ? before + heal : health->max;
     ecs_modified(ctx->stage, drone->target, OreHealth);
     drone->credit += health->value - before;
-    while (ctx->per_iron > 0 && drone->credit >= ctx->per_iron - ORE_DRONE_CREDIT_SLACK &&
+    while (per_iron > 0 && drone->credit >= per_iron - ORE_DRONE_CREDIT_SLACK &&
         ore_inventory_remove(ctx->stage, cost, 1))
     {
-        drone->credit -= ctx->per_iron;
+        drone->credit -= per_iron;
     }
 }
 
@@ -346,7 +340,7 @@ static void ore_drone_update(
     const Position *at = dock ? ecs_get(ctx->world, pad, Position) : NULL;
     const Position *tpos = NULL;
     OreHealth *health = NULL;
-    float dx, dy, dz, arrive2 = ctx->arrive * ctx->arrive;
+    float dx, dy, dz, arrive2 = ctx->cfg->drone_arrive * ctx->cfg->drone_arrive;
     bool ready, busy;
     vec3 bay, goal;
     if (!at) {
@@ -354,7 +348,7 @@ static void ore_drone_update(
     }
 
     d->pad = pad;
-    d->phase = fmodf(d->phase + ctx->dt * ctx->bob_rate, 2.0f * GLM_PIf);
+    d->phase = fmodf(d->phase + ctx->dt * ctx->cfg->drone_bob_rate, 2.0f * GLM_PIf);
     ore_drone_bay_pos(dock, d->bay, bay);
     ready = !ctx->blackout && dock->cost && ore_inventory_count(ctx->world, dock->cost) >= 1;
     busy = d->state == OreDroneStateFlying || d->state == OreDroneStateRepairing;
@@ -370,7 +364,7 @@ static void ore_drone_update(
     } else if (busy && !d->target) {
         d->state = ore_drone_take(ctx, e, d, at, pos) ?
             OreDroneStateFlying : OreDroneStateReturning;
-        d->scan = ctx->scan;
+        d->scan = ctx->cfg->drone_scan;
     }
 
     if (d->state == OreDroneStateDocked || d->state == OreDroneStateReturning) {
@@ -379,7 +373,7 @@ static void ore_drone_update(
         }
 
         if (ready && d->scan <= 0) {
-            d->scan = ctx->scan;
+            d->scan = ctx->cfg->drone_scan;
             if (ore_drone_take(ctx, e, d, at, pos)) {
                 d->state = OreDroneStateFlying;
             }
@@ -404,7 +398,7 @@ static void ore_drone_update(
         break;
     case OreDroneStateFlying:
         goal[0] = tpos->x - at->x;
-        goal[1] = ctx->cruise;
+        goal[1] = ctx->cfg->drone_cruise;
         goal[2] = tpos->z - at->z;
         dx = goal[0] - pos->x;
         dy = goal[1] - pos->y;
@@ -416,7 +410,7 @@ static void ore_drone_update(
         break;
     case OreDroneStateRepairing:
         goal[0] = tpos->x - at->x;
-        goal[1] = ctx->cruise + sinf(d->phase) * ctx->bob;
+        goal[1] = ctx->cfg->drone_cruise + sinf(d->phase) * ctx->cfg->drone_bob;
         goal[2] = tpos->z - at->z;
         ore_drone_weld(ctx, d, dock->cost, health);
         if (health->value >= health->max) {
@@ -424,7 +418,7 @@ static void ore_drone_update(
             ready = !ctx->blackout && ore_inventory_count(ctx->world, dock->cost) >= 1;
             d->state = ready && ore_drone_take(ctx, e, d, at, pos) ?
                 OreDroneStateFlying : OreDroneStateReturning;
-            d->scan = ctx->scan;
+            d->scan = ctx->cfg->drone_scan;
         }
 
         break;
@@ -437,7 +431,7 @@ static void ore_drone_update(
             pos->y = bay[1];
             pos->z = bay[2];
             d->state = OreDroneStateDocked;
-            d->scan = ctx->scan * ore_random01(ctx->world);
+            d->scan = ctx->cfg->drone_scan * ore_random01(ctx->world);
         }
 
         break;
@@ -447,7 +441,7 @@ static void ore_drone_update(
         dx = goal[0] - pos->x;
         dz = goal[2] - pos->z;
         if (dx * dx + dz * dz > arrive2) {
-            goal[1] = ctx->cruise;
+            goal[1] = ctx->cfg->drone_cruise;
         }
     }
 
@@ -458,8 +452,8 @@ done:
 
 /** Fly the drones, look for targets and weld them, see ore_drone_update.
  *
- * @param it Iterator over the drones with their rotation, with OrePowerState, while playing;
- * its context is the ore_drone_queries_t
+ * @param it Iterator over the drones with their rotation, with OrePowerState and OreDroneConfig,
+ * while playing; its context is the ore_drone_queries_t
  */
 static void OreDrones(
     ecs_iter_t *it)
@@ -476,16 +470,7 @@ static void OreDrones(
         .repairs = queries->repairs,
         .blackout = power->blackout,
         .dt = it->delta_time,
-        .speed = ORE_CFG(it->world, "droneSpeed"),
-        .cruise = ORE_CFG(it->world, "droneCruise"),
-        .arrive = ORE_CFG(it->world, "droneArrive"),
-        .ease = ORE_CFG(it->world, "droneEase"),
-        .repair = ORE_CFG(it->world, "droneRepair"),
-        .per_iron = ORE_CFG(it->world, "droneHpPerIron"),
-        .scan = ORE_CFG(it->world, "droneScan"),
-        .turn = ORE_CFG(it->world, "droneTurn"),
-        .bob = ORE_CFG(it->world, "droneBob"),
-        .bob_rate = ORE_CFG(it->world, "droneBobRate")
+        .cfg = ecs_field(it, OreDroneConfig, 5)
     };
     Position before;
     float yaw;
@@ -504,11 +489,11 @@ static void OreDrones(
     }
 }
 
-/** Spin the rotors of the drones: the speed of a rotor's spinner moves toward cfg.droneRotor
- * times its dir away from the dock and toward 0 docked, by cfg.droneSpinUp times cfg.droneRotor
- * a second.
+/** Spin the rotors of the drones: the speed of a rotor's spinner moves toward
+ * OreDroneConfig.drone_rotor times its dir away from the dock and toward 0 docked, by
+ * OreDroneConfig.drone_spin_up times OreDroneConfig.drone_rotor a second.
  *
- * @param it Iterator over the rotors, with their drone, while playing
+ * @param it Iterator over the rotors, with their drone and OreDroneConfig, while playing
  */
 static void OreDroneRotors(
     ecs_iter_t *it)
@@ -516,8 +501,9 @@ static void OreDroneRotors(
     OreSpinner *spinner = ecs_field(it, OreSpinner, 0);
     const OreDroneRotor *rotor = ecs_field(it, OreDroneRotor, 1);
     const OreDrone *drone = ecs_field(it, OreDrone, 2);
-    float full = ORE_CFG(it->world, "droneRotor");
-    float step = ORE_CFG(it->world, "droneSpinUp") * full * it->delta_time;
+    const OreDroneConfig *cfg = ecs_field(it, OreDroneConfig, 4);
+    float full = cfg->drone_rotor;
+    float step = cfg->drone_spin_up * full * it->delta_time;
     float want = drone->state == OreDroneStateDocked ? 0 : full, spin;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -577,6 +563,7 @@ void ore_drones_import(
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
     ore_drone_queries_t *queries = ecs_os_calloc_t(ore_drone_queries_t);
+    ecs_entity_t config = ecs_id(OreDroneConfig);
 
     ecs_add_pair(world, ecs_id(OreDroneBay), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreDrone), EcsWith, DynamicTransform);
@@ -617,7 +604,8 @@ void ore_drones_import(
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(Rotation), .src.id = EcsSelf },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDrones,
         .ctx = queries,
@@ -631,7 +619,8 @@ void ore_drones_import(
             { .id = ecs_id(OreSpinner), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreDroneRotor), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(OreDrone), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDroneRotors
     });
