@@ -11,6 +11,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "mesh_cache.h"
@@ -24,19 +25,6 @@
 /** Height of a tree */
 #define BENCH_MG_HEIGHT (6.0f)
 
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_mg_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
-
 /** Create a headless Box world with a view that drops its packets.
  *
  * @return The world
@@ -45,12 +33,8 @@ static ecs_world_t* bench_mg_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_mg_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {25, 10, -40});

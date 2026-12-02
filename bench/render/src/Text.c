@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
@@ -17,19 +18,6 @@
 
 /** Texts per row of the grid */
 #define BENCH_TEXT_ROW (100)
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_text_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Fonts the typing case spreads its glyphs over, so it never runs out of new ones */
 #define BENCH_TEXT_FONTS (4)
@@ -63,12 +51,8 @@ void Text_layout_10k(
     // ui/text
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_text_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -122,12 +106,8 @@ void Text_changed_1pct(
     // ui/text
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    box_render_backend_t backend = { .render = bench_text_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_headless(world);
+    bench_world_dropped(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
@@ -179,10 +159,7 @@ void Text_type_new_glyphs(
     // ui_fixes/atlas_upload
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
+    bench_world_headless(world);
     box_render_backend_t backend = { .render = bench_text_count };
     box_render_set_backend(world, &backend);
 

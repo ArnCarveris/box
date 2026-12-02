@@ -10,6 +10,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION
@@ -30,11 +31,7 @@ static void bench_clouds(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     char *file = flecs_asprintf("%s/bench.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     uint8_t *px = ecs_os_malloc(BENCH_CLOUDS_TEXTURE * BENCH_CLOUDS_TEXTURE);
@@ -97,13 +94,10 @@ static void bench_clouds(
         }
     }
 
-    uint32_t word = 0;
     bench_set_items(b, 1);
     while (bench_iter(b)) {
         ecs_progress(world, 1.0f / 60);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
     }
 
     ecs_fini(world);

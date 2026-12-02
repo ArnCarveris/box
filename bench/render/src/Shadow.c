@@ -10,6 +10,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 
 /** Boxes along x */
@@ -41,11 +42,7 @@ static void bench_shadow(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 60, 160});
@@ -96,7 +93,6 @@ static void bench_shadow(
 
     ecs_entity_t surface = ecs_new(world);
     ecs_set(world, surface, Surface, {.width = 1280, .height = 720, .resolution_scale = 1});
-    uint32_t word = 0;
     int32_t i;
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 0);
@@ -106,9 +102,7 @@ static void bench_shadow(
     bench_set_items(b, BENCH_SHADOW_X * BENCH_SHADOW_Z);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
     }
 
     ecs_fini(world);

@@ -8,23 +8,11 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 
 /** Bytes a frame uploads */
 #define BENCH_PACKET_BYTES (20 * 1024 * 1024)
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_packet_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Upload BENCH_PACKET_BYTES and write one byte per page.
  *
@@ -47,8 +35,7 @@ void Packet_steady_20mb(
     // render_fixes/packet_data_trim
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_packet_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "BenchPacketExtract" }),
         .phase = RenderExtract,

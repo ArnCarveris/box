@@ -13,6 +13,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "draw.h"
 #include "transitions.h"
@@ -65,19 +66,6 @@ typedef struct bench_tr_t {
     int64_t frame;          /**< Frames run */
 } bench_tr_t;
 
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_tr_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
-
 /** Create a world that drops its packets, with a camera and a view.
  *
  * @return The world
@@ -86,8 +74,7 @@ static ecs_world_t* bench_tr_world(void)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_tr_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
@@ -145,8 +132,7 @@ static ecs_world_t* bench_tr_lit_world(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_tr_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 30, 45});
     ecs_set(world, camera, Rotation, {-0.6f, 0, 0});
@@ -322,27 +308,6 @@ static void bench_tr_frame(
     ecs_progress(world, 0);
 }
 
-/** Get the time a system spent in the last frame, over every stage.
- *
- * @param world The world
- * @param name Path of the system
- * @return Seconds, 0 without the system
- */
-static double bench_tr_system_time(
-    const ecs_world_t *world,
-    const char *name)
-{
-    ecs_entity_t e = ecs_lookup(world, name);
-    const ecs_system_t *s = e ? ecs_system_get(world, e) : NULL;
-    double result = 0;
-    int32_t i;
-    for (i = 0; s && i < ecs_vec_count(&s->time_spent); i ++) {
-        result += (double)*ecs_vec_get_t(&s->time_spent, ecs_ftime_t, i);
-    }
-
-    return result;
-}
-
 /** Run frames of a case and report its counters.
  *
  * @param bench The benchmark
@@ -374,8 +339,10 @@ static void bench_tr_run(
     double extract = 0, slots = 0;
     for (i = 0; i < BENCH_TR_TIMED; i ++) {
         bench_tr_frame(b);
-        extract += bench_tr_system_time(world, "box.render.extract.Transitions");
-        slots += bench_tr_system_time(world, "box.render.extract.TransitionSlots");
+        extract += bench_system_seconds(world,
+            ecs_lookup(world, "box.render.extract.Transitions"));
+        slots += bench_system_seconds(world,
+            ecs_lookup(world, "box.render.extract.TransitionSlots"));
     }
 
     bench_counter(bench, "transitions_ms", (extract + slots) * 1000.0 / BENCH_TR_TIMED);

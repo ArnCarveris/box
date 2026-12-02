@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "controllers.h"
 #include <math.h>
 
@@ -35,19 +36,6 @@
 
 /** Seconds of a frame of the fast move case */
 #define BENCH_FAST_DT (0.5f)
-
-/** Get a random number between 0 and 1.
- *
- * @param seed The state of the generator
- * @return The number
- */
-static float bench_random(
-    uint32_t *seed)
-{
-    *seed = *seed * 1664525u + 1013904223u;
-
-    return (float)(*seed >> 8) / 16777216.0f;
-}
 
 /** Create a world with the shapes of the grid standing on the ground and index them.
  *

@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "spatial.h"
 #include "index.h"
 
@@ -26,19 +27,6 @@
 
 /** Milliseconds the first frame of the last world took, which indexed every shape */
 static double bench_first_frame_ms;
-
-/** Get a random number between 0 and 1.
- *
- * @param seed The state of the generator
- * @return The number
- */
-static float bench_random(
-    uint32_t *seed)
-{
-    *seed = *seed * 1664525u + 1013904223u;
-
-    return (float)(*seed >> 8) / 16777216.0f;
-}
 
 /** Get half the surface area of a box.
  *

@@ -8,6 +8,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "draw.h"
 
@@ -43,11 +44,7 @@ static void bench_layers_frame(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_singleton_set(world, Scene, {
         .shader_features.Extended.texture_layers = which != BENCH_LAYERS_OFF});
 
@@ -101,7 +98,6 @@ static void bench_layers_frame(
 
     box_render_gpu_stats_t before = {0}, after = {0};
     box_render_gpu_stats(world, &before);
-    uint32_t word = 0;
     int64_t frames = 0;
     bench_set_items(b, 1);
     while (bench_iter(b)) {
@@ -110,9 +106,7 @@ static void bench_layers_frame(
         ecs_modified(world, snow, TextureLayer);
 
         ecs_progress(world, 1.0f / 60);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 

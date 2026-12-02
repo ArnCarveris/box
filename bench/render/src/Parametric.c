@@ -13,6 +13,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "mesh_cache.h"
@@ -36,19 +37,6 @@
 
 /** Variants of the profiles and paths, so a kind has a few meshes */
 #define BENCH_PARAMETRIC_VARIANTS (4)
-
-/** Accept a packet without rendering it.
- *
- * @param ctx Unused
- * @param packet The packet
- */
-static void bench_parametric_drop(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    (void)ctx;
-    (void)packet;
-}
 
 /** Create a Path2D of line segments.
  *
@@ -264,8 +252,7 @@ void Parametric_extract_spaceship_size(
     // gpu_instance_data/instance_surface_mesh
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    box_render_backend_t backend = { .render = bench_parametric_drop };
-    box_render_set_backend(world, &backend);
+    bench_world_dropped(world);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 40, 70});
     ecs_set(world, camera, Rotation, {-0.5f, 0, 0});
@@ -309,11 +296,7 @@ void Parametric_gpu_spaceship_size(
     // gpu_instance_data/instance_surface_mesh
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 40, 70});
@@ -339,15 +322,12 @@ void Parametric_gpu_spaceship_size(
     }
 
     box_render_gpu_stats_t before, after;
-    uint32_t word = 0;
     double frames = 0;
     box_render_gpu_stats(world, &before);
     bench_set_items(b, BENCH_PARAMETRIC_SHAPES);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 

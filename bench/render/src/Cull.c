@@ -12,31 +12,11 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include <string.h>
-#include <unistd.h>
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
-#ifdef __APPLE__
-#include <libproc.h>
-#endif
-
-/** Get the instructions the process retired so far.
- *
- * @return The instructions, 0 where the platform does not count them
- */
-static uint64_t bench_cull_instructions(void)
-{
-    uint64_t result = 0;
-#ifdef __APPLE__
-    struct rusage_info_v4 info;
-    if (!proc_pid_rusage(getpid(), RUSAGE_INFO_V4, (rusage_info_t*)&info)) {
-        result = info.ri_instructions;
-    }
-#endif
-
-    return result;
-}
 
 /** Run the measured frames of a world, waiting for the GPU after each, and add the counters.
  *
@@ -55,21 +35,18 @@ static void bench_cull_frames(
     int64_t items)
 {
     box_render_gpu_stats_t before, after;
-    uint32_t word = 0;
     double frames = 0;
-    uint64_t start = bench_cull_instructions();
+    uint64_t start = bench_instructions();
     box_render_gpu_stats(world, &before);
     bench_set_items(b, items);
     while (bench_iter(b)) {
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 
     box_render_gpu_stats(world, &after);
-    bench_counter(b, "instructions", (double)(bench_cull_instructions() - start));
+    bench_counter(b, "instructions", (double)(bench_instructions() - start));
     bench_counter(b, "frames", frames);
     bench_counter(b, "cull_gpu_ns", (double)(after.cull_ns - before.cull_ns));
     bench_counter(b, "cull_passes", (double)(after.cull_passes - before.cull_passes));
@@ -101,11 +78,7 @@ static void bench_cull(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 60, 160});
@@ -165,11 +138,7 @@ static void bench_city(
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 70, 190});
@@ -269,11 +238,7 @@ void Cull_many_batches_shadows(
     // render_fixes/deterministic_cull
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 40, 90});
@@ -323,11 +288,7 @@ void Cull_town(
 
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
     ecs_script(world, {
         .entity = ecs_new_from_path_w_sep(world, 0, "test/assets/town.flecs", "/", "/"),
         .filename = "test/assets/town.flecs"

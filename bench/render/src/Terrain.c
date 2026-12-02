@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include <bake_bench.h>
+#include "../../bench.h"
 #include "render.h"
 #include "stats.h"
 #include "bench_memory.h"
@@ -25,11 +26,7 @@ void Terrain_unbounded_6_levels(
     // terrain/terrain_tiles
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    app->unpaced = true;
-    ecs_singleton_modified(world, App);
-    ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+    bench_world_gpu(world);
 
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 120, 0});
@@ -72,7 +69,6 @@ void Terrain_unbounded_6_levels(
     }
 
     box_render_gpu_stats_t before, after;
-    uint32_t word = 0;
     double frames = 0;
     box_render_gpu_stats(world, &before);
     bench_set_items(b, 1);
@@ -80,9 +76,7 @@ void Terrain_unbounded_6_levels(
         x += BENCH_TERRAIN_SPEED;
         ecs_set(world, camera, Position, {x, 120, 0});
         ecs_progress(world, 0);
-        box_render_sync(world);
-        box_render_gpu_read_buffer(world, BOX_RENDER_BUFFER_FIRST, 0, sizeof(word), &word);
-        bench_keep(word);
+        bench_gpu_wait(world, BOX_RENDER_BUFFER_FIRST);
         frames ++;
     }
 
