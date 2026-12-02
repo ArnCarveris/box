@@ -1,9 +1,9 @@
 /**
  * @file gpu_probes.h
- * @brief Readbacks of the webgpu backend that only the GPU tests use: the size of a buffer, the
- * casters a shadow tile kept, the levels of a depth pyramid, the atmosphere LUTs, a compute shader that
- * samples a terrain and the blades of a Grass. Only call them when the main thread renders,
- * after box_render_sync.
+ * @brief Readbacks of the webgpu backend that only the GPU tests use, such as the size of a
+ * buffer, the levels of a depth pyramid, the environment and reflection cubemaps, the history
+ * pairs and the blades of a Grass, and the device loss the recovery tests ask for. Only call the
+ * readbacks when the main thread renders, after box_render_sync.
  */
 
 #ifndef GPU_PROBES_H
@@ -12,9 +12,12 @@
 #include <box.h>
 #include "gpu.h"
 #include "gpu_atmosphere.h"
+#include "gpu_bake.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "gpu_environment.h"
 #include "gpu_grass.h"
+#include "gpu_history.h"
 #include "gpu_shadow.h"
 #include "gpu_terrain.h"
 #include "preprocess.h"
@@ -543,6 +546,311 @@ static inline bool box_render_gpu_grass_blades(
 
 done:
     return result;
+}
+
+/** Copy a face of mip 0 of the cubemap of an environment into memory, waiting for the copy.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_read_buffer.
+ *
+ * @param world The world
+ * @param handle Handle of the BOX_RENDER_ENVIRONMENT
+ * @param face Face in WebGPU cube order: +X, -X, +Y, -Y, +Z, -Z
+ * @param out Receives the linear RGBA texels row by row, four floats each
+ * @param count Floats out holds
+ * @return Whether the cubemap exists, was written and the texels were copied
+ */
+static inline bool box_render_gpu_read_environment(
+    ecs_world_t *world,
+    uint32_t handle,
+    uint32_t face,
+    float *out,
+    int32_t count)
+{
+    bool result = false;
+    box_gpu_t *gpu = face < BOX_GPU_REFLECT_FACES
+        ? box_gpu_inspect(world, "box_render_gpu_read_environment") : NULL;
+    const box_gpu_environment_t *e = gpu ? box_gpu_environment_get(gpu, handle) : NULL;
+    if (!e || !e->written || (int64_t)e->chain.resolution * e->chain.resolution * 4 > count) {
+        goto done;
+    }
+
+    result = box_gpu_read_texture(gpu, e->chain.texture, 0, (WGPUOrigin3D){ 0, 0, face },
+        e->chain.resolution, e->chain.resolution, WGPUTextureFormat_RGBA16Float, out);
+done:
+    return result;
+}
+
+/** What the GPU backend did with the cubemap of an environment source */
+typedef struct box_render_environment_state_t {
+    int32_t written;        /**< Version the source last wrote, 0 while empty */
+    int32_t processed;      /**< Version the mips and the SH were last processed for, 0 for
+                             *   none */
+    uint32_t filter;        /**< EnvironmentFilter the mips were last processed with */
+    int32_t runs;           /**< Times the cubemap was processed since it was created */
+} box_render_environment_state_t;
+
+/** Get what the GPU backend did with the cubemap of an environment.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_read_environment.
+ *
+ * @param world The world
+ * @param handle Handle of the BOX_RENDER_ENVIRONMENT
+ * @param out Receives the state
+ * @return Whether the cubemap exists
+ */
+static inline bool box_render_gpu_environment_state(
+    ecs_world_t *world,
+    uint32_t handle,
+    box_render_environment_state_t *out)
+{
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_environment_state");
+    const box_gpu_environment_t *e = gpu ? box_gpu_environment_get(gpu, handle) : NULL;
+    ecs_os_memset_t(out, 0, box_render_environment_state_t);
+    if (e) {
+        out->written = e->written;
+        out->processed = e->processed;
+        out->filter = e->processed_filter;
+        out->runs = e->runs;
+    }
+
+    return e != NULL;
+}
+
+/** Copy the L2 SH irradiance of an environment into memory, waiting for the copy.
+ *
+ * The coefficients are in the basis and order of mesh.wgsl, convolved with the clamped cosine
+ * as the probe SH: irradiance, which the forward pass divides by pi. Only call this when the
+ * main thread renders, after box_render_sync, as box_render_gpu_read_environment.
+ *
+ * @param world The world
+ * @param handle Handle of the BOX_RENDER_ENVIRONMENT
+ * @param out Receives the linear rgb coefficients, w unused
+ * @return Whether the cubemap exists, was processed and the SH was copied
+ */
+static inline bool box_render_gpu_read_environment_sh(
+    ecs_world_t *world,
+    uint32_t handle,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_environment_sh");
+    const box_gpu_environment_t *e = gpu ? box_gpu_environment_get(gpu, handle) : NULL;
+
+    return e && e->processed &&
+        box_gpu_read(gpu, e->chain.sh, 0, (uint32_t)BOX_GPU_PROBE_SIZE, out);
+}
+
+/** Get a reflection cube array of the GPU backend for a read of the main thread.
+ *
+ * @param world The world
+ * @param texture Handle of the BOX_RENDER_REFLECTION
+ * @param fn Name of the read, for the assert
+ * @param gpu Receives the backend
+ * @return The cube array, NULL when the backend is not ready or has none
+ */
+static inline const box_gpu_reflect_t* box_gpu_reflection_inspect(
+    ecs_world_t *world,
+    uint32_t texture,
+    const char *fn,
+    box_gpu_t **gpu)
+{
+    *gpu = box_gpu_inspect(world, fn);
+
+    return *gpu && (*gpu)->reflections ? ecs_map_get_deref(&(*gpu)->reflections->map,
+        box_gpu_reflect_t, texture) : NULL;
+}
+
+/** Copy a face of mip 0 of a slot of a reflection cube array into memory, waiting for the copy.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_read_buffer.
+ *
+ * @param world The world
+ * @param texture Handle of the BOX_RENDER_REFLECTION
+ * @param slot Cubemap slot
+ * @param face Face in WebGPU cube order: +X, -X, +Y, -Y, +Z, -Z
+ * @param out Receives the linear RGBA texels row by row, four floats each
+ * @param count Floats out holds
+ * @return Whether the slot exists and its texels were copied
+ */
+static inline bool box_render_gpu_read_reflection(
+    ecs_world_t *world,
+    uint32_t texture,
+    uint32_t slot,
+    uint32_t face,
+    float *out,
+    int32_t count)
+{
+    bool result = false;
+    box_gpu_t *gpu = NULL;
+    const box_gpu_reflect_t *c = face < BOX_GPU_REFLECT_FACES ? box_gpu_reflection_inspect(
+        world, texture, "box_render_gpu_read_reflection", &gpu) : NULL;
+    if (!c || slot >= c->cubes || (int64_t)c->resolution * c->resolution * 4 > count) {
+        goto done;
+    }
+
+    result = box_gpu_read_texture(gpu, c->texture, 0,
+        (WGPUOrigin3D){ 0, 0, slot * BOX_GPU_REFLECT_FACES + face }, c->resolution,
+        c->resolution, WGPUTextureFormat_RGBA16Float, out);
+done:
+    return result;
+}
+
+/** Copy the L2 SH irradiance of a slot of a reflection cube array into memory, waiting for the
+ * copy. The coefficients are in the basis and order of mesh.wgsl, convolved with the clamped
+ * cosine as the probe SH. Only call this when the main thread renders, after box_render_sync.
+ *
+ * @param world The world
+ * @param texture Handle of the BOX_RENDER_REFLECTION
+ * @param slot Cubemap slot
+ * @param out Receives the linear rgb coefficients, w unused
+ * @return Whether the slot exists and its SH was copied
+ */
+static inline bool box_render_gpu_read_reflection_sh(
+    ecs_world_t *world,
+    uint32_t texture,
+    uint32_t slot,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    box_gpu_t *gpu = NULL;
+    const box_gpu_reflect_t *c = box_gpu_reflection_inspect(world, texture,
+        "box_render_gpu_read_reflection_sh", &gpu);
+
+    return c && slot < c->cubes && box_gpu_read(gpu, c->sh,
+        slot * (uint32_t)BOX_GPU_PROBE_SIZE, (uint32_t)BOX_GPU_PROBE_SIZE, out);
+}
+
+/** Copy the irradiance of a probe of a BOX_RENDER_VOLUME into memory as L2 SH, waiting for the
+ * copy. Only call this when the main thread renders, after box_render_sync.
+ *
+ * @param world The world
+ * @param volume Handle of the BOX_RENDER_VOLUME
+ * @param buffer Probe buffer, 0 or 1
+ * @param probe Index of the probe
+ * @param out Receives the linear rgb coefficients, w unused
+ * @return Whether the probe exists and was copied
+ */
+static inline bool box_render_gpu_read_volume_sh(
+    ecs_world_t *world,
+    uint32_t volume,
+    uint32_t buffer,
+    uint32_t probe,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    bool result = false;
+    float zh3[BOX_RENDER_ZH3_VECTORS][4];
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_volume_sh");
+    const box_gpu_volume_t *v = gpu && gpu->probe_volumes && buffer <= 1
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, volume) : NULL;
+    if (!v || probe >= v->count) {
+        goto done;
+    }
+
+    result = box_gpu_read(gpu, v->probes[buffer], probe * (uint32_t)BOX_GPU_VOLUME_PROBE_SIZE,
+        (uint32_t)BOX_GPU_VOLUME_PROBE_SIZE, zh3);
+    if (result) {
+        box_render_zh3_to_sh(zh3, out);
+    }
+
+done:
+    return result;
+}
+
+/** Read back what one frustum of the cull pass of a view kept in the last target the GPU
+ * backend rendered: the view itself or one of its cascades.
+ *
+ * Only call this when the main thread renders, after box_render_sync, as
+ * box_render_gpu_cull_stats.
+ *
+ * @param world The world
+ * @param view Entity with the View
+ * @param cascade Cascade, -1 for the view itself
+ * @param out Receives the counts in tested and visible
+ * @return Whether the last rendered target culled the frustum
+ */
+static inline bool box_render_gpu_cull_frustum(
+    ecs_world_t *world,
+    ecs_entity_t view,
+    int32_t cascade,
+    box_render_cull_stats_t *out)
+{
+    return box_gpu_cull_stats_read(box_gpu_inspect(world, "box_render_gpu_cull_frustum"),
+        view, cascade, false, out);
+}
+
+/** A history texture pair of the GPU backend, for tests */
+typedef struct box_render_gpu_history_pair_t {
+    uint32_t target;            /**< Handle of the target */
+    ecs_entity_t view;          /**< View entity */
+    uint32_t consumer;          /**< Consumer kind, BOX_GPU_HISTORY_* */
+    ecs_entity_t entity;        /**< Entity of the consumer, such as the Bloom effect */
+    uint32_t width;             /**< Width of the textures */
+    uint32_t height;            /**< Height of the textures */
+    uint32_t depth;             /**< Depth of 3D textures, 1 for 2D */
+    uint32_t format;            /**< WGPUTextureFormat of the textures */
+    const void *read;           /**< Texture view read in the last frame it was used */
+    const void *write;          /**< Texture view written in that frame */
+    bool valid;                 /**< The read view held the frame before */
+    int64_t frame;              /**< Packet frame it was last used in */
+} box_render_gpu_history_pair_t;
+
+/** Get the history texture pairs of the GPU backend, for tests. Only call this after
+ * box_render_sync, while the render thread is idle.
+ *
+ * @param world The world
+ * @param out Receives the pairs, NULL to only count them
+ * @param capacity Pairs out holds
+ * @return The pairs of the backend, 0 without the GPU backend
+ */
+static inline int32_t box_render_gpu_history_pairs(
+    ecs_world_t *world,
+    box_render_gpu_history_pair_t *out,
+    int32_t capacity)
+{
+    box_render_gpu_device_t device;
+    int32_t i, result = 0;
+    const box_gpu_histories_t *h = NULL;
+    if (box_render_gpu_device(world, &device) && device.ready) {
+        h = box_render_gpu(world)->histories;
+        result = h ? ecs_vec_count(&h->pairs) : 0;
+    }
+
+    for (i = 0; out && i < result && i < capacity; i ++) {
+        const box_gpu_history_pair_t *p = *ecs_vec_get_t(&h->pairs, box_gpu_history_pair_t*, i);
+        out[i] = (box_render_gpu_history_pair_t){
+            .target = p->desc.target,
+            .view = p->desc.view,
+            .consumer = p->desc.consumer,
+            .entity = p->desc.entity,
+            .width = p->desc.width,
+            .height = p->desc.height,
+            .depth = p->desc.depth,
+            .format = (uint32_t)p->desc.format,
+            .read = p->views[p->write ^ 1],
+            .write = p->views[p->write],
+            .valid = p->valid,
+            .frame = p->frame
+        };
+    }
+
+    return result;
+}
+
+/** Destroy the device of the GPU backend of a world before its next packet, which loses it the
+ * way a driver reset or a removed GPU does, to test the recovery.
+ *
+ * @param world The world
+ */
+static inline void box_render_gpu_lose_device(
+    ecs_world_t *world)
+{
+    box_gpu_t *gpu = box_render_gpu(world);
+    if (gpu) {
+        ecs_os_mutex_lock(gpu->lock);
+        gpu->lose = true;
+        ecs_os_mutex_unlock(gpu->lock);
+    }
 }
 
 #endif

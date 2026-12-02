@@ -12,28 +12,9 @@
  */
 
 #include "gpu.h"
-#include "render_test.h"
 #include "gpu_history.h"
 
 #ifdef BOX_RENDER_WGPU
-
-/** A ping-pong pair of history textures of a temporal pass */
-typedef struct box_gpu_history_pair_t {
-    box_gpu_history_desc_t desc;    /**< Key and shape, with the usage resolved */
-    WGPUTexture textures[2];        /**< The two textures */
-    WGPUTextureView views[2];       /**< Their views */
-    int64_t written[2];             /**< Packet frame whose image each texture holds, -1 none */
-    int32_t write;                  /**< Texture the current frame writes */
-    bool valid;                     /**< The read texture held the previous frame of the view */
-    int64_t frame;                  /**< Packet frame the pair was last used in */
-} box_gpu_history_pair_t;
-
-/** The histories of the views of the targets and the history textures of the temporal passes */
-typedef struct box_gpu_histories_t {
-    ecs_vec_t views;                /**< box_render_history_t of the views of the targets */
-    ecs_vec_t pairs;                /**< box_gpu_history_pair_t*, the history textures of the
-                                     *   temporal passes */
-} box_gpu_histories_t;
 
 void box_gpu_history_init(
     box_gpu_t *gpu)
@@ -270,54 +251,6 @@ void box_gpu_history_sweep(
     }
 
     box_render_history_sweep(&gpu->histories->views, packet->frame);
-}
-
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity)
-{
-    box_render_gpu_device_t device;
-    int32_t i, result = 0;
-    const box_gpu_histories_t *h = NULL;
-    if (box_render_gpu_device(world, &device) && device.ready) {
-        h = box_render_gpu(world)->histories;
-        result = h ? ecs_vec_count(&h->pairs) : 0;
-    }
-
-    for (i = 0; out && i < result && i < capacity; i ++) {
-        const box_gpu_history_pair_t *p = *ecs_vec_get_t(&h->pairs, box_gpu_history_pair_t*, i);
-        out[i] = (box_render_gpu_history_pair_t){
-            .target = p->desc.target,
-            .view = p->desc.view,
-            .consumer = p->desc.consumer,
-            .entity = p->desc.entity,
-            .width = p->desc.width,
-            .height = p->desc.height,
-            .depth = p->desc.depth,
-            .format = (uint32_t)p->desc.format,
-            .read = p->views[p->write ^ 1],
-            .write = p->views[p->write],
-            .valid = p->valid,
-            .frame = p->frame
-        };
-    }
-
-    return result;
-}
-
-#else
-
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity)
-{
-    (void)world;
-    (void)out;
-    (void)capacity;
-
-    return 0;
 }
 
 #endif

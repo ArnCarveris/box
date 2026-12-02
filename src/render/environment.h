@@ -131,65 +131,6 @@ void box_render_environment_error(
 void box_render_environment_image_init(
     ecs_world_t *world);
 
-/** Copy a face of mip 0 of the cubemap of an environment into memory, waiting for the copy.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param handle Handle of the BOX_RENDER_ENVIRONMENT
- * @param face Face in WebGPU cube order: +X, -X, +Y, -Y, +Z, -Z
- * @param out Receives the linear RGBA texels row by row, four floats each
- * @param count Floats out holds
- * @return Whether the cubemap exists, was written and the texels were copied
- */
-bool box_render_gpu_read_environment(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t face,
-    float *out,
-    int32_t count);
-
-/** What the GPU backend did with the cubemap of an environment source */
-typedef struct box_render_environment_state_t {
-    int32_t written;        /**< Version the source last wrote, 0 while empty */
-    int32_t processed;      /**< Version the mips and the SH were last processed for, 0 for
-                             *   none */
-    uint32_t filter;        /**< EnvironmentFilter the mips were last processed with */
-    int32_t runs;           /**< Times the cubemap was processed since it was created */
-} box_render_environment_state_t;
-
-/** Get what the GPU backend did with the cubemap of an environment.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_read_environment.
- *
- * @param world The world
- * @param handle Handle of the BOX_RENDER_ENVIRONMENT
- * @param out Receives the state
- * @return Whether the cubemap exists
- */
-bool box_render_gpu_environment_state(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_environment_state_t *out);
-
-/** Copy the L2 SH irradiance of an environment into memory, waiting for the copy.
- *
- * The coefficients are in the basis and order of mesh.wgsl, convolved with the clamped cosine
- * as the probe SH: irradiance, which the forward pass divides by pi. Only call this when the
- * main thread renders, after box_render_sync, as box_render_gpu_read_environment.
- *
- * @param world The world
- * @param handle Handle of the BOX_RENDER_ENVIRONMENT
- * @param out Receives the linear rgb coefficients, w unused
- * @return Whether the cubemap exists, was processed and the SH was copied
- */
-bool box_render_gpu_read_environment_sh(
-    ecs_world_t *world,
-    uint32_t handle,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
-
 /** Take the GPU time of the environment processing the GPU backend of a world measured since
  * the last call.
  *

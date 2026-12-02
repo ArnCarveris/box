@@ -932,8 +932,8 @@ typedef struct box_gpu_t {
                                      *   taken, under the lock */
     uint64_t texture_graph_cached_bytes; /**< Bytes of the cached texture graph values */
     bool lost;                      /**< The device was lost, the ring recreates it */
-    bool lose;                      /**< box_render_gpu_lose_device asked to destroy it, under
-                                     *   the lock */
+    bool lose;                      /**< Destroy the device before the next packet, which
+                                     *   loses it as a driver reset does, under the lock */
 } box_gpu_t;
 
 /** Render and compute pipelines of the backend and the workers that create them */

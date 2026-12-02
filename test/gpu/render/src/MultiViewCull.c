@@ -14,6 +14,7 @@
 #include "render.h"
 #include "render_test.h"
 #include "shadows.h"
+#include "gpu_probes.h"
 
 /** Cascades of the views of the tests */
 #define CASCADES (4)

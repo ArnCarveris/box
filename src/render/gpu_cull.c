@@ -1492,18 +1492,8 @@ done:
     return result;
 }
 
-/** Read back what the frustums of the cull pass of a view kept in the last rendered target.
- *
- * @param world The world
- * @param view Entity with the View
- * @param cascade The one frustum to read, -1 for the view; ignored when all is set
- * @param all Read every frustum of the view, the view itself in tested and visible and the
- * cascades in the casters counts, instead of one frustum in tested and visible
- * @param out Receives the counts
- * @return Whether the last rendered target culled the frustums
- */
-static bool box_gpu_cull_stats_read(
-    ecs_world_t *world,
+bool box_gpu_cull_stats_read(
+    box_gpu_t *gpu,
     ecs_entity_t view,
     int32_t cascade,
     bool all,
@@ -1514,7 +1504,6 @@ static bool box_gpu_cull_stats_read(
     int32_t i, d, l;
     ecs_vec_init_t(NULL, &args, uint32_t, 0);
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_stats");
     if (!gpu || !gpu->cull) {
         goto done;
     }
@@ -1591,16 +1580,8 @@ bool box_render_gpu_cull_stats(
     ecs_entity_t view,
     box_render_cull_stats_t *out)
 {
-    return box_gpu_cull_stats_read(world, view, -1, true, out);
-}
-
-bool box_render_gpu_cull_frustum(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t cascade,
-    box_render_cull_stats_t *out)
-{
-    return box_gpu_cull_stats_read(world, view, cascade, false, out);
+    return box_gpu_cull_stats_read(box_gpu_inspect(world, "box_render_gpu_cull_stats"), view, -1,
+        true, out);
 }
 
 bool box_render_gpu_cull_status(
@@ -1630,20 +1611,6 @@ done:
 }
 
 #else
-
-bool box_render_gpu_cull_frustum(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t cascade,
-    box_render_cull_stats_t *out)
-{
-    (void)world;
-    (void)view;
-    (void)cascade;
-    ecs_os_memset_t(out, 0, box_render_cull_stats_t);
-
-    return false;
-}
 
 bool box_render_gpu_cull_status(
     ecs_world_t *world,

@@ -19,6 +19,9 @@
 /** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
 #define BOX_GPU_REFLECT_MIN_MIP (4)
 
+/** Cubemap faces of a slot of a cube array, each a layer of the array */
+#define BOX_GPU_REFLECT_FACES (6)
+
 /** What a cube array is created with */
 typedef struct box_gpu_reflect_desc_t {
     uint32_t resolution;            /**< Face edge of mip 0 in texels */

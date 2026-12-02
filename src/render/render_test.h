@@ -83,27 +83,6 @@ uint32_t box_render_transition_test_node(
 int32_t box_render_transition_test_active(
     ecs_world_t *world);
 
-/** Copy mip 0 of one face of a reflection probe cubemap into memory, waiting for the copy.
- *
- * Texel (x, y) of the face, y down, follows the WebGPU cubemap convention. Only call this when
- * the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param texture Handle of the BOX_RENDER_REFLECTION
- * @param slot Cubemap slot
- * @param face Face, 0 to 5 for +x, -x, +y, -y, +z, -z
- * @param out Receives resolution squared linear RGBA texels, four floats each
- * @param count Floats out holds
- * @return Whether the texture exists and the texels were copied
- */
-bool box_render_gpu_read_reflection(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    uint32_t face,
-    float *out,
-    int32_t count);
-
 /** Copy the image of a planar reflection of a view into memory, waiting for the copy, for
  * tests. Texel (x, y), y down, lines up with the screen of the view.
  *
@@ -217,25 +196,6 @@ bool box_render_gpu_read_spectrum(
     float *out,
     int32_t count);
 
-/** Copy the L2 SH irradiance of a reflection probe cubemap slot into memory, waiting for the
- * copy.
- *
- * The coefficients E_lm = A_l * L_lm of the capture are in the basis and order of mesh.wgsl, as
- * the probes of a volume; a slot gets them with its prefiltered mips. Only call this when the
- * main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param texture Handle of the BOX_RENDER_REFLECTION
- * @param slot Cubemap slot
- * @param out Receives the linear rgb coefficients, w unused
- * @return Whether the texture exists and the coefficients were copied
- */
-bool box_render_gpu_read_reflection_sh(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
-
 /** Axis of a ZH3 probe: the normalized luminance (0.2126, 0.7152, 0.0722) of its band 1
  * coefficients E1..E3 in Sloan's order (y, z, x), +z when its length is below
  * BOX_RENDER_ZH3_AXIS_EPSILON, as zh3_axis() of etc/shaders/include/sh.wgsl.
@@ -265,24 +225,6 @@ void box_render_sh_to_zh3(
  */
 void box_render_zh3_to_sh(
     const float zh3[BOX_RENDER_ZH3_VECTORS][4],
-    float out[BOX_RENDER_SH_COEFFICIENTS][4]);
-
-/** Copy the L2 SH irradiance of a probe of a probe buffer of a volume into memory, waiting for
- * the copy: the ZH3 the probe is stored as, expanded by box_render_zh3_to_sh. Only call this
- * when the main thread renders, after box_render_sync, as box_render_gpu_read_buffer.
- *
- * @param world The world
- * @param volume Handle of the BOX_RENDER_VOLUME
- * @param buffer Probe buffer, 0 or 1
- * @param probe Index of the probe
- * @param out Receives the linear rgb coefficients, w unused
- * @return Whether the volume has the probe and the coefficients were copied
- */
-bool box_render_gpu_read_volume_sh(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint32_t buffer,
-    uint32_t probe,
     float out[BOX_RENDER_SH_COEFFICIENTS][4]);
 
 /** Get the last texture graph a null backend received for a texture handle, for tests; call
@@ -327,53 +269,6 @@ void box_render_null_free(
  */
 box_render_backend_t box_render_null_backend(
     box_render_null_t *null);
-
-/** Read back what one frustum of the cull pass of a view kept in the last target the GPU
- * backend rendered: the view itself or one of its cascades.
- *
- * Only call this when the main thread renders, after box_render_sync, as
- * box_render_gpu_cull_stats.
- *
- * @param world The world
- * @param view Entity with the View
- * @param cascade Cascade, -1 for the view itself
- * @param out Receives the counts in tested and visible
- * @return Whether the last rendered target culled the frustum
- */
-bool box_render_gpu_cull_frustum(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t cascade,
-    box_render_cull_stats_t *out);
-
-/** A history texture pair of the GPU backend, for tests */
-typedef struct box_render_gpu_history_pair_t {
-    uint32_t target;            /**< Handle of the target */
-    ecs_entity_t view;          /**< View entity */
-    uint32_t consumer;          /**< Consumer kind, BOX_GPU_HISTORY_* */
-    ecs_entity_t entity;        /**< Entity of the consumer, such as the Bloom effect */
-    uint32_t width;             /**< Width of the textures */
-    uint32_t height;            /**< Height of the textures */
-    uint32_t depth;             /**< Depth of 3D textures, 1 for 2D */
-    uint32_t format;            /**< WGPUTextureFormat of the textures */
-    const void *read;           /**< Texture view read in the last frame it was used */
-    const void *write;          /**< Texture view written in that frame */
-    bool valid;                 /**< The read view held the frame before */
-    int64_t frame;              /**< Packet frame it was last used in */
-} box_render_gpu_history_pair_t;
-
-/** Get the history texture pairs of the GPU backend, for tests. Only call this after
- * box_render_sync, while the render thread is idle.
- *
- * @param world The world
- * @param out Receives the pairs, NULL to only count them
- * @param capacity Pairs out holds
- * @return The pairs of the backend, 0 without the GPU backend
- */
-int32_t box_render_gpu_history_pairs(
-    ecs_world_t *world,
-    box_render_gpu_history_pair_t *out,
-    int32_t capacity);
 
 /** Get the handle of the cubemap of an environment source without creating it, for tests.
  *

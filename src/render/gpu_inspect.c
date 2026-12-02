@@ -9,7 +9,6 @@
 #include "gpu.h"
 #include "../app/load.h"
 #include "render_test.h"
-#include "environment.h"
 
 #ifdef BOX_RENDER_WGPU
 
@@ -306,94 +305,6 @@ bool box_render_gpu_spectrum_fft(
     (void)world;
     (void)resolution;
     (void)in;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_environment_state(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_environment_state_t *out)
-{
-    (void)world;
-    (void)handle;
-    ecs_os_memset_t(out, 0, box_render_environment_state_t);
-
-    return false;
-}
-
-bool box_render_gpu_read_environment_sh(
-    ecs_world_t *world,
-    uint32_t handle,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)handle;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_environment(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)handle;
-    (void)face;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_reflection(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)texture;
-    (void)slot;
-    (void)face;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_reflection_sh(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)texture;
-    (void)slot;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_volume_sh(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint32_t buffer,
-    uint32_t probe,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)volume;
-    (void)buffer;
-    (void)probe;
     (void)out;
 
     return false;

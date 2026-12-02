@@ -8,6 +8,7 @@
 #include <math.h>
 #include "environment.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 /** Resolution of the cubemap of the tests */
 #define RES (16)

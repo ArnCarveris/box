@@ -536,34 +536,4 @@ WGPUBindGroup box_gpu_volume_group(
     return volume ? volume->group[v->volume_buffer & 1u] : gpu->probe_volumes->none->group[0];
 }
 
-bool box_render_gpu_read_volume_sh(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint32_t buffer,
-    uint32_t probe,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    bool result = false;
-    float zh3[BOX_RENDER_ZH3_VECTORS][4];
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_volume_sh");
-    if (!gpu || !gpu->probe_volumes || buffer > 1) {
-        goto done;
-    }
-
-    const box_gpu_volume_t *v = ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t,
-        volume);
-    if (!v || probe >= v->count) {
-        goto done;
-    }
-
-    result = box_gpu_read(gpu, v->probes[buffer], probe * (uint32_t)BOX_GPU_VOLUME_PROBE_SIZE,
-        (uint32_t)BOX_GPU_VOLUME_PROBE_SIZE, zh3);
-    if (result) {
-        box_render_zh3_to_sh(zh3, out);
-    }
-
-done:
-    return result;
-}
-
 #endif

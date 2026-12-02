@@ -540,14 +540,6 @@ int32_t box_render_gpu_timings(
     box_render_gpu_timing_t *out,
     int32_t count);
 
-/** Destroy the device of the GPU backend of a world before its next packet, which loses it the
- * way a driver reset or a removed GPU does, to test the recovery.
- *
- * @param world The world
- */
-void box_render_gpu_lose_device(
-    ecs_world_t *world);
-
 /** When the GPU backend applies the outcome of a shader compile or a pipeline creation.
  *
  * Natively a compile outcome arrives during the compile, in the browser after the frame; tests
@@ -594,7 +586,7 @@ typedef struct box_render_gpu_options_t {
                                  *   least 1, by default the 128 MiB all WebGPU devices bind;
                                  *   draw visible slots and view occlusion history use pages */
     int32_t cull_copies;        /**< Undrawn copies of the cascade 0 frustum each shadowed view
-                                 *   culls (>= 0), read by box_render_gpu_cull_frustum, so it can
+                                 *   culls (>= 0), read by box_gpu_cull_stats_read, so a test can
                                  *   cull more than BOX_GPU_CULL_GROUP_VIEWS, as cascades + i */
 } box_render_gpu_options_t;
 

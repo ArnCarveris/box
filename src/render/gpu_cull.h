@@ -1158,6 +1158,24 @@ bool box_gpu_cull_draw_wire(
     bool shading,
     WGPUBindGroup *bound);
 
+/** Read back what the frustums of the cull pass of a view kept in the last rendered target,
+ * waiting for the copy. Only call this on the thread that renders.
+ *
+ * @param gpu The backend, NULL for none
+ * @param view Entity with the View
+ * @param cascade The one frustum to read, -1 for the view; ignored when all is set
+ * @param all Read every frustum of the view, the view itself in tested and visible and the
+ * cascades in the casters counts, instead of one frustum in tested and visible
+ * @param out Receives the counts
+ * @return Whether the last rendered target culled the frustums
+ */
+bool box_gpu_cull_stats_read(
+    box_gpu_t *gpu,
+    ecs_entity_t view,
+    int32_t cascade,
+    bool all,
+    box_render_cull_stats_t *out);
+
 #endif
 
 #endif

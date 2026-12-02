@@ -13,6 +13,7 @@
 #include "bake.h"
 #include "packet_probe.h"
 #include "render_test.h"
+#include "gpu_probes.h"
 
 /** Frames a wait renders at most */
 #define WAIT_FRAMES (500)

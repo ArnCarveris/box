@@ -683,8 +683,8 @@ static void box_gpu_render(
 }
 
 /** Take the options and the device loss request of the main thread, which the ring does before
- * each packet; destroy the device when box_render_gpu_lose_device asked for it, which loses it,
- * and check whether the device was lost.
+ * each packet; destroy the device when gpu->lose asks for it, which loses it, and check whether
+ * the device was lost.
  *
  * @param ctx The backend
  * @return Whether the device was lost, so the ring recreates it
@@ -1592,17 +1592,6 @@ int32_t box_render_gpu_timings(
     return result;
 }
 
-void box_render_gpu_lose_device(
-    ecs_world_t *world)
-{
-    box_gpu_t *gpu = box_render_gpu(world);
-    if (gpu) {
-        ecs_os_mutex_lock(gpu->lock);
-        gpu->lose = true;
-        ecs_os_mutex_unlock(gpu->lock);
-    }
-}
-
 bool box_render_gpu_shader_result(
     ecs_world_t *world,
     box_render_shader_result_t *result)
@@ -1690,12 +1679,6 @@ int32_t box_render_gpu_timings(
     (void)count;
 
     return 0;
-}
-
-void box_render_gpu_lose_device(
-    ecs_world_t *world)
-{
-    (void)world;
 }
 
 bool box_render_gpu_shader_result(

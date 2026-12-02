@@ -14,16 +14,12 @@
 #include "gpu_bake.h"
 #include "gpu_draw.h"
 #include "packet_probe.h"
-#include "render_test.h"
 #include "gpu_texture.h"
 
 #ifdef BOX_RENDER_WGPU
 
 /** Texels per side of a workgroup of the store and mip passes, as in bake_sh.wgsl */
 #define BOX_GPU_REFLECT_GROUP (8)
-
-/** Cubemap faces of a slot, each a layer of the array */
-#define BOX_GPU_REFLECT_FACES (6)
 
 void box_gpu_reflect_release(
     box_gpu_reflect_t *c)
@@ -474,58 +470,6 @@ bool box_gpu_reflect_store(
     box_gpu_reflect_prefilter_chain(gpu, pass, params, params_size, source->cube,
         cube->levels, cube->resolution, cube->mips, faces);
     box_gpu_compute_pass_end(pass);
-done:
-    return result;
-}
-
-bool box_render_gpu_read_reflection(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection");
-    if (!gpu || !gpu->reflections || face >= BOX_GPU_REFLECT_FACES) {
-        goto done;
-    }
-
-    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t,
-        texture);
-    if (!c || slot >= c->cubes || (int64_t)c->resolution * c->resolution * 4 > count) {
-        goto done;
-    }
-
-    result = box_gpu_read_texture(gpu, c->texture, 0,
-        (WGPUOrigin3D){ 0, 0, slot * BOX_GPU_REFLECT_FACES + face }, c->resolution,
-        c->resolution, WGPUTextureFormat_RGBA16Float, out);
-done:
-
-    return result;
-}
-
-bool box_render_gpu_read_reflection_sh(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection_sh");
-    if (!gpu || !gpu->reflections) {
-        goto done;
-    }
-
-    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t,
-        texture);
-    if (!c || slot >= c->cubes) {
-        goto done;
-    }
-
-    result = box_gpu_read(gpu, c->sh, slot * (uint32_t)BOX_GPU_PROBE_SIZE,
-        (uint32_t)BOX_GPU_PROBE_SIZE, out);
 done:
     return result;
 }
