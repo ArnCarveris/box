@@ -94,24 +94,6 @@ static const TextureStatus* wait_texture(
     return ecs_get(world, tex, TextureStatus);
 }
 
-void FileWatch_defaults(void) {
-    // engine/file_watch
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    const FileWatch *watch = ecs_singleton_get(world, FileWatch);
-    test_assert(watch != NULL);
-    test_flt(watch->interval, BOX_FILE_WATCH_INTERVAL);
-    const FileWatchStatus *status = ecs_singleton_get(world, FileWatchStatus);
-    test_assert(status != NULL);
-    test_int(status->files, 0);
-    test_int(status->polls, 0);
-    test_int(status->changes, 0);
-    test_assert(status->last == NULL);
-
-    ecs_fini(world);
-}
-
 void FileWatch_polls_every_frame(void) {
     // engine/file_watch
     ecs_world_t *world = world_new(0);

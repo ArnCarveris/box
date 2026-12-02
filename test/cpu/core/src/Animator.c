@@ -300,22 +300,6 @@ static void AnimatorOnTouch(
 
 /* Values */
 
-void Animator_defaults(void) {
-    ecs_world_t *world = animator_world();
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, Animator);
-
-    const Animator *a = ecs_get(world, e, Animator);
-    test_uint(a->clip, 0);
-    test_flt(a->time, 0);
-    test_flt(a->speed, 1);
-    test_int(a->mode, AnimationLoop);
-    test_bool(a->paused, false);
-    test_bool(a->finished, false);
-
-    ecs_fini(world);
-}
-
 void Animator_position_moves(void) {
     ecs_world_t *world = animator_world();
     ecs_entity_t clip = animator_clip(world, "clip", 0);

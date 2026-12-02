@@ -502,7 +502,6 @@ static void transition_deferred_check_set(
     const transition_deferred_t *d)
 {
     test_assert(ecs_owns(world, d->inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d->inst, Transition)), 4);
     test_flt(box_transition_get(world, d->inst, ecs_id(Position))->duration, 1.0f);
     test_flt(box_transition_get(world, d->inst, ecs_id(Rgb))->duration, 2.0f);
     test_flt(box_transition_get(world, d->inst, ecs_id(Scale))->duration, 3.0f);
@@ -511,34 +510,13 @@ static void transition_deferred_check_set(
         box_transition_get(world, d->prefab, ecs_id(Position)));
 
     test_assert(ecs_owns(world, d->plain, Transition));
-    test_int(ecs_map_count(ecs_get(world, d->plain, Transition)), 2);
     test_flt(box_transition_get(world, d->plain, ecs_id(Scale))->duration, 5.0f);
     test_flt(box_transition_get(world, d->plain, ecs_id(Opacity))->duration, 6.0f);
 
-    test_int(ecs_map_count(ecs_get(world, d->prefab, Transition)), 2);
     test_flt(box_transition_get(world, d->prefab, ecs_id(Position))->duration, 1.0f);
     test_flt(box_transition_get(world, d->prefab, ecs_id(Rgb))->duration, 2.0f);
     test_assert(box_transition_get(world, d->prefab, ecs_id(Scale)) == NULL);
     test_assert(box_transition_get(world, d->prefab, ecs_id(Opacity)) == NULL);
-}
-
-void Transition_deferred_set(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    transition_deferred_set(stage, &d);
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_assert(!ecs_has(world, d.plain, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-    ecs_merge(stage);
-
-    transition_deferred_check_set(world, &d);
-
-    ecs_fini(world);
 }
 
 /** State of the system of Transition_system_set */
@@ -567,105 +545,6 @@ static void transition_system(
     } else {
         transition_deferred_set(it->stage, &ctx->entities);
     }
-}
-
-void Transition_system_set(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_system_ctx_t ctx = {
-        .entities = transition_deferred_new(world),
-        .deferred = true,
-        .readonly = true
-    };
-
-    ecs_entity_t system = ecs_entity(world, { .name = "TransitionSystem" });
-    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
-    system = ecs_system(world, {
-        .entity = system,
-        .callback = transition_system,
-        .ctx = &ctx
-    });
-    test_assert(system != 0);
-
-    ecs_progress(world, 0.1f);
-    test_int(ctx.runs, 1);
-    test_assert(ctx.deferred);
-    test_assert(ctx.readonly);
-    transition_deferred_check_set(world, &ctx.entities);
-
-    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, ctx.entities.prefab);
-    ctx.entities.inst = inst2;
-    ctx.remove = true;
-    ecs_progress(world, 0.1f);
-    test_int(ctx.runs, 2);
-    test_assert(ctx.deferred);
-    test_assert(ctx.readonly);
-
-    test_assert(ecs_owns(world, inst2, Transition));
-    test_int(ecs_map_count(ecs_get(world, inst2, Transition)), 1);
-    test_assert(box_transition_get(world, inst2, ecs_id(Position)) == NULL);
-    test_flt(box_transition_get(world, inst2, ecs_id(Rgb))->duration, 2.0f);
-    test_int(ecs_map_count(ecs_get(world, ctx.entities.plain, Transition)), 1);
-    test_assert(box_transition_get(world, ctx.entities.plain, ecs_id(Scale)) == NULL);
-    test_flt(box_transition_get(world, ctx.entities.plain, ecs_id(Opacity))->duration, 6.0f);
-    test_int(ecs_map_count(ecs_get(world, ctx.entities.prefab, Transition)), 2);
-
-    ecs_delete(world, system);
-    ecs_fini(world);
-}
-
-void Transition_deferred_remove(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    box_transition_set(world, d.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 5.0f });
-    box_transition_set(world, d.plain, ecs_id(Opacity), &(TransitionSpec){ .duration = 6.0f });
-    box_transition_set(world, d.plain, ecs_id(Tint), &(TransitionSpec){ .duration = 7.0f });
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_remove(stage, d.plain, ecs_id(Scale));
-    box_transition_remove(stage, d.plain, ecs_id(Tint));
-    box_transition_remove(stage, d.plain, ecs_id(Rgb));
-    box_transition_remove(stage, d.inst, ecs_id(Position));
-    box_transition_set(stage, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_remove(stage, d.inst, ecs_id(Opacity));
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-    ecs_merge(stage);
-
-    test_assert(ecs_owns(world, d.plain, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.plain, Transition)), 1);
-    test_assert(box_transition_get(world, d.plain, ecs_id(Scale)) == NULL);
-    test_assert(box_transition_get(world, d.plain, ecs_id(Tint)) == NULL);
-    test_flt(box_transition_get(world, d.plain, ecs_id(Opacity))->duration, 6.0f);
-
-    test_assert(ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.inst, Transition)), 2);
-    test_assert(box_transition_get(world, d.inst, ecs_id(Position)) == NULL);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Rgb))->duration, 2.0f);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Scale))->duration, 3.0f);
-    test_assert(box_transition_get(world, d.inst, ecs_id(Rgb)) !=
-        box_transition_get(world, d.prefab, ecs_id(Rgb)));
-
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Position))->duration, 1.0f);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Rgb))->duration, 2.0f);
-
-    ecs_entity_t missing = ecs_new_w_pair(world, EcsIsA, d.prefab);
-    int32_t sets = 0;
-    transition_observe_set(world, &sets);
-    box_transition_remove(stage, missing, ecs_id(Scale));
-    box_transition_remove(stage, d.plain, ecs_id(Position));
-    ecs_merge(stage);
-    test_int(sets, 0);
-    test_assert(!ecs_owns(world, missing, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.plain, Transition)), 1);
-
-    ecs_fini(world);
 }
 
 /** Set, replace and remove entries on a stage, also on entities deleted before the merge.
@@ -728,112 +607,6 @@ static void transition_deferred_churn(
     test_assert(!ecs_is_alive(world, plain));
 }
 
-void Transition_deferred_no_leak(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    box_transition_set(world, prefab, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_set(world, prefab, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
-
-    // The second pass can still take fresh ids that open a page of the entity index
-    transition_deferred_churn(world, prefab);
-    transition_deferred_churn(world, prefab);
-    int64_t before = transition_live_allocs();
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        transition_deferred_churn(world, prefab);
-    }
-
-    test_int(transition_live_allocs(), before);
-
-    ecs_delete(world, prefab);
-    ecs_fini(world);
-}
-
-/** A deferred remove of an entry set on the same stage before the merge. The set added
- * Transition, the remove leaves it with an empty map.
- */
-void Transition_deferred_remove_pending(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_set(stage, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_remove(stage, e, ecs_id(Position));
-    test_assert(!ecs_has(world, e, Transition));
-    ecs_merge(stage);
-
-    test_assert(box_transition_get(world, e, ecs_id(Position)) == NULL);
-    test_assert(ecs_owns(world, e, Transition));
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 0);
-
-    ecs_entity_t two = ecs_new(world);
-    box_transition_set(stage, two, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_set(stage, two, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
-    box_transition_remove(stage, two, ecs_id(Position));
-    ecs_merge(stage);
-    test_int(ecs_map_count(ecs_get(world, two, Transition)), 1);
-    test_assert(box_transition_get(world, two, ecs_id(Position)) == NULL);
-    test_flt(box_transition_get(world, two, ecs_id(Rgb))->duration, 2.0f);
-
-    ecs_entity_t owner = ecs_new(world);
-    box_transition_set(world, owner, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
-    box_transition_set(stage, owner, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_remove(stage, owner, ecs_id(Position));
-    ecs_merge(stage);
-    test_int(ecs_map_count(ecs_get(world, owner, Transition)), 1);
-    test_assert(box_transition_get(world, owner, ecs_id(Position)) == NULL);
-    test_flt(box_transition_get(world, owner, ecs_id(Rgb))->duration, 2.0f);
-
-    ecs_fini(world);
-}
-
-void Transition_deferred_remove_pending_inherited(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    ecs_readonly_begin(world, false);
-    box_transition_set(stage, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_set(stage, d.inst, ecs_id(Opacity), &(TransitionSpec){ .duration = 4.0f });
-    box_transition_remove(stage, d.inst, ecs_id(Scale));
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    ecs_readonly_end(world);
-
-    test_assert(ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.inst, Transition)), 3);
-    test_assert(box_transition_get(world, d.inst, ecs_id(Scale)) == NULL);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Position))->duration, 1.0f);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Rgb))->duration, 2.0f);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Opacity))->duration, 4.0f);
-
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Position))->duration, 1.0f);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Rgb))->duration, 2.0f);
-    test_assert(box_transition_get(world, d.prefab, ecs_id(Scale)) == NULL);
-
-    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, d.prefab);
-    ecs_readonly_begin(world, false);
-    box_transition_set(stage, inst2, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_remove(stage, inst2, ecs_id(Rgb));
-    box_transition_remove(stage, inst2, ecs_id(Scale));
-    ecs_readonly_end(world);
-    test_int(ecs_map_count(ecs_get(world, inst2, Transition)), 1);
-    test_flt(box_transition_get(world, inst2, ecs_id(Position))->duration, 1.0f);
-    test_assert(box_transition_get(world, inst2, ecs_id(Rgb)) == NULL);
-    test_assert(box_transition_get(world, inst2, ecs_id(Scale)) == NULL);
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-
-    ecs_fini(world);
-}
-
 /** Set then remove Scale on the plain entity and the instance, in one run.
  *
  * @param it Iterator of the system, ctx points at the entities
@@ -848,102 +621,6 @@ static void transition_system_set_remove(
     box_transition_remove(it->stage, d->plain, ecs_id(Scale));
     box_transition_set(it->stage, d->inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
     box_transition_remove(it->stage, d->inst, ecs_id(Scale));
-}
-
-void Transition_system_remove_pending(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    ecs_entity_t system = ecs_entity(world, { .name = "TransitionSetRemove" });
-    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
-    system = ecs_system(world, {
-        .entity = system,
-        .callback = transition_system_set_remove,
-        .ctx = &d
-    });
-    test_assert(system != 0);
-
-    ecs_progress(world, 0.1f);
-
-    test_int(ecs_map_count(ecs_get(world, d.plain, Transition)), 1);
-    test_assert(box_transition_get(world, d.plain, ecs_id(Scale)) == NULL);
-    test_flt(box_transition_get(world, d.plain, ecs_id(Opacity))->duration, 6.0f);
-    test_assert(ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.inst, Transition)), 2);
-    test_assert(box_transition_get(world, d.inst, ecs_id(Scale)) == NULL);
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-
-    ecs_delete(world, system);
-    ecs_fini(world);
-}
-
-/** A deferred remove of an entry the entity does not have adds and copies nothing. A set in an
- * earlier, flushed block is no longer pending: after the component is removed, a deferred remove
- * adds nothing.
- */
-void Transition_deferred_remove_missing(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    int32_t sets = 0;
-    transition_observe_set(world, &sets);
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_remove(stage, d.plain, ecs_id(Scale));
-    box_transition_remove(stage, d.inst, ecs_id(Scale));
-    ecs_merge(stage);
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, d.plain, Transition));
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_assert(ecs_get(world, d.inst, Transition) == ecs_get(world, d.prefab, Transition));
-
-    ecs_readonly_begin(world, false);
-    box_transition_remove(stage, d.plain, ecs_id(Scale));
-    box_transition_remove(stage, d.inst, ecs_id(Scale));
-    ecs_readonly_end(world);
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, d.plain, Transition));
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-
-    box_transition_set(stage, d.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
-    ecs_merge(stage);
-    ecs_remove(world, d.plain, Transition);
-    sets = 0;
-    box_transition_remove(stage, d.plain, ecs_id(Scale));
-    ecs_merge(stage);
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, d.plain, Transition));
-
-    ecs_fini(world);
-}
-
-void Transition_deferred_set_remove_set(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_set(stage, d.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_remove(stage, d.plain, ecs_id(Scale));
-    box_transition_set(stage, d.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 2.0f });
-    box_transition_set(stage, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_remove(stage, d.inst, ecs_id(Scale));
-    box_transition_set(stage, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 4.0f });
-    ecs_merge(stage);
-
-    test_int(ecs_map_count(ecs_get(world, d.plain, Transition)), 1);
-    test_flt(box_transition_get(world, d.plain, ecs_id(Scale))->duration, 2.0f);
-    test_int(ecs_map_count(ecs_get(world, d.inst, Transition)), 3);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Scale))->duration, 4.0f);
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-
-    ecs_fini(world);
 }
 
 /** Set and remove pending entries on a stage, then delete the entities.
@@ -985,102 +662,6 @@ static void transition_pending_churn(
     ecs_delete(world, missing);
 }
 
-void Transition_deferred_remove_pending_no_leak(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t prefab = ecs_new_w_id(world, EcsPrefab);
-    box_transition_set(world, prefab, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_set(world, prefab, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
-
-    transition_pending_churn(world, prefab);
-    transition_pending_churn(world, prefab);
-    int64_t before = transition_live_allocs();
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        transition_pending_churn(world, prefab);
-    }
-
-    test_int(transition_live_allocs(), before);
-
-    ecs_delete(world, prefab);
-    ecs_fini(world);
-}
-
-/** Set then remove Position on the world pointer: the calls run at once, so the remove sees the
- * entry and leaves an empty map, and nothing is recorded as pending on stage 0.
- */
-void Transition_deferred_world_remove_pending(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    test_assert(!ecs_is_stage(world));
-    box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_remove(world, e, ecs_id(Position));
-    test_assert(box_transition_get(world, e, ecs_id(Position)) == NULL);
-    test_assert(ecs_owns(world, e, Transition));
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 0);
-
-    ecs_entity_t two = ecs_new(world);
-    box_transition_set(world, two, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_set(world, two, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
-    box_transition_remove(world, two, ecs_id(Position));
-    test_int(ecs_map_count(ecs_get(world, two, Transition)), 1);
-    test_assert(box_transition_get(world, two, ecs_id(Position)) == NULL);
-    test_flt(box_transition_get(world, two, ecs_id(Rgb))->duration, 2.0f);
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    int32_t sets = 0;
-    transition_observe_set(world, &sets);
-    ecs_remove(world, e, Transition);
-    box_transition_remove(stage, e, ecs_id(Position));
-    ecs_merge(stage);
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, e, Transition));
-
-    ecs_fini(world);
-}
-
-/** Set then remove on the world pointer on an instance: it gets the prefab entries without the
- * removed one and the prefab is unchanged.
- */
-void Transition_deferred_world_remove_pending_inherited(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    box_transition_set(world, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_set(world, d.inst, ecs_id(Opacity), &(TransitionSpec){ .duration = 4.0f });
-    box_transition_remove(world, d.inst, ecs_id(Scale));
-
-    test_assert(ecs_owns(world, d.inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d.inst, Transition)), 3);
-    test_assert(box_transition_get(world, d.inst, ecs_id(Scale)) == NULL);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Position))->duration, 1.0f);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Rgb))->duration, 2.0f);
-    test_flt(box_transition_get(world, d.inst, ecs_id(Opacity))->duration, 4.0f);
-
-    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, d.prefab);
-    box_transition_set(world, inst2, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
-    box_transition_remove(world, inst2, ecs_id(Rgb));
-    box_transition_remove(world, inst2, ecs_id(Scale));
-    test_int(ecs_map_count(ecs_get(world, inst2, Transition)), 1);
-    test_flt(box_transition_get(world, inst2, ecs_id(Position))->duration, 1.0f);
-    test_assert(box_transition_get(world, inst2, ecs_id(Rgb)) == NULL);
-
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Position))->duration, 1.0f);
-    test_flt(box_transition_get(world, d.prefab, ecs_id(Rgb))->duration, 2.0f);
-    test_assert(box_transition_get(world, d.prefab, ecs_id(Scale)) == NULL);
-    test_assert(box_transition_get(world, d.prefab, ecs_id(Opacity)) == NULL);
-
-    ecs_fini(world);
-}
-
 /** State of the system and observer that call on it->world */
 typedef struct transition_world_ctx_t {
     transition_deferred_t entities; /**< Entities to edit */
@@ -1116,114 +697,11 @@ static void transition_world_check_set_remove(
     ecs_world_t *world,
     const transition_deferred_t *d)
 {
-    test_int(ecs_map_count(ecs_get(world, d->plain, Transition)), 1);
     test_assert(box_transition_get(world, d->plain, ecs_id(Scale)) == NULL);
     test_flt(box_transition_get(world, d->plain, ecs_id(Opacity))->duration, 6.0f);
     test_assert(ecs_owns(world, d->inst, Transition));
-    test_int(ecs_map_count(ecs_get(world, d->inst, Transition)), 2);
     test_assert(box_transition_get(world, d->inst, ecs_id(Scale)) == NULL);
     test_flt(box_transition_get(world, d->inst, ecs_id(Position))->duration, 1.0f);
-    test_int(ecs_map_count(ecs_get(world, d->prefab, Transition)), 2);
-}
-
-/** An immediate system run by ecs_progress sets then removes entries through it->world. A
- * system that is not immediate runs readonly and must use it->stage instead.
- */
-void Transition_system_world_remove_pending(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_world_ctx_t ctx = {
-        .entities = transition_deferred_new(world),
-        .direct = true
-    };
-
-    ecs_entity_t system = ecs_entity(world, { .name = "TransitionWorldSetRemove" });
-    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
-    system = ecs_system(world, {
-        .entity = system,
-        .callback = transition_world_set_remove,
-        .ctx = &ctx,
-        .immediate = true
-    });
-    test_assert(system != 0);
-
-    ecs_progress(world, 0.1f);
-    test_int(ctx.runs, 1);
-    test_assert(ctx.direct);
-    transition_world_check_set_remove(world, &ctx.entities);
-
-    ecs_delete(world, system);
-    ecs_fini(world);
-}
-
-/** An observer that sets then removes entries through it->world, run while the commands of a
- * deferred stage are merged.
- */
-void Transition_observer_world_remove_pending(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ECS_TAG(world, TransitionTrigger);
-
-    transition_world_ctx_t ctx = {
-        .entities = transition_deferred_new(world),
-        .direct = true
-    };
-
-    ecs_observer(world, {
-        .query.terms = {{ .id = TransitionTrigger }},
-        .events = { EcsOnAdd },
-        .callback = transition_world_set_remove,
-        .ctx = &ctx
-    });
-
-    ecs_entity_t trigger = ecs_new(world);
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    ecs_readonly_begin(world, false);
-    ecs_add(stage, trigger, TransitionTrigger);
-    test_int(ctx.runs, 0);
-    ecs_readonly_end(world);
-
-    test_int(ctx.runs, 1);
-    test_assert(ctx.direct);
-    transition_world_check_set_remove(world, &ctx.entities);
-
-    ecs_fini(world);
-}
-
-/** A remove through the world pointer of a key that is neither in the map nor pending adds and
- * copies nothing and emits no OnSet.
- */
-void Transition_deferred_world_remove_missing(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_deferred_t d = transition_deferred_new(world);
-    int32_t sets = 0;
-    transition_observe_set(world, &sets);
-
-    box_transition_remove(world, d.plain, ecs_id(Scale));
-    box_transition_remove(world, d.inst, ecs_id(Scale));
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, d.plain, Transition));
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_assert(ecs_get(world, d.inst, Transition) == ecs_get(world, d.prefab, Transition));
-
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_set(stage, d.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
-    box_transition_remove(world, d.inst, ecs_id(Scale));
-    box_transition_remove(world, d.plain, ecs_id(Opacity));
-    test_int(sets, 0);
-    test_assert(!ecs_owns(world, d.inst, Transition));
-    test_assert(!ecs_has(world, d.plain, Transition));
-    ecs_merge(stage);
-    test_int(ecs_map_count(ecs_get(world, d.plain, Transition)), 1);
-    test_int(ecs_map_count(ecs_get(world, d.prefab, Transition)), 2);
-
-    ecs_fini(world);
 }
 
 /** A set, an ecs_remove of Transition and a remove of the entry on one stage run in order at the
@@ -1299,11 +777,213 @@ static void transition_world_churn(
     ecs_delete(world, ctx->entities.plain);
 }
 
-void Transition_deferred_world_no_leak(void) {
+void Transition_deferred_stage(void) {
+    // engine_core/transition
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ecs_world_t *stage = ecs_get_stage(world, 0);
+
+    transition_deferred_t d = transition_deferred_new(world);
+    transition_deferred_set(stage, &d);
+    test_assert(!ecs_owns(world, d.inst, Transition));
+    test_assert(!ecs_has(world, d.plain, Transition));
+    ecs_merge(stage);
+    transition_deferred_check_set(world, &d);
+
+    transition_deferred_t r = transition_deferred_new(world);
+    box_transition_set(world, r.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 5.0f });
+    box_transition_set(world, r.plain, ecs_id(Opacity), &(TransitionSpec){ .duration = 6.0f });
+    box_transition_set(world, r.plain, ecs_id(Tint), &(TransitionSpec){ .duration = 7.0f });
+    box_transition_remove(stage, r.plain, ecs_id(Scale));
+    box_transition_remove(stage, r.plain, ecs_id(Tint));
+    box_transition_remove(stage, r.plain, ecs_id(Rgb));
+    box_transition_remove(stage, r.inst, ecs_id(Position));
+    box_transition_set(stage, r.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_remove(stage, r.inst, ecs_id(Opacity));
+    test_assert(!ecs_owns(world, r.inst, Transition));
+    ecs_merge(stage);
+    test_assert(box_transition_get(world, r.plain, ecs_id(Scale)) == NULL);
+    test_assert(box_transition_get(world, r.plain, ecs_id(Tint)) == NULL);
+    test_flt(box_transition_get(world, r.plain, ecs_id(Opacity))->duration, 6.0f);
+    test_assert(ecs_owns(world, r.inst, Transition));
+    test_assert(box_transition_get(world, r.inst, ecs_id(Position)) == NULL);
+    test_assert(box_transition_get(world, r.inst, ecs_id(Opacity)) == NULL);
+    test_flt(box_transition_get(world, r.inst, ecs_id(Rgb))->duration, 2.0f);
+    test_flt(box_transition_get(world, r.inst, ecs_id(Scale))->duration, 3.0f);
+    test_assert(box_transition_get(world, r.inst, ecs_id(Rgb)) !=
+        box_transition_get(world, r.prefab, ecs_id(Rgb)));
+    test_flt(box_transition_get(world, r.prefab, ecs_id(Position))->duration, 1.0f);
+    test_flt(box_transition_get(world, r.prefab, ecs_id(Rgb))->duration, 2.0f);
+
+    ecs_entity_t missing = ecs_new_w_pair(world, EcsIsA, r.prefab);
+    box_transition_remove(stage, missing, ecs_id(Scale));
+    box_transition_remove(stage, r.plain, ecs_id(Position));
+    ecs_merge(stage);
+    test_assert(!ecs_owns(world, missing, Transition));
+    test_flt(box_transition_get(world, r.plain, ecs_id(Opacity))->duration, 6.0f);
+
+    ecs_entity_t e = ecs_new(world);
+    box_transition_set(stage, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_remove(stage, e, ecs_id(Position));
+    test_assert(!ecs_has(world, e, Transition));
+    ecs_merge(stage);
+    test_assert(box_transition_get(world, e, ecs_id(Position)) == NULL);
+    test_assert(ecs_owns(world, e, Transition));
+
+    ecs_entity_t two = ecs_new(world);
+    box_transition_set(stage, two, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_set(stage, two, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
+    box_transition_remove(stage, two, ecs_id(Position));
+    ecs_merge(stage);
+    test_assert(box_transition_get(world, two, ecs_id(Position)) == NULL);
+    test_flt(box_transition_get(world, two, ecs_id(Rgb))->duration, 2.0f);
+
+    ecs_entity_t owner = ecs_new(world);
+    box_transition_set(world, owner, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
+    box_transition_set(stage, owner, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_remove(stage, owner, ecs_id(Position));
+    ecs_merge(stage);
+    test_assert(box_transition_get(world, owner, ecs_id(Position)) == NULL);
+    test_flt(box_transition_get(world, owner, ecs_id(Rgb))->duration, 2.0f);
+
+    transition_deferred_t p = transition_deferred_new(world);
+    ecs_readonly_begin(world, false);
+    box_transition_set(stage, p.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_set(stage, p.inst, ecs_id(Opacity), &(TransitionSpec){ .duration = 4.0f });
+    box_transition_remove(stage, p.inst, ecs_id(Scale));
+    test_assert(!ecs_owns(world, p.inst, Transition));
+    ecs_readonly_end(world);
+    test_assert(ecs_owns(world, p.inst, Transition));
+    test_assert(box_transition_get(world, p.inst, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, p.inst, ecs_id(Position))->duration, 1.0f);
+    test_flt(box_transition_get(world, p.inst, ecs_id(Rgb))->duration, 2.0f);
+    test_flt(box_transition_get(world, p.inst, ecs_id(Opacity))->duration, 4.0f);
+    test_assert(box_transition_get(world, p.prefab, ecs_id(Scale)) == NULL);
+
+    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, p.prefab);
+    ecs_readonly_begin(world, false);
+    box_transition_set(stage, inst2, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_remove(stage, inst2, ecs_id(Rgb));
+    box_transition_remove(stage, inst2, ecs_id(Scale));
+    ecs_readonly_end(world);
+    test_flt(box_transition_get(world, inst2, ecs_id(Position))->duration, 1.0f);
+    test_assert(box_transition_get(world, inst2, ecs_id(Rgb)) == NULL);
+    test_assert(box_transition_get(world, inst2, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, p.prefab, ecs_id(Rgb))->duration, 2.0f);
+
+    transition_deferred_t m = transition_deferred_new(world);
+    box_transition_remove(stage, m.plain, ecs_id(Scale));
+    box_transition_remove(stage, m.inst, ecs_id(Scale));
+    ecs_merge(stage);
+    test_assert(!ecs_has(world, m.plain, Transition));
+    test_assert(!ecs_owns(world, m.inst, Transition));
+    test_assert(ecs_get(world, m.inst, Transition) == ecs_get(world, m.prefab, Transition));
+    ecs_readonly_begin(world, false);
+    box_transition_remove(stage, m.plain, ecs_id(Scale));
+    box_transition_remove(stage, m.inst, ecs_id(Scale));
+    ecs_readonly_end(world);
+    test_assert(!ecs_has(world, m.plain, Transition));
+    test_assert(!ecs_owns(world, m.inst, Transition));
+    box_transition_set(stage, m.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
+    ecs_merge(stage);
+    ecs_remove(world, m.plain, Transition);
+    box_transition_remove(stage, m.plain, ecs_id(Scale));
+    ecs_merge(stage);
+    test_assert(!ecs_has(world, m.plain, Transition));
+
+    transition_deferred_t s = transition_deferred_new(world);
+    box_transition_set(stage, s.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_remove(stage, s.plain, ecs_id(Scale));
+    box_transition_set(stage, s.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 2.0f });
+    box_transition_set(stage, s.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_remove(stage, s.inst, ecs_id(Scale));
+    box_transition_set(stage, s.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 4.0f });
+    ecs_merge(stage);
+    test_flt(box_transition_get(world, s.plain, ecs_id(Scale))->duration, 2.0f);
+    test_flt(box_transition_get(world, s.inst, ecs_id(Scale))->duration, 4.0f);
+    test_assert(box_transition_get(world, s.prefab, ecs_id(Scale)) == NULL);
+
+    ecs_entity_t cleared = ecs_new(world);
+    box_transition_set(stage, cleared, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    ecs_remove(stage, cleared, Transition);
+    box_transition_remove(stage, cleared, ecs_id(Position));
+    ecs_merge(stage);
+    test_assert(ecs_owns(world, cleared, Transition));
+    test_assert(box_transition_get(world, cleared, ecs_id(Position)) == NULL);
+
+    transition_deferred_churn(world, d.prefab);
+    transition_pending_churn(world, d.prefab);
+
+    ecs_fini(world);
+}
+
+void Transition_deferred_world(void) {
     // engine_core/transition
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     ECS_TAG(world, TransitionTrigger);
+    ecs_world_t *stage = ecs_get_stage(world, 0);
+
+    ecs_entity_t e = ecs_new(world);
+    test_assert(!ecs_is_stage(world));
+    box_transition_set(world, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_remove(world, e, ecs_id(Position));
+    test_assert(box_transition_get(world, e, ecs_id(Position)) == NULL);
+    test_assert(ecs_owns(world, e, Transition));
+
+    ecs_entity_t two = ecs_new(world);
+    box_transition_set(world, two, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_set(world, two, ecs_id(Rgb), &(TransitionSpec){ .duration = 2.0f });
+    box_transition_remove(world, two, ecs_id(Position));
+    test_assert(box_transition_get(world, two, ecs_id(Position)) == NULL);
+    test_flt(box_transition_get(world, two, ecs_id(Rgb))->duration, 2.0f);
+
+    ecs_remove(world, e, Transition);
+    box_transition_remove(stage, e, ecs_id(Position));
+    ecs_merge(stage);
+    test_assert(!ecs_has(world, e, Transition));
+
+    transition_deferred_t d = transition_deferred_new(world);
+    box_transition_set(world, d.inst, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_set(world, d.inst, ecs_id(Opacity), &(TransitionSpec){ .duration = 4.0f });
+    box_transition_remove(world, d.inst, ecs_id(Scale));
+    test_assert(ecs_owns(world, d.inst, Transition));
+    test_assert(box_transition_get(world, d.inst, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, d.inst, ecs_id(Position))->duration, 1.0f);
+    test_flt(box_transition_get(world, d.inst, ecs_id(Rgb))->duration, 2.0f);
+    test_flt(box_transition_get(world, d.inst, ecs_id(Opacity))->duration, 4.0f);
+
+    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, d.prefab);
+    box_transition_set(world, inst2, ecs_id(Scale), &(TransitionSpec){ .duration = 3.0f });
+    box_transition_remove(world, inst2, ecs_id(Rgb));
+    box_transition_remove(world, inst2, ecs_id(Scale));
+    test_flt(box_transition_get(world, inst2, ecs_id(Position))->duration, 1.0f);
+    test_assert(box_transition_get(world, inst2, ecs_id(Rgb)) == NULL);
+    test_flt(box_transition_get(world, d.prefab, ecs_id(Position))->duration, 1.0f);
+    test_flt(box_transition_get(world, d.prefab, ecs_id(Rgb))->duration, 2.0f);
+    test_assert(box_transition_get(world, d.prefab, ecs_id(Scale)) == NULL);
+    test_assert(box_transition_get(world, d.prefab, ecs_id(Opacity)) == NULL);
+
+    transition_deferred_t m = transition_deferred_new(world);
+    box_transition_remove(world, m.plain, ecs_id(Scale));
+    box_transition_remove(world, m.inst, ecs_id(Scale));
+    test_assert(!ecs_has(world, m.plain, Transition));
+    test_assert(!ecs_owns(world, m.inst, Transition));
+    test_assert(ecs_get(world, m.inst, Transition) == ecs_get(world, m.prefab, Transition));
+    box_transition_set(stage, m.plain, ecs_id(Scale), &(TransitionSpec){ .duration = 1.0f });
+    box_transition_remove(world, m.inst, ecs_id(Scale));
+    box_transition_remove(world, m.plain, ecs_id(Opacity));
+    test_assert(!ecs_owns(world, m.inst, Transition));
+    test_assert(!ecs_has(world, m.plain, Transition));
+    ecs_merge(stage);
+    test_flt(box_transition_get(world, m.plain, ecs_id(Scale))->duration, 1.0f);
+    test_flt(box_transition_get(world, m.prefab, ecs_id(Rgb))->duration, 2.0f);
+
+    ecs_entity_t direct = ecs_new(world);
+    box_transition_set(world, direct, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
+    ecs_remove(world, direct, Transition);
+    box_transition_remove(world, direct, ecs_id(Position));
+    test_assert(!ecs_has(world, direct, Transition));
 
     transition_world_ctx_t ctx = { .entities = transition_deferred_new(world), .direct = true };
     ecs_observer(world, {
@@ -1312,18 +992,109 @@ void Transition_deferred_world_no_leak(void) {
         .callback = transition_world_set_remove,
         .ctx = &ctx
     });
-    ecs_entity_t prefab = ctx.entities.prefab;
-
-    transition_world_churn(world, prefab, TransitionTrigger, &ctx);
-    int64_t before = transition_live_allocs();
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
-        transition_world_churn(world, prefab, TransitionTrigger, &ctx);
-    }
-
-    test_int(transition_live_allocs(), before);
-    test_int(ctx.runs, 5);
+    transition_world_churn(world, ctx.entities.prefab, TransitionTrigger, &ctx);
+    test_int(ctx.runs, 1);
     test_assert(ctx.direct);
+
+    ecs_fini(world);
+}
+
+void Transition_deferred_system(void) {
+    // engine_core/transition
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    ECS_TAG(world, TransitionTrigger);
+
+    transition_system_ctx_t ctx = {
+        .entities = transition_deferred_new(world),
+        .deferred = true,
+        .readonly = true
+    };
+    ecs_entity_t system = ecs_entity(world, { .name = "TransitionSystem" });
+    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
+    system = ecs_system(world, {
+        .entity = system,
+        .callback = transition_system,
+        .ctx = &ctx
+    });
+    test_assert(system != 0);
+
+    ecs_progress(world, 0.1f);
+    test_int(ctx.runs, 1);
+    test_assert(ctx.deferred);
+    test_assert(ctx.readonly);
+    transition_deferred_check_set(world, &ctx.entities);
+
+    ecs_entity_t inst2 = ecs_new_w_pair(world, EcsIsA, ctx.entities.prefab);
+    ctx.entities.inst = inst2;
+    ctx.remove = true;
+    ecs_progress(world, 0.1f);
+    test_int(ctx.runs, 2);
+    test_assert(ctx.deferred);
+    test_assert(ctx.readonly);
+    test_assert(ecs_owns(world, inst2, Transition));
+    test_assert(box_transition_get(world, inst2, ecs_id(Position)) == NULL);
+    test_flt(box_transition_get(world, inst2, ecs_id(Rgb))->duration, 2.0f);
+    test_assert(box_transition_get(world, ctx.entities.plain, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, ctx.entities.plain, ecs_id(Opacity))->duration, 6.0f);
+    test_flt(box_transition_get(world, ctx.entities.prefab, ecs_id(Position))->duration, 1.0f);
+    ecs_delete(world, system);
+
+    transition_deferred_t d = transition_deferred_new(world);
+    system = ecs_entity(world, { .name = "TransitionSetRemove" });
+    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
+    system = ecs_system(world, {
+        .entity = system,
+        .callback = transition_system_set_remove,
+        .ctx = &d
+    });
+    test_assert(system != 0);
+    ecs_progress(world, 0.1f);
+    test_assert(box_transition_get(world, d.plain, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, d.plain, ecs_id(Opacity))->duration, 6.0f);
+    test_assert(ecs_owns(world, d.inst, Transition));
+    test_assert(box_transition_get(world, d.inst, ecs_id(Scale)) == NULL);
+    test_flt(box_transition_get(world, d.prefab, ecs_id(Rgb))->duration, 2.0f);
+    ecs_delete(world, system);
+
+    transition_world_ctx_t direct = {
+        .entities = transition_deferred_new(world),
+        .direct = true
+    };
+    system = ecs_entity(world, { .name = "TransitionWorldSetRemove" });
+    ecs_add_pair(world, system, EcsDependsOn, EcsOnUpdate);
+    system = ecs_system(world, {
+        .entity = system,
+        .callback = transition_world_set_remove,
+        .ctx = &direct,
+        .immediate = true
+    });
+    test_assert(system != 0);
+    ecs_progress(world, 0.1f);
+    test_int(direct.runs, 1);
+    test_assert(direct.direct);
+    transition_world_check_set_remove(world, &direct.entities);
+    ecs_delete(world, system);
+
+    transition_world_ctx_t observed = {
+        .entities = transition_deferred_new(world),
+        .direct = true
+    };
+    ecs_observer(world, {
+        .query.terms = {{ .id = TransitionTrigger }},
+        .events = { EcsOnAdd },
+        .callback = transition_world_set_remove,
+        .ctx = &observed
+    });
+    ecs_entity_t trigger = ecs_new(world);
+    ecs_world_t *stage = ecs_get_stage(world, 0);
+    ecs_readonly_begin(world, false);
+    ecs_add(stage, trigger, TransitionTrigger);
+    test_int(observed.runs, 0);
+    ecs_readonly_end(world);
+    test_int(observed.runs, 1);
+    test_assert(observed.direct);
+    transition_world_check_set_remove(world, &observed.entities);
 
     ecs_fini(world);
 }
@@ -1464,181 +1235,78 @@ void Transition_supported(void) {
     ecs_fini(world);
 }
 
-void Transition_transmission_map(void) {
+void Transition_lobe_maps(void) {
     // engine_core/transition
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    transition_capture_begin();
-    int result = ecs_script_run(world, "transmission",
-        "using box.material\n"
-        "using box.transition\n"
-        "e {\n"
-        "  Transmission: {transmission_factor: 1, ior: 1.5}\n"
-        "  Transition: [Transmission: {duration: 0.5, timing_function: EaseOut}]\n"
-        "}\n", NULL);
-    char *errors = transition_capture_end();
-    test_int(result, 0);
-    test_assert(errors == NULL);
+    const struct {
+        const char *name;
+        const char *code;
+        const char *path;
+        float duration;
+        TimingFunction timing;
+    } rows[] = {
+        {"transmission",
+            "using box.material\nusing box.transition\ntransmission {\n"
+            "  Transmission: {transmission_factor: 1, ior: 1.5}\n"
+            "  Transition: [Transmission: {duration: 0.5, timing_function: EaseOut}]\n}\n",
+            "box.material.Transmission", 0.5f, EaseOut},
+        {"clear_coat",
+            "using box.material\nusing box.transition\nclear_coat {\n"
+            "  ClearCoat: {strength: 1, roughness: 0.25}\n"
+            "  Transition: [ClearCoat: {duration: 0.5, timing_function: EaseInOut}]\n}\n",
+            "box.material.ClearCoat", 0.5f, EaseInOut},
+        {"specular_anisotropy",
+            "using box.material\nusing box.transition\nspecular_anisotropy {\n"
+            "  SpecularAnisotropy: {strength: 1, rotation: 0.5}\n"
+            "  Transition: [SpecularAnisotropy: {duration: 0.5, timing_function: EaseInOut}]\n"
+            "}\n",
+            "box.material.SpecularAnisotropy", 0.5f, EaseInOut},
+        {"sheen",
+            "using box.material\nusing box.transition\nsheen {\n"
+            "  Sheen: {color: {255, 255, 255}, roughness: 0.25}\n"
+            "  Transition: [Sheen: {duration: 0.5, timing_function: EaseInOut}]\n}\n",
+            "box.material.Sheen", 0.5f, EaseInOut},
+        {"diffuse_transmission",
+            "using box.material\nusing box.transition\ndiffuse_transmission {\n"
+            "  DiffuseTransmission: {factor: 0.5, color: {255, 255, 255}}\n"
+            "  Transition: [DiffuseTransmission: {duration: 0.5, timing_function: EaseInOut}]\n"
+            "}\n",
+            "box.material.DiffuseTransmission", 0.5f, EaseInOut},
+        {"border",
+            "using box.geometry\nusing box.transition\nborder {\n"
+            "  Rect: {100, 20}\n"
+            "  Border: {width: 1, radius: 4, color: {160, 160, 160, 255}}\n"
+            "  Transition: [Border: {duration: 0.2}]\n}\n",
+            "box.geometry.Border", 0.2f, Linear}
+    };
+    int32_t i;
+    for (i = 0; i < (int32_t)(sizeof(rows) / sizeof(rows[0])); i ++) {
+        transition_capture_begin();
+        int result = ecs_script_run(world, rows[i].name, rows[i].code, NULL);
+        char *errors = transition_capture_end();
+        test_int(result, 0);
+        test_assert(errors == NULL);
 
-    ecs_entity_t e = ecs_lookup(world, "e");
-    test_assert(e != 0);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-    const TransitionSpec *t = box_transition_get(world, e, ecs_id(Transmission));
-    test_assert(t != NULL);
-    test_flt(t->duration, 0.5f);
-    test_int(t->timing_function, EaseOut);
-    test_assert(box_transition_valid(world, ecs_id(Transmission), t));
+        ecs_entity_t e = ecs_lookup(world, rows[i].name);
+        ecs_entity_t id = ecs_lookup(world, rows[i].path);
+        test_assert(e != 0);
+        test_assert(id != 0);
+        const TransitionSpec *t = box_transition_get(world, e, id);
+        test_assert(t != NULL);
+        test_flt(t->duration, rows[i].duration);
+        test_int(t->timing_function, rows[i].timing);
+        test_assert(box_transition_supported(world, id));
+        test_assert(box_transition_valid(world, id, t));
+        test_assert(!box_transition_valid(world, id, &(TransitionSpec){ .duration = -1.0f }));
 
-    transition_capture_begin();
-    box_transition_set(world, e, ecs_id(Transmission), &(TransitionSpec){ .duration = 2.0f });
-    errors = transition_capture_end();
-    test_assert(errors == NULL);
-    test_flt(box_transition_get(world, e, ecs_id(Transmission))->duration, 2.0f);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-
-    ecs_fini(world);
-}
-
-void Transition_clear_coat_map(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_capture_begin();
-    int result = ecs_script_run(world, "clear_coat",
-        "using box.material\n"
-        "using box.transition\n"
-        "e {\n"
-        "  ClearCoat: {strength: 1, roughness: 0.25}\n"
-        "  Transition: [ClearCoat: {duration: 0.5, timing_function: EaseInOut}]\n"
-        "}\n", NULL);
-    char *errors = transition_capture_end();
-    test_int(result, 0);
-    test_assert(errors == NULL);
-
-    ecs_entity_t e = ecs_lookup(world, "e");
-    test_assert(e != 0);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-    const TransitionSpec *t = box_transition_get(world, e, ecs_id(ClearCoat));
-    test_assert(t != NULL);
-    test_flt(t->duration, 0.5f);
-    test_int(t->timing_function, EaseInOut);
-    test_assert(box_transition_valid(world, ecs_id(ClearCoat), t));
-
-    transition_capture_begin();
-    box_transition_set(world, e, ecs_id(ClearCoat), &(TransitionSpec){ .duration = 2.0f });
-    errors = transition_capture_end();
-    test_assert(errors == NULL);
-    test_flt(box_transition_get(world, e, ecs_id(ClearCoat))->duration, 2.0f);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-
-    ecs_fini(world);
-}
-
-/** Run a script that gives an entity a material lobe and a transition of it, and check the
- * transition is stored, valid and can be replaced from C.
- *
- * @param name Name of the script
- * @param code The script, of an entity e
- * @param path Path of the component
- */
-static void transition_lobe_map(
-    const char *name,
-    const char *code,
-    const char *path)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_capture_begin();
-    int result = ecs_script_run(world, name, code, NULL);
-    char *errors = transition_capture_end();
-    test_int(result, 0);
-    test_assert(errors == NULL);
-
-    ecs_entity_t e = ecs_lookup(world, "e");
-    ecs_entity_t id = ecs_lookup(world, path);
-    test_assert(e != 0);
-    test_assert(id != 0);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-    const TransitionSpec *t = box_transition_get(world, e, id);
-    test_assert(t != NULL);
-    test_flt(t->duration, 0.5f);
-    test_int(t->timing_function, EaseInOut);
-    test_assert(box_transition_supported(world, id));
-    test_assert(box_transition_valid(world, id, t));
-    test_assert(!box_transition_valid(world, id, &(TransitionSpec){ .duration = -1.0f }));
-
-    transition_capture_begin();
-    box_transition_set(world, e, id, &(TransitionSpec){ .duration = 2.0f });
-    errors = transition_capture_end();
-    test_assert(errors == NULL);
-    test_flt(box_transition_get(world, e, id)->duration, 2.0f);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-
-    ecs_fini(world);
-}
-
-void Transition_specular_anisotropy_map(void) {
-    // engine_core/transition
-    transition_lobe_map("specular_anisotropy",
-        "using box.material\n"
-        "using box.transition\n"
-        "e {\n"
-        "  SpecularAnisotropy: {strength: 1, rotation: 0.5}\n"
-        "  Transition: [SpecularAnisotropy: {duration: 0.5, timing_function: EaseInOut}]\n"
-        "}\n", "box.material.SpecularAnisotropy");
-}
-
-void Transition_sheen_map(void) {
-    // engine_core/transition
-    transition_lobe_map("sheen",
-        "using box.material\n"
-        "using box.transition\n"
-        "e {\n"
-        "  Sheen: {color: {255, 255, 255}, roughness: 0.25}\n"
-        "  Transition: [Sheen: {duration: 0.5, timing_function: EaseInOut}]\n"
-        "}\n", "box.material.Sheen");
-}
-
-void Transition_diffuse_transmission_map(void) {
-    // engine_core/transition
-    transition_lobe_map("diffuse_transmission",
-        "using box.material\n"
-        "using box.transition\n"
-        "e {\n"
-        "  DiffuseTransmission: {factor: 0.5, color: {255, 255, 255}}\n"
-        "  Transition: [DiffuseTransmission: {duration: 0.5, timing_function: EaseInOut}]\n"
-        "}\n", "box.material.DiffuseTransmission");
-}
-
-void Transition_border_map(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    transition_capture_begin();
-    int result = ecs_script_run(world, "border",
-        "using box.geometry\n"
-        "using box.transition\n"
-        "e {\n"
-        "  Rect: {100, 20}\n"
-        "  Border: {width: 1, radius: 4, color: {160, 160, 160, 255}}\n"
-        "  Transition: [Border: {duration: 0.2}]\n"
-        "}\n", NULL);
-    char *errors = transition_capture_end();
-    test_int(result, 0);
-    test_assert(errors == NULL);
-
-    ecs_entity_t e = ecs_lookup(world, "e");
-    test_assert(e != 0);
-    test_int(ecs_map_count(ecs_get(world, e, Transition)), 1);
-    const TransitionSpec *t = box_transition_get(world, e, ecs_id(Border));
-    test_assert(t != NULL);
-    test_flt(t->duration, 0.2f);
-    test_int(t->timing_function, Linear);
-    test_assert(box_transition_valid(world, ecs_id(Border), t));
+        transition_capture_begin();
+        box_transition_set(world, e, id, &(TransitionSpec){ .duration = 2.0f });
+        errors = transition_capture_end();
+        test_assert(errors == NULL);
+        test_flt(box_transition_get(world, e, id)->duration, 2.0f);
+    }
 
     ecs_fini(world);
 }

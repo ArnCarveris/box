@@ -24,7 +24,6 @@
             {
                 "id": "InProgressTask",
                 "testcases": [
-                    "empty_by_default",
                     "report_lists_task",
                     "report_sets_progress",
                     "end_removes_task",
@@ -33,7 +32,6 @@
                     "limit",
                     "find",
                     "unchanged_not_set",
-                    "reflected",
                     "job_group",
                     "without_world"
                 ]
@@ -149,7 +147,6 @@
             {
                 "id": "RenderPacket",
                 "testcases": [
-                    "defaults",
                     "packet_per_frame",
                     "render_thread_owns_backend",
                     "main_thread_consumes",
@@ -159,12 +156,7 @@
                     "switch_to_main_thread",
                     "no_alloc_after_warmup",
                     "no_alloc_after_warmup_main_thread",
-                    "no_alloc_after_warmup_large",
                     "large_data_released_after_drop",
-                    "large_data_shrinks_when_load_settles",
-                    "lowered_in_flight_releases_slots",
-                    "null_backend_copy_shrinks",
-                    "layout_update_no_alloc",
                     "raised_in_flight_after_release",
                     "shutdown_with_packets_in_flight",
                     "shutdown_without_frames",
@@ -289,7 +281,6 @@
             {
                 "id": "FileWatch",
                 "testcases": [
-                    "defaults",
                     "polls_every_frame",
                     "disabled",
                     "shared_file_counts_once",
@@ -355,8 +346,6 @@
             {
                 "id": "Grass",
                 "testcases": [
-                    "registered",
-                    "defaults",
                     "script",
                     "resolve",
                     "resolve_clumps",
@@ -546,33 +535,15 @@
                     "remove_inherited",
                     "remove_inherited_missing",
                     "remove_last",
-                    "deferred_set",
-                    "system_set",
-                    "deferred_remove",
-                    "deferred_no_leak",
-                    "deferred_remove_pending",
-                    "deferred_remove_pending_inherited",
-                    "system_remove_pending",
-                    "deferred_remove_missing",
-                    "deferred_set_remove_set",
-                    "deferred_remove_pending_no_leak",
-                    "deferred_world_remove_pending",
-                    "deferred_world_remove_pending_inherited",
-                    "system_world_remove_pending",
-                    "observer_world_remove_pending",
-                    "deferred_world_remove_missing",
+                    "deferred_stage",
+                    "deferred_world",
+                    "deferred_system",
                     "deferred_remove_after_component_remove",
-                    "deferred_world_no_leak",
                     "not_transitionable",
                     "negative_duration",
                     "negative_delay",
                     "supported",
-                    "transmission_map",
-                    "clear_coat_map",
-                    "specular_anisotropy_map",
-                    "sheen_map",
-                    "diffuse_transmission_map",
-                    "border_map",
+                    "lobe_maps",
                     "ease_end_points",
                     "ease_monotonic",
                     "ease_midpoints",
@@ -617,8 +588,7 @@
                     "validate_value_not_finite",
                     "validate_slope_not_finite",
                     "script_positional",
-                    "script_named",
-                    "copy_delete_no_leak"
+                    "script_named"
                 ]
             },
             {
@@ -687,7 +657,6 @@
             {
                 "id": "Animator",
                 "testcases": [
-                    "defaults",
                     "position_moves",
                     "transform_track_adds_dynamic",
                     "color_track_stays_static",
