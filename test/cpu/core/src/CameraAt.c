@@ -8,62 +8,30 @@
 #include <math.h>
 #include "render.h"
 
-void CameraAt_parse_name(void) {
+void CameraAt_parse(void) {
     // engine_core/app
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    char *argv[] = {"boxrun", "--camera-at", "town.church"};
-    test_int(box_app_parse(world, 3, argv), 0);
-    const App *app = ecs_singleton_get(world, App);
-    test_str(app->camera_at, "town.church");
-    test_flt(app->camera_at_distance, 0);
-    test_flt(app->camera_at_angle, 0);
-
-    ecs_fini(world);
-}
-
-void CameraAt_parse_distance(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--camera-at", "town.church,12.5"};
-    test_int(box_app_parse(world, 3, argv), 0);
-    const App *app = ecs_singleton_get(world, App);
-    test_str(app->camera_at, "town.church");
-    test_flt(app->camera_at_distance, 12.5);
-    test_flt(app->camera_at_angle, 0);
-
-    ecs_fini(world);
-}
-
-void CameraAt_parse_angle(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--camera-at", "town.church,12.5,-45"};
-    test_int(box_app_parse(world, 3, argv), 0);
-    const App *app = ecs_singleton_get(world, App);
-    test_str(app->camera_at, "town.church");
-    test_flt(app->camera_at_distance, 12.5);
-    test_flt(app->camera_at_angle, -45);
-
-    ecs_fini(world);
-}
-
-void CameraAt_parse_default_distance(void) {
-    // engine_core/app
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    char *argv[] = {"boxrun", "--camera-at", "town.church,,90"};
-    test_int(box_app_parse(world, 3, argv), 0);
-    const App *app = ecs_singleton_get(world, App);
-    test_str(app->camera_at, "town.church");
-    test_flt(app->camera_at_distance, 0);
-    test_flt(app->camera_at_angle, 90);
+    const struct {
+        const char *arg;
+        float distance;
+        float angle;
+    } rows[] = {
+        {"town.church", 0, 0},
+        {"town.church,12.5", 12.5f, 0},
+        {"town.church,12.5,-45", 12.5f, -45},
+        {"town.church,,90", 0, 90}
+    };
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        char *argv[] = {"boxrun", "--camera-at", ECS_CONST_CAST(char*, rows[i].arg)};
+        test_int(box_app_parse(world, 3, argv), 0);
+        const App *app = ecs_singleton_get(world, App);
+        test_str(app->camera_at, "town.church");
+        test_flt(app->camera_at_distance, rows[i].distance);
+        test_flt(app->camera_at_angle, rows[i].angle);
+    }
 
     ecs_fini(world);
 }

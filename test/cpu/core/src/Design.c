@@ -25,15 +25,10 @@ void Design_parse(void)
     char *argv[] = {"boxrun", "--design"};
     test_int(box_app_parse(world, 2, argv), 0);
     test_bool(ecs_singleton_get(world, App)->design, true);
-    ecs_fini(world);
-}
+    ecs_singleton_get_mut(world, App)->design = false;
 
-void Design_camera_parse(void)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    char *argv[] = {"boxrun", "--camera", "scene.camera"};
-    test_int(box_app_parse(world, 3, argv), 0);
+    char *camera[] = {"boxrun", "--camera", "scene.camera"};
+    test_int(box_app_parse(world, 3, camera), 0);
     test_str(ecs_singleton_get(world, App)->camera, "scene.camera");
     ecs_entity_t copy = ecs_new(world);
     ecs_set_ptr(world, copy, App, ecs_singleton_get(world, App));
@@ -52,12 +47,13 @@ void Design_invalid_options(void)
     };
     int counts[] = {2, 3, 3, 4};
     ecs_log_set_level(-4);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
     for (int i = 0; i < 4; i ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
         test_assert(box_app_parse(world, counts[i], (char**)args[i]) != 0);
-        ecs_fini(world);
     }
+
+    ecs_fini(world);
 }
 
 static void design_check_fit(ecs_world_t *world, vec3 min, vec3 max)
@@ -325,7 +321,7 @@ void Design_tight_perspective(void)
     box_render_null_t *backend;
     ecs_world_t *world = design_world(&backend);
     ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {.width = 1600, .height = 1000});
+    ecs_set(world, surface, Surface, {.width = 1600, .height = 1000, .resolution_scale = 1});
     vec3 positions[] = {{0, -0.25f, 0}, {-7, 5, -8}, {7, 3, -8}};
     Box boxes[] = {{28, 0.5f, 24}, {6, 10, 6}, {6, 6, 6}};
     for (int i = 0; i < 3; i ++) {
