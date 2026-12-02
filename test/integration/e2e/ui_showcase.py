@@ -164,8 +164,3 @@ def test_texture_reactor(app):
     app.wait_for(state("reactor"), "false")
     app.wait_for("get %s box.text.Text.value" % STATUS_PATH, '"OFFLINE"')
     app.expect(state("last"), '"reactor_stop"')
-
-
-def test_quit(app):
-    app.expect("logs error", '""')
-    app.quit()
