@@ -55,7 +55,8 @@ typedef struct box_particle_instance_t {
 struct box_particle_effect_t {
     ecs_entity_t template_; /**< The template */
     bool prefab;            /**< The template is a prefab, else a script template */
-    bool empty;             /**< An instance of the script template had no emitter */
+    bool empty;             /**< The prefab holds no emitter, or an instance of the script
+                             *   template had none */
     int32_t playing;        /**< Instances playing */
     ecs_vec_t instances;    /**< box_particle_instance_t* */
 };
@@ -460,14 +461,17 @@ static void box_particle_effect_free(
     ecs_os_free(effect);
 }
 
-/** Get the pool of a template, making it.
+/** Get the pool of a template, making it. A new pool of a prefab records whether the prefab
+ * holds an emitter.
  *
+ * @param world The world
  * @param s The state
  * @param template_ The template
  * @param prefab Whether it is a prefab
  * @return The pool
  */
 static box_particle_effect_t* box_particle_effect_get(
+    const ecs_world_t *world,
     box_particle_effects_t *s,
     ecs_entity_t template_,
     bool prefab)
@@ -478,6 +482,7 @@ static box_particle_effect_t* box_particle_effect_get(
         result = ecs_os_calloc_t(box_particle_effect_t);
         result->template_ = template_;
         result->prefab = prefab;
+        result->empty = prefab && !box_particle_has_emitter(world, s, template_);
         ecs_vec_init_t(NULL, &result->instances, box_particle_instance_t*, 0);
         *ecs_vec_append_t(NULL, &s->effects, box_particle_effect_t*) = result;
         ecs_map_insert_ptr(&s->by_template, template_, result);
@@ -760,11 +765,7 @@ ecs_entity_t box_particle_burst_at(
         goto done;
     }
 
-    if (prefab && !box_particle_has_emitter(world, s, effect)) {
-        goto done;
-    }
-
-    pool = box_particle_effect_get(s, effect, prefab);
+    pool = box_particle_effect_get(world, s, effect, prefab);
     if (pool->empty) {
         goto done;
     }
