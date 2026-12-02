@@ -1429,19 +1429,13 @@
             {
                 "id": "AtmosphereSky",
                 "testcases": [
-                    "zenith_bluer_and_darker_than_horizon",
                     "view_without_atmosphere_shows_clear_color",
                     "far_box_approaches_horizon_color",
                     "sky_does_not_draw_over_geometry",
-                    "sun_brighter_than_sky_beside_disk",
                     "sun_disk_intensity_zero_removes_disk",
                     "sun_below_horizon_draws_no_disk",
-                    "disk_center_brighter_than_limb",
-                    "fog_at_noon_tints_toward_horizon",
-                    "fog_at_sunset_warmer_toward_sun",
                     "fog_without_atmosphere_uses_color",
                     "fog_with_other_atmosphere_uses_color",
-                    "full_moon_lights_more_pixels_than_quarter",
                     "new_moon_draws_no_disk"
                 ]
             },

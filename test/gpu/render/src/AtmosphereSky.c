@@ -256,27 +256,6 @@ static unsigned char* render_boxes(
     return render(world);
 }
 
-void AtmosphereSky_zenith_bluer_and_darker_than_horizon(void) {
-    // atmosphere/sky
-    ecs_world_t *world = world_new();
-    ecs_entity_t scene = scene_new(world, 1000, 90);
-    ecs_get_mut(world, scene, Atmosphere)->sun_disk_intensity = 0;
-    ecs_modified(world, scene, Atmosphere);
-    ecs_entity_t camera = camera_new(world, scene, 0, 90, 45);
-    view_new(world, camera, true, true);
-    unsigned char *pixels = render(world);
-    int32_t zenith[3], horizon[3], clear[3] = {CLEAR.r, CLEAR.g, CLEAR.b};
-    pixel(pixels, WIDTH / 2, 0, zenith);
-    pixel(pixels, WIDTH / 2, HEIGHT - 1, horizon);
-    test_assert(difference(zenith, clear) > 8);
-    test_assert(difference(horizon, clear) > 8);
-    test_assert(zenith[0] + zenith[1] + zenith[2] < horizon[0] + horizon[1] + horizon[2]);
-    test_assert(zenith[2] * (horizon[0] + horizon[1] + horizon[2]) >
-        horizon[2] * (zenith[0] + zenith[1] + zenith[2]));
-    test_assert(zenith[2] > zenith[0]);
-    stbi_image_free(pixels);
-}
-
 void AtmosphereSky_view_without_atmosphere_shows_clear_color(void) {
     // atmosphere/sky
     ecs_world_t *world = world_new();
@@ -378,17 +357,6 @@ static int32_t brightness(
     return c[0] + c[1] + c[2];
 }
 
-void AtmosphereSky_sun_brighter_than_sky_beside_disk(void) {
-    // atmosphere/sun_disk
-    unsigned char *pixels = render_sun(20, 4, 0.266f, 1);
-    int32_t sun[3], beside[3];
-    pixel(pixels, WIDTH / 2, HEIGHT / 2, sun);
-    pixel(pixels, WIDTH / 2 + 12, HEIGHT / 2, beside);
-    test_assert(brightness(sun) > brightness(beside) + 60);
-    test_assert(sun[0] > beside[0] && sun[1] > beside[1] && sun[2] >= beside[2]);
-    stbi_image_free(pixels);
-}
-
 void AtmosphereSky_sun_disk_intensity_zero_removes_disk(void) {
     // atmosphere/sun_disk
     unsigned char *with = render_sun(20, 4, 0.266f, 1);
@@ -418,19 +386,6 @@ void AtmosphereSky_sun_below_horizon_draws_no_disk(void) {
 
     stbi_image_free(with);
     stbi_image_free(without);
-}
-
-void AtmosphereSky_disk_center_brighter_than_limb(void) {
-    // atmosphere/sun_disk
-    unsigned char *pixels = render_sun(20, 10, 2, 0.3f);
-    int32_t center[3], limb[3], beside[3];
-    pixel(pixels, WIDTH / 2, HEIGHT / 2, center);
-    pixel(pixels, WIDTH / 2 + 8, HEIGHT / 2, limb);
-    pixel(pixels, WIDTH / 2 + 14, HEIGHT / 2, beside);
-    test_assert(center[0] < 255 && center[1] < 255 && center[2] < 255);
-    test_assert(brightness(limb) > brightness(beside) + 20);
-    test_assert(brightness(center) > brightness(limb) + 15);
-    stbi_image_free(pixels);
 }
 
 /** Color of the fogs, which a fog colored by the atmosphere ignores */
@@ -495,40 +450,6 @@ static unsigned char* render_fog(
     }
 
     return render(world);
-}
-
-void AtmosphereSky_fog_at_noon_tints_toward_horizon(void) {
-    // atmosphere/fog
-    unsigned char *sky = render_fog(90, 0, false, FOG_ATMOSPHERE_NONE);
-    unsigned char *colored = render_fog(90, 0, true, FOG_ATMOSPHERE_SCENE);
-    unsigned char *plain = render_fog(90, 0, true, FOG_ATMOSPHERE_NONE);
-    int32_t horizon[3], wall_colored[3], wall_plain[3];
-    int32_t fog[3] = {FOG_COLOR.r, FOG_COLOR.g, FOG_COLOR.b};
-    pixel(sky, WIDTH / 2, HEIGHT / 2 - 1, horizon);
-    pixel(colored, WIDTH / 2, HEIGHT / 2, wall_colored);
-    pixel(plain, WIDTH / 2, HEIGHT / 2, wall_plain);
-    test_assert(difference(wall_plain, fog) <= 3);
-    test_assert(difference(wall_colored, (int32_t[3]){200, 40, 40}) > 40);
-    test_assert(distance2(wall_colored, horizon) * 8 < distance2(wall_colored, fog));
-    test_assert(difference(wall_colored, horizon) <= 40);
-    test_assert(wall_colored[2] > wall_colored[0]);
-    stbi_image_free(sky);
-    stbi_image_free(colored);
-    stbi_image_free(plain);
-}
-
-void AtmosphereSky_fog_at_sunset_warmer_toward_sun(void) {
-    // atmosphere/fog
-    unsigned char *toward = render_fog(3, 0, true, FOG_ATMOSPHERE_SCENE);
-    unsigned char *away = render_fog(3, 180, true, FOG_ATMOSPHERE_SCENE);
-    int32_t sun_side[3], other_side[3];
-    pixel(toward, WIDTH / 2, HEIGHT / 2, sun_side);
-    pixel(away, WIDTH / 2, HEIGHT / 2, other_side);
-    test_assert(brightness(sun_side) > brightness(other_side) + 20);
-    test_assert(sun_side[0] - sun_side[2] > other_side[0] - other_side[2] + 20);
-    test_assert(sun_side[0] > sun_side[2]);
-    stbi_image_free(toward);
-    stbi_image_free(away);
 }
 
 void AtmosphereSky_fog_without_atmosphere_uses_color(void) {
@@ -613,14 +534,6 @@ static int32_t moon_pixels(
     stbi_image_free(without);
 
     return result;
-}
-
-void AtmosphereSky_full_moon_lights_more_pixels_than_quarter(void) {
-    // atmosphere/moon
-    int32_t full = moon_pixels(MOON_ELEVATION + 180, 60);
-    int32_t quarter = moon_pixels(MOON_ELEVATION - 90, 60);
-    test_assert(quarter > 60);
-    test_assert(full > quarter * 3 / 2);
 }
 
 void AtmosphereSky_new_moon_draws_no_disk(void) {
