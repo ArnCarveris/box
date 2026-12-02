@@ -1553,8 +1553,7 @@
             {
                 "id": "DepthPrepass",
                 "testcases": [
-                    "lit_view_counts_prepass",
-                    "unlit_view_has_no_prepass",
+                    "prepass_follows_lighting",
                     "occlusion_two_prepasses",
                     "equal_matches_unlit",
                     "cutout_prepass_holes",

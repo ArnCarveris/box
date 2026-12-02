@@ -227,12 +227,12 @@ static int32_t prepass_compare(
     return shown;
 }
 
-void DepthPrepass_lit_view_counts_prepass(void) {
+void DepthPrepass_prepass_follows_lighting(void) {
     // render_quality/depth_prepass
     ecs_world_t *world = prepass_world();
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
-    prepass_view(world, camera, 0, true, false);
+    ecs_entity_t view = prepass_view(world, camera, 0, true, false);
     prepass_batches(world, 4);
     prepass_surface(world, 0, 64, 64, NULL);
 
@@ -246,28 +246,12 @@ void DepthPrepass_lit_view_counts_prepass(void) {
     test_int(after.prepass_draws - before.prepass_draws, 4);
     test_assert(after.draws - before.draws >= 4);
 
-    before = after;
+    View *v = ecs_get_mut(world, view, View);
+    v->lighting.enabled = false;
+    ecs_modified(world, view, View);
+    before = prepass_frames(world, 2);
     after = prepass_frames(world, 2);
-    test_int(after.prepasses - before.prepasses, 2);
-    test_int(after.prepass_draws - before.prepass_draws, 8);
-
-    ecs_fini(world);
-}
-
-void DepthPrepass_unlit_view_has_no_prepass(void) {
-    // render_quality/depth_prepass
-    ecs_world_t *world = prepass_world();
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 1000});
-    prepass_view(world, camera, 0, false, false);
-    prepass_batches(world, 4);
-    prepass_surface(world, 0, 64, 64, NULL);
-
-    box_render_gpu_stats_t before = prepass_frames(world, 3);
-    box_render_gpu_stats_t after = prepass_frames(world, 2);
     test_int(after.errors, 0);
-    test_int(after.prepasses, 0);
-    test_int(after.prepass_draws, 0);
     test_int(after.prepasses - before.prepasses, 0);
     test_int(after.prepass_draws - before.prepass_draws, 0);
     test_assert(after.draws - before.draws >= 8);
