@@ -42,6 +42,7 @@ typedef struct box_fps_chart_t {
     ecs_entity_t parent;        /**< Parent of the bars */
     ecs_entity_t parent_mut;    /**< Mut variables of the parent template, BOX_FPS_BARS_MUT */
     int32_t first;              /**< First column last written to the parent */
+    int64_t total;              /**< FrameSamples.total of the series the bars show */
     bool ready;                 /**< The bars, their parent and what was written are current */
 } box_fps_chart_t;
 
@@ -322,31 +323,27 @@ static void box_fps_first_write(
     chart->first = first;
 }
 
-/** Find how many samples are new to the bars of a chart: the smallest number of samples the
- * series moved by so that every older sample is the one a bar shows already.
+/** Check whether the bars of a chart show a series moved by a number of new samples: every
+ * sample older than the new ones is the one a bar shows already.
  *
  * @param chart The chart
  * @param ms The samples by age, BOX_FPS_BARS of them
- * @return The new samples, 0 when the bars show the series, BOX_FPS_BARS when no bar can stay
+ * @param shift The new samples
+ * @return Whether the older samples are on the bars
  */
-static int32_t box_fps_bars_shift(
+static bool box_fps_bars_follow(
     const box_fps_chart_t *chart,
-    const double *ms)
+    const double *ms,
+    int32_t shift)
 {
-    int32_t result, age;
-    for (result = 0; result < BOX_FPS_BARS; result ++) {
-        for (age = result; age < BOX_FPS_BARS; age ++) {
-            if (ms[age] != chart->bar_ms[box_fps_bar_of(chart, age - result)]) {
-                break;
-            }
-        }
-
-        if (age == BOX_FPS_BARS) {
+    int32_t age;
+    for (age = shift; age < BOX_FPS_BARS; age ++) {
+        if (ms[age] != chart->bar_ms[box_fps_bar_of(chart, age - shift)]) {
             break;
         }
     }
 
-    return result;
+    return age == BOX_FPS_BARS;
 }
 
 /** Count the bars that writing the series in place writes: bar_i the sample of age BOX_FPS_BARS
@@ -370,13 +367,13 @@ static int32_t box_fps_bars_rebase_cost(
 
 /** Make the bars of a chart show a series of samples, writing only what changed.
  *
- * A new sample goes to the bar of the oldest sample, in the column right of the newest bar, and
- * the parent moves one slot left. Several new samples at once, what a panel with an interval
- * gets, do so when that writes less than the series in place, up to column BOX_FPS_COLUMNS.
+ * New samples are FrameSamples.total less the total the bars show. A new sample goes to the bar
+ * of the oldest one, right of the newest bar, and the parent moves one slot left; several at
+ * once do so when that writes less, up to column BOX_FPS_COLUMNS.
  *
- * Otherwise, and when a single new sample would move first to BOX_FPS_BARS, bar_i gets the
- * sample of age BOX_FPS_BARS - 1 - i and column i and the parent first 0: every bar whose sample
- * or column changed is written, every bar when the bars were found again.
+ * Otherwise, when one new sample would move first to BOX_FPS_BARS or the older samples are not
+ * on the bars (written directly), bar_i gets the sample of age BOX_FPS_BARS - 1 - i in column i
+ * and the parent first 0, writing every bar that changed, all when the bars were found.
  *
  * @param world The world
  * @param chart The chart
@@ -389,7 +386,8 @@ static void box_fps_bars_sync(
 {
     double ms[BOX_FPS_BARS];
     bool all = false, rotate;
-    int32_t age, i, shift;
+    int32_t age, i, shift = BOX_FPS_BARS;
+    int64_t total = samples ? samples->total : 0;
     if (!box_fps_bars_valid(world, chart)) {
         chart->ready = box_fps_bars_resolve(world, chart);
         all = true;
@@ -403,9 +401,17 @@ static void box_fps_bars_sync(
         ms[age] = samples ? box_frame_sample(samples, age) : 0;
     }
 
-    shift = all ? BOX_FPS_BARS : box_fps_bars_shift(chart, ms);
-    if (!shift) {
+    if (!all && total > chart->total && total - chart->total < BOX_FPS_BARS) {
+        shift = (int32_t)(total - chart->total);
+    }
+
+    chart->total = total;
+    if (!all && box_fps_bars_follow(chart, ms, 0)) {
         goto done;
+    }
+
+    if (shift < BOX_FPS_BARS && !box_fps_bars_follow(chart, ms, shift)) {
+        shift = BOX_FPS_BARS;
     }
 
     rotate = shift == 1 && chart->first + 1 < BOX_FPS_BARS;

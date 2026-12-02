@@ -147,12 +147,15 @@ ECS_STRUCT(FrameTiming, {
  * observers and change detection see it; while hold is set it adds none and does not notify.
  *
  * Read the samples with box_frame_sample. Tests and captures that show fixed samples write
- * interval, count and next and set hold. The size of interval is BOX_FRAME_WINDOW.
+ * interval, count and next, raise total by the samples they wrote and set hold. The size of
+ * interval is BOX_FRAME_WINDOW.
  */
 ECS_STRUCT(FrameSamples, {
     double interval[240];   /**< Intervals in milliseconds, a ring of BOX_FRAME_WINDOW */
     int32_t count;          /**< Samples stored, at most BOX_FRAME_WINDOW */
     int32_t next;           /**< Slot the next sample goes to */
+    int64_t total;          /**< Samples added since the world started, how a chart tells the
+                             *   new ones */
     bool hold;              /**< The engine adds no samples, so fixed samples stay */
 });
 

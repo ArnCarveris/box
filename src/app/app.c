@@ -828,6 +828,7 @@ void box_frame_samples_add(
     int32_t slot = box_frame_slot(samples->next);
     samples->interval[slot] = interval_ms;
     samples->next = box_frame_slot(slot + 1);
+    samples->total ++;
     if (samples->count < 0) {
         samples->count = 0;
     }
