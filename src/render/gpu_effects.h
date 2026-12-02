@@ -18,9 +18,6 @@
 /** Color format of the blending weights of SMAA */
 #define BOX_GPU_SMAA_WEIGHTS_FORMAT (WGPUTextureFormat_RGBA8Unorm)
 
-/** Bindings of the SMAA passes */
-#define BOX_GPU_SMAA_BINDINGS (7)
-
 /** Half resolution images of the depth of field passes */
 #define BOX_GPU_DOF_IMAGES (4)
 
@@ -75,6 +72,28 @@ typedef enum box_gpu_fx_blend_t {
     BOX_GPU_FX_OVER,        /**< Premultiplied alpha over the output */
     BOX_GPU_FX_ADD          /**< Add the output times the blend constant */
 } box_gpu_fx_blend_t;
+
+/** Shaders of the fullscreen effect passes, each with a bind group layout of its own */
+#define BOX_GPU_FX_LAYOUTS (9)
+
+/** Bindings past the input, sampler and uniforms of an effect shader that a pass fills from
+ * its chain: the depth of the view at binding 3 */
+#define BOX_GPU_FX_DEPTH (1u << 0)
+
+/** The second image of a pass at binding 4, box_gpu_fx_pass_t.aux */
+#define BOX_GPU_FX_AUX (1u << 1)
+
+/** The uniforms of the view at binding 7 */
+#define BOX_GPU_FX_VIEW (1u << 2)
+
+/** The bindings of the passes of an effect shader */
+typedef struct box_gpu_fx_layout_t {
+    uint32_t shader;                /**< Shader handle */
+    uint32_t bindings;              /**< BOX_GPU_FX_DEPTH, BOX_GPU_FX_AUX and BOX_GPU_FX_VIEW */
+    WGPUBindGroupLayout layout;     /**< The input image, sampler and uniforms at 0 to 2, those
+                                     *   bindings, then the ones a pass passes itself */
+    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the passes */
+} box_gpu_fx_layout_t;
 
 /** A render pipeline of an effect shader entry point, format and blend */
 typedef struct box_gpu_fx_pipeline_t {
@@ -132,10 +151,8 @@ typedef struct box_gpu_fx_target_t {
 } box_gpu_fx_target_t;
 
 struct box_gpu_effects_t {
-    WGPUBindGroupLayout layout;     /**< Bindings of the fullscreen effect passes */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the fullscreen passes */
-    WGPUBindGroupLayout smaa_layout; /**< Bindings of the SMAA passes */
-    WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA passes */
+    box_gpu_fx_layout_t layouts[BOX_GPU_FX_LAYOUTS]; /**< Bindings of the passes of each
+                                     *   effect shader */
     WGPUBindGroupLayout measure_layout; /**< Bindings of the exposure compute passes */
     WGPUPipelineLayout measure_pipeline_layout; /**< Pipeline layout of the compute passes */
     box_gpu_compute_set_t measure;  /**< Pipelines that fill the luminance histogram and adapt
@@ -144,7 +161,8 @@ struct box_gpu_effects_t {
     WGPUPipelineLayout bloom_pipeline_layout; /**< Pipeline layout of the bloom passes */
     box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
-    WGPUTextureView placeholder_3d_view; /**< Volume bound where a pass reads no LUT */
+    WGPUTextureView placeholder_3d_view; /**< Volume a tone map without the Tony McMapface
+                                     *   LUT binds */
     WGPUTexture smaa_area;          /**< Area texture of SMAA, uploaded on first use */
     WGPUTextureView smaa_area_view; /**< View of the area texture */
     WGPUTexture smaa_search;        /**< Search texture of SMAA, uploaded with the area */
@@ -152,8 +170,8 @@ struct box_gpu_effects_t {
     WGPUTexture tony;               /**< The Tony McMapface LUT, loaded on first use */
     WGPUTextureView tony_view;      /**< View of the LUT */
     bool tony_failed;               /**< The LUT could not be loaded, which was logged once */
-    WGPUBuffer unit_exposure;       /**< Exposure of 0 stops, bound where a pass scales nothing */
-    WGPUBuffer no_uniforms;         /**< Uniforms bound where a pass has none */
+    WGPUBuffer unit_exposure;       /**< Exposure of 0 stops, which a tone map without a
+                                     *   measured exposure binds */
     ecs_vec_t pipelines;            /**< box_gpu_fx_pipeline_t */
     box_gpu_fx_target_t *current;   /**< HDR images of the view being rendered */
 };
@@ -164,10 +182,11 @@ typedef struct box_gpu_fx_pass_t {
     const char *vertex;             /**< Vertex entry point, NULL for vs */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureView input;          /**< Image at binding 0 */
-    WGPUTextureView aux;            /**< Image at binding 4, NULL for the placeholder */
-    WGPUBuffer uniforms;            /**< Uniforms at binding 2, NULL for none */
-    WGPUBuffer exposure;            /**< Exposure at binding 5, NULL for 0 stops */
-    WGPUTextureView lut;            /**< Volume at binding 6, NULL for the placeholder */
+    WGPUTextureView aux;            /**< Image at binding 4 of a shader with BOX_GPU_FX_AUX,
+                                     *   NULL for the placeholder */
+    WGPUBuffer uniforms;            /**< Uniforms at binding 2 */
+    const WGPUBindGroupEntry *entries; /**< The other bindings of the shader, NULL for none */
+    uint32_t entry_count;           /**< The other bindings of the shader */
     WGPUTextureView output;         /**< Image the pass writes */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
