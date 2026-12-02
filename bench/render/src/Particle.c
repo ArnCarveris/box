@@ -546,7 +546,7 @@ static void bench_effect_plays(
     for (i = 0; i < 240; i ++) {
         owed += BENCH_EFFECT_PLAYS * BENCH_PARTICLE_DELTA;
         for (; owed >= 1; owed -= 1, n ++) {
-            vec3 at = { (float)(n % 32), 0, (float)((n / 32) % 32) };
+            dvec3 at = { (double)(n % 32), 0, (double)((n / 32) % 32) };
             box_particle_burst_at(world, hit, at, 1.0f + (float)(n % 3) * 0.5f);
         }
 
@@ -560,7 +560,7 @@ static void bench_effect_plays(
     while (bench_iter(b)) {
         owed += BENCH_EFFECT_PLAYS * BENCH_PARTICLE_DELTA;
         for (; owed >= 1; owed -= 1, n ++) {
-            vec3 at = { (float)(n % 32), 0, (float)((n / 32) % 32) };
+            dvec3 at = { (double)(n % 32), 0, (double)((n / 32) % 32) };
             bench_keep(box_particle_burst_at(world, hit, at, 1.0f + (float)(n % 3) * 0.5f));
             plays ++;
         }

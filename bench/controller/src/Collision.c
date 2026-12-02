@@ -185,7 +185,7 @@ void Collision_fast_move_1m(
     float extent = BENCH_ROW * BENCH_SPACING;
     uint32_t seed = 11;
     int32_t i;
-    float travelled = 0;
+    double travelled = 0;
     double run = 0;
     for (i = 0; i < BENCH_FAST_MOVES; i ++) {
         float a = bench_random(&seed) * 6.2832f;
@@ -204,7 +204,7 @@ void Collision_fast_move_1m(
             vec3 v = { dir[i][0], dir[i][1], dir[i][2] };
             box_controller_move(world, &body, &p, v, BENCH_FAST_DT, NULL);
             run ++;
-            travelled += fabsf(p.x - feet[i].x) + fabsf(p.z - feet[i].z);
+            travelled += fabs(p.x - feet[i].x) + fabs(p.z - feet[i].z);
         }
 
         bench_keep(travelled);
