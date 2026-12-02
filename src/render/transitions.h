@@ -180,6 +180,9 @@ typedef struct box_render_light_transition_t {
 box_render_transition_table_t* box_render_ring_transitions(
     box_render_ring_t *ring);
 
+/** Value in kept_material of a drawn entity that keeps TransitionMaterial without a shading */
+#define BOX_TRANSITION_UNSHADED UINT32_MAX
+
 /** Components a slot of the material table reads */
 #define BOX_TRANSITION_MASK_TABLE \
     box_render_transition_mask(BOX_RENDER_TRANSITION_TABLE)
@@ -279,6 +282,8 @@ typedef struct box_transition_box_shadow_t {
     uint32_t moving;                /**< Node of a transform transition that moves the entity in
                                      *   this frame, 0 for none */
     mat4 rel;                       /**< The target chain from that node down to the entity */
+    int32_t fade;                   /**< Item of the entity in the walk of Tint and Opacity, -1
+                                     *   for none */
 } box_transition_box_shadow_t;
 
 /** What the entities of a table read for the material walks, resolved once per table: where
@@ -354,8 +359,9 @@ struct box_render_transitions_t {
     ecs_vec_t shadings;             /**< box_transition_material_t, the 2D shapes and texts an
                                      *   active material transition patches in this frame */
     ecs_query_t *tagged_material;   /**< Entities with TransitionMaterial */
-    ecs_map_t kept_material;        /**< Entity to 1, the drawn entities that keep
-                                     *   TransitionMaterial in this frame */
+    ecs_map_t kept_material;        /**< Entity to its shading plus 1, or to
+                                     *   BOX_TRANSITION_UNSHADED for one without, the drawn
+                                     *   entities that keep TransitionMaterial in this frame */
     ecs_map_t visited;              /**< Entity to 1, entities the walk of IsA instances saw */
     ecs_vec_t instances;            /**< ecs_entity_t, stack of the walk of IsA instances */
     ecs_vec_t instance_tables;      /**< ecs_table_t*, the tables of the IsA instances of the
@@ -368,7 +374,6 @@ struct box_render_transitions_t {
                                      *   its node, excluded, down to it, included; identity for
                                      *   a node */
     ecs_map_t components;           /**< Component id to box_render_transition_component_t */
-    ecs_map_t fade_index;           /**< Entity to its fade item plus 1 */
     ecs_query_t *tagged_opacity;    /**< Entities with TransitionOpacity */
     ecs_map_t kept_opacity;         /**< Entity to 1, the drawn entities that keep
                                      *   TransitionOpacity in this frame */
@@ -391,6 +396,8 @@ typedef struct box_transition_material_t {
     ecs_entity_t entity;            /**< Owner of the slot, or the drawn entity */
     uint32_t slot;                  /**< Slot of the material table */
     bool shadow;                    /**< An AlphaCutoff or TextureTransform of the slot runs */
+    int32_t fade;                   /**< Item of the drawn entity in the walk of Tint and
+                                     *   Opacity, -1 for none */
     uint32_t nodes[BOX_RENDER_TRANSITION_COMPONENTS]; /**< Node of a component that runs a
                                      *   transition, 0 for the target */
 } box_transition_material_t;
@@ -679,8 +686,9 @@ box_transition_node_t* box_transitions_node_state(
  * @param s The state of the extract
  * @param kept The entities that keep the tag in this frame
  * @param e The entity
+ * @return The value of the entity in kept, 1 when it was not kept before
  */
-void box_transitions_keep(
+ecs_map_val_t* box_transitions_keep(
     box_render_transitions_t *s,
     ecs_map_t *kept,
     ecs_entity_t e);
@@ -724,13 +732,13 @@ bool box_transitions_shading_data(
  * it. The node of the entity itself renders its own Tint and Opacity.
  *
  * @param s The state of the extract
- * @param e The entity
+ * @param fade The item of the entity in the walk of Tint and Opacity, -1 for none
  * @param time World time, the time of the packet
  * @param target The target material
  */
 void box_transitions_fade_target(
     const box_render_transitions_t *s,
-    ecs_entity_t e,
+    int32_t fade,
     double time,
     box_draw_transition_material_t *target);
 

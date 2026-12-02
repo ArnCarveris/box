@@ -35,7 +35,7 @@ static void box_transition_box_shadow_add(
         ecs_has(world, e, BoxShadowSlot))
     {
         *ecs_vec_append_t(NULL, &s->box_shadows, box_transition_box_shadow_t) =
-            (box_transition_box_shadow_t){ .entity = e, .node = node };
+            (box_transition_box_shadow_t){ .entity = e, .node = node, .fade = -1 };
         ecs_map_insert(&s->box_shadow_index, e, (ecs_map_val_t)ecs_vec_count(&s->box_shadows));
         box_transitions_keep(s, &s->kept_box_shadow, e);
     }
@@ -63,6 +63,15 @@ void box_transitions_box_shadows(
             ecs_is_alive(world, node->entity))
         {
             box_transition_box_shadow_add(world, s, node->entity, (uint32_t)i);
+        }
+    }
+
+    for (i = 0; ecs_map_count(&s->box_shadow_index) && i < ecs_vec_count(&s->fade_items); i ++) {
+        const ecs_map_val_t *found = ecs_map_get(&s->box_shadow_index,
+            ecs_vec_get_t(&s->fade_items, box_transition_item_t, i)->entity);
+        if (found) {
+            ecs_vec_get_t(&s->box_shadows, box_transition_box_shadow_t,
+                (int32_t)*found - 1)->fade = i;
         }
     }
 
@@ -134,7 +143,7 @@ void box_transitions_send_box_shadows(
             continue;
         }
 
-        box_transitions_fade_target(s, item->entity, p->time, &record.material);
+        box_transitions_fade_target(s, item->fade, p->time, &record.material);
         record.material.nodes[BOX_RENDER_TRANSITION_BOX_SHADOW] = item->node;
         record.material.nodes[BOX_RENDER_TRANSITION_BORDER] = item->node;
         box_transitions_leaving_target(s, &record.material);
