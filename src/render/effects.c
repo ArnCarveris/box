@@ -49,11 +49,14 @@
 /** Largest blur radius of a depth of field, a fraction of the image height */
 #define BOX_EFFECTS_DOF_RADIUS_MAX (0.05f)
 
-/** State of the extract of the effects, kept across frames */
-typedef struct box_effects_state_t {
-    ecs_map_t lut_errors;   /**< LUT entity to the shape it was rejected for, width << 32 |
-                             *   height, so each shape logs once */
-} box_effects_state_t;
+/** Private component of a ColorGrading with the LUT it last logged an error for, added with
+ * it, so each shape logs once */
+typedef struct RenderColorGrading {
+    ecs_entity_t lut;       /**< LUT entity of the error, 0 for none */
+    uint64_t shape;         /**< Shape the LUT was rejected for, width << 32 | height */
+} RenderColorGrading;
+
+static ECS_COMPONENT_DECLARE(RenderColorGrading);
 
 /** An effect component and the pass it adds to a view */
 typedef struct box_effects_desc_t {
@@ -222,15 +225,18 @@ void box_render_chromatic_aberration_settings(
 }
 
 /** Resolve the strip LUT of a color grading pass: its texture handle once the image is loaded,
- * when its width is the square of its height. Another shape logs an error once.
+ * when its width is the square of its height. Another shape logs an error once, as of the
+ * record of the effect entity; an entity without one gets it at the end of the extract.
  *
  * @param world The world
- * @param state The state of the extract
+ * @param stage The stage of the extract
+ * @param effect The effect entity
  * @param g The pass
  */
 static void box_effects_grading_lut(
     ecs_world_t *world,
-    box_effects_state_t *state,
+    ecs_world_t *stage,
+    ecs_entity_t effect,
     box_render_grading_t *g)
 {
     ecs_entity_t e = g->settings.lut;
@@ -239,25 +245,31 @@ static void box_effects_grading_lut(
         : NULL;
     uint32_t handle = t ? box_textures_handle(t, e) : 0;
     const box_texture_t *tex = handle ? box_texture_entry(t, e) : NULL;
+    RenderColorGrading *r = tex ? ecs_get_mut(world, effect, RenderColorGrading) : NULL;
     if (!tex) {
         goto done;
     }
 
     if (tex->height < 2 || tex->width != tex->height * tex->height || tex->single_channel) {
         uint64_t shape = ((uint64_t)(uint32_t)tex->width << 32) | (uint32_t)tex->height;
-        ecs_map_val_t *logged = ecs_map_ensure(&state->lut_errors, e);
-        if (*logged != shape + 1) {
+        if (!r) {
+            ecs_add(stage, effect, RenderColorGrading);
+        } else if (r->lut != e || r->shape != shape) {
             char *name = ecs_get_path(world, e);
             ecs_err("ColorGrading LUT %s is %dx%d%s, a strip LUT is N*N x N", name,
                 tex->width, tex->height, tex->single_channel ? " single channel" : "");
             ecs_os_free(name);
-            *logged = shape + 1;
+            r->lut = e;
+            r->shape = shape;
         }
 
         goto done;
     }
 
-    ecs_map_remove(&state->lut_errors, e);
+    if (r) {
+        ecs_os_memset_t(r, 0, RenderColorGrading);
+    }
+
     g->lut = handle;
     g->lut_size = tex->height;
 done:
@@ -341,7 +353,7 @@ static void box_effects_tonemap(
 /** Resolve the settings of an effect component into its pass.
  *
  * @param world The world
- * @param state The state of the extract
+ * @param stage The stage of the extract
  * @param p The packet
  * @param e The effect entity
  * @param value The value of the component of the pass
@@ -349,7 +361,7 @@ static void box_effects_tonemap(
  */
 static void box_effects_resolve(
     ecs_world_t *world,
-    box_effects_state_t *state,
+    ecs_world_t *stage,
     const box_render_packet_t *p,
     ecs_entity_t e,
     const void *value,
@@ -379,7 +391,7 @@ static void box_effects_resolve(
         break;
     case BOX_RENDER_EFFECT_GRADING:
         box_render_grading_settings(value, &pass->grading.settings);
-        box_effects_grading_lut(world, state, &pass->grading);
+        box_effects_grading_lut(world, stage, e, &pass->grading);
         break;
     case BOX_RENDER_EFFECT_CHROMATIC_ABERRATION:
         box_render_chromatic_aberration_settings(value, &pass->chromatic_aberration);
@@ -401,14 +413,14 @@ static void box_effects_resolve(
  * instead of adding its own.
  *
  * @param world The world
- * @param state The state of the extract
+ * @param stage The stage of the extract
  * @param p The packet
  * @param v The view
  * @param e The effect entity
  */
 static void box_effects_entity(
     ecs_world_t *world,
-    box_effects_state_t *state,
+    ecs_world_t *stage,
     box_render_packet_t *p,
     box_render_view_t *v,
     ecs_entity_t e)
@@ -427,7 +439,7 @@ static void box_effects_entity(
             pass->grading.display = box_effects_tonemapped(p, v);
         }
 
-        box_effects_resolve(world, state, p, e, value, pass);
+        box_effects_resolve(world, stage, p, e, value, pass);
         if (pass->exposure) {
             box_render_packet_use(p, BOX_RENDER_SHADER_EXPOSURE);
         }
@@ -437,13 +449,13 @@ static void box_effects_entity(
 /** Add the effect passes of a view of the packet.
  *
  * @param world The world
- * @param state The state of the extract
+ * @param stage The stage of the extract
  * @param p The packet
  * @param v The view
  */
 static void box_effects_view(
     ecs_world_t *world,
-    box_effects_state_t *state,
+    ecs_world_t *stage,
     box_render_packet_t *p,
     box_render_view_t *v)
 {
@@ -476,31 +488,7 @@ static void box_effects_view(
             box_render_gtao_settings(ao, &v->gtao.settings);
         }
 
-        box_effects_entity(world, state, p, v, e);
-    }
-}
-
-/** Forget the LUT errors of deleted texture entities.
- *
- * @param world The world
- * @param state The state of the extract
- */
-static void box_effects_sweep_lut_errors(
-    ecs_world_t *world,
-    box_effects_state_t *state)
-{
-    bool removed = true;
-    while (removed) {
-        removed = false;
-        ecs_map_iter_t it = ecs_map_iter(&state->lut_errors);
-        while (ecs_map_next(&it)) {
-            ecs_entity_t e = ecs_map_key(&it);
-            if (!ecs_is_alive(world, e)) {
-                ecs_map_remove(&state->lut_errors, e);
-                removed = true;
-                break;
-            }
-        }
+        box_effects_entity(world, stage, p, v, e);
     }
 }
 
@@ -513,35 +501,43 @@ static void BoxRenderExtractEffects(
 {
     box_render_packet_t *p = box_render_packet(it->world);
     int32_t i, count = ecs_vec_count(&p->views);
-    box_effects_sweep_lut_errors(it->world, it->ctx);
     for (i = 0; i < count; i ++) {
-        box_effects_view(it->world, it->ctx, p,
+        box_effects_view(it->world, it->stage, p,
             ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
 }
 
-/** Free the state of the extract.
+/** Give the copy of a grading record no logged error, so the copy logs its own.
  *
- * @param ctx The state
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
  */
-static void box_effects_state_free(
-    void *ctx)
+static void box_effects_grading_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
 {
-    box_effects_state_t *state = ctx;
-    ecs_map_fini(&state->lut_errors);
-    ecs_os_free(state);
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderColorGrading));
 }
 
 void box_render_effects_init(
     ecs_world_t *world)
 {
-    box_effects_state_t *state = ecs_os_calloc_t(box_effects_state_t);
-    ecs_map_init(&state->lut_errors, NULL);
+    ECS_COMPONENT_DEFINE(world, RenderColorGrading);
+    ecs_set_hooks(world, RenderColorGrading, {
+        .ctor = flecs_default_ctor,
+        .copy = box_effects_grading_copy
+    });
+    ecs_add_pair(world, ecs_id(RenderColorGrading), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(ColorGrading), ecs_id(RenderColorGrading));
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Effects" }),
         .phase = RenderExtract,
-        .run = BoxRenderExtractEffects,
-        .ctx = state,
-        .ctx_free = box_effects_state_free
+        .run = BoxRenderExtractEffects
     });
 }
