@@ -15,6 +15,8 @@ typedef struct box_chunk_cell_t {
     ecs_entity_t entity;           /**< The cell entity */
     uint64_t seen;                 /**< Scan that last found it in range */
     struct box_chunk_cell_t *next; /**< Next cell with the same hash */
+    struct box_chunk_cell_t *newer; /**< Cell seen after it, NULL for the newest */
+    struct box_chunk_cell_t *older; /**< Cell seen before it, NULL for the oldest */
 } box_chunk_cell_t;
 
 /** A load or level change waiting for the budget */
@@ -32,7 +34,9 @@ typedef struct box_chunk_state_t {
     ChunkGrid config;              /**< Config of the last scan */
     bool scanned;                  /**< Whether config holds a scan */
     ecs_vec_t foci;                /**< double[3], absolute foci of the last scan */
-    ecs_vec_t work;                /**< box_chunk_work_t of the last scan */
+    ecs_vec_t work;                /**< box_chunk_work_t of the last scan not done yet, in order */
+    box_chunk_cell_t *newest;      /**< Loaded cell seen last, the unseen cells are the oldest */
+    box_chunk_cell_t *oldest;      /**< Loaded cell seen first */
     int32_t unloading;             /**< Cells out of range that wait for the budget */
     uint64_t stamp;                /**< Number of the last scan */
     int32_t loaded[BOX_WORLD_CHUNK_LEVELS]; /**< Loaded cells per level */
@@ -47,6 +51,13 @@ typedef struct ChunkGridState {
 } ChunkGridState;
 
 static ECS_COMPONENT_DECLARE(ChunkGridState);
+
+/** The cells in range of a focus in a scan */
+typedef struct box_chunk_range_t {
+    int64_t lo[3];                 /**< First cell in range */
+    int64_t hi[3];                 /**< Last cell in range */
+    bool valid;                    /**< Whether any cell is in range */
+} box_chunk_range_t;
 
 /** A focus of a run of the stream */
 typedef struct box_chunk_focus_t {
@@ -64,6 +75,8 @@ typedef struct box_chunk_stream_t {
     ecs_vec_t foci;                /**< box_chunk_focus_t of the last run */
     ecs_vec_t now;                 /**< box_chunk_focus_t of this frame */
     ecs_vec_t own;                 /**< double[3], scratch for the foci of a grid */
+    ecs_vec_t ranges;              /**< box_chunk_range_t, scratch for a scan */
+    ecs_vec_t grids;               /**< ecs_entity_t, scratch for the grids of a run */
     int64_t updates;               /**< Grids the stream looked at so far */
     int64_t scans;                 /**< Scans of the cells of a grid so far */
 } box_chunk_stream_t;
@@ -105,6 +118,50 @@ static box_chunk_cell_t* box_chunk_find(
     return cell;
 }
 
+/** Take a cell out of the order in which the cells were seen.
+ *
+ * @param state The state of the grid
+ * @param cell The cell
+ */
+static void box_chunk_unlink(
+    box_chunk_state_t *state,
+    box_chunk_cell_t *cell)
+{
+    if (cell->newer) {
+        cell->newer->older = cell->older;
+    } else {
+        state->newest = cell->older;
+    }
+
+    if (cell->older) {
+        cell->older->newer = cell->newer;
+    } else {
+        state->oldest = cell->newer;
+    }
+
+    cell->newer = NULL;
+    cell->older = NULL;
+}
+
+/** Make a cell the newest in the order in which the cells were seen.
+ *
+ * @param state The state of the grid
+ * @param cell The cell, not in the order
+ */
+static void box_chunk_push(
+    box_chunk_state_t *state,
+    box_chunk_cell_t *cell)
+{
+    cell->older = state->newest;
+    if (state->newest) {
+        state->newest->newer = cell;
+    } else {
+        state->oldest = cell;
+    }
+
+    state->newest = cell;
+}
+
 /** Add a loaded cell.
  *
  * @param state The state of the grid
@@ -127,6 +184,7 @@ static box_chunk_cell_t* box_chunk_insert(
     cell->seen = state->stamp;
     cell->next = (box_chunk_cell_t*)(uintptr_t)*head;
     *head = (ecs_map_val_t)(uintptr_t)cell;
+    box_chunk_push(state, cell);
     state->count ++;
     if (level >= 0 && level < BOX_WORLD_CHUNK_LEVELS) {
         state->loaded[level] ++;
@@ -162,32 +220,13 @@ static void box_chunk_remove(
     }
 
     if (cur) {
+        box_chunk_unlink(state, cur);
         state->count --;
         if (cur->level >= 0 && cur->level < BOX_WORLD_CHUNK_LEVELS) {
             state->loaded[cur->level] --;
         }
 
         ecs_os_free(cur);
-    }
-}
-
-/** Collect the loaded cells of a grid.
- *
- * @param state The state of the grid
- * @param out Receives box_chunk_cell_t*
- */
-static void box_chunk_collect(
-    const box_chunk_state_t *state,
-    ecs_vec_t *out)
-{
-    ecs_map_iter_t it = ecs_map_iter(&state->cells);
-    ecs_vec_init_t(NULL, out, box_chunk_cell_t*, state->count);
-    while (ecs_map_next(&it)) {
-        box_chunk_cell_t *cell = (box_chunk_cell_t*)(uintptr_t)ecs_map_value(&it);
-        while (cell) {
-            *ecs_vec_append_t(NULL, out, box_chunk_cell_t*) = cell;
-            cell = cell->next;
-        }
     }
 }
 
@@ -198,14 +237,15 @@ static void box_chunk_collect(
 static void box_chunk_state_clear(
     box_chunk_state_t *state)
 {
-    ecs_vec_t cells;
-    int32_t i;
-    box_chunk_collect(state, &cells);
-    for (i = 0; i < ecs_vec_count(&cells); i ++) {
-        ecs_os_free(*ecs_vec_get_t(&cells, box_chunk_cell_t*, i));
+    box_chunk_cell_t *cell = state->newest;
+    while (cell) {
+        box_chunk_cell_t *older = cell->older;
+        ecs_os_free(cell);
+        cell = older;
     }
 
-    ecs_vec_fini_t(NULL, &cells, box_chunk_cell_t*);
+    state->newest = NULL;
+    state->oldest = NULL;
     ecs_map_clear(&state->cells);
     state->count = 0;
     ecs_os_memset_n(state->loaded, 0, int32_t, BOX_WORLD_CHUNK_LEVELS);
@@ -678,17 +718,13 @@ static void box_chunk_unload_all(
     box_chunk_state_t *state,
     ChunkGridStatus *status)
 {
-    ecs_vec_t cells;
-    int32_t i;
-    box_chunk_collect(state, &cells);
-    for (i = 0; i < ecs_vec_count(&cells); i ++) {
-        box_chunk_cell_t *cell = *ecs_vec_get_t(&cells, box_chunk_cell_t*, i);
+    box_chunk_cell_t *cell;
+    for (cell = state->newest; cell; cell = cell->older) {
         if (ecs_is_alive(world, cell->entity)) {
             box_chunk_delete(world, cell->entity, status);
         }
     }
 
-    ecs_vec_fini_t(NULL, &cells, box_chunk_cell_t*);
     box_chunk_state_clear(state);
     state->unloading = 0;
 }
@@ -785,7 +821,11 @@ static void box_chunk_visit(
 
     if (cell) {
         level = box_chunk_level_next(config, count, cell->level, d);
-        cell->seen = level >= 0 ? state->stamp : cell->seen;
+        if (level >= 0 && cell->seen != state->stamp) {
+            cell->seen = state->stamp;
+            box_chunk_unlink(state, cell);
+            box_chunk_push(state, cell);
+        }
     } else {
         level = box_chunk_level_at(config, count, d, 0.0);
     }
@@ -810,16 +850,20 @@ static void box_chunk_visit(
     }
 }
 
-/** Visit the cells in range of every focus once each, the union of the foci. Sets the slack
- * of the grid: while every focus moved less than it since the scan, a scan would visit the same
- * cells and find no load, level change or unload.
+/** Visit the cells in range of every focus once each, the union of the foci, and queue their
+ * work in order. Loaded cells found in range become the newest.
+ *
+ * Sets the slack of the grid: while every focus moved less than it since the scan, a scan
+ * would visit the same cells and find no load, level change or unload.
  *
  * @param world The world
- * @param state The state of the grid, its foci set
+ * @param stream The stream, which holds the scratch of the scan
+ * @param state The state of the grid, its foci set and its work empty
  * @param config The grid
  */
 static void box_chunk_scan(
     ecs_world_t *world,
+    box_chunk_stream_t *stream,
     box_chunk_state_t *state,
     const ChunkGrid *config)
 {
@@ -827,14 +871,17 @@ static void box_chunk_scan(
     double h = config->hysteresis > 0 ? (double)config->hysteresis : 0.0;
     double reach = count ? (double)config->levels[count - 1] + h : -1.0;
     const double *foci = ecs_vec_first(&state->foci);
-    int64_t (*lo)[3] = ecs_os_calloc(ECS_SIZEOF(int64_t) * 3 * (nf ? nf : 1));
-    int64_t (*hi)[3] = ecs_os_calloc(ECS_SIZEOF(int64_t) * 3 * (nf ? nf : 1));
-    bool *valid = ecs_os_calloc_n(bool, nf ? nf : 1);
+    ecs_vec_set_count_t(NULL, &stream->ranges, box_chunk_range_t, nf);
+    box_chunk_range_t *r = ecs_vec_first_t(&stream->ranges, box_chunk_range_t);
     int64_t x, y, z;
     int32_t a;
     state->slack = INFINITY;
+    for (f = 0; f < nf; f ++) {
+        r[f].valid = false;
+    }
+
     for (f = 0; f < nf && reach >= 0; f ++) {
-        valid[f] = box_chunk_range(config, &foci[f * 3], reach, lo[f], hi[f]);
+        r[f].valid = box_chunk_range(config, &foci[f * 3], reach, r[f].lo, r[f].hi);
         for (a = 0; a < 3; a ++) {
             double s = (double)config->cell_size[a];
             double u = foci[f * 3 + a] - reach, v = foci[f * 3 + a] + reach;
@@ -849,16 +896,16 @@ static void box_chunk_scan(
             box_chunk_slack(state, last + s - v);
         }
 
-        for (x = lo[f][0]; valid[f] && x <= hi[f][0]; x ++) {
-            for (y = lo[f][1]; y <= hi[f][1]; y ++) {
-                for (z = lo[f][2]; z <= hi[f][2]; z ++) {
+        for (x = r[f].lo[0]; r[f].valid && x <= r[f].hi[0]; x ++) {
+            for (y = r[f].lo[1]; y <= r[f].hi[1]; y ++) {
+                for (z = r[f].lo[2]; z <= r[f].hi[2]; z ++) {
                     int32_t c[3] = { (int32_t)x, (int32_t)y, (int32_t)z };
                     bool visited = false;
                     double d = INFINITY;
                     for (g = 0; g < nf; g ++) {
-                        visited = visited || (g < f && valid[g] &&
-                            x >= lo[g][0] && x <= hi[g][0] && y >= lo[g][1] &&
-                            y <= hi[g][1] && z >= lo[g][2] && z <= hi[g][2]);
+                        visited = visited || (g < f && r[g].valid &&
+                            x >= r[g].lo[0] && x <= r[g].hi[0] && y >= r[g].lo[1] &&
+                            y <= r[g].hi[1] && z >= r[g].lo[2] && z <= r[g].hi[2]);
                         double dg = box_chunk_distance(config, c, &foci[g * 3]);
                         d = dg < d ? dg : d;
                     }
@@ -871,14 +918,15 @@ static void box_chunk_scan(
         }
     }
 
-    ecs_os_free(lo);
-    ecs_os_free(hi);
-    ecs_os_free(valid);
+    if (ecs_vec_count(&state->work) > 1) {
+        qsort(ecs_vec_first(&state->work), (size_t)ecs_vec_count(&state->work),
+            sizeof(box_chunk_work_t), box_chunk_work_compare);
+    }
 }
 
 /** Delete the cells that the last scan left unseen, out of range of every focus, within the
- * budget_ms of the frame. The cells over the budget stay loaded and unseen until a later scan
- * deletes them, or finds them in range again and keeps them.
+ * budget_ms of the frame. The unseen cells are the oldest. The cells over the budget stay
+ * loaded and unseen for the next frame, or until a later scan finds them in range again.
  *
  * @param world The world
  * @param state The state of the grid
@@ -893,16 +941,11 @@ static void box_chunk_unload_unseen(
     const ecs_time_t *start,
     ChunkGridStatus *status)
 {
-    ecs_vec_t cells;
-    int32_t i, done = 0;
-    box_chunk_collect(state, &cells);
+    box_chunk_cell_t *cell = state->oldest, *newer;
+    int32_t done = 0;
     state->unloading = 0;
-    for (i = 0; i < ecs_vec_count(&cells); i ++) {
-        box_chunk_cell_t *cell = *ecs_vec_get_t(&cells, box_chunk_cell_t*, i);
-        if (cell->seen == state->stamp) {
-            continue;
-        }
-
+    for (; cell && cell->seen != state->stamp; cell = newer) {
+        newer = cell->newer;
         ecs_time_t t = *start;
         if (done > 0 && config->budget_ms > 0 &&
             ecs_time_measure(&t) * 1000.0 >= config->budget_ms)
@@ -920,10 +963,10 @@ static void box_chunk_unload_unseen(
     }
 
     status->unloading = state->unloading;
-    ecs_vec_fini_t(NULL, &cells, box_chunk_cell_t*);
 }
 
-/** Load and change cells from the queued work, in order, within the budget.
+/** Load and change cells from the queued work, in order, within the budget. The work that a
+ * gate holds or that is over the budget stays queued, in order, for the next frame.
  *
  * The budget_ms counts from the start of the work of the grid, the deletions of the frame
  * included, but at least one cell goes per frame.
@@ -943,15 +986,11 @@ static void box_chunk_apply(
     const ecs_time_t *start,
     ChunkGridStatus *status)
 {
-    int32_t count = ecs_vec_count(&state->work), i, done = 0;
+    int32_t count = ecs_vec_count(&state->work), i, done = 0, kept = 0;
     box_chunk_work_t *work = ecs_vec_first_t(&state->work, box_chunk_work_t);
     dvec3 anchor = {0, 0, 0};
     ecs_time_t t, op;
     box_world_position(world, grid, anchor);
-    if (count > 1) {
-        qsort(work, (size_t)count, sizeof(box_chunk_work_t), box_chunk_work_compare);
-    }
-
     for (i = 0; i < count; i ++) {
         t = *start;
         bool over = (config->budget > 0 && done >= config->budget) || (done > 0 &&
@@ -964,7 +1003,13 @@ static void box_chunk_apply(
         if (!box_chunk_ready(world, grid, config, &work[i])) {
             status->pending ++;
             status->held ++;
+            work[kept ++] = work[i];
             continue;
+        }
+
+        if (work[i].cell && !ecs_is_alive(world, work[i].cell->entity)) {
+            box_chunk_remove(state, work[i].cell);
+            work[i].cell = NULL;
         }
 
         ecs_os_get_time(&op);
@@ -986,10 +1031,16 @@ static void box_chunk_apply(
         status->create_ms += (float)(ecs_time_measure(&op) * 1000.0);
         done ++;
     }
+
+    if (i < count) {
+        ecs_os_memmove_n(&work[kept], &work[i], box_chunk_work_t, count - i);
+    }
+
+    ecs_vec_set_count_t(NULL, &state->work, box_chunk_work_t, kept + count - i);
 }
 
-/** Check whether a grid needs a scan: its config changed, work or deletions are pending, or
- * its foci changed and one moved by its slack or more since the last scan.
+/** Check whether a grid needs a scan: its config changed, or its foci changed and one moved
+ * by its slack or more since the last scan.
  *
  * @param state The state of the grid
  * @param config The grid
@@ -1003,7 +1054,7 @@ static bool box_chunk_dirty(
 {
     int32_t count = ecs_vec_count(foci), i;
     const double *now = ecs_vec_first(foci), *last = ecs_vec_first(&state->foci);
-    bool result = !state->scanned || ecs_vec_count(&state->work) > 0 || state->unloading > 0 ||
+    bool result = !state->scanned ||
         ecs_os_memcmp(&state->config, config, ECS_SIZEOF(ChunkGrid)) != 0 ||
         count != ecs_vec_count(&state->foci);
     if (!result && ecs_os_memcmp(now, last, ECS_SIZEOF(double) * 3 * count) != 0) {
@@ -1073,8 +1124,8 @@ static void box_chunk_update(
     }
 
     box_chunk_foci(world, grid, &stream->now, foci);
-    if (valid && ecs_vec_count(foci) && box_chunk_dirty(state, &config, foci)) {
-        worked = true;
+    bool scan = valid && ecs_vec_count(foci) && box_chunk_dirty(state, &config, foci);
+    if (scan) {
         stream->scans ++;
         state->stamp ++;
         state->config = config;
@@ -1084,12 +1135,15 @@ static void box_chunk_update(
             ecs_vec_count(foci)), ecs_vec_first(foci),
             ECS_SIZEOF(double) * 3 * ecs_vec_count(foci));
         ecs_vec_clear(&state->work);
-        box_chunk_scan(world, state, &config);
+        box_chunk_scan(world, stream, state, &config);
+    }
+
+    if (scan || (valid && ecs_vec_count(foci) &&
+        (ecs_vec_count(&state->work) || state->unloading)))
+    {
+        worked = true;
         box_chunk_unload_unseen(world, state, &config, &start, &status);
         box_chunk_apply(world, grid, state, &config, &start, &status);
-        if (!status.pending) {
-            ecs_vec_clear(&state->work);
-        }
     }
 
     ecs_os_memcpy_n(status.loaded, state->loaded, int32_t, BOX_WORLD_CHUNK_LEVELS);
@@ -1149,7 +1203,7 @@ static void BoxWorldChunkStream(
 {
     ecs_world_t *world = it->world;
     box_chunk_stream_t *stream = it->ctx;
-    ecs_vec_t grids;
+    ecs_vec_t *grids = &stream->grids;
     int32_t i, count;
     box_chunk_stream_foci(world, &stream->now);
     count = ecs_vec_count(&stream->now);
@@ -1167,22 +1221,21 @@ static void BoxWorldChunkStream(
     ecs_os_memcpy(ecs_vec_grow_t(NULL, &stream->foci, box_chunk_focus_t, count),
         ecs_vec_first(&stream->now), ECS_SIZEOF(box_chunk_focus_t) * count);
 
-    ecs_vec_init_t(NULL, &grids, ecs_entity_t, 0);
+    ecs_vec_clear(grids);
     ecs_iter_t qit = ecs_each(world, ChunkGrid);
     while (ecs_each_next(&qit)) {
         for (i = 0; i < qit.count; i ++) {
-            *ecs_vec_append_t(NULL, &grids, ecs_entity_t) = qit.entities[i];
+            *ecs_vec_append_t(NULL, grids, ecs_entity_t) = qit.entities[i];
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&grids); i ++) {
-        ecs_entity_t grid = *ecs_vec_get_t(&grids, ecs_entity_t, i);
+    for (i = 0; i < ecs_vec_count(grids); i ++) {
+        ecs_entity_t grid = *ecs_vec_get_t(grids, ecs_entity_t, i);
         if (ecs_is_alive(world, grid) && !ecs_has_id(world, grid, EcsDisabled)) {
             box_chunk_update(world, stream, grid);
         }
     }
 
-    ecs_vec_fini_t(NULL, &grids, ecs_entity_t);
 done:
     return;
 }
@@ -1209,6 +1262,8 @@ static void box_chunk_stream_free(
     ecs_vec_fini_t(NULL, &stream->foci, box_chunk_focus_t);
     ecs_vec_fini_t(NULL, &stream->now, box_chunk_focus_t);
     ecs_vec_fini(NULL, &stream->own, ECS_SIZEOF(double) * 3);
+    ecs_vec_fini_t(NULL, &stream->ranges, box_chunk_range_t);
+    ecs_vec_fini_t(NULL, &stream->grids, ecs_entity_t);
     ecs_os_free(stream);
 }
 
@@ -1254,6 +1309,8 @@ void box_world_chunk_import(
     ecs_vec_init_t(NULL, &stream->foci, box_chunk_focus_t, 0);
     ecs_vec_init_t(NULL, &stream->now, box_chunk_focus_t, 0);
     ecs_vec_init(NULL, &stream->own, ECS_SIZEOF(double) * 3, 0);
+    ecs_vec_init_t(NULL, &stream->ranges, box_chunk_range_t, 0);
+    ecs_vec_init_t(NULL, &stream->grids, ecs_entity_t, 0);
     ECS_COMPONENT_DEFINE(world, ChunkGridGate);
     ECS_COMPONENT_DEFINE(world, ChunkGridState);
 
