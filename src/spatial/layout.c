@@ -1777,6 +1777,7 @@ static void layout_free(
         ecs_vec_fini_t(NULL, &ctx->roots, ecs_entity_t);
         ecs_vec_fini_t(NULL, &ctx->children, ecs_entity_t);
         ecs_vec_fini_t(NULL, &ctx->extents, float);
+        ecs_vec_fini_t(NULL, &ctx->links, layout_link_t);
         ecs_os_free(ctx);
     }
 }
@@ -1832,6 +1833,7 @@ void box_spatial_layout_init(
     ecs_vec_init_t(NULL, &ctx->roots, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &ctx->children, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &ctx->extents, float, 0);
+    ecs_vec_init_t(NULL, &ctx->links, layout_link_t, 0);
     ecs_singleton_set(world, LayoutContext, {ctx});
     ecs_observer(world, {.query.terms = {{.id = ecs_id(ShapeMesh)}},
                          .events = {EcsOnSet},
@@ -1843,7 +1845,7 @@ void box_spatial_layout_init(
                              ecs_id(Distribute), ecs_id(AttachmentFrame), ecs_id(ArrayInstance),
                              ecs_id(Position),   ecs_id(Rotation),        ecs_id(Scale),
                              ecs_id(ShapeMesh),  ecs_id(Box),             ecs_id(LayoutOutput),
-                             ecs_id(EcsParent),  ecs_pair(ecs_id(EcsIdentifier), EcsName)};
+                             ecs_id(EcsParent)};
     ecs_id_t tags[] = {ecs_pair(EcsChildOf, EcsWildcard), ecs_pair(EcsIsA, EcsWildcard),
                        EcsDisabled, EcsPrefab, ManualTransform, DynamicTransform};
     for (size_t i = 0; i < sizeof(components) / sizeof(components[0]); i++) {

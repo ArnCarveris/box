@@ -21,6 +21,13 @@ typedef struct PrototypeSource {
     ecs_entity_t entity; /**< The prototype entity */
 } PrototypeSource;
 
+/** An entity made from a prototype, found by its prototype and index when an array syncs */
+typedef struct layout_link_t {
+    ecs_entity_t key;    /**< The prototype the entity was made from */
+    int32_t index;       /**< Index of the entity in its array, 0 for a prototype copy */
+    ecs_entity_t entity; /**< The entity */
+} layout_link_t;
+
 /** A dependency between two nodes, held by both: in the deps of the node that read and in the
  * users of the node that was read from */
 typedef struct layout_edge_t {
@@ -78,6 +85,7 @@ typedef struct layout_ctx_t {
     ecs_vec_t roots;        /**< Arrays with changed content, sorted */
     ecs_vec_t children;     /**< Stack of the child lists of the nodes being solved */
     ecs_vec_t extents;      /**< Stack of the child extents of the arranges being solved */
+    ecs_vec_t links;        /**< Stack of the instances and copies of the arrays being synced */
     layout_node_t *current; /**< Node whose results are being computed */
     uint64_t epoch;         /**< Number of the current pass */
     int32_t solved;         /**< Nodes solved in the last pass */
