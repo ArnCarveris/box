@@ -11,13 +11,7 @@
 
 /** Components a slot of the material table reads */
 #define BOX_TRANSITION_MASK_TABLE \
-    ((1u << BOX_RENDER_TRANSITION_RGB) | (1u << BOX_RENDER_TRANSITION_ALPHA_CUTOFF) | \
-     (1u << BOX_RENDER_TRANSITION_PBR_MATERIAL) | (1u << BOX_RENDER_TRANSITION_EMISSIVE) | \
-     (1u << BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM) | \
-     (1u << BOX_RENDER_TRANSITION_TRANSMISSION) | (1u << BOX_RENDER_TRANSITION_CLEAR_COAT) | \
-     (1u << BOX_RENDER_TRANSITION_ANISOTROPY) | (1u << BOX_RENDER_TRANSITION_SHEEN) | \
-     (1u << BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION) | \
-     (1u << BOX_RENDER_TRANSITION_FRESNEL) | (1u << BOX_RENDER_TRANSITION_DISTORTION))
+    box_render_transition_mask(BOX_RENDER_TRANSITION_TABLE)
 
 /** Components the shading of a 2D shape reads: a 2D shape has no alpha test, transmission,
  * coat, anisotropy, sheen, diffuse transmission nor fresnel and its material words hold its

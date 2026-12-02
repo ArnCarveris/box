@@ -90,6 +90,7 @@ void box_transitions_table_resolve(
     box_transition_table_t *t)
 {
     ecs_entity_t src, base;
+    uint32_t materials = BOX_TRANSITION_MASK_TABLE;
     bool prefab, slot, shape, mesh, text;
     int32_t c, j;
     ecs_os_memset_t(t, 0, box_transition_table_t);
@@ -98,10 +99,10 @@ void box_transitions_table_resolve(
         goto done;
     }
 
-    for (c = 0; BOX_TRANSITION_MASK_TABLE >> c; c ++) {
+    for (c = 0; materials >> c; c ++) {
         box_render_transition_component_t component = (box_render_transition_component_t)c;
         src = 0;
-        if (!(BOX_TRANSITION_MASK_TABLE & (1u << c))) {
+        if (!(materials & (1u << c))) {
             continue;
         } else if (!box_transition_table_has(world, table, box_transitions_id(component), &src)) {
             t->absent |= 1u << c;

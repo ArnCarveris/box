@@ -2936,8 +2936,25 @@ typedef struct box_render_transition_field_t {
     uint16_t kind;                  /**< box_render_transition_kind_t */
 } box_render_transition_field_t;
 
-/** The fields of a transitionable component, the only description the resolver has of it */
+/** The extract keeps the per field range of the targets of a component: Position, Rotation
+ * and Scale, whose range bounds the world matrices a node renders with, BoxShadow and lights */
+#define BOX_RENDER_TRANSITION_RANGED (1u << 0)
+
+/** The component is a value of a slot of the material table */
+#define BOX_RENDER_TRANSITION_TABLE (1u << 1)
+
+/** The component is a material lobe that keeps a shape on the extended mesh shader while it
+ * leaves (box_render_transitions_leaving): Sheen, ClearCoat, SpecularAnisotropy,
+ * DiffuseTransmission, Fresnel and Distortion */
+#define BOX_RENDER_TRANSITION_LOBE (1u << 2)
+
+/** The description of a transitionable component, the one place that lists what each
+ * component is to the extract and the resolver */
 typedef struct box_render_transition_layout_t {
+    const ecs_entity_t *id;         /**< The component id */
+    uint32_t flags;                 /**< BOX_RENDER_TRANSITION_RANGED, _TABLE and _LOBE */
+    int32_t material;               /**< Offset of its value in box_draw_transition_material_t,
+                                     *   -1 for a component a material does not have */
     int32_t size;                   /**< Size of the component, at most
                                      *   BOX_RENDER_TRANSITION_VALUE */
     int32_t count;                  /**< Fields */
@@ -2990,10 +3007,10 @@ typedef struct box_render_transition_table_t {
                                      *   its size at least the count of nodes */
 } box_render_transition_table_t;
 
-/** Get the field layout of a transitionable component.
+/** Get the description of a transitionable component: its id, flags and field layout.
  *
  * @param component The component
- * @return The layout
+ * @return The description
  */
 const box_render_transition_layout_t* box_render_transition_layout(
     box_render_transition_component_t component);
@@ -3059,20 +3076,29 @@ bool box_render_transition_neutral(
     const void *target,
     void *out);
 
-/** Check whether the extract keeps the per field range of the targets of a component: a
- * transform component, a BoxShadow, a PointLight or a SpotLight.
+/** Get the components whose description has one of a set of flags.
+ *
+ * @param flags BOX_RENDER_TRANSITION_RANGED, _TABLE or _LOBE flags
+ * @return 1 << box_render_transition_component_t per component
+ */
+uint32_t box_render_transition_mask(
+    uint32_t flags);
+
+/** Check whether the description of a component has one of a set of flags.
  *
  * @param component The component
- * @return Whether it is one of them
+ * @param flags BOX_RENDER_TRANSITION_RANGED, _TABLE or _LOBE flags
+ * @return Whether it has one of them
  */
-bool box_render_transition_ranged(
-    box_render_transition_component_t component);
+bool box_render_transition_has(
+    box_render_transition_component_t component,
+    uint32_t flags);
 
 /** Widen the per field range of the targets of a transform component, a BoxShadow or a light
  * by what a CubicBezier can overshoot: from + (to - from) * e, e in the hull of 0, y1, y2 and 1,
  * is at most max(y1, y2) - 1 or -min(y1, y2) widths beyond it. Presets do not overshoot.
  *
- * @param component The component, nothing for one box_render_transition_ranged rejects
+ * @param component The component, nothing for one without BOX_RENDER_TRANSITION_RANGED
  * @param spec The transition of the start
  * @param lo The per field minimum, widened: three floats, four (offset_x, offset_y, blur and
  * spread) for a BoxShadow, two (intensity and range) for a PointLight and four (intensity,

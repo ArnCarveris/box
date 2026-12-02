@@ -176,36 +176,9 @@ void* box_draws_transition_value(
     box_draw_transition_material_t *material,
     box_render_transition_component_t component)
 {
-    void *result = NULL;
-    switch (component) {
-    case BOX_RENDER_TRANSITION_RGB: result = &material->color; break;
-    case BOX_RENDER_TRANSITION_ALPHA_CUTOFF: result = &material->cutoff; break;
-    case BOX_RENDER_TRANSITION_PBR_MATERIAL: result = &material->pbr; break;
-    case BOX_RENDER_TRANSITION_EMISSIVE: result = &material->emissive; break;
-    case BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM: result = &material->uv; break;
-    case BOX_RENDER_TRANSITION_TRANSMISSION: result = &material->transmission; break;
-    case BOX_RENDER_TRANSITION_CLEAR_COAT: result = &material->clear_coat; break;
-    case BOX_RENDER_TRANSITION_ANISOTROPY: result = &material->anisotropy; break;
-    case BOX_RENDER_TRANSITION_SHEEN: result = &material->sheen; break;
-    case BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION:
-        result = &material->diffuse_transmission;
-        break;
-    case BOX_RENDER_TRANSITION_FRESNEL: result = &material->fresnel; break;
-    case BOX_RENDER_TRANSITION_DISTORTION: result = &material->distortion; break;
-    case BOX_RENDER_TRANSITION_OPACITY: result = &material->opacity; break;
-    case BOX_RENDER_TRANSITION_TINT: result = &material->tint; break;
-    case BOX_RENDER_TRANSITION_BORDER: result = &material->border; break;
-    case BOX_RENDER_TRANSITION_POSITION:
-    case BOX_RENDER_TRANSITION_ROTATION:
-    case BOX_RENDER_TRANSITION_SCALE:
-    case BOX_RENDER_TRANSITION_BOX_SHADOW:
-    case BOX_RENDER_TRANSITION_POINT_LIGHT:
-    case BOX_RENDER_TRANSITION_SPOT_LIGHT:
-    case BOX_RENDER_TRANSITION_COMPONENTS:
-        break;
-    }
+    int32_t offset = box_render_transition_layout(component)->material;
 
-    return result;
+    return offset >= 0 ? ECS_OFFSET(material, offset) : NULL;
 }
 
 /** Get a component of a material transition, NULL when the material does not have it.

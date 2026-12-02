@@ -21,57 +21,10 @@ ECS_TAG_DECLARE(TransitionOpacity);
 ECS_TAG_DECLARE(TransitionBoxShadow);
 ECS_COMPONENT_DECLARE(RenderTransitionState);
 
-/** Material components whose transitions patch the material table and the 2D shading */
-static const box_render_transition_component_t box_transition_material_components[] = {
-    BOX_RENDER_TRANSITION_RGB,
-    BOX_RENDER_TRANSITION_ALPHA_CUTOFF,
-    BOX_RENDER_TRANSITION_PBR_MATERIAL,
-    BOX_RENDER_TRANSITION_EMISSIVE,
-    BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM,
-    BOX_RENDER_TRANSITION_TRANSMISSION,
-    BOX_RENDER_TRANSITION_CLEAR_COAT,
-    BOX_RENDER_TRANSITION_ANISOTROPY,
-    BOX_RENDER_TRANSITION_SHEEN,
-    BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION,
-    BOX_RENDER_TRANSITION_FRESNEL,
-    BOX_RENDER_TRANSITION_DISTORTION
-};
-
-/** Number of material components */
-#define BOX_TRANSITION_MATERIALS \
-    ((int32_t)(sizeof(box_transition_material_components) / \
-        sizeof(box_transition_material_components[0])))
-
 ecs_entity_t box_transitions_id(
     box_render_transition_component_t component)
 {
-    ecs_entity_t result = 0;
-    switch (component) {
-    case BOX_RENDER_TRANSITION_POSITION: result = ecs_id(Position); break;
-    case BOX_RENDER_TRANSITION_ROTATION: result = ecs_id(Rotation); break;
-    case BOX_RENDER_TRANSITION_SCALE: result = ecs_id(Scale); break;
-    case BOX_RENDER_TRANSITION_RGB: result = ecs_id(Rgb); break;
-    case BOX_RENDER_TRANSITION_OPACITY: result = ecs_id(Opacity); break;
-    case BOX_RENDER_TRANSITION_ALPHA_CUTOFF: result = ecs_id(AlphaCutoff); break;
-    case BOX_RENDER_TRANSITION_TINT: result = ecs_id(Tint); break;
-    case BOX_RENDER_TRANSITION_PBR_MATERIAL: result = ecs_id(PbrMaterial); break;
-    case BOX_RENDER_TRANSITION_EMISSIVE: result = ecs_id(Emissive); break;
-    case BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM: result = ecs_id(TextureTransform); break;
-    case BOX_RENDER_TRANSITION_TRANSMISSION: result = ecs_id(Transmission); break;
-    case BOX_RENDER_TRANSITION_CLEAR_COAT: result = ecs_id(ClearCoat); break;
-    case BOX_RENDER_TRANSITION_ANISOTROPY: result = ecs_id(SpecularAnisotropy); break;
-    case BOX_RENDER_TRANSITION_SHEEN: result = ecs_id(Sheen); break;
-    case BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION: result = ecs_id(DiffuseTransmission); break;
-    case BOX_RENDER_TRANSITION_FRESNEL: result = ecs_id(Fresnel); break;
-    case BOX_RENDER_TRANSITION_DISTORTION: result = ecs_id(Distortion); break;
-    case BOX_RENDER_TRANSITION_BOX_SHADOW: result = ecs_id(BoxShadow); break;
-    case BOX_RENDER_TRANSITION_BORDER: result = ecs_id(Border); break;
-    case BOX_RENDER_TRANSITION_POINT_LIGHT: result = ecs_id(PointLight); break;
-    case BOX_RENDER_TRANSITION_SPOT_LIGHT: result = ecs_id(SpotLight); break;
-    case BOX_RENDER_TRANSITION_COMPONENTS: break;
-    }
-
-    return result;
+    return *box_render_transition_layout(component)->id;
 }
 
 bool box_render_transition_component(
@@ -366,12 +319,12 @@ static bool box_transition_material_active(
     double time)
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
-    uint32_t live = n && time < n->until ? n->live : 0;
+    uint32_t live = n && time < n->until ? n->live & BOX_TRANSITION_MASK_TABLE : 0;
     bool result = false;
-    int32_t i;
-    for (i = 0; live && i < BOX_TRANSITION_MATERIALS && !result; i ++) {
-        result = (live & (1u << box_transition_material_components[i])) &&
-            box_render_transitions_active(s, node, box_transition_material_components[i], time);
+    int32_t c;
+    for (c = 0; (live >> c) && !result; c ++) {
+        result = (live & (1u << c)) &&
+            box_render_transitions_active(s, node, (box_render_transition_component_t)c, time);
     }
 
     return result;

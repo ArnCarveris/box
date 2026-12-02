@@ -42,7 +42,7 @@ static void box_transition_send(
 /** Set or widen the per field range of the targets of a transform component, a BoxShadow or
  * a light.
  *
- * @param component The component, nothing for one box_render_transition_ranged rejects
+ * @param component The component, nothing for one without BOX_RENDER_TRANSITION_RANGED
  * @param slot The slot of the component
  * @param value A target, in the layout of the component
  * @param reset Whether the range becomes the target alone
@@ -55,7 +55,7 @@ static void box_transition_range_add(
 {
     const box_render_transition_layout_t *layout;
     int32_t i;
-    if (!box_render_transition_ranged(component)) {
+    if (!box_render_transition_has(component, BOX_RENDER_TRANSITION_RANGED)) {
         goto done;
     }
 
@@ -116,24 +116,6 @@ static void box_transition_change(
     box_transition_send(p, node, component, slot, spec);
 }
 
-/** Check whether a component is a material lobe that keeps a shape on the extended mesh
- * shader while it leaves (box_render_transitions_leaving).
- *
- * @param component The component
- * @return Whether it is Sheen, ClearCoat, SpecularAnisotropy, DiffuseTransmission, Fresnel or
- * Distortion, which keeps the shape transmissive
- */
-static bool box_transition_lobe(
-    box_render_transition_component_t component)
-{
-    return component == BOX_RENDER_TRANSITION_SHEEN ||
-        component == BOX_RENDER_TRANSITION_CLEAR_COAT ||
-        component == BOX_RENDER_TRANSITION_ANISOTROPY ||
-        component == BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION ||
-        component == BOX_RENDER_TRANSITION_FRESNEL ||
-        component == BOX_RENDER_TRANSITION_DISTORTION;
-}
-
 /** Mark the shapes that read the material lobes of an entity as changed: the entity and its
  * IsA instances, down every level.
  *
@@ -177,7 +159,8 @@ void box_transitions_lobes_left(
     int32_t c;
     for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !leaving; c ++) {
         leaving = node->slots[c].leaving &&
-            box_transition_lobe((box_render_transition_component_t)c);
+            box_render_transition_has((box_render_transition_component_t)c,
+                BOX_RENDER_TRANSITION_LOBE);
     }
 
     if (leaving) {
@@ -257,7 +240,7 @@ void box_transitions_compare(
 
     if (slot->leaving) {
         s->leaving ++;
-    } else if (leaving && box_transition_lobe(component)) {
+    } else if (leaving && box_render_transition_has(component, BOX_RENDER_TRANSITION_LOBE)) {
         box_transition_lobe_left(world, s, e);
     }
 }
@@ -299,7 +282,8 @@ void box_transitions_advance(
             slot->present = false;
             slot->leaving = false;
             box_transitions_track(node, (box_render_transition_component_t)c);
-            lobe_left |= box_transition_lobe((box_render_transition_component_t)c);
+            lobe_left |= box_render_transition_has(
+                (box_render_transition_component_t)c, BOX_RENDER_TRANSITION_LOBE);
         }
     }
 
