@@ -180,28 +180,28 @@ static void box_shape_resolve(
 /** Write a resolved shape to the ShapeMesh of an entity, which takes over its reference.
  *
  * ShapeMesh comes with the shape through the With trait, so the value is written in place
- * without moving the entity, which also holds while the entity is being instantiated. An
- * inherited value that resolves to the ShapeMesh the instance already has is left alone.
+ * without moving the entity, which also holds while the entity is being instantiated. A
+ * value that resolves to the ShapeMesh the entity already has is left alone.
  *
  * @param world The world
  * @param stage The stage for structural changes
  * @param shape The shape
  * @param e The entity
  * @param resolved The resolved value
- * @param inherited True when the shape value is inherited from a base
  */
 static void box_shape_write(
     ecs_world_t *world,
     ecs_world_t *stage,
     const box_shape_t *shape,
     ecs_entity_t e,
-    ShapeMesh *resolved,
-    bool inherited)
+    ShapeMesh *resolved)
 {
     box_surface_materials_apply(world, e, resolved);
     ShapeMesh *dst = ecs_get_mut(world, e, ShapeMesh);
-    bool same = dst && inherited && dst->mesh == resolved->mesh &&
+    bool same = dst && dst->mesh == resolved->mesh &&
+        dst->render_mesh == resolved->render_mesh &&
         glm_vec3_eqv(dst->scale, resolved->scale) &&
+        glm_vec3_eqv(dst->min, resolved->min) && glm_vec3_eqv(dst->max, resolved->max) &&
         !ecs_os_memcmp_t(&dst->surface, &resolved->surface, box_surface_data_t);
     if (same) {
         box_shape_mesh_release(shape->cache, resolved);
@@ -224,7 +224,7 @@ void box_shape_apply(
 {
     ShapeMesh resolved;
     box_shape_resolve_value(world, shape, value, &resolved);
-    box_shape_write(world, stage, shape, e, &resolved, false);
+    box_shape_write(world, stage, shape, e, &resolved);
 }
 
 /** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
@@ -393,7 +393,7 @@ static void box_shape_on_set(
         ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
         box_shape_resolve(it, shape, resolved);
         for (int32_t i = 0; i < count; i ++) {
-            box_shape_write(it->world, it->stage, shape, entities[i], &resolved[i], !self);
+            box_shape_write(it->world, it->stage, shape, entities[i], &resolved[i]);
         }
 
         ecs_os_free(resolved);

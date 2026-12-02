@@ -168,6 +168,34 @@ void box_mesh_bounds(
     }
 }
 
+uint32_t box_mesh_check(
+    const box_mesh_t *mesh)
+{
+    uint32_t result = 0;
+    uint32_t count = (uint32_t)mesh->vertex_count;
+    for (int32_t i = 0; i + 2 < mesh->index_count; i += 3) {
+        uint32_t a = mesh->indices[i], b = mesh->indices[i + 1], c = mesh->indices[i + 2];
+        if (a >= count || b >= count || c >= count) {
+            result |= BoxMeshIndexOutOfRange;
+            continue;
+        }
+
+        vec3 ab, ac, normal;
+        glm_vec3_sub(mesh->vertices[b].position, mesh->vertices[a].position, ab);
+        glm_vec3_sub(mesh->vertices[c].position, mesh->vertices[a].position, ac);
+        glm_vec3_cross(ab, ac, normal);
+        for (int32_t j = 0; j < 3; j ++) {
+            if (!isfinite(normal[j])) {
+                result |= BoxMeshNotFinite;
+            } else if (fabsf(normal[j]) > 1e-10f) {
+                result |= (uint32_t)BoxMeshNormalX << j;
+            }
+        }
+    }
+
+    return result;
+}
+
 void box_mesh_facet(
     box_mesh_t *mesh)
 {

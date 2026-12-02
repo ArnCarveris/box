@@ -250,6 +250,16 @@ const box_mesh_t* box_mesh_cache_get(
     const box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Get the box_mesh_check flags of a cached mesh, computed once when it is generated.
+ *
+ * @param cache The cache
+ * @param handle The mesh handle
+ * @return The flags, 0 when the handle is not alive
+ */
+uint32_t box_mesh_cache_check(
+    const box_mesh_cache_t *cache,
+    uint32_t handle);
+
 /** Get the number of meshes alive in the cache.
  *
  * @param cache The cache
@@ -400,6 +410,25 @@ void box_mesh_fini(
  */
 void box_mesh_bounds(
     box_mesh_t *mesh);
+
+/** Flags of the check of the triangles of a mesh (box_mesh_check) */
+typedef enum box_mesh_check_t {
+    BoxMeshIndexOutOfRange = 1 << 0, /**< A triangle has an index out of range */
+    BoxMeshNotFinite = 1 << 1,       /**< A triangle has a vertex that is not finite */
+    BoxMeshNormalX = 1 << 2,         /**< A triangle has a normal with an X component */
+    BoxMeshNormalY = 1 << 3,         /**< A triangle has a normal with a Y component */
+    BoxMeshNormalZ = 1 << 4          /**< A triangle has a normal with a Z component */
+} box_mesh_check_t;
+
+/** Check the triangles of a mesh: indices in range, finite vertices and the axes along which
+ * any triangle has a normal component. A scale keeps a triangle visible when it keeps such a
+ * component: the X component of a normal scales with sy * sz, and likewise for Y and Z.
+ *
+ * @param mesh The mesh
+ * @return The box_mesh_check_t flags of the mesh
+ */
+uint32_t box_mesh_check(
+    const box_mesh_t *mesh);
 
 /** Replace a mesh with unshared vertices per triangle that carry the face normal.
  *

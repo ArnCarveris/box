@@ -22,6 +22,7 @@ typedef struct box_mesh_entry_t {
                                        *   requested; lod[0] is not used */
     uint32_t source;          /**< Referenced source of a resolved mesh with levels of
                                *   detail, value its surface without assets; 0 for none */
+    uint32_t check;           /**< box_mesh_check flags of the mesh */
 } box_mesh_entry_t;
 
 /** Mesh cache and shape registry */
@@ -215,7 +216,8 @@ static uint32_t box_mesh_cache_insert(
             .key = ecs_os_memdup(key, shape->desc.key_size),
             .hash = hash,
             .generation = entry->generation + 1,
-            .next = head ? (uint32_t)*head : 0
+            .next = head ? (uint32_t)*head : 0,
+            .check = box_mesh_check(&mesh)
         };
         if (head) {
             *head = handle;
@@ -386,6 +388,19 @@ const box_mesh_t* box_mesh_cache_get(
     box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
     if (entry && entry->shape) {
         result = &entry->mesh;
+    }
+
+    return result;
+}
+
+uint32_t box_mesh_cache_check(
+    const box_mesh_cache_t *cache,
+    uint32_t handle)
+{
+    uint32_t result = 0;
+    box_mesh_entry_t *entry = box_mesh_cache_entry(cache, handle);
+    if (entry && entry->shape) {
+        result = entry->check;
     }
 
     return result;
