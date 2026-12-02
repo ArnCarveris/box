@@ -68,11 +68,12 @@ static ECS_COMPONENT_DECLARE(RenderTexturePreviews);
 
 /** Free the state of the previews.
  *
- * @param p The state, may be NULL
+ * @param ptr The state, may be NULL
  */
 static void box_render_previews_free(
-    box_render_previews_t *p)
+    void *ptr)
 {
+    box_render_previews_t *p = ptr;
     int32_t i;
     if (!p) {
         goto done;
@@ -97,52 +98,6 @@ static void box_render_previews_free(
     ecs_os_free(p);
 done:
     return;
-}
-
-/** Free the states of the singletons.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_texture_previews_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderTexturePreviews *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_render_previews_free(values[i].previews);
-        values[i].previews = NULL;
-    }
-}
-
-/** Move the states of the singletons.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_texture_previews_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderTexturePreviews *d = dst;
-    RenderTexturePreviews *s = src;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        if (d[i].previews != s[i].previews) {
-            box_render_texture_previews_dtor(&d[i], 1, ti);
-        }
-
-        d[i].previews = s[i].previews;
-        s[i].previews = NULL;
-    }
 }
 
 /** Get the state of the previews of a world.
@@ -823,11 +778,7 @@ void box_render_texture_previews_init(
     ecs_set_name_prefix(world, "Render");
     ECS_COMPONENT_DEFINE(world, RenderTexturePreviews);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, RenderTexturePreviews, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_render_texture_previews_dtor,
-        .move = box_render_texture_previews_move
-    });
+    box_state_hooks(world, RenderTexturePreviews, box_render_previews_free);
     ecs_map_init(&p->previews, NULL);
     ecs_vec_init_t(NULL, &p->kept, box_render_texture_read_t, 0);
     ecs_vec_init_t(NULL, &p->delivered, box_render_texture_read_t, 0);

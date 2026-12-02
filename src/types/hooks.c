@@ -168,11 +168,11 @@ static void box_owned_move(
     }
 }
 
-/** Free the owned member list when the component's type info goes away.
+/** Free the context of hooks or of an observer when it goes away.
  *
- * @param ctx The owned member list
+ * @param ctx The context
  */
-static void box_owned_hooks_free(
+static void box_hooks_ctx_free(
     void *ctx)
 {
     ecs_os_free(ctx);
@@ -203,8 +203,139 @@ void box_types_owned_hooks(
         .copy = box_owned_copy,
         .move = box_owned_move,
         .lifecycle_ctx = owned,
-        .lifecycle_ctx_free = box_owned_hooks_free
+        .lifecycle_ctx_free = box_hooks_ctx_free
     });
+}
+
+/** The function that frees the state of a component, stored as the lifecycle context of its
+ * hooks */
+typedef struct box_state_hooks_t {
+    ecs_ctx_free_t free; /**< Frees the state */
+} box_state_hooks_t;
+
+/** Free the state the first member of each value points to.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info, its lifecycle ctx the box_state_hooks_t
+ */
+static void box_state_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    const box_state_hooks_t *h = ti->hooks.lifecycle_ctx;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        void **state = ECS_ELEM(ptr, ti->size, i);
+        if (*state) {
+            h->free(*state);
+            *state = NULL;
+        }
+    }
+}
+
+/** Hand the state of each value over to the destination, freeing the state it replaces.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info, its lifecycle ctx the box_state_hooks_t
+ */
+static void box_state_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    const box_state_hooks_t *h = ti->hooks.lifecycle_ctx;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        void **dst = ECS_ELEM(dst_ptr, ti->size, i);
+        void **src = ECS_ELEM(src_ptr, ti->size, i);
+        if (dst == src) {
+            continue;
+        }
+
+        if (*dst && *dst != *src) {
+            h->free(*dst);
+        }
+
+        ecs_os_memcpy(dst, src, ti->size);
+        *src = NULL;
+    }
+}
+
+void box_types_state_hooks(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    ecs_ctx_free_t free)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, component);
+    box_state_hooks_t *h = ecs_os_malloc_t(box_state_hooks_t);
+    ecs_assert(ti != NULL, ECS_INVALID_PARAMETER, NULL);
+    ecs_assert(ti->size >= ECS_SIZEOF(void*), ECS_INVALID_PARAMETER,
+        "the first member of a state component is a pointer");
+    ecs_assert(free != NULL, ECS_INVALID_PARAMETER, NULL);
+    (void)ti;
+    h->free = free;
+    ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
+        .ctor = flecs_default_ctor,
+        .dtor = box_state_dtor,
+        .move = box_state_move,
+        .lifecycle_ctx = h,
+        .lifecycle_ctx_free = box_hooks_ctx_free
+    });
+}
+
+void* box_types_state(
+    const ecs_world_t *world,
+    ecs_entity_t component)
+{
+    const void *value = component && ecs_is_alive(world, component)
+        ? ecs_get_id(world, component, component) : NULL;
+
+    return value ? *(void*const*)value : NULL;
+}
+
+/** The singleton whose state an observer reads and the callback it runs */
+typedef struct box_state_observer_t {
+    ecs_entity_t component;     /**< The singleton */
+    ecs_iter_action_t callback; /**< The callback, run with the state as it->ctx */
+} box_state_observer_t;
+
+/** Run the callback of a state observer with the state, when the world still has it.
+ *
+ * @param it The observer iterator, its callback_ctx the box_state_observer_t
+ */
+static void box_state_observer_invoke(
+    ecs_iter_t *it)
+{
+    const box_state_observer_t *o = it->callback_ctx;
+    void *state = box_types_state(it->world, o->component);
+    if (state) {
+        it->ctx = state;
+        o->callback(it);
+    }
+}
+
+ecs_entity_t box_types_state_observer(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    const ecs_observer_desc_t *desc)
+{
+    ecs_observer_desc_t d = *desc;
+    box_state_observer_t *o = ecs_os_malloc_t(box_state_observer_t);
+    ecs_assert(desc->callback != NULL, ECS_INVALID_PARAMETER, NULL);
+    ecs_assert(!desc->ctx && !desc->callback_ctx && !desc->run, ECS_INVALID_PARAMETER,
+        "a state observer gets the state as its ctx");
+    o->component = component;
+    o->callback = desc->callback;
+    d.callback = box_state_observer_invoke;
+    d.callback_ctx = o;
+    d.callback_ctx_free = box_hooks_ctx_free;
+
+    return ecs_observer_init(world, &d);
 }
 
 /** Construct values as copies of the default value in the ctx of the hooks.

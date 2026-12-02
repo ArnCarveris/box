@@ -244,6 +244,72 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Install the lifecycle hooks of component T, whose first member is a pointer to state it
+ * owns; C only:
+ *
+ *     box_state_hooks(world, TextRegistry, box_text_state_free);
+ */
+#define box_state_hooks(world, T, free)\
+    box_types_state_hooks(world, ecs_id(T), free)
+
+/** Install ctor, dtor and move hooks for a component whose first member is a pointer to state
+ * it owns, the way modules keep their state in a singleton.
+ *
+ * The ctor zeroes a value, the dtor frees the state of a value with free, and a move hands the
+ * state over. The other members must be trivially copyable. Must be called before the
+ * component is used.
+ *
+ * @param world The world
+ * @param component The component
+ * @param free Frees the state, called only with a non-NULL state
+ */
+void box_types_state_hooks(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    ecs_ctx_free_t free);
+
+/** The state a singleton T with box_state_hooks owns; C only:
+ *
+ *     box_text_state_t *s = box_state(world, TextRegistry);
+ */
+#define box_state(world, T)\
+    box_types_state(world, ecs_id(T))
+
+/** Get the state a singleton with box_types_state_hooks owns.
+ *
+ * @param world The world
+ * @param component The singleton, 0 before its module was imported in any world
+ * @return The state, NULL when the world has no such singleton
+ */
+void* box_types_state(
+    const ecs_world_t *world,
+    ecs_entity_t component);
+
+/** Create an observer that runs with the state of singleton T as it->ctx; C only:
+ *
+ *     box_state_observer(world, RenderDraws, { .query.terms = {{ ecs_id(Text) }},
+ *         .events = { EcsOnRemove }, .callback = OnTextRemove });
+ */
+#define box_state_observer(world, T, ...)\
+    box_types_state_observer(world, ecs_id(T), &(ecs_observer_desc_t)__VA_ARGS__)
+
+/** Create an observer that reads the state of a singleton with box_types_state_hooks each time
+ * it runs and passes it to its callback as it->ctx.
+ *
+ * The observer does nothing once the world no longer has the state, so a module's observers
+ * never see its freed state while the world is deleted. The descriptor sets neither ctx,
+ * callback_ctx nor run.
+ *
+ * @param world The world
+ * @param component The singleton
+ * @param desc The observer
+ * @return The observer
+ */
+ecs_entity_t box_types_state_observer(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    const ecs_observer_desc_t *desc);
+
 /** Construct every new value of reflected component T as a copy of a default value; C only:
  *
  *     box_types_default(world, Camera, { .fov = 60, .near_ = 0.1f, .far_ = 1000 });

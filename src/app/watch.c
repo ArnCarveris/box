@@ -428,11 +428,12 @@ static void box_watch_pass_free(
 
 /** Free a registry.
  *
- * @param w The registry
+ * @param ptr The registry
  */
 static void box_file_watch_free(
-    box_file_watch_t *w)
+    void *ptr)
 {
+    box_file_watch_t *w = ptr;
     int32_t i;
     box_watch_kind_t *kinds = ecs_vec_first(&w->kinds);
     for (i = 0; i < ecs_vec_count(&w->kinds); i ++) {
@@ -465,44 +466,6 @@ static void box_file_watch_free(
     ecs_vec_fini_t(NULL, &w->notify, box_watch_ref_t);
     ecs_os_free(w->last);
     ecs_os_free(w);
-}
-
-/** Free the registry of a FileWatchRegistry singleton.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_file_watch_registry_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    FileWatchRegistry *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (r[i].watch) {
-            box_file_watch_free(r[i].watch);
-        }
-    }
-}
-
-/** Move a FileWatchRegistry singleton.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_file_watch_registry_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
 }
 
 /** Get the registry of a world.
@@ -908,11 +871,7 @@ void box_file_watch_init(
     ecs_world_t *world)
 {
     ECS_COMPONENT_DEFINE(world, FileWatchRegistry);
-    ecs_set_hooks(world, FileWatchRegistry, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_file_watch_registry_dtor,
-        .move = box_file_watch_registry_move
-    });
+    box_state_hooks(world, FileWatchRegistry, box_file_watch_free);
 
     box_file_watch_t *w = ecs_os_calloc_t(box_file_watch_t);
     ecs_vec_init_t(NULL, &w->kinds, box_watch_kind_t, 0);

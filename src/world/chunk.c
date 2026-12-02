@@ -253,11 +253,12 @@ static void box_chunk_state_clear(
 
 /** Free a grid state.
  *
- * @param state The state, may be NULL
+ * @param ptr The state, may be NULL
  */
 static void box_chunk_state_free(
-    box_chunk_state_t *state)
+    void *ptr)
 {
+    box_chunk_state_t *state = ptr;
     if (state) {
         box_chunk_state_clear(state);
         ecs_map_fini(&state->cells);
@@ -265,43 +266,6 @@ static void box_chunk_state_free(
         ecs_vec_fini_t(NULL, &state->work, box_chunk_work_t);
         ecs_os_free(state);
     }
-}
-
-/** Destruct ChunkGridState values, freeing their cells.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_chunk_state_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ChunkGridState *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_chunk_state_free(values[i].state);
-        values[i].state = NULL;
-    }
-}
-
-/** Move ChunkGridState values, leaving the source empty.
- *
- * @param dst The destination
- * @param src The source
- * @param count Number of components
- * @param ti Type info
- */
-static void box_chunk_state_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
 }
 
 /** Construct ChunkGrid values with the default cell size, ring, hysteresis and budget.
@@ -1321,11 +1285,7 @@ void box_world_chunk_import(
         .ctx = stream,
         .ctx_free = box_chunk_stream_free
     });
-    ecs_set_hooks(world, ChunkGridState, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_chunk_state_dtor,
-        .move = box_chunk_state_move
-    });
+    box_state_hooks(world, ChunkGridState, box_chunk_state_free);
 
     ecs_add_pair(world, ecs_id(ChunkGrid), EcsWith, ecs_id(ChunkGridState));
     ecs_add_pair(world, ecs_id(ChunkGrid), EcsWith, ecs_id(ChunkGridStatus));

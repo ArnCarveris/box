@@ -57,11 +57,12 @@ done:
 
 /** Free the registry of a world.
  *
- * @param s The registry
+ * @param ptr The registry
  */
 static void box_text_state_free(
-    box_text_state_t *s)
+    void *ptr)
 {
+    box_text_state_t *s = ptr;
     ecs_map_iter_t it = ecs_map_iter(&s->fonts);
     while (ecs_map_next(&it)) {
         box_text_font_free(s, ecs_map_ptr(&it));
@@ -77,44 +78,6 @@ static void box_text_state_free(
     ecs_vec_fini_t(NULL, &s->styles, box_text_style_t);
     ecs_vec_fini_t(NULL, &s->edges, box_text_style_t);
     ecs_os_free(s);
-}
-
-/** Free the registries of TextRegistry values.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_text_registry_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextRegistry *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (r[i].state) {
-            box_text_state_free(r[i].state);
-        }
-    }
-}
-
-/** Move TextRegistry values, the source no longer owns its registry.
- *
- * @param dst The destination values
- * @param src The source values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_text_registry_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
 }
 
 /** Lay out every set Text.
@@ -588,11 +551,7 @@ void BoxTextImport(
         BOX_OWNED_VEC(TextGlyphs, carets, box_text_caret_t),
         BOX_OWNED_VEC(TextGlyphs, rows, box_text_row_t));
     ECS_COMPONENT_DEFINE(world, TextRegistry);
-    ecs_set_hooks(world, TextRegistry, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_text_registry_dtor,
-        .move = box_text_registry_move
-    });
+    box_state_hooks(world, TextRegistry, box_text_state_free);
     ecs_set_name_prefix(world, NULL);
     ecs_add_pair(world, ecs_id(Text), EcsWith, ecs_id(TextGlyphs));
     ecs_add_pair(world, ecs_id(Text), EcsWith, ecs_id(TextBounds));

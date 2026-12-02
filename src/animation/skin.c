@@ -22,37 +22,23 @@ typedef struct SkinWorld {
 
 static ECS_COMPONENT_DECLARE(SkinWorld);
 
-/** Free the bakes of a world with its singleton.
+/** Free the bakes of a world.
  *
- * @param ptr The singletons
- * @param count Their number
- * @param ti The type info
+ * @param ptr The bakes
  */
-static void box_skin_world_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_skin_world_free(
+    void *ptr)
 {
-    SkinWorld *w = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_skin_world_t *s = w[i].state;
-        if (!s) {
-            continue;
-        }
-
-        ecs_map_iter_t it = ecs_map_iter(&s->bakes);
-        while (ecs_map_next(&it)) {
-            box_skin_bake_t *bake = ecs_map_ptr(&it);
-            box_skin_bake_fini(bake);
-            ecs_os_free(bake);
-        }
-
-        ecs_map_fini(&s->bakes);
-        ecs_os_free(s);
-        w[i].state = NULL;
+    box_skin_world_t *s = ptr;
+    ecs_map_iter_t it = ecs_map_iter(&s->bakes);
+    while (ecs_map_next(&it)) {
+        box_skin_bake_t *bake = ecs_map_ptr(&it);
+        box_skin_bake_fini(bake);
+        ecs_os_free(bake);
     }
+
+    ecs_map_fini(&s->bakes);
+    ecs_os_free(s);
 }
 
 /** Get the bakes of a world.
@@ -449,10 +435,7 @@ void box_skin_import(
     ecs_add_pair(world, ecs_id(Skin), EcsOnInstantiate, EcsInherit);
 
     ECS_COMPONENT_DEFINE(world, SkinWorld);
-    ecs_set_hooks(world, SkinWorld, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_skin_world_dtor
-    });
+    box_state_hooks(world, SkinWorld, box_skin_world_free);
     ecs_singleton_set(world, SkinWorld, { .state = s });
 
     s->query = ecs_query(world, {

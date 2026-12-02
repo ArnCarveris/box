@@ -30,50 +30,12 @@ ECS_DECLARE(RenderSubmit);
 
 /** Stop the render thread and free the ring.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The ring
  */
-static void box_render_ring_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_render_ring_release(
+    void *ptr)
 {
-    RenderRing *rings = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (rings[i].ring) {
-            box_render_ring_free(rings[i].ring);
-        }
-    }
-}
-
-/** Move the ring to another component.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_ring_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderRing *d = dst;
-    RenderRing *s = src;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        if (d[i].ring && d[i].ring != s[i].ring) {
-            box_render_ring_free(d[i].ring);
-        }
-
-        d[i].ring = s[i].ring;
-        s[i].ring = NULL;
-    }
+    box_render_ring_free(ptr);
 }
 
 /** Get the packet ring of a world.
@@ -679,11 +641,7 @@ void BoxRenderImport(
     ECS_META_COMPONENT(world, ImpostorBudget);
     ECS_META_COMPONENT(world, ImpostorChannel);
 
-    ecs_set_hooks(world, RenderRing, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_render_ring_dtor,
-        .move = box_render_ring_move
-    });
+    box_state_hooks(world, RenderRing, box_render_ring_release);
 
     RenderExtract = ecs_entity(world, { .name = "Extract" });
     ecs_add_id(world, RenderExtract, EcsPhase);

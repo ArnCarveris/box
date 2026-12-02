@@ -146,77 +146,38 @@ static void box_impostor_free(
     ecs_os_free(imp);
 }
 
-/** Free the impostor states of the singletons.
+/** Free the impostor state.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The state
  */
-static void box_render_impostors_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_render_impostors_free(
+    void *ptr)
 {
-    RenderImpostors *c = ptr;
-    int32_t i, j;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_impostors_t *s = c[i].impostors;
-        if (!s) {
-            continue;
-        }
-
-        ecs_map_iter_t it = ecs_map_iter(&s->impostors);
-        while (ecs_map_next(&it)) {
-            box_impostor_free(s, ecs_map_ptr(&it));
-        }
-
-        for (j = 0; j < ecs_vec_count(&s->reads); j ++) {
-            ecs_os_free(ecs_vec_get_t(&s->reads, box_impostor_read_t, j)->path);
-        }
-
-        ecs_map_fini(&s->impostors);
-        it = ecs_map_iter(&s->watched);
-        while (ecs_map_next(&it)) {
-            box_impostor_watch_t *w = ecs_map_ptr(&it);
-            ecs_vec_fini_t(NULL, &w->refs, box_impostor_ref_t);
-            ecs_os_free(w);
-        }
-
-        ecs_map_fini(&s->watched);
-        ecs_map_fini(&s->members);
-        ecs_vec_fini_t(NULL, &s->sent, uint32_t);
-        ecs_vec_fini_t(NULL, &s->released, uint32_t);
-        ecs_vec_fini_t(NULL, &s->reads, box_impostor_read_t);
-        ecs_os_free(s);
-        c[i].impostors = NULL;
+    box_impostors_t *s = ptr;
+    int32_t j;
+    ecs_map_iter_t it = ecs_map_iter(&s->impostors);
+    while (ecs_map_next(&it)) {
+        box_impostor_free(s, ecs_map_ptr(&it));
     }
-}
 
-/** Move impostor states to other singletons.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_render_impostors_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RenderImpostors *d = dst;
-    RenderImpostors *s = src;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        if (d[i].impostors != s[i].impostors) {
-            box_render_impostors_dtor(&d[i], 1, ti);
-        }
-
-        d[i].impostors = s[i].impostors;
-        s[i].impostors = NULL;
+    for (j = 0; j < ecs_vec_count(&s->reads); j ++) {
+        ecs_os_free(ecs_vec_get_t(&s->reads, box_impostor_read_t, j)->path);
     }
+
+    ecs_map_fini(&s->impostors);
+    it = ecs_map_iter(&s->watched);
+    while (ecs_map_next(&it)) {
+        box_impostor_watch_t *w = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, &w->refs, box_impostor_ref_t);
+        ecs_os_free(w);
+    }
+
+    ecs_map_fini(&s->watched);
+    ecs_map_fini(&s->members);
+    ecs_vec_fini_t(NULL, &s->sent, uint32_t);
+    ecs_vec_fini_t(NULL, &s->released, uint32_t);
+    ecs_vec_fini_t(NULL, &s->reads, box_impostor_read_t);
+    ecs_os_free(s);
 }
 
 /** Get the impostor state of a world.
@@ -1666,11 +1627,7 @@ void box_render_impostors_init(
     ecs_set_name_prefix(world, "Render");
     ECS_COMPONENT_DEFINE(world, RenderImpostors);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, RenderImpostors, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_render_impostors_dtor,
-        .move = box_render_impostors_move
-    });
+    box_state_hooks(world, RenderImpostors, box_render_impostors_free);
 
     box_types_default(world, Impostor, {
         .frames = 8,

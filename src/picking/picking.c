@@ -19,33 +19,20 @@ ECS_TAG_DECLARE(Hovered);
 ECS_TAG_DECLARE(Pressed);
 ECS_TAG_DECLARE(PickThrough);
 
-/** Release the state of the module with the futures still waiting for a wheel movement.
+/** Free the state of the module with the futures still waiting for a wheel movement.
  *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
+ * @param ptr The state
  */
-static void box_pick_state_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
+static void box_pick_state_free(
+    void *ptr)
 {
-    PickingState *ps = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        box_pick_state_t *st = ps[i].state;
-        if (!st) {
-            continue;
-        }
-
-        ecs_vec_fini_t(NULL, &st->emits, box_input_emit_t);
-        ecs_vec_fini_t(NULL, &st->candidates, box_pick_candidate_t);
-        box_waiters_fini(&st->waiters);
-        ecs_vec_fini_t(NULL, &st->roots, ecs_entity_t);
-        box_pick_meshes_fini(st);
-        ecs_os_free(st);
-    }
+    box_pick_state_t *st = ptr;
+    ecs_vec_fini_t(NULL, &st->emits, box_input_emit_t);
+    ecs_vec_fini_t(NULL, &st->candidates, box_pick_candidate_t);
+    box_waiters_fini(&st->waiters);
+    ecs_vec_fini_t(NULL, &st->roots, ecs_entity_t);
+    box_pick_meshes_fini(st);
+    ecs_os_free(st);
 }
 
 /** Queue an event of the frame until the picks of the frame can run.
@@ -685,11 +672,7 @@ void BoxPickingImport(
     ecs_set_name_prefix(world, "Picking");
     ECS_COMPONENT_DEFINE(world, PickingState);
     ecs_set_name_prefix(world, NULL);
-    ecs_set_hooks(world, PickingState, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_pick_state_dtor,
-        .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
-    });
+    box_state_hooks(world, PickingState, box_pick_state_free);
 
     box_pick_state_t *st = ecs_os_calloc_t(box_pick_state_t);
     st->screen = box_input_screen(world);
