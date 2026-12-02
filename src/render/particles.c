@@ -1321,6 +1321,23 @@ static void box_particles_light_write(
     }
 }
 
+/** Append a pool to the particle pools of a packet, which then runs the particle shaders.
+ *
+ * @param p The packet
+ * @return The pool, not initialized
+ */
+static box_render_particle_pool_t* box_particles_packet_pool(
+    box_render_packet_t *p)
+{
+    box_render_particle_pool_t *result = ecs_vec_append_t(
+        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_SIM);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_CULL);
+    box_render_packet_use(p, BOX_RENDER_SHADER_PARTICLE_DRAW);
+
+    return result;
+}
+
 /** Account the frame of one emitter and add its pool to the packet when it has particles.
  *
  * A paused emitter ages and moves nothing and spawns nothing, a stopped one ages its particles
@@ -1477,8 +1494,7 @@ static void box_particles_emitter(
         goto done;
     }
 
-    box_render_particle_pool_t *entry = ecs_vec_append_t(
-        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_particle_pool_t *entry = box_particles_packet_pool(p);
     ecs_os_memset_t(entry, 0, box_render_particle_pool_t);
     entry->entity = e;
     entry->scene = scene;
@@ -1594,8 +1610,7 @@ static bool box_particles_linger(
     }
 
     box_render_packet_reserve(p, 0, &slots);
-    box_render_particle_pool_t *entry = ecs_vec_append_t(
-        NULL, &p->particles, box_render_particle_pool_t);
+    box_render_particle_pool_t *entry = box_particles_packet_pool(p);
     *entry = pool->entry;
     box_particles_block_shift(pool, f->origin, &entry->block);
     entry->clear = false;
@@ -1936,20 +1951,6 @@ int32_t box_render_particles_live(
         : NULL;
 
     return pool && !pool->kept ? pool->live : 0;
-}
-
-bool box_render_particles_use(
-    const box_render_packet_t *p,
-    uint32_t handle)
-{
-    bool result = false;
-    if (handle == BOX_RENDER_SHADER_PARTICLE_SIM ||
-        handle == BOX_RENDER_SHADER_PARTICLE_CULL || handle == BOX_RENDER_SHADER_PARTICLE_DRAW)
-    {
-        result = ecs_vec_count(&p->particles) != 0;
-    }
-
-    return result;
 }
 
 void box_render_particles_curve_stats(

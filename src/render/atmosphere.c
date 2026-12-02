@@ -683,22 +683,24 @@ static void box_atmos_view_clouds(
  * @param world The world
  * @param lights The state of the light extract
  * @param s The LUTs of the scene of the view
- * @param origin Render origin of the frame
+ * @param p The packet, records that it runs the atmosphere shader
  * @param v The view
  */
 static void box_atmos_view(
     const ecs_world_t *world,
     const void *lights,
     const box_atmos_scene_t *s,
-    const double *origin,
+    box_render_packet_t *p,
     box_render_view_t *v)
 {
+    const double *origin = p->origin;
     const Atmosphere *value = &s->value;
     box_render_view_atmos_t *out = &v->atmos;
     float camera_y = (float)(origin[1] + (double)v->camera_transform[3][1]);
     float scale = value->night_intensity;
     ecs_os_memset_t(out, 0, box_render_view_atmos_t);
     v->atmosphere = s->luts.handle;
+    box_render_packet_use(p, BOX_RENDER_SHADER_ATMOSPHERE);
     if (!box_render_lights_atmos_sun(lights, v->scene, out->sun, out->sun_color)) {
         glm_vec3_copy((vec3){0, -1, 0}, out->sun);
         glm_vec3_zero(out->sun_color);
@@ -847,6 +849,8 @@ static void box_atmos_view_planets(
     }
 
     for (i = 0; i < count; i ++) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_ATMOSPHERE);
+        box_render_packet_use(p, BOX_RENDER_SHADER_PLANET_ATMOSPHERE);
         box_atmos_planet_record(lights, ecs_vec_get_t(&a->planet_luts, box_atmos_planet_t,
             order[i].index), ecs_vec_append_t(NULL, &p->planet_atmospheres,
                 box_render_planet_atmos_t));
@@ -883,6 +887,7 @@ static void box_atmos_planet_lights(
         box_render_planet_light_t *out = ecs_vec_append_t(
             NULL, &p->planet_lights, box_render_planet_light_t);
         ecs_os_memset_t(out, 0, box_render_planet_light_t);
+        box_render_packet_use(p, BOX_RENDER_SHADER_ATMOSPHERE);
         glm_vec3_copy(ECS_CONST_CAST(float*, l->center), out->center);
         out->center[3] = box_atmos_planet_km(l);
         out->radii[0] = l->luts.key.radii[0];
@@ -926,7 +931,7 @@ static void BoxRenderExtractAtmosphereViews(
         box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
         const box_atmos_scene_t *s = box_atmos_find(a, v->scene);
         if (s && s->luts.seen) {
-            box_atmos_view(it->world, lights, s, p->origin, v);
+            box_atmos_view(it->world, lights, s, p, v);
         }
 
         box_atmos_view_planets(lights, a, p, v);
@@ -1302,28 +1307,6 @@ uint32_t box_render_atmosphere_handle(
     const box_atmos_scene_t *s = a ? box_atmos_find(a, scene) : NULL;
 
     return s ? s->luts.handle : 0;
-}
-
-bool box_render_atmosphere_use(
-    const box_render_packet_t *p)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; !result && i < ecs_vec_count(&p->views); i ++) {
-        result = ecs_vec_get_t(&p->views, box_render_view_t, i)->atmosphere != 0;
-    }
-
-    result |= ecs_vec_count(&p->planet_atmospheres) > 0;
-    result |= ecs_vec_count(&p->planet_lights) > 0;
-
-    for (i = 0; !result && i < ecs_vec_count(&p->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &p->resources, box_render_resource_t, i);
-        result = (r->kind == BOX_RENDER_ATMOSPHERE && r->op != BOX_RENDER_DESTROY) ||
-            r->kind == BOX_RENDER_ATMOSPHERE_ENVIRONMENT;
-    }
-
-    return result;
 }
 
 void box_render_atmos_transmittance_uv(

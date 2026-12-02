@@ -493,6 +493,7 @@ static void box_render_extract_view(
     glm_mat4_inv(v->camera_transform, v->view_matrix);
     box_render_extract_freeze(world, p, v, transform);
     box_render_view_frustum(v);
+    box_render_packet_view_use(p, v);
 done:
     return;
 }

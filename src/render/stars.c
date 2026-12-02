@@ -158,6 +158,7 @@ void box_render_star_views(
 
             *ecs_vec_append_t(NULL, &p->star_fields, box_render_star_field_t) =
                 fields[j].record;
+            box_render_packet_use(p, BOX_RENDER_SHADER_STAR_FIELD);
             v->star_count ++;
         }
     }

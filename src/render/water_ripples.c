@@ -800,6 +800,7 @@ static void box_ripples_field(
     box_render_water_ripples_t *rec = ecs_vec_append_t(
         NULL, &p->water_ripples, box_render_water_ripples_t);
     ecs_os_memset_t(rec, 0, box_render_water_ripples_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_WATER_RIPPLES);
     rec->water = water;
     rec->scene = scene;
     rec->resolution = (uint32_t)resolution;

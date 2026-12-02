@@ -20,7 +20,7 @@ typedef struct box_shader_t {
     ecs_entity_t entity;    /**< Entity with the Shader component */
     uint32_t handle;        /**< Handle of the shader in the backend */
     bool builtin;           /**< Engine shader, only sent to the webgpu backend */
-    bool on_demand;         /**< Engine shader sent once a batch of the packet uses it */
+    bool on_demand;         /**< Engine shader sent once a packet uses it (box_render_packet_use) */
     bool dirty;             /**< Preprocess before the next send */
     bool sent;              /**< The backend received code under the handle */
     bool pending;           /**< The code changed since the backend received it */
@@ -35,16 +35,6 @@ typedef struct box_shader_t {
     ecs_vec_t lines;        /**< box_shader_loc_t, source position of every line of the code */
     bool listed;            /**< The shader is in the list the extract looks at */
 } box_shader_t;
-
-/** What the batches of a packet draw with, gathered in one pass for the shaders sent on demand */
-typedef struct box_shader_batches_t {
-    bool scanned;           /**< The batches were looked at */
-    uint64_t pipelines;     /**< Bit h: a batch draws with the engine shader of handle h */
-    uint64_t layers;        /**< Bit h: a batch with texture layers draws with a shader whose
-                             *   layers module has handle h */
-    bool meshes;            /**< A batch draws with a mesh shader */
-    bool transmissive;      /**< A batch is transmissive */
-} box_shader_batches_t;
 
 /** State of the box.shader module shared by its observers and its extract system */
 typedef struct box_shader_state_t {
@@ -475,253 +465,6 @@ static void box_shader_changed(
     }
 }
 
-/** Check whether a batch of a packet draws with a shader, looking at the batches once per
- * packet for every shader that asks.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @param use What the batches of the packet draw with, gathered on first use
- * @return Whether a batch uses the shader, see box_shader_used
- */
-static bool box_shader_batches_use(
-    const box_render_packet_t *p,
-    uint32_t handle,
-    box_shader_batches_t *use)
-{
-    bool meshes = handle == BOX_RENDER_SHADER_CLUSTER ||
-        handle == BOX_RENDER_SHADER_SHADOW || handle == BOX_RENDER_SHADER_SHADOW_CLIP ||
-        handle == BOX_RENDER_SHADER_CULL;
-    bool result = false;
-    int32_t i;
-    if (handle >= 64) {
-        for (i = 0; i < ecs_vec_count(&p->batches) && !result; i ++) {
-            result = ecs_vec_get_t(&p->batches, box_render_batch_t, i)->pipeline == handle;
-        }
-
-        goto done;
-    }
-
-    if (!use->scanned) {
-        use->scanned = true;
-        for (i = 0; i < ecs_vec_count(&p->batches); i ++) {
-            const box_render_batch_t *b = ecs_vec_get_t(&p->batches, box_render_batch_t, i);
-            if (b->pipeline < 64) {
-                use->pipelines |= 1ull << b->pipeline;
-            }
-
-            if (b->texture_layers) {
-                use->layers |= 1ull << box_render_mesh_layers(b->pipeline);
-            }
-
-            use->meshes = use->meshes || box_render_is_mesh(b->pipeline);
-            use->transmissive = use->transmissive || b->transmissive;
-        }
-    }
-
-    result = (!meshes && ((use->pipelines >> handle) & 1)) ||
-        (handle == BOX_RENDER_SHADER_CULL &&
-            ((use->pipelines >> BOX_RENDER_SHADER_SHAPE2D) & 1)) ||
-        (meshes && use->meshes) || ((use->layers >> handle) & 1) ||
-        (handle == BOX_RENDER_SHADER_TRANSMISSION && use->transmissive);
-done:
-    return result;
-}
-
-/** Check whether a batch or a scatter of a packet runs a shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @param use What the batches of the packet draw with, gathered on first use
- * @return Whether a batch uses the shader as its pipeline, it scatters and runs a scatter, it
- * composes and places a mover page, or
- * it assigns lights to clusters or draws shadow casters (either variant of the shadow shader)
- * and a batch draws with a mesh shader,
- * or it culls and a batch draws with a mesh or the 2D shape shader, or an effect pass of a
- * view runs it, or it projects probe captures and the packet captures probes or reflections or
- * may process environments, or it builds atmosphere LUTs and the packet has an atmosphere, or
- * it converts environment images or draws environment backgrounds and the packet carries an
- * image or a view with a background, or it simulates or draws particles
- * and the packet has a particle pool, or it places or draws grass blades and the packet has a
- * Grass, or it blurs the opaque snapshot and a batch is
- * transmissive, or it lights fog volumes or assigns lights to clusters and a view of the
- * packet draws a fog volume, which reads the clusters for its point and spot lights, or it
- * raymarches planet atmosphere shells and a view of the packet draws one, or it steps the fields
- * of WaterRipples and the packet has one, or it evolves the spectra of WaterSpectrum and the
- * packet has one, or it draws star
- * fields and a view of the packet draws one, or it
- * draws the debug grid and a view of the packet has it enabled, or it draws the wireframe and
- * a view of the packet has one, or it draws the probe debug views and a view of the packet has
- * one enabled, or it draws the overdraw heat map and a view of the packet has it enabled, or it
- * draws the boxes of the spatial index trees and a view of the packet has some, or it draws frozen
- * cameras and a view of the packet shows one, or it
- * is the extended mesh shader and the scene of a view enables a material feature, or it is the
- * layers module of a mesh shader and the scene of a view enables Scene.texture_layers (and a
- * shading feature of the extended mesh shader for its one) or a batch draws with it, or it is the
- * shared code of the texture graph stages and the packet creates a texture graph
- */
-static bool box_shader_used(
-    const box_render_packet_t *p,
-    uint32_t handle,
-    box_shader_batches_t *use)
-{
-    bool result = handle == BOX_RENDER_SHADER_SCATTER && ecs_vec_count(&p->scatters);
-    result = result || (handle == BOX_RENDER_SHADER_COMPOSE && ecs_vec_count(&p->composes));
-    int32_t i;
-    if (box_render_effects_use(p, handle)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_ATMOSPHERE && box_render_atmosphere_use(p)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_MESH_EXTENDED) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-            if (v->scene_features & BOX_RENDER_FEATURE_MATERIALS) {
-                result = true;
-            }
-        }
-    }
-
-    if (box_render_is_mesh_layers(handle)) {
-        const uint32_t shading = BOX_RENDER_FEATURE_MATERIALS &
-            ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRANSMISSION |
-                BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_WATER);
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-            uint32_t f = v->scene_features;
-            if ((f & BOX_RENDER_FEATURE_TEXTURE_LAYERS) &&
-                (handle == BOX_RENDER_SHADER_MESH_LAYERS || (f & shading)))
-            {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_ENVIRONMENT && box_render_environment_use(p)) {
-        result = true;
-    }
-
-    if (box_render_particles_use(p, handle)) {
-        result = true;
-    }
-
-    if (box_render_grass_use(p, handle)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_PLANAR && ecs_vec_count(&p->planar_reflections)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_WATER_RIPPLES && ecs_vec_count(&p->water_ripples)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_WATER_SPECTRUM && ecs_vec_count(&p->water_spectra)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_IMPOSTOR && ecs_vec_count(&p->impostor_blits)) {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_PLANET_ATMOSPHERE &&
-        ecs_vec_count(&p->planet_atmospheres))
-    {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_STAR_FIELD && ecs_vec_count(&p->star_fields)) {
-        result = true;
-    }
-
-    if ((handle == BOX_RENDER_SHADER_FOG_VOLUME || handle == BOX_RENDER_SHADER_CLUSTER) &&
-        ecs_vec_count(&p->fog_volumes))
-    {
-        result = true;
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_GRID) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.grid.enabled) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_WIRE) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.wireframe !=
-                WireframeOff)
-            {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_OVERDRAW) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.overdraw != OverdrawOff) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_PROBES) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            const ViewDebug *debug = &ecs_vec_get_t(&p->views, box_render_view_t, i)->debug;
-            if (debug->light_probes || debug->reflection_probes) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_BVH) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug_box_count) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_FRUSTUM) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-            if (v->freeze.enabled || v->debug.cascades) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_DEBUG_CASCADES) {
-        for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-            if (ecs_vec_get_t(&p->views, box_render_view_t, i)->debug.cascades) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_TEXTURE_GRAPH) {
-        for (i = 0; i < ecs_vec_count(&p->resources); i ++) {
-            const box_render_resource_t *r = ecs_vec_get_t(
-                &p->resources, box_render_resource_t, i);
-            if (r->kind == BOX_RENDER_TEXTURE_GRAPH && r->op != BOX_RENDER_DESTROY) {
-                result = true;
-            }
-        }
-    }
-
-    if (handle == BOX_RENDER_SHADER_BAKE && (ecs_vec_count(&p->bakes) ||
-        ecs_vec_count(&p->reflections) || box_render_environment_processes(p)))
-    {
-        result = true;
-    }
-
-    return result || box_shader_batches_use(p, handle, use);
-}
-
 /** Rewrite the line of a GPU message from the preprocessed code to the source file and line.
  *
  * @param s The shader
@@ -871,14 +614,14 @@ static void BoxShaderExtract(
 {
     box_shader_state_t *state = it->ctx;
     ecs_world_t *world = it->stage;
+    box_render_packet_t *p = box_render_packet(world);
     box_render_gpu_stats_t stats;
-    box_shader_batches_t use = {0};
     bool gpu = box_render_gpu_stats(world, &stats);
     int32_t i, count, kept = 0;
-    box_shader_backend(state, box_render_packet(world)->generation);
+    box_shader_backend(state, p->generation);
     box_shader_results(world, state);
     for (i = 0; i < ecs_vec_count(&state->destroyed); i ++) {
-        box_render_packet_resource(box_render_packet(world), BOX_RENDER_SHADER,
+        box_render_packet_resource(p, BOX_RENDER_SHADER,
             BOX_RENDER_DESTROY, *ecs_vec_get_t(&state->destroyed, uint32_t, i), 0);
     }
 
@@ -891,9 +634,7 @@ static void BoxShaderExtract(
             continue;
         }
 
-        if (s->on_demand && !s->sent && !box_shader_used(box_render_packet(world), s->handle,
-            &use))
-        {
+        if (s->on_demand && !s->sent && !box_render_packet_uses(p, s->handle)) {
             *ecs_vec_get_t(&state->active, box_shader_t*, kept ++) = s;
             continue;
         }
@@ -979,57 +720,46 @@ static void BoxShaderOnRemove(
     }
 }
 
-/** Create an engine shader with a fixed handle and defines.
- *
- * @param world The world
- * @param state The module state
- * @param parent Scope of the engine shaders
- * @param name Name of the shader entity
- * @param path WGSL file
- * @param defines Macros of the shader, NULL for none
- * @param handle Handle the backend knows the shader by
- * @param on_demand Send the shader once a batch draws with it instead of right away
- */
-static void box_shader_builtin_defines(
-    ecs_world_t *world,
-    box_shader_state_t *state,
-    ecs_entity_t parent,
-    const char *name,
-    const char *path,
-    const char *defines,
-    uint32_t handle,
-    bool on_demand)
-{
-    ecs_entity_t e = ecs_entity(world, { .name = name, .parent = parent });
-    box_shader_t *s = box_shader_ensure(state, e, handle);
-    s->builtin = true;
-    s->on_demand = on_demand;
-    ecs_set(world, e, Shader, {
-        .path = ECS_CONST_CAST(char*, path),
-        .defines = ECS_CONST_CAST(char*, defines)
-    });
-}
+/** An engine shader, a row of BOX_RENDER_SHADERS */
+typedef struct box_shader_builtin_t {
+    uint32_t handle;        /**< Handle the backend knows the shader by */
+    const char *name;       /**< Name of the shader entity */
+    const char *path;       /**< WGSL file */
+    const char *defines;    /**< Macros of the shader, NULL for none */
+} box_shader_builtin_t;
 
-/** Create an engine shader with a fixed handle.
+/** Write the row of an engine shader of BOX_RENDER_SHADERS */
+#define BOX_SHADER_BUILTIN(id, name, file, defines) \
+    { BOX_RENDER_SHADER_##id, name, "etc/shaders/" file ".wgsl", defines },
+
+/** The engine shaders, in the order of their handles */
+static const box_shader_builtin_t box_shader_builtins[] = {
+    BOX_RENDER_SHADERS(BOX_SHADER_BUILTIN)
+};
+
+/** Create the engine shaders under the builtin scope. The blit shader is sent right away, the
+ * others once a packet uses them.
  *
  * @param world The world
  * @param state The module state
- * @param parent Scope of the engine shaders
- * @param name Name of the shader entity
- * @param path WGSL file
- * @param handle Handle the backend knows the shader by
- * @param on_demand Send the shader once a batch draws with it instead of right away
  */
-static void box_shader_builtin(
+static void box_shader_builtins_init(
     ecs_world_t *world,
-    box_shader_state_t *state,
-    ecs_entity_t parent,
-    const char *name,
-    const char *path,
-    uint32_t handle,
-    bool on_demand)
+    box_shader_state_t *state)
 {
-    box_shader_builtin_defines(world, state, parent, name, path, NULL, handle, on_demand);
+    ecs_entity_t parent = ecs_entity(world, { .name = "builtin" });
+    int32_t i, count = (int32_t)(sizeof(box_shader_builtins) / sizeof(box_shader_builtins[0]));
+    for (i = 0; i < count; i ++) {
+        const box_shader_builtin_t *b = &box_shader_builtins[i];
+        ecs_entity_t e = ecs_entity(world, { .name = b->name, .parent = parent });
+        box_shader_t *s = box_shader_ensure(state, e, b->handle);
+        s->builtin = true;
+        s->on_demand = b->handle != BOX_RENDER_SHADER_BLIT;
+        ecs_set(world, e, Shader, {
+            .path = ECS_CONST_CAST(char*, b->path),
+            .defines = ECS_CONST_CAST(char*, b->defines)
+        });
+    }
 }
 
 /** Write the record of a preprocessed shader: its name, its code and the file and line of every
@@ -1163,104 +893,5 @@ void BoxShaderImport(
         .ctx = state
     });
 
-    ecs_entity_t builtin = ecs_entity(world, { .name = "builtin" });
-    box_shader_builtin(world, state, builtin, "blit", "etc/shaders/blit.wgsl",
-        BOX_RENDER_SHADER_BLIT, false);
-    box_shader_builtin(world, state, builtin, "mesh", "etc/shaders/mesh.wgsl",
-        BOX_RENDER_SHADER_MESH, true);
-    box_shader_builtin(world, state, builtin, "mesh_extended", "etc/shaders/mesh_extended.wgsl",
-        BOX_RENDER_SHADER_MESH_EXTENDED, true);
-    box_shader_builtin_defines(world, state, builtin, "mesh_layers", "etc/shaders/mesh.wgsl",
-        "BOX_TEXTURE_LAYERS", BOX_RENDER_SHADER_MESH_LAYERS, true);
-    box_shader_builtin_defines(world, state, builtin, "mesh_extended_layers",
-        "etc/shaders/mesh_extended.wgsl", "BOX_TEXTURE_LAYERS",
-        BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS, true);
-    box_shader_builtin(world, state, builtin, "terrain", "etc/shaders/terrain.wgsl",
-        BOX_RENDER_SHADER_TERRAIN, true);
-    box_shader_builtin_defines(world, state, builtin, "terrain_layers",
-        "etc/shaders/terrain.wgsl", "BOX_TEXTURE_LAYERS", BOX_RENDER_SHADER_TERRAIN_LAYERS, true);
-    box_shader_builtin(world, state, builtin, "scatter", "etc/shaders/scatter.wgsl",
-        BOX_RENDER_SHADER_SCATTER, true);
-    box_shader_builtin(world, state, builtin, "compose", "etc/shaders/compose.wgsl",
-        BOX_RENDER_SHADER_COMPOSE, true);
-    box_shader_builtin(world, state, builtin, "cluster", "etc/shaders/cluster.wgsl",
-        BOX_RENDER_SHADER_CLUSTER, true);
-    box_shader_builtin(world, state, builtin, "shadow", "etc/shaders/shadow.wgsl",
-        BOX_RENDER_SHADER_SHADOW, true);
-    box_shader_builtin_defines(world, state, builtin, "shadow_clip", "etc/shaders/shadow.wgsl",
-        "BOX_SHADOW_CLIP_DISTANCES", BOX_RENDER_SHADER_SHADOW_CLIP, true);
-    box_shader_builtin(world, state, builtin, "cull", "etc/shaders/cull.wgsl",
-        BOX_RENDER_SHADER_CULL, true);
-    box_shader_builtin(world, state, builtin, "shape2d", "etc/shaders/shape2d.wgsl",
-        BOX_RENDER_SHADER_SHAPE2D, true);
-    box_shader_builtin(world, state, builtin, "tonemap", "etc/shaders/tonemap.wgsl",
-        BOX_RENDER_SHADER_TONEMAP, true);
-    box_shader_builtin(world, state, builtin, "exposure", "etc/shaders/exposure.wgsl",
-        BOX_RENDER_SHADER_EXPOSURE, true);
-    box_shader_builtin(world, state, builtin, "bloom", "etc/shaders/bloom.wgsl",
-        BOX_RENDER_SHADER_BLOOM, true);
-    box_shader_builtin(world, state, builtin, "smaa", "etc/shaders/smaa.wgsl",
-        BOX_RENDER_SHADER_SMAA, true);
-    box_shader_builtin(world, state, builtin, "fxaa", "etc/shaders/fxaa.wgsl",
-        BOX_RENDER_SHADER_FXAA, true);
-    box_shader_builtin(world, state, builtin, "grading", "etc/shaders/grading.wgsl",
-        BOX_RENDER_SHADER_GRADING, true);
-    box_shader_builtin(world, state, builtin, "vignette", "etc/shaders/vignette.wgsl",
-        BOX_RENDER_SHADER_VIGNETTE, true);
-    box_shader_builtin(world, state, builtin, "chromatic_aberration",
-        "etc/shaders/chromatic_aberration.wgsl", BOX_RENDER_SHADER_CHROMATIC_ABERRATION, true);
-    box_shader_builtin(world, state, builtin, "depth_of_field",
-        "etc/shaders/depth_of_field.wgsl", BOX_RENDER_SHADER_DEPTH_OF_FIELD, true);
-    box_shader_builtin(world, state, builtin, "gtao", "etc/shaders/gtao.wgsl",
-        BOX_RENDER_SHADER_GTAO, true);
-    box_shader_builtin(world, state, builtin, "fog", "etc/shaders/fog.wgsl",
-        BOX_RENDER_SHADER_FOG, true);
-    box_shader_builtin(world, state, builtin, "bake_sh", "etc/shaders/bake_sh.wgsl",
-        BOX_RENDER_SHADER_BAKE, true);
-    box_shader_builtin(world, state, builtin, "atmosphere", "etc/shaders/atmosphere.wgsl",
-        BOX_RENDER_SHADER_ATMOSPHERE, true);
-    box_shader_builtin(world, state, builtin, "environment", "etc/shaders/environment.wgsl",
-        BOX_RENDER_SHADER_ENVIRONMENT, true);
-    box_shader_builtin(world, state, builtin, "particle_sim", "etc/shaders/particle_sim.wgsl",
-        BOX_RENDER_SHADER_PARTICLE_SIM, true);
-    box_shader_builtin(world, state, builtin, "particle_draw",
-        "etc/shaders/particle_draw.wgsl", BOX_RENDER_SHADER_PARTICLE_DRAW, true);
-    box_shader_builtin(world, state, builtin, "particle_cull",
-        "etc/shaders/particle_cull.wgsl", BOX_RENDER_SHADER_PARTICLE_CULL, true);
-    box_shader_builtin(world, state, builtin, "grass_place", "etc/shaders/grass_place.wgsl",
-        BOX_RENDER_SHADER_GRASS_PLACE, true);
-    box_shader_builtin(world, state, builtin, "grass", "etc/shaders/grass.wgsl",
-        BOX_RENDER_SHADER_GRASS, true);
-    box_shader_builtin(world, state, builtin, "transmission", "etc/shaders/transmission.wgsl",
-        BOX_RENDER_SHADER_TRANSMISSION, true);
-    box_shader_builtin(world, state, builtin, "planar", "etc/shaders/planar.wgsl",
-        BOX_RENDER_SHADER_PLANAR, true);
-    box_shader_builtin(world, state, builtin, "water_ripples",
-        "etc/shaders/water_ripples.wgsl", BOX_RENDER_SHADER_WATER_RIPPLES, true);
-    box_shader_builtin(world, state, builtin, "water_spectrum",
-        "etc/shaders/water_spectrum.wgsl", BOX_RENDER_SHADER_WATER_SPECTRUM, true);
-    box_shader_builtin(world, state, builtin, "impostor", "etc/shaders/impostor.wgsl",
-        BOX_RENDER_SHADER_IMPOSTOR, true);
-    box_shader_builtin(world, state, builtin, "fog_volume", "etc/shaders/fog_volume.wgsl",
-        BOX_RENDER_SHADER_FOG_VOLUME, true);
-    box_shader_builtin(world, state, builtin, "planet_atmosphere",
-        "etc/shaders/planet_atmosphere.wgsl", BOX_RENDER_SHADER_PLANET_ATMOSPHERE, true);
-    box_shader_builtin(world, state, builtin, "star_field", "etc/shaders/star_field.wgsl",
-        BOX_RENDER_SHADER_STAR_FIELD, true);
-    box_shader_builtin(world, state, builtin, "debug_grid", "etc/shaders/debug_grid.wgsl",
-        BOX_RENDER_SHADER_DEBUG_GRID, true);
-    box_shader_builtin(world, state, builtin, "debug_wire", "etc/shaders/debug_wire.wgsl",
-        BOX_RENDER_SHADER_DEBUG_WIRE, true);
-    box_shader_builtin(world, state, builtin, "debug_probes", "etc/shaders/debug_probes.wgsl",
-        BOX_RENDER_SHADER_DEBUG_PROBES, true);
-    box_shader_builtin(world, state, builtin, "debug_overdraw",
-        "etc/shaders/debug_overdraw.wgsl", BOX_RENDER_SHADER_DEBUG_OVERDRAW, true);
-    box_shader_builtin(world, state, builtin, "debug_bvh", "etc/shaders/debug_bvh.wgsl",
-        BOX_RENDER_SHADER_DEBUG_BVH, true);
-    box_shader_builtin(world, state, builtin, "debug_frustum",
-        "etc/shaders/debug_frustum.wgsl", BOX_RENDER_SHADER_DEBUG_FRUSTUM, true);
-    box_shader_builtin(world, state, builtin, "debug_cascades",
-        "etc/shaders/debug_cascades.wgsl", BOX_RENDER_SHADER_DEBUG_CASCADES, true);
-    box_shader_builtin(world, state, builtin, "texture_graph", "etc/shaders/texture_graph.wgsl",
-        BOX_RENDER_SHADER_TEXTURE_GRAPH, true);
+    box_shader_builtins_init(world, state);
 }

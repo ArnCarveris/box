@@ -216,11 +216,86 @@ box_render_batch_t* box_render_packet_batch(
     return result;
 }
 
+void box_render_packet_batch_use(
+    box_render_packet_t *p,
+    const box_render_batch_t *b)
+{
+    box_render_packet_use(p, b->pipeline);
+    if (b->texture_layers) {
+        box_render_packet_use(p, box_render_mesh_layers(b->pipeline));
+    }
+
+    if (box_render_is_mesh(b->pipeline)) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_CLUSTER);
+        box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW);
+        box_render_packet_use(p, BOX_RENDER_SHADER_SHADOW_CLIP);
+        box_render_packet_use(p, BOX_RENDER_SHADER_CULL);
+    }
+
+    if (b->pipeline == BOX_RENDER_SHADER_SHAPE2D) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_CULL);
+    }
+
+    if (b->transmissive) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_TRANSMISSION);
+    }
+}
+
+void box_render_packet_view_use(
+    box_render_packet_t *p,
+    const box_render_view_t *v)
+{
+    const uint32_t shading = BOX_RENDER_FEATURE_MATERIALS &
+        ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRANSMISSION |
+            BOX_RENDER_FEATURE_DISTORTION | BOX_RENDER_FEATURE_WATER);
+    uint32_t f = v->scene_features;
+    if (f & BOX_RENDER_FEATURE_MATERIALS) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED);
+    }
+
+    if (f & BOX_RENDER_FEATURE_TEXTURE_LAYERS) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_MESH_LAYERS);
+        if (f & shading) {
+            box_render_packet_use(p, BOX_RENDER_SHADER_MESH_EXTENDED_LAYERS);
+            box_render_packet_use(p, BOX_RENDER_SHADER_TERRAIN_LAYERS);
+        }
+    }
+
+    if (v->debug.grid.enabled) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_GRID);
+    }
+
+    if (v->debug.wireframe != WireframeOff) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_WIRE);
+    }
+
+    if (v->debug.overdraw != OverdrawOff) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_OVERDRAW);
+    }
+
+    if (v->debug.light_probes || v->debug.reflection_probes) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_PROBES);
+    }
+
+    if (v->debug_box_count) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_BVH);
+    }
+
+    if (v->freeze.enabled || v->debug.cascades) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_FRUSTUM);
+    }
+
+    if (v->debug.cascades) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_CASCADES);
+    }
+}
+
 box_render_scatter_t* box_render_packet_scatter(
     box_render_packet_t *p)
 {
     box_render_scatter_t *result = ecs_vec_append_t(NULL, &p->scatters, box_render_scatter_t);
     ecs_os_memset_t(result, 0, box_render_scatter_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_SCATTER);
 
     return result;
 }
@@ -230,6 +305,7 @@ box_render_compose_t* box_render_packet_compose(
 {
     box_render_compose_t *result = ecs_vec_append_t(NULL, &p->composes, box_render_compose_t);
     ecs_os_memset_t(result, 0, box_render_compose_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_COMPOSE);
 
     return result;
 }
@@ -316,6 +392,23 @@ void* box_render_packet_resource(
     resource->op = op;
     resource->handle = handle;
     resource->size = size;
+    if (kind == BOX_RENDER_TEXTURE_GRAPH && op != BOX_RENDER_DESTROY) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_TEXTURE_GRAPH);
+    } else if ((kind == BOX_RENDER_ATMOSPHERE && op != BOX_RENDER_DESTROY) ||
+        kind == BOX_RENDER_ATMOSPHERE_ENVIRONMENT)
+    {
+        box_render_packet_use(p, BOX_RENDER_SHADER_ATMOSPHERE);
+    }
+
+    if (kind == BOX_RENDER_ENVIRONMENT_IMAGE) {
+        box_render_packet_use(p, BOX_RENDER_SHADER_ENVIRONMENT);
+    }
+
+    if (kind == BOX_RENDER_ENVIRONMENT_IMAGE || kind == BOX_RENDER_ATMOSPHERE_ENVIRONMENT ||
+        (kind == BOX_RENDER_ENVIRONMENT && op != BOX_RENDER_DESTROY))
+    {
+        box_render_packet_use(p, BOX_RENDER_SHADER_BAKE);
+    }
 
     return box_render_packet_alloc(p, size, &resource->data);
 }

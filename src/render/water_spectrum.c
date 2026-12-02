@@ -322,6 +322,7 @@ static void box_spectrum_append(
     box_render_water_spectrum_t *rec = ecs_vec_append_t(
         NULL, &p->water_spectra, box_render_water_spectrum_t);
     *rec = st->params;
+    box_render_packet_use(p, BOX_RENDER_SHADER_WATER_SPECTRUM);
     rec->water = water;
     rec->scene = scene;
     rec->revision = st->revision;

@@ -121,6 +121,10 @@ void box_render_debug_bvh(
         }
 
         v->debug_box_count = w.count;
+        if (w.count) {
+            box_render_packet_use(p, BOX_RENDER_SHADER_DEBUG_BVH);
+        }
+
         v->debug_pose_count = w.count ? w.poses : 0;
         if (!w.count) {
             ecs_vec_set_count_t(NULL, &p->debug_poses, mat4, v->debug_pose_first);

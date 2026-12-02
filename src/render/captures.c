@@ -189,6 +189,7 @@ static void box_render_capture_send(
     view.target = handle;
     box_render_view_t *v = box_render_packet_view(p);
     *v = view;
+    box_render_packet_view_use(p, v);
 
     box_render_target_t *target = box_render_packet_target(p, handle, d->path);
     target->exclusive = true;

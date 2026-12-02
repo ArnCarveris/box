@@ -282,25 +282,28 @@ static bool box_effects_tonemapped(
     return result;
 }
 
-/** Append an effect pass to the packet and count it for its view.
+/** Append an effect pass to the packet and count it for its view. The packet runs the shader
+ * of the pass and the tone map shader, which writes the effect output.
  *
  * @param p The packet
  * @param v The view
- * @param kind Kind of pass
+ * @param d The effect component of the pass
  * @param e The effect entity
  * @return The zeroed pass
  */
 static box_render_effect_t* box_effects_append(
     box_render_packet_t *p,
     box_render_view_t *v,
-    box_render_effect_kind_t kind,
+    const box_effects_desc_t *d,
     ecs_entity_t e)
 {
     box_render_effect_t *result = ecs_vec_append_t(NULL, &p->effects, box_render_effect_t);
     ecs_os_memset_t(result, 0, box_render_effect_t);
-    result->kind = kind;
+    result->kind = d->kind;
     result->entity = e;
     v->effect_count ++;
+    box_render_packet_use(p, d->shader);
+    box_render_packet_use(p, BOX_RENDER_SHADER_TONEMAP);
 
     return result;
 }
@@ -417,12 +420,15 @@ static void box_effects_entity(
             continue;
         }
 
-        pass = box_effects_append(p, v, d->kind, e);
+        pass = box_effects_append(p, v, d, e);
         if (d->kind == BOX_RENDER_EFFECT_GRADING) {
             pass->grading.display = box_effects_tonemapped(p, v);
         }
 
         box_effects_resolve(world, state, p, e, value, pass);
+        if (pass->exposure) {
+            box_render_packet_use(p, BOX_RENDER_SHADER_EXPOSURE);
+        }
     }
 }
 
@@ -460,6 +466,10 @@ static void box_effects_view(
         if (ao) {
             gtao = true;
             v->gtao.enabled = v->lights.enabled && !v->camera_data.ortho;
+            if (v->gtao.enabled) {
+                box_render_packet_use(p, BOX_RENDER_SHADER_GTAO);
+            }
+
             v->gtao.effect = e;
             box_render_gtao_settings(ao, &v->gtao.settings);
         }
@@ -506,29 +516,6 @@ static void BoxRenderExtractEffects(
         box_effects_view(it->world, it->ctx, p,
             ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
-}
-
-bool box_render_effects_use(
-    const box_render_packet_t *p,
-    uint32_t handle)
-{
-    bool result = false;
-    int32_t i, k, count = ecs_vec_count(&p->effects);
-    for (i = 0; i < count && !result; i ++) {
-        const box_render_effect_t *e = ecs_vec_get_t(&p->effects, box_render_effect_t, i);
-        result = handle == BOX_RENDER_SHADER_TONEMAP ||
-            (handle == BOX_RENDER_SHADER_EXPOSURE && e->exposure);
-        for (k = 0; k < BOX_EFFECTS_DESC_COUNT && !result; k ++) {
-            result = box_effects_descs[k].kind == e->kind && box_effects_descs[k].shader == handle;
-        }
-    }
-
-    count = handle == BOX_RENDER_SHADER_GTAO ? ecs_vec_count(&p->views) : 0;
-    for (i = 0; i < count && !result; i ++) {
-        result = ecs_vec_get_t(&p->views, box_render_view_t, i)->gtao.enabled;
-    }
-
-    return result;
 }
 
 /** Free the state of the extract.

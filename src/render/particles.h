@@ -275,15 +275,4 @@ const WorldTransform* box_render_particles_follow(
     const WorldTransform *transform,
     WorldTransform *buf);
 
-/** Check whether a packet runs a particle shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether it simulates a pool for the simulation shader, or a pool has particles a
- *         view may draw for the cull and the draw shader
- */
-bool box_render_particles_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
-
 #endif

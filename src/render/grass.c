@@ -132,6 +132,8 @@ static void box_render_grass(
     out.shadow_lights = g.shadow_lights && g.shadow_distance > 0.0f;
     box_render_grass_wind(wind, &out);
     *ecs_vec_append_t(NULL, &p->grasses, box_render_grass_t) = out;
+    box_render_packet_use(p, BOX_RENDER_SHADER_GRASS_PLACE);
+    box_render_packet_use(p, BOX_RENDER_SHADER_GRASS);
 done:
     return;
 }
@@ -274,12 +276,4 @@ float box_render_grass_shadow_reach(
     result = result > g->shadow ? g->shadow : result;
 done:
     return result;
-}
-
-bool box_render_grass_use(
-    const box_render_packet_t *p,
-    uint32_t handle)
-{
-    return (handle == BOX_RENDER_SHADER_GRASS_PLACE || handle == BOX_RENDER_SHADER_GRASS) &&
-        ecs_vec_count(&p->grasses) != 0;
 }

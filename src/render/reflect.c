@@ -1368,6 +1368,7 @@ static void box_reflect_schedule(
     box_render_reflect_batch_t *batch = ecs_vec_append_t(
         NULL, &p->reflections, box_render_reflect_batch_t);
     ecs_os_memset_t(batch, 0, box_render_reflect_batch_t);
+    box_render_packet_use(p, BOX_RENDER_SHADER_BAKE);
     batch->texture = s->buffer;
     batch->ticket = s->ticket;
     batch->scene = s->scene;

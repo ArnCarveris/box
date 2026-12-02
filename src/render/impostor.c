@@ -1026,6 +1026,7 @@ static void box_impostor_send(
         v.target = handle;
         v.impostor = c + 1;
         *box_render_packet_view(p) = v;
+        box_render_packet_view_use(p, &v);
 
         box_render_target_t *target = box_render_packet_target(p, handle, NULL);
         target->exclusive = true;
@@ -1033,6 +1034,7 @@ static void box_impostor_send(
 
         box_render_impostor_blit_t *blit = ecs_vec_append_t(
             NULL, &p->impostor_blits, box_render_impostor_blit_t);
+        box_render_packet_use(p, BOX_RENDER_SHADER_IMPOSTOR);
         blit->target = handle;
         blit->atlas = imp->back[c];
         blit->channel = c + 1;

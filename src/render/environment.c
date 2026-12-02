@@ -219,10 +219,12 @@ static void box_env_collect(
 /** Give a view of the packet the environment of its LightSettings, when it is lit.
  *
  * @param world The world
+ * @param p The packet, records that it runs the environment shader for a background
  * @param v The view
  */
 static void box_env_view(
     ecs_world_t *world,
+    box_render_packet_t *p,
     box_render_view_t *v)
 {
     const EnvironmentSettings *settings = &v->light_settings.environment;
@@ -238,6 +240,9 @@ static void box_env_view(
         v->environment.intensity = settings->intensity;
         v->environment.yaw = settings->yaw;
         v->environment.background = settings->background;
+        if (settings->background) {
+            box_render_packet_use(p, BOX_RENDER_SHADER_ENVIRONMENT);
+        }
     }
 
 done:
@@ -280,7 +285,7 @@ static void BoxRenderExtractEnvironment(
     }
 
     for (i = 0; i < ecs_vec_count(&p->views); i ++) {
-        box_env_view(world, ecs_vec_get_t(&p->views, box_render_view_t, i));
+        box_env_view(world, p, ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
 }
 
@@ -476,39 +481,4 @@ void box_render_environment_error(
 
 done:
     return;
-}
-
-bool box_render_environment_use(
-    const box_render_packet_t *p)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; !result && i < ecs_vec_count(&p->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &p->resources, box_render_resource_t, i);
-        result = r->kind == BOX_RENDER_ENVIRONMENT_IMAGE;
-    }
-
-    for (i = 0; !result && i < ecs_vec_count(&p->views); i ++) {
-        const box_render_view_t *v = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        result = v->environment.handle && v->environment.background;
-    }
-
-    return result;
-}
-
-bool box_render_environment_processes(
-    const box_render_packet_t *p)
-{
-    bool result = false;
-    int32_t i;
-    for (i = 0; !result && i < ecs_vec_count(&p->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &p->resources, box_render_resource_t, i);
-        result = r->kind == BOX_RENDER_ENVIRONMENT_IMAGE ||
-            r->kind == BOX_RENDER_ATMOSPHERE_ENVIRONMENT ||
-            (r->kind == BOX_RENDER_ENVIRONMENT && r->op != BOX_RENDER_DESTROY);
-    }
-
-    return result;
 }

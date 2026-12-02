@@ -300,6 +300,7 @@ static void BoxRenderExtractPlanar(
             picked);
         for (j = 0; j < n; j ++) {
             int32_t entry = *ecs_vec_get_t(&l->indices, int32_t, picked[j]);
+            box_render_packet_use(p, BOX_RENDER_SHADER_PLANAR);
             box_planar_record(world, v, &entries[entry], j,
                 ecs_vec_append_t(NULL, &p->planar_reflections, box_render_planar_t));
         }

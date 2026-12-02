@@ -961,16 +961,6 @@ int32_t box_render_planar_select(
 void box_render_planar_init(
     ecs_world_t *world);
 
-/** Check whether a packet places or draws grass blades with an engine shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether it is a grass shader and the packet has a Grass
- */
-bool box_render_grass_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
-
 /** Fill the far field of a Grass, which the tiles of its terrain shade beyond its blades: it
  * fades in from where level 0 ends and the blades start to thin out to BOX_RENDER_GRASS_FAR_FULL
  * of the distance where they end, and covers the share of the ground its blades cover from
@@ -1520,14 +1510,6 @@ int32_t box_render_atmosphere_version(
 uint32_t box_render_atmosphere_handle(
     const ecs_world_t *world,
     ecs_entity_t scene);
-
-/** Check whether a packet runs the atmosphere shader.
- *
- * @param p The packet
- * @return Whether it builds atmosphere LUTs or a view has an atmosphere
- */
-bool box_render_atmosphere_use(
-    const box_render_packet_t *p);
 
 /** Get where the transmittance LUT holds a radius and a direction, as atmosphere.wgsl maps them.
  *
@@ -2467,16 +2449,6 @@ void box_render_tonemap_tony(
     const float *in,
     float *out);
 
-/** Check whether the effect passes of a packet run an engine shader.
- *
- * @param p The packet
- * @param handle Handle of the shader
- * @return Whether a pass of a view uses the shader, or a view applies Gtao
- */
-bool box_render_effects_use(
-    const box_render_packet_t *p,
-    uint32_t handle);
-
 /** A one-off render of a camera into an offscreen image that is written as a PNG file.
  *
  * The camera is an entity read when the frame is extracted, or, when camera is 0, the
@@ -2657,6 +2629,29 @@ box_render_view_t* box_render_packet_view(
  */
 box_render_batch_t* box_render_packet_batch(
     box_render_packet_t *p);
+
+/** Record the engine shaders a batch of a packet runs: its pipeline, the layers module of its
+ * pipeline when it has texture layers, the cluster, shadow and cull shaders when it draws with a
+ * mesh shader, the cull shader when it draws 2D shapes and the transmission blur when it is
+ * transmissive.
+ *
+ * @param p The packet
+ * @param b The batch, filled
+ */
+void box_render_packet_batch_use(
+    box_render_packet_t *p,
+    const box_render_batch_t *b);
+
+/** Record the engine shaders a view of a packet runs by its scene features and debug settings:
+ * the extended mesh shader for a material feature, the layers modules for TextureLayers, and
+ * the debug shaders it enables.
+ *
+ * @param p The packet
+ * @param v The view, filled
+ */
+void box_render_packet_view_use(
+    box_render_packet_t *p,
+    const box_render_view_t *v);
 
 /** Append a target to a packet.
  *

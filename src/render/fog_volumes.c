@@ -441,6 +441,8 @@ void box_render_fog_views(
         for (j = seen - 1; j >= 0; j --) {
             *ecs_vec_append_t(NULL, &p->fog_volumes, box_render_fog_volume_t) =
                 fogs[order[j].index].record;
+            box_render_packet_use(p, BOX_RENDER_SHADER_FOG_VOLUME);
+            box_render_packet_use(p, BOX_RENDER_SHADER_CLUSTER);
         }
 
         v->fog_count = seen;
