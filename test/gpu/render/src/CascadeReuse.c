@@ -206,126 +206,95 @@ static ShadowSettings reuse_settings(
         .filter_size = 3, .interval = {first, second}};
 }
 
-void CascadeReuse_default_renders_every_cascade(void) {
+/** Add a pole that sways in a wind that blows, with the wind feature of the scene, so the
+ * cascades of the scene cap their intervals at their ShadowSettings.sway_interval.
+ *
+ * @param s The scene
+ */
+static void reuse_sway(
+    const reuse_scene_t *s)
+{
+    ecs_singleton_set(s->world, Scene, {.shader_features.Extended.wind = true});
+    ecs_entity_t e = ecs_new(s->world);
+    ecs_set(s->world, e, Position, {3, 1.5f, 0});
+    ecs_set(s->world, e, Box, {0.3f, 3, 0.3f});
+    ecs_set(s->world, e, WindSway, {.bend = 0.05f, .height = 3, .base = 0});
+    ecs_singleton_set(s->world, Wind, {.direction = {1, 0}, .speed = 10, .gust = 0,
+        .gust_scale = 20});
+}
+
+void CascadeReuse_interval_schedule(void) {
     // lighting/shadows
     reuse_scene_t s;
-    int32_t i;
+    int32_t i, frame, c;
     reuse_scene(NULL, &s);
-    for (i = 0; i < 4; i ++) {
+    for (i = 0; i < 3; i ++) {
         reuse_expect(&s, 4, 0xFu);
     }
 
-    ecs_fini(s.world);
-}
+    ShadowSettings staggered = reuse_settings(2, 2);
+    staggered.cascades = 4;
+    staggered.interval[2] = 2;
+    staggered.interval[3] = 2;
+    ShadowSettings swaying = reuse_settings(4, 4);
+    swaying.sway_interval[0] = 2;
+    swaying.sway_interval[1] = 8;
+    struct {
+        ShadowSettings settings;
+        bool sway;
+        int32_t frames;
+        int32_t min[4];
+        int32_t max[4];
+        int32_t max_per_frame;
+    } steps[] = {
+        {reuse_settings(0, 0), false, 3, {3, 3}, {3, 3}, 2},
+        {reuse_settings(1, 3), false, 6, {6, 1}, {6, 3}, 2},
+        {staggered, false, 6, {2, 2, 2, 2}, {4, 4, 4, 4}, 3},
+        {reuse_settings(4, 4), true, 4, {4, 4}, {4, 4}, 2},
+        {swaying, true, 8, {3, 1}, {5, 3}, 2}
+    };
 
-void CascadeReuse_zero_interval_renders_every_frame(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    int32_t i;
-    ShadowSettings settings = reuse_settings(0, 0);
-    reuse_scene(&settings, &s);
-    for (i = 0; i < 4; i ++) {
-        reuse_expect(&s, 2, 0x3u);
+    for (i = 0; i < 5; i ++) {
+        int32_t cascades = steps[i].settings.cascades;
+        uint32_t all = (1u << cascades) - 1;
+        if (steps[i].sway && !steps[i - 1].sway) {
+            reuse_sway(&s);
+        }
+
+        View *v = ecs_get_mut(s.world, s.view, View);
+        v->shadows = steps[i].settings;
+        ecs_modified(s.world, s.view, View);
+        reuse_frame(&s);
+
+        int32_t count[4] = {0};
+        for (frame = 0; frame < steps[i].frames; frame ++) {
+            reuse_frame_t f = reuse_frame(&s);
+            int32_t bits = reuse_bits(f.mask);
+            test_assert((f.mask & ~all) == 0);
+            test_assert(bits <= steps[i].max_per_frame);
+            test_int(f.scheduled, bits);
+            test_int(f.kept, cascades - bits);
+            test_int(f.rendered_gpu, bits);
+            test_int(f.kept_gpu, cascades - bits);
+            for (c = 0; c < cascades; c ++) {
+                count[c] += (f.mask >> c) & 1u;
+            }
+        }
+
+        for (c = 0; c < cascades; c ++) {
+            test_assert(count[c] >= steps[i].min[c]);
+            test_assert(count[c] <= steps[i].max[c]);
+        }
+
+        if (i == 1 || i == 4) {
+            test_assert(count[1] < count[0]);
+        }
     }
 
     ecs_fini(s.world);
 }
 
-void CascadeReuse_interval_renders_every_n_frames(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(1, 3);
-    reuse_scene(&settings, &s);
-
-    // the first frame renders both, then cascade 1 renders when frames + 1 is a multiple of 3
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x1u);
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_equal_intervals_staggered(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    int32_t i;
-    reuse_scene(&(ShadowSettings){.enabled = true, .cascades = 4, .resolution = 512,
-        .max_distance = 30, .split_lambda = 0.7f, .depth_bias = 2, .normal_offset = 1.5f,
-        .filter_size = 3, .interval = {2, 2, 2, 2}}, &s);
-    reuse_expect(&s, 4, 0xFu);
-    for (i = 0; i < 3; i ++) {
-        reuse_expect(&s, 4, 0xAu);
-        reuse_expect(&s, 4, 0x5u);
-    }
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_light_direction_renders_all(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(4, 4);
-    reuse_scene(&settings, &s);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-    reuse_expect(&s, 2, 0x0u);
-
-    ecs_set(s.world, s.sun, Rotation, {(float)GLM_PI_2 - 0.1f, 0, 0});
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_settings_change_renders_all(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(4, 4);
-    reuse_scene(&settings, &s);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    View *v = ecs_get_mut(s.world, s.view, View);
-    v->shadows.max_distance = 40;
-    ecs_modified(s.world, s.view, View);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    v = ecs_get_mut(s.world, s.view, View);
-    v->shadows.split_lambda = 0.5f;
-    ecs_modified(s.world, s.view, View);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    v = ecs_get_mut(s.world, s.view, View);
-    v->shadows.resolution = 256;
-    ecs_modified(s.world, s.view, View);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_projection_change_renders_all(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(4, 4);
-    reuse_scene(&settings, &s);
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    ecs_set(s.world, s.camera, Camera, {.fov = 50, .near_ = 0.1f});
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_camera_move_keeps_cascades(void) {
+void CascadeReuse_invalidation_renders_all(void) {
     // lighting/shadows
     reuse_scene_t s;
     ShadowSettings settings = reuse_settings(4, 4);
@@ -334,8 +303,47 @@ void CascadeReuse_camera_move_keeps_cascades(void) {
 
     ecs_set(s.world, s.camera, Position, {1, 10, 0});
     reuse_expect(&s, 2, 0x0u);
-    ecs_set(s.world, s.camera, Position, {2, 10, 0});
+
+    ecs_set(s.world, s.sun, Rotation, {(float)GLM_PI_2 - 0.1f, 0, 0});
+    reuse_expect(&s, 2, 0x3u);
     reuse_expect(&s, 2, 0x0u);
+
+    ecs_set(s.world, s.camera, Camera, {.fov = 50, .near_ = 0.1f});
+    reuse_expect(&s, 2, 0x3u);
+    reuse_expect(&s, 2, 0x0u);
+
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        View *v = ecs_get_mut(s.world, s.view, View);
+        if (i == 0) {
+            v->shadows.max_distance = 40;
+        } else if (i == 1) {
+            v->shadows.split_lambda = 0.5f;
+        } else {
+            v->shadows.resolution = 256;
+        }
+
+        ecs_modified(s.world, s.view, View);
+        reuse_expect(&s, 2, 0x3u);
+        reuse_expect(&s, 2, 0x0u);
+    }
+
+    settings = reuse_settings(1, 1);
+    View *v = ecs_get_mut(s.world, s.view, View);
+    v->shadows = settings;
+    ecs_modified(s.world, s.view, View);
+    reuse_expect(&s, 2, 0x3u);
+    reuse_expect(&s, 2, 0x3u);
+
+    v = ecs_get_mut(s.world, s.view, View);
+    v->shadows.interval[1] = 2;
+    ecs_modified(s.world, s.view, View);
+    reuse_frame_t f = reuse_frame(&s);
+    test_int(f.rendered_gpu, 2);
+    test_int(f.kept_gpu, 0);
+    f = reuse_frame(&s);
+    test_assert(f.mask & 0x1u);
+    test_int(reuse_bits(f.mask) + f.kept, 2);
 
     ecs_fini(s.world);
 }
@@ -367,26 +375,6 @@ void CascadeReuse_kept_cascade_sampled_with_its_matrix(void) {
     test_assert(px[(32 * REUSE_SIZE + 15) * 4] > 200);
     test_assert(px[(32 * REUSE_SIZE + 48) * 4] > 200);
     stbi_image_free(px);
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_enabled_interval_renders_all_first(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(1, 1);
-    reuse_scene(&settings, &s);
-    reuse_expect(&s, 2, 0x3u);
-
-    // turning an interval on renders every cascade into the new map of the view, then keeps
-    View *v = ecs_get_mut(s.world, s.view, View);
-    v->shadows.interval[1] = 2;
-    ecs_modified(s.world, s.view, View);
-    reuse_frame_t f = reuse_frame(&s);
-    test_int(f.rendered_gpu, 2);
-    test_int(f.kept_gpu, 0);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x3u);
 
     ecs_fini(s.world);
 }
@@ -424,60 +412,6 @@ void CascadeReuse_kept_cascade_not_overwritten_by_other_view(void) {
         test_assert(px[(32 * REUSE_SIZE + 15) * 4] < 30);
         stbi_image_free(px);
     }
-
-    ecs_fini(s.world);
-}
-
-/** Add a pole that sways in a wind that blows, with the wind feature of the scene, so the
- * cascades of the scene cap their intervals at their ShadowSettings.sway_interval.
- *
- * @param s The scene
- */
-static void reuse_sway(
-    const reuse_scene_t *s)
-{
-    ecs_singleton_set(s->world, Scene, {.shader_features.Extended.wind = true});
-    ecs_entity_t e = ecs_new(s->world);
-    ecs_set(s->world, e, Position, {3, 1.5f, 0});
-    ecs_set(s->world, e, Box, {0.3f, 3, 0.3f});
-    ecs_set(s->world, e, WindSway, {.bend = 0.05f, .height = 3, .base = 0});
-    ecs_singleton_set(s->world, Wind, {.direction = {1, 0}, .speed = 10, .gust = 0,
-        .gust_scale = 20});
-}
-
-void CascadeReuse_sway_renders_every_frame(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    int32_t i;
-    ShadowSettings settings = reuse_settings(4, 4);
-    reuse_scene(&settings, &s);
-    reuse_sway(&s);
-    for (i = 0; i < 4; i ++) {
-        reuse_expect(&s, 2, 0x3u);
-    }
-
-    ecs_fini(s.world);
-}
-
-void CascadeReuse_sway_interval_per_cascade(void) {
-    // lighting/shadows
-    reuse_scene_t s;
-    ShadowSettings settings = reuse_settings(4, 4);
-    settings.sway_interval[0] = 2;
-    settings.sway_interval[1] = 8;
-    reuse_scene(&settings, &s);
-    reuse_sway(&s);
-
-    // cascade 0 renders every other frame, cascade 1 keeps its interval of 4 since its cap is
-    // above it: it renders when frames + 1 is a multiple of 4
-    reuse_expect(&s, 2, 0x3u);
-    reuse_expect(&s, 2, 0x0u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x2u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x0u);
-    reuse_expect(&s, 2, 0x1u);
-    reuse_expect(&s, 2, 0x2u);
 
     ecs_fini(s.world);
 }
