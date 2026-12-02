@@ -57,7 +57,8 @@ typedef struct box_mg_entry_t {
     uint64_t hash;               /**< Content hash of the node of the value */
     box_mg_value_t *value;       /**< The value, with a reference of the cache */
     int64_t bytes;               /**< Bytes of the value */
-    uint64_t used;               /**< Clock of the last use, for the eviction order */
+    struct box_mg_entry_t *prev; /**< Entry used before this one, NULL for the first */
+    struct box_mg_entry_t *next; /**< Entry used after this one, NULL for the last */
 } box_mg_entry_t;
 
 /** The value delivered for an output node, which the MeshGraph shapes naming it draw */
@@ -104,7 +105,8 @@ typedef struct box_mesh_graphs_t {
     ecs_map_t reached;           /**< Entity to the number of records that reached it */
     ecs_map_t cache;             /**< Hash to box_mg_entry_t* */
     int64_t cache_bytes;         /**< Bytes of the values of the cache */
-    uint64_t clock;              /**< Clock of the uses of the cache */
+    box_mg_entry_t *lru_first;   /**< Least recently used entry of the cache */
+    box_mg_entry_t *lru_last;    /**< Most recently used entry of the cache */
     box_mg_sync_t *sync;         /**< Counter of the evaluations in flight */
     box_mesh_graph_stats_t stats; /**< Counters */
 } box_mesh_graphs_t;
@@ -259,6 +261,15 @@ void box_mg_plan_cache(
     const ecs_world_t *world,
     box_mesh_graphs_t *g,
     box_mg_plan_t *plan);
+
+/** Mark an entry of the cache as the most recently used.
+ *
+ * @param g The state
+ * @param entry The entry, in the cache
+ */
+void box_mg_cache_touch(
+    box_mesh_graphs_t *g,
+    box_mg_entry_t *entry);
 
 /** Evict unused values of the cache while it holds more than its budget.
  *
