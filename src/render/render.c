@@ -586,6 +586,17 @@ static void BoxRenderExtractViews(
     box_render_debug_bvh(it->world, p);
 }
 
+/** Take the Wind of the frame into the packet, before the extracts that read it: a packet
+ * acquired earlier in the frame was acquired before the Wind advanced.
+ *
+ * @param it The iterator of the system
+ */
+static void BoxRenderExtractWind(
+    ecs_iter_t *it)
+{
+    box_render_wind_frame(it->world, &box_render_packet(it->world)->wind);
+}
+
 /** Hand the packet of the frame to the renderer and publish the ring counters.
  *
  * @param it The iterator of the system
@@ -704,6 +715,12 @@ void BoxRenderImport(
         .query.terms = {{ .id = ecs_id(RenderSettings) }},
         .events = { EcsOnSet },
         .callback = BoxRenderSettingsOnSet
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "extract.Wind" }),
+        .phase = RenderExtract,
+        .callback = BoxRenderExtractWind
     });
 
     ecs_system(world, {

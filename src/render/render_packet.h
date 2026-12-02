@@ -3003,6 +3003,20 @@ typedef struct box_render_transition_record_t {
                                      *   padding zeroed */
 } box_render_transition_record_t;
 
+/** The Wind of a frame as the WindSway records pack it (box_render_wind_frame) */
+typedef struct box_render_wind_t {
+    float direction[2];     /**< Normalized world X and Z the wind blows toward */
+    float offset[2];        /**< Wrapped world X and Z offset of the gust field */
+    float speed;            /**< World units per second, 0 when calm or without a Wind */
+    float gust;             /**< Gust, clamped to 0..1 */
+    float frequency;        /**< 1 over the gust scale, gust patches per world unit */
+    float sway;             /**< Phase of the sway, 0..1 */
+    double time;            /**< Seconds the wind was advanced */
+    double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
+    double origin_y;        /**< Y of the render origin, which the WindSway.base of a record
+                             *   is made relative to */
+} box_render_wind_t;
+
 /** Vectors of a packet, box_render_packet_t.vecs */
 #define BOX_RENDER_PACKET_VECS (36)
 
@@ -3017,6 +3031,8 @@ typedef struct box_render_packet_t {
     double time;            /**< World time at the end of the frame, in seconds */
     double origin[3];       /**< Render origin of the
                              *   frame, which the world space patterns of the shaders add */
+    box_render_wind_t wind; /**< Wind of the frame, set by the first system of RenderExtract
+                             *   once the Wind advanced */
     float delta;            /**< Seconds the frame advanced the world */
     float fps;              /**< Frame rate cap of the frame, box_app_fps, 0 uncapped */
     bool headless;          /**< App.headless: the frame waits for the pipelines it draws

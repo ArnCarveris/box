@@ -131,7 +131,7 @@ typedef struct box_particle_frame_t {
     float delta;            /**< Seconds of the frame */
     uint32_t delta_us;      /**< Microseconds of the frame */
     const ParticleForces *forces; /**< The ParticleForces singleton, NULL for none */
-    box_render_wind_t wind; /**< The Wind of the frame (box_render_wind_frame) */
+    box_render_wind_t wind; /**< The Wind of the frame, box_render_packet_t.wind */
 } box_particle_frame_t;
 
 /** Main thread state of the particle extract */
@@ -1674,7 +1674,7 @@ static void BoxRenderExtractParticles(
 
     p = box_render_packet(world);
     box_render_origin(world, frame.origin);
-    box_render_wind_frame(world, &frame.wind);
+    frame.wind = p->wind;
     frame.delta = p->delta;
     frame.delta_us = box_particle_us(p->delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);

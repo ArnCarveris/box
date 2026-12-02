@@ -147,11 +147,9 @@ static void BoxRenderExtractGrass(
 {
     const Grass *grass = ecs_field(it, Grass, 0);
     box_render_packet_t *p = box_render_packet(it->world);
-    box_render_wind_t wind;
     int32_t i;
-    box_render_wind_frame(it->world, &wind);
     for (i = 0; i < it->count; i ++) {
-        box_render_grass(it->world, p, it->entities[i], &grass[i], &wind);
+        box_render_grass(it->world, p, it->entities[i], &grass[i], &p->wind);
     }
 }
 

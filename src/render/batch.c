@@ -1779,7 +1779,7 @@ void box_draws_send(
 
     box_draws_pages(p, d);
     box_draws_shadow_movers(world, d);
-    box_draws_wind(world, d, cache);
+    box_draws_wind(world, d, p, cache);
     for (i = 0; i < count; i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (b->ready && b->bounds_dirty) {

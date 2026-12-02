@@ -453,20 +453,6 @@ void box_render_debug_bvh(
     const ecs_world_t *world,
     box_render_packet_t *p);
 
-/** The Wind of a frame as the WindSway records pack it (box_render_wind_frame) */
-typedef struct box_render_wind_t {
-    float direction[2];     /**< Normalized world X and Z the wind blows toward */
-    float offset[2];        /**< Wrapped world X and Z offset of the gust field */
-    float speed;            /**< World units per second, 0 when calm or without a Wind */
-    float gust;             /**< Gust, clamped to 0..1 */
-    float frequency;        /**< 1 over the gust scale, gust patches per world unit */
-    float sway;             /**< Phase of the sway, 0..1 */
-    double time;            /**< Seconds the wind was advanced */
-    double clock;           /**< WindStatus.clock, the clock of the flutter and branches */
-    double origin_y;        /**< Y of the render origin, which the WindSway.base of a record
-                             *   is made relative to */
-} box_render_wind_t;
-
 /** Axis the phase of the flutter of a vertex runs along, WIND_FLUTTER_AXIS of wind.wgsl */
 #define BOX_RENDER_WIND_FLUTTER_AXIS {3.1f, 1.7f, 2.3f}
 

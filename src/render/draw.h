@@ -895,7 +895,6 @@ typedef struct box_render_draws_t {
                                  *   transform, which alpha tested casters read, changed in this
                                  *   extract while recording */
     bool shadow_record;         /**< Record shadow_regions, while a scene keeps shadow tiles */
-    box_render_wind_t wind;     /**< Wind of this extract */
     bool wind_blew;             /**< The wind blew in the last extract, so the swaying casters
                                  *   render their shadows once more where they came to rest */
     uint32_t sways;             /**< Changes of a WindSway since the start, which date the
@@ -1140,11 +1139,13 @@ void box_draws_shadow_movers(
  *
  * @param world The world
  * @param d The state
+ * @param p The packet, whose wind the batches sway in
  * @param cache The mesh cache
  */
 void box_draws_wind(
     const ecs_world_t *world,
     box_render_draws_t *d,
+    const box_render_packet_t *p,
     box_mesh_cache_t *cache);
 
 /** Get the transform of a slot.

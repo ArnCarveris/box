@@ -1360,15 +1360,14 @@ static void box_materials_clock(
     box_render_material_clock_t *clock)
 {
     box_draw_materials_t *m = &d->materials;
-    box_render_wind_t wind;
-    box_render_wind_frame(world, &wind);
+    const box_render_wind_t *wind = &p->wind;
     double time = isfinite(p->time) ? p->time : 0.0;
-    double since = time - m->epoch, ticks = wind.clock - m->clock_epoch;
+    double since = time - m->epoch, ticks = wind->clock - m->clock_epoch;
     if (!m->epoch_valid || !(since >= 0.0 && since < BOX_RENDER_MATERIAL_EPOCH) ||
         !(ticks >= 0.0 && ticks < BOX_RENDER_MATERIAL_EPOCH))
     {
         m->epoch = time;
-        m->clock_epoch = wind.clock;
+        m->clock_epoch = wind->clock;
         m->epoch_valid = true;
         since = 0.0;
         ticks = 0.0;
@@ -1379,14 +1378,14 @@ static void box_materials_clock(
     ecs_os_memset_t(clock, 0, box_render_material_clock_t);
     clock->time = (float)since;
     clock->clock = (float)ticks;
-    clock->wind_offset[0] = wind.offset[0];
-    clock->wind_offset[1] = wind.offset[1];
-    clock->wind_direction[0] = wind.direction[0];
-    clock->wind_direction[1] = wind.direction[1];
-    clock->wind_speed = wind.speed;
-    clock->wind_gust = wind.gust;
-    clock->wind_frequency = wind.frequency;
-    clock->wind_sway = wind.sway;
+    clock->wind_offset[0] = wind->offset[0];
+    clock->wind_offset[1] = wind->offset[1];
+    clock->wind_direction[0] = wind->direction[0];
+    clock->wind_direction[1] = wind->direction[1];
+    clock->wind_speed = wind->speed;
+    clock->wind_gust = wind->gust;
+    clock->wind_frequency = wind->frequency;
+    clock->wind_sway = wind->sway;
     box_render_skin_clock(time, clock->skin_clock);
 }
 

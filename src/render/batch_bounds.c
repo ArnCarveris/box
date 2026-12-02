@@ -469,11 +469,12 @@ static float box_draws_wind_reach(
 void box_draws_wind(
     const ecs_world_t *world,
     box_render_draws_t *d,
+    const box_render_packet_t *p,
     box_mesh_cache_t *cache)
 {
     int32_t i, k, count = ecs_vec_count(&d->batches);
-    box_render_wind_frame(world, &d->wind);
-    bool blowing = d->wind.speed > 0.0f;
+    const box_render_wind_t *wind = &p->wind;
+    bool blowing = wind->speed > 0.0f;
     bool moved = blowing || d->wind_blew;
     d->wind_blew = blowing;
     ecs_vec_clear(&d->swaying);
@@ -489,15 +490,15 @@ void box_draws_wind(
         if (!blowing) {
             b->wind_reach = 0.0f;
             b->reach_valid = false;
-        } else if (b->reach_dirty || !b->reach_valid || b->reach_speed != d->wind.speed ||
-            b->reach_gust != d->wind.gust || b->reach_size != size ||
+        } else if (b->reach_dirty || !b->reach_valid || b->reach_speed != wind->speed ||
+            b->reach_gust != wind->gust || b->reach_size != size ||
             b->reach_sways != d->sways)
         {
-            b->wind_reach = box_draws_wind_reach(world, b, &d->wind, size);
+            b->wind_reach = box_draws_wind_reach(world, b, wind, size);
             b->reach_dirty = false;
             b->reach_valid = true;
-            b->reach_speed = d->wind.speed;
-            b->reach_gust = d->wind.gust;
+            b->reach_speed = wind->speed;
+            b->reach_gust = wind->gust;
             b->reach_size = size;
             b->reach_sways = d->sways;
         }
