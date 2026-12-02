@@ -100,18 +100,31 @@ typedef struct box_impostor_read_t {
     char *path;                 /**< File, owned */
 } box_impostor_read_t;
 
+/** Private component of an Impostor that owns its bake state, added with it */
+typedef struct RenderImpostor {
+    box_impostor_t *state;      /**< The bake state, NULL until the extract follows it */
+} RenderImpostor;
+
+static ECS_COMPONENT_DECLARE(RenderImpostor);
+
+/** Tag of the scene root of an impostor, whose entities get no card */
+static ECS_TAG_DECLARE(RenderImpostorScene);
+
 /** Impostor state of a world */
 typedef struct box_impostors_t {
-    ecs_map_t impostors;        /**< Entity to box_impostor_t* */
     ecs_map_t watched;          /**< Components the hash reads, to box_impostor_watch_t */
     ecs_map_t members;          /**< Entities and textures the hashes read, mapped to their
                                  *   impostor or BOX_IMPOSTOR_SHARED */
     bool observing;             /**< The observers of the members exist */
     bool work;                  /**< Something changed, bakes or waits for the next packet */
+    bool changed;               /**< A member every impostor shares changed, so they all hash
+                                 *   their sources again in the next extract */
     ecs_vec_t sent;             /**< uint32_t, targets the previous packet created */
     ecs_vec_t released;         /**< uint32_t, atlases to destroy in the next packet */
     ecs_vec_t reads;            /**< box_impostor_read_t to add to the next packet */
-    ecs_query_t *query;         /**< Impostor, prefabs included */
+    ecs_query_t *query;         /**< Impostor and RenderImpostor, prefabs included */
+    ecs_vec_t entities;         /**< ecs_entity_t, the impostors of the extract, collected
+                                 *   before it makes entities */
     uint32_t next_texture;      /**< Counter of atlas handles */
     uint32_t next_target;       /**< Counter of target handles */
     int32_t generation;         /**< Backend generation of the last packet */
@@ -124,14 +137,26 @@ typedef struct RenderImpostors {
 
 static ECS_COMPONENT_DECLARE(RenderImpostors);
 
-/** Free the state of an impostor, queueing its atlases for release.
+/** Free the state of an impostor.
+ *
+ * @param imp The impostor
+ */
+static void box_impostor_free(
+    box_impostor_t *imp)
+{
+    ecs_vec_fini_t(NULL, &imp->added, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &imp->members, ecs_entity_t);
+    ecs_os_free(imp);
+}
+
+/** Queue the atlases of an impostor for release in the next packet.
  *
  * @param s The impostor state of the world
  * @param imp The impostor
  */
-static void box_impostor_free(
+static void box_impostor_release(
     box_impostors_t *s,
-    box_impostor_t *imp)
+    const box_impostor_t *imp)
 {
     int32_t c;
     for (c = 0; c < BOX_RENDER_IMPOSTOR_CHANNELS; c ++) {
@@ -143,10 +168,6 @@ static void box_impostor_free(
             *ecs_vec_append_t(NULL, &s->released, uint32_t) = imp->back[c];
         }
     }
-
-    ecs_vec_fini_t(NULL, &imp->added, ecs_entity_t);
-    ecs_vec_fini_t(NULL, &imp->members, ecs_entity_t);
-    ecs_os_free(imp);
 }
 
 /** Free the impostor state.
@@ -158,17 +179,11 @@ static void box_render_impostors_free(
 {
     box_impostors_t *s = ptr;
     int32_t j;
-    ecs_map_iter_t it = ecs_map_iter(&s->impostors);
-    while (ecs_map_next(&it)) {
-        box_impostor_free(s, ecs_map_ptr(&it));
-    }
-
     for (j = 0; j < ecs_vec_count(&s->reads); j ++) {
         ecs_os_free(ecs_vec_get_t(&s->reads, box_impostor_read_t, j)->path);
     }
 
-    ecs_map_fini(&s->impostors);
-    it = ecs_map_iter(&s->watched);
+    ecs_map_iter_t it = ecs_map_iter(&s->watched);
     while (ecs_map_next(&it)) {
         box_impostor_watch_t *w = ecs_map_ptr(&it);
         ecs_vec_fini_t(NULL, &w->refs, box_impostor_ref_t);
@@ -180,6 +195,7 @@ static void box_render_impostors_free(
     ecs_vec_fini_t(NULL, &s->sent, uint32_t);
     ecs_vec_fini_t(NULL, &s->released, uint32_t);
     ecs_vec_fini_t(NULL, &s->reads, box_impostor_read_t);
+    ecs_vec_fini_t(NULL, &s->entities, ecs_entity_t);
     ecs_os_free(s);
 }
 
@@ -196,6 +212,23 @@ static box_impostors_t* box_impostors_get(
         : NULL;
 
     return c ? c->impostors : NULL;
+}
+
+/** Get the bake state of an impostor.
+ *
+ * @param world The world
+ * @param e The entity with Impostor
+ * @return The state, NULL for none
+ */
+static box_impostor_t* box_impostor_of(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    const RenderImpostor *r = e && ecs_is_alive(world, e)
+        ? ecs_get(world, e, RenderImpostor)
+        : NULL;
+
+    return r ? r->state : NULL;
 }
 
 /** Sign of a value, 1 for 0.
@@ -357,20 +390,19 @@ done:
 
 /** Mark an impostor, or every impostor, for a new hash of its source.
  *
+ * @param world The world
  * @param s The impostor state
  * @param source The entity with Impostor, BOX_IMPOSTOR_SHARED for every impostor
  */
 static void box_impostor_mark(
+    const ecs_world_t *world,
     box_impostors_t *s,
     uint64_t source)
 {
     if (source == BOX_IMPOSTOR_SHARED) {
-        ecs_map_iter_t it = ecs_map_iter(&s->impostors);
-        while (ecs_map_next(&it)) {
-            ((box_impostor_t*)ecs_map_ptr(&it))->changed = true;
-        }
+        s->changed = true;
     } else {
-        box_impostor_t *imp = ecs_map_get_deref(&s->impostors, box_impostor_t, source);
+        box_impostor_t *imp = box_impostor_of(world, source);
         if (imp) {
             imp->changed = true;
         }
@@ -381,16 +413,18 @@ static void box_impostor_mark(
 
 /** Mark the impostor of an entity when the hash of a source read it.
  *
+ * @param world The world
  * @param s The impostor state
  * @param e The entity
  */
 static void box_impostor_mark_member(
+    const ecs_world_t *world,
     box_impostors_t *s,
     ecs_entity_t e)
 {
     const ecs_map_val_t *v = e ? ecs_map_get(&s->members, e) : NULL;
     if (v) {
-        box_impostor_mark(s, *v);
+        box_impostor_mark(world, s, *v);
     }
 }
 
@@ -688,7 +722,7 @@ static ecs_entity_t box_impostor_scene(
         to->diffuse_transmission = m->diffuse_transmission;
     }
 
-    ecs_entity_t result = ecs_new(world);
+    ecs_entity_t result = ecs_new_w_id(world, RenderImpostorScene);
     ecs_set_ptr(world, result, Scene, &features);
 
     return result;
@@ -712,6 +746,7 @@ static ecs_entity_t box_impostor_copy(
         ecs_add_pair(world, result, EcsChildOf, scene);
     } else {
         result = box_impostor_clone(world, source, scene, 0);
+        ecs_remove(world, result, RenderImpostor);
         ecs_remove(world, result, Impostor);
         ecs_remove(world, result, ImpostorStatus);
     }
@@ -816,11 +851,11 @@ static void box_impostor_on_member(
     }
 
     if (ECS_IS_PAIR(id) && ECS_PAIR_FIRST(id) == EcsChildOf) {
-        box_impostor_mark_member(s, ecs_pair_second(it->world, id));
+        box_impostor_mark_member(it->world, s, ecs_pair_second(it->world, id));
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_impostor_mark_member(s, it->entities[i]);
+        box_impostor_mark_member(it->world, s, it->entities[i]);
     }
 
 done:
@@ -893,20 +928,28 @@ static void box_impostor_observe(
  * @param world The world
  * @param s The impostor state
  * @param e The entity with Impostor
- * @param value The Impostor
  */
 static void box_impostor_update(
     ecs_world_t *world,
     box_impostors_t *s,
-    ecs_entity_t e,
-    const Impostor *value)
+    ecs_entity_t e)
 {
-    box_impostor_t *imp = ecs_map_get_deref(&s->impostors, box_impostor_t, e);
+    RenderImpostor *r = ecs_is_alive(world, e) ? ecs_get_mut(world, e, RenderImpostor) : NULL;
+    const Impostor *v = r ? ecs_get(world, e, Impostor) : NULL;
     int32_t frames, resolution;
     uint64_t hash;
+    if (!r || !v) {
+        goto done;
+    }
+
+    Impostor value = *v;
+    box_impostor_t *imp = r->state;
+    if (s->changed && imp) {
+        imp->changed = true;
+    }
+
     if (!imp) {
-        imp = ecs_os_calloc_t(box_impostor_t);
-        ecs_map_insert_ptr(&s->impostors, e, imp);
+        imp = r->state = ecs_os_calloc_t(box_impostor_t);
         ecs_vec_init_t(NULL, &imp->added, ecs_entity_t, 0);
         ecs_vec_init_t(NULL, &imp->members, ecs_entity_t, 0);
         imp->status_dirty = true;
@@ -943,15 +986,18 @@ static void box_impostor_update(
         box_impostor_restart(imp);
     }
 
-    box_impostor_grid(value, &frames, &resolution);
+    box_impostor_grid(&value, &frames, &resolution);
     if (frames != imp->frames || resolution != imp->resolution ||
-        value->hemisphere != imp->hemisphere)
+        value.hemisphere != imp->hemisphere)
     {
         imp->frames = frames;
         imp->resolution = resolution;
-        imp->hemisphere = value->hemisphere;
+        imp->hemisphere = value.hemisphere;
         box_impostor_restart(imp);
     }
+
+done:
+    return;
 }
 
 /** Get a new atlas handle.
@@ -1235,24 +1281,18 @@ static void box_impostor_card_prefab(
  * a bake renders, which get no card.
  *
  * @param world The world
- * @param s The impostor state
  * @param inst The instance
  * @return Whether it gets no card
  */
 static bool box_impostor_skipped(
     const ecs_world_t *world,
-    const box_impostors_t *s,
     ecs_entity_t inst)
 {
     bool result = ecs_has_id(world, inst, EcsPrefab);
     ecs_entity_t cur = inst;
     int32_t depth = 0;
     while (!result && cur && depth < BOX_IMPOSTOR_DEPTH_MAX) {
-        ecs_map_iter_t it = ecs_map_iter(&s->impostors);
-        while (ecs_map_next(&it)) {
-            result |= ((const box_impostor_t*)ecs_map_ptr(&it))->scene == cur;
-        }
-
+        result = ecs_has_id(world, cur, RenderImpostorScene);
         cur = ecs_get_parent(world, cur);
         depth ++;
     }
@@ -1265,14 +1305,12 @@ static bool box_impostor_skipped(
  *
  * @param world The world
  * @param d The draw state
- * @param s The impostor state
  * @param imp The impostor
  * @param e The entity with Impostor
  */
 static void box_impostor_cards_scan(
     ecs_world_t *world,
     box_render_draws_t *d,
-    const box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t e)
 {
@@ -1283,7 +1321,7 @@ static void box_impostor_cards_scan(
             ecs_entity_t inst = it.entities[i];
             if (box_draws_card(d, inst)) {
                 kept ++;
-            } else if (!box_impostor_skipped(world, s, inst)) {
+            } else if (!box_impostor_skipped(world, inst)) {
                 box_draws_card_add(d, e, inst);
                 kept ++;
             }
@@ -1302,14 +1340,12 @@ static void box_impostor_cards_scan(
  *
  * @param world The world
  * @param d The draw state
- * @param s The impostor state
  * @param imp The impostor
  * @param e The entity with Impostor
  */
 static void box_impostor_cards_added(
     ecs_world_t *world,
     box_render_draws_t *d,
-    const box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t e)
 {
@@ -1317,7 +1353,7 @@ static void box_impostor_cards_added(
     for (i = 0; i < ecs_vec_count(&imp->added); i ++) {
         ecs_entity_t inst = *ecs_vec_get_t(&imp->added, ecs_entity_t, i);
         if (ecs_is_alive(world, inst) && ecs_has_pair(world, inst, EcsIsA, e) &&
-            !box_impostor_skipped(world, s, inst))
+            !box_impostor_skipped(world, inst))
         {
             box_draws_card_add(d, e, inst);
         }
@@ -1331,14 +1367,12 @@ static void box_impostor_cards_added(
  *
  * @param world The world
  * @param d The draw state
- * @param s The impostor state
  * @param imp The impostor
  * @param e The entity with Impostor
  */
 static void box_impostor_cards(
     ecs_world_t *world,
     box_render_draws_t *d,
-    const box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t e)
 {
@@ -1373,9 +1407,9 @@ static void box_impostor_cards(
     }
 
     if (imp->dirty) {
-        box_impostor_cards_scan(world, d, s, imp, e);
+        box_impostor_cards_scan(world, d, imp, e);
     } else if (ecs_vec_count(&imp->added)) {
-        box_impostor_cards_added(world, d, s, imp, e);
+        box_impostor_cards_added(world, d, imp, e);
     }
 
 done:
@@ -1407,14 +1441,19 @@ static void BoxRenderExtractImpostors(
     }
 
     s->work = false;
+    ecs_vec_clear(&s->entities);
     qit = ecs_query_iter(world, s->query);
     while (ecs_query_next(&qit)) {
-        const Impostor *values = ecs_field(&qit, Impostor, 0);
-        for (i = 0; i < qit.count; i ++) {
-            box_impostor_update(world, s, qit.entities[i], &values[i]);
-            any = true;
-        }
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &s->entities, ecs_entity_t, qit.count),
+            qit.entities, ecs_entity_t, qit.count);
     }
+
+    for (i = 0; i < ecs_vec_count(&s->entities); i ++) {
+        box_impostor_update(world, s, *ecs_vec_get_t(&s->entities, ecs_entity_t, i));
+        any = true;
+    }
+
+    s->changed = false;
 
     if (!any && !ecs_vec_count(&s->sent) && !ecs_vec_count(&s->released) &&
         !ecs_vec_count(&s->reads))
@@ -1425,15 +1464,17 @@ static void BoxRenderExtractImpostors(
 
     p = box_render_packet(world);
     if (p->generation != s->generation) {
-        ecs_map_iter_t mit = ecs_map_iter(&s->impostors);
         s->generation = p->generation;
         ecs_vec_clear(&s->sent);
         ecs_vec_clear(&s->released);
-        while (ecs_map_next(&mit)) {
-            box_impostor_t *imp = ecs_map_ptr(&mit);
-            ecs_os_memset_n(imp->front, 0, uint32_t, BOX_RENDER_IMPOSTOR_CHANNELS);
-            imp->status.ready = false;
-            box_impostor_restart(imp);
+        for (i = 0; i < ecs_vec_count(&s->entities); i ++) {
+            box_impostor_t *imp = box_impostor_of(
+                world, *ecs_vec_get_t(&s->entities, ecs_entity_t, i));
+            if (imp) {
+                ecs_os_memset_n(imp->front, 0, uint32_t, BOX_RENDER_IMPOSTOR_CHANNELS);
+                imp->status.ready = false;
+                box_impostor_restart(imp);
+            }
         }
     }
 
@@ -1463,10 +1504,13 @@ static void BoxRenderExtractImpostors(
 
     ecs_vec_clear(&s->reads);
     d = box_draws_state(world);
-    ecs_map_iter_t mit = ecs_map_iter(&s->impostors);
-    while (ecs_map_next(&mit)) {
-        box_impostor_t *imp = ecs_map_ptr(&mit);
-        ecs_entity_t e = ecs_map_key(&mit);
+    for (i = 0; i < ecs_vec_count(&s->entities); i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(&s->entities, ecs_entity_t, i);
+        box_impostor_t *imp = box_impostor_of(world, e);
+        if (!imp) {
+            continue;
+        }
+
         if (imp->baking) {
             box_impostor_bake(world, s, imp, p, &budget);
         }
@@ -1476,7 +1520,7 @@ static void BoxRenderExtractImpostors(
             ecs_set_ptr(world, e, ImpostorStatus, &imp->status);
         }
 
-        box_impostor_cards(world, d, s, imp, e);
+        box_impostor_cards(world, d, imp, e);
         s->work |= imp->baking || imp->changed || imp->rebake;
     }
 
@@ -1502,13 +1546,13 @@ static void box_impostor_on_instance(
         goto done;
     }
 
-    imp = ecs_map_get_deref(&s->impostors, box_impostor_t, ecs_pair_second(it->world, id));
+    imp = box_impostor_of(it->world, ecs_pair_second(it->world, id));
     if (imp) {
         s->work = true;
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_impostor_mark_member(s, it->entities[i]);
+        box_impostor_mark_member(it->world, s, it->entities[i]);
     }
 
     if (imp && it->event == EcsOnRemove) {
@@ -1539,14 +1583,29 @@ static void box_impostor_on_set(
     }
 }
 
-/** Free the bake of an impostor whose component is removed, with its scene and copy. A hook,
- * so that it also runs for prefabs.
+/** Remove the record of the entities that lose their Impostor, prefabs and disabled entities
+ * included, which frees their bake.
+ *
+ * @param it The iterator of the observer
+ */
+static void box_impostor_unset(
+    ecs_iter_t *it)
+{
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        ecs_remove(it->stage, it->entities[i], RenderImpostor);
+    }
+}
+
+/** Free the bake of an impostor whose record is removed, with its scene and copy, and queue its
+ * atlases for release.
  *
  * @param it The iterator of the hook
  */
-static void box_impostor_on_remove(
+static void box_impostor_record_on_remove(
     ecs_iter_t *it)
 {
+    RenderImpostor *r = ecs_field(it, RenderImpostor, 0);
     box_impostors_t *s = box_impostors_get(it->world);
     int32_t i;
     if (!s || ecs_is_fini(it->world)) {
@@ -1554,11 +1613,12 @@ static void box_impostor_on_remove(
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_impostor_t *imp = ecs_map_get_deref(&s->impostors, box_impostor_t, it->entities[i]);
+        box_impostor_t *imp = r[i].state;
         if (!imp) {
             continue;
         }
 
+        r[i].state = NULL;
         box_draws_impostor(it->world, box_draws_state(it->world), it->entities[i], 0, 0.0f,
             0.0f);
         if (imp->scene && ecs_is_alive(it->world, imp->scene)) {
@@ -1566,8 +1626,8 @@ static void box_impostor_on_remove(
         }
 
         box_impostor_members_clear(s, imp, it->entities[i]);
-        ecs_map_remove(&s->impostors, it->entities[i]);
-        box_impostor_free(s, imp);
+        box_impostor_release(s, imp);
+        box_impostor_free(imp);
         s->work = true;
     }
 
@@ -1575,14 +1635,53 @@ done:
     return;
 }
 
+/** Free the bakes of records destroyed without their on_remove hook, as when the world is
+ * deleted.
+ *
+ * @param ptr The records
+ * @param count Number of records
+ * @param ti Type info
+ */
+static void box_impostor_record_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    RenderImpostor *r = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        if (r[i].state) {
+            box_impostor_free(r[i].state);
+        }
+    }
+}
+
+/** Give the copy of an impostor record no bake, as the bake belongs to the entity it was copied
+ * from.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_impostor_record_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderImpostor));
+}
+
 void box_impostor_rebake(
     ecs_world_t *world,
     ecs_entity_t impostor)
 {
     box_impostors_t *s = box_impostors_get(world);
-    box_impostor_t *imp = s
-        ? ecs_map_get_deref(&s->impostors, box_impostor_t, impostor)
-        : NULL;
+    box_impostor_t *imp = s ? box_impostor_of(world, impostor) : NULL;
     if (imp) {
         imp->rebake = true;
         s->work = true;
@@ -1596,9 +1695,7 @@ int box_impostor_write(
     const char *path)
 {
     box_impostors_t *s = box_impostors_get(world);
-    box_impostor_t *imp = s
-        ? ecs_map_get_deref(&s->impostors, box_impostor_t, impostor)
-        : NULL;
+    box_impostor_t *imp = s ? box_impostor_of(world, impostor) : NULL;
     int result = -1;
     if (!imp || !imp->status.ready || !path || !path[0] ||
         (uint32_t)channel >= BOX_RENDER_IMPOSTOR_CHANNELS || !imp->front[channel])
@@ -1621,9 +1718,7 @@ uint32_t box_render_impostor_atlas(
     ImpostorChannel channel)
 {
     box_impostors_t *s = box_impostors_get(world);
-    box_impostor_t *imp = s
-        ? ecs_map_get_deref(&s->impostors, box_impostor_t, impostor)
-        : NULL;
+    box_impostor_t *imp = s ? box_impostor_of(world, impostor) : NULL;
 
     return imp && (uint32_t)channel < BOX_RENDER_IMPOSTOR_CHANNELS ? imp->front[channel] : 0;
 }
@@ -1645,8 +1740,7 @@ void box_render_impostors_init(
     });
     ecs_set_hooks(world, Impostor, {
         .on_add = box_impostor_on_set,
-        .on_set = box_impostor_on_set,
-        .on_remove = box_impostor_on_remove
+        .on_set = box_impostor_on_set
     });
     box_types_default(world, ImpostorBudget, {
         .frames = BOX_IMPOSTOR_BUDGET
@@ -1654,15 +1748,25 @@ void box_render_impostors_init(
     ecs_add_pair(world, ecs_id(Impostor), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(ImpostorStatus), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(Impostor), EcsWith, ecs_id(ImpostorStatus));
+    ECS_COMPONENT_DEFINE(world, RenderImpostor);
+    ecs_set_hooks(world, RenderImpostor, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_impostor_record_dtor,
+        .copy = box_impostor_record_copy,
+        .on_remove = box_impostor_record_on_remove
+    });
+    ecs_add_pair(world, ecs_id(RenderImpostor), EcsOnInstantiate, EcsDontInherit);
+    ecs_add_pair(world, ecs_id(Impostor), EcsWith, ecs_id(RenderImpostor));
+    ECS_TAG_DEFINE(world, RenderImpostorScene);
 
     box_impostors_t *s = ecs_os_calloc_t(box_impostors_t);
-    ecs_map_init(&s->impostors, NULL);
     ecs_map_init(&s->watched, NULL);
     ecs_map_init(&s->members, NULL);
     s->work = true;
     ecs_vec_init_t(NULL, &s->sent, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->reads, box_impostor_read_t, 0);
+    ecs_vec_init_t(NULL, &s->entities, ecs_entity_t, 0);
     box_impostor_watch_module(world, s, "box.geometry");
     box_impostor_watch_module(world, s, "box.material");
     box_impostor_watch(s, ecs_id(Position));
@@ -1673,10 +1777,18 @@ void box_render_impostors_init(
         .entity = ecs_entity(world, { .name = "ImpostorQuery" }),
         .terms = {
             { .id = ecs_id(Impostor), .inout = EcsIn },
+            { .id = ecs_id(RenderImpostor), .inout = EcsIn },
             { .id = EcsPrefab, .oper = EcsOptional }
         }
     });
     ecs_singleton_set(world, RenderImpostors, { .impostors = s });
+
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Impostor) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnRemove },
+        .callback = box_impostor_unset
+    });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "ImpostorInstances" }),
