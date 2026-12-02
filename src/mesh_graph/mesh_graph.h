@@ -470,6 +470,47 @@ uint64_t box_mg_value_hash(
 int64_t box_mg_value_bytes(
     const box_mg_value_t *value);
 
+/** Find the attributes of a destination with the names of the attributes of a source, so a
+ * loop that copies them per element looks each one up once.
+ *
+ * @param dst The attributes of the destination
+ * @param dst_count Number of attributes of the destination
+ * @param src The attributes of the source
+ * @param src_count Number of attributes of the source
+ * @param out Receives the values of the destination per attribute of the source, NULL for
+ * one the destination does not have
+ */
+void box_mg_attrs_map(
+    const box_mg_attr_t *dst,
+    int32_t dst_count,
+    const box_mg_attr_t *src,
+    int32_t src_count,
+    float **out);
+
+/** Find the 16 data channels, data.0 to data.15, among attributes.
+ *
+ * @param attrs The attributes
+ * @param count Number of attributes
+ * @param data Receives the values of each channel, NULL for a channel it does not have
+ */
+void box_mg_data_find(
+    const box_mg_attr_t *attrs,
+    int32_t count,
+    float **data);
+
+/** Add data channels to a mesh, one value per vertex, and find all 16.
+ *
+ * @param m The mesh, with its vertices
+ * @param first First channel to add
+ * @param count Number of channels to add
+ * @param data Receives the values of each channel, NULL for a channel it does not have
+ */
+void box_mg_mesh_data_add(
+    box_mg_mesh_t *m,
+    int32_t first,
+    int32_t count,
+    float **data);
+
 /** Copy the content of a value into an empty value of its type.
  *
  * @param dst The empty value

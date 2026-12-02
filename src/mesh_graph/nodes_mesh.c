@@ -88,10 +88,8 @@ static void box_mg_transform_pivots(
     float *data[16];
     bool sway = true;
     int32_t i, k;
+    box_mg_data_find(m->attrs, m->attr_count, data);
     for (k = 0; k < 16; k ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR, k);
-        data[k] = box_mg_attr_find(m->attrs, m->attr_count, name);
         sway = sway && (k < BOX_MG_SWAY_CHANNEL || data[k]);
     }
 

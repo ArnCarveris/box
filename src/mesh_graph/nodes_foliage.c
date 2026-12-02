@@ -1103,21 +1103,16 @@ static int box_mesh_cards_eval(
     const float *hue = box_mg_attr_find(p->attrs, p->attr_count, "hue");
     const float *root = box_mg_attr_find(p->attrs, p->attr_count, "root_distance");
     bool pivots = pivot[0] && pivot[1] && pivot[2];
+    float *channels[16];
+    box_mg_data_find(p->attrs, p->attr_count, channels);
     for (i = 0; i < 8; i ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR,
-            BOX_MG_SWAY_CHANNEL + i);
-        sway[i] = box_mg_attr_find(p->attrs, p->attr_count, name);
+        sway[i] = channels[BOX_MG_SWAY_CHANNEL + i];
         swaying = swaying || sway[i];
     }
 
     box_mg_mesh_resize(m, p->count * vc, p->count * ic);
     float *card = box_mg_attr_add(m->attrs, &m->attr_count, "card", m->vertex_count);
-    for (i = 0; i < (swaying ? 16 : 8); i ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR, i);
-        data[i] = box_mg_attr_add(m->attrs, &m->attr_count, name, m->vertex_count);
-    }
+    box_mg_mesh_data_add(m, 0, swaying ? 16 : 8, data);
 
     for (k = 0; k < p->count; k ++) {
         mat3 r;
@@ -1579,14 +1574,13 @@ static int box_mesh_crown_occlusion_eval(
     box_mg_mesh_t *m = &out->mesh;
     float strength = glm_clamp(n->strength, 0.0f, 1.0f);
     float absorption = n->absorption > 0.0f ? n->absorption : 0.5f;
-    char name[BOX_MESH_ATTR_NAME];
+    float *data[16];
     box_mg_crown_t cr;
     int32_t i;
     (void)counts;
     box_mg_value_copy(out, inputs[0]);
-    ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR,
-        BOX_MESH_DATA_OCCLUSION);
-    float *occlusion = box_mg_attr_add(m->attrs, &m->attr_count, name, m->vertex_count);
+    box_mg_mesh_data_add(m, BOX_MESH_DATA_OCCLUSION, 1, data);
+    float *occlusion = data[BOX_MESH_DATA_OCCLUSION];
     int result = 0;
     if (occlusion) {
         box_mg_crown_init(&cr, m, n->shape, n->center, n->size, n->resolution,
@@ -1597,7 +1591,8 @@ static int box_mesh_crown_occlusion_eval(
 
         box_mg_crown_fini(&cr);
     } else {
-        *error = flecs_asprintf("the mesh has no room for the attribute %s", name);
+        *error = flecs_asprintf("the mesh has no room for the attribute %s%d",
+            BOX_MESH_DATA_ATTR, BOX_MESH_DATA_OCCLUSION);
         result = -1;
     }
 

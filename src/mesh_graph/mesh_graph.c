@@ -558,13 +558,11 @@ static void box_mesh_graph_data(
     const box_mg_mesh_t *m,
     box_mesh_t *mesh)
 {
-    const float *channels[16];
+    float *channels[16];
     bool any = false, upper = false;
     int32_t i, k;
+    box_mg_data_find(m->attrs, m->attr_count, channels);
     for (k = 0; k < 16; k ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR, k);
-        channels[k] = box_mg_attr_find(m->attrs, m->attr_count, name);
         any = any || channels[k];
         upper = upper || (k >= 8 && channels[k]);
     }

@@ -476,11 +476,7 @@ static void box_mg_tube_data(
         phase = box_mg_rand_float(&rand);
     }
 
-    for (k = 0; k < 16; k ++) {
-        char name[BOX_MESH_ATTR_NAME];
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "%s%d", BOX_MESH_DATA_ATTR, k);
-        data[k] = box_mg_attr_find(m->attrs, m->attr_count, name);
-    }
+    box_mg_data_find(m->attrs, m->attr_count, data);
 
     box_mg_curve_sway(c, tb->level, curve, sway[0], sway[1], sway[2]);
     for (k = base; k < m->vertex_count; k ++) {
@@ -608,6 +604,8 @@ static void box_mg_curves_decimate(
     }
 
     box_mg_curves_resize(out, in->curve_count, points);
+    float *copies[BOX_MESH_ATTRS];
+    box_mg_attrs_map(out->attrs, out->attr_count, in->attrs, in->attr_count, copies);
     out->offsets[0] = 0;
     for (i = 0; i < in->curve_count; i ++) {
         int32_t first = in->offsets[i], segments = in->offsets[i + 1] - first - 1;
@@ -623,9 +621,8 @@ static void box_mg_curves_decimate(
             glm_vec3_copy(in->normals[k], out->normals[to + j]);
             out->radii[to + j] = in->radii[k];
             for (a = 0; a < in->attr_count; a ++) {
-                float *w = box_mg_attr_find(out->attrs, out->attr_count, in->attrs[a].name);
-                if (w) {
-                    w[to + j] = in->attrs[a].values[k];
+                if (copies[a]) {
+                    copies[a][to + j] = in->attrs[a].values[k];
                 }
             }
         }
@@ -878,27 +875,28 @@ static int32_t box_mg_curve_distances(
 
 /** Write the attributes of a point placed on a curve.
  *
- * @param p The points
+ * @param fixed The t, distance, curve, radius and index attributes of the points
+ * @param copies The attribute of the points of each attribute of the curves, NULL for none
  * @param c The curves
  * @param k The point
  * @param s The sample of the point
  * @param values The values of t, distance, curve, radius and index
  */
 static void box_mg_curve_point_attrs(
-    box_mg_points_t *p,
+    float *const *fixed,
+    float *const *copies,
     const box_mg_curves_t *c,
     int32_t k,
     const box_mg_sample_t *s,
     const float *values)
 {
-    static const char *names[] = { "t", "distance", "curve", "radius", "index" };
     int32_t a;
     for (a = 0; a < 5; a ++) {
-        box_mg_attr_find(p->attrs, p->attr_count, names[a])[k] = values[a];
+        fixed[a][k] = values[a];
     }
 
     for (a = 0; a < c->attr_count; a ++) {
-        float *dst = box_mg_attr_find(p->attrs, p->attr_count, c->attrs[a].name);
+        float *dst = copies[a];
         const float *src = c->attrs[a].values;
         int32_t b = s->fraction > 0.0f ? s->point + 1 : s->point;
         if (dst) {
@@ -936,15 +934,22 @@ static int box_mesh_points_on_curves_eval(
         }
     }
 
+    static const char *names[] = { "t", "distance", "curve", "radius", "index" };
+    float *fixed[5], *copies[BOX_MESH_ATTRS];
     box_mg_points_resize(p, total);
-    box_mg_attr_add(p->attrs, &p->attr_count, "t", total);
-    box_mg_attr_add(p->attrs, &p->attr_count, "distance", total);
-    box_mg_attr_add(p->attrs, &p->attr_count, "curve", total);
-    box_mg_attr_add(p->attrs, &p->attr_count, "radius", total);
-    box_mg_attr_add(p->attrs, &p->attr_count, "index", total);
+    for (i = 0; i < 5; i ++) {
+        box_mg_attr_add(p->attrs, &p->attr_count, names[i], total);
+    }
+
     for (i = 0; i < c->attr_count; i ++) {
         box_mg_attr_add(p->attrs, &p->attr_count, c->attrs[i].name, total);
     }
+
+    for (i = 0; i < 5; i ++) {
+        fixed[i] = box_mg_attr_find(p->attrs, p->attr_count, names[i]);
+    }
+
+    box_mg_attrs_map(p->attrs, p->attr_count, c->attrs, c->attr_count, copies);
 
     for (i = 0; i < c->curve_count; i ++) {
         int32_t first = c->offsets[i], count = c->offsets[i + 1] - first;
@@ -965,7 +970,7 @@ static int box_mesh_points_on_curves_eval(
                 length > 0.0f ? distances[j] / length : 0.0f, distances[j], (float)i,
                 s.radius, (float)j
             };
-            box_mg_curve_point_attrs(p, c, k, &s, values);
+            box_mg_curve_point_attrs(fixed, copies, c, k, &s, values);
         }
 
         ecs_os_free(distances);
@@ -1266,9 +1271,12 @@ static int box_mesh_instance_eval(
     (void)error;
     box_mg_mesh_resize(m, p->count * vc, p->count * ic);
     float *instance = box_mg_attr_add(m->attrs, &m->attr_count, "instance", m->vertex_count);
+    float *copies[BOX_MESH_ATTRS];
     for (a = 0; a < src->attr_count; a ++) {
         box_mg_attr_add(m->attrs, &m->attr_count, src->attrs[a].name, m->vertex_count);
     }
+
+    box_mg_attrs_map(m->attrs, m->attr_count, src->attrs, src->attr_count, copies);
 
     for (k = 0; k < p->count; k ++) {
         mat3 r;
@@ -1294,8 +1302,9 @@ static int box_mesh_instance_eval(
             glm_vec2_copy(src->uvs[i], m->uvs[vbase + i]);
             instance[vbase + i] = (float)k;
             for (a = 0; a < src->attr_count; a ++) {
-                box_mg_attr_find(m->attrs, m->attr_count, src->attrs[a].name)[vbase + i] =
-                    src->attrs[a].values[i];
+                if (copies[a]) {
+                    copies[a][vbase + i] = src->attrs[a].values[i];
+                }
             }
         }
 

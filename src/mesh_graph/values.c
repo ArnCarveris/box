@@ -227,6 +227,54 @@ float* box_mg_attr_add(
     return result;
 }
 
+/** Names of the data channels */
+static const char *box_mg_data_names[16] = {
+    BOX_MESH_DATA_ATTR "0", BOX_MESH_DATA_ATTR "1", BOX_MESH_DATA_ATTR "2",
+    BOX_MESH_DATA_ATTR "3", BOX_MESH_DATA_ATTR "4", BOX_MESH_DATA_ATTR "5",
+    BOX_MESH_DATA_ATTR "6", BOX_MESH_DATA_ATTR "7", BOX_MESH_DATA_ATTR "8",
+    BOX_MESH_DATA_ATTR "9", BOX_MESH_DATA_ATTR "10", BOX_MESH_DATA_ATTR "11",
+    BOX_MESH_DATA_ATTR "12", BOX_MESH_DATA_ATTR "13", BOX_MESH_DATA_ATTR "14",
+    BOX_MESH_DATA_ATTR "15"
+};
+
+void box_mg_attrs_map(
+    const box_mg_attr_t *dst,
+    int32_t dst_count,
+    const box_mg_attr_t *src,
+    int32_t src_count,
+    float **out)
+{
+    int32_t a;
+    for (a = 0; a < src_count; a ++) {
+        out[a] = box_mg_attr_find(dst, dst_count, src[a].name);
+    }
+}
+
+void box_mg_data_find(
+    const box_mg_attr_t *attrs,
+    int32_t count,
+    float **data)
+{
+    int32_t k;
+    for (k = 0; k < 16; k ++) {
+        data[k] = box_mg_attr_find(attrs, count, box_mg_data_names[k]);
+    }
+}
+
+void box_mg_mesh_data_add(
+    box_mg_mesh_t *m,
+    int32_t first,
+    int32_t count,
+    float **data)
+{
+    int32_t k;
+    for (k = first; k < first + count && k < 16; k ++) {
+        box_mg_attr_add(m->attrs, &m->attr_count, box_mg_data_names[k], m->vertex_count);
+    }
+
+    box_mg_data_find(m->attrs, m->attr_count, data);
+}
+
 uint64_t box_mg_hash(
     uint64_t hash,
     const void *data,

@@ -847,6 +847,7 @@ static void box_mg_prune_children(
  * @param curve The curve of in
  * @param keep What it keeps
  * @param c The pruned curves
+ * @param copies The attribute of c of each attribute of in, NULL for none
  * @param to The point of c of its first point
  */
 static void box_mg_prune_copy(
@@ -854,6 +855,7 @@ static void box_mg_prune_copy(
     int32_t curve,
     const box_mg_keep_t *keep,
     box_mg_curves_t *c,
+    float *const *copies,
     int32_t to)
 {
     int32_t first = in->offsets[curve], j, a;
@@ -868,7 +870,7 @@ static void box_mg_prune_copy(
         glm_vec3_copy(in->normals[cut ? prev : src], c->normals[dst]);
         for (a = 0; a < in->attr_count; a ++) {
             const float *v = in->attrs[a].values;
-            float *w = box_mg_attr_find(c->attrs, c->attr_count, in->attrs[a].name);
+            float *w = copies[a];
             if (w) {
                 w[dst] = v[prev] + (v[src] - v[prev]) * (cut ? f : 1.0f);
             }
@@ -979,6 +981,8 @@ static int box_mesh_prune_eval(
     }
 
     box_mg_curves_resize(c, curves, points);
+    float *copies[BOX_MESH_ATTRS];
+    box_mg_attrs_map(c->attrs, c->attr_count, in->attrs, in->attr_count, copies);
     float *pt = box_mg_attr_find(c->attrs, c->attr_count, "parent_t");
     for (i = 0; i < in->curve_count; i ++) {
         int32_t ci = map[i], p = in->parents[i], j;
@@ -988,7 +992,7 @@ static int box_mesh_prune_eval(
 
         c->offsets[ci + 1] = c->offsets[ci] + keep[i].points;
         c->parents[ci] = p >= 0 && p < in->curve_count ? map[p] : -1;
-        box_mg_prune_copy(in, i, &keep[i], c, c->offsets[ci]);
+        box_mg_prune_copy(in, i, &keep[i], c, copies, c->offsets[ci]);
         for (j = c->offsets[ci]; pt && c->parents[ci] >= 0 && j < c->offsets[ci + 1]; j ++) {
             pt[j] = glm_min(1.0f, pt[j] / glm_max(keep[p].kept, 1e-6f));
         }
