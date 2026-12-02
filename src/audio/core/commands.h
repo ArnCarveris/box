@@ -410,6 +410,13 @@ typedef struct box_audio_cmd_header_t {
     uint16_t size;  /**< Bytes of the command, a multiple of 4, at least 4 */
 } box_audio_cmd_header_t;
 
+/** The prefix of every command that takes effect on a frame, which each of them starts with */
+typedef struct box_audio_cmd_timed_t {
+    box_audio_cmd_header_t header;  /**< The header */
+    uint32_t when_lo;               /**< Low word of the frame it applies at, 0 for now */
+    uint32_t when_hi;               /**< High word of the frame */
+} box_audio_cmd_timed_t;
+
 /** Start a voice that plays a sound */
 typedef struct box_audio_cmd_play_t {
     box_audio_cmd_header_t header;  /**< BOX_AUDIO_CMD_PLAY */

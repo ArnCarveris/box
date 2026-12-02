@@ -585,6 +585,7 @@ typedef struct box_audio_synth_slot_t {
  * EFFECT_PARAMS, VOICE_RAMP, BEAT or MACRO */
 typedef union box_audio_timed_cmd_t {
     box_audio_cmd_header_t header;  /**< The header, first in each of them */
+    box_audio_cmd_timed_t timed;    /**< The prefix of the frame, first in each of them */
     box_audio_cmd_play_t play;      /**< BOX_AUDIO_CMD_PLAY */
     box_audio_cmd_stop_t stop;      /**< BOX_AUDIO_CMD_STOP */
     box_audio_cmd_set_t set;        /**< BOX_AUDIO_CMD_VOICE_SET or BOX_AUDIO_CMD_BUS_SET */
@@ -596,12 +597,25 @@ typedef union box_audio_timed_cmd_t {
     box_audio_cmd_macro_t macro;    /**< BOX_AUDIO_CMD_MACRO */
 } box_audio_timed_cmd_t;
 
-/** A command that waits in the schedule for its frame */
+/** Slots of the table of the voice handles of the schedule, twice the commands it holds */
+#define BOX_AUDIO_SCHEDULE_KEYS (2 * BOX_AUDIO_SCHEDULE_MAX)
+
+/** An entry of the heap of the schedule: a command that waits for its frame */
 typedef struct box_audio_scheduled_t {
     uint64_t when;              /**< Frame of the core clock it applies at */
     uint64_t order;             /**< Arrival count, which keeps commands of a frame in order */
-    box_audio_timed_cmd_t cmd;  /**< The command */
+    int32_t rank;               /**< Rank among the commands of its frame, lower first */
+    int32_t slot;               /**< Index of the command in box_audio_core_t.schedule_cmds */
 } box_audio_scheduled_t;
+
+/** A voice handle of commands in the schedule */
+typedef struct box_audio_schedule_key_t {
+    uint32_t voice;             /**< The handle */
+    int32_t total;              /**< Commands of the handle in the heap, 0 for a free slot */
+    int32_t live;               /**< Of those, the commands no stop cancelled */
+    uint64_t cancel;            /**< Arrival count of the last stop of the handle that applied
+                                 * at once: the commands of the handle before it are cancelled */
+} box_audio_schedule_key_t;
 
 /** A bus: a volume, a pan, a width, a mute, an output and up to BOX_AUDIO_SENDS sends, with a
  * block of samples */
@@ -752,10 +766,16 @@ struct box_audio_core_t {
     uint16_t comb_free[BOX_AUDIO_SYNTH_COMBS]; /**< Indexes of the free comb lines, a stack */
     int32_t comb_free_count; /**< Free comb lines */
     uint64_t clock;       /**< Frames rendered since the core was created */
-    int32_t schedule_count; /**< Commands in schedule */
+    int32_t schedule_count; /**< Commands in the heap of the schedule, cancelled ones included */
+    int32_t schedule_live; /**< Commands in the schedule no stop cancelled */
     uint64_t schedule_order; /**< Commands that entered the schedule so far */
     box_audio_scheduled_t schedule[BOX_AUDIO_SCHEDULE_MAX]; /**< Commands that wait for their
                            * frame, a binary heap ordered by frame, then by arrival */
+    box_audio_timed_cmd_t schedule_cmds[BOX_AUDIO_SCHEDULE_MAX]; /**< The commands of the heap */
+    int32_t schedule_free[BOX_AUDIO_SCHEDULE_MAX]; /**< Free slots of schedule_cmds, a stack */
+    int32_t schedule_free_count; /**< Free slots in schedule_free */
+    box_audio_schedule_key_t schedule_keys[BOX_AUDIO_SCHEDULE_KEYS]; /**< The voice handles of
+                           * the commands of the heap, open addressed */
     uint64_t beat_frame;  /**< Frame of the last BEAT command that applied */
     double beat_at;       /**< Beat at beat_frame */
     double beat_tempo;    /**< Beats per second from beat_frame on */
@@ -777,6 +797,65 @@ struct box_audio_core_t {
  * @param id Id of the event
  * @param value Value of the event
  */
+/** Copy bytes, without libc.
+ *
+ * @param dst Destination
+ * @param src Source
+ * @param size Bytes
+ */
+void box_audio_copy(
+    void *dst,
+    const void *src,
+    int32_t size);
+
+/** Apply a command that takes effect on a frame, now, in core.c.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_timed(
+    box_audio_core_t *core,
+    const box_audio_timed_cmd_t *cmd);
+
+/** Bytes of a type of command that takes effect on a frame, in schedule.c.
+ *
+ * @param type The type
+ * @return Its size, 0 for a type that does not take effect on a frame
+ */
+int32_t box_audio_timed_size(
+    uint16_t type);
+
+/** Take a command that takes effect on a frame: into the schedule when its frame is to come,
+ * else at once. A stop that applies at once cancels the scheduled commands of its handle first.
+ * A full schedule applies the command at once and reports it late.
+ *
+ * @param core The core
+ * @param bytes The command, header included
+ * @param size Bytes of its type
+ */
+void box_audio_schedule_take(
+    box_audio_core_t *core,
+    const uint8_t *bytes,
+    int32_t size);
+
+/** Apply the commands of the schedule whose frame the clock reached, in order.
+ *
+ * @param core The core
+ */
+void box_audio_schedule_run(
+    box_audio_core_t *core);
+
+/** Drop the commands of the schedule that a cancel command names: the sets of a parameter of
+ * a bus, the parameters of an effect slot, the ramps of a voice, the values of a macro or the
+ * beats from a frame on.
+ *
+ * @param core The core
+ * @param cmd The cancel command
+ */
+void box_audio_schedule_cancel_sets(
+    box_audio_core_t *core,
+    const box_audio_cmd_cancel_t *cmd);
+
 void box_audio_core_event(
     box_audio_core_t *core,
     int32_t type,

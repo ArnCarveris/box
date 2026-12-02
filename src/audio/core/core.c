@@ -45,13 +45,7 @@ static void box_audio_core_mfree(
 
 #endif
 
-/** Copy bytes, without depending on the memcpy of a libc.
- *
- * @param dst Destination
- * @param src Source
- * @param size Bytes
- */
-static void box_audio_copy(
+void box_audio_copy(
     void *dst,
     const void *src,
     int32_t size)
@@ -989,12 +983,7 @@ done:
     return;
 }
 
-/** Apply a command that takes effect on a frame, now.
- *
- * @param core The core
- * @param cmd The command
- */
-static void box_audio_cmd_timed(
+void box_audio_cmd_timed(
     box_audio_core_t *core,
     const box_audio_timed_cmd_t *cmd)
 {
@@ -1025,227 +1014,6 @@ static void box_audio_cmd_timed(
     }
 }
 
-/** Rank of a command among the commands of its frame: the ramps after the others, so a ramp
- * at the frame of a play applies to the voice it starts, and the releases last.
- *
- * @param type The type of the command
- * @return The rank, lower first
- */
-static int32_t box_audio_schedule_rank(
-    uint16_t type)
-{
-    return type == BOX_AUDIO_CMD_RELEASE ? 2 : (type == BOX_AUDIO_CMD_VOICE_RAMP ? 1 : 0);
-}
-
-/** Whether a command of the schedule comes before another: an earlier frame, or the same
- * frame and a lower rank, or the same rank and an earlier arrival. The releases come last, so a
- * legato note on the frame where the note it follows ends glides on instead of restarting.
- *
- * @param a A command
- * @param b Another command
- * @return Whether a comes first
- */
-static bool box_audio_schedule_before(
-    const box_audio_scheduled_t *a,
-    const box_audio_scheduled_t *b)
-{
-    int32_t ra = box_audio_schedule_rank(a->cmd.header.type);
-    int32_t rb = box_audio_schedule_rank(b->cmd.header.type);
-
-    return a->when < b->when || (a->when == b->when && (ra != rb ? ra < rb :
-        a->order < b->order));
-}
-
-/** Move a command of the schedule down the heap to its place.
- *
- * @param core The core
- * @param at Index of the command
- */
-static void box_audio_schedule_down(
-    box_audio_core_t *core,
-    int32_t at)
-{
-    box_audio_scheduled_t *heap = core->schedule, e = heap[at];
-    int32_t count = core->schedule_count;
-    for (;;) {
-        int32_t child = at * 2 + 1;
-        if (child >= count) {
-            break;
-        }
-
-        if (child + 1 < count && box_audio_schedule_before(&heap[child + 1], &heap[child])) {
-            child ++;
-        }
-
-        if (!box_audio_schedule_before(&heap[child], &e)) {
-            break;
-        }
-
-        heap[at] = heap[child];
-        at = child;
-    }
-
-    heap[at] = e;
-}
-
-/** Put a command into the schedule, which has room.
- *
- * @param core The core
- * @param when Frame it applies at
- * @param cmd The command
- */
-static void box_audio_schedule_push(
-    box_audio_core_t *core,
-    uint64_t when,
-    const box_audio_timed_cmd_t *cmd)
-{
-    box_audio_scheduled_t *heap = core->schedule, e;
-    int32_t at = core->schedule_count ++;
-    e.when = when;
-    e.order = core->schedule_order ++;
-    e.cmd = *cmd;
-    while (at > 0) {
-        int32_t parent = (at - 1) / 2;
-        if (!box_audio_schedule_before(&e, &heap[parent])) {
-            break;
-        }
-
-        heap[at] = heap[parent];
-        at = parent;
-    }
-
-    heap[at] = e;
-}
-
-/** Apply the commands of the schedule whose frame the clock reached, in order.
- *
- * @param core The core
- */
-static void box_audio_schedule_run(
-    box_audio_core_t *core)
-{
-    while (core->schedule_count && core->schedule[0].when <= core->clock) {
-        box_audio_timed_cmd_t cmd = core->schedule[0].cmd;
-        core->schedule_count --;
-        if (core->schedule_count) {
-            core->schedule[0] = core->schedule[core->schedule_count];
-            box_audio_schedule_down(core, 0);
-        }
-
-        box_audio_cmd_timed(core, &cmd);
-    }
-}
-
-/** Drop the commands of the schedule for a voice handle: its plays, stops, sets, releases and
- * the legato notes that would give it the handle.
- *
- * @param core The core
- * @param voice The handle
- */
-static void box_audio_schedule_cancel(
-    box_audio_core_t *core,
-    uint32_t voice)
-{
-    int32_t i, kept = 0;
-    for (i = 0; i < core->schedule_count; i ++) {
-        const box_audio_timed_cmd_t *cmd = &core->schedule[i].cmd;
-        uint16_t type = cmd->header.type;
-        bool drop = (type == BOX_AUDIO_CMD_PLAY && cmd->play.voice == voice) ||
-            (type == BOX_AUDIO_CMD_STOP && cmd->stop.voice == voice) ||
-            (type == BOX_AUDIO_CMD_VOICE_SET && cmd->set.target == voice) ||
-            (type == BOX_AUDIO_CMD_RELEASE && cmd->release.voice == voice) ||
-            (type == BOX_AUDIO_CMD_LEGATO && cmd->legato.voice == voice) ||
-            (type == BOX_AUDIO_CMD_VOICE_RAMP && cmd->ramp.voice == voice);
-        if (!drop) {
-            if (kept != i) {
-                core->schedule[kept] = core->schedule[i];
-            }
-
-            kept ++;
-        }
-    }
-
-    if (kept != core->schedule_count) {
-        core->schedule_count = kept;
-        for (i = kept / 2 - 1; i >= 0; i --) {
-            box_audio_schedule_down(core, i);
-        }
-    }
-}
-
-/** Drop the commands of the schedule that a cancel command names: the sets of a parameter of
- * a bus, or the parameters of an effect slot.
- *
- * @param core The core
- * @param cmd The cancel command
- */
-static void box_audio_schedule_cancel_sets(
-    box_audio_core_t *core,
-    const box_audio_cmd_cancel_t *cmd)
-{
-    uint64_t from = ((uint64_t)cmd->param << 32) | cmd->target;
-    int32_t i, kept = 0;
-    for (i = 0; i < core->schedule_count; i ++) {
-        const box_audio_timed_cmd_t *c = &core->schedule[i].cmd;
-        uint16_t type = c->header.type;
-        bool drop = (cmd->type == BOX_AUDIO_CMD_BEAT && type == BOX_AUDIO_CMD_BEAT &&
-            core->schedule[i].when >= from) ||
-            (cmd->type == BOX_AUDIO_CMD_BUS_SET && type == BOX_AUDIO_CMD_BUS_SET &&
-            c->set.target == cmd->target && c->set.param == cmd->param) ||
-            (cmd->type == BOX_AUDIO_CMD_EFFECT_PARAMS && type == BOX_AUDIO_CMD_EFFECT_PARAMS &&
-            c->effect.slot == cmd->target) ||
-            (cmd->type == BOX_AUDIO_CMD_VOICE_RAMP && type == BOX_AUDIO_CMD_VOICE_RAMP &&
-            c->ramp.voice == cmd->target) ||
-            (cmd->type == BOX_AUDIO_CMD_MACRO && type == BOX_AUDIO_CMD_MACRO &&
-            c->macro.macro == cmd->target);
-        if (!drop) {
-            if (kept != i) {
-                core->schedule[kept] = core->schedule[i];
-            }
-
-            kept ++;
-        }
-    }
-
-    if (kept != core->schedule_count) {
-        core->schedule_count = kept;
-        for (i = kept / 2 - 1; i >= 0; i --) {
-            box_audio_schedule_down(core, i);
-        }
-    }
-}
-
-/** Take a command that takes effect on a frame: into the schedule when its frame is to come,
- * else at once. A stop that applies at once drops the scheduled commands of its handle first.
- * A full schedule applies the command at once and reports it late.
- *
- * @param core The core
- * @param bytes The command, header included
- * @param size Bytes of its type
- */
-static void box_audio_cmd_when(
-    box_audio_core_t *core,
-    const uint8_t *bytes,
-    int32_t size)
-{
-    box_audio_timed_cmd_t cmd;
-    uint64_t when;
-    box_audio_copy(&cmd, bytes, size);
-    when = ((uint64_t)cmd.play.when_hi << 32) | cmd.play.when_lo;
-    if (when <= core->clock) {
-        if (cmd.header.type == BOX_AUDIO_CMD_STOP && core->schedule_count) {
-            box_audio_schedule_cancel(core, cmd.stop.voice);
-        }
-
-        box_audio_cmd_timed(core, &cmd);
-    } else if (core->schedule_count < BOX_AUDIO_SCHEDULE_MAX) {
-        box_audio_schedule_push(core, when, &cmd);
-    } else {
-        box_audio_core_event(core, BOX_AUDIO_EVENT_LATE, cmd.header.type, 0);
-        box_audio_cmd_timed(core, &cmd);
-    }
-}
-
 /** Apply one command whose bytes are all within the batch.
  *
  * @param core The core
@@ -1267,32 +1035,9 @@ static void box_audio_cmd(
     box_audio_cmd_modulator_t modulator;
     box_audio_cmd_macro_map_t map;
     uint32_t layers;
-    if (type == BOX_AUDIO_CMD_PLAY && size >= (int32_t)sizeof(box_audio_cmd_play_t)) {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_play_t));
-    } else if (type == BOX_AUDIO_CMD_LEGATO && size >= (int32_t)sizeof(box_audio_cmd_legato_t)) {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_legato_t));
-    } else if (type == BOX_AUDIO_CMD_RELEASE &&
-        size >= (int32_t)sizeof(box_audio_cmd_voice_release_t))
-    {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_voice_release_t));
-    } else if (type == BOX_AUDIO_CMD_STOP && size >= (int32_t)sizeof(box_audio_cmd_stop_t)) {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_stop_t));
-    } else if ((type == BOX_AUDIO_CMD_VOICE_SET || type == BOX_AUDIO_CMD_BUS_SET) &&
-        size >= (int32_t)sizeof(box_audio_cmd_set_t))
-    {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_set_t));
-    } else if (type == BOX_AUDIO_CMD_EFFECT_PARAMS &&
-        size >= (int32_t)sizeof(box_audio_cmd_effect_params_t))
-    {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_effect_params_t));
-    } else if (type == BOX_AUDIO_CMD_VOICE_RAMP &&
-        size >= (int32_t)sizeof(box_audio_cmd_ramp_t))
-    {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_ramp_t));
-    } else if (type == BOX_AUDIO_CMD_BEAT && size >= (int32_t)sizeof(box_audio_cmd_beat_t)) {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_beat_t));
-    } else if (type == BOX_AUDIO_CMD_MACRO && size >= (int32_t)sizeof(box_audio_cmd_macro_t)) {
-        box_audio_cmd_when(core, bytes, (int32_t)sizeof(box_audio_cmd_macro_t));
+    int32_t timed = box_audio_timed_size(type);
+    if (timed && size >= timed) {
+        box_audio_schedule_take(core, bytes, timed);
     } else if (type == BOX_AUDIO_CMD_MODULATOR && size >= (int32_t)sizeof(modulator)) {
         box_audio_copy(&modulator, bytes, (int32_t)sizeof(modulator));
         box_audio_mod_command(core, &modulator);
@@ -1587,7 +1332,7 @@ uint64_t box_audio_core_clock(
 int32_t box_audio_core_scheduled(
     const box_audio_core_t *core)
 {
-    return core ? core->schedule_count : 0;
+    return core ? core->schedule_live : 0;
 }
 
 int32_t box_audio_core_meters(
