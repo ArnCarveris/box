@@ -112,60 +112,50 @@ done:
     return;
 }
 
-/** Remove the child tag from elements that leave their parent, unless they are deleted.
+/** Check whether the elements of a hierarchy change lose the child tag: they have it and are
+ * not deleted.
  *
  * @param it Iterator over the elements, an OnRemove or OnSet of their hierarchy
- * @param row First element
- * @param count Number of elements
+ * @return Whether the elements lose the child tag when they leave their parent
  */
-static void box_layout_untag(
-    ecs_iter_t *it,
-    int32_t row,
-    int32_t count)
+static bool box_layout_untags(
+    const ecs_iter_t *it)
 {
-    box_layout_state_t *state = it->ctx;
-    int32_t i;
+    const box_layout_state_t *state = it->ctx;
     bool deleted = it->event == EcsOnRemove &&
         (!it->other_table || !ecs_table_get_type(it->other_table)->count);
-    if (deleted || !ecs_table_has_id(it->world, it->table, state->child_tag)) {
-        goto done;
-    }
 
-    for (i = row; i < row + count; i ++) {
-        ecs_remove_id(it->stage, it->entities[i], state->child_tag);
-    }
-
-done:
-    return;
+    return !deleted && ecs_table_has_id(it->world, it->table, state->child_tag);
 }
 
-/** Mark the parent and the elements of a hierarchy change.
+/** Check whether the elements of a hierarchy change are marked: they are laid out themselves,
+ * as an element with Layout, LayoutItem or a text.
+ *
+ * @param it Iterator over the elements
+ * @return Whether the elements are marked
+ */
+static bool box_layout_marks_children(
+    const ecs_iter_t *it)
+{
+    const box_layout_state_t *state = it->ctx;
+    ecs_entity_t text = state->text.component;
+
+    return ecs_table_has_id(it->world, it->table, ecs_id(Layout)) ||
+        ecs_table_has_id(it->world, it->table, ecs_id(LayoutItem)) ||
+        (text && ecs_table_has_id(it->world, it->table, text));
+}
+
+/** Mark the parent of a hierarchy change when it has a Layout.
  *
  * @param it Iterator over the children
- * @param row First child to mark
- * @param count Number of children to mark
  * @param parent The parent the children gained or lost
  */
-static void box_layout_mark_children(
+static void box_layout_mark_parent(
     ecs_iter_t *it,
-    int32_t row,
-    int32_t count,
     ecs_entity_t parent)
 {
-    box_layout_state_t *state = it->ctx;
-    int32_t i;
     if (parent && ecs_is_alive(it->world, parent) && ecs_has(it->world, parent, Layout)) {
-        box_layout_mark(state, parent);
-    }
-
-    ecs_entity_t text = state->text.component;
-    if (ecs_table_has_id(it->world, it->table, ecs_id(Layout)) ||
-        ecs_table_has_id(it->world, it->table, ecs_id(LayoutItem)) ||
-        (text && ecs_table_has_id(it->world, it->table, text)))
-    {
-        for (i = row; i < row + count; i ++) {
-            box_layout_mark(state, it->entities[i]);
-        }
+        box_layout_mark(it->ctx, parent);
     }
 }
 
@@ -176,10 +166,20 @@ static void box_layout_mark_children(
 static void box_layout_on_childof(
     ecs_iter_t *it)
 {
+    box_layout_state_t *state = it->ctx;
     ecs_entity_t parent = ecs_pair_second(it->world, ecs_field_id(it, 0));
-    box_layout_mark_children(it, 0, it->count, parent);
-    if (it->event == EcsOnRemove) {
-        box_layout_untag(it, 0, it->count);
+    int32_t i;
+    bool marks = box_layout_marks_children(it);
+    bool untags = it->event == EcsOnRemove && box_layout_untags(it);
+    box_layout_mark_parent(it, parent);
+    for (i = 0; i < it->count; i ++) {
+        if (marks) {
+            box_layout_mark(state, it->entities[i]);
+        }
+
+        if (untags) {
+            ecs_remove_id(it->stage, it->entities[i], state->child_tag);
+        }
     }
 }
 
@@ -196,23 +196,29 @@ static void box_layout_on_parent(
     box_layout_state_t *state = it->ctx;
     const EcsParent *p = ecs_field(it, EcsParent, 0);
     bool kept = ecs_map_count(&state->parents) != 0;
+    bool marks = box_layout_marks_children(it), untags = box_layout_untags(it);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         ecs_map_key_t key = (ecs_map_key_t)it->entities[i];
         ecs_map_val_t *prev = kept ? ecs_map_get(&state->parents, key) : NULL;
-        if (prev && (ecs_entity_t)*prev != p[i].value) {
-            box_layout_mark_children(it, i, 1, (ecs_entity_t)*prev);
+        bool moved = prev && (ecs_entity_t)*prev != p[i].value;
+        if (moved) {
+            box_layout_mark_parent(it, (ecs_entity_t)*prev);
         }
 
-        if (prev && (it->event == EcsOnRemove || (ecs_entity_t)*prev != p[i].value)) {
+        if (prev && (it->event == EcsOnRemove || moved)) {
             ecs_map_remove(&state->parents, key);
         }
 
-        box_layout_mark_children(it, i, 1, p[i].value);
-        if (it->event == EcsOnRemove || !p[i].value ||
-            !ecs_is_alive(it->world, p[i].value) || !ecs_has(it->world, p[i].value, Layout))
+        box_layout_mark_parent(it, p[i].value);
+        if (marks) {
+            box_layout_mark(state, it->entities[i]);
+        }
+
+        if (untags && (it->event == EcsOnRemove || !p[i].value ||
+            !ecs_is_alive(it->world, p[i].value) || !ecs_has(it->world, p[i].value, Layout)))
         {
-            box_layout_untag(it, i, 1);
+            ecs_remove_id(it->stage, it->entities[i], state->child_tag);
         }
     }
 }
@@ -684,8 +690,13 @@ static void box_layout_marked(
     }
 
     ecs_entity_t *marks = ecs_vec_first_t(&state->marks, ecs_entity_t);
+    qsort(marks, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
     ecs_vec_clear(&state->roots);
     for (i = 0; i < count; i ++) {
+        if (i && marks[i] == marks[i - 1]) {
+            continue;
+        }
+
         bool alive = ecs_is_alive(world, marks[i]);
         ecs_entity_t root = alive ? box_layout_root(world, marks[i]) : 0;
         if (alive) {
@@ -902,18 +913,31 @@ void BoxLayoutImport(
     ecs_map_init(&state->warned, NULL);
     ecs_singleton_ensure(world, LayoutRegistry)->state = state;
 
-    ecs_id_t elements[] = {
-        ecs_id(Layout), ecs_id(LayoutItem), ecs_id(Rect), ecs_id(Circle)
-    };
-
-    int32_t i;
-    for (i = 0; i < 4; i ++) {
+    ecs_id_t elements[] = { ecs_id(Layout), ecs_id(LayoutItem) };
+    ecs_id_t shapes[] = { ecs_id(Rect), ecs_id(Circle) };
+    ecs_id_t in_layout[] = { ecs_id(LayoutBounds), state->child_tag };
+    int32_t i, j;
+    for (i = 0; i < 2; i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = elements[i], .inout = EcsInOutNone }},
             .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
             .callback = box_layout_on_element,
             .ctx = state
         });
+    }
+
+    for (i = 0; i < 2; i ++) {
+        for (j = 0; j < 2; j ++) {
+            ecs_observer(world, {
+                .query.terms = {
+                    { .id = shapes[i], .inout = EcsInOutNone },
+                    { .id = in_layout[j], .inout = EcsInOutFilter }
+                },
+                .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
+                .callback = box_layout_on_element,
+                .ctx = state
+            });
+        }
     }
 
     ecs_observer(world, {
