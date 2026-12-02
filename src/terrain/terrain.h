@@ -90,6 +90,7 @@ typedef struct box_terrain_tile_t {
     bool wanted;            /**< The focus needs it this frame */
     bool drawn;             /**< It draws this frame */
     bool keep;              /**< It stands in for a wanted tile that is not ready */
+    bool fresh;             /**< It was made in the update that runs */
     bool enabled;           /**< The renderer draws it */
     uint8_t before;         /**< Its wanted, drawn and keep before the update that runs */
 } box_terrain_tile_t;
@@ -265,7 +266,7 @@ void box_terrain_position(
 /** Get the foci of a terrain in its frame: those of its scene, else every focus.
  *
  * @param world The world
- * @param e The terrain
+ * @param scene The scene of the terrain
  * @param local The local position of the terrain
  * @param out Receives x and z of each focus
  * @param heights Receives y of each focus, may be NULL
@@ -273,7 +274,7 @@ void box_terrain_position(
  */
 int32_t box_terrain_foci(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    ecs_entity_t scene,
     const double local[3],
     double out[BOX_TERRAIN_FOCI][2],
     double *heights);

@@ -1,0 +1,251 @@
+/**
+ * @file terrain/tileset.h
+ * @brief A set of tiles of a terrain streamed around its foci: the drawn tiles (tiles.c) and the
+ * query tiles (query.c) are each one, with callbacks that make, want, keep and drop a tile.
+ */
+
+#ifndef BOX_TERRAIN_TILESET_H
+#define BOX_TERRAIN_TILESET_H
+
+#include "terrain.h"
+
+/** A node of the grid of a level that a set wants as a tile */
+typedef struct box_terrain_node_t {
+    int32_t level;          /**< Level */
+    int32_t ix;             /**< Column */
+    int32_t iz;             /**< Row */
+    double distance;        /**< Distance to the nearest focus, negative when requested */
+} box_terrain_node_t;
+
+struct box_terrain_tileset_t;
+
+/** The callbacks of a tile set, the set being the first member of the state of its owner */
+typedef struct box_terrain_tileset_desc_t {
+    /** Make the tile of a node, which the set then holds */
+    void* (*make)(
+        ecs_world_t *world,
+        struct box_terrain_tileset_t *set,
+        const box_terrain_node_t *node);
+
+    /** Mark a tile wanted by a node this update */
+    void (*want)(
+        void *tile,
+        const box_terrain_node_t *node);
+
+    /** Check whether to keep a tile; a tile not kept may be dropped */
+    bool (*keep)(
+        const struct box_terrain_tileset_t *set,
+        const void *tile);
+
+    /** Release what a tile holds before the set frees it, its texture entities when entities */
+    void (*drop)(
+        ecs_world_t *world,
+        struct box_terrain_tileset_t *set,
+        void *tile,
+        bool entities);
+} box_terrain_tileset_desc_t;
+
+/** A set of tiles of a terrain keyed by node */
+typedef struct box_terrain_tileset_t {
+    const box_terrain_tileset_desc_t *desc; /**< The callbacks */
+    ecs_map_t map;          /**< Key of a node to its tile */
+    ecs_vec_t list;         /**< void*, every tile */
+    ecs_vec_t keys;         /**< uint64_t, the key of each tile of list */
+    ecs_entity_t container; /**< Parent of the texture entities of the tiles, in the scene of the
+                             *   terrain */
+} box_terrain_tileset_t;
+
+/** What the updates of the sets of a terrain read in a frame, computed once per terrain */
+typedef struct box_terrain_frame_t {
+    ecs_entity_t entity;    /**< The terrain */
+    Terrain value;          /**< Its Terrain */
+    ecs_entity_t scene;     /**< Its scene */
+    double local[3];        /**< Its position (box_terrain_position) */
+    double foci[BOX_TERRAIN_FOCI][2]; /**< X and z of its foci in its frame (box_terrain_foci) */
+    double heights[BOX_TERRAIN_FOCI]; /**< Y of its foci in its frame */
+    int32_t count;          /**< Foci */
+} box_terrain_frame_t;
+
+/** The drawn tiles of a terrain, on the terrain entity, set by the engine */
+typedef struct TerrainTiles {
+    struct box_terrain_tiles_t *tiles; /**< The tiles, NULL until the first update */
+} TerrainTiles;
+
+/** Component id of TerrainTiles */
+extern ECS_COMPONENT_DECLARE(TerrainTiles);
+
+/** The query tiles of a terrain, on the terrain entity, set by the engine */
+typedef struct TerrainQueryTiles {
+    struct box_terrain_query_t *query; /**< The tiles, NULL until the first update or request */
+} TerrainQueryTiles;
+
+/** Component id of TerrainQueryTiles */
+extern ECS_COMPONENT_DECLARE(TerrainQueryTiles);
+
+/** Get the key of a node.
+ *
+ * @param level The level
+ * @param ix The column
+ * @param iz The row
+ * @return The key
+ */
+uint64_t box_terrain_key(
+    int32_t level,
+    int32_t ix,
+    int32_t iz);
+
+/** Order nodes by their distance, nearest first.
+ *
+ * @param a The first node
+ * @param b The second node
+ * @return Negative, zero or positive
+ */
+int box_terrain_node_compare(
+    const void *a,
+    const void *b);
+
+/** Check whether a tile overlaps the extent of a bounded terrain, always for an unbounded one.
+ *
+ * @param extent Half size of the terrain, 0 unbounded
+ * @param edge Edge of a tile of the level
+ * @param ix The column
+ * @param iz The row
+ * @return Whether the tile has a part of the terrain
+ */
+bool box_terrain_overlaps(
+    double extent,
+    double edge,
+    int32_t ix,
+    int32_t iz);
+
+/** Initialize a tile set.
+ *
+ * @param set The set
+ * @param desc The callbacks, kept by the set
+ */
+void box_terrain_tileset_init(
+    box_terrain_tileset_t *set,
+    const box_terrain_tileset_desc_t *desc);
+
+/** Free a tile set and its tiles, without deleting entities.
+ *
+ * @param set The set
+ */
+void box_terrain_tileset_fini(
+    box_terrain_tileset_t *set);
+
+/** Find the tile of a node.
+ *
+ * @param set The set
+ * @param level The level
+ * @param ix The column
+ * @param iz The row
+ * @return The tile, NULL when the node has none
+ */
+void* box_terrain_tileset_find(
+    const box_terrain_tileset_t *set,
+    int32_t level,
+    int32_t ix,
+    int32_t iz);
+
+/** Get the number of tiles of a set.
+ *
+ * @param set The set
+ * @return The number of tiles
+ */
+int32_t box_terrain_tileset_count(
+    const box_terrain_tileset_t *set);
+
+/** Get a tile of a set.
+ *
+ * @param set The set
+ * @param index Index of the tile
+ * @return The tile
+ */
+void* box_terrain_tileset_get(
+    const box_terrain_tileset_t *set,
+    int32_t index);
+
+/** Mark the tiles of the nodes wanted, in their order, making the missing ones up to a limit.
+ *
+ * @param world The world
+ * @param set The set
+ * @param nodes The nodes
+ * @param count Number of nodes
+ * @param limit Tiles to make at most
+ * @param made Receives the tiles made
+ * @return Nodes left without a tile
+ */
+int32_t box_terrain_tileset_want(
+    ecs_world_t *world,
+    box_terrain_tileset_t *set,
+    const box_terrain_node_t *nodes,
+    int32_t count,
+    int32_t limit,
+    int32_t *made);
+
+/** Drop the tiles the set does not keep, last first, up to a limit.
+ *
+ * @param world The world
+ * @param set The set
+ * @param limit Tiles to drop at most
+ * @return Tiles dropped
+ */
+int32_t box_terrain_tileset_drop(
+    ecs_world_t *world,
+    box_terrain_tileset_t *set,
+    int32_t limit);
+
+/** Drop every tile of a set.
+ *
+ * @param world The world
+ * @param set The set
+ * @param entities Whether to delete the texture entities, false when the container goes
+ */
+void box_terrain_tileset_clear(
+    ecs_world_t *world,
+    box_terrain_tileset_t *set,
+    bool entities);
+
+/** Make the container of a set in a scene when it has none or it was deleted, dropping the
+ * tiles whose entities went with it.
+ *
+ * @param world The world
+ * @param set The set
+ * @param scene The scene of the terrain, 0 for none
+ * @return Whether a container was made
+ */
+bool box_terrain_tileset_contain(
+    ecs_world_t *world,
+    box_terrain_tileset_t *set,
+    ecs_entity_t scene);
+
+/** Drop every tile of a set and delete its container, as its terrain goes.
+ *
+ * @param world The world or a stage
+ * @param set The set
+ */
+void box_terrain_tileset_release(
+    ecs_world_t *world,
+    box_terrain_tileset_t *set);
+
+/** Drop the query tiles of a terrain and delete their container, as the terrain loses its
+ * Terrain (query.c).
+ *
+ * @param world The world or a stage
+ * @param e The terrain
+ */
+void box_terrain_query_release(
+    ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Update the query tiles of a terrain (query.c).
+ *
+ * @param world The world
+ * @param frame The terrain in this frame
+ */
+void box_terrain_query_update(
+    ecs_world_t *world,
+    const box_terrain_frame_t *frame);
+
+#endif
