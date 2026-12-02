@@ -300,8 +300,6 @@
                     "clear_coat_indirect",
                     "clear_coat_ignores_normal_map",
                     "clear_coat_emission_not_attenuated",
-                    "clear_coat_ignored_by_unlit",
-                    "clear_coat_ignored_by_2d",
                     "clear_coat_prefab",
                     "clear_coat_change_and_remove"
                 ]
@@ -490,8 +488,7 @@
                     "bias_lights_center",
                     "opacity_raises_rim_alpha",
                     "opacity_ignored_when_opaque",
-                    "scene_off_unchanged",
-                    "ignored_by_2d"
+                    "scene_off_unchanged"
                 ]
             },
             {

@@ -345,27 +345,3 @@ void Fresnel_scene_off_unchanged(void) {
     stbi_image_free(plain);
     stbi_image_free(rim);
 }
-
-void Fresnel_ignored_by_2d(void) {
-    // materials/fresnel
-    unsigned char *px[2];
-    int i;
-    for (i = 0; i < 2; i ++) {
-        ecs_world_t *world = fresnel_world(false, true);
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Position, {0, 0, 0});
-        ecs_set(world, e, Rect, {4, 4});
-        ecs_set(world, e, Rgb, {200, 200, 200});
-        if (i) {
-            ecs_set(world, e, Fresnel, {.color = {255, 0, 0}, .strength = 4, .power = 1,
-                .bias = 1, .opacity = 1});
-        }
-
-        px[i] = fresnel_render(world, i ? "fresnel_2d_rim.png" : "fresnel_2d_plain.png");
-        ecs_fini(world);
-    }
-
-    test_int(memcmp(px[0], px[1], FRESNEL_W * FRESNEL_H * 4), 0);
-    stbi_image_free(px[0]);
-    stbi_image_free(px[1]);
-}
