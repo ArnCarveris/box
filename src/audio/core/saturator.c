@@ -278,13 +278,86 @@ static void box_audio_saturator_clear(
         }
 
         s->hold[c] = 0;
+        s->low[c].ic1 = 0;
+        s->low[c].ic2 = 0;
+        s->high[c].ic1 = 0;
+        s->high[c].ic2 = 0;
+        s->pre[c] = (box_audio_saturate_tilt_t){0};
+        s->post[c] = (box_audio_saturate_tilt_t){0};
     }
 
     box_audio_saturator_fold_clear(s);
-    box_audio_saturator_low_clear(s);
-    box_audio_saturator_high_clear(s);
-    box_audio_saturator_tilt_clear(s);
     s->pos = 0;
+}
+
+/** Update the values a saturator derives from its ramps: its clipper and level compensation,
+ * the steps of the bit crusher, the coefficients of the cuts and the tilts and the step of the
+ * sample and hold, each only when its ramp moved since the last update.
+ *
+ * @param s The saturator
+ * @param rate_hz Frames per second of the core
+ */
+static void box_audio_saturator_derive(
+    box_audio_saturator_t *s,
+    float rate_hz)
+{
+    float drive = s->drive.value, asymmetry = s->asymmetry.value, low = s->low_cut.value;
+    float high = s->high_cut.value, tone = s->tone.value, rate = s->rate.value;
+    if (s->mode == BOX_AUDIO_SATURATOR_TANH) {
+        if (drive != s->curve_at[0] || asymmetry != s->curve_at[1]) {
+            box_audio_saturator_curve(s, drive, asymmetry);
+        }
+
+        s->comp = s->curve.comp;
+    } else {
+        if (drive != s->shape_at[0] || asymmetry != s->shape_at[1]) {
+            box_audio_saturator_shape(s, drive, asymmetry);
+        }
+
+        s->comp = s->shape.comp;
+    }
+
+    if (s->bits.value != s->scale_at) {
+        box_audio_saturator_scale(s, s->bits.value);
+    }
+
+    if (low > 0) {
+        if (low != s->low_at) {
+            float g = box_audio_svf_g((double)low, rate_hz);
+            box_audio_svf_coefs(&s->low[0], g);
+            box_audio_svf_coefs(&s->low[1], g);
+            s->low_at = low;
+        }
+    } else if (s->low_at != 0) {
+        box_audio_saturator_low_clear(s);
+    }
+
+    if (high < s->high_off) {
+        if (high != s->high_at) {
+            float g = box_audio_svf_g((double)high, rate_hz);
+            box_audio_svf_coefs(&s->high[0], g);
+            box_audio_svf_coefs(&s->high[1], g);
+            s->high_at = high;
+        }
+    } else if (s->high_at != s->high_off) {
+        box_audio_saturator_high_clear(s);
+    }
+
+    if (tone != 0) {
+        if (tone != s->tone_at) {
+            box_audio_saturator_tilt(s, rate_hz, tone);
+        }
+    } else if (s->tone_at != 0) {
+        box_audio_saturator_tilt_clear(s);
+    }
+
+    if (rate < s->rate_off) {
+        if (rate != s->rate_at) {
+            box_audio_saturator_step(s, rate, rate_hz);
+        }
+    } else if (s->rate_at != s->rate_off) {
+        box_audio_saturator_hold_clear(s);
+    }
 }
 
 void box_audio_saturator_start(
@@ -311,6 +384,9 @@ void box_audio_saturator_start(
     }
 
     box_audio_saturator_clear(s);
+    box_audio_saturator_low_clear(s);
+    box_audio_saturator_high_clear(s);
+    box_audio_saturator_tilt_clear(s);
     box_audio_saturator_hold_clear(s);
     s->dc_coef = (float)(1.0 - 2.0 * 3.14159265358979323846 *
         (double)BOX_AUDIO_SATURATOR_DC / (double)core->sample_rate);
@@ -325,6 +401,8 @@ void box_audio_saturator_start(
     box_audio_ramp_set(&s->rate, rate);
     box_audio_saturator_curve(s, s->target.drive, s->target.asymmetry);
     box_audio_saturator_scale(s, s->target.bits);
+    box_audio_saturator_derive(s, core->sample_rate);
+    s->control = BOX_AUDIO_MODULATION_CONTROL;
 }
 
 void box_audio_saturator_command(
@@ -345,6 +423,8 @@ void box_audio_saturator_command(
         if (s->mode == BOX_AUDIO_SATURATOR_FOLD) {
             box_audio_saturator_fold_clear(s);
         }
+
+        box_audio_saturator_derive(s, core->sample_rate);
     }
 
     box_audio_ramp_to(&s->drive, s->target.drive, ramp);
@@ -390,88 +470,42 @@ bool box_audio_saturator_render(
     bool result = false;
     int32_t i, c;
     for (i = 0; i < frames; i ++) {
-        float drive = box_audio_ramp_next(&s->drive);
-        float asymmetry = box_audio_ramp_next(&s->asymmetry);
-        float bits = box_audio_ramp_next(&s->bits);
         float mix = box_audio_ramp_next(&s->mix);
-        float low = box_audio_ramp_next(&s->low_cut);
-        float high = box_audio_ramp_next(&s->high_cut);
-        float tone = box_audio_ramp_next(&s->tone);
-        float rate = box_audio_ramp_next(&s->rate);
-        float comp;
+        box_audio_ramp_next(&s->drive);
+        box_audio_ramp_next(&s->asymmetry);
+        box_audio_ramp_next(&s->bits);
+        box_audio_ramp_next(&s->low_cut);
+        box_audio_ramp_next(&s->high_cut);
+        box_audio_ramp_next(&s->tone);
+        box_audio_ramp_next(&s->rate);
         int32_t mode = s->mode;
         uint32_t late = mode == BOX_AUDIO_SATURATOR_FOLD ?
             BOX_AUDIO_SATURATE_LATENCY + BOX_AUDIO_SATURATE_LATENCY_FOLD :
             BOX_AUDIO_SATURATE_LATENCY;
         uint32_t at = s->pos & 31, from = (s->pos - late) & 31;
-        bool hold = rate < s->rate_off, take = true;
-        if (mode == BOX_AUDIO_SATURATOR_TANH) {
-            if (drive != s->curve_at[0] || asymmetry != s->curve_at[1]) {
-                box_audio_saturator_curve(s, drive, asymmetry);
-            }
-
-            comp = s->curve.comp;
-        } else {
-            if (drive != s->shape_at[0] || asymmetry != s->shape_at[1]) {
-                box_audio_saturator_shape(s, drive, asymmetry);
-            }
-
-            comp = s->shape.comp;
+        bool hold, take = true, low, high, tone;
+        if (-- s->control <= 0) {
+            s->control = BOX_AUDIO_MODULATION_CONTROL;
+            box_audio_saturator_derive(s, rate_hz);
         }
 
-        if (bits != s->scale_at) {
-            box_audio_saturator_scale(s, bits);
-        }
-
-        if (low > 0) {
-            if (low != s->low_at) {
-                float g = box_audio_svf_g((double)low, rate_hz);
-                box_audio_svf_coefs(&s->low[0], g);
-                box_audio_svf_coefs(&s->low[1], g);
-                s->low_at = low;
-            }
-        } else if (s->low_at != 0) {
-            box_audio_saturator_low_clear(s);
-        }
-
-        if (high < s->high_off) {
-            if (high != s->high_at) {
-                float g = box_audio_svf_g((double)high, rate_hz);
-                box_audio_svf_coefs(&s->high[0], g);
-                box_audio_svf_coefs(&s->high[1], g);
-                s->high_at = high;
-            }
-        } else if (s->high_at != s->high_off) {
-            box_audio_saturator_high_clear(s);
-        }
-
-        if (tone != 0) {
-            if (tone != s->tone_at) {
-                box_audio_saturator_tilt(s, rate_hz, tone);
-            }
-        } else if (s->tone_at != 0) {
-            box_audio_saturator_tilt_clear(s);
-        }
-
+        low = s->low_at > 0;
+        high = s->high_at < s->high_off;
+        tone = s->tone_at != 0;
+        hold = s->rate_at < s->rate_off;
         if (hold) {
             uint32_t phase = s->phase;
-            if (rate != s->rate_at) {
-                box_audio_saturator_step(s, rate, rate_hz);
-            }
-
             s->phase = phase + s->rate_step;
             take = s->phase < phase;
-        } else if (s->rate_at != s->rate_off) {
-            box_audio_saturator_hold_clear(s);
         }
 
         for (c = 0; c < 2; c ++) {
             float x = io[c][i], in = x, a, b, ca, cb, y, d, m;
-            if (low > 0) {
+            if (low) {
                 in = box_audio_svf_next(&s->low[c], BOX_AUDIO_SYNTH_HIGHPASS, in);
             }
 
-            if (tone != 0) {
+            if (tone) {
                 in = box_audio_saturate_tilt_next(&s->pre[c], s->tilt, in);
             }
 
@@ -500,13 +534,13 @@ bool box_audio_saturator_render(
             b = cb < 0 ? -cb : cb;
             m = a > b ? a : b;
             clipped = m > clipped ? m : clipped;
-            y = box_audio_oversample_down(&s->os[c], ca, cb) * comp;
+            y = box_audio_oversample_down(&s->os[c], ca, cb) * s->comp;
             y = box_audio_clean(box_audio_dc_next(&s->dc[c], y, s->dc_coef));
-            if (tone != 0) {
+            if (tone) {
                 y = box_audio_saturate_tilt_next(&s->post[c], s->tilt + 3, y);
             }
 
-            if (high < s->high_off) {
+            if (high) {
                 y = box_audio_svf_next(&s->high[c], BOX_AUDIO_SYNTH_LOWPASS, y);
             }
 
@@ -580,7 +614,6 @@ void box_audio_saturator_rest(
     int32_t frames)
 {
     box_audio_saturator_t *s = &fx->data.saturator;
-    float rate;
     box_audio_ramp_set(&s->drive, s->drive.target);
     box_audio_ramp_set(&s->asymmetry, s->asymmetry.target);
     box_audio_ramp_set(&s->bits, s->bits.target);
@@ -589,14 +622,10 @@ void box_audio_saturator_rest(
     box_audio_ramp_set(&s->high_cut, s->high_cut.target);
     box_audio_ramp_set(&s->tone, s->tone.target);
     box_audio_ramp_set(&s->rate, s->rate.target);
-    rate = s->rate.value;
-    if (rate < s->rate_off) {
-        if (rate != s->rate_at) {
-            box_audio_saturator_step(s, rate, core->sample_rate);
-        }
-
+    box_audio_saturator_derive(s, core->sample_rate);
+    s->control = ((s->control - frames) % BOX_AUDIO_MODULATION_CONTROL +
+        BOX_AUDIO_MODULATION_CONTROL) % BOX_AUDIO_MODULATION_CONTROL;
+    if (s->rate_at < s->rate_off) {
         s->phase += (uint32_t)frames * s->rate_step;
-    } else if (s->rate_at != s->rate_off) {
-        box_audio_saturator_hold_clear(s);
     }
 }

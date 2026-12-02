@@ -436,11 +436,11 @@ static void box_audio_rotary_block(
         float drive = box_audio_ramp_next(&rt->drive);
         float x = 0.5f * (l[i] + r[i]) * feed, d, y, pre, low, high, dg, hg, wl, wr, wet;
         uint32_t at = rt->dry_pos & 15, from = (rt->dry_pos + 1) & 15;
-        if (drive != rt->curve_at) {
-            box_audio_rotary_curve(rt, drive);
-        }
-
         if (rt->control == 0) {
+            if (drive != rt->curve_at) {
+                box_audio_rotary_curve(rt, drive);
+            }
+
             box_audio_rotary_control(core, rt);
             rt->control = BOX_AUDIO_MODULATION_CONTROL;
         }

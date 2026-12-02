@@ -83,11 +83,14 @@ void box_audio_voice_filter(
 
     for (i = 0; i < frames && v->filtered; i ++) {
         if (v->lowpass.left > 0) {
-            box_audio_svf_coefs(&a,
-                (float)box_audio_exp2(box_audio_ramp_next(&v->lowpass)));
-            b.a1 = a.a1;
-            b.a2 = a.a2;
-            b.a3 = a.a3;
+            float octaves = box_audio_ramp_next(&v->lowpass);
+            if (v->lowpass.left % BOX_AUDIO_MODULATION_CONTROL == 0) {
+                box_audio_svf_coefs(&a, (float)box_audio_exp2(octaves));
+                b.a1 = a.a1;
+                b.a2 = a.a2;
+                b.a3 = a.a3;
+            }
+
             v->filtered = !open || v->lowpass.left > 0;
         }
 

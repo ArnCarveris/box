@@ -51,6 +51,8 @@ static void box_audio_pattern_gate_target(
     g->length = (int32_t)(t->length + 0.5f);
     g->rate = (double)t->rate;
     g->swing = (double)t->swing;
+    g->first = 1.0 / (1.0 + g->swing);
+    g->second = 1.0 / (1.0 - g->swing);
     g->up = (float)(1.0 / ((double)t->attack * (double)core->sample_rate));
     g->down = (float)(1.0 / ((double)t->release * (double)core->sample_rate));
 }
@@ -66,26 +68,25 @@ static float box_audio_pattern_gate_floor_gain(
     return (float)box_audio_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
 }
 
-/** Get the openness a pattern gate moves to at a beat: the level of the step of the beat
- * while the step is open, else 0. In each pair of steps from beat 0 the first lasts 1 + swing
- * steps and the second the rest.
+/** Get the openness a pattern gate moves to at a step: the level of the step while it is
+ * open, else 0. In each pair of steps from beat 0 the first lasts 1 + swing steps and the
+ * second the rest.
  *
  * @param g The pattern gate
- * @param beat The beat
+ * @param u The beat in steps, the beat over the beats per step
  * @return The openness, 0..1
  */
 static inline float box_audio_pattern_gate_level(
     const box_audio_pattern_gate_t *g,
-    double beat)
+    double u)
 {
-    double u = beat / g->rate, pair = box_audio_floor(u * 0.5);
-    double q = u - 2.0 * pair, first = 1.0 + g->swing, phase;
+    double pair = box_audio_floor(u * 0.5), q = u - 2.0 * pair, first = 1.0 + g->swing, phase;
     int64_t step = (int64_t)pair * 2, n;
     if (q < first) {
-        phase = q / first;
+        phase = q * g->first;
     } else {
         step ++;
-        phase = (q - first) / (2.0 - first);
+        phase = (q - first) * g->second;
     }
 
     n = step % g->length;
@@ -112,12 +113,12 @@ static float box_audio_pattern_gate_run(
     int32_t frames)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    uint64_t frame = core->clock;
+    double steps = box_audio_core_beat(core, core->clock) / g->rate;
+    double per = core->beat_tempo / ((double)core->sample_rate * g->rate);
     float least = 1;
     int32_t i;
     for (i = 0; i < frames; i ++) {
-        float to = box_audio_pattern_gate_level(g,
-            box_audio_core_beat(core, frame + (uint64_t)i));
+        float to = box_audio_pattern_gate_level(g, steps + (double)i * per);
         float low = box_audio_ramp_next(&g->floor);
         float mix = box_audio_ramp_next(&g->mix), gain;
         if (g->open < to) {
@@ -148,7 +149,8 @@ void box_audio_pattern_gate_start(
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
     (void)fade_in;
     box_audio_pattern_gate_target(core, fx);
-    g->open = box_audio_pattern_gate_level(g, box_audio_core_beat(core, core->clock));
+    g->open = box_audio_pattern_gate_level(g,
+        box_audio_core_beat(core, core->clock) / g->rate);
     box_audio_ramp_set(&g->floor, box_audio_pattern_gate_floor_gain(g));
     box_audio_ramp_set(&g->mix, g->target.mix);
 }
