@@ -5,22 +5,27 @@ using box.types
 using box.material
 using oreelse
 
-cfg {
-  // The map: rows by cols tiles with an edge of tile units. Tile (row, col) is centered at
-  // x = x0 + col * tile, z = z0 + row * tile, so the centers span -47 to 47 and the world
-  // origin is the corner of tiles (23, 23), (23, 24), (24, 23) and (24, 24)
-  export const rows: i32 = 48
-  export const cols: i32 = 48
-  export const tile: f32 = 2
-  export const x0: f32 = -47
-  export const z0: f32 = -47
+cfg {}
 
-  // The astronaut stays within [-mapClamp, mapClamp] on x and z, the centers of the edge tiles
-  export const mapClamp: f32 = 47
+$ {
+  OreMapConfig: {
+    // The map: rows by cols tiles with an edge of tile units. Tile (row, col) is centered at
+    // x = x0 + col * tile, z = z0 + row * tile, so the centers span -47 to 47 and the world
+    // origin is the corner of tiles (23, 23), (23, 24), (24, 23) and (24, 24)
+    rows: 48,
+    cols: 48,
+    tile: 2,
+    x0: -47,
+    z0: -47,
 
-  // A plant of the flora under a building sinks floraSink units below the ground, out of sight,
-  // until the building is gone
-  export const floraSink: f32 = 8
+    // The astronaut and the critters stay within [-map_clamp, map_clamp] on x and z, the centers
+    // of the edge tiles
+    map_clamp: 47,
+
+    // A plant of the flora under a building sinks flora_sink units below the ground, out of
+    // sight, until the building is gone
+    flora_sink: 8
+  }
 }
 
 $ {

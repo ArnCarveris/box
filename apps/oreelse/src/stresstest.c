@@ -14,7 +14,7 @@
 /** A layout in progress: the watts of the buildings it placed */
 typedef struct ore_stress_t {
     ecs_world_t *world;         /**< The world, not a stage */
-    ore_grid_t grid;            /**< The grid of cfg */
+    const OreMapConfig *grid;   /**< The grid */
     const OreStressConfig *cfg; /**< The constants of the stress test */
     float demand;               /**< Watts of the consumers placed */
     float production;           /**< Watts of the producers placed */
@@ -87,8 +87,8 @@ static void ore_stress_drills(
     const OreMap *map = ecs_singleton_get(s->world, OreMap);
     ecs_entity_t *deposit;
     int32_t r, c;
-    for (r = 0; map && r < s->grid.rows; r ++) {
-        for (c = 0; c < s->grid.cols; c ++) {
+    for (r = 0; map && r < s->grid->rows; r ++) {
+        for (c = 0; c < s->grid->cols; c ++) {
             deposit = ore_map_cell(map, OreMapLayerDeposit, r, c);
             if (deposit && *deposit) {
                 ore_stress_place(s, drill, r, c);
@@ -204,7 +204,7 @@ static void ore_stress_player(
     int32_t d, r, c;
     bool found = false;
 
-    for (d = 0; map && player && !found && d < s->grid.rows; d ++) {
+    for (d = 0; map && player && !found && d < s->grid->rows; d ++) {
         for (r = center - d; r <= center + d && !found; r ++) {
             for (c = center - d; c <= center + d && !found; c ++) {
                 building = ore_map_cell(map, OreMapLayerBuilding, r, c);
@@ -213,7 +213,7 @@ static void ore_stress_player(
                     building && !*building && deposit && !*deposit;
                 if (found) {
                     ecs_set(s->world, player, Position, {
-                        ore_tile_x(&s->grid, c), 0, ore_tile_z(&s->grid, r)
+                        ore_tile_x(s->grid, c), 0, ore_tile_z(s->grid, r)
                     });
                 }
             }
@@ -268,7 +268,7 @@ static void ore_stress_build(
 {
     ore_stress_t s = {
         .world = world,
-        .grid = ore_grid_get(world),
+        .grid = ecs_singleton_get(world, OreMapConfig),
         .cfg = ecs_singleton_get(world, OreStressConfig)
     };
     int32_t i;

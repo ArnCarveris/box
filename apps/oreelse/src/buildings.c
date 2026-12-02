@@ -40,16 +40,16 @@ ecs_entity_t ore_building_place(
     int32_t col)
 {
     const OrePlacement *pl = ecs_singleton_get(world, OrePlacement);
-    ore_grid_t grid = ore_grid_get(world);
+    const OreMapConfig *grid = ecs_singleton_get(world, OreMapConfig);
     ecs_entity_t root = pl && pl->root && ecs_is_alive(world, pl->root) ? pl->root : 0;
     ecs_entity_t e = root ? ecs_new_w_pair(world, EcsChildOf, root) : ecs_new(world);
     int32_t w, h;
     ore_footprint(world, prefab, &w, &h);
     ecs_add_pair(world, e, EcsIsA, prefab);
     ecs_set(world, e, Position, {
-        ore_tile_x(&grid, col) + (float)(w - 1) * grid.tile * 0.5f,
+        ore_tile_x(grid, col) + (float)(w - 1) * grid->tile * 0.5f,
         0,
-        ore_tile_z(&grid, row) + (float)(h - 1) * grid.tile * 0.5f
+        ore_tile_z(grid, row) + (float)(h - 1) * grid->tile * 0.5f
     });
     ecs_set(world, e, OreBuilding, { .row = row, .col = col });
 
@@ -143,11 +143,11 @@ static void OreBuildingRegister(
 {
     const OreBuilding *b = ecs_field(it, OreBuilding, 0);
     OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_singleton_get(it->world, OreMapConfig);
     int32_t i, r, c, w, h;
     ecs_entity_t *cell;
     if (map) {
-        ore_map_fit(map, &grid);
+        ore_map_fit(map, grid);
     }
 
     for (i = 0; map && i < it->count; i ++) {
@@ -308,7 +308,7 @@ static void ore_connector_sync(
     const ecs_world_t *world,
     ecs_world_t *stage,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     ecs_entity_t root,
     int32_t row,
     int32_t col,
@@ -360,7 +360,7 @@ done:
 void ore_connectors_sync(
     ecs_world_t *world,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     const int32_t *tiles,
     int32_t count)
 {

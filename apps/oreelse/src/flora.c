@@ -8,7 +8,7 @@
  * it.
  *
  * ore_flora_sync (ore_map_sync) deletes plants on deposits and sinks plants under buildings
- * cfg.floraSink below the ground. Its state is the cells of OreMap that clear with their
+ * OreMapConfig.flora_sink below the ground. Its state is the cells of OreMap that clear with their
  * entities, so a restart starts from the plants and deposits of the new map.
  */
 
@@ -21,7 +21,7 @@
  * @param plant The plant
  * @param row Row of its tile
  * @param col Column of its tile
- * @param sink Depth a plant under a building sinks to, cfg.floraSink
+ * @param sink Depth a plant under a building sinks to, OreMapConfig.flora_sink
  */
 static void ore_flora_place(
     ecs_world_t *world,
@@ -46,7 +46,7 @@ void ore_flora_sync(
     const int32_t *tiles,
     int32_t count)
 {
-    float sink = ORE_CFG(ecs_get_world(world), "floraSink");
+    float sink = ecs_singleton_get(world, OreMapConfig)->flora_sink;
     int32_t i;
     for (i = 0; i < count; i ++) {
         int32_t row = tiles[i] / map->cols;

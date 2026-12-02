@@ -19,6 +19,7 @@ using oreelse
 
 const rng: Rng = {seed: oreelse.seed(4)}
 const floraSeed: Rng = {seed: oreelse.seed(5)}
+const grid = OreMapConfig[OreMapConfig]
 
 scenery {
   box.app.Restartable
@@ -53,10 +54,10 @@ flora {
   for i in 0..96 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
-    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
-    const cx = cfg.x0 + col * cfg.tile
-    const cz = cfg.z0 + row * cfg.tile
+    const col = round((cos(a) * rad - grid.x0) / grid.tile)
+    const row = round((sin(a) * rad - grid.z0) / grid.tile)
+    const cx = grid.x0 + col * grid.tile
+    const cz = grid.z0 + row * grid.tile
     const sr = round(oreelse.srgb(floor(86 + floraSeed.f(30))))
     const sg = round(oreelse.srgb(floor(68 + floraSeed.f(22))))
     const sb = round(oreelse.srgb(floor(74 + floraSeed.f(26))))
@@ -73,10 +74,10 @@ flora {
   for i in 0..200 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
-    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
-    const cx = cfg.x0 + col * cfg.tile
-    const cz = cfg.z0 + row * cfg.tile
+    const col = round((cos(a) * rad - grid.x0) / grid.tile)
+    const row = round((sin(a) * rad - grid.z0) / grid.tile)
+    const cx = grid.x0 + col * grid.tile
+    const cz = grid.z0 + row * grid.tile
     const nr = round(oreelse.srgb(floor(132 + floraSeed.f(38))))
     const ng = round(oreelse.srgb(floor(114 + floraSeed.f(30))))
     const nb = round(oreelse.srgb(floor(106 + floraSeed.f(28))))
@@ -93,10 +94,10 @@ flora {
   for i in 0..84 {
     const a = floraSeed.f(6.283)
     const rad = 8 + 50 * sqrt(floraSeed.f(1))
-    const col = round((cos(a) * rad - cfg.x0) / cfg.tile)
-    const row = round((sin(a) * rad - cfg.z0) / cfg.tile)
-    const cx = cfg.x0 + col * cfg.tile
-    const cz = cfg.z0 + row * cfg.tile
+    const col = round((cos(a) * rad - grid.x0) / grid.tile)
+    const row = round((sin(a) * rad - grid.z0) / grid.tile)
+    const cx = grid.x0 + col * grid.tile
+    const cz = grid.z0 + row * grid.tile
     const br = round(oreelse.srgb(floor(146 + floraSeed.f(40))))
     const bg = round(oreelse.srgb(floor(134 + floraSeed.f(34))))
     const bb = round(oreelse.srgb(floor(126 + floraSeed.f(30))))

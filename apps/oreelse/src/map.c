@@ -14,48 +14,36 @@
 #include "game.h"
 #include <math.h>
 
-ore_grid_t ore_grid_get(
-    const ecs_world_t *world)
-{
-    return (ore_grid_t){
-        .rows = ORE_CFG_I32(world, "rows"),
-        .cols = ORE_CFG_I32(world, "cols"),
-        .tile = ORE_CFG(world, "tile"),
-        .x0 = ORE_CFG(world, "x0"),
-        .z0 = ORE_CFG(world, "z0")
-    };
-}
-
 float ore_tile_x(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t col)
 {
     return grid->x0 + (float)col * grid->tile;
 }
 
 float ore_tile_z(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t row)
 {
     return grid->z0 + (float)row * grid->tile;
 }
 
 int32_t ore_col_at(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float x)
 {
     return (int32_t)floorf((x - grid->x0) / grid->tile + 0.5f);
 }
 
 int32_t ore_row_at(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float z)
 {
     return (int32_t)floorf((z - grid->z0) / grid->tile + 0.5f);
 }
 
 bool ore_on_grid(
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     int32_t row,
     int32_t col)
 {
@@ -92,7 +80,7 @@ ecs_entity_t* ore_map_cell(
 
 void ore_map_fit(
     OreMap *map,
-    const ore_grid_t *grid)
+    const OreMapConfig *grid)
 {
     int32_t count = grid->rows * grid->cols;
     if (count > 0 && (!map->cells || map->rows != grid->rows || map->cols != grid->cols)) {
@@ -135,7 +123,6 @@ void ore_map_sync(
     ecs_world_t *world)
 {
     OreMap *map = ecs_singleton_get_mut(world, OreMap);
-    ore_grid_t grid;
     int32_t i, rejected, dirty;
     if (!map) {
         goto done;
@@ -151,8 +138,8 @@ void ore_map_sync(
     }
 
     if (dirty && map->cols > 0) {
-        grid = ore_grid_get(ecs_get_world(world));
-        ore_connectors_sync(world, map, &grid, ecs_vec_first_t(&map->dirty, int32_t), dirty);
+        ore_connectors_sync(world, map, ecs_singleton_get(world, OreMapConfig),
+            ecs_vec_first_t(&map->dirty, int32_t), dirty);
         ore_flora_sync(world, map, ecs_vec_first_t(&map->dirty, int32_t), dirty);
     }
 
@@ -177,10 +164,10 @@ static void OreTileRegister(
 {
     OreTile *t = ecs_field(it, OreTile, 0);
     OreMap *map = ecs_singleton_get_mut(it->world, OreMap);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_singleton_get(it->world, OreMapConfig);
     int32_t i;
     if (map) {
-        ore_map_fit(map, &grid);
+        ore_map_fit(map, grid);
     }
 
     for (i = 0; map && i < it->count; i ++) {
@@ -236,7 +223,7 @@ bool ore_hover_find(
     const OreView *view,
     OreHover *hover)
 {
-    ore_grid_t grid = ore_grid_get(world);
+    const OreMapConfig *grid = ecs_singleton_get(world, OreMapConfig);
     OreHover next = { .on_grid = false, .row = -1, .col = -1 };
     vec3 origin, dir;
     float t, cf, rf;
@@ -248,11 +235,11 @@ bool ore_hover_find(
             next.point[0] = origin[0] + dir[0] * t;
             next.point[1] = 0;
             next.point[2] = origin[2] + dir[2] * t;
-            col = ore_col_at(&grid, next.point[0]);
-            row = ore_row_at(&grid, next.point[2]);
-            if (ore_on_grid(&grid, row, col)) {
-                cf = (next.point[0] - grid.x0) / grid.tile + 0.5f;
-                rf = (next.point[2] - grid.z0) / grid.tile + 0.5f;
+            col = ore_col_at(grid, next.point[0]);
+            row = ore_row_at(grid, next.point[2]);
+            if (ore_on_grid(grid, row, col)) {
+                cf = (next.point[0] - grid->x0) / grid->tile + 0.5f;
+                rf = (next.point[2] - grid->z0) / grid->tile + 0.5f;
                 next.on_grid = true;
                 next.row = row;
                 next.col = col;

@@ -131,7 +131,7 @@ static void ore_mining_publish(
  * demolished. Aboard the rocket or with the inventory screen open the astronaut does not mine.
  *
  * @param it Iterator over the players, with OreActions, OreHover, OreMap, OreMineMarker,
- * OreMiningConfig and OrePlayerConfig, while playing
+ * OreMiningConfig, OrePlayerConfig and OreMapConfig, while playing
  */
 static void OrePlayerMine(
     ecs_iter_t *it)
@@ -144,7 +144,7 @@ static void OrePlayerMine(
     const OreMineMarker *marker = ecs_field(it, OreMineMarker, 5);
     const OreMiningConfig *cfg = ecs_field(it, OreMiningConfig, 7);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 9);
     float reach = ecs_field(it, OrePlayerConfig, 8)->reach;
     float poof_y = cfg->demolish_poof_y;
     bool holding = ore_action_down(it->world, a->mine) && !ore_rocket_aboard(it->world) &&
@@ -158,8 +158,8 @@ static void OrePlayerMine(
     ecs_entity_t target = building ? building : deposit;
     const OreDeposit *d = deposit ? ecs_get(it->world, deposit, OreDeposit) : NULL;
     const OreMined *mined = d ? ecs_get(it->world, d->resource, OreMined) : NULL;
-    float tx = target ? ore_tile_x(&grid, hover->col) : 0;
-    float tz = target ? ore_tile_z(&grid, hover->row) : 0;
+    float tx = target ? ore_tile_x(grid, hover->col) : 0;
+    float tz = target ? ore_tile_z(grid, hover->row) : 0;
     float time = building ? cfg->doze_time : (mined ? mined->time : 0);
     bool timed = building || mined;
     bool in_reach = false;
@@ -265,7 +265,8 @@ void ore_mining_import(
             { .id = ecs_id(OreMineMarker), .src.id = ecs_id(OreMineMarker), .inout = EcsIn },
             { .id = playing, .src.id = state },
             { .id = ecs_id(OreMiningConfig), .src.id = ecs_id(OreMiningConfig), .inout = EcsIn },
-            { .id = ecs_id(OrePlayerConfig), .src.id = ecs_id(OrePlayerConfig), .inout = EcsIn }
+            { .id = ecs_id(OrePlayerConfig), .src.id = ecs_id(OrePlayerConfig), .inout = EcsIn },
+            { .id = ecs_id(OreMapConfig), .src.id = ecs_id(OreMapConfig), .inout = EcsIn }
         },
         .callback = OrePlayerMine
     });

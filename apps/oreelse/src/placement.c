@@ -44,7 +44,7 @@ typedef struct ore_region_t {
 typedef struct ore_place_ctx_t {
     const ecs_world_t *world; /**< The world */
     const OreMap *map;        /**< The tile grid */
-    ore_grid_t grid;          /**< The grid of cfg */
+    const OreMapConfig *grid; /**< The grid */
     float reach;              /**< OrePlayerConfig.reach */
     bool player;              /**< There is an astronaut; without one everything is in reach */
     float px;                 /**< X of the astronaut */
@@ -104,7 +104,7 @@ static void ore_place_ctx_init(
     *ctx = (ore_place_ctx_t){
         .world = world,
         .map = map,
-        .grid = ore_grid_get(world),
+        .grid = ecs_singleton_get(world, OreMapConfig),
         .reach = ecs_singleton_get(world, OrePlayerConfig)->reach,
         .player = p != NULL,
         .px = p ? p->x : 0,
@@ -129,8 +129,8 @@ static bool ore_in_reach(
     int32_t w,
     int32_t h)
 {
-    float x = glm_clamp(ctx->px, ore_tile_x(&ctx->grid, col), ore_tile_x(&ctx->grid, col + w - 1));
-    float z = glm_clamp(ctx->pz, ore_tile_z(&ctx->grid, row), ore_tile_z(&ctx->grid, row + h - 1));
+    float x = glm_clamp(ctx->px, ore_tile_x(ctx->grid, col), ore_tile_x(ctx->grid, col + w - 1));
+    float z = glm_clamp(ctx->pz, ore_tile_z(ctx->grid, row), ore_tile_z(ctx->grid, row + h - 1));
     float dx = x - ctx->px, dz = z - ctx->pz;
 
     return !ctx->player || dx * dx + dz * dz <= ctx->reach * ctx->reach;
@@ -156,8 +156,8 @@ static bool ore_cell_free(
     bool result;
     int32_t r, c, w, h;
     ore_footprint(ctx->world, prefab, &w, &h);
-    result = ore_on_grid(&ctx->grid, row, col) &&
-        ore_on_grid(&ctx->grid, row + h - 1, col + w - 1);
+    result = ore_on_grid(ctx->grid, row, col) &&
+        ore_on_grid(ctx->grid, row + h - 1, col + w - 1);
     for (r = row; result && r < row + h; r ++) {
         for (c = col; result && c < col + w; c ++) {
             ecs_entity_t *building = ore_map_cell(ctx->map, OreMapLayerBuilding, r, c);
@@ -237,7 +237,9 @@ ecs_entity_t ore_placement_build(
     int32_t col)
 {
     const OreMap *map = ecs_singleton_get(world, OreMap);
-    ore_place_ctx_t ctx = { .world = world, .map = map, .grid = ore_grid_get(world) };
+    ore_place_ctx_t ctx = {
+        .world = world, .map = map, .grid = ecs_singleton_get(world, OreMapConfig)
+    };
     ecs_entity_t result = 0;
     if (map && prefab && ore_cell_free(&ctx, prefab, row, col) &&
         ore_within_limit(world, prefab))
@@ -397,9 +399,9 @@ static bool ore_place_at(
     if (result) {
         ore_footprint(world, prefab, &w, &h);
         vec3 at = {
-            ore_tile_x(&ctx->grid, col) + (float)(w - 1) * ctx->grid.tile * 0.5f,
+            ore_tile_x(ctx->grid, col) + (float)(w - 1) * ctx->grid->tile * 0.5f,
             ecs_singleton_get(world, OrePlacementConfig)->place_poof_y,
-            ore_tile_z(&ctx->grid, row) + (float)(h - 1) * ctx->grid.tile * 0.5f
+            ore_tile_z(ctx->grid, row) + (float)(h - 1) * ctx->grid->tile * 0.5f
         };
         ore_building_place(world, prefab, row, col);
         ore_burst(world, fx ? fx->poof_burst : 0, at, 1.0f);
@@ -447,7 +449,7 @@ static bool ore_place_region(
     for (i = 0; i < n && pl->selected; i ++) {
         if (ore_place_at(world, &ctx, pl, rows[i], cols[i])) {
             placed = true;
-        } else if (!far && ore_on_grid(&ctx.grid, rows[i] + h - 1, cols[i] + w - 1) &&
+        } else if (!far && ore_on_grid(ctx.grid, rows[i] + h - 1, cols[i] + w - 1) &&
             !ore_in_reach(&ctx, rows[i], cols[i], w, h))
         {
             far = true;
@@ -765,7 +767,7 @@ static void ore_preview_compute(
     bool rect,
     ore_preview_t *out)
 {
-    const ore_grid_t *grid = &ctx->grid;
+    const OreMapConfig *grid = ctx->grid;
     ore_cell_t anchor = { pl->anchor_row, pl->anchor_col, 0.5f, 0.5f };
     ore_cell_t dest = { hover->row, hover->col, hover->fx, hover->fz };
     int32_t rows[ORE_DRAG_MAX], cols[ORE_DRAG_MAX];

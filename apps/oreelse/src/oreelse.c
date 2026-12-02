@@ -107,6 +107,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreDeposit);
     ECS_META_COMPONENT(world, OreMapLayer);
     ECS_META_COMPONENT(world, OreTile);
+    ECS_META_COMPONENT(world, OreMapConfig);
     ECS_META_COMPONENT(world, OreMap);
     ECS_META_COMPONENT(world, OreRenderQuality);
     ECS_META_COMPONENT(world, OreQuality);

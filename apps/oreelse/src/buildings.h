@@ -317,7 +317,7 @@ bool ore_building_demolish(
 void ore_connectors_sync(
     ecs_world_t *world,
     OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     const int32_t *tiles,
     int32_t count);
 

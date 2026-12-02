@@ -58,14 +58,15 @@ static float ore_hover_step(
 }
 
 /** Walk the astronaut: diagonals are normalized, the run action doubles the speed, the
- * astronaut faces where it walks and stays within cfg.mapClamp of the center on x and z.
+ * astronaut faces where it walks and stays within OreMapConfig.map_clamp of the center on x and
+ * z.
  *
  * Over a tile with a building it hovers on its jetpack at OrePlayerConfig.hover_height, rising
  * at OrePlayerConfig.hover_rise and falling at OrePlayerConfig.hover_fall units a second. Aboard
  * the rocket it stands still.
  *
- * @param it Iterator over the players, with OreActions, OreMap and OrePlayerConfig, while
- * playing
+ * @param it Iterator over the players, with OreActions, OreMap, OrePlayerConfig and
+ * OreMapConfig, while playing
  */
 static void OrePlayerMove(
     ecs_iter_t *it)
@@ -76,8 +77,8 @@ static void OrePlayerMove(
     const OreActions *a = ecs_field(it, OreActions, 3);
     const OreMap *map = ecs_field(it, OreMap, 4);
     const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 6);
-    ore_grid_t grid = ore_grid_get(it->world);
-    float clamp = ORE_CFG(it->world, "mapClamp");
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 7);
+    float clamp = grid->map_clamp;
     float speed = cfg->walk_speed;
     float dx = (float)ore_action_down(it->world, a->right) -
         (float)ore_action_down(it->world, a->left);
@@ -114,7 +115,7 @@ static void OrePlayerMove(
         p[i].x = glm_clamp(p[i].x, -clamp, clamp);
         p[i].z = glm_clamp(p[i].z, -clamp, clamp);
         cell = ore_map_cell(map, OreMapLayerBuilding,
-            ore_row_at(&grid, p[i].z), ore_col_at(&grid, p[i].x));
+            ore_row_at(grid, p[i].z), ore_col_at(grid, p[i].x));
         hover = ore_hover_step(player[i].hover, cell && *cell ? cfg->hover_height : 0,
             cfg->hover_rise, cfg->hover_fall, it->delta_time);
         p[i].y = hover;
@@ -373,7 +374,8 @@ void ore_player_import(
             { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = playing, .src.id = state },
-            { .id = config, .src.id = config, .inout = EcsIn }
+            { .id = config, .src.id = config, .inout = EcsIn },
+            { .id = ecs_id(OreMapConfig), .src.id = ecs_id(OreMapConfig), .inout = EcsIn }
         },
         .callback = OrePlayerMove
     });

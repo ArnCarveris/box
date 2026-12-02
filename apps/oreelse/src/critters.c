@@ -27,11 +27,10 @@ typedef struct ore_critter_ctx_t {
     ecs_world_t *world;          /**< The world */
     ecs_world_t *stage;          /**< The stage of the system */
     const OreMap *map;           /**< The tile grid */
-    ore_grid_t grid;             /**< The grid of cfg */
+    const OreMapConfig *grid;    /**< The grid and the constants of the map */
     ecs_entity_t player;         /**< The astronaut, 0 for none */
     bool buildings;              /**< Some building is placed, so the grid is worth searching */
     float dt;                    /**< Seconds of the frame */
-    float clamp;                 /**< cfg.mapClamp */
     const OreCritterConfig *cfg; /**< The constants of the critters */
 } ore_critter_ctx_t;
 
@@ -180,7 +179,7 @@ static void ore_building_try(
 static ecs_entity_t ore_building_nearest(
     const ecs_world_t *world,
     const OreMap *map,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float x,
     float z,
     float *best_d2)
@@ -240,7 +239,7 @@ static ecs_entity_t ore_critter_acquire(
     }
 
     if (ctx->buildings) {
-        other = ore_building_nearest(ctx->world, ctx->map, &ctx->grid, x, z, &best_d2);
+        other = ore_building_nearest(ctx->world, ctx->map, ctx->grid, x, z, &best_d2);
     }
 
     return other ? other : result;
@@ -317,8 +316,8 @@ static void ore_critter_walk(
     Position *p = &f->position[i];
     float speed = f->speed[i].value;
     ecs_entity_t *block = ore_map_cell(ctx->map, OreMapLayerBuilding,
-        ore_row_at(&ctx->grid, p->z + dz * ctx->cfg->wall_probe),
-        ore_col_at(&ctx->grid, p->x + dx * ctx->cfg->wall_probe));
+        ore_row_at(ctx->grid, p->z + dz * ctx->cfg->wall_probe),
+        ore_col_at(ctx->grid, p->x + dx * ctx->cfg->wall_probe));
     if (block && *block && *block != *target) {
         *target = *block;
         f->critter[i].retarget = ctx->cfg->retarget_interval;
@@ -326,8 +325,9 @@ static void ore_critter_walk(
 
     f->velocity[i].x = dx * speed;
     f->velocity[i].z = dz * speed;
-    p->x = glm_clamp(p->x + dx * speed * ctx->dt, -ctx->clamp, ctx->clamp);
-    p->z = glm_clamp(p->z + dz * speed * ctx->dt, -ctx->clamp, ctx->clamp);
+    float clamp = ctx->grid->map_clamp;
+    p->x = glm_clamp(p->x + dx * speed * ctx->dt, -clamp, clamp);
+    p->z = glm_clamp(p->z + dz * speed * ctx->dt, -clamp, clamp);
 }
 
 /** Play a frame of a critter: drop a target that is gone, acquire one when the retarget timer
@@ -384,8 +384,8 @@ static void ore_critter_step(
 
 /** Play the critters with hit points left: targets, attacks and moves.
  *
- * @param it Iterator over the critters, with OreMap, OrePlayerRef and OreCritterConfig, while
- * playing
+ * @param it Iterator over the critters, with OreMap, OrePlayerRef, OreCritterConfig and
+ * OreMapConfig, while playing
  */
 static void OreCritterMove(
     ecs_iter_t *it)
@@ -406,11 +406,10 @@ static void OreCritterMove(
         .world = it->world,
         .stage = it->stage,
         .map = ecs_field(it, OreMap, 9),
-        .grid = ore_grid_get(it->world),
+        .grid = ecs_field(it, OreMapConfig, 13),
         .player = ref && ecs_is_alive(it->world, ref->entity) ? ref->entity : 0,
         .buildings = ecs_count_id(it->world, ecs_id(OreBuilding)) > 0,
         .dt = it->delta_time,
-        .clamp = ORE_CFG(it->world, "mapClamp"),
         .cfg = ecs_field(it, OreCritterConfig, 12)
     };
     int32_t i;
@@ -770,22 +769,22 @@ static void ore_wave_spawn(
 /** Run the waves: while nothing is left to spawn the timer counts down and at 0 the next wave
  * starts; the critters of a wave spawn one every stagger seconds, the first at once.
  *
- * @param it Iterator with OreWaveState, OreArsenal, OreWaveConfig and OreCritterConfig, while
- * playing
+ * @param it Iterator with OreWaveState, OreArsenal, OreWaveConfig, OreCritterConfig and
+ * OreMapConfig, while playing
  */
 static void OreWaves(
     ecs_iter_t *it)
 {
     OreWaveState *w = ecs_field(it, OreWaveState, 0);
     const OreArsenal *arsenal = ecs_field(it, OreArsenal, 1);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 5);
     ore_spawn_cfg_t cfg = {
         .waves = ecs_field(it, OreWaveConfig, 3),
         .critters = ecs_field(it, OreCritterConfig, 4),
-        .lo_x = ore_tile_x(&grid, 0),
-        .hi_x = ore_tile_x(&grid, grid.cols - 1),
-        .lo_z = ore_tile_z(&grid, 0),
-        .hi_z = ore_tile_z(&grid, grid.rows - 1)
+        .lo_x = ore_tile_x(grid, 0),
+        .hi_x = ore_tile_x(grid, grid->cols - 1),
+        .lo_z = ore_tile_z(grid, 0),
+        .hi_z = ore_tile_z(grid, grid->rows - 1)
     };
     if (w->left > 0) {
         w->spawn_timer -= it->delta_time;
@@ -892,7 +891,7 @@ static void ore_index_grow(
  */
 static void ore_index_fit(
     OreCritterIndex *index,
-    const ore_grid_t *grid,
+    const OreMapConfig *grid,
     float cell)
 {
     int32_t cells;
@@ -1084,7 +1083,7 @@ static void ore_crowd_pair(
  * @param index The index, sorted into its cells
  * @param cfg The constants of the critters
  * @param dt Seconds of the frame
- * @param clamp cfg.mapClamp
+ * @param clamp OreMapConfig.map_clamp
  */
 static void ore_crowd_separate(
     OreCritterIndex *index,
@@ -1128,11 +1127,11 @@ static void OreCrowd(
     ecs_iter_t *it)
 {
     OreCritterIndex *index = ecs_singleton_get_mut(it->world, OreCritterIndex);
-    ore_grid_t grid = ore_grid_get(it->world);
+    const OreMapConfig *grid = ecs_singleton_get(it->world, OreMapConfig);
     const OreCritterConfig *cfg = ecs_singleton_get(it->world, OreCritterConfig);
-    bool ok = index && cfg && cfg->crowd_cell > 0 && grid.rows > 0 && grid.cols > 0;
+    bool ok = index && cfg && grid && cfg->crowd_cell > 0 && grid->rows > 0 && grid->cols > 0;
     if (ok) {
-        ore_index_fit(index, &grid, cfg->crowd_cell);
+        ore_index_fit(index, grid, cfg->crowd_cell);
     } else if (index) {
         index->count = 0;
     }
@@ -1148,7 +1147,7 @@ static void OreCrowd(
         if (index->count > 1 && cfg->crowd_push > 0 && cfg->crowd_neighbors > 0 &&
             cfg->crowd_bucket > 0)
         {
-            ore_crowd_separate(index, cfg, it->delta_time, ORE_CFG(it->world, "mapClamp"));
+            ore_crowd_separate(index, cfg, it->delta_time, grid->map_clamp);
             ore_index_bin(index);
         }
     }
@@ -1214,6 +1213,7 @@ void ore_critters_import(
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
     ecs_entity_t waves = ecs_id(OreWaveConfig), critters = ecs_id(OreCritterConfig);
+    ecs_entity_t grid = ecs_id(OreMapConfig);
 
     ecs_add_pair(world, ecs_id(OreWaveTier), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreCritter), EcsWith, ecs_id(OreTarget));
@@ -1239,7 +1239,8 @@ void ore_critters_import(
             { .id = ecs_id(OreArsenal), .src.id = ecs_id(OreArsenal), .inout = EcsIn },
             { .id = playing, .src.id = state },
             { .id = waves, .src.id = waves, .inout = EcsIn },
-            { .id = critters, .src.id = critters, .inout = EcsIn }
+            { .id = critters, .src.id = critters, .inout = EcsIn },
+            { .id = grid, .src.id = grid, .inout = EcsIn }
         },
         .callback = OreWaves
     });
@@ -1261,7 +1262,8 @@ void ore_critters_import(
             { .id = playing, .src.id = state },
             { .id = ecs_id(OrePlayerRef), .src.id = ecs_id(OrePlayerRef), .inout = EcsIn,
               .oper = EcsOptional },
-            { .id = critters, .src.id = critters, .inout = EcsIn }
+            { .id = critters, .src.id = critters, .inout = EcsIn },
+            { .id = grid, .src.id = grid, .inout = EcsIn }
         },
         .callback = OreCritterMove
     });
