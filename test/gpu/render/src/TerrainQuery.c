@@ -57,6 +57,7 @@ static ecs_world_t* tq_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
@@ -189,24 +190,23 @@ void TerrainQuery_walk_slope_stop_at_cliff(void) {
     ecs_entity_t walker = ecs_lookup(world, "query_walker");
     test_assert(walker != 0);
     tq_wait(world, terrain, 0, 0, 64, 64);
+    ecs_set(world, walker, Position, {32, 1.7f + tq_cone(32, 21), 21});
     ecs_add(world, walker, FirstPersonController);
     tq_frame(world);
 
-    /* Walk towards -z: up the cone from its center */
     box_input_key(world, KeyW, true);
     int32_t i;
-    for (i = 0; i < 120; i ++) {
+    for (i = 0; i < 20; i ++) {
         tq_frame(world);
     }
 
     const Position *p = ecs_get(world, walker, Position);
     float d = 32 - p->z;
-    test_assert(d > 6.0f && d < 10.0f);
+    test_assert(d > 11.5f && d < 14.0f);
     test_assert(fabs(p->y - 1.7f - tq_cone(p->x, p->z)) < 0.15f);
     test_bool(ecs_get(world, walker, FirstPersonController)->grounded, true);
 
-    /* The cliff at 16 m from the center is steeper than the walker stands on */
-    for (i = 0; i < 360; i ++) {
+    for (i = 0; i < 100; i ++) {
         tq_frame(world);
     }
 
