@@ -1,6 +1,6 @@
 // Boxes of the spatial index trees of the debug pass of a view (BvhDebug): instance k draws the
-// 12 edges of box k as lines placed by its pose, in the color of its tree, fainter with its depth
-// and at half the alpha for the leaf of an entity.
+// 12 edges of box k of the view as lines placed by its pose, in the color of its tree, fainter
+// with its depth and at half the alpha for the leaf of an entity.
 #include "include/view.wgsl"
 #include "include/box_edges.wgsl"
 
@@ -38,9 +38,18 @@ struct BvhBox {
     pad2: u32,
 };
 
+// First box and pose of the view in the boxes and poses of the packet.
+struct BvhRange {
+    box_first: u32,
+    pose_first: u32,
+    pad0: u32,
+    pad1: u32,
+};
+
 @group(0) @binding(0) var<uniform> view: View;
 @group(1) @binding(0) var<storage, read> boxes: array<BvhBox>;
 @group(1) @binding(1) var<storage, read> poses: array<mat4x4f>;
+@group(1) @binding(2) var<uniform> bvh: BvhRange;
 
 struct LineOut {
     @builtin(position) pos: vec4f,
@@ -55,7 +64,7 @@ fn box_corner(b: BvhBox, i: u32) -> vec3f {
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) instance: u32) ->
     LineOut
 {
-    let b = boxes[instance];
+    let b = boxes[bvh.box_first + instance];
     let tree = b.kind & 3u;
     var color = STATIC_COLOR;
     if (tree == 1u) {
@@ -72,7 +81,7 @@ fn box_corner(b: BvhBox, i: u32) -> vec3f {
     }
 
     var o: LineOut;
-    let world = poses[b.pose] * vec4f(box_corner(b, i % 24u), 1.0);
+    let world = poses[bvh.pose_first + b.pose] * vec4f(box_corner(b, i % 24u), 1.0);
     o.pos = view.view_proj * world;
     o.pos.z *= DEPTH_PULL;
     o.color = vec4f(color * alpha, alpha);

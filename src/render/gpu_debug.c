@@ -59,6 +59,13 @@ typedef struct box_gpu_wire_uniforms_t {
     vec4 params;                    /**< Width of the lines in pixels, three unused */
 } box_gpu_wire_uniforms_t;
 
+/** Uniform of the BVH draw of a view, matching BvhRange in debug_bvh.wgsl */
+typedef struct box_gpu_bvh_uniforms_t {
+    uint32_t box_first;             /**< First box of the view in the boxes of the packet */
+    uint32_t pose_first;            /**< First pose of the view in the poses of the packet */
+    uint32_t pad[2];                /**< Unused */
+} box_gpu_bvh_uniforms_t;
+
 /** Format of the texture the overdraw pass counts the fragments of a pixel in: the plain meshes
  * in red, the alpha tested meshes in green */
 #define BOX_GPU_DEBUG_OVERDRAW_FORMAT (WGPUTextureFormat_RG16Float)
@@ -206,12 +213,13 @@ void box_gpu_debug_init(
             .bindGroupLayouts = map_groups
         });
 
-    WGPUBindGroupLayoutEntry bvh_entries[2] = {
+    WGPUBindGroupLayoutEntry bvh_entries[3] = {
         box_gpu_entry_readonly(0, WGPUShaderStage_Vertex, 0),
-        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0)
+        box_gpu_entry_readonly(1, WGPUShaderStage_Vertex, 0),
+        box_gpu_entry_dynamic(2, WGPUShaderStage_Vertex, sizeof(box_gpu_bvh_uniforms_t))
     };
     d->bvh_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = bvh_entries });
+        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = bvh_entries });
     WGPUBindGroupLayout bvh_groups[2] = { gpu->view_layout, d->bvh_layout };
     d->bvh_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -276,7 +284,9 @@ void box_gpu_debug_fini(
     wgpuPipelineLayoutRelease(d->overdraw_map_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->overdraw_map_layout);
 
-    box_gpu_ring_fini(&d->bvh_ring);
+    box_gpu_group_release(&d->bvh_group);
+    box_gpu_ring_fini(&d->bvh_boxes);
+    box_gpu_ring_fini(&d->bvh_poses);
     box_gpu_group_release(&d->frustum_group);
     box_gpu_ring_fini(&d->frustum_ring);
 
@@ -302,7 +312,6 @@ void box_gpu_debug_begin(
     if (d) {
         d->ring.used = 0;
         d->probe_ring.used = 0;
-        d->bvh_ring.used = 0;
         d->frustum_ring.used = 0;
         d->packet ++;
         box_gpu_groups_sweep(&d->cascades_groups, d->packet - 1);
@@ -439,26 +448,57 @@ static WGPURenderPipeline box_gpu_debug_overdraw_map_pipeline(
         });
 }
 
-/** Create the bind group of the BVH draw of a view with its boxes and the poses that place
- * them, written into the box ring of the packet; a ring replaced by a larger one stays bound to
- * the bind groups of the earlier draws.
+/** Write the boxes and the poses of the BVH draws of the packet into their buffers, once per
+ * packet.
+ *
+ * @param gpu The backend
+ * @param packet The packet
+ */
+static void box_gpu_debug_bvh_upload(
+    box_gpu_t *gpu,
+    const box_render_packet_t *packet)
+{
+    box_gpu_debug_t *d = gpu->debug;
+    uint64_t box_bytes = (uint64_t)ecs_vec_count(&packet->debug_boxes) *
+        sizeof(box_render_debug_box_t);
+    uint64_t pose_bytes = (uint64_t)ecs_vec_count(&packet->debug_poses) * sizeof(mat4);
+    if (d->bvh_packet == d->packet) {
+        goto done;
+    }
+
+    d->bvh_packet = d->packet;
+    d->bvh_boxes.used = 0;
+    d->bvh_poses.used = 0;
+    box_gpu_ring_reserve(gpu, &d->bvh_boxes, box_bytes, WGPUBufferUsage_Storage,
+        BOX_GPU_DEBUG_BUFFER_MIN);
+    box_gpu_ring_reserve(gpu, &d->bvh_poses, pose_bytes, WGPUBufferUsage_Storage,
+        BOX_GPU_DEBUG_BUFFER_MIN);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_boxes.buffer, 0,
+        ecs_vec_first(&packet->debug_boxes), (size_t)box_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_poses.buffer, 0,
+        ecs_vec_first(&packet->debug_poses), (size_t)pose_bytes);
+done:
+    return;
+}
+
+/** Get the bind group of the BVH draw of a view, which binds the boxes and the poses of the
+ * packet and a uniform with the first box and pose of the view, written into the uniform buffer
+ * of the packet.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param v The view
+ * @param offset Receives the dynamic offset of the uniform
  * @return The bind group, NULL when the boxes of the view are not in the packet
  */
 static WGPUBindGroup box_gpu_debug_bvh_group(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
-    const box_render_view_t *v)
+    const box_render_view_t *v,
+    uint32_t *offset)
 {
     box_gpu_debug_t *d = gpu->debug;
-    uint64_t align = BOX_GPU_DEBUG_UNIFORM_STRIDE;
-    uint64_t box_bytes = (uint64_t)v->debug_box_count * sizeof(box_render_debug_box_t);
-    uint64_t pose_bytes = (uint64_t)v->debug_pose_count * sizeof(mat4);
-    uint64_t pose_offset = (box_bytes + align - 1) / align * align;
-    uint64_t bytes = pose_offset + pose_bytes;
+    box_gpu_bvh_uniforms_t u = {0};
     WGPUBindGroup result = NULL;
     if (v->debug_box_first < 0 || v->debug_box_count <= 0 ||
         v->debug_box_first + v->debug_box_count > ecs_vec_count(&packet->debug_boxes) ||
@@ -468,28 +508,27 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
         goto done;
     }
 
-    uint64_t offset = box_gpu_ring_reserve(gpu, &d->bvh_ring, bytes, WGPUBufferUsage_Storage,
-        BOX_GPU_DEBUG_BUFFER_MIN);
-    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset, ecs_vec_get_t(
-        &packet->debug_boxes, box_render_debug_box_t, v->debug_box_first), (size_t)box_bytes);
-    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset + pose_offset,
-        ecs_vec_get_t(&packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
-    WGPUBindGroupEntry entries[2] = {{
+    box_gpu_debug_bvh_upload(gpu, packet);
+    uint64_t at = box_gpu_ring_reserve(gpu, &d->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
+    u.box_first = (uint32_t)v->debug_box_first;
+    u.pose_first = (uint32_t)v->debug_pose_first;
+    box_gpu_queue_write_buffer(gpu->queue, d->ring.buffer, at, &u, sizeof(u));
+    WGPUBindGroupEntry entries[3] = {{
         .binding = 0,
-        .buffer = d->bvh_ring.buffer,
-        .offset = offset,
-        .size = box_bytes
+        .buffer = d->bvh_boxes.buffer,
+        .size = d->bvh_boxes.size
     }, {
         .binding = 1,
-        .buffer = d->bvh_ring.buffer,
-        .offset = offset + pose_offset,
-        .size = pose_bytes
+        .buffer = d->bvh_poses.buffer,
+        .size = d->bvh_poses.size
+    }, {
+        .binding = 2,
+        .buffer = d->ring.buffer,
+        .size = sizeof(box_gpu_bvh_uniforms_t)
     }};
-    result = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = d->bvh_layout,
-        .entryCount = 2,
-        .entries = entries
-    });
+    *offset = (uint32_t)at;
+    result = box_gpu_group_get(gpu, &d->bvh_group, d->bvh_layout, entries, 3);
 done:
     return result;
 }
@@ -1032,7 +1071,7 @@ void box_gpu_debug_record(
     WGPURenderPipeline probes[3] = { NULL };
     uint32_t lights = 0, reflections = 0, probe_offset = 0;
     WGPUBindGroup grid_group = NULL, bvh_group = NULL;
-    uint32_t grid_offset = 0;
+    uint32_t grid_offset = 0, bvh_offset = 0;
     if (!gpu->debug || !color || !t->depth_view) {
         goto done;
     }
@@ -1085,7 +1124,7 @@ void box_gpu_debug_record(
     }
 
     if (bvh) {
-        bvh_group = box_gpu_debug_bvh_group(gpu, packet, v);
+        bvh_group = box_gpu_debug_bvh_group(gpu, packet, v, &bvh_offset);
     }
 
     if (grid) {
@@ -1161,7 +1200,7 @@ void box_gpu_debug_record(
 
     if (bvh_group) {
         box_gpu_pass_bind_pipeline(pass, bvh);
-        box_gpu_pass_bind_group(pass, 1, bvh_group, 0, NULL);
+        box_gpu_pass_bind_group(pass, 1, bvh_group, 1, &bvh_offset);
         box_gpu_pass_draw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
         gpu->pending.draws ++;
@@ -1177,7 +1216,6 @@ void box_gpu_debug_record(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
     gpu->pending.debug_passes ++;
 done:

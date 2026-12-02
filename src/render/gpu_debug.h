@@ -65,9 +65,14 @@ struct box_gpu_debug_t {
     WGPUTextureView overdraw_depth_view; /**< View of the overdraw depth texture */
     uint32_t overdraw_width;        /**< Width of the overdraw count texture */
     uint32_t overdraw_height;       /**< Height of the overdraw count texture */
-    WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the BVH draw of a view, group 1 */
+    WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the packet and the range of a view
+                                     *   at a dynamic offset, group 1 of the BVH draw */
     WGPUPipelineLayout bvh_pipeline_layout; /**< View and box groups */
-    box_gpu_ring_t bvh_ring;        /**< Boxes and poses of the BVH draws of the packet */
+    box_gpu_ring_t bvh_boxes;       /**< Boxes of the BVH draws of the packet */
+    box_gpu_ring_t bvh_poses;       /**< Poses of the BVH draws of the packet */
+    int64_t bvh_packet;             /**< Packet whose boxes and poses the BVH buffers hold */
+    box_gpu_group_t bvh_group;      /**< Binds the BVH buffers whole and the uniform ring at a
+                                     *   dynamic offset */
     WGPUBindGroupLayout frustum_layout; /**< Uniform of a frozen camera draw, at a dynamic
                                      *   offset */
     WGPUPipelineLayout frustum_pipeline_layout; /**< The group of a frozen camera draw */
