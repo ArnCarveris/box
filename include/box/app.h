@@ -214,10 +214,9 @@ ECS_STRUCT(SetAt, {
 void BoxAppImport(
     ecs_world_t *world);
 
-/** Write command line arguments into the App singleton: --headless, --unguarded, --frames <n>,
- * --timeout <s|infinite>, --cpu-budget <pct>, --fps <n>, --delta-time <s>, --port <n>,
- * --surface <w>x<h>, --fail-on-error, --async-loads, --benchmark, --enable-rest,
- * --enable-stats, --help, a scene.
+/** Write command line arguments into App: --headless, --unguarded, --frames <n>, --timeout
+ * <s|infinite>, --cpu-budget <pct>, --fps <n>, --delta-time <s>, --port <n>, --surface <w>x<h>,
+ * --fail-on-error, --async-loads, --benchmark, --enable-rest, --enable-stats, --help, a scene.
  *
  * --async-loads lets headless frames run on while texture, TextureGen, glyph and other jobs are
  * in flight, so their results appear in a later frame as in a windowed run. Without it a
@@ -287,10 +286,9 @@ double box_wait_until(
 /** Run the world with the settings of the App singleton until a stop condition is met: every
  * frame is ecs_progress(world, App.delta_time), and nothing else runs in the loop.
  *
- * The run fails when App.scene is set and the scene is still not loaded when the run ends, and
- * with App.fail_on_error when an error was logged since the world was created. With
- * App.shaders it writes the preprocessed shaders to that file (box_shader_write) and returns
- * without running.
+ * The run fails when App.scene is set and still not loaded when the run ends, and with
+ * App.fail_on_error when an error was logged since the world was created. With App.shaders it
+ * writes the preprocessed shaders to that file (box_shader_write) and returns without running.
  *
  * @param world The world
  * @return 0 when the run completed, BOX_APP_REFUSED when the load guard refused it, other

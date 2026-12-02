@@ -93,22 +93,13 @@ ECS_STRUCT(CullStatus, {
 /** Distances from the camera of a view between which a shape draws, set on a shape or on any
  * ancestor of shapes, a prefab or a template part; inherited by the instances of a prefab.
  *
- * The nearest DrawRange of a shape, its own or that of the closest ChildOf ancestor, applies to
- * it. The distance is measured from the camera of the view to the origin of the shape (the
- * translation of its world transform), so a near and a far version at the same place measure
- * the same distance. Each view measures from its own camera, and the shadow cascades of a view
- * from the camera of the view, so shadows fade with the shape.
+ * The nearest DrawRange (own or closest ChildOf ancestor) applies, measured from the camera of
+ * each view to the shape origin, also for its cascades. Planar reflections use the mirrored camera;
+ * bakes, captures and spot and point light shadows ignore it. A batch shares one range.
  *
- * Beyond far + fade or nearer than near - fade the GPU cull pass drops the instance
- * (CullStatus.range_culled). Within fade of near or far it draws with a screen door dither in
- * the depth prepass, the color and the shadow passes: the share of pixels drawn goes from 0 to
- * 1 over [near - fade, near + fade] and from 1 to 0 over [far - fade, far + fade]. The dither
- * threshold of a fade in mirrors that of a fade out, so a shape with far F and another with near
- * F and the same fade draw exactly one of the two at each pixel.
- *
- * The shapes of one batch share their range: shapes with different ranges draw in different
- * batches. Planar reflections measure from their mirrored camera; bakes, captures and the shadow
- * tiles of spot and point lights ignore the range. */
+ * Beyond far + fade or nearer than near - fade the cull pass drops the instance
+ * (CullStatus.range_culled); within fade of either it dithers over [near - fade, near + fade] and
+ * [far - fade, far + fade], mirrored so shapes with far F and near F draw exactly one per pixel. */
 ECS_STRUCT(DrawRange, {
     float near_;    /**< Distance in meters below which the shape does not draw, 0 for none */
     float far_;     /**< Distance in meters beyond which the shape does not draw, 0 for none */
@@ -122,41 +113,17 @@ ECS_STRUCT(DrawRange, {
 /** Largest width and height of an impostor atlas in pixels, frames times resolution */
 #define BOX_IMPOSTOR_ATLAS_MAX (8192)
 
-/** Octahedral impostor of a prefab, or of a template instance used as one: the engine renders
- * the hierarchy under it from a grid of directions into three atlases, which ImpostorDraw draws
- * on a card in place of its far instances.
+/** Octahedral impostor of a prefab, or of a template instance used as one: the engine renders the
+ * hierarchy under it from a grid of directions into three atlases, which ImpostorDraw draws on a
+ * card in place of its far instances. Adding it adds ImpostorStatus; instances do not inherit it.
  *
- * The bake renders a private copy of the hierarchy in a scene of its own, with the transform of
- * the root left out, so the atlases are in the frame of the root: an instance turned or scaled
- * shows them turned or scaled. Its shapes draw as in the scene of the source, with their
- * materials, alpha cutout, texture blends and layers, but unlit, without emission and without
- * Wind.
+ * The bake renders a private copy of the hierarchy in the frame of the root, unlit, without
+ * emission or Wind. View (x, y) looks orthographically along box_impostor_frame_direction at the
+ * bounding sphere plus a resolution / 16 margin into cell (x, y) of each ImpostorChannel atlas.
  *
- * Each view is orthographic, along a direction toward the center of the bounds of the
- * hierarchy, framed by the sphere around those bounds with a margin of resolution / 16 pixels
- * (at least 1) on every side, at resolution by resolution pixels. View (x, y) of the frames by
- * frames grid looks from the direction box_impostor_frame_direction returns, with the up axis
- * of the image along world +Y, or -Z for a view straight down or up; it fills the cell whose
- * top left pixel is (x * resolution, y * resolution) of every atlas:
- *
- * - albedo (ImpostorAlbedo): the base color, display encoded, and in alpha its coverage
- * - normal (ImpostorNormal): the normal in the frame of the root as n * 0.5 + 0.5, coverage in
- *   alpha
- * - depth (ImpostorDepth): the depth across the bounding sphere in every color channel, 0 where
- *   the sphere is nearest the view and 1 where it is farthest, coverage in alpha
- *
- * The empty texels of a cell take the color of the nearest covered texels (dilation) with an
- * alpha of 0, so the mips and filtering of an atlas do not bleed the background into the edges.
- *
- * The atlases are baked over several frames, at most ImpostorBudget.frames views per frame over
- * every impostor, and shared by every instance. A change to the shapes, materials or
- * transforms of the hierarchy (the components of box.geometry and box.material and Position,
- * Rotation and Scale, on its entities and their prefabs, and the loads of the textures they
- * refer to), to the bounds of the hierarchy or to frames, resolution or hemisphere bakes them
- * again, keeping the previous atlases until the new ones are complete; box_impostor_rebake asks
- * for a bake for other changes. Removing the component frees the atlases and the copy.
- *
- * Instances do not inherit it. Adding it adds ImpostorStatus.
+ * Atlases bake over frames (ImpostorBudget) for all instances and bake again, keeping the old ones
+ * until done, on a change to the shapes, materials, transforms, textures or bounds of the hierarchy
+ * or to frames, resolution or hemisphere; box_impostor_rebake asks for other changes.
  */
 ECS_STRUCT(Impostor, {
     int32_t frames;     /**< Views per axis of the octahedral grid, frames * frames views,
@@ -196,18 +163,21 @@ ECS_STRUCT(ImpostorBudget, {
 /** An atlas of an Impostor */
 ECS_ENUM(ImpostorChannel, {
     ImpostorAlbedo = 0, /**< Display encoded base color, coverage in alpha */
-    ImpostorNormal = 1, /**< Normal in the frame of the root as n * 0.5 + 0.5 */
-    ImpostorDepth = 2   /**< Depth across the bounding sphere along the view */
+    ImpostorNormal = 1, /**< Normal in the frame of the root as n * 0.5 + 0.5, coverage in
+                         *   alpha */
+    ImpostorDepth = 2   /**< Depth across the bounding sphere along the view in every color
+                         *   channel, 0 nearest and 1 farthest, coverage in alpha */
 });
 
 /** Get the direction of a view of the octahedral grid of an impostor, from the center of the
  * object toward the viewer, in the frame of the root of the prefab.
  *
  * The cell (x, y) maps to e = 2 * (x, y) / (frames - 1) - 1, so the outer cells lie on the
- * border of the octahedron. A hemisphere grid unfolds the upper half: d = (t.x, 1 - |t.x| -
- * |t.y|, t.y) with t = ((e.x + e.y) / 2, (e.x - e.y) / 2), whose border is the horizon. A sphere
- * grid unfolds the whole octahedron: d = (e.x, 1 - |e.x| - |e.y|, e.y), with the lower half
- * folded out to the corners, (1 - |d.z|, 1 - |d.x|) with the signs of d.x and d.z.
+ * border of the octahedron. A hemisphere grid unfolds the upper half: d = (t.x, 1 - |t.x| - |t.y|,
+ * t.y) with t = ((e.x + e.y) / 2, (e.x - e.y) / 2), whose border is the horizon.
+ *
+ * A sphere grid unfolds the whole octahedron: d = (e.x, 1 - |e.x| - |e.y|, e.y), with the lower
+ * half folded out to the corners, (1 - |d.z|, 1 - |d.x|) with the signs of d.x and d.z.
  *
  * @param frames Views per axis
  * @param hemisphere Whether the grid covers the upper hemisphere only

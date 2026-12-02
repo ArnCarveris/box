@@ -62,11 +62,13 @@ extern "C" {
 /** Data channel of the bark of branching curves: the fraction of the length of the branch */
 #define BOX_MESH_DATA_ALONG (7)
 
-/** Data channel of foliage (Cards): the level of the twig a card grows on in its integer part,
- * plus 0.5 times the flutter weight of the vertex, 0..1 from the stem of the card to its tip,
- * as WindSway packs data0.w; the same channel as BOX_MESH_DATA_LEVEL of the bark, whose flutter
- * weight is 0. Its pivot is the pivot of the twig, in BOX_MESH_DATA_PIVOT; a WindSway with
- * pivots and foliage reads only these channels */
+/** Data channel of foliage (Cards): the level of the twig a card grows on in its integer part, plus
+ * 0.5 times the flutter weight of the vertex, 0..1 from the stem of the card to its tip, as
+ * WindSway packs data0.w.
+ *
+ * The same channel as BOX_MESH_DATA_LEVEL of the bark, whose flutter weight is 0. Its pivot is the
+ * pivot of the twig, in BOX_MESH_DATA_PIVOT; a WindSway with pivots and foliage reads only these
+ * channels */
 #define BOX_MESH_DATA_FLUTTER (3)
 
 /** Data channel of foliage: the seed of the card in 0..1, the same for every vertex of a card
@@ -109,20 +111,17 @@ ECS_ENUM(MeshValueType, {
                           *   type is the type of its inputs */
 });
 
-/** Shape whose mesh is the value of a node of a graph of node entities.
+/** Shape whose mesh is the value of a node of a graph of node entities. Shapes that name different
+ * outputs of one graph, such as bark and leaves with two materials, evaluate the nodes they share
+ * once; prefab instances inherit it and share the prefab's mesh.
  *
- * Each node entity has one node component such as MeshTube, whose entity members are its
- * inputs. A change of the graph evaluates it again on the job system; the shape has no mesh
- * before the first evaluation completed and keeps its mesh until the next one completed.
+ * Each node entity has one node component such as MeshTube, whose entity members are its inputs. A
+ * change of the graph evaluates it again on the job system; the shape has no mesh before the first
+ * evaluation completed and keeps its mesh until the next one completed.
  *
- * Shapes that name different outputs of one graph, such as bark and leaves with two materials,
- * evaluate the nodes they share once. Prefab instances inherit it and share the prefab's mesh.
- *
- * With levels the graph makes its own levels of detail, which the views draw by their
- * View.lod: it is evaluated once per level with the level as its detail, so Detail nodes pick
- * their input of the level and the kinds that reduce (Tube, Branches, Prune, Leaves, Needles,
- * Cards, Displace, PointsOnMesh) drop detail by the level. The nodes a level does not change
- * have the hash of the level before and are evaluated once.
+ * With levels the graph makes its own levels of detail for View.lod, evaluated per level with the
+ * level as detail: Detail nodes pick their input, the reducing kinds (Tube, Branches, Prune,
+ * Leaves, Needles, Cards, Displace, PointsOnMesh) drop detail, unchanged nodes evaluate once.
  *
  * @code
  * using box.mesh
@@ -226,10 +225,9 @@ ECS_STRUCT(MeshPath, {
     float radius_end;   /**< Radius at the end, 0 for radius; linear along the length */
 });
 
-/** Node of a MeshGraph whose value is the value of one of its inputs by the level of detail
- * being built: levels[0] at full detail, levels[i] at level i and the last input at the levels
- * after it. Only the input of the level is evaluated, so a level can swap a costly subgraph
- * for a cheaper one, such as a crown of cards for a few large ones.
+/** Node of a MeshGraph whose value is its input for the level of detail being built: levels[0] at
+ * full detail, levels[i] at level i, the last input after it. Only that input is evaluated, so a
+ * level can swap a costly subgraph for a cheaper one, such as a crown of fewer, larger cards.
  *
  * @code
  * crown { nodes.Detail: {levels: [cards_full, cards_full, cards_far]} }
@@ -254,18 +252,16 @@ ECS_STRUCT(MeshMerge, {
     ecs_vec(ecs_entity_t) inputs; /**< Input nodes, at least one */
 });
 
-/** Node of a MeshGraph that sweeps a profile along every curve of a Curves into a Mesh.
+/** Node of a MeshGraph that sweeps a profile along every curve of a Curves into a Mesh. Each point
+ * of a curve gets a ring of the profile in its frame, scaled by its radius times radius; u runs
+ * around the profile from 0 to 1, v along the curve: its length times v_scale.
  *
- * Each point of a curve gets a ring of the profile in its frame, scaled by its radius times
- * radius. u runs around the profile from 0 to 1, v along the curve: its length times v_scale,
- * continuous from point to point.
+ * A curve with a parent gets a collar: it flares and its normals blend into the parent where it
+ * leaves it, and its rings inside the parent stay inside.
  *
- * A curve with a parent gets a collar: it flares and its normals blend into the surface of the
- * parent where it leaves it, and its rings inside the parent stay inside. Curves with a level
- * attribute (Stem, Branches) write the bark data channels, BOX_MESH_DATA_PIVOT and after, and
- * in the channels 8 to 15 the pivots of the ancestors of their branch and the stiffnesses of the
- * branch and its ancestors, as box_wind_sway_vertex packs data2 and data3, so a WindSway with
- * pivots turns a branch of every level with all of its ancestors.
+ * Curves with a level (Stem, Branches) write the bark channels from BOX_MESH_DATA_PIVOT and, in 8
+ * to 15, the pivots and stiffnesses of the branch and its ancestors as box_wind_sway_vertex packs
+ * data2 and data3, so a WindSway with pivots turns a branch with its ancestors.
  */
 ECS_STRUCT(MeshTube, {
     ecs_entity_t curves;  /**< Curves input node */
@@ -405,14 +401,12 @@ ECS_STRUCT(MeshBranches, {
                               *   radians, to a random side: the zigzag of its shoots */
 });
 
-/** Node of a MeshGraph that sets the radii of branching curves by the pipe model (Leonardo's
- * rule): a branch is a bundle of pipes, one per length of shoot it carries, so the radius to
- * the power of exponent at a point is the length of the curve beyond it, plus tip_length, plus
- * the same sum of each child that sprouts beyond it. The radii of every stem and the curves that
- * grow from it scale so the stem keeps its radius at the root, or gets radius.
+/** Node of a MeshGraph that sets branch radii by the pipe model (Leonardo's rule): radius^exponent
+ * at a point is the curve length beyond it, plus tip_length, plus that sum of each child beyond it.
+ * Each stem and its curves scale so the stem keeps its root radius, or gets radius.
  *
- * Branches thin out from limb to twig as the shoots they carry, instead of by a fixed factor
- * per level, and a child is as much thinner than its parent as it carries less.
+ * Branches thin out from limb to twig as the shoots they carry, instead of by a fixed factor per
+ * level, and a child is as much thinner than its parent as it carries less.
  *
  * With drop, the curves thinner than a fraction of the stems are dropped as Branches drops them:
  * kept with the attribute dropped 1, without bark from a Tube.
@@ -547,10 +541,9 @@ ECS_STRUCT(MeshCut, {
     int32_t seed;      /**< Seed of the relief */
 });
 
-/** Node of a MeshGraph that layers a Mesh into strata along an axis, as bedded sandstone or
- * shale: the mesh is cut into layers of a thickness that each pull in or stand out by a random
- * fraction across the axis, and the coordinate along the axis steps into terraces, flat at the
- * bed of every layer and steep between them.
+/** Node of a MeshGraph that layers a Mesh into strata along an axis, as bedded sandstone or shale:
+ * layers of a thickness each pull in or stand out by a random fraction across the axis, and the
+ * coordinate along it steps into terraces, flat at the bed of each layer, steep between.
  */
 ECS_STRUCT(MeshStrata, {
     ecs_entity_t mesh; /**< Mesh input node */
@@ -616,27 +609,22 @@ ECS_ENUM(MeshNeedleStyle, {
 });
 
 /** Node of a MeshGraph that places the Points of leaves on branching curves (Stem, Branches,
- * Prune): along the twigs, at the tips or along the last levels.
+ * Prune): along the twigs, at the tips or along the last levels. Defaults are set when the
+ * component is added.
  *
- * Leaves sit in nodes spread evenly over the range of a curve, per_node leaves around each
- * node, each node turned by the phyllotaxis angle from the last (pi for alternate leaves, pi /
- * 2 with 2 per node for opposite pairs, the golden angle for a spiral). At a tip the nodes are
- * a cluster at the last point of the curve. A leaf leaves its twig at angle, then the
- * orientation turns its face, and a random tilt and bank vary it.
+ * Leaves sit in nodes spread evenly over the range, per_node around each, each turned by
+ * phyllotaxis from the last (pi alternate, pi / 2 with 2 per node opposite, golden angle spiral);
+ * at a tip they cluster at its end. A leaf leaves its twig at angle; orientation turns its face.
  *
- * The point turns +Y to the direction of the leaf and +Z to its face, scaled by its size:
- * size, times the factor of size_tip at the end of the range (linear from 1 at its start), times
- * size_level for every level below the highest, varied by size_variation.
+ * A point turns +Y to the leaf and +Z to its face, scaled by its size. With keep below 1 the leaves
+ * whose seed is above keep merge into the nearest kept one, which grows to their area and centers
+ * on them; each level keeps lod_keep of the last.
  *
- * Each point has the attributes t (the fraction of the length of its curve), curve, level,
- * pivot_x, pivot_y and pivot_z (the root of its twig, the pivot of the twig for the wind),
- * root_distance (from the root of the plant), seed and hue (0..1, random per leaf), index and
- * data.8 to data.15 (the WindSway data of the ancestors of its twig, as Tube writes it).
- * Defaults are set when the component is added.
- *
- * With keep below 1 only the leaves whose seed is under keep stay, and every other leaf merges
- * into the nearest kept one, which grows to their summed area and centers on them: fewer and
- * larger leaves that cover the crown as the leaves did. Each level keeps lod_keep of the last.
+ * @par Point attributes:
+ * t (the fraction of the length of its curve), curve, level, pivot_x, pivot_y and pivot_z (the root
+ * of its twig, the pivot of the twig for the wind), root_distance (from the root of the plant),
+ * seed and hue (0..1, random per leaf), index and data.8 to data.15 (the WindSway data of the
+ * ancestors of its twig, as Tube writes it).
  */
 ECS_STRUCT(MeshLeaves, {
     ecs_entity_t curves;           /**< Curves input node */
@@ -657,7 +645,8 @@ ECS_STRUCT(MeshLeaves, {
     float tilt;                    /**< Largest random tilt of a leaf about its side, radians */
     float bank;                    /**< Largest random bank of a leaf about its length, radians */
     float size;                    /**< Length of a leaf, 0.1 when added, 0 for 0.1 */
-    float size_tip;                /**< Factor of the size at the end of the range, 0 for 1 */
+    float size_tip;                /**< Factor of the size at the end of the range, linear from 1 at
+                                    *   its start, 0 for 1 */
     float size_level;              /**< Factor of the size per level below the highest, 0 for 1 */
     float size_variation;          /**< Random change of the size, a fraction of it */
     int32_t seed;                  /**< Seed of the variations, seeds and hues */
@@ -667,14 +656,13 @@ ECS_STRUCT(MeshLeaves, {
                                     *   negative keeps it */
 });
 
-/** Node of a MeshGraph that places the Points of the fronds of a conifer along its twigs: each
- * twig is split into cards fronds over its range, a frond runs from its start along the chord
- * to its end, and lies flat facing up (fir) or as two cards banked to either side (spruce).
+/** Node of a MeshGraph that places the Points of the fronds of a conifer along its twigs: each twig
+ * is split into cards fronds over its range, a frond runs from its start along the chord to its
+ * end, and lies flat facing up (fir) or as two cards banked to either side (spruce).
  *
- * A point turns +Y along the frond and +Z to its face, scaled by the length of the frond in Y
- * and Z and by width times it in X, so a Cards of width 1 covers it. Points have the
- * attributes of Leaves. Defaults are set when the component is added. keep and lod_keep thin
- * the cards as they thin the leaves of Leaves.
+ * A point turns +Y along the frond and +Z to its face, scaled by the frond length in Y and Z and by
+ * width times it in X, so a Cards of width 1 covers it. Points have the attributes of Leaves, keep
+ * and lod_keep thin cards as for Leaves, and defaults are set when added.
  */
 ECS_STRUCT(MeshNeedles, {
     ecs_entity_t curves;         /**< Curves input node */
@@ -698,20 +686,22 @@ ECS_STRUCT(MeshNeedles, {
                                   *   keeps it */
 });
 
-/** Node of a MeshGraph whose Mesh holds a card at every point of a Points, as Leaves and
- * Needles place them: the card's stem at the origin sits on the point, its +Y turns to the +Y
- * of the point and its face +Z to the +Z of the point, scaled by the point.
+/** Node of a MeshGraph whose Mesh holds a card at every point of a Points, as Leaves and Needles
+ * place them: the card's stem at the origin sits on the point, its +Y turns to the +Y of the point
+ * and its face +Z to the +Z of the point, scaled by the point.
  *
- * The card is the mesh input, or a shape of width by 1, double sided when double_sided gives
- * every card a back with its own vertices and normals. The cards have the attribute card (the
- * index of the point) and the data channels of foliage: BOX_MESH_DATA_PIVOT from the pivot
- * attributes of the points (the point without them), BOX_MESH_DATA_FLUTTER from their level
- * and the flutter weight (flutter times the height of the vertex along +Y from the stem over
- * the length of the card), BOX_MESH_DATA_SEED and BOX_MESH_DATA_HUE from their seed and hue (from
- * the index without them), BOX_MESH_DATA_GROWTH from their root_distance,
- * BOX_MESH_DATA_OCCLUSION 1 and the channels 8 to 15 from the attributes data.8 to data.15 of
- * the points, when they have them, so a card sways with its twig and all of its ancestors.
- * Defaults are set when the component is added.
+ * The card is the mesh input, or a shape of width by 1, double sided when double_sided gives every
+ * card a back with its own vertices and normals. Defaults are set when the component is added.
+ *
+ * @par Attributes:
+ * The cards have the attribute card (the index of the point) and the data channels of foliage:
+ * BOX_MESH_DATA_PIVOT from the pivot attributes of the points (the point without them),
+ * BOX_MESH_DATA_FLUTTER from their level and the flutter weight (flutter times the height of the
+ * vertex along +Y from the stem over the length of the card), BOX_MESH_DATA_SEED and
+ * BOX_MESH_DATA_HUE from their seed and hue (from the index without them), BOX_MESH_DATA_GROWTH
+ * from their root_distance, BOX_MESH_DATA_OCCLUSION 1 and the channels 8 to 15 from the attributes
+ * data.8 to data.15 of the points, when they have them, so a card sways with its twig and all of
+ * its ancestors.
  */
 ECS_STRUCT(MeshCards, {
     ecs_entity_t points;   /**< Points input node */
@@ -732,20 +722,17 @@ ECS_STRUCT(MeshCards, {
                             *   with a shared back, 0 for none */
 });
 
-/** Node of a MeshGraph that shades foliage by the envelope of its crown, so the crown shades as
- * one volume instead of a stack of cards. It bends each normal toward the outward normal of the
- * envelope at the vertex by normals, 1 for the normal of the envelope itself; both sides of a
- * double sided card face out. With an occlusion other than 0 it writes the occlusion of the
- * indirect light by the depth of each vertex in the crown into the data channel
- * BOX_MESH_DATA_OCCLUSION, which a VertexOcclusion material applies (1 open, 0 fully occluded).
- * Both share one envelope.
+/** Node of a MeshGraph that shades foliage by the envelope of its crown, so the crown shades as one
+ * volume instead of a stack of cards: it bends each normal toward the envelope normal by normals;
+ * both sides of a double sided card face out. Defaults are set when the component is added.
  *
- * With an ellipsoid the depth is 1 - the ellipsoid distance of the vertex from the center (1
- * at the center, 0 on and outside the surface), and the occlusion is 1 - occlusion * depth.
- * With the density shape the leaves between a vertex and the outside occlude it: the density
- * summed along the outward normal of the envelope, in cells, gives 1 - occlusion * (1 -
- * exp(-absorption * sum)). Either increases toward the center of the crown. Defaults are set
- * when the component is added.
+ * With an occlusion other than 0 it writes the occlusion of indirect light by the depth of each
+ * vertex in the crown, from the same envelope, into BOX_MESH_DATA_OCCLUSION, which a
+ * VertexOcclusion material applies (1 open, 0 fully occluded); it increases toward the center.
+ *
+ * An ellipsoid gives 1 - occlusion * depth, depth being 1 - the ellipsoid distance from the center
+ * (0 on and outside it). The density shape sums the leaf density along the outward envelope normal,
+ * in cells, for 1 - occlusion * (1 - exp(-absorption * sum)).
  */
 ECS_STRUCT(MeshCrown, {
     ecs_entity_t mesh;     /**< Mesh input node */
@@ -813,7 +800,7 @@ typedef struct box_mg_points_t {
 typedef struct box_mg_value_t {
     MeshValueType type;      /**< Which of mesh, curves and points holds the value */
     int32_t refs;            /**< References, changed on the main thread only */
-    union {
+    union {                  /**< The value, by type */
         box_mg_mesh_t mesh;     /**< The Mesh of a MeshValueMesh */
         box_mg_curves_t curves; /**< The Curves of a MeshValueCurves */
         box_mg_points_t points; /**< The Points of a MeshValuePoints */

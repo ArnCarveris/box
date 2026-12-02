@@ -242,19 +242,20 @@ ECS_STRUCT(TextureGen, {
                                      *   pixel wide texture, whatever its size */
 });
 
-/** Coordinates a TextureGraph is evaluated over, which TexCoords outputs */
+/** Coordinates a TextureGraph is evaluated over, which TexCoords outputs.
+ *
+ * On DomainWorld the patterns (TexNoise, TexCells) add the window origin in double precision, so
+ * their value is of the absolute position and does not repeat, as precise at a million meters as at
+ * the origin.
+ */
 ECS_ENUM(TextureGraphDomain, {
     DomainPlane = 0,  /**< The image plane: (u, v, 0, 1) with u and v in 0..1, v 0 at the top,
                        *   the default */
     DomainSphere = 1, /**< The unit sphere of an equirectangular image: (x, y, z, 1), the
                        *   direction of the texel, y up */
-    DomainWorld = 2   /**< A rectangle of the ground of the world (TextureGraph.window): (x, z,
-                       *   0, 1) in meters from the origin of the window, the first texel at
-                       *   (0, 0) and the last of a row at window.width. The texels are samples
-                       *   at the corners of a grid, so adjacent windows share their edge texels.
-                       *   The patterns (TexNoise, TexCells) add the origin in double precision,
-                       *   so their value is of the absolute position and does not repeat, as
-                       *   precise at a million meters as at the origin */
+    DomainWorld = 2   /**< A rectangle of the ground of the world (TextureGraph.window): (x, z, 0,
+                       *   1) in meters from its origin, texels at the corners of a grid from (0, 0)
+                       *   to window.width, so adjacent windows share edge texels */
 });
 
 /** What the image of a TextureGraph stores */
@@ -264,20 +265,18 @@ ECS_ENUM(TextureGraphFormat, {
     GraphLinear = 1, /**< RGBA8 stored as the output is, for normal and ORM maps */
     GraphSingle = 2, /**< R8 of the first channel of the output, as a GenHeight TextureGen */
     GraphHdr = 3,    /**< RGBA16Float of the linear output, for emissive maps */
-    GraphFloat = 4,  /**< R32Float of the first channel of the output, as computed, such as a
-                      *   height in meters. Not filterable on the web: read it with textureLoad;
-                      *   a material layer or light cookie that names it uses its default.
-                      *   One level, no interpolation (TextureGraph.interpolate) */
+    GraphFloat = 4,  /**< R32Float of the first output channel as computed, such as heights in
+                      *   meters; one level, no interpolate. Unfilterable on the web: read it with
+                      *   textureLoad; material layers and cookies use their default */
     GraphFloat4 = 5  /**< RGBA32Float of the output as computed, as GraphFloat with four
                       *   channels */
 });
 
 /** Rectangle of the ground of the world a TextureGraph on DomainWorld covers.
  *
- * The texel (i, j) of a w x h image is at (x + i * width / (w - 1), z + j * depth / (h - 1)),
- * so a window whose x is the x of another plus its width continues it and both have the
- * texels of their shared edge. Many TextureGraph entities can output the same node with
- * different windows, as the tiles of a terrain: the values are cached per window.
+ * The texel (i, j) of a w x h image is at (x + i * width / (w - 1), z + j * depth / (h - 1)), so a
+ * window at the x of another plus its width continues it, sharing edge texels. TextureGraph
+ * entities can output one node with different windows, as terrain tiles, cached per window.
  */
 ECS_STRUCT(TextureGraphWindow, {
     double x;    /**< World x of the first column in meters */
@@ -317,11 +316,9 @@ ECS_STRUCT(TextureGraph, {
     int32_t width;             /**< Width in pixels, 0 for 512 */
     int32_t height;            /**< Height in pixels, 0 for the width */
     TextureGraphDomain domain; /**< Coordinates of the texels, default DomainPlane */
-    float longitude_start;     /**< Longitude of the left edge of the image on DomainSphere in
-                                *   radians, as EllipsoidShell.longitude_start: the image is
-                                *   the part of the whole sphere graph that an EllipsoidShell of
-                                *   the same ranges shows where the whole shell shows the whole
-                                *   graph. Ignored on DomainPlane */
+    float longitude_start;     /**< Left edge longitude in radians on DomainSphere, as
+                                *   EllipsoidShell.longitude_start, showing what an EllipsoidShell
+                                *   of the same ranges shows; ignored on DomainPlane */
     float longitude_end;       /**< Longitude of the right edge, equal to the start for the
                                 *   whole longitude, at most a turn from the start */
     float latitude_start;      /**< Latitude of the top edge in radians, -pi / 2 to pi / 2, as
@@ -338,24 +335,22 @@ ECS_STRUCT(TextureGraph, {
                                 *   keys k and k + 1 of the clock (time k / rate), evaluated one
                                 *   ahead, by fract(time * rate), in linear light for GraphColor.
                                 *
-                                *   It keeps two key images (TextureGraphStats.key_bytes); a
-                                *   GraphSingle, GraphFloat, GraphFloat4 or static graph
-                                *   ignores it. A paused clock shows
-                                *   a fixed image, a jump or a change of the graph evaluates both.
+                                *   Keeps two key images (TextureGraphStats.key_bytes); ignored by
+                                *   GraphSingle, GraphFloat, GraphFloat4 and static graphs. A paused
+                                *   clock shows a fixed image; a jump or an edit evaluates both.
                                 *
                                 *   TextureStatus.revision increments when a change of the graph
                                 *   was evaluated, not per key or crossfade, as other updates */
-    float priority;            /**< Order in which a frame that spreads its evaluations over
-                                *   the frames after it evaluates the graphs that are out of
-                                *   date: higher first, in the order they were made among equal
-                                *   ones, default 0 */
+    float priority;            /**< Order in which a frame that spreads its evaluations over the
+                                *   next frames evaluates out of date graphs: higher first, in
+                                *   creation order among equal ones, default 0 */
 });
 
 /** Settings of the cache of the values the texture graphs materialize, a singleton.
  *
- * Values are cached by the content hash of their node (its kind, parameters, inputs, the size,
- * domain, range and window of the graph) for every graph, so an edit evaluates only the stages after the edited
- * node, graphs with an identical subgraph share it and an edit undone finds the earlier value.
+ * Values are cached by the content hash of their node (kind, parameters, inputs and the size,
+ * domain, range and window of the graph) across graphs, so an edit evaluates only the stages after
+ * it, graphs share identical subgraphs and an undone edit finds the earlier value.
  *
  * Values no graph uses stay while the cache fits the budget, the least recently used evicted
  * first; values in use are never evicted, even over the budget.
@@ -377,13 +372,14 @@ ECS_STRUCT(TexCoords, {
     float scale; /**< Factor of the coordinates, 1 when the component is added */
 });
 
-/** Node of a TextureGraph whose value on DomainWorld is the vector from a point of the world to
- * the texel, (x, z, 0, 0) in meters: for shapes that have a place, such as the distance to the
- * middle of an island (TexLength of it). The point is subtracted in double precision, so the
- * vector is precise near the point wherever that is. On the other domains it is TexCoords.
+/** Node of a TextureGraph whose value on DomainWorld is the vector from a world point to the texel,
+ * (x, z, 0, 0) in meters, for shapes that have a place, such as the distance to the middle of an
+ * island (TexLength of it). On the other domains it is TexCoords.
  *
- * Unlike TexCoords it is not relative to the window, so it is no coords input for the nodes
- * that hash absolute cells (TexNoise, TexCells, TexErosion): warp it and measure it instead. */
+ * The point is subtracted in double precision, so the vector is precise near the point wherever
+ * that is. Unlike TexCoords it is not relative to the window, so it is no coords input for the
+ * nodes that hash absolute cells (TexNoise, TexCells, TexErosion): warp it and measure it instead.
+ */
 ECS_STRUCT(TexCenter, {
     double x; /**< Absolute world x of the point in meters */
     double z; /**< Absolute world z of the point in meters */
@@ -652,10 +648,12 @@ ECS_STRUCT(TexCombine, {
 
 /** Node of a TextureGraph that displaces coordinates: coords + (offset - 0.5) * amount.
  *
- * The offset is centred at 0.5, so a noise in 0..1 moves the coordinates by -0.5..0.5 times
- * amount; x, y and z move, w is kept. On DomainPlane the result keeps tiling where the offset
- * tiles. On DomainSphere the result is normalized back onto the unit sphere, so generators
- * reading it stay seamless; where the displaced point is at the origin it keeps coords.
+ * The offset is centred at 0.5, so a noise in 0..1 moves the coordinates by -0.5..0.5 times amount;
+ * x, y and z move, w is kept.
+ *
+ * On DomainPlane the result keeps tiling where the offset tiles. On DomainSphere the result is
+ * normalized back onto the unit sphere, so generators reading it stay seamless; where the displaced
+ * point is at the origin it keeps coords.
  *
  * @code
  * warped {
@@ -677,25 +675,27 @@ ECS_STRUCT(TexWarp, {
 });
 
 /** Node of a TextureGraph that scales, rotates and translates coordinates, in that order:
- * rotate((coords - centre) * scale) + centre + translate, w kept.
+ * rotate((coords - centre) * scale) + centre + translate, w kept. The angle may come from a Scalar
+ * node, so a field spins when an animated value drives it.
  *
- * On DomainPlane the centre is the image centre (0.5, 0.5, 0) and the rotation turns (u, v)
- * about it from +u towards +v (clockwise in the image, whose v goes down), ignoring axis. The
- * result tiles for any translate, for whole number scales, and only for rotations by a
- * multiple of 90 degrees, which are exact; other angles leave seams at the image border.
+ * @par DomainPlane:
+ * The centre is the image centre (0.5, 0.5, 0) and the rotation turns (u, v) about it from +u
+ * towards +v (clockwise in the image, whose v goes down), ignoring axis. The result tiles for any
+ * translate, for whole number scales, and only for rotations by a multiple of 90 degrees, which are
+ * exact; other angles leave seams at the image border.
  *
- * On DomainSphere the centre is the origin and the rotation is right handed about axis, so a
- * field computed from the result turns the other way over the sphere. A scale changes the
- * distance of the points from the origin, so 3D generators reading them see features scale
- * times smaller; a translate moves the points off the unit sphere through the 3D field of the
- * generators, which changes the pattern but keeps it seamless. Neither keeps unit length.
+ * @par DomainSphere:
+ * The centre is the origin and the rotation is right handed about axis, so a field computed from
+ * the result turns the other way over the sphere. A scale changes the distance of the points from
+ * the origin, so 3D generators reading them see features scale times smaller; a translate moves the
+ * points off the unit sphere through the 3D field of the generators, which changes the pattern but
+ * keeps it seamless. Neither keeps unit length.
  *
- * On DomainWorld the centre is the origin of the world (x 0, z 0) and the rotation turns (x,
- * z) from +x towards +z, ignoring axis, so the result is seamless across windows; the part of
- * the transform at the origin of the window is computed in double precision with angle_value.
- * An angle node turns about the origin of the window instead, which is not seamless.
- *
- * The angle may come from a Scalar node, so a field spins when an animated value drives it.
+ * @par DomainWorld:
+ * The centre is the origin of the world (x 0, z 0) and the rotation turns (x, z) from +x towards
+ * +z, ignoring axis, so the result is seamless across windows; the part of the transform at the
+ * origin of the window is computed in double precision with angle_value. An angle node turns about
+ * the origin of the window instead, which is not seamless.
  *
  * @code
  * turned {
@@ -721,15 +721,16 @@ ECS_STRUCT(TexTransform, {
 /** Most keys of the curve of a TexCurve */
 #define BOX_TEXTURE_CURVE_KEYS (32)
 
-/** Node of a TextureGraph that maps a scalar through a color ramp to a vector, with the keys
- * and the interpolation of TextureGen.colors: below the first key the color of the first,
- * above the last the color of the last, between two keys the display encoded colors mixed
- * linearly. Its value is the linear color of the result with alpha 1, so a GraphColor image
- * stores the display encoded colors of the ramp as a GenAlbedo TextureGen does; without keys
- * the input is a display encoded gray.
+/** Node of a TextureGraph that maps a scalar through a color ramp to a vector, with the keys and
+ * the interpolation of TextureGen.colors: the color of the first or last key outside the keys, the
+ * display encoded colors mixed linearly between two keys.
  *
- * Editing, adding or removing keys up to BOX_TEXTURE_RAMP_KEYS changes the parameters of the
- * graph and not its structure, more keys fail the graph.
+ * Its value is the linear color of the result with alpha 1, so a GraphColor image stores the
+ * display encoded colors of the ramp as a GenAlbedo TextureGen does; without keys the input is a
+ * display encoded gray.
+ *
+ * Editing, adding or removing keys up to BOX_TEXTURE_RAMP_KEYS changes the parameters of the graph
+ * and not its structure, more keys fail the graph.
  *
  * @code
  * // height is a node whose value is a Scalar
@@ -742,14 +743,12 @@ ECS_STRUCT(TexRamp, {
     ecs_vec(TextureGenKey) keys; /**< Keys in order of position, display encoded colors */
 });
 
-/** Node of a TextureGraph that maps a scalar through a curve of box/curve.h, the input being
- * the time: the value of box_curve_value of the curve at the input, the input itself without
- * keys. The controls of the spans are computed as the engine computes them on the CPU and the
- * cubics evaluated per texel.
+/** Node of a TextureGraph that maps a scalar through a curve of box/curve.h, the input being the
+ * time: box_curve_value of the curve at the input, the input itself without keys. The span controls
+ * are computed as the engine does on the CPU and the cubics evaluated per texel.
  *
- * Editing, adding or removing keys up to BOX_TEXTURE_CURVE_KEYS changes the parameters of the
- * graph and not its structure, more keys or an invalid curve (box_curve_validate) fail the
- * graph.
+ * Editing, adding or removing keys up to BOX_TEXTURE_CURVE_KEYS changes the parameters of the graph
+ * and not its structure, more keys or an invalid curve (box_curve_validate) fail the graph.
  *
  * @code
  * bumps { nodes.Curve: {input: height, curve: {kind: CurveCatmullRom, keys: [{0, 0}, {1, 0.6}]}} }
@@ -761,16 +760,15 @@ ECS_STRUCT(TexCurve, {
     Curve curve;                 /**< The curve */
 });
 
-/** Node of a TextureGraph of courses of blocks or planks, as a GenBlocks layer of TextureGen
- * makes them: the same parameters and seeds give the same blocks, ids and tones.
+/** Node of a TextureGraph of courses of blocks or planks, as a GenBlocks layer of TextureGen makes
+ * them: the same parameters and seeds give the same blocks, ids and tones.
  *
  * Its value is (mask, id, tone, random): mask 1 on a face and 0 in the joints, beveled; id the
- * random id of the block in 0..1 as GenBlocks gives it; tone the tone level of the block,
- * tone / (tones - 1), 0 with fewer than two tones; random a second random number of the block
- * in 0..1, independent of id. Lengths are fractions of the width of the image, the courses
- * repeat down v and the cuts wrap along u, so it tiles over 0..1.
+ * random block id in 0..1 as GenBlocks gives it; tone the tone level, tone / (tones - 1), 0 with
+ * fewer than two tones; random a second random number in 0..1, independent of id.
  *
- * DomainPlane only: on DomainSphere it fails the graph.
+ * Lengths are fractions of the width of the image, the courses repeat down v and the cuts wrap
+ * along u, so it tiles over 0..1. DomainPlane only: on DomainSphere it fails the graph.
  *
  * @code
  * ashlar {
@@ -808,20 +806,20 @@ ECS_ENUM(TextureCellsDistance, {
                        *   cells, 1 inside, as GenEdge */
 });
 
-/** Node of a TextureGraph with Voronoi cells of jittered lattice points: a Vector of the
- * distance of distance in x, a random id in 0..1 of the cell in y and two more random values
- * of the cell in z and w, for tones and per cell variation; each is the same over a cell and
- * stable for a seed.
+/** Node of a TextureGraph with Voronoi cells of jittered lattice points: a Vector of the distance
+ * of distance in x, a random id in 0..1 of the cell in y and two more random values in z and w, for
+ * tones and per cell variation; each is the same over a cell and stable for a seed.
  *
- * On DomainPlane the cells are a periodic lattice of about count cells over the image, so it
- * tiles; distances are in cell sizes as TextureGen measures them, the square root of the area
- * of a cell in pixels. On DomainSphere they are 3D cells evaluated at the coordinates, scaled
- * so about count cells cover the unit sphere, seamless; distances are in 3D lattice cells.
- * On DomainWorld they are square cells of size meters of the absolute position, which do not
- * repeat; count is ignored and distances are in cell sizes.
+ * Each point moves within its cell, back and forth at its own speed, as evolve changes, so a time
+ * on evolve animates the cells continuously; 0 keeps the points where the seed puts them.
  *
- * Each point moves within its cell, back and forth at its own speed, as evolve changes, so a
- * time on evolve animates the cells continuously; 0 keeps the points where the seed puts them.
+ * @par Domains:
+ * On DomainPlane the cells are a periodic lattice of about count cells over the image, so it tiles;
+ * distances are in cell sizes as TextureGen measures them, the square root of the area of a cell in
+ * pixels. On DomainSphere they are 3D cells evaluated at the coordinates, scaled so about count
+ * cells cover the unit sphere, seamless; distances are in 3D lattice cells. On DomainWorld they are
+ * square cells of size meters of the absolute position, which do not repeat; count is ignored and
+ * distances are in cell sizes.
  *
  * @code
  * stones {
@@ -857,9 +855,8 @@ ECS_STRUCT(TexCells, {
  * value of the cycle is below density: density 0.3 lets three in ten drops fall.
  *
  * The rings of the cells within 3 cells of the texel add up, so speed * lifetime + width should
- * stay below 3. time is the clock in seconds, usually a TexTime, which makes the graph animated
- * (TextureGraph.rate, smoothed by TextureGraph.interpolate). Only DomainPlane: it fails a graph
- * on DomainSphere or DomainWorld.
+ * stay below 3. time is the clock in seconds, usually a TexTime, making the graph animated
+ * (TextureGraph.rate and interpolate). DomainPlane only: other domains fail the graph.
  *
  * @code
  * rain {
@@ -893,10 +890,11 @@ ECS_STRUCT(TexRipples, {
 /** Node of a TextureGraph that blurs its input with a separable gaussian, in two passes.
  *
  * The input is a Scalar or a Vector node and the value has its type, input_value without one.
- * DomainPlane wraps, so a tiling input still tiles. DomainSphere wraps in longitude, scales the
- * horizontal radius by 1/cos(latitude) and continues vertical taps across a pole. On DomainWorld
- * the radius is in meters and the input is evaluated over the window grown by the radius (an
- * apron), so adjacent windows agree on their shared edge.
+ * DomainPlane wraps, so a tiling input still tiles.
+ *
+ * DomainSphere wraps in longitude, scales the horizontal radius by 1/cos(latitude) and continues
+ * vertical taps across a pole. On DomainWorld the radius is in meters and the input is evaluated
+ * over the window grown by the radius (an apron), so adjacent windows agree on their shared edge.
  *
  * @code
  * soft { nodes.Blur: {input: noise, radius: 8} }
@@ -905,23 +903,22 @@ ECS_STRUCT(TexRipples, {
 ECS_STRUCT(TexBlur, {
     ecs_entity_t input; /**< Node to blur, a Scalar or a Vector, 0 for input_value */
     vec4 input_value;   /**< Value of input without a node */
-    float radius;       /**< Reach of the gaussian in texels of a 512 pixel wide image, scaled
-                         *   with the width so the look does not change with the resolution
-                         *   (in meters on DomainWorld): three standard deviations, 0 for no
-                         *   blur */
+    float radius;       /**< Reach of the gaussian, three standard deviations, in texels of a 512
+                         *   pixel wide image, scaled with the width so the look keeps across
+                         *   resolutions (meters on DomainWorld); 0 for no blur */
 });
 
 /** Node of a TextureGraph whose Scalar value is the signed distance to the 0.5 contour of its
- * Scalar input: positive where the input is at least 0.5, negative below, limited to
- * -range..range, in texels of a 512 pixel wide image so it does not change with the
- * resolution. For bands along the edge of a mask, such as beaches along a coast.
+ * Scalar input, positive where the input is at least 0.5, limited to -range..range, in texels of a
+ * 512 pixel wide image. For bands along the edge of a mask, such as beaches along a coast.
  *
- * The texels next to the contour seed a jump flood of BOX_TEX_DISTANCE_PASSES passes, and the
- * contour is placed between texels where the input crosses 0.5, so the distance is smooth.
- * DomainPlane wraps. DomainSphere measures along great circles: a texel of the equator is
- * 2 pi / 512 radians, the longitude wraps and the flood crosses the poles. An input without a
- * node has no contour, and the value is range or -range. The flood reaches about 1000 texels of
- * the image; the image has at most 2^24 texels for exact seeds. On DomainWorld the range and
+ * The texels next to the contour seed a jump flood of BOX_TEX_DISTANCE_PASSES passes that reaches
+ * about 1000 texels; seeds are exact up to 2^24 texels. The contour lies between texels where the
+ * input crosses 0.5, so the distance is smooth; without an input node it is range or -range.
+ *
+ * @par Domains:
+ * DomainPlane wraps. DomainSphere measures along great circles: a texel of the equator is 2 pi /
+ * 512 radians, the longitude wraps and the flood crosses the poles. On DomainWorld the range and
  * the distance are in meters and the input is evaluated over the window grown by the range.
  *
  * @code
@@ -948,17 +945,20 @@ ECS_ENUM(TextureNoiseFractal, {
 
 /** Node of a TextureGraph with gradient noise, 0..1 around 0.5 like GenNoise.
  *
- * The noise is three dimensional at coords. On DomainPlane its lattice repeats with a whole
- * number of cells across the image in each octave, frequency and the frequency of each octave
- * rounded as GenNoise does them, so the image tiles; on DomainSphere it is seamless without a
- * period. On DomainWorld the frequency is in lattice cells per meter and the lattice is of the
- * absolute position: the cell of each octave at the origin of the window is computed in double
- * precision on the CPU, so the noise does not repeat and is as smooth at a million meters as at
- * the origin. An evolve node moves the noise through a fourth dimension, so it animates in place
- * without sliding; without one the node evaluates three dimensional noise only.
+ * The noise is three dimensional at coords. An evolve node moves the noise through a fourth
+ * dimension, so it animates in place without sliding; without one the node evaluates three
+ * dimensional noise only.
  *
- * With channels 1 the node outputs a Scalar, with 3 or 4 a Vector of independent noise per
- * channel (w 1 with 3), for instance the offsets of a warp.
+ * With channels 1 the node outputs a Scalar, with 3 or 4 a Vector of independent noise per channel
+ * (w 1 with 3), for instance the offsets of a warp.
+ *
+ * @par Domains:
+ * On DomainPlane its lattice repeats with a whole number of cells across the image in each octave,
+ * frequency and the frequency of each octave rounded as GenNoise does them, so the image tiles; on
+ * DomainSphere it is seamless without a period. On DomainWorld the frequency is in lattice cells
+ * per meter and the lattice is of the absolute position: the cell of each octave at the origin of
+ * the window is computed in double precision on the CPU, so the noise does not repeat and is as
+ * smooth at a million meters as at the origin.
  *
  * @code
  * clouds {
@@ -1047,11 +1047,10 @@ ECS_STRUCT(TexLut, {
  *
  * dx (along u) and dy (down the image) are the central differences of the height, which is
  * materialized, times strength and the width over 512, as TextureGen does for the same height.
- * On DomainSphere they follow the layout in the UV frame of a Sphere mesh (texture_graph.wgsl).
- * On DomainWorld they are the change of the height per meter along x and z (the central
- * difference over two texels) times strength, so a height in meters with strength 1 gives the
- * true slope, whatever the resolution; the height is evaluated with an apron of a texel, so
- * adjacent windows agree on their shared edge.
+ *
+ * On DomainSphere they follow the layout in the UV frame of a Sphere mesh (texture_graph.wgsl). On
+ * DomainWorld they are the change per meter along x and z times strength, so a height in meters
+ * with strength 1 gives the true slope; an apron of a texel makes adjacent windows agree.
  *
  * @code
  * relief {
@@ -1085,12 +1084,12 @@ ECS_STRUCT(TexSlope, {
 });
 
 /** Node of a TextureGraph whose Vector value is the gradient of a Scalar height in the space of
- * TexCoords, pointing uphill, with the differences and units of TexSlope of the same strength:
- * its length is that TexSlope. On DomainPlane it is (du, dv, 0, 0), u right and v down the
- * image. On DomainSphere it is the 3D tangent of the sphere east * du + north * dn, w 0, so it
- * takes Dot with a direction and Cross with TexCoords (a field 90 degrees from uphill) as is.
- * On DomainWorld it is (dx, dz, 0, 0) per meter as TexSlope.
- * For rims lit from a direction and curl flow fields. */
+ * TexCoords, pointing uphill, with the differences and units of TexSlope of the same strength: its
+ * length is that TexSlope. For rims lit from a direction and curl flow fields.
+ *
+ * On DomainPlane it is (du, dv, 0, 0), u right and v down the image. On DomainSphere it is the 3D
+ * tangent east * du + north * dn, w 0, so it takes Dot with a direction and Cross with TexCoords (a
+ * field 90 degrees from uphill) as is. On DomainWorld it is (dx, dz, 0, 0) per meter. */
 ECS_STRUCT(TexGradient, {
     ecs_entity_t height; /**< Scalar height node, 0 for height_value: 0 */
     float height_value;  /**< Value of height without a node */
@@ -1098,22 +1097,22 @@ ECS_STRUCT(TexGradient, {
                           *   a zero vector, as TexSlope.strength */
 });
 
-/** Node of a TextureGraph whose Scalar value is the relief that running water wears into a
- * slope, about -1 in the gullies to 1 on the ridges between them: multiply it by a depth and
- * add it to the height whose gradient it was given.
+/** Node of a TextureGraph whose Scalar value is the relief that running water wears into a slope,
+ * about -1 in the gullies to 1 on the ridges between them: multiply it by a depth and add it to the
+ * height whose gradient it was given.
  *
  * It is a function of the point, not a simulation, so it evaluates per texel like TexNoise and
  * adjacent windows of DomainWorld agree. Every octave is a lattice of jittered points that each
  * carry a wave whose crests run down the slope, blended over the lattice.
  *
- * The slope is the uphill gradient of the height, such as a TexGradient of it. The gullies are
- * slope * scale to a lattice cell, at most one, so steeper ground has finer gullies up to one
- * per cell. Where that is below 0.5 the value fades to 0, so flat ground stays flat. Each octave
- * follows the gullies of the octaves before it by branch, so small gullies run into large ones.
+ * The slope is the uphill gradient of the height, such as a TexGradient of it. Gullies are slope *
+ * scale to a lattice cell, at most one, so steeper ground has finer gullies; below 0.5 the value
+ * fades to 0, so flat ground stays flat. Each octave follows earlier gullies by branch.
  *
- * On DomainPlane the lattice repeats with a whole number of cells across the image in each
- * octave, as TexNoise. On DomainWorld the frequency is in lattice cells per meter and the
- * lattice is of the absolute position. On DomainSphere it reads the x and y of coords.
+ * @par Domains:
+ * On DomainPlane the lattice repeats with a whole number of cells across the image in each octave,
+ * as TexNoise. On DomainWorld the frequency is in lattice cells per meter and the lattice is of the
+ * absolute position. On DomainSphere it reads the x and y of coords.
  *
  * @code
  * relief {
@@ -1149,23 +1148,26 @@ ECS_STRUCT(TexErosion, {
 /** Node of a TextureGraph that smears its input along the streamlines of a vector field (line
  * integral convolution), for filaments, wisps and stretched gas such as noise along a curl field.
  *
- * Each texel traces the streamline of field forward and backward over reach * clamp(length, 0,
- * 1), reading the field again at every step, and takes the gaussian weighted average of input
- * along it, three standard deviations at the ends as TexBlur, at most BOX_TEX_FLOW_TAPS taps.
+ * Each texel traces the streamline of field forward and backward over reach * clamp(length, 0, 1),
+ * reading the field again at every step, and takes the gaussian weighted average of input along it,
+ * three standard deviations at the ends as TexBlur, at most BOX_TEX_FLOW_TAPS taps.
  *
- * The input is a Scalar or a Vector node and the value has its type, input_value without one.
- * The field is signed and only its direction is used; where its length is about 0 the texel
- * keeps its input.
+ * The input is a Scalar or a Vector node and the value has its type, input_value without one. The
+ * field is signed and only its direction is used; where its length is about 0 the texel keeps its
+ * input.
  *
- * On DomainPlane the (x, y) of the field is in the space of TexCoords, u right and v down, and
- * the image wraps, so a tiling input still tiles.
+ * @par DomainPlane:
+ * The (x, y) of the field is in the space of TexCoords, u right and v down, and the image wraps, so
+ * a tiling input still tiles.
  *
- * On DomainSphere the field is a 3D vector in the direction space of TexCoords, projected on
- * the tangent plane at every step: the streak follows great circles across the longitude seam
- * and the poles. The reach is in units of 2 pi / 512 radians.
+ * @par DomainSphere:
+ * The field is a 3D vector in the direction space of TexCoords, projected on the tangent plane at
+ * every step: the streak follows great circles across the longitude seam and the poles. The reach
+ * is in units of 2 pi / 512 radians.
  *
- * On DomainWorld the (x, y) of the field is along (x, z) of the world, the reach is in meters
- * and the input and the field are evaluated over the window grown by the reach.
+ * @par DomainWorld:
+ * The (x, y) of the field is along (x, z) of the world, the reach is in meters and the input and
+ * the field are evaluated over the window grown by the reach.
  *
  * @code
  * filaments { nodes.Flow: {input: noise, field: curl, reach: 24} }
@@ -1184,26 +1186,29 @@ ECS_STRUCT(TexFlow, {
                           *   scaled with the width; 0 for no smear */
 });
 
-/** Node of a TextureGraph whose Scalar value is how much light of a point source reaches each
- * texel through a density field, exp(-absorption * optical depth), for nebulas lit by a star:
- * bright rims on the clumps facing it and dark tails pointing away from it.
+/** Node of a TextureGraph whose Scalar value is how much light of a point source reaches each texel
+ * through a density field, exp(-absorption * optical depth), for nebulas lit by a star: bright rims
+ * on the clumps facing it and dark tails pointing away from it.
  *
  * The optical depth is the integral of density along the path from the texel toward light, in
- * units of a texel of a 512 pixel wide image so the look does not change with the size.
+ * texels of a 512 pixel wide image so the look keeps with the size. light, absorption, range and
+ * steps change the parameters of the graph, not its structure.
  *
  * The path ends at the source or after range, whichever comes first, and takes at most steps
- * samples of the density, read between texels. A path longer than steps texels offsets its
- * samples by a hash of the texel, so it gives fine grain instead of bands.
+ * samples of the density, read between texels. A path longer than steps texels offsets its samples
+ * by a hash of the texel, so it gives fine grain instead of bands.
  *
- * On DomainPlane light is the uv of the source, which may lie outside 0..1; the path is the
- * straight segment toward it and the image wraps.
+ * @par DomainPlane:
+ * light is the uv of the source, which may lie outside 0..1; the path is the straight segment
+ * toward it and the image wraps.
  *
- * On DomainSphere light is the direction of the source in the direction space of TexCoords;
- * the path is the great circle arc toward it, across the longitude seam and the poles, and
- * range is in units of 2 pi / 512 radians. The texel at the source has transmittance 1.
+ * @par DomainSphere:
+ * light is the direction of the source in the direction space of TexCoords; the path is the great
+ * circle arc toward it, across the longitude seam and the poles, and range is in units of 2 pi /
+ * 512 radians. The texel at the source has transmittance 1.
  *
- * light, absorption, range and steps change the parameters of the graph, not its structure.
- * It fails a graph on DomainWorld, its path having no bound.
+ * @par DomainWorld:
+ * It fails the graph, its path having no bound.
  *
  * @code
  * shadow { nodes.Transmittance: {density: gas, light: [0.3, 0.4, 0], absorption: 0.05} }
@@ -1354,10 +1359,9 @@ typedef char* (*box_texture_node_pack_t)(
 /** The array parameter of a node kind: the elements of an ecs_vec_t member, a variable number
  * of values such as the keys of a ramp.
  *
- * A node reserves max vec4 elements after the constants of its inputs, so the number of
- * elements changes the parameter bytes and never the structure of the graph; more than max
- * elements fail the graph. A vec4u after the parameters, at TextureNodeKind.array_header, holds
- * the index of the first element in box_texgraph_params and the element count.
+ * A node reserves max vec4 elements after the constants of its inputs, so the count changes the
+ * parameter bytes, never the graph structure; more fail the graph. A vec4u after the parameters, at
+ * TextureNodeKind.array_header, holds the first element index in box_texgraph_params and the count.
  */
 typedef struct box_texture_node_array_t {
     const char *name;           /**< Name of the ecs_vec_t member, NULL for none */
@@ -1408,27 +1412,24 @@ typedef float (*box_texture_node_reach_t)(
 
 /** Description of a node kind for box_texture_node_register.
  *
- * The WGSL function fn name(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec4f
- * of the parameter bytes p, the input values i (a scalar in x, the constant without a node)
- * and the coordinates returns the value of the node, a scalar in x.
+ * The WGSL function fn name(p: array<vec4u, 4>, i: array<vec4f, 4>, coords: vec4f) -> vec4f of the
+ * parameter bytes p, the input values i (a scalar in x, the constant without a node) and the
+ * coordinates returns the value of the node, a scalar in x.
  *
- * A kind with an array parameter reads its elements from box_texgraph_params at the index in
- * its header, see box_texture_node_array_t.
- *
- * A kind with a TexAny input gets a u32 after its last parameter, 4 byte aligned, with bit j
- * set when input j has a Scalar node and bit 4 + j when it has a Vector node; its function
- * broadcasts a Scalar input itself.
- *
- * A neighbourhood kind also gets texel: vec2i, then t0: texture_2d<f32>, ... per input. A kind of
- * more passes gets pass_index: u32 and prev: texture_2d<f32> (the pass before, 1x1 zero in pass
- * 0) between texel and t0; its last pass is the value of the node.
- *
- * A sampling kind (texture) gets the texture_2d<f32> it samples last, read with
- * box_texgraph_sample.
- *
- * A kind with a window function gets window: u32 after coords, the vec4 index in
- * box_texgraph_params of the elements the function wrote for the window of the graph, on
- * DomainWorld only (0 on the other domains, where the elements are not written).
+ * @par Kinds with extra arguments:
+ * - A kind with an array parameter reads its elements from box_texgraph_params at the index in its
+ *   header, see box_texture_node_array_t.
+ * - A kind with a TexAny input gets a u32 after its last parameter, 4 byte aligned, with bit j set
+ *   when input j has a Scalar node and bit 4 + j when it has a Vector node; its function broadcasts
+ *   a Scalar input itself.
+ * - A neighbourhood kind also gets texel: vec2i, then t0: texture_2d<f32>, ... per input. A kind of
+ *   more passes gets pass_index: u32 and prev: texture_2d<f32> (the pass before, 1x1 zero in pass
+ *   0) between texel and t0; its last pass is the value of the node.
+ * - A sampling kind (texture) gets the texture_2d<f32> it samples last, read with
+ *   box_texgraph_sample.
+ * - A kind with a window function gets window: u32 after coords, the vec4 index in
+ *   box_texgraph_params of the elements the function wrote for the window of the graph, on
+ *   DomainWorld only (0 on the other domains, where the elements are not written).
  */
 typedef struct box_texture_node_desc_t {
     ecs_entity_t component;     /**< Component of the nodes of the kind */
@@ -1496,19 +1497,22 @@ ECS_ENUM(TextureReadbackFormat, {
 });
 
 /** CPU copy of the image of a texture entity (TextureGraph, TextureGen, TexturePath or
- * TexturePixels) that the engine keeps up to date: after every new revision of the image it
- * copies it to the CPU without waiting for the GPU, and writes TextureReadbackStatus when the
- * copy arrives. Read it with box_texture_readback_sample, box_texture_readback_texel or
- * box_texture_readback, or from script with box.texture.sample.
+ * TexturePixels) that the engine keeps up to date: after every new revision it copies the image to
+ * the CPU without waiting for the GPU, and writes TextureReadbackStatus when the copy arrives.
  *
- * The image of a TextureGraph is read back from the GPU backend, so it gets a copy only with
- * that backend; images made on the CPU are copied from their pixels. Removing the component or
- * deleting the texture frees the copy.
+ * Read it with box_texture_readback_sample, box_texture_readback_texel or box_texture_readback, or
+ * from script with box.texture.sample. Removing the component or deleting the texture frees the
+ * copy.
  *
- *   Heights: {
- *     TextureGraph: {output: height, domain: DomainWorld, format: GraphFloat}
- *     TextureReadback: {}
- *   }
+ * The image of a TextureGraph is read back from the GPU backend, so it gets a copy only with that
+ * backend; images made on the CPU are copied from their pixels.
+ *
+ * @code
+ * Heights: {
+ *   TextureGraph: {output: height, domain: DomainWorld, format: GraphFloat}
+ *   TextureReadback: {}
+ * }
+ * @endcode
  */
 ECS_STRUCT(TextureReadback, {
     int32_t level; /**< Mip level of the copy: each level halves the width and the height,

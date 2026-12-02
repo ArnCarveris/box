@@ -50,15 +50,13 @@ ECS_STRUCT(CameraController, {
     float radius;            /**< Radius of the sphere that collides, 0.25 by default */
 });
 
-/** First person controller that walks its entity and writes its Position and Rotation.
+/** First person controller that walks its entity and writes its Position (the eye, above the
+ * feet) and Rotation. WASD walk along the yaw, Fast runs, Look and the turn actions turn like a
+ * camera controller, Jump leaves the ground, Crouch lowers the eye and Fly toggles free flight.
  *
- * The Position is the eye, above the feet. WASD walk along the yaw, Fast runs, Look and the turn
- * actions turn like a camera controller, Jump leaves the ground, gravity pulls the feet down,
- * Crouch lowers the eye and Fly toggles free flight. The constructor sets the defaults.
- *
- * A controller with climb set climbs: Jump pressed while the body falls against a surface too
+ * Gravity pulls the feet down. With climb set, Jump pressed while falling against a surface too
  * steep to stand on, but no steeper than climb_slope, jumps again, up to climb times before the
- * feet stand on the ground again.
+ * feet land. The constructor sets the defaults.
  *
  * The body is a capsule from the feet to just above the eye that slides along the shapes of
  * its scene, stands on them, steps onto ledges and only stands up when there is room. The

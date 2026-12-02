@@ -104,9 +104,8 @@ ECS_STRUCT(PerfGrassLevel, {
 });
 
 /** Grass work of the measurement of a run, from the backend statistics (zero without the GPU
- * backend or a Grass). The GPU time is per packet whose counts were read back: the sum of its
- * grass passes, the placements of its views and the draws of the blades into their shadows,
- * sampled in each measured frame that read back new timestamps. */
+ * backend or a Grass). GPU time is per read back packet: its grass passes, view placements and
+ * blade shadow draws, sampled in each measured frame that read back new timestamps. */
 ECS_STRUCT(PerfGrass, {
     int32_t passes;      /**< Grass passes recorded */
     int32_t timed;       /**< Grass passes whose GPU time was read back */

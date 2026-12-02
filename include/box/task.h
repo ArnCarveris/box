@@ -78,9 +78,8 @@ ECS_STRUCT(InProgressTask, {
 #define BOX_TASK_END (-1)
 
 /** Report the progress of a task, writing its entry of InProgressTask when it changed. A new
- * task is listed after the tasks that started before it, the blocking ones first; when
- * BOX_TASK_MAX tasks are listed it is dropped. Call on the main thread. Does nothing without
- * box.task.
+ * task is listed after older ones, blocking ones first, and dropped when BOX_TASK_MAX are listed.
+ * Call on the main thread. Does nothing without box.task.
  *
  * @param world The world or a stage
  * @param name What the task is, short and stable, such as "Compiling shaders", copied

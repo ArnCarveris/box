@@ -56,22 +56,17 @@ ECS_ENUM(DepthOfFieldMode, {
                       *   growing above and below it, independent of depth, the miniature look */
 });
 
-/** Bokeh blur by view depth, the distance along the forward axis of the camera, not the ray.
+/** Bokeh blur by view depth, the distance along the forward axis of the camera, not the ray. An
+ * entity with several effects runs HeightFog, DepthOfField, Bloom, AutoExposure, Tonemap,
+ * ColorGrading, ChromaticAberration, Vignette, Smaa and Fxaa.
  *
  * Sharp within focus_range around focus_distance, the blur ramps up to max_radius over the near
- * and far transitions. Depth 0 (the sky, and every pixel of a view of only 2D shapes) is far at
- * full blur. Perspective and orthographic cameras, lit or unlit, work the same way.
+ * and far transitions; depth 0 (the sky, a view of only 2D shapes) is far. Belongs before the
+ * Tonemap and Bloom, in HDR, so highlights make bokeh discs. Any camera, lit or unlit, works.
  *
- * DofTiltShift blurs by screen position instead: sharp within tilt_band of the line through
- * tilt_center turned by tilt_angle, the blur ramps up to max_radius over tilt_transition, in
- * units of the image height. focus_distance, focus_range, near_transition, far_transition and
- * near_blur are ignored. {mode: DofTiltShift} alone gives a miniature look; a max_radius of 0.015
- * to 0.02 is typical for it, and a ColorGrading with a saturation of about 1.3 and a contrast of
- * about 1.1 strengthens it.
- *
- * Belongs before the Tonemap, in HDR, so bright highlights make bokeh discs, and before Bloom.
- * An entity with several effects runs HeightFog, DepthOfField, Bloom, AutoExposure, Tonemap,
- * ColorGrading, ChromaticAberration, Vignette, Smaa and Fxaa.
+ * DofTiltShift blurs by screen position instead, ignoring the focus and near/far members: sharp
+ * within tilt_band of the line through tilt_center at tilt_angle, ramping over tilt_transition (in
+ * image heights). {mode: DofTiltShift, max_radius: 0.015} gives a miniature look.
  */
 ECS_STRUCT(DepthOfField, {
     float focus_distance;  /**< View depth of the focus plane, default 10, at least 0 */
@@ -196,12 +191,9 @@ ECS_STRUCT(Tonemap, {
  * parametric grading works on HDR values, contrast around a middle grey of 0.18 in log space,
  * and the LUT clamps them to 0..1. After a Tonemap of the view contrast works around 0.5.
  *
- * The LUT is a 2D strip, the "unwrapped cube": N slices of NxN side by side, e.g. 1024x32 for
- * 32^3 or 256x16 for 16^3. Red increases to the right within a slice, green downward and blue
- * from slice to slice. N is the image height and the width must be N*N; an image of any other
- * shape logs an error once and is ignored. It is applied last, on the color clamped to 0..1 and
- * sRGB encoded, with trilinear filtering, and its result is decoded back to linear. It does
- * nothing until the texture is loaded.
+ * The LUT is a strip of N slices of NxN, N the image height (e.g. 1024x32): red grows rightward,
+ * green downward, blue per slice; other shapes log an error once and are ignored. It applies last,
+ * trilinear on the clamped sRGB color, decoded back to linear; nothing until the texture loads.
  */
 ECS_STRUCT(ColorGrading, {
     float temperature;  /**< White balance from blue (-1) to warm (+1), a chromatic adaptation
@@ -258,11 +250,9 @@ ECS_STRUCT(Fxaa, {
 
 /** Lateral color fringing that grows toward the edges of the image, as in a cheap lens.
  *
- * The input is sampled along the line from the pixel toward the center, from -offset to +offset,
- * where offset = intensity * (d / d_corner)^falloff and d is the distance from the center. Each
- * tap is weighted by a red, green, blue spectral ramp normalized per channel, so a white image
- * stays white. The center pixel is never shifted, the edges clamp and alpha is taken from the
- * center tap.
+ * Taps along the line toward the center span +-offset, offset = intensity * (d / d_corner)^falloff
+ * with d the distance from the center, weighted by a normalized spectral ramp so white stays white.
+ * The center pixel never shifts, the edges clamp and alpha is taken from the center tap.
  *
  * Works before or after the Tonemap. Before it, bright HDR fringes bloom stronger.
  */

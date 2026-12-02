@@ -43,12 +43,9 @@ ECS_STRUCT(EnvironmentSettings, {
  * only first (twice when it culls by occlusion), then shades them once per pixel with an Equal
  * depth test; otherwise it shades every fragment that passes. Gtao needs the prepass.
  *
- * baked, reflections and atmosphere only take effect for the features the Scene of the view
- * enables; turning them off does not compile other pipelines.
- *
- * The FogVolumes of a view render through a froxel grid from the near plane of its camera to
- * fog_distance beyond it: fog farther away is not drawn, and a longer distance makes the depth
- * slices of the grid thicker.
+ * baked, reflections and atmosphere only apply for features the Scene of the view enables; turning
+ * them off compiles no other pipelines. FogVolumes render through a froxel grid from the near plane
+ * to fog_distance: farther fog is not drawn, and a longer distance thickens the depth slices.
  */
 ECS_STRUCT(LightSettings, {
     bool enabled;           /**< Enable lighting for the view */
@@ -94,20 +91,16 @@ ECS_STRUCT(ShadowSettings, {
     float min_caster_texels; /**< Projected size in texels of a cascade below which a caster is
                           *   not drawn into that cascade; needs CullSettings.enabled, default 0
                           *   for none */
-    int32_t interval[4]; /**< Frames each cascade uses one render for: 1 (or 0) renders it
-                          *   every frame, 2 every other frame, and so on, each cascade offset
-                          *   by its index so equal intervals render on different frames; a
-                          *   kept cascade is sampled with the matrix it was rendered with.
+    int32_t interval[4]; /**< Frames each cascade uses one render for: 1 (or 0) every frame, 2
+                          *   every other frame, and so on, offset by index; moved, added or
+                          *   removed casters show up to interval - 1 frames late. Default 1
+                          *
                           *   Every cascade renders at once on the first frame and when the
-                          *   light direction, the projection of the camera, the resolution,
-                          *   cascades, max_distance, split_lambda or min_caster_texels change;
-                          *   moved, added or removed casters show up to interval - 1 frames
-                          *   late. Default 1 */
+                          *   light direction, camera projection, resolution, cascades,
+                          *   max_distance, split_lambda or min_caster_texels change */
     int32_t sway_interval[4]; /**< Most frames each cascade uses one render for while casters
                           *   with a WindSway sway in the scene, whatever its interval: 1 (or 0)
-                          *   renders the cascade every frame so its shadows never lag, 2 lets
-                          *   a cascade with an interval of 2 or more render every other frame,
-                          *   and so on. Default 1 */
+                          *   renders every frame so shadows never lag, 2 every other. Default 1 */
 });
 
 /** Culling settings of a view, applied as specified: all zero draws every instance.
@@ -119,10 +112,9 @@ ECS_STRUCT(CullSettings, {
     bool enabled;           /**< Cull by frustum and size, false draws every instance */
     bool occlusion;         /**< Also cull instances hidden behind what the view drew */
     float min_dimension_px; /**< Projected size in pixels below which an instance is culled */
-    bool bounds;            /**< Also skip the draws of a whole batch in a frustum (the view, a
-                             *   cascade) when the world box around its instances is outside it
-                             *   or too small there, before the GPU tests its instances; needs
-                             *   enabled, renders the same image, default false */
+    bool bounds;            /**< Skip whole batches in a frustum (the view, a cascade) whose
+                             *   instance box is outside it or too small there, before GPU
+                             *   tests; needs enabled, same image, default false */
 });
 
 /** Settings of the infinite grid a view draws in its debug pass: the plane y = height, with
@@ -176,16 +168,14 @@ ECS_ENUM(OverdrawMode, {
 });
 
 /** Boxes of the bounding volume hierarchies of the spatial index of the scene of a view
- * (ViewDebug.bvh), as lines that what is in front hides: the static tree in green, the dynamic
- * tree in orange, the UI tree in magenta and the trees of the movers in cyan, fainter with the
- * depth of a node.
+ * (ViewDebug.bvh), as depth tested lines: the static tree green, dynamic orange, UI magenta and
+ * mover trees cyan, fainter with the depth of a node.
  *
- * A leaf is the box of an entity at half the alpha: its exact bounds in the static and UI trees,
- * its fat bounds, which reach ahead along its motion, in the dynamic tree, and its bounds in the
- * frame of its mover in the tree of a mover. The boxes of the tree of a mover are in its frame
- * and drawn turned and moved with the mover; levels counts from the root of each of them. A
- * mover with too few shapes for a tree draws none. A view draws at most
- * BOX_VIEW_DEBUG_BOXES_MAX boxes and leaves out the rest of its trees.
+ * A leaf is the box of an entity at half alpha: exact bounds in the static and UI trees, fat bounds
+ * (reaching ahead along its motion) in the dynamic tree. Mover trees are in the mover frame and
+ * move with it; levels counts from each root. Movers with too few shapes draw no tree.
+ *
+ * A view draws at most BOX_VIEW_DEBUG_BOXES_MAX boxes and leaves out the rest of its trees.
  */
 ECS_STRUCT(BvhDebug, {
     bool static_tree;       /**< Boxes of the static tree, the shapes that move on change */

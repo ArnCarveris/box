@@ -227,16 +227,13 @@ ECS_STRUCT(Emissive, {
  * holograms, ghost and selection glows, the rim light of stylized characters), default a white
  * color, strength 1, power 5, bias 0 and opacity 0, inherited like Emissive.
  *
- * The factor is f = saturate(bias + pow(1 - saturate(dot(n, v)), power)), with n the shading
- * normal after normal mapping and v toward the camera; back faces use the flipped normal, so a
- * two sided shape rims on both sides. color times strength times f adds to the emission, which
- * Tint does not change, and probe and reflection captures include it. opacity times f adds to
- * the alpha (up to 1) of a shape the blended pass draws (Opacity under 1 or a BlendMode); an
- * opaque shape ignores it. It is separate from the physical Fresnel of the specular lobes, which
- * it does not change.
+ * The factor is f = saturate(bias + pow(1 - saturate(dot(n, v)), power)), n the normal mapped
+ * shading normal (flipped on back faces), v toward the camera. color * strength * f adds to the
+ * emission, which Tint does not change and captures include.
  *
- * Needs Scene.shader_features.Extended.fresnel: a scene without it draws the shape as if it had no
- * Fresnel. Only 3D meshes have it, 2D shapes and text ignore it.
+ * opacity * f adds to the alpha (up to 1) of a blended shape (Opacity under 1 or a BlendMode).
+ * The specular Fresnel is unchanged. Needs Scene.shader_features.Extended.fresnel, else it is
+ * ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Fresnel, {
     Rgb color;      /**< Color of the rim, display encoded */
@@ -260,11 +257,11 @@ ECS_STRUCT(Fresnel, {
  *
  * It draws in the sorted blended pass without depth writes, casts no shadow, is not captured and
  * ignores Opacity, BlendMode and AlphaCutoff. It shows a refracted, blurred and absorbed snapshot
- * of what its view drew before it, taken again at most 4 times a frame. A FogVolume between the
- * camera and the surface fogs the surface itself; the snapshot holds only the fog behind it.
+ * of what its view drew before it, taken again at most 4 times a frame.
  *
- * Transitionable: the four floats interpolate linearly and attenuation_color like Rgb; adding or
- * removing Transmission changes the batch at once.
+ * A FogVolume in front fogs the surface, the snapshot holds the fog behind it. Transitionable: the
+ * four floats interpolate linearly and attenuation_color like Rgb; adding or removing
+ * Transmission changes the batch at once.
  */
 ECS_STRUCT(Transmission, {
     float transmission_factor;  /**< 0 opaque to 1 fully transmissive */
@@ -286,24 +283,16 @@ ECS_STRUCT(Transmission, {
 #define BOX_MATERIAL_DISTORTION_SPEED (0.5f)
 
 /** Moving shimmer of the scene behind a 3D mesh (heat haze, shield bubbles), inherited by
- * instances like Rgb, default strength 0.004, scale 1 and speed 0.5.
+ * instances like Rgb, default strength 0.004, scale 1 and speed 0.5. It draws like Transmission,
+ * showing the snapshot of its view offset in screen space by noise that moves with the shape.
  *
- * It draws like Transmission: in the sorted blended pass without depth writes, casting no
- * shadow, not captured, ignoring Opacity, BlendMode and AlphaCutoff. It shows the snapshot of
- * what its view drew before it at the screen position of the fragment plus a screen space
- * offset: smooth noise that evolves in place, sampled at the object position (or the position
- * in the space of its TextureFrame with MappingFrame), so the pattern moves and rotates with the
- * shape. The noise follows the total render time, wrapped in double precision.
+ * The noise is sampled at the object position (in its TextureFrame with MappingFrame) and evolves
+ * with the render time. The scene replaces the diffuse light; specular, Emissive and Fresnel add on
+ * top. With Transmission it adds to the refraction, alone it is sharp. Water ignores it.
  *
- * The distorted scene replaces the diffuse light as a transmission factor of 1 does; specular
- * light, Emissive and Fresnel add on top. With Transmission the offset adds to its refraction
- * and its factor, absorption and blur apply; alone it samples the sharp snapshot. A shape with
- * Water ignores it.
- *
- * Its record is packed every frame while speed is not 0, like that of a TextureScroll.
- * Transitionable: the three floats interpolate linearly, on_add and on_remove start from and end at
- * a strength of 0. Needs Scene.shader_features.Extended.distortion: a scene without it draws the
- * shape as if it had no Distortion. Only 3D meshes have it, 2D shapes and text ignore it.
+ * Packed every frame while speed is not 0. Transitionable: the floats interpolate linearly, on_add
+ * and on_remove from and to a strength of 0. Needs Scene.shader_features.Extended.distortion, else
+ * it is ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Distortion, {
     float strength; /**< Largest screen space offset of the scene behind, a fraction of the
@@ -365,69 +354,17 @@ ECS_STRUCT(Distortion, {
 /** Shore reach of a constructed Water: the water depth at which a wave line forms, world units */
 #define BOX_MATERIAL_WATER_SHORE_REACH (0.3f)
 
-/** Surface of a body of water seen from above (ponds, lakes, canals, the sea), on a 3D mesh,
- * default a teal shallow and a dark blue deep color, depth 3, visibility 2, a white absorption,
- * refraction 0.02, an off white foam of width 0.3 without a texture, no ripples, no scatter
- * (a turquoise scatter_color) and no shore waves (a shore_reach of 0.3). Inherited
- * by instances like Rgb; a field a scene does not set keeps its default.
+/** Surface of a body of water seen from above (ponds, lakes, the sea) on a 3D mesh, inherited by
+ * instances like Rgb, default the BOX_MATERIAL_WATER_ constants. It draws like Transmission and
+ * ignores Transmission, Opacity, BlendMode, AlphaCutoff, TextureBlend and back faces.
  *
- * It draws like Transmission: in the sorted blended pass without depth writes, casting no
- * shadow, not captured, over a snapshot of what its view drew before it, and it ignores
- * Transmission, Opacity, BlendMode, AlphaCutoff and TextureBlend.
+ * The body mixes shallow_color to deep_color by 1 - exp(-3 d / depth), d the depth to the floor,
+ * and covers the refracted scene behind by 1 - exp(-3 ray / visibility), tinting it by absorption
+ * to the power ray / visibility. Foam covers below foam_width; specular uses roughness and F0 0.02.
  *
- * The depth d of a pixel is the distance from the surface to the opaque surface behind it along
- * the geometric normal, the ray length that along the view ray; with nothing behind (the sky)
- * both are infinite. The body color mixes shallow_color toward deep_color by
- * 1 - exp(-3 d / depth) and is lit diffusely by the light of the surface; it covers the scene
- * behind, refracted by refraction times the normal in screen space, by 1 - exp(-3 ray length /
- * visibility). The scene behind that shows through is tinted per channel by absorption (in
- * linear light) to the power of ray length / visibility, so deep or far water turns the floor
- * toward that color; white keeps its colors, and with nothing behind there is nothing to tint.
- * Below foam_width the opaque, diffusely lit foam replaces both by
- * saturate(1 - d / foam_width), broken up by the red of foam_texture. The direct and indirect
- * specular of PbrMaterial.roughness with an F0 of 0.02 (ior 1.33) adds on top.
- *
- * scatter adds the sunlight scattered inside the body, scatter_color times scatter times the
- * light of the first directional light (and its shadow): it glows through the crests of the
- * WaterWaves seen against the sun, most where the wave faces turn away from the sun toward the
- * viewer, and a little on the faces turned to the viewer, with a small part of the ambient light.
- * It is covered by the foam and by the scene behind like the body, and fogged by the aerial
- * perspective; 0 adds nothing.
- *
- * A shore_period above 0 makes waves lap at the shore every shore_period seconds: a thin line of
- * foam forms where the water depth d is shore_reach, rolls in faster and faster toward d = 0 and
- * turns into foam at the waterline, which washes back a little while the next line forms.
- *
- * The phase of the shore waves varies slowly along the shore (a low frequency noise of the world
- * XZ), so they do not arrive everywhere at once. Their lines add to the foam (the larger covers)
- * and are broken up by the foam texture and lit like it.
- *
- * With shore waves the record is packed every frame, the time wrapped in double precision like
- * that of a TextureScroll; a shore_period of 0 draws as without shore waves.
- *
- * Distant water keeps its sparkle: the slope variance that filtering takes away, of the minified
- * normal map (from the shortened length of its filtered normals, Toksvig) and of the WaterWaves
- * that fade out, widens the roughness (alpha squared grows by twice the variance) up to 0.5, or
- * PbrMaterial.roughness if that is larger. The sun shows a broad glitter path in the distance and
- * the reflections, the planar reflection and the blur of the scene behind soften there, while
- * close water, whose waves and normal map are resolved, keeps PbrMaterial.roughness.
- *
- * Waves are the PbrTextures.normal of the shape, scrolled by TextureScroll, under the travelling
- * waves of a WaterWaves if any; ripple_scale adds a second sample of it, moved by ripple_velocity
- * and whiteout blended. With a ripple_scale above 0 and a ripple_velocity its record is packed
- * every frame, like that of a TextureScroll; a still Water shares its record like the other
- * material components. With WaterFlow.textures the normal map and the foam texture travel with
- * the flow of the water instead of standing still (see WaterFlow).
- *
- * The foam texture is sampled twice, the second time at a different scale and rotation, and the
- * two are combined, so its lace does not read as one repeating tile.
- *
- * A WaterCaustics adds the moving web of sunlight that waves focus onto the floor seen through
- * the water.
- *
- * Underwater views and the back faces are not supported: the surface is seen from above. Needs
- * Scene.shader_features.Extended.water: a scene without it draws the shape as if it had no Water.
- * Only 3D meshes have it, 2D shapes and text ignore it.
+ * Waves are its PbrTextures.normal (TextureScroll, ripple_scale), under WaterWaves, WaterSpectrum
+ * and WaterRipples; distant water widens its roughness to keep glints. Needs
+ * Scene.shader_features.Extended.water, else it is ignored; 2D shapes and text ignore it.
  */
 ECS_STRUCT(Water, {
     Rgb shallow_color;      /**< Color of the body where it is shallow, display encoded */
@@ -453,8 +390,10 @@ ECS_STRUCT(Water, {
                              *   in double precision like TextureScroll */
     Rgb scatter_color;      /**< Color of the sunlight scattered inside the body, display
                              *   encoded */
-    float scatter;          /**< Strength of the scattered sunlight, 0 for none */
-    float shore_period;     /**< Seconds between two waves arriving at the shore, 0 for none */
+    float scatter;          /**< Strength of the sunlight scattered inside the body, glowing
+                             *   through the crests of WaterWaves against the sun, 0 for none */
+    float shore_period;     /**< Seconds between two foam lines rolling from shore_reach in to
+                             *   the waterline, 0 for none */
     float shore_reach;      /**< Water depth at which a wave line forms, world units */
 });
 
@@ -490,22 +429,13 @@ ECS_STRUCT(WaterWave, {
  * waves whose analytic normal shades the surface, default no waves and a detail of 1. Inherited
  * by instances like Water; a field a scene does not set keeps its default.
  *
- * The waves change the shading normal only, the surface stays flat: its vertices, bounds and
- * culling do not move. Each fragment takes the normal of the sum of the waves at its world XZ,
- * in the frame the WaterFlow of the shape moves, and blends the normal map of the Water (its
- * PbrTextures.normal and ripples), weighted by detail, over it (whiteout blend). The refraction,
- * the planar reflection, the Fresnel and the glints follow that normal. A wave fades out where
- * it gets shorter than 4 pixels, so distant water does not shimmer; the slope variance of what
- * faded widens the roughness of the Water instead (see Water), so far water glitters rather
- * than turning into a mirror.
+ * Only the shading normal changes (vertices, bounds and culling stay flat), in the frame the
+ * WaterFlow of the shape moves, with the Water normal map blended over by detail. A wave shorter
+ * than 4 pixels fades out and widens the roughness instead (see Water).
  *
- * The phases are integrated in double precision on the CPU every frame with the total render
- * time and wrapped to 0..2 pi, so a speed or a WaterFlow velocity that changes moves the waves
- * on smoothly, and the record of the shape is packed every frame like that of a TextureScroll.
- * At most BOX_RENDER_WATER_WAVE_SETS - 1 materials show their waves; later ones are flat.
- *
- * Needs Water and Scene.shader_features.Extended.water: without them the component does nothing.
- * Its fields have no transition.
+ * Phases integrate in double precision on the CPU, so changing speed or flow moves on smoothly.
+ * At most BOX_RENDER_WATER_WAVE_SETS - 1 materials show waves, later ones are flat. Needs Water
+ * and Scene.shader_features.Extended.water, else it does nothing. Its fields have no transition.
  */
 ECS_STRUCT(WaterWaves, {
     WaterWave waves[4]; /**< The waves, BOX_MATERIAL_WATER_WAVES; a wavelength of 0 skips one */
@@ -543,38 +473,17 @@ ECS_STRUCT(WaterWaves, {
 /** Detail of a constructed WaterSpectrum: the normal map at a quarter of its weight */
 #define BOX_MATERIAL_SPECTRUM_DETAIL (0.25f)
 
-/** Wind driven waves of a Water from an ocean spectrum: hundreds of waves of different lengths
- * that each travel at their own speed (deep water dispersion), so the surface keeps changing
- * shape instead of sliding as one sheet. Default a light breeze on sheltered water: a wind of 4
- * m/s along +X, a tile of 32 world units, 2 cascades of 128 texels, a directionality of 0.8, an
- * amplitude of 1, a seed of 0 and a detail of 0.25. Inherited by instances like Water; a field a
- * scene does not set keeps its default. World units are taken as meters.
+/** Wind driven waves of a Water from an ocean spectrum: many waves that each travel at their own
+ * speed, so the surface keeps changing shape. Inherited by instances like Water, default the
+ * BOX_MATERIAL_SPECTRUM_ constants (a 4 m/s breeze along +X); world units are meters.
  *
- * The spectrum is a JONSWAP spectrum of a fully developed sea for the wind speed, spread around
- * the wind direction by directionality (cos^2 spreading toward the wind, the rest the same in
- * every direction), with the waves shorter than a centimeter damped. When its parameters change
- * the backend draws the initial amplitudes h0(k) of every wave of a square grid of wave numbers
- * from the seed; every frame it evolves them to the time with the deep water dispersion and
- * inverse FFTs the slopes and the height into a tiling texture per cascade, and builds its mips.
- * The tile of each next cascade is a fifth of the previous one, which takes over the waves from
- * 4 cycles per its tile on, so the cascades do not double up; the last one holds the waves
- * down to three of its texels long. The angular frequencies are multiples of 2 pi /
- * BOX_RENDER_SPECTRUM_PERIOD and the time is wrapped to that period in double precision, so the
- * waves never lose precision and repeat seamlessly.
+ * A JONSWAP spectrum spread around the wind by directionality is drawn from seed and inverse FFTd
+ * every frame into a tiling slope and height texture per cascade, each tile a fifth of the one
+ * before. The time wraps at BOX_RENDER_SPECTRUM_PERIOD, so the waves repeat seamlessly.
  *
- * The waves change the shading normal only, the surface stays flat. Water fragments of a shape
- * with a WaterSpectrum add the slopes of all cascades, sampled at their world XZ in the frame the
- * WaterFlow of the Water entity of the spectrum moves (integrated in double precision), to those
- * of its WaterWaves, and blend the normal map over them weighted by detail (whiteout blend). The
- * slope variance that the mips of the cascades filter away widens the roughness like the faded
- * WaterWaves do (see Water), so distant water keeps glittering without aliasing. The height of
- * the spectrum adds to that of the WaterWaves for the scatter of the Water.
- *
- * A view binds the spectrum of the first WaterSpectrum of its scene: the shapes that inherit the
- * one component share it, a scene with WaterSpectrum components of more than one entity logs an
- * error once and shades all its WaterSpectrum shapes with the first. Needs Water and
- * Scene.shader_features.Extended.water: without them the component does nothing. A disabled entity
- * costs nothing. Its fields have no transition.
+ * Like WaterWaves it changes only the shading normal, adding to them in the WaterFlow frame. A view
+ * uses the first WaterSpectrum of its scene, more log an error. Needs Water and
+ * Scene.shader_features.Extended.water. A disabled entity costs nothing. No transition.
  */
 ECS_STRUCT(WaterSpectrum, {
     float wind_speed;       /**< Wind speed at 10 m above the water, m/s; 0 or less (or not
@@ -599,28 +508,13 @@ ECS_STRUCT(WaterSpectrum, {
  * still, inherited by instances like Water. The WaterWaves of the shape travel in the frame
  * that moves with it: their phases integrate the velocity over the time.
  *
- * The field of a WaterRipples follows it too: its frame moves with the WaterFlow of its own
- * Water, and the ripples and foam over any other Water shape with a WaterFlow (the lengths of a
- * bending brook, each flowing along its chord) drift with the velocity of that shape, blended
- * smoothly across the seams between shapes. A RippleSource pushes relative to that local flow.
- * Without WaterWaves, a field or textures it only stores the velocity; without Water it does
- * nothing.
+ * The field of a WaterRipples drifts with the WaterFlow of the Water shapes under it, blended
+ * across seams; a RippleSource pushes relative to that flow. Without WaterWaves, a field or
+ * textures it only stores the velocity; without Water it does nothing.
  *
- * With textures the normal map of the Water (PbrTextures.normal and its ripple_scale sample) and
- * its foam_texture travel with the flow by two phase flow mapping: each texture is sampled twice,
- * moved along the local velocity of the water by two sawtooth phases half a period of
- * BOX_RENDER_WATER_FLOW_PERIOD seconds apart, and cross faded so each sample resets while it is
- * invisible; a smooth noise over the world XZ offsets the phase per pixel, so the reset does not
- * pulse over the whole surface. The ripples and the foam lace move downstream and bend with the
- * water instead of standing still. The local velocity, taken in the texture space of the shape,
- * is the velocity of the field of the WaterRipples of the view, averaged over about a world
- * unit, where a fragment lies inside its window (and within its height band), so it is continuous
- * across the seams between Water shapes and follows the bends, and the velocity of this WaterFlow elsewhere, faded between the two over
- * the border band of the window like the ripple normals. Shapes that share their texture space
- * (a TextureMapping of MappingWorld) show no seam between them. A TextureScroll of the shape still
- * applies on top; scenes that move their textures with the flow drop it. With textures the
- * record of the shape is packed every frame, like that of a TextureScroll. Without textures
- * (the default) the textures do not move with the flow.
+ * With textures the normal map and foam_texture of the Water move with the local flow (two phase
+ * flow mapping, BOX_RENDER_WATER_FLOW_PERIOD): the WaterRipples field velocity inside its window,
+ * this velocity elsewhere. A TextureScroll still applies; the record is packed every frame.
  */
 ECS_STRUCT(WaterFlow, {
     vec2 velocity; /**< World units per second (X, Z) the surface moves with */
@@ -643,30 +537,13 @@ ECS_STRUCT(WaterFlow, {
  * default a strength of 1, cells of 1 world unit, a speed of 0.5 and a depth of 2. Inherited by
  * instances like Water; a field a scene does not set keeps its default.
  *
- * They light the scene seen through the water (the floor, a submerged hull or stone), at the
- * world position of what lies behind each fragment; whatever is above the water and the sky
- * show none. The pattern is two layers of animated, slightly swirled cellular edge noise of
- * different scales: thin curved bright lines on a slightly darker floor with a mean of about 1,
- * sampled where the sunlight that reaches the point entered the water: the point moved toward
- * the first directional light along its direction refracted by the surface (ior 1.33) by the
- * water depth, so the pattern shifts as the sun moves. Red, green and blue refract slightly
- * apart.
+ * They light the floor seen through the water where the refracted sunlight entered: the color is
+ * multiplied by 1 + strength (c - 1) k, c the pattern and k the light of the first directional
+ * light there (shadow, cookie, elevation). They fade out with depth and foam covers them.
  *
- * The color seen through the water is multiplied by 1 + strength * (c - 1) * k, with c the
- * pattern and k the share of the point lit by the first directional light of the scene: its
- * cascaded shadow (and LightCookie) there times how far the light is above the horizon. A floor
- * in shadow, a scene without a directional light or with the light below the horizon shows
- * none. With the water depth the lines widen and dim and the pattern fades, gone at depth. Foam
- * covers them as it covers the floor.
- *
- * The pattern lives in the frame the WaterFlow of the shape moves (the integral of its velocity
- * in cells, kept in double precision on the CPU and wrapped), so it drifts with the water; it
- * changes with the total render time times speed, wrapped in double precision. With a WaterFlow
- * or a speed other than 0 the record of the shape is packed every frame, like that of a
- * TextureScroll.
- *
- * Needs Water and Scene.shader_features.Extended.water: without them the component does nothing. A
- * strength of 0 (or negative or not finite) draws as without one. Its fields have no transition.
+ * The pattern drifts with the WaterFlow and changes with the render time times speed, packing the
+ * record every frame. Needs Water and Scene.shader_features.Extended.water; a strength of 0 or
+ * less draws as without one. Its fields have no transition.
  */
 ECS_STRUCT(WaterCaustics, {
     float strength;   /**< How strongly the pattern brightens and darkens the floor, 0 for none */
@@ -710,57 +587,21 @@ ECS_STRUCT(WaterCaustics, {
 /** Strength of a constructed RippleSource */
 #define BOX_MATERIAL_RIPPLE_SOURCE_STRENGTH (1.0f)
 
-/** Interactive ripples of a Water: a square height field simulated on the GPU around an entity,
- * in which RippleSource entities moving through the water leave a wake and
- * box_material_ripple_at makes rings, default 32 world units of 256 cells centered on the Water
- * entity, a wave speed of 2, a damping of 0.5, a strength of 1, a foam decay of 0.4, a foam
- * spread of 0.02 and no crest foam. On the Water shape entity.
+/** Interactive ripples of a Water, on the Water shape entity: a square height field simulated on
+ * the GPU around follow, in which RippleSource entities leave wakes and box_material_ripple_at
+ * makes rings, default the BOX_MATERIAL_RIPPLES_ constants and no crest foam.
  *
- * The heights follow the damped wave equation in fixed steps of BOX_RENDER_RIPPLE_STEP seconds of
- * the frame delta time (at most BOX_RENDER_RIPPLE_SUBSTEPS a frame), so a run with a fixed delta
- * time gives the same field every time. The wave speed is clamped so the steps stay stable for
- * any size and resolution.
+ * It steps the damped wave equation every BOX_RENDER_RIPPLE_STEP seconds, the same for a fixed
+ * delta time, advecting heights and foam by the WaterFlow of the Water shapes it overlaps. The
+ * window recenters by whole cells and fades to flat at its border, so waves do not reflect.
  *
- * The field lives in the frame of the water that the WaterFlow of its Water moves (the integral
- * of its velocity, kept in double precision): over that Water ripples drift with the water without
- * being resampled. The window of the field keeps centered on follow by whole cells with wrapping
- * addressing; cells that enter it start flat, the others keep their heights. The heights fade to
- * flat toward the border of the window, so waves do not reflect off it.
- *
- * The field follows the local flow of the water under it: every frame it takes the Water shapes of
- * its scene with a WaterFlow whose oriented XZ rectangle (world transform and mesh bounds)
- * overlaps its window and whose center lies within half a world unit of the height of its Water,
- * BOX_RENDER_RIPPLE_FLOWS at most, the nearest to the center of the window first. The velocity of
- * a cell is the weighted average of the velocities of the rectangles covering it, each weight
- * fading out smoothly over BOX_RENDER_RIPPLE_FLOW_FADE world units inside the edges of its
- * rectangle, so it is continuous across the seams between overlapping shapes (the shape of the
- * Water of the field is one of them, so a run across a flowing lagoon blends with the lagoon); a
- * cell no rectangle covers takes the WaterFlow of the Water of the field. Every step the heights
- * and the foam are advected by that velocity relative to the frame (semi-Lagrangian, bilinear,
- * looking back BOX_RENDER_RIPPLE_FLOW_REACH cells a step at most), so foam laid down in a bending
- * brook drifts downstream along its bends at the speed of each length. Where the water flows
- * with the frame nothing is resampled: a field over one uniformly flowing Water is the same as
- * without the other shapes. Flow does not divert around obstacles.
- *
- * The field has a foam channel next to the heights, 0..1 per cell: RippleSource.foam lays foam
- * down, box_material_foam_at splashes it, and where the slope of the heights is steeper than
- * BOX_RENDER_RIPPLE_CREST_SLOPE crest_foam forms more. Every step the foam spreads to its
- * neighbours by foam_spread and fades by foam_decay; it drifts with the water frame like the
- * heights. Water fragments in the window draw it like the shore foam of the Water (its
- * foam_color, the larger of the two covering), broken up by the Water.foam_texture. A field
- * without foam draws as without the channel.
- *
- * Water fragments inside the window, within half a world unit of the height of the Water entity,
- * add the normal of the field (bilinear heights, central differences) to their shading normal,
- * on top of the WaterWaves, scaled by strength and faded out toward the border; the refraction,
- * the reflections and the specular follow. A view binds the field of the first WaterRipples of
- * its scene, a scene with more logs an error once and simulates only that one.
- *
- * Needs Water and Scene.shader_features.Extended.water: without them the component does nothing. A
- * disabled entity, a size of 0 or less (or not finite) has no field and costs nothing.
+ * A foam channel takes RippleSource.foam, box_material_foam_at and crest_foam, spreads, fades and
+ * draws like shore foam. Water fragments in the window add the field normal. A view uses the first
+ * field of its scene, more log an error. Needs Water and Scene.shader_features.Extended.water.
  */
 ECS_STRUCT(WaterRipples, {
-    float size;             /**< World units of the side of the square field */
+    float size;             /**< World units of the side of the square field, 0 or less (or
+                             *   not finite) for no field */
     int32_t resolution;     /**< Cells per side, rounded to the nearest power of two from
                              *   BOX_MATERIAL_RIPPLES_RESOLUTION_MIN to
                              *   BOX_MATERIAL_RIPPLES_RESOLUTION_MAX */
@@ -778,15 +619,9 @@ ECS_STRUCT(WaterRipples, {
 /** Something that moves through the water (a boat, a swimmer, a paddle), default an ellipse of
  * half size 0.5 by 0.5 and a strength of 1. On any entity with a world transform.
  *
- * Every step of the field of WaterRipples of its scene that its ellipse overlaps, at its world
- * position and yaw (its extents scaled by its world scale), the water under it sinks in
- * proportion to its speed relative to the water: its world velocity, from the change of its world
- * position between frames, minus the local flow of the field at its position (the velocity of its
- * cell, see WaterRipples). A boat held still on flowing water leaves a wake, stronger in a fast
- * run than in a slow pool; a rock that flows with the water none; one that moves faster than
- * the wave speed leaves a V shaped wake. With foam it also lays foam down in the foam channel of
- * the field, in proportion to the same speed, so it leaves a foaming trail that drifts and fades
- * with the water. A field takes BOX_RENDER_RIPPLE_SOURCES at most.
+ * Every step it sinks the WaterRipples field under its ellipse (world position, yaw and scale) by
+ * its speed relative to the local flow, so a still boat on a river leaves a wake and a drifting
+ * rock none; foam lays a trail likewise. A field takes BOX_RENDER_RIPPLE_SOURCES at most.
  */
 ECS_STRUCT(RippleSource, {
     vec2 extents;           /**< Half size in its own X and Z, world units, an ellipse */
@@ -807,10 +642,9 @@ typedef struct box_material_ripple_t {
     float foam;             /**< Foam added at the center, 0..1 is a share of solid foam */
 } box_material_ripple_t;
 
-/** Disturb the field of the WaterRipples of a Water once, for rings from splashes and paddle
- * strokes. The water within radius of the position sinks by strength at the center, smoothly less
- * toward the radius, on the next step of the field; a ring spreads from there. Scripts call it as
- * box.material.ripple_at(water, position, radius, strength).
+/** Disturb the field of the WaterRipples of a Water once (splashes, paddle strokes): on its next
+ * step the water within radius sinks by strength at the center, less toward the edge, and a ring
+ * spreads. Scripts call it as box.material.ripple_at(water, position, radius, strength).
  *
  * @param world The world
  * @param water Entity with Water and WaterRipples
@@ -827,10 +661,9 @@ bool box_material_ripple_at(
     float radius,
     float strength);
 
-/** Splash foam onto the field of the WaterRipples of a Water once, for spray and breaking waves.
- * The foam within radius of the position grows by amount at the center, smoothly less toward the
- * radius, on the next step of the field; it then drifts, spreads and fades like the wake foam of
- * a RippleSource. Scripts call it as box.material.foam_at(water, position, radius, amount).
+/** Splash foam onto the WaterRipples field of a Water once (spray, breaking waves): next step the
+ * foam within radius grows by amount at the center, less toward the edge, and drifts and fades
+ * like wake foam. Scripts call box.material.foam_at(water, position, radius, amount).
  *
  * @param world The world
  * @param water Entity with Water and WaterRipples
@@ -906,12 +739,9 @@ ECS_STRUCT(TextureTransform, {
  * after TextureMapping and TextureTransform, whose offset and transitions it adds to; the normal
  * map moves by normal_velocity on top. Offsets wrap in double precision to 0..2 (WrapMirror).
  *
- * Its record is packed every frame; a capture sees the offset of its frame and is not redone for
- * the motion. TextureBlend layers keep their TextureTransform and do not scroll; the velocity of
- * the shape moves its mask and layers like its offset does, normal_velocity does not.
- *
- * Needs Scene.shader_features.Extended.texture_scroll: a scene without it draws the shape as if it
- * had no TextureScroll and does not pack its record every frame.
+ * Its record is packed every frame; a capture sees the offset of its frame. TextureBlend layers
+ * scroll by the velocity of the shape, not normal_velocity. Needs
+ * Scene.shader_features.Extended.texture_scroll, else it is ignored and not packed every frame.
  */
 ECS_STRUCT(TextureScroll, {
     vec2 velocity;        /**< Texture widths per second added to the UV offset of every layer */
@@ -923,18 +753,13 @@ ECS_STRUCT(TextureScroll, {
  * component inherited by instances like Rgb, default channel 0, threshold 0, softness 0, not
  * inverted.
  *
- * channel picks one of the 8 floats of the per vertex data of the mesh (Mesh3.data0 channels 0
- * to 3, data1 channels 4 to 7, box_mesh_vertex_data). Across a triangle the value of the channel
- * is interpolated between its vertices; where it is below threshold (above with invert) the
- * fragment is discarded. softness widens the edge into a dithered band of softness channel
- * units above the threshold, in which ever more pixels are kept. A part whose vertices are all
- * below the threshold is not drawn at all; a value equal to the threshold is on the edge.
+ * channel picks one of the 8 per vertex data floats (Mesh3.data0 0..3, data1 4..7), interpolated
+ * over each triangle: fragments below threshold (above with invert) are discarded, with a dithered
+ * edge softness channel units wide. A part with all vertices below it is not drawn.
  *
- * The shapes draw in the alpha tested path (as with an AlphaCutoff, so a scene needs
- * Scene.shader_features.Extended.alpha_cutout), in the depth prepass, the forward pass, the shadows
- * of every light, planar reflections and captures alike. The threshold is in the material record:
- * writing it animates every shape that shares the material without rebuilding meshes or moving
- * shapes between batches. A mesh without per vertex data, a 2D shape and text ignore it.
+ * It draws alpha tested in every pass, needing Scene.shader_features.Extended.alpha_cutout. The
+ * threshold is in the material record: writing it animates every shape of the material at once.
+ * Meshes without per vertex data, 2D shapes and text ignore it.
  */
 ECS_STRUCT(VertexReveal, {
     int32_t channel;        /**< Data channel 0 to 7: data0.x to data0.w, then data1.x to
@@ -952,18 +777,12 @@ ECS_STRUCT(VertexReveal, {
 /** Occlusion of the indirect light of a 3D mesh by one of its per vertex data channels, a
  * material component inherited by instances like Rgb, default channel 7 and strength 1.
  *
- * channel picks one of the 8 floats of the per vertex data of the mesh (Mesh3.data0 channels 0
- * to 3, data1 channels 4 to 7, box_mesh_vertex_data), the occlusion of the vertex in 0..1: 1 is
- * open, 0 fully occluded, as the Crown node of a mesh graph writes it for the depth of
- * a leaf in its crown. Across a triangle it is interpolated between the vertices. The forward
- * pass multiplies the occlusion of the material (its PbrTextures and the view's ambient
- * occlusion) by 1 - strength (1 - value), on front and back faces, so it darkens the indirect
- * diffuse and specular light only; the direct light and the shadows are left alone.
+ * channel picks one of the 8 per vertex data floats (Mesh3.data0 0..3, data1 4..7) as an
+ * occlusion, 1 open to 0 occluded, as the Crown node of a mesh graph writes it. The material
+ * occlusion is multiplied by 1 - strength (1 - value), darkening only the indirect light.
  *
- * It applies to the materials whose texture coordinates are the UVs of the mesh (MappingUv),
- * which foliage cards have; a projected TextureMapping ignores it, as do meshes without per
- * vertex data, 2D shapes and text. Its record is in the material table: writing it changes the
- * shading of every shape that shares the material without rebuilding meshes or batches.
+ * Only materials with MappingUv (foliage cards) apply it; projected mappings, meshes without per
+ * vertex data, 2D shapes and text ignore it. Writing it reshades every shape of the material.
  */
 ECS_STRUCT(VertexOcclusion, {
     int32_t channel;        /**< Data channel 0 to 7: data0.x to data0.w, then data1.x to
@@ -998,69 +817,22 @@ ECS_STRUCT(VertexOcclusion, {
  * material component inherited by instances like Rgb, default bend 0, height 1, base 0, flutter
  * 0, flutter_frequency 2, flutter_reach 0.3, no pivots, branch 0 and branch_frequency 0.5.
  *
- * The main bend is a smooth function of the world position of a vertex only: its height above
- * base over height, clamped to 0..1 and squared, times bend times the strength of the wind at
- * its world X and Z (the speed, varied by the gusts and the sway of the Wind). Every shape of a
- * plant (trunk, branches, leaf cards as separate child shapes) with the same bend, height and
- * base so moves together without cracks. A vertex that moves sideways is lowered so branches do
- * not visibly stretch, and the normals bend with the displacement.
+ * A vertex bends by bend times the wind strength at its world XZ times ((y - base) / height)^2,
+ * clamped, so all shapes of a plant move together; flutter adds a fast motion weighted by its
+ * distance from the shape origin over flutter_reach. Every pass and the culling bounds agree.
  *
- * The flutter adds a fast motion of flutter world units at full wind (BOX_WIND_FULL_SPEED) at
- * flutter_frequency, different for every vertex, weighted by the world distance of the vertex
- * from the origin of its shape over flutter_reach, clamped to 0..1: a leaf card built with its
- * origin at its stem stays attached there.
+ * With pivots, branches of a merged mesh turn rigidly about their pivots by branch, swinging at
+ * level times branch_frequency, with each of their ancestors. Packed every frame. Needs
+ * Scene.shader_features.Extended.wind, else it is ignored; 2D shapes and text ignore it.
  *
- * The displacement is the same in every pass that places the vertices: the depth prepass, the
- * forward pass, the shadows of every light, planar reflections and captures. The culling bounds
- * grow by the largest displacement so swaying shapes do not pop, and the shadow tiles and
- * cascades with swaying casters render again every frame while the wind blows.
- *
- * With pivots, a mesh with per vertex data (box_mesh_vertex_data, box_mesh_vertex_data_upper)
- * sways like a hierarchy of shapes, so one merged tree mesh moves like a trunk with separate
- * branches and leaves. The data of each vertex holds (box_wind_sway_vertex packs it):
- *
- * - data0.xyz: the pivot of the branch the vertex belongs to, in object space (where the branch
- *   joins its parent)
- * - data0.w: the level of that branch in its integer part: 0 for the trunk, which only bends, 1
- *   for the branches on the trunk, 2 for the branches on those, up to BOX_MATERIAL_SWAY_LEVELS;
- *   plus 0.5 times the flutter weight of the vertex, 0..1, the share of the flutter it moves by:
- *   0 at the stem of a leaf, 1 at its tip
+ * @par Per vertex data with pivots (box_wind_sway_vertex packs it)
+ * - data0.xyz: pivot of the branch, object space; data0.w: its level (0 the trunk, up to
+ *   BOX_MATERIAL_SWAY_LEVELS) plus 0.5 times the flutter weight, 0 at a leaf stem to 1 at the tip
  * - data1: unused, free for a VertexReveal or VertexOcclusion
- * - data2.xyz: the pivot of the parent branch, in object space, the same value as the data0.xyz
- *   of the vertices of the parent; unused below level 2
- * - data2.w: the stiffnesses of the branch, its parent, grandparent and great grandparent, each
- *   0..1 as round(63 stiffness) in 6 bits, the branch in the lowest: a branch with a stiffness
- *   of 1 does not swing about its pivot
- * - data3: the pivots of the grandparent (level 3 and up) and of the great grandparent (level 4)
- *   as offsets from the pivot of the parent in cells of 1 / BOX_MATERIAL_SWAY_GRID units, each
- *   plus BOX_MATERIAL_SWAY_BIAS in 16 bits, the six of them in this order packed 24 bits to a
- *   channel as whole numbers
- *
- * Every pivot snaps down to the grid of BOX_MATERIAL_SWAY_GRID cells per unit, the same in the
- * vertices of the branch and in those of its descendants.
- *
- * Every vertex of a branch of level 1 or more turns rigidly about its pivot: about the horizontal
- * axis across the wind by branch radians times (1 - stiffness) at full wind, leaning with the
- * wind and swinging at level times branch_frequency, plus a smaller swing about the wind axis.
- * The phase of the swing is hashed from the pivot, so neighbouring branches swing apart. The
- * strength of the wind is read at the pivot, so a branch never stretches. A branch of level 2 or
- * more then turns with each of its ancestors about the pivot of the ancestor, its parent first,
- * out to the branch of level 1, so a branch of every level stays attached to its parent; a leaf
- * takes the pivot and level of a branch one level deeper than the twig it grows on, or those of
- * the twig with a flutter weight. The main bend then moves the vertex by its rest position as
- * without pivots, and the flutter is weighted by the flutter weight instead of the distance from
- * the origin. Normals turn with the branch. A mesh without data sways as without pivots.
- * With foliage the ancestors are not read: every vertex turns about the pivot in data0 with a
- * stiffness of 0 and without its parent.
- *
- * With local_base the base is a height above the origin of the shape (the translation of its
- * world transform) rather than a world Y, so a plant whose origin is at its foot bends the same
- * wherever it stands, on terrain at any height. The shapes of one plant that share their origin
- * (the bark and the foliage of a tree) still move together.
- *
- * Its record is packed every frame, like that of a TextureScroll. Needs
- * Scene.shader_features.Extended.wind: a scene without it draws the shape as if it had no WindSway,
- * with the shaders it has without it. Only 3D meshes sway, 2D shapes and text ignore it.
+ * - data2.xyz: pivot of the parent (level 2 and up); data2.w: stiffnesses of the branch and its
+ *   three ancestors, round(63 stiffness) in 6 bits each, the branch lowest; 1 does not swing
+ * - data3: grandparent and great grandparent pivots as offsets from the parent pivot in cells of
+ *   1 / BOX_MATERIAL_SWAY_GRID plus BOX_MATERIAL_SWAY_BIAS, 16 bits each, 24 bits a channel
  */
 ECS_STRUCT(WindSway, {
     float bend;             /**< World units a vertex at height moves per unit of wind speed,
@@ -1076,17 +848,15 @@ ECS_STRUCT(WindSway, {
                              *   flutter rises from 0 to full; at least 0.001; unused with pivots
                              *   on a mesh with data, whose flutter is weighted by data0.w */
     bool pivots;            /**< Read the pivot, level, phase, stiffness and flutter weight of
-                             *   every vertex from the per vertex data of the mesh */
+                             *   every vertex from the per vertex data of the mesh; a mesh
+                             *   without data sways as without pivots */
     float branch;           /**< Radians a branch with pivots and a stiffness of 0 turns about
                              *   its pivot at full wind, 0 for rigid branches */
     float branch_frequency; /**< Hz of the swing of the branches of level 1 at full wind,
                              *   slower in a light wind; level n swings n times as fast */
-    bool foliage;           /**< With pivots, read only data0 of the per vertex data, the pivot
-                             *   of the twig, its level and the flutter weight, as the foliage
-                             *   of a MeshGraph (Cards) holds it: data1, the seed, hue, growth
-                             *   and occlusion of the cards, is not read as a parent pivot or
-                             *   stiffness; every vertex turns with a stiffness of 0 about the
-                             *   pivot of its twig only, like the twig, so the stems stay on it */
+    bool foliage;           /**< With pivots, read only data0, as MeshGraph foliage (Cards)
+                             *   holds it: every vertex turns about the pivot of its twig with a
+                             *   stiffness of 0, so the stems stay on it */
     bool local_base;        /**< Measure base from the world Y of the origin of the shape
                              *   instead of from world Y 0, so a plant bends from its own foot
                              *   wherever it stands */
@@ -1143,13 +913,9 @@ ECS_ENUM(TextureMappingMode, {
 /** How the texture coordinates of a material are made, default MappingUv with a size of 1 and a
  * blend of 0, inherited by instances, like TextureTransform.
  *
- * MappingObject projects the object space position times the instance scale (the world scale
- * of each axis, divided by the uniform world scale of the nearest TextureFrame if any, so the
- * textures scale with a scaled model), MappingWorld the world position, MappingFrame the
- * position in the local units of the nearest TextureFrame (its scale included, so a frame
- * scaled by 10 shows its textures 10x larger; as MappingWorld without one), divided by size,
- * onto the plane of the dominant normal axis, oriented as the faces of a Box. A blend above 0
- * mixes the three projections (triplanar) to hide seams.
+ * MappingObject projects the object position times the instance scale (over the TextureFrame
+ * scale), MappingWorld the world position, MappingFrame the position in the nearest TextureFrame
+ * (else the world), over size onto the dominant axis plane like a Box; blend mixes all three.
  *
  * TextureTransform applies after the mapping. Parametric surfaces keep their own UVs, except a
  * Sweep with MappingObject (see Sweep) and MappingFrame, which projects them too.
@@ -1191,10 +957,9 @@ ECS_STRUCT(PbrTextures, {
  * each with its own TextureTransform; where the sum is 0 layer 0 shows. The PbrTextures of the
  * shape are ignored except emissive; its Rgb, PbrMaterial, Tint and Emissive still apply.
  *
- * With a contrast above 0 layers meet at their heights instead of cross fading, the larger the
- * contrast the sharper the border; 0 is the linear blend. The alpha is the weighted alpha of the
- * layers, which AlphaCutoff tests. 2D shapes ignore it. A Terrain with a variation above 0
- * varies the brightness of its layers over the world.
+ * With a contrast above 0 layers meet at their heights, sharper with more contrast; 0 cross
+ * fades. The alpha is the weighted alpha of the layers, which AlphaCutoff tests. 2D shapes ignore
+ * it. A Terrain with a variation above 0 varies the brightness of its layers over the world.
  */
 ECS_STRUCT(TextureBlend, {
     ecs_entity_t mask;      /**< Texture entity whose red, green, blue and alpha weigh layers
@@ -1207,14 +972,10 @@ ECS_STRUCT(TextureBlend, {
                              *   for the linear blend; not finite or negative is 0 */
     float variation;        /**< On a Terrain, how far the albedo of the layers varies in
                              *   brightness over patches of meters to tens of meters, from the
-                             *   height of layer 0, so the ground does not look the same
-                             *   everywhere: 0 (the default) for none, clamped to 0..1 */
-    int32_t strata;         /**< On a Terrain with a triplanar mapping, one plus the layer
-                             *   whose beds follow the strata of the world, 0 (the default)
-                             *   for none: the side projections of the layers rise and fall
-                             *   with the folds of the strata and that layer takes the tint of
-                             *   the formation it lies in, so a large rock face does not repeat
-                             *   the same beds */
+                             *   height of layer 0: 0 (the default) for none, clamped to 0..1 */
+    int32_t strata;         /**< On a triplanar Terrain, one plus the layer whose beds follow the
+                             *   folds of the world strata, tinted by their formation, so a rock
+                             *   face does not repeat; 0 (the default) for none */
     float strata_fold;      /**< Meters the strata rise and fall over hundreds of meters, and
                              *   their beds thicken and thin over the height, 0 for none */
     float strata_tint;      /**< How far the brightness and hue of the formations of the strata
@@ -1238,49 +999,16 @@ ECS_ENUM(TextureLayerBlend, {
 #define BOX_MATERIAL_TEXTURE_LAYERS (4)
 
 /** A layer that paints over or modifies the resolved surface of the shapes whose TextureLayers
- * list its entity (snow, wetness, puddles, moss, frost, dust), default amount 1, direction up
- * (0, 1, 0), facing 0, no mask, cavity 0, contrast 8, albedo and roughness LayerMix, metallic
- * and occlusion LayerKeep, normal 0 and porosity 0.
+ * list it (snow, wetness, puddles, moss, frost, dust), default amount 1, direction up, contrast 8,
+ * albedo and roughness LayerMix, metallic and occlusion LayerKeep, the other fields 0.
  *
- * The layer entity carries its appearance with the material components: Rgb and PbrMaterial
- * as constants (white, roughness 1 and metallic 0 without them) times its PbrTextures (albedo,
- * ORM and normal, any texture entity, a TextureGraph output too), so a layer without textures is
- * a flat color and roughness. Its own TextureMapping places them, MappingWorld (the default of a
- * layer) so a layer runs on across shapes, with a triplanar blend above 0, or MappingUv for the
- * UVs of the mesh; MappingObject and MappingFrame project like MappingWorld. Its
- * TextureTransform and TextureScroll move them.
+ * Its Rgb, PbrMaterial and PbrTextures give its look, placed by its TextureMapping (MappingWorld by
+ * default), TextureTransform and TextureScroll. Coverage scores how well the normal faces
+ * direction (see facing) times the mask, raised in cavities by cavity; amount thresholds it.
  *
- * Where it covers. Every fragment gets a coverage score from 0 to 1: how well its shading
- * normal faces direction (facing 0 ignores the orientation, a larger facing only allows normals
- * closer to direction, 1 only those that face it fully; the normal of the layer mixes it toward
- * the geometric normal, so a flattening water film fills the bumps), times the red of the mask raised by
- * cavity times how occluded the surface is (1 - its ORM red, or 1 - the height of a TextureBlend
- * with heights where that is lower), lowered for a negative cavity, so the crevices and low spots
- * come first without holding back open surfaces. amount moves a threshold over that
- * score: 0 covers nothing, 0.2 the best scoring places, 1 everything the rules allow. contrast is
- * the sharpness of the edge.
- *
- * What it changes. albedo, roughness, metallic and occlusion each keep, mix toward or multiply
- * by the value of the layer by the coverage; normal mixes the shading normal toward the normal
- * of the layer (the geometric normal for a flat layer, which flattens as a water film does).
- * With an altitude_fade other than 0 the score is also scaled by how far the fragment is past
- * altitude in the world, from 0 at altitude to 1 at
- * altitude + altitude_fade: above it for a positive fade, so snow lies on high peaks only and its
- * line moves down as the amount grows, below it for a negative one, so wet sand lies along a
- * shoreline only and its line moves up as the amount grows.
- *
- * porosity scales the change of the albedo and the roughness by how porous the surface beneath
- * is, (1 - metallic) times its roughness: at 1 a rough dielectric (soil, bark, stone) changes
- * fully, a glossy one little and a metal not at all, so one wet layer suits every material. The
- * alpha is never changed.
- *
- * The values are read every frame into a small buffer of the layer entity shared by every batch
- * that uses it, so writing amount (or any field) animates every shape with the layer without moving
- * them between batches. Only 3D meshes of a scene with
- * Scene.shader_features.Extended.texture_layers have layers; Transmission and Distortion shapes, 2D
- * shapes and texts ignore them. A Water shape uses only their normals: they blend into its ripple
- * normal by their coverage, before its waves, the cavity ignored; their other channels do not
- * change Water.
+ * Each property keeps, mixes or multiplies by the coverage; fields are read every frame, so they
+ * animate without rebatching. Needs Scene.shader_features.Extended.texture_layers; Transmission,
+ * Distortion, 2D shapes and text ignore it, a Water shape uses only its normal.
  */
 ECS_STRUCT(TextureLayer, {
     float amount;           /**< Coverage, 0 none to 1 everything the rules allow */
@@ -1302,26 +1030,22 @@ ECS_STRUCT(TextureLayer, {
     float normal;           /**< 0..1, how much the layer normal replaces the shading normal
                              *   where covered */
     float porosity;         /**< 0..1, how much the change of albedo and roughness follows the
-                             *   porosity of the surface beneath */
+                             *   porosity, (1 - metallic) roughness, of the surface beneath */
     float altitude;         /**< Absolute world height in meters below which the layer covers
                              *   nothing with altitude_fade above 0, above which it covers
                              *   nothing with altitude_fade below 0 */
     float altitude_fade;    /**< Meters past altitude over which the score rises from 0 to 1:
-                             *   positive above it, so a smaller amount covers only the higher
-                             *   places, negative below it, so a smaller amount covers only the
-                             *   lower places; 0 (the default) ignores the altitude */
+                             *   positive above it, negative below, so a smaller amount covers
+                             *   only the higher or lower places; 0 (the default) ignores it */
 });
 
 /** Up to BOX_MATERIAL_TEXTURE_LAYERS TextureLayer entities applied in order over the resolved
  * surface of a 3D shape, after its PbrTextures, TextureBlend or TileTerrain and before lighting,
  * inherited by instances and part of the batch of a shape like PbrTextures.
  *
- * Shapes with the same layers share a batch; they draw with their own variants of the mesh shaders.
- * A shape without TextureLayers, or of a scene without
- * Scene.shader_features.Extended.texture_layers, draws with the pipelines, bind groups and records
- * it has without the feature; so does a Water shape without TextureLayers, while one with them
- * draws with the water layers variant. A layer entity of 0, a deleted one or one without
- * TextureLayer does nothing.
+ * Shapes with the same layers share a batch and draw with their own mesh shader variants. A shape
+ * without TextureLayers or in a scene without Scene.shader_features.Extended.texture_layers draws
+ * as without the feature. A layer entity of 0, deleted or without TextureLayer does nothing.
  */
 ECS_STRUCT(TextureLayers, {
     ecs_entity_t layers[4]; /**< Entities with TextureLayer, 0 for an unused slot */

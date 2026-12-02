@@ -46,25 +46,16 @@ ECS_STRUCT(ParticleRange, {
 });
 
 /** Forces on the particles of emitters, as a world singleton, on an entity that
- * ParticleEmitter.forces names or on the emitter entity itself.
+ * ParticleEmitter.forces names or on the emitter entity itself. An emitter adds up the forces of
+ * the three; with none, particles feel no force, so Forces: {} on the emitter makes them fall.
  *
- * An emitter adds up the forces of the three; with none, particles feel no force at all, so
- * Forces: {} on the emitter is what makes them fall. A frame adds the accelerations to
- * the velocity, pulls it toward the wind by drag, then moves by velocity plus drift.
+ * A frame adds the accelerations to the velocity, pulls it toward the wind by drag, then moves by
+ * velocity plus drift: the velocity of a frame of reference, as a world scrolling past a fixed
+ * camera, that velocities, forces, curves and wander are relative to. The ground plane stays put.
  *
- * The drift is the velocity of a frame of reference the particles move with, as a world that
- * scrolls past a fixed camera: velocities, forces, curves and the wander field are relative to
- * it. The ground plane of ParticleCollision stays put.
- *
- * The global_wind adds a share of the velocity of the Wind singleton to wind, with the gust at
- * each particle from the gust field of WindSway, so leaves move with the gusts that bend trees;
- * only X and Z, through drag. A share of 0 or a world without a Wind leaves particles as is.
- *
- * The forces follow the uniform world scale of the emitter they act on, as its speeds do: the
- * gravity, wind, global_wind, turbulence and drift are multiplied by it and the
- * turbulence_scale divided by it, so a plume under a Scale 10 hull moves as the unscaled plume,
- * 10 times larger. The drag is a rate and does not scale. The values below are those of an
- * emitter of scale 1.
+ * global_wind adds the Wind singleton and its WindSway gusts to wind along X and Z; without a Wind
+ * it does nothing. Forces follow the uniform world scale of the emitter as noted per field, so a
+ * Scale 10 plume moves as the unscaled one, 10 times larger; drag is a rate and does not scale.
  */
 ECS_STRUCT(ParticleForces, {
     vec3 gravity;           /**< Acceleration in units per second squared, times the world
@@ -89,9 +80,12 @@ ECS_STRUCT(ParticleForces, {
 
 /** Collision of the particles of the emitter entity with the horizontal plane at height.
  *
- * A particle that ends a frame below the plane is lifted onto it, then keeps bounce of its
- * speed into the plane, reversed, and loses friction of its speed along it, or dies with die.
- * A particle that dies early keeps its slot and its count in ParticleStats until its lifetime.
+ * A particle that ends a frame below the plane is lifted onto it, then keeps bounce of its speed
+ * into the plane, reversed, and loses friction of its speed along it, or dies with die. A particle
+ * that dies early keeps its slot and its count in ParticleStats until its lifetime.
+ *
+ * A world space emitter whose terrain has TerrainSampled meets its surface under each particle
+ * instead, where a tile draws, as long as ParticleEmitter.ground is 0 or the same terrain.
  */
 ECS_STRUCT(ParticleCollision, {
     bool ground;            /**< Collide with the ground plane, default true */
@@ -101,34 +95,21 @@ ECS_STRUCT(ParticleCollision, {
     float friction;         /**< Share of the speed along the plane a hit loses, 0 to 1,
                              *   default 0.2 */
     bool die;               /**< Kill a particle that hits the plane instead, default false */
-    ecs_entity_t terrain;   /**< Terrain whose height below the emitter the plane takes every
-                             *   frame instead of height, where the terrain is resident there;
-                             *   0 for the plane at height. A world space emitter on a terrain
-                             *   with TerrainSampled meets its surface under each particle
-                             *   instead, where a tile draws, as long as ParticleEmitter.ground
-                             *   is 0 or the same terrain */
+    ecs_entity_t terrain;   /**< Terrain whose height below the emitter replaces height every frame
+                             *   where it is resident, 0 for the plane at height */
 });
 
-/** An emitter that spawns rate times the frame delta particles a frame, carrying the fraction.
- * Its WorldTransform places the spawn volume and direction; live particles stay in world space
- * but for the drift of their ParticleForces, unless local keeps them in the space of the
- * emitter. A full pool spawns nothing; a new max empties it.
+/** An emitter that spawns rate times the frame delta particles a frame, carrying the fraction. Its
+ * WorldTransform places the spawn volume and direction; live particles stay in world space but for
+ * their drift, unless local. A full pool spawns nothing; a new max empties it.
  *
- * Particles move under the acceleration and the ParticleForces, collide with the ground plane
- * of a ParticleCollision of the emitter entity and die once their age reaches their lifetime.
- * ParticlePlayback pauses, stops and resets the emitter; ParticleBurst spawns on top of the rate.
+ * Particles move under the acceleration and ParticleForces, hit the plane of a ParticleCollision
+ * and die at their lifetime; ParticlePlayback and ParticleBurst control emission. Each is a camera
+ * facing soft circle of color times opacity unless ParticleCurves or ParticleAppearance change it.
  *
- * Sizes and speeds follow the world scale: the size, speed, radial speed and acceleration, and
- * the softness of its ParticleAppearance, are multiplied by the uniform scale of the
- * WorldTransform, the cube root of the determinant of its 3x3, so a plume under a Scale 40 hull
- * is 40 times larger, and so are the gravity, wind, turbulence and drift of its ParticleForces
- * and the velocity and force curves of its ParticleMotion, while the swirls of the turbulence
- * widen by it. A non-uniform scale stretches the spawn volume per axis. The height of a
- * ParticleCollision and the measured velocity of inherit_velocity stay in world units.
- *
- * Each is a camera facing soft circle of its size, color times opacity, over the opaque image,
- * unless ParticleCurves and ParticleAppearance on the emitter change that. Every drawn property
- * has its own random stream, so changing one range does not change the other draws.
+ * Sizes, speeds, softness, forces and motion curves follow the uniform scale of the WorldTransform,
+ * the cube root of its 3x3 determinant: a Scale 40 hull gives a 40 times larger plume. Non-uniform
+ * scale stretches the spawn volume; collision height and inherit_velocity stay in world units.
  */
 ECS_STRUCT(ParticleEmitter, {
     int32_t max;            /**< Particles alive at once, clamped to BOX_PARTICLE_MAX, default
@@ -158,38 +139,28 @@ ECS_STRUCT(ParticleEmitter, {
     vec3 acceleration;      /**< Acceleration in world units per second squared, default
                              *   {0, 0, 0} */
     float inherit_velocity; /**< Share of the world velocity of the emitter a particle gets at
-                             *   spawn, the velocity measured from the WorldTransform between
-                             *   frames, default 0 */
+                             *   spawn, measured from the WorldTransform between frames, default 0;
+                             *   unused with local */
     rgb color;              /**< Display encoded color, default {255, 255, 255} */
     rgb color_variance;     /**< Display encoded amount per channel the color of a particle
                              *   is drawn around color, clamped to 0 to 255, default
                              *   {0, 0, 0} */
     ecs_entity_t forces;    /**< Entity whose ParticleForces apply besides those of the world
                              *   and of the emitter entity, default 0 for none */
-    uint32_t seed;          /**< Seed of the random draws, default 0 */
+    uint32_t seed;          /**< Seed of the random draws, a stream per drawn property so one range
+                             *   does not change the others, default 0 */
     bool linger;            /**< Deleting the emitter leaves its live particles to finish
                              *   their lives in a pool that spawns nothing, default false
                              *   to free the pool at once */
-    bool local;             /**< Spawn, move and keep the particles in the space of the
-                             *   emitter and draw them through its current WorldTransform, so
-                             *   live particles move, turn and scale with it, default false
-                             *   for world space. Gravity, wind, drift, acceleration, the
-                             *   wander field, the ParticleMotion curves and the ground plane
-                             *   keep acting in world directions and world units at the
-                             *   world position of a particle; inherit_velocity does nothing,
-                             *   as the particles already move with the emitter */
-    ecs_entity_t follow;    /**< Entity whose world position moves the emitter, as a parent
-                             *   that neither turns nor scales it would: the spawn volume is
-                             *   the WorldTransform of the emitter offset by the translation
-                             *   of the WorldTransform of follow, along X and Z only with a
-                             *   ground. The emitter stays where it is when the world origin
-                             *   shifts, its live particles move with follow. Default 0 for
-                             *   none */
-    ecs_entity_t ground;    /**< Terrain with TerrainSampled whose surface the spawn volume of
-                             *   a world space emitter stands on: a spawn is raised by the
-                             *   height of the surface at its X and Z, so the Y of the emitter
-                             *   is its height above the ground; a spawn where no tile of the
-                             *   terrain draws dies at once. Default 0 for none */
+    bool local;             /**< Keep particles in emitter space, drawn through its current
+                             *   transform so they move, turn and scale with it, default false;
+                             *   forces, curves and ground stay world space */
+    ecs_entity_t follow;    /**< Entity whose world position offsets the spawn volume as a parent
+                             *   that neither turns nor scales, in X and Z only with a ground; live
+                             *   particles move with it, not with an origin shift. Default 0 */
+    ecs_entity_t ground;    /**< TerrainSampled terrain a world space emitter stands on: a spawn is
+                             *   raised by its height at its X and Z, and dies where no tile draws.
+                             *   Default 0 for none */
 });
 
 /** What an emitter with ParticlePlayback does this frame */
@@ -360,9 +331,8 @@ ECS_STRUCT(ParticleCurves, {
  */
 ECS_STRUCT(ParticleMotion, {
     ParticleCurve velocity_x; /**< Units per second, times the world scale, added to the
-                             *   movement along x, not stored so drag does not act on it,
-                             *   default 0; the three axes share one draw between their two
-                             *   curves */
+                             *   movement along x but not stored, so drag skips it, default 0;
+                             *   the axes share one draw between their curves */
     ParticleCurve velocity_y; /**< Along y, default 0 */
     ParticleCurve velocity_z; /**< Along z, default 0 */
     ParticleCurve force_x;  /**< Units per second squared, times the world scale, added to the
@@ -376,23 +346,22 @@ ECS_STRUCT(ParticleMotion, {
                              *   for none, default 1 */
 });
 
-/** What a particle is drawn as */
+/** What a particle is drawn as.
+ *
+ * A ParticleCard draws its orientation and axis from streams of its own; ParticleEmitter.rotation
+ * is its initial angle around the axis, and spin and the curves turn it. Both sides are shaded,
+ * normal toward the camera, and edge on it keeps a width of 1.5 pixels.
+ *
+ * A card that comes to rest on a ParticleCollision ground, slower than half a world unit a second
+ * times the world scale, stops turning and eases flat until it dies. Its pool keeps 4 more bytes
+ * per particle, max is clamped to half BOX_PARTICLE_MAX and stretch does not apply.
+ */
 ECS_ENUM(ParticleShape, {
     ParticleCircle = 0,     /**< A soft round sprite, the look without an appearance */
     ParticleSprite = 1,     /**< The texture of the appearance over a sheet of frames */
-    ParticleCard = 2        /**< The texture of the appearance, as a sprite, on a quad in world
-                             *   space that tumbles around an axis of its own: each particle
-                             *   draws its initial orientation and its axis from streams of its
-                             *   own, ParticleEmitter.rotation is its initial angle around the
-                             *   axis and spin with the rotation and spin curves turns it, so it
-                             *   shows its face and its edge. Both sides are shaded, with the
-                             *   normal toward the camera, and a card seen edge on keeps a width
-                             *   of 1.5 pixels. With a ground plane of ParticleCollision a card that
-                             *   comes to rest on it, slower than half a world unit a second
-                             *   times the world scale, stops turning and eases to lie flat on
-                             *   it until it dies, for leaves, petals and needles. Its pool keeps
-                             *   4 bytes more per particle and max is clamped to half
-                             *   BOX_PARTICLE_MAX; stretch does not apply */
+    ParticleCard = 2        /**< The texture of the appearance on a world space quad that tumbles
+                             *   around an axis of its own, showing face and edge, for leaves,
+                             *   petals and needles */
 });
 
 /** How the particles of an emitter blend with the image */
