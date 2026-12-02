@@ -474,6 +474,17 @@ typedef struct box_draw_sorted_t {
     int32_t slot;           /**< Slot of the instance in the batch */
 } box_draw_sorted_t;
 
+/** What the draw order knows of an entity or an ancestor of one, from one walk up its
+ * hierarchy */
+typedef struct box_draw_order_node_t {
+    uint32_t first;         /**< Offset of its path in the keys of the order */
+    int32_t depth;          /**< Keys in its path */
+    uint32_t z;             /**< Its z key, which a changed Position z is compared with */
+    bool floating;          /**< It or an ancestor floats (LayoutFloat without clip) */
+    ecs_entity_t tree;      /**< Topmost of it and its ancestors that is not a scene root, 0
+                             *   when every one is */
+} box_draw_order_node_t;
+
 /** An entity with 2D slots in the draw order */
 typedef struct box_draw_order_t {
     ecs_entity_t entity;    /**< The entity, its shape slot first and then its glyph slots */
@@ -845,13 +856,14 @@ typedef struct box_render_draws_t {
     ecs_vec_t order;            /**< box_draw_order_t, the entities with 2D slots in order */
     ecs_map_t ordered;          /**< Entity of the order to 1 */
     ecs_vec_t order_keys;       /**< uint64_t, the paths of the order */
-    ecs_map_t paths;            /**< Entity to the offset and depth of its path, while ordering */
+    ecs_vec_t order_nodes;      /**< box_draw_order_node_t of the entities of the order and of
+                                 *   their ancestors */
+    ecs_map_t paths;            /**< Entity of the order or ancestor of one to its node */
     ecs_vec_t runs;             /**< box_draw_run_t, the order as runs of consecutive slots */
     ecs_vec_t ordered_parents;  /**< box_draw_parent_t, parents the order read the order of */
     ecs_vec_t ordered_children; /**< ecs_entity_t, children of ordered_parents as read */
     ecs_map_t ranks;            /**< Child to its rank, while the order is made */
     ecs_map_t parents;          /**< Parents whose children have a rank, while the order is made */
-    ecs_map_t order_z;          /**< Entity of a path to the z key it was ordered by */
     ecs_map_t tree_ranks;       /**< Tree of the order to its next rank and its count of ranks,
                                  *   while the runs are made */
     ecs_map_t overlays;         /**< Clipped overlays (LayoutFloat.clip) to 1 and floats with

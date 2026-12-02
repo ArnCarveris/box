@@ -31,6 +31,7 @@ void box_draws_order_init(
 {
     ecs_vec_init_t(NULL, &d->order, box_draw_order_t, 0);
     ecs_vec_init_t(NULL, &d->order_keys, uint64_t, 0);
+    ecs_vec_init_t(NULL, &d->order_nodes, box_draw_order_node_t, 0);
     ecs_vec_init_t(NULL, &d->runs, box_draw_run_t, 0);
     ecs_vec_init_t(NULL, &d->ordered_parents, box_draw_parent_t, 0);
     ecs_vec_init_t(NULL, &d->ordered_children, ecs_entity_t, 0);
@@ -38,7 +39,6 @@ void box_draws_order_init(
     ecs_map_init(&d->paths, NULL);
     ecs_map_init(&d->ranks, NULL);
     ecs_map_init(&d->parents, NULL);
-    ecs_map_init(&d->order_z, NULL);
     ecs_map_init(&d->tree_ranks, NULL);
     ecs_map_init(&d->overlays, NULL);
 }
@@ -48,6 +48,7 @@ void box_draws_order_fini(
 {
     ecs_vec_fini_t(NULL, &d->order, box_draw_order_t);
     ecs_vec_fini_t(NULL, &d->order_keys, uint64_t);
+    ecs_vec_fini_t(NULL, &d->order_nodes, box_draw_order_node_t);
     ecs_vec_fini_t(NULL, &d->runs, box_draw_run_t);
     ecs_vec_fini_t(NULL, &d->ordered_parents, box_draw_parent_t);
     ecs_vec_fini_t(NULL, &d->ordered_children, ecs_entity_t);
@@ -55,7 +56,6 @@ void box_draws_order_fini(
     ecs_map_fini(&d->paths);
     ecs_map_fini(&d->ranks);
     ecs_map_fini(&d->parents);
-    ecs_map_fini(&d->order_z);
     ecs_map_fini(&d->tree_ranks);
     ecs_map_fini(&d->overlays);
 }
@@ -193,68 +193,57 @@ static uint32_t box_draws_z(
     return bits & 0x80000000u ? ~bits : bits | 0x80000000u;
 }
 
-/** Check whether an entity is a clipped overlay (LayoutFloat with clip).
+/** Make the node of an entity once per order from the node of its parent.
  *
- * @param world The world
- * @param e The entity
- * @return Whether it is one
- */
-static bool box_draws_overlay(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
-
-    return fl && fl->clip;
-}
-
-/** Make the path of an entity once per order: the path of its parent followed by its own key,
- * which holds the z key in its high and the rank among the siblings in its low bits. The top
- * bit of the rank is set for a clipped overlay, which sorts after its siblings of the same z.
+ * Its path is the path of its parent followed by its own key, which holds the z key in its high
+ * and the rank among the siblings in its low bits. The top bit of the rank is set for a clipped
+ * overlay, which sorts after its siblings of the same z.
  *
  * @param world The world
  * @param d The state
  * @param e The entity
- * @return The offset of the path in the keys of the order in the low and its depth in the high
- * 32 bits
+ * @return The index of the node in the nodes of the order
  */
-static uint64_t box_draws_path(
+static int32_t box_draws_node(
     const ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t e)
 {
     const ecs_map_val_t *known = ecs_map_get(&d->paths, e);
-    uint64_t result, parent_path = 0;
-    int32_t i, first, depth = 0;
+    box_draw_order_node_t node = {0}, up = {0};
+    int32_t result, i;
     if (known) {
-        result = *known;
+        result = (int32_t)*known;
         goto done;
     }
 
     ecs_entity_t parent = ecs_get_parent(world, e);
     if (parent) {
-        parent_path = box_draws_path(world, d, parent);
-        depth = (int32_t)(parent_path >> 32);
+        up = *ecs_vec_get_t(&d->order_nodes, box_draw_order_node_t,
+            box_draws_node(world, d, parent));
     }
 
-    uint32_t z = box_draws_z(world, e);
+    const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
     uint32_t rank = box_draws_rank(world, d, parent, e) & BOX_DRAWS_RANK_MASK;
-    if (box_draws_overlay(world, e)) {
+    if (fl && fl->clip) {
         rank |= BOX_DRAWS_RANK_OVERLAY;
     }
 
-    uint64_t key = ((uint64_t)z << 32) | rank;
-    *ecs_map_ensure(&d->order_z, e) = z;
-    first = ecs_vec_count(&d->order_keys);
-    ecs_vec_grow_t(NULL, &d->order_keys, uint64_t, depth + 1);
-    uint64_t *keys = ecs_vec_first_t(&d->order_keys, uint64_t);
-    for (i = 0; i < depth; i ++) {
-        keys[first + i] = keys[(uint32_t)parent_path + (uint32_t)i];
+    node.z = box_draws_z(world, e);
+    node.depth = up.depth + 1;
+    node.first = (uint32_t)ecs_vec_count(&d->order_keys);
+    node.floating = up.floating || (fl && !fl->clip);
+    node.tree = up.tree ? up.tree : (ecs_has(world, e, Scene) ? 0 : e);
+    uint64_t *keys = ecs_vec_grow_t(NULL, &d->order_keys, uint64_t, node.depth);
+    const uint64_t *parent_keys = ecs_vec_get_t(&d->order_keys, uint64_t, (int32_t)up.first);
+    for (i = 0; i < up.depth; i ++) {
+        keys[i] = parent_keys[i];
     }
 
-    keys[first + depth] = key;
-    result = ((uint64_t)(depth + 1) << 32) | (uint32_t)first;
-    ecs_map_insert(&d->paths, e, result);
+    keys[up.depth] = ((uint64_t)node.z << 32) | rank;
+    result = ecs_vec_count(&d->order_nodes);
+    *ecs_vec_append_t(NULL, &d->order_nodes, box_draw_order_node_t) = node;
+    ecs_map_insert(&d->paths, e, (ecs_map_val_t)result);
 done:
     return result;
 }
@@ -264,37 +253,12 @@ void box_draws_order_position(
     box_render_draws_t *d,
     ecs_entity_t e)
 {
-    const ecs_map_val_t *z = d->order_dirty ? NULL : ecs_map_get(&d->order_z, e);
-    if (z && (uint32_t)*z != box_draws_z(world, e)) {
+    const ecs_map_val_t *node = d->order_dirty ? NULL : ecs_map_get(&d->paths, e);
+    if (node && ecs_vec_get_t(&d->order_nodes, box_draw_order_node_t, (int32_t)*node)->z !=
+        box_draws_z(world, e))
+    {
         d->order_dirty = true;
     }
-}
-
-/** Check whether an entity or one of its ancestors floats (LayoutFloat without clip), and find
- * its tree.
- *
- * @param world The world
- * @param e The entity
- * @param tree Receives the topmost of the entity and its ancestors that is not a scene root, the
- * entity itself when every one is
- * @return Whether it floats
- */
-static bool box_draws_floating(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t *tree)
-{
-    bool result = false;
-    *tree = e;
-    for (; e; e = ecs_get_parent(world, e)) {
-        const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
-        result |= fl && !fl->clip;
-        if (!ecs_has(world, e, Scene)) {
-            *tree = e;
-        }
-    }
-
-    return result;
 }
 
 /** Order two entities: those that do not float first, then by path, a parent before its
@@ -352,12 +316,14 @@ static void box_draws_order_collect(
 
             last = e;
             ecs_map_insert(&d->ordered, e, 1);
-            uint64_t path = box_draws_path(world, d, e);
+            const box_draw_order_node_t *node = ecs_vec_get_t(&d->order_nodes,
+                box_draw_order_node_t, box_draws_node(world, d, e));
             box_draw_order_t *o = ecs_vec_append_t(NULL, &d->order, box_draw_order_t);
             o->entity = e;
-            o->path = (const uint64_t*)(uintptr_t)(uint32_t)path;
-            o->depth = (int32_t)(path >> 32);
-            o->floating = box_draws_floating(world, e, &o->tree);
+            o->path = (const uint64_t*)(uintptr_t)node->first;
+            o->depth = node->depth;
+            o->floating = node->floating;
+            o->tree = node->tree ? node->tree : e;
         }
     }
 
@@ -526,10 +492,11 @@ static void box_draws_order_make(
     d->order_dirty = false;
     ecs_vec_clear(&d->order);
     ecs_vec_clear(&d->order_keys);
+    ecs_vec_clear(&d->order_nodes);
     ecs_vec_clear(&d->ordered_parents);
     ecs_vec_clear(&d->ordered_children);
     ecs_map_clear(&d->ordered);
-    ecs_map_clear(&d->order_z);
+    ecs_map_clear(&d->paths);
     box_draws_order_collect(world, d);
     count = ecs_vec_count(&d->order);
     if (count > 1) {
@@ -537,7 +504,6 @@ static void box_draws_order_make(
             box_draws_order_cmp);
     }
 
-    ecs_map_clear(&d->paths);
     ecs_map_clear(&d->ranks);
     ecs_map_clear(&d->parents);
 }
