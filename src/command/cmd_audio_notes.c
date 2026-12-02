@@ -9,15 +9,13 @@
  */
 
 #include "command.h"
+#include "../audio/module.h"
 #include "../audio/harmony.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <math.h>
 #include <limits.h>
 #include <string.h>
-
-/** Ticks of a beat of the time signature in a bar.beat.tick position */
-#define BOX_CMD_NOTES_TICKS (480)
 
 /** Notes a command collects at most, so a loop of a tiny clip stays bounded */
 #define BOX_CMD_NOTES_MAX (1 << 20)
@@ -52,16 +50,6 @@ typedef struct box_cmd_track_t {
     bool pitches;          /**< It plays more than one pitch */
 } box_cmd_track_t;
 
-/** The time signature and the length of the timeline */
-typedef struct box_cmd_meter_t {
-    int32_t beats;         /**< Beats per bar */
-    int32_t unit;          /**< Bottom of the time signature */
-    double beat;           /**< Quarter notes of a beat */
-    double bar;            /**< Quarter notes of a bar */
-    float tempo;           /**< Quarter notes per minute */
-    double length;         /**< Beats of the song, 0 for unknown */
-} box_cmd_meter_t;
-
 /** The bars a command covers */
 typedef struct box_cmd_bars_t {
     int32_t first;         /**< First bar, from 1 */
@@ -76,92 +64,6 @@ static const char *box_cmd_notes_drum_words[] = {
     "rim", "rimshot", "shaker", "tamb", "tambourine", "cowbell", "conga", "bongo", "clave",
     "kit", NULL
 };
-
-/** Get the time signature of the Song, else of the Transport, else 4/4 at 120.
- *
- * @param world The world
- * @return The meter
- */
-static box_cmd_meter_t box_cmd_notes_meter(
-    ecs_world_t *world)
-{
-    const Song *song = ecs_id(Song) ? ecs_singleton_get(world, Song) : NULL;
-    const Transport *tr = ecs_id(Transport) ? ecs_singleton_get(world, Transport) : NULL;
-    box_cmd_meter_t result = { .beats = 4, .unit = 4, .tempo = 120 };
-    if (song && song->title) {
-        result.beats = song->beats_per_bar;
-        result.unit = song->beat_unit;
-        result.tempo = song->tempo;
-        result.length = isfinite(song->beats) && song->beats > 0 ? song->beats : 0;
-    } else if (tr) {
-        result.beats = tr->beats_per_bar;
-        result.unit = tr->beat_unit;
-        result.tempo = tr->tempo;
-    }
-
-    result.beats = result.beats >= 1 && result.beats <= 64 ? result.beats : 4;
-    result.unit = result.unit >= 1 && result.unit <= 64 ? result.unit : 4;
-    result.beat = 4.0 / (double)result.unit;
-    result.bar = result.beat * (double)result.beats;
-
-    return result;
-}
-
-/** Get the ticks of a beat of the timeline from beat 0.
- *
- * @param m The meter
- * @param beat Beats on the timeline
- * @return Ticks, BOX_CMD_NOTES_TICKS per beat of the time signature
- */
-static int64_t box_cmd_notes_ticks(
-    const box_cmd_meter_t *m,
-    double beat)
-{
-    return (int64_t)llround(beat / m->beat * (double)BOX_CMD_NOTES_TICKS);
-}
-
-/** Get the bar of a beat of the timeline, from 1, the bar of its position.
- *
- * @param m The meter
- * @param beat Beats on the timeline
- * @return The bar
- */
-static int64_t box_cmd_notes_bar(
-    const box_cmd_meter_t *m,
-    double beat)
-{
-    int64_t ticks = box_cmd_notes_ticks(m, beat);
-    int64_t per_bar = (int64_t)m->beats * BOX_CMD_NOTES_TICKS;
-    int64_t bar = ticks >= 0 ? ticks / per_bar : -((-ticks + per_bar - 1) / per_bar);
-
-    return bar + 1;
-}
-
-/** Append the position of a beat: bar.beat.tick, or bar.beat without the ticks.
- *
- * @param buf The output
- * @param m The meter
- * @param beat Beats on the timeline
- * @param ticks Append the ticks
- */
-static void box_cmd_notes_pos(
-    ecs_strbuf_t *buf,
-    const box_cmd_meter_t *m,
-    double beat,
-    bool ticks)
-{
-    int64_t t = box_cmd_notes_ticks(m, beat);
-    int64_t per_bar = (int64_t)m->beats * BOX_CMD_NOTES_TICKS;
-    int64_t bar = box_cmd_notes_bar(m, beat) - 1;
-    int64_t rem = t - bar * per_bar;
-    if (ticks) {
-        ecs_strbuf_append(buf, "%lld.%lld.%03lld", (long long)(bar + 1),
-            (long long)(rem / BOX_CMD_NOTES_TICKS + 1), (long long)(rem % BOX_CMD_NOTES_TICKS));
-    } else {
-        ecs_strbuf_append(buf, "%lld.%lld", (long long)(bar + 1),
-            (long long)(rem / BOX_CMD_NOTES_TICKS + 1));
-    }
-}
 
 /** Get the greatest common divisor of two positive numbers.
  *
@@ -213,93 +115,6 @@ done:
     return;
 }
 
-/** Append the notes of one pass of a clip that start inside a placement.
- *
- * @param p The placement
- * @param clip The clip
- * @param base Beat of the timeline where the clip starts in the pass
- * @param pass_end Beat where the pass ends
- * @param limit Notes that start at or past this beat of the clip do not play
- * @param track Index of the track
- * @param out The notes
- */
-static void box_cmd_notes_pass(
-    const ClipPlacement *p,
-    const NoteClip *clip,
-    double base,
-    double pass_end,
-    double limit,
-    int32_t track,
-    ecs_vec_t *out)
-{
-    const Note *notes = ecs_vec_first(&clip->notes);
-    int32_t i, count = ecs_vec_count(&clip->notes);
-    double start = isfinite(p->start) ? p->start : 0.0;
-    double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
-    double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
-    double span = isfinite(p->duration) && p->duration > 0 ? p->duration : length - offset;
-    double end = start + (span > 0 ? span : 0.0), at, stop, duration;
-    float transpose = isfinite(p->transpose) ? p->transpose : 0.0f;
-    box_cmd_note_t *n;
-    for (i = 0; i < count && ecs_vec_count(out) < BOX_CMD_NOTES_MAX; i ++) {
-        if (!isfinite(notes[i].start) || !isfinite(notes[i].pitch) ||
-            (double)notes[i].start >= limit)
-        {
-            continue;
-        }
-
-        at = base + (double)notes[i].start;
-        if (at < start - BOX_CMD_NOTES_EPSILON || at >= end - BOX_CMD_NOTES_EPSILON) {
-            continue;
-        }
-
-        duration = isfinite(notes[i].duration) && notes[i].duration > 0 ?
-            (double)notes[i].duration : 0.0;
-        stop = at + duration;
-        stop = stop < pass_end ? stop : pass_end;
-        stop = stop < end ? stop : end;
-        n = ecs_vec_append_t(NULL, out, box_cmd_note_t);
-        *n = (box_cmd_note_t){ .start = at, .end = stop, .pitch = notes[i].pitch + transpose,
-            .velocity = isfinite(notes[i].velocity) ? notes[i].velocity : 0.0f,
-            .track = track };
-    }
-}
-
-/** Append the notes of a placement of a NoteClip, every pass of a loop.
- *
- * @param p The placement
- * @param clip The clip
- * @param track Index of the track
- * @param out The notes
- */
-static void box_cmd_notes_place(
-    const ClipPlacement *p,
-    const NoteClip *clip,
-    int32_t track,
-    ecs_vec_t *out)
-{
-    double start = isfinite(p->start) ? p->start : 0.0;
-    double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
-    double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
-    double span = isfinite(p->duration) && p->duration > 0 ? p->duration : length - offset;
-    double end = start + (span > 0 ? span : 0.0), step, phase, base;
-    int64_t k;
-    if (p->loop && length > 0) {
-        step = length > 1.0 / 64.0 ? length : 1.0 / 64.0;
-        phase = fmod(offset, step);
-        for (k = 0; ecs_vec_count(out) < BOX_CMD_NOTES_MAX; k ++) {
-            base = start - phase + (double)k * step;
-            if (base >= end) {
-                break;
-            }
-
-            box_cmd_notes_pass(p, clip, base, base + step, length, track, out);
-        }
-    } else {
-        box_cmd_notes_pass(p, clip, start - offset, INFINITY, INFINITY, track, out);
-    }
-}
-
 /** Append the notes of every enabled placement of a NoteClip on a track.
  *
  * @param world The world
@@ -308,30 +123,23 @@ static void box_cmd_notes_place(
  * @param out The notes
  */
 static void box_cmd_notes_collect(
-    ecs_world_t *world,
+    const ecs_world_t *world,
     ecs_entity_t track,
     int32_t index,
     ecs_vec_t *out)
 {
-    const ClipPlacement *p;
-    const NoteClip *clip;
+    ecs_vec_t placed = {0};
+    const box_audio_placed_note_t *p;
     int32_t i;
-    ecs_iter_t it = ecs_children(world, track);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            p = ecs_get(world, it.entities[i], ClipPlacement);
-            if (!p || ecs_has_id(world, it.entities[i], EcsDisabled) || !p->clip ||
-                !ecs_is_alive(world, p->clip))
-            {
-                continue;
-            }
-
-            clip = ecs_get(world, p->clip, NoteClip);
-            if (clip) {
-                box_cmd_notes_place(p, clip, index, out);
-            }
-        }
+    box_audio_track_notes(world, track, &placed, BOX_CMD_NOTES_MAX - ecs_vec_count(out));
+    p = ecs_vec_first(&placed);
+    for (i = 0; i < ecs_vec_count(&placed); i ++) {
+        *ecs_vec_append_t(NULL, out, box_cmd_note_t) = (box_cmd_note_t){
+            .start = p[i].start, .end = p[i].end, .pitch = p[i].pitch,
+            .velocity = p[i].velocity, .track = index };
     }
+
+    ecs_vec_fini_t(NULL, &placed, box_audio_placed_note_t);
 }
 
 /** Order notes by start, pitch, end, velocity and track.
@@ -556,7 +364,7 @@ done:
  */
 static void box_cmd_notes_default_bars(
     box_cmd_bars_t *bars,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_note_t *notes,
     int32_t count)
 {
@@ -606,7 +414,7 @@ static void box_cmd_notes_header(
     ecs_strbuf_t *buf,
     const char *what,
     const box_cmd_track_t *t,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_bars_t *bars,
     int32_t count)
 {
@@ -633,25 +441,25 @@ static void box_cmd_notes_header(
 static void box_cmd_notes_list(
     ecs_strbuf_t *buf,
     const box_cmd_track_t *t,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_bars_t *bars,
     const box_cmd_note_t *notes,
     int32_t count)
 {
-    char label[BOX_AUDIO_HARMONY_NAME * 2];
+    char label[BOX_AUDIO_HARMONY_NAME * 2], pos[48];
     int32_t bar, i = 0, listed, empty;
     int64_t b;
     ecs_strbuf_appendstr(buf, "; position bar.beat.tick (480 ticks a beat), length as a note "
         "value (1/4 a quarter note) or in beats, velocity 0..1");
-    while (i < count && box_cmd_notes_bar(m, notes[i].start) < bars->first) {
+    while (i < count && box_audio_signature_bar(m, notes[i].start) < bars->first) {
         i ++;
     }
 
     for (bar = bars->first; bar <= bars->last; bar ++) {
-        if (i >= count || box_cmd_notes_bar(m, notes[i].start) != bar) {
+        if (i >= count || box_audio_signature_bar(m, notes[i].start) != bar) {
             empty = bar;
             while (bar < bars->last &&
-                (i >= count || box_cmd_notes_bar(m, notes[i].start) > bar + 1))
+                (i >= count || box_audio_signature_bar(m, notes[i].start) > bar + 1))
             {
                 bar ++;
             }
@@ -667,13 +475,14 @@ static void box_cmd_notes_list(
 
         ecs_strbuf_append(buf, "\nbar %d:", bar);
         for (listed = 0; i < count; i ++, listed ++) {
-            b = box_cmd_notes_bar(m, notes[i].start);
+            b = box_audio_signature_bar(m, notes[i].start);
             if (b != bar) {
                 break;
             }
 
             ecs_strbuf_appendstr(buf, listed ? ", " : " ");
-            box_cmd_notes_pos(buf, m, notes[i].start, true);
+            box_audio_signature_pos(m, notes[i].start, BOX_AUDIO_POS_TICK, pos, sizeof(pos));
+            ecs_strbuf_appendstr(buf, pos);
             box_cmd_notes_label(t, notes[i].pitch, label);
             ecs_strbuf_append(buf, " %s ", label);
             box_cmd_notes_length(buf, notes[i].end - notes[i].start);
@@ -695,7 +504,7 @@ static void box_cmd_notes_list(
 static void box_cmd_notes_roll(
     ecs_strbuf_t *buf,
     const box_cmd_track_t *t,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_bars_t *bars,
     const box_cmd_note_t *notes,
     int32_t count)
@@ -768,7 +577,7 @@ char* box_cmd_audio_notes(
     int32_t argc,
     const char **argv)
 {
-    box_cmd_meter_t m = box_cmd_notes_meter(world);
+    box_audio_signature_t m = box_audio_signature_get(world);
     box_cmd_bars_t bars = {0};
     box_cmd_track_t t = {0};
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
@@ -809,12 +618,12 @@ char* box_cmd_audio_notes(
     box_cmd_notes_classify(world, &t, n, count, 0);
     box_cmd_notes_default_bars(&bars, &m, n, count);
     first = 0;
-    while (first < count && box_cmd_notes_bar(&m, n[first].start) < bars.first) {
+    while (first < count && box_audio_signature_bar(&m, n[first].start) < bars.first) {
         first ++;
     }
 
     last = first;
-    while (last < count && box_cmd_notes_bar(&m, n[last].start) <= bars.last) {
+    while (last < count && box_audio_signature_bar(&m, n[last].start) <= bars.last) {
         last ++;
     }
 
@@ -966,7 +775,7 @@ static box_audio_chord_t box_cmd_chords_span(
  * @return Whether to name a chord per beat
  */
 static bool box_cmd_chords_per_beat(
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_bars_t *bars,
     const box_cmd_note_t *notes,
     int32_t count,
@@ -1041,7 +850,7 @@ static void box_cmd_chords_set(
  */
 static void box_cmd_chords_list(
     ecs_strbuf_t *buf,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     const box_cmd_bars_t *bars,
     const box_cmd_note_t *notes,
     int32_t count,
@@ -1052,7 +861,7 @@ static void box_cmd_chords_list(
     double step = per_beat ? m->beat : m->bar, from = (double)(bars->first - 1) * m->bar;
     double to = (double)bars->last * m->bar, at, start = from;
     int32_t spans = (int32_t)llround((to - from) / step), i;
-    char name[BOX_AUDIO_HARMONY_NAME] = "", next[BOX_AUDIO_HARMONY_NAME] = "";
+    char name[BOX_AUDIO_HARMONY_NAME] = "", next[BOX_AUDIO_HARMONY_NAME] = "", pos[48];
     box_audio_chord_t c = {0}, cur = {0};
     box_audio_pcs_t set = 0;
     for (i = 0; i <= spans; i ++) {
@@ -1064,7 +873,8 @@ static void box_cmd_chords_list(
 
         if (i && (i == spans || ecs_os_strcmp(next, name))) {
             ecs_strbuf_appendstr(buf, "\n");
-            box_cmd_notes_pos(buf, m, start, false);
+            box_audio_signature_pos(m, start, BOX_AUDIO_POS_BEAT, pos, sizeof(pos));
+            ecs_strbuf_appendstr(buf, pos);
             ecs_strbuf_append(buf, " %s %.4g beats", name, at - start);
             if (cur.root >= 0) {
                 ecs_strbuf_appendstr(buf, ": ");
@@ -1147,7 +957,7 @@ static box_audio_key_t box_cmd_chords_key(
  */
 static void box_cmd_chords_outside(
     ecs_strbuf_t *buf,
-    const box_cmd_meter_t *m,
+    const box_audio_signature_t *m,
     box_audio_key_t key,
     const box_cmd_note_t *notes,
     int32_t count,
@@ -1156,7 +966,7 @@ static void box_cmd_chords_outside(
     double to)
 {
     box_audio_pcs_t scale = box_audio_key_scale(key);
-    char name[BOX_AUDIO_HARMONY_NAME];
+    char name[BOX_AUDIO_HARMONY_NAME], pos[48];
     int32_t i, pc, total, listed, outside = 0;
     box_audio_key_name(key, name);
     ecs_strbuf_append(buf, "\noutside %s:", name);
@@ -1180,7 +990,9 @@ static void box_cmd_chords_outside(
             total ++;
             if (listed < BOX_CMD_NOTES_OUTSIDE) {
                 ecs_strbuf_appendstr(buf, listed ++ ? ", " : " at ");
-                box_cmd_notes_pos(buf, m, notes[i].start, true);
+                box_audio_signature_pos(m, notes[i].start, BOX_AUDIO_POS_TICK, pos,
+                    sizeof(pos));
+                ecs_strbuf_appendstr(buf, pos);
             }
         }
 
@@ -1235,7 +1047,7 @@ char* box_cmd_audio_chords(
     int32_t argc,
     const char **argv)
 {
-    box_cmd_meter_t m = box_cmd_notes_meter(world);
+    box_audio_signature_t m = box_audio_signature_get(world);
     box_cmd_bars_t bars = {0};
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     ecs_vec_t tracks, notes;

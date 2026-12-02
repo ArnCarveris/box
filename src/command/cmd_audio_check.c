@@ -41,9 +41,6 @@
 /** Notes of a track the checks expand at most, so a loop of a tiny clip stays bounded */
 #define BOX_CMD_CHECK_NOTES_MAX (1 << 20)
 
-/** Ticks of a beat of the time signature in a bar.beat.tick position */
-#define BOX_CMD_CHECK_TICKS (480)
-
 /** Frames per second of the render of the dynamic checks, the rate of audio.render */
 #define BOX_CMD_CHECK_RATE (48000.0f)
 
@@ -89,15 +86,6 @@ typedef struct box_cmd_check_place_t {
     bool audio;             /**< The clip is an AudioClip */
 } box_cmd_check_place_t;
 
-/** A note placed on the timeline */
-typedef struct box_cmd_check_note_t {
-    double start;           /**< Beats on the timeline */
-    double end;             /**< Beats on the timeline, cut at the end of its pass */
-    float pitch;            /**< MIDI note, with the transpose of the placement */
-    ecs_entity_t clip;      /**< Its clip */
-    int32_t index;          /**< Index of the note in its clip */
-} box_cmd_check_note_t;
-
 /** What the checks know of the sound of an instrument */
 typedef struct box_cmd_check_sound_t {
     ecs_entity_t sound;     /**< The sound, 0 for none */
@@ -117,12 +105,8 @@ typedef struct box_cmd_check_cap_t {
 /** The state of a check */
 typedef struct box_cmd_check_t {
     ecs_world_t *world;     /**< The world */
-    int32_t beats;          /**< Beats per bar */
-    double beat;            /**< Quarter notes of a beat */
-    double bar;             /**< Quarter notes of a bar */
-    double length;          /**< Song.beats of the loaded song, 0 for none or unknown */
+    box_audio_signature_t sig; /**< The time signature and the loaded song */
     double end;             /**< Largest end of a placement */
-    bool song;              /**< A song is loaded */
     bool bars;              /**< bars=a..b was given */
     double from;            /**< First beat of the bars */
     double to;              /**< Beat after the bars, INFINITY without bars */
@@ -232,33 +216,6 @@ static void box_cmd_check_entities_fini(
     }
 
     ecs_vec_fini_t(NULL, v, box_cmd_check_entity_t);
-}
-
-/** Write the position of a beat: bar.beat, with .tick when it is off the beat.
- *
- * @param c The check
- * @param beat Beats on the timeline
- * @param out Receives the text
- * @param size Size of out
- */
-static void box_cmd_check_pos(
-    const box_cmd_check_t *c,
-    double beat,
-    char *out,
-    size_t size)
-{
-    int64_t t = (int64_t)llround(beat / c->beat * (double)BOX_CMD_CHECK_TICKS);
-    int64_t per_bar = (int64_t)c->beats * BOX_CMD_CHECK_TICKS;
-    int64_t bar = t >= 0 ? t / per_bar : -((-t + per_bar - 1) / per_bar);
-    int64_t rem = t - bar * per_bar;
-    if (rem % BOX_CMD_CHECK_TICKS) {
-        snprintf(out, size, "%lld.%lld.%03lld", (long long)(bar + 1),
-            (long long)(rem / BOX_CMD_CHECK_TICKS + 1),
-            (long long)(rem % BOX_CMD_CHECK_TICKS));
-    } else {
-        snprintf(out, size, "%lld.%lld", (long long)(bar + 1),
-            (long long)(rem / BOX_CMD_CHECK_TICKS + 1));
-    }
 }
 
 /** Add a finding: its level, its check, where it is and what it is with a hint.
@@ -413,25 +370,6 @@ done:
     return;
 }
 
-/** Get the beats a placement covers.
- *
- * @param p The placement
- * @param length Length of its clip, 0 when unknown
- * @param start Receives its first beat
- * @param end Receives the beat after its last one
- */
-static void box_cmd_check_span(
-    const ClipPlacement *p,
-    double length,
-    double *start,
-    double *end)
-{
-    double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
-    double span = isfinite(p->duration) && p->duration > 0 ? p->duration : length - offset;
-    *start = isfinite(p->start) ? p->start : 0.0;
-    *end = *start + (span > 0 ? span : 0.0);
-}
-
 /** Order placements by start, then by entity.
  *
  * @param a A placement
@@ -483,7 +421,7 @@ static void box_cmd_check_places(
             box_cmd_check_place_t *out_p = ecs_vec_append_t(NULL, out, box_cmd_check_place_t);
             *out_p = (box_cmd_check_place_t){ .e = it.entities[i], .p = *p, .clip = p->clip,
                 .notes = nc != NULL, .audio = ac != NULL };
-            box_cmd_check_span(p, length, &out_p->start, &out_p->end);
+            box_audio_placement_bounds(p, length, &out_p->start, &out_p->end);
             c->end = out_p->end > c->end ? out_p->end : c->end;
         }
     }
@@ -491,82 +429,6 @@ static void box_cmd_check_places(
     if (ecs_vec_count(out) > 1) {
         qsort(ecs_vec_first(out), (size_t)ecs_vec_count(out), sizeof(box_cmd_check_place_t),
             box_cmd_check_place_cmp);
-    }
-}
-
-/** Append the notes of one pass of a clip that start inside a placement.
- *
- * @param place The placement
- * @param clip The clip
- * @param base Beat of the timeline where the clip starts in the pass
- * @param pass_end Beat where the pass ends
- * @param limit Notes that start at or past this beat of the clip do not play
- * @param out The notes, box_cmd_check_note_t
- */
-static void box_cmd_check_pass(
-    const box_cmd_check_place_t *place,
-    const NoteClip *clip,
-    double base,
-    double pass_end,
-    double limit,
-    ecs_vec_t *out)
-{
-    const Note *notes = ecs_vec_first(&clip->notes);
-    int32_t i, count = ecs_vec_count(&clip->notes);
-    float transpose = isfinite(place->p.transpose) ? place->p.transpose : 0.0f;
-    double at, stop;
-    for (i = 0; i < count && ecs_vec_count(out) < BOX_CMD_CHECK_NOTES_MAX; i ++) {
-        if (!isfinite(notes[i].start) || !isfinite(notes[i].pitch) ||
-            (double)notes[i].start >= limit)
-        {
-            continue;
-        }
-
-        at = base + (double)notes[i].start;
-        if (at < place->start - BOX_CMD_CHECK_EPSILON ||
-            at >= place->end - BOX_CMD_CHECK_EPSILON)
-        {
-            continue;
-        }
-
-        stop = at + (isfinite(notes[i].duration) && notes[i].duration > 0 ?
-            (double)notes[i].duration : 0.0);
-        stop = stop < pass_end ? stop : pass_end;
-        stop = stop < place->end ? stop : place->end;
-        *ecs_vec_append_t(NULL, out, box_cmd_check_note_t) = (box_cmd_check_note_t){
-            .start = at, .end = stop, .pitch = notes[i].pitch + transpose,
-            .clip = place->clip, .index = i };
-    }
-}
-
-/** Append the notes of a placement of a NoteClip, every pass of a loop.
- *
- * @param place The placement
- * @param clip The clip
- * @param out The notes, box_cmd_check_note_t
- */
-static void box_cmd_check_expand(
-    const box_cmd_check_place_t *place,
-    const NoteClip *clip,
-    ecs_vec_t *out)
-{
-    double offset = isfinite(place->p.offset) && place->p.offset > 0 ? place->p.offset : 0.0;
-    double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
-    double step, phase, base;
-    int64_t k;
-    if (place->p.loop && length > 0) {
-        step = length > 1.0 / 64.0 ? length : 1.0 / 64.0;
-        phase = fmod(offset, step);
-        for (k = 0; ecs_vec_count(out) < BOX_CMD_CHECK_NOTES_MAX; k ++) {
-            base = place->start - phase + (double)k * step;
-            if (base >= place->end) {
-                break;
-            }
-
-            box_cmd_check_pass(place, clip, base, base + step, length, out);
-        }
-    } else {
-        box_cmd_check_pass(place, clip, place->start - offset, INFINITY, INFINITY, out);
     }
 }
 
@@ -603,7 +465,7 @@ static void box_cmd_check_clip_notes(
             continue;
         }
 
-        box_cmd_check_pos(c, at, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, at, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         snprintf(where, sizeof(where), "track %s, clip %s, note %d at %s", track, cpath, i, pos);
         ratio = pow(2.0, ((double)pitch - (double)sound->root) / 12.0);
         f = sound->frequency * (ratio > BOX_CMD_CHECK_RATIO_MAX ? BOX_CMD_CHECK_RATIO_MAX :
@@ -658,7 +520,7 @@ static int box_cmd_check_pitch_cmp(
     const void *a,
     const void *b)
 {
-    const box_cmd_check_note_t *x = a, *y = b;
+    const box_audio_placed_note_t *x = a, *y = b;
     int result = (x->pitch > y->pitch) - (x->pitch < y->pitch);
     result = result ? result : (x->start > y->start) - (x->start < y->start);
     result = result ? result : (x->clip > y->clip) - (x->clip < y->clip);
@@ -676,7 +538,7 @@ static int box_cmd_check_start_cmp(
     const void *a,
     const void *b)
 {
-    const box_cmd_check_note_t *x = a, *y = b;
+    const box_audio_placed_note_t *x = a, *y = b;
     int result = (x->start > y->start) - (x->start < y->start);
     result = result ? result : (x->pitch > y->pitch) - (x->pitch < y->pitch);
     result = result ? result : (x->clip > y->clip) - (x->clip < y->clip);
@@ -695,13 +557,13 @@ static int box_cmd_check_start_cmp(
 static void box_cmd_check_note_where(
     const box_cmd_check_t *c,
     const char *track,
-    const box_cmd_check_note_t *n,
+    const box_audio_placed_note_t *n,
     char *out,
     size_t size)
 {
     char pos[48];
     char *clip = ecs_get_path(c->world, n->clip);
-    box_cmd_check_pos(c, n->start, pos, sizeof(pos));
+    box_audio_signature_pos(&c->sig, n->start, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
     snprintf(out, size, "track %s, clip %s, note %d at %s", track, clip, n->index, pos);
     ecs_os_free(clip);
 }
@@ -711,7 +573,7 @@ static void box_cmd_check_note_where(
  *
  * @param c The check
  * @param track Path of the track
- * @param notes The notes, box_cmd_check_note_t, reordered
+ * @param notes The notes, box_audio_placed_note_t, reordered
  * @param legato The instrument plays a mono voice
  */
 static void box_cmd_check_overlaps(
@@ -720,18 +582,19 @@ static void box_cmd_check_overlaps(
     ecs_vec_t *notes,
     bool legato)
 {
-    box_cmd_check_note_t *n = ecs_vec_first(notes);
+    box_audio_placed_note_t *n = ecs_vec_first(notes);
     int32_t i, count = ecs_vec_count(notes), held = -1;
     box_cmd_check_cap_t same = {0}, glide = {0};
     char where[512], pos[48];
-    qsort(n, (size_t)count, sizeof(box_cmd_check_note_t), box_cmd_check_pitch_cmp);
+    qsort(n, (size_t)count, sizeof(box_audio_placed_note_t), box_cmd_check_pitch_cmp);
     for (i = 0; i < count; i ++) {
         if (held >= 0 && n[held].pitch == n[i].pitch &&
             n[i].start < n[held].end - BOX_CMD_CHECK_EPSILON && box_cmd_check_in(c, n[i].start))
         {
             if (box_cmd_check_cap(&same)) {
                 box_cmd_check_note_where(c, track, &n[i], where, sizeof(where));
-                box_cmd_check_pos(c, n[held].end, pos, sizeof(pos));
+                box_audio_signature_pos(&c->sig, n[held].end, BOX_AUDIO_POS_OFF_BEAT,
+                    pos, sizeof(pos));
                 box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "note-overlap", where,
                     "starts while note %d of the same pitch %g holds until %s, so the pitch "
                     "doubles or cuts off; shorten one of them", n[held].index,
@@ -749,7 +612,7 @@ static void box_cmd_check_overlaps(
         goto done;
     }
 
-    qsort(n, (size_t)count, sizeof(box_cmd_check_note_t), box_cmd_check_start_cmp);
+    qsort(n, (size_t)count, sizeof(box_audio_placed_note_t), box_cmd_check_start_cmp);
     held = -1;
     for (i = 0; i < count; i ++) {
         if (held >= 0 && n[i].pitch != n[held].pitch &&
@@ -779,33 +642,33 @@ done:
  *
  * @param c The check
  * @param track Path of the track
- * @param notes The notes, box_cmd_check_note_t
+ * @param notes The notes, box_audio_placed_note_t
  */
 static void box_cmd_check_late_notes(
     box_cmd_check_t *c,
     const char *track,
     const ecs_vec_t *notes)
 {
-    const box_cmd_check_note_t *n = ecs_vec_first(notes);
+    const box_audio_placed_note_t *n = ecs_vec_first(notes);
     int32_t i;
     box_cmd_check_cap_t late = {0};
     char where[512], pos[48];
     bool sounding = false;
     for (i = 0; i < ecs_vec_count(notes); i ++) {
-        double to = c->bars ? c->to : (c->length > 0 ? c->length : INFINITY);
+        double to = c->bars ? c->to : (c->sig.length > 0 ? c->sig.length : INFINITY);
         sounding |= n[i].start >= (c->bars ? c->from : 0) - BOX_CMD_CHECK_EPSILON &&
             n[i].start < to - BOX_CMD_CHECK_EPSILON;
-        if (!(c->length > 0) || n[i].start < c->length - BOX_CMD_CHECK_EPSILON ||
+        if (!(c->sig.length > 0) || n[i].start < c->sig.length - BOX_CMD_CHECK_EPSILON ||
             !box_cmd_check_in(c, n[i].start) || !box_cmd_check_cap(&late))
         {
             continue;
         }
 
         box_cmd_check_note_where(c, track, &n[i], where, sizeof(where));
-        box_cmd_check_pos(c, c->length, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, c->sig.length, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "note-late", where,
             "starts after the end of the song at %s (Song.beats %g), so it never plays; move "
-            "it or lengthen the song", pos, c->length);
+            "it or lengthen the song", pos, c->sig.length);
     }
 
     box_cmd_check_cap_end(c, &late, BOX_CMD_CHECK_WARNING, "note-late", track);
@@ -831,28 +694,29 @@ static void box_cmd_check_track_clips(
     char where[512], pos[48], end[48];
     for (i = 0; i < ecs_vec_count(places); i ++) {
         char *clip = ecs_get_path(c->world, p[i].clip);
-        box_cmd_check_pos(c, p[i].start, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, p[i].start, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         snprintf(where, sizeof(where), "track %s, clip %s at %s", track, clip, pos);
         if ((p[i].notes || p[i].audio) && held >= 0 &&
             p[i].start < p[held].end - BOX_CMD_CHECK_EPSILON && box_cmd_check_in(c, p[i].start)
             && box_cmd_check_cap(&overlap))
         {
             char *other = ecs_get_path(c->world, p[held].clip);
-            box_cmd_check_pos(c, p[held].end, end, sizeof(end));
+            box_audio_signature_pos(&c->sig, p[held].end, BOX_AUDIO_POS_OFF_BEAT, end, sizeof(end));
             box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "clip-overlap", where,
                 "starts while clip %s plays until %s, so both play at once; move or shorten "
                 "one of them", other, end);
             ecs_os_free(other);
         }
 
-        if (c->length > 0 && p[i].end > c->length + BOX_CMD_CHECK_EPSILON &&
+        if (c->sig.length > 0 && p[i].end > c->sig.length + BOX_CMD_CHECK_EPSILON &&
             box_cmd_check_in(c, p[i].start) && box_cmd_check_cap(&late))
         {
-            box_cmd_check_pos(c, p[i].end, end, sizeof(end));
-            box_cmd_check_pos(c, c->length, pos, sizeof(pos));
+            box_audio_signature_pos(&c->sig, p[i].end, BOX_AUDIO_POS_OFF_BEAT, end, sizeof(end));
+            box_audio_signature_pos(&c->sig, c->sig.length, BOX_AUDIO_POS_OFF_BEAT,
+                pos, sizeof(pos));
             box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "clip-late", where,
                 "runs until %s, past the end of the song at %s (Song.beats %g); shorten it or "
-                "lengthen the song", end, pos, c->length);
+                "lengthen the song", end, pos, c->sig.length);
         }
 
         if ((p[i].notes || p[i].audio) && (held < 0 || p[i].end > p[held].end)) {
@@ -914,7 +778,8 @@ static void box_cmd_check_track(
             continue;
         }
 
-        box_cmd_check_expand(&p[i], ecs_get(world, p[i].clip, NoteClip), &notes);
+        box_audio_placement_notes(p[i].e, &p[i].p, ecs_get(world, p[i].clip, NoteClip), &notes,
+            BOX_CMD_CHECK_NOTES_MAX);
         for (k = 0; k < ecs_vec_count(&clips) && !seen; k ++) {
             seen = ecs_vec_get_t(&clips, ecs_entity_t, k)[0] == p[i].clip;
         }
@@ -933,7 +798,7 @@ static void box_cmd_check_track(
     box_cmd_check_late_notes(c, path, &notes);
     box_cmd_check_overlaps(c, path, &notes, sound.legato);
     ecs_vec_fini_t(NULL, &places, box_cmd_check_place_t);
-    ecs_vec_fini_t(NULL, &notes, box_cmd_check_note_t);
+    ecs_vec_fini_t(NULL, &notes, box_audio_placed_note_t);
     ecs_vec_fini_t(NULL, &clips, ecs_entity_t);
 }
 
@@ -1400,7 +1265,8 @@ static void box_cmd_check_play_buses(
         const box_cmd_check_meter_t *m = &p->meters[i];
         const char *kind = m->track ? "track" : "bus";
         if (m->clip_beat >= 0) {
-            box_cmd_check_pos(c, m->clip_beat, pos, sizeof(pos));
+            box_audio_signature_pos(&c->sig, m->clip_beat, BOX_AUDIO_POS_OFF_BEAT,
+                pos, sizeof(pos));
             snprintf(where, sizeof(where), "%s %s at %s", kind, m->path, pos);
             box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "bus-clip", where,
                 "its output peaks at %+.1f dBFS before the master limiter; lower its volume "
@@ -1430,9 +1296,9 @@ static void box_cmd_check_play_report(
     char where[512], pos[48], peak[48];
     float lufs = box_audio_loudness_meter_integrated(&p->loudness);
     int32_t i;
-    box_cmd_check_pos(c, p->voices_beat, peak, sizeof(peak));
+    box_audio_signature_pos(&c->sig, p->voices_beat, BOX_AUDIO_POS_OFF_BEAT, peak, sizeof(peak));
     if (p->stolen > p->stolen_start) {
-        box_cmd_check_pos(c, p->steal_beat, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, p->steal_beat, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         snprintf(where, sizeof(where), "song at %s", pos);
         box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "voice-steal", where,
             "%lld voices stolen from here on, at the voice cap of 64 (peak %d voices at %s); "
@@ -1442,7 +1308,7 @@ static void box_cmd_check_play_report(
     }
 
     if (p->refused > p->refused_start) {
-        box_cmd_check_pos(c, p->refuse_beat, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, p->refuse_beat, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         snprintf(where, sizeof(where), "song at %s", pos);
         box_cmd_check_add(c, BOX_CMD_CHECK_WARNING, "voice-refused", where,
             "%lld plays refused from here on: every voice at the cap had a higher priority; "
@@ -1466,7 +1332,7 @@ static void box_cmd_check_play_report(
     box_cmd_check_play_buses(c, p);
     if (p->master > BOX_CMD_CHECK_LIMITER) {
         double db = 20.0 * log10((double)p->master / BOX_CMD_CHECK_LIMITER);
-        box_cmd_check_pos(c, p->master_beat, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, p->master_beat, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
         snprintf(where, sizeof(where), "master at %s", pos);
         box_cmd_check_add(c, db > BOX_CMD_CHECK_LIMITER_DB ? BOX_CMD_CHECK_WARNING :
             BOX_CMD_CHECK_INFO, "limiter", where,
@@ -1499,7 +1365,7 @@ static int box_cmd_check_play(
     box_cmd_check_play_t play;
     box_cmd_audio_probe_t probe = { .frames = box_cmd_check_play_frames,
         .frame = box_cmd_check_play_frame, .ctx = &play };
-    double to = c->bars ? c->to : (c->length > 0 ? c->length : c->end);
+    double to = c->bars ? c->to : (c->sig.length > 0 ? c->sig.length : c->end);
     char option[96], pos[48];
     const char *options[1] = { option };
     char *failed = NULL;
@@ -1520,10 +1386,12 @@ static int box_cmd_check_play(
     } else if (!result) {
         box_cmd_check_play_report(c, &play);
         lufs = box_audio_loudness_meter_integrated(&play.loudness);
-        box_cmd_check_pos(c, play.voices_beat, pos, sizeof(pos));
+        box_audio_signature_pos(&c->sig, play.voices_beat, BOX_AUDIO_POS_OFF_BEAT,
+            pos, sizeof(pos));
         ecs_strbuf_append(summary, "; played bars %d..%d: peak %d voices at %s, master peak "
-            "%.1f dBFS, %.1f LUFS", (int32_t)floor(c->from / c->bar + BOX_CMD_CHECK_EPSILON) + 1,
-            (int32_t)ceil(to / c->bar - BOX_CMD_CHECK_EPSILON), play.voices, pos,
+            "%.1f dBFS, %.1f LUFS",
+            (int32_t)floor(c->from / c->sig.bar + BOX_CMD_CHECK_EPSILON) + 1,
+            (int32_t)ceil(to / c->sig.bar - BOX_CMD_CHECK_EPSILON), play.voices, pos,
             play.master > 0 ? 20.0 * log10((double)play.master) :
             (double)BOX_AUDIO_ANALYZE_FLOOR, (double)lufs);
     }
@@ -1580,8 +1448,8 @@ static int box_cmd_check_args(
         c->bars = true;
         c->first_bar = (int32_t)a;
         c->last_bar = (int32_t)b;
-        c->from = (double)(a - 1) * c->bar;
-        c->to = (double)b * c->bar;
+        c->from = (double)(a - 1) * c->sig.bar;
+        c->to = (double)b * c->sig.bar;
     }
 
     result = 0;
@@ -1598,24 +1466,8 @@ static void box_cmd_check_init(
     ecs_world_t *world,
     box_cmd_check_t *c)
 {
-    const Song *song = ecs_singleton_get(world, Song);
-    const Transport *tr = ecs_singleton_get(world, Transport);
-    int32_t unit = 4;
-    *c = (box_cmd_check_t){ .world = world, .beats = 4, .to = INFINITY };
-    if (song && song->title) {
-        c->song = true;
-        c->beats = song->beats_per_bar;
-        unit = song->beat_unit;
-        c->length = isfinite(song->beats) && song->beats > 0 ? song->beats : 0;
-    } else if (tr) {
-        c->beats = tr->beats_per_bar;
-        unit = tr->beat_unit;
-    }
-
-    c->beats = c->beats >= 1 && c->beats <= 64 ? c->beats : 4;
-    unit = unit >= 1 && unit <= 64 ? unit : 4;
-    c->beat = 4.0 / (double)unit;
-    c->bar = c->beat * (double)c->beats;
+    *c = (box_cmd_check_t){ .world = world, .sig = box_audio_signature_get(world),
+        .to = INFINITY };
 }
 
 /** Free a check.
@@ -1687,7 +1539,7 @@ char* box_cmd_audio_check(
     box_cmd_check_lanes(&c);
     if (!dynamic) {
         ecs_strbuf_appendstr(&summary, " (static checks only)");
-    } else if (!c.song && !ecs_vec_count(&tracks)) {
+    } else if (!c.sig.song && !ecs_vec_count(&tracks)) {
         ecs_strbuf_appendstr(&summary, "; no song and no tracks to play");
     } else if (box_cmd_check_play(&c, &summary)) {
         ecs_strbuf_reset(&summary);

@@ -25,6 +25,10 @@
 /** Beats two segments may differ by at their seam and still follow each other */
 #define BOX_AUDIO_SEQ_SEAM 1e-9
 
+/** Margin of a note start compared with the bounds of its placement, for floats written in a
+ * script */
+#define BOX_AUDIO_SEQ_EPSILON 1e-6
+
 /** Largest swing of a track */
 #define BOX_AUDIO_SEQ_SWING_MAX 0.75
 
@@ -186,23 +190,130 @@ static void box_audio_clip_free(
     ecs_os_free(clip);
 }
 
-/** Get the beats a placement lasts: its duration, or with 0 the length of its clip minus its
- * offset.
- *
- * @param p The placement
- * @param clip The sorted copy of its clip, NULL for none
- * @return Beats, at least 0
- */
-static double box_audio_placement_span(
+bool box_audio_placement_bounds(
     const ClipPlacement *p,
-    const box_audio_clip_t *clip)
+    double length,
+    double *start,
+    double *end)
 {
     double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
-    double result = isfinite(p->duration) && p->duration > 0 ? p->duration :
-        (clip ? clip->length - offset : 0.0);
+    double span = isfinite(p->duration) && p->duration > 0 ? p->duration : length - offset;
+    span = span > 0 ? (span < BOX_AUDIO_SEQ_BEAT_MAX ? span : BOX_AUDIO_SEQ_BEAT_MAX) : 0.0;
+    *start = box_audio_seq_beat(p->start);
+    *end = *start + span;
 
-    return result > 0 ? (result < BOX_AUDIO_SEQ_BEAT_MAX ? result : BOX_AUDIO_SEQ_BEAT_MAX) :
-        0.0;
+    return span > 0;
+}
+
+/** Append the notes of one pass of a clip that start inside a placement.
+ *
+ * @param placement The entity with ClipPlacement
+ * @param p The placement
+ * @param clip The clip
+ * @param base Beat of the timeline where the clip starts in the pass
+ * @param pass_end Beat where the pass ends
+ * @param limit Notes that start at or past this beat of the clip do not play
+ * @param out The notes, box_audio_placed_note_t
+ * @param max Notes out holds at most
+ */
+static void box_audio_placement_pass(
+    ecs_entity_t placement,
+    const ClipPlacement *p,
+    const NoteClip *clip,
+    double base,
+    double pass_end,
+    double limit,
+    ecs_vec_t *out,
+    int32_t max)
+{
+    const Note *notes = ecs_vec_first(&clip->notes);
+    int32_t i, count = ecs_vec_count(&clip->notes);
+    double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
+    float transpose = isfinite(p->transpose) ? p->transpose : 0.0f;
+    double start, end, at, stop;
+    box_audio_placement_bounds(p, length, &start, &end);
+    for (i = 0; i < count && ecs_vec_count(out) < max; i ++) {
+        const Note *n = &notes[i];
+        if (!isfinite(n->start) || n->start < 0 || !isfinite(n->pitch) ||
+            (double)n->start >= limit)
+        {
+            continue;
+        }
+
+        at = base + (double)n->start;
+        if (at < start - BOX_AUDIO_SEQ_EPSILON || at >= end - BOX_AUDIO_SEQ_EPSILON) {
+            continue;
+        }
+
+        stop = at + (isfinite(n->duration) && n->duration > 0 ? (double)n->duration : 0.0);
+        stop = stop < pass_end ? stop : pass_end;
+        stop = stop < end ? stop : end;
+        *ecs_vec_append_t(NULL, out, box_audio_placed_note_t) = (box_audio_placed_note_t){
+            .start = at, .end = stop, .pitch = n->pitch + transpose,
+            .velocity = isfinite(n->velocity) ? n->velocity : 0.0f,
+            .placement = placement, .clip = p->clip, .index = i };
+    }
+}
+
+void box_audio_placement_notes(
+    ecs_entity_t placement,
+    const ClipPlacement *p,
+    const NoteClip *clip,
+    ecs_vec_t *out,
+    int32_t max)
+{
+    double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
+    double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
+    double start, end, step, phase, base;
+    int64_t k;
+    if (!box_audio_placement_bounds(p, length, &start, &end)) {
+        goto done;
+    }
+
+    if (p->loop && length > 0) {
+        step = length > BOX_AUDIO_CLIP_LENGTH_MIN ? length : BOX_AUDIO_CLIP_LENGTH_MIN;
+        phase = fmod(offset, step);
+        for (k = 0; ecs_vec_count(out) < max; k ++) {
+            base = start - phase + (double)k * step;
+            if (base >= end) {
+                break;
+            }
+
+            box_audio_placement_pass(placement, p, clip, base, base + step, length, out, max);
+        }
+    } else {
+        box_audio_placement_pass(placement, p, clip, start - offset, INFINITY, INFINITY, out,
+            max);
+    }
+
+done:
+    return;
+}
+
+void box_audio_track_notes(
+    const ecs_world_t *world,
+    ecs_entity_t track,
+    ecs_vec_t *out,
+    int32_t max)
+{
+    int32_t i;
+    ecs_iter_t it = ecs_children(world, track);
+    while (ecs_children_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            const ClipPlacement *p = ecs_get(world, it.entities[i], ClipPlacement);
+            const NoteClip *clip;
+            if (!p || ecs_has_id(world, it.entities[i], EcsDisabled) || !p->clip ||
+                !ecs_is_alive(world, p->clip))
+            {
+                continue;
+            }
+
+            clip = ecs_get(world, p->clip, NoteClip);
+            if (clip) {
+                box_audio_placement_notes(it.entities[i], p, clip, out, max);
+            }
+        }
+    }
 }
 
 /** Order placements by start.
@@ -277,20 +388,20 @@ static void box_audio_sequencer_index(
             ecs_entity_t track = ecs_get_parent(world, it.entities[i]);
             const box_audio_placement_t *prev;
             box_audio_placement_t *e;
-            double start, span;
+            const box_audio_clip_t *clip;
+            double start, end;
             if (!track || !ecs_has(world, track, Track)) {
                 continue;
             }
 
-            start = box_audio_seq_beat(p[i].start);
-            span = box_audio_placement_span(&p[i], box_audio_clip_get(world, seq, p[i].clip));
-            if (!(span > 0)) {
+            clip = box_audio_clip_get(world, seq, p[i].clip);
+            if (!box_audio_placement_bounds(&p[i], clip ? clip->length : 0.0, &start, &end)) {
                 continue;
             }
 
             e = ecs_vec_append_t(NULL, &seq->index, box_audio_placement_t);
             *e = (box_audio_placement_t){ .entity = it.entities[i], .track = track,
-                .start = start, .end = start + span, .scanned = -INFINITY };
+                .start = start, .end = end, .scanned = -INFINITY };
             prev = bsearch(e, ecs_vec_first(&seq->scans), (size_t)ecs_vec_count(&seq->scans),
                 sizeof(box_audio_placement_t), box_audio_placement_compare_entity);
             if (prev) {

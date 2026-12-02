@@ -366,6 +366,118 @@ void box_audio_note_dup(
 void box_audio_note_fini(
     Note *note);
 
+/** Ticks of a beat of the time signature in a bar.beat.tick position */
+#define BOX_AUDIO_POS_TICKS (480)
+
+/** The time signature of the loaded song, else of the Transport */
+typedef struct box_audio_signature_t {
+    int32_t beats;          /**< Beats per bar, 1..64 */
+    int32_t unit;           /**< Bottom of the time signature, 1..64 */
+    double beat;            /**< Quarter notes of a beat */
+    double bar;             /**< Quarter notes of a bar */
+    float tempo;            /**< Quarter notes per minute */
+    double length;          /**< Song.beats of the loaded song, 0 for none or unknown */
+    bool song;              /**< A song is loaded */
+} box_audio_signature_t;
+
+/** How a position of a beat shows its ticks */
+typedef enum box_audio_pos_ticks_t {
+    BOX_AUDIO_POS_BEAT = 0,     /**< bar.beat */
+    BOX_AUDIO_POS_TICK = 1,     /**< bar.beat.tick */
+    BOX_AUDIO_POS_OFF_BEAT = 2  /**< bar.beat.tick when off the beat, else bar.beat */
+} box_audio_pos_ticks_t;
+
+/** Get the time signature of the loaded song, else of the Transport, else 4/4 at 120. A top
+ * or bottom outside 1..64 is 4.
+ *
+ * @param world The world
+ * @return The time signature
+ */
+box_audio_signature_t box_audio_signature_get(
+    const ecs_world_t *world);
+
+/** Get the bar of a beat of the timeline, from 1, the bar of its bar.beat.tick position.
+ *
+ * @param sig The time signature
+ * @param beat Beats on the timeline
+ * @return The bar
+ */
+int64_t box_audio_signature_bar(
+    const box_audio_signature_t *sig,
+    double beat);
+
+/** Write the position of a beat of the timeline: bar.beat.tick from 1, with
+ * BOX_AUDIO_POS_TICKS ticks per beat of the time signature.
+ *
+ * @param sig The time signature
+ * @param beat Beats on the timeline
+ * @param ticks How it shows the ticks
+ * @param out Receives the text
+ * @param size Size of out
+ */
+void box_audio_signature_pos(
+    const box_audio_signature_t *sig,
+    double beat,
+    box_audio_pos_ticks_t ticks,
+    char *out,
+    size_t size);
+
+/** A note of a NoteClip placed on the timeline */
+typedef struct box_audio_placed_note_t {
+    double start;           /**< Beats on the timeline */
+    double end;             /**< Beats on the timeline, cut at the end of its pass */
+    float pitch;            /**< MIDI note, with the transpose of the placement */
+    float velocity;         /**< 0..1 */
+    ecs_entity_t placement; /**< The entity with ClipPlacement */
+    ecs_entity_t clip;      /**< Its clip */
+    int32_t index;          /**< Index of the note in its clip */
+} box_audio_placed_note_t;
+
+/** Get the beats a placement covers: from its start for its duration, or with 0 for the
+ * length of its clip minus its offset, as the sequencer plays it.
+ *
+ * @param p The placement
+ * @param length Length of its clip, 0 when unknown
+ * @param start Receives its first beat
+ * @param end Receives the beat after its last one
+ * @return Whether it covers a beat
+ */
+bool box_audio_placement_bounds(
+    const ClipPlacement *p,
+    double length,
+    double *start,
+    double *end);
+
+/** Append the notes a placement of a NoteClip plays, every pass of a loop, by their programmed
+ * beat, before swing and humanize.
+ *
+ * @param placement The entity with ClipPlacement
+ * @param p Its placement
+ * @param clip Its clip
+ * @param out The notes, box_audio_placed_note_t
+ * @param max Notes out holds at most
+ */
+void box_audio_placement_notes(
+    ecs_entity_t placement,
+    const ClipPlacement *p,
+    const NoteClip *clip,
+    ecs_vec_t *out,
+    int32_t max);
+
+/** Append the notes of every enabled placement of a NoteClip on a track, as
+ * box_audio_placement_notes.
+ *
+ * @param world The world
+ * @param track The track
+ * @param out The notes, box_audio_placed_note_t
+ * @param max Notes out holds at most
+ */
+void box_audio_track_notes(
+    const ecs_world_t *world,
+    ecs_entity_t track,
+    ecs_vec_t *out,
+    int32_t max);
+
 /** Register the observers and the timeline hook of the clips and tracks.
  *
  * @param world The world
