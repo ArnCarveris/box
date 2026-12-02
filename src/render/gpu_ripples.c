@@ -1143,15 +1143,6 @@ void box_gpu_ripples_uniforms(
     ecs_os_memcpy_n(u->ripple_c, r->c, uint32_t, 4);
 }
 
-WGPUTextureView box_gpu_ripples_flow_view(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v)
-{
-    const box_gpu_ripple_field_t *field = box_gpu_ripples_of_view(gpu, v);
-
-    return field && field->velocity_view ? field->velocity_view : gpu->ripples->none_flow_view;
-}
-
 /** What box_gpu_ripples_read copies */
 typedef enum box_gpu_ripple_read_t {
     BoxGpuRipplesReadHeights,       /**< The heights */

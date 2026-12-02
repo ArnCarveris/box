@@ -678,7 +678,17 @@ WGPUBuffer box_gpu_light_binding(
     return b ? b->buffer : gpu->no_lights;
 }
 
-void box_gpu_light_cluster_with(
+/** Record the cluster pass of a view with explicit buffers, when it has point or spot lights or
+ * reflection probes.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param v The view
+ * @param uniforms Buffer with the uniforms of the view
+ * @param offset Byte offset of the uniforms in the buffer
+ * @param clusters Cluster buffer the pass writes
+ */
+static void box_gpu_light_cluster_with(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const box_render_view_t *v,

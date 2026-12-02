@@ -246,17 +246,6 @@ void box_gpu_error_capture_end(void);
 bool box_gpu_error_capture_take(
     WGPUStringView message);
 
-/** Format a wgpu validation error as one line: the causes it lists below its "Caused by:"
- * line, joined by ": ".
- *
- * @param text The error
- * @param length Bytes of the error
- * @return The line, which the caller frees
- */
-char* box_gpu_pipeline_message(
-    const char *text,
-    int32_t length);
-
 /** Add the pending counters to the counters the main thread reads, under the lock once.
  *
  * @param gpu The backend
@@ -850,13 +839,6 @@ void box_gpu_volume_init(
  */
 void box_gpu_volume_fini(
     box_gpu_t *gpu);
-
-/** Release a probe volume: its buffers, bind groups and the volume.
- *
- * @param v The volume
- */
-void box_gpu_volume_free(
-    box_gpu_volume_t *v);
 
 /** Write the grids of every probe volume relative to the render origin of the backend, after
  * it moved.
@@ -1742,24 +1724,6 @@ void box_gpu_light_cluster(
 void box_gpu_light_purge(
     box_gpu_t *gpu);
 
-/** Record the cluster pass of a view with explicit buffers, when it has point or spot lights or
- * reflection probes.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param v The view
- * @param uniforms Buffer with the uniforms of the view
- * @param offset Byte offset of the uniforms in the buffer
- * @param clusters Cluster buffer the pass writes
- */
-void box_gpu_light_cluster_with(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const box_render_view_t *v,
-    WGPUBuffer uniforms,
-    uint32_t offset,
-    WGPUBuffer clusters);
-
 /** Get the cluster buffer of a view in a target, holding at least the budget of the view's
  * lights and probes.
  *
@@ -2472,19 +2436,6 @@ void box_gpu_ripples_bindings(
     const box_render_view_t *v,
     WGPUBindGroupEntry *entries);
 
-/** Get the velocity texture of the field of WaterRipples of the scene of a view, for the mesh
- * shaders: rgba32float in the addressing of the heights, the world velocity of the water of a
- * cell (xy) and its velocity relative to the frame of the field (zw); the 1x1 zero texture
- * without a field.
- *
- * @param gpu The backend
- * @param v The view, NULL for none
- * @return The view of the texture
- */
-WGPUTextureView box_gpu_ripples_flow_view(
-    const box_gpu_t *gpu,
-    const box_render_view_t *v);
-
 /** Write the record of the field of WaterRipples of the scene of a view into its uniforms, a
  * zero record without one.
  *
@@ -2512,16 +2463,6 @@ void box_gpu_origin_split(
 
 /** Bits of the rest of a world unit of each axis of the split origin (box_gpu_origin_split) */
 #define BOX_GPU_ORIGIN_REST_BITS (10)
-
-/** Write the render origin into the uniforms of a cascade, tile or
- * octant of the shadow pass at BOX_GPU_SHADOW_ORIGIN (box_gpu_origin_split).
- *
- * @param origin Render origin
- * @param block The uniforms of the cascade
- */
-void box_gpu_shadow_origin(
-    const double origin[3],
-    void *block);
 
 /** Check whether a pool of the scene of a view fades in front of the depth of the view, so the
  * view draws its particles in a pass that reads the depth instead of writing it.
@@ -3380,18 +3321,6 @@ void box_gpu_history_uniforms(
     const box_render_view_t *v,
     const mat4 proj,
     box_gpu_view_uniforms_t *u);
-
-/** Get the temporal state a view renders a target with in the current packet.
- *
- * @param gpu The backend
- * @param target Handle of the target
- * @param view View entity
- * @return The state, NULL when the view has no history in the target
- */
-const box_render_temporal_t* box_gpu_history_view(
-    box_gpu_t *gpu,
-    uint32_t target,
-    ecs_entity_t view);
 
 /** Get the ping-pong pair of a temporal pass for a frame, created on first use and created again
  * when its shape changes. The first use in a packet swaps the read and write textures; later

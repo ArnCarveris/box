@@ -124,7 +124,11 @@ static WGPUBuffer box_gpu_volume_buffer(
     return wgpuDeviceCreateBuffer(gpu->device, &desc);
 }
 
-void box_gpu_volume_free(
+/** Release a probe volume: its buffers, bind groups and the volume.
+ *
+ * @param v The volume
+ */
+static void box_gpu_volume_free(
     box_gpu_volume_t *v)
 {
     int32_t i;

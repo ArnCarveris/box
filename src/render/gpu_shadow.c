@@ -398,7 +398,13 @@ void box_gpu_origin_split(
     out[3] = (int32_t)rests;
 }
 
-void box_gpu_shadow_origin(
+/** Write the render origin into the uniforms of a cascade, tile or
+ * octant of the shadow pass at BOX_GPU_SHADOW_ORIGIN (box_gpu_origin_split).
+ *
+ * @param origin Render origin
+ * @param block The uniforms of the cascade
+ */
+static void box_gpu_shadow_origin(
     const double origin[3],
     void *block)
 {
