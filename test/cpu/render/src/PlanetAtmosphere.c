@@ -214,44 +214,48 @@ static const box_render_light_t* view_light(
     return result;
 }
 
-/** Set a PlanetAtmosphere with an invalid value and check that its status has an error and
- * that the view draws no shell.
- *
- * @param value The values
- */
-static void expect_error(
-    const PlanetAtmosphere *value)
-{
+void PlanetAtmosphere_invalid_values_set_error(void) {
+    // planet_atmosphere/status
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world);
-    ecs_entity_t planet = planet_new(world, scene, 0);
     light_new(world, scene, 30, 1);
     view_new(world, scene, 10);
-    ecs_set_ptr(world, planet, PlanetAtmosphere, value);
+
+    ecs_entity_t planets[11];
+    int32_t i;
+    for (i = 0; i < 11; i ++) {
+        planets[i] = planet_new(world, scene, 0);
+    }
+
+    PlanetAtmosphere *p;
+    p = ecs_get_mut(world, planets[0], PlanetAtmosphere); p->radius = 0;
+    p = ecs_get_mut(world, planets[1], PlanetAtmosphere); p->radius = -1;
+    p = ecs_get_mut(world, planets[2], PlanetAtmosphere); p->planet_radius = 0;
+    p = ecs_get_mut(world, planets[3], PlanetAtmosphere); p->thickness = 0;
+    p = ecs_get_mut(world, planets[4], PlanetAtmosphere); p->thickness = -10;
+    p = ecs_get_mut(world, planets[5], PlanetAtmosphere); p->rayleigh.scale_height = 0;
+    p = ecs_get_mut(world, planets[6], PlanetAtmosphere); p->mie.scale_height = -1;
+    p = ecs_get_mut(world, planets[7], PlanetAtmosphere); p->rayleigh.scattering_scale = -1;
+    p = ecs_get_mut(world, planets[8], PlanetAtmosphere); p->mie.anisotropy = 1;
+    p = ecs_get_mut(world, planets[9], PlanetAtmosphere); p->radius = NAN;
+    p = ecs_get_mut(world, planets[10], PlanetAtmosphere); p->sun_radius = -0.1f;
+    for (i = 0; i < 11; i ++) {
+        ecs_modified(world, planets[i], PlanetAtmosphere);
+    }
+
     const box_render_view_t *v = frame_view(world, null, scene);
     test_int(v->planet_count, 0);
-    const PlanetAtmosphereStatus *status = ecs_get(world, planet, PlanetAtmosphereStatus);
-    test_assert(status != NULL);
-    test_assert(status->error != NULL);
-    test_int(status->lut_version, 0);
+    for (i = 0; i < 11; i ++) {
+        const PlanetAtmosphereStatus *status =
+            ecs_get(world, planets[i], PlanetAtmosphereStatus);
+        test_assert(status != NULL);
+        test_assert(status->error != NULL);
+        test_int(status->lut_version, 0);
+    }
+
     ecs_fini(world);
     box_render_null_free(null);
-}
-
-/** Get the default PlanetAtmosphere values.
- *
- * @param out Receives the values
- */
-static void planet_defaults(
-    PlanetAtmosphere *out)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, PlanetAtmosphere);
-    *out = *ecs_get(world, e, PlanetAtmosphere);
-    ecs_fini(world);
 }
 
 void PlanetAtmosphere_status_follows_component(void) {
@@ -267,35 +271,6 @@ void PlanetAtmosphere_status_follows_component(void) {
     ecs_remove(world, planet, PlanetAtmosphere);
     test_assert(!ecs_has(world, planet, PlanetAtmosphereStatus));
     ecs_fini(world);
-}
-
-void PlanetAtmosphere_invalid_values_set_error(void) {
-    // planet_atmosphere/status
-    PlanetAtmosphere d, p;
-    planet_defaults(&d);
-
-    p = d; p.radius = 0;
-    expect_error(&p);
-    p = d; p.radius = -1;
-    expect_error(&p);
-    p = d; p.planet_radius = 0;
-    expect_error(&p);
-    p = d; p.thickness = 0;
-    expect_error(&p);
-    p = d; p.thickness = -10;
-    expect_error(&p);
-    p = d; p.rayleigh.scale_height = 0;
-    expect_error(&p);
-    p = d; p.mie.scale_height = -1;
-    expect_error(&p);
-    p = d; p.rayleigh.scattering_scale = -1;
-    expect_error(&p);
-    p = d; p.mie.anisotropy = 1;
-    expect_error(&p);
-    p = d; p.radius = NAN;
-    expect_error(&p);
-    p = d; p.sun_radius = -0.1f;
-    expect_error(&p);
 }
 
 void PlanetAtmosphere_error_clears_when_valid(void) {
@@ -545,27 +520,15 @@ void PlanetAtmosphere_no_light_no_sun(void) {
     box_render_null_free(null);
 }
 
-void PlanetAtmosphere_other_scene_not_drawn(void) {
+void PlanetAtmosphere_view_filters(void) {
     // planet_atmosphere/views
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world);
     ecs_entity_t other = scene_new(world);
     planet_new(world, other, 0);
-    view_new(world, scene, 10);
-    const box_render_view_t *v = frame_view(world, null, scene);
-    test_int(v->planet_count, 0);
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void PlanetAtmosphere_behind_camera_not_drawn(void) {
-    // planet_atmosphere/views
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t scene = scene_new(world);
-    ecs_entity_t planet = planet_new(world, scene, 0);
-    ecs_set(world, planet, Position, {0, 0, 30});
+    ecs_entity_t behind = planet_new(world, scene, 0);
+    ecs_set(world, behind, Position, {0, 0, 30});
     view_new(world, scene, 10);
     const box_render_view_t *v = frame_view(world, null, scene);
     test_int(v->planet_count, 0);

@@ -119,9 +119,7 @@
                     "back_to_front",
                     "limit_keeps_nearest",
                     "frustum_culled",
-                    "unlit_view_none",
-                    "view_disabled_none",
-                    "other_scene_none",
+                    "view_filters",
                     "moved_and_removed",
                     "offset_wraps",
                     "offset_negative_wind",
@@ -134,10 +132,7 @@
                     "falloff_clamped",
                     "unbounded_script",
                     "unbounded_not_culled",
-                    "unbounded_kept_over_limit",
-                    "unbounded_other_scene_none",
-                    "unbounded_unlit_view_none",
-                    "unbounded_view_disabled_none"
+                    "unbounded_kept_over_limit"
                 ]
             },
             {
@@ -146,10 +141,7 @@
                     "record_in_packet",
                     "rotated_record",
                     "clamped_values",
-                    "count_zero_none",
-                    "unlit_view_none",
-                    "ortho_view_none",
-                    "other_scene_none",
+                    "view_filters",
                     "two_fields_by_entity",
                     "records_follow_add",
                     "sample_deterministic",
@@ -272,8 +264,7 @@
                     "view_gets_shell",
                     "first_light_is_default_sun",
                     "no_light_no_sun",
-                    "other_scene_not_drawn",
-                    "behind_camera_not_drawn",
+                    "view_filters",
                     "shells_back_to_front",
                     "blended_inside_drawn_first",
                     "removed_frees_luts",
@@ -1095,19 +1086,16 @@
                     "phase_continuous_velocity",
                     "pack",
                     "moving_record",
-                    "without_water",
-                    "water_off",
+                    "filters",
                     "prefab_instances",
-                    "flow_textures_pack",
-                    "flow_textures_water_off"
+                    "flow_textures_pack"
                 ]
             },
             {
                 "id": "WaterCaustics",
                 "testcases": [
                     "frame_wrapped",
-                    "without_water",
-                    "water_off"
+                    "filters"
                 ]
             },
             {

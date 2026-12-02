@@ -195,10 +195,12 @@ void WaterCaustics_frame_wrapped(void) {
     test_flt(late, (float)fmod(0.5 * 36000.25 / BOX_RENDER_CAUSTICS_LOOP, 1.0));
 }
 
-void WaterCaustics_without_water(void) {
+void WaterCaustics_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
+    box_render_draws_t *d = draws_of(world);
+    float out[2];
 
     /* WaterCaustics and WaterFlow on a shape without Water do nothing */
     ecs_entity_t a = ecs_new(world);
@@ -215,33 +217,21 @@ void WaterCaustics_without_water(void) {
     frame_dt(world, 1.0f / 60.0f);
     test_uint(id_of(world, a), id_of(world, b));
     test_flt(record_of(world, id_of(world, a))->caustics_strength, 0);
-    box_render_draws_t *d = draws_of(world);
-    float out[2];
     test_bool(box_draws_water_caustics_find(&d->materials, a, out), false);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void WaterCaustics_water_off(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = pond_new(world, 0);
-    ecs_entity_t b = pond_new(world, 2);
-    ecs_add(world, a, WaterCaustics);
-    ecs_set(world, a, WaterFlow, {{1, 0}});
-    frame_dt(world, 1.0f / 60.0f);
-    frame_dt(world, 1.0f / 60.0f);
 
     /* A scene without Scene.water packs neither the Water nor its caustics */
-    test_uint(id_of(world, a), id_of(world, b));
-    test_flt(record_of(world, id_of(world, a))->water_depth, 0);
-    test_flt(record_of(world, id_of(world, a))->caustics_strength, 0);
-    box_render_draws_t *d = draws_of(world);
-    float out[2];
-    test_bool(box_draws_water_caustics_find(&d->materials, a, out), false);
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = false});
+    ecs_entity_t c = pond_new(world, 4);
+    ecs_entity_t e = pond_new(world, 6);
+    ecs_add(world, c, WaterCaustics);
+    ecs_set(world, c, WaterFlow, {{1, 0}});
+    frame_dt(world, 1.0f / 60.0f);
+    frame_dt(world, 1.0f / 60.0f);
+    test_uint(id_of(world, c), id_of(world, e));
+    test_flt(record_of(world, id_of(world, c))->water_depth, 0);
+    test_flt(record_of(world, id_of(world, c))->caustics_strength, 0);
+    test_bool(box_draws_water_caustics_find(&d->materials, c, out), false);
 
     ecs_fini(world);
     box_render_null_free(null);
 }
-

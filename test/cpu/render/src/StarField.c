@@ -238,68 +238,31 @@ void StarField_clamped_values(void) {
     test_flt(r.band, 1);
 }
 
-void StarField_count_zero_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t e = field_new(world, 0);
-    ecs_set(world, e, StarField, {.count = 0, .brightness = 5, .size = 2});
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-    test_int(ecs_vec_count(&null->last.star_fields), 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_unlit_view_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    View *v = ecs_get_mut(world, view, View);
-    v->lighting.enabled = false;
-    ecs_modified(world, view, View);
-    field_new(world, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-    test_int(ecs_vec_count(&null->last.star_fields), 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_ortho_view_none(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t view = view_new(world, 0);
-    ecs_entity_t camera = ecs_get(world, view, View)->camera;
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
-        .far_ = 100});
-    field_new(world, 0);
-    frame(world);
-
-    test_int(packet_view(null, view)->star_count, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void StarField_other_scene_none(void) {
+void StarField_view_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = ecs_new(world);
     ecs_add(world, scene, Scene);
     ecs_entity_t view = view_new(world, 0);
     ecs_entity_t scene_view = view_new(world, scene);
+    ecs_entity_t unlit = view_new(world, scene);
+    ecs_get_mut(world, unlit, View)->lighting.enabled = false;
+    ecs_modified(world, unlit, View);
+    ecs_entity_t ortho = view_new(world, scene);
+    ecs_set(world, ecs_get(world, ortho, View)->camera, Camera, {.ortho = true,
+        .ortho_height = 10, .near_ = 0.1f, .far_ = 100});
     ecs_entity_t e = field_new(world, scene);
+    ecs_entity_t zero = field_new(world, 0);
+    ecs_set(world, zero, StarField, {.count = 0, .brightness = 5, .size = 2});
     frame(world);
 
     test_int(packet_view(null, view)->star_count, 0);
+    test_int(packet_view(null, unlit)->star_count, 0);
+    test_int(packet_view(null, ortho)->star_count, 0);
     const box_render_view_t *sv = packet_view(null, scene_view);
     test_int(sv->star_count, 1);
     test_int(record_of(null, sv, 0)->entity, e);
+    test_int(ecs_vec_count(&null->last.star_fields), 1);
 
     ecs_fini(world);
     box_render_null_free(null);

@@ -461,11 +461,12 @@ void WaterWaves_moving_record(void) {
     box_render_null_free(null);
 }
 
-void WaterWaves_without_water(void) {
+void WaterWaves_filters(void) {
     box_render_null_t *null;
     ecs_world_t *world = world_new(&null);
     ecs_singleton_set(world, Scene, {.shader_features.Extended.water = true});
     WaterWaves waves = swell();
+    box_render_draws_t *d = draws_of(world);
 
     /* WaterWaves and WaterFlow on a shape without Water do nothing */
     ecs_entity_t a = ecs_new(world);
@@ -481,7 +482,6 @@ void WaterWaves_without_water(void) {
     frame_dt(world, 1.0f / 60.0f);
     frame_dt(world, 1.0f / 60.0f);
     test_uint(id_of(world, a), id_of(world, b));
-    box_render_draws_t *d = draws_of(world);
     test_uint(box_draws_water_waves_find(&d->materials, a), 0);
     test_assert(d->materials.waves == NULL);
 
@@ -494,26 +494,21 @@ void WaterWaves_without_water(void) {
     test_uint(id_of(world, c), id_of(world, e));
     test_uint(set_of(record_of(world, id_of(world, c))), 0);
 
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void WaterWaves_water_off(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = pond_new(world, 0);
-    ecs_entity_t b = pond_new(world, 2);
-    WaterWaves waves = swell();
-    ecs_set_ptr(world, a, WaterWaves, &waves);
+    /* A scene without Scene.water packs neither the Water nor its waves or flow words */
+    ecs_singleton_set(world, Scene, {.shader_features.Extended.water = false});
+    ecs_entity_t w = pond_new(world, 8);
+    ecs_entity_t f = pond_new(world, 10);
+    ecs_entity_t p = pond_new(world, 12);
+    ecs_set_ptr(world, w, WaterWaves, &waves);
+    ecs_set(world, f, WaterFlow, {.velocity = {1, 0}, .textures = true});
     frame_dt(world, 1.0f / 60.0f);
     frame_dt(world, 1.0f / 60.0f);
-
-    /* A scene without Scene.water packs neither the Water nor its waves */
-    test_uint(id_of(world, a), id_of(world, b));
-    test_flt(record_of(world, id_of(world, a))->water_depth, 0);
-    test_uint(record_of(world, id_of(world, a))->water_flags, 0);
-    box_render_draws_t *d = draws_of(world);
-    test_uint(box_draws_water_waves_find(&d->materials, a), 0);
+    test_uint(id_of(world, w), id_of(world, p));
+    test_uint(id_of(world, f), id_of(world, p));
+    test_flt(record_of(world, id_of(world, w))->water_depth, 0);
+    test_uint(record_of(world, id_of(world, w))->water_flags, 0);
+    test_uint(record_of(world, id_of(world, f))->water_flow_flags, 0);
+    test_uint(box_draws_water_waves_find(&d->materials, w), 0);
 
     ecs_fini(world);
     box_render_null_free(null);
@@ -619,21 +614,4 @@ void WaterWaves_flow_textures_pack(void) {
     test_uint(record.water_flow_flags, BOX_RENDER_WATER_FLOW_TEXTURES);
     test_flt(record.water_flow[0], 1.5f);
     test_flt(record.water_flow_phase, 0.25f);
-}
-
-void WaterWaves_flow_textures_water_off(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t a = pond_new(world, 0);
-    ecs_entity_t b = pond_new(world, 2);
-    ecs_set(world, a, WaterFlow, {.velocity = {1, 0}, .textures = true});
-    frame_dt(world, 1.0f / 60.0f);
-    frame_dt(world, 1.0f / 60.0f);
-
-    /* A scene without Scene.water packs no flow words */
-    test_uint(id_of(world, a), id_of(world, b));
-    test_uint(record_of(world, id_of(world, a))->water_flow_flags, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
 }
