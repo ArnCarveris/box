@@ -253,67 +253,6 @@ typedef struct SetAtWritten {
 
 static ECS_COMPONENT_DECLARE(SetAtWritten);
 
-/** Destruct SetAtWritten components.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_dtor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    SetAtWritten *w = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_vec_fini_t(NULL, &w[i].written, ecs_id_t);
-        ecs_vec_fini_t(NULL, &w[i].before, ecs_id_t);
-    }
-}
-
-/** Move SetAtWritten components.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_move(
-    void *dst,
-    void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    box_app_set_at_written_dtor(dst, count, ti);
-    ecs_os_memcpy(dst, src, ti->size * count);
-    ecs_os_memset(src, 0, ti->size * count);
-}
-
-/** Copy SetAtWritten components, as when a prefab with SetAt is instantiated.
- *
- * @param dst The destination components
- * @param src The source components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_app_set_at_written_copy(
-    void *dst,
-    const void *src,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    SetAtWritten *d = dst;
-    const SetAtWritten *s = src;
-    int32_t i;
-    box_app_set_at_written_dtor(dst, count, ti);
-    for (i = 0; i < count; i ++) {
-        d[i].written = ecs_vec_copy_t(NULL, &s[i].written, ecs_id_t);
-        d[i].before = ecs_vec_copy_t(NULL, &s[i].before, ecs_id_t);
-    }
-}
-
 /** Check whether a list of ids holds an id.
  *
  * @param ids The list of ecs_id_t
@@ -1273,12 +1212,8 @@ void BoxAppImport(
     box_owned_hooks(world, FileWatchStatus, BOX_OWNED_STR(FileWatchStatus, last));
     ECS_META_COMPONENT(world, SetAt);
     ECS_COMPONENT_DEFINE(world, SetAtWritten);
-    ecs_set_hooks(world, SetAtWritten, {
-        .ctor = flecs_default_ctor,
-        .dtor = box_app_set_at_written_dtor,
-        .move = box_app_set_at_written_move,
-        .copy = box_app_set_at_written_copy
-    });
+    box_owned_hooks(world, SetAtWritten, BOX_OWNED_VEC(SetAtWritten, written, ecs_id_t),
+        BOX_OWNED_VEC(SetAtWritten, before, ecs_id_t));
     ecs_add_pair(world, ecs_id(SetAt), EcsWith, EcsDisabled);
     ecs_add_pair(world, ecs_id(SetAt), EcsWith, ecs_id(SetAtWritten));
 
