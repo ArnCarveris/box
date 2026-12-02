@@ -1088,12 +1088,17 @@ done:
 
 /** Collect the bakes of a packet in the scene of a view whose tile changed since it was baked,
  * up to BOX_GPU_TERRAIN_BAKE_TILES: first the new tiles, then those whose material or sun
- * changed. A new tile beyond them clears its cell.
+ * changed, each in packet order. A new tile beyond them clears its cell.
+ *
+ * One walk fills the new tiles from the front and the others from the back, where a new tile
+ * takes the place of the last other one when they meet. The mesh and the material of a bake are
+ * looked up when they differ from those of the bake before.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param v The view
- * @param list Receives two draws per bake, the tile and its coarser level
+ * @param list Receives two draws per bake, the tile and its coarser level, room for
+ * BOX_GPU_TERRAIN_BAKE_TILES bakes
  * @param keys Receives the key of each bake
  * @return Draws in list
  */
@@ -1105,70 +1110,92 @@ static int32_t box_gpu_terrain_bake_collect(
     box_gpu_terrain_bake_key_t *keys)
 {
     const box_render_terrain_bake_t *bakes = ecs_vec_first(&packet->terrain_bakes);
-    int32_t count = ecs_vec_count(&packet->terrain_bakes), i, pass, draws = 0;
-    uint32_t sun = box_gpu_terrain_bake_sun(v);
+    int32_t count = ecs_vec_count(&packet->terrain_bakes), i, fresh = 0, stale = 0;
+    const int32_t tiles = BOX_GPU_TERRAIN_BAKE_TILES;
+    uint32_t sun = box_gpu_terrain_bake_sun(v), handle = 0;
     int32_t batch = -1;
+    box_gpu_mesh_t *m = NULL;
     WGPUBindGroup material = NULL;
     uint64_t content = 0;
-    for (pass = 0; pass < 2; pass ++) {
-        for (i = 0; i < count; i ++) {
-            const box_render_terrain_bake_t *k = &bakes[i];
-            const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
-                k->batch);
-            box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, k->mesh);
-            if (b->scene != v->scene || !m || !m->terrain.serials || !m->terrain.mask_serials ||
-                (int64_t)k->slot >= m->terrain.slots ||
-                !box_gpu_terrain_bake_grow(gpu, m, k->slot))
-            {
-                continue;
-            }
-
-            if (k->batch != batch) {
-                batch = k->batch;
-                material = box_gpu_forward_group(gpu, packet, b);
-                content = box_gpu_forward_content(gpu, packet, b);
-            }
-
-            box_gpu_terrain_bake_key_t key = {
-                .serials = {
-                    m->terrain.serials[k->slot * 2u], m->terrain.serials[k->slot * 2u + 1u],
-                    m->terrain.mask_serials[k->slot * 2u],
-                    m->terrain.mask_serials[k->slot * 2u + 1u]
-                },
-                .material = content,
-                .sun = sun,
-                .baked = 1
-            };
-            const box_gpu_terrain_bake_key_t *old = &m->terrain.bake_keys[k->slot];
-            if (!key.serials[0] || !key.serials[1] || !key.serials[2] || !key.serials[3] ||
-                !material || !ecs_os_memcmp(old, &key, ECS_SIZEOF(key)))
-            {
-                continue;
-            }
-
-            bool fresh = !old->baked ||
-                ecs_os_memcmp(old->serials, key.serials, ECS_SIZEOF(key.serials));
-            if (fresh != (pass == 0)) {
-                continue;
-            }
-
-            if (draws >= 2 * BOX_GPU_TERRAIN_BAKE_TILES) {
-                if (fresh) {
-                    box_gpu_terrain_bake_clear(gpu, m, k->slot);
-                }
-
-                continue;
-            }
-
-            keys[draws / 2] = key;
-            list[draws ++] = (box_gpu_terrain_bake_draw_t){
-                .bake = k, .mesh = m, .coarse = false };
-            list[draws ++] = (box_gpu_terrain_bake_draw_t){
-                .bake = k, .mesh = m, .coarse = true };
+    for (i = 0; i < count; i ++) {
+        const box_render_terrain_bake_t *k = &bakes[i];
+        const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t,
+            k->batch);
+        if (b->scene != v->scene) {
+            continue;
         }
+
+        if (k->mesh != handle || !m) {
+            handle = k->mesh;
+            m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, k->mesh);
+        }
+
+        if (!m || !m->terrain.serials || !m->terrain.mask_serials ||
+            (int64_t)k->slot >= m->terrain.slots ||
+            !box_gpu_terrain_bake_grow(gpu, m, k->slot))
+        {
+            continue;
+        }
+
+        if (k->batch != batch) {
+            batch = k->batch;
+            material = box_gpu_forward_group(gpu, packet, b);
+            content = box_gpu_forward_content(gpu, packet, b);
+        }
+
+        box_gpu_terrain_bake_key_t key = {
+            .serials = {
+                m->terrain.serials[k->slot * 2u], m->terrain.serials[k->slot * 2u + 1u],
+                m->terrain.mask_serials[k->slot * 2u],
+                m->terrain.mask_serials[k->slot * 2u + 1u]
+            },
+            .material = content,
+            .sun = sun,
+            .baked = 1
+        };
+        const box_gpu_terrain_bake_key_t *old = &m->terrain.bake_keys[k->slot];
+        if (!key.serials[0] || !key.serials[1] || !key.serials[2] || !key.serials[3] ||
+            !material || !ecs_os_memcmp(old, &key, ECS_SIZEOF(key)))
+        {
+            continue;
+        }
+
+        bool renew = !old->baked ||
+            ecs_os_memcmp(old->serials, key.serials, ECS_SIZEOF(key.serials));
+        int32_t index;
+        if (renew && fresh == tiles) {
+            box_gpu_terrain_bake_clear(gpu, m, k->slot);
+            continue;
+        }
+
+        if (!renew && fresh + stale == tiles) {
+            continue;
+        }
+
+        if (renew && fresh + stale == tiles) {
+            stale --;
+        }
+
+        if (renew) {
+            index = fresh ++;
+        } else {
+            index = tiles - 1 - stale ++;
+        }
+
+        keys[index] = key;
+        list[index * 2] = (box_gpu_terrain_bake_draw_t){ .bake = k, .mesh = m, .coarse = false };
+        list[index * 2 + 1] = (box_gpu_terrain_bake_draw_t){
+            .bake = k, .mesh = m, .coarse = true };
     }
 
-    return draws;
+    for (i = 0; i < stale; i ++) {
+        int32_t from = tiles - 1 - i;
+        keys[fresh + i] = keys[from];
+        list[(fresh + i) * 2] = list[from * 2];
+        list[(fresh + i) * 2 + 1] = list[from * 2 + 1];
+    }
+
+    return (fresh + stale) * 2;
 }
 
 /** Make the scratch image hold the cells of a number of bakes of meshes with bakes of some
@@ -1454,16 +1481,14 @@ void box_gpu_terrain_bake(
     int32_t count = ecs_vec_count(&packet->terrain_bakes), i, draws, start, end;
     int32_t index_count = ecs_vec_count(&packet->terrain_indices);
     uint32_t words = 0, texels = 0, *bases = NULL, *slots = NULL;
-    box_gpu_terrain_bake_draw_t *list = NULL;
-    box_gpu_terrain_bake_key_t *keys = NULL;
+    box_gpu_terrain_bake_draw_t list[BOX_GPU_TERRAIN_BAKE_TILES * 2];
+    box_gpu_terrain_bake_key_t keys[BOX_GPU_TERRAIN_BAKE_TILES];
     uint8_t *params = NULL;
     if (!count || !index_count || !v->lights.enabled) {
         goto done;
     }
 
     box_gpu_terrain_bake_layouts(gpu);
-    list = ecs_os_malloc_n(box_gpu_terrain_bake_draw_t, count * 2);
-    keys = ecs_os_malloc_n(box_gpu_terrain_bake_key_t, count);
     draws = box_gpu_terrain_bake_collect(gpu, packet, v, list, keys);
     for (i = 0; i < draws; i ++) {
         texels = list[i].mesh->terrain.bake.texels > texels
@@ -1508,8 +1533,6 @@ void box_gpu_terrain_bake(
 
 done:
     ecs_os_free(bases);
-    ecs_os_free(list);
-    ecs_os_free(keys);
     ecs_os_free(params);
     ecs_os_free(slots);
 }
