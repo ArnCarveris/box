@@ -184,7 +184,6 @@ box_texture_readback_t* box_texture_readback_ensure(
     if (!*ptr) {
         *ptr = ecs_os_calloc_t(box_texture_readback_t);
         (*ptr)->entity = e;
-        (*ptr)->serial = &t->readback_serial;
     }
 
     return *ptr;
@@ -202,6 +201,7 @@ void box_texture_readback_touch(
 }
 
 void box_texture_readback_clear(
+    box_textures_t *t,
     box_texture_readback_t *rb)
 {
     ecs_os_free(rb->data);
@@ -211,9 +211,7 @@ void box_texture_readback_clear(
     rb->format = ReadbackNone;
     rb->revision = 0;
     rb->level = 0;
-    if (rb->serial) {
-        (*rb->serial) ++;
-    }
+    t->readback_serial ++;
 }
 
 /** Halve the size of texels, averaging 2 x 2 texels; an odd last row or column is averaged
@@ -263,6 +261,7 @@ static void* box_texture_readback_halve(
 }
 
 void box_texture_readback_store(
+    box_textures_t *t,
     box_texture_readback_t *rb,
     void *data,
     int32_t width,
@@ -285,9 +284,7 @@ void box_texture_readback_store(
     rb->format = format;
     rb->revision = revision;
     rb->level = level;
-    if (rb->serial) {
-        (*rb->serial) ++;
-    }
+    t->readback_serial ++;
 }
 
 /** Get the copy of a texture entity that is ready.

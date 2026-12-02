@@ -393,7 +393,6 @@ static void box_render_texture_graphs_rebind(
         goto done;
     }
 
-    t->work.rebinds ++;
     for (i = 0; i < count; i ++) {
         box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, sampling[i]);
         if (tex) {
@@ -587,7 +586,6 @@ static void box_render_texture_graph_outcomes(
         goto done;
     }
 
-    t->work.outcomes ++;
     ecs_vec_init_t(NULL, &results, box_render_texture_graph_result_t, 0);
     box_render_gpu_texture_graph_results(world, &results);
     for (i = 0; i < ecs_vec_count(&results); i ++) {
@@ -829,7 +827,6 @@ static void BoxRenderExtractTextures(
     p->texture_graph_budget = cache ? cache->budget : 0;
     if (ecs_query_changed(t->anisotropy_surfaces) || !state->anisotropy) {
         state->anisotropy = box_render_anisotropy(world, t);
-        t->work.anisotropy ++;
     }
 
     p->anisotropy = state->anisotropy;

@@ -1248,8 +1248,6 @@ static box_texture_graph_t* box_texture_graph_compile(
             ECS_SIZEOF(node->inputs));
         result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->texture,
             ECS_SIZEOF(int32_t));
-        result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->output,
-            ECS_SIZEOF(TextureValueType));
         result->structure_hash = box_texture_graph_hash(result->structure_hash, &node->window,
             ECS_SIZEOF(int32_t));
     }
@@ -1339,7 +1337,6 @@ static void box_texture_graph_accept(
         *ecs_vec_append_t(NULL, &t->graph_sampling, ecs_entity_t) = e;
     }
 
-    tex->loaded = true;
     tex->width = graph->width;
     tex->height = graph->height;
     tex->single_channel = graph->format == GraphSingle;
@@ -1452,7 +1449,6 @@ static void BoxTextureGraphBuild(
         goto done;
     }
 
-    t->work.builds ++;
     ecs_vec_init_t(NULL, &build, ecs_entity_t, 0);
     count = ecs_vec_count(&t->reload);
     for (i = 0; i < count; i ++) {

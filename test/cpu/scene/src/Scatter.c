@@ -300,9 +300,10 @@ static void sc_store(
         }
     }
 
-    box_texture_readback_t *rb = box_texture_readback_ensure(box_textures_get(world),
+    box_textures_t *textures = box_textures_get(world);
+    box_texture_readback_t *rb = box_texture_readback_ensure(textures,
         masks ? t->masks : t->heights);
-    box_texture_readback_store(rb, data, n, n,
+    box_texture_readback_store(textures, rb, data, n, n,
         masks ? ReadbackRGBA32Float : ReadbackR32Float, 1, 0);
 }
 

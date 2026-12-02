@@ -30,7 +30,6 @@ typedef struct box_texture_t {
     bool single_channel;    /**< The current image has one R8 channel per pixel */
     uint32_t revision;      /**< Images sent to a backend, so a user of the image sees when it
                              *   changed under the same handle */
-    bool loaded;            /**< A load succeeded, so the backend should have an image */
     bool sent;              /**< The current backend has the image under handle */
     bool queued;            /**< The entity is in the list of textures to send */
     bool waiting;           /**< Its TextureGen waits for its source to get a TextureGen, it
@@ -170,23 +169,8 @@ typedef struct box_texture_readback_t {
     bool failed;                /**< The last readback failed */
     TextureReadbackStatus status; /**< Last status written */
     bool status_written;        /**< status was written */
-    uint32_t *serial;           /**< readback_serial of the registry, bumped when the copy
-                                 *   changes, NULL for a copy outside a registry */
     bool listed;                /**< The entity is in the list of copies to update */
 } box_texture_readback_t;
-
-/** Work the texture systems did since the registry was created, for tests: a world in which
- * nothing changes adds to none of them */
-typedef struct box_texture_work_t {
-    int32_t quality;            /**< Scans of the surfaces for the texture quality */
-    int32_t anisotropy;         /**< Scans of the surfaces for the sampler anisotropy */
-    int32_t waiting;            /**< Passes over the textures that wait for their source */
-    int32_t builds;             /**< Passes over the graphs to build */
-    int32_t rebinds;            /**< Passes over the graphs that sample textures */
-    int32_t outcomes;           /**< Times the graph outcomes of the backend were taken */
-    int32_t readbacks;          /**< Copies looked at for a new image revision */
-    int32_t previews;           /**< Passes over the nodes with a TextureNodePreview */
-} box_texture_work_t;
 
 /** Main thread state of the textures of a world */
 typedef struct box_textures_t {
@@ -233,7 +217,6 @@ typedef struct box_textures_t {
                                  *   TextureReadback or image changed or its readback is in
                                  *   flight */
     int32_t previews;           /**< Entities with a TextureNodePreview */
-    box_texture_work_t work;    /**< Work the texture systems did, for tests */
 } box_textures_t;
 
 /** Singleton that holds the registry of a world */
@@ -684,13 +667,16 @@ void box_texture_readback_touch(
 
 /** Free the texels of a CPU copy, which is then not ready.
  *
+ * @param t The registry of the copy
  * @param rb The copy
  */
 void box_texture_readback_clear(
+    box_textures_t *t,
     box_texture_readback_t *rb);
 
 /** Replace the texels of a CPU copy, scaled down to a mip level.
  *
+ * @param t The registry of the copy
  * @param rb The copy
  * @param data The texels in format, taken
  * @param width Their width
@@ -700,6 +686,7 @@ void box_texture_readback_clear(
  * @param level Mip level of the copy, each level halves the size
  */
 void box_texture_readback_store(
+    box_textures_t *t,
     box_texture_readback_t *rb,
     void *data,
     int32_t width,
@@ -724,16 +711,14 @@ void box_texture_readbacks_init(
 void box_texture_readbacks_fini(
     box_textures_t *t);
 
-/** Load textures again, for a new backend or a new texture quality.
+/** Load textures again, for a new texture quality.
  *
  * @param world The world
  * @param t The registry
- * @param sent_only Only the textures whose image was sent to the backend
  */
 void box_textures_reload(
     ecs_world_t *world,
-    box_textures_t *t,
-    bool sent_only);
+    box_textures_t *t);
 
 /** Compute the largest dimension of textures from the texture quality of the surfaces.
  *

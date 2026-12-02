@@ -919,7 +919,8 @@ void Terrain_readback_updates(void) {
         data[1] = 3;
         data[2] = 4;
         data[3] = 7;
-        box_texture_readback_store(box_texture_readback_ensure(box_textures_get(world),
+        box_textures_t *reg = box_textures_get(world);
+        box_texture_readback_store(reg, box_texture_readback_ensure(reg,
             textures[k]), data, 2, 2, ReadbackR32Float, 1, 0);
     }
 

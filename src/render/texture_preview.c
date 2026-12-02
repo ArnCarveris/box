@@ -808,7 +808,6 @@ static void BoxRenderTexturePreviews(
     }
 
     if (t->previews > 0 || ecs_map_count(&p->previews) || ecs_vec_count(&p->delivered)) {
-        t->work.previews ++;
         count = box_render_previews_update(it, t, p);
     }
 

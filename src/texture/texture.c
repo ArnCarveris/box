@@ -230,7 +230,6 @@ static void box_texture_complete(
     tex->width = job->width;
     tex->height = job->height;
     tex->single_channel = job->single_channel;
-    tex->loaded = true;
     job->pixels = NULL;
     if (!tex->queued) {
         tex->queued = true;
@@ -520,7 +519,6 @@ static void box_texture_set_pixels(
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
-        tex->loaded = false;
         box_texture_status(world, e, TextureLoading, revision, NULL);
         goto done;
     }
@@ -529,7 +527,6 @@ static void box_texture_set_pixels(
     tex->width = pixels->width;
     tex->height = pixels->height;
     tex->single_channel = pixels->single_channel;
-    tex->loaded = true;
     if (!tex->queued) {
         tex->queued = true;
         *ecs_vec_append_t(NULL, &t->queued, ecs_entity_t) = e;
@@ -612,15 +609,13 @@ static void box_texture_regenerate_derived(
 
 void box_textures_reload(
     ecs_world_t *world,
-    box_textures_t *t,
-    bool sent_only)
+    box_textures_t *t)
 {
     ecs_map_iter_t it = ecs_map_iter(&t->textures);
     while (ecs_map_next(&it)) {
         box_texture_t *tex = ecs_map_ptr(&it);
-        bool reload = !sent_only || tex->sent;
         tex->sent = false;
-        if (reload && ecs_is_alive(world, tex->entity)) {
+        if (ecs_is_alive(world, tex->entity)) {
             box_texture_load(world, t, tex->entity);
         }
     }
@@ -1288,7 +1283,6 @@ static void box_textures_fail_waiting(
         goto done;
     }
 
-    t->work.waiting ++;
     ecs_vec_init_t(NULL, &waiting, ecs_entity_t, 0);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&t->waiting, ecs_entity_t, i);
@@ -1330,7 +1324,6 @@ static void box_textures_quality_update(
         goto done;
     }
 
-    t->work.quality ++;
     ecs_iter_t it = ecs_query_iter(world, t->quality_surfaces);
     while (ecs_query_next(&it)) {
         const Surface *s = ecs_field(&it, Surface, 0);
@@ -1344,7 +1337,7 @@ static void box_textures_quality_update(
     quality = quality ? quality : BOX_TEXTURE_QUALITY_DEFAULT;
     if (t->quality && quality != t->quality) {
         t->quality = quality;
-        box_textures_reload(world, t, false);
+        box_textures_reload(world, t);
     }
 
 done:
