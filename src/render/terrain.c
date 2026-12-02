@@ -64,8 +64,7 @@ typedef struct box_render_terrain_t {
     bool dirty;             /**< The instances of a terrain were written since heights was
                              *   built */
     ecs_vec_t heights;      /**< box_render_terrain_height_t, the heights last built */
-    int32_t version;        /**< Bumped when heights is built */
-    int32_t builds;         /**< Times heights was built */
+    int32_t version;        /**< Times heights was built */
     int32_t grids;          /**< Times the grid of a sampled terrain was built */
     bool complete;          /**< Every tile that draws had its heights and its mesh, so heights
                              *   holds until the instances of a terrain are written */
@@ -657,7 +656,6 @@ static void BoxRenderExtractTerrain(
         state->complete = true;
         state->dirty = false;
         state->version ++;
-        state->builds ++;
         while (ecs_query_next(&qit)) {
             const RenderTerrainDraw *td = ecs_field(&qit, RenderTerrainDraw, 0);
             for (i = 0; i < qit.count; i ++) {
@@ -1073,7 +1071,7 @@ void box_render_terrain_counters(
     int32_t *grids)
 {
     const box_render_terrain_t *state = box_render_terrain_state(world);
-    *heights = state ? state->builds : 0;
+    *heights = state ? state->version : 0;
     *grids = state ? state->grids : 0;
 }
 
