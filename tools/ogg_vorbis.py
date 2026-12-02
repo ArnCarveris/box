@@ -3,9 +3,9 @@
 
 Usage: python3 tools/ogg_vorbis.py <in.wav> <out.ogg> [--max-bytes N]
 
-There is no Vorbis encoder on the machines that build box. test/assets/audio/make_ogg.py writes
-the near lossless test tones with one of its own; this one is the same stream layout with a
-codebook that makes music small enough to embed with etc:
+There is no Vorbis encoder on the machines that build box, so this is a small one of its own.
+test/assets/audio/make_ogg.py writes the near lossless test tones with it and a codebook of
+fixed lengths (Codebook.fixed); the default codebook makes music small enough to embed with etc:
 
 - mono, one mode of short blocks of 256 frames (both block sizes 256), the window of the spec;
 - floor 1 without partitions, a flat floor whose level is the step of the quantizer;
@@ -32,8 +32,6 @@ HALF = BLOCK // 2
 PARTITION = 16
 GROUPS = 10
 LIMIT = (1 << GROUPS) - 1
-ENTRIES = 2 * LIMIT + 1
-VALUE_BITS = 11
 DEAD_ZONE = 0.62
 MAX_BYTES = 900 * 1024
 
@@ -110,8 +108,23 @@ def reverse(code, n):
     return out
 
 
-LENGTHS = [length(i - LIMIT) for i in range(ENTRIES)]
-CODES = [reverse(c, n) for c, n in zip(codewords(LENGTHS), LENGTHS)]
+class Codebook:
+    """The residue codebook: entry i is the integer low + i, coded with lengths[i] bits."""
+
+    def __init__(self, low, lengths):
+        self.low = low
+        self.high = low + len(lengths) - 1
+        self.lengths = lengths
+        self.codes = [reverse(c, n) for c, n in zip(codewords(lengths), lengths)]
+        self.value_bits = (len(lengths) - 1).bit_length()
+
+    @staticmethod
+    def fixed(entries, bits):
+        """Entries of the same length, the integers -entries / 2 .. entries / 2 - 1."""
+        return Codebook(-entries // 2, [bits] * entries)
+
+
+MUSIC = Codebook(-LIMIT, [length(i - LIMIT) for i in range(2 * LIMIT + 1)])
 
 
 def vorbis_float(x):
@@ -142,8 +155,7 @@ def identification(rate):
     return b.bytes()
 
 
-def comment():
-    vendor = b"box tools/ogg_vorbis.py"
+def comment(vendor):
     b = Bits()
     b.put(3, 8)
     b.text(b"vorbis")
@@ -154,7 +166,7 @@ def comment():
     return b.bytes()
 
 
-def setup():
+def setup(book):
     b = Bits()
     b.put(5, 8)
     b.text(b"vorbis")
@@ -168,21 +180,21 @@ def setup():
     b.put(0, 5)
     b.put(0, 5)
     b.put(0, 4)
-    # Book 1, the residue: entry i is the integer i - LIMIT
+    # Book 1, the residue: entry i is the integer book.low + i
     b.put(0x564342, 24)
     b.put(1, 16)
-    b.put(ENTRIES, 24)
+    b.put(len(book.lengths), 24)
     b.put(0, 1)
     b.put(0, 1)
-    for n in LENGTHS:
+    for n in book.lengths:
         b.put(n - 1, 5)
     b.put(1, 4)
-    b.put(vorbis_float(-LIMIT), 32)
+    b.put(vorbis_float(book.low), 32)
     b.put(vorbis_float(1), 32)
-    b.put(VALUE_BITS - 1, 4)
+    b.put(book.value_bits - 1, 4)
     b.put(0, 1)
-    for i in range(ENTRIES):
-        b.put(i, VALUE_BITS)
+    for i in range(len(book.lengths)):
+        b.put(i, book.value_bits)
     # Time domain transforms, unused
     b.put(0, 6)
     b.put(0, 16)
@@ -252,7 +264,7 @@ def spectra(signal):
     return result
 
 
-def quantize(coefficients, step):
+def quantize(coefficients, step, book, dead_zone):
     """The residue values of every block, with the dead zone of the quantizer."""
     inv = 1.0 / step
     out = []
@@ -260,15 +272,15 @@ def quantize(coefficients, step):
         values = []
         for x in block:
             q = x * inv
-            if -DEAD_ZONE < q < DEAD_ZONE:
+            if -dead_zone < q < dead_zone:
                 values.append(0)
             else:
-                values.append(max(-LIMIT, min(LIMIT, int(round(q)))))
+                values.append(max(book.low, min(book.high, int(round(q)))))
         out.append(values)
     return out
 
 
-def bits_of(blocks):
+def bits_of(blocks, book):
     """The bits of the audio packets of quantized blocks, without packing them."""
     total = 0
     for values in blocks:
@@ -277,11 +289,11 @@ def bits_of(blocks):
             part = values[p:p + PARTITION]
             total += 1
             if any(part):
-                total += sum(LENGTHS[v + LIMIT] for v in part)
+                total += sum(book.lengths[v - book.low] for v in part)
     return total
 
 
-def audio_packets(blocks, y):
+def audio_packets(blocks, y, book):
     packets = []
     for values in blocks:
         b = Bits()
@@ -295,7 +307,7 @@ def audio_packets(blocks, y):
             b.put(1 if coded else 0, 1)
             if coded:
                 for v in part:
-                    b.put(CODES[v + LIMIT], LENGTHS[v + LIMIT])
+                    b.put(book.codes[v - book.low], book.lengths[v - book.low])
         packets.append(b.bytes())
     return packets
 
@@ -322,22 +334,24 @@ def page(packets, granule, sequence, flags, serial):
     return body[:22] + struct.pack("<I", crc) + body[26:]
 
 
-def encode(signal, rate, max_bytes=MAX_BYTES, serial=0x626f7810):
+def encode(signal, rate, max_bytes=MAX_BYTES, serial=0x626f7810, book=MUSIC,
+           dead_zone=DEAD_ZONE, vendor=b"box tools/ogg_vorbis.py"):
     """The bytes of an Ogg Vorbis file of a mono signal of floats in -1..1, with the finest
-    step that fits in max_bytes. Returns (bytes, step, the noise floor in dB of the peak)."""
+    step whose values the codebook holds and that fits in max_bytes (None for no limit).
+    Returns (bytes, step, the noise floor in dB of the peak)."""
     coefficients = spectra(signal)
     peak = max(abs(x) for block in coefficients for x in block) or 1.0
     y = 0
-    while y < 255 and peak / floor_level(y) > LIMIT:
+    while y < 255 and peak / floor_level(y) > book.high:
         y += 1
     while True:
-        blocks = quantize(coefficients, floor_level(y))
-        if bits_of(blocks) // 8 + 8192 <= max_bytes or y >= 255:
+        blocks = quantize(coefficients, floor_level(y), book, dead_zone)
+        if max_bytes is None or bits_of(blocks, book) // 8 + 8192 <= max_bytes or y >= 255:
             break
         y += 2
-    packets = audio_packets(blocks, y)
+    packets = audio_packets(blocks, y, book)
     pages = [page([identification(rate)], 0, 0, 2, serial),
-             page([comment(), setup()], 0, 1, 0, serial)]
+             page([comment(vendor), setup(book)], 0, 1, 0, serial)]
     group_ = []
     for k, p in enumerate(packets):
         group_.append(p)
