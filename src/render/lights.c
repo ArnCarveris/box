@@ -504,7 +504,7 @@ static void box_lights_collect(
             WorldTransform buf;
             const WorldTransform *transform = spread
                 ? box_transform_spread_world(world, it.entities[i], &buf)
-                : &transforms[i];
+                : transforms ? &transforms[i] : NULL;
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
             ecs_entity_t member = box_view_scene_field(&it, 3, i);
             if (!s || member != scene) {
