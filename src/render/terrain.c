@@ -21,21 +21,23 @@
 #include "packet_terrain.h"
 #include <math.h>
 
-/** A terrain with TerrainSampled as it was last appended to a packet */
-typedef struct box_render_terrain_cache_t {
+/** Private component of a terrain with TerrainSampled, added with the tag: the terrain as it was
+ * last appended to a packet */
+typedef struct RenderTerrainSample {
     box_render_terrain_sample_t sample; /**< The terrain, its grid not set */
     uint32_t *grid;         /**< The grid of the windows of its levels, NULL without one */
     uint32_t size;          /**< Bytes of grid */
     int32_t updates;        /**< Updates of the tiles of the terrain the grid was built at */
     int32_t version;        /**< Version of the heights the grid was built at */
-    int64_t frame;          /**< Frame it was last appended in */
     bool complete;          /**< Every tile that draws had its heights and its mesh */
     bool valid;             /**< The other members are set */
-} box_render_terrain_cache_t;
+} RenderTerrainSample;
 
-/** The instances of the tiles of a terrain in its batch */
-typedef struct box_render_terrain_draw_t {
-    ecs_entity_t terrain;   /**< The terrain entity */
+static ECS_COMPONENT_DECLARE(RenderTerrainSample);
+
+/** Private component of a Terrain with the instances of its tiles in its batch, added with it */
+typedef struct RenderTerrainDraw {
+    ecs_entity_t terrain;   /**< The terrain entity, 0 before the extract visits it */
     int32_t batch;          /**< Index of its batch, -1 for none */
     uint32_t mesh;          /**< Grid mesh of its tiles, a reference taken from the mesh cache,
                              *   0 for none */
@@ -46,17 +48,21 @@ typedef struct box_render_terrain_draw_t {
     bool masked;            /**< Its material takes the world mapping of a terrain with masks and
                              *   a TextureBlend without a TextureMapping */
     ecs_vec_t tiles;        /**< TerrainTile per slot of its batch */
-    int64_t tick;           /**< Extract of the draws that last saw the terrain */
-} box_render_terrain_draw_t;
+    int64_t tick;           /**< Extract of the draws that last saw the terrain, -1 after
+                             *   an extract that did not see it emptied the instances */
+} RenderTerrainDraw;
+
+static ECS_COMPONENT_DECLARE(RenderTerrainDraw);
 
 /** State of the extract of the terrain tiles */
 typedef struct box_render_terrain_t {
-    ecs_query_t *terrains;  /**< The terrains, whose tiles draw */
-    ecs_map_t draws;        /**< Terrain entity to its box_render_terrain_draw_t */
+    ecs_query_t *terrains;  /**< The terrains, whose tiles draw, and their RenderTerrainDraw */
+    ecs_query_t *draws;     /**< Every RenderTerrainDraw, of disabled terrains too */
+    ecs_vec_t released;     /**< RenderTerrainDraw of terrains that lost theirs, emptied by the
+                             *   next extract of the draws */
     bool dirty;             /**< The instances of a terrain were written since heights was
                              *   built */
     ecs_vec_t heights;      /**< box_render_terrain_height_t, the heights last built */
-    ecs_map_t samples;      /**< Terrain entity to its box_render_terrain_cache_t */
     int32_t version;        /**< Bumped when heights is built */
     int32_t builds;         /**< Times heights was built */
     int32_t grids;          /**< Times the grid of a sampled terrain was built */
@@ -118,17 +124,169 @@ static box_render_terrain_t* box_render_terrain_state(
     return box_state(world, RenderTerrain);
 }
 
-/** Get the instances of the tiles of a terrain.
+/** Prepare empty instances of the tiles of terrains.
  *
- * @param state The state of the extract
- * @param terrain The terrain entity
- * @return The instances, NULL when the terrain draws no tiles
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
  */
-static box_render_terrain_draw_t* box_render_terrain_draw_get(
-    const box_render_terrain_t *state,
-    ecs_entity_t terrain)
+static void box_render_terrain_draw_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
 {
-    return state ? ecs_map_get_deref(&state->draws, box_render_terrain_draw_t, terrain) : NULL;
+    RenderTerrainDraw *td = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_os_memset_t(&td[i], 0, RenderTerrainDraw);
+        td[i].batch = -1;
+        td[i].version = -1;
+        td[i].tick = -1;
+    }
+}
+
+/** Free the tiles of the instances of terrains.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_draw_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    RenderTerrainDraw *td = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_vec_fini_t(NULL, &td[i].tiles, TerrainTile);
+    }
+}
+
+/** Hand instances over to the destination, which leaves the sources empty.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_draw_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    RenderTerrainDraw *dst = dst_ptr, *src = src_ptr;
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        if (&dst[i] != &src[i]) {
+            box_render_terrain_draw_dtor(&dst[i], 1, ti);
+            dst[i] = src[i];
+            box_render_terrain_draw_ctor(&src[i], 1, ti);
+        }
+    }
+}
+
+/** Give the copy of the instances of a terrain empty instances, as the batch, the grid mesh and
+ * the slots belong to the terrain they were copied from.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_draw_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    box_render_terrain_draw_dtor(dst_ptr, count, ti);
+    box_render_terrain_draw_ctor(dst_ptr, count, ti);
+}
+
+/** Hand the instances of the terrains that lose them to the next extract of the draws, which
+ * takes them out of their batches and releases their grid meshes.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_render_terrain_draw_on_remove(
+    ecs_iter_t *it)
+{
+    box_render_terrain_t *state = box_render_terrain_state(it->world);
+    RenderTerrainDraw *td = ecs_field(it, RenderTerrainDraw, 0);
+    int32_t i;
+    for (i = 0; state && !ecs_is_fini(it->world) && i < it->count; i ++) {
+        if (td[i].terrain) {
+            *ecs_vec_append_t(NULL, &state->released, RenderTerrainDraw) = td[i];
+            box_render_terrain_draw_ctor(&td[i], 1, NULL);
+        }
+    }
+}
+
+/** Free the grids of sampled terrains.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_sample_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    RenderTerrainSample *c = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(c[i].grid);
+    }
+}
+
+/** Hand sampled terrains over to the destination, which leaves the sources empty.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_sample_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    RenderTerrainSample *dst = dst_ptr, *src = src_ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        if (&dst[i] != &src[i]) {
+            ecs_os_free(dst[i].grid);
+            dst[i] = src[i];
+            ecs_os_memset_t(&src[i], 0, RenderTerrainSample);
+        }
+    }
+}
+
+/** Give the copy of a sampled terrain no grid, so it is built for the copy.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_render_terrain_sample_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    box_render_terrain_sample_dtor(dst_ptr, count, ti);
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderTerrainSample));
 }
 
 /** Take the instances of the tiles of a terrain out of its batch, which is freed when empty.
@@ -142,7 +300,7 @@ static void box_render_terrain_draw_empty(
     ecs_world_t *world,
     box_render_draws_t *d,
     box_render_terrain_t *state,
-    box_render_terrain_draw_t *td)
+    RenderTerrainDraw *td)
 {
     box_draw_batch_t *b = td->batch >= 0 ? box_draws_batch(d, td->batch) : NULL;
     if (b && b->alive && b->key.terrain == td->terrain) {
@@ -170,7 +328,7 @@ static void box_render_terrain_draw_clear(
     box_render_draws_t *d,
     box_render_terrain_t *state,
     box_mesh_cache_t *cache,
-    box_render_terrain_draw_t *td)
+    RenderTerrainDraw *td)
 {
     box_render_terrain_draw_empty(world, d, state, td);
     box_mesh_cache_release(cache, td->mesh);
@@ -208,7 +366,7 @@ static bool box_render_terrain_masked(
  * @param shape_surface Receives the surface of the tile
  * @return Whether the instance changed
  */
-static bool box_render_terrain_draw_tile(
+static bool RenderTerrainDrawile(
     ecs_world_t *world,
     box_render_draws_t *d,
     box_draw_batch_t *b,
@@ -269,15 +427,16 @@ done:
  * @param state The state of the extract
  * @param cache The mesh cache
  * @param e The terrain
+ * @param td The instances of the terrain
  */
 static void box_render_terrain_draw(
     ecs_world_t *world,
     box_render_draws_t *d,
     box_render_terrain_t *state,
     box_mesh_cache_t *cache,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    RenderTerrainDraw *td)
 {
-    box_render_terrain_draw_t *td = box_render_terrain_draw_get(state, e);
     box_draw_material_t material;
     box_render_mesh_shading_t shading;
     box_draw_key_t key;
@@ -285,15 +444,7 @@ static void box_render_terrain_draw(
     ShapeSurface shape_surface;
     int32_t count = 0, drawn = 0, first = -1, i, slot = 0;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, e, &count);
-    if (!td) {
-        td = ecs_map_insert_alloc_t(&state->draws, box_render_terrain_draw_t, e);
-        ecs_os_memset_t(td, 0, box_render_terrain_draw_t);
-        td->terrain = e;
-        td->batch = -1;
-        td->version = -1;
-        ecs_vec_init_t(NULL, &td->tiles, TerrainTile, 0);
-    }
-
+    td->terrain = e;
     td->tick = d->tick;
     for (i = 0; i < count; i ++) {
         if (tiles[i]->enabled) {
@@ -371,7 +522,7 @@ static void box_render_terrain_draw(
 
         bool fresh = slot >= had;
         if ((fresh || written) &&
-            box_render_terrain_draw_tile(world, d, b, slot, fresh, tile, &shape,
+            RenderTerrainDrawile(world, d, b, slot, fresh, tile, &shape,
                 &shape_surface))
         {
             kinds |= BOX_DRAW_TRANSFORM | BOX_DRAW_SURFACE;
@@ -408,36 +559,80 @@ void box_render_terrain_draws(
         goto done;
     }
 
+    for (i = 0; i < ecs_vec_count(&state->released); i ++) {
+        RenderTerrainDraw *td = ecs_vec_get_t(&state->released, RenderTerrainDraw, i);
+        box_render_terrain_draw_clear(world, d, state, cache, td);
+        if (ecs_is_alive(world, td->terrain)) {
+            box_draws_material_release(world, d, td->terrain);
+        }
+
+        ecs_vec_fini_t(NULL, &td->tiles, TerrainTile);
+    }
+
+    ecs_vec_clear(&state->released);
     ecs_iter_t it = ecs_query_iter(world, state->terrains);
     while (ecs_query_next(&it)) {
+        RenderTerrainDraw *td = ecs_field(&it, RenderTerrainDraw, 1);
         for (i = 0; i < it.count; i ++) {
-            box_render_terrain_draw(world, d, state, cache, it.entities[i]);
+            if (td) {
+                box_render_terrain_draw(world, d, state, cache, it.entities[i], &td[i]);
+            } else {
+                ecs_add(world, it.entities[i], RenderTerrainDraw);
+            }
         }
     }
 
-    ecs_entity_t stale;
-    do {
-        ecs_map_iter_t mit = ecs_map_iter(&state->draws);
-        box_render_terrain_draw_t *td = NULL;
-        stale = 0;
-        while (!stale && ecs_map_next(&mit)) {
-            td = ecs_map_ptr(&mit);
-            stale = td->tick != d->tick ? ecs_map_key(&mit) : 0;
-        }
-
-        if (stale) {
-            box_render_terrain_draw_clear(world, d, state, cache, td);
-            if (ecs_is_alive(world, stale)) {
-                box_draws_material_release(world, d, stale);
+    it = ecs_query_iter(world, state->draws);
+    while (ecs_query_next(&it)) {
+        RenderTerrainDraw *td = ecs_field(&it, RenderTerrainDraw, 0);
+        for (i = 0; i < it.count; i ++) {
+            if (td[i].tick != d->tick && td[i].tick != -1) {
+                box_render_terrain_draw_clear(world, d, state, cache, &td[i]);
+                box_draws_material_release(world, d, it.entities[i]);
+                td[i].tick = -1;
             }
-
-            ecs_vec_fini_t(NULL, &td->tiles, TerrainTile);
-            ecs_map_remove_free(&state->draws, stale);
         }
-    } while (stale);
+    }
 
 done:
     return;
+}
+
+/** Add the heights of the tiles of a terrain that draw and whose heights the backend has to the
+ * heights of the state, which are complete only while every such tile has them.
+ *
+ * @param state The state of the extract
+ * @param t The textures
+ * @param td The instances of the terrain
+ */
+static void box_render_terrain_heights(
+    box_render_terrain_t *state,
+    const box_textures_t *t,
+    const RenderTerrainDraw *td)
+{
+    const TerrainTile *tiles = ecs_vec_first(&td->tiles);
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&td->tiles); i ++) {
+        uint32_t texture = box_textures_handle(t, tiles[i].texture);
+        uint32_t rough = box_textures_handle(t, tiles[i].rough);
+        uint32_t masks = tiles[i].masks ? box_textures_handle(t, tiles[i].masks) : 0;
+        uint32_t coarse = tiles[i].coarse ? box_textures_handle(t, tiles[i].coarse) : 0;
+        state->complete = state->complete && texture && rough && td->mesh &&
+            (masks || !tiles[i].masks) && (coarse || !tiles[i].coarse);
+        if (!texture || !rough || !td->mesh) {
+            continue;
+        }
+
+        *ecs_vec_append_t(NULL, &state->heights, box_render_terrain_height_t) =
+            (box_render_terrain_height_t){
+                .mesh = td->mesh,
+                .slot = (uint32_t)tiles[i].slot,
+                .texture = texture,
+                .rough = rough,
+                .masks = masks,
+                .coarse = coarse
+            };
+    }
 }
 
 /** Append the heights of every terrain tile that draws and whose heights the backend has.
@@ -455,36 +650,16 @@ static void BoxRenderExtractTerrain(
     int32_t i, count;
     if (state->dirty || !state->complete) {
         box_textures_t *t = box_textures_get(world);
-        ecs_map_iter_t mit = ecs_map_iter(&state->draws);
+        ecs_iter_t qit = ecs_query_iter(world, state->draws);
         ecs_vec_clear(&state->heights);
         state->complete = true;
         state->dirty = false;
         state->version ++;
         state->builds ++;
-        while (ecs_map_next(&mit)) {
-            const box_render_terrain_draw_t *td = ecs_map_ptr(&mit);
-            const TerrainTile *tiles = ecs_vec_first(&td->tiles);
-            for (i = 0; i < ecs_vec_count(&td->tiles); i ++) {
-                uint32_t texture = box_textures_handle(t, tiles[i].texture);
-                uint32_t rough = box_textures_handle(t, tiles[i].rough);
-                uint32_t masks = tiles[i].masks ? box_textures_handle(t, tiles[i].masks) : 0;
-                uint32_t coarse = tiles[i].coarse
-                    ? box_textures_handle(t, tiles[i].coarse) : 0;
-                state->complete = state->complete && texture && rough && td->mesh &&
-                    (masks || !tiles[i].masks) && (coarse || !tiles[i].coarse);
-                if (!texture || !rough || !td->mesh) {
-                    continue;
-                }
-
-                *ecs_vec_append_t(NULL, &state->heights, box_render_terrain_height_t) =
-                    (box_render_terrain_height_t){
-                        .mesh = td->mesh,
-                        .slot = (uint32_t)tiles[i].slot,
-                        .texture = texture,
-                        .rough = rough,
-                        .masks = masks,
-                        .coarse = coarse
-                    };
+        while (ecs_query_next(&qit)) {
+            const RenderTerrainDraw *td = ecs_field(&qit, RenderTerrainDraw, 0);
+            for (i = 0; i < qit.count; i ++) {
+                box_render_terrain_heights(state, t, &td[i]);
             }
         }
     }
@@ -611,8 +786,7 @@ static void box_render_terrain_bakes(
     box_render_draws_t *d,
     const box_draw_batch_t *b)
 {
-    const box_render_terrain_draw_t *td = box_render_terrain_draw_get(
-        box_render_terrain_state(d->world), b->key.terrain);
+    const RenderTerrainDraw *td = ecs_get(d->world, b->key.terrain, RenderTerrainDraw);
     int32_t count = td ? ecs_vec_count(&td->tiles) : 0, i;
     count = count < ecs_vec_count(&b->entities) ? count : ecs_vec_count(&b->entities);
     for (i = 0; i < count; i ++) {
@@ -747,7 +921,7 @@ static void box_render_terrain_sample_build(
     box_textures_t *t,
     ecs_entity_t e,
     uint32_t mesh,
-    box_render_terrain_cache_t *c)
+    RenderTerrainSample *c)
 {
     box_terrain_window_t w;
     box_render_terrain_sample_t *s = &c->sample;
@@ -815,25 +989,20 @@ done:
  * @param state The state of the extract
  * @param t The textures
  * @param e The terrain
+ * @param c The terrain as it was last appended
  */
 static void box_render_terrain_sample(
     ecs_world_t *world,
     box_render_terrain_t *state,
     box_textures_t *t,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    RenderTerrainSample *c)
 {
     box_render_packet_t *p = box_render_packet(world);
-    box_render_terrain_cache_t *c = ecs_map_get_deref(&state->samples,
-        box_render_terrain_cache_t, e);
     int32_t updates, selects;
-    if (!c) {
-        c = ecs_os_calloc_t(box_render_terrain_cache_t);
-        ecs_map_insert_ptr(&state->samples, e, c);
-    }
-
     box_terrain_counters(world, e, &updates, &selects);
     if (!c->valid || !c->complete || c->updates != updates || c->version != state->version) {
-        const box_render_terrain_draw_t *td = box_render_terrain_draw_get(state, e);
+        const RenderTerrainDraw *td = ecs_get(world, e, RenderTerrainDraw);
         box_render_terrain_sample_build(world, t, e, td ? td->mesh : 0, c);
         c->valid = true;
         c->updates = updates;
@@ -841,7 +1010,6 @@ static void box_render_terrain_sample(
         state->grids ++;
     }
 
-    c->frame = ecs_get_world_info(world)->frame_count_total;
     box_terrain_position(world, e, c->sample.origin);
     box_render_terrain_sample_t *s = ecs_vec_append_t(NULL, &p->terrain_samples,
         box_render_terrain_sample_t);
@@ -855,19 +1023,8 @@ static void box_render_terrain_sample(
     }
 }
 
-/** Free a sampled terrain as it was last appended.
- *
- * @param c The terrain
- */
-static void box_render_terrain_cache_free(
-    box_render_terrain_cache_t *c)
-{
-    ecs_os_free(c->grid);
-    ecs_os_free(c);
-}
-
-/** Append every terrain with TerrainSampled to the packet, and forget those that no longer
- * have the tag.
+/** Append every terrain with TerrainSampled to the packet; a terrain that got the tag before the
+ * module gets its record at the end of the extract and is appended from the next one.
  *
  * @param it The iterator of the system
  */
@@ -876,31 +1033,16 @@ static void BoxRenderExtractTerrainSamples(
 {
     box_render_terrain_t *state = it->ctx;
     box_textures_t *t = box_textures_get(it->world);
-    int64_t frame = ecs_get_world_info(it->world)->frame_count_total;
-    int32_t i, count = 0;
+    int32_t i;
     while (ecs_iter_next(it)) {
+        RenderTerrainSample *c = ecs_field(it, RenderTerrainSample, 2);
         for (i = 0; i < it->count; i ++) {
-            box_render_terrain_sample(it->world, state, t, it->entities[i]);
+            if (c) {
+                box_render_terrain_sample(it->world, state, t, it->entities[i], &c[i]);
+            } else {
+                ecs_add(it->stage, it->entities[i], RenderTerrainSample);
+            }
         }
-
-        count += it->count;
-    }
-
-    while (ecs_map_count(&state->samples) > count) {
-        ecs_map_iter_t mit = ecs_map_iter(&state->samples);
-        ecs_entity_t stale = 0;
-        while (!stale && ecs_map_next(&mit)) {
-            const box_render_terrain_cache_t *c = ecs_map_ptr(&mit);
-            stale = c->frame != frame ? ecs_map_key(&mit) : 0;
-        }
-
-        if (!stale) {
-            break;
-        }
-
-        box_render_terrain_cache_free(ecs_map_get_deref(&state->samples,
-            box_render_terrain_cache_t, stale));
-        ecs_map_remove(&state->samples, stale);
     }
 }
 
@@ -912,20 +1054,13 @@ static void box_render_terrain_free(
     void *ptr)
 {
     box_render_terrain_t *state = ptr;
-    ecs_map_iter_t it = ecs_map_iter(&state->samples);
-    while (ecs_map_next(&it)) {
-        box_render_terrain_cache_free(ecs_map_ptr(&it));
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&state->released); i ++) {
+        ecs_vec_fini_t(NULL, &ecs_vec_get_t(&state->released, RenderTerrainDraw, i)->tiles,
+            TerrainTile);
     }
 
-    ecs_map_fini(&state->samples);
-    it = ecs_map_iter(&state->draws);
-    while (ecs_map_next(&it)) {
-        box_render_terrain_draw_t *td = ecs_map_ptr(&it);
-        ecs_vec_fini_t(NULL, &td->tiles, TerrainTile);
-        ecs_os_free(td);
-    }
-
-    ecs_map_fini(&state->draws);
+    ecs_vec_fini_t(NULL, &state->released, RenderTerrainDraw);
     ecs_vec_fini_t(NULL, &state->heights, box_render_terrain_height_t);
     ecs_os_free(state);
 }
@@ -945,14 +1080,41 @@ void box_render_terrain_init(
 {
     box_render_terrain_t *state = ecs_os_calloc_t(box_render_terrain_t);
     ecs_vec_init_t(NULL, &state->heights, box_render_terrain_height_t, 0);
-    ecs_map_init(&state->samples, NULL);
+    ecs_vec_init_t(NULL, &state->released, RenderTerrainDraw, 0);
     ECS_COMPONENT_DEFINE(world, RenderTerrain);
     box_state_hooks(world, RenderTerrain, box_render_terrain_free);
     ecs_singleton_set(world, RenderTerrain, { .state = state });
-    ecs_map_init(&state->draws, NULL);
+    ECS_COMPONENT_DEFINE(world, RenderTerrainDraw);
+    ecs_set_hooks(world, RenderTerrainDraw, {
+        .ctor = box_render_terrain_draw_ctor,
+        .dtor = box_render_terrain_draw_dtor,
+        .move = box_render_terrain_draw_move,
+        .copy = box_render_terrain_draw_copy,
+        .on_remove = box_render_terrain_draw_on_remove
+    });
+    ecs_add_pair(world, ecs_id(RenderTerrainDraw), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(Terrain), ecs_id(RenderTerrainDraw));
+    ECS_COMPONENT_DEFINE(world, RenderTerrainSample);
+    ecs_set_hooks(world, RenderTerrainSample, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_render_terrain_sample_dtor,
+        .move = box_render_terrain_sample_move,
+        .copy = box_render_terrain_sample_copy
+    });
+    ecs_add_pair(world, ecs_id(RenderTerrainSample), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, TerrainSampled, ecs_id(RenderTerrainSample));
     state->terrains = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "extract.Terrains" }),
-        .terms = {{ .id = ecs_id(Terrain), .src.id = EcsSelf, .inout = EcsInOutFilter }},
+        .terms = {
+            { .id = ecs_id(Terrain), .src.id = EcsSelf, .inout = EcsInOutFilter },
+            { .id = ecs_id(RenderTerrainDraw), .inout = EcsInOut, .oper = EcsOptional }
+        },
+        .cache_kind = EcsQueryCacheAuto
+    });
+    state->draws = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "extract.TerrainDraws" }),
+        .terms = {{ .id = ecs_id(RenderTerrainDraw), .inout = EcsInOut }},
+        .flags = EcsQueryMatchDisabled,
         .cache_kind = EcsQueryCacheAuto
     });
 
@@ -968,7 +1130,8 @@ void box_render_terrain_init(
         .phase = RenderExtract,
         .query.terms = {
             { .id = ecs_id(Terrain), .inout = EcsIn },
-            { .id = TerrainSampled }
+            { .id = TerrainSampled },
+            { .id = ecs_id(RenderTerrainSample), .inout = EcsInOut, .oper = EcsOptional }
         },
         .run = BoxRenderExtractTerrainSamples,
         .ctx = state
