@@ -1160,6 +1160,7 @@ void BoxAudioImport(
 
     ecs_set_name_prefix(world, "Audio");
 
+    box_audio_units_init(world);
     box_audio_mixer_register(world);
     box_audio_synth_register(world);
     box_audio_effects_register(world);

@@ -875,3 +875,40 @@ void Module_member_ranges(void) {
 
     ecs_fini(world);
 }
+
+void Module_member_units(void) {
+    // audio/module
+    ecs_world_t *world = audio_world();
+    ecs_entity_t beats = ecs_lookup(world, "box.audio.units.Beats");
+    ecs_entity_t semitones = ecs_lookup(world, "box.audio.units.Semitones");
+    ecs_entity_t cents = ecs_lookup(world, "box.audio.units.Cents");
+    ecs_entity_t octaves = ecs_lookup(world, "box.audio.units.Octaves");
+    ecs_entity_t note = ecs_lookup(world, "box.audio.units.MidiNote");
+    ecs_entity_t gain = ecs_lookup(world, "box.audio.units.Gain");
+    test_assert(beats && semitones && cents && octaves && note && gain);
+    test_assert(ecs_has(world, gain, EcsUnit));
+    test_str(ecs_get(world, semitones, EcsUnit)->symbol, "st");
+
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(Transport), "position"),
+        EcsMember)->unit, beats);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(BeatRepeat), "slice"),
+        EcsMember)->unit, beats);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(Delay), "sync"),
+        EcsMember)->unit, beats);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(PitchShifter), "semitones"),
+        EcsMember)->unit, semitones);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(SynthLfo), "pitch"),
+        EcsMember)->unit, cents);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(SynthFilter), "velocity"),
+        EcsMember)->unit, octaves);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(Note), "pitch"),
+        EcsMember)->unit, note);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(AudioBus), "volume"),
+        EcsMember)->unit, gain);
+    test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(AudioMeter), "peak_left"),
+        EcsMember)->unit, gain);
+    test_assert(!ecs_has(world, ecs_lookup_child(world, ecs_id(Note), "pitch"),
+        EcsMemberRanges));
+
+    ecs_fini(world);
+}

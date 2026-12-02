@@ -9,16 +9,31 @@
 
 #include <box.h>
 
-/** Unit of a member of an audio component, a Flecs unit */
+/** Unit of a member of an audio component, a Flecs unit or one of box.audio.units */
 typedef enum box_audio_unit_t {
-    BOX_AUDIO_UNIT_NONE = 0,      /**< No unit: a share, a ratio, semitones or beats */
+    BOX_AUDIO_UNIT_NONE = 0,      /**< No unit: a share or a ratio */
     BOX_AUDIO_UNIT_SECONDS = 1,   /**< EcsSeconds */
     BOX_AUDIO_UNIT_MILLISECONDS = 2, /**< EcsMilliSeconds */
     BOX_AUDIO_UNIT_HERTZ = 3,     /**< EcsHertz */
     BOX_AUDIO_UNIT_DECIBELS = 4,  /**< EcsDeciBel */
     BOX_AUDIO_UNIT_METERS = 5,    /**< EcsMeters */
-    BOX_AUDIO_UNIT_RADIANS = 6    /**< EcsRadians */
+    BOX_AUDIO_UNIT_RADIANS = 6,   /**< EcsRadians */
+    BOX_AUDIO_UNIT_BEATS = 7,     /**< box.audio.units.Beats, beats of the Transport */
+    BOX_AUDIO_UNIT_SEMITONES = 8, /**< box.audio.units.Semitones */
+    BOX_AUDIO_UNIT_CENTS = 9,     /**< box.audio.units.Cents, hundredths of a semitone */
+    BOX_AUDIO_UNIT_OCTAVES = 10,  /**< box.audio.units.Octaves */
+    BOX_AUDIO_UNIT_MIDI_NOTE = 11, /**< box.audio.units.MidiNote, a MIDI note number */
+    BOX_AUDIO_UNIT_GAIN = 12,     /**< box.audio.units.Gain, a linear gain of the amplitude */
+    BOX_AUDIO_UNIT_COUNT = 13     /**< Number of units */
 } box_audio_unit_t;
+
+/** Create the units of box.audio.units that Flecs has no unit for, before the members of the
+ * audio components get their units.
+ *
+ * @param world The world
+ */
+void box_audio_units_init(
+    ecs_world_t *world);
 
 /** The range and unit of a member of an audio component, by name */
 typedef struct box_audio_member_t {
@@ -31,7 +46,7 @@ typedef struct box_audio_member_t {
 /** Set the range and the unit of a member entity of an audio component. A range on a member
  * that is no number, such as a bool or an enum, is left out.
  *
- * @param world The world
+ * @param world The world, with the units of box_audio_units_init
  * @param member The member entity
  * @param min Lowest value, equal to max for no range
  * @param max Highest value
