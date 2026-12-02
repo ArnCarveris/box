@@ -42,6 +42,13 @@ typedef struct box_render_spectrum_state_t {
     bool warned;            /**< A scene with more than one owner was reported */
 } box_render_spectrum_state_t;
 
+/** Singleton that owns the state of the spectrum extract */
+typedef struct RenderSpectrum {
+    box_render_spectrum_state_t *state; /**< The state */
+} RenderSpectrum;
+
+static ECS_COMPONENT_DECLARE(RenderSpectrum);
+
 int32_t box_render_spectrum_resolution(
     int32_t resolution)
 {
@@ -205,10 +212,7 @@ done:
 static box_render_spectrum_state_t* box_spectrum_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.WaterSpectrum");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderSpectrum);
 }
 
 bool box_render_spectrum_revision(
@@ -435,7 +439,9 @@ void box_render_water_spectrum_init(
         .entity = ecs_entity(world, { .name = "extract.WaterSpectrum" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractSpectrum,
-        .ctx = l,
-        .ctx_free = box_spectrum_free
+        .ctx = l
     });
+    ECS_COMPONENT_DEFINE(world, RenderSpectrum);
+    box_state_hooks(world, RenderSpectrum, box_spectrum_free);
+    ecs_singleton_set(world, RenderSpectrum, { l });
 }

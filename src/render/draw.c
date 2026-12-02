@@ -16,6 +16,13 @@
 
 ECS_COMPONENT_DECLARE(DrawSlot);
 
+/** Singleton that owns the state of the draw extract */
+typedef struct RenderDraws {
+    box_render_draws_t *state; /**< The state */
+} RenderDraws;
+
+static ECS_COMPONENT_DECLARE(RenderDraws);
+
 /** Construct DrawSlot values that are not in a batch.
  *
  * @param ptr The components
@@ -70,7 +77,7 @@ static void box_draw_slot_move(
     ecs_os_memcpy(dst, src, ti->size * count);
 }
 
-/** Drop a reference to the state, freeing it with the last one.
+/** Free the state of the draw extract.
  *
  * @param ctx The state
  */
@@ -78,10 +85,6 @@ static void box_draws_free(
     void *ctx)
 {
     box_render_draws_t *d = ctx;
-    if (-- d->refs) {
-        goto done;
-    }
-
     box_draws_batches_fini(d);
     ecs_map_fini(&d->meshes);
     ecs_vec_fini_t(NULL, &d->released, uint32_t);
@@ -1345,7 +1348,7 @@ void box_render_texture_observers(
 {
     box_render_draws_t *d = box_draws_state(world);
     if (d && ecs_id(Texture)) {
-        box_draws_observer(world, d, "DrawsOnSliceTexture", (ecs_observer_desc_t){
+        box_draws_observer(world, "DrawsOnSliceTexture", (ecs_observer_desc_t){
             .query.terms = {{ .id = ecs_id(Texture) }},
             .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSliceTexture);
     }
@@ -1359,7 +1362,7 @@ void box_render_planet_observers(
         goto done;
     }
 
-    box_draws_observer(world, d, "DrawsOnPlanetAtmosphere", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnPlanetAtmosphere", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(PlanetAtmosphere) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnPlanetAtmosphere);
 done:
@@ -1377,17 +1380,13 @@ uint32_t box_render_planet_light_slot(
 
 void box_draws_observer(
     ecs_world_t *world,
-    box_render_draws_t *d,
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback)
 {
     desc.entity = ecs_entity(world, { .name = name });
     desc.callback = callback;
-    desc.ctx = d;
-    desc.ctx_free = box_draws_free;
-    d->refs ++;
-    ecs_observer_init(world, &desc);
+    box_types_state_observer(world, ecs_id(RenderDraws), &desc);
 }
 
 /** Register the observers of the material state outside the material table, which write the
@@ -1409,14 +1408,14 @@ static void box_draws_material_observers(
     };
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        box_draws_observer(world, d, names[i], (ecs_observer_desc_t){
+        box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{ .id = components[i] }},
             .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
     }
 
     box_draws_materials_observers(world, d);
 
-    box_draws_observer(world, d, "DrawsOnPbrTextures", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnPbrTextures", (ecs_observer_desc_t){
         .query.terms = {{
             .id = ecs_id(PbrTextures),
             .src.id = EcsSelf | EcsUp,
@@ -1424,7 +1423,7 @@ static void box_draws_material_observers(
         }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
 
-    box_draws_observer(world, d, "DrawsOnTextureBlend", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextureBlend", (ecs_observer_desc_t){
         .query.terms = {{
             .id = ecs_id(TextureBlend),
             .src.id = EcsSelf | EcsUp,
@@ -1432,7 +1431,7 @@ static void box_draws_material_observers(
         }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
 
-    box_draws_observer(world, d, "DrawsOnTextureLayers", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextureLayers", (ecs_observer_desc_t){
         .query.terms = {{
             .id = ecs_id(TextureLayers),
             .src.id = EcsSelf | EcsUp,
@@ -1440,17 +1439,17 @@ static void box_draws_material_observers(
         }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
 
-    box_draws_observer(world, d, "DrawsOnTileTerrain", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTileTerrain", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TileTerrain) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
 
-    box_draws_observer(world, d, "DrawsOnOpacity", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnOpacity", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Opacity) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShadingMove);
-    box_draws_observer(world, d, "DrawsOnTint", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTint", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Tint) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShadingMove);
-    box_draws_observer(world, d, "DrawsOnDrawRange", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnDrawRange", (ecs_observer_desc_t){
         .query.terms = {{
             .id = ecs_id(DrawRange),
             .src.id = EcsSelf | EcsUp,
@@ -1475,92 +1474,91 @@ static void box_draws_observers(
     ecs_world_t *world,
     box_render_draws_t *d)
 {
-    box_draws_observer(world, d, "DrawsOnShape", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnShape", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnSet } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnAnimator", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnAnimator", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Animator) }, { .id = ecs_id(Skin) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSkin);
-    box_draws_observer(world, d, "DrawsOnShapeRemove", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnRemove } }, BoxDrawsOnRemove);
-    box_draws_observer(world, d, "DrawsOnDisabled", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnDisabled", (ecs_observer_desc_t){
         .query.terms = {{ .id = EcsDisabled }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnShape2D", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnShape2D", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Shape2D) }},
         .events = { EcsOnSet } }, BoxDrawsOnShading);
-    box_draws_observer(world, d, "DrawsOnTextGlyphs", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextGlyphs", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TextGlyphs) }},
         .events = { EcsOnSet } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnTextRemove", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Text) }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnRemove } }, BoxDrawsOnTextRemove);
-    box_draws_observer(world, d, "DrawsOnTextSpans", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextSpans", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TextSpans) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
     box_draws_box_shadow_observers(world, d);
     box_draws_material_observers(world, d);
-    d->refs ++;
-    box_transform_on_dynamic(world, BoxDrawsOnChange, d, box_draws_free);
-    box_draws_observer(world, d, "DrawsOnWorldTransform", (ecs_observer_desc_t){
+    box_transform_on_dynamic(world, BoxDrawsOnChange, d, NULL);
+    box_draws_observer(world, "DrawsOnWorldTransform", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(WorldTransform) }},
         .events = { EcsOnSet } }, BoxDrawsOnStaticWorld);
-    box_draws_observer(world, d, "DrawsOnWorldTransformAdd", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnWorldTransformAdd", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(WorldTransform) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnDynamicMaterial", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnDynamicMaterial", (ecs_observer_desc_t){
         .query.terms = {{ .id = DynamicMaterial }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
-    box_draws_observer(world, d, "DrawsOnTextureFrame", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTextureFrame", (ecs_observer_desc_t){
         .query.terms = {{ .id = TextureFrame }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnTextureFrame);
-    box_draws_observer(world, d, "DrawsOnNoBake", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnNoBake", (ecs_observer_desc_t){
         .query.terms = {{ .id = NoBake }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnManualTransform", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnManualTransform", (ecs_observer_desc_t){
         .query.terms = {{ .id = ManualTransform }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnTransitionTransform", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTransitionTransform", (ecs_observer_desc_t){
         .query.terms = {{ .id = TransitionTransform }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnTransitionMaterial", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTransitionMaterial", (ecs_observer_desc_t){
         .query.terms = {{ .id = TransitionMaterial }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnTransitionOpacity", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTransitionOpacity", (ecs_observer_desc_t){
         .query.terms = {{ .id = TransitionOpacity }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnTransitionBoxShadow", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnTransitionBoxShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = TransitionBoxShadow }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnChange);
-    box_draws_observer(world, d, "DrawsOnLightBake", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnLightBake", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(LightBake) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnLightBake);
-    box_draws_observer(world, d, "DrawsOnSceneFeatures", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnSceneFeatures", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnSceneFeatures);
-    box_draws_observer(world, d, "DrawsOnReflectionBake", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnReflectionBake", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ReflectionBake) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnLightBake);
-    box_draws_observer(world, d, "DrawsOnNoShadow", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnNoShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = NoShadow }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
-    box_draws_observer(world, d, "DrawsOnLightFixture", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnLightFixture", (ecs_observer_desc_t){
         .query.terms = {{ .id = LightFixture }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMove);
-    box_draws_observer(world, d, "DrawsOnScene", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnScene);
-    box_draws_observer(world, d, "DrawsOnChildOf", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnChildOf", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_pair(EcsChildOf, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnHierarchy);
-    box_draws_observer(world, d, "DrawsOnParent", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnParent", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(EcsParent) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnHierarchy);
-    box_draws_observer(world, d, "DrawsOnClipChildren", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnClipChildren", (ecs_observer_desc_t){
         .query.terms = {{ .id = ClipChildren }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnClip);
     ecs_entity_t clip_inputs[4] = {
@@ -1571,15 +1569,15 @@ static void box_draws_observers(
     };
     int32_t i;
     for (i = 0; i < 4; i ++) {
-        box_draws_observer(world, d, clip_names[i], (ecs_observer_desc_t){
+        box_draws_observer(world, clip_names[i], (ecs_observer_desc_t){
             .query.terms = {{ .id = clip_inputs[i] }, { .id = ClipChildren }},
             .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnClipArea);
     }
 
-    box_draws_observer(world, d, "DrawsOnLayoutFloat", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnLayoutFloat", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(LayoutFloat) }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove } }, BoxDrawsOnLayoutFloat);
-    box_draws_observer(world, d, "DrawsOnOrderedChildren", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnOrderedChildren", (ecs_observer_desc_t){
         .query.terms = {{ .id = EcsOrderedChildren }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnOrdered);
 }
@@ -1594,11 +1592,10 @@ static void box_draws_transform_observers(
     ecs_world_t *world,
     box_render_draws_t *d)
 {
-    box_draws_observer(world, d, "DrawsOnPositionZ", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnPositionZ", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Position) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnPositionZ);
-    d->refs ++;
-    box_transform_on_moved(world, box_draws_on_moved, d, box_draws_free);
+    box_transform_on_moved(world, box_draws_on_moved, d, NULL);
 }
 
 /** Create the queries of the dynamic shapes.
@@ -1798,7 +1795,9 @@ void box_render_draws_init(
                 BOX_RENDER_PAGE_RANGE);
     }
 
-    d->refs = 1;
+    ECS_COMPONENT_DEFINE(world, RenderDraws);
+    box_state_hooks(world, RenderDraws, box_draws_free);
+    ecs_singleton_set(world, RenderDraws, { d });
     box_draws_queries(world, d);
     box_draws_text_init(world, d);
     box_draws_box_shadow_init(world);
@@ -1810,18 +1809,14 @@ void box_render_draws_init(
         .entity = ecs_entity(world, { .name = "extract.Draws" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractDraws,
-        .ctx = d,
-        .ctx_free = box_draws_free
+        .ctx = d
     });
 }
 
 box_render_draws_t* box_draws_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderDraws);
 }
 
 ecs_vec_t* box_render_draws_shadow_regions(
@@ -1864,10 +1859,9 @@ void box_render_draws_stats(
     const ecs_world_t *world,
     box_render_draws_stats_t *stats)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Draws");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
+    const box_render_draws_t *d = box_draws_state(world);
     ecs_os_memset_t(stats, 0, box_render_draws_stats_t);
-    if (s && s->ctx) {
-        *stats = ((const box_render_draws_t*)s->ctx)->stats;
+    if (d) {
+        *stats = d->stats;
     }
 }

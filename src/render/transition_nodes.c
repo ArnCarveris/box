@@ -460,54 +460,49 @@ static void BoxTransitionsOnNodeRemove(
     }
 }
 
-/** Register an observer that holds a reference to the state of the extract.
+/** Register an observer that runs with the state of the extract as it->ctx while the world has
+ * it.
  *
  * @param world The world
- * @param s The state of the extract
  * @param name Name of the observer
  * @param desc The observer, without entity, callback and context
  * @param callback The callback
  */
 static void box_transitions_observer(
     ecs_world_t *world,
-    box_render_transitions_t *s,
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback)
 {
     desc.entity = ecs_entity(world, { .name = name });
     desc.callback = callback;
-    desc.ctx = s;
-    desc.ctx_free = box_transitions_release;
     desc.query.flags |= EcsQueryMatchPrefab | EcsQueryMatchDisabled;
-    s->refs ++;
-    ecs_observer_init(world, &desc);
+    box_types_state_observer(world, ecs_id(RenderTransitionState), &desc);
 }
 
 void box_transitions_observers(
-    ecs_world_t *world,
-    box_render_transitions_t *s)
+    ecs_world_t *world)
 {
     char name[128];
     int32_t c;
-    box_transitions_observer(world, s, "TransitionsOnTransition", (ecs_observer_desc_t){
+    box_transitions_observer(world, "TransitionsOnTransition", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Transition), .src.id = EcsSelf | EcsUp, .trav = EcsIsA }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove } }, BoxTransitionsOnChange);
-    box_transitions_observer(world, s, "TransitionsOnDisabled", (ecs_observer_desc_t){
+    box_transitions_observer(world, "TransitionsOnDisabled", (ecs_observer_desc_t){
         .query.terms = {{ .id = EcsDisabled }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxTransitionsOnComponent);
-    box_transitions_observer(world, s, "TransitionsOnNodeRemove", (ecs_observer_desc_t){
+    box_transitions_observer(world, "TransitionsOnNodeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TransitionNode) }},
         .events = { EcsOnRemove } }, BoxTransitionsOnNodeRemove);
     for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
         ecs_entity_t id = box_transitions_id((box_render_transition_component_t)c);
         bool inherit = ecs_has_pair(world, id, EcsOnInstantiate, EcsInherit);
         ecs_os_snprintf(name, ECS_SIZEOF(name), "TransitionsOnSet%s", ecs_get_name(world, id));
-        box_transitions_observer(world, s, name, (ecs_observer_desc_t){
+        box_transitions_observer(world, name, (ecs_observer_desc_t){
             .query.terms = {{ .id = id }},
             .events = { EcsOnSet } }, BoxTransitionsOnSet);
         ecs_os_snprintf(name, ECS_SIZEOF(name), "TransitionsOnAdd%s", ecs_get_name(world, id));
-        box_transitions_observer(world, s, name, (ecs_observer_desc_t){
+        box_transitions_observer(world, name, (ecs_observer_desc_t){
             .query.terms = {{
                 .id = id,
                 .src.id = inherit ? EcsSelf | EcsUp : EcsSelf,

@@ -927,7 +927,6 @@ typedef struct box_render_draws_t {
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
-    int32_t refs;               /**< Observers and systems that use the state */
 } box_render_draws_t;
 
 /** Get the state of the draw extract of a world.
@@ -2644,17 +2643,16 @@ box_draw_page_t* box_draws_store_page(
     box_draw_store_t *s,
     int32_t page);
 
-/** Register an observer of the instanced batches, which holds a reference to the state.
+/** Register an observer of the instanced batches, which runs with the state as it->ctx while
+ * the world has it.
  *
  * @param world The world
- * @param d The state
  * @param name Name of the observer
  * @param desc Terms and events of the observer
  * @param callback What the observer does
  */
 void box_draws_observer(
     ecs_world_t *world,
-    box_render_draws_t *d,
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback);

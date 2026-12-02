@@ -225,6 +225,14 @@ typedef struct box_render_bake_t {
     bool task_finished;     /**< The report shows its total done and ends at the next frame */
 } box_render_bake_t;
 
+/** Singleton that owns the state of the bake extract */
+typedef struct RenderBake {
+    box_render_bake_t *state; /**< The state */
+} RenderBake;
+
+/** Component id of RenderBake */
+extern ECS_COMPONENT_DECLARE(RenderBake);
+
 /** Find the volume of a scene.
  *
  * @param b The state

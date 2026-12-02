@@ -21,29 +21,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Singleton with the system of the extract, so its state is found without a lookup */
-typedef struct RenderParticlesSystem {
-    ecs_entity_t system;        /**< The system, whose context is the state */
-} RenderParticlesSystem;
-
-static ECS_COMPONENT_DECLARE(RenderParticlesSystem);
-
-/** Get the system of the particle extract of a world.
- *
- * @param world The world
- * @return The system, NULL before box.render was imported or after the system was deleted
- */
-static const ecs_system_t* box_particles_system_ctx(
-    const ecs_world_t *world)
-{
-    ecs_entity_t id = ecs_id(RenderParticlesSystem);
-    const RenderParticlesSystem *c = id && ecs_is_alive(world, id)
-        ? ecs_get_id(world, id, id) : NULL;
-
-    return c && c->system && ecs_is_alive(world, c->system)
-        ? ecs_system_get(world, c->system) : NULL;
-}
-
 /** Slots of the smallest pool */
 #define BOX_PARTICLE_CLASS_MIN (1024u)
 
@@ -171,6 +148,13 @@ typedef struct box_render_particles_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
     box_particle_rows_t curves; /**< The curve table */
 } box_render_particles_t;
+
+/** Singleton that owns the state of the particle extract */
+typedef struct RenderParticles {
+    box_render_particles_t *state; /**< The state */
+} RenderParticles;
+
+static ECS_COMPONENT_DECLARE(RenderParticles);
 
 /** Check whether a death comes before another, by clock and then by slot.
  *
@@ -1782,9 +1766,7 @@ static void box_particles_free(
 static box_render_particles_t* box_particles_state(
     const ecs_world_t *world)
 {
-    const ecs_system_t *sys = box_particles_system_ctx(world);
-
-    return sys ? sys->ctx : NULL;
+    return box_state(world, RenderParticles);
 }
 
 void box_render_particles_init(
@@ -1799,17 +1781,15 @@ void box_render_particles_init(
     ecs_vec_init_t(NULL, &s->bursts, box_particle_burst_t, 0);
     box_particle_rows_init(&s->curves);
 
-    ecs_set_name_prefix(world, "Render");
-    ECS_COMPONENT_DEFINE(world, RenderParticlesSystem);
-    ecs_set_name_prefix(world, NULL);
-    ecs_entity_t extract = ecs_system(world, {
+    ECS_COMPONENT_DEFINE(world, RenderParticles);
+    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Particles" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractParticles,
-        .ctx = s,
-        .ctx_free = box_particles_free
+        .ctx = s
     });
-    ecs_singleton_set(world, RenderParticlesSystem, { extract });
+    box_state_hooks(world, RenderParticles, box_particles_free);
+    ecs_singleton_set(world, RenderParticles, { s });
 }
 
 void box_render_particles_import(

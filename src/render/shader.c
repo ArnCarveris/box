@@ -52,7 +52,6 @@ typedef struct box_shader_state_t {
     uint32_t last_handle;       /**< Last handle given to an application shader */
     int32_t generation;         /**< Generation of the packets the state was sent with */
     int32_t watch;              /**< Kind of the shaders in the file watch */
-    int32_t refs;               /**< Observers and systems that use the state */
     bool task;                  /**< The compiles in flight are reported, false while there are
                                  *   none */
     int32_t sent;               /**< Modules sent to the GPU backend to compile */
@@ -66,8 +65,14 @@ typedef struct box_shader_state_t {
     int32_t waiting;            /**< Shaders whose awaited is set */
 } box_shader_state_t;
 
+/** Singleton that owns the state of the box.shader module */
+typedef struct RenderShaders {
+    box_shader_state_t *state; /**< The state */
+} RenderShaders;
+
 ECS_COMPONENT_DECLARE(Shader);
 ECS_COMPONENT_DECLARE(ShaderStatus);
+static ECS_COMPONENT_DECLARE(RenderShaders);
 
 /** Free the strings of Shader components.
  *
@@ -251,18 +256,14 @@ static void box_shader_free(
     ecs_os_free(s);
 }
 
-/** Release a reference to the module state, freeing it with the last observer or system.
+/** Free the module state.
  *
  * @param ctx The module state
  */
-static void box_shader_state_release(
+static void box_shader_state_free(
     void *ctx)
 {
     box_shader_state_t *state = ctx;
-    if (-- state->refs) {
-        goto done;
-    }
-
     ecs_map_iter_t it = ecs_map_iter(&state->shaders);
     while (ecs_map_next(&it)) {
         box_shader_free(ecs_map_ptr(&it));
@@ -272,8 +273,6 @@ static void box_shader_state_release(
     ecs_vec_fini_t(NULL, &state->destroyed, uint32_t);
     ecs_vec_fini_t(NULL, &state->active, box_shader_t*);
     ecs_os_free(state);
-done:
-    return;
 }
 
 /** Put a shader in the list the extract looks at.
@@ -1063,33 +1062,31 @@ void BoxShaderImport(
     ecs_vec_init_t(NULL, &state->destroyed, uint32_t, 0);
     ecs_vec_init_t(NULL, &state->active, box_shader_t*, 0);
     state->last_handle = BOX_RENDER_SHADER_FIRST - 1;
-    state->refs = 3;
     state->watch = box_file_watch_kind(world, "shader", box_shader_changed, state);
 
-    ecs_observer(world, {
+    ECS_COMPONENT_DEFINE(world, RenderShaders);
+    box_state_hooks(world, RenderShaders, box_shader_state_free);
+    ecs_singleton_set(world, RenderShaders, { state });
+
+    box_state_observer(world, RenderShaders, {
         .entity = ecs_entity(world, { .name = "OnSet" }),
         .query.terms = {{ .id = ecs_id(Shader) }},
         .events = { EcsOnSet },
-        .callback = BoxShaderOnSet,
-        .ctx = state,
-        .ctx_free = box_shader_state_release
+        .callback = BoxShaderOnSet
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, RenderShaders, {
         .entity = ecs_entity(world, { .name = "OnRemove" }),
         .query.terms = {{ .id = ecs_id(Shader) }},
         .events = { EcsOnRemove },
-        .callback = BoxShaderOnRemove,
-        .ctx = state,
-        .ctx_free = box_shader_state_release
+        .callback = BoxShaderOnRemove
     });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Extract" }),
         .phase = RenderExtract,
         .run = BoxShaderExtract,
-        .ctx = state,
-        .ctx_free = box_shader_state_release
+        .ctx = state
     });
 
     ecs_entity_t builtin = ecs_entity(world, { .name = "builtin" });

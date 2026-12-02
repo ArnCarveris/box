@@ -821,10 +821,10 @@ void box_draws_box_shadow_observers(
     ecs_world_t *world,
     box_render_draws_t *d)
 {
-    box_draws_observer(world, d, "DrawsOnBoxShadow", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnBoxShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(BoxShadow) }},
         .events = { EcsOnSet } }, BoxDrawsOnBoxShadow);
-    box_draws_observer(world, d, "DrawsOnBoxShadowRemove", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnBoxShadowRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(BoxShadow) }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnRemove } }, BoxDrawsOnBoxShadowRemove);

@@ -1581,14 +1581,10 @@ done:
  *
  * @param ctx The state
  */
-void box_transitions_release(
+static void box_transitions_free(
     void *ctx)
 {
     box_render_transitions_t *s = ctx;
-    if (-- s->refs) {
-        goto done;
-    }
-
     int32_t i, count = ecs_vec_count(&s->nodes);
     box_transition_node_t *nodes = ecs_vec_first(&s->nodes);
     for (i = 0; i < count; i ++) {
@@ -1630,17 +1626,12 @@ void box_transitions_release(
     ecs_vec_fini_t(NULL, &s->shadow_last, box_render_shadow_region_t);
     flecs_allocator_fini(&s->allocator);
     ecs_os_free(s);
-done:
-    return;
 }
 
 box_render_transitions_t* box_render_transitions_get(
     const ecs_world_t *world)
 {
-    const RenderTransitionState *t = ecs_id(RenderTransitionState)
-        ? ecs_singleton_get(world, RenderTransitionState) : NULL;
-
-    return t ? t->state : NULL;
+    return box_state(world, RenderTransitionState);
 }
 
 uint32_t box_render_transitions_node(
@@ -1760,18 +1751,17 @@ void box_render_transitions_init(
     });
 
     s->rescan = true;
-    s->refs = 1;
-    box_transitions_observers(world, s);
+    box_state_hooks(world, RenderTransitionState, box_transitions_free);
+    ecs_singleton_set(world, RenderTransitionState, { .state = s });
+    box_transitions_observers(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Transitions" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractTransitions,
         .ctx = s,
-        .ctx_free = box_transitions_release,
         .immediate = true
     });
-    ecs_singleton_set(world, RenderTransitionState, { .state = s });
 }
 
 void box_render_transitions_slots_init(

@@ -3229,17 +3229,17 @@ extern ECS_TAG_DECLARE(TransitionOpacity);
  * the shadow to its static batch at the end. The slot of the shape keeps its key. */
 extern ECS_TAG_DECLARE(TransitionBoxShadow);
 
-/** Singleton that holds the state of the transition extract, set by
- * box_render_transitions_init, so box_render_transitions_get reads it without a lookup */
+/** Singleton that owns the state of the transition extract, set by
+ * box_render_transitions_init */
 typedef struct RenderTransitionState {
-    box_render_transitions_t *state; /**< The state, owned by extract.Transitions */
+    box_render_transitions_t *state; /**< The state */
 } RenderTransitionState;
 
 /** Component id of RenderTransitionState */
 extern ECS_COMPONENT_DECLARE(RenderTransitionState);
 
 /** Get the state of the transition extract of a world, from the RenderTransitionState
- * singleton, without a name lookup.
+ * singleton.
  *
  * @param world The world
  * @return The state, NULL without the extract

@@ -59,7 +59,7 @@ typedef struct box_render_terrain_t {
                              *   holds until the instances of a terrain are written */
 } box_render_terrain_t;
 
-/** Singleton that holds the state of the extract of the terrain tiles */
+/** Singleton that owns the state of the extract of the terrain tiles */
 typedef struct RenderTerrain {
     box_render_terrain_t *state; /**< The state */
 } RenderTerrain;
@@ -108,10 +108,7 @@ static void box_draws_terrain_key(
 static box_render_terrain_t* box_render_terrain_state(
     const ecs_world_t *world)
 {
-    const RenderTerrain *m = ecs_id(RenderTerrain)
-        ? ecs_singleton_get(world, RenderTerrain) : NULL;
-
-    return m ? m->state : NULL;
+    return box_state(world, RenderTerrain);
 }
 
 /** Get the instances of the tiles of a terrain.
@@ -924,10 +921,9 @@ void box_render_terrain_counters(
     int32_t *heights,
     int32_t *grids)
 {
-    const RenderTerrain *m = ecs_id(RenderTerrain)
-        ? ecs_singleton_get(world, RenderTerrain) : NULL;
-    *heights = m && m->state ? m->state->builds : 0;
-    *grids = m && m->state ? m->state->grids : 0;
+    const box_render_terrain_t *state = box_render_terrain_state(world);
+    *heights = state ? state->builds : 0;
+    *grids = state ? state->grids : 0;
 }
 
 void box_render_terrain_init(
@@ -937,6 +933,7 @@ void box_render_terrain_init(
     ecs_vec_init_t(NULL, &state->heights, box_render_terrain_height_t, 0);
     ecs_map_init(&state->samples, NULL);
     ECS_COMPONENT_DEFINE(world, RenderTerrain);
+    box_state_hooks(world, RenderTerrain, box_render_terrain_free);
     ecs_singleton_set(world, RenderTerrain, { .state = state });
     ecs_map_init(&state->draws, NULL);
     state->terrains = ecs_query(world, {
@@ -949,8 +946,7 @@ void box_render_terrain_init(
         .entity = ecs_entity(world, { .name = "extract.TerrainHeights" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractTerrain,
-        .ctx = state,
-        .ctx_free = box_render_terrain_free
+        .ctx = state
     });
 
     ecs_system(world, {

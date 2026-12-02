@@ -20,6 +20,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+ECS_COMPONENT_DECLARE(RenderBake);
+
 /** Probes of a volume at most; a larger grid is spaced wider until it fits */
 #define BOX_BAKE_PROBES_MAX (1 << 18)
 
@@ -1784,19 +1786,18 @@ void box_render_bake_init(
         .entity = ecs_entity(world, { .name = "extract.Bake" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractBake,
-        .ctx = b,
-        .ctx_free = box_bake_free
+        .ctx = b
     });
+    ECS_COMPONENT_DEFINE(world, RenderBake);
+    box_state_hooks(world, RenderBake, box_bake_free);
+    ecs_singleton_set(world, RenderBake, { b });
     box_bake_observers(world, b);
 }
 
 box_render_bake_t* box_bake_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Bake");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderBake);
 }
 
 bool box_render_bake_probe(

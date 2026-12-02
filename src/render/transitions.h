@@ -137,7 +137,6 @@ struct box_render_transitions_t {
     ecs_query_t *query;             /**< Transition(self|up IsA), prefabs included, whose
                                      *   entities the first extract visits */
     const ecs_world_t *world;       /**< The world, read for the TransitionNode of an entity */
-    int32_t refs;                   /**< The system and the observers that use the state */
     bool rescan;                    /**< The next extract visits every entity of the query */
     int32_t node_count;             /**< Nodes that belong to an entity */
     ecs_vec_t dirty;                /**< ecs_entity_t whose Transition, transitioned components
@@ -430,11 +429,9 @@ void box_transitions_node_define(
  * or Disabled changed, owned or inherited over IsA, and the nodes of deleted entities.
  *
  * @param world The world
- * @param s The state of the extract
  */
 void box_transitions_observers(
-    ecs_world_t *world,
-    box_render_transitions_t *s);
+    ecs_world_t *world);
 
 /** Visit the entities that changed since the last extract: compare their components to the
  * last targets and make and free nodes. Then advance the active nodes no change visited, drop
@@ -447,13 +444,6 @@ void box_transitions_observers(
 box_render_packet_t* box_transitions_changes(
     ecs_world_t *world,
     box_render_transitions_t *s);
-
-/** Release a reference to the state of the extract, freeing it with the last one.
- *
- * @param ctx The state
- */
-void box_transitions_release(
-    void *ctx);
 
 /** End the leaving slots of a node that no change visits in this extract once their
  * transition no longer runs, and count the slots that still leave.

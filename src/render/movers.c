@@ -468,7 +468,7 @@ void box_draws_mover_observers(
     const char *names[] = { "DrawsOnLocalPosition", "DrawsOnLocalRotation", "DrawsOnLocalScale" };
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        box_draws_observer(world, d, names[i], (ecs_observer_desc_t){
+        box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {
                 { .id = ids[i] },
                 { .id = DynamicTransform, .inout = EcsInOutNone }
@@ -476,14 +476,14 @@ void box_draws_mover_observers(
             .events = { EcsOnSet } }, BoxDrawsOnLocal);
     }
 
-    box_draws_observer(world, d, "DrawsOnManualWorld", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnManualWorld", (ecs_observer_desc_t){
         .query.terms = {
             { .id = ecs_id(WorldTransform) },
             { .id = ManualTransform, .inout = EcsInOutNone },
             { .id = DynamicTransform, .inout = EcsInOutNone }
         },
         .events = { EcsOnSet } }, BoxDrawsOnLocal);
-    box_draws_observer(world, d, "DrawsOnMover", (ecs_observer_desc_t){
+    box_draws_observer(world, "DrawsOnMover", (ecs_observer_desc_t){
         .query.terms = {{ .id = DynamicTransform, .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxDrawsOnMover);
 }

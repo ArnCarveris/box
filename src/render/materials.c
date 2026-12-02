@@ -1148,24 +1148,24 @@ void box_draws_materials_observers(
         "DrawsOnWaterSpectrum", "DrawsOnVertexOcclusion"
     };
     int32_t i;
-    box_draws_observer(world, d, "MaterialsOnPrefab", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnPrefab", (ecs_observer_desc_t){
         .query.terms = {
             { .id = ecs_id(MaterialId), .src.id = EcsSelf },
             { .id = EcsPrefab, .src.id = EcsSelf }
         },
         .events = { EcsOnAdd },
         .yield_existing = true }, BoxMaterialsOnPrefab);
-    box_draws_observer(world, d, "MaterialsOnOwn", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnOwn", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsSelf }},
         .events = { EcsOnAdd } }, BoxMaterialsOnOwn);
-    box_draws_observer(world, d, "MaterialsOnRemove", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnRemove } }, BoxMaterialsOnRemove);
-    box_draws_observer(world, d, "MaterialsOnInherited", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnInherited", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(MaterialId), .src.id = EcsUp, .trav = EcsIsA }},
         .events = { EcsOnAdd, EcsOnRemove, EcsOnSet } }, BoxMaterialsOnInherited);
-    box_draws_observer(world, d, "MaterialsOnIsA", (ecs_observer_desc_t){
+    box_draws_observer(world, "MaterialsOnIsA", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_pair(EcsIsA, EcsWildcard) }},
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxMaterialsOnIsA);
@@ -1174,7 +1174,7 @@ void box_draws_materials_observers(
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
             components[i] == ecs_id(WaterSpectrum);
         bool owned = components[i] == ecs_id(PlanarReflection);
-        box_draws_observer(world, d, names[i], (ecs_observer_desc_t){
+        box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
                 .src.id = owned ? EcsSelf : EcsSelf | EcsUp,

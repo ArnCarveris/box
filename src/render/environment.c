@@ -44,6 +44,13 @@ typedef struct box_render_env_t {
     int32_t generation;         /**< Generation of the packets the state was sent with */
 } box_render_env_t;
 
+/** Singleton that owns the state of the environment extract */
+typedef struct RenderEnvironments {
+    box_render_env_t *state; /**< The state */
+} RenderEnvironments;
+
+static ECS_COMPONENT_DECLARE(RenderEnvironments);
+
 /** Get the state of the environment extract of a world.
  *
  * @param world The world
@@ -52,10 +59,7 @@ typedef struct box_render_env_t {
 static box_render_env_t* box_env_state(
     const ecs_world_t *world)
 {
-    ecs_entity_t system = ecs_lookup(world, "box.render.extract.Environment");
-    const ecs_system_t *s = system ? ecs_system_get(world, system) : NULL;
-
-    return s ? s->ctx : NULL;
+    return box_state(world, RenderEnvironments);
 }
 
 /** Find the record of a source.
@@ -322,9 +326,11 @@ void box_render_environment_init(
         .entity = ecs_entity(world, { .name = "extract.Environment" }),
         .phase = RenderExtract,
         .run = BoxRenderExtractEnvironment,
-        .ctx = state,
-        .ctx_free = box_env_free
+        .ctx = state
     });
+    ECS_COMPONENT_DEFINE(world, RenderEnvironments);
+    box_state_hooks(world, RenderEnvironments, box_env_free);
+    ecs_singleton_set(world, RenderEnvironments, { state });
 }
 
 uint32_t box_render_environment_handle(
