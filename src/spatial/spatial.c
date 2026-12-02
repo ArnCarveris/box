@@ -376,6 +376,28 @@ static bool box_spatial_local(
     return result;
 }
 
+/** Classify the solid of a shape from its shape component.
+ *
+ * @param world The world
+ * @param e The shape
+ * @return The solid
+ */
+static box_spatial_solid_t box_spatial_solid(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    box_spatial_solid_t result = BoxSpatialSolidBox;
+    if (ecs_has(world, e, Sphere) || ecs_has(world, e, IcoSphere)) {
+        result = BoxSpatialSolidSphere;
+    } else if (ecs_has(world, e, Cylinder)) {
+        result = BoxSpatialSolidCylinder;
+    } else if (ecs_has(world, e, Capsule)) {
+        result = BoxSpatialSolidCapsule;
+    }
+
+    return result;
+}
+
 /** Hash the world transform and the local bounds of an entity, which tell whether a static or
  * UI item changed where its world bounds did not.
  *
@@ -489,6 +511,7 @@ static void box_spatial_refresh(
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
 
+    box_spatial_solid_t solid = indexed && !ui ? box_spatial_solid(world, e) : BoxSpatialSolidBox;
     ecs_entity_t mover = indexed && dynamic && !ui ? box_transform_mover_of(world, e) : 0;
     if (p->mover >= 0 && box_spatial_mover(index, p->mover)->entity != mover) {
         box_spatial_mover_leave(index, p);
@@ -499,7 +522,7 @@ static void box_spatial_refresh(
     }
 
     if (mover) {
-        box_spatial_mover_join(index, p, e, mover, l_min, l_max,
+        box_spatial_mover_join(index, p, e, mover, l_min, l_max, solid,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
         box_spatial_pose(world, e, false, t);
@@ -518,8 +541,14 @@ static void box_spatial_refresh(
         box_spatial_item_set(s, p->item, tree, min, max, index->frame);
     }
 
-    if (indexed && tree != BOX_SPATIAL_DYNAMIC) {
-        box_spatial_item_t *item = box_spatial_item(s, p->item);
+    box_spatial_item_t *item = indexed ? box_spatial_item(s, p->item) : NULL;
+    if (item) {
+        glm_vec3_copy(l_min, item->shape_min);
+        glm_vec3_copy(l_max, item->shape_max);
+        item->solid = solid;
+    }
+
+    if (item && tree != BOX_SPATIAL_DYNAMIC) {
         uint32_t sig = box_spatial_signature(t, l_min, l_max);
         s->revision += item->sig != sig && item->sig != 0;
         item->sig = sig;
@@ -614,7 +643,7 @@ static void box_spatial_dynamic(
                 mesh = box_spatial_mesh(cache, &shape[i]);
             }
 
-            const box_spatial_item_t *item = s ? box_spatial_item(s, p[i].item) : NULL;
+            box_spatial_item_t *item = s ? box_spatial_item(s, p[i].item) : NULL;
             bool local = shape
                 ? box_spatial_shape_local(mesh, surface ? &surface[i] : NULL, shape[i].scale,
                     l_min, l_max)
@@ -622,6 +651,9 @@ static void box_spatial_dynamic(
             if (!item || item->tree == BOX_SPATIAL_STATIC || !local) {
                 continue;
             }
+
+            glm_vec3_copy(l_min, item->shape_min);
+            glm_vec3_copy(l_max, item->shape_max);
 
             box_transform_bounds(m, l_min, l_max, min, max);
             if (glm_vec3_eqv(min, ECS_CONST_CAST(float*, item->min)) &&

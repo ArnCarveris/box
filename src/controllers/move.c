@@ -11,7 +11,6 @@
  */
 
 #include "controllers.h"
-#include "../spatial/spatial.h"
 #include "../terrain/terrain.h"
 #include <math.h>
 
@@ -205,11 +204,10 @@ static bool box_move_gather(
     const vec3 max,
     int32_t crowd)
 {
-    ecs_vec_t *hits = &m->scratch->hits, *found = &m->scratch->found;
+    ecs_vec_t *found = &m->scratch->found;
     int32_t i, j, k, count;
     bool result = false;
     vec3 world_min, world_max;
-    ecs_vec_clear(hits);
     ecs_vec_clear(found);
     for (i = 0; i < 3; i ++) {
         world_min[i] = (float)(m->origin[i] + (double)min[i]);
@@ -218,13 +216,7 @@ static bool box_move_gather(
         world_max[i] = nextafterf(world_max[i], INFINITY);
     }
 
-    count = box_spatial_overlap_box(m->world, m->body->scene, world_min, world_max, hits);
-    for (i = 0; i < count; i ++) {
-        box_spatial_expand_box(m->world, *ecs_vec_get_t(hits, ecs_entity_t, i), world_min,
-            world_max, found);
-    }
-
-    count = ecs_vec_count(found);
+    count = box_spatial_overlap_shapes(m->world, m->body->scene, world_min, world_max, found);
     if (count > crowd) {
         goto done;
     }
@@ -236,14 +228,13 @@ static bool box_move_gather(
 
     ecs_vec_clear(&m->shapes);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(found, ecs_entity_t, i);
+        const box_spatial_shape_t *shape = ecs_vec_get_t(found, box_spatial_shape_t, i);
         box_move_shape_t s;
-        if (box_move_own(m->world, m->body, e) ||
-            !box_collider_resolve(m->world, e, m->origin, &s.collider))
-        {
+        if (box_move_own(m->world, m->body, shape->entity)) {
             continue;
         }
 
+        box_collider_resolve(m->world, shape, m->origin, &s.collider);
         for (j = 0; j < 3; j ++) {
             float ext = 0;
             for (k = 0; k < 3; k ++) {
@@ -1251,11 +1242,17 @@ static bool box_move_ground_filter(
     float *distance)
 {
     const box_move_ray_t *r = ctx;
+    box_spatial_shape_t shape;
     box_collider_t c;
     vec3 down = { 0, -1, 0 };
+    bool result = !box_move_own(r->world, r->body, e) &&
+        box_spatial_shape_of(r->world, e, &shape);
+    if (result) {
+        box_collider_resolve(r->world, &shape, r->feet, &c);
+        result = box_collider_ray(&c, r->origin, down, FLT_MAX, distance, NULL);
+    }
 
-    return !box_move_own(r->world, r->body, e) && box_collider_resolve(r->world, e, r->feet, &c) &&
-        box_collider_ray(&c, r->origin, down, FLT_MAX, distance, NULL);
+    return result;
 }
 
 bool box_controller_ground_below(

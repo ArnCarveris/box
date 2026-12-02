@@ -7,6 +7,7 @@
 #define BOX_CONTROLLERS_INTERNAL_H
 
 #include <box.h>
+#include "../spatial/spatial.h"
 
 /** The actions of the controllers, the index of their entry in box_controller_actions. A camera
  * controller reads the actions before BoxControllerJump, a first person controller all of them.
@@ -149,15 +150,15 @@ extern ECS_COMPONENT_DECLARE(ControllerRest);
 
 /** Scratch of the controller moves of a world, a private singleton */
 typedef struct ControllerScratch {
-    ecs_vec_t hits;  /**< ecs_entity_t, what a read of the shapes finds in the spatial index */
-    ecs_vec_t found; /**< ecs_entity_t, the shapes a read of the shapes overlaps */
+    ecs_vec_t found; /**< box_spatial_shape_t, the shapes a read of the shapes overlaps */
 } ControllerScratch;
 
 extern ECS_COMPONENT_DECLARE(ControllerScratch);
 
-/** Resolve the collider of an indexed shape.
+/** Resolve the collider of an indexed shape from the local bounds and the solid the spatial
+ * index holds for it, placed by its world transform.
  *
- * The tiles a Terrain draws have none: bodies collide with its height field instead.
+ * The tiles a Terrain draws are not indexed: bodies collide with its height field instead.
  * Boxes are exact, Sphere and IcoSphere become balls, Cylinder a cylinder and Capsule a
  * capsule while their scale keeps them round; every other mesh is its oriented bounding box.
  *
@@ -165,14 +166,13 @@ extern ECS_COMPONENT_DECLARE(ControllerScratch);
  * anywhere in a large world.
  *
  * @param world The world
- * @param e The shape
+ * @param shape The shape, from box_spatial_overlap_shapes or box_spatial_shape_of
  * @param origin World position its center is relative to
  * @param out The collider, written
- * @return false when the entity has no mesh
  */
-bool box_collider_resolve(
+void box_collider_resolve(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const box_spatial_shape_t *shape,
     const dvec3 origin,
     box_collider_t *out);
 

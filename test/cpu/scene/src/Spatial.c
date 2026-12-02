@@ -3199,3 +3199,72 @@ void Spatial_static_revision(void) {
 
     ecs_fini(world);
 }
+
+void Spatial_overlap_shapes(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t ball = ecs_new(world);
+    ecs_set(world, ball, Position, {0, 0, 0});
+    ecs_set(world, ball, Sphere, {.segments = 32, .radius = 1});
+    ecs_entity_t mover = ecs_new(world);
+    ecs_set(world, mover, Position, {10, 0, 0});
+    ecs_add(world, mover, DynamicTransform);
+    ecs_entity_t block = ecs_new_w_pair(world, EcsChildOf, mover);
+    ecs_set(world, block, Position, {-1, 0, 0});
+    ecs_set(world, block, Box, {1, 2, 3});
+    ecs_entity_t pill = ecs_new_w_pair(world, EcsChildOf, mover);
+    ecs_set(world, pill, Position, {1, 0, 0});
+    ecs_set(world, pill, Capsule, {.segments = 16, .length = 1, .radius = 0.5f});
+    ecs_entity_t can = ecs_new(world);
+    ecs_set(world, can, Position, {0, 0, 20});
+    ecs_set(world, can, Cylinder, {.segments = 16, .length = 2, .radius = 1});
+    ecs_entity_t bare = ecs_new(world);
+    ecs_set(world, bare, Position, {0, 0, 0});
+    ecs_progress(world, 0);
+
+    ecs_vec_t out;
+    ecs_vec_init_t(NULL, &out, box_spatial_shape_t, 0);
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, -2}, (vec3){12, 2, 2}, &out),
+        3);
+    bool seen[3] = {false, false, false};
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&out); i ++) {
+        const box_spatial_shape_t *s = ecs_vec_get_t(&out, box_spatial_shape_t, i);
+        if (s->entity == ball) {
+            test_int(s->solid, BoxSpatialSolidSphere);
+            seen[0] = true;
+        } else if (s->entity == block) {
+            test_int(s->solid, BoxSpatialSolidBox);
+            test_flt(s->min[0], -0.5f);
+            test_flt(s->min[1], -1);
+            test_flt(s->min[2], -1.5f);
+            test_flt(s->max[0], 0.5f);
+            test_flt(s->max[1], 1);
+            test_flt(s->max[2], 1.5f);
+            seen[1] = true;
+        } else if (s->entity == pill) {
+            test_int(s->solid, BoxSpatialSolidCapsule);
+            seen[2] = true;
+        }
+    }
+
+    test_assert(seen[0] && seen[1] && seen[2]);
+
+    ecs_vec_clear(&out);
+    test_int(box_spatial_overlap_shapes(world, 0, (vec3){-2, -2, 18}, (vec3){2, 2, 22}, &out),
+        1);
+    test_uint(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->entity, can);
+    test_int(ecs_vec_get_t(&out, box_spatial_shape_t, 0)->solid, BoxSpatialSolidCylinder);
+
+    box_spatial_shape_t shape;
+    test_assert(box_spatial_shape_of(world, pill, &shape));
+    test_uint(shape.entity, pill);
+    test_int(shape.solid, BoxSpatialSolidCapsule);
+    test_assert(box_spatial_shape_of(world, block, &shape));
+    test_flt(shape.max[2], 1.5f);
+    test_assert(!box_spatial_shape_of(world, bare, &shape));
+
+    ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
+    ecs_fini(world);
+}

@@ -38,7 +38,8 @@
                     "mover_child_picked",
                     "mover_tree",
                     "idle_update_visits_nothing",
-                    "static_revision"
+                    "static_revision",
+                    "overlap_shapes"
                 ]
             },
             {

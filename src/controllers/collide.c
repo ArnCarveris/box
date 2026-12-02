@@ -7,7 +7,6 @@
  */
 
 #include "controllers.h"
-#include "../geometry/mesh_cache.h"
 #include <math.h>
 
 /** Iterations that close in on the nearest points of a segment and a shape */
@@ -34,28 +33,26 @@ static bool box_collide_same(
     return fabsf(a - b) <= big * BOX_COLLIDE_ROUND;
 }
 
-/** Pick the shape of a collider from the shape component of its entity.
+/** Pick the shape of a collider from the solid of its shape.
  *
- * @param world The world
- * @param e The entity
+ * @param solid The solid
  * @param half Half extents along the axes, the round extents are averaged
  * @return The shape
  */
 static box_collider_kind_t box_collide_kind(
-    const ecs_world_t *world,
-    ecs_entity_t e,
+    box_spatial_solid_t solid,
     vec3 half)
 {
     box_collider_kind_t result = BoxColliderBox;
     bool flat_round = box_collide_same(half[0], half[2]);
-    if (ecs_has(world, e, Sphere) || ecs_has(world, e, IcoSphere)) {
+    if (solid == BoxSpatialSolidSphere) {
         if (flat_round && box_collide_same(half[0], half[1])) {
             result = BoxColliderSphere;
             half[0] = half[1] = half[2] = (half[0] + half[1] + half[2]) / 3.0f;
         }
-    } else if (flat_round && ecs_has(world, e, Cylinder)) {
+    } else if (flat_round && solid == BoxSpatialSolidCylinder) {
         result = BoxColliderCylinder;
-    } else if (flat_round && ecs_has(world, e, Capsule)) {
+    } else if (flat_round && solid == BoxSpatialSolidCapsule) {
         result = BoxColliderCapsule;
     }
 
@@ -138,30 +135,20 @@ static void box_collide_frame(
     }
 }
 
-bool box_collider_resolve(
+void box_collider_resolve(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const box_spatial_shape_t *shape,
     const dvec3 origin,
     box_collider_t *out)
 {
-    const box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     WorldTransform t_buf;
-    const WorldTransform *t = box_transform_world(world, e, &t_buf);
-    const box_mesh_t *mesh = cache && shape && shape->mesh
-        ? box_mesh_cache_get(cache, shape->mesh)
-        : NULL;
-    bool result = mesh && mesh->vertex_count;
+    const WorldTransform *t = box_transform_world(world, shape->entity, &t_buf);
     vec3 c, e3;
     int32_t i, j;
-    if (!result) {
-        goto done;
-    }
-
-    out->entity = e;
+    out->entity = shape->entity;
     for (i = 0; i < 3; i ++) {
-        c[i] = (mesh->min[i] + mesh->max[i]) * 0.5f * shape->scale[i];
-        e3[i] = (mesh->max[i] - mesh->min[i]) * 0.5f * fabsf(shape->scale[i]);
+        c[i] = (shape->min[i] + shape->max[i]) * 0.5f;
+        e3[i] = (shape->max[i] - shape->min[i]) * 0.5f;
     }
 
     box_collide_frame(t, e3, out);
@@ -172,10 +159,7 @@ bool box_collider_resolve(
         }
     }
 
-    out->kind = box_collide_kind(world, e, out->half);
-
-done:
-    return result;
+    out->kind = box_collide_kind(shape->solid, out->half);
 }
 
 /** Move a world point into the frame of a collider.

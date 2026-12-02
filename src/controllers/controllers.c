@@ -194,8 +194,7 @@ static void box_controller_scratch_dtor(
     int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        ecs_vec_fini_t(NULL, &s[i].hits, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &s[i].found, ecs_entity_t);
+        ecs_vec_fini_t(NULL, &s[i].found, box_spatial_shape_t);
     }
 }
 

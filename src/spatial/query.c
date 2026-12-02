@@ -504,6 +504,7 @@ typedef struct box_spatial_expand_t {
     const float *max;                 /**< Maximum corner of the box */
     ecs_vec_t *out;                   /**< Receives the shapes */
     int32_t count;                    /**< Shapes appended */
+    bool shapes;                      /**< out holds box_spatial_shape_t, else ecs_entity_t */
 } box_spatial_expand_t;
 
 /** Append a shape under a mover when its world bounds overlap the box of an expansion.
@@ -523,7 +524,16 @@ static bool box_spatial_visit_expand(
     if (member->entity && !member->disabled) {
         box_spatial_member_bounds(x->world, member, lo, hi);
         if (box_bvh_box_box(lo, hi, x->min, x->max)) {
-            *ecs_vec_append_t(NULL, x->out, ecs_entity_t) = member->entity;
+            if (x->shapes) {
+                box_spatial_shape_t *s = ecs_vec_append_t(NULL, x->out, box_spatial_shape_t);
+                s->entity = member->entity;
+                glm_vec3_copy(ECS_CONST_CAST(float*, member->shape_min), s->min);
+                glm_vec3_copy(ECS_CONST_CAST(float*, member->shape_max), s->max);
+                s->solid = member->solid;
+            } else {
+                *ecs_vec_append_t(NULL, x->out, ecs_entity_t) = member->entity;
+            }
+
             x->count ++;
         }
     }
@@ -561,31 +571,33 @@ static int box_spatial_item_compare(
     return (ia > ib) - (ia < ib);
 }
 
-int32_t box_spatial_expand_box(
+/** Append the shapes under a mover whose world bounds overlap a box, by their index in the
+ * mover.
+ *
+ * @param world The world
+ * @param index The index
+ * @param slot The slot of the mover
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
+ * @param result Vector the shapes are appended to
+ * @param shapes Append box_spatial_shape_t, else ecs_entity_t
+ * @return Number of shapes appended
+ */
+static int32_t box_spatial_expand_mover(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    box_spatial_t *index,
+    int32_t slot,
     const vec3 min,
     const vec3 max,
-    ecs_vec_t *result)
+    ecs_vec_t *result,
+    bool shapes)
 {
-    box_spatial_t *index = box_spatial_of(world);
-    int32_t slot = index ? box_spatial_mover_slot(index, e) : -1;
-    int32_t i, count = 0;
-    vec3 lo, hi;
-    if (slot < 0) {
-        if (box_spatial_bounds(world, e, NULL, lo, hi) && box_bvh_box_box(lo, hi, min, max)) {
-            *ecs_vec_append_t(NULL, result, ecs_entity_t) = e;
-            count ++;
-        }
-
-        goto done;
-    }
-
     const box_bvh_t *tree = box_spatial_mover_tree(index, slot);
     const box_spatial_mover_t *m = box_spatial_mover(index, slot);
     box_spatial_expand_t x = {
-        .world = world, .mover = m, .min = min, .max = max, .out = result
+        .world = world, .mover = m, .min = min, .max = max, .out = result, .shapes = shapes
     };
+    int32_t i;
     if (tree) {
         ecs_vec_t *found = &index->found;
         ecs_vec_clear(found);
@@ -606,9 +618,120 @@ int32_t box_spatial_expand_box(
         }
     }
 
-    count = x.count;
-done:
+    return x.count;
+}
+
+int32_t box_spatial_expand_box(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const vec3 min,
+    const vec3 max,
+    ecs_vec_t *result)
+{
+    box_spatial_t *index = box_spatial_of(world);
+    int32_t slot = index ? box_spatial_mover_slot(index, e) : -1;
+    int32_t count = 0;
+    vec3 lo, hi;
+    if (slot >= 0) {
+        count = box_spatial_expand_mover(world, index, slot, min, max, result, false);
+    } else if (box_spatial_bounds(world, e, NULL, lo, hi) && box_bvh_box_box(lo, hi, min, max)) {
+        *ecs_vec_append_t(NULL, result, ecs_entity_t) = e;
+        count ++;
+    }
+
     return count;
+}
+
+/** Append the shapes of an item whose bounds overlap the box of the walk: the item, or the
+ * shapes under the mover it is the leaf of.
+ *
+ * @param item The item
+ * @param ctx The walk
+ * @return true to keep walking
+ */
+static bool box_spatial_visit_shapes(
+    int32_t item,
+    void *ctx)
+{
+    box_spatial_walk_t *w = ctx;
+    const box_spatial_item_t *it = box_spatial_item(w->scene, item);
+    if (it->disabled || !box_bvh_box_box(it->min, it->max, w->min, w->max)) {
+        goto done;
+    }
+
+    if (it->mover >= 0) {
+        w->count += box_spatial_expand_mover(w->world, ECS_CONST_CAST(box_spatial_t*, w->index),
+            it->mover, w->min, w->max, w->out, true);
+    } else {
+        box_spatial_shape_t *s = ecs_vec_append_t(NULL, w->out, box_spatial_shape_t);
+        s->entity = it->entity;
+        glm_vec3_copy(ECS_CONST_CAST(float*, it->shape_min), s->min);
+        glm_vec3_copy(ECS_CONST_CAST(float*, it->shape_max), s->max);
+        s->solid = it->solid;
+        w->count ++;
+    }
+
+done:
+    return true;
+}
+
+int32_t box_spatial_overlap_shapes(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 min,
+    const vec3 max,
+    ecs_vec_t *result)
+{
+    const box_spatial_t *index = box_spatial_of(world);
+    box_spatial_walk_t w = {
+        .scene = index ? box_spatial_scene(index, scene) : NULL,
+        .out = result,
+        .min = min,
+        .max = max,
+        .world = world,
+        .index = index
+    };
+    int32_t i;
+    for (i = 0; w.scene && i < BOX_SPATIAL_UI; i ++) {
+        box_bvh_overlap(&w.scene->trees[i], min, max, box_spatial_visit_shapes, &w);
+    }
+
+    return w.count;
+}
+
+bool box_spatial_shape_of(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_spatial_shape_t *out)
+{
+    const box_spatial_t *index = box_spatial_of(world);
+    const SpatialProxy *p = index ? ecs_get(world, e, SpatialProxy) : NULL;
+    const box_spatial_scene_t *s = p && p->mover < 0 && p->item >= 0
+        ? box_spatial_scene(index, p->scene)
+        : NULL;
+    const float *min = NULL, *max = NULL;
+    box_spatial_solid_t solid = BoxSpatialSolidBox;
+    if (p && p->mover >= 0) {
+        const box_spatial_member_t *m = ecs_vec_get_t(
+            &box_spatial_mover(index, p->mover)->members, box_spatial_member_t, p->member);
+        min = m->shape_min;
+        max = m->shape_max;
+        solid = m->solid;
+    } else if (s && box_spatial_item(s, p->item)->tree != BOX_SPATIAL_UI) {
+        const box_spatial_item_t *it = box_spatial_item(s, p->item);
+        min = it->shape_min;
+        max = it->shape_max;
+        solid = it->solid;
+    }
+
+    if (min) {
+        out->entity = e;
+        glm_vec3_copy(ECS_CONST_CAST(float*, min), out->min);
+        glm_vec3_copy(ECS_CONST_CAST(float*, max), out->max);
+        out->solid = solid;
+    }
+
+    return min != NULL;
 }
 
 bool box_spatial_static_bounds(

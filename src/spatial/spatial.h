@@ -41,6 +41,22 @@ typedef struct box_spatial_hit_t {
     float distance;      /**< Distance from the ray origin at which the ray enters its bounds */
 } box_spatial_hit_t;
 
+/** Solid the shape component of an indexed shape makes it, classified when it is indexed */
+typedef enum box_spatial_solid_t {
+    BoxSpatialSolidBox,      /**< Box, also every shape that is not round */
+    BoxSpatialSolidSphere,   /**< Sphere or IcoSphere */
+    BoxSpatialSolidCylinder, /**< Cylinder */
+    BoxSpatialSolidCapsule   /**< Capsule */
+} box_spatial_solid_t;
+
+/** An indexed shape with the local bounds and the solid the index holds for it */
+typedef struct box_spatial_shape_t {
+    ecs_entity_t entity;       /**< The shape */
+    vec3 min;                  /**< Minimum corner of its local bounds, scaled by its shape */
+    vec3 max;                  /**< Maximum corner of its local bounds, scaled by its shape */
+    box_spatial_solid_t solid; /**< Solid its shape component makes it */
+} box_spatial_shape_t;
+
 /** Accept or reject an entity whose bounds a ray hit, the narrow phase of a ray cast.
  *
  * @param ctx Context of the ray
@@ -146,6 +162,36 @@ int32_t box_spatial_expand_box(
     const vec3 min,
     const vec3 max,
     ecs_vec_t *result);
+
+/** Find the shapes whose world bounds overlap a box, with the shapes under a mover in place
+ * of the mover: what box_spatial_overlap_box and box_spatial_expand_box of each of its results
+ * find, in the same order, without looking up the entities.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
+ * @param result Vector of box_spatial_shape_t the shapes are appended to
+ * @return Number of shapes appended
+ */
+int32_t box_spatial_overlap_shapes(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 min,
+    const vec3 max,
+    ecs_vec_t *result);
+
+/** Get the local bounds and the solid the index holds for a shape.
+ *
+ * @param world The world
+ * @param e The shape
+ * @param out Receives the shape
+ * @return false when the entity is not an indexed shape
+ */
+bool box_spatial_shape_of(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    box_spatial_shape_t *out);
 
 /** Find the entities whose bounds overlap a sphere.
  *

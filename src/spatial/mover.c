@@ -129,6 +129,7 @@ void box_spatial_mover_join(
     ecs_entity_t mover,
     const vec3 shape_min,
     const vec3 shape_max,
+    box_spatial_solid_t solid,
     bool disabled)
 {
     int32_t slot = box_spatial_mover_ensure(index, mover);
@@ -147,6 +148,7 @@ void box_spatial_mover_join(
 
     glm_vec3_copy(ECS_CONST_CAST(float*, shape_min), member->shape_min);
     glm_vec3_copy(ECS_CONST_CAST(float*, shape_max), member->shape_max);
+    member->solid = solid;
     member->disabled = disabled;
     *ecs_vec_append_t(NULL, &m->touched, ecs_entity_t) = e;
     box_spatial_mover_mark(index, slot);
