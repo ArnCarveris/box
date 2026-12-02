@@ -1464,7 +1464,7 @@ static void box_gpu_bake_chunk_capture(
     bool timed = timer->readback != -1;
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     if (pass->environment) {
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, pass->environment->sh, 0, b->params,
+        wgpuCommandEncoderCopyBufferToBuffer(encoder, pass->environment->chain.sh, 0, b->params,
             offsetof(box_gpu_bake_params_t, environment), BOX_GPU_PROBE_SIZE);
     }
 

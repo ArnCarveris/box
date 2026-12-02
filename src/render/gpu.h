@@ -992,6 +992,24 @@ box_gpu_reflect_t* box_gpu_reflect_new(
 void box_gpu_reflect_free(
     box_gpu_reflect_t *c);
 
+/** Create the texture, views and buffers of a cube array in place.
+ *
+ * @param gpu The backend
+ * @param c The cube array, zeroed
+ * @param desc What to create
+ */
+void box_gpu_reflect_create(
+    box_gpu_t *gpu,
+    box_gpu_reflect_t *c,
+    const box_gpu_reflect_desc_t *desc);
+
+/** Release the texture, views and buffers of a cube array without freeing it.
+ *
+ * @param c The cube array
+ */
+void box_gpu_reflect_release(
+    box_gpu_reflect_t *c);
+
 /** Check whether the store, mip and prefilter pipelines exist.
  *
  * @param gpu The backend

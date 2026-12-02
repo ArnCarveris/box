@@ -1620,6 +1620,17 @@ typedef struct box_gpu_volume_t {
 /** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
 #define BOX_GPU_REFLECT_MIN_MIP (4)
 
+/** What a cube array is created with */
+typedef struct box_gpu_reflect_desc_t {
+    uint32_t resolution;            /**< Face edge of mip 0 in texels */
+    uint32_t cubes;                 /**< Cubemap slots */
+    bool source;                    /**< A full mip chain down to 1 texel, else down to
+                                     *   BOX_GPU_REFLECT_MIN_MIP texels */
+    uint64_t sh_size;               /**< Bytes of the SH buffer, 0 for none */
+    WGPUBufferUsage sh_usage;       /**< Usage of the SH buffer */
+    uint64_t visibility_size;       /**< Bytes of the visibility buffer, 0 for none */
+} box_gpu_reflect_desc_t;
+
 /** Cubemap array of the reflection probes of a scene: 6 layers per slot, mip 0 the mirror and
  * each higher mip level down to BOX_GPU_REFLECT_MIN_MIP texels the GGX prefiltered radiance of
  * a rougher surface, with the L2 SH irradiance of each slot.

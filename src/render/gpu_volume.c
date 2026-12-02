@@ -255,7 +255,7 @@ static void box_gpu_volume_environment(
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     for (i = 0; i < 2; i ++) {
-        wgpuCommandEncoderCopyBufferToBuffer(encoder, env->sh, BOX_GPU_PROBE_SIZE,
+        wgpuCommandEncoderCopyBufferToBuffer(encoder, env->chain.sh, BOX_GPU_PROBE_SIZE,
             v->probes[i], 0, BOX_GPU_VOLUME_PROBE_SIZE);
     }
 

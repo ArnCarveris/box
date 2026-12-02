@@ -13,31 +13,21 @@
 #ifdef BOX_RENDER_WGPU
 
 /** Format of the environment cubemaps, filterable and writable as a storage texture */
-#define BOX_GPU_ENVIRONMENT_FORMAT (WGPUTextureFormat_RGBA16Float)
+#define BOX_GPU_ENVIRONMENT_FORMAT (BOX_GPU_REFLECT_FORMAT)
 
 /** Bytes of the SH buffer of an environment: the L2 SH, then the ZH3 of a volume probe */
 #define BOX_GPU_ENVIRONMENT_SH_BYTES (BOX_GPU_PROBE_SIZE + BOX_GPU_VOLUME_PROBE_SIZE)
 
-/** Face edge in texels of the last mip level of an environment cubemap at least */
-#define BOX_GPU_ENVIRONMENT_MIN_MIP (4)
-
 /** The cubemap of an environment source: 6 layers in WebGPU cube order, mip 0 written by the
- * source and the levels above it down to BOX_GPU_ENVIRONMENT_MIN_MIP texels left to the
+ * source and the levels above it down to BOX_GPU_REFLECT_MIN_MIP texels left to the
  * processing of the environments, which also writes the SH irradiance */
 typedef struct box_gpu_environment_t {
-    WGPUTexture texture;            /**< The texture, BOX_GPU_ENVIRONMENT_FORMAT */
+    box_gpu_reflect_t chain;        /**< One cube with a view per mip level and the SH:
+                                     *   L2 irradiance, then the ZH3 of a volume probe */
     WGPUTextureView cube;           /**< Cube view of every mip level */
-    WGPUTextureView target;         /**< 2D array view of the 6 layers of mip 0, levels[0] */
-    WGPUTextureView *levels;        /**< 2D array view of the 6 layers of each mip level */
     WGPUBuffer params;              /**< Params of bake_sh.wgsl of the processing: the
                                      *   resolution and one cube at layer 0 */
-    WGPUBuffer sh;                  /**< BOX_RENDER_SH_COEFFICIENTS vec4 of L2 SH irradiance,
-                                     *   in the basis and order of mesh.wgsl, then its ZH3
-                                     *   that fills light probe volumes,
-                                     *   BOX_GPU_ENVIRONMENT_SH_BYTES bytes */
-    uint32_t resolution;            /**< Face edge of mip 0 in texels */
     uint32_t filter;                /**< EnvironmentFilter of the mip levels */
-    uint32_t mips;                  /**< Mip levels */
     int32_t written;                /**< Version the source last wrote, 0 while empty */
     int32_t processed;              /**< Version the processing last ran for, 0 for none */
     uint32_t processed_filter;      /**< Filter the processing last ran with */

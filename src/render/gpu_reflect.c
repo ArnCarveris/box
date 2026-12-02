@@ -23,7 +23,7 @@
 /** Bytes of a texel of BOX_GPU_REFLECT_FORMAT */
 #define BOX_GPU_REFLECT_TEXEL (8)
 
-void box_gpu_reflect_free(
+void box_gpu_reflect_release(
     box_gpu_reflect_t *c)
 {
     uint32_t i;
@@ -31,38 +31,43 @@ void box_gpu_reflect_free(
         wgpuTextureViewRelease(c->levels[i]);
     }
 
-    if (c->sh) {
-        wgpuBufferRelease(c->sh);
-        wgpuBufferRelease(c->visibility);
-    }
-
-    wgpuTextureViewRelease(c->cube);
-    wgpuTextureRelease(c->texture);
+    BOX_GPU_RELEASE(c->sh, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->visibility, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->cube, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(c->texture, wgpuTextureRelease);
     ecs_os_free(c->levels);
+    c->levels = NULL;
+    c->mips = 0;
+}
+
+void box_gpu_reflect_free(
+    box_gpu_reflect_t *c)
+{
+    box_gpu_reflect_release(c);
     ecs_os_free(c);
 }
 
-box_gpu_reflect_t* box_gpu_reflect_new(
+void box_gpu_reflect_create(
     box_gpu_t *gpu,
-    uint32_t resolution,
-    uint32_t cubes,
-    bool source)
+    box_gpu_reflect_t *c,
+    const box_gpu_reflect_desc_t *desc)
 {
-    box_gpu_reflect_t *c = ecs_os_calloc_t(box_gpu_reflect_t);
-    uint32_t i, layers = cubes * BOX_GPU_REFLECT_FACES;
-    uint32_t smallest = source ? 1 : BOX_GPU_REFLECT_MIN_MIP;
+    uint32_t i, resolution = desc->resolution, layers = desc->cubes * BOX_GPU_REFLECT_FACES;
+    uint32_t smallest = desc->source ? 1 : BOX_GPU_REFLECT_MIN_MIP;
     c->resolution = resolution;
-    c->cubes = cubes;
+    c->cubes = desc->cubes;
     for (c->mips = 1; (resolution >> c->mips) >= smallest; c->mips ++) { }
-    if (!source) {
+    if (desc->sh_size) {
         c->sh = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
-                WGPUBufferUsage_CopyDst,
-            .size = (uint64_t)cubes * BOX_GPU_PROBE_SIZE
+            .usage = desc->sh_usage,
+            .size = desc->sh_size
         });
+    }
+
+    if (desc->visibility_size) {
         c->visibility = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage,
-            .size = (uint64_t)cubes * BOX_GPU_VISIBILITY_SIZE
+            .size = desc->visibility_size
         });
     }
 
@@ -93,6 +98,24 @@ box_gpu_reflect_t* box_gpu_reflect_new(
             .aspect = WGPUTextureAspect_All
         });
     }
+}
+
+box_gpu_reflect_t* box_gpu_reflect_new(
+    box_gpu_t *gpu,
+    uint32_t resolution,
+    uint32_t cubes,
+    bool source)
+{
+    box_gpu_reflect_t *c = ecs_os_calloc_t(box_gpu_reflect_t);
+    box_gpu_reflect_create(gpu, c, &(box_gpu_reflect_desc_t){
+        .resolution = resolution,
+        .cubes = cubes,
+        .source = source,
+        .sh_size = source ? 0 : (uint64_t)cubes * BOX_GPU_PROBE_SIZE,
+        .sh_usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc |
+            WGPUBufferUsage_CopyDst,
+        .visibility_size = source ? 0 : (uint64_t)cubes * BOX_GPU_VISIBILITY_SIZE
+    });
 
     return c;
 }
