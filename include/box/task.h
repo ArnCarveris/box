@@ -57,7 +57,7 @@ extern "C" {
 /** A task in progress */
 ECS_STRUCT(InProgressTaskItem, {
     char *name;         /**< What the task is, short and stable, such as "Compiling shaders";
-                         *   the string of its report, NULL for an unused entry */
+                         *   owned, NULL for an unused entry */
     bool blocking;      /**< The scene cannot be shown as intended until the task finishes */
     int32_t done;       /**< Units of the task that finished, such as pipelines or glyphs */
     int32_t total;      /**< Units of the task, 0 when unknown */
@@ -83,8 +83,7 @@ ECS_STRUCT(InProgressTask, {
  * box.task.
  *
  * @param world The world or a stage
- * @param name What the task is, short and stable, such as "Compiling shaders": a string that
- * outlives the world, such as a literal, kept by InProgressTask
+ * @param name What the task is, short and stable, such as "Compiling shaders", copied
  * @param blocking The scene cannot be shown as intended until the task finishes
  * @param done Units of the task that finished
  * @param total Units of the task, 0 when unknown, BOX_TASK_END when the task finished or was
