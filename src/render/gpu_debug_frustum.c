@@ -54,7 +54,7 @@ struct box_gpu_frustum_t {
     WGPUPipelineLayout pipeline_layout; /**< The group of a draw */
     ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline */
     int32_t revision;               /**< Revision of the shader of the pipelines */
-    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
+    box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
     box_gpu_group_t group;          /**< Binds the ring at a dynamic offset */
 };
 
@@ -328,7 +328,7 @@ static uint32_t box_gpu_frustum_reserve(
 {
     box_gpu_frustum_t *f = gpu->frustum;
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FRUSTUM_STRIDE,
-        BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE);
+        WGPUBufferUsage_Uniform, BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE);
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = f->ring.buffer,

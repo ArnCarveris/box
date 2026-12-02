@@ -53,7 +53,7 @@ struct box_gpu_planets_t {
     WGPUBindGroupLayout layout;     /**< Uniform, depth and LUTs of a draw */
     WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
     box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
-    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
+    box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
     WGPUBuffer lights;              /**< box_gpu_planet_light_t by planet light slot */
     bool lights_written;            /**< The table has a planet since it was last cleared */
     WGPUTexture luts;               /**< LUT array, the transmittance LUT of a slot at the top
@@ -391,7 +391,7 @@ bool box_gpu_planets_draw(
         &packet->planet_atmospheres, box_render_planet_atmos_t, v->planet_first);
     const uint64_t stride = BOX_GPU_PLANET_UNIFORM_STRIDE;
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring,
-        stride * (uint64_t)v->planet_count, BOX_GPU_PLANET_BUFFER_MIN);
+        stride * (uint64_t)v->planet_count, WGPUBufferUsage_Uniform, BOX_GPU_PLANET_BUFFER_MIN);
     box_gpu_planet_uniforms_t u;
     ecs_os_memset_t(&u, 0, box_gpu_planet_uniforms_t);
     for (i = 0; i < v->planet_count; i ++) {

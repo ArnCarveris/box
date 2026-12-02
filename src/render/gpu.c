@@ -1225,12 +1225,13 @@ done:
 
 uint64_t box_gpu_ring_reserve(
     box_gpu_t *gpu,
-    box_gpu_uniform_ring_t *ring,
+    box_gpu_ring_t *ring,
     uint64_t need,
+    WGPUBufferUsage usage,
     uint64_t min)
 {
-    uint64_t offset = (ring->used + BOX_GPU_UNIFORM_ALIGN - 1) &
-        ~(uint64_t)(BOX_GPU_UNIFORM_ALIGN - 1);
+    uint64_t offset = (ring->used + BOX_GPU_RING_ALIGN - 1) &
+        ~(uint64_t)(BOX_GPU_RING_ALIGN - 1);
     if (!ring->buffer || offset + need > ring->size) {
         uint64_t size = ring->size ? ring->size : min;
         while (size < (offset + need) * 2) {
@@ -1239,7 +1240,7 @@ uint64_t box_gpu_ring_reserve(
 
         BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
         ring->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .usage = usage | WGPUBufferUsage_CopyDst,
             .size = size
         });
         ring->size = size;
@@ -1252,7 +1253,7 @@ uint64_t box_gpu_ring_reserve(
 }
 
 void box_gpu_ring_fini(
-    box_gpu_uniform_ring_t *ring)
+    box_gpu_ring_t *ring)
 {
     BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
     ring->size = 0;

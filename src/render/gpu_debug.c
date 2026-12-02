@@ -115,12 +115,12 @@ struct box_gpu_debug_t {
     WGPUBuffer sequence;            /**< Index buffer 0, 1, 2, ... of the wire draws, NULL until
                                      *   the first one */
     uint32_t sequence_count;        /**< Indices in the sequence */
-    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
+    box_gpu_ring_t ring;            /**< Uniforms of the draws of the packet */
     WGPUBindGroupLayout probe_layout; /**< Uniform of the probe draws, at a dynamic offset */
     WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
     ecs_map_t probe_pipelines;      /**< Color format to box_gpu_probe_pipelines_t */
     int32_t probe_revision;         /**< Revision of the probe shader of the pipelines */
-    box_gpu_uniform_ring_t probe_ring; /**< Uniforms of the probe draws of the packet */
+    box_gpu_ring_t probe_ring;      /**< Uniforms of the probe draws of the packet */
     box_gpu_group_t probe_group;    /**< Binds the probe ring at a dynamic offset */
     WGPUBindGroupLayout overdraw_map_layout; /**< Overdraw count texture of the heat map */
     WGPUPipelineLayout overdraw_map_pipeline_layout; /**< View and overdraw count groups */
@@ -135,11 +135,7 @@ struct box_gpu_debug_t {
     WGPUBindGroupLayout bvh_layout; /**< Boxes and poses of the BVH draw of a view, group 1 */
     WGPUPipelineLayout bvh_pipeline_layout; /**< View and box groups */
     int32_t bvh_revision;           /**< Revision of the BVH shader of the pipelines */
-    WGPUBuffer bvh_buffer;          /**< Boxes and poses of the BVH draws of the packet, NULL
-                                     *   until the
-                                     *   first draw */
-    uint64_t bvh_size;              /**< Bytes of the box buffer */
-    uint64_t bvh_used;              /**< Bytes of the box buffer the draws of the packet took */
+    box_gpu_ring_t bvh_ring;        /**< Boxes and poses of the BVH draws of the packet */
 };
 
 /** Convert a display encoded color to linear light with a straight alpha.
@@ -338,7 +334,7 @@ void box_gpu_debug_fini(
     wgpuPipelineLayoutRelease(d->overdraw_map_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->overdraw_map_layout);
 
-    BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&d->bvh_ring);
 
     wgpuPipelineLayoutRelease(d->bvh_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->bvh_layout);
@@ -357,7 +353,7 @@ void box_gpu_debug_begin(
     if (gpu->debug) {
         gpu->debug->ring.used = 0;
         gpu->debug->probe_ring.used = 0;
-        gpu->debug->bvh_used = 0;
+        gpu->debug->bvh_ring.used = 0;
     }
 
     box_gpu_frustum_begin(gpu);
@@ -811,8 +807,8 @@ done:
 }
 
 /** Create the bind group of the BVH draw of a view with its boxes and the poses that place
- * them, written into the box buffer of the packet, replacing the buffer with a larger one when
- * they do not fit; earlier draws keep the old one through their bind groups.
+ * them, written into the box ring of the packet; a ring replaced by a larger one stays bound to
+ * the bind groups of the earlier draws.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -830,7 +826,6 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
     uint64_t pose_bytes = (uint64_t)v->debug_pose_count * sizeof(mat4);
     uint64_t pose_offset = (box_bytes + align - 1) / align * align;
     uint64_t bytes = pose_offset + pose_bytes;
-    uint64_t offset = (d->bvh_used + align - 1) / align * align;
     WGPUBindGroup result = NULL;
     if (v->debug_box_first < 0 || v->debug_box_count <= 0 ||
         v->debug_box_first + v->debug_box_count > ecs_vec_count(&packet->debug_boxes) ||
@@ -840,35 +835,20 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
         goto done;
     }
 
-    if (!d->bvh_buffer || offset + bytes > d->bvh_size) {
-        uint64_t size = d->bvh_size ? d->bvh_size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        while (size < bytes) {
-            size *= 2;
-        }
-
-        BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
-
-        d->bvh_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        d->bvh_size = size;
-        offset = 0;
-    }
-
-    d->bvh_used = offset + bytes;
-    box_gpu_queue_write_buffer(gpu->queue, d->bvh_buffer, offset, ecs_vec_get_t(
+    uint64_t offset = box_gpu_ring_reserve(gpu, &d->bvh_ring, bytes, WGPUBufferUsage_Storage,
+        BOX_GPU_DEBUG_BUFFER_MIN);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset, ecs_vec_get_t(
         &packet->debug_boxes, box_render_debug_box_t, v->debug_box_first), (size_t)box_bytes);
-    box_gpu_queue_write_buffer(gpu->queue, d->bvh_buffer, offset + pose_offset, ecs_vec_get_t(
-        &packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
+    box_gpu_queue_write_buffer(gpu->queue, d->bvh_ring.buffer, offset + pose_offset,
+        ecs_vec_get_t(&packet->debug_poses, mat4, v->debug_pose_first), (size_t)pose_bytes);
     WGPUBindGroupEntry entries[2] = {{
         .binding = 0,
-        .buffer = d->bvh_buffer,
+        .buffer = d->bvh_ring.buffer,
         .offset = offset,
         .size = box_bytes
     }, {
         .binding = 1,
-        .buffer = d->bvh_buffer,
+        .buffer = d->bvh_ring.buffer,
         .offset = offset + pose_offset,
         .size = pose_bytes
     }};
@@ -1052,7 +1032,7 @@ static uint32_t box_gpu_debug_probe_uniform(
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_probe_uniforms_t u;
     uint64_t offset = box_gpu_ring_reserve(gpu, &d->probe_ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
-        BOX_GPU_DEBUG_BUFFER_MIN);
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     WGPUBindGroupEntry entry = {
         .binding = 0,
         .buffer = d->probe_ring.buffer,
@@ -1080,7 +1060,7 @@ static WGPUBindGroup box_gpu_debug_grid_group(
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_grid_uniforms_t u;
     uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
-        BOX_GPU_DEBUG_BUFFER_MIN);
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_grid_uniforms_t);
     box_gpu_debug_color(s->color, u.color);
     box_gpu_debug_color(s->major_color, u.major_color);
@@ -1119,7 +1099,7 @@ static WGPUBindGroup box_gpu_debug_wire_group(
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_wire_uniforms_t u;
     uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
-        BOX_GPU_DEBUG_BUFFER_MIN);
+        WGPUBufferUsage_Uniform, BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_wire_uniforms_t);
     box_gpu_debug_color(s->wireframe_color, u.color);
     u.params[0] = s->wireframe_width;

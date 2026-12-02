@@ -895,16 +895,16 @@ typedef struct box_gpu_fullscreen_t {
     const char *label;              /**< Label of the pass, a string that outlives the backend */
 } box_gpu_fullscreen_t;
 
-/** Alignment of the offsets of the uniform rings */
-#define BOX_GPU_UNIFORM_ALIGN (256)
+/** Alignment of the offsets of the rings, which uniform and storage bindings accept */
+#define BOX_GPU_RING_ALIGN (256)
 
-/** A uniform buffer that the draws of a packet take their uniforms from in order, from offset
- * 0 each packet (box_gpu_ring_reserve) */
-typedef struct box_gpu_uniform_ring_t {
+/** A uniform or storage buffer that the draws of a packet take their data from in order, from
+ * offset 0 each packet (box_gpu_ring_reserve) */
+typedef struct box_gpu_ring_t {
     WGPUBuffer buffer;              /**< The buffer, NULL before the first draw */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes the draws of the packet took */
-} box_gpu_uniform_ring_t;
+} box_gpu_ring_t;
 
 /** A bind group kept across packets, made again when its layout or one of its entries changes */
 typedef struct box_gpu_group_t {
@@ -1289,16 +1289,7 @@ typedef struct box_gpu_buffer_t {
                                      *   place of the stream; NULL for any other buffer */
     box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
                                      *   kept on its transform stream */
-    uint8_t *mirror;                /**< The bytes the uploads wrote into a buffer of at most
-                                     *   BOX_GPU_UPLOAD_MIRROR bytes, so an upload of the bytes
-                                     *   it holds is not written; NULL until its first upload */
-    uint32_t *mirror_known;         /**< Bit per 4 bytes of mirror: an upload wrote them */
-    uint64_t mirror_version;        /**< version after the last upload: a later write of
-                                     *   another kind makes the mirror unknown again */
 } box_gpu_buffer_t;
-
-/** Bytes of the largest buffer whose uploads are mirrored on the CPU (box_gpu_upload) */
-#define BOX_GPU_UPLOAD_MIRROR ((uint64_t)1 << 20)
 
 /** How box_gpu_copy runs a copy of a packet */
 typedef enum box_gpu_copy_mode_t {

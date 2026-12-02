@@ -1314,6 +1314,10 @@ static void box_materials_upload(
     ecs_os_memcpy(dst, ecs_vec_get_t(&d->materials.records, box_render_material_t,
         (int32_t)first), (ecs_size_t)size);
     d->stats.material_bytes += size;
+    if (!first) {
+        d->materials.clock_sent = false;
+    }
+
     *ecs_vec_append_t(NULL, &d->materials.uploaded, box_draw_material_upload_t) =
         (box_draw_material_upload_t){
             .first = first,
@@ -1508,9 +1512,14 @@ void box_draws_materials_send(
     }
 
 done:
-    ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
-        (uint32_t)offsetof(box_render_material_t, motion_uv),
-        (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
+    if (!m->clock_sent || ecs_os_memcmp_t(&m->clock, &clock, box_render_material_clock_t)) {
+        ecs_os_memcpy(box_render_packet_upload(p, BOX_RENDER_BUFFER_MATERIALS,
+            (uint32_t)offsetof(box_render_material_t, motion_uv),
+            (uint32_t)sizeof(box_render_material_clock_t)), &clock, ECS_SIZEOF(clock));
+        m->clock = clock;
+        m->clock_sent = true;
+    }
+
     box_draws_water_waves_upload(m, p);
     ecs_vec_clear(&m->dirty);
 }

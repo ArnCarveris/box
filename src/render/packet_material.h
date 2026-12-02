@@ -392,7 +392,8 @@ typedef struct box_render_material_t {
  *
  * The words of a record that change with the time are packed for the epoch of the table, and
  * material_fetch of material.wgsl moves them on by their motion words times the seconds since.
- * It is uploaded every frame, so a frame in which no material changed uploads no record. */
+ * It is uploaded in each frame it changed, so a frame in which no material changed uploads no
+ * record. */
 typedef struct box_render_material_clock_t {
     float time;             /**< Seconds of render time since the epoch of the table */
     float clock;            /**< Seconds of the wind clock (WindStatus.clock) since the epoch */

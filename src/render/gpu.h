@@ -315,28 +315,30 @@ bool box_gpu_buffer_reserve(
     WGPUBufferUsage usage,
     uint64_t min);
 
-/** Take the next bytes of a uniform ring for a draw, at an offset aligned to
- * BOX_GPU_UNIFORM_ALIGN. A ring that runs out is created again at least twice as large as what
- * the packet took so far, from offset 0, so the next packet fits.
+/** Take the next bytes of a ring for a draw, at an offset aligned to BOX_GPU_RING_ALIGN. A
+ * ring that runs out is created again at least twice as large as what the packet took so far,
+ * from offset 0, so the next packet fits.
  *
  * @param gpu The backend
  * @param ring The ring
  * @param need Bytes of the draw
+ * @param usage Usage of the buffer besides CopyDst, Uniform or Storage, the same every call
  * @param min Bytes of the first buffer
  * @return Byte offset of the draw in ring->buffer
  */
 uint64_t box_gpu_ring_reserve(
     box_gpu_t *gpu,
-    box_gpu_uniform_ring_t *ring,
+    box_gpu_ring_t *ring,
     uint64_t need,
+    WGPUBufferUsage usage,
     uint64_t min);
 
-/** Release the buffer of a uniform ring.
+/** Release the buffer of a ring.
  *
  * @param ring The ring
  */
 void box_gpu_ring_fini(
-    box_gpu_uniform_ring_t *ring);
+    box_gpu_ring_t *ring);
 
 /** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
  * it wrote there last.

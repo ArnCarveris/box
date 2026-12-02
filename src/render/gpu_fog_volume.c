@@ -93,7 +93,7 @@ struct box_gpu_fog_volumes_t {
     box_gpu_compute_set_t compute;  /**< Pipelines of the inject and integrate entry points */
     box_gpu_pipeline_set_t pipelines; /**< Apply pipeline per color format */
     uint64_t packet;                /**< Packets begun */
-    box_gpu_uniform_ring_t ring;    /**< Uniforms of the passes of the packet */
+    box_gpu_ring_t ring;            /**< Uniforms of the passes of the packet */
     WGPUBuffer records;             /**< The fog volume records of the packet, written once */
     uint64_t records_size;          /**< Bytes of records */
     WGPUTexture noise;              /**< Noise texture, NULL until a volume with noise draws */
@@ -805,7 +805,7 @@ void box_gpu_fog_volumes_inject(
 
     box_gpu_froxels_history(g, packet, box_render_fog_distance(v->fog_distance), h.valid, &u);
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FOG_UNIFORM_STRIDE,
-        BOX_GPU_FOG_BUFFER_MIN);
+        WGPUBufferUsage_Uniform, BOX_GPU_FOG_BUFFER_MIN);
     box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry inject[7] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
@@ -920,7 +920,7 @@ bool box_gpu_fog_volumes_draw(
     }
 
     uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
-        BOX_GPU_FOG_BUFFER_MIN);
+        WGPUBufferUsage_Uniform, BOX_GPU_FOG_BUFFER_MIN);
     box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     if (u.segment[1]) {
         box_gpu_queue_write_buffer(gpu->queue, f->ring.buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
