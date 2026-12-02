@@ -251,7 +251,6 @@ void box_draws_water_waves_advance(
     box_draw_materials_t *m)
 {
     box_draw_water_waves_t *w = m->waves;
-    box_draw_material_t material;
     uint32_t i;
     if (!w) {
         goto done;
@@ -259,27 +258,32 @@ void box_draws_water_waves_advance(
 
     for (i = 1; i < w->used; i ++) {
         box_draw_water_waves_state_t *s = &w->states[i];
+        const WaterWaves *waves = NULL;
+        const WaterFlow *flow = NULL;
         if (!s->owner) {
             continue;
         }
 
-        bool alive = ecs_is_alive(world, s->owner) &&
-            ecs_map_get(&m->owned, (ecs_map_key_t)s->owner) != NULL;
-        const box_draw_material_t *kept = &material;
-        if (alive) {
-            box_draws_material_of(world, s->owner, m->time, &material);
+        if (ecs_is_alive(world, s->owner) &&
+            ecs_map_get(&m->owned, (ecs_map_key_t)s->owner) != NULL &&
+            ecs_has(world, s->owner, Water) &&
+            (box_render_scene_features(world, box_view_scene_of(world, s->owner)) &
+                BOX_RENDER_FEATURE_WATER))
+        {
+            waves = ecs_get(world, s->owner, WaterWaves);
+            flow = ecs_get(world, s->owner, WaterFlow);
         }
 
-        if (!alive || !kept->waves) {
+        if (!waves) {
             ecs_os_memset_t(s, 0, box_draw_water_waves_state_t);
             ecs_os_memset_t(&w->table[i], 0, box_render_water_waves_t);
             w->dirty = true;
             continue;
         }
 
-        box_draws_water_waves_step(s->phases, kept->waves, kept->flow, m->time - s->time);
+        box_draws_water_waves_step(s->phases, waves, flow, m->time - s->time);
         s->time = m->time;
-        box_water_waves_pack_at(&w->table[i], kept->waves, s->phases, m->origin);
+        box_water_waves_pack_at(&w->table[i], waves, s->phases, m->origin);
         w->dirty = true;
     }
 
