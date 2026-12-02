@@ -1,7 +1,8 @@
 /**
  * @file console/console.c
- * @brief Registers the box.console module: the Console singleton, the toggle action, the
- * keyboard capture and the system that opens, edits and draws the console.
+ * @brief Registers the box.console module: the Console singleton, which opens and closes the
+ * Overlay of the console in box.ui, the toggle action, the keyboard capture and the systems that
+ * edit and draw the console.
  */
 
 #define BOX_CONSOLE_IMPL
@@ -10,12 +11,6 @@
 #include <string.h>
 
 ECS_COMPONENT_DECLARE(ConsoleHost);
-
-/** Surface size in points the content is laid out for while the world has no Surface */
-#define BOX_CONSOLE_DEFAULT_WIDTH (1280.0f)
-
-/** Surface height in points while the world has no Surface */
-#define BOX_CONSOLE_DEFAULT_HEIGHT (720.0f)
 
 /** Construct Console values: closed, the left half of the surface, light text on a dark panel,
  * command lines colored in light tones, unknown names and extra arguments in the error color, the
@@ -157,15 +152,23 @@ done:
     return;
 }
 
-/** Console was set: lay the content out again for the new look.
+/** Console was set: open or close the overlay and lay the content out again for the new look.
  *
  * @param it Iterator over the Console singleton
  */
 static void box_console_on_set(
     ecs_iter_t *it)
 {
+    ecs_world_t *world = it->world;
     box_console_t *con = it->ctx;
+    const Console *console = ecs_field(it, Console, 0);
+    const Overlay *o = ecs_is_alive(world, con->overlay) ?
+        ecs_get(world, con->overlay, Overlay) : NULL;
     con->relayout = true;
+    if (o && o->open != console->open) {
+        ecs_get_mut(world, con->overlay, Overlay)->open = console->open;
+        ecs_modified(world, con->overlay, Overlay);
+    }
 }
 
 /** Forget the input collected since the last update.
@@ -208,103 +211,44 @@ done:
     return;
 }
 
-/** Find the size in points of the surface the console shows on: the first one that does not
- * render into a texture.
+/** Show the console in the overlay: build its content when needed and greet.
  *
  * @param world The world
  * @param con The console state
- */
-static void box_console_measure(
-    ecs_world_t *world,
-    box_console_t *con)
-{
-    float w = BOX_CONSOLE_DEFAULT_WIDTH, h = BOX_CONSOLE_DEFAULT_HEIGHT;
-    ecs_entity_t surface = 0;
-    bool found = false;
-    ecs_iter_t it = ecs_query_iter(world, con->surfaces);
-    int32_t i;
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count && !found; i ++) {
-            if (!s[i].texture) {
-                box_surface_point_size(&s[i],
-                    ecs_get(world, it.entities[i], SurfaceStatus), &w, &h);
-                surface = it.entities[i];
-                found = true;
-            }
-        }
-    }
-
-    if (surface != con->surface) {
-        con->surface = surface;
-        con->relayout = true;
-    }
-
-    if (w != con->width || h != con->height) {
-        con->width = w;
-        con->height = h;
-        con->relayout = true;
-    }
-}
-
-/** Create the view of the console, a view without clear, lighting, culling or effects that
- * renders after every other view at BOX_VIEW_ORDER_CONSOLE.
- *
- * @param world The world
- * @param con The console state
- */
-static void box_console_view_create(
-    ecs_world_t *world,
-    box_console_t *con)
-{
-    con->view = ecs_entity(world, { .name = "view", .parent = box_console_scope(world, con) });
-    ecs_set(world, con->view, View, {
-        .camera = con->ui.camera,
-        .order = BOX_VIEW_ORDER_CONSOLE
-    });
-}
-
-/** Show the console: build its content when needed and create its view.
- *
- * @param world The world
- * @param con The console state
+ * @param status The OverlayStatus of the console
  */
 static void box_console_show(
     ecs_world_t *world,
-    box_console_t *con)
+    box_console_t *con,
+    const OverlayStatus *status)
 {
-    box_console_ui_build(world, con);
-    box_console_view_create(world, con);
+    box_console_ui_build(world, con, status);
     box_console_greet(world, con);
+    con->view = status->view;
     con->shown = true;
     con->relayout = true;
     box_console_reset_input(con);
 }
 
-/** Hide the console: delete its view and give the keyboard back.
+/** The overlay closed or made a new view: give the keyboard back.
  *
- * @param world The world
  * @param con The console state
  */
 static void box_console_hide(
-    ecs_world_t *world,
     box_console_t *con)
 {
-    if (con->view && ecs_is_alive(world, con->view)) {
-        ecs_delete(world, con->view);
-    }
-
     con->view = 0;
     con->shown = false;
     box_console_reset_input(con);
     box_console_complete_close(con);
 }
 
-/** Toggle, edit and draw the console after the actions of the frame resolved.
+/** Toggle and edit the console after the actions of the frame resolved. Console.open opens and
+ * closes its overlay.
  *
  * @param it Iterator of the system, which has no terms
  */
-static void BoxConsoleUpdate(
+static void BoxConsoleInput(
     ecs_iter_t *it)
 {
     ecs_world_t *world = it->world;
@@ -328,32 +272,46 @@ static void BoxConsoleUpdate(
 
     box_console_reset_input(con);
     console = ecs_singleton_get_mut(world, Console);
-    if (!console) {
+    if (console && (toggled || (escape && console->open))) {
+        console->open = !console->open;
+        ecs_singleton_modified(world, Console);
+    }
+}
+
+/** Follow the overlay of the console and draw the console while it is shown.
+ *
+ * @param it Iterator of the system, which has no terms
+ */
+static void BoxConsoleUpdate(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = it->world;
+    box_console_t *con = it->ctx;
+    const OverlayStatus *status = ecs_get(world, con->overlay, OverlayStatus);
+    const Console *console = ecs_singleton_get(world, Console);
+    if (!status || !console) {
         goto done;
     }
 
-    if (toggled || (escape && console->open)) {
-        console->open = !console->open;
-        ecs_singleton_modified(world, Console);
-        console = ecs_singleton_get_mut(world, Console);
+    if (con->shown && status->view != con->view) {
+        box_console_hide(con);
     }
 
-    if (console->open && !con->shown) {
-        box_console_show(world, con);
-    } else if (!console->open && con->shown) {
-        box_console_hide(world, con);
+    if (status->view && !con->shown) {
+        box_console_show(world, con, status);
     }
 
-    if (con->shown && (!ecs_is_alive(world, con->view) || !ecs_is_alive(world, con->ui.root))) {
-        box_console_hide(world, con);
-        box_console_show(world, con);
+    if (!con->shown) {
+        goto done;
     }
 
-    if (con->shown) {
-        box_console_measure(world, con);
-        box_console_ui_sync(world, con, console);
+    if (status->width != con->width || status->height != con->height) {
+        con->width = status->width;
+        con->height = status->height;
+        con->relayout = true;
     }
 
+    box_console_ui_sync(world, con, console);
 done:
     return;
 }
@@ -530,6 +488,7 @@ void BoxConsoleImport(
     ECS_IMPORT(world, BoxText);
     ECS_IMPORT(world, BoxInput);
     ECS_IMPORT(world, BoxCommand);
+    ECS_IMPORT(world, BoxUi);
 
     ecs_set_name_prefix(world, "Console");
     ECS_META_COMPONENT(world, ConsoleSyntax);
@@ -557,6 +516,13 @@ void BoxConsoleImport(
     ecs_singleton_set(world, ConsoleHost, { con });
     ecs_atfini(world, box_console_free, con);
     box_console_action(world, con);
+    con->overlay = ecs_entity(world, { .name = "overlay" });
+    ecs_set(world, con->overlay, Overlay, {
+        .scope = ECS_CONST_CAST(char*, BOX_CONSOLE_SCOPE),
+        .layout = { .direction = DirectionRow },
+        .order = BOX_VIEW_ORDER_CONSOLE,
+        .keep = true
+    });
     ecs_singleton_add(world, Console);
 
     con->surfaces = ecs_query(world, {
@@ -575,15 +541,23 @@ void BoxConsoleImport(
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OnSet" }),
-        .query.terms = {{ .id = ecs_id(Console), .inout = EcsInOutNone }},
+        .query.terms = {{ .id = ecs_id(Console), .inout = EcsIn }},
         .events = { EcsOnSet },
         .callback = box_console_on_set,
         .ctx = con
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "Update" }),
+        .entity = ecs_entity(world, { .name = "Input" }),
         .phase = EcsOnLoad,
+        .run = BoxConsoleInput,
+        .ctx = con,
+        .immediate = true
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "Update" }),
+        .phase = EcsPostLoad,
         .run = BoxConsoleUpdate,
         .ctx = con,
         .immediate = true

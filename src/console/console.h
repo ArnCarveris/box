@@ -172,9 +172,7 @@ typedef struct box_console_complete_t {
 
 /** Entities of the console content, created the first time it opens */
 typedef struct box_console_ui_t {
-    ecs_entity_t root;          /**< Scene root */
-    ecs_entity_t camera;        /**< Orthographic camera at one point per unit */
-    ecs_entity_t screen;        /**< Layout root that fills the surface */
+    ecs_entity_t screen;        /**< Screen of the overlay the content was built in */
     ecs_entity_t stack;         /**< Layout column that holds the panel and the space below it */
     ecs_entity_t panel;         /**< Panel rectangle, takes its share of the surface */
     ecs_entity_t below;         /**< Space under the panel */
@@ -196,9 +194,10 @@ typedef struct box_console_ui_t {
 typedef struct box_console_t {
     ecs_entity_t module;        /**< The box.console module */
     ecs_entity_t scope;         /**< Root entity of the content, the view and the session */
+    ecs_entity_t overlay;       /**< Entity of the Overlay of box.ui that shows the console */
     ecs_entity_t action;        /**< The toggle action */
     ecs_entity_t session;       /**< Shell session, created by the first line that runs */
-    ecs_entity_t view;          /**< View of the content while the console is open */
+    ecs_entity_t view;          /**< View of the overlay the console was shown with */
     box_console_ui_t ui;        /**< The content */
     ecs_vec_t lines;            /**< box_console_line_t of the scrollback */
     int64_t serial;             /**< id of the newest line */
@@ -240,10 +239,9 @@ typedef struct box_console_t {
     bool refresh;               /**< Input line, prompt or menu changed since the last sync */
     bool log;                   /**< Scrollback lines, rows or scroll changed since the last
                                  *   sync */
-    ecs_entity_t surface;       /**< Surface the content fills, 0 while the world has none */
     float width;                /**< Surface width in points the content was laid out for */
     float height;               /**< Surface height in points the content was laid out for */
-    ecs_query_t *surfaces;      /**< Entities with a Surface */
+    ecs_query_t *surfaces;      /**< Entities with a Surface, which enable the toggle action */
 } box_console_t;
 
 /** Get the root entity of the content, the view and the session, creating it when needed.
@@ -728,14 +726,17 @@ extern ECS_COMPONENT_DECLARE(ConsoleHost);
 void box_console_edit_fini(
     box_console_t *con);
 
-/** Create the scene, camera and elements of the console content.
+/** Create the elements of the console content in the screen of its overlay, unless they are in
+ * that screen already.
  *
  * @param world The world
  * @param con The console state
+ * @param status The OverlayStatus of the console
  */
 void box_console_ui_build(
     ecs_world_t *world,
-    box_console_t *con);
+    box_console_t *con,
+    const OverlayStatus *status);
 
 /** Get the rows a scrollback line wraps to at the width of the panel, measuring it when its
  * rows are not known for that width yet.

@@ -249,26 +249,17 @@ done:
 
 void box_console_ui_build(
     ecs_world_t *world,
-    box_console_t *con)
+    box_console_t *con,
+    const OverlayStatus *status)
 {
     box_console_ui_t *ui = &con->ui;
-    if (ui->root && ecs_is_alive(world, ui->root)) {
+    if (ui->screen == status->screen) {
         goto done;
     }
 
     ecs_vec_clear(&ui->lines);
     ecs_vec_clear(&ui->shown);
-    ui->root = ecs_entity(world, { .name = "ui", .parent = box_console_scope(world, con) });
-    ecs_set(world, ui->root, Scene, {0});
-    ui->camera = box_console_element(world, ui->root, "camera");
-    ecs_set(world, ui->camera, Position, {0, 0, 100});
-    ecs_set(world, ui->camera, Camera, {
-        .fov = 60, .near_ = 0.1f, .far_ = 1000, .ortho = true, .ortho_height = 10,
-        .ortho_scale = 1
-    });
-
-    ui->screen = box_console_element(world, ui->root, "screen");
-    ecs_set(world, ui->screen, Layout, { .direction = DirectionRow });
+    ui->screen = status->screen;
     ui->stack = box_console_element(world, ui->screen, "stack");
     ecs_set(world, ui->stack, Layout, { .direction = DirectionColumn });
     ui->panel = box_console_element(world, ui->stack, "panel");
@@ -488,17 +479,6 @@ static void box_console_ui_layout(
         con->trim = true;
     }
 
-    if (con->surface) {
-        ecs_set(world, ui->screen, LayoutFill, { con->surface });
-    } else {
-        ecs_remove(world, ui->screen, LayoutFill);
-        ecs_set(world, ui->screen, LayoutItem, {
-            .width = { .mode = SizeModeFixed, .value = con->width },
-            .height = { .mode = SizeModeFixed, .value = con->height }
-        });
-    }
-
-    ecs_set(world, ui->screen, Layout, { .direction = DirectionRow });
     box_console_share(&item.width, console->width);
     item.height = (Sizing){ .mode = SizeModeGrow, .value = 1 };
     ecs_set_ptr(world, ui->stack, LayoutItem, &item);
