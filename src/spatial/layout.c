@@ -279,15 +279,6 @@ bool box_spatial_layout_finite3(
     return isfinite(v[0]) && isfinite(v[1]) && isfinite(v[2]);
 }
 
-int box_spatial_layout_entity_compare(
-    const void *a,
-    const void *b)
-{
-    ecs_entity_t x = *(const ecs_entity_t *)a, y = *(const ecs_entity_t *)b;
-
-    return (x > y) - (x < y);
-}
-
 ecs_vec_t box_spatial_layout_children(
     ecs_world_t *world,
     ecs_entity_t e,
@@ -317,7 +308,7 @@ ecs_vec_t box_spatial_layout_children(
 
     if (ecs_vec_count(&result) > 1) {
         qsort(ecs_vec_first(&result), (size_t)ecs_vec_count(&result), sizeof(ecs_entity_t),
-              box_spatial_layout_entity_compare);
+              box_entity_compare);
     }
 
     return result;

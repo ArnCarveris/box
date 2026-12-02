@@ -111,6 +111,7 @@ typedef struct box_spatial_t {
     ecs_vec_t movers;          /**< box_spatial_mover_t by slot */
     ecs_map_t mover_of;        /**< Mover entity to its slot */
     ecs_vec_t changed;         /**< int32_t, movers whose members changed */
+    ecs_vec_t found;           /**< int32_t, scratch of box_spatial_expand_box */
     int32_t free_mover;        /**< First free mover slot, -1 when there is none */
     box_spatial_stats_t stats; /**< Counters of the last update */
     uint32_t frame;            /**< Updates so far, which tell the frames between bounds */
@@ -150,6 +151,29 @@ box_spatial_t* box_spatial_of(
 box_spatial_scene_t* box_spatial_scene(
     const box_spatial_t *index,
     ecs_entity_t scene);
+
+/** Walk over the index of every scene, the default scene first */
+typedef struct box_spatial_scenes_t {
+    const box_spatial_t *index; /**< The index */
+    ecs_map_iter_t it;          /**< Iterator over the other scenes */
+    bool root;                  /**< The default scene was returned */
+} box_spatial_scenes_t;
+
+/** Start a walk over the index of every scene.
+ *
+ * @param index The index
+ * @return The walk
+ */
+box_spatial_scenes_t box_spatial_scenes(
+    const box_spatial_t *index);
+
+/** Get the next scene of a walk.
+ *
+ * @param it The walk
+ * @return The index of the scene, NULL after the last one
+ */
+box_spatial_scene_t* box_spatial_scenes_next(
+    box_spatial_scenes_t *it);
 
 /** Get an item of a scene.
  *

@@ -18,6 +18,15 @@ ECS_COMPONENT_DECLARE(mat3);
 ECS_COMPONENT_DECLARE(mat4);
 ECS_COMPONENT_DECLARE(dvec3);
 
+int box_entity_compare(
+    const void *a,
+    const void *b)
+{
+    ecs_entity_t x = *(const ecs_entity_t*)a, y = *(const ecs_entity_t*)b;
+
+    return (x > y) - (x < y);
+}
+
 void BoxTypesImport(
     ecs_world_t *world)
 {

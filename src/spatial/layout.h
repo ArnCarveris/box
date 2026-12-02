@@ -126,16 +126,6 @@ ecs_vec_t box_spatial_layout_children(
     ecs_entity_t e,
     bool prototypes);
 
-/** Compare two entities, for qsort and bsearch.
- *
- * @param a Pointer to the first entity
- * @param b Pointer to the second entity
- * @return Negative, zero or positive when a is less than, equal to or greater than b
- */
-int box_spatial_layout_entity_compare(
-    const void *a,
-    const void *b);
-
 /** Get the index of a single axis.
  *
  * @param axis The axis

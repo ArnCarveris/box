@@ -249,22 +249,6 @@ ecs_entity_t box_layout_root(
     return result;
 }
 
-/** Order entities by id.
- *
- * @param a The first entity
- * @param b The second entity
- * @return Negative, zero or positive
- */
-static int box_layout_compare(
-    const void *a,
-    const void *b)
-{
-    ecs_entity_t ea = *(const ecs_entity_t*)a;
-    ecs_entity_t eb = *(const ecs_entity_t*)b;
-
-    return (ea > eb) - (ea < eb);
-}
-
 /** LayoutScroll observer: a new or removed offset lays the tree out again, a set one only
  * moves the children unless the axes that scroll changed (box.layout.Update decides).
  *
@@ -724,7 +708,7 @@ static void box_layout_marked(
     ecs_vec_clear(&state->marks);
     ecs_entity_t *roots = ecs_vec_first_t(&state->roots, ecs_entity_t);
     count = ecs_vec_count(&state->roots);
-    qsort(roots, (size_t)count, sizeof(ecs_entity_t), box_layout_compare);
+    qsort(roots, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
     for (i = 0; i < count; i ++) {
         if (!i || roots[i] != roots[i - 1]) {
             box_layout_tree(world, state, roots[i]);

@@ -812,10 +812,10 @@ void box_spatial_rebuild(
 
     box_spatial_process(world, index);
     box_spatial_sync(world, index);
-    box_spatial_scene_rebuild(index, index->root);
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        box_spatial_scene_rebuild(index, ecs_map_ptr(&it));
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    box_spatial_scene_t *s;
+    while ((s = box_spatial_scenes_next(&it))) {
+        box_spatial_scene_rebuild(index, s);
     }
 
 done:
@@ -849,11 +849,9 @@ void box_spatial_stats(
     }
 
     *stats = index->stats;
-    stats->scenes = index->root->count ? 1 : 0;
-    stats->entities = index->root->count;
-    ecs_map_iter_t it = ecs_map_iter(&index->scenes);
-    while (ecs_map_next(&it)) {
-        const box_spatial_scene_t *s = ecs_map_ptr(&it);
+    box_spatial_scenes_t it = box_spatial_scenes(index);
+    const box_spatial_scene_t *s;
+    while ((s = box_spatial_scenes_next(&it))) {
         stats->scenes += s->count ? 1 : 0;
         stats->entities += s->count;
     }

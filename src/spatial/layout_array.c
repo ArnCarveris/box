@@ -197,7 +197,7 @@ static int array_compare(
 {
     const array_entry_t *x = a, *y = b;
 
-    return x->depth == y->depth ? box_spatial_layout_entity_compare(&x->entity, &y->entity)
+    return x->depth == y->depth ? box_entity_compare(&x->entity, &y->entity)
                                 : (x->depth > y->depth) - (x->depth < y->depth);
 }
 
@@ -246,7 +246,7 @@ static bool root_has(
     int32_t count = ecs_vec_count(roots);
 
     return count && bsearch(&e, ecs_vec_first(roots), (size_t)count, sizeof(ecs_entity_t),
-                            box_spatial_layout_entity_compare);
+                            box_entity_compare);
 }
 
 /** Test whether an entity or one of its ancestors is an array root.
@@ -299,7 +299,7 @@ static void array_roots(
     int32_t count = ecs_vec_count(roots);
     if (count > 1) {
         ecs_entity_t *array = ecs_vec_first(roots);
-        qsort(array, (size_t)count, sizeof(ecs_entity_t), box_spatial_layout_entity_compare);
+        qsort(array, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
         int32_t unique = 1;
         for (int32_t i = 1; i < count; i++) {
             if (array[i] != array[unique - 1]) {

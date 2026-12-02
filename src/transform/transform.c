@@ -473,8 +473,8 @@ ecs_entity_t transformScopePush(
     return scope;
 }
 
-/** Drop every transform box_transform_world computed when an entity gets or loses a
- * ManualTransform or loses its WorldTransform, which changes the anchors.
+/** Drop every transform box_transform_world computed when an entity loses its
+ * WorldTransform, which changes the anchors.
  *
  * @param it The observer iterator
  */
@@ -527,12 +527,6 @@ void BoxTransformImport(
     c->cache = ecs_os_calloc_t(transform_world_cache_t);
     c->cache->epoch = 1;
     ecs_map_init(&c->cache->versions, NULL);
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "OnManualTransform" }),
-        .query.terms = {{ .id = ManualTransform }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = TransformCache_OnStructure
-    });
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OnRemoveWorldTransform" }),
         .query.terms = {{ .id = ecs_id(WorldTransform) }},

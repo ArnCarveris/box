@@ -147,6 +147,16 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Order two entity ids, for qsort and bsearch.
+ *
+ * @param a Pointer to the first entity
+ * @param b Pointer to the second entity
+ * @return Negative, zero or positive when a is less than, equal to or greater than b
+ */
+int box_entity_compare(
+    const void *a,
+    const void *b);
+
 /** Most levels of detail of a shape mesh, level 0 (the mesh as authored) included */
 #define BOX_LOD_LEVELS_MAX (4)
 

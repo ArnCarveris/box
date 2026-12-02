@@ -93,6 +93,7 @@ void box_spatial_movers_init(
     ecs_vec_init_t(NULL, &index->movers, box_spatial_mover_t, 0);
     ecs_map_init(&index->mover_of, NULL);
     ecs_vec_init_t(NULL, &index->changed, int32_t, 0);
+    ecs_vec_init_t(NULL, &index->found, int32_t, 0);
     index->free_mover = -1;
 }
 
@@ -108,6 +109,7 @@ void box_spatial_movers_fini(
     ecs_vec_fini_t(NULL, &index->movers, box_spatial_mover_t);
     ecs_map_fini(&index->mover_of);
     ecs_vec_fini_t(NULL, &index->changed, int32_t);
+    ecs_vec_fini_t(NULL, &index->found, int32_t);
 }
 
 /** Add a mover to the movers whose members are bounded again in the next refit.

@@ -374,21 +374,6 @@ static void transformRoot(
     }
 }
 
-/** Order entity ids for qsort.
- *
- * @param a The first entity
- * @param b The second entity
- * @return Negative, zero or positive as a is below, equal to or above b
- */
-static int transformCompareEntity(
-    const void *a,
-    const void *b)
-{
-    ecs_entity_t ea = *(const ecs_entity_t*)a, eb = *(const ecs_entity_t*)b;
-
-    return (ea > eb) - (ea < eb);
-}
-
 /** Transform all entities in the dirty list, then the subtrees of the manual list once per
  * entity, pass the entities that moved to the listeners and clear the lists.
  *
@@ -411,7 +396,7 @@ static void TransformStatic(
     count = ecs_vec_count(&dirty->manual);
     entities = ecs_vec_first(&dirty->manual);
     if (count > 1) {
-        qsort(entities, (size_t)count, sizeof(ecs_entity_t), transformCompareEntity);
+        qsort(entities, (size_t)count, sizeof(ecs_entity_t), box_entity_compare);
     }
 
     for (i = 0; i < count; i ++) {
