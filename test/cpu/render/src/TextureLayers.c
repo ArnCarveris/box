@@ -236,11 +236,12 @@ void TextureLayers_pack(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_texture_layer_t v;
+    double origin[3] = {0};
 
     /* A layer of defaults: white, matte, every amount, up */
     ecs_entity_t snow = ecs_new(world);
     ecs_add(world, snow, TextureLayer);
-    box_draws_layer_pack(world, snow, 0.0, &v);
+    box_draws_layer_pack(world, snow, 0.0, origin, &v);
     test_flt(v.color[0], 1);
     test_flt(v.color[1], 1);
     test_flt(v.color[2], 1);
@@ -280,7 +281,7 @@ void TextureLayers_pack(void) {
     ecs_set(world, wet, TextureMapping, {.mode = MappingUv, .size = 2, .blend = 0.4f});
     ecs_set(world, wet, TextureTransform, {.scale_x = 2, .scale_y = 3, .offset_x = 0.25f});
     ecs_set(world, wet, PbrTextures, {.albedo = mask, .normal = mask});
-    box_draws_layer_pack(world, wet, 0.0, &v);
+    box_draws_layer_pack(world, wet, 0.0, origin, &v);
     test_assert(v.color[0] > 0.3f && v.color[0] < 0.33f);
     test_flt(v.color[0], v.color[2]);
     test_flt(v.color[3], 1);
@@ -307,7 +308,7 @@ void TextureLayers_pack(void) {
     ecs_set(world, wet, TextureLayer, {.amount = -1, .direction = {0, 0, 0}, .contrast = 0,
         .albedo = 7});
     ecs_set(world, wet, TextureMapping, {.mode = MappingWorld, .size = -1});
-    box_draws_layer_pack(world, wet, 0.0, &v);
+    box_draws_layer_pack(world, wet, 0.0, origin, &v);
     test_flt(v.color[3], 0);
     test_flt(v.direction[1], 1);
     test_flt(v.coverage[1], 1.0f / BOX_MATERIAL_LAYER_CONTRAST);
@@ -317,11 +318,11 @@ void TextureLayers_pack(void) {
 
     /* The TextureScroll of the layer moves its offset by the time */
     ecs_set(world, wet, TextureScroll, {.velocity = {0.5f, 0}});
-    box_draws_layer_pack(world, wet, 1.0, &v);
+    box_draws_layer_pack(world, wet, 1.0, origin, &v);
     test_flt(v.transform[2], 0.75f);
 
     /* An entity without TextureLayer packs zero, which does nothing */
-    box_draws_layer_pack(world, mask, 0.0, &v);
+    box_draws_layer_pack(world, mask, 0.0, origin, &v);
     test_flt(v.color[3], 0);
     test_flt(v.color[0], 0);
 
@@ -336,18 +337,19 @@ void TextureLayers_altitude_pack(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_render_texture_layer_t v;
+    double origin[3] = {0};
     float altitude, fade;
     ecs_entity_t layer = ecs_new(world);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = 2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5);
     test_flt(fade, 2);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = -2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5);
@@ -357,24 +359,25 @@ void TextureLayers_altitude_pack(void) {
     ecs_set(world, focus, Position, {0, 3000, 0});
     ecs_add(world, focus, WorldFocus);
     ecs_progress(world, 0);
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_render_origin(world, origin);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     memcpy(&altitude, &v.flags[1], sizeof(float));
     memcpy(&fade, &v.flags[2], sizeof(float));
     test_flt(altitude, 5 - 3072);
     test_flt(fade, -2);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = 0});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = 5, .altitude_fade = -INFINITY});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 
     ecs_set(world, layer, TextureLayer, {.amount = 1, .altitude = NAN, .altitude_fade = -2});
-    box_draws_layer_pack(world, layer, 0.0, &v);
+    box_draws_layer_pack(world, layer, 0.0, origin, &v);
     test_uint(v.flags[1], 0);
     test_uint(v.flags[2], 0);
 

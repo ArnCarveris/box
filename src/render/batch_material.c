@@ -1304,6 +1304,7 @@ void box_draws_layer_pack(
     const ecs_world_t *world,
     ecs_entity_t e,
     double time,
+    const double *origin,
     box_render_texture_layer_t *out)
 {
     const TextureLayer *l = ecs_get(world, e, TextureLayer);
@@ -1370,8 +1371,6 @@ void box_draws_layer_pack(
         (textures && textures->normal ? BOX_RENDER_LAYER_HAS_NORMAL : 0u) |
         (l->mask ? BOX_RENDER_LAYER_HAS_MASK : 0u) |
         (mapping && mapping->mode == MappingUv ? BOX_RENDER_LAYER_UV : 0u);
-    double origin[3];
-    box_render_origin(world, origin);
     if (!(out->flags[0] & BOX_RENDER_LAYER_UV)) {
         box_render_origin_mapping(origin, out->material[2], out->transform[0],
             out->transform[1], out->origin);
@@ -1420,7 +1419,8 @@ void box_draws_layers_pack(
         const TextureLayer *l = ecs_get(d->world, layer, TextureLayer);
         r->entities[k] = layer;
         r->count = (uint32_t)k + 1;
-        box_draws_layer_pack(d->world, layer, d->materials.time, &r->values[k]);
+        box_draws_layer_pack(d->world, layer, d->materials.time, d->origin,
+            &r->values[k]);
         if (textures) {
             r->maps[k][BOX_RENDER_LAYER_ALBEDO] = box_draws_texture_handle(d, textures->albedo);
             r->maps[k][BOX_RENDER_LAYER_ORM] = box_draws_texture_handle(d, textures->orm);

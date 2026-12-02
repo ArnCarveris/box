@@ -657,12 +657,14 @@ void box_draws_blend_world(
  * @param world The world
  * @param e The layer entity, alive with a TextureLayer
  * @param time Total render time of the frame, which its TextureScroll moves by
+ * @param origin Render origin of the frame (box_render_origin), X, Y and Z
  * @param out Receives the values
  */
 void box_draws_layer_pack(
     const ecs_world_t *world,
     ecs_entity_t e,
     double time,
+    const double *origin,
     box_render_texture_layer_t *out);
 
 #endif
