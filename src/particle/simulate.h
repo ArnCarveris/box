@@ -2,8 +2,8 @@
  * @file particle/simulate.h
  * @brief C twin of the particle simulation of etc/shaders/particle_sim.wgsl and
  * etc/shaders/include/particle.wgsl that the extract shares with the shaders: the hash, the
- * range draws, the lifetimes, the spawn phase and cone, the baked curves and gradients and the
- * points sampled from a mesh. The rest of the twin lives with the particle tests.
+ * lifetimes, the spawn phase, the baked curves and gradients and the points sampled from a
+ * mesh. The rest of the twin lives with the particle tests.
  *
  * Every function here has a WGSL twin with the same name minus the box_ prefix; a change to
  * one is a change to both. Lifetimes are whole microseconds, so the spawn accounting of the
@@ -20,38 +20,14 @@
 /** Hash stream of the lifetime of a particle */
 #define BOX_PARTICLE_STREAM_LIFE (0u)
 
-/** Hash stream of the speed of a particle */
-#define BOX_PARTICLE_STREAM_SPEED (1u)
-
-/** Hash stream of the size of a particle */
-#define BOX_PARTICLE_STREAM_SIZE (2u)
-
-/** Hash stream of the initial rotation of a particle */
-#define BOX_PARTICLE_STREAM_ROTATION (3u)
-
-/** Hash stream of the spin of a particle */
-#define BOX_PARTICLE_STREAM_SPIN (4u)
-
-/** Hash stream of the opacity of a particle */
-#define BOX_PARTICLE_STREAM_OPACITY (5u)
-
-/** First of the two hash streams of the direction of a particle in its cone */
-#define BOX_PARTICLE_STREAM_DIRECTION (9u)
-
 /** Hash stream of the triangle of a mesh table point */
 #define BOX_PARTICLE_STREAM_TRIANGLE (12u)
 
 /** First of the two hash streams of the barycentric coordinates of a mesh table point */
 #define BOX_PARTICLE_STREAM_BARY (13u)
 
-/** First of the three hash streams of the color of a particle, one per channel */
-#define BOX_PARTICLE_STREAM_COLOR (15u)
-
 /** Hash stream of the phase of the wander field of an emitter, drawn for indices 0 to 2 */
 #define BOX_PARTICLE_STREAM_WANDER (18u)
-
-/** Hash stream of the radial speed of a particle */
-#define BOX_PARTICLE_STREAM_RADIAL (19u)
 
 /** Card words, one uint32_t per particle of a ParticleCard pool, one pool slot holds */
 #define BOX_PARTICLE_CARD_WORDS (8u)
@@ -125,19 +101,6 @@ typedef struct box_particle_motion_rows_t {
     float force[4];         /**< Force xyz and drag w while constant */
 } box_particle_motion_rows_t;
 
-/** What a particle draws from its streams, as the spawn and the draw shaders draw it */
-typedef struct box_particle_sample_t {
-    float direction[3];     /**< Unit direction in emitter space, zero for none */
-    float speed;            /**< Initial speed */
-    float radial;           /**< Initial speed away from the origin of the emitter */
-    uint32_t life;          /**< Lifetime in microseconds */
-    float size;             /**< Diameter */
-    float rotation;         /**< Initial rotation in degrees */
-    float spin;             /**< Spin in degrees per second */
-    float opacity;          /**< Opacity */
-    float color[3];         /**< Linear color */
-} box_particle_sample_t;
-
 /** Hash a word, the PCG hash of Jarzynski and Olano, "Hash Functions for GPU Rendering".
  *
  * @param v The word
@@ -178,65 +141,6 @@ static inline float box_particle_unit(
     return (float)(h >> 8u) * (1.0f / 16777216.0f);
 }
 
-/** Draw from a range with a number in [0, 1).
- *
- * @param min Smallest value
- * @param max Largest value, a max not above min hands out min
- * @param u The number
- * @return The value
- */
-static inline float box_particle_range(
-    float min,
-    float max,
-    float u)
-{
-    return max > min ? min + (max - min) * u : min;
-}
-
-/** Draw one stream of a particle from a range.
- *
- * @param seed The seed of the emitter
- * @param index The spawn index of the particle
- * @param stream The stream of the value
- * @param min Smallest value
- * @param max Largest value, a max not above min hands out min
- * @return The value
- */
-static inline float box_particle_draw(
-    uint32_t seed,
-    uint32_t index,
-    uint32_t stream,
-    float min,
-    float max)
-{
-    return box_particle_range(min, max,
-        box_particle_unit(box_particle_hash(seed, index, stream)));
-}
-
-/** Draw the color of a particle, each channel from its own stream around the color.
- *
- * @param seed The seed of the emitter
- * @param index The spawn index of the particle
- * @param color Display encoded color, 0 to 1 per channel
- * @param variance Display encoded amount per channel the color is drawn around color
- * @param out Receives the linear color, of the display encoded draw clamped to 0 to 1
- */
-static inline void box_particle_color(
-    uint32_t seed,
-    uint32_t index,
-    const float *color,
-    const float *variance,
-    float *out)
-{
-    int32_t c;
-    for (c = 0; c < 3; c ++) {
-        float u = box_particle_unit(
-            box_particle_hash(seed, index, BOX_PARTICLE_STREAM_COLOR + (uint32_t)c));
-        float v = color[c] + (2.0f * u - 1.0f) * variance[c];
-        out[c] = box_srgb_to_linear(fminf(fmaxf(v, 0.0f), 1.0f));
-    }
-}
-
 /** Convert seconds to whole microseconds, clamped to 0 to BOX_PARTICLE_LIFE_MAX_US.
  *
  * @param seconds The seconds
@@ -274,38 +178,6 @@ static inline uint32_t box_particle_life(
     uint32_t h = box_particle_hash(seed, index, BOX_PARTICLE_STREAM_LIFE);
 
     return span ? min + h % (span + 1u) : min;
-}
-
-/** Draw a direction in the cone around a unit direction, uniform over the solid angle.
- *
- * @param n The unit direction, or zero for none
- * @param cos_spread Cosine of the half angle of the cone
- * @param u Two numbers in [0, 1)
- * @param out Receives the unit direction, zero when n is zero
- */
-static inline void box_particle_cone(
-    const float *n,
-    float cos_spread,
-    const float *u,
-    float *out)
-{
-    float cos_t = 1.0f - u[0] * (1.0f - cos_spread);
-    float sin_t = sqrtf(fmaxf(0.0f, 1.0f - cos_t * cos_t));
-    float phi = 6.28318530718f * u[1];
-    float x = sin_t * cosf(phi), y = sin_t * sinf(phi);
-    float sign = n[2] >= 0.0f ? 1.0f : -1.0f;
-    float a = -1.0f / (sign + n[2]);
-    float b = n[0] * n[1] * a;
-    float t[3] = { 1.0f + sign * n[0] * n[0] * a, sign * b, -sign * n[0] };
-    float s[3] = { b, sign + n[1] * n[1] * a, -n[1] };
-    int32_t i;
-    if (n[0] == 0.0f && n[1] == 0.0f && n[2] == 0.0f) {
-        out[0] = out[1] = out[2] = 0.0f;
-    } else {
-        for (i = 0; i < 3; i ++) {
-            out[i] = t[i] * x + s[i] * y + n[i] * cos_t;
-        }
-    }
 }
 
 /** Draw the phase of the wander field of an emitter from its seed, which the extract sends in
@@ -348,18 +220,6 @@ static inline void box_particle_frame_phase(
             fmod(offset[c] * (double)scale, BOX_PARTICLE_WANDER_PERIOD));
     }
 }
-
-/** Draw the properties of a particle of an emitter as the spawn and the draw shaders do, each
- * from its own stream.
- *
- * @param emitter The emitter
- * @param index The spawn index of the particle
- * @param out Receives the draws
- */
-void box_particle_sample(
-    const ParticleEmitter *emitter,
-    uint32_t index,
-    box_particle_sample_t *out);
 
 /** Decode an 8 bit display encoded channel to linear.
  *

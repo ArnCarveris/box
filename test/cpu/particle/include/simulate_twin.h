@@ -1,9 +1,10 @@
 /**
  * @file simulate_twin.h
  * @brief C twin of the parts of the particle simulation of etc/shaders/particle_sim.wgsl and
- * etc/shaders/include/particle.wgsl that only the GPU runs: the step, the forces, the collision
- * with the ground, the curves and gradients over the life of a particle and the cards. The tests
- * replay the pools of the packets with it.
+ * etc/shaders/include/particle.wgsl that only the GPU runs: the range draws, the spawn
+ * direction and color, the step, the forces, the collision with the ground, the curves and
+ * gradients over the life of a particle and the cards. The tests replay the pools of the
+ * packets with it.
  *
  * Every function here has a WGSL twin with the same name minus the box_ prefix; a change to
  * one is a change to both.
@@ -13,6 +14,189 @@
 #define SIMULATE_TWIN_H
 
 #include "simulate.h"
+
+/** Hash stream of the speed of a particle */
+#define BOX_PARTICLE_STREAM_SPEED (1u)
+
+/** Hash stream of the size of a particle */
+#define BOX_PARTICLE_STREAM_SIZE (2u)
+
+/** Hash stream of the initial rotation of a particle */
+#define BOX_PARTICLE_STREAM_ROTATION (3u)
+
+/** Hash stream of the spin of a particle */
+#define BOX_PARTICLE_STREAM_SPIN (4u)
+
+/** Hash stream of the opacity of a particle */
+#define BOX_PARTICLE_STREAM_OPACITY (5u)
+
+/** First of the two hash streams of the direction of a particle in its cone */
+#define BOX_PARTICLE_STREAM_DIRECTION (9u)
+
+/** First of the three hash streams of the color of a particle, one per channel */
+#define BOX_PARTICLE_STREAM_COLOR (15u)
+
+/** Hash stream of the radial speed of a particle */
+#define BOX_PARTICLE_STREAM_RADIAL (19u)
+
+/** What a particle draws from its streams, as the spawn and the draw shaders draw it */
+typedef struct box_particle_sample_t {
+    float direction[3];     /**< Unit direction in emitter space, zero for none */
+    float speed;            /**< Initial speed */
+    float radial;           /**< Initial speed away from the origin of the emitter */
+    uint32_t life;          /**< Lifetime in microseconds */
+    float size;             /**< Diameter */
+    float rotation;         /**< Initial rotation in degrees */
+    float spin;             /**< Spin in degrees per second */
+    float opacity;          /**< Opacity */
+    float color[3];         /**< Linear color */
+} box_particle_sample_t;
+
+/** Draw from a range with a number in [0, 1).
+ *
+ * @param min Smallest value
+ * @param max Largest value, a max not above min hands out min
+ * @param u The number
+ * @return The value
+ */
+static inline float box_particle_range(
+    float min,
+    float max,
+    float u)
+{
+    return max > min ? min + (max - min) * u : min;
+}
+
+/** Draw one stream of a particle from a range.
+ *
+ * @param seed The seed of the emitter
+ * @param index The spawn index of the particle
+ * @param stream The stream of the value
+ * @param min Smallest value
+ * @param max Largest value, a max not above min hands out min
+ * @return The value
+ */
+static inline float box_particle_draw(
+    uint32_t seed,
+    uint32_t index,
+    uint32_t stream,
+    float min,
+    float max)
+{
+    return box_particle_range(min, max,
+        box_particle_unit(box_particle_hash(seed, index, stream)));
+}
+
+/** Draw the color of a particle, each channel from its own stream around the color.
+ *
+ * @param seed The seed of the emitter
+ * @param index The spawn index of the particle
+ * @param color Display encoded color, 0 to 1 per channel
+ * @param variance Display encoded amount per channel the color is drawn around color
+ * @param out Receives the linear color, of the display encoded draw clamped to 0 to 1
+ */
+static inline void box_particle_color(
+    uint32_t seed,
+    uint32_t index,
+    const float *color,
+    const float *variance,
+    float *out)
+{
+    int32_t c;
+    for (c = 0; c < 3; c ++) {
+        float u = box_particle_unit(
+            box_particle_hash(seed, index, BOX_PARTICLE_STREAM_COLOR + (uint32_t)c));
+        float v = color[c] + (2.0f * u - 1.0f) * variance[c];
+        out[c] = box_srgb_to_linear(fminf(fmaxf(v, 0.0f), 1.0f));
+    }
+}
+
+/** Draw a direction in the cone around a unit direction, uniform over the solid angle.
+ *
+ * @param n The unit direction, or zero for none
+ * @param cos_spread Cosine of the half angle of the cone
+ * @param u Two numbers in [0, 1)
+ * @param out Receives the unit direction, zero when n is zero
+ */
+static inline void box_particle_cone(
+    const float *n,
+    float cos_spread,
+    const float *u,
+    float *out)
+{
+    float cos_t = 1.0f - u[0] * (1.0f - cos_spread);
+    float sin_t = sqrtf(fmaxf(0.0f, 1.0f - cos_t * cos_t));
+    float phi = 6.28318530718f * u[1];
+    float x = sin_t * cosf(phi), y = sin_t * sinf(phi);
+    float sign = n[2] >= 0.0f ? 1.0f : -1.0f;
+    float a = -1.0f / (sign + n[2]);
+    float b = n[0] * n[1] * a;
+    float t[3] = { 1.0f + sign * n[0] * n[0] * a, sign * b, -sign * n[0] };
+    float s[3] = { b, sign + n[1] * n[1] * a, -n[1] };
+    int32_t i;
+    if (n[0] == 0.0f && n[1] == 0.0f && n[2] == 0.0f) {
+        out[0] = out[1] = out[2] = 0.0f;
+    } else {
+        for (i = 0; i < 3; i ++) {
+            out[i] = t[i] * x + s[i] * y + n[i] * cos_t;
+        }
+    }
+}
+
+/** Draw the properties of a particle of an emitter as the spawn and the draw shaders do, each
+ * from its own stream.
+ *
+ * @param emitter The emitter
+ * @param index The spawn index of the particle
+ * @param out Receives the draws
+ */
+static inline void box_particle_sample(
+    const ParticleEmitter *emitter,
+    uint32_t index,
+    box_particle_sample_t *out)
+{
+    uint32_t seed = emitter->seed;
+    uint32_t life_min = box_particle_us(emitter->lifetime.min);
+    uint32_t life_max = box_particle_us(emitter->lifetime.max);
+    float spread = glm_clamp(emitter->spread, 0.0f, 180.0f);
+    float n[3] = { emitter->direction[0], emitter->direction[1], emitter->direction[2] };
+    float u[2] = {
+        box_particle_unit(box_particle_hash(seed, index, BOX_PARTICLE_STREAM_DIRECTION)),
+        box_particle_unit(box_particle_hash(seed, index, BOX_PARTICLE_STREAM_DIRECTION + 1u))
+    };
+    float color[3] = {
+        (float)emitter->color.r / 255.0f,
+        (float)emitter->color.g / 255.0f,
+        (float)emitter->color.b / 255.0f
+    };
+    float variance[3] = {
+        (float)emitter->color_variance.r / 255.0f,
+        (float)emitter->color_variance.g / 255.0f,
+        (float)emitter->color_variance.b / 255.0f
+    };
+    if (glm_vec3_norm2(n) > 0) {
+        glm_vec3_normalize(n);
+    } else {
+        glm_vec3_zero(n);
+    }
+
+    box_particle_cone(n, cosf(glm_rad(spread)), u, out->direction);
+    out->speed = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_SPEED,
+        emitter->speed.min, emitter->speed.max);
+    out->radial = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_RADIAL,
+        emitter->radial.min, emitter->radial.max);
+    out->life = box_particle_life(seed, index, life_min,
+        life_max > life_min ? life_max - life_min : 0);
+    out->size = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_SIZE,
+        emitter->size.min, emitter->size.max);
+    out->rotation = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_ROTATION,
+        emitter->rotation.min, emitter->rotation.max);
+    out->spin = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_SPIN,
+        emitter->spin.min, emitter->spin.max);
+    out->opacity = box_particle_draw(seed, index, BOX_PARTICLE_STREAM_OPACITY,
+        emitter->opacity.min, emitter->opacity.max);
+    box_particle_color(seed, index, color, variance, out->color);
+}
 
 /** First of the three hash streams of the spawn position of a particle */
 #define BOX_PARTICLE_STREAM_SHAPE (6u)
