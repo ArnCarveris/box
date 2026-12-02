@@ -765,16 +765,17 @@ static inline void box_gpu_encoder_copy_texture(
 /** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
 #define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
 
-/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant): the alpha tested
- * one with a TextureBlend and the three of the parametric surfaces, then the same six of the
- * casters with a WindSway (plain, alpha tested, with a TextureBlend, of meshes then of surfaces).
+/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant). 0 is the alpha
+ * tested meshes with a TextureBlend, 1 to 3 the parametric surfaces (plain, alpha tested, with a
+ * TextureBlend), 4 to 9 the casters with a WindSway (those three of meshes then of surfaces).
  *
- * Then those twelve of the casters with a DrawRange (draw_range). Then the alpha tested ones of the
- * meshes with per vertex data, which read it for a VertexReveal (with and without a TextureBlend,
- * of meshes then of surfaces, without then with a WindSway), without then with a DrawRange.
+ * 10 to 21 are the casters with a DrawRange (draw_range): those three of meshes then of surfaces,
+ * without then with a WindSway. 22 to 37 are the alpha tested casters with per vertex data, which
+ * read it for a VertexReveal: without then with a TextureBlend, of meshes then of surfaces,
+ * without then with a WindSway, without then with a DrawRange.
  *
- * Then the plain ones of the swaying meshes with per vertex data, which read it for the pivots of a
- * WindSway (of meshes then of surfaces, without then with a DrawRange). Then those of the impostor
+ * 38 to 41 are the plain swaying casters with per vertex data, which read it for the pivots of a
+ * WindSway (of meshes then of surfaces, without then with a DrawRange). 42 and 43 are the impostor
  * cards, without then with a DrawRange */
 #define BOX_GPU_SHADOW_VARIANTS (44)
 
