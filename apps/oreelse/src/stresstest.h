@@ -11,8 +11,21 @@
  * the game plays normally. With it every run starts as a late game base (src/stresstest.c).
  */
 ECS_STRUCT(OreStressTest, {
-    float minutes; /**< Minutes of play every run starts at, 0 or less for cfg.stressMinutes */
+    float minutes; /**< Minutes of play every run starts at, 0 or less for
+                    *   OreStressConfig.stress_minutes */
     int32_t run;   /**< OreSeed.run the layout was last built for, -1 before the first */
+});
+
+/** Constants of the stress test, a singleton config.flecs sets */
+ECS_STRUCT(OreStressConfig, {
+    float stress_minutes;       /**< Minutes of play a run starts at */
+    int32_t stress_edge;        /**< Row and column of the outer wall ring */
+    int32_t stress_far;         /**< Last row and column of the outer wall ring */
+    int32_t stress_center;      /**< Row and column the astronaut starts nearest to */
+    int32_t stress_search;      /**< Square shells around its tile a building searches */
+    int32_t stress_solar_inset; /**< Rings in from the outer wall ring the solar farm starts */
+    float stress_power_margin;  /**< Factor of the demand the solar farm produces */
+    float stress_wave_lead;     /**< Seconds to the next wave */
 });
 
 /** A building the stress test places at the first free cell near a tile */

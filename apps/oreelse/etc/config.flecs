@@ -174,22 +174,6 @@ cfg {
   export const playerRegen: f32 = 2
   export const playerRegenDelay: f32 = 5
 
-  // The stress test (--stresstest[=N], etc/stresstest.flecs): every run starts stressMinutes
-  // minutes in (N when above 0) as a late game base. Its wall rings are the perimeters of rows
-  // and columns stressEdge to stressFar and one in, the turret ring two in; a building of its
-  // sites goes on the first free cell within stressSearch square shells of its tile; the solar
-  // panels fill rings stressSolarInset in from the outer wall ring and further in until the
-  // production is stressPowerMargin times the watts of the consumers. The astronaut stands on
-  // the free tile nearest to (stressCenter, stressCenter), the next wave stressWaveLead away
-  export const stressMinutes: f32 = 30
-  export const stressEdge: i32 = 10
-  export const stressFar: i32 = 37
-  export const stressCenter: i32 = 24
-  export const stressSearch: i32 = 8
-  export const stressSolarInset: i32 = 3
-  export const stressPowerMargin: f32 = 1.15
-  export const stressWaveLead: f32 = 10
-
   // The astronaut's pistol: fully automatic, it fires a Tracer of pistolDamage at pistolSpeed
   // every pistolInterval seconds at the nearest live critter within pistolRange, from pistolY
   // above the astronaut
@@ -383,5 +367,25 @@ $ {
     launch_shake: 0.045,
     launch_fx_interval: 0.08,
     clamp_tilt: 0.6
+  }
+}
+
+$ {
+  OreStressConfig: {
+    // The stress test (--stresstest[=N], etc/stresstest.flecs): every run starts stress_minutes
+    // minutes in (N when above 0) as a late game base. Its wall rings are the perimeters of rows
+    // and columns stress_edge to stress_far and one in, the turret ring two in; a building of its
+    // sites goes on the first free cell within stress_search square shells of its tile; the solar
+    // panels fill rings stress_solar_inset in from the outer wall ring and further in until the
+    // production is stress_power_margin times the watts of the consumers. The astronaut stands on
+    // the free tile nearest to (stress_center, stress_center), the next wave stress_wave_lead away
+    stress_minutes: 30,
+    stress_edge: 10,
+    stress_far: 37,
+    stress_center: 24,
+    stress_search: 8,
+    stress_solar_inset: 3,
+    stress_power_margin: 1.15,
+    stress_wave_lead: 10
   }
 }

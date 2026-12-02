@@ -144,6 +144,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreLaunchFx);
     ECS_META_COMPONENT(world, OreTurret);
     ECS_META_COMPONENT(world, OreProjectile);
+    ECS_META_COMPONENT(world, OreStressConfig);
     ECS_META_COMPONENT(world, OreStressTest);
     ECS_META_COMPONENT(world, OreStressSite);
     ECS_META_COMPONENT(world, OreStressKit);

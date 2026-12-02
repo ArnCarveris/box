@@ -13,10 +13,11 @@
 
 /** A layout in progress: the watts of the buildings it placed */
 typedef struct ore_stress_t {
-    ecs_world_t *world; /**< The world, not a stage */
-    ore_grid_t grid;    /**< The grid of cfg */
-    float demand;       /**< Watts of the consumers placed */
-    float production;   /**< Watts of the producers placed */
+    ecs_world_t *world;         /**< The world, not a stage */
+    ore_grid_t grid;            /**< The grid of cfg */
+    const OreStressConfig *cfg; /**< The constants of the stress test */
+    float demand;               /**< Watts of the consumers placed */
+    float production;           /**< Watts of the producers placed */
 } ore_stress_t;
 
 /** Place a building for free and count its watts.
@@ -122,9 +123,9 @@ static void ore_stress_ring(
     }
 }
 
-/** Place solar panels on the free tiles of successive rings, cfg.stressSolarInset in from the
- * outer wall ring and further in, four at a time, until the production is at least
- * cfg.stressPowerMargin times the watts of the consumers.
+/** Place solar panels on the free tiles of successive rings, OreStressConfig.stress_solar_inset in
+ * from the outer wall ring and further in, four at a time, until the production is at least
+ * OreStressConfig.stress_power_margin times the watts of the consumers.
  *
  * @param s The layout
  * @param solar The solar panel prefab
@@ -133,11 +134,11 @@ static void ore_stress_solar(
     ore_stress_t *s,
     ecs_entity_t solar)
 {
-    float margin = ORE_CFG(s->world, "stressPowerMargin");
-    int32_t inset = ORE_CFG_I32(s->world, "stressSolarInset");
-    int32_t edge = ORE_CFG_I32(s->world, "stressEdge");
-    int32_t far = ORE_CFG_I32(s->world, "stressFar");
-    int32_t center = ORE_CFG_I32(s->world, "stressCenter");
+    float margin = s->cfg->stress_power_margin;
+    int32_t inset = s->cfg->stress_solar_inset;
+    int32_t edge = s->cfg->stress_edge;
+    int32_t far = s->cfg->stress_far;
+    int32_t center = s->cfg->stress_center;
     int32_t lo, hi, i;
     bool done = false;
     for (; !done && inset < center - edge; inset ++) {
@@ -165,9 +166,9 @@ static void ore_stress_base(
     ore_stress_t *s,
     const OreStressKit *kit)
 {
-    int32_t edge = ORE_CFG_I32(s->world, "stressEdge");
-    int32_t far = ORE_CFG_I32(s->world, "stressFar");
-    int32_t radius = ORE_CFG_I32(s->world, "stressSearch");
+    int32_t edge = s->cfg->stress_edge;
+    int32_t far = s->cfg->stress_far;
+    int32_t radius = s->cfg->stress_search;
     ecs_entity_t turrets[4];
     int32_t i, count = 0;
     for (i = 0; i < 4; i ++) {
@@ -190,7 +191,7 @@ static void ore_stress_base(
 }
 
 /** Move the astronaut to the nearest tile without a deposit or a building from
- * cfg.stressCenter, the first of the square shells around it in row major order.
+ * OreStressConfig.stress_center, the first of the square shells around it in row major order.
  *
  * @param s The layout
  */
@@ -198,7 +199,7 @@ static void ore_stress_player(
     ore_stress_t *s)
 {
     const OreMap *map = ecs_singleton_get(s->world, OreMap);
-    int32_t center = ORE_CFG_I32(s->world, "stressCenter");
+    int32_t center = s->cfg->stress_center;
     ecs_entity_t player = ore_player(s->world), *building, *deposit;
     int32_t d, r, c;
     bool found = false;
@@ -222,7 +223,7 @@ static void ore_stress_player(
 
 /** Advance the run to a play time: the clock at it, the wave counter at the waves that would
  * have started by then, floor((seconds - OreWaveConfig.first_wave_at) / OreWaveConfig.wave_gap),
- * and the next wave cfg.stressWaveLead seconds away.
+ * and the next wave OreStressConfig.stress_wave_lead seconds away.
  *
  * @param world The world
  * @param seconds The play time
@@ -234,7 +235,7 @@ static void ore_stress_clock(
     const OreWaveConfig *waves = ecs_singleton_get(world, OreWaveConfig);
     float first = waves->first_wave_at;
     float gap = waves->wave_gap;
-    float lead = ORE_CFG(world, "stressWaveLead");
+    float lead = ecs_singleton_get(world, OreStressConfig)->stress_wave_lead;
     OreWaveState *w = ecs_singleton_get_mut(world, OreWaveState);
     OreClock *clock = ecs_singleton_get_mut(world, OreClock);
     int32_t wave = gap > 0 ? (int32_t)floorf((seconds - first) / gap) : 0;
@@ -258,16 +259,20 @@ static void ore_stress_clock(
  *
  * @param world The world, not a stage
  * @param kit The layout
- * @param minutes Minutes of play the run starts at, 0 or less for cfg.stressMinutes
+ * @param minutes Minutes of play the run starts at, 0 or less for OreStressConfig.stress_minutes
  */
 static void ore_stress_build(
     ecs_world_t *world,
     const OreStressKit *kit,
     float minutes)
 {
-    ore_stress_t s = { .world = world, .grid = ore_grid_get(world) };
+    ore_stress_t s = {
+        .world = world,
+        .grid = ore_grid_get(world),
+        .cfg = ecs_singleton_get(world, OreStressConfig)
+    };
     int32_t i;
-    minutes = minutes > 0 ? minutes : ORE_CFG(world, "stressMinutes");
+    minutes = minutes > 0 ? minutes : s.cfg->stress_minutes;
     ore_stress_base(&s, kit);
     ore_stress_player(&s);
     for (i = 0; i < 16; i ++) {
