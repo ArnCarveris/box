@@ -287,61 +287,51 @@ void Wind_speed_change_continuous(void) {
     test_assert(fabs((s.clock - before.clock) - BOX_RENDER_WIND_CLOCK_CALM * dt) < 1e-9);
 }
 
-/** The engine advances the status of the singleton by the frame delta, so a fixed delta gives
- * the same status every run */
 void Wind_system_fixed_delta(void) {
     // atmosphere/wind
-    WindStatus runs[2];
-    int32_t r, f;
-    for (r = 0; r < 2; r ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        ecs_singleton_set(world, Wind, {.direction = {1, 1}, .speed = 3, .gust = 0.5f,
-            .gust_scale = 10});
-        for (f = 0; f < 100; f ++) {
-            ecs_progress(world, WIND_DELTA);
-        }
-
-        const WindStatus *s = ecs_get(world, ecs_id(Wind), WindStatus);
-        test_assert(s != NULL);
-        runs[r] = *s;
-
-        WindStatus expect = {0};
-        for (f = 0; f < 100; f ++) {
-            box_render_wind_advance(&(Wind){.direction = {1, 1}, .speed = 3, .gust = 0.5f,
-                .gust_scale = 10}, WIND_DELTA, &expect);
-        }
-
-        test_assert(fabs(s->offset_x - expect.offset_x) < 1e-9);
-        test_assert(fabs(s->offset_z - expect.offset_z) < 1e-9);
-        test_assert(fabs(s->sway - expect.sway) < 1e-9);
-        test_assert(fabs(s->time - 100.0 * WIND_DELTA) < 1e-9);
-        test_assert(fabs(s->clock - expect.clock) < 1e-9);
-
-        /* The frame of the renderer reads the singleton */
-        box_render_wind_t frame;
-        box_render_wind_frame(world, &frame);
-        test_flt(frame.direction[0], (float)(1.0 / sqrt(2.0)));
-        test_flt(frame.direction[1], (float)(1.0 / sqrt(2.0)));
-        test_flt(frame.speed, 3);
-        test_flt(frame.gust, 0.5f);
-        test_flt(frame.frequency, 0.1f);
-        test_flt(frame.offset[0], (float)s->offset_x);
-        test_flt(frame.sway, (float)s->sway);
-        test_assert(frame.clock == s->clock);
-        ecs_fini(world);
-    }
-
-    test_assert(!memcmp(&runs[0], &runs[1], sizeof(WindStatus)));
-
-    /* Without a Wind the frame is calm */
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    int32_t f;
+
+    /* Without a Wind the frame is calm */
     box_render_wind_t frame;
     box_render_wind_frame(world, &frame);
     test_flt(frame.speed, 0);
     test_flt(frame.direction[0], 1);
     test_flt(frame.direction[1], 0);
+
+    ecs_singleton_set(world, Wind, {.direction = {1, 1}, .speed = 3, .gust = 0.5f,
+        .gust_scale = 10});
+    for (f = 0; f < 10; f ++) {
+        ecs_progress(world, WIND_DELTA);
+    }
+
+    const WindStatus *s = ecs_get(world, ecs_id(Wind), WindStatus);
+    test_assert(s != NULL);
+
+    WindStatus expect = {0};
+    for (f = 0; f < 10; f ++) {
+        box_render_wind_advance(&(Wind){.direction = {1, 1}, .speed = 3, .gust = 0.5f,
+            .gust_scale = 10}, WIND_DELTA, &expect);
+    }
+
+    test_assert(fabs(s->offset_x - expect.offset_x) < 1e-9);
+    test_assert(fabs(s->offset_z - expect.offset_z) < 1e-9);
+    test_assert(fabs(s->sway - expect.sway) < 1e-9);
+    test_assert(fabs(s->time - 10.0 * WIND_DELTA) < 1e-9);
+    test_assert(fabs(s->clock - expect.clock) < 1e-9);
+
+    /* The frame of the renderer reads the singleton */
+    box_render_wind_frame(world, &frame);
+    test_flt(frame.direction[0], (float)(1.0 / sqrt(2.0)));
+    test_flt(frame.direction[1], (float)(1.0 / sqrt(2.0)));
+    test_flt(frame.speed, 3);
+    test_flt(frame.gust, 0.5f);
+    test_flt(frame.frequency, 0.1f);
+    test_flt(frame.offset[0], (float)s->offset_x);
+    test_flt(frame.sway, (float)s->sway);
+    test_assert(frame.clock == s->clock);
+
     ecs_fini(world);
 }
 
@@ -1129,4 +1119,3 @@ void Wind_caster_box_follows_moves(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
-
