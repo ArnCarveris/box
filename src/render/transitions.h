@@ -315,10 +315,12 @@ struct box_render_transitions_t {
     ecs_vec_t stack;                /**< int32_t items of the walk still to visit */
     ecs_vec_t rels;                 /**< mat4 per item: the target chain from its node down to
                                      *   it, identity for a node */
-    ecs_map_t tagged;               /**< Entity with TransitionTransform to the stamp of the
-                                     *   last extract that kept it */
-    ecs_vec_t tag_add;              /**< ecs_entity_t that get TransitionTransform */
-    ecs_vec_t tag_remove;           /**< ecs_entity_t that lose TransitionTransform */
+    ecs_query_t *tagged;            /**< Entities with TransitionTransform */
+    ecs_map_t kept;                 /**< Entity to 1, the drawn entities that keep
+                                     *   TransitionTransform in this frame */
+    ecs_vec_t tag_add;              /**< ecs_entity_t kept in this frame, in the order they
+                                     *   were kept, which get the tag when they lack it */
+    ecs_vec_t tag_remove;           /**< ecs_entity_t that lose the tag */
     ecs_vec_t ranges;               /**< box_draw_transition_range_t per item: the world
                                      *   matrices the node of the item can render with, while
                                      *   the draws record shadow regions */
@@ -335,8 +337,9 @@ struct box_render_transitions_t {
                                      *   frame, kept until the next so their target uploads */
     ecs_vec_t shadings;             /**< box_transition_material_t, the 2D shapes and texts an
                                      *   active material transition patches in this frame */
-    ecs_map_t tagged_material;      /**< Entity with TransitionMaterial to the stamp of the last
-                                     *   extract that kept it */
+    ecs_query_t *tagged_material;   /**< Entities with TransitionMaterial */
+    ecs_map_t kept_material;        /**< Entity to 1, the drawn entities that keep
+                                     *   TransitionMaterial in this frame */
     ecs_map_t visited;              /**< Entity to 1, entities the walk of IsA instances saw */
     ecs_vec_t instances;            /**< ecs_entity_t, stack of the walk of IsA instances */
     ecs_vec_t instance_tables;      /**< ecs_table_t*, the tables of the IsA instances of the
@@ -349,13 +352,15 @@ struct box_render_transitions_t {
                                      *   its node, excluded, down to it, included; identity for
                                      *   a node */
     ecs_map_t fade_index;           /**< Entity to its fade item plus 1 */
-    ecs_map_t tagged_opacity;       /**< Entity with TransitionOpacity to the stamp of the last
-                                     *   extract that kept it */
+    ecs_query_t *tagged_opacity;    /**< Entities with TransitionOpacity */
+    ecs_map_t kept_opacity;         /**< Entity to 1, the drawn entities that keep
+                                     *   TransitionOpacity in this frame */
     ecs_vec_t box_shadows;          /**< box_transition_box_shadow_t, the drawn entities whose
                                      *   BoxShadow transitions in this frame */
     ecs_map_t box_shadow_index;     /**< Entity to its entry of box_shadows plus 1 */
-    ecs_map_t tagged_box_shadow;    /**< Entity with TransitionBoxShadow to the stamp of the
-                                     *   last extract that kept it */
+    ecs_query_t *tagged_box_shadow; /**< Entities with TransitionBoxShadow */
+    ecs_map_t kept_box_shadow;      /**< Entity to 1, the drawn entities that keep
+                                     *   TransitionBoxShadow in this frame */
     int32_t leaving;                /**< Slots that are leaving in this frame, 0 skips the
                                      *   lookup of a leaving owner */
     ecs_vec_t lights;               /**< box_render_light_transition_t, the lights whose light
@@ -651,29 +656,32 @@ box_transition_node_t* box_transitions_node_state(
     const box_render_transitions_t *s,
     uint32_t node);
 
-/** Keep a private tag on an entity in this frame, queueing its add when it does not have it.
+/** Keep a private tag on an entity in this frame, queueing it for box_transitions_retag the
+ * first time.
  *
  * @param s The state of the extract
- * @param tagged The entities with the tag to the stamp of the last extract that kept them
+ * @param kept The entities that keep the tag in this frame
  * @param e The entity
  */
 void box_transitions_keep(
     box_render_transitions_t *s,
-    ecs_map_t *tagged,
+    ecs_map_t *kept,
     ecs_entity_t e);
 
-/** Take a private tag from the entities this frame did not keep it on and give it to the new
- * ones, which rekeys their slots.
+/** Take a private tag from the entities this frame did not keep it on and give it to the kept
+ * ones that lack it, which rekeys their slots, then empty the kept entities for the next frame.
  *
  * @param world The world
  * @param s The state of the extract
- * @param tagged The entities with the tag to the stamp of the last extract that kept them
+ * @param kept The entities that keep the tag in this frame
+ * @param tagged The query of the entities with the tag
  * @param tag The tag
  */
 void box_transitions_retag(
     ecs_world_t *world,
     box_render_transitions_t *s,
-    ecs_map_t *tagged,
+    ecs_map_t *kept,
+    ecs_query_t *tagged,
     ecs_entity_t tag);
 
 /** Get the packet data offset of the shading of a slot of a batch that uploaded its run into
