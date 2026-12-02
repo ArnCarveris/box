@@ -5,7 +5,7 @@
  * oreelse.cycleQuality() the pause screen's button calls, and the script function oreelse.srgb()
  * of the colors computed in script.
  *
- * The settings of every tier are cfg.quality (etc/config.flecs). The tier starts High at every
+ * The settings of every tier are the OreQualityTiers singleton (etc/config.flecs). The tier starts High at every
  * start of the app (oreelse.flecs) and a restart keeps it.
  *
  * The world colors of the port are the sRGB encoding of the original's linear ones (README.md,
@@ -76,17 +76,19 @@ static bool ore_look_effect(
 /** Get the tier of OreQuality and the settings of the tiers.
  *
  * @param world The world
- * @param tiers Receives the settings of the tiers, cfg.quality
- * @return The tier, -1 without OreQuality
+ * @param tiers Receives the settings of the tiers, the OreQualityTiers singleton
+ * @return The tier, -1 without OreQuality or OreQualityTiers
  */
 static int32_t ore_quality_tier(
     const ecs_world_t *world,
-    OreQualityTiers *tiers)
+    const OreQualityTiers **tiers)
 {
     const OreQuality *quality = ecs_singleton_get(world, OreQuality);
     int32_t result = quality ? (int32_t)quality->tier : -1;
-    *tiers = ecs_const_var_get_t(world, "cfg.quality", OreQualityTiers);
-    if (quality) {
+    *tiers = ecs_singleton_get(world, OreQualityTiers);
+    if (!*tiers) {
+        result = -1;
+    } else if (quality) {
         result = result < 0 ? 0 : result;
         result = result >= ORE_QUALITY_TIERS ? ORE_QUALITY_TIERS - 1 : result;
     }
@@ -149,7 +151,7 @@ static void ore_quality_view(
 static void OreQualityApply(
     ecs_iter_t *it)
 {
-    OreQualityTiers tiers;
+    const OreQualityTiers *tiers;
     int32_t i, tier = ore_quality_tier(it->world, &tiers);
     ecs_iter_t surfaces;
     if (tier < 0) {
@@ -160,11 +162,11 @@ static void OreQualityApply(
     while (ecs_each_next(&surfaces)) {
         Surface *s = ecs_field(&surfaces, Surface, 0);
         for (i = 0; i < surfaces.count; i ++) {
-            ore_quality_surface(it->world, surfaces.entities[i], &s[i], &tiers, tier);
+            ore_quality_surface(it->world, surfaces.entities[i], &s[i], tiers, tier);
         }
     }
 
-    ore_quality_view(it->world, &tiers, tier);
+    ore_quality_view(it->world, tiers, tier);
 done:
     return;
 }
@@ -178,10 +180,10 @@ static void OreQualitySurface(
     ecs_iter_t *it)
 {
     Surface *s = ecs_field(it, Surface, 0);
-    OreQualityTiers tiers;
+    const OreQualityTiers *tiers;
     int32_t i, tier = ore_quality_tier(it->world, &tiers);
     for (i = 0; tier >= 0 && i < it->count; i ++) {
-        ore_quality_surface(it->world, it->entities[i], &s[i], &tiers, tier);
+        ore_quality_surface(it->world, it->entities[i], &s[i], tiers, tier);
     }
 }
 
@@ -194,20 +196,20 @@ static void OreQualityView(
     ecs_iter_t *it)
 {
     const OreLook *look = ecs_singleton_get(it->world, OreLook);
-    OreQualityTiers tiers;
+    const OreQualityTiers *tiers;
     int32_t i, tier;
     for (i = 0; look && i < it->count; i ++) {
         if (it->entities[i] == look->view) {
             tier = ore_quality_tier(it->world, &tiers);
             if (tier >= 0) {
-                ore_quality_view(it->world, &tiers, tier);
+                ore_quality_view(it->world, tiers, tier);
             }
         }
     }
 }
 
 /** Drive the cloud shadows of the sun: the strength of its LightCookie, OreCloudShadow.strength
- * at the tiers with cfg.quality.cloud_shadows and 0 (no cookie) at the others, and its offset,
+ * at the tiers with OreQualityTiers.cloud_shadows and 0 (no cookie) at the others, and its offset,
  * the drift of OreCloudShadow.velocity over OreClock.elapsed wrapped to the size of the cookie.
  *
  * The original's clouds drifted with the game's time, which stops while paused, so the drift
@@ -217,7 +219,7 @@ static void OreQualityView(
  * It runs every frame in every state and writes only what differs.
  *
  * @param it Iterator over the lights with a LightCookie and an OreCloudShadow, with the
- * OreQuality and OreClock singletons
+ * OreQuality, OreClock and OreQualityTiers singletons
  */
 static void OreCloudShadowApply(
     ecs_iter_t *it)
@@ -226,7 +228,7 @@ static void OreCloudShadowApply(
     const OreCloudShadow *clouds = ecs_field(it, OreCloudShadow, 1);
     const OreQuality *quality = ecs_field(it, OreQuality, 2);
     const OreClock *clock = ecs_field(it, OreClock, 3);
-    OreQualityTiers tiers = ecs_const_var_get_t(it->world, "cfg.quality", OreQualityTiers);
+    const OreQualityTiers *tiers = ecs_field(it, OreQualityTiers, 4);
     int32_t i, j, tier = (int32_t)quality->tier;
     tier = tier < 0 ? 0 : tier;
     tier = tier >= ORE_QUALITY_TIERS ? ORE_QUALITY_TIERS - 1 : tier;
@@ -234,7 +236,7 @@ static void OreCloudShadowApply(
     for (i = 0; i < it->count; i ++) {
         double size = cookie[i].size > 0 ? (double)cookie[i].size : 1.0;
         bool changed = ore_look_float(&cookie[i].strength,
-            tiers.cloud_shadows[tier] ? clouds[i].strength : 0.0f);
+            tiers->cloud_shadows[tier] ? clouds[i].strength : 0.0f);
         for (j = 0; j < 2; j ++) {
             double v = fmod((double)clouds[i].velocity[j] * (double)clock->elapsed, size);
             changed |= ore_look_float(&cookie[i].offset[j], (float)(v < 0 ? v + size : v));
@@ -339,7 +341,8 @@ void ore_look_import(
             { .id = ecs_id(LightCookie), .inout = EcsInOut },
             { .id = ecs_id(OreCloudShadow), .inout = EcsIn },
             { .id = ecs_id(OreQuality), .src.id = ecs_id(OreQuality), .inout = EcsIn },
-            { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn }
+            { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
+            { .id = ecs_id(OreQualityTiers), .src.id = ecs_id(OreQualityTiers), .inout = EcsIn }
         },
         .callback = OreCloudShadowApply
     });

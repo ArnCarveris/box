@@ -119,7 +119,7 @@ camera {
 //   3 * (cos 0.7, sin 0.7) along world X and Z, added to the position read as the original
 //   added its drift. OreCloudShadowApply (src/look.c) moves the cookie's offset by it over the
 //   clock of play, as the original's drift stopped while paused, and sets the strength to 0 at
-//   the tiers without cloud_shadows (cfg.quality).
+//   the tiers without cloud_shadows (OreQualityTiers).
 // - height: the original shaded the ground right under its noise; the cookie reads the noise
 //   where the ray toward the sun crosses the plane at height 10, which this sun (l.y 0.70) puts
 //   about 10 units toward it (1.02 per unit of height), less than a cell, and above the
@@ -170,7 +170,7 @@ tonemap {
 }
 
 // The world view. OreQualityApply sets the resolution of its shadows, their distance and whether
-// its Gtao and Bloom run from the render quality tier (cfg.quality); the values here are High's
+// its Gtao and Bloom run from the render quality tier (OreQualityTiers); the values here are High's
 main_view {
   View: {
     camera: camera,

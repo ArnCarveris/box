@@ -37,19 +37,6 @@ cfg {
   export const hpBarFull: Rgb = {92, 236, 140}
   export const hpBarMid: Rgb = {240, 176, 58}
   export const hpBarLow: Rgb = {248, 84, 72}
-
-  // The render quality tiers Low, Medium and High (OreQuality.tier), the quality.flecs of the
-  // original: the resolution scale of the surfaces (2 renders at half the pixels), the shadow
-  // map resolution and distance of the world view, whether its Gtao and Bloom run, and whether
-  // the sun casts the cloud shadows (off at Low, as the original's qualityDetail)
-  export const quality: OreQualityTiers = {
-    resolution_scale: [2, 1, 1],
-    shadow_resolution: [1024, 2048, 4096],
-    shadow_distance: [91, 140, 140],
-    gtao: [false, false, true],
-    bloom: [false, true, true],
-    cloud_shadows: [false, true, true]
-  }
 }
 
 $ {
@@ -430,5 +417,20 @@ $ {
     stress_solar_inset: 3,
     stress_power_margin: 1.15,
     stress_wave_lead: 10
+  }
+}
+
+$ {
+  OreQualityTiers: {
+    // The render quality tiers Low, Medium and High (OreQuality.tier), the quality.flecs of the
+    // original: the resolution scale of the surfaces (2 renders at half the pixels), the shadow
+    // map resolution and distance of the world view, whether its Gtao and Bloom run, and whether
+    // the sun casts the cloud shadows (off at Low, as the original's qualityDetail)
+    resolution_scale: [2, 1, 1],
+    shadow_resolution: [1024, 2048, 4096],
+    shadow_distance: [91, 140, 140],
+    gtao: [false, false, true],
+    bloom: [false, true, true],
+    cloud_shadows: [false, true, true]
   }
 }
