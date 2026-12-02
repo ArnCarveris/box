@@ -699,24 +699,65 @@ static void box_mg_group(
     ecs_os_free(fill);
 }
 
+/** The corners of a mesh grouped by welded position */
+typedef struct box_mg_welded_t {
+    int32_t positions;           /**< Welded positions */
+    int32_t *keys;               /**< Welded position of each corner */
+    int32_t *offsets;            /**< First entry of each position, positions + 1 entries */
+    int32_t *entries;            /**< The corners of each position in order */
+} box_mg_welded_t;
+
+/** Weld the positions of a mesh and group its corners by them.
+ *
+ * @param m The mesh
+ * @param out Receives the groups, freed with box_mg_welded_fini
+ */
+static void box_mg_welded_init(
+    const box_mg_mesh_t *m,
+    box_mg_welded_t *out)
+{
+    int32_t corners = m->index_count, i;
+    int32_t *ids = ecs_os_malloc_n(int32_t, m->vertex_count + 1);
+    out->positions = box_mg_weld(m, ids);
+    out->keys = ecs_os_malloc_n(int32_t, corners + 1);
+    out->offsets = ecs_os_malloc_n(int32_t, out->positions + 1);
+    out->entries = ecs_os_malloc_n(int32_t, corners + 1);
+    for (i = 0; i < corners; i ++) {
+        out->keys[i] = ids[m->indices[i]];
+    }
+
+    box_mg_group(out->keys, corners, out->positions, out->offsets, out->entries);
+    ecs_os_free(ids);
+}
+
+/** Free the groups of box_mg_welded_init.
+ *
+ * @param w The groups
+ */
+static void box_mg_welded_fini(
+    box_mg_welded_t *w)
+{
+    ecs_os_free(w->keys);
+    ecs_os_free(w->offsets);
+    ecs_os_free(w->entries);
+}
+
 /** Compute the smooth normal of every corner of a mesh: the area weighted face normals of the
  * corners at its position whose faces are within an angle of its face.
  *
  * @param m The mesh
+ * @param w The corners of the mesh grouped by welded position
  * @param angle The angle
  * @param normals Receives the normal of each corner
  */
 static void box_mg_corner_normals(
     const box_mg_mesh_t *m,
+    const box_mg_welded_t *w,
     float angle,
     vec3 *normals)
 {
     int32_t corners = m->index_count, triangles = corners / 3, i, j;
-    int32_t *ids = ecs_os_malloc_n(int32_t, m->vertex_count + 1);
-    int32_t positions = box_mg_weld(m, ids);
-    int32_t *keys = ecs_os_malloc_n(int32_t, corners + 1);
-    int32_t *offsets = ecs_os_malloc_n(int32_t, positions + 1);
-    int32_t *entries = ecs_os_malloc_n(int32_t, corners + 1);
+    const int32_t *keys = w->keys, *offsets = w->offsets, *entries = w->entries;
     vec3 *faces = ecs_os_malloc_n(vec3, triangles + 1);
     vec3 *units = ecs_os_malloc_n(vec3, triangles + 1);
     float sine, cosine;
@@ -731,11 +772,6 @@ static void box_mg_corner_normals(
         glm_vec3_normalize_to(faces[i], units[i]);
     }
 
-    for (i = 0; i < corners; i ++) {
-        keys[i] = ids[m->indices[i]];
-    }
-
-    box_mg_group(keys, corners, positions, offsets, entries);
     for (i = 0; i < corners; i ++) {
         int32_t g = keys[i], face = i / 3;
         glm_vec3_zero(normals[i]);
@@ -753,10 +789,6 @@ static void box_mg_corner_normals(
         glm_vec3_normalize(normals[i]);
     }
 
-    ecs_os_free(ids);
-    ecs_os_free(keys);
-    ecs_os_free(offsets);
-    ecs_os_free(entries);
     ecs_os_free(faces);
     ecs_os_free(units);
 }
@@ -789,26 +821,19 @@ static bool box_mg_smooth_match(
  * attributes of the source, so a faceted mesh becomes smooth.
  *
  * @param src The source mesh
+ * @param w The corners of the source grouped by welded position
  * @param normals The normal of each corner
  * @param dst The empty mesh to fill
  */
 static void box_mg_smooth_build(
     const box_mg_mesh_t *src,
+    const box_mg_welded_t *w,
     vec3 *normals,
     box_mg_mesh_t *dst)
 {
-    int32_t corners = src->index_count, i, j, k, a, count = 0;
-    int32_t *ids = ecs_os_malloc_n(int32_t, src->vertex_count + 1);
-    int32_t positions = box_mg_weld(src, ids);
-    int32_t *keys = ecs_os_malloc_n(int32_t, corners + 1);
-    int32_t *offsets = ecs_os_malloc_n(int32_t, positions + 1);
-    int32_t *entries = ecs_os_malloc_n(int32_t, corners + 1);
+    int32_t corners = src->index_count, positions = w->positions, i, j, k, a, count = 0;
+    const int32_t *offsets = w->offsets, *entries = w->entries;
     int32_t *made = ecs_os_malloc_n(int32_t, corners + 1);
-    for (i = 0; i < corners; i ++) {
-        keys[i] = ids[src->indices[i]];
-    }
-
-    box_mg_group(keys, corners, positions, offsets, entries);
     for (a = 0; a < src->attr_count; a ++) {
         box_mg_attr_add(dst->attrs, &dst->attr_count, src->attrs[a].name, 0);
     }
@@ -842,10 +867,6 @@ static void box_mg_smooth_build(
         dst->indices[i] = (uint32_t)made[i];
     }
 
-    ecs_os_free(ids);
-    ecs_os_free(keys);
-    ecs_os_free(offsets);
-    ecs_os_free(entries);
     ecs_os_free(made);
 }
 
@@ -875,8 +896,11 @@ static int box_mesh_normals_eval(
         box_mg_mesh_facet(&out->mesh);
     } else if (src->index_count) {
         vec3 *normals = ecs_os_malloc_n(vec3, src->index_count);
-        box_mg_corner_normals(src, angle, normals);
-        box_mg_smooth_build(src, normals, &out->mesh);
+        box_mg_welded_t welded;
+        box_mg_welded_init(src, &welded);
+        box_mg_corner_normals(src, &welded, angle, normals);
+        box_mg_smooth_build(src, &welded, normals, &out->mesh);
+        box_mg_welded_fini(&welded);
         ecs_os_free(normals);
     }
 
