@@ -7,13 +7,11 @@
 #include "perf.h"
 #include "../render/render.h"
 #include "../app/clock.h"
+#include "../app/stats.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "../posix.h"
-
-/** Warmup frames a light bake may go without progress before a run measures without it */
-#define BOX_PERF_BAKE_STALL (300)
 
 double (*box_perf_clock)(void) = NULL;
 
@@ -140,12 +138,10 @@ static void BoxPerfOnSet(
     perf->run = 0;
     perf->mark = 0;
     perf->begin = 0;
-    perf->os_begin = 0;
     perf->has_last = false;
     status.checks.fly = run->fly;
     status.checks.delta_tolerance_ms = BOX_FRAME_TOLERANCE_MS;
-    perf->bake_left = 0;
-    perf->bake_stalled = 0;
+    perf->bake = (box_render_bake_progress_t){0};
     perf->bounds = false;
     perf->cull_frame = -1;
     ecs_os_memset(perf->cull_last, 0, ECS_SIZEOF(perf->cull_last));
@@ -624,7 +620,7 @@ static void box_perf_end_grass(
     PerfGrass *g = &status->grass;
     PerfGrassLevel *levels[BOX_GRASS_LODS] = { &g->lod0, &g->lod1, &g->lod2 };
     const int64_t *base = perf->grass_base, *last = perf->grass_last;
-    box_perf_stats_t times;
+    box_series_stats_t times;
     double reads;
     int32_t i;
     ecs_os_memset_t(g, 0, PerfGrass);
@@ -638,7 +634,7 @@ static void box_perf_end_grass(
     g->samples = ecs_vec_count(&perf->grass_samples);
     g->mean_ms = g->timed > 0 && g->reads > 0
         ? (double)(last[1] - base[1]) * 1e-6 / (double)g->reads : 0;
-    box_perf_stats(&perf->grass_samples, &times);
+    box_series_stats(ecs_vec_first_t(&perf->grass_samples, double), g->samples, &times);
     g->p50_ms = times.p50;
     g->p95_ms = times.p95;
     g->p99_ms = times.p99;
@@ -697,8 +693,9 @@ static void box_perf_end(
 {
     const AppStatus *app = ecs_singleton_get(world, AppStatus);
     const RenderStatus *render = ecs_singleton_get(world, RenderStatus);
-    box_perf_stats_t frames;
-    box_perf_stats(&perf->intervals, &frames);
+    box_series_stats_t frames;
+    box_series_stats(ecs_vec_first_t(&perf->intervals, double), ecs_vec_count(&perf->intervals),
+        &frames);
     status->min_ms = frames.min;
     status->mean_ms = frames.mean;
     status->p50_ms = frames.p50;
@@ -728,8 +725,7 @@ static void box_perf_end(
     }
 }
 
-/** Check the delta_time of a measured frame against the wall time since the previous frame
- * started, both on the OS clock the frame loop measures with.
+/** Read the perf clock at the start of a frame of a run.
  *
  * @param it The iterator of the system
  */
@@ -737,28 +733,30 @@ static void BoxPerfBegin(
     ecs_iter_t *it)
 {
     box_perf_t *perf = it->ctx;
-    PerfStatus *status = ecs_singleton_get_mut(it->world, PerfStatus);
-    double os = box_app_wall_time();
-    double interval, delta, diff;
-    PerfChecks *checks;
-    if (!status || (perf->state != PerfWarmup && perf->state != PerfMeasure)) {
-        perf->os_begin = 0;
-        goto done;
+    if (perf->state == PerfWarmup || perf->state == PerfMeasure) {
+        perf->begin = box_perf_now();
     }
+}
 
-    perf->begin = box_perf_now();
-    if (perf->state == PerfMeasure && perf->os_begin > 0) {
-        interval = (os - perf->os_begin) * 1000.0;
-        delta = (double)ecs_get_world_info(it->world)->delta_time_raw * 1000.0;
-        diff = fabs(delta - interval);
-        checks = &status->checks;
+/** Check the delta_time of a measured frame against the wall time since the previous frame
+ * started, as the frame timing of box.app measured them.
+ *
+ * @param world The world
+ * @param status The status to update
+ */
+static void box_perf_check_delta(
+    ecs_world_t *world,
+    PerfStatus *status)
+{
+    const FrameTiming *timing = ecs_id(FrameTiming)
+        ? ecs_singleton_get(world, FrameTiming)
+        : NULL;
+    PerfChecks *checks = &status->checks;
+    if (timing) {
+        double diff = fabs(timing->delta_ms - timing->interval_ms);
         checks->delta_max_ms = diff > checks->delta_max_ms ? diff : checks->delta_max_ms;
         checks->delta_errors += diff > BOX_FRAME_TOLERANCE_MS;
     }
-
-    perf->os_begin = os;
-done:
-    return;
 }
 
 /** Measure a frame of the run: count its interval and its culling.
@@ -779,6 +777,7 @@ static void box_perf_measure(
     ecs_entity_t camera = box_perf_camera(world, run);
     const AudioStatus *audio = ecs_id(AudioStatus) ?
         ecs_singleton_get(world, AudioStatus) : NULL;
+    box_perf_check_delta(world, status);
     box_perf_count(perf, status, now - perf->mark);
     box_perf_sample_cull(world, perf, status, camera);
     box_perf_sample_graphs(world, perf, status);
@@ -791,10 +790,7 @@ static void box_perf_measure(
 }
 
 /** Check whether a light or reflection bake that can progress is still baking, which a run
- * waits for.
- *
- * A bake that leaves the same probes for BOX_PERF_BAKE_STALL frames is given up on, with an
- * error, and the run measures without it.
+ * waits for. A bake given up on is reported with an error and the run measures without it.
  *
  * @param world The world
  * @param perf The state of the module
@@ -804,24 +800,13 @@ static bool box_perf_baking(
     ecs_world_t *world,
     box_perf_t *perf)
 {
-    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
-    bool result = false;
-    if (!left || perf->bake_stalled >= BOX_PERF_BAKE_STALL) {
-        goto done;
-    }
-
-    if (left != perf->bake_left) {
-        perf->bake_left = left;
-        perf->bake_stalled = 0;
-    } else if (++ perf->bake_stalled == BOX_PERF_BAKE_STALL) {
+    box_render_bake_state_t state = box_render_bake_progress(world, &perf->bake);
+    if (state == BoxRenderBakeStalled) {
         ecs_err("PerfRun: the bakes left %d probes for %d frames, measuring without them",
-            left, BOX_PERF_BAKE_STALL);
-        goto done;
+            perf->bake.left, BOX_RENDER_BAKE_STALL);
     }
 
-    result = true;
-done:
-    return result;
+    return state == BoxRenderBakeBusy;
 }
 
 /** Measure the frame, the interval between its start and the start of the previous frame, which

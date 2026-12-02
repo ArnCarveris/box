@@ -9,6 +9,7 @@
 
 #include "command.h"
 #include "../render/render.h"
+#include "../app/stats.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdlib.h>
@@ -21,9 +22,6 @@
 
 /** Frames a variant may take to settle before it is timed anyway, marked unsettled */
 #define BOX_CMD_ABLATE_TIMEOUT (3000)
-
-/** Frames a bake may go without progress before a variant is timed without it */
-#define BOX_CMD_ABLATE_BAKE_STALL (300)
 
 /** Frame rate cap of a run, high enough that no frame waits for it */
 #define BOX_CMD_ABLATE_UNCAPPED (100000.0f)
@@ -123,8 +121,7 @@ typedef struct box_cmd_ablate_t {
     int32_t waited;                 /**< Frames since the step was applied */
     int32_t pipelines;              /**< Pipelines the GPU created at the last frame */
     int32_t compiles;               /**< Shader modules the GPU compiled at the last frame */
-    int32_t bake_left;              /**< Probes the bakes left at the last frame */
-    int32_t bake_stalled;           /**< Frames the bakes left the same probes */
+    box_render_bake_progress_t bake; /**< Progress of the bakes */
     int32_t stalls;                 /**< RenderStatus.stalls when the timing began */
     int32_t frames;                 /**< Frames each step is timed over */
     int32_t settle;                 /**< Settled frames in a row before a step is timed */
@@ -841,33 +838,6 @@ static void box_cmd_ablate_plan(
     box_cmd_ablate_link(abl);
 }
 
-/** Check whether a light or reflection bake that can progress is still baking. A bake that
- * leaves the same probes for BOX_CMD_ABLATE_BAKE_STALL frames is given up on.
- *
- * @param world The world
- * @param abl The state
- * @return Whether a bake is progressing
- */
-static bool box_cmd_ablate_baking(
-    ecs_world_t *world,
-    box_cmd_ablate_t *abl)
-{
-    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
-    bool result = false;
-    if (!left) {
-        abl->bake_left = 0;
-        abl->bake_stalled = 0;
-    } else if (left != abl->bake_left) {
-        abl->bake_left = left;
-        abl->bake_stalled = 0;
-        result = true;
-    } else {
-        result = ++ abl->bake_stalled < BOX_CMD_ABLATE_BAKE_STALL;
-    }
-
-    return result;
-}
-
 /** Check whether the frame rendered the scene as it settled: no blocking task such as a shader
  * compile or a load, no pipeline created or being created, no shader compiled, no bake.
  *
@@ -891,7 +861,7 @@ static bool box_cmd_ablate_stable(
     }
 
     if (ecs_id(RenderStatus)) {
-        result = !box_cmd_ablate_baking(world, abl) && result;
+        result = box_render_bake_progress(world, &abl->bake) != BoxRenderBakeBusy && result;
     }
 
     return result;
@@ -911,21 +881,6 @@ static int32_t box_cmd_ablate_stalls(
     return r ? r->stalls : 0;
 }
 
-/** Compare two frame intervals for qsort.
- *
- * @param a The first interval
- * @param b The second interval
- * @return Negative when a is shorter, positive when longer, 0 when equal
- */
-static int box_cmd_ablate_cmp(
-    const void *a,
-    const void *b)
-{
-    double x = *(const double*)a, y = *(const double*)b;
-
-    return (x > y) - (x < y);
-}
-
 /** Get the median of values, which it sorts.
  *
  * @param values The values
@@ -938,7 +893,7 @@ static double box_cmd_ablate_median(
 {
     double result = 0;
     if (count) {
-        qsort(values, (size_t)count, sizeof(double), box_cmd_ablate_cmp);
+        box_series_sort(values, count);
         result = count % 2 ? values[count / 2] : (values[count / 2 - 1] + values[count / 2]) / 2;
     }
 
@@ -1012,7 +967,7 @@ static void box_cmd_ablate_next(
         abl->phase = BoxCmdAblateSettle;
         abl->stable = 0;
         abl->waited = 0;
-        abl->bake_stalled = 0;
+        abl->bake.stalled = 0;
     }
 }
 
@@ -1240,8 +1195,7 @@ static char* box_cmd_ablate_start(
     abl->current = 0;
     abl->stable = 0;
     abl->waited = 0;
-    abl->bake_left = 0;
-    abl->bake_stalled = 0;
+    abl->bake = (box_render_bake_progress_t){0};
     abl->started = box_app_wall_time();
     result = flecs_asprintf("ablate: started on %s, %d variants in %d rounds, %d steps of %d "
         "frames; run ablate for the progress and the report, ablate stop to stop\n",

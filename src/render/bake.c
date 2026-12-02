@@ -1837,3 +1837,24 @@ int32_t box_render_bake_pending(
 
     return b ? b->pending : 0;
 }
+
+box_render_bake_state_t box_render_bake_progress(
+    const ecs_world_t *world,
+    box_render_bake_progress_t *progress)
+{
+    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
+    box_render_bake_state_t result = BoxRenderBakeIdle;
+    if (!left) {
+        *progress = (box_render_bake_progress_t){0};
+    } else if (left != progress->left) {
+        progress->left = left;
+        progress->stalled = 0;
+        result = BoxRenderBakeBusy;
+    } else if (progress->stalled < BOX_RENDER_BAKE_STALL) {
+        progress->stalled ++;
+        result = progress->stalled < BOX_RENDER_BAKE_STALL
+            ? BoxRenderBakeBusy : BoxRenderBakeStalled;
+    }
+
+    return result;
+}

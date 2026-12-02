@@ -2044,6 +2044,35 @@ bool box_render_bake_probe(
 int32_t box_render_bake_pending(
     const ecs_world_t *world);
 
+/** Frames a light or reflection bake may leave the same probes before a timed run gives up
+ * waiting for it */
+#define BOX_RENDER_BAKE_STALL (300)
+
+/** What a timed run that waits for the bakes does at a frame */
+typedef enum box_render_bake_state_t {
+    BoxRenderBakeIdle = 0,  /**< No bake to wait for: none pending, or one given up on */
+    BoxRenderBakeBusy,      /**< A bake progresses, keep waiting */
+    BoxRenderBakeStalled    /**< A bake left the same probes for BOX_RENDER_BAKE_STALL frames
+                             *   and is given up on from this frame */
+} box_render_bake_state_t;
+
+/** Progress of the bakes a timed run waits for, zero initialized */
+typedef struct box_render_bake_progress_t {
+    int32_t left;     /**< Probes the bakes had left when they last progressed */
+    int32_t stalled;  /**< Frames since the bakes last progressed */
+} box_render_bake_progress_t;
+
+/** Follow the light and reflection bakes that can progress, once per frame, for a timed run
+ * that waits until they settle. A bake given up on is waited for again once it progresses.
+ *
+ * @param world The world
+ * @param progress The progress, kept between frames
+ * @return Whether to wait for the bakes
+ */
+box_render_bake_state_t box_render_bake_progress(
+    const ecs_world_t *world,
+    box_render_bake_progress_t *progress);
+
 /** Texture array layers the reflection probe slots assume while no device reports its limit,
  * the WebGPU default of maxTextureArrayLayers */
 #define BOX_RENDER_REFLECT_LAYERS (256)

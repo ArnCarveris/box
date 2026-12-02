@@ -15,6 +15,7 @@
 #include "benchmark.h"
 #include "../jobs/jobs.h"
 #include "../render/render.h"
+#include "stats.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -29,14 +30,8 @@
 /** Wall seconds the benchmark may spend settling in total before it fails */
 #define BOX_BENCHMARK_TIMEOUT (300.0)
 
-/** Frames a bake may leave the same probes before it no longer keeps the scene from settling */
-#define BOX_BENCHMARK_BAKE_STALL (300)
-
 /** Series of a benchmark: the frame interval and the five rows of the load panel */
 #define BOX_BENCHMARK_SERIES (6)
-
-/** Percentiles the report prints */
-#define BOX_BENCHMARK_PERCENTILES (5)
 
 /** Width of the label column of the report */
 #define BOX_BENCHMARK_LABEL_WIDTH (34)
@@ -90,11 +85,6 @@ static const char *box_benchmark_series_names[BOX_BENCHMARK_SERIES] = {
     "Jobs, busiest"
 };
 
-/** Percentiles of the report */
-static const double box_benchmark_percentiles[BOX_BENCHMARK_PERCENTILES] = {
-    50, 75, 90, 95, 99
-};
-
 /** Progress of a benchmark */
 typedef enum box_benchmark_phase_t {
     BoxBenchmarkSettle = 0,     /**< Waiting for BOX_BENCHMARK_SETTLE settled frames */
@@ -114,8 +104,7 @@ typedef struct box_benchmark_t {
     const char *busy;               /**< Last aperiodic work seen, NULL for none */
     bool counted;                   /**< counters holds the values of the previous frame */
     int64_t counters[BoxBenchmarkCounters]; /**< Counters at the previous frame */
-    int32_t bake_left;              /**< Probes the bakes had left when they last progressed */
-    int32_t bake_stalled;           /**< Frames since the bakes last progressed */
+    box_render_bake_progress_t bake; /**< Progress of the bakes */
     double settle_start;            /**< Wall seconds the current settling started, 0 none */
     double settle_time;             /**< Wall seconds of the earlier settling */
     ecs_vec_t series[BOX_BENCHMARK_SERIES]; /**< Milliseconds per measured frame, of double */
@@ -172,8 +161,8 @@ static const char* box_benchmark_task(
     return result;
 }
 
-/** Check whether a light or reflection bake that can progress is still baking. A bake that
- * leaves the same probes for BOX_BENCHMARK_BAKE_STALL frames is given up on, with a warning.
+/** Check whether a light or reflection bake that can progress is still baking. A bake given
+ * up on is reported with a warning.
  *
  * @param world The world
  * @param b The state
@@ -183,25 +172,13 @@ static bool box_benchmark_baking(
     ecs_world_t *world,
     box_benchmark_t *b)
 {
-    int32_t left = box_render_bake_pending(world) + box_render_reflect_pending(world);
-    bool result = false;
-    if (!left) {
-        b->bake_left = 0;
-        b->bake_stalled = 0;
-    } else if (left != b->bake_left) {
-        b->bake_left = left;
-        b->bake_stalled = 0;
-        result = true;
-    } else if (b->bake_stalled < BOX_BENCHMARK_BAKE_STALL) {
-        b->bake_stalled ++;
-        result = b->bake_stalled < BOX_BENCHMARK_BAKE_STALL;
-        if (!result) {
-            ecs_warn("benchmark: the bakes left %d probes for %d frames, measuring without them",
-                left, BOX_BENCHMARK_BAKE_STALL);
-        }
+    box_render_bake_state_t state = box_render_bake_progress(world, &b->bake);
+    if (state == BoxRenderBakeStalled) {
+        ecs_warn("benchmark: the bakes left %d probes for %d frames, measuring without them",
+            b->bake.left, BOX_RENDER_BAKE_STALL);
     }
 
-    return result;
+    return state == BoxRenderBakeBusy;
 }
 
 /** Read the terrain counters: the tiles made and dropped and the tiles still pending.
@@ -441,40 +418,6 @@ static bool box_benchmark_measured(
     return t->frame >= b->gpu_first && t->frame <= b->gpu_last;
 }
 
-/** Compare two samples for qsort.
- *
- * @param a The first sample
- * @param b The second sample
- * @return Negative when a is smaller, positive when larger, 0 when equal
- */
-static int box_benchmark_cmp(
-    const void *a,
-    const void *b)
-{
-    double x = *(const double*)a, y = *(const double*)b;
-
-    return (x > y) - (x < y);
-}
-
-/** Get a percentile of sorted samples by the nearest rank.
- *
- * @param sorted The samples, smallest first
- * @param count Number of samples, at least 1
- * @param percentile The percentile, 0 to 100
- * @return The sample at the percentile
- */
-static double box_benchmark_percentile(
-    const double *sorted,
-    int32_t count,
-    double percentile)
-{
-    int32_t rank = (int32_t)ceil(percentile / 100.0 * (double)count) - 1;
-    rank = rank < 0 ? 0 : rank;
-    rank = rank >= count ? count - 1 : rank;
-
-    return sorted[rank];
-}
-
 /** Get the sum of a series.
  *
  * @param series The series, of double
@@ -507,25 +450,17 @@ static void box_benchmark_row(
     const ecs_vec_t *series,
     double frame_ms)
 {
-    int32_t i, count = ecs_vec_count(series);
-    double *sorted = ecs_os_malloc_n(double, count);
-    double sum = box_benchmark_sum(series);
-    ecs_os_memcpy_n(sorted, ecs_vec_first_t(series, double), double, count);
-    qsort(sorted, (size_t)count, sizeof(double), box_benchmark_cmp);
-    ecs_strbuf_append(buf, "%-*.*s %8.3f", BOX_BENCHMARK_LABEL_WIDTH,
-        BOX_BENCHMARK_LABEL_WIDTH, label, sum / (double)count);
-    for (i = 0; i < BOX_BENCHMARK_PERCENTILES; i ++) {
-        ecs_strbuf_append(buf, " %8.3f",
-            box_benchmark_percentile(sorted, count, box_benchmark_percentiles[i]));
-    }
-
-    ecs_strbuf_append(buf, " %8.3f", sorted[count - 1]);
+    int32_t count = ecs_vec_count(series);
+    box_series_stats_t stats;
+    box_series_stats(ecs_vec_first_t(series, double), count, &stats);
+    ecs_strbuf_append(buf, "%-*.*s %8.3f %8.3f %8.3f %8.3f %8.3f %8.3f %8.3f",
+        BOX_BENCHMARK_LABEL_WIDTH, BOX_BENCHMARK_LABEL_WIDTH, label, stats.mean, stats.p50,
+        stats.p75, stats.p90, stats.p95, stats.p99, stats.max);
     if (frame_ms > 0) {
-        ecs_strbuf_append(buf, " %6.1f%%", 100.0 * sum / frame_ms);
+        ecs_strbuf_append(buf, " %6.1f%%", 100.0 * box_benchmark_sum(series) / frame_ms);
     }
 
     ecs_strbuf_appendch(buf, '\n');
-    ecs_os_free(sorted);
 }
 
 /** Append the surface the benchmark rendered to: the first one that is not a texture.
@@ -707,12 +642,9 @@ static void box_benchmark_report(
         b->settled_at, b->settle_time, b->restarts);
     ecs_strbuf_append(&buf, "%d frames in %.3f s: %.2f fps\n\n", count, frame_ms / 1000.0,
         frame_ms > 0 ? 1000.0 * (double)count / frame_ms : 0);
-    ecs_strbuf_append(&buf, "%-*s %8s", BOX_BENCHMARK_LABEL_WIDTH, "milliseconds", "mean");
-    for (i = 0; i < BOX_BENCHMARK_PERCENTILES; i ++) {
-        ecs_strbuf_append(&buf, "      p%02.0f", box_benchmark_percentiles[i]);
-    }
-
-    ecs_strbuf_append(&buf, " %8s %7s\n", "max", "share");
+    ecs_strbuf_append(&buf, "%-*s %8s %8s %8s %8s %8s %8s %8s %7s\n",
+        BOX_BENCHMARK_LABEL_WIDTH, "milliseconds", "mean", "p50", "p75", "p90", "p95", "p99",
+        "max", "share");
     for (i = 0; i < BOX_BENCHMARK_SERIES; i ++) {
         char label[64];
         if (i == BOX_BENCHMARK_SERIES - 1) {

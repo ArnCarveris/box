@@ -7,6 +7,7 @@
 #define BOX_PERF_INTERNAL_H
 
 #include <box.h>
+#include "../render/render.h"
 
 /** Target frame rate of a constructed PerfRun */
 #define BOX_PERF_FPS (60.0f)
@@ -37,7 +38,6 @@ typedef struct box_perf_t {
                            *   skipped and casters skipped counts of the last sample */
     double cull_sum[6];   /**< Sums of those counts over the samples */
     double begin;         /**< Perf clock at the start of the current frame, 0 for none */
-    double os_begin;      /**< OS clock at the start of the previous frame, 0 for none */
     double cpu;           /**< Process CPU seconds when the measurement started */
     double wall;          /**< OS clock when the measurement started */
     int32_t presented;    /**< RenderStatus.presented when the measurement started */
@@ -45,8 +45,7 @@ typedef struct box_perf_t {
     double boost_time;    /**< Perf clock of the last boost toggle of a fly run */
     vec3 last;            /**< Position of the camera in the previous measured frame */
     bool has_last;        /**< last holds a position */
-    int32_t bake_left;    /**< Probes the bakes had left when they last progressed */
-    int32_t bake_stalled; /**< Warmup frames since the bakes last progressed */
+    box_render_bake_progress_t bake; /**< Progress of the bakes the warmup waits for */
     bool graph_sampled;   /**< graph_last holds the counts of a measured frame */
     int64_t graph_last[4]; /**< Texture graph hits, misses, evictions and updates the backend
                            *   statistics counted until the last measured frame */
@@ -61,16 +60,6 @@ typedef struct box_perf_t {
     ecs_vec_t grass_drawn; /**< Blades drawn per packet at every measured frame, the latest read
                            *   back, of double */
 } box_perf_t;
-
-/** Distribution of a series of durations */
-typedef struct box_perf_stats_t {
-    double min;   /**< Shortest duration */
-    double mean;  /**< Mean duration */
-    double p50;   /**< Median duration */
-    double p95;   /**< 95th percentile duration, nearest rank */
-    double p99;   /**< 99th percentile duration, nearest rank */
-    double max;   /**< Longest duration */
-} box_perf_stats_t;
 
 /** Replacement for the wall clock, NULL for the real one, lets tests drive time. */
 extern double (*box_perf_clock)(void);
@@ -89,15 +78,6 @@ int32_t box_perf_bounds(
     ecs_entity_t camera,
     vec3 min,
     vec3 max);
-
-/** Compute the distribution of a series of durations.
- *
- * @param values The durations, of double
- * @param stats The distribution to fill, zero when there are no durations
- */
-void box_perf_stats(
-    const ecs_vec_t *values,
-    box_perf_stats_t *stats);
 
 /** Write the result of a run as JSON to PerfRun.report.
  *
