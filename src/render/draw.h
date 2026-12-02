@@ -1377,27 +1377,6 @@ void box_draws_frame_record(
     box_render_transform_t *out,
     const box_render_transform_t *model);
 
-/** Find the mover of a shape: the nearest of its ancestors that owns DynamicTransform, or has
- * it without inheriting it from DynamicTransformSpread, as an instance of a dynamic prefab does.
- *
- * @param world The world
- * @param e The shape
- * @return The mover, 0 when no ancestor is one
- */
-ecs_entity_t box_draws_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
-/** Find the mover of an entity, the entity itself when it is one (box_draws_mover_of).
- *
- * @param world The world
- * @param e The entity
- * @return The mover, 0 when neither the entity nor an ancestor is one
- */
-ecs_entity_t box_draws_mover_at(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
 /** Write the frame record of a slot of a frame batch from the texture frame of its shape.
  *
  * A mover batch slot whose record moves with its mover (MappingObject, or MappingFrame without a

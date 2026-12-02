@@ -29,6 +29,7 @@ void transformDynamicParent(
         const EcsParent *parents = ecs_field(&it, EcsParent, 4);
         ecs_entity_t last = 0;
         const WorldTransform *t_parent = NULL;
+        bool changed = false;
 
         for (int i = 0; i < it.count; i ++) {
             ecs_entity_t parent = parents[i].value;
@@ -37,7 +38,16 @@ void transformDynamicParent(
                 last = parent;
             }
 
-            transformSingle(t_parent, &t[i], &p[i], r ? &r[i] : NULL, s ? &s[i] : NULL);
+            WorldTransform result;
+            transformSingle(t_parent, &result, &p[i], r ? &r[i] : NULL, s ? &s[i] : NULL);
+            if (!box_transform_equal(&result, &t[i])) {
+                t[i] = result;
+                changed = true;
+            }
+        }
+
+        if (!changed) {
+            ecs_iter_skip(&it);
         }
     }
 }

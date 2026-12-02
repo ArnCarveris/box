@@ -434,6 +434,22 @@ bool box_transform_dynamic(
         EcsSelf | EcsUp, NULL, NULL, NULL) != -1;
 }
 
+ecs_entity_t box_transform_mover_of(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    ecs_entity_t result = 0;
+    for (; e && !result; e = ecs_get_parent(world, e)) {
+        if (ecs_owns_id(world, e, DynamicTransform) || (ecs_has_id(world, e, DynamicTransform) &&
+            !ecs_has_pair(world, e, EcsIsA, DynamicTransformSpread)))
+        {
+            result = e;
+        }
+    }
+
+    return result;
+}
+
 /** Test whether the parent of an entity is being deleted.
  *
  * @param world The world

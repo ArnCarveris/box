@@ -300,17 +300,6 @@ void box_spatial_scene_rebuild(
     box_spatial_t *index,
     box_spatial_scene_t *s);
 
-/** Find the mover an entity moves with: the nearest of the entity and its ancestors that owns
- * DynamicTransform, or that has it without inheriting it from DynamicTransformSpread.
- *
- * @param world The world
- * @param e The entity
- * @return The mover, 0 when the entity does not move with one
- */
-ecs_entity_t box_spatial_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e);
-
 /** Get a mover of the index.
  *
  * @param index The index

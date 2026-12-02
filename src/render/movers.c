@@ -18,43 +18,6 @@
 /** Relative change of the uniform scale of a mover past which its slots are written again */
 #define BOX_DRAWS_MOVER_SCALE_EPSILON (1e-4f)
 
-/** Check whether an entity is a mover: it owns DynamicTransform, or has it without inheriting it
- * from DynamicTransformSpread.
- *
- * @param world The world
- * @param e The entity
- * @return Whether it is a mover
- */
-static bool box_draws_is_mover(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return ecs_owns_id(world, e, DynamicTransform) ||
-        (ecs_has_id(world, e, DynamicTransform) &&
-            !ecs_has_pair(world, e, EcsIsA, DynamicTransformSpread));
-}
-
-ecs_entity_t box_draws_mover_of(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0, cur = e ? ecs_get_parent(world, e) : 0;
-    for (; cur && !result; cur = ecs_get_parent(world, cur)) {
-        if (box_draws_is_mover(world, cur)) {
-            result = cur;
-        }
-    }
-
-    return result;
-}
-
-ecs_entity_t box_draws_mover_at(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    return e && box_draws_is_mover(world, e) ? e : box_draws_mover_of(world, e);
-}
-
 void box_draws_movers_init(
     box_render_draws_t *d)
 {
@@ -398,7 +361,7 @@ void box_draws_frame_write(
     }
 
     ecs_entity_t own = box_draws_mover(d, *mover & BOX_RENDER_MOVER_INDEX)->entity;
-    src->live = box_draws_mover_at(world, src->frame) != own;
+    src->live = box_transform_mover_of(world, src->frame) != own;
     box_draws_frame_record(world, d, src, out, model);
     *mover &= ~BOX_RENDER_MOVER_FRAME;
 done:
@@ -460,7 +423,7 @@ static void BoxDrawsOnLocal(
 
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        if (box_draws_mover_at(it->world, e) == e) {
+        if (box_transform_mover_of(it->world, e) == e) {
             continue;
         }
 

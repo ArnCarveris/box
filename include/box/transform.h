@@ -130,6 +130,18 @@ bool box_transform_dynamic(
     const ecs_world_t *world,
     const ecs_table_t *table);
 
+/** Find the mover an entity moves with: the nearest of the entity and its ancestors that owns
+ * DynamicTransform, or that has it without inheriting it from DynamicTransformSpread, as an
+ * instance of a dynamic prefab does.
+ *
+ * @param world The world
+ * @param e The entity, 0 for none
+ * @return The mover, 0 when the entity does not move with one
+ */
+ecs_entity_t box_transform_mover_of(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
 /** Compute the local transform of a pose, T * R * S, as the transform systems compose it into
  * WorldTransform: the rotation is Ry * Rx * Rz (glm_euler_yxz), each column scaled, then the
  * translation. Pure, so the render thread computes rendered transitions with it.

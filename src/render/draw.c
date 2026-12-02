@@ -1277,7 +1277,7 @@ write:
         uint32_t *rec = box_draws_slot_mover(b, s->slot);
         *out = model;
         if (rec) {
-            ecs_entity_t mover = box_draws_mover_of(world, e);
+            ecs_entity_t mover = box_transform_mover_of(world, ecs_get_parent(world, e));
             uint32_t index = box_draws_mover_ref(world, d, mover);
             box_draws_mover_unref(d, *rec & BOX_RENDER_MOVER_INDEX);
             *rec = (*rec & BOX_RENDER_MOVER_FRAME) | index;

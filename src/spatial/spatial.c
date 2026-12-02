@@ -563,7 +563,7 @@ static void box_spatial_refresh(
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
 
-    ecs_entity_t mover = indexed && dynamic && !ui ? box_spatial_mover_of(world, e) : 0;
+    ecs_entity_t mover = indexed && dynamic && !ui ? box_transform_mover_of(world, e) : 0;
     if (p->mover >= 0 && box_spatial_mover(index, p->mover)->entity != mover) {
         box_spatial_mover_leave(index, p);
     }
