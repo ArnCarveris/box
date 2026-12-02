@@ -31,6 +31,7 @@
  * @param world The world
  * @param instrument The entity with Instrument
  * @param inst Its Instrument
+ * @param s Its AudioInstrumentState, NULL for none
  * @param pitch MIDI note number
  * @return The ratio, 2^((pitch - root) / 12)
  */
@@ -38,14 +39,13 @@ static float box_audio_note_ratio(
     ecs_world_t *world,
     ecs_entity_t instrument,
     const Instrument *inst,
+    AudioInstrumentState *s,
     float pitch)
 {
     double ratio = exp2(((double)pitch - (double)inst->root) / 12.0);
     float result = (float)ratio;
-    AudioInstrumentState *s;
     if (!(ratio >= BOX_AUDIO_PITCH_MIN && ratio <= BOX_AUDIO_PITCH_MAX)) {
         result = ratio > BOX_AUDIO_PITCH_MAX ? BOX_AUDIO_PITCH_MAX : BOX_AUDIO_PITCH_MIN;
-        s = ecs_get_mut(world, instrument, AudioInstrumentState);
         if (!s || !s->clamped) {
             char *path = ecs_get_path(world, instrument);
             if (s) {
@@ -84,22 +84,21 @@ static float box_audio_note_gain(
 /** The pan offset of the spread of a note, and the count of the notes of the instrument one
  * on.
  *
- * @param state The state of the module
  * @param instrument The entity with Instrument
  * @param inst Its Instrument
+ * @param s Its AudioInstrumentState, NULL for none
  * @param pitch MIDI note number
  * @return The offset, -1..1
  */
 static float box_audio_note_spread(
-    box_audio_module_t *state,
     ecs_entity_t instrument,
     const Instrument *inst,
+    AudioInstrumentState *s,
     float pitch)
 {
     float spread = inst->spread > 0 ? (inst->spread < 1 ? inst->spread : 1.0f) : 0.0f;
     float result = 0, x;
-    uint64_t *count = ecs_map_ensure(&state->spread_notes, instrument), n = *count, h;
-    (*count) ++;
+    uint64_t n = s ? s->notes ++ : 0, h;
     if (spread <= 0) {
         goto done;
     }
@@ -144,6 +143,7 @@ uint32_t box_audio_instrument_voice(
 {
     const Instrument *inst = instrument && ecs_is_alive(world, instrument) ?
         ecs_get(world, instrument, Instrument) : NULL;
+    AudioInstrumentState *s;
     box_audio_oneshot_t *shots, *shot, next;
     uint32_t sound = 0, flags, result = 0, held;
     float ratio, gain, v, spread, beat, tempo;
@@ -157,12 +157,13 @@ uint32_t box_audio_instrument_voice(
         goto done;
     }
 
-    ratio = box_audio_note_ratio(world, instrument, inst, pitch);
+    s = ecs_get_mut(world, instrument, AudioInstrumentState);
+    ratio = box_audio_note_ratio(world, instrument, inst, s, pitch);
     gain_scale = gain_scale > 0 ? (gain_scale < BOX_AUDIO_VOLUME_MAX ? gain_scale :
         BOX_AUDIO_VOLUME_MAX) : 0.0f;
     gain = box_audio_note_gain(inst, velocity) * gain_scale;
     v = velocity > 0 ? (velocity < 1 ? velocity : 1.0f) : 0.0f;
-    spread = box_audio_note_spread(state, instrument, inst, pitch);
+    spread = box_audio_note_spread(instrument, inst, s, pitch);
     pan = spread != 0 ? pan + spread : pan;
 
     pan = pan > -1 ? (pan < 1 ? pan : 1.0f) : (pan <= -1 ? -1.0f : 0.0f);
@@ -287,38 +288,4 @@ bool box_audio_play_note(
     result = true;
 done:
     return result;
-}
-
-/** Drop the spread note count of the instruments that lose their Instrument.
- *
- * @param it The iterator of the observer
- */
-static void BoxAudioInstrumentRemove(
-    ecs_iter_t *it)
-{
-    box_audio_module_t *state = it->ctx;
-    int32_t i;
-    if (ecs_is_fini(it->world)) {
-        goto done;
-    }
-
-    for (i = 0; i < it->count; i ++) {
-        ecs_map_remove(&state->spread_notes, it->entities[i]);
-    }
-done:
-    return;
-}
-
-void box_audio_instrument_init(
-    ecs_world_t *world,
-    box_audio_module_t *state)
-{
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "InstrumentRemove" }),
-        .query.terms = {{ .id = ecs_id(Instrument), .src.id = EcsSelf }},
-        .query.flags = EcsQueryMatchDisabled,
-        .events = { EcsOnRemove },
-        .callback = BoxAudioInstrumentRemove,
-        .ctx = state
-    });
 }

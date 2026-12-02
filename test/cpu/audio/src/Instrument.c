@@ -973,12 +973,14 @@ void Instrument_spread_clamped(void) {
 void Instrument_spread_removed(void) {
     // audio/instrument
     ecs_world_t *world = audio_world();
-    box_audio_module_t *state = box_audio_module_get(world);
     ecs_entity_t e = instrument_spread_new(world, 1, InstrumentSpreadAlternate);
+    const AudioInstrumentState *s;
     audio_run(world, 1);
     test_flt(instrument_spread_pan(world, e, 60, 0), 1);
-    test_assert(ecs_map_get(&state->spread_notes, e) != NULL);
+    s = ecs_get(world, e, AudioInstrumentState);
+    test_assert(s != NULL);
+    test_uint(s->notes, 1);
     ecs_delete(world, e);
-    test_assert(ecs_map_get(&state->spread_notes, e) == NULL);
+    test_assert(!ecs_is_alive(world, e));
     ecs_fini(world);
 }

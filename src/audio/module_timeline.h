@@ -349,15 +349,6 @@ void box_audio_emitter_point(
     const double u[3],
     vec3 out);
 
-/** Register the observer that drops the spread note count of a removed Instrument.
- *
- * @param world The world
- * @param state The state
- */
-void box_audio_instrument_init(
-    ecs_world_t *world,
-    box_audio_module_t *state);
-
 /** Seconds of the longest ramp of a curved span of the expression of a note */
 #define BOX_AUDIO_EXPRESS_STEP (0.01)
 

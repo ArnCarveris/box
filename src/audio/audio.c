@@ -1538,7 +1538,6 @@ static void box_audio_module_free(
     (void)world;
     ecs_os_free(state->writer.data);
     ecs_map_fini(&state->voices);
-    ecs_map_fini(&state->spread_notes);
     ecs_vec_fini_t(NULL, &state->oneshots, box_audio_oneshot_t);
     ecs_vec_fini_t(NULL, &state->plays, box_audio_play_t);
     ecs_vec_fini_t(NULL, &state->notes, box_audio_note_t);
@@ -1946,7 +1945,6 @@ void BoxAudioImport(
     state->master = master;
     ecs_os_memset(state->keys, BOX_AUDIO_BUS_NONE, ECS_SIZEOF(state->keys));
     ecs_map_init(&state->voices, NULL);
-    ecs_map_init(&state->spread_notes, NULL);
     ecs_vec_init_t(NULL, &state->oneshots, box_audio_oneshot_t, 0);
     ecs_vec_init_t(NULL, &state->plays, box_audio_play_t, 0);
     ecs_vec_init_t(NULL, &state->notes, box_audio_note_t, 0);
@@ -1962,7 +1960,6 @@ void BoxAudioImport(
     box_audio_emitter_init(world, state);
     box_audio_sample_init(world, state);
     box_audio_music_init(world, state);
-    box_audio_instrument_init(world, state);
     box_audio_synth_init(world);
     box_audio_sequencer_init(world, state);
     box_audio_automation_init(world, state);
