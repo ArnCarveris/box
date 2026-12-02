@@ -4,7 +4,7 @@ the 3D scene and the renders of the app.
 
 Every case runs in a fresh apps/boxrun process with the showcase scene,
 test/assets/scenes/ui_showcase.flecs (named from the repository root, the scene the GPU suite
-test/gpu/uishowcase loads), and gets the App of tools/box_client.py. The scene declares its own
+test/cpu/uishowcase loads), and gets the App of tools/box_client.py. The scene declares its own
 1280x720 window Surface, so boxrun needs no --surface. The runner checks after every case that
 the app logged no error and quits cleanly. The coordinates are window points for 1280x720, the
 same as the GPU suite's, each checked with PickStatus before it is clicked.
