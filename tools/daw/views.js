@@ -570,8 +570,8 @@ V.strip = (rec) => {
   } else {
     el.appendChild(UI.el("div", { class: "sends" }));
   }
-  const pan = UI.knob({ label: "pan", meta: UI.meta("Bus", "pan"), value: bus.pan, onchange: (v) => DAW.write(path, A + "Bus", { pan: v }) });
-  const width = UI.knob({ label: "width", meta: UI.meta("Bus", "width"), value: bus.width, onchange: (v) => DAW.write(path, A + "Bus", { width: v }) });
+  const pan = UI.knob({ label: "pan", meta: UI.metaOf("Bus", "pan", bus.pan), value: bus.pan, onchange: (v) => DAW.write(path, A + "Bus", { pan: v }) });
+  const width = UI.knob({ label: "width", meta: UI.metaOf("Bus", "width", bus.width), value: bus.width, onchange: (v) => DAW.write(path, A + "Bus", { width: v }) });
   UI.bind(path, A + "Bus", ["pan"], (v) => pan.set(v), pan);
   UI.bind(path, A + "Bus", ["width"], (v) => width.set(v), width);
   el.appendChild(UI.el("div", { class: "knobs" }, pan, width));

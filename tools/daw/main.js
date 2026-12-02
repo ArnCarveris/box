@@ -38,7 +38,7 @@ function buildTopbar() {
 
   const mg = document.getElementById("master-group");
   T.master = UI.knob({
-    label: "master", meta: UI.meta("Settings", "master_volume"), value: 1,
+    label: "master", meta: UI.metaOf("Settings", "master_volume", 1), value: 1,
     onchange: (v) => DAW.write(A + "Settings", A + "Settings", { master_volume: v })
   });
   T.master.style.width = "50px";
@@ -99,6 +99,11 @@ function updateTopbar() {
       if (!T.bpb.classList.contains("active")) T.bpb.set(t.beats_per_bar);
       if (!T.unit.classList.contains("active")) T.unit.set(t.beat_unit);
     }
+  }
+  const masterType = UI.typeOf("Settings", "master_volume");
+  if (masterType !== T.masterType) {
+    T.masterType = masterType;
+    T.master.setMeta(UI.metaOf("Settings", "master_volume", 1));
   }
   const s = DAW.single.Settings;
   if (s && !DAW.isPending(A + "Settings", A + "Settings")) {
