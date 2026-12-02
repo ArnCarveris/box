@@ -17,72 +17,22 @@
  * @param entity The path entity
  * @param three True to check Path3D, false to check Path2D
  * @param closed 1 if the path must be closed, 0 if it must be open, -1 if either
- * @param steps Steps of each curve segment, 0 for the default
  * @return NULL if the path is valid, otherwise a reason string
  */
 static const char* box_validate_path(
     const ecs_world_t *world,
     ecs_entity_t entity,
     bool three,
-    int32_t closed,
-    int32_t steps)
+    int32_t closed)
 {
-    const char *reason = NULL;
     ecs_vec_t points = {0};
-    if (!entity || !ecs_is_alive(world, entity) ||
-        !(three ? ecs_has(world, entity, Path3D) : ecs_has(world, entity, Path2D)))
-    {
-        reason = three ? "missing Path3D with at least one segment" :
-            "missing Path2D with at least one segment";
-        goto out;
-    }
-
-    bool ok = three ? box_path3_sample_steps(world, entity, steps, &points) :
-        box_path2_sample_steps(world, entity, steps, &points);
-    if (!ok) {
-        reason = "path has no usable segments or contains invalid coordinates";
-        goto done;
-    }
-
-    bool path_closed = three ? ecs_get(world, entity, Path3D)->closed :
-        ecs_get(world, entity, Path2D)->closed;
-    if (closed >= 0 && path_closed != (bool)closed) {
-        reason = closed ? "profile path must be closed" : "contour path must be open";
-        goto done;
-    }
-
-    int32_t count = ecs_vec_count(&points);
-    const float *data = ecs_vec_first(&points);
-    int32_t dimensions = three ? 3 : 2;
-    bool span = false;
-    for (int32_t i = 1; i < count && !span; i ++) {
-        for (int32_t j = 0; j < dimensions; j ++) {
-            span |= data[i * dimensions + j] != data[j];
-        }
-    }
-
-    if (!span) {
-        reason = "path is degenerate; move a point away from the start";
-        goto done;
-    }
-
-    if (closed == 1 && !three) {
-        if (count < 3) {
-            reason = "closed path needs at least three distinct points";
-            goto done;
-        }
-
-        if (fabs(box_path_signed_area(data, count)) < 1e-8) {
-            reason = "closed path has zero area; correct its footprint";
-        }
-    }
-done:
+    const char *reason = box_path_check(world, entity, three, closed, 0, &points);
     if (three) {
         ecs_vec_fini_t(NULL, &points, vec3);
     } else {
         ecs_vec_fini_t(NULL, &points, vec2);
     }
-out:
+
     return reason;
 }
 
@@ -90,13 +40,11 @@ out:
  *
  * @param world The world
  * @param entity The profile entity
- * @param steps Steps of each curve segment, 0 for the default
  * @return NULL if the profile is valid, otherwise a reason string
  */
 static const char* box_validate_profile(
     const ecs_world_t *world,
-    ecs_entity_t entity,
-    int32_t steps)
+    ecs_entity_t entity)
 {
     const Profile2D *profile = entity && ecs_is_alive(world, entity) ?
         ecs_get(world, entity, Profile2D) : NULL;
@@ -104,10 +52,10 @@ static const char* box_validate_profile(
     if (!profile) {
         reason = "missing Profile2D with a closed outer Path2D";
     } else {
-        reason = box_validate_path(world, profile->outer, false, true, steps);
+        reason = box_validate_path(world, profile->outer, false, true);
         const ecs_entity_t *holes = ecs_vec_first(&profile->holes);
         for (int32_t i = 0; !reason && i < ecs_vec_count(&profile->holes); i ++) {
-            reason = box_validate_path(world, holes[i], false, true, steps);
+            reason = box_validate_path(world, holes[i], false, true);
         }
     }
 
@@ -170,7 +118,7 @@ static bool box_validate_path2_hook(
     }
 
     box_validate_report(world, entity, "Path2D",
-        box_validate_path(world, entity, false, path->closed, 0));
+        box_validate_path(world, entity, false, path->closed));
 done:
     return true;
 }
@@ -193,7 +141,7 @@ static bool box_validate_path3_hook(
     }
 
     box_validate_report(world, entity, "Path3D",
-        box_validate_path(world, entity, true, path->closed, 0));
+        box_validate_path(world, entity, true, path->closed));
 done:
     return true;
 }
@@ -211,7 +159,30 @@ static bool box_validate_profile_hook(
     void *ptr)
 {
     if (ptr) {
-        box_validate_report(world, entity, "Profile2D", box_validate_profile(world, entity, 0));
+        box_validate_report(world, entity, "Profile2D", box_validate_profile(world, entity));
+    }
+
+    return true;
+}
+
+/** Validate hook for Sweep, Loft, Lathe and ProfileExtrusion that reports why the value does
+ * not resolve to a surface.
+ *
+ * @param world The world
+ * @param entity The entity being validated
+ * @param component The component of the value
+ * @param ptr Pointer to the component value
+ * @return Always true; problems are only logged
+ */
+static bool box_validate_asset_shape(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_entity_t component,
+    const void *ptr)
+{
+    if (ptr) {
+        box_validate_report(world, entity, ecs_get_name(world, component),
+            box_asset_shape_error(world, component, ptr));
     }
 
     return true;
@@ -229,32 +200,7 @@ static bool box_validate_sweep_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    const Sweep *sweep = ptr;
-    if (!sweep) {
-        goto done;
-    }
-
-    const char *reason = NULL;
-    if (!!sweep->profile == !!sweep->contour) {
-        reason = "set exactly one of profile or contour";
-    } else {
-        reason = box_validate_path(world, sweep->path, true, -1, 0);
-        if (!reason) {
-            reason = sweep->profile ?
-                box_validate_profile(world, sweep->profile, sweep->segments) :
-                box_validate_path(world, sweep->contour, false, false, sweep->segments);
-        }
-    }
-
-    if (!reason && (!isfinite(sweep->scale[0]) || !isfinite(sweep->scale[1]) ||
-        !isfinite(sweep->taper) || !isfinite(sweep->roll)))
-    {
-        reason = "scale, taper, and roll must be finite";
-    }
-
-    box_validate_report(world, entity, "Sweep", reason);
-done:
-    return true;
+    return box_validate_asset_shape(world, entity, ecs_id(Sweep), ptr);
 }
 
 /** Validate hook for Loft.
@@ -269,32 +215,7 @@ static bool box_validate_loft_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    const Loft *loft = ptr;
-    if (!loft) {
-        goto done;
-    }
-
-    int32_t count = ecs_vec_count(&loft->sections);
-    const char *reason = count < 2 ? "at least two sections are required" : NULL;
-    const LoftSection *sections = ecs_vec_first(&loft->sections);
-    for (int32_t i = 0; !reason && i < count; i ++) {
-        reason = box_validate_profile(world, sections[i].profile, loft->segments);
-        if (!reason) {
-            for (int32_t j = 0; j < 3; j ++) {
-                if (!isfinite(sections[i].offset[j]) || !isfinite(sections[i].rotation[j])) {
-                    reason = "section offsets and rotations must be finite";
-                }
-            }
-
-            if (!isfinite(sections[i].scale[0]) || !isfinite(sections[i].scale[1])) {
-                reason = "section scale must be finite";
-            }
-        }
-    }
-
-    box_validate_report(world, entity, "Loft", reason);
-done:
-    return true;
+    return box_validate_asset_shape(world, entity, ecs_id(Loft), ptr);
 }
 
 /** Validate hook for Lathe.
@@ -309,19 +230,7 @@ static bool box_validate_lathe_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    const Lathe *lathe = ptr;
-    if (!lathe) {
-        goto done;
-    }
-
-    const char *reason = box_validate_path(world, lathe->profile, false, -1, 0);
-    if (!reason && lathe->inner) {
-        reason = box_validate_path(world, lathe->inner, false, -1, 0);
-    }
-
-    box_validate_report(world, entity, "Lathe", reason);
-done:
-    return true;
+    return box_validate_asset_shape(world, entity, ecs_id(Lathe), ptr);
 }
 
 /** Validate hook for ProfileExtrusion.
@@ -336,19 +245,7 @@ static bool box_validate_extrusion_hook(
     ecs_entity_t entity,
     void *ptr)
 {
-    const ProfileExtrusion *extrusion = ptr;
-    if (!extrusion) {
-        goto done;
-    }
-
-    const char *reason = box_validate_profile(world, extrusion->profile, 0);
-    if (!reason && !isfinite(extrusion->depth)) {
-        reason = "depth must be finite";
-    }
-
-    box_validate_report(world, entity, "ProfileExtrusion", reason);
-done:
-    return true;
+    return box_validate_asset_shape(world, entity, ecs_id(ProfileExtrusion), ptr);
 }
 
 /** Validate hook for BeveledPrism.
