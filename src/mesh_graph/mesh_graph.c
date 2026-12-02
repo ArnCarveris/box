@@ -594,6 +594,26 @@ static void BoxMeshGraphBuild(
     }
 }
 
+/** Construct empty records with an initialized reached list.
+ *
+ * @param ptr The records
+ * @param count Number of records
+ * @param ti The type info
+ */
+static void box_mesh_record_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_mg_record_t *r = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        r[i] = (box_mg_record_t){0};
+        ecs_vec_init_t(NULL, &r[i].reached, ecs_entity_t, 0);
+    }
+}
+
 /** Free the reached entities of records.
  *
  * @param ptr The records
@@ -631,8 +651,9 @@ static void box_mesh_record_move(
     box_mesh_record_dtor(dst_ptr, count, ti);
     for (i = 0; i < count; i ++) {
         dst[i] = src[i];
-        src[i] = (box_mg_record_t){0};
     }
+
+    box_mesh_record_ctor(src_ptr, count, ti);
 }
 
 /** Copy records as new records: the build state belongs to the entity it was built for, so a
@@ -649,13 +670,9 @@ static void box_mesh_record_copy(
     int32_t count,
     const ecs_type_info_t *ti)
 {
-    box_mg_record_t *dst = dst_ptr;
-    int32_t i;
     (void)src_ptr;
     box_mesh_record_dtor(dst_ptr, count, ti);
-    for (i = 0; i < count; i ++) {
-        dst[i] = (box_mg_record_t){0};
-    }
+    box_mesh_record_ctor(dst_ptr, count, ti);
 }
 
 /** Free the state of the mesh graphs of a world.
@@ -770,7 +787,7 @@ void box_mesh_graph_shape_init(
     ecs_add_id(world, ecs_id(MeshGraphRecord), EcsSparse);
     ecs_add_pair(world, ecs_id(MeshGraphRecord), EcsOnInstantiate, EcsDontInherit);
     ecs_set_hooks(world, MeshGraphRecord, {
-        .ctor = flecs_default_ctor,
+        .ctor = box_mesh_record_ctor,
         .dtor = box_mesh_record_dtor,
         .move = box_mesh_record_move,
         .copy = box_mesh_record_copy

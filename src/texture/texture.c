@@ -318,6 +318,7 @@ static void box_texture_entry_ctor(
     (void)ti;
     for (i = 0; i < count; i ++) {
         entries[i].texture = ecs_os_calloc_t(box_texture_t);
+        ecs_vec_init_t(NULL, &entries[i].texture->reached, ecs_entity_t, 0);
     }
 }
 
