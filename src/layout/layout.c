@@ -292,7 +292,7 @@ done:
     return;
 }
 
-/** LayoutFloat observer: keep the floating elements and lay out the tree of a changed one.
+/** LayoutFloat observer: lay out the tree of a changed floating element and place the floats.
  *
  * @param it Iterator over the elements
  */
@@ -300,21 +300,13 @@ static void box_layout_on_float(
     ecs_iter_t *it)
 {
     box_layout_state_t *state = it->ctx;
-    int32_t i, f;
+    int32_t i;
+    state->floats_moved = true;
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        if (it->event == EcsOnAdd) {
-            *ecs_vec_append_t(NULL, &state->floats, ecs_entity_t) = e;
-        } else if (it->event == EcsOnRemove) {
-            ecs_entity_t *floats = ecs_vec_first_t(&state->floats, ecs_entity_t);
-            for (f = 0; f < ecs_vec_count(&state->floats); f ++) {
-                if (floats[f] == e) {
-                    ecs_vec_remove_t(&state->floats, ecs_entity_t, f);
-                    break;
-                }
-            }
-
+        if (it->event == EcsOnRemove) {
             ecs_map_remove(&state->anchor_sizes, (ecs_map_key_t)e);
+            ecs_map_remove(&state->floats_loose, (ecs_map_key_t)e);
         }
 
         if (!state->writing) {
@@ -818,13 +810,13 @@ static void box_layout_registry_dtor(
             ecs_vec_fini_t(NULL, &state->floating, box_layout_node_t);
             ecs_vec_fini_t(NULL, &state->scrolls, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->shifts, ecs_entity_t);
-            ecs_vec_fini_t(NULL, &state->floats, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->ordered, ecs_entity_t);
             ecs_vec_fini_t(NULL, &state->placing, box_layout_placing_t);
             ecs_map_fini(&state->parents);
             ecs_map_fini(&state->warned);
             ecs_map_fini(&state->scrolled);
             ecs_map_fini(&state->anchor_sizes);
+            ecs_map_fini(&state->floats_loose);
             ecs_os_free(state);
         }
     }
@@ -913,11 +905,16 @@ void BoxLayoutImport(
     ecs_vec_init_t(NULL, &state->floating, box_layout_node_t, 0);
     ecs_vec_init_t(NULL, &state->scrolls, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->shifts, ecs_entity_t, 0);
-    ecs_vec_init_t(NULL, &state->floats, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->ordered, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &state->placing, box_layout_placing_t, 0);
     ecs_map_init(&state->scrolled, NULL);
     ecs_map_init(&state->anchor_sizes, NULL);
+    ecs_map_init(&state->floats_loose, NULL);
+    state->floats = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Floats" }),
+        .terms = {{ .id = ecs_id(LayoutFloat), .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto
+    });
     state->child_tag = ecs_entity(world, { .name = "Child" });
     ecs_map_init(&state->parents, NULL);
     ecs_map_init(&state->warned, NULL);

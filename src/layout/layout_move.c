@@ -37,6 +37,7 @@ void box_layout_scroll_shift(
     next.x = x;
     next.y = y;
     state->writing = true;
+    state->floats_moved = true;
     ecs_set_ptr(world, e, LayoutContent, &next);
     ecs_iter_t it = ecs_children(world, e);
     while (ecs_children_next(&it)) {
@@ -75,29 +76,99 @@ static void box_layout_size_of(
     size[1] = lb ? lb->height : r ? r->height : 0;
 }
 
-/** Get the position of an element summed with those of its ancestors, rotation and scale left
- * out, the space floating elements are placed in.
+/** One side of the walk of box_layout_offset: the element it starts at and the ancestors it
+ * visited, and the positions summed below each.
+ */
+typedef struct {
+    ecs_entity_t e[BOX_LAYOUT_WALK];  /**< The element, then its ancestors, 0 past the root */
+    float sum[BOX_LAYOUT_WALK][2];    /**< Positions of the elements before each, summed */
+    int32_t count;                    /**< Elements visited */
+    int32_t loose;                    /**< First element that is not a child of a Layout, whose
+                                       *   Position the layout does not track */
+    bool done;                        /**< The walk passed the root or visited the most */
+} box_layout_walk_t;
+
+/** Step a walk of box_layout_offset to the parent of the last element it visited.
+ *
+ * @param world The world
+ * @param w The walk
+ */
+static void box_layout_walk_step(
+    const ecs_world_t *world,
+    box_layout_walk_t *w)
+{
+    int32_t i = w->count - 1;
+    ecs_entity_t e = w->e[i];
+    const Position *p = ecs_get(world, e, Position);
+    ecs_entity_t parent = ecs_get_parent(world, e);
+    if (w->loose > i && (!parent || !ecs_has(world, parent, Layout))) {
+        w->loose = i;
+    }
+
+    w->e[w->count] = parent;
+    w->sum[w->count][0] = w->sum[i][0] + (p ? p->x : 0);
+    w->sum[w->count][1] = w->sum[i][1] + (p ? p->y : 0);
+    w->count ++;
+    w->done = !parent || w->count == BOX_LAYOUT_WALK;
+}
+
+/** Find the last element a walk visited in the elements another walk visited.
+ *
+ * @param w The walk that stepped
+ * @param other The other walk
+ * @return Index of the element in the other walk, -1 when it did not visit it
+ */
+static int32_t box_layout_walk_meet(
+    const box_layout_walk_t *w,
+    const box_layout_walk_t *other)
+{
+    ecs_entity_t e = w->e[w->count - 1];
+    int32_t i;
+    for (i = other->count - 1; i >= 0 && other->e[i] != e; i --) { }
+
+    return i;
+}
+
+/** Get the place of the origin of an element in the space of another, rotation and scale left
+ * out, the space floating elements are placed in. The two walk up in turns until one reaches an
+ * element the other visited, their lowest common ancestor: the positions above it cancel.
  *
  * @param world The world
  * @param e The element
- * @param pos Receives the position
+ * @param space The element whose space the place is in
+ * @param out Receives the place
+ * @return Whether every Position summed is that of a child of a Layout
  */
-static void box_layout_sum(
+static bool box_layout_offset(
     const ecs_world_t *world,
     ecs_entity_t e,
-    float pos[2])
+    ecs_entity_t space,
+    float out[2])
 {
-    int32_t depth = 0;
-    pos[0] = pos[1] = 0;
-    for (; e && depth < BOX_LAYOUT_WALK; e = ecs_get_parent(world, e)) {
-        const Position *p = ecs_get(world, e, Position);
-        if (p) {
-            pos[0] += p->x;
-            pos[1] += p->y;
+    box_layout_walk_t a = { .e = { e }, .count = 1, .loose = BOX_LAYOUT_WALK };
+    box_layout_walk_t b = { .e = { space }, .count = 1, .loose = BOX_LAYOUT_WALK };
+    int32_t ia = e == space ? 0 : -1, ib = 0;
+    while (ia < 0 && !(a.done && b.done)) {
+        if (!a.done) {
+            box_layout_walk_step(world, &a);
+            ib = box_layout_walk_meet(&a, &b);
+            ia = ib < 0 ? -1 : a.count - 1;
         }
 
-        depth ++;
+        if (ia < 0 && !b.done) {
+            box_layout_walk_step(world, &b);
+            ia = box_layout_walk_meet(&b, &a);
+            ib = ia < 0 ? -1 : b.count - 1;
+        }
     }
+
+    bool result = ia >= 0 && a.loose >= ia && b.loose >= ib;
+    ia = ia < 0 ? a.count - 1 : ia;
+    ib = ib < 0 ? b.count - 1 : ib;
+    out[0] = a.sum[ia][0] - b.sum[ib][0];
+    out[1] = a.sum[ia][1] - b.sum[ib][1];
+
+    return result;
 }
 
 /** Get the anchor of a floating element: the one it names, else its parent.
@@ -162,29 +233,31 @@ static float box_layout_outside(
     return fmaxf(center + size / 2 - hi, 0) + fmaxf(lo - (center - size / 2), 0);
 }
 
-/** Place a floating element against its anchor and, with flip, inside the root of its tree.
+/** Place a floating element against its anchor and, with flip, inside the root of its tree,
+ * and keep whether it must be placed every frame (box_layout_state_t.floats_loose).
  *
  * @param world The world
  * @param state The state of the layout module
  * @param e The element
+ * @return Whether its Position changed
  */
-static void box_layout_float_place(
+static bool box_layout_float_place(
     ecs_world_t *world,
     box_layout_state_t *state,
     ecs_entity_t e)
 {
     const LayoutFloat *fl = ecs_get(world, e, LayoutFloat);
     ecs_entity_t parent = fl ? ecs_get_parent(world, e) : 0;
+    bool result = false, tracked = true;
     if (!parent || !ecs_has(world, parent, Layout)) {
         goto done;
     }
 
     ecs_entity_t anchor = box_layout_anchor(world, e, fl, parent);
-    float as[2], fs[2], ap[2], pp[2];
+    float as[2], fs[2], ap[2];
     box_layout_size_of(world, anchor, as);
     box_layout_size_of(world, e, fs);
-    box_layout_sum(world, anchor, ap);
-    box_layout_sum(world, parent, pp);
+    tracked = box_layout_offset(world, anchor, parent, ap);
     float x = ap[0] + box_layout_point_x(fl->anchor_h, as[0]) + fl->x -
         box_layout_point_x(fl->h, fs[0]);
     float y = ap[1] + box_layout_point_y(fl->anchor_v, as[1]) + fl->y -
@@ -193,7 +266,7 @@ static void box_layout_float_place(
     if (root) {
         float rs[2], rp[2];
         box_layout_size_of(world, root, rs);
-        box_layout_sum(world, root, rp);
+        box_layout_offset(world, root, parent, rp);
         float lo[2] = { rp[0] - rs[0] / 2, rp[1] - rs[1] / 2 };
         float hi[2] = { rp[0] + rs[0] / 2, rp[1] + rs[1] / 2 };
         float out = box_layout_outside(y, fs[1], lo[1], hi[1]);
@@ -214,17 +287,22 @@ static void box_layout_float_place(
         }
     }
 
-    x -= pp[0];
-    y -= pp[1];
     const Position *p = ecs_get(world, e, Position);
     if (!p || p->x != x || p->y != y) {
         state->writing = true;
         ecs_set(world, e, Position, { x, y, p ? p->z : 0 });
         state->writing = false;
+        result = true;
     }
 
 done:
-    return;
+    if (tracked) {
+        ecs_map_remove(&state->floats_loose, (ecs_map_key_t)e);
+    } else {
+        ecs_map_ensure(&state->floats_loose, (ecs_map_key_t)e);
+    }
+
+    return result;
 }
 
 /** Check whether the anchor of a floating element that grows changed size since its tree was
@@ -280,48 +358,100 @@ static int box_layout_placing_compare(
     return result;
 }
 
-void box_layout_floats(
+/** Lay out the tree of a float when its anchor changed size, then add it to the floats to
+ * place with its depth.
+ *
+ * @param world The world
+ * @param state The state of the layout module
+ * @param e The float
+ */
+static void box_layout_float_add(
+    ecs_world_t *world,
+    box_layout_state_t *state,
+    ecs_entity_t e)
+{
+    if (box_layout_float_stale(world, state, e)) {
+        ecs_entity_t root = box_layout_root(world, e, false);
+        if (root) {
+            box_layout_tree(world, state, root);
+        }
+    }
+
+    box_layout_placing_t *p = ecs_vec_append_t(NULL, &state->placing, box_layout_placing_t);
+    p->e = e;
+    p->depth = 0;
+    ecs_entity_t cur = ecs_get_parent(world, e);
+    for (; cur && p->depth < BOX_LAYOUT_WALK; cur = ecs_get_parent(world, cur)) {
+        p->depth ++;
+    }
+}
+
+/** Place the floats collected in box_layout_state_t.placing, outer floats first.
+ *
+ * @param world The world
+ * @param state The state of the layout module
+ * @return Whether the Position of a float changed
+ */
+static bool box_layout_float_place_all(
     ecs_world_t *world,
     box_layout_state_t *state)
 {
-    int32_t i, count = ecs_vec_count(&state->floats);
-    if (!count) {
-        goto done;
-    }
-
-    ecs_vec_clear(&state->placing);
-    for (i = 0; i < ecs_vec_count(&state->floats); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&state->floats, ecs_entity_t, i);
-        if (!ecs_is_alive(world, e) || ecs_has_id(world, e, EcsPrefab)) {
-            continue;
-        }
-
-        if (box_layout_float_stale(world, state, e)) {
-            ecs_entity_t root = box_layout_root(world, e, false);
-            if (root) {
-                box_layout_tree(world, state, root);
-            }
-        }
-
-        box_layout_placing_t *p = ecs_vec_append_t(NULL, &state->placing, box_layout_placing_t);
-        p->e = e;
-        p->depth = 0;
-        ecs_entity_t cur = ecs_get_parent(world, e);
-        for (; cur && p->depth < BOX_LAYOUT_WALK; cur = ecs_get_parent(world, cur)) {
-            p->depth ++;
-        }
-    }
-
-    count = ecs_vec_count(&state->placing);
+    int32_t i, count = ecs_vec_count(&state->placing);
     box_layout_placing_t *placing = ecs_vec_first_t(&state->placing, box_layout_placing_t);
+    bool result = false;
     if (count > 1) {
         qsort(placing, (size_t)count, sizeof(box_layout_placing_t), box_layout_placing_compare);
     }
 
     for (i = 0; i < count; i ++) {
-        box_layout_float_place(world, state, placing[i].e);
+        result |= box_layout_float_place(world, state, placing[i].e);
     }
 
+    return result;
+}
+
+void box_layout_floats(
+    ecs_world_t *world,
+    box_layout_state_t *state)
+{
+    int32_t i;
+    if (!state->floats_moved && ecs_map_count(&state->floats_loose)) {
+        ecs_vec_t loose;
+        ecs_vec_init_t(NULL, &loose, ecs_entity_t, 0);
+        ecs_map_iter_t mit = ecs_map_iter(&state->floats_loose);
+        while (ecs_map_next(&mit)) {
+            *ecs_vec_append_t(NULL, &loose, ecs_entity_t) = (ecs_entity_t)ecs_map_key(&mit);
+        }
+
+        ecs_vec_clear(&state->placing);
+        for (i = 0; i < ecs_vec_count(&loose); i ++) {
+            ecs_entity_t e = *ecs_vec_get_t(&loose, ecs_entity_t, i);
+            if (ecs_is_alive(world, e) && ecs_has(world, e, LayoutFloat) &&
+                !ecs_has_id(world, e, EcsPrefab))
+            {
+                box_layout_float_add(world, state, e);
+            } else {
+                ecs_map_remove(&state->floats_loose, (ecs_map_key_t)e);
+            }
+        }
+
+        ecs_vec_fini_t(NULL, &loose, ecs_entity_t);
+        state->floats_moved |= box_layout_float_place_all(world, state);
+    }
+
+    if (!state->floats_moved) {
+        goto done;
+    }
+
+    ecs_vec_clear(&state->placing);
+    ecs_iter_t it = ecs_query_iter(world, state->floats);
+    while (ecs_query_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            box_layout_float_add(world, state, it.entities[i]);
+        }
+    }
+
+    box_layout_float_place_all(world, state);
 done:
-    return;
+    state->floats_moved = false;
 }
