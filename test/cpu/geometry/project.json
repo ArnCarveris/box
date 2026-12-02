@@ -9,7 +9,8 @@
     },
     "lang.c": {
         "include": [
-            "../../../src/geometry"
+            "../../../src/geometry",
+            "../../../src/app"
         ]
     },
     "test": {

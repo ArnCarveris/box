@@ -3,11 +3,11 @@
 #include <math.h>
 #include <string.h>
 #include "mesh_cache.h"
+#include "app.h"
 
 static void Validation_logs(ecs_world_t *world, const char *expected)
 {
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
+    char *out = box_app_log_list(-3, 20);
     test_assert(out != NULL);
     test_assert(strstr(out, expected) != NULL);
     ecs_os_free(out);
@@ -16,12 +16,12 @@ static void Validation_logs(ecs_world_t *world, const char *expected)
 void Validation_valid_mesh(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
     ecs_fini(world);
 }
@@ -29,7 +29,8 @@ void Validation_valid_mesh(void)
 void Validation_empty_mesh(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 0, .y = 0, .z = 0});
     Validation_logs(world, "all triangles collapse after shape scale");
@@ -39,7 +40,8 @@ void Validation_empty_mesh(void)
 void Validation_valid_to_empty(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
     test_flt(ecs_get(world, entity, ShapeMesh)->scale[0], 1);
@@ -52,7 +54,8 @@ void Validation_valid_to_empty(void)
 void Validation_invalid_footprint(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, BeveledPrism, {.depth = 1});
     Validation_logs(world, "invalid BeveledPrism on subject: footprint needs 3 or 4 vertices");
@@ -62,7 +65,8 @@ void Validation_invalid_footprint(void)
 void Validation_missing_profile(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, ProfileExtrusion, {.depth = 1});
     test_assert(ecs_has_id(world, entity, ecs_lookup(world, "box.geometry.ShapeMesh")));
@@ -73,7 +77,8 @@ void Validation_missing_profile(void)
 void Validation_degenerate_path(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t path = ecs_entity(world, {.name = "path"});
     Path3D value = {0};
     *ecs_vec_append_t(NULL, &value.segments, PathSegment3D) =
@@ -87,7 +92,8 @@ void Validation_degenerate_path(void)
 void Validation_unsupported_sweep_inputs(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Sweep, {.profile = ecs_new(world), .contour = ecs_new(world)});
     Validation_logs(world, "invalid Sweep on subject: set exactly one of profile or contour");
@@ -97,13 +103,13 @@ void Validation_unsupported_sweep_inputs(void)
 void Validation_valid_bevel(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
     ecs_set(world, entity, Bevel, {.top_front = 0.2f, .front_left = 0.1f, .segments = 4});
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
     ecs_fini(world);
 }
@@ -111,7 +117,8 @@ void Validation_valid_bevel(void)
 void Validation_negative_bevel(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
     ecs_set(world, entity, Bevel, {.top_front = 0.2f, .back_right = -0.1f, .segments = 4});
@@ -122,7 +129,8 @@ void Validation_negative_bevel(void)
 void Validation_infinite_bevel(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
     ecs_set(world, entity, Bevel, {.radius = INFINITY, .segments = 4});
@@ -133,16 +141,16 @@ void Validation_infinite_bevel(void)
 void Validation_bevel_before_box(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Bevel, {.top_front = 0.2f, .segments = 4});
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
     ecs_set(world, entity, Box, {.x = 1, .y = 2, .z = 3});
-    out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
     test_assert(ecs_get(world, entity, ShapeMesh)->mesh != 0);
     ecs_fini(world);
@@ -206,16 +214,16 @@ static void Validation_test_inherited_surfaces(
         test_uint(mesh->mesh, base_mesh->mesh);
     }
 
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
 }
 
 void Validation_inherited_surface_child(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     test_int(ecs_script_run(world, "assets", Validation_surface_assets, NULL), 0);
     ecs_entity_t edge = ecs_lookup(world, "edge"), wall = ecs_lookup(world, "wall");
     ecs_entity_t profile = ecs_lookup(world, "profile"), route = ecs_lookup(world, "route");
@@ -265,7 +273,8 @@ void Validation_inherited_surface_child(void)
 void Validation_inherited_surface_child_script(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     test_int(ecs_script_run(world, "assets", Validation_surface_assets, NULL), 0);
     test_int(ecs_script_run(world, "shapes",
         "using box.geometry\n"
@@ -292,7 +301,8 @@ void Validation_inherited_surface_child_script(void)
 void Validation_inherited_invalid_surface_child(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t prefab = ecs_entity(world, {.name = "Shapes"});
     ecs_add_id(world, prefab, EcsPrefab);
     ecs_entity_t child = ecs_new_w_parent(world, prefab, "extrusion");
@@ -300,8 +310,7 @@ void Validation_inherited_invalid_surface_child(void)
     ecs_new_w_pair(world, EcsIsA, prefab);
     ecs_new_w_pair(world, EcsIsA, prefab);
 
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
+    char *out = box_app_log_list(-3, 20);
     test_assert(out != NULL);
     const char *expected = "invalid ProfileExtrusion on Shapes.extrusion: missing Profile2D";
     const char *first = strstr(out, expected);
@@ -314,7 +323,8 @@ void Validation_inherited_invalid_surface_child(void)
 void Validation_negative_bevel_rims(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Cylinder, {.segments = 24, .length = 2, .radius = 1});
     ecs_set(world, entity, Bevel, {.top = 0.2f, .bottom = -0.1f, .segments = 4});
@@ -327,7 +337,8 @@ void Validation_negative_bevel_rims(void)
 void Validation_infinite_bevel_rims(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     ecs_set(world, entity, Tube, {.segments = 24, .length = 2, .radius = 1, .thickness = 0.2f});
     ecs_set(world, entity, Bevel, {.top = INFINITY, .segments = 4});
@@ -341,7 +352,8 @@ void Validation_infinite_bevel_rims(void)
 void Validation_profile_segments(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     test_int(ecs_script_run(world, "profiles",
         "using box.geometry\n"
         "lens { Path2D: {start: {1,0}, segments: ["
@@ -405,12 +417,12 @@ static void Validation_mesh3_set(
 void Validation_mesh3_data_valid(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     Validation_mesh3_set(world, entity, 3, 3, 3);
-    ecs_entity_t session = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, session, "logs error 20", NULL);
-    test_str(out, "");
+    char *out = box_app_log_list(-3, 20);
+    test_assert(out == NULL);
     ecs_os_free(out);
     ecs_fini(world);
 }
@@ -418,7 +430,8 @@ void Validation_mesh3_data_valid(void)
 void Validation_mesh3_data0_count(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     Validation_mesh3_set(world, entity, 0, 2, 0);
     Validation_logs(world, "invalid Mesh3 on subject: data0 has 2 values for 3 vertices");
@@ -428,7 +441,8 @@ void Validation_mesh3_data0_count(void)
 void Validation_mesh3_data1_count(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     Validation_mesh3_set(world, entity, 0, 3, 4);
     Validation_logs(world, "invalid Mesh3 on subject: data1 has 4 values for 3 vertices");
@@ -438,7 +452,8 @@ void Validation_mesh3_data1_count(void)
 void Validation_mesh3_colors_count(void)
 {
     ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+    ECS_IMPORT(world, BoxGeometry);
+    ECS_IMPORT(world, BoxApp);
     ecs_entity_t entity = ecs_entity(world, {.name = "subject"});
     Validation_mesh3_set(world, entity, 1, 0, 0);
     Validation_logs(world, "invalid Mesh3 on subject: colors has 1 values for 3 vertices");
