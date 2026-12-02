@@ -2698,7 +2698,7 @@ void box_draws_materials_observers(
  * @param e The entity
  * @param mesh Whether the entity is drawn by the mesh pipeline
  * @param dynamic Whether the entity is in a DynamicMaterial batch, which packs its record every
- * frame
+ * frame: its private slot is marked to pack again
  * @return The slot
  */
 uint32_t box_draws_material_id(

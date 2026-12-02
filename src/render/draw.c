@@ -1579,7 +1579,8 @@ static void box_draws_queries(
                 .oper = EcsOptional
             },
             { .id = ecs_id(Shape2D), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(AlphaCutoff), .inout = EcsIn, .oper = EcsOptional }
+            { .id = ecs_id(AlphaCutoff), .inout = EcsIn, .oper = EcsOptional },
+            { .id = ecs_id(VertexReveal), .inout = EcsIn, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
@@ -1609,7 +1610,8 @@ static void box_draws_queries(
                 .oper = EcsNot
             },
             { .id = ecs_id(Shape2D), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(AlphaCutoff), .inout = EcsIn, .oper = EcsOptional }
+            { .id = ecs_id(AlphaCutoff), .inout = EcsIn, .oper = EcsOptional },
+            { .id = ecs_id(VertexReveal), .inout = EcsIn, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });

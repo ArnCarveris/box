@@ -1550,6 +1550,7 @@ static void box_draws_fill_material(
     const void *uvs = ecs_field(it, TextureTransform, 8);
     const Shape2D *shapes2d = ecs_field(it, Shape2D, 11);
     const void *cutoffs = ecs_field(it, AlphaCutoff, 12);
+    const void *reveals = ecs_field(it, VertexReveal, 13);
     const Tint *tints = ecs_table_get_id(it->world, it->table, ecs_id(Tint), it->offset);
     const BoxShadowSlot *shadows = shapes2d ? box_draws_box_shadows(it) : NULL;
     ecs_size_t color_step = box_draws_stride(it, colors, ECS_SIZEOF(Rgb), 3);
@@ -1559,6 +1560,7 @@ static void box_draws_fill_material(
     ecs_size_t mode_step = box_draws_stride(it, modes, ECS_SIZEOF(BlendMode), 7);
     ecs_size_t uv_step = box_draws_stride(it, uvs, ECS_SIZEOF(TextureTransform), 8);
     ecs_size_t cutoff_step = box_draws_stride(it, cutoffs, ECS_SIZEOF(AlphaCutoff), 12);
+    ecs_size_t reveal_step = box_draws_stride(it, reveals, ECS_SIZEOF(VertexReveal), 13);
     box_draw_tint_t inherited;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1604,7 +1606,6 @@ static void box_draws_fill_material(
             uint32_t id = box_draws_material_id(it->world, d, it->entities[i], true, true);
             box_render_mesh_shading_t *out = box_draws_slot_mesh_shading(b, slots[i].slot);
             box_render_mesh_shading_t was = *out;
-            box_draws_material_changed(d, it->entities[i]);
             box_draws_mesh_shading(out, box_draws_planet_material(id, b->key.planet),
                 &material);
             alpha = box_draws_alpha(&material);
@@ -1614,7 +1615,7 @@ static void box_draws_fill_material(
         }
 
         bool cutout = box_draws_scene_cutout(material.cutoff,
-            ecs_get(it->world, it->entities[i], VertexReveal), material.shape2d, b->key.features);
+            box_draws_at(reveals, reveal_step, i), material.shape2d, b->key.features);
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
             material.shape2d, b->key.features);
         if (!b->key.transmissive && (blend != b->key.blend || cutout != b->key.cutout)) {
