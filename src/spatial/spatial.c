@@ -663,13 +663,14 @@ static void box_spatial_dynamic(
         const SpatialProxy *p = ecs_field(&it, SpatialProxy, 0);
         SpatialPose *pose = ecs_field(&it, SpatialPose, 1);
         const WorldTransform *t = ecs_field(&it, WorldTransform, 2);
+        bool spread = box_transform_spread(world, it.table);
         const ShapeMesh *shape = ecs_field(&it, ShapeMesh, 3);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             vec3 l_min, l_max, min, max;
             bool ui = false;
             WorldTransform buf;
-            const WorldTransform *m = box_transform_world_field(world, &it, t, i, &buf);
+            const WorldTransform *m = box_transform_world_field(world, &it, t, i, spread, &buf);
             if (p[i].item < 0 || p[i].dirty || box_transform_equal(&pose[i].t, m)) {
                 continue;
             }

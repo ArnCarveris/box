@@ -1716,6 +1716,7 @@ static void box_draws_fill_transform(
     const ShapeMesh *shapes = ecs_field(it, ShapeMesh, 0);
     const DrawSlot *slots = ecs_field(it, DrawSlot, 1);
     const WorldTransform *transforms = ecs_field(it, WorldTransform, 2);
+    bool spread = box_transform_spread(it->world, it->table);
     const BoxShadowSlot *shadows = box_draws_box_shadows(it);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -1729,7 +1730,8 @@ static void box_draws_fill_transform(
         }
 
         WorldTransform buf;
-        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i, &buf);
+        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
+            spread, &buf);
         box_render_transform_t *out = box_draws_slot_transform(b, slots[i].slot);
         box_render_transform_t was = *out;
         box_draws_transform(out, t, &shapes[i]);

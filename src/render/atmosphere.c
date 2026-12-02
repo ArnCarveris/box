@@ -469,6 +469,7 @@ static void box_atmos_collect_planets(
     while (ecs_query_next(&it)) {
         const PlanetAtmosphere *values = ecs_field(&it, PlanetAtmosphere, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
@@ -497,7 +498,7 @@ static void box_atmos_collect_planets(
                 l->value = values[i];
                 WorldTransform buf;
                 const WorldTransform *t = box_transform_world_field(
-                    world, &it, transforms, i, &buf);
+                    world, &it, transforms, i, spread, &buf);
                 if (t) {
                     box_dvec3_rel(t->position, p->origin, l->center);
                     l->scale = box_transform_world_scale(t);

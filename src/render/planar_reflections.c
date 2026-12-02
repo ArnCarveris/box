@@ -190,11 +190,13 @@ static void box_planar_collect(
     while (ecs_query_next(&it)) {
         const PlanarReflection *planars = ecs_field(&it, PlanarReflection, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             vec3 normal, at;
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, &buf);
+            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i,
+                spread, &buf);
             glm_vec3_copy(ECS_CONST_CAST(float*, t->basis[1]), normal);
             if (!(glm_vec3_norm(normal) > 1e-12f)) {
                 continue;

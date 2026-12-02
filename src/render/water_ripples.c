@@ -300,10 +300,12 @@ static void box_ripples_sources(
     while (ecs_query_next(&it)) {
         const RippleSource *sources = ecs_field(&it, RippleSource, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i, k;
         for (i = 0; i < it.count; i ++) {
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, &buf);
+            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i,
+                spread, &buf);
             const RippleSource *src = &sources[i];
             if (!t) {
                 continue;
@@ -540,6 +542,7 @@ static void box_ripples_push_flows(
         const WaterFlow *flows = ecs_field(&it, WaterFlow, 1);
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 2);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 3);
+        bool spread = box_transform_spread(world, it.table);
         bool flow_self = ecs_field_is_self(&it, 1), shape_self = ecs_field_is_self(&it, 2);
         for (i = 0; cache && i < it.count; i ++) {
             const WaterFlow *flow = flow_self ? &flows[i] : flows;
@@ -553,7 +556,7 @@ static void box_ripples_push_flows(
             }
 
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i,
+            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, spread,
                 &buf);
             ecs_os_memset_t(&c, 0, box_ripple_candidate_t);
             if (!box_ripples_flow_rect(cache, shape, t, &c, &y) ||
@@ -866,6 +869,7 @@ static void BoxRenderExtractRipples(
     while (ecs_query_next(&fit)) {
         const WaterRipples *ripples = ecs_field(&fit, WaterRipples, 0);
         const WorldTransform *transforms = ecs_field(&fit, WorldTransform, 2);
+        bool spread = box_transform_spread(world, fit.table);
         for (i = 0; i < fit.count; i ++) {
             const WaterRipples *r = &ripples[i];
             ecs_entity_t scene = box_view_scene_field(&fit, 3, i);
@@ -888,7 +892,7 @@ static void BoxRenderExtractRipples(
             }
 
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &fit, transforms, i,
+            const WorldTransform *t = box_transform_world_field(world, &fit, transforms, i, spread,
                 &buf);
             int32_t first = ecs_vec_count(&p->water_ripples);
             box_ripples_field(world, p, l, fit.entities[i], r, t, scene, queue, taken);

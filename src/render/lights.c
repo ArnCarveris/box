@@ -560,6 +560,7 @@ static void box_lights_collect(
     ecs_iter_t it = ecs_query_iter(world, q);
     while (ecs_query_next(&it)) {
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         const Rgb *colors = ecs_field(&it, Rgb, 2);
         int32_t color_step = colors && ecs_field_is_self(&it, 2) ? 1 : 0;
         box_light_scene_t *s = NULL;
@@ -568,7 +569,7 @@ static void box_lights_collect(
         for (i = 0; i < it.count; i ++) {
             WorldTransform buf;
             const WorldTransform *transform = box_transform_world_field(
-                world, &it, transforms, i, &buf);
+                world, &it, transforms, i, spread, &buf);
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
             ecs_entity_t member = box_view_scene_field(&it, 3, i);
             if (!s || member != scene) {

@@ -416,10 +416,11 @@ const WorldTransform* box_transform_world_field(
     const ecs_iter_t *it,
     const WorldTransform *field,
     int32_t row,
+    bool spread,
     WorldTransform *buf)
 {
     const WorldTransform *result = field ? &field[row] : NULL;
-    if (result && box_transform_spread(world, it->table)) {
+    if (result && spread) {
         result = transformSpreadWorld(world, it->entities[row], buf);
     }
 

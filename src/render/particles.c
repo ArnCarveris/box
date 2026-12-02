@@ -1688,6 +1688,7 @@ static void BoxRenderExtractParticles(
     while (ecs_query_next(&qit)) {
         const ParticleEmitter *emitters = ecs_field(&qit, ParticleEmitter, 0);
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
+        bool spread = box_transform_spread(world, qit.table);
         ParticlePlayback *playbacks = ecs_field(&qit, ParticlePlayback, 3);
         const ParticleCurves *curves = ecs_field(&qit, ParticleCurves, 4);
         const ParticleAppearance *looks = ecs_field(&qit, ParticleAppearance, 5);
@@ -1709,7 +1710,7 @@ static void BoxRenderExtractParticles(
         for (i = 0; i < qit.count; i ++) {
             WorldTransform buf, followed;
             const WorldTransform *t = shared ? &transforms[0] :
-                box_transform_world_field(world, &qit, transforms, i, &buf);
+                box_transform_world_field(world, &qit, transforms, i, spread, &buf);
             t = box_render_particles_follow(world, &emitters[i], t, &followed);
             box_particles_light_t light = {
                 .light = lights ? &lights[lights_shared ? 0 : i] : NULL,

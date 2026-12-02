@@ -319,12 +319,14 @@ static void box_fog_collect(
     while (ecs_query_next(&it)) {
         const FogVolume *fogs = ecs_field(&it, FogVolume, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        bool spread = box_transform_spread(world, it.table);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
             box_fog_volume_t *f = ecs_vec_append_t(NULL, &l->fog_volumes, box_fog_volume_t);
             f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
-            box_fog_record(&fogs[i], box_transform_world_field(world, &it, transforms, i, &buf),
+            box_fog_record(&fogs[i],
+                box_transform_world_field(world, &it, transforms, i, spread, &buf),
                 p->time, p->origin, &f->record);
         }
     }

@@ -956,6 +956,7 @@ static void box_reflect_probes(
     while (ecs_query_next(&qit)) {
         const ReflectionProbe *probes = ecs_field(&qit, ReflectionProbe, 0);
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
+        bool spread = box_transform_spread(world, qit.table);
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
             box_reflect_scene_t *s = box_reflect_find(r, box_view_scene_field(&qit, 2, row));
@@ -967,7 +968,7 @@ static void box_reflect_probes(
             box_render_reflection_probe_t was = probe->data;
             WorldTransform buf;
             box_reflect_place(&probe->data, &probes[row],
-                box_transform_world_field(world, &qit, transforms, row, &buf));
+                box_transform_world_field(world, &qit, transforms, row, spread, &buf));
             if (box_reflect_moved(&was, &probe->data)) {
                 box_reflect_queue(probe);
             }
