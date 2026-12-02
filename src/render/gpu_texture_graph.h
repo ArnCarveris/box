@@ -683,6 +683,73 @@ void box_gpu_tg_read_fail(
     box_gpu_texgraphs_t *tg,
     int32_t index);
 
+/** Take an entry out of the LRU list of the cache.
+ *
+ * @param tg The graph state
+ * @param e The entry, in the list
+ */
+void box_gpu_tg_lru_remove(
+    box_gpu_texgraphs_t *tg,
+    box_gpu_tg_entry_t *e);
+
+/** Take a reference to the cached value of a node of a graph: the entry the graph held for the
+ * node, else the entry of its content hash, else a new entry whose stage the caller dispatches.
+ *
+ * A value that depends on a sampled image which only this graph holds moves to the new hash in
+ * place when that image changed, so a sampled animated graph does not make a value per update.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ * @param graph The graph
+ * @param node The node, a materialized static node that is not the output
+ * @param format Format of its stage
+ * @param computed Receives whether the entry has the value, so its stage is not dispatched
+ * @return The entry with a reference for the caller
+ */
+box_gpu_tg_entry_t* box_gpu_tg_cache_take(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg,
+    const box_gpu_tg_graph_t *graph,
+    int32_t node,
+    WGPUTextureFormat format,
+    bool *computed);
+
+/** Release the texture of a cached value and free it, removing it from the cache.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ * @param e The entry, out of the LRU list
+ */
+void box_gpu_tg_entry_free(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg,
+    box_gpu_tg_entry_t *e);
+
+/** Evict the least recently used values no graph holds while the cache holds more than its
+ * budget; the values the graphs hold stay, even over it.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ */
+void box_gpu_tg_cache_evict(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg);
+
+/** Make the entries of an evaluation the ones a graph holds, releasing those it held.
+ *
+ * @param gpu The backend
+ * @param tg The graph state
+ * @param graph The graph
+ * @param entries The entries by node, taken, may be NULL
+ * @param count Nodes in entries
+ */
+void box_gpu_tg_cache_hold(
+    box_gpu_t *gpu,
+    box_gpu_texgraphs_t *tg,
+    box_gpu_tg_graph_t *graph,
+    box_gpu_tg_entry_t **entries,
+    int32_t count);
+
 /** Create the one level storage texture of an intermediate, a cached value or a key image and
  * its view.
  *
