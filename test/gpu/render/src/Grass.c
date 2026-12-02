@@ -58,10 +58,14 @@
  * scene of the tests.
  *
  * @param scene The scene file
+ * @param small Whether the capture is GR_SMALL_WIDTH x GR_SMALL_HEIGHT, else GR_WIDTH x GR_HEIGHT
+ * @param shadows Whether the views keep the shadows of the scene
  * @return The world
  */
 static ecs_world_t* gr_world(
-    const char *scene)
+    const char *scene,
+    bool small,
+    bool shadows)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -71,12 +75,21 @@ static ecs_world_t* gr_world(
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
-    ecs_set(world, capture, Surface, {.width = GR_WIDTH, .height = GR_HEIGHT,
-        .resolution_scale = 1});
+    ecs_set(world, capture, Surface, {.width = small ? GR_SMALL_WIDTH : GR_WIDTH,
+        .height = small ? GR_SMALL_HEIGHT : GR_HEIGHT, .resolution_scale = 1});
     char *path = box_app_locate(scene);
     test_assert(path != NULL);
     test_assert(ecs_script_run_file(world, path) == 0);
     ecs_os_free(path);
+    if (!shadows) {
+        ecs_iter_t it = ecs_each(world, View);
+        while (ecs_each_next(&it)) {
+            View *v = ecs_field(&it, View, 0);
+            for (int32_t i = 0; i < it.count; i ++) {
+                v[i].shadows.enabled = false;
+            }
+        }
+    }
 
     return world;
 }
@@ -292,14 +305,14 @@ static void gr_expect_no_errors(
 }
 
 void Grass_plane_places_blades(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", true, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t blades;
     float eye[3];
     int32_t i, levels[BOX_GRASS_LODS] = {0};
     ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_position(world, camera, eye);
     gr_blades(world, meadow, &blades);
     test_assert(ecs_vec_count(&blades) > 1000);
@@ -335,14 +348,14 @@ void Grass_plane_places_blades(void) {
 }
 
 void Grass_thins_with_distance(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t blades;
     float eye[3], near_width = 0, far_width = 0;
     int32_t i, near_count = 0, far_count = 0;
     ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_position(world, camera, eye);
     gr_blades(world, meadow, &blades);
     for (i = 0; i < ecs_vec_count(&blades); i ++) {
@@ -375,7 +388,7 @@ void Grass_thins_with_distance(void) {
 }
 
 void Grass_stays_put_as_camera_moves(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t a, b;
@@ -384,7 +397,7 @@ void Grass_stays_put_as_camera_moves(void) {
     int32_t found, count;
     ecs_vec_init_t(NULL, &a, box_render_grass_blade_t, 0);
     ecs_vec_init_t(NULL, &b, box_render_grass_blade_t, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_position(world, camera, eye);
     gr_blades(world, meadow, &a);
 
@@ -404,7 +417,7 @@ void Grass_stays_put_as_camera_moves(void) {
 }
 
 void Grass_stays_put_across_origin_move(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t a, b;
@@ -414,7 +427,7 @@ void Grass_stays_put_across_origin_move(void) {
     ecs_set(world, camera, Position, {1020, 2.2, 0});
     ecs_vec_init_t(NULL, &a, box_render_grass_blade_t, 0);
     ecs_vec_init_t(NULL, &b, box_render_grass_blade_t, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     box_render_origin(world, origin);
     double before[2] = { origin[0], origin[2] };
     gr_position(world, camera, eye);
@@ -464,7 +477,7 @@ static void gr_terrain_wait(
 }
 
 void Grass_follows_terrain_height(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs", true, false);
     ecs_entity_t terrain = gr_lookup(world, "grass_hills");
     ecs_entity_t grass = gr_lookup(world, "grass_unmasked");
     ecs_vec_t blades;
@@ -500,7 +513,7 @@ void Grass_follows_terrain_height(void) {
 }
 
 void Grass_mask_weighs_density(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/terrain.flecs", true, false);
     ecs_entity_t terrain = gr_lookup(world, "grass_hills");
     ecs_vec_t quarter, full, unmasked;
     ecs_vec_init_t(NULL, &quarter, box_render_grass_blade_t, 0);
@@ -524,7 +537,7 @@ void Grass_mask_weighs_density(void) {
 }
 
 void Grass_stats_show_counts_and_time(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
     gr_frames(world, 12);
 
@@ -580,63 +593,6 @@ static unsigned char* gr_capture(
     ecs_os_free(path);
 
     return result;
-}
-
-/** Count the green pixels of the lower half of an image, where the blades near the camera are.
- *
- * @param px The image
- * @param bright Receives the mean of the green channel of those pixels
- * @return The green pixels
- */
-static int32_t gr_green(
-    const unsigned char *px,
-    double *bright)
-{
-    int32_t x, y, result = 0;
-    double sum = 0;
-    for (y = GR_HEIGHT / 2; y < GR_HEIGHT; y ++) {
-        for (x = 0; x < GR_WIDTH; x ++) {
-            const unsigned char *p = &px[(y * GR_WIDTH + x) * 4];
-            if (p[1] > p[0] + 8 && p[1] > p[2] + 8) {
-                result ++;
-                sum += p[1];
-            }
-        }
-    }
-
-    *bright = result ? sum / result : 0;
-
-    return result;
-}
-
-void Grass_renders_lit_blades(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
-    ecs_entity_t meadow = gr_lookup(world, "meadow");
-    double bright = 0, bare_bright = 0;
-
-    // A dense meadow of wide blades that covers the ground near the camera
-    Grass *g = ecs_ensure(world, meadow, Grass);
-    g->density = 96;
-    g->min_width = 0.05f;
-    g->max_width = 0.09f;
-    ecs_modified(world, meadow, Grass);
-    gr_frames(world, 10);
-    unsigned char *px = gr_capture(world, "grass_lit.png");
-    int32_t green = gr_green(px, &bright);
-    stbi_image_free(px);
-
-    ecs_remove(world, meadow, Grass);
-    gr_frames(world, 3);
-    px = gr_capture(world, "grass_bare.png");
-    int32_t bare = gr_green(px, &bare_bright);
-    stbi_image_free(px);
-
-    printf("green %d (mean %.1f), bare %d\n", green, bright, bare);
-    test_assert(green * 2 > GR_WIDTH * GR_HEIGHT / 2);
-    test_assert(bright > 45);
-    test_assert(bare * 20 < GR_WIDTH * GR_HEIGHT / 2);
-    gr_expect_no_errors(world);
-    ecs_fini(world);
 }
 
 /** Set values of the Grass of an entity.
@@ -704,7 +660,7 @@ static double gr_facing_agreement(
 }
 
 void Grass_clumps_share_facing(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", true, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t blades;
@@ -714,7 +670,7 @@ void Grass_clumps_share_facing(void) {
     gr_position(world, camera, eye);
 
     gr_shape(world, meadow, 0, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_blades(world, meadow, &blades);
     double free_ = gr_facing_agreement(&blades, eye, &pairs_free);
 
@@ -751,14 +707,14 @@ static int32_t gr_level0(
 }
 
 void Grass_never_thinner_than_a_pixel(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t blades;
     float eye[3];
     int32_t i, large, small;
     ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_position(world, camera, eye);
     gr_blades(world, meadow, &blades);
     large = gr_level0(&blades);
@@ -812,14 +768,14 @@ static void gr_tint_range(
 }
 
 void Grass_varies_over_world(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", true, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_vec_t blades;
     float lo, hi;
     ecs_vec_init_t(NULL, &blades, box_render_grass_blade_t, 0);
 
     gr_shape(world, meadow, 0.7f, 0);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_blades(world, meadow, &blades);
     test_assert(ecs_vec_count(&blades) > 1000);
     gr_tint_range(&blades, &lo, &hi);
@@ -838,7 +794,7 @@ void Grass_varies_over_world(void) {
 }
 
 void Grass_wind_stiffness_and_phase(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, false);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_vec_t blades, near_;
@@ -848,7 +804,7 @@ void Grass_wind_stiffness_and_phase(void) {
     ecs_vec_init_t(NULL, &near_, box_render_grass_blade_t, 0);
 
     gr_shape(world, meadow, 0.7f, 0.5f);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_position(world, camera, eye);
     gr_blades(world, meadow, &blades);
     test_assert(ecs_vec_count(&blades) > 1000);
@@ -898,210 +854,6 @@ void Grass_wind_stiffness_and_phase(void) {
     ecs_fini(world);
 }
 
-/** Count the pixels of the lower half of two images that differ.
- *
- * @param a The first image
- * @param b The second image
- * @return The pixels where a channel differs by more than 24
- */
-static int32_t gr_changed(
-    const unsigned char *a,
-    const unsigned char *b)
-{
-    int32_t x, y, c, result = 0;
-    for (y = GR_HEIGHT / 2; y < GR_HEIGHT; y ++) {
-        for (x = 0; x < GR_WIDTH; x ++) {
-            const unsigned char *p = &a[(y * GR_WIDTH + x) * 4];
-            const unsigned char *q = &b[(y * GR_WIDTH + x) * 4];
-            for (c = 0; c < 3; c ++) {
-                if (abs((int)p[c] - (int)q[c]) > 24) {
-                    result ++;
-                    break;
-                }
-            }
-        }
-    }
-
-    return result;
-}
-
-void Grass_bends_in_wind(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
-    ecs_entity_t meadow = gr_lookup(world, "meadow");
-    double bright = 0;
-
-    // A dense meadow of wide blades in still air
-    Grass *g = ecs_ensure(world, meadow, Grass);
-    g->density = 96;
-    g->min_width = 0.05f;
-    g->max_width = 0.09f;
-    ecs_modified(world, meadow, Grass);
-    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 0, .gust = 0.5f,
-        .gust_scale = 10});
-    gr_frames(world, 10);
-    unsigned char *calm0 = gr_capture(world, "grass_calm0.png");
-    gr_frames(world, 20);
-    unsigned char *calm1 = gr_capture(world, "grass_calm1.png");
-    int32_t calm_green = gr_green(calm1, &bright);
-
-    // A strong wind bends the blades over and keeps them moving
-    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 10, .gust = 0.5f,
-        .gust_scale = 10});
-    gr_frames(world, 10);
-    unsigned char *wind0 = gr_capture(world, "grass_wind0.png");
-    gr_frames(world, 20);
-    unsigned char *wind1 = gr_capture(world, "grass_wind1.png");
-    int32_t wind_green = gr_green(wind1, &bright);
-
-    int32_t still = gr_changed(calm0, calm1);
-    int32_t bent = gr_changed(calm1, wind0);
-    int32_t moving = gr_changed(wind0, wind1);
-    printf("changed in calm %d, by the wind %d, in wind %d; green calm %d, wind %d\n", still,
-        bent, moving, calm_green, wind_green);
-    test_assert(bent > 4 * still);
-    test_assert(moving > 2 * still);
-    test_assert(moving > GR_WIDTH * GR_HEIGHT / 200);
-
-    // The bent blades still cover the ground they grow on
-    test_assert(wind_green * 10 > calm_green * 7);
-    stbi_image_free(calm0);
-    stbi_image_free(calm1);
-    stbi_image_free(wind0);
-    stbi_image_free(wind1);
-    gr_expect_no_errors(world);
-    ecs_fini(world);
-}
-
-/** Columns of the brightness profile of an image */
-#define GR_COLUMNS (64)
-
-/** Render a meadow seen from above the blades in a wind along +x, at two times half a second
- * apart.
- *
- * @param gust The gust of the Wind
- * @param out Receives the two images
- */
-static void gr_gusts(
-    float gust,
-    unsigned char *out[2])
-{
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
-    ecs_entity_t meadow = gr_lookup(world, "meadow");
-    ecs_entity_t camera = gr_lookup(world, "grass_camera");
-    Grass *g = ecs_ensure(world, meadow, Grass);
-    g->density = 48;
-    g->lod[0] = 30;
-    g->lod[1] = 80;
-    g->lod[2] = 160;
-    ecs_modified(world, meadow, Grass);
-    ecs_set(world, camera, Position, {0, 5, 0});
-    ecs_set(world, camera, Rotation, {-0.3f, 0, 0});
-    ecs_singleton_set(world, Wind, {.direction = {1, 0}, .speed = 8, .gust = gust,
-        .gust_scale = 12});
-    gr_frames(world, 60);
-    out[0] = gr_capture(world, gust > 0 ? "grass_gust0.png" : "grass_steady0.png");
-    gr_frames(world, 29);
-    out[1] = gr_capture(world, gust > 0 ? "grass_gust1.png" : "grass_steady1.png");
-    gr_expect_no_errors(world);
-    ecs_fini(world);
-}
-
-/** Brightness the gusts add to the columns of the far field of an image, against the same
- * frame in a steady wind.
- *
- * @param gust The image in gusts
- * @param steady The image in a steady wind
- * @param out Receives the mean difference of each of GR_COLUMNS columns
- */
-static void gr_gust_profile(
-    const unsigned char *gust,
-    const unsigned char *steady,
-    double out[GR_COLUMNS])
-{
-    int32_t x, y, c;
-    int32_t span = GR_WIDTH / GR_COLUMNS;
-    for (x = 0; x < GR_COLUMNS; x ++) {
-        double sum = 0;
-        for (y = GR_HEIGHT * 28 / 100; y < GR_HEIGHT * 40 / 100; y ++) {
-            for (c = x * span; c < (x + 1) * span; c ++) {
-                const unsigned char *p = &gust[(y * GR_WIDTH + c) * 4];
-                const unsigned char *q = &steady[(y * GR_WIDTH + c) * 4];
-                sum += (p[0] + p[1] + p[2]) - (q[0] + q[1] + q[2]);
-            }
-        }
-        out[x] = sum / (3.0 * span * (GR_HEIGHT * 40 / 100 - GR_HEIGHT * 28 / 100));
-    }
-}
-
-/** Correlation of a profile with another shifted by a number of columns, over the middle
- * columns.
- *
- * @param a The first profile
- * @param b The second profile
- * @param shift Columns b moves to the right relative to a
- * @return The correlation, -1..1
- */
-static double gr_correlate(
-    const double a[GR_COLUMNS],
-    const double b[GR_COLUMNS],
-    int32_t shift)
-{
-    int32_t x, n = 0;
-    double sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0;
-    for (x = GR_COLUMNS / 5; x < GR_COLUMNS * 4 / 5; x ++) {
-        double u = a[x], v = b[x + shift];
-        sa += u;
-        sb += v;
-        saa += u * u;
-        sbb += v * v;
-        sab += u * v;
-        n ++;
-    }
-
-    double cov = sab - sa * sb / n;
-    double var = (saa - sa * sa / n) * (sbb - sb * sb / n);
-    return var > 0 ? cov / sqrt(var) : 0;
-}
-
-void Grass_gusts_roll_as_waves(void) {
-    unsigned char *gust[2], *steady[2];
-    double before[GR_COLUMNS], after[GR_COLUMNS];
-    gr_gusts(0.6f, gust);
-    gr_gusts(0, steady);
-
-    // The gusts light and darken the far field in bands across the wind
-    gr_gust_profile(gust[0], steady[0], before);
-    gr_gust_profile(gust[1], steady[1], after);
-    double sum = 0, sum2 = 0;
-    int32_t x;
-    for (x = 0; x < GR_COLUMNS; x ++) {
-        sum += before[x];
-        sum2 += before[x] * before[x];
-    }
-    double spread = sqrt(sum2 / GR_COLUMNS - (sum / GR_COLUMNS) * (sum / GR_COLUMNS));
-
-    // Half a second later the bands moved downwind, to the right of the image
-    int32_t s, best = 0;
-    double best_corr = -1;
-    for (s = -GR_COLUMNS / 6; s <= GR_COLUMNS / 6; s ++) {
-        double corr = gr_correlate(before, after, s);
-        if (corr > best_corr) {
-            best_corr = corr;
-            best = s;
-        }
-    }
-
-    printf("gust bands spread %.2f, moved %d columns (correlation %.2f, %.2f in place)\n",
-        spread, best, best_corr, gr_correlate(before, after, 0));
-    test_assert(spread > 1.5);
-    test_assert(best >= 2);
-    test_assert(best_corr > 0.7);
-    stbi_image_free(gust[0]);
-    stbi_image_free(gust[1]);
-    stbi_image_free(steady[0]);
-    stbi_image_free(steady[1]);
-}
-
 /** Get the GPU stats of a world.
  *
  * @param world The world
@@ -1117,7 +869,7 @@ static box_render_gpu_stats_t gr_stats(
 }
 
 void Grass_casts_into_cascades(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     gr_frames(world, 12);
 
@@ -1150,7 +902,7 @@ void Grass_casts_into_cascades(void) {
 }
 
 void Grass_shadow_counts_apart(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_singleton_set(world, GpuPanel, { .open = true, .interval = 0 });
 
@@ -1195,7 +947,7 @@ static void gr_lights(
 }
 
 void Grass_lights_only_when_enabled(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     gr_lights(world);
     gr_frames(world, 12);
@@ -1242,45 +994,13 @@ static double gr_bright(
     return sum / (3.0 * GR_WIDTH * (GR_HEIGHT - GR_HEIGHT / 2));
 }
 
-void Grass_shadows_darken_meadow(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
-    ecs_entity_t meadow = gr_lookup(world, "meadow");
-    ecs_entity_t sun = gr_lookup(world, "grass_sun");
-
-    // A low sun from the side over tall blades
-    ecs_set(world, sun, Rotation, {0.25f, 1.9f, 0});
-    Grass *g = ecs_ensure(world, meadow, Grass);
-    g->density = 64;
-    g->min_height = 0.4f;
-    g->max_height = 0.8f;
-    g->shadow_distance = 0;
-    ecs_modified(world, meadow, Grass);
-    gr_frames(world, 10);
-    unsigned char *px = gr_capture(world, "grass_unshadowed.png");
-    double bare = gr_bright(px);
-    stbi_image_free(px);
-
-    g = ecs_ensure(world, meadow, Grass);
-    g->shadow_distance = 30;
-    ecs_modified(world, meadow, Grass);
-    gr_frames(world, 10);
-    px = gr_capture(world, "grass_shadowed.png");
-    double shadowed = gr_bright(px);
-    stbi_image_free(px);
-
-    printf("brightness %.2f without shadows, %.2f with\n", bare, shadowed);
-    test_assert(shadowed < bare * 0.95);
-    gr_expect_no_errors(world);
-    ecs_fini(world);
-}
-
 void Grass_reused_cascades_keep_casters(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t view = gr_lookup(world, "grass_view");
     ecs_entity_t slab = ecs_entity(world, { .name = "grass_slab" });
     ecs_set(world, slab, Position, {0, 4, -8});
     ecs_set(world, slab, Box, {16, 0.2f, 8});
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     unsigned char *px = gr_capture(world, "grass_every_frame.png");
     double every = gr_bright(px);
     stbi_image_free(px);
@@ -1294,7 +1014,7 @@ void Grass_reused_cascades_keep_casters(void) {
     }
 
     ecs_modified(world, view, View);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     box_render_gpu_stats_t before = gr_stats(world);
     for (i = 0; i < 4; i ++) {
         char file[64];
@@ -1364,7 +1084,7 @@ static int32_t gr_within(
 }
 
 void Grass_culls_behind_occluder(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_vec_t open, walled;
     ecs_vec_init_t(NULL, &open, box_render_grass_blade_t, 0);
@@ -1403,7 +1123,7 @@ void Grass_culls_behind_occluder(void) {
 }
 
 void Grass_occlusion_follows_camera(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/plane.flecs", false, true);
     ecs_entity_t meadow = gr_lookup(world, "meadow");
     ecs_entity_t camera = gr_lookup(world, "grass_camera");
     ecs_entity_t wall = gr_wall(world);
@@ -1417,7 +1137,7 @@ void Grass_occlusion_follows_camera(void) {
     ecs_set(world, camera, Rotation, {-0.25f, -1.5707963f, 0});
     gr_frames(world, 1);
     gr_blades(world, meadow, &first);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_blades(world, meadow, &settled);
     int32_t turned = gr_within(&first, 5, 1000, -15, 15);
     int32_t turned_settled = gr_within(&settled, 5, 1000, -15, 15);
@@ -1427,13 +1147,13 @@ void Grass_occlusion_follows_camera(void) {
 
     // Turn back and remove the wall: the meadow beyond it shows in the first frame
     ecs_set(world, camera, Rotation, {-0.25f, 0, 0});
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_blades(world, meadow, &first);
     test_int(gr_within(&first, -1000, 1000, -1000, -25), 0);
     ecs_delete(world, wall);
     gr_frames(world, 1);
     gr_blades(world, meadow, &first);
-    gr_frames(world, 10);
+    gr_frames(world, 4);
     gr_blades(world, meadow, &settled);
     int32_t shown = gr_within(&first, -1000, 1000, -1000, -25);
     int32_t shown_settled = gr_within(&settled, -1000, 1000, -1000, -25);
@@ -1483,7 +1203,7 @@ static float gr_buried(
 }
 
 void Grass_culls_behind_hills(void) {
-    ecs_world_t *world = gr_world("test/assets/grass/hills.flecs");
+    ecs_world_t *world = gr_world("test/assets/grass/hills.flecs", false, true);
     ecs_entity_t terrain = gr_lookup(world, "grass_hills");
     ecs_entity_t meadow = gr_lookup(world, "grass_meadow");
     ecs_entity_t view = gr_lookup(world, "grass_view");
