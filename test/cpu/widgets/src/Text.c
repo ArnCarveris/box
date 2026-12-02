@@ -283,4 +283,3 @@ void Text_submit_label(void) {
 
     ecs_fini(world);
 }
-
