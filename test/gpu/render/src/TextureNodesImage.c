@@ -119,11 +119,11 @@ static const TextureStatus* tg_wait(
     for (i = 0; i < TG_FRAMES; i ++) {
         tg_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
@@ -145,11 +145,11 @@ static void tg_ready(
     int32_t revision)
 {
     const TextureStatus *status = tg_wait(world, tex, revision);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error);
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, revision);
 }
 
@@ -657,7 +657,7 @@ void TextureNodesImage_chain_updates(void) {
     test_int(after.texture_graph_misses - before.texture_graph_misses, 1);
     test_int(after.texture_graph_cached, before.texture_graph_cached);
     test_int(after.compiles, before.compiles);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 1);
 
     texels = tg_read(world, tex, 8, 8);
@@ -847,7 +847,7 @@ void TextureNodesImage_cycle_fails(void) {
     ecs_set(world, b, TextureGraph, {.output = back, .width = 8, .height = 8,
         .format = GraphHdr});
     const TextureStatus *status = tg_wait(world, b, 2);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     if (!strstr(status->error, "cycle")) {
         printf("error: %s\n", status->error);
@@ -856,7 +856,7 @@ void TextureNodesImage_cycle_fails(void) {
     test_assert(strstr(status->error, "cycle") != NULL);
     tg_frames(world, 3);
     status = ecs_get(world, a, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "cycle") != NULL);
 
@@ -865,17 +865,17 @@ void TextureNodesImage_cycle_fails(void) {
     ecs_set(world, own, TexImage, {.texture = self});
     ecs_set(world, self, TextureGraph, {.output = own, .width = 8, .height = 8});
     status = tg_wait(world, self, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(strstr(status->error, "cycle") != NULL);
     ecs_log_set_level(-1);
 
     ecs_set(world, b, TextureGraph, {.output = constant, .width = 8, .height = 8,
         .format = GraphHdr});
     status = tg_wait(world, b, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     tg_frames(world, 3);
     status = tg_wait(world, a, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     ecs_fini(world);
 }
 
@@ -895,9 +895,9 @@ void TextureNodesImage_loading_holds(void) {
         tg_frames(world, 1);
         const TextureStatus *status = ecs_get(world, tex, TextureStatus);
         test_assert(status != NULL);
-        test_int(status->state, TextureLoading);
+        test_int(status->state, LoadPending);
         test_int(status->revision, 0);
-        test_int(ecs_get(world, source, TextureStatus)->state, TextureLoading);
+        test_int(ecs_get(world, source, TextureStatus)->state, LoadPending);
         test_assert(ecs_get(world, tex, Texture) == NULL);
         test_bool(box_render_texture_graph_read(world, tex, 0, tg_ticket ++), false);
     }
@@ -923,7 +923,7 @@ void TextureNodesImage_failure_names_texture(void) {
     ecs_entity_t tex = ti_graph(world, missing, 0, AddressWrap, true, 8, 8, DomainPlane,
         GraphHdr, NULL);
     const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     if (!strstr(status->error, "missing_image")) {
         printf("error: %s\n", status->error);
@@ -935,13 +935,13 @@ void TextureNodesImage_failure_names_texture(void) {
     ecs_entity_t other = ti_graph(world, plain, 0, AddressWrap, true, 8, 8, DomainPlane,
         GraphHdr, NULL);
     status = tg_wait(world, other, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(strstr(status->error, "not_a_texture") != NULL);
 
     ecs_entity_t none = ti_graph(world, 0, 0, AddressWrap, true, 8, 8, DomainPlane, GraphHdr,
         NULL);
     status = tg_wait(world, none, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(strstr(status->error, "no texture") != NULL);
     ecs_log_set_level(-1);
     ecs_fini(world);

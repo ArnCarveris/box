@@ -1245,7 +1245,7 @@ void TextSpans_variant_bold_face(void) {
     spans_set(world, e, (TextSpan[]){{ 0, 3, {0}, .bold = true, .keep_color = true }}, 1);
     spans_settle(world);
 
-    test_int(spans_font_state(world, bold), FontReady);
+    test_int(spans_font_state(world, bold), LoadReady);
     float word = spans_face_width(world, bold, "abc");
     spans_near(spans_caret(world, e, 3).x - spans_caret(world, e, 0).x, word);
     spans_near(ecs_get(world, e, TextBounds)->width,
@@ -1347,13 +1347,13 @@ void TextSpans_variant_loading_falls_back(void) {
     spans_watch_layouts(world, plain, &layouts);
 
     spans_set(world, e, (TextSpan[]){{ 0, 4, {0}, .bold = true, .keep_color = true }}, 1);
-    test_int(spans_font_state(world, bold), FontLoading);
+    test_int(spans_font_state(world, bold), LoadPending);
     spans_near(ecs_get(world, e, TextBounds)->width, regular + 4 * SPANS_BOLD);
     spans_face_expect(world, e, font, true, false);
 
     /* A headless frame waits for the load of the variant, which lays the Text out again */
     ecs_progress(world, 0);
-    test_int(spans_font_state(world, bold), FontReady);
+    test_int(spans_font_state(world, bold), LoadReady);
     spans_face_expect(world, e, bold, false, false);
     spans_near(ecs_get(world, e, TextBounds)->width, spans_face_width(world, bold, "abcd"));
 
@@ -1379,7 +1379,7 @@ void TextSpans_variant_failed_keeps_fallback(void) {
 
     const FontStatus *status = ecs_get(world, bold, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     spans_face_expect(world, e, font, true, false);
     spans_near(ecs_get(world, e, TextBounds)->width, regular + 4 * SPANS_BOLD);
@@ -1397,7 +1397,7 @@ void TextSpans_variant_lazy(void) {
     spans_set(world, e, (TextSpan[]){{ 0, 5, { 255, 0, 0, 255 } }}, 1);
     spans_settle(world);
 
-    test_int(spans_font_state(world, font), FontReady);
+    test_int(spans_font_state(world, font), LoadReady);
     test_int(spans_font_state(world, bold), -1);
     test_int(spans_font_state(world, italic), -1);
     test_int(spans_font_state(world, both), -1);
@@ -1653,7 +1653,7 @@ void TextSpans_variant_file_change(void) {
     /* The file of the variant changes: it loads again and its texts lay out with the new face */
     spans_copy_font(SPANS_FONT_BOLD_ITALIC, path, 1000000100);
     spans_settle(world);
-    test_int(ecs_get(world, bold, FontStatus)->state, FontReady);
+    test_int(ecs_get(world, bold, FontStatus)->state, LoadReady);
     test_int(ecs_get(world, bold, FontStatus)->revision, 2);
     test_assert(layouts > 0);
     spans_face_expect(world, e, bold, false, false);

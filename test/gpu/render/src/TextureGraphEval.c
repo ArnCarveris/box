@@ -155,11 +155,11 @@ static const TextureStatus* tg_wait(
     for (i = 0; i < TG_FRAMES; i ++) {
         tg_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
@@ -394,7 +394,7 @@ static void tg_constant_in(
     ecs_entity_t tex = tg_constant(world, value, 8, 4, domain, GraphLinear);
     const TextureStatus *status = tg_wait(world, tex, 1);
     int32_t x, y;
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_int(ecs_get(world, tex, Texture)->width, 8);
     test_int(ecs_get(world, tex, Texture)->height, 4);
@@ -435,7 +435,7 @@ static void tg_coords_in(
     ecs_set(world, uv, TexCoords, {.scale = 1});
     ecs_set(world, tex, TextureGraph, {.output = uv, .width = w, .height = h,
         .domain = domain, .format = GraphHdr});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, w, h);
     for (y = 0; y < h; y ++) {
@@ -481,7 +481,7 @@ static void tg_math_in(
     TextureGraph *graph = ecs_get_mut(world, tex, TextureGraph);
     graph->domain = domain;
     ecs_modified(world, tex, TextureGraph);
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, w, h);
     for (y = 0; y < h; y ++) {
@@ -524,7 +524,7 @@ void TextureGraphEval_color_encoded(void) {
     const float value[4] = {0.5f, 0.2f, 1.0f, 0.5f};
     float expect[4] = {tg_srgb(0.5f), tg_srgb(0.2f), 1.0f, 0.5f};
     ecs_entity_t tex = tg_constant(world, value, 4, 4, DomainPlane, GraphColor);
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, 4, 4);
     tg_expect(texels, 4, 0, 0, expect, TG_TOLERANCE_8);
@@ -540,7 +540,7 @@ void TextureGraphEval_single_channel(void) {
     const float value[4] = {0.6f, 0.9f, 0.1f, 0.5f};
     const float expect[4] = {0.6f, 0, 0, 1};
     ecs_entity_t tex = tg_constant(world, value, 8, 8, DomainPlane, GraphSingle);
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, 8, 8);
     tg_expect(texels, 8, 0, 0, expect, TG_TOLERANCE_8);
@@ -562,7 +562,7 @@ void TextureGraphEval_node_readback(void) {
     ecs_entity_t scaled = ecs_lookup(world, "graph_math.scaled");
     test_assert(tex != 0);
     test_assert(scaled != 0);
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, scaled, w, h);
     for (y = 0; y < h; y ++) {
@@ -577,7 +577,7 @@ void TextureGraphEval_node_readback(void) {
     }
 
     ecs_os_free(texels);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 1);
     ecs_fini(world);
 }
@@ -617,7 +617,7 @@ void TextureGraphEval_scalar_node_readback(void) {
     ecs_set_id(world, splat, splat_c, ECS_SIZEOF(TgSplat), &p);
     ecs_set(world, tex, TextureGraph, {.output = splat, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *image = tg_read(world, tex, 0, w, h);
     float *values = tg_read(world, tex, scalar, w, h);
@@ -665,7 +665,7 @@ void TextureGraphEval_neighbourhood_materialized(void) {
     ecs_set_id(world, shift, shift_c, ECS_SIZEOF(TgShift), &s);
     ecs_set(world, tex, TextureGraph, {.output = shift, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 1);
     test_int(after.texture_graph_dispatches - before.texture_graph_dispatches, 2);
@@ -706,13 +706,13 @@ void TextureGraphEval_param_edit_no_recompile(void) {
     ecs_entity_t constant, math;
     ecs_entity_t tex = tg_scaled(world, &constant, &math, value, GraphHdr);
     const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_bool(box_render_gpu_stats(world, &before), true);
 
     ecs_set(world, constant, TexConstant, {.value = {1.0f, 0.5f, 0.0f, 1.0f}});
     status = tg_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);
@@ -742,7 +742,7 @@ void TextureGraphEval_structure_edit_recompiles(void) {
     box_render_gpu_stats_t before, after;
     ecs_entity_t constant, math;
     ecs_entity_t tex = tg_scaled(world, &constant, &math, value, GraphHdr);
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &before), true);
 
     TexMultiply *m = ecs_get_mut(world, math, TexMultiply);
@@ -753,7 +753,7 @@ void TextureGraphEval_structure_edit_recompiles(void) {
     m->b_value[3] = 0.5f;
     ecs_modified(world, math, TexMultiply);
     const TextureStatus *status = tg_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_assert(after.compiles > before.compiles);
@@ -782,12 +782,12 @@ void TextureGraphEval_shared_structure(void) {
     box_render_gpu_stats_t first, second;
     ecs_entity_t a_constant, a_math, b_constant, b_math;
     ecs_entity_t a = tg_scaled(world, &a_constant, &a_math, a_value, GraphHdr);
-    test_int(tg_wait(world, a, 1)->state, TextureReady);
+    test_int(tg_wait(world, a, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &first), true);
     test_int(first.texture_graph_programs, 1);
 
     ecs_entity_t b = tg_scaled(world, &b_constant, &b_math, b_value, GraphHdr);
-    test_int(tg_wait(world, b, 1)->state, TextureReady);
+    test_int(tg_wait(world, b, 1)->state, LoadReady);
     test_bool(box_render_gpu_stats(world, &second), true);
     test_int(second.compiles, first.compiles);
     test_int(second.texture_graph_programs, 1);
@@ -832,14 +832,14 @@ void TextureGraphEval_compile_failure_reports_node(void) {
     ecs_set_id(world, broken, broken_c, ECS_SIZEOF(TgBroken), &bad);
     ecs_set(world, tex, TextureGraph, {.output = uv, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     ecs_set(world, tex, TextureGraph, {.output = broken, .width = w, .height = h,
         .format = GraphHdr});
     ecs_log_set_level(-4);
     const TextureStatus *status = tg_wait(world, tex, 2);
     ecs_log_set_level(-1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 1);
     test_assert(status->error != NULL);
     if (!strstr(status->error, "broken_node") || !strstr(status->error, "failing")) {
@@ -870,14 +870,14 @@ void TextureGraphEval_status_transitions(void) {
         tg_frames(world, 1);
         const TextureStatus *status = ecs_get(world, tex, TextureStatus);
         test_assert(status != NULL);
-        test_int(status->state, TextureLoading);
+        test_int(status->state, LoadPending);
         test_int(status->revision, 0);
         test_assert(ecs_get(world, tex, Texture) == NULL);
     }
 
     test_bool(box_render_gpu_compile_delivery(world, BOX_RENDER_COMPILE_AT_ONCE), true);
     const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_int(ecs_get(world, tex, Texture)->width, 16);
     test_int(ecs_get(world, tex, Texture)->height, 8);
@@ -889,11 +889,11 @@ void TextureGraphEval_status_transitions(void) {
     ecs_set(world, constant, TexConstant, {.value = {0.5f, 0.5f, 0.5f, 1.0f}});
     ecs_progress(world, 1.0f / 60);
     status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureLoading);
+    test_int(status->state, LoadPending);
     test_int(status->revision, 1);
     box_render_sync(world);
     status = tg_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     tg_frames(world, 3);
     test_int(ecs_get(world, tex, TextureStatus)->revision, 2);
@@ -912,7 +912,7 @@ void TextureGraphEval_material_samples_graph(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 32, .height = 32, .write_to_file = "graph.png",
         .resolution_scale = 1});
-    test_int(tg_wait(world, image, 1)->state, TextureReady);
+    test_int(tg_wait(world, image, 1)->state, LoadReady);
     tg_frames(world, 3);
     box_render_gpu_stats_t stats;
     test_bool(box_render_gpu_stats(world, &stats), true);
@@ -987,7 +987,7 @@ static void tg_blocks_match(
     ecs_entity_t tex = tg_blocks(world, blocks, 0, width, height, DomainPlane);
     int32_t count = width * height, i, outliers = 0;
     int32_t tones = blocks->tones;
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     TextureGenLayer layer = {
         .kind = GenBlocks, .seed = blocks->layer_seed, .tones = blocks->tones,
@@ -1113,9 +1113,9 @@ void TextureGraphEval_blocks_tiling(void) {
     ecs_set_ptr(world, shifted_node, TexBlocks, &value);
     ecs_set(world, shifted, TextureGraph, {.output = shifted_node, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tg_wait(world, plain, 1)->state, TextureReady);
-    test_int(tg_wait(world, repeated, 1)->state, TextureReady);
-    test_int(tg_wait(world, shifted, 1)->state, TextureReady);
+    test_int(tg_wait(world, plain, 1)->state, LoadReady);
+    test_int(tg_wait(world, repeated, 1)->state, LoadReady);
+    test_int(tg_wait(world, shifted, 1)->state, LoadReady);
 
     float *a = tg_read(world, plain, 0, w, h);
     float *b = tg_read(world, repeated, 0, w, h);
@@ -1160,7 +1160,7 @@ void TextureGraphEval_blocks_sphere_error(void) {
     ecs_log_set_level(-4);
     ecs_entity_t tex = tg_blocks(world, &blocks, 0, 32, 16, DomainSphere);
     const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     if (!strstr(status->error, "blocks_node") || !strstr(status->error, "DomainPlane")) {
         printf("error: %s\n", status->error);
@@ -1328,7 +1328,7 @@ static void tg_ramp_in(
         TG_RAMP_KEYS)});
     ecs_set(world, tex, TextureGraph, {.output = ramp, .width = w, .height = h,
         .domain = domain, .format = GraphColor});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
     tg_ramp_expect(world, tex, domain, w, h, 1, keys, 3);
     ecs_fini(world);
 }
@@ -1357,7 +1357,7 @@ void TextureGraphEval_ramp_linear_value(void) {
         TG_RAMP_KEYS)});
     ecs_set(world, tex, TextureGraph, {.output = ramp, .width = w, .height = 1,
         .format = GraphHdr});
-    test_int(tg_wait(world, tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tg_read(world, tex, 0, w, 1);
     for (x = 0; x < w; x ++) {
@@ -1376,7 +1376,7 @@ void TextureGraphEval_ramp_linear_value(void) {
     ecs_os_free(texels);
 
     ecs_set(world, ramp, TexRamp, {.input_value = 0.5f});
-    test_int(tg_wait(world, tex, 2)->state, TextureReady);
+    test_int(tg_wait(world, tex, 2)->state, LoadReady);
     texels = tg_read(world, tex, 0, w, 1);
     float gray = powf((0.5f + 0.055f) / 1.055f, 2.4f);
     const float expect[4] = {gray, gray, gray, 1};
@@ -1443,7 +1443,7 @@ void TextureGraphEval_curve_values(void) {
                 .format = GraphHdr});
         }
 
-        test_int(tg_wait(world, tex, i + 1)->state, TextureReady);
+        test_int(tg_wait(world, tex, i + 1)->state, LoadReady);
         if (!i) {
             test_bool(box_render_gpu_stats(world, &before), true);
         }
@@ -1479,8 +1479,8 @@ void TextureGraphEval_keys_edit_no_recompile(void) {
     ecs_set(world, ramp_tex, TextureGraph, {.output = ramp, .width = w, .height = 1});
     ecs_set(world, curve_tex, TextureGraph, {.output = splat, .width = w, .height = 1,
         .format = GraphHdr});
-    test_int(tg_wait(world, ramp_tex, 1)->state, TextureReady);
-    test_int(tg_wait(world, curve_tex, 1)->state, TextureReady);
+    test_int(tg_wait(world, ramp_tex, 1)->state, LoadReady);
+    test_int(tg_wait(world, curve_tex, 1)->state, LoadReady);
 
     /* Reading the curve node materializes it once, which compiles the stages of the new cut */
     tg_curve_expect(world, curve_tex, curve, &ecs_get(world, curve, TexCurve)->curve, w, 1);
@@ -1489,18 +1489,18 @@ void TextureGraphEval_keys_edit_no_recompile(void) {
     const TextureGenKey keys[] = { TG_RAMP_KEYS };
     ecs_set(world, ramp, TexRamp, {.input = scalar, .keys = BOX_VEC_VIEW(TextureGenKey,
         TG_RAMP_KEYS)});
-    test_int(tg_wait(world, ramp_tex, 2)->state, TextureReady);
+    test_int(tg_wait(world, ramp_tex, 2)->state, LoadReady);
     tg_ramp_expect(world, ramp_tex, DomainPlane, w, 1, 1, keys, 3);
 
     const TextureGenKey edited[] = {{0.1f, {10, 20, 30}}, {0.9f, {250, 240, 230}}};
     ecs_set(world, ramp, TexRamp, {.input = scalar, .keys = BOX_VEC_VIEW(TextureGenKey,
         {0.1f, {10, 20, 30}}, {0.9f, {250, 240, 230}})});
-    test_int(tg_wait(world, ramp_tex, 3)->state, TextureReady);
+    test_int(tg_wait(world, ramp_tex, 3)->state, LoadReady);
     tg_ramp_expect(world, ramp_tex, DomainPlane, w, 1, 1, edited, 2);
 
     ecs_set(world, curve, TexCurve, {.input = scalar, .curve = {.kind = CurveCatmullRom,
         .keys = BOX_CURVE_KEYS({0.1f, 0.5f}, {0.4f, 0.2f}, {0.6f, 0.8f}, {0.9f, 0.3f})}});
-    test_int(tg_wait(world, curve_tex, 2)->state, TextureReady);
+    test_int(tg_wait(world, curve_tex, 2)->state, LoadReady);
     tg_curve_expect(world, curve_tex, curve, &ecs_get(world, curve, TexCurve)->curve, w, 1);
 
     test_bool(box_render_gpu_stats(world, &after), true);
@@ -1527,7 +1527,7 @@ void TextureGraphEval_ramp_too_many_keys(void) {
     ecs_modified(world, ramp, TexRamp);
     ecs_set(world, tex, TextureGraph, {.output = ramp, .width = 8, .height = 1});
     const TextureStatus *status = tg_wait(world, tex, 1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "more than 32") != NULL);
     ecs_fini(world);

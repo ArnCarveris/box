@@ -103,21 +103,21 @@ static void ti_wait(
     for (i = 0; i < TI_FRAMES; i ++) {
         ti_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error);
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, revision);
 }
 

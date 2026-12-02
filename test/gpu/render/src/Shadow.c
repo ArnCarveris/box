@@ -285,12 +285,12 @@ static ecs_entity_t shadow_normal_map(
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = file});
     int32_t frames = 0;
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     ecs_os_free(file);
 
     return tex;
@@ -936,13 +936,13 @@ static unsigned char* cutout_shadow_render(
     ecs_set(world, e, Surface, {.width = 64, .height = 64,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     int32_t frames = 0;
-    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     ecs_progress(world, 0);
     box_render_sync(world);
     ecs_progress(world, 0);

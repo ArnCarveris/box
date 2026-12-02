@@ -201,7 +201,7 @@ void MeshGraph_graph_300(
 
     bench_mg_run(b, world, roots);
     const MeshGraphStatus *status = ecs_get(world, prefab, MeshGraphStatus);
-    bench_counter(b, "ready", status && status->state == MeshGraphReady ? 1.0 : 0.0);
+    bench_counter(b, "ready", status && status->load.state == LoadReady ? 1.0 : 0.0);
     bench_counter(b, "triangles", status ? (double)status->triangles : 0.0);
     ecs_fini(world);
 }

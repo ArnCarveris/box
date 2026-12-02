@@ -494,12 +494,12 @@ void ShadowCache_texture_reload_renders_its_tile(void) {
     ecs_set(s.world, quad, AlphaCutoff, {0.5f});
     ecs_set(s.world, quad, PbrTextures, {.albedo = tex});
     cache_first(&s);
-    while (frames < 100 && ecs_get(s.world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(s.world, tex, TextureStatus)->state == LoadPending) {
         cache_frame(s.world);
         frames ++;
     }
 
-    test_int(ecs_get(s.world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(s.world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(s.world, tex, TextureStatus)->revision, 1);
     cache_frame(s.world);
     cache_none(s.world);
@@ -512,7 +512,7 @@ void ShadowCache_texture_reload_renders_its_tile(void) {
         cache_frame(s.world);
     }
 
-    test_int(ecs_get(s.world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(s.world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(s.world, tex, TextureStatus)->revision, 2);
     cache_frame(s.world);
     test_assert(box_render_gpu_stats(s.world, &after));

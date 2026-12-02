@@ -866,7 +866,7 @@ void Emitter_sound_not_ready(void) {
     emitter_log(world, &emitter_log_a, e);
     emitter_run(world, 30, AUDIO_DT, &emitter_log_a, NULL);
     audio_log_stop();
-    test_int(ecs_get(world, file, SoundStatus)->state, SoundFailed);
+    test_int(ecs_get(world, file, SoundStatus)->load.state, LoadFailed);
     test_int(emitter_log_a.count, 0);
     test_int(emitter_state(world, e)->plays, 0);
     test_assert(emitter_state(world, e)->skipped >= 8);
@@ -884,7 +884,7 @@ void Emitter_sound_not_ready(void) {
     emitter_edit(world, e)->sound = file;
     ecs_modified(world, e, AudioEmitter);
     emitter_run(world, 30, AUDIO_DT, &emitter_log_a, NULL);
-    test_int(ecs_get(world, file, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, file, SoundStatus)->load.state, LoadReady);
     test_assert(emitter_log_a.count >= 5);
     test_assert(audio_peak(audio_tap_l, 0, audio_tap_count) > 0.1f);
     ecs_fini(world);
@@ -1049,7 +1049,7 @@ void Emitter_script(void) {
     test_flt(ecs_get(world, ecs_lookup(world, "cellar"), AudioEmitter)->extents[2], 3);
     test_flt(ecs_get(world, ecs_lookup(world, "cricket"), AudioEmitter)->volume_max, 1);
     audio_run(world, 180);
-    test_int(ecs_get(world, ecs_lookup(world, "drip"), SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, ecs_lookup(world, "drip"), SoundStatus)->load.state, LoadReady);
     for (i = 0; i < 5; i ++) {
         const AudioEmitterState *s = emitter_state(world, ecs_lookup(world, names[i]));
         if (s->plays == 0) {

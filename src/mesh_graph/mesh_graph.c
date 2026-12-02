@@ -627,8 +627,6 @@ static void box_mesh_register(
 
     ecs_set_name_prefix(world, "MeshValue");
     BOX_MESH_COMPONENT(world, MeshValueType, "ValueType");
-    ecs_set_name_prefix(world, "MeshGraph");
-    BOX_MESH_COMPONENT(world, MeshGraphState, "State");
     ecs_set_name_prefix(world, "MeshBranch");
     BOX_MESH_COMPONENT(world, MeshBranchDistribution, "BranchDistribution");
     ecs_set_name_prefix(world, "MeshEnvelope");
@@ -679,7 +677,7 @@ static void box_mesh_register(
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);
 
-    box_owned_hooks(world, MeshGraphStatus, BOX_OWNED_STR(MeshGraphStatus, error));
+    box_owned_hooks(world, MeshGraphStatus, BOX_OWNED_STR(MeshGraphStatus, load.error));
     box_owned_hooks(world, MeshMerge, BOX_OWNED_VEC(MeshMerge, inputs, ecs_entity_t));
     box_owned_hooks(world, MeshDetail, BOX_OWNED_VEC(MeshDetail, levels, ecs_entity_t));
     box_owned_hooks(world, MeshNodePort, BOX_OWNED_STR(MeshNodePort, name));

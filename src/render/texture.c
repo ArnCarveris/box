@@ -553,7 +553,7 @@ static void box_render_texture_graph_outcome(
             ? flecs_asprintf("texture graph '%s': node '%s': %s", name, node_name, r->error)
             : flecs_asprintf("texture graph '%s': %s", name, r->error);
         ecs_err("%s", error);
-        box_texture_status(world, tex->entity, TextureFailed, revision, error);
+        box_texture_status(world, tex->entity, LoadFailed, revision, error);
         ecs_os_free(error);
         ecs_os_free(node_name);
         ecs_os_free(name);
@@ -565,7 +565,7 @@ static void box_render_texture_graph_outcome(
     box_texture_readback_touch(t, tex->entity);
     ecs_set(world, tex->entity, Texture, {
         .width = tex->graph->width, .height = tex->graph->height });
-    box_texture_status(world, tex->entity, TextureReady, revision + 1, NULL);
+    box_texture_status(world, tex->entity, LoadReady, revision + 1, NULL);
 done:
     return;
 }

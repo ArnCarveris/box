@@ -1226,7 +1226,7 @@ static uint32_t box_audio_seq_sound(
     int32_t channels = pcm && pcm->channels > 0 ? pcm->channels : 1;
     AudioTrackState *ts = ecs_get_mut(world, v->track, AudioTrackState);
     uint32_t result = alive ? box_audio_sound_of(world, state, sound) : 0;
-    *frames = sample && sample->state == SoundReady ? (double)sample->frames :
+    *frames = sample && sample->state == LoadReady ? (double)sample->frames :
         pcm ? (double)(ecs_vec_count(&pcm->samples) / channels) : 0.0;
     *rate = sample && sample->sample_rate > 0 ? (double)sample->sample_rate :
         pcm && pcm->sample_rate > 0 ? (double)pcm->sample_rate : (double)state->rate;

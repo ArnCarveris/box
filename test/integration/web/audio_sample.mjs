@@ -230,17 +230,18 @@ async function main() {
     const member = async (entity, component, name) => {
       const out = await evaluate(shell(`get ${entity} box.audio.${component}`));
       try {
-        return JSON.stringify(JSON.parse(out)[component][name]);
+        return JSON.stringify(name.split('.').reduce((v, key) => v[key],
+          JSON.parse(out)[component]));
       } catch {
         return out;
       }
     };
-    const soundState = (entity) => member(entity, 'SoundStatus', 'state');
+    const soundState = (entity) => member(entity, 'SoundStatus', 'load.state');
 
     const toneState = await soundState('tone');
-    console.log(`tone: SoundStatus.state ${toneState}, ` +
+    console.log(`tone: SoundStatus.load.state ${toneState}, ` +
       `rate ${await member('tone', 'SoundStatus', 'sample_rate')}`);
-    expect(toneState === '"SoundReady"', 'the preloaded WAV did not decode');
+    expect(toneState === '"LoadReady"', 'the preloaded WAV did not decode');
 
     for (const type of ['mousePressed', 'mouseReleased']) {
       await send('Input.dispatchMouseEvent',
@@ -281,7 +282,7 @@ async function main() {
       await evaluate(shell(`script_write long_${name}_script ` + JSON.stringify(
         `using box.audio\nlong_${name} {\n  SoundFile: {path: "test/assets/audio/${file}"}\n}\n`)));
       const ready = await waitFor(`${shell(`get long_${name} box.audio.SoundStatus`)}` +
-        `.includes('SoundReady')`, 5000);
+        `.includes('LoadReady')`, 5000);
       await sleep(500);
       const during = await evaluate(longestFrame(start));
       console.log(`decode of 2 s stereo ${name.toUpperCase()}: longest frame ` +

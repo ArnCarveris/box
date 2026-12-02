@@ -292,12 +292,12 @@ void box_mesh_graphs_build(
  * @param world The world or a stage
  * @param r The record
  * @param state The state
- * @param error Why it failed, NULL unless state is MeshGraphFailed
+ * @param error Why it failed, NULL unless state is LoadFailed
  */
 void box_mesh_graph_status(
     ecs_world_t *world,
     const box_mg_record_t *r,
-    MeshGraphState state,
+    LoadState state,
     const char *error);
 
 /** Find the output record of a node, adding it when there is none.

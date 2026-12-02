@@ -107,7 +107,7 @@ void Readiness_texture_wait_timeout_warns(void)
     test_int(hold_started, 1);
     ecs_entity_t tex = ecs_entity(world, { .name = "stuck_texture" });
     ecs_set(world, tex, TexturePath, { .path = "test/integration/visual/assets/checker.png" });
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
 
     int32_t level = ecs_log_set_level(-1);
     bool colors = ecs_log_enable_colors(false);
@@ -133,7 +133,7 @@ void Readiness_texture_wait_timeout_warns(void)
     test_assert(strstr(warnings, "1 decode(s) in flight") != NULL);
     test_assert(strstr(warnings, "1 texture load(s) not applied yet (stuck_texture "
         "test/integration/visual/assets/checker.png)\n") != NULL);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
 
     ecs_os_ainc(&hold_release);
     ecs_fini(world);
@@ -159,7 +159,7 @@ void Readiness_text_wait_timeout_warns(void)
     ecs_set(world, font, Font, { .path = "test/assets/fonts/B612-Regular.ttf" });
     ecs_entity_t label = ecs_new(world);
     ecs_set(world, label, Text, { .value = "ready?", .size = 16, .font = font });
-    test_int(ecs_get(world, font, FontStatus)->state, FontLoading);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadPending);
 
     int32_t level = ecs_log_set_level(-1);
     bool colors = ecs_log_enable_colors(false);
@@ -184,7 +184,7 @@ void Readiness_text_wait_timeout_warns(void)
     test_int(count, 2);
     test_assert(strstr(warnings, "1 font load(s) not applied yet (stuck_font "
         "test/assets/fonts/B612-Regular.ttf)\n") != NULL);
-    test_int(ecs_get(world, font, FontStatus)->state, FontLoading);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadPending);
 
     ecs_os_ainc(&hold_release);
     ecs_fini(world);
@@ -212,7 +212,7 @@ void Readiness_ready_frame_does_not_warn(void)
     ecs_log_enable_colors(colors);
 
     test_assert(strstr(warnings, "wait timed out") == NULL);
-    test_assert(ecs_get(world, tex, TextureStatus)->state != TextureLoading);
+    test_assert(ecs_get(world, tex, TextureStatus)->state != LoadPending);
 
     ecs_fini(world);
 }
@@ -283,7 +283,7 @@ void Readiness_decoded_texture_completes_past_held_job(void)
     ecs_log_enable_colors(colors);
 
     test_assert(strstr(warnings, "wait timed out") == NULL);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(box_jobs_running(world), 1);
     test_int(box_jobs_pending(world), 1);
 
@@ -304,7 +304,7 @@ void Readiness_async_loads_texture_frame_does_not_wait(void)
     test_int(box_job_submit(world, &(box_job_desc_t){ .work = WorkHold }), 0);
     wait_hold_started();
     ecs_entity_t tex = gen_texture(world);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
 
     int32_t level = ecs_log_set_level(-1);
     bool colors = ecs_log_enable_colors(false);
@@ -321,20 +321,20 @@ void Readiness_async_loads_texture_frame_does_not_wait(void)
 
     test_assert(strstr(warnings, "wait timed out") == NULL);
     test_int(box_jobs_running(world), 1);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
 
     ecs_os_ainc(&hold_release);
     int32_t i;
     for (i = 0; i < 5000; i ++) {
         ecs_progress(world, 0);
-        if (ecs_get(world, tex, TextureStatus)->state != TextureLoading) {
+        if (ecs_get(world, tex, TextureStatus)->state != LoadPending) {
             break;
         }
 
         ecs_sleepf(0.001);
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(box_jobs_running(world), 0);
 
     ecs_fini(world);
@@ -356,7 +356,7 @@ void Readiness_async_loads_text_frame_does_not_wait(void)
     ecs_set(world, font, Font, { .path = "test/assets/fonts/B612-Regular.ttf" });
     ecs_entity_t label = ecs_new(world);
     ecs_set(world, label, Text, { .value = "later", .size = 16, .font = font });
-    test_int(ecs_get(world, font, FontStatus)->state, FontLoading);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadPending);
 
     int32_t level = ecs_log_set_level(-1);
     bool colors = ecs_log_enable_colors(false);
@@ -373,20 +373,20 @@ void Readiness_async_loads_text_frame_does_not_wait(void)
 
     test_assert(strstr(warnings, "wait timed out") == NULL);
     test_int(box_jobs_running(world), 1);
-    test_int(ecs_get(world, font, FontStatus)->state, FontLoading);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadPending);
 
     ecs_os_ainc(&hold_release);
     int32_t i;
     for (i = 0; i < 5000; i ++) {
         ecs_progress(world, 0);
-        if (ecs_get(world, font, FontStatus)->state != FontLoading) {
+        if (ecs_get(world, font, FontStatus)->state != LoadPending) {
             break;
         }
 
         ecs_sleepf(0.001);
     }
 
-    test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
 
     ecs_fini(world);
 }
@@ -402,15 +402,15 @@ void Readiness_texture_frame_waits_without_async_loads(void)
 
     test_int(box_job_submit(world, &(box_job_desc_t){ .work = WorkSleep }), 0);
     ecs_entity_t tex = gen_texture(world);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadPending);
 
     ecs_progress(world, 0);
     test_int(box_jobs_running(world), 0);
-    if (ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    if (ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     ecs_fini(world);
 }

@@ -625,8 +625,8 @@ void SongFile_sound_files_wait(void) {
     ecs_entity_t sample = ecs_lookup(world, "sampled_long");
     ecs_entity_t kick = ecs_lookup(world, "sampled_kick");
     test_assert(sample != 0 && kick != 0);
-    test_int(ecs_get(world, sample, SoundStatus)->state, SoundReady);
-    test_int(ecs_get(world, kick, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, sample, SoundStatus)->load.state, LoadReady);
+    test_int(ecs_get(world, kick, SoundStatus)->load.state, LoadReady);
     test_assert(box_audio_sound_of(world, state, sample) != 0);
     test_bool(ecs_singleton_get(world, Transport)->playing, true);
 

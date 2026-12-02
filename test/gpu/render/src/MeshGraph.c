@@ -95,7 +95,7 @@ void MeshGraph_tube_with_spheres(void) {
         ecs_progress(world, 0);
     }
 
-    test_int(ecs_get(world, rail, MeshGraphStatus)->state, MeshGraphReady);
+    test_int(ecs_get(world, rail, MeshGraphStatus)->load.state, LoadReady);
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
@@ -151,7 +151,7 @@ void MeshGraph_branching_tree(void) {
         ecs_progress(world, 0);
     }
 
-    test_int(ecs_get(world, tree, MeshGraphStatus)->state, MeshGraphReady);
+    test_int(ecs_get(world, tree, MeshGraphStatus)->load.state, LoadReady);
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
@@ -296,8 +296,8 @@ static unsigned char* mesh_graph_crown(
         ecs_progress(world, 0);
     }
 
-    test_int(ecs_get(world, crown, MeshGraphStatus)->state, MeshGraphReady);
-    test_int(ecs_get(world, bark, MeshGraphStatus)->state, MeshGraphReady);
+    test_int(ecs_get(world, crown, MeshGraphStatus)->load.state, LoadReady);
+    test_int(ecs_get(world, bark, MeshGraphStatus)->load.state, LoadReady);
     box_render_sync(world);
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));

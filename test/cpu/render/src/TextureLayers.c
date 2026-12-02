@@ -185,7 +185,7 @@ static void layers_wait(
         layers_frame(world);
         for (i = 0; i < count; i ++) {
             const TextureStatus *status = ecs_get(world, textures[i], TextureStatus);
-            loading |= !status || status->state == TextureLoading;
+            loading |= !status || status->state == LoadPending;
         }
 
         if (!loading) {

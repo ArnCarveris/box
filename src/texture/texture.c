@@ -11,6 +11,7 @@
 #include "texture.h"
 #include <math.h>
 
+ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
 ECS_COMPONENT_DECLARE(TexturePixels);
 
@@ -153,7 +154,7 @@ int32_t box_textures_quality(
 void box_texture_status(
     ecs_world_t *world,
     ecs_entity_t e,
-    TextureState state,
+    LoadState state,
     int32_t revision,
     const char *error)
 {
@@ -221,7 +222,7 @@ static void box_texture_complete(
     int32_t revision = box_texture_revision(world, job->entity);
     if (job->error) {
         ecs_err("%s", job->error);
-        box_texture_status(world, job->entity, TextureFailed, revision, job->error);
+        box_texture_status(world, job->entity, LoadFailed, revision, job->error);
         goto done;
     }
 
@@ -237,7 +238,7 @@ static void box_texture_complete(
     }
 
     ecs_set(world, job->entity, Texture, { .width = job->width, .height = job->height });
-    box_texture_status(world, job->entity, TextureReady, revision + 1, NULL);
+    box_texture_status(world, job->entity, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -297,7 +298,7 @@ void box_texture_fail(
     ecs_os_free(tex->source_name);
     tex->source_name = NULL;
     ecs_err("%s", error);
-    box_texture_status(world, e, TextureFailed, box_texture_revision(world, e), error);
+    box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
 }
 
 /** Submit the job of a texture: the decode of a file or a generation.
@@ -319,7 +320,7 @@ static void box_texture_submit(
     tex->waiting = false;
     ecs_os_free(tex->source_name);
     tex->source_name = NULL;
-    box_texture_status(world, e, TextureLoading, revision, NULL);
+    box_texture_status(world, e, LoadPending, revision, NULL);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
@@ -330,7 +331,7 @@ static void box_texture_submit(
         .file = &job->file
     })) {
         box_job_cancel(world, t->loads, e);
-        box_texture_status(world, e, TextureFailed, revision, "cannot submit the load job");
+        box_texture_status(world, e, LoadFailed, revision, "cannot submit the load job");
         box_texture_job_free(job);
     }
 }
@@ -399,7 +400,7 @@ static void box_texture_request(
 /** Submit a generation of the TextureGen of an entity, with the layers of its source.
  *
  * A source without a TextureGen, such as one declared later in a script, one whose TextureGen
- * is being removed or one being deleted, makes the texture wait in TextureLoading when wait is
+ * is being removed or one being deleted, makes the texture wait in LoadPending when wait is
  * set, so a texture deleted with its source does not fail.
  *
  * A source that is deleted or has no layers otherwise fails it.
@@ -429,7 +430,7 @@ static void box_texture_request_gen(
             *ecs_vec_append_t(NULL, &t->waiting, ecs_entity_t) = e;
             ecs_os_free(tex->source_name);
             tex->source_name = removed && exists ? ecs_get_path(world, gen->source) : NULL;
-            box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);
+            box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
             goto done;
         }
 
@@ -519,7 +520,7 @@ static void box_texture_set_pixels(
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
-        box_texture_status(world, e, TextureLoading, revision, NULL);
+        box_texture_status(world, e, LoadPending, revision, NULL);
         goto done;
     }
 
@@ -533,7 +534,7 @@ static void box_texture_set_pixels(
     }
 
     ecs_set(world, e, Texture, { .width = pixels->width, .height = pixels->height });
-    box_texture_status(world, e, TextureReady, revision + 1, NULL);
+    box_texture_status(world, e, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -1232,7 +1233,7 @@ static void box_textures_warn_timeout(
     while (ecs_each_next(&it)) {
         const TextureStatus *status = ecs_field(&it, TextureStatus, 0);
         for (i = 0; i < it.count; i ++) {
-            if (status[i].state != TextureLoading) {
+            if (status[i].state != LoadPending) {
                 continue;
             }
 
@@ -1415,8 +1416,8 @@ static void box_texture_node_kind_hooks(
 /** Register the components of box.texture. The C types keep their prefixes, the entities do
  * not: box.texture.Path, box.texture.gen.Layer, box.texture.graph.NodeKind, nodes.Noise.
  *
- * TexScalar becomes Scalar and TextureReady becomes Ready; the constants of the other enums
- * keep their names (DomainPlane, ChannelR).
+ * TexScalar becomes Scalar and TexturePath becomes Path; the constants of the enums keep their
+ * names (DomainPlane, ChannelR).
  *
  * TexCurve is registered as TexCurve and renamed after, because its member type Curve would
  * otherwise resolve to the node itself instead of box.curve.Curve.
@@ -1521,8 +1522,8 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TexturePath);
     ECS_META_COMPONENT(world, TextureGen);
     ECS_META_COMPONENT(world, TextureGraph);
-    ECS_META_COMPONENT(world, TextureState);
-    ECS_META_COMPONENT(world, TextureStatus);
+    ECS_COMPONENT_DEFINE(world, TextureStatus);
+    box_types_load_status(world, ecs_id(TextureStatus));
     ECS_META_COMPONENT(world, TextureReadbackFormat);
     ECS_META_COMPONENT(world, TextureReadback);
     ECS_META_COMPONENT(world, TextureReadbackStatus);
@@ -1549,7 +1550,6 @@ void BoxTextureImport(
         BOX_OWNED_VEC(TextureGen, palette, rgb));
     box_owned_hooks(world, TexRamp, BOX_OWNED_VEC(TexRamp, keys, TextureGenKey));
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
-    box_owned_hooks(world, TextureStatus, BOX_OWNED_STR(TextureStatus, error));
     ecs_set_hooks(world, TextureGen, { .ctor = box_texture_gen_ctor });
     ecs_set_hooks(world, TexCoords, { .ctor = box_texture_coords_ctor });
     ecs_set_hooks(world, TexTime, { .ctor = box_texture_time_ctor });

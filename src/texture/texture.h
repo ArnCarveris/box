@@ -440,7 +440,7 @@ box_texture_t* box_texture_entry(
 void box_texture_status(
     ecs_world_t *world,
     ecs_entity_t e,
-    TextureState state,
+    LoadState state,
     int32_t revision,
     const char *error);
 

@@ -200,20 +200,13 @@ ECS_STRUCT(SoundFile, {
     char *path;            /**< Audio file, resolved as a texture path is */
 });
 
-/** Progress of the load of a SoundFile */
-ECS_ENUM(SoundState, {
-    SoundLoading = 0,      /**< The file decodes */
-    SoundReady = 1,        /**< The samples are decoded and play */
-    SoundFailed = 2        /**< The load failed, error says why */
-});
-
 /** Outcome of the load of a SoundFile, written by box.audio and read only for applications */
 ECS_STRUCT(SoundStatus, {
-    SoundState state;      /**< Progress of the load */
+    LoadStatus load;       /**< Outcome of the load: LoadPending while the file decodes,
+                            *   LoadReady when the samples play, revision 1 once ready */
     int32_t frames;        /**< Frames of the decoded sound, 0 unless ready */
     int32_t channels;      /**< 1 or 2 after the mix down, 0 unless ready */
     float sample_rate;     /**< Frames per second of the file, 0 unless ready */
-    char *error;           /**< Why the load failed, NULL unless state is SoundFailed */
 });
 
 /** A sound that plays while the entity exists and playing is true.

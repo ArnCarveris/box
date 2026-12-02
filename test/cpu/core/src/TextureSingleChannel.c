@@ -41,7 +41,7 @@ static const TextureStatus* wait_texture(
 {
     int32_t frames = 0;
     ecs_progress(world, 0);
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -110,7 +110,7 @@ void TextureSingleChannel_default_off(void) {
     test_bool(ecs_get(world, ecs_lookup(world, "plain"), TexturePath)->single_channel, false);
     test_bool(ecs_get(world, ecs_lookup(world, "mask"), TexturePath)->single_channel, true);
 
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_bool(entry_of(world, tex)->single_channel, false);
 
     ecs_fini(world);
@@ -123,7 +123,7 @@ void TextureSingleChannel_gray_png(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = GRAY_PNG, .single_channel = true });
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_assert(status->error == NULL);
     const Texture *size = ecs_get(world, tex, Texture);
@@ -150,7 +150,7 @@ void TextureSingleChannel_rgb_png(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = RGB_PNG, .single_channel = true });
     const TextureStatus *status = wait_texture(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     const Texture *size = ecs_get(world, tex, Texture);
     test_assert(size != NULL);
@@ -167,7 +167,7 @@ void TextureSingleChannel_linear_ignored(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {
         .path = RGB_PNG, .single_channel = true, .linear = true });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_rgb_red(world, tex);
 
     ecs_fini(world);
@@ -178,7 +178,7 @@ void TextureSingleChannel_change_reloads(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = RGB_PNG });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     int32_t revision = ecs_get(world, tex, TextureStatus)->revision;
     const box_texture_t *entry = entry_of(world, tex);
     test_bool(entry->single_channel, false);
@@ -186,12 +186,12 @@ void TextureSingleChannel_change_reloads(void) {
     test_int(entry->pixels[1], 10);
 
     ecs_set(world, tex, TexturePath, { .path = RGB_PNG, .single_channel = true });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, revision + 1);
     test_rgb_red(world, tex);
 
     ecs_set(world, tex, TexturePath, { .path = RGB_PNG });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, revision + 2);
     entry = entry_of(world, tex);
     test_bool(entry->single_channel, false);
@@ -206,7 +206,7 @@ void TextureSingleChannel_resized(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {
         .path = GRAY_PNG, .width = 8, .single_channel = true });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     const Texture *size = ecs_get(world, tex, Texture);
     test_int(size->width, 8);
     test_int(size->height, 4);

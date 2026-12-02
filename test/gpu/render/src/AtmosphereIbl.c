@@ -685,14 +685,14 @@ static ecs_entity_t ibl_cloud_texture(
         .single_channel = true});
     for (i = 0; i < 200; i ++) {
         const TextureStatus *s = ecs_get(world, tex, TextureStatus);
-        if (s && s->state != TextureLoading) {
+        if (s && s->state != LoadPending) {
             break;
         }
 
         ibl_frame(world);
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     return tex;
 }

@@ -14,6 +14,7 @@
 #include "../jobs/jobs.h"
 #include "../layout/layout_text.h"
 
+ECS_COMPONENT_DECLARE(FontStatus);
 ECS_COMPONENT_DECLARE(TextGlyphs);
 ECS_COMPONENT_DECLARE(TextRegistry);
 
@@ -333,7 +334,7 @@ static void box_text_warn_timeout(
         const FontStatus *status = ecs_field(&fit, FontStatus, 0);
         for (i = 0; i < fit.count; i ++) {
             const Font *font = ecs_get(world, fit.entities[i], Font);
-            if (status[i].state != FontLoading) {
+            if (status[i].state != LoadPending) {
                 continue;
             }
 
@@ -579,14 +580,15 @@ void BoxTextImport(
 {
     ECS_MODULE(world, BoxText);
     ECS_IMPORT(world, BoxTask);
+    ECS_IMPORT(world, BoxTypes);
     ECS_IMPORT(world, BoxLayout);
     ECS_IMPORT(world, BoxApp);
     ECS_IMPORT(world, BoxJobs);
 
     ECS_META_COMPONENT(world, Font);
     ECS_META_COMPONENT(world, FontVariants);
-    ECS_META_COMPONENT(world, FontState);
-    ECS_META_COMPONENT(world, FontStatus);
+    ECS_COMPONENT_DEFINE(world, FontStatus);
+    box_types_load_status(world, ecs_id(FontStatus));
     ecs_set_name_prefix(world, "Text");
     ECS_META_COMPONENT(world, TextWrap);
     ECS_META_COMPONENT(world, Text);
@@ -596,7 +598,6 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextSpans);
     box_owned_hooks(world, Font, BOX_OWNED_STR(Font, path));
     ecs_set_hooks(world, Font, { .ctor = box_font_ctor });
-    box_owned_hooks(world, FontStatus, BOX_OWNED_STR(FontStatus, error));
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
 

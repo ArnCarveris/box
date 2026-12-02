@@ -191,7 +191,7 @@ void TileTerrain_texture_ready(void) {
     test_int(size->height, 2);
     const TextureStatus *status = ecs_get(world, texture, TextureStatus);
     test_assert(status != NULL);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     box_textures_t *t = box_textures_get(world);
     box_texture_t *entry = ecs_map_get_deref(&t->textures, box_texture_t, texture);
     test_assert(entry != NULL);

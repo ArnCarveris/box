@@ -59,19 +59,10 @@ ECS_STRUCT(FontVariants, {
     ecs_entity_t bold_italic; /**< Font of bold italic glyphs, 0 for none */
 });
 
-/** Progress of the load of a Font */
-ECS_ENUM(FontState, {
-    FontLoading = 0, /**< A load is in flight */
-    FontReady = 1,   /**< The last load succeeded */
-    FontFailed = 2   /**< The last load failed, error says why */
-});
-
-/** Outcome of the loads of a Font, written by the engine and read only for applications */
-ECS_STRUCT(FontStatus, {
-    FontState state;  /**< Progress of the last requested load */
-    int32_t revision; /**< Loads that succeeded, the font changed when it increments */
-    char *error;      /**< Why the last load failed, NULL unless state is FontFailed */
-});
+/** Outcome of the loads of a Font, written by the engine and read only for applications;
+ * revision increments when the font changed */
+typedef LoadStatus FontStatus;
+extern ECS_COMPONENT_DECLARE(FontStatus);
 
 /** How the lines of a Text in a layout follow the width the layout gives it */
 ECS_ENUM(TextWrap, {

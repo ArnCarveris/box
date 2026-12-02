@@ -34,7 +34,7 @@ static bool box_mesh_source_loading(
     const MeshGraphStatus *status = ecs_get(world, e, MeshGraphStatus);
     bool result = false;
     if (ecs_has(world, e, MeshGraph)) {
-        result = !status || (status->state != MeshGraphFailed && !status->revision);
+        result = !status || (status->load.state != LoadFailed && !status->load.revision);
     }
 
     return result;

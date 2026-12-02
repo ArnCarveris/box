@@ -355,7 +355,7 @@ static void box_audio_sounds(
 
     for (i = 0; i < ecs_vec_count(&state->samples); i ++) {
         box_audio_sample_t *sample = samples[i];
-        if (sample->state != SoundReady || (sample->id && sample->serial == state->serial)) {
+        if (sample->state != LoadReady || (sample->id && sample->serial == state->serial)) {
             continue;
         }
 
@@ -406,7 +406,7 @@ bool box_audio_sound_loading(
 {
     const box_audio_sample_t *sample = box_audio_sample_of(world, sound);
 
-    return sample && sample->state == SoundLoading;
+    return sample && sample->state == LoadPending;
 }
 
 /** Get the bus a sound plays on by default: the bus of its AudioOutput.

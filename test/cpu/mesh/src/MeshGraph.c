@@ -70,12 +70,12 @@ void MeshGraph_shape_after_job(void) {
     test_assert(test_shape_mesh(world, shape) == NULL);
 
     ecs_progress(world, 0);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->state, MeshGraphLoading);
+    test_int(ecs_get(world, shape, MeshGraphStatus)->load.state, LoadPending);
     test_assert(test_shape_mesh(world, shape) == NULL);
 
     const MeshGraphStatus *status = test_wait(world, shape);
-    test_int(status->state, MeshGraphReady);
-    test_int(status->revision, 1);
+    test_int(status->load.state, LoadReady);
+    test_int(status->load.revision, 1);
     const box_mesh_t *mesh = test_shape_mesh(world, shape);
     test_assert(mesh != NULL);
     test_int(mesh->vertex_count, status->vertices);
@@ -91,19 +91,19 @@ void MeshGraph_keeps_mesh_during_edit(void) {
     test_rail_t r;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     uint32_t before = ecs_get(world, shape, ShapeMesh)->mesh;
     test_assert(before != 0);
     test_int(ecs_get(world, shape, MeshGraphStatus)->vertices, 2 * 9);
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 16 });
     ecs_progress(world, 0);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->state, MeshGraphLoading);
+    test_int(ecs_get(world, shape, MeshGraphStatus)->load.state, LoadPending);
     test_int(ecs_get(world, shape, ShapeMesh)->mesh, before);
 
     const MeshGraphStatus *status = test_wait(world, shape);
-    test_int(status->state, MeshGraphReady);
-    test_int(status->revision, 2);
+    test_int(status->load.state, LoadReady);
+    test_int(status->load.revision, 2);
     test_int(status->vertices, 2 * 17);
     test_assert(ecs_get(world, shape, ShapeMesh)->mesh != before);
     test_int(test_shape_mesh(world, shape)->vertex_count, 2 * 17);
@@ -118,8 +118,8 @@ void MeshGraph_status_counts(void) {
     ecs_entity_t shape = make_shape(world, "rail", r.all);
     const MeshGraphStatus *status = test_wait(world, shape);
     const box_mesh_t *mesh = test_shape_mesh(world, shape);
-    test_int(status->state, MeshGraphReady);
-    test_assert(status->error == NULL);
+    test_int(status->load.state, LoadReady);
+    test_assert(status->load.error == NULL);
     test_int(status->vertices, mesh->vertex_count);
     test_int(status->triangles, mesh->index_count / 3);
     test_assert(status->time >= 0.0f);
@@ -136,7 +136,7 @@ void MeshGraph_prefab_instances_share(void) {
     ecs_set(world, prefab, MeshGraph, { .output = r.all });
     ecs_entity_t a = ecs_new_w_pair(world, EcsIsA, prefab);
     ecs_entity_t b = ecs_new_w_pair(world, EcsIsA, prefab);
-    test_int(test_wait(world, prefab)->state, MeshGraphReady);
+    test_int(test_wait(world, prefab)->load.state, LoadReady);
     ecs_progress(world, 0);
 
     uint32_t mesh = ecs_get(world, prefab, ShapeMesh)->mesh;
@@ -158,8 +158,8 @@ void MeshGraph_outputs_share_nodes(void) {
     test_rail(world, 0, &r);
     ecs_entity_t bark = make_shape(world, "bark", r.tube);
     ecs_entity_t leaves = make_shape(world, "leaves", r.balls);
-    test_int(test_wait(world, bark)->state, MeshGraphReady);
-    test_int(test_wait(world, leaves)->state, MeshGraphReady);
+    test_int(test_wait(world, bark)->load.state, LoadReady);
+    test_int(test_wait(world, leaves)->load.state, LoadReady);
 
     box_mesh_graph_stats_t stats;
     box_mesh_graph_stats(world, &stats);
@@ -177,13 +177,13 @@ void MeshGraph_cache_hit_on_undo(void) {
     box_mesh_graph_stats_t stats;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     uint32_t first = ecs_get(world, shape, ShapeMesh)->mesh;
     box_mesh_graph_stats(world, &stats);
     test_int(stats.evaluated, 1);
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 12 });
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.evaluated, 2);
     int32_t hits = stats.hits;
@@ -191,8 +191,8 @@ void MeshGraph_cache_hit_on_undo(void) {
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 8 });
     ecs_progress(world, 0);
     const MeshGraphStatus *status = ecs_get(world, shape, MeshGraphStatus);
-    test_int(status->state, MeshGraphReady);
-    test_int(status->revision, 3);
+    test_int(status->load.state, LoadReady);
+    test_int(status->load.revision, 3);
     test_int(status->vertices, 2 * 9);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.evaluated, 2);
@@ -212,19 +212,19 @@ void MeshGraph_graphs_share_subgraph(void) {
     test_rail(world, test_named(world, "a"), &a);
     test_rail(world, test_named(world, "b"), &b);
     ecs_entity_t shape_a = make_shape(world, "shape_a", a.all);
-    test_int(test_wait(world, shape_a)->state, MeshGraphReady);
+    test_int(test_wait(world, shape_a)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
     int32_t evaluated = stats.evaluated;
     test_assert(evaluated > 0);
 
     ecs_entity_t shape_b = make_shape(world, "shape_b", b.all);
-    test_int(test_wait(world, shape_b)->state, MeshGraphReady);
+    test_int(test_wait(world, shape_b)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.evaluated, evaluated);
     test_int(stats.jobs, 1);
     test_int(ecs_get(world, shape_a, ShapeMesh)->mesh,
         ecs_get(world, shape_b, ShapeMesh)->mesh);
-    test_int(ecs_get(world, shape_b, MeshGraphStatus)->revision, 1);
+    test_int(ecs_get(world, shape_b, MeshGraphStatus)->load.revision, 1);
 
     ecs_fini(world);
 }
@@ -236,13 +236,13 @@ void MeshGraph_cache_budget(void) {
     ecs_singleton_set(world, MeshGraphCache, { .budget = 1 });
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.values, 1);
     test_int(stats.evicted, 0);
 
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 12 });
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     box_mesh_graph_stats(world, &stats);
     test_int(stats.values, 1);
     test_int(stats.evicted, 1);
@@ -285,7 +285,7 @@ void MeshGraph_error_missing_node(void) {
     test_rail_t r;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
 
     ecs_log_set_level(-4);
     ecs_delete(world, r.curve);
@@ -303,7 +303,7 @@ void MeshGraph_error_no_node_component(void) {
     ecs_entity_t shape = make_shape(world, "waits", t);
     ecs_log_set_level(-4);
     ecs_progress(world, 0);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->state, MeshGraphLoading);
+    test_int(ecs_get(world, shape, MeshGraphStatus)->load.state, LoadPending);
     ecs_progress(world, 0);
     test_failed(world, shape, "'empty' has no node component");
 
@@ -339,7 +339,7 @@ void MeshGraph_failed_keeps_mesh(void) {
     test_rail_t r;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     uint32_t mesh = ecs_get(world, shape, ShapeMesh)->mesh;
 
     ecs_log_set_level(-4);
@@ -347,13 +347,13 @@ void MeshGraph_failed_keeps_mesh(void) {
     ecs_progress(world, 0);
     test_failed(world, shape, "takes Curves");
     test_int(ecs_get(world, shape, ShapeMesh)->mesh, mesh);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->revision, 1);
+    test_int(ecs_get(world, shape, MeshGraphStatus)->load.revision, 1);
 
     ecs_log_set_level(-1);
     ecs_set(world, r.tube, MeshTube, { .curves = r.curve, .sides = 8 });
     const MeshGraphStatus *status = test_wait(world, shape);
-    test_int(status->state, MeshGraphReady);
-    test_assert(status->error == NULL);
+    test_int(status->load.state, LoadReady);
+    test_assert(status->load.error == NULL);
 
     ecs_fini(world);
 }
@@ -363,7 +363,7 @@ void MeshGraph_remove_graph(void) {
     test_rail_t r;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
 
     ecs_remove(world, shape, MeshGraph);
     test_assert(!ecs_has(world, shape, ShapeMesh));
@@ -384,18 +384,18 @@ void MeshGraph_output_changed_keeps_mesh(void) {
     test_rail_t r;
     test_rail(world, 0, &r);
     ecs_entity_t shape = make_shape(world, "rail", r.tube);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     uint32_t mesh = ecs_get(world, shape, ShapeMesh)->mesh;
 
     ecs_set(world, shape, MeshGraph, { .output = r.all });
     test_int(ecs_get(world, shape, ShapeMesh)->mesh, mesh);
     ecs_progress(world, 0);
-    test_int(ecs_get(world, shape, MeshGraphStatus)->state, MeshGraphLoading);
+    test_int(ecs_get(world, shape, MeshGraphStatus)->load.state, LoadPending);
     test_int(ecs_get(world, shape, ShapeMesh)->mesh, mesh);
 
     const MeshGraphStatus *status = test_wait(world, shape);
-    test_int(status->state, MeshGraphReady);
-    test_int(status->revision, 2);
+    test_int(status->load.state, LoadReady);
+    test_int(status->load.revision, 2);
     test_assert(ecs_get(world, shape, ShapeMesh)->mesh != mesh);
 
     ecs_fini(world);
@@ -410,11 +410,11 @@ void MeshGraph_script_graph(void) {
     ecs_entity_t rail = ecs_lookup(world, "rail");
     test_assert(rail != 0);
     const MeshGraphStatus *status = test_wait(world, rail);
-    if (status->error) {
-        printf("%s\n", status->error);
+    if (status->load.error) {
+        printf("%s\n", status->load.error);
     }
 
-    test_int(status->state, MeshGraphReady);
+    test_int(status->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, rail);
     test_assert(mesh != NULL);
     test_assert(status->triangles > 5 * 20);
@@ -442,7 +442,7 @@ void MeshGraph_custom_kind(void) {
     ecs_entity_t big = test_named(world, "big");
     ecs_set(world, big, TestScale, { .mesh = r.ball, .factor = 2 });
     ecs_entity_t shape = make_shape(world, "scaled", big);
-    test_int(test_wait(world, shape)->state, MeshGraphReady);
+    test_int(test_wait(world, shape)->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, shape);
     test_assert(mesh->max[1] > 0.7f && mesh->max[1] <= 1.0f);
 
@@ -470,9 +470,9 @@ void MeshGraph_shape_of_graph(void) {
     ecs_entity_t outer = make_shape(world, "outer", lifted);
 
     ecs_progress(world, 0);
-    test_int(ecs_get(world, outer, MeshGraphStatus)->state, MeshGraphLoading);
+    test_int(ecs_get(world, outer, MeshGraphStatus)->load.state, LoadPending);
     const MeshGraphStatus *status = test_wait(world, outer);
-    test_int(status->state, MeshGraphReady);
+    test_int(status->load.state, LoadReady);
     test_int(status->vertices, ecs_get(world, inner, MeshGraphStatus)->vertices);
     const box_mesh_t *mesh = test_shape_mesh(world, outer);
     test_assert(mesh->min[1] > 4.4f && mesh->min[1] < 4.8f);

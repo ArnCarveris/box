@@ -72,13 +72,13 @@ static ecs_entity_t slice_texture(
     int32_t frames = 0;
     ecs_set(world, tex, TexturePath, {.path = SLICE_FRAME});
     ecs_progress(world, 0);
-    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, SLICE_FRAME_TEXELS);
     test_int(ecs_get(world, tex, Texture)->height, SLICE_FRAME_TEXELS);
 

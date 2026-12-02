@@ -19,7 +19,7 @@ local env folder either way. The page is served on a free localhost port and ope
 test/integration/web/text_variants.flecs, which the page preloads from the same server
 (?preload=), at a fixed delta of 1/60 s: a Text in the default font with a bold, an italic and a
 bold italic span. The check reads the FontStatus of box.text.DefaultFontBold, DefaultFontItalic
-and DefaultFontBoldItalic through the shell of the page until all three are FontReady, and
+and DefaultFontBoldItalic through the shell of the page until all three are LoadReady, and
 passes when they are, a screenshot shows the text and the log has no error and no invalid WebGPU
 object. Exits 0 on a pass, 1 on a failure and 2 when Chrome or the page cannot start.`;
 
@@ -221,7 +221,7 @@ async function main() {
     // The styled spans request the variants, which load from the embedded etc folder
     const deadline = Date.now() + TIMEOUT_MS;
     let states = {}, lit = 0;
-    const ready = () => VARIANTS.every((v) => /FontReady/.test(states[v] || ''));
+    const ready = () => VARIANTS.every((v) => /LoadReady/.test(states[v] || ''));
     while (!(ready() && lit > SEEN) && Date.now() < deadline) {
       for (const v of VARIANTS) {
         states[v] = String(await evaluate(shell(`get box.text.${v} box.text.FontStatus`)));

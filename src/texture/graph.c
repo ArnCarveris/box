@@ -200,7 +200,7 @@ void box_texture_graph_request(
     box_job_cancel(world, t->loads, e);
     tex->graph_dirty = true;
     box_texture_graph_list(t, tex);
-    box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);
+    box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
 }
 
 void box_texture_graphs_touch(
@@ -955,13 +955,13 @@ static int32_t box_texture_graph_sample(
     }
 
     status = ecs_get(b->world, texture, TextureStatus);
-    if (status && status->state == TextureFailed) {
+    if (status && status->state == LoadFailed) {
         box_texture_graph_error(b, "node '%s' samples texture '%s', which failed: %s", name,
             texture_name, status->error ? status->error : "no image");
         goto done;
     }
 
-    if (!status || (status->state != TextureReady && !status->revision)) {
+    if (!status || (status->state != LoadReady && !status->revision)) {
         b->held = true;
     }
 
@@ -1325,7 +1325,7 @@ static void box_texture_graph_accept(
     bool deferred = box_texture_graph_deferred(world);
     if (tex->graph && box_texture_graph_same(tex->graph, graph)) {
         box_texture_graph_free(graph);
-        box_texture_status(world, e, tex->graph_pending ? TextureLoading : TextureReady,
+        box_texture_status(world, e, tex->graph_pending ? LoadPending : LoadReady,
             revision, NULL);
         goto done;
     }
@@ -1348,12 +1348,12 @@ static void box_texture_graph_accept(
     }
 
     if (deferred) {
-        box_texture_status(world, e, TextureLoading, revision, NULL);
+        box_texture_status(world, e, LoadPending, revision, NULL);
         goto done;
     }
 
     ecs_set(world, e, Texture, { .width = graph->width, .height = graph->height });
-    box_texture_status(world, e, TextureReady, revision + 1, NULL);
+    box_texture_status(world, e, LoadReady, revision + 1, NULL);
 done:
     return;
 }
@@ -1410,11 +1410,11 @@ static void box_texture_graph_build(
     } else if (b.waiting) {
         tex->graph_waiting = true;
         box_texture_graph_list(t, tex);
-        box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);
+        box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
     } else if (b.held) {
         tex->graph_held = true;
         box_texture_graph_list(t, tex);
-        box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);
+        box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
     } else {
         box_texture_graph_accept(world, t, e, box_texture_graph_compile(&b, graph));
     }

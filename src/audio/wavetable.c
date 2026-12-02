@@ -388,12 +388,12 @@ float* box_audio_wavetable_of(
         pcm = sample ? NULL : ecs_get(world, table->sound, AudioPcm);
     }
 
-    if (sample && sample->state == SoundLoading) {
+    if (sample && sample->state == LoadPending) {
         *loading = true;
         goto done;
     }
 
-    if (sample && sample->state == SoundReady) {
+    if (sample && sample->state == LoadReady) {
         data = sample->data;
         length = sample->frames;
         channels = sample->channels;

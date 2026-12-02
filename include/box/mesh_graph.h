@@ -112,13 +112,6 @@ ECS_ENUM(MeshValueType, {
                           *   type is the type of its inputs */
 });
 
-/** Progress of the evaluation of a MeshGraph */
-ECS_ENUM(MeshGraphState, {
-    MeshGraphLoading = 0, /**< An evaluation is in flight */
-    MeshGraphReady = 1,   /**< The last evaluation succeeded and the shape has its mesh */
-    MeshGraphFailed = 2   /**< The last evaluation failed, error says why */
-});
-
 /** Shape whose mesh is the value of a node of a graph of node entities.
  *
  * Each node entity has one node component such as MeshTube, whose entity members are its
@@ -162,10 +155,8 @@ ECS_STRUCT(MeshGraph, {
  * the wrong type or an output that is not a Mesh fails the graph; the shape keeps its mesh.
  */
 ECS_STRUCT(MeshGraphStatus, {
-    MeshGraphState state; /**< Progress of the last requested evaluation */
-    int32_t revision;     /**< Meshes the shape got, the mesh changed when it increments */
-    char *error;          /**< Why the last evaluation failed, NULL unless state is
-                           *   MeshGraphFailed */
+    LoadStatus load;      /**< Outcome of the last requested evaluation: LoadReady when the
+                           *   shape has its mesh, revision counts the meshes it got */
     int32_t vertices;     /**< Vertices of the current mesh */
     int32_t triangles;    /**< Triangles of the current mesh */
     float time;           /**< Seconds the evaluation of the current mesh took on its worker,

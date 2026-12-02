@@ -552,7 +552,7 @@ static bool box_console_font_loading(
     bool alive = con->font && ecs_is_alive(world, con->font);
     const FontStatus *status = alive ? ecs_get(world, con->font, FontStatus) : NULL;
 
-    return alive && (!status || status->state == FontLoading);
+    return alive && (!status || status->state == LoadPending);
 }
 
 /** Note that text of the console measured no rows. While the font loads the text is measured
@@ -570,7 +570,7 @@ static void box_console_unmeasured(
     const FontStatus *status = alive ? ecs_get(world, con->font, FontStatus) : NULL;
     if (box_console_font_loading(world, con)) {
         con->pending = true;
-    } else if (status && status->state == FontFailed) {
+    } else if (status && status->state == LoadFailed) {
         con->failed = true;
     }
 }
@@ -970,7 +970,7 @@ void box_console_ui_sync(
     if (con->failed) {
         const FontStatus *status = con->font && ecs_is_alive(world, con->font) ?
             ecs_get(world, con->font, FontStatus) : NULL;
-        if (!status || status->state != FontFailed) {
+        if (!status || status->state != LoadFailed) {
             con->failed = false;
             con->refresh = true;
             con->log = true;

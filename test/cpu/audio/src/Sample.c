@@ -120,9 +120,9 @@ static void sample_expect_failure(
 
     const SoundStatus *status = ecs_get(world, s, SoundStatus);
     test_assert(status != NULL);
-    test_int(status->state, SoundFailed);
-    test_assert(status->error != NULL);
-    test_assert(strstr(status->error, file) != NULL);
+    test_int(status->load.state, LoadFailed);
+    test_assert(status->load.error != NULL);
+    test_assert(strstr(status->load.error, file) != NULL);
     test_int(status->frames, 0);
     test_bool(ecs_get(world, src, AudioSource)->playing, true);
     test_flt(audio_level(AUDIO_FRAME), 0.5f);
@@ -139,15 +139,15 @@ void Sample_wav_16(void) {
     // audio/sample
     ecs_world_t *world = sample_world();
     ecs_entity_t s = sample_file(world, "s", SAMPLE_DIR "sine_16.wav");
-    test_int(ecs_get(world, s, SoundStatus)->state, SoundLoading);
+    test_int(ecs_get(world, s, SoundStatus)->load.state, LoadPending);
     audio_run(world, 2);
 
     const SoundStatus *status = ecs_get(world, s, SoundStatus);
-    test_int(status->state, SoundReady);
+    test_int(status->load.state, LoadReady);
     test_int(status->frames, 12000);
     test_int(status->channels, 1);
     test_flt(status->sample_rate, 48000);
-    test_assert(status->error == NULL);
+    test_assert(status->load.error == NULL);
     sample_expect_sine(world, s, 0, 1000, 0.5f, 0.001f);
     ecs_fini(world);
 }
@@ -159,7 +159,7 @@ void Sample_wav_float(void) {
     audio_run(world, 2);
 
     const SoundStatus *status = ecs_get(world, s, SoundStatus);
-    test_int(status->state, SoundReady);
+    test_int(status->load.state, LoadReady);
     test_int(status->frames, 12000);
     test_int(status->channels, 1);
     sample_expect_sine(world, s, 0, 1000, 0.5f, 0.00001f);
@@ -173,7 +173,7 @@ void Sample_flac(void) {
     audio_run(world, 2);
 
     const SoundStatus *status = ecs_get(world, s, SoundStatus);
-    test_int(status->state, SoundReady);
+    test_int(status->load.state, LoadReady);
     test_int(status->frames, 12000);
     test_int(status->channels, 1);
     test_flt(status->sample_rate, 48000);
@@ -206,7 +206,7 @@ void Sample_stereo(void) {
     audio_run(world, 2);
 
     const SoundStatus *status = ecs_get(world, s, SoundStatus);
-    test_int(status->state, SoundReady);
+    test_int(status->load.state, LoadReady);
     test_int(status->channels, 2);
     test_int(status->frames, 12000);
     sample_expect_sine(world, s, 0, 500, 0.5f, 0.001f);
@@ -227,7 +227,7 @@ void Sample_rate_44100_on_48000(void) {
     ecs_world_t *world = sample_world();
     ecs_entity_t s = sample_file(world, "s", SAMPLE_DIR "tone_44100.wav");
     audio_run(world, 2);
-    test_int(ecs_get(world, s, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, s, SoundStatus)->load.state, LoadReady);
     ecs_entity_t src = audio_source(world, s, 1.0f, false, 0);
     audio_run(world, 75);
 
@@ -322,7 +322,7 @@ void Sample_shared(void) {
     audio_source(world, b, 0.25f, true, 0);
     audio_source(world, i1, 0.25f, true, 0);
     audio_run(world, 4);
-    test_int(ecs_get(world, i2, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, i2, SoundStatus)->load.state, LoadReady);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 4);
     test_int(box_audio_module_sounds(world), 1);
     test_int(box_audio_module_stats(world).decodes, 1);
@@ -384,13 +384,13 @@ void Sample_not_ready(void) {
     ecs_entity_t once = audio_source(world, s, 1.0f, false, 0);
     test_bool(box_audio_play(world, s, 1.0f), true);
     audio_run(world, 1);
-    test_int(ecs_get(world, s, SoundStatus)->state, SoundLoading);
+    test_int(ecs_get(world, s, SoundStatus)->load.state, LoadPending);
     test_bool(ecs_get(world, once, AudioSource)->playing, false);
     test_int(box_audio_module_stats(world).not_ready, 2);
     test_flt(audio_level(AUDIO_FRAME), 0.0f);
 
     audio_run(world, 3);
-    test_int(ecs_get(world, s, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, s, SoundStatus)->load.state, LoadReady);
     test_bool(ecs_get(world, looped, AudioSource)->playing, true);
     test_bool(ecs_get(world, once, AudioSource)->playing, false);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 1);

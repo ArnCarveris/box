@@ -1582,9 +1582,8 @@ static void box_audio_mixer_register(
     box_owned_hooks(world, AudioPcm, BOX_OWNED_VEC(AudioPcm, samples, float));
     ECS_META_COMPONENT(world, SoundFile);
     box_owned_hooks(world, SoundFile, BOX_OWNED_STR(SoundFile, path));
-    ECS_META_COMPONENT(world, SoundState);
     ECS_META_COMPONENT(world, SoundStatus);
-    box_owned_hooks(world, SoundStatus, BOX_OWNED_STR(SoundStatus, error));
+    box_owned_hooks(world, SoundStatus, BOX_OWNED_STR(SoundStatus, load.error));
     ECS_META_COMPONENT(world, AudioSource);
     ecs_set_hooks(world, AudioSource, { .ctor = box_audio_source_ctor });
     ECS_META_COMPONENT(world, AudioStream);

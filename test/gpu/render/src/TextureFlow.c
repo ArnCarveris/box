@@ -152,17 +152,17 @@ static const TextureStatus* tf_wait(
     for (i = 0; i < TF_FRAMES; i ++) {
         tf_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
@@ -502,7 +502,7 @@ void TextureFlow_streak_plane(void) {
     int32_t w = 64, h = 32, x, y;
     ecs_entity_t spot = tf_spot(world, 20, 10, 0), flow;
     ecs_entity_t tex = tf_graph(world, spot, 0, east, 64, w, h, DomainPlane, &flow);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
     float *texels = tf_read(world, tex, flow, w, h);
     tf_expect_streak(texels, w, h, 20, 10, 8);
     ecs_os_free(texels);
@@ -510,7 +510,7 @@ void TextureFlow_streak_plane(void) {
     ecs_entity_t line = tf_line(world, 30), line_flow;
     ecs_entity_t tex_line = tf_graph(world, line, 0, east, 64, w, h, DomainPlane,
         &line_flow);
-    test_int(tf_wait(world, tex_line, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex_line, 1)->state, LoadReady);
     texels = tf_read(world, tex_line, line_flow, w, h);
     for (y = 0; y < h; y ++) {
         for (x = 0; x < w; x ++) {
@@ -532,7 +532,7 @@ void TextureFlow_line_along_field(void) {
     int32_t w = 64, h = 32, x, y;
     ecs_entity_t line = tf_line(world, 10), flow;
     ecs_entity_t tex = tf_graph(world, line, 0, south, 128, w, h, DomainPlane, &flow);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
     float *texels = tf_read(world, tex, flow, w, h);
     for (y = 0; y < h; y ++) {
         for (x = 0; x < w; x ++) {
@@ -560,7 +560,7 @@ void TextureFlow_unchanged_without_smear(void) {
     f->length_value = 0;
     ecs_modified(world, flows[1], TexFlow);
     for (c = 0; c < 3; c ++) {
-        test_int(tf_wait(world, texs[c], 1)->state, TextureReady);
+        test_int(tf_wait(world, texs[c], 1)->state, LoadReady);
     }
 
     for (c = 0; c < 3; c ++) {
@@ -593,8 +593,8 @@ void TextureFlow_curved_field(void) {
     ecs_entity_t tex = tf_graph(world, spot, swirl, NULL, 112, w, h, DomainPlane, &flow);
     ecs_entity_t tex_straight = tf_graph(world, spot, 0, south, 112, w, h, DomainPlane,
         &straight_flow);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
-    test_int(tf_wait(world, tex_straight, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
+    test_int(tf_wait(world, tex_straight, 1)->state, LoadReady);
 
     float *texels = tf_read(world, tex, flow, w, h);
     float *straight = tf_read(world, tex_straight, straight_flow, w, h);
@@ -635,8 +635,8 @@ void TextureFlow_vector_input(void) {
         .length_value = 1, .reach = 64});
     ecs_set(world, tex, TextureGraph, {.output = flow, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tf_wait(world, tex_scalar, 1)->state, TextureReady);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex_scalar, 1)->state, LoadReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
 
     float *scalar = tf_read(world, tex_scalar, scalar_flow, w, h);
     float *texels = tf_read(world, tex, 0, w, h);
@@ -671,7 +671,7 @@ void TextureFlow_vector_input(void) {
     ecs_log_set_level(-4);
     const TextureStatus *status = tf_wait(world, tex_fail, 1);
     ecs_log_set_level(-1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
 
     ecs_os_free(texels);
     ecs_os_free(scalar);
@@ -688,7 +688,7 @@ void TextureFlow_tiling_plane(void) {
     int32_t w = 64, h = 32, x, y, k;
     ecs_entity_t wave = tf_wave(world), flow;
     ecs_entity_t tex = tf_graph(world, wave, 0, east, 64, w, h, DomainPlane, &flow);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tf_read(world, tex, flow, w, h);
     double ax = 0;
@@ -717,7 +717,7 @@ void TextureFlow_sphere_seam(void) {
     ecs_entity_t line = tf_line(world, 0);
     ecs_entity_t east = tf_swirl(world), flow;
     ecs_entity_t tex = tf_graph(world, line, east, NULL, 64, w, h, DomainSphere, &flow);
-    test_int(tf_wait(world, tex, 1)->state, TextureReady);
+    test_int(tf_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tf_read(world, tex, flow, w, h);
     for (y = 0; y < h; y ++) {
@@ -762,7 +762,7 @@ void TextureFlow_sphere_poles(void) {
     texs[2] = tf_graph(world, wave, tf_swirl(world), NULL, 256, w, h, DomainSphere,
         &flows[2]);
     for (c = 0; c < 3; c ++) {
-        test_int(tf_wait(world, texs[c], 1)->state, TextureReady);
+        test_int(tf_wait(world, texs[c], 1)->state, LoadReady);
     }
 
     for (c = 0; c < 3; c ++) {
@@ -799,7 +799,7 @@ void TextureFlow_reach_edit_no_recompile(void) {
     tf_frames(world, 1);
     ecs_entity_t tex = tf_graph(world, spot, 0, east, 16, w, h, DomainPlane, &flow);
     const TextureStatus *status = tf_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
 
     float *texels = tf_read(world, tex, flow, w, h);
@@ -812,7 +812,7 @@ void TextureFlow_reach_edit_no_recompile(void) {
     f->length_value = 0.5f;
     ecs_modified(world, flow, TexFlow);
     status = tf_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);

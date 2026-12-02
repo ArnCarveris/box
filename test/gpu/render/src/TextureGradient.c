@@ -90,19 +90,19 @@ static const TextureStatus* tg_wait(
     for (i = 0; i < TG_FRAMES; i ++) {
         tg_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && (status->state == TextureFailed ||
-            (status->state == TextureReady && status->revision >= revision)))
+        if (status && (status->state == LoadFailed ||
+            (status->state == LoadReady && status->revision >= revision)))
         {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("graph failed: %s\n", status->error ? status->error : "(none)");
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 
     return status;
 }

@@ -251,7 +251,7 @@ void SynthWavetableAsset_not_ready_fallback(void) {
     start = audio_tap_count;
     test_assert(box_audio_play(world, morph, 1.0f));
     audio_run(world, 1);
-    test_int(ecs_get(world, file, SoundStatus)->state, SoundLoading);
+    test_int(ecs_get(world, file, SoundStatus)->load.state, LoadPending);
     w = ecs_get(world, table, AudioWavetable);
     test_int(w->id, 0);
     test_int(w->frames, 0);
@@ -262,7 +262,7 @@ void SynthWavetableAsset_not_ready_fallback(void) {
     test_int(wta_harmonics(start + 2 * AUDIO_FRAME), 1);
 
     audio_run(world, 20);
-    test_int(ecs_get(world, file, SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, file, SoundStatus)->load.state, LoadReady);
     w = ecs_get(world, table, AudioWavetable);
     test_assert(w->id != 0);
     test_int(w->frames, 8);

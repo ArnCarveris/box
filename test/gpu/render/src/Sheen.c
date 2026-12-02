@@ -445,13 +445,13 @@ static unsigned char* sheen_occluded(
     ecs_entity_t tex = sheen_orm(world, &path);
     ecs_set(world, e, PbrTextures, {.orm = tex});
     int32_t frames = 0;
-    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == TextureLoading) {
+    while (frames < 100 && ecs_get(world, tex, TextureStatus)->state == LoadPending) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_assert(ecs_get(world, tex, TextureStatus)->state == TextureReady);
+    test_assert(ecs_get(world, tex, TextureStatus)->state == LoadReady);
     unsigned char *px = sheen_render(world, name);
     ecs_fini(world);
     ecs_os_free(path);

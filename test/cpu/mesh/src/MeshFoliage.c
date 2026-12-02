@@ -889,13 +889,13 @@ static void foliage_script(
     test_assert(bark != 0);
     test_assert(crown != 0);
     const MeshGraphStatus *s = test_wait(world, crown);
-    if (s->error) {
-        printf("%s\n", s->error);
+    if (s->load.error) {
+        printf("%s\n", s->load.error);
     }
 
-    test_int(s->state, MeshGraphReady);
+    test_int(s->load.state, LoadReady);
     test_assert(s->vertices > 0);
-    test_int(test_wait(world, bark)->state, MeshGraphReady);
+    test_int(test_wait(world, bark)->load.state, LoadReady);
     const box_mesh_t *mesh = test_shape_mesh(world, crown);
     test_assert(mesh != NULL);
     test_assert(mesh->data != NULL);

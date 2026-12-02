@@ -144,6 +144,22 @@ ECS_STRUCT(rgba, {
     uint8_t a; /**< Alpha */
 });
 
+/** Progress of the load of a resource, such as a texture, a font, a sound or a mesh graph */
+ECS_ENUM(LoadState, {
+    LoadPending = 0, /**< A load is in flight */
+    LoadReady = 1,   /**< The last load succeeded */
+    LoadFailed = 2   /**< The last load failed, error says why */
+});
+
+/** Outcome of the loads of a resource, written by the engine and read only for applications.
+ * TextureStatus and FontStatus are a LoadStatus; MeshGraphStatus and SoundStatus hold one in
+ * their load member. */
+ECS_STRUCT(LoadStatus, {
+    LoadState state;  /**< Progress of the last requested load */
+    int32_t revision; /**< Loads that succeeded, the resource changed when it increments */
+    char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
+});
+
 /** Member of a component that owns heap memory. */
 typedef struct box_owned_t {
     ecs_size_t offset;      /**< Offset of the member in the component */
@@ -218,6 +234,18 @@ void box_types_status(
     ecs_world_t *world,
     ecs_entity_t component,
     ecs_entity_t status);
+
+/** Give a component the layout, reflection and hooks of LoadStatus, for the status component
+ * of a kind of resource whose C type is LoadStatus.
+ *
+ * Must be called before the component is used.
+ *
+ * @param world The world
+ * @param component The component, registered with the size of LoadStatus
+ */
+void box_types_load_status(
+    ecs_world_t *world,
+    ecs_entity_t component);
 
 /** Order two entity ids, for qsort and bsearch.
  *

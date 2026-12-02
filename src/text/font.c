@@ -269,7 +269,7 @@ done:
 static void box_text_status(
     ecs_world_t *world,
     ecs_entity_t e,
-    FontState state,
+    LoadState state,
     int32_t revision,
     const char *error)
 {
@@ -317,7 +317,7 @@ static void box_text_load_complete(
     int32_t revision = box_text_revision(world, job->font);
     if (job->error) {
         ecs_err("%s", job->error);
-        box_text_status(world, job->font, FontFailed, revision, job->error);
+        box_text_status(world, job->font, LoadFailed, revision, job->error);
         goto done;
     }
 
@@ -328,7 +328,7 @@ static void box_text_load_complete(
     font->relayout = true;
     font->oversized = false;
     font->malformed = false;
-    box_text_status(world, job->font, FontReady, revision + 1, NULL);
+    box_text_status(world, job->font, LoadReady, revision + 1, NULL);
     box_text_relayout(world, s, false);
 done:
     return;
@@ -363,7 +363,7 @@ void box_text_font_load(
     ecs_os_free(font->path);
     font->path = f && f->path ? ecs_os_strdup(f->path) : NULL;
     if (f) {
-        box_text_status(world, font->entity, FontLoading,
+        box_text_status(world, font->entity, LoadPending,
             box_text_revision(world, font->entity), NULL);
     }
 

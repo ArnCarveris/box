@@ -79,7 +79,7 @@ static const TextureStatus* wait_texture(
 {
     int32_t frames = 0;
     ecs_progress(world, 0);
-    while (ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100) {
+    while (ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -175,7 +175,7 @@ void TextureLinear_png_encoded(void) {
 
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = file, .linear = true });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     const uint8_t *px = pixels_of(world, tex);
     test_assert(px != NULL);
     test_int(px[0], 188);
@@ -199,7 +199,7 @@ void TextureLinear_png_off_kept(void) {
 
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = file });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     const uint8_t *px = pixels_of(world, tex);
     test_assert(px != NULL);
     test_int(px[0], 128);
@@ -226,8 +226,8 @@ void TextureLinear_svg_encoded(void) {
     ecs_entity_t lin = ecs_new(world);
     ecs_set(world, lin, TexturePath, {
         .path = file, .width = 4, .height = 4, .linear = true });
-    test_int(wait_texture(world, plain)->state, TextureReady);
-    test_int(wait_texture(world, lin)->state, TextureReady);
+    test_int(wait_texture(world, plain)->state, LoadReady);
+    test_int(wait_texture(world, lin)->state, LoadReady);
 
     const uint8_t *a = pixels_of(world, plain);
     const uint8_t *b = pixels_of(world, lin);
@@ -254,12 +254,12 @@ void TextureLinear_change_reloads(void) {
 
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, { .path = file });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     int32_t revision = ecs_get(world, tex, TextureStatus)->revision;
     test_int(pixels_of(world, tex)[0], 128);
 
     ecs_set(world, tex, TexturePath, { .path = file, .linear = true });
-    test_int(wait_texture(world, tex)->state, TextureReady);
+    test_int(wait_texture(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, TextureStatus)->revision, revision + 1);
     test_int(pixels_of(world, tex)[0], 188);
 

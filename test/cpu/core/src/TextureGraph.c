@@ -205,7 +205,7 @@ static void test_failed(
 {
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
     test_assert(status != NULL);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     if (!strstr(status->error, a) || !strstr(status->error, b)) {
         printf("error: %s\n", status->error);
@@ -353,7 +353,7 @@ void TextureGraph_normal_slope_kinds(void) {
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
     test_assert(status != NULL);
-    test_assert(status->state != TextureFailed);
+    test_assert(status->state != LoadFailed);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_assert(graph != NULL);
     test_int(graph->node_count, 3);
@@ -365,7 +365,7 @@ void TextureGraph_normal_slope_kinds(void) {
     ecs_set(world, tex, TextureGraph, { .output = wrong, .width = 32, .height = 16 });
     ecs_progress(world, 0);
     status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(strstr(status->error, "expects Scalar") != NULL);
 
     ecs_fini(world);
@@ -413,7 +413,7 @@ void TextureGraph_distance_kind(void) {
     test_assert(d->input == ecs_lookup(world, "coast.u"));
     test_flt(d->range, 8);
     test_flt(d->input_value, 0);
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_assert(graph != NULL);
     test_int(graph->node_count, 3);
@@ -431,7 +431,7 @@ void TextureGraph_distance_kind(void) {
     ecs_set(world, tex, TextureGraph, { .output = wrong, .width = 32, .height = 16 });
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(strstr(status->error, "expects Scalar") != NULL);
 
     ecs_fini(world);
@@ -482,7 +482,6 @@ void TextureGraph_names(void) {
     test_path(world, "box.texture.Path", ecs_id(TexturePath));
     test_path(world, "box.texture.Gen", ecs_id(TextureGen));
     test_path(world, "box.texture.Graph", ecs_id(TextureGraph));
-    test_path(world, "box.texture.State", ecs_id(TextureState));
     test_path(world, "box.texture.Status", ecs_id(TextureStatus));
     test_path(world, "box.texture.Registry", ecs_id(TextureRegistry));
     test_path(world, "box.texture.Pixels", ecs_id(TexturePixels));
@@ -542,7 +541,8 @@ void TextureGraph_names(void) {
     test_path(world, "box.texture.nodes.Address.AddressWrap", 0);
     test_path(world, "box.texture.nodes.CellsDistance.CellsNearest", 0);
     test_path(world, "box.texture.nodes.NoiseFractal.NoiseFbm", 0);
-    test_path(world, "box.texture.State.Ready", 0);
+    test_path(world, "box.types.LoadState", ecs_id(LoadState));
+    test_path(world, "box.types.LoadState.LoadReady", 0);
 
     test_assert(ecs_lookup(world, "box.texture.TexturePath") == 0);
     test_assert(ecs_lookup(world, "box.texture.TexNoise") == 0);
@@ -629,8 +629,8 @@ void TextureGraph_names_script(void) {
     test_assert(ecs_get(world, c, TextureNodeKind) != NULL);
     test_assert(ecs_get_parent(world, c) == 0);
 
-    test_int(frame_status(world, qualified)->state, TextureReady);
-    test_int(frame_status(world, ecs_lookup(world, "unqualified"))->state, TextureReady);
+    test_int(frame_status(world, qualified)->state, LoadReady);
+    test_int(frame_status(world, ecs_lookup(world, "unqualified"))->state, LoadReady);
 
     ecs_fini(world);
 }
@@ -718,7 +718,7 @@ void TextureGraph_script(void) {
     test_assert(ecs_get(world, tex, TextureGraph)->output == tinted);
 
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_assert(status->error == NULL);
     test_int(ecs_get(world, tex, Texture)->width, 1024);
@@ -767,7 +767,7 @@ void TextureGraph_script_declared_after(void) {
     ecs_entity_t tex = ecs_lookup(world, "panel");
     test_assert(tex != 0);
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 64);
     test_int(ecs_get(world, tex, Texture)->height, 32);
     const box_texture_graph_t *graph = graph_of(world, tex);
@@ -792,12 +792,12 @@ void TextureGraph_node_set_next_frame(void) {
     ecs_entity_t node = ecs_entity(world, { .name = "later" });
     ecs_entity_t tex = ecs_entity(world, { .name = "waits" });
     ecs_set(world, tex, TextureGraph, { .output = node, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureLoading);
+    test_int(frame_status(world, tex)->state, LoadPending);
     test_assert(entry_of(world, tex)->graph == NULL);
 
     ecs_set(world, node, TexConstant, { .value = { 1, 0, 0, 1 } });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_int(graph_of(world, tex)->node_count, 1);
 
@@ -811,13 +811,13 @@ void TextureGraph_default_size(void) {
     ecs_set(world, node, TexConstant, { .value = { 1, 1, 1, 1 } });
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGraph, { .output = node });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 512);
     test_int(ecs_get(world, tex, Texture)->height, 512);
 
     ecs_entity_t wide = ecs_new(world);
     ecs_set(world, wide, TextureGraph, { .output = node, .width = 64 });
-    test_int(frame_status(world, wide)->state, TextureReady);
+    test_int(frame_status(world, wide)->state, LoadReady);
     test_int(ecs_get(world, wide, Texture)->height, 64);
 
     ecs_fini(world);
@@ -834,7 +834,7 @@ void TextureGraph_capped_by_quality(void) {
     ecs_set(world, node, TexConstant, { .value = { 1, 1, 1, 1 } });
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGraph, { .output = node, .width = 1024, .height = 256 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 512);
     test_int(ecs_get(world, tex, Texture)->height, 128);
     test_int(graph_of(world, tex)->width, 512);
@@ -851,7 +851,7 @@ void TextureGraph_single_format(void) {
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGraph, {
         .output = node, .width = 8, .format = GraphSingle, .domain = DomainSphere });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_bool(entry_of(world, tex)->single_channel, true);
     test_int(graph_of(world, tex)->domain, DomainSphere);
     test_int(graph_of(world, tex)->format, GraphSingle);
@@ -869,7 +869,7 @@ void TextureGraph_rebuild_on_graph_change(void) {
 
     ecs_set(world, tex, TextureGraph, { .output = math, .width = 64, .height = 16 });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_int(ecs_get(world, tex, Texture)->width, 64);
     test_assert(graph_of(world, tex)->structure_hash == structure);
@@ -891,7 +891,7 @@ void TextureGraph_unchanged_rebuild_keeps_revision(void) {
 
     ecs_set(world, tex, TextureGraph, { .output = math, .width = 32, .height = 16 });
     test_int(frame_status(world, tex)->revision, 1);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     ecs_set(world, constant, TexConstant, { .value = { 0.25f, 0.5f, 0.75f, 1 } });
     test_int(frame_status(world, tex)->revision, 1);
@@ -1016,7 +1016,7 @@ void TextureGraph_shared_node(void) {
     ecs_set(world, uv, TexCoords, { .scale = 1 });
     ecs_set(world, math, TexMix, { .a = uv, .b = uv, .factor = uv });
     ecs_set(world, tex, TextureGraph, { .output = math, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 2);
     test_int(graph->nodes[1].inputs[0], 0);
@@ -1038,7 +1038,7 @@ void TextureGraph_node_replaced(void) {
     ecs_remove(world, constant, TexConstant);
     ecs_set(world, constant, TexCoords, { .scale = 2 });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_int(graph_of(world, tex)->nodes[1].kind, kind_id(world, ecs_id(TexCoords)));
     test_assert(graph_of(world, tex)->structure_hash != structure);
@@ -1055,7 +1055,7 @@ void TextureGraph_node_removed(void) {
 
     ecs_log_set_level(-4);
     ecs_remove(world, constant, TexConstant);
-    test_int(frame_status(world, tex)->state, TextureLoading);
+    test_int(frame_status(world, tex)->state, LoadPending);
     ecs_progress(world, 0);
     test_failed(world, tex, "graph", "no node component");
     test_failed(world, tex, "constant", "graph");
@@ -1064,7 +1064,7 @@ void TextureGraph_node_removed(void) {
 
     ecs_set(world, constant, TexConstant, { .value = { 1, 1, 1, 1 } });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_assert(status->error == NULL);
 
@@ -1086,7 +1086,7 @@ void TextureGraph_node_deleted(void) {
 
     ecs_set(world, math, TexMultiply, { .a = uv });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(graph_of(world, tex)->node_count, 2);
 
     ecs_fini(world);
@@ -1129,7 +1129,7 @@ void TextureGraph_error_no_node_component(void) {
     ecs_set(world, math, TexAdd, { .a = plain });
     ecs_set(world, tex, TextureGraph, { .output = math, .width = 8 });
     ecs_log_set_level(-4);
-    test_int(frame_status(world, tex)->state, TextureLoading);
+    test_int(frame_status(world, tex)->state, LoadPending);
     frame_status(world, tex);
     test_failed(world, tex, "'graph'", "node 'plain' has no node component");
 
@@ -1166,7 +1166,7 @@ void TextureGraph_error_cycle(void) {
     test_failed(world, tex, "node 'a'", "cycle");
 
     ecs_set(world, b, TexAdd, { .a = 0 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(graph_of(world, tex)->node_count, 2);
 
     ecs_fini(world);
@@ -1233,7 +1233,7 @@ void TextureGraph_custom_kind(void) {
     set_scalar(world, leaf, 5, 0);
     set_scalar(world, root, 7, leaf);
     ecs_set(world, tex, TextureGraph, { .output = root, .width = 8, .format = GraphSingle });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 2);
     test_int(graph->nodes[0].kind, id);
@@ -1358,7 +1358,7 @@ void TextureGraph_with_path_error(void) {
 
     ecs_remove(world, tex, TexturePath);
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 8);
     test_assert(graph_of(world, tex)->node_count == 1);
 
@@ -1379,11 +1379,11 @@ void TextureGraph_with_gen_error(void) {
 
     ecs_remove(world, tex, TextureGraph);
     int32_t frames = 0;
-    while (frame_status(world, tex)->state != TextureReady && frames < 100) {
+    while (frame_status(world, tex)->state != LoadReady && frames < 100) {
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 16);
     test_assert(entry_of(world, tex)->graph == NULL);
 
@@ -1395,7 +1395,7 @@ void TextureGraph_remove(void) {
     ecs_world_t *world = world_new();
     ecs_entity_t tex, uv, constant, math;
     make_graph(world, &tex, &uv, &constant, &math);
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     ecs_remove(world, tex, TextureGraph);
     test_assert(ecs_get(world, tex, Texture) == NULL);
     test_assert(ecs_get(world, tex, TextureStatus) == NULL);
@@ -1641,7 +1641,7 @@ static const box_texture_graph_node_t* math_node(
     const ecs_type_info_t *ti = ecs_get_type_info(world, kind);
     ecs_set_id(world, node, kind, (size_t)ti->size, value);
     ecs_set(world, tex, TextureGraph, { .output = node, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
 
     return &graph->nodes[graph->node_count - 1];
@@ -1889,7 +1889,7 @@ void TextureGraph_split_combine_kinds(void) {
     ecs_set(world, combine, TexCombine, { .g = split, .r_value = 0.25f, .b_value = 0.5f,
         .a_value = 1 });
     ecs_set(world, tex, TextureGraph, { .output = combine, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 3);
     test_int(graph->nodes[1].output, TexScalar);
@@ -1970,7 +1970,7 @@ void TextureGraph_combine_rejects_vector(void) {
     ecs_set(world, math, TexSin, { .input = split });
     ecs_set(world, combine, TexCombine, { .r = math, .g = split });
     ecs_set(world, tex, TextureGraph, { .output = combine, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
 
     ecs_set(world, math, TexSin, { .input = uv });
     ecs_log_set_level(-4);
@@ -2016,7 +2016,7 @@ void TextureGraph_builtin_time_splat(void) {
     ecs_progress(world, 0);
     const TextureStatus *status = ecs_get(world, tex, TextureStatus);
     test_assert(status != NULL);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 
     const box_texture_t *entry = entry_of(world, tex);
     test_int(entry->graph->node_count, 2);
@@ -2122,7 +2122,7 @@ void TextureGraph_coord_nodes_script(void) {
     test_assert(ecs_get(world, warped, TexWarp)->coords == turned);
 
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_assert(status->error == NULL);
 
     const box_texture_graph_t *graph = graph_of(world, tex);
@@ -2256,7 +2256,7 @@ void TextureGraph_ramp_keys_layout(void) {
         .keys = BOX_VEC_VIEW(TextureGenKey, {0.2f, {255, 0, 51}}) });
     ecs_set(world, math, TexMultiply, { .a = uv, .b = ramp });
     ecs_set(world, tex, TextureGraph, { .output = math, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     uint64_t structure = graph_of(world, tex)->structure_hash;
     uint64_t params = graph_of(world, tex)->param_hash;
     int32_t total = graph_of(world, tex)->param_size, size = 0;
@@ -2322,7 +2322,7 @@ void TextureGraph_ramp_too_many_keys(void) {
     value = ecs_get_mut(world, ramp, TexRamp);
     ecs_vec_remove_last(&value->keys);
     ecs_modified(world, ramp, TexRamp);
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
 
     ecs_fini(world);
 }
@@ -2337,7 +2337,7 @@ void TextureGraph_curve_keys_layout(void) {
         .keys = BOX_CURVE_KEYS({0, 0.2f}, {0.4f, 1}, {1, 0.5f}) } });
     ecs_set(world, ramp, TexRamp, { .input = curve });
     ecs_set(world, tex, TextureGraph, { .output = ramp });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     uint64_t structure = graph_of(world, tex)->structure_hash;
     uint64_t params = graph_of(world, tex)->param_hash;
     int32_t size = 0, i;
@@ -2463,7 +2463,7 @@ void TextureGraph_blocks_plane(void) {
     ecs_set(world, blocks, TexBlocks, { .courses = 4, .per_course = 3, .gap = 0.02f });
     ecs_set(world, tex, TextureGraph, { .output = blocks, .width = 32, .height = 32 });
     const TextureStatus *status = frame_status(world, tex);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_assert(graph_of(world, tex)->node_count == 1);
 
     ecs_fini(world);
@@ -2484,7 +2484,7 @@ void TextureGraph_blocks_sphere_error(void) {
 
     ecs_set(world, tex, TextureGraph, { .output = blocks, .width = 32, .height = 16,
         .domain = DomainPlane });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
 
     ecs_fini(world);
 }
@@ -2536,7 +2536,7 @@ void TextureGraph_noise_channels_type(void) {
     ecs_set(world, noise, TexNoise, { .channels = 1 });
     ecs_set(world, split, TexSplit, { .input = noise });
     ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(graph_of(world, tex)->nodes[0].output, TexScalar);
     uint64_t structure = graph_of(world, tex)->structure_hash;
 
@@ -2546,15 +2546,15 @@ void TextureGraph_noise_channels_type(void) {
     test_failed(world, tex, "node 'noise' outputs Scalar", "input 'input' of node 'split'");
 
     ecs_set(world, noise, TexNoise, { .channels = 3 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(graph_of(world, tex)->nodes[0].output, TexVector);
 
     ecs_set(world, noise, TexNoise, { .channels = 4 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_int(graph_of(world, tex)->nodes[0].output, TexVector);
 
     ecs_set(world, tex, TextureGraph, { .output = noise, .width = 8 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     test_assert(graph_of(world, tex)->structure_hash != structure);
 
     ecs_fini(world);
@@ -2604,7 +2604,7 @@ void TextureGraph_noise_script(void) {
     test_int(n->fractal, NoiseBillow);
     test_flt(n->lacunarity, 2.5f);
 
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 4);
     test_assert(graph->nodes[3].entity == noise);
@@ -2665,11 +2665,11 @@ static ecs_entity_t planet_map(
     test_assert(e != 0);
     const TextureStatus *status = ecs_get(world, e, TextureStatus);
     test_assert(status != NULL);
-    if (status->state != TextureReady) {
+    if (status->state != LoadReady) {
         printf("%s: %s\n", path, status->error ? status->error : "not ready");
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 
     return e;
 }
@@ -3248,7 +3248,7 @@ void TextureGraph_ripples_kind(void) {
     ecs_set(world, tex, TextureGraph, {.output = node, .width = 16, .height = 16});
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
 
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 1);
@@ -3350,7 +3350,7 @@ void TextureGraph_ripples_wrong_inputs(void) {
     ecs_log_set_level(-1);
 
     ecs_set(world, tex, TextureGraph, { .output = ripples, .width = 16, .rate = 30 });
-    test_int(frame_status(world, tex)->state, TextureReady);
+    test_int(frame_status(world, tex)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, tex);
     test_int(graph->node_count, 3);
     test_int(graph->nodes[2].kind, kind_id(world, ecs_id(TexRipples)));
@@ -3392,8 +3392,8 @@ void TextureGraph_ripples_script(void) {
     test_assert(textures->normal == light);
     test_assert(ecs_get(world, layer, TextureLayer) != NULL);
 
-    test_int(frame_status(world, heavy)->state, TextureReady);
-    test_int(frame_status(world, light)->state, TextureReady);
+    test_int(frame_status(world, heavy)->state, LoadReady);
+    test_int(frame_status(world, light)->state, LoadReady);
     const box_texture_graph_t *graph = graph_of(world, light);
     test_int(graph->node_count, 3);
     test_int(graph->nodes[1].kind, kind_id(world, ecs_id(TexRipples)));

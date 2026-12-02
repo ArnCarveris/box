@@ -81,21 +81,21 @@ static void tw_wait(
     for (i = 0; i < TW_FRAMES; i ++) {
         tw_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state != TextureReady) {
+    if (status->state != LoadReady) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
 }
 
 /** Read back the value of a node of a texture graph.
@@ -599,12 +599,12 @@ void TextureGraphWorld_many_windows(void) {
         ready = 0;
         for (i = 0; i < 64; i ++) {
             const TextureStatus *status = ecs_get(world, tex[i], TextureStatus);
-            if (status && status->state == TextureFailed) {
+            if (status && status->state == LoadFailed) {
                 printf("error: %s\n", status->error ? status->error : "(none)");
                 test_assert(false);
             }
 
-            ready += status && status->state == TextureReady && status->revision >= 1;
+            ready += status && status->state == LoadReady && status->revision >= 1;
         }
     }
 

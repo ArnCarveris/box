@@ -35,13 +35,16 @@ static void box_audio_sample_status(
     ecs_entity_t e,
     const box_audio_sample_t *sample)
 {
-    bool ready = sample->state == SoundReady;
+    bool ready = sample->state == LoadReady;
     ecs_set(world, e, SoundStatus, {
-        .state = sample->state,
+        .load = {
+            .state = sample->state,
+            .revision = ready ? 1 : 0,
+            .error = sample->state == LoadFailed ? sample->error : NULL
+        },
         .frames = ready ? sample->frames : 0,
         .channels = ready ? sample->channels : 0,
-        .sample_rate = ready ? sample->sample_rate : 0,
-        .error = sample->state == SoundFailed ? sample->error : NULL
+        .sample_rate = ready ? sample->sample_rate : 0
     });
 }
 
@@ -100,11 +103,11 @@ static void box_audio_sample_complete(
 
     if (job->error) {
         ecs_err("box.audio: %s", job->error);
-        sample->state = SoundFailed;
+        sample->state = LoadFailed;
         sample->error = job->error;
         job->error = NULL;
     } else {
-        sample->state = SoundReady;
+        sample->state = LoadReady;
         sample->data = job->data;
         sample->frames = job->frames;
         sample->channels = job->channels;
@@ -170,7 +173,7 @@ static void box_audio_sample_submit(
         .ctx = job,
         .group = state->decodes
     })) {
-        sample->state = SoundFailed;
+        sample->state = LoadFailed;
         sample->error = flecs_asprintf("cannot submit the decode of sound '%s'", sample->path);
         ecs_err("box.audio: %s", sample->error);
         box_audio_sample_job_free(job);
@@ -204,7 +207,7 @@ static box_audio_sample_t* box_audio_sample_acquire(
         result = ecs_os_calloc_t(box_audio_sample_t);
         result->key = ++ state->next_sample;
         result->path = ecs_os_strdup(path);
-        result->state = SoundLoading;
+        result->state = LoadPending;
         ecs_vec_append_t(NULL, &state->samples, box_audio_sample_t*)[0] = result;
         box_audio_sample_submit(world, state, result);
     }
@@ -268,7 +271,7 @@ const float* box_audio_sample_frames(
 {
     const box_audio_sample_t *sample = box_audio_sample_of(world, sound);
     const float *result = NULL;
-    if (sample && sample->state == SoundReady) {
+    if (sample && sample->state == LoadReady) {
         result = sample->data;
         *frames = sample->frames;
         *channels = sample->channels;
@@ -320,7 +323,7 @@ static void BoxAudioSoundFileSet(
             ecs_err("box.audio: the SoundFile of '%s' has no path", path);
             ecs_os_free(path);
             ecs_set(it->stage, e, SoundStatus, {
-                .state = SoundFailed, .error = "the SoundFile has no path" });
+                .load = { .state = LoadFailed, .error = "the SoundFile has no path" } });
         }
     }
 }

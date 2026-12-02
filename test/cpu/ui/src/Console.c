@@ -1608,7 +1608,7 @@ void Console_rewrap_trim_waits_for_font(void) {
     ecs_progress(world, 0);
     const FontStatus *status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontLoading);
+    test_int(status->state, LoadPending);
     test_assert(console_find_line(world, CONSOLE_HINT) != 0);
     test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
     count = console_log_lines(world, lines, 256);
@@ -1623,7 +1623,7 @@ void Console_rewrap_trim_waits_for_font(void) {
     // Once the font is loaded the trim happens without another command
     for (i = 0; i < 100; i ++) {
         status = ecs_get(world, font, FontStatus);
-        if (status && status->state != FontLoading) {
+        if (status && status->state != LoadPending) {
             break;
         }
 
@@ -1632,7 +1632,7 @@ void Console_rewrap_trim_waits_for_font(void) {
 
     status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     cmd = console_find_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND);
@@ -1742,14 +1742,14 @@ void Console_rewrap_trim_font_failed(void) {
     for (i = 0; i < 100; i ++) {
         ecs_progress(world, 0);
         status = ecs_get(world, font, FontStatus);
-        if (status && status->state != FontLoading) {
+        if (status && status->state != LoadPending) {
             break;
         }
     }
 
     status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
 
     // The console keeps updating while the font stays failed
     for (i = 0; i < 4; i ++) {
@@ -1758,7 +1758,7 @@ void Console_rewrap_trim_font_failed(void) {
 
     ecs_log_set_level(level);
     status = ecs_get(world, font, FontStatus);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
     count = console_log_lines(world, lines, 256);
     int32_t failed = 0, shown = 0;
@@ -1783,14 +1783,14 @@ void Console_rewrap_trim_font_failed(void) {
     for (i = 0; i < 100; i ++) {
         ecs_progress(world, 0);
         status = ecs_get(world, font, FontStatus);
-        if (status && status->state == FontReady) {
+        if (status && status->state == LoadReady) {
             break;
         }
     }
 
     status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
 
@@ -1905,7 +1905,7 @@ void Console_rewrap_font_size_trim_waits_for_font(void) {
     ecs_progress(world, 0);
     const FontStatus *status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontLoading);
+    test_int(status->state, LoadPending);
     test_assert(console_find_line(world, CONSOLE_HINT) != 0);
     test_int(console_count_line(world, CONSOLE_PROMPT CONSOLE_LONG_COMMAND), runs);
     count = console_log_lines(world, lines, 256);
@@ -1920,7 +1920,7 @@ void Console_rewrap_font_size_trim_waits_for_font(void) {
     // Once the font is loaded the trim happens without another command
     for (i = 0; i < 100; i ++) {
         status = ecs_get(world, font, FontStatus);
-        if (status && status->state != FontLoading) {
+        if (status && status->state != LoadPending) {
             break;
         }
 
@@ -1929,7 +1929,7 @@ void Console_rewrap_font_size_trim_waits_for_font(void) {
 
     status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     const Console *c = ecs_singleton_get(world, Console);

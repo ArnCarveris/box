@@ -466,7 +466,7 @@ void Spatial_play_at_synth_and_file(void) {
     int32_t i, start;
     spatial_listener(world, 0, 0, 0);
     audio_run(world, 2);
-    test_int(ecs_get(world, sounds[1], SoundStatus)->state, SoundReady);
+    test_int(ecs_get(world, sounds[1], SoundStatus)->load.state, LoadReady);
     for (i = 0; i < 2; i ++) {
         test_bool(box_audio_play_at(world, sounds[i], (dvec3){-5, 0, 0}, 1.0f), true);
         start = audio_tap_count;

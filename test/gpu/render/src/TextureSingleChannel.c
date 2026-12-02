@@ -77,7 +77,7 @@ void TextureSingleChannel_albedo_red(void) {
     test_assert(box_render_gpu_stats(world, &stats));
     test_int(stats.errors, 0);
 
-    test_int(ecs_get(world, single, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, single, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, single, Texture)->width, 16);
     test_int(ecs_get(world, single, Texture)->height, 16);
 
@@ -138,7 +138,7 @@ void TextureSingleChannel_mips_average(void) {
     box_render_gpu_stats_t stats;
     test_assert(box_render_gpu_stats(world, &stats));
     test_int(stats.errors, 0);
-    test_int(ecs_get(world, checker, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, checker, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, checker, Texture)->width, 64);
 
     char *path = flecs_asprintf("%s/mips.png", tmp);
@@ -170,7 +170,7 @@ void TextureSingleChannel_quality_caps(void) {
     ecs_progress(world, 0);
     box_render_sync(world);
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     test_int(ecs_get(world, tex, Texture)->width, 2);
     test_int(ecs_get(world, tex, Texture)->height, 1);
 

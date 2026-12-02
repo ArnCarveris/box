@@ -11,7 +11,7 @@ jobs). Script names drop the `Text` prefix: `Text`, `Spans`, `Bounds`, `Caret`, 
 |---|---|---|
 | `Font` | `path`, `atlas_pages` (4) | TrueType/OpenType file, relative to cwd or an ancestor. Loads when a `Text` first uses it |
 | `FontVariants` | `bold`, `italic`, `bold_italic` (Font entities, 0 = none) | Faces for styled spans; missing ones are synthesized |
-| `FontStatus` (read only) | `state` (`Loading`/`Ready`/`Failed`), `revision`, `error` | Load outcome; `revision` increments per successful load |
+| `FontStatus` (read only) | `LoadStatus`: `state` (`LoadPending`/`LoadReady`/`LoadFailed`), `revision`, `error` | Load outcome; `revision` increments per successful load |
 | `Text` | `value`, `size` (16), `line_height` (0 = font's), `width` (0 = break at newlines only), `align` (`Left`/`Center`/`Right`), `font` (`box.text.DefaultFont`), `wrap` (`Words`/`Newlines`), `hang` | The string, UTF-8, in logical pixels in local XY, facing +Z, block centered on the origin, y up |
 | `TextSpans` (`Spans`) | `spans: [{start, end, color, bold, italic, keep_color}]` | Byte ranges with own color/style; later spans win |
 | `TextBounds` (`Bounds`, written) | `width`, `height` | Block size; 0 while the font is not loaded |

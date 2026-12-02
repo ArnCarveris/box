@@ -166,7 +166,7 @@ extern ECS_COMPONENT_DECLARE(AudioEffectState);
 typedef struct box_audio_sample_t {
     uint64_t key;           /**< Serial of the sample, which its decode job finds it by */
     char *path;             /**< SoundFile.path as written */
-    SoundState state;       /**< Progress of the decode */
+    LoadState state;        /**< Progress of the decode */
     char *error;            /**< Why the decode failed, NULL unless it failed */
     float *data;            /**< Frames, interleaved when stereo, NULL until ready */
     int32_t frames;         /**< Number of frames */

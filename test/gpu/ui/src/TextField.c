@@ -116,7 +116,7 @@ void TextField_overlapping_contours_no_seam(void) {
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     box_render_sync(world);
-    test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+    test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
 
     char *png = flecs_asprintf("%s/overlap.png", tmp);
     int w = 0, h = 0, c = 0, x, y;
@@ -508,7 +508,7 @@ void TextField_budget_more_glyphs_than_a_page(void) {
         }
 
         box_render_sync(world);
-        test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+        test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
         char *png = flecs_asprintf("%s/budget.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
         images[run] = stbi_load(png, &w, &h, &n, 4);
         test_assert(images[run] != NULL);
@@ -1145,7 +1145,7 @@ void TextField_budget_releases_idle_pages(void) {
             ecs_progress(world, 0);
         }
 
-        test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+        test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
         int32_t revision = ecs_get(world, font, FontStatus)->revision;
         test_int(destroyed, 0);
 

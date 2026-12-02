@@ -198,7 +198,7 @@ void MeshLod_detail_node(void) {
     ecs_entity_t shape = test_named(world, "shape");
     ecs_set(world, shape, MeshGraph, { .output = detail, .levels = 3 });
     const MeshGraphStatus *s = test_wait(world, shape);
-    test_int(s->state, MeshGraphReady);
+    test_int(s->load.state, LoadReady);
     test_int(s->levels, 3);
     test_int(s->level_triangles[0], 4 * 12 * 2);
     test_int(s->level_triangles[1], 4 * 4 * 2);
@@ -339,8 +339,8 @@ void MeshLod_shared_nodes(void) {
     world = lod_tree_world();
     ecs_entity_t bark_shape = lod_tree_node(world, "bark");
     ecs_entity_t crown_shape = lod_tree_node(world, "crown");
-    test_int(test_wait(world, bark_shape)->state, MeshGraphReady);
-    test_int(test_wait(world, crown_shape)->state, MeshGraphReady);
+    test_int(test_wait(world, bark_shape)->load.state, LoadReady);
+    test_int(test_wait(world, crown_shape)->load.state, LoadReady);
     box_mesh_graph_stats(world, &s0);
     printf("evaluated %d nodes for 4 levels of 8 nodes\n", s0.evaluated);
     test_assert(s0.evaluated <= 8 + 3 * 7);
@@ -356,10 +356,10 @@ void MeshLod_tree_levels(void) {
     ecs_entity_t bark = lod_tree_node(world, "bark");
     ecs_entity_t crown = lod_tree_node(world, "crown");
     const MeshGraphStatus *sb = test_wait(world, bark);
-    test_int(sb->state, MeshGraphReady);
+    test_int(sb->load.state, LoadReady);
     MeshGraphStatus b = *sb;
     const MeshGraphStatus *sc = test_wait(world, crown);
-    test_int(sc->state, MeshGraphReady);
+    test_int(sc->load.state, LoadReady);
     MeshGraphStatus c = *sc;
     int32_t l;
     test_int(b.levels, 4);
@@ -408,10 +408,10 @@ void MeshLod_shape_variants(void) {
     ecs_entity_t plain = test_named(world, "plain");
     ecs_set(world, plain, MeshGraph, { .output = tube });
     const MeshGraphStatus *s = test_wait(world, shape);
-    test_int(s->state, MeshGraphReady);
+    test_int(s->load.state, LoadReady);
     test_int(s->levels, 4);
     MeshGraphStatus status = *s;
-    test_int(test_wait(world, plain)->state, MeshGraphReady);
+    test_int(test_wait(world, plain)->load.state, LoadReady);
     test_int(ecs_get(world, plain, MeshGraphStatus)->levels, 1);
     ecs_progress(world, 0);
 
@@ -437,7 +437,7 @@ void MeshLod_shape_variants(void) {
     /* Fewer levels rebuild the graph, the levels after the last are the last */
     ecs_set(world, shape, MeshGraph, { .output = tube, .levels = 2 });
     s = test_wait(world, shape);
-    test_int(s->state, MeshGraphReady);
+    test_int(s->load.state, LoadReady);
     test_int(s->levels, 2);
     ecs_progress(world, 0);
     sm = ecs_get(world, shape, ShapeMesh);

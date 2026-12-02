@@ -123,17 +123,17 @@ static const TextureStatus* tb_wait(
     for (i = 0; i < TB_FRAMES; i ++) {
         tb_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && status->state == TextureFailed) {
+        if (status && status->state == LoadFailed) {
             break;
         }
 
-        if (status && status->state == TextureReady && status->revision >= revision) {
+        if (status && status->state == LoadReady && status->revision >= revision) {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("error: %s\n", status->error ? status->error : "(none)");
     }
 
@@ -504,8 +504,8 @@ static void tb_constant_in(
         .domain = domain, .format = GraphHdr});
     ecs_set(world, tex_fallback, TextureGraph, {.output = fallback, .width = w, .height = h,
         .domain = domain, .format = GraphHdr});
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
-    test_int(tb_wait(world, tex_fallback, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
+    test_int(tb_wait(world, tex_fallback, 1)->state, LoadReady);
 
     float *texels = tb_read(world, tex, 0, w, h);
     float *texels_fallback = tb_read(world, tex_fallback, 0, w, h);
@@ -552,7 +552,7 @@ static void tb_impulse_in(
     TbImpulse imp = {.x = ix, .y = iy};
     ecs_set_id(world, impulse, impulse_c, ECS_SIZEOF(TbImpulse), &imp);
     ecs_entity_t tex = tb_scalar_graph(world, impulse, radius, w, h, DomainPlane, &blur);
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
 
     float *texels = tb_read(world, tex, blur, w, h);
     double r = radius * w / 512.0, sigma = r / 3.0, total = 0, sum = 0, moment = 0;
@@ -619,8 +619,8 @@ void TextureBlur_vector_input(void) {
     ecs_set(world, blur, TexBlur, {.input = vector, .radius = 48});
     ecs_set(world, tex, TextureGraph, {.output = blur, .width = w, .height = h,
         .format = GraphHdr});
-    test_int(tb_wait(world, tex_scalar, 1)->state, TextureReady);
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex_scalar, 1)->state, LoadReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
 
     float *scalar = tb_read(world, tex_scalar, scalar_blur, w, h);
     float *texels = tb_read(world, tex, 0, w, h);
@@ -652,7 +652,7 @@ void TextureBlur_tiling_plane(void) {
     TbWave wv = {0};
     ecs_set_id(world, wave, wave_c, ECS_SIZEOF(TbWave), &wv);
     ecs_entity_t tex = tb_scalar_graph(world, wave, radius, w, h, DomainPlane, &blur);
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
 
     float *input = tb_read(world, tex, wave, w, h);
     float *texels = tb_read(world, tex, blur, w, h);
@@ -706,8 +706,8 @@ void TextureBlur_sphere_seam(void) {
     ecs_entity_t tex = tb_scalar_graph(world, impulse, radius, w, h, DomainSphere, &blur);
     ecs_entity_t tex_wave = tb_scalar_graph(world, wave, radius, w, h, DomainSphere,
         &wave_blur);
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
-    test_int(tb_wait(world, tex_wave, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
+    test_int(tb_wait(world, tex_wave, 1)->state, LoadReady);
 
     float *input = tb_read(world, tex, impulse, w, h);
     float *texels = tb_read(world, tex, blur, w, h);
@@ -762,8 +762,8 @@ void TextureBlur_sphere_poles(void) {
     ecs_entity_t tex = tb_scalar_graph(world, impulse, radius, w, h, DomainSphere, &blur);
     ecs_entity_t tex_wave = tb_scalar_graph(world, wave, radius, w, h, DomainSphere,
         &wave_blur);
-    test_int(tb_wait(world, tex, 1)->state, TextureReady);
-    test_int(tb_wait(world, tex_wave, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex, 1)->state, LoadReady);
+    test_int(tb_wait(world, tex_wave, 1)->state, LoadReady);
 
     float *input = tb_read(world, tex, impulse, w, h);
     float *texels = tb_read(world, tex, blur, w, h);
@@ -781,7 +781,7 @@ void TextureBlur_sphere_poles(void) {
     ecs_set_id(world, equator, impulse_c, ECS_SIZEOF(TbImpulse), &eq);
     ecs_entity_t tex_eq = tb_scalar_graph(world, equator, radius, w, h, DomainSphere,
         &equator_blur);
-    test_int(tb_wait(world, tex_eq, 1)->state, TextureReady);
+    test_int(tb_wait(world, tex_eq, 1)->state, LoadReady);
     float *eq_texels = tb_read(world, tex_eq, equator_blur, w, h);
     float pole_ratio = texels[(0 * w + 8 + 6) * 4] / texels[(0 * w + 8) * 4];
     float eq_ratio = eq_texels[(h / 2 * w + 8 + 6) * 4] / eq_texels[(h / 2 * w + 8) * 4];
@@ -823,7 +823,7 @@ void TextureBlur_radius_edit_no_recompile(void) {
     test_bool(box_render_gpu_stats(world, &before), true);
     ecs_entity_t tex = tb_scalar_graph(world, impulse, 16, w, h, DomainPlane, &blur);
     const TextureStatus *status = tb_wait(world, tex, 1);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.texture_graph_evaluations - before.texture_graph_evaluations, 1);
@@ -838,7 +838,7 @@ void TextureBlur_radius_edit_no_recompile(void) {
 
     ecs_set(world, blur, TexBlur, {.input = impulse, .radius = 100});
     status = tb_wait(world, tex, 2);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_bool(box_render_gpu_stats(world, &after), true);
     test_int(after.compiles, before.compiles);
@@ -870,7 +870,7 @@ void TextureBlur_follows_input_type(void) {
     ecs_log_set_level(-4);
     const TextureStatus *status = tb_wait(world, tex, 1);
     ecs_log_set_level(-1);
-    test_int(status->state, TextureFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "Scalar") != NULL);
 

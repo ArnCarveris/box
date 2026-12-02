@@ -309,14 +309,14 @@ void Text_font_change_reloads(void) {
 
     const FontStatus *status = ecs_get(world, font, FontStatus);
     test_assert(status != NULL);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_flt(ecs_get(world, e, TextBounds)->width, 0);
 
     ecs_set(world, font, Font, {.path = "test/assets/fonts/B612-Regular.ttf"});
     ecs_progress(world, 0);
     status = ecs_get(world, font, FontStatus);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     float w = ecs_get(world, e, TextBounds)->width;
     test_assert(w > 0);
@@ -324,7 +324,7 @@ void Text_font_change_reloads(void) {
     ecs_set(world, font, Font, {.path = "test/assets/fonts/missing.ttf"});
     ecs_progress(world, 0);
     status = ecs_get(world, font, FontStatus);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 1);
     test_flt(ecs_get(world, e, TextBounds)->width, w);
 
@@ -896,7 +896,7 @@ void Text_oversized_glyph_missing(void) {
         ecs_progress(world, 0);
         ecs_progress(world, 0);
         box_render_sync(world);
-        test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+        test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
         test_assert(ecs_get(world, e, TextBounds)->width > 0);
 
         int pw = 0, ph = 0, n = 0, x, y;
@@ -1083,7 +1083,7 @@ void Text_font_without_units_fails(void) {
     ecs_progress(world, 0);
 
     const FontStatus *status = ecs_get(world, font, FontStatus);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_assert(status->error != NULL);
     test_assert(strstr(status->error, "units per em") != NULL);
     test_flt(ecs_get(world, e, TextBounds)->width, 0);
@@ -1129,7 +1129,7 @@ static const FontStatus* text_wait_font(
 {
     int32_t frames = 0;
     ecs_progress(world, 0);
-    while (ecs_get(world, font, FontStatus)->state == FontLoading && frames < 100) {
+    while (ecs_get(world, font, FontStatus)->state == LoadPending && frames < 100) {
         ecs_progress(world, 0);
         frames ++;
     }
@@ -1167,7 +1167,7 @@ void Text_font_file_change_reloads(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Text, {.value = "WA", .size = 20, .font = font});
     const FontStatus *status = text_wait_font(world, font);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 1);
     float w = ecs_get(world, e, TextBounds)->width;
     test_assert(w > 0);
@@ -1191,7 +1191,7 @@ void Text_font_file_change_reloads(void) {
     text_write_file(path, data, size, 1000000100);
 
     status = text_wait_font(world, font);
-    test_int(status->state, FontReady);
+    test_int(status->state, LoadReady);
     test_int(status->revision, 2);
     test_assert(status->error == NULL);
     float reloaded = ecs_get(world, e, TextBounds)->width;
@@ -1203,7 +1203,7 @@ void Text_font_file_change_reloads(void) {
     ecs_log_set_level(-4);
     text_write_file(path, data, 10, 1000000200);
     status = text_wait_font(world, font);
-    test_int(status->state, FontFailed);
+    test_int(status->state, LoadFailed);
     test_int(status->revision, 2);
     test_assert(status->error != NULL);
     test_flt(ecs_get(world, e, TextBounds)->width, reloaded);
@@ -1306,7 +1306,7 @@ void Text_recursive_composite_missing(void) {
         ecs_progress(world, 0);
         ecs_progress(world, 0);
         box_render_sync(world);
-        test_int(ecs_get(world, font, FontStatus)->state, FontReady);
+        test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
         test_assert(ecs_get(world, e, TextBounds)->width > 0);
 
         int pw = 0, ph = 0, n = 0, x, y;
@@ -1500,7 +1500,7 @@ void Text_composite_limits(void) {
         ecs_progress(world, 0);
         ecs_progress(world, 0);
         box_render_sync(world);
-        test_int(ecs_get(world, fonts[i], FontStatus)->state, FontReady);
+        test_int(ecs_get(world, fonts[i], FontStatus)->state, LoadReady);
         test_assert(ecs_get(world, e, TextBounds)->width > 0);
 
         int pw = 0, ph = 0, n = 0, x, y;
@@ -1626,7 +1626,7 @@ void Text_font_tables_outside_file(void) {
 
     for (v = 0; v < 4; v ++) {
         const FontStatus *status = ecs_get(world, fonts[v], FontStatus);
-        test_int(status->state, FontFailed);
+        test_int(status->state, LoadFailed);
         test_assert(status->error != NULL);
         test_assert(v == 3 || strstr(status->error, expect[v]) != NULL);
         test_flt(ecs_get(world, texts[v], TextBounds)->width, 0);

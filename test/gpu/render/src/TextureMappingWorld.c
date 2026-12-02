@@ -139,13 +139,13 @@ static unsigned char* mapping_world_render(
     int32_t frames = 0;
     ecs_progress(world, 0);
     while (ecs_get(world, tex, TextureStatus) &&
-        ecs_get(world, tex, TextureStatus)->state == TextureLoading && frames < 100)
+        ecs_get(world, tex, TextureStatus)->state == LoadPending && frames < 100)
     {
         ecs_progress(world, 0);
         frames ++;
     }
 
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(ecs_get(world, tex, TextureStatus)->state, LoadReady);
     ecs_progress(world, 0);
     ecs_progress(world, 0);
     box_render_sync(world);

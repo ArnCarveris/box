@@ -104,4 +104,33 @@ void BoxTypesImport(
 
     ECS_META_COMPONENT(world, rgb);
     ECS_META_COMPONENT(world, rgba);
+    ECS_META_COMPONENT(world, LoadState);
+    ECS_META_COMPONENT(world, LoadStatus);
+    box_owned_hooks(world, LoadStatus, BOX_OWNED_STR(LoadStatus, error));
+}
+
+void box_types_load_status(
+    ecs_world_t *world,
+    ecs_entity_t component)
+{
+    const EcsStruct *layout = ecs_get(world, ecs_id(LoadStatus), EcsStruct);
+    ecs_assert(layout != NULL, ECS_INVALID_OPERATION, "box.types is not imported");
+    const ecs_member_t *members = ecs_vec_first_t(&layout->members, ecs_member_t);
+    int32_t i, count = ecs_vec_count(&layout->members);
+    ecs_assert(count <= ECS_MEMBER_DESC_CACHE_SIZE, ECS_INTERNAL_ERROR, NULL);
+
+    ecs_struct_desc_t desc = { .entity = component };
+    for (i = 0; i < count; i ++) {
+        desc.members[i] = (ecs_member_t){
+            .name = members[i].name,
+            .type = members[i].type,
+            .count = members[i].count,
+            .offset = members[i].offset,
+            .use_offset = true
+        };
+    }
+
+    ecs_struct_init(world, &desc);
+    box_types_owned_hooks(world, component,
+        &(const box_owned_t)BOX_OWNED_STR(LoadStatus, error), 1);
 }

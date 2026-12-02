@@ -556,14 +556,14 @@ static unsigned char* coat_mapped(
 
     int32_t frames = 0;
     while (tex && frames < 100 &&
-        ecs_get(world, tex, TextureStatus)->state == TextureLoading)
+        ecs_get(world, tex, TextureStatus)->state == LoadPending)
     {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
     }
 
-    test_assert(!tex || ecs_get(world, tex, TextureStatus)->state == TextureReady);
+    test_assert(!tex || ecs_get(world, tex, TextureStatus)->state == LoadReady);
     unsigned char *px = coat_render(world, name);
     ecs_fini(world);
     ecs_os_free(path);

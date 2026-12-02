@@ -708,7 +708,7 @@ static char* box_audio_song_allocated(
     while (ecs_query_next(&it)) {
         const AudioSample *s = ecs_field(&it, AudioSample, 0);
         for (i = 0; i < it.count; i ++) {
-            if (s[i].sample && s[i].sample->state == SoundReady &&
+            if (s[i].sample && s[i].sample->state == LoadReady &&
                 box_audio_song_owns(world, song, it.entities[i]))
             {
                 sounds ++;
@@ -742,7 +742,7 @@ static bool box_audio_song_decoding(
     while (ecs_query_next(&it)) {
         const AudioSample *s = ecs_field(&it, AudioSample, 0);
         for (i = 0; i < it.count && !result; i ++) {
-            result = s[i].sample && s[i].sample->state == SoundLoading &&
+            result = s[i].sample && s[i].sample->state == LoadPending &&
                 box_audio_song_owns(world, &state->song, it.entities[i]);
         }
 

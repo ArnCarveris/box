@@ -1180,14 +1180,14 @@ void Effects_gtao_combines_orm_min(void) {
     gtao_view_set(world, view, camera, true, NULL, 0);
     gtao_surface(world, "gtao_orm.png");
     const TextureStatus *status = NULL;
-    for (i = 0; i < 200 && (!status || status->state != TextureReady); i ++) {
+    for (i = 0; i < 200 && (!status || status->state != LoadReady); i ++) {
         ecs_progress(world, 1.0f / 60);
         box_render_sync(world);
         status = ecs_get(world, orm, TextureStatus);
     }
 
     test_assert(status != NULL);
-    test_int(status->state, TextureReady);
+    test_int(status->state, LoadReady);
     ecs_progress(world, 1.0f / 60);
     unsigned char *before = gtao_frame(world, "gtao_orm.png");
 

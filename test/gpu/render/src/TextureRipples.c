@@ -63,7 +63,7 @@ static void tr_frames(
  * @param tex The texture entity
  * @return Its state
  */
-static TextureState tr_wait(
+static LoadState tr_wait(
     ecs_world_t *world,
     ecs_entity_t tex)
 {
@@ -72,15 +72,15 @@ static TextureState tr_wait(
     for (i = 0; i < TR_FRAMES; i ++) {
         tr_frames(world, 1);
         status = ecs_get(world, tex, TextureStatus);
-        if (status && (status->state == TextureFailed ||
-            (status->state == TextureReady && status->revision >= 1)))
+        if (status && (status->state == LoadFailed ||
+            (status->state == LoadReady && status->revision >= 1)))
         {
             break;
         }
     }
 
     test_assert(status != NULL);
-    if (status->state == TextureFailed) {
+    if (status->state == LoadFailed) {
         printf("texture failed: %s\n", status->error ? status->error : "");
     }
 
@@ -141,7 +141,7 @@ static float* tr_eval(
     ecs_set_ptr(world, e, TexRipples, ripples);
     ecs_set(world, tex, TextureGraph, {.output = e, .width = TR_SIZE, .height = TR_SIZE,
         .format = GraphHdr});
-    test_int(tr_wait(world, tex), TextureReady);
+    test_int(tr_wait(world, tex), LoadReady);
 
     return tr_read(world, tex);
 }

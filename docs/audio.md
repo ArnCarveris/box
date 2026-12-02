@@ -48,7 +48,7 @@ const played: bool = box.audio.play(Beep, 0.8)
 
 | Component | Fields (defaults) | Notes |
 |---|---|---|
-| `SoundFile` / `SoundStatus` | `path` / `state` (`SoundLoading/Ready/Failed`), `frames`, `error` | WAV/FLAC decoded whole, shared by path; plays while loading drop (looping sources wait) |
+| `SoundFile` / `SoundStatus` | `path` / `load` (`LoadStatus`: `state` `LoadPending/Ready/Failed`, `error`), `frames` | WAV/FLAC decoded whole, shared by path; plays while loading drop (looping sources wait) |
 | `Pcm` | `samples`, `channels` 1, `sample_rate` (0 = output rate) | Generated samples |
 | `Source` | `sound`, `volume` 1, `pitch` 1, `loop` false, `playing` true | Non-looping sets `playing: false` at end |
 | `Output` | `bus` (0 = master) | On a sound or source; the source's wins |

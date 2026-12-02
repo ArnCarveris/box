@@ -10,13 +10,15 @@
 void box_mesh_graph_status(
     ecs_world_t *world,
     const box_mg_record_t *r,
-    MeshGraphState state,
+    LoadState state,
     const char *error)
 {
     MeshGraphStatus status = {
-        .state = state,
-        .revision = r->revision,
-        .error = state == MeshGraphFailed ? ECS_CONST_CAST(char*, error) : NULL,
+        .load = {
+            .state = state,
+            .revision = r->revision,
+            .error = state == LoadFailed ? ECS_CONST_CAST(char*, error) : NULL
+        },
         .vertices = r->vertices,
         .triangles = r->triangles,
         .time = r->time,
@@ -252,7 +254,7 @@ static void box_mesh_graph_accept(
     }
 
     if (r->output == output && generation == r->submitted) {
-        box_mesh_graph_status(world, r, MeshGraphReady, NULL);
+        box_mesh_graph_status(world, r, LoadReady, NULL);
     }
 }
 
@@ -285,7 +287,7 @@ static void box_mesh_graph_accept_delivered(
     }
 
     if (generation == r->submitted) {
-        box_mesh_graph_status(world, r, MeshGraphReady, NULL);
+        box_mesh_graph_status(world, r, LoadReady, NULL);
     }
 }
 
@@ -341,7 +343,7 @@ static void box_mesh_graph_complete(
         } else if (t->generation == r->submitted) {
             const char *error = failed->error ? failed->error : "an output has no value";
             ecs_err("%s", error);
-            box_mesh_graph_status(world, r, MeshGraphFailed, error);
+            box_mesh_graph_status(world, r, LoadFailed, error);
         }
     }
 
@@ -373,7 +375,7 @@ static void box_mesh_graph_fail(
 {
     r->submitted ++;
     ecs_err("%s", error);
-    box_mesh_graph_status(world, r, MeshGraphFailed, error);
+    box_mesh_graph_status(world, r, LoadFailed, error);
 }
 
 /** Build the plan of a record into the shared plan of the frame.
@@ -414,7 +416,7 @@ static void box_mesh_graph_build_record(
     if (rc == BOX_MG_WALK_WAIT || rc == BOX_MG_WALK_HOLD) {
         r->waiting = rc == BOX_MG_WALK_WAIT;
         r->held = rc == BOX_MG_WALK_HOLD;
-        box_mesh_graph_status(world, r, MeshGraphLoading, NULL);
+        box_mesh_graph_status(world, r, LoadPending, NULL);
         goto done;
     }
 
@@ -463,7 +465,7 @@ static void box_mesh_graph_build_record(
         }
 
         *ecs_vec_append_t(NULL, &plan->targets, box_mg_target_t) = target;
-        box_mesh_graph_status(world, r, MeshGraphLoading, NULL);
+        box_mesh_graph_status(world, r, LoadPending, NULL);
     }
 
 done:

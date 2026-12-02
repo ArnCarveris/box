@@ -61,7 +61,7 @@ static void tt_ready(
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
         ecs_set(world, tiles[i]->shape.texture, TextureStatus, {
-            .state = TextureReady, .revision = 1 });
+            .state = LoadReady, .revision = 1 });
     }
 }
 
@@ -83,9 +83,9 @@ static void tt_masks_ready(
         test_assert(tiles[i]->shape.masks != 0);
         test_assert(tiles[i]->shape.coarse != 0);
         ecs_set(world, tiles[i]->shape.masks, TextureStatus, {
-            .state = ready ? TextureReady : TextureLoading, .revision = ready });
+            .state = ready ? LoadReady : LoadPending, .revision = ready });
         ecs_set(world, tiles[i]->shape.coarse, TextureStatus, {
-            .state = ready ? TextureReady : TextureLoading, .revision = ready });
+            .state = ready ? LoadReady : LoadPending, .revision = ready });
     }
 }
 
