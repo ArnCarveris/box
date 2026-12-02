@@ -549,23 +549,6 @@ static const box_console_command_t box_console_commands[] = {
 #define BOX_CONSOLE_COMMAND_COUNT \
     ((int32_t)(sizeof(box_console_commands) / sizeof(box_console_commands[0])))
 
-/** Find the next whitespace separated word of a line.
- *
- * @param p The text after the previous word, moved after the word
- * @param len Receives the length of the word
- * @return The start of the word, NULL at the end of the line
- */
-static const char* box_console_word(
-    const char **p,
-    int32_t *len)
-{
-    const char *result = *p + strspn(*p, " \t\n\r");
-    *len = (int32_t)strcspn(result, " \t\n\r");
-    *p = result + *len;
-
-    return *len ? result : NULL;
-}
-
 /** Find the console command of a word.
  *
  * @param word The word
@@ -614,9 +597,8 @@ char* box_console_exec(
     const char *line,
     bool *error)
 {
-    const char *p = line, *word;
-    int32_t len, skip, args = 0;
-    const box_console_command_t *cmd;
+    int32_t start, end, args = 0;
+    const box_console_command_t *cmd = NULL;
     bool failed = false;
     char *result = NULL, *prompt;
     box_console_out_t out;
@@ -627,9 +609,10 @@ char* box_console_exec(
     ecs_vec_init_t(NULL, &prompt_spans, box_console_span_t, 0);
     box_console_syntax(world, con, line, &spans, NULL);
     prompt = box_console_prompt(world, con, &prompt_spans);
-    word = box_console_word(&p, &len);
-    for (; box_console_word(&p, &skip); args ++) { }
-    cmd = box_console_command(word, len);
+    if (box_console_syntax_builtin(line, &start, &end, &args)) {
+        cmd = box_console_command(&line[start], end - start);
+    }
+
     if (!cmd) {
         box_console_out_run(world, con, box_console_session(world, con), line, &out, &failed);
     }
@@ -932,7 +915,6 @@ void box_console_edit_fini(
     box_console_complete_close(con);
     ecs_vec_fini_t(NULL, &con->complete.candidates, box_console_candidate_t);
     ecs_os_free(con->colored);
-    ecs_os_free(con->command_name);
     ecs_os_free(con->prompted);
     ecs_os_free(con->draft);
     ecs_os_free(con->line);

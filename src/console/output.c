@@ -218,84 +218,6 @@ void box_console_out_error(
     }
 }
 
-/** Test whether a byte is a decimal digit.
- *
- * @param c The byte
- * @return Whether it is 0 to 9
- */
-static bool box_console_out_digit(
-    char c)
-{
-    return c >= '0' && c <= '9';
-}
-
-/** Test whether a byte starts a word: a letter or an underscore.
- *
- * @param c The byte
- * @return Whether it starts a word
- */
-static bool box_console_out_alpha(
-    char c)
-{
-    return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_';
-}
-
-/** Test whether a byte continues a word: a letter, digit, underscore or dot.
- *
- * @param c The byte
- * @return Whether it continues a word
- */
-static bool box_console_out_word(
-    char c)
-{
-    return box_console_out_alpha(c) || box_console_out_digit(c) || c == '.' ||
-        (unsigned char)c >= 0x80;
-}
-
-/** Find the end of a number, with its sign, fraction and exponent.
- *
- * @param text The text
- * @param at The first byte of the number
- * @param len Bytes of the text
- * @return The byte after the number
- */
-static int32_t box_console_out_number(
-    const char *text,
-    int32_t at,
-    int32_t len)
-{
-    at ++;
-    while (at < len && (box_console_out_digit(text[at]) || text[at] == '.' ||
-        text[at] == 'e' || text[at] == 'E' ||
-        ((text[at] == '-' || text[at] == '+') && (text[at - 1] == 'e' || text[at - 1] == 'E'))))
-    {
-        at ++;
-    }
-
-    return at;
-}
-
-/** Find the end of a quoted string, a string that is not closed runs to the end.
- *
- * @param text The text
- * @param at The opening quote
- * @param len Bytes of the text
- * @return The byte after the closing quote
- */
-static int32_t box_console_out_string(
-    const char *text,
-    int32_t at,
-    int32_t len)
-{
-    char quote = text[at];
-    at ++;
-    while (at < len && text[at] != quote) {
-        at += text[at] == '\\' && at + 1 < len ? 2 : 1;
-    }
-
-    return at < len ? at + 1 : len;
-}
-
 /** Skip spaces.
  *
  * @param text The text
@@ -331,7 +253,7 @@ static bool box_console_fmt_names_entity(
     bool result = false;
     int32_t i;
     char *name;
-    if (!len || !box_console_out_alpha(text[0])) {
+    if (!len || !box_console_is_alpha(text[0])) {
         goto done;
     }
 
@@ -348,6 +270,46 @@ done:
     return result;
 }
 
+/** Get the color of a lexeme of JSON: member names, numbers, strings, booleans, null and
+ * strings that name entities.
+ *
+ * @param ctx The formatting state
+ * @param text The JSON
+ * @param len Bytes of the JSON
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_json_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    const box_console_fmt_t *fmt = ctx;
+    box_console_syntax_t result = BoxSpanNone;
+    if (lex->kind == BoxLexString) {
+        int32_t after = box_console_out_skip(text, lex->end, len);
+        result = BoxOutputString;
+        if (after < len && text[after] == ':') {
+            result = BoxOutputKey;
+        } else if (box_console_fmt_names_entity(
+            fmt, &text[lex->start + 1], lex->end - lex->start - 2))
+        {
+            result = BoxOutputEntity;
+        }
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxOutputNumber;
+    } else if (lex->kind == BoxLexWord) {
+        if (box_console_lex_is(text, lex, "true") || box_console_lex_is(text, lex, "false")) {
+            result = BoxOutputBoolean;
+        } else if (box_console_lex_is(text, lex, "null")) {
+            result = BoxOutputKeyword;
+        }
+    }
+
+    return result;
+}
+
 /** Append a value as JSON, like terminal-value.vue: member names, numbers, strings, booleans,
  * null and strings that name entities in their colors.
  *
@@ -359,41 +321,9 @@ static void box_console_fmt_json(
     const char *json)
 {
     box_console_out_t *out = fmt->out;
-    int32_t start = box_console_out_len(out), len = (int32_t)strlen(json), at = 0, from;
+    int32_t start = box_console_out_len(out), len = (int32_t)strlen(json);
     box_console_out_add(out, BoxSpanNone, json, len);
-    while (at < len) {
-        char c = json[at], next = at + 1 < len ? json[at + 1] : '\0';
-        from = at;
-        if (c == '"') {
-            at = box_console_out_string(json, at, len);
-            int32_t after = box_console_out_skip(json, at, len);
-            box_console_syntax_t kind = BoxOutputString;
-            if (after < len && json[after] == ':') {
-                kind = BoxOutputKey;
-            } else if (box_console_fmt_names_entity(fmt, &json[from + 1], at - from - 2)) {
-                kind = BoxOutputEntity;
-            }
-
-            box_console_out_mark(out, kind, start + from, start + at);
-        } else if (box_console_out_digit(c) || (c == '-' && box_console_out_digit(next))) {
-            at = box_console_out_number(json, at, len);
-            box_console_out_mark(out, BoxOutputNumber, start + from, start + at);
-        } else if (box_console_out_alpha(c)) {
-            while (at < len && box_console_out_word(json[at])) {
-                at ++;
-            }
-
-            if ((at - from == 4 && !strncmp(&json[from], "true", 4)) ||
-                (at - from == 5 && !strncmp(&json[from], "false", 5)))
-            {
-                box_console_out_mark(out, BoxOutputBoolean, start + from, start + at);
-            } else if (at - from == 4 && !strncmp(&json[from], "null", 4)) {
-                box_console_out_mark(out, BoxOutputKeyword, start + from, start + at);
-            }
-        } else {
-            at ++;
-        }
-    }
+    box_console_lex(json, 0, len, start, &out->spans, box_console_fmt_json_classify, fmt);
 }
 
 /** Color the occurrences of the pattern of the command in text, like the match of a grep in the
@@ -615,6 +545,79 @@ static void box_console_fmt_lines(
     }
 }
 
+/** Get the color of a word of flecs script: keywords, booleans, components, entities and member
+ * names.
+ *
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The word
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_script_word(
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    box_console_syntax_t result = BoxSpanNone;
+    int32_t i, after = box_console_out_skip(text, lex->end, len);
+    for (i = 0; box_console_script_keywords[i] && result == BoxSpanNone; i ++) {
+        if (box_console_lex_is(text, lex, box_console_script_keywords[i])) {
+            result = BoxOutputKeyword;
+        }
+    }
+
+    if (result != BoxSpanNone) {
+        goto done;
+    }
+
+    if (box_console_lex_is(text, lex, "true") || box_console_lex_is(text, lex, "false")) {
+        result = BoxOutputBoolean;
+    } else if (text[lex->start] >= 'A' && text[lex->start] <= 'Z') {
+        result = BoxOutputComponent;
+    } else if (after < len && text[after] == ':') {
+        result = BoxOutputKey;
+    } else if (after < len && text[after] == '{') {
+        result = BoxOutputEntity;
+    }
+
+done:
+    return result;
+}
+
+/** Get the color of a lexeme of flecs script: comments, strings, numbers and words.
+ *
+ * @param ctx Receives whether a block comment is not closed, NULL to ignore
+ * @param text The code
+ * @param len Bytes of the code
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+static box_console_syntax_t box_console_fmt_script_classify(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex)
+{
+    bool *comment = ctx;
+    box_console_syntax_t result = BoxSpanNone;
+    if (lex->kind == BoxLexComment) {
+        result = BoxOutputDim;
+        if (comment && text[lex->start + 1] == '*' && (lex->end - lex->start < 4 ||
+            strncmp(&text[lex->end - 2], "*/", 2)))
+        {
+            *comment = true;
+        }
+    } else if (lex->kind == BoxLexString) {
+        result = BoxOutputString;
+    } else if (lex->kind == BoxLexNumber) {
+        result = BoxOutputNumber;
+    } else if (lex->kind == BoxLexWord) {
+        result = box_console_fmt_script_word(text, len, lex);
+    }
+
+    return result;
+}
+
 /** Append a line of flecs script code with the colors of flecsTerminal.highlightScript: comments,
  * strings, numbers, keywords, booleans, components, entities and member names.
  *
@@ -629,7 +632,7 @@ static void box_console_fmt_script(
     bool *comment)
 {
     box_console_out_t *out = fmt->out;
-    int32_t start = box_console_out_len(out), len = (int32_t)strlen(text), at = 0, from, i;
+    int32_t start = box_console_out_len(out), len = (int32_t)strlen(text), at = 0;
     box_console_out_add(out, BoxSpanNone, text, len);
     if (comment && *comment) {
         const char *end = strstr(text, "*/");
@@ -638,65 +641,7 @@ static void box_console_fmt_script(
         *comment = end == NULL;
     }
 
-    while (at < len) {
-        char c = text[at], next = at + 1 < len ? text[at + 1] : '\0';
-        bool after_word = at > 0 && box_console_out_word(text[at - 1]);
-        from = at;
-        if (c == '/' && next == '/') {
-            box_console_out_mark(out, BoxOutputDim, start + at, start + len);
-            at = len;
-        } else if (c == '/' && next == '*') {
-            const char *end = strstr(&text[at + 2], "*/");
-            at = end ? (int32_t)(end - text) + 2 : len;
-            box_console_out_mark(out, BoxOutputDim, start + from, start + at);
-            if (comment && !end) {
-                *comment = true;
-            }
-        } else if (c == '"' || c == '`') {
-            at = box_console_out_string(text, at, len);
-            box_console_out_mark(out, BoxOutputString, start + from, start + at);
-        } else if (!after_word && (box_console_out_digit(c) ||
-            (c == '-' && box_console_out_digit(next))))
-        {
-            at = box_console_out_number(text, at, len);
-            box_console_out_mark(out, BoxOutputNumber, start + from, start + at);
-        } else if (box_console_out_alpha(c)) {
-            box_console_syntax_t kind = BoxSpanNone;
-            bool keyword = false;
-            int32_t after;
-            while (at < len && box_console_out_word(text[at])) {
-                at ++;
-            }
-
-            after = box_console_out_skip(text, at, len);
-            for (i = 0; box_console_script_keywords[i]; i ++) {
-                const char *kw = box_console_script_keywords[i];
-                if ((int32_t)strlen(kw) == at - from &&
-                    !strncmp(&text[from], kw, (size_t)(at - from)))
-                {
-                    keyword = true;
-                }
-            }
-
-            if (keyword) {
-                kind = BoxOutputKeyword;
-            } else if ((at - from == 4 && !strncmp(&text[from], "true", 4)) ||
-                (at - from == 5 && !strncmp(&text[from], "false", 5)))
-            {
-                kind = BoxOutputBoolean;
-            } else if (c >= 'A' && c <= 'Z') {
-                kind = BoxOutputComponent;
-            } else if (after < len && text[after] == ':') {
-                kind = BoxOutputKey;
-            } else if (after < len && text[after] == '{') {
-                kind = BoxOutputEntity;
-            }
-
-            box_console_out_mark(out, kind, start + from, start + at);
-        } else {
-            at ++;
-        }
-    }
+    box_console_lex(text, at, len, start, &out->spans, box_console_fmt_script_classify, comment);
 }
 
 /** Append a value as JSON.

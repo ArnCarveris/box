@@ -1148,6 +1148,32 @@ void Console_command_deleted(void) {
     ecs_fini(world);
 }
 
+void Console_command_separator(void) {
+    // console/syntax
+    ecs_world_t *world = console_open(640, 360, NULL);
+    const ConsoleSyntax *syntax = &ecs_singleton_get(world, Console)->syntax;
+    ecs_entity_t line = ecs_lookup(world, CONSOLE_INPUT ".line");
+    int32_t p = CONSOLE_PROMPT_LEN;
+    console_foo(world);
+    ecs_entity(world, { .name = "x" });
+
+    // Each command after a ; is colored by its own name and parameters
+    console_type(world, "foo x; foo x");
+    test_str(console_value(world), CONSOLE_PROMPT "foo x; foo x");
+    console_check_span(world, line, p, p + 3, syntax->name);
+    console_check_span(world, line, p + 4, p + 5, syntax->entity);
+    console_check_span(world, line, p + 7, p + 10, syntax->name);
+    console_check_span(world, line, p + 11, p + 12, syntax->entity);
+
+    // The word after a ; completes as a command name
+    console_ctrl(world, KeyU);
+    console_type(world, "foo x;pw");
+    console_press(world, KeyTab, 1);
+    test_str(console_typed(world), "foo x;pwd ");
+
+    ecs_fini(world);
+}
+
 void Console_ctrl_a_e(void) {
     // console/prompt
     ecs_world_t *world = console_open(640, 360, NULL);

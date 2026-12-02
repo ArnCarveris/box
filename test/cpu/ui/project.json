@@ -511,6 +511,7 @@
                     "arg_entity_renamed",
                     "command_registered",
                     "command_deleted",
+                    "command_separator",
                     "ctrl_a_e",
                     "ctrl_u_k",
                     "ctrl_w",

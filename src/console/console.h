@@ -95,12 +95,46 @@ typedef struct box_console_span_t {
     box_console_syntax_t kind;  /**< What the range is */
 } box_console_span_t;
 
-/** An entity argument of the input line and what it resolved to when its spans were found */
+/** A command name or entity argument of the input line and what it resolved to when its spans
+ * were found */
 typedef struct box_console_arg_t {
-    char *text;                 /**< The argument as typed */
-    ecs_entity_t entity;        /**< Entity it resolved to, 0 when missing */
-    bool found;                 /**< It resolved, also to the root for a relative path */
+    char *text;                 /**< The argument as typed, the unquoted name of a command */
+    ecs_entity_t entity;        /**< Entity it resolved to, the script function of a command, 0
+                                 *   when missing */
+    bool found;                 /**< It resolved, also to the root for a relative path, or the
+                                 *   script function of a command has a callback */
+    bool command;               /**< The text is the name of a command */
 } box_console_arg_t;
+
+/** What a lexeme of a value, JSON or flecs script is */
+typedef enum box_console_lexeme_t {
+    BoxLexString,               /**< String in double quotes or backticks */
+    BoxLexNumber,               /**< Number with its sign, fraction, exponent and suffix */
+    BoxLexWord,                 /**< Word: a name, keyword or path */
+    BoxLexComment,              /**< Line or block comment */
+    BoxLexOther                 /**< Any other byte */
+} box_console_lexeme_t;
+
+/** A lexeme of a value, JSON or flecs script */
+typedef struct box_console_lex_t {
+    box_console_lexeme_t kind;  /**< What the lexeme is */
+    int32_t start;              /**< First byte */
+    int32_t end;                /**< Byte after the lexeme */
+} box_console_lex_t;
+
+/** Get the color of a lexeme.
+ *
+ * @param ctx Context passed to box_console_lex
+ * @param text The text
+ * @param len Bytes of the text
+ * @param lex The lexeme
+ * @return The color, BoxSpanNone for none
+ */
+typedef box_console_syntax_t (*box_console_classify_t)(
+    void *ctx,
+    const char *text,
+    int32_t len,
+    const box_console_lex_t *lex);
 
 /** One line of the scrollback */
 typedef struct box_console_line_t {
@@ -179,12 +213,8 @@ typedef struct box_console_t {
     int32_t cursor;             /**< Byte of the input line the cursor sits before */
     ecs_vec_t spans;            /**< box_console_span_t of the input line */
     char *colored;              /**< The input line the spans were found for, NULL for none */
-    ecs_vec_t args;             /**< box_console_arg_t of the entity arguments of the input line
-                                 *   when its spans were found */
-    char *command_name;         /**< Unquoted first token of the input line when its spans were
-                                 *   found, NULL for none or a built-in command */
-    ecs_entity_t command;       /**< Script function command_name resolved to, 0 for none */
-    bool callable;              /**< The command had an EcsScriptFunction with a callback */
+    ecs_vec_t args;             /**< box_console_arg_t of the command names and entity
+                                 *   arguments of the input line when its spans were found */
     char *prompted;             /**< The prompt the input line was last drawn with, NULL for
                                  *   none */
     ecs_vec_t typed;            /**< char of the text typed since the last update */
@@ -318,6 +348,69 @@ char* box_console_exec(
     box_console_t *con,
     const char *line,
     bool *error);
+
+/** Test whether a byte separates tokens.
+ *
+ * @param c The byte
+ * @return Whether it is a space, tab or line break
+ */
+bool box_console_is_space(
+    char c);
+
+/** Test whether a byte is a decimal digit.
+ *
+ * @param c The byte
+ * @return Whether it is 0 to 9
+ */
+bool box_console_is_digit(
+    char c);
+
+/** Test whether a byte starts a word.
+ *
+ * @param c The byte
+ * @return Whether it is a letter, an underscore or part of a multibyte character
+ */
+bool box_console_is_alpha(
+    char c);
+
+/** Test whether a byte continues a word.
+ *
+ * @param c The byte
+ * @return Whether it starts a word or is a digit or a dot
+ */
+bool box_console_is_word(
+    char c);
+
+/** Color the strings, numbers, words and comments of a value, JSON or flecs script.
+ *
+ * @param text The text
+ * @param at First byte to color
+ * @param len Bytes of the text, the byte after the last byte to color
+ * @param offset Added to the bytes of the spans
+ * @param spans Receives the box_console_span_t of the lexemes the classifier colors
+ * @param classify Gets the color of each lexeme
+ * @param ctx Context passed to classify
+ */
+void box_console_lex(
+    const char *text,
+    int32_t at,
+    int32_t len,
+    int32_t offset,
+    ecs_vec_t *spans,
+    box_console_classify_t classify,
+    void *ctx);
+
+/** Test whether a lexeme is a word.
+ *
+ * @param text The text of the lexeme
+ * @param lex The lexeme
+ * @param word The word
+ * @return Whether the lexeme is the word
+ */
+bool box_console_lex_is(
+    const char *text,
+    const box_console_lex_t *lex,
+    const char *word);
 
 /** Test whether a word is the name of a console command.
  *
@@ -466,15 +559,31 @@ ecs_entity_t box_console_syntax_command(
     const ecs_world_t *world,
     const char *name);
 
-/** Copy a token of a command line as the shell passes it, without its quotes or backticks.
+/** Copy a token of the first command of a line as the shell passes it, without its quotes or
+ * backticks.
  *
  * @param line The command line
  * @param index The token, 0 for the command name
- * @return The text, which the caller frees, NULL when the line has fewer tokens
+ * @return The text, which the caller frees, NULL when the command has fewer tokens
  */
 char* box_console_syntax_token(
     const char *line,
     int32_t index);
+
+/** Find the console command a line runs: the line is a single command, and its first token is
+ * the unquoted name of a console command.
+ *
+ * @param line The command line
+ * @param start Receives the first byte of the name, NULL to ignore
+ * @param end Receives the byte after the name, NULL to ignore
+ * @param argc Receives the number of arguments, NULL to ignore
+ * @return Whether the line runs a console command
+ */
+bool box_console_syntax_builtin(
+    const char *line,
+    int32_t *start,
+    int32_t *end,
+    int32_t *argc);
 
 /** Find the next command of a line with several commands, as the shell splits it.
  *
