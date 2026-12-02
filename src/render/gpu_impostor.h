@@ -10,10 +10,9 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Copy the frames of the impostors of a packet that its targets rendered into their atlases,
- * dilating the colors of the covered texels, generate the mips of the atlases a bake finished,
- * and write the atlases the packet reads. A frame whose shader or pipeline does not exist yet
- * keeps its image until a later packet copies it.
+/** Copy the impostor frames the targets of a packet rendered into their atlases, dilating covered
+ * texel colors, generate the mips of atlases a bake finished and write the atlases it reads. A
+ * frame whose shader or pipeline does not exist yet keeps its image until a later packet.
  *
  * @param gpu The backend
  * @param packet The packet, after its targets rendered

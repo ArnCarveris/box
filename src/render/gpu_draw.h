@@ -1,6 +1,7 @@
 /**
  * @file render/gpu_draw.h
- * @brief Meshes, buffers, uploads, copies, view uniforms and the forward pass of the webgpu backend.
+ * @brief Meshes, buffers, uploads, copies, view uniforms and the forward pass of the webgpu
+ * backend.
  */
 
 #ifndef BOX_RENDER_GPU_DRAW_H
@@ -82,10 +83,9 @@ size_t box_gpu_mesh_vertex_constants(
 
 /** Create the layouts the forward pass shares.
  *
- * Group 0 binds 12 sampled textures to the fragment stage, with the spectrum of the water
- * (binding 28) and the fog grid (binding 29): with the 5 of the material group the mesh pipelines
- * sample 17, one more than the 16 a device has at least, so the device takes the limit of the
- * adapter (box_gpu_fog_volumes_init warns below it); the particle and fog volume pipelines fewer.
+ * Group 0 binds 12 sampled textures to the fragment stage, with the water spectrum (binding 28) and
+ * fog grid (29): with the 5 of the material group mesh pipelines sample 17, over the minimum of 16,
+ * so the device takes the adapter limit (box_gpu_fog_volumes_init warns below it).
  *
  * @param gpu The backend
  */

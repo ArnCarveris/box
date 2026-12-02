@@ -154,12 +154,12 @@ void box_gpu_shader_report(
 
 /** Get the command encoder the stages of a packet share, created on first use after a submit.
  *
- * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the
- * commands of a stage with an encoder of its own still run after the ones recorded here before
- * it. The writes on the queue made before that submit are applied before all of its commands:
- * a stage records here only passes that read no buffer or texture a later stage of the packet
- * writes through the queue. A buffer a stage maps must not be used here unless the stage
- * submits (box_gpu_frame_submit) before it maps.
+ * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the commands
+ * of a stage with an encoder of its own still run after the ones recorded here before it.
+ *
+ * Queue writes made before that submit apply before all its commands: record here only passes that
+ * read no buffer or texture a later stage writes through the queue. A buffer a stage maps must not
+ * be used here unless the stage submits (box_gpu_frame_submit) before it maps.
  *
  * @param gpu The backend
  * @return The encoder, owned by the backend
@@ -383,9 +383,8 @@ float box_gpu_half_to_float(
  * created and once it exists.
  *
  * The first request of a descriptor starts the creation; requests get NULL until the outcome is
- * delivered at the start of a packet, then a reference, NULL again when it failed. A headless or
- * capturing packet creates it during the request, unless
- * box_render_gpu_options_t.compile_delivery holds.
+ * delivered at the start of a packet, then a reference, or NULL when it failed. A headless or
+ * capturing packet creates it at once unless box_render_gpu_options_t.compile_delivery holds.
  *
  * @param gpu The backend
  * @param desc The pipeline
@@ -546,10 +545,9 @@ void box_gpu_compute_pipelines_release(
     WGPUComputePipeline *pipelines,
     int32_t count);
 
-/** Deliver the pipelines whose creation finished, unless
- * box_render_gpu_options_t.compile_delivery holds them, at the start of a packet. A packet that
- * waits for its pipelines (headless or with a capture) first waits for the creations in
- * progress.
+/** Deliver the pipelines whose creation finished at the start of a packet, unless
+ * box_render_gpu_options_t.compile_delivery holds them. A packet that waits for its pipelines
+ * (headless or with a capture) first waits for the creations in progress.
  *
  * @param gpu The backend
  * @param packet The packet
@@ -741,10 +739,9 @@ void box_gpu_profile_borrow(
     const char *label,
     const WGPUPassTimestampWrites *writes);
 
-/** Check whether the passes that time themselves write their timestamps: while the detailed
- * stats (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A pass with
- * timestamps is a pass of its own, so without them the compute passes of a frame share one
- * (box_gpu_api_compute_pass).
+/** Check whether the passes that time themselves write timestamps: while the detailed stats
+ * (box_render_gpu_options_t.stats_detail) or the GPU profile are on. A timed pass is a pass of its
+ * own, so without them the compute passes of a frame share one (box_gpu_api_compute_pass).
  *
  * @param gpu The backend
  * @return Whether the cull, atmosphere and grass compute passes are timed
@@ -830,11 +827,12 @@ void box_gpu_profile_frame(
 void box_gpu_profile_fini(
     box_gpu_t *gpu);
 
-/** Split the render origin as the shaders take it (View
- * and Cascade, render_origin of render_origin.wgsl): the whole world units of X, Y and Z, clamped
- * to 32 bits, and in w the rest of a unit of each in BOX_GPU_ORIGIN_REST_BITS bits, X lowest;
- * split in double precision, so a shader computes a world space pattern of the absolute position
- * without losing precision (origin_phase). 0 for an origin of 0.
+/** Split the render origin as the shaders take it (View and Cascade, render_origin of
+ * render_origin.wgsl): the whole world units of X, Y and Z, clamped to 32 bits, and in w the rest
+ * of a unit of each in BOX_GPU_ORIGIN_REST_BITS bits, X lowest. 0 for an origin of 0.
+ *
+ * Split in double precision, so a shader computes a world space pattern of the absolute position
+ * without losing precision (origin_phase).
  *
  * @param origin Render origin
  * @param out Receives the split

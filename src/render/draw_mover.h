@@ -78,10 +78,9 @@ void box_draws_composes(
     box_render_packet_t *p,
     box_render_draws_t *d);
 
-/** Check whether the shapes of a table of the dynamic transform query move with a mover, so
- * their transforms upload only when they change: 3D shapes that inherit DynamicTransform through
- * DynamicTransformSpread, that no transform transition moves and that own no PlanarReflection,
- * whose instance the reflection passes recognize by its transform record.
+/** Check whether the shapes of a table of the dynamic transform query move with a mover, so their
+ * transforms upload only on change: 3D shapes that inherit DynamicTransform through
+ * DynamicTransformSpread, that no transform transition moves and that own no PlanarReflection.
  *
  * @param world The world
  * @param table The table

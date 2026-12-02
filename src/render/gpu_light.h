@@ -10,10 +10,9 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Create the layout of the view group of the forward pass and the fog grid compute (all but the
- * storage textures): view uniforms, lights, clusters, shadows, reflections, aerial perspective,
- * environment, ambient occlusion, cookie, opaque snapshot, planar images, planet lights, water,
- * fog grid.
+/** Create the view group layout of the forward pass and fog grid compute (no storage textures):
+ * view uniforms, lights, clusters, shadows, reflections, aerial perspective, environment, ambient
+ * occlusion, cookie, opaque snapshot, planar images, planet lights, water and fog grid.
  *
  * @param gpu The backend
  * @return The layout

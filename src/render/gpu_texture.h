@@ -97,9 +97,8 @@ box_gpu_texture_t* box_gpu_texture_get(
     uint32_t handle);
 
 /** Get the texture of a handle that a texture graph writes, creating it with storage binding
- * (unless R8Unorm) and a full mip chain (one level for R32Float and RGBA32Float, which are not
- * filterable) when the handle has none of the size and format; a replaced image of the handle
- * is released.
+ * (unless R8Unorm) and a full mip chain (one level for the unfilterable R32Float and RGBA32Float)
+ * when the handle has none of the size and format; a replaced image is released.
  *
  * An RGBA8Unorm texture has an sRGB view, which the color layers sample. Its levels below the
  * first are generated once box_gpu_texture_output_written queued them.

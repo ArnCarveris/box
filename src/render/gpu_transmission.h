@@ -74,28 +74,20 @@ WGPUTextureView box_gpu_transmission_depth_view(
     box_gpu_t *gpu,
     const box_gpu_snapshot_t *s);
 
-/** Snapshots of transmission a view takes at most in a frame (box_gpu_draw_batches); each costs
- * a color copy, the blur pyramid and a pass split. 4 covers glass over three layers of glass or
- * blended shapes; beyond it the first one and the largest of the others are taken
- * (box_gpu_transmission_plan), and the glass in between samples an older snapshot. */
+/** Snapshots of transmission a view takes at most in a frame (box_gpu_draw_batches), each a color
+ * copy, blur pyramid and pass split. 4 covers glass over three layers of glass or blended shapes;
+ * beyond it the first and largest others are taken (box_gpu_transmission_plan). */
 #define BOX_GPU_TRANSMISSION_SNAPSHOTS (4)
 
 /** Plan the snapshots of a view before its draws (box_gpu_draw_batches).
  *
- * Transmissive pipelines do not blend: a draw replaces the image under it with the snapshot it
- * samples, which must hold every draw before it that it can overlap, transmissive ones too.
+ * Transmissive pipelines do not blend: a draw replaces the image under it with its snapshot. The
+ * first transmissive draw takes one, a later one when a draw since the last overlaps it by screen
+ * bounds (box_render_batch_t.screen) or has none; the particles count as covering the view.
  *
- * The first transmissive draw takes one. A later one takes one when a draw since the last one
- * overlaps it by their bounds in the image plane (box_render_batch_t.screen) or has none, so
- * runs that do not overlap share one. The particles, drawn at the first blended draw that is
- * not a layer around a planet, cover the view.
- *
- * A draw of water takes none for the draws of water before it: the water surfaces of a scene
- * share the snapshot of the first, and water seen through water refracts what is under both.
- *
- * Past BOX_GPU_TRANSMISSION_SNAPSHOTS the first one is taken and the others go to the draws
- * that cover most of the image, the later of equal ones, so a large shape that encloses the
- * others never samples a stale image; the draws in between sample an older snapshot.
+ * Water takes none for earlier water: the water of a scene shares the snapshot of the first. Past
+ * BOX_GPU_TRANSMISSION_SNAPSHOTS the first is taken and the rest go to the draws covering most of
+ * the image, the later of equal ones; the draws in between sample an older snapshot.
  *
  * @param gpu The backend
  * @param t The target, whose size gives the image of the view

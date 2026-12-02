@@ -82,10 +82,9 @@ WGPUBindGroup box_gpu_forward_group(
     const box_render_packet_t *packet,
     const box_render_batch_t *b);
 
-/** Get a hash of what the material group of a TextureBlend batch shades with: its blend, the
- * versions of its arrays, its emissive layer and sampler, and with TextureLayers its layers, the
- * version of their array and their values. Unlike the group it does not change when an atlas
- * of a terrain blend is made again.
+/** Get a hash of what the material group of a TextureBlend batch shades with: its blend, array
+ * versions, emissive layer and sampler, and with TextureLayers its layers, their array version and
+ * values. Unlike the group it does not change when a terrain blend atlas is made again.
  *
  * @param gpu The backend
  * @param packet The packet of the batch

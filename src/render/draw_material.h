@@ -196,22 +196,13 @@ void box_draws_color_unpack(
 
 /** Pack the material components of the owner of a slot into its record of the material table.
  *
- * The record holds the display encoded base color (the default color without Rgb), metallic,
- * roughness, emission, texture transform and AlphaCutoff (0 without one) clamped as the shading
- * was, the Transmission (factor 0 without one) and the lobes of the other material components.
+ * It holds the display encoded base color (default without Rgb), metallic, roughness, emission,
+ * texture transform and AlphaCutoff clamped as the shading was, then the Transmission and the other
+ * lobes, 0 without their component. Opacity, tints and the 2D shape are not packed.
  *
- * ClearCoat, SpecularAnisotropy and Sheen are 0 without one or at 0, a Sheen at a black color,
- * DiffuseTransmission 0 without one, its blur 0 when negative or not finite, Fresnel 0 without
- * one. A Distortion without Water packs its strength, frequency and phase, and without
- * Transmission the transmission of a factor of 1 (box_draws_distortion_pack). A Water packs its
- * WaterCaustics in the words of the Fresnel, which it ignores (box_draws_water_caustics_pack).
- * Opacity, tints and the 2D shape are not.
- *
- * The shaders wrap the projection of the render origin of a world mapped
- * Water to BOX_RENDER_WATER_ORIGIN_PERIOD repeats; its ripple offset takes the whole periods that
- * leaves out times the ripple scale as the fragments read it (a half float), so the second normal
- * sample stays continuous across a move of the origin, for an up facing surface: u along Z, v
- * along -X.
+ * A Distortion without Water packs strength, frequency and phase, plus a transmission factor of 1
+ * without Transmission. A Water packs WaterCaustics in its unused Fresnel words and a ripple
+ * offset that stays continuous as shaders wrap the origin to BOX_RENDER_WATER_ORIGIN_PERIOD.
  *
  * @param out The record
  * @param material Material components of the owner

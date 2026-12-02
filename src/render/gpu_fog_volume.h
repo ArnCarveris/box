@@ -46,10 +46,9 @@ bool box_gpu_fog_volumes_ready(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 
-/** Light the froxel grid of a view with fog volumes in a target and integrate it, in one
- * compute pass before its forward pass (inject and integrate of fog_volume.wgsl): after its
- * clusters and shadows, with the bind group of the view. Records nothing for a view without
- * volumes or before the pipelines exist, and the apply draws of the view then draw nothing.
+/** Light and integrate the froxel grid of a view with fog volumes in a target in one compute pass
+ * before its forward pass, after its clusters and shadows (inject and integrate, fog_volume.wgsl).
+ * Records nothing without volumes or pipelines; the apply draws of the view then draw nothing.
  *
  * @param gpu The backend
  * @param t The target, whose render size the grid follows
@@ -68,10 +67,9 @@ void box_gpu_fog_volumes_inject(
     WGPUBindGroup group,
     int32_t slot);
 
-/** Fill the members of the uniforms of a view in a target about its froxel grid (fog_grid and
- * fog_range of the View uniform), with which its blended draws fog themselves
- * (fog_blend.wgsl): the slicing of the grid of a lit view that draws fog volumes, zero for any
- * other view.
+/** Fill the froxel grid members of the uniforms of a view in a target (fog_grid and fog_range of
+ * the View uniform), with which its blended draws fog themselves (fog_blend.wgsl): the grid slicing
+ * of a lit view that draws fog volumes, zero for any other view.
  *
  * @param gpu The backend
  * @param t The target, whose render size the grid follows
@@ -85,9 +83,8 @@ void box_gpu_fog_volumes_uniforms(
     box_gpu_view_uniforms_t *u);
 
 /** Get the integrated froxel grid of a view in a target that its view group binds
- * (BOX_GPU_FOG_GRID_BINDING), created at the size of the grid of this frame so the inject pass
- * of the view writes it: a texel of no light and full transmittance for a view that draws no fog
- * volumes or without a target.
+ * (BOX_GPU_FOG_GRID_BINDING), sized to the grid of this frame for its inject pass to write; a texel
+ * of no light and full transmittance for a view that draws no fog volumes or without a target.
  *
  * @param gpu The backend
  * @param t The target, NULL for the captures
@@ -147,13 +144,15 @@ typedef struct box_gpu_height_fog_t {
 } box_gpu_height_fog_t;
 
 /** Apply the froxel grid the view injected in this packet (box_gpu_fog_volumes_inject), one
- * fullscreen draw that looks the grid up at the depth of each pixel. Replaces the pipeline and
- * the bind group at 1. A draw of the full segment also applies the height fog of a view whose
- * first effect is one (box_gpu_effects_height_fog), which then skips its fog pass.
+ * fullscreen draw that looks the grid up at the depth of each pixel.
+ *
+ * Replaces the pipeline and the bind group at 1. A draw of the full segment also applies the height
+ * fog of a view whose first effect is one (box_gpu_effects_height_fog), which then skips its pass.
  *
  * @param gpu The backend
  * @param pass The render pass of the view, which reads its depth, with the bind group of the
  * view at 0
+ * @param t The target
  * @param format The format of the color target
  * @param packet The packet, which holds the records
  * @param v The view

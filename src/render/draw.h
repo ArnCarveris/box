@@ -6,11 +6,9 @@
  * are dynamic, whether they cast shadows and whether they have a parametric surface, one
  * swap-removed slot per entity and at most the chunk of its store (box_draw_store_t.chunk).
  *
- * A batch owns a run of slots of an instance page (store.c), a buffer per stream; a change
- * uploads only its streams. Only the pages of the parametric surfaces have a surface stream, the
- * others bind a zero record; only frame pages, those of the MappingFrame materials and of the
- * MappingObject materials under a TextureFrame, have a frame stream. A mesh shading is a tint,
- * an alpha and a material slot.
+ * A batch owns a run of slots of an instance page (store.c), a buffer per stream, and a change
+ * uploads only its streams. Only parametric surface pages have a surface stream (others bind a zero
+ * record) and only frame pages a frame stream. A mesh shading is a tint, alpha and material slot.
  */
 
 #ifndef BOX_RENDER_DRAW_H
@@ -99,11 +97,11 @@ typedef enum box_draw_kind_t {
                                                             *   mover stream they imply */
     BOX_DRAW_SLOT = 1 << 5, /**< The material slot of the shape changed, so its shading
                              *   reads its material again */
-    BOX_DRAW_FADE = 1 << 6, /**< To box_draws_mark: a change that may change only the blend
-                             *   and the alpha test of the key: an ancestor Opacity or Tint, a
-                             *   material slot, a transform relative to a mover; in
-                             *   DrawSlot.changed: the walk computed fade and tint for this
-                             *   extract */
+    BOX_DRAW_FADE = 1 << 6, /**< To box_draws_mark: a change that affects only the blend and
+                             *   alpha test of the key (ancestor Opacity or Tint, material slot,
+                             *   mover relative transform); in DrawSlot.changed: fade and tint
+                             *
+                             *   were computed by the walk of this extract */
     BOX_DRAW_KEY = 1 << 7   /**< A change that may change the key, which box_draws_key computes
                              *   again; without it a change keeps the key but for the blend
                              *   and the alpha test */
@@ -192,9 +190,8 @@ typedef struct box_draw_key_t {
     uint8_t blend;          /**< Resolved BlendMode, Opaque unless the shape blends */
     bool cutout;            /**< A 3D shape with AlphaCutoff, alpha tested */
     bool transmissive;      /**< A 3D shape that has or inherits Transmission, or Distortion
-                             *   with Scene.distortion: blend is
-                             *   AlphaBlend, so it draws in the sorted blended pass, cutout and
-                             *   shadow are false */
+                             *   with Scene.distortion: blend is AlphaBlend, so it draws in the
+                             *   sorted blended pass, cutout and shadow are false */
     bool water;             /**< A 3D shape that has or inherits Water in a scene with
                              *   Scene.water: transmissive too, drawn by the extended mesh
                              *   shader without a TextureBlend */
@@ -206,12 +203,13 @@ typedef struct box_draw_key_t {
                              *   transforms upload every frame */
     bool dynamic_material;  /**< The shapes or a ChildOf ancestor have DynamicMaterial, so the
                              *   shading uploads every frame */
-    bool mover;             /**< 3D shapes that inherit DynamicTransform through
-                             *   DynamicTransformSpread, moved by an ancestor that owns it, and
-                             *   that no transform transition moves: their transforms are
-                             *   relative to that mover and upload when they change, and the
-                             *   compose pass places them with the mover every frame. Their
-                             *   pages are of a mover store and dynamic_transform is false */
+    bool mover;             /**< 3D shapes that inherit DynamicTransform via DynamicTransformSpread
+                             *   from an ancestor that owns it, and that no transform transition
+                             *   moves: their transforms are relative to that mover.
+                             *
+                             *   They upload when they change and the compose pass places them with
+                             *   the mover every frame. Their pages are of a mover store and
+                             *   dynamic_transform is false */
     bool shadow;            /**< Instances cast shadows, false under NoShadow */
     bool fixture;           /**< The shapes or a ChildOf ancestor have LightFixture: they cast
                              *   no shadow into the tile of a light inside their world bounds.
@@ -220,9 +218,8 @@ typedef struct box_draw_key_t {
                              *   surface stream, its pages are of the surface store. The mesh
                              *   already tells surfaces apart, the bit selects the store */
     bool frame;             /**< The material of the 3D shapes uses MappingFrame, or
-                             *   MappingObject under a TextureFrame: the batch has the frame
-                             *   stream, its pages are of a frame store. Other materials never
-                             *   pay for the frame */
+                             *   MappingObject under a TextureFrame: the batch has the frame stream
+                             *   on frame store pages; other materials never pay for it */
     bool bake;              /**< Static 3D instances without NoBake of a scene with LightBake or
                              *   ReflectionBake, drawn by the captures */
     bool box_shadow;        /**< The shadows of 2D shapes (BoxShadow), drawn with the
@@ -237,10 +234,9 @@ typedef struct box_draw_key_t {
     bool skin;              /**< 3D shapes of a Skin (BOX_SKIN_SURFACE): they draw with the
                              *   pipelines of wind, which bind the clock their clips play by,
                              *   and their shadows render again every frame */
-    float range[3];         /**< DrawRange near, far and fade of 3D shapes that have or whose
-                             *   ChildOf ancestor has one (box_draws_range), all 0 without: the
-                             *   cull pass drops the instances out of range and the pipelines
-                             *   dither the fades (draw_range) */
+    float range[3];         /**< DrawRange near, far and fade of 3D shapes with one, own or on a
+                             *   ChildOf ancestor (box_draws_range), else 0: the cull pass drops
+                             *   instances out of range, the pipelines dither fades (draw_range) */
     ecs_entity_t impostor;  /**< Entity with the Impostor whose cards the batch draws, one per
                              *   instance (box_draws_card), 0 for shapes: a batch of cards is
                              *   opaque, alpha tested and draws the atlases of the impostor */
@@ -252,10 +248,10 @@ typedef struct box_draw_key_t {
                              *   textures[3] are 0, so the key does not grow */
     ecs_entity_t textures[BOX_RENDER_TEXTURE_SLOTS]; /**< Texture entities of PbrTextures */
     ecs_entity_t layers[BOX_RENDER_LAYERS]; /**< TextureLayers.layers of a 3D shape of a scene
-                             *   with Scene.texture_layers that is not transmissive, all 0
-                             *   without: shapes with the same layers share a batch and draw
-                             *   with the layers variants of the mesh pipelines. Follows
-                             *   textures, which the key compares with it as one block */
+                             *   with Scene.texture_layers that is not transmissive, all 0 without:
+                             *   such shapes share a batch and draw with the layers variants.
+                             *
+                             *   Follows textures, which the key compares with it as one block */
     uint32_t atlas;         /**< Texture handle of the glyph atlas page of a glyph batch, or 0 */
     uint32_t features;      /**< BOX_RENDER_FEATURE_* features of the scene of a 3D shape, 0 for
                              *   2D shapes and texts */
@@ -628,14 +624,15 @@ typedef struct box_draw_batch_t {
     ecs_vec_t glyphs;       /**< int32_t per slot of a glyph batch, the glyph of its Text */
     ecs_vec_t streams[BOX_DRAWS_STREAMS]; /**< The instance data of each stream of the layout of
                              *   its store, an element of the stride of the stream per slot, empty
-                             *   for a stream the layout does not have: BOX_RENDER_STREAM_TRANSFORM
-                             *   box_render_transform_t, relative to the mover of a mover batch;
-                             *   BOX_RENDER_STREAM_SHADING box_render_shading_t of a 2D batch or
-                             *   box_render_mesh_shading_t of a mesh batch;
+                             *   for a stream the layout does not have.
+                             *
+                             *   BOX_RENDER_STREAM_TRANSFORM box_render_transform_t, relative to the
+                             *   mover of a mover batch; BOX_RENDER_STREAM_SHADING
+                             *   box_render_shading_t (2D) or box_render_mesh_shading_t (mesh).
+                             *
                              *   BOX_RENDER_STREAM_SURFACE box_render_surface_t;
                              *   BOX_RENDER_STREAM_FRAME box_render_transform_t relative to the
-                             *   texture frame (box_draws_frame_of_shape);
-                             *   BOX_RENDER_STREAM_MOVER uint32_t, the record of the mover */
+                             *   texture frame; BOX_RENDER_STREAM_MOVER uint32_t mover record */
     ecs_vec_t frame_srcs;   /**< box_draw_frame_src_t per slot of a frame batch, the texture frame
                              *   its frame record was written from */
     int32_t live_frames;    /**< Slots of a mover frame batch whose frame record is written every

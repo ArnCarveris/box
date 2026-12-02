@@ -76,11 +76,11 @@ WGPUTextureView box_gpu_terrain_bake_view(
     const box_render_texture_blend_t *blend,
     uint32_t *layout,
     uint32_t *version);
-/** Write the bindings of the terrains with TerrainSampled of a packet
- * (box_render_terrain_sample_t), after box_gpu_terrain_heights copied their heights: the params
- * and the cells when they changed, a cell whose slot holds no heights yet as no tile, and the bind
- * group again when the surface assets or the mask atlas of the grid mesh were made again. The
- * bindings of the terrains the packet does not sample are released.
+/** Write the bindings of the TerrainSampled terrains of a packet (box_render_terrain_sample_t)
+ * after box_gpu_terrain_heights copied their heights: params and cells on change (a cell without
+ * heights as no tile), the bind group when the grid mesh assets or mask atlas were made again.
+ *
+ * The bindings of the terrains the packet does not sample are released.
  *
  * @param gpu The backend
  * @param packet The packet

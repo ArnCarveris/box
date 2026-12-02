@@ -46,10 +46,9 @@ bool box_gpu_debug_enabled(
 /** Neighbor of an edge on the border of a mesh, in its edge adjacency */
 #define BOX_GPU_WIRE_NONE (0xFFFFFFFFu)
 
-/** Upload the edge adjacency of a mesh that can be wired (box_gpu_mesh_t.wireable) for its
- * wire draws (debug_wire.wgsl): for each index, the vertex of the neighbor triangle across the
- * edge opposite that corner which is not on the edge, or BOX_GPU_WIRE_NONE on a border. It
- * follows a copy of the indices in one buffer, so the wire draws read both from one binding.
+/** Upload the edge adjacency of a mesh that can be wired (box_gpu_mesh_t.wireable) for its wire
+ * draws (debug_wire.wgsl): per index, the off-edge vertex of the triangle across the edge opposite
+ * that corner, or BOX_GPU_WIRE_NONE on a border, after a copy of the indices in the same buffer.
  *
  * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
  * vertices a face or a uv seam duplicates still join, in linear time.

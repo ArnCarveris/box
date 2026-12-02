@@ -149,12 +149,9 @@ void box_draws_shadow_movers(
     const ecs_world_t *world,
     box_render_draws_t *d);
 
-/** Follow the Wind of this extract in the batches with a WindSway (box_draw_key_t.wind):
- * resolve the wind, compute the reach of every ready wind batch (with pivots over the diameter of
- * the world box of a slot, which bounds the distance of a vertex from a pivot of its branch, as
- * last computed without the reach), record the regions of its
- * casters while the wind blows so the shadow tiles they reach render again, and list the scenes
- * with swaying casters (swaying). Batches without one are left as they are.
+/** Follow the Wind of this extract in the batches with a WindSway (box_draw_key_t.wind): compute
+ * the reach of each ready wind batch (with pivots over the world box diameter of a slot), record
+ * caster regions while it blows so their shadow tiles render again, and list swaying scenes.
  *
  * @param world The world
  * @param d The state
@@ -277,10 +274,9 @@ void box_draws_batch_local(
  * each slot (bounds of cull.wgsl) from the local bounds it tests, and the largest radius of such
  * a box. Both are padded, so rounding never makes them smaller than what the GPU computes.
  *
- * A batch without DynamicTransform computes them again only when a slot, its transform or its
- * surface changed, or its local bounds did. A dynamic batch computes them every frame from the
- * transforms box_draws_dynamic just wrote, one pass over its slots. A mover batch computes them
- * every frame from the bounds of its groups (box_draws_groups) placed by their movers.
+ * A batch without DynamicTransform recomputes them only when a slot, its transform, surface or
+ * local bounds changed; a dynamic batch every frame from the transforms box_draws_dynamic wrote, a
+ * mover batch every frame from the bounds of its groups (box_draws_groups) placed by its movers.
  *
  * @param d The state
  * @param b The batch, ready
@@ -338,10 +334,9 @@ bool box_draws_layer_of(
     const box_draw_batch_t *b,
     box_draw_layer_t *out);
 
-/** Check whether an instance is a layer around the ground of a planet, such as clouds: the
- * sphere inscribed in its world bounds holds the ground sphere and lies within the top sphere.
- * Such a layer draws before the atmosphere shells, which haze it with the ground; the other
- * blended instances, such as a ring or a window near the camera, draw after them.
+/** Check whether an instance is a layer around the ground of a planet, such as clouds: the sphere
+ * inscribed in its world bounds holds the ground sphere and lies within the top sphere. Such layers
+ * draw before the atmosphere shells, which haze them; other blended instances draw after.
  *
  * @param l The planet and the local bounds of the instance
  * @param t The transform of the instance

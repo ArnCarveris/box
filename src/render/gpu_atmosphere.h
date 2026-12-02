@@ -225,10 +225,9 @@ bool box_gpu_atmosphere_transmittance(
     WGPUTexture *irradiance,
     int32_t *builds);
 
-/** Write the planet light table of a packet, a PlanetLight of planet_light.wgsl per slot, and
- * copy the transmittance and sky irradiance LUTs of each of its planets into its layer of the
- * LUT array when the LUTs were built again or its slot changed, after the LUTs are built and
- * before the targets.
+/** Write the planet light table of a packet, a PlanetLight of planet_light.wgsl per slot, and copy
+ * the transmittance and sky irradiance LUTs of each planet into its LUT array layer when they were
+ * rebuilt or its slot changed, after the LUTs are built and before the targets.
  *
  * A planet whose LUTs are not built leaves its slot empty: its meshes are lit as without it.
  *

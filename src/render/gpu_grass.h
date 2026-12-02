@@ -410,13 +410,12 @@ bool box_gpu_grass_drawn(
     const box_render_view_t *v);
 
 /** Record the compute pass that places the blades of the Grass entities of the scene of a view
- * around its camera: per Grass a reset, a place dispatch over the patches of its grid and a
- * finish that clamps the indirect arguments of its levels and adds the counts of the packet.
- * Of a view that culls by occlusion it places only the blades that cast shadows, its blades
- * are placed after its depth pyramid (box_gpu_grass_record_late), and of one that also draws a
- * depth prepass none: its late pass places the blades that cast too, which then draw into its
- * cascades before its forward pass (box_gpu_shadow_grass_late), so a frame has a single grass
- * compute pass.
+ * around its camera: per Grass a reset, a place dispatch over the patches of its grid and a finish
+ * that clamps the indirect arguments of its levels and adds the counts of the packet.
+ *
+ * A view that culls by occlusion places only shadow casting blades here, the rest after its depth
+ * pyramid (box_gpu_grass_record_late); with a depth prepass none here, as the late pass places the
+ * casters too, drawn into its cascades before its forward pass (box_gpu_shadow_grass_late).
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -448,10 +447,11 @@ uint32_t box_gpu_grass_cascades(
     const box_render_view_t *v);
 
 /** Record the render pass that draws the blades the last box_gpu_grass_record or
- * box_gpu_grass_record_late placed for a view to cast shadows into a cascade of the view, after
- * its casters: one indirect draw per Grass casting into the cascade and level, timed with the
- * grass passes. No pass when no Grass casts into it, or when the blades that cast are placed in
- * the other compute pass of the view than late says.
+ * box_gpu_grass_record_late placed for a view to cast into a cascade of the view, after its
+ * casters: one indirect draw per Grass casting into the cascade and level, timed as grass passes.
+ *
+ * No pass when no Grass casts into it, or when the blades that cast are placed in the other compute
+ * pass of the view than late says.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -485,10 +485,9 @@ bool box_gpu_grass_lights(
     const box_render_packet_t *packet,
     ecs_entity_t scene);
 
-/** Place the blades of the Grass entities of the scene of an atlas that cast into its light
- * tiles around the camera of the first lit view of the scene, and record the render pass that
- * draws them into each tile that renders, after its casters; into each octant of a point light
- * tile. Both passes are timed with the grass passes.
+/** Place the blades of the Grass entities of the scene of an atlas that cast into its light tiles
+ * around the camera of the first lit view of the scene, and draw them into each rendering tile
+ * after its casters, per octant for point lights. Both passes are timed with the grass passes.
  *
  * @param gpu The backend
  * @param encoder The encoder of the atlas
@@ -509,9 +508,10 @@ void box_gpu_grass_atlas(
 
 /** Record the compute pass that places the blades of the Grass entities of the scene of a view
  * that culls by occlusion, after the depth pyramid of what it drew first was built
- * (box_gpu_cull_record_late): box_gpu_grass_record placed at most the blades that cast shadows,
- * these cull the patches and the blades hidden behind the pyramid, and of a view with a depth
- * prepass place the blades that cast too. Nothing for another view.
+ * (box_gpu_cull_record_late). Nothing for another view.
+ *
+ * box_gpu_grass_record placed at most the shadow casting blades; these cull the patches and blades
+ * hidden behind the pyramid, and with a depth prepass also place the blades that cast.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -534,10 +534,9 @@ typedef enum box_gpu_grass_phase_t {
     BOX_GPU_GRASS_ALL               /**< Both */
 } box_gpu_grass_phase_t;
 
-/** Record the draws of the blades a view placed (box_gpu_grass_record,
- * box_gpu_grass_record_late) into one of its forward passes, one indirect draw per Grass and
- * level of detail, writing their depth: its depth prepass does not draw them. Replaces the
- * pipeline and the bind group at 1.
+/** Record the draws of the blades a view placed (box_gpu_grass_record, box_gpu_grass_record_late)
+ * into one of its forward passes, one indirect draw per Grass and level of detail, writing their
+ * depth, which its depth prepass does not draw. Replaces the pipeline and the bind group at 1.
  *
  * @param gpu The backend
  * @param pass The pass, with the bind group of the view at 0

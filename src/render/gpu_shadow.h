@@ -169,10 +169,9 @@ void box_gpu_shadow_begin(
 
 /** Fit the cascades of a view to its projection and write the shadow members of its uniforms.
  *
- * A view that keeps cascades between frames (box_render_view_shadows_t.reuse) fits only the
- * cascades that render in the packet: those of its render mask and those its cascade store does
- * not hold, every one when the store was (re)created, the projection changed or the shadow
- * shader did. The others keep the cascade they rendered with, so they are sampled with it.
+ * A view that keeps cascades between frames (box_render_view_shadows_t.reuse) fits only those that
+ * render in the packet: in its render mask or not held by its cascade store, all when the store was
+ * (re)created or the projection or shadow shader changed. The others keep their rendered cascade.
  *
  * @param gpu The backend
  * @param v The view
@@ -211,10 +210,9 @@ void box_gpu_shadow_upload(
     box_gpu_t *gpu,
     int32_t count);
 
-/** Record the shadow passes of a view: its casters drawn into every cascade that renders in
- * the packet, the others keep their depth. A kept cascade the grass casts into is restored from
- * the copy of its casters the view's cascade store made when they last rendered, and only the
- * grass draws into it again.
+/** Record the shadow passes of a view: its casters into every cascade that renders in the packet;
+ * the others keep their depth. A kept cascade the grass casts into is restored from the copy its
+ * cascade store made of its casters, and only the grass draws into it again.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -229,9 +227,9 @@ void box_gpu_shadow_render(
     int32_t index,
     int32_t slot);
 
-/** Record the passes that draw the grass blades the late compute pass of a view placed to cast
- * shadows (box_gpu_grass_record_late) into every cascade that renders in the packet or that
- * box_gpu_shadow_render restored, after it drew or restored its casters there. Nothing when its first compute pass placed them.
+/** Record the passes that draw the blades the late compute pass of a view placed to cast shadows
+ * (box_gpu_grass_record_late) into every cascade that renders in the packet or that
+ * box_gpu_shadow_render restored, after its casters. Nothing when its first pass placed them.
  *
  * @param gpu The backend
  * @param encoder The encoder of the frame
@@ -359,16 +357,12 @@ void box_gpu_atlas_apply(
 /** Render the tiles of the shadow atlases of a packet, after its probe captures and before its
  * targets, so every forward pass of the packet samples them.
  *
- * The tiles that render (flagged, or all of an atlas that cannot keep them) are culled in one
- * cull pass; the tiles of an atlas then draw in one render pass with a viewport per tile, which
- * clears the atlas when all render, else loads it and clears each tile; none when none renders.
+ * The tiles that render (flagged, or all of an atlas that cannot keep them) are culled in one cull
+ * pass, then draw in one render pass per atlas with a viewport per tile, which clears all or each
+ * rendering tile. A point light tile draws each caster once per octant (8 draws), clipped to it.
  *
- * A point light tile draws every caster draw once per octant, 8 draws, the octant in the dynamic
- * offset of the shadow uniforms, clipped to it with clip distances or by a discard.
- *
- * While the cull pipelines don't exist yet (still compiling) the casters aren't culled and draw
- * nothing: the tiles that render are then left empty and the atlas doesn't keep them, so they
- * render again once the cull pipelines exist.
+ * While the cull pipelines are still compiling the casters draw nothing: the tiles that render stay
+ * empty and the atlas does not keep them, so they render again once the pipelines exist.
  *
  * @param gpu The backend
  * @param packet The packet
