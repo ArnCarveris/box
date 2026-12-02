@@ -693,7 +693,6 @@ typedef struct box_draw_clips_t {
     ecs_map_t polygons;     /**< Polygon to its entry in polygon_entries */
     ecs_vec_t polygon_entries; /**< box_draw_polygon_t, the polygon records */
     ecs_vec_t polygon_free; /**< box_draw_polygon_run_t, records of freed polygon entries */
-    ecs_vec_t polygon_edges; /**< vec4, scratch edges of the polygon being computed */
     uint32_t capacity;      /**< Clips the clip buffer holds, 0 before it is created */
     int32_t tagged;         /**< Entities with ClipChildren, so a world without any skips the
                              *   walk up the hierarchy */

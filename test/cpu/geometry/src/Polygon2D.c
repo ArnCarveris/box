@@ -20,7 +20,7 @@ static ecs_world_t *polygon_world(void)
 /** An L shaped concave outline: a 4 by 4 square without its top right 2 by 2 quarter */
 static const vec2 polygon_l[6] = {{0, 0}, {4, 0}, {4, 2}, {2, 2}, {2, 4}, {0, 4}};
 
-/** Sample the edges of the Polygon2D of an entity.
+/** Copy the resolved edges of the Polygon2D of an entity.
  *
  * @param world The world
  * @param e The entity
@@ -32,11 +32,12 @@ static bool polygon_edges(
     ecs_entity_t e,
     ecs_vec_t *edges)
 {
-    bool open = false;
-    test_bool(box_shape2d_polygon_edges(world, ecs_get(world, e, Polygon2D), edges, &open),
-        true);
+    const Polygon2DEdges *polygon = ecs_get(world, e, Polygon2DEdges);
+    test_assert(polygon != NULL);
+    test_assert(ecs_vec_count(&polygon->edges) > 0);
+    *edges = ecs_vec_copy_t(NULL, &polygon->edges, vec4);
 
-    return open;
+    return polygon->open;
 }
 
 /** The L resolves to a polygon of six edges with its bounds and the quad that holds them. */

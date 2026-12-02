@@ -13,6 +13,7 @@
 #include <math.h>
 
 ECS_COMPONENT_DECLARE(Shape2D);
+ECS_COMPONENT_DECLARE(Polygon2DEdges);
 
 /** Key of the 2D quad, which has one mesh for every shape.
  *
@@ -128,7 +129,16 @@ static bool box_shape2d_path3(
     return result;
 }
 
-bool box_shape2d_polygon_edges(
+/** Sample the edges of a Polygon2D: its outline and holes, scaled and offset, as
+ * Polygon2DEdges holds them.
+ *
+ * @param world The world
+ * @param polygon The polygon
+ * @param edges Receives the edges, appended as vec4
+ * @param open Receives whether the path is open, a stroke
+ * @return Whether the polygon has a valid path, false leaves edges as they were
+ */
+static bool box_shape2d_polygon_edges(
     const ecs_world_t *world,
     const Polygon2D *polygon,
     ecs_vec_t *edges,
@@ -205,24 +215,24 @@ bool box_shape2d_polygon_contains(
     float y)
 {
     const Shape2D *shape = ecs_get(world, e, Shape2D);
-    const Polygon2D *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
-        ? ecs_get(world, e, Polygon2D) : NULL;
-    ecs_vec_t edges = {0};
-    bool open, result = false;
-    if (polygon && box_shape2d_polygon_edges(world, polygon, &edges, &open)) {
-        result = box_shape2d_polygon_distance(ecs_vec_first(&edges), ecs_vec_count(&edges),
-            open ? shape->width * 0.5f : 0.0f, x, y) <= 0.0f;
+    const Polygon2DEdges *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
+        ? ecs_get(world, e, Polygon2DEdges) : NULL;
+    bool result = false;
+    if (polygon && ecs_vec_count(&polygon->edges)) {
+        result = box_shape2d_polygon_distance(ecs_vec_first(&polygon->edges),
+            ecs_vec_count(&polygon->edges), polygon->open ? shape->width * 0.5f : 0.0f,
+            x, y) <= 0.0f;
     }
-
-    ecs_vec_fini_t(NULL, &edges, vec4);
 
     return result;
 }
 
-/** Resolve the bounds of a polygon: of its edges, grown by half the width of a stroke.
+/** Resolve the edges of a polygon and its bounds: of its edges, grown by half the width of a
+ * stroke.
  *
  * @param world The world
  * @param polygon The polygon
+ * @param edges Receives the edges, empty when the path is not valid
  * @param out The resolved shape
  * @return Whether the polygon has an outline of at most BOX_POLYGON2D_MAX_EDGES edges with an
  * area, or a stroke of a width
@@ -230,15 +240,17 @@ bool box_shape2d_polygon_contains(
 static bool box_shape2d_polygon_bounds(
     const ecs_world_t *world,
     const Polygon2D *polygon,
+    Polygon2DEdges *edges,
     Shape2D *out)
 {
-    ecs_vec_t edges = {0};
     float lo[2] = { INFINITY, INFINITY }, hi[2] = { -INFINITY, -INFINITY };
     int32_t i, count = 0;
     bool open = false;
-    bool result = box_shape2d_polygon_edges(world, polygon, &edges, &open);
-    const vec4 *e = ecs_vec_first(&edges);
-    count = ecs_vec_count(&edges);
+    ecs_vec_clear(&edges->edges);
+    bool result = box_shape2d_polygon_edges(world, polygon, &edges->edges, &open);
+    edges->open = open;
+    const vec4 *e = ecs_vec_first(&edges->edges);
+    count = ecs_vec_count(&edges->edges);
     for (i = 0; i < count; i ++) {
         lo[0] = glm_min(lo[0], glm_min(e[i][0], e[i][2]));
         lo[1] = glm_min(lo[1], glm_min(e[i][1], e[i][3]));
@@ -269,8 +281,6 @@ static bool box_shape2d_polygon_bounds(
             BOX_POLYGON2D_MAX_EDGES);
     }
 
-    ecs_vec_fini_t(NULL, &edges, vec4);
-
     return result;
 }
 
@@ -279,6 +289,7 @@ static bool box_shape2d_polygon_bounds(
  * @param world The world
  * @param e The entity
  * @param ignore The component being removed, 0 for none
+ * @param edges Receives the edges of a Polygon2D, NULL for an entity without Polygon2DEdges
  * @param out The resolved shape
  * @param scale Receives the instance scale of the unit quad
  * @return Whether the shape has an area to draw
@@ -287,6 +298,7 @@ static bool box_shape2d_geometry(
     const ecs_world_t *world,
     ecs_entity_t e,
     ecs_id_t ignore,
+    Polygon2DEdges *edges,
     Shape2D *out,
     vec3 scale)
 {
@@ -317,7 +329,12 @@ static bool box_shape2d_geometry(
         result = out->width > 0.0f && (line->x1 != line->x2 || line->y1 != line->y2);
     } else if (polygon) {
         out->kind = BOX_SHAPE2D_POLYGON;
-        result = box_shape2d_polygon_bounds(world, polygon, out);
+        result = edges && box_shape2d_polygon_bounds(world, polygon, edges, out);
+    }
+
+    if (edges && out->kind != BOX_SHAPE2D_POLYGON) {
+        ecs_vec_clear(&edges->edges);
+        edges->open = false;
     }
 
     if (out->kind == BOX_SHAPE2D_RECT) {
@@ -397,9 +414,14 @@ static void box_shape2d_resolve(
 {
     Shape2D resolved = {0};
     vec3 scale;
-    bool drawn = box_shape2d_geometry(it->world, e, ignore, &resolved, scale);
+    Polygon2DEdges *edges = ecs_get_mut(it->world, e, Polygon2DEdges);
+    bool drawn = box_shape2d_geometry(it->world, e, ignore, edges, &resolved, scale);
     ShapeMesh *mesh = ecs_get_mut(it->world, e, ShapeMesh);
     Shape2D *dst = ecs_get_mut(it->world, e, Shape2D);
+    if (edges && ignore == ecs_id(Polygon2D)) {
+        ecs_remove(it->stage, e, Polygon2DEdges);
+    }
+
     if (!resolved.kind) {
         if (dst && ignore) {
             ecs_remove(it->stage, e, ShapeMesh);
@@ -654,6 +676,9 @@ void box_geometry_shapes2d_init(
     int32_t i;
     ECS_COMPONENT_DEFINE(world, Shape2D);
     ecs_set_hooks(world, Shape2D, { .ctor = flecs_default_ctor });
+    ECS_COMPONENT_DEFINE(world, Polygon2DEdges);
+    box_owned_hooks(world, Polygon2DEdges, BOX_OWNED_VEC(Polygon2DEdges, edges, vec4));
+    ecs_add_pair(world, ecs_id(Polygon2D), EcsWith, ecs_id(Polygon2DEdges));
     box_types_default(world, Border, { .color = { 0, 0, 0, 255 } });
     box_types_default(world, BoxShadow, { .color = { 0, 0, 0, 255 } });
     box_types_default(world, Line, { .width = 1.0f });

@@ -391,7 +391,6 @@ void box_draws_clips_init(
     ecs_map_init(&c->polygons, NULL);
     ecs_vec_init_t(NULL, &c->polygon_entries, box_draw_polygon_t, 0);
     ecs_vec_init_t(NULL, &c->polygon_free, box_draw_polygon_run_t, 0);
-    ecs_vec_init_t(NULL, &c->polygon_edges, vec4, 0);
     *ecs_vec_append_t(NULL, &c->entities, ecs_entity_t) = 0;
     ecs_os_zeromem(ecs_vec_append_t(NULL, &c->records, box_render_clip_t));
 }
@@ -411,7 +410,6 @@ void box_draws_clips_fini(
     ecs_map_fini(&c->polygons);
     ecs_vec_fini_t(NULL, &c->polygon_entries, box_draw_polygon_t);
     ecs_vec_fini_t(NULL, &c->polygon_free, box_draw_polygon_run_t);
-    ecs_vec_fini_t(NULL, &c->polygon_edges, vec4);
 }
 
 /** Get the clip index of an element, giving it one when it has none.
@@ -800,28 +798,26 @@ static void box_draws_polygon_record(
     const box_draw_polygon_t *entry)
 {
     const Shape2D *shape = ecs_get(world, entry->entity, Shape2D);
-    const Polygon2D *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
-        ? ecs_get(world, entry->entity, Polygon2D) : NULL;
+    const Polygon2DEdges *polygon = shape && shape->kind == BOX_SHAPE2D_POLYGON
+        ? ecs_get(world, entry->entity, Polygon2DEdges) : NULL;
     box_render_clip_t *records = ecs_vec_get_t(&c->records, box_render_clip_t, entry->index);
     box_render_polygon_t header = {0};
     int32_t i, count = 0, capacity = (entry->count - 1) / BOX_RENDER_POLYGON_CHUNK_RECORDS *
         BOX_RENDER_POLYGON_CHUNK_EDGES;
-    bool open = false;
-    ecs_vec_clear(&c->polygon_edges);
-    if (polygon && box_shape2d_polygon_edges(world, polygon, &c->polygon_edges, &open)) {
-        count = glm_min(ecs_vec_count(&c->polygon_edges), capacity);
+    if (polygon && ecs_vec_count(&polygon->edges)) {
+        count = glm_min(ecs_vec_count(&polygon->edges), capacity);
         header.bounds[0] = shape->center[0];
         header.bounds[1] = shape->center[1];
         header.bounds[2] = shape->size[0] * 0.5f;
         header.bounds[3] = shape->size[1] * 0.5f;
-        header.shape[1] = open ? shape->width * 0.5f : 0.0f;
+        header.shape[1] = polygon->open ? shape->width * 0.5f : 0.0f;
     }
 
     header.shape[0] = (float)count;
     bool changed = ecs_os_memcmp(&records[0], &header, ECS_SIZEOF(header)) != 0;
     ecs_os_memcpy(&records[0], &header, ECS_SIZEOF(header));
 
-    const vec4 *edges = ecs_vec_first(&c->polygon_edges);
+    const vec4 *edges = polygon ? ecs_vec_first(&polygon->edges) : NULL;
     for (i = 0; i < entry->count - 1; i ++) {
         box_render_clip_t record = {0};
         vec4 *dst = (vec4*)&record;
