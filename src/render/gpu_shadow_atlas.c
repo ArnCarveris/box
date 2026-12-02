@@ -455,11 +455,8 @@ void box_gpu_atlas_render(
     WGPUBindGroupEntry entry = {
         .binding = 0, .buffer = gpu->atlas_buffer, .size = BOX_GPU_SHADOW_UNIFORM_SIZE
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->shadow_layout,
-        .entryCount = 1,
-        .entries = &entry
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &gpu->atlas_group, gpu->shadow_layout,
+        &entry, 1);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_cull_record_all(gpu, encoder, NULL);
     bool culled = !ecs_vec_count(&gpu->cull.views) || (gpu->cull.bound && gpu->cull.parallel);
@@ -472,7 +469,6 @@ void box_gpu_atlas_render(
     }
 
     box_gpu_submit(gpu, encoder);
-    wgpuBindGroupRelease(group);
 done:
     return;
 }

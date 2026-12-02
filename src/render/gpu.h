@@ -34,6 +34,89 @@ void box_gpu_texture_release(
     WGPUTexture *texture,
     WGPUTextureView *view);
 
+/** Get a bind group kept in a slot, made again when the layout or one of the entries differs
+ * from the ones the slot holds. The slot references the layout and the bound objects.
+ *
+ * @param gpu The backend
+ * @param slot The slot
+ * @param layout Layout of the group
+ * @param entries Entries of the group
+ * @param count Entries
+ * @return The group, owned by the slot
+ */
+WGPUBindGroup box_gpu_group_get(
+    box_gpu_t *gpu,
+    box_gpu_group_t *slot,
+    WGPUBindGroupLayout layout,
+    const WGPUBindGroupEntry *entries,
+    int32_t count);
+
+/** Release the group of a slot and the references it holds.
+ *
+ * @param slot The slot
+ */
+void box_gpu_group_release(
+    box_gpu_group_t *slot);
+
+/** Find a bind group in a cache by its layout and entries, created when the cache has none, and
+ * mark it as used by a packet.
+ *
+ * @param gpu The backend
+ * @param cache The cache, of box_gpu_cached_group_t
+ * @param frame Frame of the packet
+ * @param layout Layout of the group
+ * @param entries Entries of the group
+ * @param count Entries
+ * @return The group, owned by the cache
+ */
+WGPUBindGroup box_gpu_group_find(
+    box_gpu_t *gpu,
+    ecs_vec_t *cache,
+    int64_t frame,
+    WGPUBindGroupLayout layout,
+    const WGPUBindGroupEntry *entries,
+    int32_t count);
+
+/** Release the groups of a cache that no packet used since a frame.
+ *
+ * @param cache The cache, of box_gpu_cached_group_t
+ * @param oldest Frame of the oldest packet whose groups are kept
+ */
+void box_gpu_groups_sweep(
+    ecs_vec_t *cache,
+    int64_t oldest);
+
+/** Release the groups of a cache and free it.
+ *
+ * @param cache The cache, of box_gpu_cached_group_t
+ */
+void box_gpu_groups_fini(
+    ecs_vec_t *cache);
+
+/** Get the state of a view a target renders, created on first use, and mark it as used in the
+ * current cull pass.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param v The view
+ * @return The state, owned by the target
+ */
+box_gpu_view_state_t* box_gpu_view_state(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    const box_render_view_t *v);
+
+/** Free the states of the views of a target, or only the ones not used for idle cull passes.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param idle Cull passes a state may go unused, -1 to free all
+ */
+void box_gpu_view_states_purge(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    int64_t idle);
+
 /** Frees a value a backend structure owns.
  *
  * @param ptr The value
@@ -1938,13 +2021,15 @@ void box_gpu_light_uniforms(
  * @param encoder The encoder of the frame
  * @param v The view
  * @param slot Slot of the view in the view buffer
+ * @param group Slot that keeps the bind group of the pass
  */
 void box_gpu_light_cluster(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_view_t *v,
-    int32_t slot);
+    int32_t slot,
+    box_gpu_group_t *group);
 
 /** Release the cluster buffers of the views no target rendered for a while.
  *
@@ -2022,24 +2107,24 @@ WGPUBindGroup box_gpu_light_group_with(
     WGPUTextureView snapshot,
     WGPUTextureView snapshot_depth);
 
-/** Create the bind group of the forward pass of a view: its uniforms, lights, clusters, shadow
+/** Get the bind group of the forward pass of a view: its uniforms, lights, clusters, shadow
  * map, aerial perspective volume, environment, ambient occlusion, shadow atlas, tile records,
  * light cookie and opaque snapshot with its depth copy.
  *
  * @param gpu The backend
  * @param t The target
  * @param v The view
- * @param slot Slot of the view in the view buffer
+ * @param slot Slot that keeps the group, made again when a bound object changes
  * @param ao Ambient occlusion image of the view (box_gpu_gtao_begin), NULL for the white image
  * @param snapshot Opaque snapshot of the view (box_gpu_transmission_begin), NULL for the white
  * image and the depth placeholder
- * @return The bind group, released by the caller
+ * @return The bind group, owned by the slot
  */
 WGPUBindGroup box_gpu_light_group(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_view_t *v,
-    int32_t slot,
+    box_gpu_group_t *slot,
     WGPUTextureView ao,
     const box_gpu_snapshot_t *snapshot);
 

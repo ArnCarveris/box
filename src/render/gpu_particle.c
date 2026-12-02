@@ -199,6 +199,8 @@ struct box_gpu_particles_t {
     uint64_t curves_size;           /**< Bytes of the curve table */
     WGPUBindGroup sim_group;        /**< Binds the buffers of the simulation, NULL when one of
                                      *   them was replaced */
+    ecs_vec_t depth_groups;         /**< box_gpu_cached_group_t, the depth, lights and clusters
+                                     *   groups of the views that draw particles */
     ecs_vec_t groups;               /**< box_gpu_particle_group_t, the draw groups, cleared
                                      *   when a buffer they bind is replaced */
     ecs_vec_t block_data;           /**< Bytes of the blocks of the packet */
@@ -470,6 +472,7 @@ void box_gpu_particles_fini(
     }
 
     box_gpu_particle_groups_clear(s);
+    box_gpu_groups_fini(&s->depth_groups);
     box_gpu_particle_draw_reset(s);
     box_gpu_particle_sim_reset(s);
     box_gpu_particle_cull_fini(s);
@@ -1320,6 +1323,7 @@ void box_gpu_particles_cull_begin(
         ecs_vec_clear(&s->cull_data);
         ecs_vec_clear(&s->run_data);
         ecs_vec_clear(&s->arg_data);
+        box_gpu_groups_sweep(&s->depth_groups, gpu->cull.frame - 1);
     }
 }
 
@@ -1528,11 +1532,8 @@ bool box_gpu_particles_draw(
                 { .binding = 1, .buffer = lights, .size = size },
                 { .binding = 2, .buffer = clusters, .size = wgpuBufferGetSize(clusters) }
             };
-            depth_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-                .layout = s->depth_layout,
-                .entryCount = 3,
-                .entries = entries
-            });
+            depth_group = box_gpu_group_find(gpu, &s->depth_groups, gpu->cull.frame,
+                s->depth_layout, entries, 3);
             wgpuRenderPassEncoderSetBindGroup(pass, 2, depth_group, 0, NULL);
         }
 
@@ -1551,8 +1552,6 @@ bool box_gpu_particles_draw(
         gpu->pending.draws ++;
         result = true;
     }
-
-    BOX_GPU_RELEASE(depth_group, wgpuBindGroupRelease);
 
     return result;
 }

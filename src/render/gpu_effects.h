@@ -80,19 +80,6 @@ typedef struct box_gpu_fx_pipeline_t {
     WGPURenderPipeline pipeline;    /**< The pipeline */
 } box_gpu_fx_pipeline_t;
 
-/** Bind groups of the dispatches of a bloom a state keeps, enough for every dispatch of its
- * chain */
-#define BOX_GPU_BLOOM_GROUPS (2 * BOX_GPU_BLOOM_MIPS + BOX_GPU_BLOOM_PREFILTER + 4)
-
-/** The bind group of a dispatch of a bloom, kept while its mip chain lives */
-typedef struct box_gpu_fx_bloom_group_t {
-    WGPUTextureView input;          /**< View it reads */
-    WGPUTextureView aux;            /**< Second view it reads, NULL for none */
-    WGPUTextureView output;         /**< View it writes */
-    int32_t step;                   /**< Step of the upsample it reads the blend of */
-    WGPUBindGroup group;            /**< The group */
-} box_gpu_fx_bloom_group_t;
-
 /** State of an effect of a view in a target, kept while the effect runs every frame */
 typedef struct box_gpu_fx_state_t {
     uint32_t target;                /**< Handle of the target */
@@ -117,9 +104,8 @@ typedef struct box_gpu_fx_state_t {
     WGPUTexture up;                 /**< Upsampled levels of a bloom, one fewer than the chain */
     WGPUTextureView up_mips[BOX_GPU_BLOOM_MIPS]; /**< View of every upsampled level */
     WGPUBuffer steps;               /**< Blend of each upsample, BOX_GPU_BLOOM_STEP bytes apart */
-    box_gpu_fx_bloom_group_t groups[BOX_GPU_BLOOM_GROUPS]; /**< Bind groups of the dispatches
-                                     *   of a bloom */
-    int32_t group_count;            /**< Bind groups kept */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t, the bind groups of the
+                                     *   dispatches of a bloom */
 } box_gpu_fx_state_t;
 
 /** HDR images of a target, the size it renders at */
@@ -137,6 +123,8 @@ typedef struct box_gpu_fx_target_t {
     WGPUTexture dof[BOX_GPU_DOF_IMAGES]; /**< Half resolution images of the depth of field,
                                      *   created on first use */
     WGPUTextureView dof_views[BOX_GPU_DOF_IMAGES]; /**< Views of the depth of field images */
+    ecs_vec_t groups;               /**< box_gpu_cached_group_t, the bind groups of the passes
+                                     *   of the chains of its views */
 } box_gpu_fx_target_t;
 
 struct box_gpu_effects_t {

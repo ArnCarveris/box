@@ -260,11 +260,7 @@ static void box_gpu_fx_mips_free(
     box_gpu_fx_state_t *s)
 {
     int32_t i;
-    for (i = 0; i < s->group_count; i ++) {
-        wgpuBindGroupRelease(s->groups[i].group);
-    }
-
-    s->group_count = 0;
+    box_gpu_groups_fini(&s->groups);
     for (i = 0; i < s->mip_count; i ++) {
         wgpuTextureViewRelease(s->mips[i]);
         s->mips[i] = NULL;
@@ -322,6 +318,7 @@ static void box_gpu_fx_target_free(
     box_gpu_texture_release(&ft->smaa_edges, &ft->smaa_edges_view);
     box_gpu_texture_release(&ft->smaa_weights, &ft->smaa_weights_view);
     box_gpu_fx_dof_release(ft);
+    box_gpu_groups_fini(&ft->groups);
     ecs_os_free(ft);
 }
 
@@ -521,7 +518,7 @@ done:
     return module && found ? found->pipeline : NULL;
 }
 
-/** Record a fullscreen pass with its pipeline and bind group, and release the bind group.
+/** Record a fullscreen pass with its pipeline and bind group.
  *
  * @param gpu The backend
  * @param ctx The chain
@@ -558,7 +555,6 @@ static void box_gpu_fx_record(
     wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
-    wgpuBindGroupRelease(group);
 }
 
 bool box_gpu_fx_draw(
@@ -589,11 +585,8 @@ bool box_gpu_fx_draw(
             .size = sizeof(box_gpu_view_uniforms_t)
         }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = fx->layout,
-        .entryCount = 8,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
+        fx->layout, entries, 8);
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
 done:
     return pipeline != NULL;
@@ -751,11 +744,8 @@ static WGPUBuffer box_gpu_fx_measure(
         { .binding = 2, .buffer = s->exposure, .size = 4 * sizeof(float) },
         { .binding = 3, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = fx->measure_layout,
-        .entryCount = 4,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
+        fx->measure_layout, entries, 4);
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
@@ -768,7 +758,6 @@ static WGPUBuffer box_gpu_fx_measure(
     wgpuComputePassEncoderDispatchWorkgroups(cp, 1, 1, 1);
     wgpuComputePassEncoderEnd(cp);
     wgpuComputePassEncoderRelease(cp);
-    wgpuBindGroupRelease(group);
     result = s->exposure;
 done:
     return result;
@@ -1144,10 +1133,9 @@ done:
 
 /** Record one dispatch of a bloom, reusing the bind group the state keeps for its views.
  *
- * A bind group the state has no room for is released after the dispatch.
- *
  * @param gpu The backend
  * @param cp The compute pass
+ * @param frame Frame of the packet
  * @param s The state
  * @param entry Index of the entry point in box_gpu_fx_bloom_entries
  * @param input View it reads
@@ -1160,6 +1148,7 @@ done:
 static void box_gpu_fx_bloom_dispatch(
     box_gpu_t *gpu,
     WGPUComputePassEncoder cp,
+    int64_t frame,
     box_gpu_fx_state_t *s,
     int32_t entry,
     WGPUTextureView input,
@@ -1170,39 +1159,17 @@ static void box_gpu_fx_bloom_dispatch(
     uint32_t height)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    WGPUBindGroup group = NULL;
-    bool transient = false;
-    int32_t i;
-    for (i = 0; i < s->group_count && !group; i ++) {
-        const box_gpu_fx_bloom_group_t *g = &s->groups[i];
-        if (g->input == input && g->aux == aux && g->output == output && g->step == step) {
-            group = g->group;
-        }
-    }
-
-    if (!group) {
-        WGPUBindGroupEntry entries[6] = {
-            { .binding = 0, .textureView = input },
-            { .binding = 1, .sampler = fx->sampler },
-            { .binding = 2, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS },
-            { .binding = 4, .textureView = aux ? aux : fx->placeholder_view },
-            { .binding = 5, .textureView = output },
-            { .binding = 6, .buffer = s->steps, .offset = (uint64_t)step * BOX_GPU_BLOOM_STEP,
-                .size = 4 * sizeof(float) }
-        };
-        group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = fx->bloom_layout,
-            .entryCount = 6,
-            .entries = entries
-        });
-        if (s->group_count < BOX_GPU_BLOOM_GROUPS) {
-            s->groups[s->group_count ++] = (box_gpu_fx_bloom_group_t){
-                .input = input, .aux = aux, .output = output, .step = step, .group = group
-            };
-        } else {
-            transient = true;
-        }
-    }
+    WGPUBindGroupEntry entries[6] = {
+        { .binding = 0, .textureView = input },
+        { .binding = 1, .sampler = fx->sampler },
+        { .binding = 2, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS },
+        { .binding = 4, .textureView = aux ? aux : fx->placeholder_view },
+        { .binding = 5, .textureView = output },
+        { .binding = 6, .buffer = s->steps, .offset = (uint64_t)step * BOX_GPU_BLOOM_STEP,
+            .size = 4 * sizeof(float) }
+    };
+    WGPUBindGroup group = box_gpu_group_find(gpu, &s->groups, frame, fx->bloom_layout,
+        entries, 6);
 
     width = width ? width : 1;
     height = height ? height : 1;
@@ -1211,9 +1178,6 @@ static void box_gpu_fx_bloom_dispatch(
     wgpuComputePassEncoderDispatchWorkgroups(cp,
         (width + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP,
         (height + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP, 1);
-    if (transient) {
-        wgpuBindGroupRelease(group);
-    }
 }
 
 /** Record the passes of a bloom: halve the image, downsample it through the prefilter levels
@@ -1240,6 +1204,7 @@ static bool box_gpu_fx_bloom(
     box_gpu_history_desc_t desc;
     box_gpu_history_t h = {0};
     bool result = false, temporal = false;
+    int64_t frame = ctx->packet->frame;
     box_gpu_fx_bloom_mips(gpu, ctx, s, b);
     hw = s->render_width >> 1;
     hh = s->render_height >> 1;
@@ -1267,27 +1232,27 @@ static bool box_gpu_fx_bloom(
 
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
     if (s->prefilter_count) {
-        box_gpu_fx_bloom_dispatch(gpu, cp, s, s->prefilter_count > 1 ? 1 : 0, ctx->input,
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, s->prefilter_count > 1 ? 1 : 0, ctx->input,
             NULL, s->prefilter_mips[0], 0, hw, hh);
         for (i = 1; i < s->prefilter_count; i ++) {
-            box_gpu_fx_bloom_dispatch(gpu, cp, s, 2, s->prefilter_mips[i - 1], NULL,
+            box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 2, s->prefilter_mips[i - 1], NULL,
                 s->prefilter_mips[i], 0, hw >> i, hh >> i);
         }
 
-        box_gpu_fx_bloom_dispatch(gpu, cp, s, 3, s->prefilter_mips[s->prefilter_count - 1],
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 3, s->prefilter_mips[s->prefilter_count - 1],
             NULL, s->mips[0], 0, s->width, s->height);
     } else {
-        box_gpu_fx_bloom_dispatch(gpu, cp, s, 0, ctx->input, NULL, s->mips[0], 0,
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 0, ctx->input, NULL, s->mips[0], 0,
             s->width, s->height);
     }
 
     for (i = 1; i <= last; i ++) {
-        box_gpu_fx_bloom_dispatch(gpu, cp, s, 2, s->mips[i - 1], NULL, s->mips[i], 0,
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 2, s->mips[i - 1], NULL, s->mips[i], 0,
             s->width >> i, s->height >> i);
     }
 
     for (i = last; i > 0; i --) {
-        box_gpu_fx_bloom_dispatch(gpu, cp, s, 4, i == last ? s->mips[i] : s->up_mips[i],
+        box_gpu_fx_bloom_dispatch(gpu, cp, frame, s, 4, i == last ? s->mips[i] : s->up_mips[i],
             s->mips[i - 1], s->up_mips[i - 1], i, s->width >> (i - 1), s->height >> (i - 1));
     }
 
@@ -1343,11 +1308,8 @@ static bool box_gpu_fx_smaa_draw(
         { .binding = 5, .textureView = fx->smaa_search_view },
         { .binding = 6, .textureView = weights ? weights : fx->placeholder_view }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = fx->smaa_layout,
-        .entryCount = BOX_GPU_SMAA_BINDINGS,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_find(gpu, &ctx->ft->groups, ctx->packet->frame,
+        fx->smaa_layout, entries, BOX_GPU_SMAA_BINDINGS);
     box_gpu_fx_record(gpu, ctx, pass, pipeline, group);
 done:
     return pipeline != NULL;
@@ -1756,6 +1718,8 @@ void box_gpu_effects_sweep(
         if (s->frame != packet->frame) {
             box_gpu_fx_state_free(s);
             ecs_vec_remove_t(&fx->states, box_gpu_fx_state_t*, i);
+        } else {
+            box_gpu_groups_sweep(&s->groups, packet->frame);
         }
     }
 
@@ -1764,6 +1728,8 @@ void box_gpu_effects_sweep(
         if (ft->frame != packet->frame) {
             box_gpu_fx_target_free(ft);
             ecs_vec_remove_t(&fx->targets, box_gpu_fx_target_t*, i);
+        } else {
+            box_gpu_groups_sweep(&ft->groups, packet->frame);
         }
     }
 

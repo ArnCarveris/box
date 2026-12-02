@@ -122,11 +122,7 @@ static void box_gpu_hiz_free(
         wgpuTextureViewRelease(hiz->mips[i]);
     }
 
-    if (hiz->first) {
-        wgpuBindGroupRelease(hiz->first);
-        wgpuTextureViewRelease(hiz->first_depth);
-    }
-
+    box_gpu_group_release(&hiz->first);
     wgpuTextureViewRelease(hiz->view);
     wgpuTextureRelease(hiz->texture);
     ecs_os_free(hiz);
@@ -142,8 +138,7 @@ static void box_gpu_hiz_pages_release(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&h->pages); i ++) {
         box_gpu_hiz_page_t *p = ecs_vec_get_t(&h->pages, box_gpu_hiz_page_t, i);
-        BOX_GPU_RELEASE(p->group, wgpuBindGroupRelease);
-
+        box_gpu_group_release(&p->group);
         wgpuBufferRelease(p->buffer);
     }
 
@@ -294,7 +289,6 @@ static box_gpu_hiz_t* box_gpu_hiz_create(
         hiz->levels ++;
     }
 
-    hiz->id = ++ c->next_hiz;
     hiz->texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_StorageBinding |
             WGPUTextureUsage_CopySrc,
@@ -579,12 +573,6 @@ WGPUBindGroup box_gpu_hiz_group(
     }
 
     box_gpu_hiz_page_t *p = ecs_vec_get_t(&h->pages, box_gpu_hiz_page_t, (int32_t)page);
-    if (p->group && p->group_hiz == hiz->id) {
-        goto done;
-    }
-
-    BOX_GPU_RELEASE(p->group, wgpuBindGroupRelease);
-
     WGPUBindGroupEntry entries[2] = {
         {
             .binding = 0, .buffer = p->buffer,
@@ -592,14 +580,8 @@ WGPUBindGroup box_gpu_hiz_group(
         },
         { .binding = 1, .textureView = hiz->view }
     };
-    p->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->cull.history_layout,
-        .entryCount = 2,
-        .entries = entries
-    });
-    p->group_hiz = hiz->id;
-done:
-    return p->group;
+
+    return box_gpu_group_get(gpu, &p->group, gpu->cull.history_layout, entries, 2);
 }
 
 /** Record one dispatch of a pyramid shader over the texels of a level.
@@ -640,28 +622,16 @@ void box_gpu_hiz_build(
         goto done;
     }
 
-    if (hiz->first_depth != depth) {
-        WGPUBindGroupEntry entries[2 + BOX_GPU_HIZ_STEP] = {
-            { .binding = 8, .textureView = depth },
-            { .binding = 14, .sampler = c->hiz_sampler }
-        };
-        box_gpu_hiz_targets(c, hiz, 0, &entries[2]);
-        if (hiz->first) {
-            wgpuBindGroupRelease(hiz->first);
-            wgpuTextureViewRelease(hiz->first_depth);
-        }
-
-        hiz->first = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = c->hiz_first_layout,
-            .entryCount = 2 + BOX_GPU_HIZ_STEP,
-            .entries = entries
-        });
-        hiz->first_depth = depth;
-        wgpuTextureViewAddRef(depth);
-    }
+    WGPUBindGroupEntry entries[2 + BOX_GPU_HIZ_STEP] = {
+        { .binding = 8, .textureView = depth },
+        { .binding = 14, .sampler = c->hiz_sampler }
+    };
+    box_gpu_hiz_targets(c, hiz, 0, &entries[2]);
+    WGPUBindGroup first = box_gpu_group_get(gpu, &hiz->first, c->hiz_first_layout, entries,
+        2 + BOX_GPU_HIZ_STEP);
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "hiz");
-    box_gpu_hiz_dispatch(pass, c->hiz_first, hiz->first, hiz, 0, 2);
+    box_gpu_hiz_dispatch(pass, c->hiz_first, first, hiz, 0, 2);
     for (i = BOX_GPU_HIZ_STEP; i < hiz->levels; i += BOX_GPU_HIZ_STEP) {
         box_gpu_hiz_dispatch(pass, c->hiz_reduce, hiz->reduce[i], hiz, i, 1);
     }

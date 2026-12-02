@@ -192,6 +192,7 @@ typedef struct box_gpu_grass_t {
     WGPUBindGroup no_hiz;           /**< Binds it */
     WGPUBindGroup hiz;              /**< Binds the pyramid of the view whose blades are being
                                      *   placed after it, NULL for no_hiz */
+    ecs_vec_t hiz_groups;           /**< box_gpu_cached_group_t, the groups of the pyramids */
     ecs_map_t entities;             /**< Grass entity to box_gpu_grass_entity_t */
     uint64_t recording;             /**< Views that placed blades so far */
     const box_render_view_t *view;  /**< View whose blades the last recording placed, NULL when

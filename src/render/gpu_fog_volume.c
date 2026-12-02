@@ -78,6 +78,7 @@ struct box_gpu_fog_volumes_t {
     WGPUBindGroupLayout view_layout; /**< The uniforms of the view alone, which integrate binds
                                      *   instead of the view group, as that samples the grid
                                      *   integrate writes */
+    box_gpu_group_t view_group;     /**< Binds the view buffer with view_layout */
     WGPUBindGroupLayout apply_layout; /**< Records, uniform, depth, glass depth, integrated
                                        * grid, and the height fog and its sky color */
     WGPUPipelineLayout inject_pipeline_layout; /**< View group and inject_layout */
@@ -390,6 +391,7 @@ void box_gpu_fog_volumes_fini(
     wgpuPipelineLayoutRelease(f->apply_pipeline_layout);
     wgpuBindGroupLayoutRelease(f->inject_layout);
     wgpuBindGroupLayoutRelease(f->integrate_layout);
+    box_gpu_group_release(&f->view_group);
     wgpuBindGroupLayoutRelease(f->view_layout);
     wgpuBindGroupLayoutRelease(f->apply_layout);
     ecs_os_free(f);
@@ -1002,16 +1004,12 @@ void box_gpu_fog_volumes_inject(
             .entryCount = 3,
             .entries = integrate
         });
-    WGPUBindGroup view_group = wgpuDeviceCreateBindGroup(gpu->device,
-        &(WGPUBindGroupDescriptor){
-            .layout = f->view_layout,
-            .entryCount = 1,
-            .entries = &(WGPUBindGroupEntry){
-                .binding = 0,
-                .buffer = gpu->view_buffer,
-                .size = sizeof(box_gpu_view_uniforms_t)
-            }
-        });
+    WGPUBindGroup view_group = box_gpu_group_get(gpu, &f->view_group, f->view_layout,
+        &(WGPUBindGroupEntry){
+            .binding = 0,
+            .buffer = gpu->view_buffer,
+            .size = sizeof(box_gpu_view_uniforms_t)
+        }, 1);
     uint32_t view_offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
     wgpuComputePassEncoderSetPipeline(pass, f->inject);
@@ -1031,7 +1029,6 @@ void box_gpu_fog_volumes_inject(
     wgpuComputePassEncoderRelease(pass);
     wgpuBindGroupRelease(inject_group);
     wgpuBindGroupRelease(integrate_group);
-    wgpuBindGroupRelease(view_group);
     g->used = f->packet;
     gpu->pending.fog_dispatches += 2;
     for (i = 0; i < 3; i ++) {

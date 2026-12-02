@@ -638,6 +638,7 @@ WGPUBuffer box_gpu_light_binding(
  * @param uniforms Buffer with the uniforms of the view
  * @param offset Byte offset of the uniforms in the buffer
  * @param clusters Cluster buffer the pass writes
+ * @param slot Slot that keeps the bind group of the pass
  */
 static void box_gpu_light_cluster_with(
     box_gpu_t *gpu,
@@ -645,7 +646,8 @@ static void box_gpu_light_cluster_with(
     const box_render_view_t *v,
     WGPUBuffer uniforms,
     uint32_t offset,
-    WGPUBuffer clusters)
+    WGPUBuffer clusters,
+    box_gpu_group_t *slot)
 {
     box_gpu_buffer_t *p = box_gpu_cluster_probe_count(gpu, v)
         ? box_gpu_probe_buffer(gpu, v)
@@ -673,12 +675,7 @@ static void box_gpu_light_cluster_with(
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         }
     };
-    WGPUBindGroupDescriptor desc = {
-        .layout = gpu->cluster_layout,
-        .entryCount = 4,
-        .entries = entries
-    };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &desc);
+    WGPUBindGroup group = box_gpu_group_get(gpu, slot, gpu->cluster_layout, entries, 4);
     wgpuCommandEncoderClearBuffer(encoder, clusters, 0, sizeof(uint32_t));
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "light clusters");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
@@ -689,7 +686,6 @@ static void box_gpu_light_cluster_with(
         (BOX_GPU_CLUSTER_Z + BOX_GPU_CLUSTER_GROUP - 1) / BOX_GPU_CLUSTER_GROUP);
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);
-    wgpuBindGroupRelease(group);
 done:
     return;
 }
@@ -699,7 +695,8 @@ void box_gpu_light_cluster(
     const box_gpu_target_t *t,
     WGPUCommandEncoder encoder,
     const box_render_view_t *v,
-    int32_t slot)
+    int32_t slot,
+    box_gpu_group_t *group)
 {
     box_gpu_cluster_t *c = NULL;
     if (!box_gpu_cluster_runs(gpu, v)) {
@@ -710,7 +707,7 @@ void box_gpu_light_cluster(
     box_gpu_cluster_poll(gpu, c, box_gpu_cluster_lights(gpu, v),
         box_gpu_cluster_probe_count(gpu, v));
     box_gpu_light_cluster_with(gpu, encoder, v, gpu->view_buffer,
-        (uint32_t)(slot * BOX_GPU_VIEW_STRIDE), box_gpu_cluster_buffer(gpu, t, v));
+        (uint32_t)(slot * BOX_GPU_VIEW_STRIDE), box_gpu_cluster_buffer(gpu, t, v), group);
     if (c->state != BOX_GPU_CLUSTER_FREE) {
         goto done;
     }
@@ -790,7 +787,20 @@ WGPUBindGroupLayout box_gpu_light_layout(
     return wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
 }
 
-WGPUBindGroup box_gpu_light_group_with(
+/** Fill the entries of the bind group of the forward pass of a view.
+ *
+ * @param gpu The backend
+ * @param t The target, NULL for the placeholders of the probe and reflection captures
+ * @param v The view
+ * @param uniforms Buffer with the uniforms, bound with a dynamic offset
+ * @param clusters Cluster buffer of the view
+ * @param shadow Array view of the shadow map the view samples
+ * @param ao Ambient occlusion image of the view, NULL for the white image
+ * @param snapshot Opaque snapshot of the view, NULL for the white image
+ * @param snapshot_depth Depth copy of the opaque snapshot, NULL for the depth placeholder
+ * @param out The BOX_GPU_VIEW_BINDINGS entries
+ */
+static void box_gpu_light_entries(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_view_t *v,
@@ -799,7 +809,8 @@ WGPUBindGroup box_gpu_light_group_with(
     WGPUTextureView shadow,
     WGPUTextureView ao,
     WGPUTextureView snapshot,
-    WGPUTextureView snapshot_depth)
+    WGPUTextureView snapshot_depth,
+    WGPUBindGroupEntry *out)
 {
     uint64_t size = 0;
     WGPUBuffer lights = box_gpu_light_binding(gpu, v, &size);
@@ -870,6 +881,23 @@ WGPUBindGroup box_gpu_light_group_with(
         .binding = BOX_GPU_FOG_GRID_BINDING,
         .textureView = box_gpu_fog_volumes_grid_view(gpu, t, v)
     };
+    ecs_os_memcpy_n(out, entries, WGPUBindGroupEntry, BOX_GPU_VIEW_BINDINGS);
+}
+
+WGPUBindGroup box_gpu_light_group_with(
+    box_gpu_t *gpu,
+    const box_gpu_target_t *t,
+    const box_render_view_t *v,
+    WGPUBuffer uniforms,
+    WGPUBuffer clusters,
+    WGPUTextureView shadow,
+    WGPUTextureView ao,
+    WGPUTextureView snapshot,
+    WGPUTextureView snapshot_depth)
+{
+    WGPUBindGroupEntry entries[BOX_GPU_VIEW_BINDINGS];
+    box_gpu_light_entries(gpu, t, v, uniforms, clusters, shadow, ao, snapshot, snapshot_depth,
+        entries);
     WGPUBindGroupDescriptor desc = {
         .layout = gpu->view_layout,
         .entryCount = BOX_GPU_VIEW_BINDINGS,
@@ -883,14 +911,16 @@ WGPUBindGroup box_gpu_light_group(
     box_gpu_t *gpu,
     const box_gpu_target_t *t,
     const box_render_view_t *v,
-    int32_t slot,
+    box_gpu_group_t *slot,
     WGPUTextureView ao,
     const box_gpu_snapshot_t *snapshot)
 {
-    return box_gpu_light_group_with(gpu, t, v, gpu->view_buffer,
-        box_gpu_cluster_buffer(gpu, t, v), box_gpu_shadow_binding(gpu, v), ao,
-        box_gpu_transmission_view(gpu, snapshot),
-        box_gpu_transmission_depth_view(gpu, snapshot));
+    WGPUBindGroupEntry entries[BOX_GPU_VIEW_BINDINGS];
+    box_gpu_light_entries(gpu, t, v, gpu->view_buffer, box_gpu_cluster_buffer(gpu, t, v),
+        box_gpu_shadow_binding(gpu, v), ao, box_gpu_transmission_view(gpu, snapshot),
+        box_gpu_transmission_depth_view(gpu, snapshot), entries);
+
+    return box_gpu_group_get(gpu, slot, gpu->view_layout, entries, BOX_GPU_VIEW_BINDINGS);
 }
 
 void box_gpu_light_purge(

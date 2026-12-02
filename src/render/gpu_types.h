@@ -538,6 +538,30 @@ typedef struct box_gpu_planar_t box_gpu_planar_t;
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
 
+/** A bind group kept across packets, made again when its layout or one of its entries changes */
+typedef struct box_gpu_group_t {
+    WGPUBindGroup group;            /**< The group, NULL before the first get */
+    WGPUBindGroupLayout layout;     /**< Layout of the group, referenced */
+    WGPUBindGroupEntry *entries;    /**< Entries of the group, referencing the bound objects so
+                                     *   that a released handle is not reused under it */
+    int32_t count;                  /**< Entries */
+} box_gpu_group_t;
+
+/** A bind group of a cache of groups found by their layout and entries (box_gpu_group_find) */
+typedef struct box_gpu_cached_group_t {
+    box_gpu_group_t group;          /**< The group */
+    int64_t frame;                  /**< Frame of the last packet that used it */
+} box_gpu_cached_group_t;
+
+/** Backend state of a view a target renders, kept across packets */
+typedef struct box_gpu_view_state_t {
+    ecs_entity_t view;              /**< The view */
+    int64_t stamp;                  /**< Cull pass the target last rendered the view in */
+    box_gpu_group_t group;          /**< View group of its passes (view_layout) */
+    box_gpu_group_t planar_group;   /**< View group of its planar reflection passes */
+    box_gpu_group_t cluster_group;  /**< Group of its light cluster pass (cluster_layout) */
+} box_gpu_view_state_t;
+
 /** A surface on the GPU: the image it presents and the image views render into */
 typedef struct box_gpu_target_t {
     uint32_t handle;                /**< Handle the main thread assigned */
@@ -559,6 +583,7 @@ typedef struct box_gpu_target_t {
     box_gpu_snapshot_t *snapshots[BOX_GPU_SNAPSHOT_FORMATS]; /**< Opaque snapshots of the
                                      *   format of the target, then of BOX_GPU_HDR_FORMAT, NULL
                                      *   until a view draws a transmissive shape in that format */
+    ecs_vec_t views;                /**< box_gpu_view_state_t* of the views it renders */
 } box_gpu_target_t;
 
 /** A compiled shader module */
@@ -882,6 +907,8 @@ typedef struct box_gpu_buffer_t {
     WGPUBuffer composed;            /**< World records the compose pass writes from a transform
                                      *   or frame stream of a mover page, which the passes bind in
                                      *   place of the stream; NULL for any other buffer */
+    box_gpu_group_t compose_group;  /**< Binds the streams of its mover page to the compose pass,
+                                     *   kept on its transform stream */
     uint8_t *mirror;                /**< The bytes the uploads wrote into a buffer of at most
                                      *   BOX_GPU_UPLOAD_MIRROR bytes, so an upload of the bytes
                                      *   it holds is not written; NULL until its first upload */
@@ -926,7 +953,6 @@ typedef struct box_gpu_hiz_t {
     uint32_t width;                 /**< Width of the first level, a power of two */
     uint32_t height;                /**< Height of the first level, a power of two */
     uint32_t levels;                /**< Levels down to one texel */
-    uint32_t id;                    /**< Number of the pyramid, never reused */
     int64_t stamp;                  /**< Cull pass the pyramid was last used in */
     int64_t freeze;                 /**< Frame that captured the camera of the frozen view whose
                                      *   pyramid it is, which is built once, 0 for the others */
@@ -935,9 +961,7 @@ typedef struct box_gpu_hiz_t {
     WGPUTextureView view;           /**< View of every level, read by the cull pass */
     WGPUTextureView mips[BOX_GPU_HIZ_LEVELS]; /**< View of each level */
     WGPUBindGroup reduce[BOX_GPU_HIZ_LEVELS]; /**< Reduces the level below into each level */
-    WGPUBindGroup first;            /**< Reduces first_depth into its first levels, made on use */
-    WGPUTextureView first_depth;    /**< Depth the first group binds, a reference of its own, so
-                                     *   no other view has its handle while the group is kept */
+    box_gpu_group_t first;          /**< Reduces the depth into its first levels, made on use */
 } box_gpu_hiz_t;
 
 /** A buffer of history words, at most one storage binding window large */
@@ -945,8 +969,7 @@ typedef struct box_gpu_hiz_page_t {
     WGPUBuffer buffer;              /**< The words, zero when created */
     uint32_t capacity;              /**< Words of the buffer */
     uint32_t used;                  /**< Words handed out to ranges */
-    WGPUBindGroup group;            /**< Binds the words and the pyramid for the cull pass */
-    uint32_t group_hiz;             /**< Id of the pyramid the group binds */
+    box_gpu_group_t group;          /**< Binds the words and the pyramid for the cull pass */
 } box_gpu_hiz_page_t;
 
 /** Which instances a view drew in its previous frame, one word per instance slot.
@@ -1372,7 +1395,6 @@ typedef struct box_gpu_cull_t {
     ecs_map_t histories;            /**< View and target key to box_gpu_cull_history_t */
     ecs_map_t pyramids;             /**< Render size to box_gpu_hiz_t */
     ecs_map_t frozen;               /**< Frozen view to its box_gpu_hiz_t */
-    uint32_t next_hiz;              /**< Id of the next pyramid */
     int64_t stamp;                  /**< Cull passes begun, ages histories and pyramids */
     box_gpu_cull_readback_t readbacks[BOX_GPU_CULL_READBACKS]; /**< Counter copies */
     int64_t triangle_frame;         /**< Frame of the last read back whose triangles counted */
@@ -1919,6 +1941,7 @@ typedef struct box_gpu_t {
     WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
     WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
     WGPUBuffer atlas_buffer;        /**< Tile matrices of the atlases of a packet */
+    box_gpu_group_t atlas_group;    /**< Binds the tile matrices to the shadow pipeline */
     int32_t atlas_capacity;         /**< Blocks the matrix buffer holds */
     ecs_vec_t atlas_data;           /**< Bytes of the tile matrices of a packet, one block of
                                      *   BOX_GPU_CASCADE_STRIDE per spot light tile and one per

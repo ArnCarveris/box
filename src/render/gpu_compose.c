@@ -175,14 +175,10 @@ static void box_gpu_compose_one(
             .size = frames ? frames->size : sizeof(box_render_transform_t)
         }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = gpu->compose_layout,
-        .entryCount = 6,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &locals->compose_group, gpu->compose_layout,
+        entries, 6);
     wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
-    wgpuBindGroupRelease(group);
 done:
     return;
 }

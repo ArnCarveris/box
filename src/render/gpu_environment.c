@@ -48,6 +48,7 @@ static void box_gpu_environment_free(
     box_gpu_environment_t *e)
 {
     box_gpu_reflect_release(&e->chain);
+    box_gpu_group_release(&e->background_group);
     wgpuBufferRelease(e->params);
     wgpuTextureViewRelease(e->cube);
     ecs_os_free(e);
@@ -470,12 +471,12 @@ done:
     return;
 }
 
-const box_gpu_environment_t* box_gpu_environment_of(
+box_gpu_environment_t* box_gpu_environment_of(
     box_gpu_t *gpu,
     const box_render_view_t *v)
 {
-    const box_gpu_environment_t *e = v->environment.handle
-        ? box_gpu_environment_get(gpu, v->environment.handle)
+    box_gpu_environment_t *e = v->environment.handle
+        ? ecs_map_get_deref(&gpu->environments, box_gpu_environment_t, v->environment.handle)
         : NULL;
 
     return e && e->processed ? e : NULL;
@@ -621,7 +622,7 @@ bool box_gpu_environment_draw_background(
     const box_render_view_t *v,
     uint32_t offset)
 {
-    const box_gpu_environment_t *e = v->environment.background
+    box_gpu_environment_t *e = v->environment.background
         ? box_gpu_environment_of(gpu, v)
         : NULL;
     box_gpu_env_background_t *s = e ? box_gpu_env_background_get(gpu) : NULL;
@@ -636,15 +637,10 @@ bool box_gpu_environment_draw_background(
         { .binding = 5, .textureView = e->cube },
         { .binding = 6, .sampler = gpu->reflect_sampler }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->layout,
-        .entryCount = 3,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &e->background_group, s->layout, entries, 3);
     wgpuRenderPassEncoderSetPipeline(pass, pipeline);
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-    wgpuBindGroupRelease(group);
 done:
     return result;
 }

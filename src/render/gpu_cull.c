@@ -31,6 +31,9 @@
 /** Cull passes between two releases of the unused histories and pyramids */
 #define BOX_GPU_CULL_PURGE (64)
 
+/** Cull passes the state of a view stays alive after its target last rendered the view */
+#define BOX_GPU_VIEW_STATE_IDLE (240)
+
 /** Words of an entry of a cull table: job, first scan word, workgroups, draw arguments, first
  * visible entry, counters, and for a late entry with a history its early draw arguments plus
  * one and first early visible entry, else two zeros, as ENTRY_WORDS of cull.wgsl */
@@ -461,6 +464,10 @@ void box_gpu_cull_begin(
     if (!(c->stamp % BOX_GPU_CULL_PURGE)) {
         box_gpu_hiz_purge(gpu);
         box_gpu_light_purge(gpu);
+        ecs_map_iter_t it = ecs_map_iter(&gpu->targets);
+        while (ecs_map_next(&it)) {
+            box_gpu_view_states_purge(gpu, ecs_map_ptr(&it), BOX_GPU_VIEW_STATE_IDLE);
+        }
     }
 
     box_gpu_cull_reset(gpu);

@@ -136,6 +136,7 @@ void box_gpu_shadow_fini(
         gpu->atlas_counts_size = 0;
     }
 
+    box_gpu_group_release(&gpu->atlas_group);
     if (gpu->atlas_buffer) {
         wgpuBufferRelease(gpu->atlas_buffer);
         gpu->atlas_buffer = NULL;

@@ -427,6 +427,7 @@ static void box_gpu_buffer_free(
 {
     box_gpu_instance_groups_release(b);
     ecs_vec_fini_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
+    box_gpu_group_release(&b->compose_group);
     BOX_GPU_RELEASE(b->composed, wgpuBufferRelease);
 
     wgpuBufferRelease(b->buffer);
@@ -1738,8 +1739,9 @@ void box_gpu_draw_views(
         WGPUTextureView hdr = box_gpu_effects_begin(gpu, t, packet, v);
         WGPUTexture source = hdr ? box_gpu_effects_image(gpu) : texture;
         bool occludes = box_gpu_cull_occludes(gpu, slot);
+        box_gpu_view_state_t *state = box_gpu_view_state(gpu, t, v);
         box_gpu_atmosphere_view(gpu, t, encoder, packet, v);
-        box_gpu_light_cluster(gpu, t, encoder, v, slot);
+        box_gpu_light_cluster(gpu, t, encoder, v, slot, &state->cluster_group);
         bool prepasses = box_gpu_draw_prepasses(gpu, packet, v, slot);
         box_gpu_cull_record(gpu, encoder, slot);
         box_gpu_particles_cull_record(gpu, encoder, slot);
@@ -1753,7 +1755,7 @@ void box_gpu_draw_views(
         box_gpu_snapshot_t *snapshot = v->debug.wireframe == WireframeOnly ? NULL :
             box_gpu_transmission_begin(gpu, t, packet, slot, source,
                 hdr ? BOX_GPU_HDR_FORMAT : t->format);
-        WGPUBindGroup group = box_gpu_light_group(gpu, t, v, slot, ao, snapshot);
+        WGPUBindGroup group = box_gpu_light_group(gpu, t, v, &state->group, ao, snapshot);
         box_gpu_terrain_bake(gpu, encoder, packet, v, group, slot);
         box_gpu_fog_volumes_inject(gpu, t, encoder, packet, v, group, slot);
         if (prepasses) {
@@ -1789,8 +1791,6 @@ void box_gpu_draw_views(
         if (box_gpu_debug_enabled(v)) {
             box_gpu_debug_record(gpu, t, encoder, color, packet, v, group, slot);
         }
-
-        wgpuBindGroupRelease(group);
 
         gpu->pending.passes ++;
         slot ++;

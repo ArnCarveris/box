@@ -491,6 +491,7 @@ static void box_gpu_target_free(
 {
     box_gpu_target_release(gpu, t);
     box_gpu_transmission_release(t);
+    box_gpu_view_states_purge(gpu, t, -1);
     box_gpu_capture_fini(t);
     if (t->surface) {
         wgpuSurfaceUnconfigure(t->surface);

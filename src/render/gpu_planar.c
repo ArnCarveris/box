@@ -30,6 +30,7 @@ typedef struct box_gpu_planar_image_t {
     uint32_t height;                /**< Height in pixels */
     WGPUTexture color;              /**< BOX_GPU_HDR_FORMAT image of the reflection */
     WGPUTextureView color_view;     /**< View rendered into and sampled */
+    WGPUBindGroup copy_group;       /**< Binds the color view to the copy into the pyramid */
     WGPUTexture depth;              /**< Depth of the reflection */
     WGPUTextureView depth_view;     /**< View rendered into */
 } box_gpu_planar_image_t;
@@ -47,6 +48,8 @@ typedef struct box_gpu_planar_array_t {
     WGPUTextureView all;            /**< 2D array view of every layer and mip, sampled */
     WGPUTextureView mips[BOX_PLANAR_REFLECTION_MAX][BOX_GPU_PLANAR_MIPS]; /**< 2D view of
                                      *   each mip of each layer */
+    WGPUBindGroup down_groups[BOX_PLANAR_REFLECTION_MAX][BOX_GPU_PLANAR_MIPS]; /**< Binds the
+                                     *   mip below each mip of each layer to its downsample */
 } box_gpu_planar_array_t;
 
 /** A planar reflection of a view of the target being rendered */
@@ -121,6 +124,29 @@ void box_gpu_planar_init(
     gpu->planar = result;
 }
 
+/** Create the bind group of a pass of the pyramid of a reflection.
+ *
+ * @param gpu The backend
+ * @param source The image the pass reads
+ * @return The group
+ */
+static WGPUBindGroup box_gpu_planar_pyramid_group(
+    box_gpu_t *gpu,
+    WGPUTextureView source)
+{
+    box_gpu_planar_t *p = gpu->planar;
+    WGPUBindGroupEntry entries[2] = {
+        { .binding = 0, .textureView = source },
+        { .binding = 1, .sampler = p->sampler }
+    };
+
+    return wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = p->layout,
+        .entryCount = 2,
+        .entries = entries
+    });
+}
+
 /** Release the textures of a reflection array.
  *
  * @param a The array
@@ -132,6 +158,7 @@ static void box_gpu_planar_array_release(
     uint32_t m;
     for (k = 0; k < BOX_PLANAR_REFLECTION_MAX; k ++) {
         for (m = 0; m < BOX_GPU_PLANAR_MIPS; m ++) {
+            BOX_GPU_RELEASE(a->down_groups[k][m], wgpuBindGroupRelease);
             BOX_GPU_RELEASE(a->mips[k][m], wgpuTextureViewRelease);
         }
     }
@@ -228,6 +255,7 @@ done:
 static void box_gpu_planar_image_release(
     box_gpu_planar_image_t *img)
 {
+    BOX_GPU_RELEASE(img->copy_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(img->color_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(img->color, wgpuTextureRelease);
     BOX_GPU_RELEASE(img->depth_view, wgpuTextureViewRelease);
@@ -538,6 +566,7 @@ static box_gpu_planar_image_t* box_gpu_planar_image(
         .sampleCount = 1
     });
     result->color_view = wgpuTextureCreateView(result->color, NULL);
+    result->copy_group = box_gpu_planar_pyramid_group(gpu, result->color_view);
     result->depth = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_RenderAttachment,
         .dimension = WGPUTextureDimension_2D,
@@ -626,6 +655,10 @@ static box_gpu_planar_array_t* box_gpu_planar_array(
                     .arrayLayerCount = 1,
                     .aspect = WGPUTextureAspect_All
                 });
+            if (m) {
+                result->down_groups[k][m] = box_gpu_planar_pyramid_group(
+                    gpu, result->mips[k][m - 1]);
+            }
         }
     }
 
@@ -640,7 +673,7 @@ done:
  * @param encoder The encoder of the frame
  * @param pipeline The pipeline, copy or down
  * @param target The mip of the layer
- * @param source The image it reads
+ * @param group Binds the image it reads
  * @param width Width of the corner
  * @param height Height of the corner
  */
@@ -649,20 +682,10 @@ static void box_gpu_planar_pyramid_pass(
     WGPUCommandEncoder encoder,
     WGPURenderPipeline pipeline,
     WGPUTextureView target,
-    WGPUTextureView source,
+    WGPUBindGroup group,
     uint32_t width,
     uint32_t height)
 {
-    box_gpu_planar_t *p = gpu->planar;
-    WGPUBindGroupEntry entries[2] = {
-        { .binding = 0, .textureView = source },
-        { .binding = 1, .sampler = p->sampler }
-    };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = p->layout,
-        .entryCount = 2,
-        .entries = entries
-    });
     WGPURenderPassColorAttachment attachment = {
         .view = target,
         .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
@@ -682,7 +705,6 @@ static void box_gpu_planar_pyramid_pass(
     wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
     wgpuRenderPassEncoderEnd(rp);
     wgpuRenderPassEncoderRelease(rp);
-    wgpuBindGroupRelease(group);
 }
 
 /** Record the pyramid of a reflection: its image copied into mip 0 of its layer of the array,
@@ -704,13 +726,13 @@ static void box_gpu_planar_pyramid(
 {
     box_gpu_planar_t *p = gpu->planar;
     uint32_t m, width = img->width, height = img->height;
-    box_gpu_planar_pyramid_pass(gpu, encoder, p->copy, a->mips[layer][0], img->color_view,
+    box_gpu_planar_pyramid_pass(gpu, encoder, p->copy, a->mips[layer][0], img->copy_group,
         width, height);
     for (m = 1; m < a->mip_count; m ++) {
         width = width > 1 ? width >> 1 : 1;
         height = height > 1 ? height >> 1 : 1;
         box_gpu_planar_pyramid_pass(gpu, encoder, p->down, a->mips[layer][m],
-            a->mips[layer][m - 1], width, height);
+            a->down_groups[layer][m], width, height);
     }
 }
 
@@ -865,7 +887,8 @@ void box_gpu_planar_render(
             pass->width, pass->height);
         img->frame = packet->frame;
         if (!group) {
-            group = box_gpu_light_group(gpu, t, v, slot, NULL, NULL);
+            group = box_gpu_light_group(gpu, t, v,
+                &box_gpu_view_state(gpu, t, v)->planar_group, NULL, NULL);
         }
 
         box_gpu_cull_record(gpu, encoder, pass->slot);
@@ -916,8 +939,6 @@ void box_gpu_planar_render(
 
         box_gpu_planar_pyramid(gpu, encoder, array, img, pass->mirror);
     }
-
-    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
 }
 
 void box_gpu_planar_sweep(

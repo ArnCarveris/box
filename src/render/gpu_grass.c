@@ -203,6 +203,7 @@ void box_gpu_grass_fini(
     BOX_GPU_RELEASE(s->queries, wgpuQuerySetRelease);
     BOX_GPU_RELEASE(s->resolve, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
+    box_gpu_groups_fini(&s->hiz_groups);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->stats, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->place_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -1019,6 +1020,7 @@ void box_gpu_grass_record(
     if (s) {
         s->view = NULL;
         s->shadows_late = false;
+        box_gpu_groups_sweep(&s->hiz_groups, packet->frame - 1);
     }
 
     if (!box_gpu_grass_drawn(gpu, packet, v) || !box_gpu_grass_place_pipelines(gpu)) {
@@ -1080,11 +1082,8 @@ void box_gpu_grass_record_late(
 
     const box_gpu_view_uniforms_t *u = box_gpu_grass_uniforms(gpu, slot);
     const box_gpu_lens_t *lens = box_gpu_lens(gpu, slot);
-    s->hiz = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = s->hiz_layout,
-        .entryCount = 1,
-        .entries = &(WGPUBindGroupEntry){ .binding = 0, .textureView = cv->hiz->view }
-    });
+    s->hiz = box_gpu_group_find(gpu, &s->hiz_groups, packet->frame, s->hiz_layout,
+        &(WGPUBindGroupEntry){ .binding = 0, .textureView = cv->hiz->view }, 1);
     ecs_map_iter_t it = ecs_map_iter(&s->entities);
     while (ecs_map_next(&it)) {
         box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
@@ -1107,7 +1106,7 @@ void box_gpu_grass_record_late(
         wgpuComputePassEncoderRelease(pass);
     }
 
-    BOX_GPU_RELEASE(s->hiz, wgpuBindGroupRelease);
+    s->hiz = NULL;
 done:
     return;
 }
