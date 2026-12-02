@@ -103,19 +103,12 @@
             {
                 "id": "MeshLod",
                 "testcases": [
-                    "far_sphere_level_2",
                     "levels_by_distance",
-                    "large_near_sphere_level_0",
                     "second_view_without_lod",
                     "flat_cylinder_and_box_not_reduced",
                     "shadow_one_level_coarser",
                     "far_lathe_and_sweep_level_2",
-                    "culling_off",
-                    "occlusion",
-                    "one_level_unchanged",
-                    "fade_ranged_both_levels",
-                    "fade_unranged_one_level",
-                    "fade_outside_band_one_level"
+                    "levels_per_view"
                 ]
             },
             {
@@ -1006,8 +999,7 @@
             {
                 "id": "MultiViewCull",
                 "testcases": [
-                    "one_pass_without_occlusion",
-                    "one_pass_with_occlusion",
+                    "one_pass_per_view",
                     "stats_match_scene",
                     "split_over_32_frustums",
                     "views_cull_separately"
@@ -1436,8 +1428,7 @@
                     "local_follows_parent",
                     "radial_ring_in_plane",
                     "radial_burst_scaled",
-                    "motion_velocity_curve_moves",
-                    "motion_force_curve_moves",
+                    "motion_curves_move",
                     "pool_grows_with_point_shadow",
                     "culled_matches_unculled"
                 ]
@@ -2123,11 +2114,7 @@
             {
                 "id": "RenderOriginShading",
                 "testcases": [
-                    "mapping_world_move",
-                    "triplanar_move",
-                    "mapping_frame_move",
-                    "texture_layer_move",
-                    "wind_sway_move",
+                    "patterns_move",
                     "far_origin_not_blocky"
                 ]
             }

@@ -45,9 +45,11 @@
 #define WOS_PIXEL_DIFF (12)
 #define WOS_DIFF_PERMILLE (15)
 
-/** Builds the content of a case in a world and returns the texture it waits for, 0 for none */
+/** Builds the content of a case under a parent and returns the texture it waits for, 0 for
+ * none */
 typedef ecs_entity_t (*wos_build_t)(
-    ecs_world_t *world);
+    ecs_world_t *world,
+    ecs_entity_t parent);
 
 /** Create a headless world that renders on the main thread with the features of the cases.
  *
@@ -59,6 +61,7 @@ static ecs_world_t* wos_world(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, Scene, {.shader_features.Extended.triplanar = true,
@@ -72,6 +75,7 @@ static ecs_world_t* wos_world(void)
 /** Add a camera and a lit view with fog volumes that clears to black.
  *
  * @param world The world
+ * @param parent Parent of the entities, 0 for none
  * @param position Position of the camera
  * @param pitch Rotation of the camera about X
  * @param ortho Height of an orthographic view, 0 for a perspective one of 60 degrees
@@ -79,11 +83,12 @@ static ecs_world_t* wos_world(void)
  */
 static ecs_entity_t wos_view(
     ecs_world_t *world,
+    ecs_entity_t parent,
     const double *position,
     float pitch,
     float ortho)
 {
-    ecs_entity_t camera = ecs_new(world);
+    ecs_entity_t camera = parent ? ecs_new_w_pair(world, EcsChildOf, parent) : ecs_new(world);
     ecs_set(world, camera, Position, {position[0], position[1], position[2]});
     ecs_set(world, camera, Rotation, {pitch, 0, 0});
     if (ortho > 0) {
@@ -93,7 +98,7 @@ static ecs_entity_t wos_view(
         ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 100});
     }
 
-    ecs_entity_t view = ecs_new(world);
+    ecs_entity_t view = parent ? ecs_new_w_pair(world, EcsChildOf, parent) : ecs_new(world);
     ecs_set(world, view, View, {.camera = camera,
         .clear = {.enabled = true, .color = {0, 0, 0, 255}},
         .lighting = {.enabled = true, .fog_volumes = true}});
@@ -104,12 +109,14 @@ static ecs_entity_t wos_view(
 /** Create the noise texture.
  *
  * @param world The world
+ * @param parent Parent of the entities, 0 for none
  * @return The texture
  */
 static ecs_entity_t wos_texture(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
-    ecs_entity_t tex = ecs_new(world);
+    ecs_entity_t tex = parent ? ecs_new_w_pair(world, EcsChildOf, parent) : ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = WOS_NOISE_PNG});
 
     return tex;
@@ -250,15 +257,18 @@ static void wos_expect_pattern(
     test_assert(hi - lo > 32);
 }
 
-/** Render a case in two worlds for WOS_FRAMES frames, the render origin of the second moving
- * before frame WOS_SHIFT_AT, and check that the last images match.
+/** Render cases one after another in the same two worlds for WOS_FRAMES frames each, the render
+ * origin of the second moving before frame WOS_SHIFT_AT of each case, and check that the last
+ * images of each case match. The content of a case is deleted before the next one is built.
  *
- * @param build Builds the case
- * @param shift Where the render origin moves to, whole cells
+ * @param builds Builds each case
+ * @param shifts Where the render origin moves to in each case, whole cells
+ * @param count Cases
  */
 static void wos_shift_same(
-    wos_build_t build,
-    const double *shift)
+    const wos_build_t *builds,
+    const double (*shifts)[3],
+    int32_t count)
 {
     ecs_world_t *a = wos_world();
     ecs_world_t *b = wos_world();
@@ -266,27 +276,35 @@ static void wos_shift_same(
     double origin[3];
     ecs_set(b, focus, Position, {0, 0, 0});
     ecs_add(b, focus, WorldFocus);
-    wos_ready(a, build(a));
-    wos_ready(b, build(b));
-    unsigned char *pa = NULL, *pb = NULL;
-    int32_t i;
-    for (i = 0; i < WOS_FRAMES; i ++) {
-        if (i == WOS_SHIFT_AT) {
-            ecs_set(b, focus, Position, {shift[0], shift[1], shift[2]});
+    int32_t k, i;
+    for (k = 0; k < count; k ++) {
+        ecs_entity_t root_a = ecs_new(a), root_b = ecs_new(b);
+        ecs_entity_t tex_a = builds[k](a, root_a), tex_b = builds[k](b, root_b);
+        wos_ready(a, tex_a);
+        wos_ready(b, tex_b);
+        unsigned char *pa = NULL, *pb = NULL;
+        for (i = 0; i < WOS_FRAMES; i ++) {
+            if (i == WOS_SHIFT_AT) {
+                ecs_set(b, focus, Position, {shifts[k][0], shifts[k][1], shifts[k][2]});
+            }
+
+            stbi_image_free(pa);
+            stbi_image_free(pb);
+            pa = wos_frame(a, "wos_a.png");
+            pb = wos_frame(b, "wos_b.png");
         }
 
+        box_render_origin(b, origin);
+        test_assert(origin[0] == shifts[k][0] && origin[1] == shifts[k][1] &&
+            origin[2] == shifts[k][2]);
+        wos_expect_pattern(pa);
+        wos_expect_same(pa, pb);
         stbi_image_free(pa);
         stbi_image_free(pb);
-        pa = wos_frame(a, "wos_a.png");
-        pb = wos_frame(b, "wos_b.png");
+        ecs_delete(a, root_a);
+        ecs_delete(b, root_b);
     }
 
-    box_render_origin(b, origin);
-    test_assert(origin[0] == shift[0] && origin[1] == shift[1] && origin[2] == shift[2]);
-    wos_expect_pattern(pa);
-    wos_expect_same(pa, pb);
-    stbi_image_free(pa);
-    stbi_image_free(pb);
     ecs_fini(a);
     ecs_fini(b);
 }
@@ -294,14 +312,16 @@ static void wos_shift_same(
 /** A MappingWorld plane of 3 units per repeat seen from above in an orthographic view.
  *
  * @param world The world
+ * @param parent Parent of the entities
  * @return The texture
  */
 static ecs_entity_t wos_plane(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
-    ecs_entity_t tex = wos_texture(world);
-    wos_view(world, (double[]){0.3f, 10, 0.2f}, -(float)GLM_PI_2, 8);
-    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t tex = wos_texture(world, parent);
+    wos_view(world, parent, (double[]){0.3f, 10, 0.2f}, -(float)GLM_PI_2, 8);
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Box, {20, 0.2f, 20});
     wos_emissive(world, e, tex, MappingWorld, 3, 0);
@@ -312,14 +332,16 @@ static ecs_entity_t wos_plane(
 /** A sphere with a triplanar MappingWorld seen from the side and above.
  *
  * @param world The world
+ * @param parent Parent of the entities
  * @return The texture
  */
 static ecs_entity_t wos_triplanar(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
-    ecs_entity_t tex = wos_texture(world);
-    wos_view(world, (double[]){0, 2, 4}, -0.45f, 0);
-    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t tex = wos_texture(world, parent);
+    wos_view(world, parent, (double[]){0, 2, 4}, -0.45f, 0);
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, e, Position, {0.2f, 0, -0.1f});
     ecs_set(world, e, Sphere, {.segments = 32, .smooth = true, .radius = 1.5f});
     wos_emissive(world, e, tex, MappingWorld, 1.7f, 0.5f);
@@ -331,14 +353,16 @@ static ecs_entity_t wos_triplanar(
  * from the side and above.
  *
  * @param world The world
+ * @param parent Parent of the entities
  * @return The texture
  */
 static ecs_entity_t wos_frame_unframed(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
-    ecs_entity_t tex = wos_texture(world);
-    wos_view(world, (double[]){0, 3, 5}, -0.5f, 0);
-    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t tex = wos_texture(world, parent);
+    wos_view(world, parent, (double[]){0, 3, 5}, -0.5f, 0);
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, e, Position, {0.1f, 0, 0});
     ecs_set(world, e, Rotation, {0, 0.4f, 0});
     ecs_set(world, e, Box, {2, 2, 2});
@@ -351,20 +375,22 @@ static ecs_entity_t wos_frame_unframed(
  * repeat, seen from above, lit by the white ambient alone.
  *
  * @param world The world
+ * @param parent Parent of the entities
  * @return The texture
  */
 static ecs_entity_t wos_layer(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
-    ecs_entity_t tex = wos_texture(world);
-    wos_view(world, (double[]){0.3f, 10, 0.2f}, -(float)GLM_PI_2, 8);
-    ecs_entity_t layer = ecs_new(world);
+    ecs_entity_t tex = wos_texture(world, parent);
+    wos_view(world, parent, (double[]){0.3f, 10, 0.2f}, -(float)GLM_PI_2, 8);
+    ecs_entity_t layer = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, layer, TextureLayer, {.amount = 1, .direction = {0, 1, 0}, .contrast = 8,
         .albedo = LayerMultiply, .roughness = LayerKeep, .metallic = LayerKeep,
         .occlusion = LayerKeep});
     ecs_set(world, layer, PbrTextures, {.albedo = tex});
     ecs_set(world, layer, TextureMapping, {.mode = MappingWorld, .size = 3});
-    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Box, {20, 0.2f, 20});
     ecs_set(world, e, Rgb, {255, 255, 255});
@@ -378,17 +404,19 @@ static ecs_entity_t wos_layer(
  * repeats every 160 units, seen from the side.
  *
  * @param world The world
+ * @param parent Parent of the entities
  * @return 0, no texture
  */
 static ecs_entity_t wos_wind(
-    ecs_world_t *world)
+    ecs_world_t *world,
+    ecs_entity_t parent)
 {
     int32_t i;
-    wos_view(world, (double[]){0, 1.5f, 5}, 0, 0);
+    wos_view(world, parent, (double[]){0, 1.5f, 5}, 0, 0);
     ecs_singleton_set(world, Wind, {.direction = {0.8f, 0.6f}, .speed = 8, .gust = 0.8f,
         .gust_scale = 5});
     for (i = 0; i < 3; i ++) {
-        ecs_entity_t e = ecs_new(world);
+        ecs_entity_t e = ecs_new_w_pair(world, EcsChildOf, parent);
         ecs_set(world, e, Position, {-2 + 2 * (float)i, 1.5f, -(float)i});
         ecs_set(world, e, Box, {1.5f, 3, 0.3f});
         ecs_set(world, e, Rgb, {0, 0, 0});
@@ -402,29 +430,15 @@ static ecs_entity_t wos_wind(
     return 0;
 }
 
-void RenderOriginShading_mapping_world_move(void) {
+void RenderOriginShading_patterns_move(void) {
     // render/render_origin_shading
-    wos_shift_same(wos_plane, (double[3]){ 4096, 0, -2048 });
-}
-
-void RenderOriginShading_triplanar_move(void) {
-    // render/render_origin_shading
-    wos_shift_same(wos_triplanar, (double[3]){ 2048, 2048, -4096 });
-}
-
-void RenderOriginShading_mapping_frame_move(void) {
-    // render/render_origin_shading
-    wos_shift_same(wos_frame_unframed, (double[3]){ -4096, 2048, 2048 });
-}
-
-void RenderOriginShading_texture_layer_move(void) {
-    // render/render_origin_shading
-    wos_shift_same(wos_layer, (double[3]){ 4096, 0, 2048 });
-}
-
-void RenderOriginShading_wind_sway_move(void) {
-    // render/render_origin_shading
-    wos_shift_same(wos_wind, (double[3]){ 2048, 2048, -4096 });
+    const wos_build_t builds[] = {wos_plane, wos_triplanar, wos_frame_unframed, wos_layer,
+        wos_wind};
+    const double shifts[][3] = {
+        {4096, 0, -2048}, {2048, 2048, -4096}, {-4096, 2048, 2048}, {4096, 0, 2048},
+        {2048, 2048, -4096}
+    };
+    wos_shift_same(builds, shifts, 5);
 }
 
 /** Render a magnified MappingWorld plane, its content and camera at x and z of offset.
@@ -440,8 +454,8 @@ static unsigned char* wos_far(
     ecs_world_t *world = wos_world();
     unsigned char *result = NULL;
     int32_t i;
-    ecs_entity_t tex = wos_texture(world);
-    wos_view(world, (double[]){offset + 0.3, 10, offset + 0.2}, -(float)GLM_PI_2, 1.5f);
+    ecs_entity_t tex = wos_texture(world, 0);
+    wos_view(world, 0, (double[]){offset + 0.3, 10, offset + 0.2}, -(float)GLM_PI_2, 1.5f);
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {offset, 0, offset});
     ecs_set(world, e, Box, {20, 0.2f, 20});

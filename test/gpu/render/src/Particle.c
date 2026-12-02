@@ -44,6 +44,7 @@ static ecs_world_t* world_new_clear(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -685,37 +686,27 @@ static ecs_entity_t motion_single_new(
     return e;
 }
 
-void Particle_motion_velocity_curve_moves(void) {
+void Particle_motion_curves_move(void) {
     // particle/motion
-    ecs_world_t *world = world_new("motion_velocity.png");
-    ecs_entity_t e = motion_single_new(world, -2, 0);
-    ecs_set(world, e, ParticleMotion, {
+    ecs_world_t *world = world_new("motion.png");
+    ecs_entity_t velocity = motion_single_new(world, -2, -2.5f);
+    ecs_set(world, velocity, ParticleMotion, {
         .velocity_x = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 8}) }
     });
-    unsigned char *px = run(world, "motion_velocity.png", 61);
-
-    test_assert(green_at(px, 0, 0) > 128);
-    test_assert(green_at(px, -2, 0) < 8);
-    test_assert(green_at(px, 2, 0) < 8);
-    test_int(ecs_singleton_get(world, ParticleStats)->particles, 1);
-
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void Particle_motion_force_curve_moves(void) {
-    // particle/motion
-    ecs_world_t *world = world_new("motion_force.png");
-    ecs_entity_t e = motion_single_new(world, 0, -1);
-    ecs_set(world, e, ParticleMotion, {
+    ecs_entity_t force = motion_single_new(world, 0, -1);
+    ecs_set(world, force, ParticleMotion, {
         .force_y = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 24}) },
         .drag = { CurveLinear, BOX_CURVE_KEYS({0, 0}, {1, 0}) }
     });
-    unsigned char *px = run(world, "motion_force.png", 61);
+    unsigned char *px = run(world, "motion.png", 61);
 
+    test_assert(green_at(px, 0, -2.5f) > 128);
+    test_assert(green_at(px, -2, -2.5f) < 8);
+    test_assert(green_at(px, 2, -2.5f) < 8);
     test_assert(green_at(px, 0, 1) > 128);
     test_assert(green_at(px, 0, -1) < 8);
     test_assert(green_at(px, 0, 2.5f) < 8);
+    test_int(ecs_singleton_get(world, ParticleStats)->particles, 2);
 
     stbi_image_free(px);
     ecs_fini(world);
