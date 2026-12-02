@@ -123,27 +123,6 @@ static void box_audio_pan(
     }
 }
 
-/** Clamp a value of a command; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Push an event into the next slot of the ring, which has room.
  *
  * @param core The core

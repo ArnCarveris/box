@@ -35,27 +35,6 @@ static const float box_audio_rotary_dull[2] = {
     BOX_AUDIO_ROTARY_DRUM_DULL, BOX_AUDIO_ROTARY_HORN_DULL
 };
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_rotary_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of each line at a sample rate: the longest read, a frame for the
  * interpolation and a frame for the write position.
  *
@@ -105,17 +84,17 @@ static void box_audio_rotary_target(
     box_audio_rotary_params_t *t = &rt->target;
     const float *p = fx->params;
     double tau;
-    t->speed = box_audio_rotary_clamp(p[0], 0, 1);
-    t->horn_slow = box_audio_rotary_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->horn_fast = box_audio_rotary_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_slow = box_audio_rotary_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->drum_fast = box_audio_rotary_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    t->acceleration = box_audio_rotary_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
+    t->speed = box_audio_clamp(p[0], 0, 1);
+    t->horn_slow = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->horn_fast = box_audio_clamp(p[2], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->drum_slow = box_audio_clamp(p[3], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->drum_fast = box_audio_clamp(p[4], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    t->acceleration = box_audio_clamp(p[5], BOX_AUDIO_ROTARY_ACCELERATION_MIN,
         BOX_AUDIO_ROTARY_ACCELERATION_MAX);
-    t->balance = box_audio_rotary_clamp(p[6], -1, 1);
-    t->spread = box_audio_rotary_clamp(p[7], 0, 1);
-    t->drive = box_audio_rotary_clamp(p[8], 0, 1);
-    t->mix = box_audio_rotary_clamp(p[9], 0, 1);
+    t->balance = box_audio_clamp(p[6], -1, 1);
+    t->spread = box_audio_clamp(p[7], 0, 1);
+    t->drive = box_audio_clamp(p[8], 0, 1);
+    t->mix = box_audio_clamp(p[9], 0, 1);
     rt->rotor[BOX_AUDIO_ROTARY_DRUM].target = (double)t->drum_slow +
         (double)t->speed * (double)(t->drum_fast - t->drum_slow);
     rt->rotor[BOX_AUDIO_ROTARY_HORN].target = (double)t->horn_slow +

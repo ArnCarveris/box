@@ -26,27 +26,6 @@ static const float box_audio_chorus_gain[BOX_AUDIO_CHORUS_VOICES_MAX + 1] = {
     1.0f, 1.0f, 0.70710678118654752440f, 0.57735026918962576451f, 0.5f
 };
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_chorus_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of each line at a sample rate: the longest read, a frame for the
  * interpolation and a frame for the write position.
  *
@@ -79,14 +58,14 @@ static void box_audio_chorus_target(
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
     const float *p = fx->params;
-    float voices = box_audio_chorus_clamp(p[0], 1, BOX_AUDIO_CHORUS_VOICES_MAX);
+    float voices = box_audio_clamp(p[0], 1, BOX_AUDIO_CHORUS_VOICES_MAX);
     ch->target.voices = (float)(int32_t)(voices + 0.5f);
-    ch->target.rate = box_audio_chorus_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
-    ch->target.depth = box_audio_chorus_clamp(p[2], 0, BOX_AUDIO_CHORUS_DEPTH_MAX);
-    ch->target.delay = box_audio_chorus_clamp(p[3], 0, BOX_AUDIO_CHORUS_MAX);
-    ch->target.mix = box_audio_chorus_clamp(p[4], 0, 1);
-    ch->target.spread = box_audio_chorus_clamp(p[5], 0, 1);
-    ch->target.feedback = p[6] == p[6] ? box_audio_chorus_clamp(p[6],
+    ch->target.rate = box_audio_clamp(p[1], 0, BOX_AUDIO_MODULATION_RATE_MAX);
+    ch->target.depth = box_audio_clamp(p[2], 0, BOX_AUDIO_CHORUS_DEPTH_MAX);
+    ch->target.delay = box_audio_clamp(p[3], 0, BOX_AUDIO_CHORUS_MAX);
+    ch->target.mix = box_audio_clamp(p[4], 0, 1);
+    ch->target.spread = box_audio_clamp(p[5], 0, 1);
+    ch->target.feedback = p[6] == p[6] ? box_audio_clamp(p[6],
         -BOX_AUDIO_CHORUS_FEEDBACK_MAX, BOX_AUDIO_CHORUS_FEEDBACK_MAX) : 0.0f;
     ch->step = (uint32_t)((double)ch->target.rate / (double)core->sample_rate * 4294967296.0);
 }

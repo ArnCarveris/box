@@ -36,27 +36,6 @@
 /** Seed of the noise, never 0 */
 #define BOX_AUDIO_VOCODER_SEED 0x9E3779B9u
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_vocoder_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 int32_t box_audio_vocoder_floats(
     float sample_rate)
 {
@@ -80,22 +59,22 @@ static void box_audio_vocoder_target(
     const float *p = fx->params;
     float top = BOX_AUDIO_VOCODER_TOP * core->sample_rate;
     float span = (float)box_audio_synth_exp2(BOX_AUDIO_VOCODER_SPAN_MIN);
-    float bands = box_audio_vocoder_clamp(p[0], BOX_AUDIO_VOCODER_BANDS_MIN,
+    float bands = box_audio_clamp(p[0], BOX_AUDIO_VOCODER_BANDS_MIN,
         BOX_AUDIO_VOCODER_BANDS_MAX);
     double rate = (double)core->sample_rate;
     v->target.bands = (float)(int32_t)(bands + 0.5f);
-    v->target.high = box_audio_vocoder_clamp(p[2], BOX_AUDIO_VOCODER_FREQUENCY_MIN * span, top);
-    v->target.low = box_audio_vocoder_clamp(p[1], BOX_AUDIO_VOCODER_FREQUENCY_MIN,
+    v->target.high = box_audio_clamp(p[2], BOX_AUDIO_VOCODER_FREQUENCY_MIN * span, top);
+    v->target.low = box_audio_clamp(p[1], BOX_AUDIO_VOCODER_FREQUENCY_MIN,
         v->target.high / span);
-    v->target.q = box_audio_vocoder_clamp(p[3], BOX_AUDIO_VOCODER_Q_MIN,
+    v->target.q = box_audio_clamp(p[3], BOX_AUDIO_VOCODER_Q_MIN,
         BOX_AUDIO_VOCODER_Q_MAX);
-    v->target.attack = box_audio_vocoder_clamp(p[4], BOX_AUDIO_DYNAMICS_ATTACK_MIN,
+    v->target.attack = box_audio_clamp(p[4], BOX_AUDIO_DYNAMICS_ATTACK_MIN,
         BOX_AUDIO_DYNAMICS_ATTACK_MAX);
-    v->target.release = box_audio_vocoder_clamp(p[5], BOX_AUDIO_DYNAMICS_RELEASE_MIN,
+    v->target.release = box_audio_clamp(p[5], BOX_AUDIO_DYNAMICS_RELEASE_MIN,
         BOX_AUDIO_DYNAMICS_RELEASE_MAX);
-    v->target.shift = box_audio_vocoder_clamp(p[6], -1, 1);
-    v->target.unvoiced = box_audio_vocoder_clamp(p[7], 0, 1);
-    v->target.mix = box_audio_vocoder_clamp(p[8], 0, 1);
+    v->target.shift = box_audio_clamp(p[6], -1, 1);
+    v->target.unvoiced = box_audio_clamp(p[7], 0, 1);
+    v->target.mix = box_audio_clamp(p[8], 0, 1);
     v->attack = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_VOCODER_LOG2E /
         ((double)v->target.attack * rate)));
     v->release = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_VOCODER_LOG2E /

@@ -17,27 +17,6 @@
  * of its steps over stop_time or start_time lands on the frame of the end */
 #define BOX_AUDIO_TAPE_STOP_EPSILON 1e-9
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_tape_stop_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of each line at a sample rate: the longest lag and the frames of the
  * interpolation.
  *
@@ -70,12 +49,12 @@ static void box_audio_tape_stop_target(
 {
     box_audio_tape_stop_t *ts = &fx->data.tape_stop;
     const float *p = fx->params;
-    ts->target.active = box_audio_tape_stop_clamp(p[0], 0, 1);
-    ts->target.stop_time = box_audio_tape_stop_clamp(p[1], BOX_AUDIO_TAPE_STOP_TIME_MIN,
+    ts->target.active = box_audio_clamp(p[0], 0, 1);
+    ts->target.stop_time = box_audio_clamp(p[1], BOX_AUDIO_TAPE_STOP_TIME_MIN,
         BOX_AUDIO_TAPE_STOP_TIME_MAX);
-    ts->target.start_time = box_audio_tape_stop_clamp(p[2], BOX_AUDIO_TAPE_STOP_TIME_MIN,
+    ts->target.start_time = box_audio_clamp(p[2], BOX_AUDIO_TAPE_STOP_TIME_MIN,
         BOX_AUDIO_TAPE_STOP_TIME_MAX);
-    ts->target.curve = p[3] == p[3] ? box_audio_tape_stop_clamp(p[3], -1, 1) : 0;
+    ts->target.curve = p[3] == p[3] ? box_audio_clamp(p[3], -1, 1) : 0;
     ts->down = 1.0 / ((double)ts->target.stop_time * (double)core->sample_rate);
     ts->up = 1.0 / ((double)ts->target.start_time * (double)core->sample_rate);
     ts->power = ts->target.curve == 0 ? 1.0 :

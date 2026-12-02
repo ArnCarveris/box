@@ -28,27 +28,6 @@
 /** 1 / ln(2) */
 #define BOX_AUDIO_FILTER_LOG2E 1.4426950408889634
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_filter_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Clamp the params of an effect into the target of its filter; NaN becomes the low end.
  *
  * @param core The core
@@ -60,15 +39,15 @@ static void box_audio_filter_target(
 {
     box_audio_filter_t *f = &fx->data.filter;
     const float *p = fx->params;
-    float kind = box_audio_filter_clamp(p[0], BOX_AUDIO_SYNTH_LOWPASS, BOX_AUDIO_SYNTH_NOTCH);
+    float kind = box_audio_clamp(p[0], BOX_AUDIO_SYNTH_LOWPASS, BOX_AUDIO_SYNTH_NOTCH);
     f->target.kind = (float)(int32_t)kind;
-    f->target.cutoff = box_audio_filter_clamp(p[1], BOX_AUDIO_FILTER_CUTOFF_MIN,
+    f->target.cutoff = box_audio_clamp(p[1], BOX_AUDIO_FILTER_CUTOFF_MIN,
         BOX_AUDIO_FILTER_NYQUIST * core->sample_rate);
-    f->target.resonance = box_audio_filter_clamp(p[2], 0, 1);
+    f->target.resonance = box_audio_clamp(p[2], 0, 1);
     f->target.slope = p[3] >= 0.5f ? (float)BOX_AUDIO_SYNTH_SLOPE_24 :
         (float)BOX_AUDIO_SYNTH_SLOPE_12;
-    f->target.mix = box_audio_filter_clamp(p[4], 0, 1);
-    f->target.drive = box_audio_filter_clamp(p[5], 0, 1);
+    f->target.mix = box_audio_clamp(p[4], 0, 1);
+    f->target.drive = box_audio_clamp(p[5], 0, 1);
     f->octave_target = box_audio_synth_log2((double)f->target.cutoff);
 }
 

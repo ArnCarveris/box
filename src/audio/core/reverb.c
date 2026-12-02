@@ -119,27 +119,6 @@ done:
     return result;
 }
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_reverb_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of the window of the shifter of the shimmer at a sample rate.
  *
  * @param sample_rate Frames per second
@@ -337,14 +316,14 @@ static void box_audio_reverb_target(
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
     const float *p = fx->params;
-    rv->target.decay = box_audio_reverb_clamp(p[0], BOX_AUDIO_REVERB_DECAY_MIN,
+    rv->target.decay = box_audio_clamp(p[0], BOX_AUDIO_REVERB_DECAY_MIN,
         BOX_AUDIO_REVERB_DECAY_MAX);
-    rv->target.damping = box_audio_reverb_clamp(p[1], 0, 1);
-    rv->target.predelay = box_audio_reverb_clamp(p[2], 0, BOX_AUDIO_REVERB_PREDELAY_MAX);
-    rv->target.size = box_audio_reverb_clamp(p[3], 0, 1);
-    rv->target.mix = box_audio_reverb_clamp(p[4], 0, 1);
-    rv->target.shimmer = box_audio_reverb_clamp(p[5], 0, 1);
-    rv->target.shimmer_pitch = p[6] == p[6] ? box_audio_reverb_clamp(p[6],
+    rv->target.damping = box_audio_clamp(p[1], 0, 1);
+    rv->target.predelay = box_audio_clamp(p[2], 0, BOX_AUDIO_REVERB_PREDELAY_MAX);
+    rv->target.size = box_audio_clamp(p[3], 0, 1);
+    rv->target.mix = box_audio_clamp(p[4], 0, 1);
+    rv->target.shimmer = box_audio_clamp(p[5], 0, 1);
+    rv->target.shimmer_pitch = p[6] == p[6] ? box_audio_clamp(p[6],
         -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
 }
 

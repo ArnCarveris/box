@@ -29,27 +29,6 @@
 /** Peak of the driven input under which the clipper counts as linear */
 #define BOX_AUDIO_SATURATOR_PEAK_MIN 1e-6f
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_saturator_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Magnitude of a value.
  *
  * @param v The value
@@ -70,17 +49,17 @@ static void box_audio_saturator_target(
 {
     box_audio_saturator_t *s = &fx->data.saturator;
     const float *p = fx->params;
-    s->target.drive = box_audio_saturator_clamp(p[0], 0, 1);
-    s->target.asymmetry = box_audio_saturator_clamp(p[1], 0, 1);
-    s->target.bits = box_audio_saturator_clamp(p[2], BOX_AUDIO_SATURATOR_BITS_MIN,
+    s->target.drive = box_audio_clamp(p[0], 0, 1);
+    s->target.asymmetry = box_audio_clamp(p[1], 0, 1);
+    s->target.bits = box_audio_clamp(p[2], BOX_AUDIO_SATURATOR_BITS_MIN,
         BOX_AUDIO_SATURATOR_BITS_MAX);
-    s->target.mix = box_audio_saturator_clamp(p[3], 0, 1);
+    s->target.mix = box_audio_clamp(p[3], 0, 1);
     s->target.mode = p[4] >= 0 && p[4] < (float)BOX_AUDIO_SATURATOR_MODES - 0.5f ?
         (float)(int32_t)(p[4] + 0.5f) : (float)BOX_AUDIO_SATURATOR_TANH;
-    s->target.low_cut = box_audio_saturator_clamp(p[5], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
-    s->target.high_cut = box_audio_saturator_clamp(p[6], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
-    s->target.tone = box_audio_saturator_clamp(p[7], -1, 1);
-    s->target.rate = box_audio_saturator_clamp(p[8], 0, 1e6f);
+    s->target.low_cut = box_audio_clamp(p[5], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
+    s->target.high_cut = box_audio_clamp(p[6], 0, BOX_AUDIO_SATURATOR_CUT_MAX);
+    s->target.tone = box_audio_clamp(p[7], -1, 1);
+    s->target.rate = box_audio_clamp(p[8], 0, 1e6f);
     if (s->target.rate > 0 && s->target.rate < BOX_AUDIO_SATURATOR_RATE_MIN) {
         s->target.rate = BOX_AUDIO_SATURATOR_RATE_MIN;
     }

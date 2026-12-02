@@ -20,27 +20,6 @@
 /** Gain under which a repeat counts as silent, -140 dB */
 #define BOX_AUDIO_BEAT_REPEAT_SILENCE 1e-7f
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_beat_repeat_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the largest frames of a crossfade at a sample rate.
  *
  * @param sample_rate Frames per second
@@ -106,17 +85,17 @@ static void box_audio_beat_repeat_target(
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     const float *p = fx->params;
-    br->target.active = box_audio_beat_repeat_clamp(p[0], 0, 1);
-    br->target.slice = box_audio_beat_repeat_clamp(p[1], BOX_AUDIO_BEAT_REPEAT_SLICE_MIN,
+    br->target.active = box_audio_clamp(p[0], 0, 1);
+    br->target.slice = box_audio_clamp(p[1], BOX_AUDIO_BEAT_REPEAT_SLICE_MIN,
         BOX_AUDIO_BEAT_REPEAT_SLICE_MAX);
     br->target.grid = p[2] < 0 ? br->target.slice :
-        box_audio_beat_repeat_clamp(p[2], 0, BOX_AUDIO_BEAT_REPEAT_SLICE_MAX);
-    br->target.decay = box_audio_beat_repeat_clamp(p[3], 0, 1);
-    br->target.pitch = p[4] == p[4] ? box_audio_beat_repeat_clamp(p[4],
+        box_audio_clamp(p[2], 0, BOX_AUDIO_BEAT_REPEAT_SLICE_MAX);
+    br->target.decay = box_audio_clamp(p[3], 0, 1);
+    br->target.pitch = p[4] == p[4] ? box_audio_clamp(p[4],
         -BOX_AUDIO_BEAT_REPEAT_PITCH_MAX, BOX_AUDIO_BEAT_REPEAT_PITCH_MAX) : 0;
-    br->target.reverse = box_audio_beat_repeat_clamp(p[5], 0, 1) >= 0.5f ? 1.0f : 0.0f;
-    br->target.gate = box_audio_beat_repeat_clamp(p[6], BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1);
-    br->target.mix = box_audio_beat_repeat_clamp(p[7], 0, 1);
+    br->target.reverse = box_audio_clamp(p[5], 0, 1) >= 0.5f ? 1.0f : 0.0f;
+    br->target.gate = box_audio_clamp(p[6], BOX_AUDIO_BEAT_REPEAT_GATE_MIN, 1);
+    br->target.mix = box_audio_clamp(p[7], 0, 1);
 }
 
 /** Get the floor of a beat without libm.
@@ -225,7 +204,7 @@ static void box_audio_beat_repeat_next(
 {
     box_audio_beat_repeat_pass_t *p = &br->pass;
     br->last = *p;
-    p->semitones = box_audio_beat_repeat_clamp(p->semitones + br->target.pitch,
+    p->semitones = box_audio_clamp(p->semitones + br->target.pitch,
         -BOX_AUDIO_BEAT_REPEAT_PITCH_TOTAL, BOX_AUDIO_BEAT_REPEAT_PITCH_TOTAL);
     p->ratio = p->semitones == 0 ? 1.0 :
         box_audio_synth_exp2((double)p->semitones / 12.0);

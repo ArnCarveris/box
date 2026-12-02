@@ -16,27 +16,6 @@
 /** A wet signal whose channels sum to less than this, -140 dB, is silent */
 #define BOX_AUDIO_PITCH_SHIFTER_SILENCE 1e-7f
 
-/** Clamp a parameter; NaN becomes the low end.
- *
- * @param v The value
- * @param lo Low end
- * @param hi High end
- * @return The clamped value
- */
-static float box_audio_pitch_shifter_clamp(
-    float v,
-    float lo,
-    float hi)
-{
-    if (!(v >= lo)) {
-        v = lo;
-    } else if (v > hi) {
-        v = hi;
-    }
-
-    return v;
-}
-
 /** Get the frames of the line of each channel at a sample rate.
  *
  * @param sample_rate Frames per second
@@ -67,16 +46,16 @@ static void box_audio_pitch_shifter_target(
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
     const float *p = fx->params;
-    ps->target.semitones = p[0] == p[0] ? box_audio_pitch_shifter_clamp(p[0],
+    ps->target.semitones = p[0] == p[0] ? box_audio_clamp(p[0],
         -BOX_AUDIO_PITCH_SHIFTER_SEMITONES, BOX_AUDIO_PITCH_SHIFTER_SEMITONES) : 0;
-    ps->target.cents = p[1] == p[1] ? box_audio_pitch_shifter_clamp(p[1],
+    ps->target.cents = p[1] == p[1] ? box_audio_clamp(p[1],
         -BOX_AUDIO_PITCH_SHIFTER_CENTS, BOX_AUDIO_PITCH_SHIFTER_CENTS) : 0;
-    ps->target.stereo = box_audio_pitch_shifter_clamp(p[2], 0, 1);
-    ps->target.window = box_audio_pitch_shifter_clamp(p[3], BOX_AUDIO_PITCH_SHIFTER_WINDOW_MIN,
+    ps->target.stereo = box_audio_clamp(p[2], 0, 1);
+    ps->target.window = box_audio_clamp(p[3], BOX_AUDIO_PITCH_SHIFTER_WINDOW_MIN,
         BOX_AUDIO_PITCH_SHIFTER_WINDOW_MAX);
-    ps->target.feedback = box_audio_pitch_shifter_clamp(p[4], 0,
+    ps->target.feedback = box_audio_clamp(p[4], 0,
         BOX_AUDIO_PITCH_SHIFTER_FEEDBACK_MAX);
-    ps->target.mix = box_audio_pitch_shifter_clamp(p[5], 0, 1);
+    ps->target.mix = box_audio_clamp(p[5], 0, 1);
 }
 
 /** Get the pitch ratio of a channel at the target.

@@ -784,6 +784,27 @@ void box_audio_core_event(
     uint32_t id,
     int32_t value);
 
+/** Clamp a value; NaN becomes the low end.
+ *
+ * @param v The value
+ * @param lo Low end
+ * @param hi High end
+ * @return The clamped value
+ */
+static inline float box_audio_clamp(
+    float v,
+    float lo,
+    float hi)
+{
+    if (!(v >= lo)) {
+        v = lo;
+    } else if (v > hi) {
+        v = hi;
+    }
+
+    return v;
+}
+
 /** Advance a ramp by the frames of a block without using its values, frame by frame so that
  * it ends the same whatever the render sizes; nothing once it reached its target.
  *
