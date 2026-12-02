@@ -9,27 +9,19 @@
 #include <bake_test.h>
 #include <string.h>
 
-void GpuPanel_closed_by_default(void) {
-    // fps/gpu
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_progress(world, 0);
-
-    const GpuPanel *panel = ecs_singleton_get(world, GpuPanel);
-    test_assert(panel != NULL);
-    test_bool(panel->open, false);
-    test_flt(panel->interval, BOX_GPU_INTERVAL);
-    test_assert(ecs_lookup(world, BOX_GPU_PANEL) == 0);
-    test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
-    test_int(ecs_singleton_get(world, GpuStats)->frames, 0);
-
-    ecs_fini(world);
-}
-
 void GpuPanel_command_toggles(void) {
     // fps/gpu
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    ecs_progress(world, 0);
+    const GpuPanel *closed = ecs_singleton_get(world, GpuPanel);
+    test_assert(closed != NULL);
+    test_bool(closed->open, false);
+    test_flt(closed->interval, BOX_GPU_INTERVAL);
+    test_assert(ecs_lookup(world, BOX_GPU_PANEL) == 0);
+    test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
+    test_int(ecs_singleton_get(world, GpuStats)->frames, 0);
+
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = true;
 

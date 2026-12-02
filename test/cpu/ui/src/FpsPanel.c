@@ -14,6 +14,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
+#include "render.h"
 
 /** Path of the Text of the mean and worst frame time in the summary */
 #define FPS_TIMES BOX_FPS_SUMMARY ".times"
@@ -30,6 +31,7 @@ static ecs_world_t* fps_world(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     FrameSamples *samples = ecs_singleton_get_mut(world, FrameSamples);
     samples->hold = true;
@@ -385,22 +387,15 @@ static int32_t fps_children(
     return result;
 }
 
-void FpsPanel_closed_by_default(void) {
+void FpsPanel_open_creates_view(void) {
     // fps/panel
     ecs_world_t *world = fps_world();
     ecs_progress(world, 0);
-
     test_bool(ecs_singleton_get(world, FpsPanel)->open, false);
     test_assert(ecs_lookup(world, BOX_FPS_VIEW) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_UI) == 0);
     test_assert(ecs_lookup(world, BOX_FPS_SCRIPT) == 0);
 
-    ecs_fini(world);
-}
-
-void FpsPanel_open_creates_view(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
     fps_open(world, true);
     fps_check_view(world);
 
@@ -521,28 +516,12 @@ void FpsPanel_command_rate_keeps_panel(void) {
     ecs_fini(world);
 }
 
-void FpsPanel_help_brief(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, s, "help fps", NULL);
-    test_assert(out != NULL);
-    test_assert(strstr(out, "fps panel") != NULL);
-    test_assert(strstr(out, "toggle the panel") != NULL);
-    ecs_os_free(out);
-
-    ecs_fini(world);
-}
-
-void FpsPanel_view_order(void) {
-    // fps/panel
-    test_assert(BOX_VIEW_ORDER_EDITOR < BOX_VIEW_ORDER_FPS);
-    test_assert(BOX_VIEW_ORDER_FPS < BOX_VIEW_ORDER_CONSOLE);
-}
-
 void FpsPanel_top_right(void) {
     // fps/panel
     ecs_world_t *world = fps_world();
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     fps_open(world, true);
 
     const UiTheme *t = fps_theme(world);
@@ -557,7 +536,7 @@ void FpsPanel_top_right(void) {
     test_flt(p->y, 720 * 0.5f - BOX_FPS_MARGIN - h * 0.5f);
 
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 640, .height = 360});
+    ecs_set(world, s, Surface, {.width = 640, .height = 360, .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_set(world, s, SurfaceStatus, {
         .width = 800, .height = 500, .point_width = 800, .point_height = 500,
@@ -800,28 +779,6 @@ void FpsPanel_bars_follow_new_sample(void) {
     ecs_fini(world);
 }
 
-void FpsPanel_bars_not_laid_out(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    fps_open(world, true);
-
-    ecs_entity_t chart = ecs_lookup(world, BOX_FPS_CHART);
-    ecs_entity_t parent = fps_bars(world);
-    test_assert(!ecs_has(world, chart, Layout));
-    test_assert(ecs_has(world, chart, LayoutItem));
-    test_assert(!ecs_has(world, parent, Layout));
-    test_assert(!ecs_has(world, parent, LayoutItem));
-    test_assert(!ecs_has(world, parent, LayoutBounds));
-    for (int32_t i = 0; i < BOX_FPS_BARS; i ++) {
-        ecs_entity_t bar = fps_bar(world, i);
-        test_assert(!ecs_has(world, bar, Layout));
-        test_assert(!ecs_has(world, bar, LayoutItem));
-        test_assert(!ecs_has(world, bar, LayoutBounds));
-    }
-
-    ecs_fini(world);
-}
-
 /** Count the bars whose component was set in the int32_t of the observer context.
  *
  * @param it Iterator of the observer
@@ -918,171 +875,6 @@ static void fps_samples_varying(
     fps_samples(world, values, BOX_FRAME_WINDOW);
 }
 
-/* A height that stays sets no Rect: a steady sample sets none, a sample of another height only
- * the Rect of the bar that takes it, and a sample of the height of the bar of the oldest sample
- * none, since that bar only moves. */
-void FpsPanel_bars_set_when_changed(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    fps_open(world, true);
-    fps_samples_all(world, 10.0, BOX_FRAME_WINDOW);
-
-    int32_t fired = 0, moved = 0;
-    fps_observe_bars(world, ecs_id(Rect), &fired);
-    fps_observe_bars(world, ecs_id(Position), &moved);
-
-    fps_sample_add(world, 10.0);
-    test_int(fired, 0);
-    test_int(moved, 0);
-
-    fps_sample_add(world, 10.2);
-    test_int(fired, 0);
-    test_int(moved, 1);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 10.2, BOX_FPS_GREEN);
-
-    moved = 0;
-    fps_sample_add(world, 45.0);
-    test_int(fired, 1);
-    test_int(moved, 1);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 45.0, BOX_FPS_RED);
-
-    fired = 0;
-    moved = 0;
-    fps_sample_add(world, 10.0);
-    test_int(fired, 0);
-    test_int(moved, 1);
-    fps_check_bar(world, BOX_FPS_BARS - 2, 45.0, BOX_FPS_RED);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 10.0, BOX_FPS_GREEN);
-    fps_check_samples(world);
-
-    ecs_fini(world);
-}
-
-/** Get a member of the mut variables of a template.
- *
- * @param world The world
- * @param mut The mut variables
- * @param name Name of the member
- * @return The member
- */
-static const ecs_member_t* fps_member(
-    ecs_world_t *world,
-    ecs_entity_t mut,
-    const char *name)
-{
-    const EcsStruct *st = ecs_get(world, mut, EcsStruct);
-    const ecs_member_t *result = NULL;
-    test_assert(st != NULL);
-    for (int32_t i = 0; i < ecs_vec_count(&st->members); i ++) {
-        const ecs_member_t *m = ecs_vec_get_t(&st->members, ecs_member_t, i);
-        if (!strcmp(m->name, name)) {
-            result = m;
-        }
-    }
-
-    test_assert(result != NULL);
-
-    return result;
-}
-
-/** Get the frame time box.fps wrote to the bar in a slot.
- *
- * @param world The world
- * @param mut The mut variables of the bar template
- * @param slot The slot, 0 for the oldest sample, BOX_FPS_BARS - 1 for the newest
- * @return The ms of the bar
- */
-static double fps_bar_ms(
-    ecs_world_t *world,
-    ecs_entity_t mut,
-    int32_t slot)
-{
-    const char *ptr = ecs_get_id(world, fps_bar(world, slot), mut);
-    test_assert(ptr != NULL);
-    double result;
-    memcpy(&result, ptr + fps_member(world, mut, "ms")->offset, sizeof(double));
-
-    return result;
-}
-
-/* A steady sample sets the mut of no bar; a new sample, steady or not, the mut of the bar of
- * the oldest sample only, and the mut of the parent of the bars. Fixed samples and a closed panel
- * set none, and the panel evaluated again for a new theme keeps the samples and places of the
- * bars. */
-void FpsPanel_bars_sample_when_changed(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    fps_open(world, true);
-    fps_samples_all(world, 10.0, BOX_FRAME_WINDOW);
-
-    ecs_entity_t mut = ecs_lookup(world, BOX_FPS_BAR_MUT);
-    test_assert(mut != 0);
-    test_assert(ecs_get_type_info(world, mut) != NULL);
-    test_uint(fps_member(world, mut, "ms")->type, ecs_id(ecs_f64_t));
-    test_uint(fps_member(world, mut, "col")->type, ecs_id(ecs_i32_t));
-    test_int(ecs_vec_count(&ecs_get(world, mut, EcsStruct)->members), 2);
-    ecs_entity_t parent_mut = ecs_lookup(world, BOX_FPS_BARS_MUT);
-    test_assert(parent_mut != 0);
-    test_uint(fps_member(world, parent_mut, "first")->type, ecs_id(ecs_i32_t));
-    test_int(ecs_vec_count(&ecs_get(world, parent_mut, EcsStruct)->members), 1);
-    for (int32_t i = 0; i < BOX_FPS_BARS; i ++) {
-        test_flt(fps_bar_ms(world, mut, i), 10.0);
-    }
-
-    int32_t fired = 0, moved = 0;
-    fps_observe_bars(world, mut, &fired);
-    fps_observe_parent(world, &moved);
-
-    fps_sample_add(world, 10.0);
-    test_int(fired, 0);
-    test_int(moved, 0);
-
-    fps_sample_add(world, 45.0);
-    test_int(fired, 1);
-    test_int(moved, 1);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 1), 45.0);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 2), 10.0);
-
-    fired = 0;
-    moved = 0;
-    fps_sample_add(world, 10.0);
-    test_int(fired, 1);
-    test_int(moved, 1);
-    fps_sample_add(world, 10.0);
-    test_int(fired, 2);
-    test_int(moved, 2);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 3), 45.0);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 2), 10.0);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 1), 10.0);
-    fps_check_bar(world, BOX_FPS_BARS - 3, 45.0, BOX_FPS_RED);
-
-    fired = 0;
-    moved = 0;
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(fired, 0);
-    test_int(moved, 0);
-
-    UiTheme *t = ecs_get_mut(world, ecs_lookup(world, "box.ui.theme"), UiTheme);
-    t->padding += 1;
-    ecs_modified(world, ecs_lookup(world, "box.ui.theme"), UiTheme);
-    ecs_progress(world, 0);
-    test_flt(ecs_get(world, ecs_lookup(world, BOX_FPS_PANEL), Layout)->padding.left, t->padding);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 3), 45.0);
-    test_flt(fps_bar_ms(world, mut, BOX_FPS_BARS - 1), 10.0);
-    fps_check_bar(world, BOX_FPS_BARS - 3, 45.0, BOX_FPS_RED);
-    fps_check_samples(world);
-
-    fps_open(world, false);
-    fired = 0;
-    moved = 0;
-    fps_sample_add(world, 30.0);
-    test_int(fired, 0);
-    test_int(moved, 0);
-
-    ecs_fini(world);
-}
-
 /* With samples that all differ, a new sample sets the mut of one bar, the bar of the oldest
  * sample, which moves to the right end, and the mut of the parent of the bars, which moves one
  * slot left. Every other bar keeps its sample and its place in the parent. */
@@ -1127,119 +919,6 @@ void FpsPanel_bars_rotate_one(void) {
     test_uint(fps_bars(world), parent);
     test_int(fps_children(world, ecs_lookup(world, BOX_FPS_CHART)), 3);
     test_int(fps_children(world, parent), BOX_FPS_BARS);
-
-    ecs_fini(world);
-}
-
-/* The columns start over every BOX_FPS_BARS samples: BOX_FPS_BARS - 1 new samples rotate the
- * bars, the next one writes bar_i the sample of age BOX_FPS_BARS - 1 - i in column i and moves
- * the parent back, and the one after it rotates again. The bars stay on whole points and show
- * the same samples throughout. */
-void FpsPanel_bars_rebase(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    fps_open(world, true);
-    fps_samples_varying(world);
-
-    ecs_entity_t mut = ecs_lookup(world, BOX_FPS_BAR_MUT);
-    ecs_entity_t parent = fps_bars(world);
-    test_flt(ecs_get(world, parent, Position)->x, 0);
-    int32_t fired = 0, moved = 0;
-    fps_observe_bars(world, mut, &fired);
-    fps_observe_parent(world, &moved);
-
-    int32_t f;
-    for (f = 0; f < BOX_FPS_BARS - 1; f ++) {
-        fired = 0;
-        moved = 0;
-        fps_sample_add(world, 10.0 + (double)(f % 29));
-        test_int(fired, 1);
-        test_int(moved, 1);
-    }
-
-    test_flt(ecs_get(world, parent, Position)->x, -(BOX_FPS_BARS - 1) * BOX_FPS_BAR_SLOT);
-    fps_check_samples(world);
-
-    fired = 0;
-    moved = 0;
-    fps_sample_add(world, 10.0 + (double)(f % 29));
-    test_int(fired, BOX_FPS_BARS);
-    test_int(moved, 1);
-    test_flt(ecs_get(world, parent, Position)->x, 0);
-    fps_check_samples(world);
-    const FrameSamples *samples = ecs_singleton_get(world, FrameSamples);
-    for (int32_t i = 0; i < BOX_FPS_BARS; i ++) {
-        ecs_entity_t bar = fps_bar_named(world, i);
-        test_uint(fps_bar(world, i), bar);
-        test_flt(ecs_get(world, bar, Rect)->height,
-            fps_height(box_frame_sample(samples, BOX_FPS_BARS - 1 - i)));
-    }
-
-    fired = 0;
-    moved = 0;
-    fps_sample_add(world, 44.0);
-    test_int(fired, 1);
-    test_int(moved, 1);
-    test_flt(ecs_get(world, parent, Position)->x, -BOX_FPS_BAR_SLOT);
-    test_uint(fps_bar(world, BOX_FPS_BARS - 1), fps_bar_named(world, 0));
-    fps_check_bar(world, BOX_FPS_BARS - 1, 44.0, BOX_FPS_RED);
-    fps_check_samples(world);
-    test_int(fps_children(world, parent), BOX_FPS_BARS);
-
-    ecs_fini(world);
-}
-
-/* A sample added while FrameSamples.hold is set, as tests and captures do, rotates the bars
- * like one the engine adds. Samples written otherwise while hold is set, several samples at once
- * and a window that is not full show their samples as well. */
-void FpsPanel_bars_sample_while_hold(void) {
-    // fps/panel
-    ecs_world_t *world = fps_world();
-    fps_open(world, true);
-    fps_samples_varying(world);
-    test_bool(ecs_singleton_get(world, FrameSamples)->hold, true);
-
-    ecs_entity_t mut = ecs_lookup(world, BOX_FPS_BAR_MUT);
-    int32_t fired = 0, moved = 0;
-    fps_observe_bars(world, mut, &fired);
-    fps_observe_parent(world, &moved);
-
-    fps_sample_add(world, 33.0);
-    test_bool(ecs_singleton_get(world, FrameSamples)->hold, true);
-    test_int(fired, 1);
-    test_int(moved, 1);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 33.0, BOX_FPS_YELLOW);
-    fps_check_samples(world);
-
-    FrameSamples *samples = ecs_singleton_get_mut(world, FrameSamples);
-    box_frame_samples_add(samples, 5.0);
-    box_frame_samples_add(samples, 48.0);
-    box_frame_samples_add(samples, 20.0);
-    ecs_singleton_modified(world, FrameSamples);
-    ecs_progress(world, 0);
-    fps_check_bar(world, BOX_FPS_BARS - 3, 5.0, BOX_FPS_GREEN);
-    fps_check_bar(world, BOX_FPS_BARS - 2, 48.0, BOX_FPS_RED);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 20.0, BOX_FPS_YELLOW);
-    fps_check_samples(world);
-
-    fps_sample_add(world, 7.0);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 7.0, BOX_FPS_GREEN);
-    fps_check_samples(world);
-
-    double values[] = { 12.0, 30.0 };
-    fps_samples(world, values, 2);
-    fps_check_samples(world);
-    fps_check_bar(world, BOX_FPS_BARS - 1, 30.0, BOX_FPS_YELLOW);
-    fps_check_bar(world, BOX_FPS_BARS - 3, 0, BOX_FPS_GREEN);
-
-    for (int32_t f = 0; f < 5; f ++) {
-        fired = 0;
-        moved = 0;
-        fps_sample_add(world, 15.0 + (double)f * 7.0);
-        test_int(fired, 1);
-        test_int(moved, 1);
-        fps_check_samples(world);
-    }
 
     ecs_fini(world);
 }

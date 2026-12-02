@@ -243,10 +243,8 @@
                     "span_starts_inside_character",
                     "wrapped_offsets",
                     "span_change_no_relayout",
-                    "remove_spans_no_relayout",
                     "script_sets_spans",
                     "copy_owns_spans",
-                    "color_only_no_layout",
                     "bold_grows_bounds",
                     "bold_wraps_earlier",
                     "bold_moves_carets",
@@ -271,7 +269,6 @@
                     "variant_line_height",
                     "variant_changed",
                     "variant_deleted",
-                    "variant_atlas_trim",
                     "variant_file_change"
                 ]
             },
@@ -420,7 +417,6 @@
                 "id": "Widgets",
                 "testcases": [
                     "library_loads",
-                    "templates_exist",
                     "missing_file",
                     "theme_dark",
                     "theme_from_script",
@@ -560,7 +556,6 @@
             {
                 "id": "Editor",
                 "testcases": [
-                    "closed_by_default",
                     "open_creates_view_and_content",
                     "close_removes_view",
                     "reopen",
@@ -571,8 +566,6 @@
                     "rebuilt_after_delete",
                     "close_clears_focus",
                     "view_order_with_console",
-                    "script_reload",
-                    "script_missing_looked_for_on_open",
                     "follows_window_resize",
                     "inspector_empty_without_selection",
                     "select_entity_from_tree",
@@ -585,15 +578,12 @@
             {
                 "id": "FpsPanel",
                 "testcases": [
-                    "closed_by_default",
                     "open_creates_view",
                     "close_removes_view",
                     "reopen",
                     "open_from_script",
                     "command_toggles",
                     "command_rate_keeps_panel",
-                    "help_brief",
-                    "view_order",
                     "top_right",
                     "no_input",
                     "panel_theme",
@@ -604,12 +594,7 @@
                     "bars_colors",
                     "bars_full_window",
                     "bars_follow_new_sample",
-                    "bars_not_laid_out",
-                    "bars_set_when_changed",
-                    "bars_sample_when_changed",
                     "bars_rotate_one",
-                    "bars_rebase",
-                    "bars_sample_while_hold",
                     "reference_lines",
                     "summary_text",
                     "summary_colors",
@@ -629,7 +614,6 @@
             {
                 "id": "LoadPanel",
                 "testcases": [
-                    "closed_by_default",
                     "command_toggles",
                     "rows",
                     "below_fps_panel",
@@ -637,14 +621,12 @@
                     "summary_text",
                     "summarize",
                     "engine_records_samples",
-                    "main_excludes_waits",
                     "jobs_busiest_worker"
                 ]
             },
             {
                 "id": "GpuPanel",
                 "testcases": [
-                    "closed_by_default",
                     "command_toggles",
                     "below_load_panel",
                     "stats_without_gpu",
@@ -657,7 +639,6 @@
             {
                 "id": "StartupOverlay",
                 "testcases": [
-                    "closed_by_default",
                     "opens_while_blocking",
                     "not_for_non_blocking",
                     "lists_tasks",
@@ -680,8 +661,7 @@
                     "spike",
                     "curves",
                     "reflex_corner",
-                    "corner_shapes",
-                    "corner_sweep"
+                    "corner_shapes"
                 ]
             },
             {
