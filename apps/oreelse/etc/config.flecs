@@ -75,15 +75,6 @@ cfg {
   // Units a batch order (shift) asks for
   export const craftBatch: i32 = 5
 
-  // The power allocation: Mining, Weapons and Construction each take a level of 0 to 4 bars,
-  // at most powerBars in total; the demand is the consumers' watts times the bars assigned /
-  // powerBars, and a category runs at its level times powerStep (0, 0.5, 1, 1.5, 2)
-  export const powerBars: i32 = 6
-  export const powerStep: f32 = 0.5
-
-  // A drill adds dt * drillSpeed times the Mining multiplier to its timer
-  export const drillSpeed: f32 = 1
-
   // Seconds of play a warning toast and any other toast are shown
   export const warnToast: f32 = 2.5
   export const infoToast: f32 = 4
@@ -181,6 +172,19 @@ $ {
 
     // The camera covers camera_glide * dt of the distance to its target every frame
     camera_glide: 5
+  }
+}
+
+$ {
+  OrePowerConfig: {
+    // The power allocation: Mining, Weapons and Construction each take a level of 0 to 4 bars,
+    // at most power_bars in total; the demand is the consumers' watts times the bars assigned /
+    // power_bars, and a category runs at its level times power_step (0, 0.5, 1, 1.5, 2)
+    power_bars: 6,
+    power_step: 0.5,
+
+    // A drill adds dt * drill_speed times the Mining multiplier to its timer
+    drill_speed: 1
   }
 }
 

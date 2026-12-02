@@ -5,8 +5,8 @@
  * factories' crafters and the status lamps.
  *
  * The allocation (OrePowerAlloc) gives Mining, Weapons and Construction a level 0 to
- * ORE_POWER_LEVELS, at most cfg.powerBars in total. The multiplier of a category is its level
- * times cfg.powerStep; a building without a category has multiplier 1.
+ * ORE_POWER_LEVELS, at most OrePowerConfig.power_bars in total. The multiplier of a category is
+ * its level times OrePowerConfig.power_step; a building without a category has multiplier 1.
  *
  * The status lamps are written only when the work of their building, the blink signals or the
  * lamp changed (change detection), and only the values that differ.
@@ -53,7 +53,7 @@ bool ore_power_set(
     int32_t level)
 {
     OrePowerAlloc *alloc = ecs_singleton_get_mut(world, OrePowerAlloc);
-    int32_t bars = ORE_CFG_I32(world, "powerBars");
+    int32_t bars = ecs_singleton_get(world, OrePowerConfig)->power_bars;
     int32_t current, next, spare;
     bool result = false;
     if (!alloc || kind < 0 || kind >= ORE_POWER_KINDS || level < 1 || level > ORE_POWER_LEVELS) {
@@ -84,7 +84,8 @@ done:
 /** Sum the production and the demand of the placed buildings and publish the power state; it is
  * only marked when a value changes.
  *
- * @param it Iterator with OrePowerState and OrePowerAlloc, while playing; its context is the
+ * @param it Iterator with OrePowerState, OrePowerAlloc and OrePowerConfig, while playing; its
+ * context is the
  * query of the buildings with their producer and consumer
  */
 static void OrePowerUpdate(
@@ -92,7 +93,7 @@ static void OrePowerUpdate(
 {
     OrePowerState *power = ecs_field(it, OrePowerState, 0);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 1);
-    int32_t bars = ORE_CFG_I32(it->world, "powerBars");
+    int32_t bars = ecs_field(it, OrePowerConfig, 3)->power_bars;
     int32_t i, assigned = alloc->level[0] + alloc->level[1] + alloc->level[2];
     float production = 0, raw = 0;
     OrePowerState next;
@@ -143,8 +144,8 @@ static void OreWorkerPlace(
  * category, and stop them, holding their craft, in a blackout or at level 0. Only the crafters
  * it changed are marked modified.
  *
- * @param it Iterator over the workers' crafters, with OrePowerState and OrePowerAlloc, while
- * playing
+ * @param it Iterator over the workers' crafters, with OrePowerState, OrePowerAlloc and
+ * OrePowerConfig, while playing
  */
 static void OrePowerWorkers(
     ecs_iter_t *it)
@@ -155,7 +156,7 @@ static void OrePowerWorkers(
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 5);
     bool worker_self = ecs_field_is_self(it, 1);
     bool dark = power->blackout && ecs_field_is_set(it, 3);
-    float step = ORE_CFG(it->world, "powerStep");
+    float step = ecs_field(it, OrePowerConfig, 7)->power_step;
     float mul, speed;
     int32_t i;
     bool paused;
@@ -177,8 +178,8 @@ static void OrePowerWorkers(
  * adds dt times the multiplier to its timer, and every mining time of the ore it mines 1 into
  * the inventory. On a tile whose deposit is gone the timer resets.
  *
- * @param it Iterator over the placed drills, with OreMap, OrePowerState and OrePowerAlloc,
- * while playing
+ * @param it Iterator over the placed drills, with OreMap, OrePowerState, OrePowerAlloc and
+ * OrePowerConfig, while playing
  */
 static void OreDrillMine(
     ecs_iter_t *it)
@@ -188,8 +189,9 @@ static void OreDrillMine(
     const OreMap *map = ecs_field(it, OreMap, 3);
     const OrePowerState *power = ecs_field(it, OrePowerState, 4);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 5);
-    float step = ORE_CFG(it->world, "powerStep");
-    float rate = it->delta_time * ORE_CFG(it->world, "drillSpeed");
+    const OrePowerConfig *cfg = ecs_field(it, OrePowerConfig, 7);
+    float step = cfg->power_step;
+    float rate = it->delta_time * cfg->drill_speed;
     const OreDeposit *d;
     const OreMined *mined;
     ecs_entity_t *cell, deposit;
@@ -322,6 +324,7 @@ void ore_power_import(
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t config = ecs_id(OrePowerConfig);
     ecs_query_t *buildings;
 
     ecs_add_pair(world, ecs_id(OrePowerConsumer), EcsOnInstantiate, EcsInherit);
@@ -361,7 +364,8 @@ void ore_power_import(
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState),
               .inout = EcsInOut },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePowerUpdate,
         .ctx = buildings
@@ -380,7 +384,8 @@ void ore_power_import(
               .inout = EcsInOutNone, .oper = EcsOptional },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePowerWorkers
     });
@@ -396,7 +401,8 @@ void ore_power_import(
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreDrillMine
     });

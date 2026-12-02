@@ -753,7 +753,8 @@ done:
  * The gun and the missile turret count their timer down while they have a target and fire at 0
  * or below, adding interval / multiplier to it, so they keep that rate whatever the frame rate.
  *
- * @param it Iterator over the placed turrets, with OreCombatConfig, while playing
+ * @param it Iterator over the placed turrets, with OreCombatConfig and OrePowerConfig, while
+ * playing
  */
 static void OreTurrets(
     ecs_iter_t *it)
@@ -776,7 +777,7 @@ static void OreTurrets(
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 16),
         ecs_field(it, OreArmory, 17), cfg);
     ore_combat_fx_t fx = ore_combat_fx_get(it->world, cfg);
-    float step = ORE_CFG(it->world, "powerStep");
+    float step = ecs_field(it, OrePowerConfig, 20)->power_step;
     bool ranged = interval && timer && ammo;
     bool lead = !beam && ranged && ammo->projectile &&
         !ecs_has_id(it->world, ammo->projectile, OreHoming);
@@ -1080,7 +1081,8 @@ void ore_weapons_import(
               .inout = EcsIn },
             { .id = ecs_id(OreArmory), .src.id = ecs_id(OreArmory), .inout = EcsIn },
             { .id = playing, .src.id = state },
-            { .id = config, .src.id = config, .inout = EcsIn }
+            { .id = config, .src.id = config, .inout = EcsIn },
+            { .id = ecs_id(OrePowerConfig), .src.id = ecs_id(OrePowerConfig), .inout = EcsIn }
         },
         .callback = OreTurrets
     });

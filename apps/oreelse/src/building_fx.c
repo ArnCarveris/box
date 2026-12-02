@@ -18,7 +18,7 @@
  * building in it changes, so the status lamps see what changed.
  *
  * @param it Iterator over the buildings with their drill, crafter, category and consumer, with
- * OrePowerState and OrePowerAlloc, while playing
+ * OrePowerState, OrePowerAlloc and OrePowerConfig, while playing
  */
 static void OreWorkRates(
     ecs_iter_t *it)
@@ -29,7 +29,7 @@ static void OreWorkRates(
     const OrePowerState *power = ecs_field(it, OrePowerState, 5);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 6);
     bool consumer = ecs_field_is_set(it, 4), changed = false;
-    float step = ORE_CFG(it->world, "powerStep");
+    float step = ecs_field(it, OrePowerConfig, 8)->power_step;
     OreWorkRate next;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -419,7 +419,8 @@ void ore_building_fx_import(
               .inout = EcsInOutNone, .oper = EcsOptional },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OrePowerConfig), .src.id = ecs_id(OrePowerConfig), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
         .callback = OreWorkRates

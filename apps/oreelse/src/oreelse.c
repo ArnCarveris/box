@@ -67,6 +67,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreFootprint);
     ECS_META_COMPONENT(world, OreBuildLimit);
     ECS_META_COMPONENT(world, OreHealth);
+    ECS_META_COMPONENT(world, OrePowerConfig);
     ECS_META_COMPONENT(world, OrePowerConsumer);
     ECS_META_COMPONENT(world, OrePowerProducer);
     ECS_META_COMPONENT(world, OrePowerKind);
