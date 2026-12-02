@@ -77,7 +77,7 @@ typedef struct box_spatial_mover_t {
     int32_t live;        /**< Members that did not leave */
     vec3 min;            /**< Minimum corner of the bounds of the members in the frame */
     vec3 max;            /**< Maximum corner of the bounds of the members in the frame */
-    mat4 pose;           /**< World transform of frame the leaf was placed with */
+    WorldTransform pose; /**< World transform of frame the leaf was placed with */
     box_bvh_t tree;      /**< Members by index over their bounds in the frame, when built */
     bool built;          /**< The tree holds the members as of the last refit */
     bool dirty;          /**< The members or their place in the frame changed */

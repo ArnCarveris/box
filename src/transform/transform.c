@@ -141,23 +141,14 @@ static float box_transform_round_up(
     return result;
 }
 
-/** Compute the bounds of a box placed by a basis and a translation, in f64, rounded outwards.
- *
- * @param basis The columns of the basis
- * @param position The translation
- * @param min Minimum corner of the box
- * @param max Maximum corner of the box
- * @param out_min Receives the minimum corner
- * @param out_max Receives the maximum corner
- */
-static void box_transform_bounds_place(
-    const float *basis[3],
-    const dvec3 position,
+void box_transform_bounds(
+    const WorldTransform *t,
     const vec3 min,
     const vec3 max,
     vec3 out_min,
     vec3 out_max)
 {
+    const vec3 *basis = t->basis;
     double c[3], e[3];
     int32_t i;
     for (i = 0; i < 3; i ++) {
@@ -166,35 +157,12 @@ static void box_transform_bounds_place(
     }
 
     for (i = 0; i < 3; i ++) {
-        double wc = position[i] + basis[0][i] * c[0] + basis[1][i] * c[1] + basis[2][i] * c[2];
+        double wc = t->position[i] + basis[0][i] * c[0] + basis[1][i] * c[1] + basis[2][i] * c[2];
         double we = fabs((double)basis[0][i]) * e[0] + fabs((double)basis[1][i]) * e[1] +
             fabs((double)basis[2][i]) * e[2];
         out_min[i] = box_transform_round_down(wc - we);
         out_max[i] = box_transform_round_up(wc + we);
     }
-}
-
-void box_transform_bounds(
-    const WorldTransform *t,
-    const vec3 min,
-    const vec3 max,
-    vec3 out_min,
-    vec3 out_max)
-{
-    const float *basis[3] = { t->basis[0], t->basis[1], t->basis[2] };
-    box_transform_bounds_place(basis, t->position, min, max, out_min, out_max);
-}
-
-void box_transform_bounds_mat4(
-    const mat4 m,
-    const vec3 min,
-    const vec3 max,
-    vec3 out_min,
-    vec3 out_max)
-{
-    const float *basis[3] = { m[0], m[1], m[2] };
-    dvec3 position = { m[3][0], m[3][1], m[3][2] };
-    box_transform_bounds_place(basis, position, min, max, out_min, out_max);
 }
 
 void box_transform_mul(

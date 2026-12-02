@@ -62,25 +62,20 @@ done:
  * view has no room for more boxes.
  *
  * @param mover The mover
- * @param pose The 16 floats of the world transform of the mover
+ * @param pose The world transform of the mover
  * @param ctx The walk
  * @return false when the tree of the mover is left out
  */
 static bool box_render_bvh_mover(
     ecs_entity_t mover,
-    const float *pose,
+    const WorldTransform *pose,
     void *ctx)
 {
     (void)mover;
     box_render_bvh_walk_t *w = ctx;
     bool result = w->count < BOX_VIEW_DEBUG_BOXES_MAX;
     if (result) {
-        float *m = ecs_vec_append_t(NULL, &w->p->debug_poses, mat4)[0][0];
-        int32_t k;
-        ecs_os_memcpy(m, pose, ECS_SIZEOF(mat4));
-        for (k = 0; k < 3; k ++) {
-            m[12 + k] = (float)((double)pose[12 + k] - w->origin[k]);
-        }
+        box_transform_mat4(pose, w->origin, *ecs_vec_append_t(NULL, &w->p->debug_poses, mat4));
 
         w->pose = (uint32_t)w->poses;
         w->poses ++;

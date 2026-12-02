@@ -276,14 +276,13 @@ int32_t box_spatial_tree_walk(
 /** Receive a mover whose tree a walk of the movers of a scene visits next.
  *
  * @param mover The mover
- * @param pose The 16 floats of the world transform the mover is placed with, column by column,
- *   which places the boxes of its tree
+ * @param pose The world transform the mover is placed with, which places the boxes of its tree
  * @param ctx Context of the walk
  * @return false to skip the boxes of its tree
  */
 typedef bool (*box_spatial_mover_visit_t)(
     ecs_entity_t mover,
-    const float *pose,
+    const WorldTransform *pose,
     void *ctx);
 
 /** Walk the trees of the movers of a scene, each from its root down, in the frame of the mover.

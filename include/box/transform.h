@@ -211,21 +211,6 @@ void box_transform_bounds(
     vec3 out_min,
     vec3 out_max);
 
-/** Compute the bounds of a box placed by a matrix, as box_transform_bounds does.
- *
- * @param m The matrix, its last row 0 0 0 1
- * @param min Minimum corner of the box
- * @param max Maximum corner of the box
- * @param out_min Receives the minimum corner, may be min
- * @param out_max Receives the maximum corner, may be max
- */
-void box_transform_bounds_mat4(
-    const mat4 m,
-    const vec3 min,
-    const vec3 max,
-    vec3 out_min,
-    vec3 out_max);
-
 /** Compose two transforms: out = parent * local, the translation in f64.
  *
  * @param parent The parent transform
