@@ -122,7 +122,7 @@ void box_audio_members_set(
     for (i = 0; i < count; i ++) {
         const box_audio_member_t *m = &members[i];
         ecs_entity_t member = ecs_lookup_child(world, type, m->name);
-        ecs_assert(member != 0, ECS_INVALID_PARAMETER, m->name);
+        ecs_assert(member != 0, ECS_INVALID_PARAMETER, "%s", m->name);
         box_audio_member_set(world, member, m->min, m->max, (box_audio_unit_t)m->unit);
     }
 }
