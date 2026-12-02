@@ -864,8 +864,6 @@ typedef struct box_shape_desc_t {
     box_shape_surface_world_fn surface_world;   /**< Surface function that reads other
                                                  *   entities, NULL for none */
     box_shape_surface_fn surface;   /**< Parametric surface function, NULL for none */
-    ecs_entity_t exclude;           /**< Component of entities whose shape another resolver
-                                     *   sets, 0 for none */
     box_shape_lod_fn lod;           /**< Key function of the levels of detail, NULL for a shape
                                      *   without levels of detail */
     box_shape_lod_world_fn lod_world; /**< Key function of the levels of detail that reads

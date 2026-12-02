@@ -227,7 +227,153 @@ void box_shape_apply(
     box_shape_write(world, stage, shape, e, &resolved, false);
 }
 
-/** Resolve set shape values to a cached mesh and an instance scale.
+/** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
+ * when the Bevel rounds no edge of the host so that the entity shares the batches of plain
+ * shapes.
+ *
+ * @param world The world
+ * @param stage The stage for structural changes
+ * @param bevel The Bevel variant of the host
+ * @param e The entity
+ * @param value The host value followed by the Bevel of the entity
+ */
+static void box_bevel_resolve(
+    ecs_world_t *world,
+    ecs_world_t *stage,
+    const box_shape_t *bevel,
+    ecs_entity_t e,
+    const void *value)
+{
+    if (bevel->flat(value)) {
+        const box_shape_t *host = box_mesh_cache_shape(bevel->cache, bevel->host);
+        box_shape_apply(world, stage, host, e, value);
+    } else {
+        box_shape_apply(world, stage, bevel, e, value);
+    }
+}
+
+/** Resolve the entities of an iterator that have a host shape and a Bevel through the Bevel
+ * variant of the host, reading the host values and the Bevels from the fields that hold them
+ * and from the entities otherwise.
+ *
+ * @param it The iterator
+ * @param bevel The Bevel variant of the host
+ * @param hosts Host values of the entities, NULL to read them from the entities
+ * @param host_self Whether hosts has a value per entity
+ * @param bevels Bevels of the entities, NULL to read them from the entities
+ * @param bevel_self Whether bevels has a value per entity
+ */
+static void box_bevel_resolve_all(
+    ecs_iter_t *it,
+    const box_shape_t *bevel,
+    const void *hosts,
+    bool host_self,
+    const Bevel *bevels,
+    bool bevel_self)
+{
+    int32_t count = it->count;
+    ecs_size_t size = bevel->size;
+    uint8_t *values = ecs_os_calloc(size * count);
+    ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
+    bool *valid = ecs_os_calloc_n(bool, count);
+    for (int32_t i = 0; i < count; i ++) {
+        const void *host = hosts ? ECS_ELEM(hosts, bevel->host_size, host_self ? i : 0)
+            : ecs_get_id(it->world, entities[i], bevel->host);
+        const Bevel *b = bevels ? &bevels[bevel_self ? i : 0]
+            : ecs_get(it->world, entities[i], Bevel);
+        valid[i] = host && b;
+        if (valid[i]) {
+            ecs_os_memcpy(values + size * i, host, bevel->host_size);
+            ecs_os_memcpy(values + size * i + bevel->bevel_offset, b, ECS_SIZEOF(Bevel));
+        }
+    }
+
+    for (int32_t i = 0; i < count; i ++) {
+        if (valid[i]) {
+            box_bevel_resolve(it->world, it->stage, bevel, entities[i], values + size * i);
+        }
+    }
+
+    ecs_os_free(valid);
+    ecs_os_free(values);
+    ecs_os_free(entities);
+}
+
+/** Find the Bevel variant of the host shape of the entities of a table, owned or inherited.
+ *
+ * @param world The world
+ * @param cache The cache of the shapes
+ * @param table The table
+ * @return The variant, NULL when the table has no host with a Bevel variant
+ */
+static const box_shape_t* box_bevel_variant(
+    const ecs_world_t *world,
+    const box_mesh_cache_t *cache,
+    const ecs_table_t *table)
+{
+    const box_shape_t *result = NULL;
+    const ecs_type_t *type = table ? ecs_table_get_type(table) : NULL;
+    int32_t i, count = type ? type->count : 0;
+    for (i = 0; i < count && !result; i ++) {
+        const box_shape_t *shape = ECS_IS_PAIR(type->array[i])
+            ? NULL : box_mesh_cache_shape(cache, type->array[i]);
+        result = shape ? shape->bevel : NULL;
+    }
+
+    for (i = 0; i < count && !result; i ++) {
+        ecs_id_t id = type->array[i];
+        if (ECS_IS_PAIR(id) && ECS_PAIR_FIRST(id) == EcsIsA) {
+            ecs_entity_t base = ecs_pair_second(world, id);
+            result = base ? box_bevel_variant(world, cache, ecs_get_table(world, base)) : NULL;
+        }
+    }
+
+    return result;
+}
+
+/** Resolve the entities whose Bevel was set through the Bevel variant of their host shape.
+ *
+ * @param it The iterator
+ */
+static void box_bevel_on_set(
+    ecs_iter_t *it)
+{
+    const box_shape_t *bevel = box_bevel_variant(it->world, it->ctx, it->table);
+    if (bevel) {
+        box_bevel_resolve_all(it, bevel, NULL, false, ecs_field(it, Bevel, 0),
+            ecs_field_is_self(it, 0));
+    }
+}
+
+/** Resolve an entity that loses its Bevel and keeps a host shape, its own or inherited, back to
+ * the plain host.
+ *
+ * An entity that is deleted resolves nothing, and one that also loses its host drops its
+ * ShapeMesh in the remove observer of the host.
+ *
+ * @param it The iterator
+ */
+static void box_bevel_on_remove(
+    ecs_iter_t *it)
+{
+    const box_shape_t *bevel = it->other_table && ecs_table_get_type(it->other_table)->count
+        ? box_bevel_variant(it->world, it->ctx, it->other_table) : NULL;
+    const box_shape_t *host = bevel ? box_mesh_cache_shape(bevel->cache, bevel->host) : NULL;
+    void *copy = host ? ecs_os_malloc(bevel->host_size) : NULL;
+    for (int32_t i = 0; host && i < it->count; i ++) {
+        ecs_entity_t e = it->entities[i];
+        const void *value = ecs_get_id(it->world, e, bevel->host);
+        if (value) {
+            ecs_os_memcpy(copy, value, bevel->host_size);
+            box_shape_apply(it->world, it->stage, host, e, copy);
+        }
+    }
+
+    ecs_os_free(copy);
+}
+
+/** Resolve set shape values to a cached mesh and an instance scale, through the Bevel variant
+ * of the shape for entities that have a Bevel.
  *
  * @param it The iterator
  */
@@ -237,15 +383,22 @@ static void box_shape_on_set(
     const box_shape_t *shape = it->ctx;
     bool self = ecs_field_is_self(it, 0);
     int32_t count = it->count;
-    ShapeMesh *resolved = ecs_os_malloc_n(ShapeMesh, count);
-    ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
-    box_shape_resolve(it, shape, resolved);
-    for (int32_t i = 0; i < count; i ++) {
-        box_shape_write(it->world, it->stage, shape, entities[i], &resolved[i], !self);
-    }
+    if (shape->bevel && ecs_search_relation(it->world, it->table, 0, ecs_id(Bevel), EcsIsA,
+        EcsSelf | EcsUp, NULL, NULL, NULL) != -1)
+    {
+        box_bevel_resolve_all(it, shape->bevel, ecs_field_w_size(it, (size_t)shape->size, 0),
+            self, NULL, false);
+    } else {
+        ShapeMesh *resolved = ecs_os_malloc_n(ShapeMesh, count);
+        ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
+        box_shape_resolve(it, shape, resolved);
+        for (int32_t i = 0; i < count; i ++) {
+            box_shape_write(it->world, it->stage, shape, entities[i], &resolved[i], !self);
+        }
 
-    ecs_os_free(resolved);
-    ecs_os_free(entities);
+        ecs_os_free(resolved);
+        ecs_os_free(entities);
+    }
 }
 
 /** Drop the resolved mesh of an entity.
@@ -381,18 +534,13 @@ int box_shape_register(
     shape->size = ti->size;
     shape->world = world;
     ecs_add_pair(world, desc->component, EcsWith, ecs_id(ShapeMesh));
-    ecs_observer_desc_t on_set = {
+    ecs_observer(world, {
         .query.terms = {{ .id = desc->component }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnSet },
         .callback = box_shape_on_set,
         .ctx = shape
-    };
-    if (desc->exclude) {
-        on_set.query.terms[1] = (ecs_term_t){ .id = desc->exclude, .oper = EcsNot };
-    }
-
-    ecs_observer_init(world, &on_set);
+    });
     ecs_observer(world, {
         .query.terms = {{ .id = desc->component }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
@@ -405,94 +553,6 @@ done:
     return result;
 }
 
-/** Resolve an entity with a host shape and a Bevel: the bevel mesh, or the plain host mesh
- * when the Bevel rounds no edge of the host so that the entity shares the batches of plain
- * shapes.
- *
- * @param world The world
- * @param stage The stage for structural changes
- * @param bevel The Bevel variant of the host
- * @param e The entity
- * @param value The host value followed by the Bevel of the entity
- */
-static void box_bevel_resolve(
-    ecs_world_t *world,
-    ecs_world_t *stage,
-    const box_shape_t *bevel,
-    ecs_entity_t e,
-    const void *value)
-{
-    if (bevel->flat(value)) {
-        const box_shape_t *host = box_mesh_cache_shape(bevel->cache, bevel->host);
-        box_shape_apply(world, stage, host, e, value);
-    } else {
-        box_shape_apply(world, stage, bevel, e, value);
-    }
-}
-
-/** Resolve the entities with a host shape and a Bevel whose host or Bevel was set.
- *
- * The observer of the host skips entities with a Bevel, so this one owns their ShapeMesh.
- *
- * @param it The iterator
- */
-static void box_bevel_on_set(
-    ecs_iter_t *it)
-{
-    const box_shape_t *bevel = it->ctx;
-    const void *hosts = ecs_field_w_size(it, (size_t)bevel->host_size, 0);
-    const Bevel *bevels = ecs_field(it, Bevel, 1);
-    bool host_self = ecs_field_is_self(it, 0);
-    bool bevel_self = ecs_field_is_self(it, 1);
-    int32_t count = it->count;
-    ecs_size_t size = bevel->size;
-    uint8_t *values = ecs_os_calloc(size * count);
-    ecs_entity_t *entities = ecs_os_memdup_n(it->entities, ecs_entity_t, count);
-    for (int32_t i = 0; i < count; i ++) {
-        uint8_t *value = values + size * i;
-        ecs_os_memcpy(value, ECS_ELEM(hosts, bevel->host_size, host_self ? i : 0),
-            bevel->host_size);
-        ecs_os_memcpy(value + bevel->bevel_offset, &bevels[bevel_self ? i : 0],
-            ECS_SIZEOF(Bevel));
-    }
-
-    for (int32_t i = 0; i < count; i ++) {
-        box_bevel_resolve(it->world, it->stage, bevel, entities[i], values + size * i);
-    }
-
-    ecs_os_free(values);
-    ecs_os_free(entities);
-}
-
-/** Resolve an entity that loses its Bevel and keeps the host, its own or inherited, back to the
- * plain host.
- *
- * An entity that is deleted resolves nothing, and one that also loses its host drops its
- * ShapeMesh in the remove observer of the host.
- *
- * @param it The iterator
- */
-static void box_bevel_on_remove(
-    ecs_iter_t *it)
-{
-    const box_shape_t *bevel = it->ctx;
-    const box_shape_t *host = box_mesh_cache_shape(bevel->cache, bevel->host);
-    bool live = it->other_table && ecs_table_get_type(it->other_table)->count &&
-        ecs_search_relation(it->world, it->other_table, 0, bevel->host, EcsIsA,
-            EcsSelf | EcsUp, NULL, NULL, NULL) != -1;
-    void *copy = live ? ecs_os_malloc(bevel->host_size) : NULL;
-    for (int32_t i = 0; live && i < it->count; i ++) {
-        ecs_entity_t e = it->entities[i];
-        const void *value = ecs_get_id(it->world, e, bevel->host);
-        if (value) {
-            ecs_os_memcpy(copy, value, bevel->host_size);
-            box_shape_apply(it->world, it->stage, host, e, copy);
-        }
-    }
-
-    ecs_os_free(copy);
-}
-
 box_shape_t* box_geometry_bevel_host(
     ecs_world_t *world,
     const box_shape_desc_t *desc,
@@ -502,10 +562,13 @@ box_shape_t* box_geometry_bevel_host(
     ecs_size_t size,
     box_bevel_flat_fn flat)
 {
+    box_mesh_cache_t *cache = box_mesh_cache_of(world);
+    box_shape_t *host_shape = box_mesh_cache_shape(cache, host);
     box_shape_desc_t variant = *desc;
+    box_shape_t *bevel = NULL;
     variant.component = ecs_pair(ecs_id(Bevel), host);
-    variant.exclude = 0;
-    box_shape_t *bevel = box_mesh_cache_add_shape(box_mesh_cache_of(world), &variant);
+    ecs_assert(host_shape != NULL, ECS_INVALID_PARAMETER, "host shape is not registered");
+    bevel = box_mesh_cache_add_shape(cache, &variant);
     if (bevel) {
         bevel->size = size;
         bevel->world = world;
@@ -513,20 +576,7 @@ box_shape_t* box_geometry_bevel_host(
         bevel->host_size = host_size;
         bevel->bevel_offset = offset;
         bevel->flat = flat;
-        ecs_observer(world, {
-            .query.terms = {{ .id = host }, { .id = ecs_id(Bevel) }},
-            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
-            .events = { EcsOnSet },
-            .callback = box_bevel_on_set,
-            .ctx = bevel
-        });
-        ecs_observer(world, {
-            .query.terms = {{ .id = ecs_id(Bevel) }},
-            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
-            .events = { EcsOnRemove },
-            .callback = box_bevel_on_remove,
-            .ctx = bevel
-        });
+        host_shape->bevel = bevel;
     }
 
     return bevel;
@@ -616,6 +666,20 @@ void BoxGeometryImport(
         .ctx_free = box_mesh_cache_free
     });
 
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Bevel) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnSet },
+        .callback = box_bevel_on_set,
+        .ctx = box_mesh_cache_of(world)
+    });
+    ecs_observer(world, {
+        .query.terms = {{ .id = ecs_id(Bevel) }},
+        .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+        .events = { EcsOnRemove },
+        .callback = box_bevel_on_remove,
+        .ctx = box_mesh_cache_of(world)
+    });
     box_geometry_shapes_init(world);
     box_surface_materials_init(world);
     box_geometry_paths_init(world);

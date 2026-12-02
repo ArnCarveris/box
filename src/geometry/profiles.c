@@ -1795,7 +1795,7 @@ void box_geometry_profiles_init(
 
     box_shape_register(world, &(box_shape_desc_t){.component = ecs_id(ProfileExtrusion),
         .key_world = box_profile_key, .generate_world = box_profile_generate,
-        .surface_world = box_profile_surface, .exclude = ecs_id(Bevel),
+        .surface_world = box_profile_surface,
         .key_size = ECS_SIZEOF(box_asset_key_t)});
     box_geometry_bevel_host(world, &(box_shape_desc_t){.key_world = box_profile_bevel_key,
         .generate_world = box_profile_bevel_generate, .surface_world = box_profile_bevel_surface,

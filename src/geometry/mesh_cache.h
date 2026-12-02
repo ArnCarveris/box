@@ -49,6 +49,8 @@ typedef struct box_shape_t {
     ecs_size_t host_size;    /**< Size of the host value at the start of a variant value */
     ecs_size_t bevel_offset; /**< Offset of the Bevel in the value of a Bevel variant */
     box_bevel_flat_fn flat;  /**< Whether a variant value rounds nothing */
+    struct box_shape_t *bevel; /**< Bevel variant of a host shape, which resolves the entities
+                              *   of the host that have a Bevel, NULL for other shapes */
     box_shape_value_copy_fn value_copy; /**< Deep copy of a value kept to generate its levels
                                          *   of detail from, NULL to copy its bytes */
     box_shape_value_fini_fn value_fini; /**< Frees a value copied with value_copy */
@@ -335,8 +337,8 @@ int32_t box_bevel_segments(
     const Bevel *bevel);
 
 /** Add the Bevel variant of a host shape: a cached shape whose value is the host value followed
- * by a Bevel, keyed under the pair (Bevel, host), and the observers that resolve entities with
- * the host and a Bevel through it. The host is registered with Bevel as its exclude.
+ * by a Bevel, keyed under the pair (Bevel, host), through which the host resolves its entities
+ * that have a Bevel. The host must be registered first.
  *
  * @param world The world
  * @param desc The key, generator, scale and surface functions of the variant

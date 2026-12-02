@@ -1671,7 +1671,6 @@ static void box_gen_mesh3(
  * @param key The key function
  * @param generate The generator
  * @param scale The scale function
- * @param exclude Component of entities another resolver owns, Bevel for a host, 0 for none
  * @param lod The key function of the levels of detail, NULL for none
  */
 static void box_shape_builtin(
@@ -1680,7 +1679,6 @@ static void box_shape_builtin(
     box_shape_key_fn key,
     box_shape_generate_fn generate,
     box_shape_scale_fn scale,
-    ecs_entity_t exclude,
     box_shape_lod_fn lod)
 {
     box_shape_register(world, &(box_shape_desc_t){
@@ -1688,7 +1686,6 @@ static void box_shape_builtin(
         .key = key,
         .generate = generate,
         .scale = scale,
-        .exclude = exclude,
         .lod = lod
     });
 }
@@ -1696,39 +1693,38 @@ static void box_shape_builtin(
 void box_geometry_shapes_init(
     ecs_world_t *world)
 {
-    ecs_entity_t bevel = ecs_id(Bevel);
-    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, 0, NULL);
-    box_shape_builtin(world, ecs_id(Box), box_key_none, box_gen_box, box_scale_xyz, bevel, NULL);
-    box_shape_builtin(world, ecs_id(Quad), box_key_none, box_gen_quad, box_scale_xy, 0, NULL);
-    box_shape_builtin(world, ecs_id(Triangle), box_key_none, box_gen_triangle, box_scale_xy, 0,
+    box_shape_builtin(world, ecs_id(Mesh3), box_key_mesh3, box_gen_mesh3, NULL, NULL);
+    box_shape_builtin(world, ecs_id(Box), box_key_none, box_gen_box, box_scale_xyz, NULL);
+    box_shape_builtin(world, ecs_id(Quad), box_key_none, box_gen_quad, box_scale_xy, NULL);
+    box_shape_builtin(world, ecs_id(Triangle), box_key_none, box_gen_triangle, box_scale_xy,
         NULL);
     box_shape_builtin(world, ecs_id(RightTriangle), box_key_none,
-        box_gen_right_triangle, box_scale_xy, 0, NULL);
+        box_gen_right_triangle, box_scale_xy, NULL);
     box_shape_builtin(world, ecs_id(TrianglePrism), box_key_none,
-        box_gen_triangle_prism, box_scale_xyz, bevel, NULL);
+        box_gen_triangle_prism, box_scale_xyz, NULL);
     box_shape_builtin(world, ecs_id(RightTrianglePrism), box_key_none,
-        box_gen_right_triangle_prism, box_scale_xyz, bevel, NULL);
-    box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, 0, NULL);
+        box_gen_right_triangle_prism, box_scale_xyz, NULL);
+    box_shape_builtin(world, ecs_id(NGon), box_key_ngon, box_gen_ngon, box_scale_ngon, NULL);
     box_shape_builtin(world, ecs_id(Sphere), box_key_sphere, box_gen_sphere,
-        box_scale_sphere, 0, box_lod_sphere);
+        box_scale_sphere, box_lod_sphere);
     box_shape_builtin(world, ecs_id(HemiSphere), box_key_sphere,
-        box_gen_hemisphere, box_scale_sphere, 0, box_lod_sphere);
+        box_gen_hemisphere, box_scale_sphere, box_lod_sphere);
     box_shape_builtin(world, ecs_id(IcoSphere), box_key_icosphere,
-        box_gen_icosphere, box_scale_sphere, 0, box_lod_icosphere);
+        box_gen_icosphere, box_scale_sphere, box_lod_icosphere);
     box_shape_builtin(world, ecs_id(Cone), box_key_cylinder, box_gen_cone,
-        box_scale_cylinder, bevel, box_lod_cylinder);
+        box_scale_cylinder, box_lod_cylinder);
     box_shape_builtin(world, ecs_id(Cylinder), box_key_cylinder,
-        box_gen_cylinder, box_scale_cylinder, bevel, box_lod_cylinder);
-    box_shape_builtin(world, ecs_id(Torus), box_key_torus, box_gen_torus, box_scale_torus, 0,
+        box_gen_cylinder, box_scale_cylinder, box_lod_cylinder);
+    box_shape_builtin(world, ecs_id(Torus), box_key_torus, box_gen_torus, box_scale_torus,
         box_lod_torus);
     box_shape_builtin(world, ecs_id(Capsule), box_key_capsule,
-        box_gen_capsule, box_scale_capsule, 0, box_lod_capsule);
+        box_gen_capsule, box_scale_capsule, box_lod_capsule);
     box_shape_builtin(world, ecs_id(Tube), box_key_tube, box_gen_tube,
-        box_scale_cylinder, bevel, box_lod_tube);
+        box_scale_cylinder, box_lod_tube);
     box_shape_builtin(world, ecs_id(Frustum), box_key_frustum,
-        box_gen_frustum, box_scale_frustum, bevel, box_lod_frustum);
+        box_gen_frustum, box_scale_frustum, box_lod_frustum);
     box_shape_builtin(world, ecs_id(RoundedBox), box_key_rounded_box,
-        box_gen_rounded_box, box_scale_rounded_box, 0, box_lod_rounded_box);
+        box_gen_rounded_box, box_scale_rounded_box, box_lod_rounded_box);
 
     box_shape_count_hooks(world, ecs_id(NGon), BOX_NGON_SIDES);
     box_shape_count_hooks(world, ecs_id(Sphere), BOX_SEGMENTS);
