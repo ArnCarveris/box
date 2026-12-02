@@ -43,6 +43,31 @@ void transformSingle(
     const Rotation *r,
     const Scale *s);
 
+/** Recursively compute the world transforms of the children of an entity, a table of children
+ * at a time. A ManualTransform child keeps its world transform; its children are computed from
+ * it.
+ *
+ * @param world The world
+ * @param e The parent entity
+ * @param t The world transform of the parent
+ * @param version The transform version of the current frame
+ * @param moved Receives the entities whose world transform was written
+ */
+void transformTree(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const WorldTransform *t,
+    uint64_t version,
+    ecs_vec_t *moved);
+
+/** Get the transform version of the current frame, which the static transforms stamp.
+ *
+ * @param world The world
+ * @return The version
+ */
+uint64_t transformVersion(
+    const ecs_world_t *world);
+
 /** Entries of the cache of computed world transforms, a power of two */
 #define TRANSFORM_WORLD_CACHE (16384)
 
