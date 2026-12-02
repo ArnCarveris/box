@@ -24,6 +24,66 @@
 /** Most cells across the mask atlas of a grid mesh */
 #define BOX_GPU_TERRAIN_MASK_COLUMNS (16u)
 
+/** Get the texels across a cell of the bake atlas of a grid mesh: the bake of a tile and the
+ * coarse bake right of it, which has half as many intervals.
+ *
+ * @param texels Texels along an edge of the bake of a tile
+ * @return Texels across the cell
+ */
+static uint32_t box_gpu_terrain_bake_width(
+    uint32_t texels)
+{
+    return texels + (texels + 1u) / 2u;
+}
+
+/** Get the size of an atlas of cells, a cell per slot, grown to hold the cell of a slot: as
+ * many columns as the device fits, up to a most, and twice the rows, at least the row of the
+ * slot.
+ *
+ * @param gpu The backend
+ * @param slot The slot
+ * @param width Texels across a cell
+ * @param height Texels down a cell
+ * @param most_columns Most columns
+ * @param what What the cells hold, for the error of an atlas the device does not fit
+ * @param columns Receives the columns
+ * @param rows Rows of the atlas, 0 for none, receives the rows of the grown atlas
+ * @return Whether the device fits the grown atlas
+ */
+static bool box_gpu_terrain_atlas_grow(
+    box_gpu_t *gpu,
+    uint32_t slot,
+    uint32_t width,
+    uint32_t height,
+    uint32_t most_columns,
+    const char *what,
+    uint32_t *columns,
+    uint32_t *rows)
+{
+    uint32_t limit = gpu->limits.maxTextureDimension2D;
+    bool result = false;
+    *columns = width ? limit / width : 0u;
+    *columns = *columns > most_columns ? most_columns : *columns;
+    if (!*columns || !height) {
+        goto done;
+    }
+
+    uint32_t need = slot / *columns + 1u, most = limit / height;
+    uint32_t grown = *rows * 2u > need ? *rows * 2u : need;
+    grown = grown < 2u ? 2u : grown;
+    grown = grown > most ? most : grown;
+    if (grown < need) {
+        ecs_err("terrain %s exceed device texture capacity", what);
+        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        goto done;
+    }
+
+    *rows = grown;
+    result = true;
+done:
+    return result;
+}
+
 /** Make the mask atlas of a terrain grid mesh hold the cell of a slot: an atlas of twice the
  * rows, at least the row of the slot, whose cells are all copied again, of a new version that
  * the blend groups bind again. An atlas of other masks is made again from the first row.
@@ -43,8 +103,7 @@ static bool box_gpu_terrain_masks_grow(
     WGPUTextureFormat format)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t rows = 0, columns, limit;
+    uint32_t rows = 0, columns;
     if (m->terrain_masks && (m->terrain_mask_texels != texels ||
         m->terrain_mask_format != format))
     {
@@ -57,26 +116,9 @@ static bool box_gpu_terrain_masks_grow(
         goto done;
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    limit = limits.maxTextureDimension2D;
-    columns = texels ? limit / (2u * texels) : 0;
-    columns = columns > BOX_GPU_TERRAIN_MASK_COLUMNS ? BOX_GPU_TERRAIN_MASK_COLUMNS : columns;
-    if (!columns) {
-        result = false;
-        goto done;
-    }
-
-    uint32_t need = slot / columns + 1u, most = limit / texels;
-    rows = rows * 2u > need ? rows * 2u : need;
-    rows = rows < 2u ? 2u : rows;
-    rows = rows > most ? most : rows;
-    if (rows < need) {
-        ecs_err("terrain masks exceed device texture capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+    if (!box_gpu_terrain_atlas_grow(gpu, slot, 2u * texels, texels,
+        BOX_GPU_TERRAIN_MASK_COLUMNS, "masks", &columns, &rows))
+    {
         result = false;
         goto done;
     }
@@ -201,7 +243,6 @@ static bool box_gpu_terrain_grow(
     uint64_t slot_size)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
     if (m->terrain_slot_size != slot_size) {
         ecs_os_free(m->terrain_serials);
         m->terrain_serials = NULL;
@@ -216,13 +257,9 @@ static bool box_gpu_terrain_grow(
     int64_t slots = m->terrain_slots * 2 > (int64_t)slot + 1
         ? m->terrain_slots * 2 : (int64_t)slot + 1;
     slots = slots < 16 ? 16 : slots;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    uint64_t limit = limits.maxStorageBufferBindingSize < limits.maxBufferSize
-        ? limits.maxStorageBufferBindingSize : limits.maxBufferSize;
+    const WGPULimits *limits = &gpu->limits;
+    uint64_t limit = limits->maxStorageBufferBindingSize < limits->maxBufferSize
+        ? limits->maxStorageBufferBindingSize : limits->maxBufferSize;
     if ((uint64_t)slots * slot_size > limit) {
         slots = (int64_t)(limit / slot_size);
     }
@@ -533,7 +570,7 @@ static void box_gpu_terrain_params(
     out->counts[3] = (uint32_t)foci;
     if (levels) {
         out->layout[0] = (uint32_t)(m->terrain_slot_size /
-            (texels + (texels + 1u) / 2u) / 4u);
+            box_gpu_terrain_bake_width(texels) / 4u);
         out->layout[1] = (uint32_t)(m->terrain_slot_size / 4u);
         if (s->masks && m->terrain_mask_view && m->terrain_mask_texels == texels) {
             out->layout[2] = m->terrain_mask_texels;
@@ -957,8 +994,8 @@ static bool box_gpu_terrain_bake_grow(
     uint32_t slot)
 {
     bool result = true;
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t texels = box_gpu_terrain_bake_texels(m), rows = 0, columns, width;
+    uint32_t texels = box_gpu_terrain_bake_texels(m), rows = 0, columns;
+    uint32_t width = box_gpu_terrain_bake_width(texels);
     if (!texels) {
         result = false;
         goto done;
@@ -971,26 +1008,9 @@ static bool box_gpu_terrain_bake_grow(
         }
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    width = texels + (texels + 1u) / 2u;
-    columns = limits.maxTextureDimension2D / width;
-    columns = columns > BOX_GPU_TERRAIN_BAKE_COLUMNS ? BOX_GPU_TERRAIN_BAKE_COLUMNS : columns;
-    if (!columns) {
-        result = false;
-        goto done;
-    }
-
-    uint32_t need = slot / columns + 1u, most = limits.maxTextureDimension2D / texels;
-    rows = rows * 2u > need ? rows * 2u : need;
-    rows = rows < 2u ? 2u : rows;
-    rows = rows > most ? most : rows;
-    if (rows < need) {
-        ecs_err("terrain bakes exceed device texture capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+    if (!box_gpu_terrain_atlas_grow(gpu, slot, width, texels, BOX_GPU_TERRAIN_BAKE_COLUMNS,
+        "bakes", &columns, &rows))
+    {
         result = false;
         goto done;
     }
@@ -1229,7 +1249,7 @@ static void box_gpu_terrain_bake_clear(
     box_gpu_mesh_t *m,
     uint32_t slot)
 {
-    uint32_t texels = m->terrain_bake_texels, width = texels + (texels + 1u) / 2u;
+    uint32_t texels = m->terrain_bake_texels, width = box_gpu_terrain_bake_width(texels);
     box_gpu_terrain_bake_key_t *key = &m->terrain_bake_keys[slot];
     if (!key->baked) {
         goto done;
@@ -1350,22 +1370,17 @@ static bool box_gpu_terrain_bake_scratch(
     uint32_t texels,
     uint32_t tiles)
 {
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    uint32_t width = texels + (texels + 1u) / 2u, columns, rows, i;
+    uint32_t limit = gpu->limits.maxTextureDimension2D;
+    uint32_t width = box_gpu_terrain_bake_width(texels), columns, rows, i;
     bool result = true;
     if (gpu->terrain_bake_scratch && gpu->terrain_bake_scratch_texels == texels) {
         goto done;
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        result = false;
-        goto done;
-    }
-
-    columns = limits.maxTextureDimension2D / width;
+    columns = limit / width;
     columns = columns > tiles ? tiles : columns;
     rows = columns ? (tiles + columns - 1u) / columns : 0u;
-    if (!columns || rows * texels > limits.maxTextureDimension2D) {
+    if (!columns || rows * texels > limit) {
         result = false;
         goto done;
     }
@@ -1417,7 +1432,7 @@ static void box_gpu_terrain_bake_cell(
     uint32_t *y)
 {
     uint32_t texels = gpu->terrain_bake_scratch_texels;
-    *x = (tile % gpu->terrain_bake_scratch_columns) * (texels + (texels + 1u) / 2u);
+    *x = (tile % gpu->terrain_bake_scratch_columns) * box_gpu_terrain_bake_width(texels);
     *y = (tile / gpu->terrain_bake_scratch_columns) * texels;
 }
 
@@ -1586,7 +1601,7 @@ static void box_gpu_terrain_bake_pass(
     wgpuRenderPassEncoderRelease(pass);
     wgpuBindGroupRelease(bake_group);
 
-    uint32_t texels = m->terrain_bake_texels, width = texels + (texels + 1u) / 2u;
+    uint32_t texels = m->terrain_bake_texels, width = box_gpu_terrain_bake_width(texels);
     for (i = start; i + 1 < end; i += 2) {
         uint32_t slot = list[i].bake->slot, x, y;
         if (!baked[i - start] || !baked[i + 1 - start]) {

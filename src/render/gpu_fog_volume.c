@@ -336,7 +336,8 @@ void box_gpu_fog_volumes_init(
     box_gpu_t *gpu)
 {
     box_gpu_fog_volumes_t *f = ecs_os_calloc_t(box_gpu_fog_volumes_t);
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint32_t storage = gpu->limits.maxStorageBuffersPerShaderStage;
+    uint32_t sampled = gpu->limits.maxSampledTexturesPerShaderStage;
     const uint8_t placeholder = 128;
     WGPUBindGroupLayoutEntry inject[7] = {
         {
@@ -477,22 +478,16 @@ void box_gpu_fog_volumes_init(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = apply_groups
         });
-    if (wgpuDeviceGetLimits(gpu->device, &limits) == WGPUStatus_Success) {
-        if (limits.maxStorageBuffersPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-            limits.maxStorageBuffersPerShaderStage < BOX_GPU_FOG_STORAGE)
-        {
-            ecs_warn("fog volumes need %u storage buffers per shader stage, the device has %u",
-                BOX_GPU_FOG_STORAGE, limits.maxStorageBuffersPerShaderStage);
-            f->unsupported = true;
-        }
+    if (storage != WGPU_LIMIT_U32_UNDEFINED && storage < BOX_GPU_FOG_STORAGE) {
+        ecs_warn("fog volumes need %u storage buffers per shader stage, the device has %u",
+            BOX_GPU_FOG_STORAGE, storage);
+        f->unsupported = true;
+    }
 
-        if (limits.maxSampledTexturesPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-            limits.maxSampledTexturesPerShaderStage < BOX_GPU_FOG_SAMPLED)
-        {
-            ecs_warn("the forward pass binds the fog grid in its view group and needs %u "
-                "sampled textures per shader stage, the device has %u", BOX_GPU_FOG_SAMPLED,
-                limits.maxSampledTexturesPerShaderStage);
-        }
+    if (sampled != WGPU_LIMIT_U32_UNDEFINED && sampled < BOX_GPU_FOG_SAMPLED) {
+        ecs_warn("the forward pass binds the fog grid in its view group and needs %u "
+            "sampled textures per shader stage, the device has %u", BOX_GPU_FOG_SAMPLED,
+            sampled);
     }
 
     ecs_map_init(&f->pipelines, NULL);

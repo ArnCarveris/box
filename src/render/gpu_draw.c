@@ -576,11 +576,10 @@ void box_gpu_mesh_apply(
     uint64_t index_size = (uint64_t)desc->index_count * sizeof(uint32_t);
     uint64_t asset_size = desc->surface_asset_count ?
         (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
-    WGPULimits limits = WGPU_LIMITS_INIT;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success ||
-        vertex_size > limits.maxBufferSize || index_size > limits.maxBufferSize ||
-        index_size > limits.maxStorageBufferBindingSize ||
-        asset_size > limits.maxBufferSize || asset_size > limits.maxStorageBufferBindingSize)
+    const WGPULimits *limits = &gpu->limits;
+    if (vertex_size > limits->maxBufferSize || index_size > limits->maxBufferSize ||
+        index_size > limits->maxStorageBufferBindingSize ||
+        asset_size > limits->maxBufferSize || asset_size > limits->maxStorageBufferBindingSize)
     {
         ecs_err("surface mesh exceeds device buffer capacity");
         goto done;
@@ -594,7 +593,7 @@ void box_gpu_mesh_apply(
     uint64_t data_span = (data_size + BOX_GPU_MESH_ALIGN - 1) &
         ~(uint64_t)(BOX_GPU_MESH_ALIGN - 1);
     uint64_t alloc_size = vertex_span + data_span + index_size;
-    if (alloc_size > limits.maxBufferSize) {
+    if (alloc_size > limits->maxBufferSize) {
         ecs_err("surface mesh exceeds device buffer capacity");
         goto done;
     }
@@ -614,9 +613,9 @@ void box_gpu_mesh_apply(
     m->index_offset = m->offset + vertex_span + data_span;
     m->index_size = index_size;
     m->id = ++ gpu->mesh_ids;
-    m->wireable = vertex_size <= limits.maxStorageBufferBindingSize &&
-        index_size * 2 <= limits.maxStorageBufferBindingSize &&
-        data_size <= limits.maxStorageBufferBindingSize;
+    m->wireable = vertex_size <= limits->maxStorageBufferBindingSize &&
+        index_size * 2 <= limits->maxStorageBufferBindingSize &&
+        data_size <= limits->maxStorageBufferBindingSize;
     m->surface_asset_size = desc->surface_asset_count ?
         (uint64_t)desc->surface_asset_count * sizeof(vec4) : sizeof(vec4);
     m->assets = desc->surface_asset_count != 0;

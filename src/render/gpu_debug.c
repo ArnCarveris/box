@@ -1311,7 +1311,7 @@ static bool box_gpu_debug_sequence(
     uint32_t count)
 {
     box_gpu_debug_t *d = gpu->debug;
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint64_t most = gpu->limits.maxBufferSize;
     uint32_t size = d->sequence_count ? d->sequence_count : 1024u;
     uint32_t *data;
     uint32_t i;
@@ -1324,13 +1324,9 @@ static bool box_gpu_debug_sequence(
         size = size > UINT32_MAX / 2 ? count : size * 2;
     }
 
-    if (wgpuDeviceGetLimits(gpu->device, &limits) != WGPUStatus_Success) {
-        goto done;
-    }
-
-    if ((uint64_t)size * sizeof(uint32_t) > limits.maxBufferSize) {
+    if ((uint64_t)size * sizeof(uint32_t) > most) {
         size = count;
-        if ((uint64_t)size * sizeof(uint32_t) > limits.maxBufferSize) {
+        if ((uint64_t)size * sizeof(uint32_t) > most) {
             goto done;
         }
     }

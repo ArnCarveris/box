@@ -420,7 +420,7 @@ void box_gpu_particles_init(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = ecs_os_calloc_t(box_gpu_particles_t);
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint32_t storage = gpu->limits.maxStorageBuffersPerShaderStage;
     int32_t i;
     WGPUBindGroupLayoutEntry sim[7] = {
         {
@@ -463,14 +463,11 @@ void box_gpu_particles_init(
             }
         }
     };
-    if (wgpuDeviceGetLimits(gpu->device, &limits) == WGPUStatus_Success &&
-        limits.maxStorageBuffersPerShaderStage != WGPU_LIMIT_U32_UNDEFINED &&
-        (limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_VERTEX_STORAGE ||
-            limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_SIM_STORAGE ||
-            limits.maxStorageBuffersPerShaderStage < BOX_GPU_PARTICLE_CULL_STORAGE))
+    if (storage != WGPU_LIMIT_U32_UNDEFINED && (storage < BOX_GPU_PARTICLE_VERTEX_STORAGE ||
+        storage < BOX_GPU_PARTICLE_SIM_STORAGE || storage < BOX_GPU_PARTICLE_CULL_STORAGE))
     {
         ecs_warn("particles need %u storage buffers per shader stage, the device has %u",
-            BOX_GPU_PARTICLE_SIM_STORAGE, limits.maxStorageBuffersPerShaderStage);
+            BOX_GPU_PARTICLE_SIM_STORAGE, storage);
     }
 
     s->sim_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,

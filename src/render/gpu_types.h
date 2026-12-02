@@ -1699,6 +1699,8 @@ typedef struct box_gpu_t {
     WGPUInstance instance;          /**< The instance */
     WGPUAdapter adapter;            /**< The adapter */
     WGPUDevice device;              /**< The device */
+    WGPULimits limits;              /**< Limits of the device, read once when it is created;
+                                     *   undefined when the device does not tell */
     WGPUQueue queue;                /**< Queue of the device */
     WGPUBindGroupLayout blit_layout; /**< Bind group layout of the blit */
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */

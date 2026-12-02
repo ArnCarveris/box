@@ -388,15 +388,12 @@ done:
  * @return maxTextureArrayLayers of the device, the WebGPU default when it does not tell
  */
 static int32_t box_gpu_texture_layers(
-    box_gpu_t *gpu)
+    const box_gpu_t *gpu)
 {
-    WGPULimits limits = WGPU_LIMITS_INIT;
+    uint32_t layers = gpu->limits.maxTextureArrayLayers;
     int32_t result = BOX_RENDER_REFLECT_LAYERS;
-    if (wgpuDeviceGetLimits(gpu->device, &limits) == WGPUStatus_Success &&
-        limits.maxTextureArrayLayers != WGPU_LIMIT_U32_UNDEFINED &&
-        limits.maxTextureArrayLayers <= (uint32_t)INT32_MAX)
-    {
-        result = (int32_t)limits.maxTextureArrayLayers;
+    if (layers != WGPU_LIMIT_U32_UNDEFINED && layers <= (uint32_t)INT32_MAX) {
+        result = (int32_t)layers;
     }
 
     return result;
@@ -414,8 +411,13 @@ static int box_gpu_init(
     int result = box_gpu_create(gpu);
     gpu->lost = false;
     gpu->thread = ecs_os_thread_self();
+    gpu->limits = WGPU_LIMITS_INIT;
     if (result) {
         goto done;
+    }
+
+    if (wgpuDeviceGetLimits(gpu->device, &gpu->limits) != WGPUStatus_Success) {
+        gpu->limits = WGPU_LIMITS_INIT;
     }
 
     box_gpu_blit_init(gpu);
