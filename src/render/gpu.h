@@ -967,28 +967,17 @@ bool box_gpu_read(
     uint32_t size,
     void *out);
 
-/** Copy a region of one layer of a mip of a texture into floats, waiting for the copy: straight
- * into a mappable buffer, converted from the format of the texels row by row.
+/** Map a MapRead buffer, waiting for the map.
  *
  * @param gpu The backend
- * @param texture The texture, with CopySrc usage
- * @param mip The mip
- * @param origin Texel and layer of the region
- * @param width Width of the region
- * @param height Height of the region
- * @param format Format of the texture: RGBA16Float, R32Float or RGBA32Float
- * @param out Receives width * height floats per channel, texel by texel, row by row
- * @return Whether the texels were copied
+ * @param staging The buffer, its copies submitted
+ * @param size Bytes to map from its start
+ * @return The mapped bytes, until the buffer is unmapped; NULL when the map failed
  */
-bool box_gpu_read_texture(
+const void* box_gpu_map_wait(
     box_gpu_t *gpu,
-    WGPUTexture texture,
-    uint32_t mip,
-    WGPUOrigin3D origin,
-    uint32_t width,
-    uint32_t height,
-    WGPUTextureFormat format,
-    float *out);
+    WGPUBuffer staging,
+    uint64_t size);
 
 /** Record a copy of a presented image into the readback buffer of its target.
  *

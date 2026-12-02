@@ -1,8 +1,8 @@
 /**
  * @file render/gpu_inspect.c
  * @brief Readbacks of the webgpu backend that inspect its state from the main thread: the
- * shared preamble of every readback, the blocking buffer and texture reads they use, the read
- * of a buffer and its stub for builds without the webgpu backend.
+ * shared preamble of every readback, the blocking buffer read and map they use, the read of a
+ * buffer and its stub for builds without the webgpu backend.
  */
 
 #include "gpu.h"
@@ -56,14 +56,7 @@ static void box_gpu_on_read(
     read->done = true;
 }
 
-/** Map a MapRead buffer, waiting for the map.
- *
- * @param gpu The backend
- * @param staging The buffer, its copies submitted
- * @param size Bytes to map from its start
- * @return The mapped bytes, until the buffer is unmapped; NULL when the map failed
- */
-static const void* box_gpu_map_wait(
+const void* box_gpu_map_wait(
     box_gpu_t *gpu,
     WGPUBuffer staging,
     uint64_t size)
@@ -102,63 +95,6 @@ bool box_gpu_read(
     const void *mapped = box_gpu_map_wait(gpu, staging, size);
     if (mapped) {
         ecs_os_memcpy(out, mapped, (ecs_size_t)size);
-        wgpuBufferUnmap(staging);
-    }
-
-    wgpuBufferRelease(staging);
-
-    return mapped != NULL;
-}
-
-bool box_gpu_read_texture(
-    box_gpu_t *gpu,
-    WGPUTexture texture,
-    uint32_t mip,
-    WGPUOrigin3D origin,
-    uint32_t width,
-    uint32_t height,
-    WGPUTextureFormat format,
-    float *out)
-{
-    bool half = format == WGPUTextureFormat_RGBA16Float;
-    uint32_t channels = format == WGPUTextureFormat_R32Float ? 1 : 4;
-    uint32_t row = width * channels * (half ? 2u : 4u), x, y;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    ecs_assert(half || format == WGPUTextureFormat_R32Float ||
-        format == WGPUTextureFormat_RGBA32Float, ECS_INVALID_PARAMETER,
-        "box_gpu_read_texture reads RGBA16Float, R32Float and RGBA32Float");
-    WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * height
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    box_gpu_encoder_copy_texture_to_buffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = texture,
-            .mipLevel = mip,
-            .origin = origin,
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = height },
-            .buffer = staging
-        },
-        &(WGPUExtent3D){ width, height, 1 });
-    box_gpu_submit(gpu, encoder);
-    const uint8_t *mapped = box_gpu_map_wait(gpu, staging, (uint64_t)stride * height);
-    for (y = 0; mapped && y < height; y ++) {
-        const void *line = mapped + (size_t)y * stride;
-        float *dst = out + (size_t)y * width * channels;
-        if (half) {
-            for (x = 0; x < width * channels; x ++) {
-                dst[x] = box_half_to_float(((const uint16_t*)line)[x]);
-            }
-        } else {
-            ecs_os_memcpy(dst, line, (ecs_size_t)row);
-        }
-    }
-
-    if (mapped) {
         wgpuBufferUnmap(staging);
     }
 

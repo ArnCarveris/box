@@ -41,6 +41,76 @@ typedef struct box_render_grass_blade_t {
     int32_t level;              /**< Level of detail it is drawn with */
 } box_render_grass_blade_t;
 
+/** Copy a region of one layer of a mip of a texture into floats, waiting for the copy: straight
+ * into a mappable buffer, converted from the format of the texels row by row.
+ *
+ * @param gpu The backend
+ * @param texture The texture, with CopySrc usage
+ * @param mip The mip
+ * @param origin Texel and layer of the region
+ * @param width Width of the region
+ * @param height Height of the region
+ * @param format Format of the texture: RGBA16Float, R32Float or RGBA32Float
+ * @param out Receives width * height floats per channel, texel by texel, row by row
+ * @return Whether the texels were copied
+ */
+static inline bool box_gpu_read_texture(
+    box_gpu_t *gpu,
+    WGPUTexture texture,
+    uint32_t mip,
+    WGPUOrigin3D origin,
+    uint32_t width,
+    uint32_t height,
+    WGPUTextureFormat format,
+    float *out)
+{
+    bool half = format == WGPUTextureFormat_RGBA16Float;
+    uint32_t channels = format == WGPUTextureFormat_R32Float ? 1 : 4;
+    uint32_t row = width * channels * (half ? 2u : 4u), x, y;
+    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
+    ecs_assert(half || format == WGPUTextureFormat_R32Float ||
+        format == WGPUTextureFormat_RGBA32Float, ECS_INVALID_PARAMETER,
+        "box_gpu_read_texture reads RGBA16Float, R32Float and RGBA32Float");
+    WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
+        .size = (uint64_t)stride * height
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    box_gpu_encoder_copy_texture_to_buffer(encoder,
+        &(WGPUTexelCopyTextureInfo){
+            .texture = texture,
+            .mipLevel = mip,
+            .origin = origin,
+            .aspect = WGPUTextureAspect_All
+        },
+        &(WGPUTexelCopyBufferInfo){
+            .layout = { .bytesPerRow = stride, .rowsPerImage = height },
+            .buffer = staging
+        },
+        &(WGPUExtent3D){ width, height, 1 });
+    box_gpu_submit(gpu, encoder);
+    const uint8_t *mapped = box_gpu_map_wait(gpu, staging, (uint64_t)stride * height);
+    for (y = 0; mapped && y < height; y ++) {
+        const void *line = mapped + (size_t)y * stride;
+        float *dst = out + (size_t)y * width * channels;
+        if (half) {
+            for (x = 0; x < width * channels; x ++) {
+                dst[x] = box_half_to_float(((const uint16_t*)line)[x]);
+            }
+        } else {
+            ecs_os_memcpy(dst, line, (ecs_size_t)row);
+        }
+    }
+
+    if (mapped) {
+        wgpuBufferUnmap(staging);
+    }
+
+    wgpuBufferRelease(staging);
+
+    return mapped != NULL;
+}
+
 /** Get the bytes of a buffer the GPU backend of a world created for a handle.
  *
  * Only call this when the main thread renders (RenderSettings.main_thread), after
