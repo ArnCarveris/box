@@ -438,25 +438,25 @@ void TerrainMaterial_mask_matches_graph(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
     for (i = 0; i < count; i ++) {
-        test_assert(tiles[i]->masks != 0);
-        ecs_add(world, tiles[i]->masks, TextureReadback);
-        ecs_add(world, tiles[i]->coarse, TextureReadback);
+        test_assert(tiles[i]->shape.masks != 0);
+        ecs_add(world, tiles[i]->shape.masks, TextureReadback);
+        ecs_add(world, tiles[i]->shape.coarse, TextureReadback);
     }
 
     tm_settle(world, terrain);
     tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
-        if (t->level != 0 || !ecs_has(world, t->masks, TextureReadback)) {
+        if (t->shape.level != 0 || !ecs_has(world, t->shape.masks, TextureReadback)) {
             continue;
         }
 
         // Level 0 reads the node as it is; the coarse masks are a blur of a linear field,
         // which keeps it
-        tm_readback_wait(world, t->masks);
-        tm_readback_wait(world, t->coarse);
-        tm_compare_linear(world, t->masks, 1.5f / 255.0f);
-        tm_compare_linear(world, t->coarse, 3.0f / 255.0f);
+        tm_readback_wait(world, t->shape.masks);
+        tm_readback_wait(world, t->shape.coarse);
+        tm_compare_linear(world, t->shape.masks, 1.5f / 255.0f);
+        tm_compare_linear(world, t->shape.coarse, 3.0f / 255.0f);
         checked ++;
     }
 

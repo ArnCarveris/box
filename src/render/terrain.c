@@ -504,7 +504,7 @@ static int32_t box_render_terrain_index(
 
     for (i = 0; i < tiles; i ++) {
         const box_terrain_tile_t *tile = list[i];
-        int32_t l = tile->level;
+        int32_t l = tile->shape.level;
         if (!tile->drawn || l < 0 || l >= BOX_TERRAIN_LEVELS) {
             continue;
         }
@@ -519,10 +519,10 @@ static int32_t box_render_terrain_index(
             levels = l + 1;
         }
 
-        lo[l][0] = tile->ix < lo[l][0] ? tile->ix : lo[l][0];
-        lo[l][1] = tile->iz < lo[l][1] ? tile->iz : lo[l][1];
-        hi[l][0] = tile->ix > hi[l][0] ? tile->ix : hi[l][0];
-        hi[l][1] = tile->iz > hi[l][1] ? tile->iz : hi[l][1];
+        lo[l][0] = tile->shape.ix < lo[l][0] ? tile->shape.ix : lo[l][0];
+        lo[l][1] = tile->shape.iz < lo[l][1] ? tile->shape.iz : lo[l][1];
+        hi[l][0] = tile->shape.ix > hi[l][0] ? tile->shape.ix : hi[l][0];
+        hi[l][1] = tile->shape.iz > hi[l][1] ? tile->shape.iz : hi[l][1];
     }
 
     if (!levels) {
@@ -556,15 +556,15 @@ static int32_t box_render_terrain_index(
 
     for (i = 0; i < tiles; i ++) {
         const box_terrain_tile_t *tile = list[i];
-        int32_t l = tile->level;
+        int32_t l = tile->shape.level;
         if (!tile->drawn || l < 0 || l >= levels) {
             continue;
         }
 
         int32_t nx = hi[l][0] - lo[l][0] + 1;
         uint32_t cell = r[7 + 4 * l] +
-            (uint32_t)((tile->iz - lo[l][1]) * nx + (tile->ix - lo[l][0]));
-        r[cell] = (uint32_t)tile->slot + 1u;
+            (uint32_t)((tile->shape.iz - lo[l][1]) * nx + (tile->shape.ix - lo[l][0]));
+        r[cell] = (uint32_t)tile->shape.slot + 1u;
     }
 
     result = count;
@@ -759,21 +759,22 @@ static void box_render_terrain_sample_build(
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, e, &count);
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *tile = tiles[i];
-        int32_t x = tile->ix - w.first[tile->level][0], z = tile->iz - w.first[tile->level][1];
-        if (!tile->enabled || tile->level >= w.levels || x < 0 || z < 0 || x >= w.cells ||
+        level = tile->shape.level;
+        int32_t x = tile->shape.ix - w.first[level][0], z = tile->shape.iz - w.first[level][1];
+        if (!tile->enabled || level >= w.levels || x < 0 || z < 0 || x >= w.cells ||
             z >= w.cells)
         {
             continue;
         }
 
-        if (!box_textures_handle(t, tile->texture) || !mesh) {
+        if (!box_textures_handle(t, tile->shape.texture) || !mesh) {
             c->complete = false;
             continue;
         }
 
         s->mesh = mesh;
-        grid[(uint32_t)tile->level * cells + (uint32_t)(z * w.cells + x)] =
-            (uint32_t)tile->slot + 1u;
+        grid[(uint32_t)level * cells + (uint32_t)(z * w.cells + x)] =
+            (uint32_t)tile->shape.slot + 1u;
     }
 
 done:

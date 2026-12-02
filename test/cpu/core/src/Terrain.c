@@ -60,7 +60,7 @@ static void tt_ready(
     int32_t count, i;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
-        ecs_set(world, tiles[i]->texture, TextureStatus, {
+        ecs_set(world, tiles[i]->shape.texture, TextureStatus, {
             .state = TextureReady, .revision = 1 });
     }
 }
@@ -80,11 +80,11 @@ static void tt_masks_ready(
     int32_t count, i;
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     for (i = 0; i < count; i ++) {
-        test_assert(tiles[i]->masks != 0);
-        test_assert(tiles[i]->coarse != 0);
-        ecs_set(world, tiles[i]->masks, TextureStatus, {
+        test_assert(tiles[i]->shape.masks != 0);
+        test_assert(tiles[i]->shape.coarse != 0);
+        ecs_set(world, tiles[i]->shape.masks, TextureStatus, {
             .state = ready ? TextureReady : TextureLoading, .revision = ready });
-        ecs_set(world, tiles[i]->coarse, TextureStatus, {
+        ecs_set(world, tiles[i]->shape.coarse, TextureStatus, {
             .state = ready ? TextureReady : TextureLoading, .revision = ready });
     }
 }
@@ -120,8 +120,8 @@ static double tt_distance(
     double x,
     double z)
 {
-    double size = TT_TILE * (double)(1 << t->level);
-    double x0 = t->ix * size, z0 = t->iz * size;
+    double size = TT_TILE * (double)(1 << t->shape.level);
+    double x0 = t->shape.ix * size, z0 = t->shape.iz * size;
     double dx = fmax(fmax(x0 - x, x - (x0 + size)), 0.0);
     double dz = fmax(fmax(z0 - z, z - (z0 + size)), 0.0);
 
@@ -141,13 +141,13 @@ static void tt_expect_disjoint(
     for (i = 0; i < count; i ++) {
         for (j = 0; j < count; j ++) {
             const box_terrain_tile_t *a = tiles[i], *b = tiles[j];
-            if (i == j || !a->drawn || !b->drawn || a->level < b->level) {
+            if (i == j || !a->drawn || !b->drawn || a->shape.level < b->shape.level) {
                 continue;
             }
 
-            int32_t shift = a->level - b->level;
-            int32_t bx = b->ix >> shift, bz = b->iz >> shift;
-            test_assert(!(bx == a->ix && bz == a->iz));
+            int32_t shift = a->shape.level - b->shape.level;
+            int32_t bx = b->shape.ix >> shift, bz = b->shape.iz >> shift;
+            test_assert(!(bx == a->shape.ix && bz == a->shape.iz));
         }
     }
 }
@@ -166,7 +166,7 @@ void Terrain_budget_nearest_first(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_int(count, 6);
     for (i = 0; i < count; i ++) {
-        test_int(tiles[i]->level, 0);
+        test_int(tiles[i]->shape.level, 0);
         test_assert(tt_distance(tiles[i], 0, 0) <= TT_TILE);
         test_bool(tiles[i]->drawn, false);
         test_bool(tiles[i]->enabled, false);
@@ -189,13 +189,13 @@ void Terrain_levels_follow_ranges(void) {
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
         double d = tt_distance(t, 0, 0);
-        levels[t->level] ++;
-        if (t->level > 0) {
-            test_assert(d >= TT_RANGE * (double)(1 << (t->level - 1)));
+        levels[t->shape.level] ++;
+        if (t->shape.level > 0) {
+            test_assert(d >= TT_RANGE * (double)(1 << (t->shape.level - 1)));
         }
 
-        test_assert(d < TT_RANGE * (double)(1 << t->level) +
-            TT_TILE * (double)(1 << t->level) * 1.5);
+        test_assert(d < TT_RANGE * (double)(1 << t->shape.level) +
+            TT_TILE * (double)(1 << t->shape.level) * 1.5);
     }
 
     for (i = 0; i < 4; i ++) {
@@ -213,20 +213,20 @@ void Terrain_tile_graph_window(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_int(count, 1);
     const box_terrain_tile_t *t = tiles[0];
-    const TextureGraph *graph = ecs_get(world, t->texture, TextureGraph);
+    const TextureGraph *graph = ecs_get(world, t->shape.texture, TextureGraph);
     test_assert(graph != NULL);
-    ecs_entity_t container = ecs_get_target(world, t->texture, EcsChildOf, 0);
+    ecs_entity_t container = ecs_get_target(world, t->shape.texture, EcsChildOf, 0);
     test_assert(container != 0);
     test_assert(container != terrain);
-    test_int(ecs_get_target(world, t->rough, EcsChildOf, 0), container);
+    test_int(ecs_get_target(world, t->shape.rough, EcsChildOf, 0), container);
     test_int(graph->output, ecs_get(world, terrain, Terrain)->height);
     test_int(graph->domain, DomainWorld);
     test_int(graph->format, GraphFloat);
     test_int(graph->width, 17 + 2 * BOX_TERRAIN_BORDER);
     test_int(graph->height, 17 + 2 * BOX_TERRAIN_BORDER);
     double cell = TT_TILE / 16.0;
-    test_flt(graph->window.x, t->ix * TT_TILE - 2 * cell);
-    test_flt(graph->window.z, t->iz * TT_TILE - 2 * cell);
+    test_flt(graph->window.x, t->shape.ix * TT_TILE - 2 * cell);
+    test_flt(graph->window.z, t->shape.iz * TT_TILE - 2 * cell);
     test_flt(graph->window.width, (float)(cell * 20));
     test_flt(graph->window.depth, (float)(cell * 20));
     ecs_fini(world);
@@ -243,12 +243,12 @@ void Terrain_tile_shape(void) {
     box_surface_data_t surface;
     vec3 min, max;
     test_int(t->shape.terrain, terrain);
-    test_int(t->shape.texture, t->texture);
+    test_int(t->shape.texture, t->shape.texture);
     test_int(t->shape.resolution, n);
     test_flt(t->shape.size, TT_TILE);
     box_terrain_tile_surface(&t->shape, &surface, min, max);
     test_flt(surface.p[0][0], BOX_TERRAIN_SURFACE);
-    test_flt(surface.p[1][0], (float)t->slot);
+    test_flt(surface.p[1][0], (float)t->shape.slot);
     test_flt(surface.p[1][1], (float)(box_terrain_row_bytes(n) / 4));
     test_flt(surface.p[1][2], (float)(n + 2 * BOX_TERRAIN_BORDER));
     test_flt(surface.p[1][3], (float)n);
@@ -265,8 +265,8 @@ void Terrain_tile_shape(void) {
     test_int(mesh->index_count, (n - 1) * (n - 1) * 6 + 4 * (n - 1) * 6);
     test_int(mesh->surface_asset_count, 1);
     box_mesh_cache_release(cache, handle);
-    test_flt(t->position[0], (t->ix + 0.5f) * TT_TILE);
-    test_flt(t->position[2], (t->iz + 0.5f) * TT_TILE);
+    test_flt(t->position[0], (t->shape.ix + 0.5f) * TT_TILE);
+    test_flt(t->position[2], (t->shape.iz + 0.5f) * TT_TILE);
     test_int(ecs_count_id(world, ecs_id(TerrainTile)), 0);
     ecs_fini(world);
 }
@@ -314,7 +314,7 @@ void Terrain_coarse_kept_until_ready(void) {
     bool covered = false;
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
-        covered |= t->drawn && t->level > 0 && tt_distance(t, 200, 0) == 0.0;
+        covered |= t->drawn && t->shape.level > 0 && tt_distance(t, 200, 0) == 0.0;
         test_bool(t->drawn && !t->ready, false);
     }
 
@@ -329,7 +329,7 @@ void Terrain_coarse_kept_until_ready(void) {
     tiles = box_terrain_tiles(world, terrain, &count);
     bool fine = false;
     for (i = 0; i < count; i ++) {
-        fine |= tiles[i]->drawn && tiles[i]->level == 0 && tt_distance(tiles[i], 200, 0) == 0.0;
+        fine |= tiles[i]->drawn && tiles[i]->shape.level == 0 && tt_distance(tiles[i], 200, 0) == 0.0;
         test_bool(tiles[i]->wanted || tiles[i]->keep, true);
     }
 
@@ -428,9 +428,9 @@ void Terrain_far_tiles(void) {
     test_assert(count > 0);
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
-        double size = TT_TILE * (double)(1 << t->level);
-        test_assert(t->position[0] == (t->ix + 0.5) * size);
-        test_assert(t->position[2] == (t->iz + 0.5) * size);
+        double size = TT_TILE * (double)(1 << t->shape.level);
+        test_assert(t->position[0] == (t->shape.ix + 0.5) * size);
+        test_assert(t->position[2] == (t->shape.iz + 0.5) * size);
         test_assert(t->position[0] > 4194304.0 - 4096 && t->position[2] < -2097152.0 + 4096);
         test_bool(t->drawn, true);
     }
@@ -475,11 +475,11 @@ void Terrain_bounded_extent(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
     for (i = 0; i < count; i ++) {
-        double size = TT_TILE * (double)(1 << tiles[i]->level);
-        test_assert(tiles[i]->ix * size < 40.0);
-        test_assert((tiles[i]->ix + 1) * size > -40.0);
-        test_assert(tiles[i]->iz * size < 40.0);
-        test_assert((tiles[i]->iz + 1) * size > -40.0);
+        double size = TT_TILE * (double)(1 << tiles[i]->shape.level);
+        test_assert(tiles[i]->shape.ix * size < 40.0);
+        test_assert((tiles[i]->shape.ix + 1) * size > -40.0);
+        test_assert(tiles[i]->shape.iz * size < 40.0);
+        test_assert((tiles[i]->shape.iz + 1) * size > -40.0);
         test_bool(tiles[i]->shape.bounded, true);
     }
 
@@ -495,7 +495,7 @@ void Terrain_remove_deletes_tiles(void) {
     test_int(count, 4);
     ecs_entity_t entities[4];
     for (i = 0; i < count; i ++) {
-        entities[i] = tiles[i]->texture;
+        entities[i] = tiles[i]->shape.texture;
     }
 
     ecs_remove(world, terrain, Terrain);
@@ -546,15 +546,15 @@ void Terrain_masks_graph_windows(void) {
     bool coarse_level = false;
     for (i = 0; i < count; i ++) {
         const box_terrain_tile_t *t = tiles[i];
-        const TextureGraph *heights = ecs_get(world, t->texture, TextureGraph);
-        const TextureGraph *fine = ecs_get(world, t->masks, TextureGraph);
-        const TextureGraph *coarse = ecs_get(world, t->coarse, TextureGraph);
+        const TextureGraph *heights = ecs_get(world, t->shape.texture, TextureGraph);
+        const TextureGraph *fine = ecs_get(world, t->shape.masks, TextureGraph);
+        const TextureGraph *coarse = ecs_get(world, t->shape.coarse, TextureGraph);
         test_assert(fine != NULL);
         test_assert(coarse != NULL);
-        ecs_entity_t container = ecs_get_target(world, t->texture, EcsChildOf, 0);
+        ecs_entity_t container = ecs_get_target(world, t->shape.texture, EcsChildOf, 0);
         test_assert(container != 0);
-        test_int(ecs_get_target(world, t->masks, EcsChildOf, 0), container);
-        test_int(ecs_get_target(world, t->coarse, EcsChildOf, 0), container);
+        test_int(ecs_get_target(world, t->shape.masks, EcsChildOf, 0), container);
+        test_int(ecs_get_target(world, t->shape.coarse, EcsChildOf, 0), container);
         test_int(fine->format, GraphLinear);
         test_int(coarse->format, GraphLinear);
         test_int(fine->domain, DomainWorld);
@@ -574,13 +574,13 @@ void Terrain_masks_graph_windows(void) {
         test_flt(coarse->window.depth, heights->window.depth);
 
         // Level 0 reads the masks node, the levels above through a TexBlur of a level
-        test_int(fine->output, box_terrain_mask_node(world, terrain, t->level));
-        test_int(coarse->output, box_terrain_mask_node(world, terrain, t->level + 1));
-        if (t->level == 0) {
+        test_int(fine->output, box_terrain_mask_node(world, terrain, t->shape.level));
+        test_int(coarse->output, box_terrain_mask_node(world, terrain, t->shape.level + 1));
+        if (t->shape.level == 0) {
             test_int(fine->output, masks);
         } else {
             const TexBlur *blur = ecs_get(world, fine->output, TexBlur);
-            double cell = TT_TILE * (double)(1 << t->level) / (double)(n - 1);
+            double cell = TT_TILE * (double)(1 << t->shape.level) / (double)(n - 1);
             test_assert(blur != NULL);
             test_int(blur->input, masks);
             test_flt(blur->radius, (float)(1.5 * cell));
@@ -685,8 +685,8 @@ void Terrain_masks_change_remakes_tiles(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_int(count, 4);
     for (i = 0; i < count; i ++) {
-        test_int(tiles[i]->masks, 0);
-        test_int(tiles[i]->coarse, 0);
+        test_int(tiles[i]->shape.masks, 0);
+        test_int(tiles[i]->shape.coarse, 0);
     }
 
     test_int(box_terrain_mask_node(world, terrain, 1), 0);
@@ -696,8 +696,8 @@ void Terrain_masks_change_remakes_tiles(void) {
     test_int(count, 4);
     test_int(ecs_get(world, terrain, TerrainStatus)->created, 8);
     for (i = 0; i < count; i ++) {
-        test_assert(tiles[i]->masks != 0);
-        test_assert(tiles[i]->coarse != 0);
+        test_assert(tiles[i]->shape.masks != 0);
+        test_assert(tiles[i]->shape.coarse != 0);
     }
 
     ecs_fini(world);
@@ -737,11 +737,11 @@ void Terrain_sample_window_covers_drawn(void) {
             continue;
         }
 
-        int32_t x = t->ix - w.first[t->level][0], z = t->iz - w.first[t->level][1];
+        int32_t x = t->shape.ix - w.first[t->shape.level][0], z = t->shape.iz - w.first[t->shape.level][1];
         test_assert(x >= 0 && x < w.cells);
         test_assert(z >= 0 && z < w.cells);
-        test_flt(t->shape.morph[0], w.morph[t->level][0]);
-        test_flt(t->shape.morph[1], w.morph[t->level][1]);
+        test_flt(t->shape.morph[0], w.morph[t->shape.level][0]);
+        test_flt(t->shape.morph[1], w.morph[t->shape.level][1]);
     }
 
     ecs_fini(world);
@@ -912,7 +912,7 @@ void Terrain_readback_updates(void) {
     box_terrain_tile_t *const *tiles = box_terrain_tiles(world, terrain, &count);
     test_assert(count > 0);
     test_bool(tiles[0]->measured, false);
-    ecs_entity_t textures[2] = { tiles[0]->texture, tiles[0]->rough };
+    ecs_entity_t textures[2] = { tiles[0]->shape.texture, tiles[0]->shape.rough };
     for (k = 0; k < 2; k ++) {
         float *data = ecs_os_malloc_n(float, 4);
         data[0] = 2;

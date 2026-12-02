@@ -81,17 +81,6 @@ extern ECS_COMPONENT_DECLARE(TerrainTile);
 typedef struct box_terrain_tile_t {
     TerrainTile shape;      /**< What the renderer draws */
     double position[3];     /**< World position of the center of the tile */
-    ecs_entity_t texture;   /**< Entity with the TextureGraph of the heights, a child of the
-                             *   container of the tiles */
-    ecs_entity_t masks;     /**< Entity with the TextureGraph of the masks, 0 for none */
-    ecs_entity_t coarse;    /**< Entity with the TextureGraph of the masks of the next coarser
-                             *   level, 0 for none */
-    ecs_entity_t rough;     /**< Entity with the TextureGraph of the heights of the next coarser
-                             *   level */
-    int32_t level;          /**< Level of detail */
-    int32_t ix;             /**< Column in the grid of its level */
-    int32_t iz;             /**< Row in the grid of its level */
-    int32_t slot;           /**< Slot of its heights */
     double distance;        /**< Distance to the nearest focus when it was last wanted */
     float low;              /**< Lowest of its heights and rough heights once measured */
     float high;             /**< Highest of its heights and rough heights once measured */
