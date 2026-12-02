@@ -429,7 +429,7 @@ static void BoxRenderExtractFogVolumes(
             const box_fog_volume_t *f = &fogs[j];
             bool unbounded = f->record.shape == (uint32_t)FogVolumeUnbounded;
             if (f->scene != v->scene || (!unbounded && !box_render_frustum_sees(&v->frustum,
-                f->record.center, 0, ECS_CONST_CAST(vec4*, f->record.axes), f->record.extent)))
+                f->record.center, 0, f->record.axes, f->record.extent)))
             {
                 continue;
             }
