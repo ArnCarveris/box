@@ -79,29 +79,23 @@ box_transition_box_shadow_t* box_transitions_box_shadow_of(
         (int32_t)*found - 1) : NULL;
 }
 
-/** Get the packet data offset of the transform of a slot of a dynamic_transform batch that
- * uploaded its run into this packet.
- *
- * @param d The state of the batches
- * @param p The packet
- * @param batch Index of the batch
- * @param slot The slot
- * @param out Receives the offset
- * @return Whether the batch uploaded the transform of the slot
- */
-static bool box_transition_transform_data(
+box_draw_batch_t* box_transitions_transform_data(
     box_render_draws_t *d,
     const box_render_packet_t *p,
     int32_t batch,
     int32_t slot,
     uint32_t *out)
 {
-    box_draw_batch_t *b = batch >= 0 && batch < ecs_vec_count(&d->batches)
+    box_draw_batch_t *result = batch >= 0 && batch < ecs_vec_count(&d->batches)
         ? box_draws_batch(d, batch) : NULL;
-    bool result = b && b->alive && b->key.dynamic_transform && b->transform_frame == p->frame &&
-        slot >= 0 && slot < ecs_vec_count(&b->transforms);
-    if (result) {
-        *out = b->transform_data + (uint32_t)slot * (uint32_t)sizeof(box_render_transform_t);
+    if (!result || !result->alive || !result->key.dynamic_transform ||
+        result->transform_frame != p->frame || slot < 0 ||
+        slot >= ecs_vec_count(&result->transforms))
+    {
+        result = NULL;
+    } else {
+        *out = result->transform_data +
+            (uint32_t)slot * (uint32_t)sizeof(box_render_transform_t);
     }
 
     return result;
@@ -126,7 +120,7 @@ void box_transitions_send_box_shadows(
             ? ecs_get(world, item->entity, BoxShadowSlot) : NULL;
         if (!bs || bs->batch < 0 ||
             !box_transitions_shading_data(d, p, bs->batch, bs->slot, &shading) ||
-            !box_transition_transform_data(d, p, bs->batch, bs->slot, &transform))
+            !box_transitions_transform_data(d, p, bs->batch, bs->slot, &transform))
         {
             continue;
         }

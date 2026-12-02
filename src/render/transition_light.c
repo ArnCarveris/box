@@ -25,10 +25,8 @@ static bool box_transition_light_runs(
     double time)
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
-    const box_transition_slot_t *slot = n ? box_transitions_slot(n, component) : NULL;
 
-    return slot && slot->present && (slot->leaving ||
-        box_render_transition_running(slot->start, slot->delay, slot->duration, time));
+    return n && box_transitions_slot_runs(n, component, time);
 }
 
 /** Get the slot of a component of a node.
@@ -160,41 +158,20 @@ static bool box_transition_light_reads(
         ecs_table_has_id(world, table, ecs_id(DirectionalLight));
 }
 
-/** Add the lights of the entity of a node and of its IsA instances, down every level.
+/** Add the lights of an entity, an action of box_transitions_each_instance.
  *
  * @param world The world
  * @param s The state of the extract
- * @param e The entity of the node
- * @param time World time, the time of the packet
+ * @param e The entity
+ * @param ctx World time, the time of the packet, a double
  */
-static void box_transition_light_walk(
-    const ecs_world_t *world,
+static void box_transition_light_visit(
+    ecs_world_t *world,
     box_render_transitions_t *s,
     ecs_entity_t e,
-    double time)
+    void *ctx)
 {
-    int32_t i;
-    ecs_vec_clear(&s->instances);
-    *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = e;
-    while (ecs_vec_count(&s->instances)) {
-        ecs_entity_t cur = *ecs_vec_last_t(&s->instances, ecs_entity_t);
-        ecs_vec_remove_last(&s->instances);
-        box_transition_light_add(world, s, cur, time);
-        ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, cur));
-        while (ecs_each_next(&it)) {
-            bool reads = box_transition_light_reads(world, s, it.table);
-            if (!reads && !ecs_table_has_flags(it.table, EcsTableHasTraversable)) {
-                continue;
-            }
-
-            for (i = 0; i < it.count; i ++) {
-                ecs_entity_t inst = it.entities[i];
-                if (reads || ecs_id_in_use(world, ecs_pair(EcsIsA, inst))) {
-                    *ecs_vec_append_t(NULL, &s->instances, ecs_entity_t) = inst;
-                }
-            }
-        }
-    }
+    box_transition_light_add(world, s, e, *(const double*)ctx);
 }
 
 void box_transitions_lights(
@@ -222,7 +199,9 @@ void box_transitions_lights(
                 p->time)) &&
             ecs_is_alive(world, node->entity))
         {
-            box_transition_light_walk(world, s, node->entity, p->time);
+            double time = p->time;
+            box_transitions_each_instance(world, s, node->entity, box_transition_light_reads,
+                box_transition_light_visit, &time);
         }
     }
 }

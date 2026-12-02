@@ -243,6 +243,79 @@ bool box_transitions_opts(
     const TransitionSpec *spec,
     bool remove);
 
+/** Whether the instances of a table take part in a walk of IsA instances.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param table A table of IsA instances
+ * @return Whether the walk visits its entities
+ */
+typedef bool (*box_transitions_table_filter_t)(
+    const ecs_world_t *world,
+    const box_render_transitions_t *s,
+    const ecs_table_t *table);
+
+/** What a walk of IsA instances does with each entity it visits.
+ *
+ * @param world The world
+ * @param s The state of the extract
+ * @param e The entity
+ * @param ctx The context of the walk
+ */
+typedef void (*box_transitions_instance_action_t)(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    ecs_entity_t e,
+    void *ctx);
+
+/** Visit an entity and its IsA instances, down every level. The instances of a table the filter
+ * rejects are visited only when they are IsA bases themselves, so the walk reaches their
+ * instances.
+ *
+ * @param world The world
+ * @param s The state of the extract, whose instances vector holds the walk
+ * @param e The entity
+ * @param filter The tables whose instances are visited, NULL for every table
+ * @param action What to do with each visited entity
+ * @param ctx The context of the action
+ */
+void box_transitions_each_instance(
+    ecs_world_t *world,
+    box_render_transitions_t *s,
+    ecs_entity_t e,
+    box_transitions_table_filter_t filter,
+    box_transitions_instance_action_t action,
+    void *ctx);
+
+/** Check whether the slot of a component of a node runs or leaves at a time.
+ *
+ * @param node The node
+ * @param component The component
+ * @param time World time, the time of the packet
+ * @return Whether the resolver renders a value other than the target, or the node leaves it
+ */
+bool box_transitions_slot_runs(
+    const box_transition_node_t *node,
+    box_render_transition_component_t component,
+    double time);
+
+/** Get the packet data offset of the transform of a slot of a dynamic_transform batch that
+ * uploaded its run into this packet.
+ *
+ * @param d The state of the batches
+ * @param p The packet
+ * @param batch Index of the batch
+ * @param slot The slot
+ * @param out Receives the offset
+ * @return The batch when it uploaded the transform of the slot, else NULL
+ */
+box_draw_batch_t* box_transitions_transform_data(
+    box_render_draws_t *d,
+    const box_render_packet_t *p,
+    int32_t batch,
+    int32_t slot,
+    uint32_t *out);
+
 /** Get the slot of a component of a node.
  *
  * @param node The node

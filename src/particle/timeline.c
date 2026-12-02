@@ -9,55 +9,6 @@
 #include "simulate.h"
 #include <math.h>
 
-/** Evaluate a curve of a ParticleTimeline with the curve module, exactly at its time; a curve
- * without keys or a bad one, also one with max_keys, which its validate hook logged, is 1.
- *
- * With loop the curve loops over a period of 1, so a Catmull-Rom curve from 0 to 1 takes its
- * end neighbours across the wrap.
- *
- * @param curve The curve, its times from 0 to 1 of the period
- * @param loop Whether the curve repeats every period
- * @param t The time over the period, 0 to 1
- * @return The value
- */
-static float box_particle_timeline_curve(
-    const ParticleCurve *curve,
-    bool loop,
-    float t)
-{
-    Curve view = { .kind = curve->kind, .keys = curve->keys };
-    float result = 1.0f;
-    if (ecs_vec_count(&curve->keys) && box_particle_timeline_curve_valid(curve)) {
-        result = box_curve_loop_value(&view, loop ? 1.0f : 0.0f, t, 1.0f);
-        result = isfinite(result) ? result : 1.0f;
-    }
-
-    return result;
-}
-
-/** Get the time over the period of a ParticleTimeline at a time of the playback clock: its
- * fraction of the period with loop, else up to 1 where it holds.
- *
- * @param timeline The timeline
- * @param period Its period in microseconds, above 0
- * @param time Microseconds of the playback clock
- * @return The time over the period, 0 to 1
- */
-static float box_particle_timeline_t(
-    const ParticleTimeline *timeline,
-    uint64_t period,
-    uint64_t time)
-{
-    float result;
-    if (timeline->loop) {
-        result = (float)((double)(time % period) / (double)period);
-    } else {
-        result = time >= period ? 1.0f : (float)((double)time / (double)period);
-    }
-
-    return result;
-}
-
 /** Most sign changes of the cubic of a span the area of a rate curve looks for */
 #define BOX_PARTICLE_TIMELINE_STEPS (32)
 
@@ -168,7 +119,7 @@ double box_particle_timeline_seconds(
     double result = delta, seconds;
     Curve view;
     if (!period || !ecs_vec_count(&timeline->rate.keys) ||
-        !box_particle_timeline_curve_valid(&timeline->rate))
+        !box_particle_clock_curve_valid(&timeline->rate))
     {
         goto done;
     }
@@ -177,8 +128,8 @@ double box_particle_timeline_seconds(
     seconds = (double)period * 1e-6;
     if (timeline->loop) {
         uint64_t n0 = t0 / period, n1 = t1 / period;
-        float f0 = box_particle_timeline_t(timeline, period, t0);
-        float f1 = box_particle_timeline_t(timeline, period, t1);
+        float f0 = box_particle_clock_t(timeline->loop, period, t0);
+        float f1 = box_particle_clock_t(timeline->loop, period, t1);
         if (n0 == n1) {
             result = box_particle_timeline_area(&view, 1.0f, f0, f1);
         } else {
@@ -189,8 +140,8 @@ double box_particle_timeline_seconds(
 
         result *= seconds;
     } else {
-        float f0 = box_particle_timeline_t(timeline, period, t0);
-        float f1 = box_particle_timeline_t(timeline, period, t1);
+        float f0 = box_particle_clock_t(timeline->loop, period, t0);
+        float f1 = box_particle_clock_t(timeline->loop, period, t1);
         uint64_t h0 = t0 > period ? t0 : period, h1 = t1 > period ? t1 : period;
         result = box_particle_timeline_area(&view, 0.0f, f0, f1) * seconds;
         result += (double)glm_max(box_curve_value(&view, 1.0f, 1.0f), 0.0f) *
@@ -209,8 +160,8 @@ float box_particle_timeline_speed(
     uint64_t period = timeline ? box_particle_us(timeline->period) : 0;
     float result = 1.0f;
     if (period) {
-        result = box_particle_timeline_curve(&timeline->speed, timeline->loop,
-            box_particle_timeline_t(timeline, period, time));
+        result = box_particle_clock_curve(&timeline->speed, timeline->loop,
+            box_particle_clock_t(timeline->loop, period, time));
     }
 
     return result;
