@@ -52,7 +52,7 @@ prefab LandingDust {
   }
 }
 
-// Dust of a hard landing, when the bunny comes down faster than cfg.hardLandingVelocity
+// Dust of a hard landing, when the bunny comes down faster than BunnyConfig.hard_landing_velocity
 prefab HardLandingDust {
   particles {
     Position: {0, 0.08, 0}

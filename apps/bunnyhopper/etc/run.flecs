@@ -6,16 +6,18 @@
 using box.transform
 using bunnyhopper
 
+const cfg = BunnyConfig[BunnyConfig]
+
 // A component with named members keeps the members it does not name, so every member is named.
 // The bunny template follows the Bunny the systems write and blinks while the bunny is
 // invulnerable
 player {
-  Position: {-7, cfg.groundY, 0}
+  Position: {-7, cfg.ground_y, 0}
   Rotation: {0, 0, 0}
-  Bunny: {speed: cfg.initialSpeed, dead: false}
+  Bunny: {speed: cfg.initial_speed, dead: false}
   BunnyPlayer: {run_phase: 0}
   BunnyJump: {v: 0, jumps: 0}
-  BunnyLives: {lives_left: cfg.maxLives}
+  BunnyLives: {lives_left: cfg.max_lives}
   BunnyModel: {
     speed: player[Bunny].speed,
     dead: player[Bunny].dead,
@@ -29,8 +31,8 @@ carrots {}
 $ {
   BunnyGame: {
     carrots: 0,
-    max_lives: cfg.maxLives,
-    speed: cfg.initialSpeed,
+    max_lives: cfg.max_lives,
+    speed: cfg.initial_speed,
     distance_since_spawn: 0,
     next_spawn_distance: 6,
     seed: cfg.seed,
