@@ -5,7 +5,6 @@
  */
 
 #include "controllers.h"
-#include "../render/render.h"
 #include <math.h>
 
 /** Walking units per second of a constructed controller */

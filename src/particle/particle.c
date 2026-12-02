@@ -5,7 +5,6 @@
 
 #define BOX_PARTICLE_IMPL
 #include <box.h>
-#include "../render/render.h"
 #include "../render/particles.h"
 #include "effect.h"
 #include "curves.h"

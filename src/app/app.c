@@ -9,7 +9,6 @@
 #include "watch.h"
 #include "assign.h"
 #include "../jobs/jobs.h"
-#include "../render/render.h"
 #include "../transform/transform_version.h"
 #include "../audio/output.h"
 #include <math.h>

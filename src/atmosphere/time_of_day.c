@@ -7,7 +7,6 @@
  */
 
 #include "atmosphere.h"
-#include "../render/render.h"
 #include <math.h>
 
 /** Days in the year of the time of day */

@@ -13,7 +13,6 @@
 
 #include "index.h"
 #include "layout.h"
-#include "../render/render.h"
 #include "../geometry/mesh_cache.h"
 
 ECS_COMPONENT_DECLARE(SpatialProxy);

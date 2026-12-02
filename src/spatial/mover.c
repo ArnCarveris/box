@@ -8,7 +8,6 @@
  */
 
 #include "index.h"
-#include "../render/render.h"
 
 /** Members from which a mover keeps a tree over them, fewer are tested one by one */
 #define BOX_SPATIAL_MOVER_TREE (8)
