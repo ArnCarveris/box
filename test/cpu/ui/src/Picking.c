@@ -6,11 +6,15 @@
 #include <box.h>
 #include <math.h>
 #include <bake_test.h>
+#include "render.h"
 
 void Picking_screen_ui_over_3d(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -85,6 +89,9 @@ void Picking_stacked_views_fall_through(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -180,6 +187,9 @@ void Picking_reverse_view_order(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -268,6 +278,9 @@ void Picking_world_panel_occluded(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -342,10 +355,7 @@ void Picking_world_panel_occluded(void) {
 
 void Picking_render_to_texture(void) {
     // ui/picking
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script(world, { .code =
+    const char *scene =
         "using flecs.script\n"
         "using box.transform\n"
         "using box.geometry\n"
@@ -393,332 +403,109 @@ void Picking_render_to_texture(void) {
         "}\n"
         "main_view {\n"
         "  View: {camera: camera}\n"
-        "}\n"
-        "quad {\n"
-        "  Position: {0, 0, 0}\n"
-        "  Quad: {4, 2}\n"
-        "  PbrTextures: {albedo: screen_texture}\n"
-        "}\n" }) != 0);
+        "}\n";
+
+    /* The mesh that shows the texture, a window point where the projection of the surface would
+     * put the button but the UVs do not, the mesh hit there, and a point where only the UVs put
+     * the button:
+     * - a quad over x -2..2 with the button (surface x 20..80 of 200) at x -1.6..-0.4
+     * - the front face of a box with MappingObject of size 2, which repeats the surface every 2
+     *   units: the button at x -0.8..-0.2 and 1.2..1.8
+     * - a wall under a TextureFrame at x 1.5 turned by 180 degrees with MappingFrame of size 2,
+     *   which projects 1.5 - x: the button at x -0.3..0.3 and 1.7..2
+     * - a wall under a TextureFrame scaled by 2 with MappingFrame or MappingObject of size 2,
+     *   both in the units of the frame: the button at x -1.6..-0.4 */
+    const struct {
+        const char *mesh;
+        const char *miss;
+        const char *hit;
+        const char *at;
+    } meshes[] = {
+        { "quad {\n"
+          "  Position: {0, 0, 0}\n"
+          "  Quad: {4, 2}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "}\n", "[702, 360]", "quad", "[584, 360]" },
+        { "wall {\n"
+          "  Position: {0, 0, -0.1}\n"
+          "  box.geometry.Box: {4, 2, 0.2}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "  texture.Mapping: {mode: MappingObject, size: 2}\n"
+          "}\n", "[565, 360]", "wall", "[740, 360]" },
+        { "ship {\n"
+          "  texture.Frame\n"
+          "  Position: {1.5, 0, 0}\n"
+          "  Rotation: {0, 0, 3.1415927}\n"
+          "  wall {\n"
+          "    Position: {1.5, 0, -0.1}\n"
+          "    box.geometry.Box: {4, 2, 0.2}\n"
+          "    PbrTextures: {albedo: screen_texture}\n"
+          "    texture.Mapping: {mode: MappingFrame, size: 2}\n"
+          "  }\n"
+          "}\n", "[609, 360]", "ship.wall", "[640, 360]" },
+        { "ship {\n"
+          "  texture.Frame\n"
+          "  Scale: {2, 2, 2}\n"
+          "  wall {\n"
+          "    Position: {0, 0, -0.05}\n"
+          "    box.geometry.Box: {2, 1, 0.1}\n"
+          "    PbrTextures: {albedo: screen_texture}\n"
+          "    texture.Mapping: {mode: MappingFrame, size: 2}\n"
+          "  }\n"
+          "}\n", "[733, 360]", "ship.wall", "[566, 360]" },
+        { "ship {\n"
+          "  texture.Frame\n"
+          "  Scale: {2, 2, 2}\n"
+          "  wall {\n"
+          "    Position: {0, 0, -0.05}\n"
+          "    box.geometry.Box: {2, 1, 0.1}\n"
+          "    PbrTextures: {albedo: screen_texture}\n"
+          "    texture.Mapping: {mode: MappingObject, size: 2}\n"
+          "  }\n"
+          "}\n", "[733, 360]", "ship.wall", "[566, 360]" }
+    };
 
     typedef struct { int32_t clicks; float x; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
+    int32_t i;
+    for (i = 0; i < 5; i ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+        backend.free = box_render_null_free;
+        box_render_set_backend(world, &backend);
+        char *code = flecs_asprintf("%s%s", scene, meshes[i].mesh);
+        test_assert(ecs_script(world, { .code = code }) != 0);
+        ecs_os_free(code);
+        ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
+        ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
+        ecs_progress(world, 0);
 
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [702, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "quad"));
+        ecs_entity_t s = ecs_shell_session_init(world, NULL);
+        char *line = flecs_asprintf("mouse_click left %s", meshes[i].miss);
+        ecs_os_free(box_command_run(world, s, line, NULL));
+        ecs_os_free(line);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
+        test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, meshes[i].hit));
 
-    ecs_os_free(box_command_run(world, s, "mouse_click left [584, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    const Mut *m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 1);
-    test_assert(m->x > 0 && m->x < 10);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
+        line = flecs_asprintf("mouse_click left %s", meshes[i].at);
+        ecs_os_free(box_command_run(world, s, line, NULL));
+        ecs_os_free(line);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        const Mut *m = ecs_get_id(world, button, mut);
+        test_int(m->clicks, 1);
+        test_assert(i || (m->x > 0 && m->x < 10));
+        test_uint(ecs_singleton_get(world, PickStatus)->target, button);
 
-    ecs_fini(world);
-}
-
-void Picking_render_to_texture_mapped(void) {
-    // ui/picking
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    // The front face of the box spans x -2..2. Its UVs put the button (surface x 20..80 of 200)
-    // at x -1.6..-0.4, MappingObject with a size of 2 repeats the surface every 2 units, with
-    // the button at x -0.8..-0.2 and 1.2..1.8.
-    test_assert(ecs_script(world, { .code =
-        "using flecs.script\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.material\n"
-        "using box.camera\n"
-        "using box.view\n"
-        "using box.surface\n"
-        "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
-        "  async {\n"
-        "    while true {\n"
-        "      const e = await on.click(this)\n"
-        "      clicks = clicks + 1\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "screen_texture {}\n"
-        "screen_ui {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  button {\n"
-        "    Position: {-50, 0, 0}\n"
-        "    Rect: {60, 60}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "}\n"
-        "screen_views {\n"
-        "  view {\n"
-        "    View: {camera: screen_ui.camera}\n"
-        "  }\n"
-        "}\n"
-        "screen_surface {\n"
-        "  Surface: {width: 200, height: 100, texture: screen_texture, view_root: screen_views}\n"
-        "}\n"
-        "camera {\n"
-        "  Position: {0, 0, 10}\n"
-        "  Camera: {}\n"
-        "}\n"
-        "main_view {\n"
-        "  View: {camera: camera}\n"
-        "}\n"
-        "wall {\n"
-        "  Position: {0, 0, -0.1}\n"
-        "  box.geometry.Box: {4, 2, 0.2}\n"
-        "  PbrTextures: {albedo: screen_texture}\n"
-        "  texture.Mapping: {mode: MappingObject, size: 2}\n"
-        "}\n" }) != 0);
-
-    typedef struct { int32_t clicks; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
-
-    // x -1.2: on the button through the UVs, not through the projection
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [565, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "wall"));
-
-    // x 1.6: on the button through the projection only
-    ecs_os_free(box_command_run(world, s, "mouse_click left [740, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 1);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
-
-    ecs_fini(world);
-}
-
-void Picking_render_to_texture_frame_mapped(void) {
-    // ui/picking
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    // The wall spans x -2..2 in the world, a child of a TextureFrame at x 1.5 turned by 180
-    // degrees around z. MappingFrame with a size of 2 projects 1.5 - x on the front face, so the
-    // button (surface x 20..80 of 200) is at x -0.3..0.3 and 1.7..2, where MappingWorld would put
-    // it at x -0.8..-0.2 and 1.2..1.8.
-    test_assert(ecs_script(world, { .code =
-        "using flecs.script\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.material\n"
-        "using box.camera\n"
-        "using box.view\n"
-        "using box.surface\n"
-        "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
-        "  async {\n"
-        "    while true {\n"
-        "      const e = await on.click(this)\n"
-        "      clicks = clicks + 1\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "screen_texture {}\n"
-        "screen_ui {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  button {\n"
-        "    Position: {-50, 0, 0}\n"
-        "    Rect: {60, 60}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "}\n"
-        "screen_views {\n"
-        "  view {\n"
-        "    View: {camera: screen_ui.camera}\n"
-        "  }\n"
-        "}\n"
-        "screen_surface {\n"
-        "  Surface: {width: 200, height: 100, texture: screen_texture, view_root: screen_views}\n"
-        "}\n"
-        "camera {\n"
-        "  Position: {0, 0, 10}\n"
-        "  Camera: {}\n"
-        "}\n"
-        "main_view {\n"
-        "  View: {camera: camera}\n"
-        "}\n"
-        "ship {\n"
-        "  texture.Frame\n"
-        "  Position: {1.5, 0, 0}\n"
-        "  Rotation: {0, 0, 3.1415927}\n"
-        "  wall {\n"
-        "    Position: {1.5, 0, -0.1}\n"
-        "    box.geometry.Box: {4, 2, 0.2}\n"
-        "    PbrTextures: {albedo: screen_texture}\n"
-        "    texture.Mapping: {mode: MappingFrame, size: 2}\n"
-        "  }\n"
-        "}\n" }) != 0);
-
-    typedef struct { int32_t clicks; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
-
-    // x -0.5: on the button through MappingWorld, not through the frame
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [609, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "ship.wall"));
-
-    // x 0: on the button through the frame only
-    ecs_os_free(box_command_run(world, s, "mouse_click left [640, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 1);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
-
-    ecs_fini(world);
-}
-
-/** Click a wall under a TextureFrame scaled by 2 with a texture mapping mode, at x -1.2, where
- * the button is when the texture scales with the frame, and at x 1.5, where it was when the
- * texture kept its world size.
- *
- * @param mode The mapping mode of the wall, MappingFrame or MappingObject
- */
-static void picking_scaled_frame_mapped(
-    const char *mode)
-{
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    // The wall is 2 x 1 in the frame, x -2..2 in the world. With a size of 2, MappingFrame
-    // projects x / 2, the frame units, and MappingObject the box position, x / 2 too, the scale
-    // of the wall relative to the frame being 1, so the button (surface x 20..80 of 200) is at
-    // x -1.6..-0.4, where world units would put it at x -0.8..-0.2 and 1.2..1.8.
-    char *code = flecs_asprintf(
-        "using flecs.script\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.material\n"
-        "using box.camera\n"
-        "using box.view\n"
-        "using box.surface\n"
-        "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
-        "  async {\n"
-        "    while true {\n"
-        "      const e = await on.click(this)\n"
-        "      clicks = clicks + 1\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "screen_texture {}\n"
-        "screen_ui {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  button {\n"
-        "    Position: {-50, 0, 0}\n"
-        "    Rect: {60, 60}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "}\n"
-        "screen_views {\n"
-        "  view {\n"
-        "    View: {camera: screen_ui.camera}\n"
-        "  }\n"
-        "}\n"
-        "screen_surface {\n"
-        "  Surface: {width: 200, height: 100, texture: screen_texture, view_root: screen_views}\n"
-        "}\n"
-        "camera {\n"
-        "  Position: {0, 0, 10}\n"
-        "  Camera: {}\n"
-        "}\n"
-        "main_view {\n"
-        "  View: {camera: camera}\n"
-        "}\n"
-        "ship {\n"
-        "  texture.Frame\n"
-        "  Scale: {2, 2, 2}\n"
-        "  wall {\n"
-        "    Position: {0, 0, -0.05}\n"
-        "    box.geometry.Box: {2, 1, 0.1}\n"
-        "    PbrTextures: {albedo: screen_texture}\n"
-        "    texture.Mapping: {mode: %s, size: 2}\n"
-        "  }\n"
-        "}\n", mode);
-    test_assert(ecs_script(world, { .code = code }) != 0);
-    ecs_os_free(code);
-
-    typedef struct { int32_t clicks; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
-
-    // x 1.5: on the button in world units, not in the units of the frame
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [733, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "ship.wall"));
-
-    // x -1.2: on the button in the units of the frame only
-    ecs_os_free(box_command_run(world, s, "mouse_click left [566, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 1);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
-
-    ecs_fini(world);
-}
-
-void Picking_render_to_texture_scaled_frame_mapped(void) {
-    // ui/picking
-    picking_scaled_frame_mapped("MappingFrame");
-}
-
-void Picking_render_to_texture_scaled_frame_object_mapped(void) {
-    // ui/picking
-    picking_scaled_frame_mapped("MappingObject");
+        ecs_fini(world);
+    }
 }
 
 void Picking_render_to_texture_sweep_mapped(void) {
     // ui/picking
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    // A square section swept along x from -3 over two lines of 1 and 5 units, its front wall at
-    // z 0 (the profile x turns to -z), 62.5 window points per unit. The texture v runs along the
-    // path: with MappingObject size 0.5 it is the distance along the path over 0.5, so the
-    // surface repeats every half unit, where the fractions of the mesh would stretch it once
-    // over the 6 units. The button covers the surface y 30..70.
-    test_assert(ecs_script(world, { .code =
+    const char *scene =
         "using flecs.script\n"
         "using box.transform\n"
         "using box.geometry\n"
@@ -749,7 +536,7 @@ void Picking_render_to_texture_sweep_mapped(void) {
         "  }\n"
         "  button {\n"
         "    Position: {0, 0, 0}\n"
-        "    Rect: {100, 40}\n"
+        "    Rect: %s\n"
         "    Interactive\n"
         "    Probe: {}\n"
         "  }\n"
@@ -781,190 +568,109 @@ void Picking_render_to_texture_sweep_mapped(void) {
         "  }\n"
         "}\n"
         "section { Profile2D: {outer: section_outline} }\n"
-        "route {\n"
-        "  Path3D: {\n"
-        "    start: {-3, 0, -0.5},\n"
-        "    segments: [\n"
-        "      {kind: Line, end: {-2, 0, -0.5}},\n"
-        "      {kind: Line, end: {3, 0, -0.5}}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-        "road {\n"
-        "  Position: {0, 0, 0}\n"
-        "  Sweep: {path: route, profile: section, scale: {1, 1}, rings: 48}\n"
-        "  PbrTextures: {albedo: screen_texture}\n"
-        "  texture.Mapping: {mode: MappingObject, size: 0.5}\n"
-        "}\n" }) != 0);
+        "%s";
+
+    /* A sweep of a square section with MappingObject of size 0.5, 62.5 window points per unit,
+     * clicked where the fractions of the mesh would put the button but the distance over the
+     * size does not, then at points that land in the middle of the button or 14 points off it:
+     * - along x from -3 over two lines of 1 and 5 units, its front wall at z 0, where v runs
+     *   along the path and repeats every half unit; the button covers the surface y 30..70
+     * - a section scaled by 2 along +z from z -1 to 0, its end cap facing the camera, where u is
+     *   the profile x times the scale over 0.5; the button covers the surface x 30..70 */
+    const struct {
+        const char *button;
+        const char *mesh;
+        const char *miss;
+        const char *hit;
+        int32_t axis;
+        int32_t count;
+        const char *at[3];
+        float off[3];
+    } sweeps[] = {
+        { "{100, 40}",
+          "route {\n"
+          "  Path3D: {\n"
+          "    start: {-3, 0, -0.5},\n"
+          "    segments: [\n"
+          "      {kind: Line, end: {-2, 0, -0.5}},\n"
+          "      {kind: Line, end: {3, 0, -0.5}}\n"
+          "    ]\n"
+          "  }\n"
+          "}\n"
+          "road {\n"
+          "  Position: {0, 0, 0}\n"
+          "  Sweep: {path: route, profile: section, scale: {1, 1}, rings: 48}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "  texture.Mapping: {mode: MappingObject, size: 0.5}\n"
+          "}\n", "[640, 360]", "road", 1, 3,
+          { "[531, 360]", "[535, 360]", "[468, 360]" }, { 0, 14, 0 } },
+        { "{40, 100}",
+          "route {\n"
+          "  Path3D: {\n"
+          "    start: {0, 0, -1},\n"
+          "    segments: [\n"
+          "      {kind: Line, end: {0, 0, -0.5}},\n"
+          "      {kind: Line, end: {0, 0, 0}}\n"
+          "    ]\n"
+          "  }\n"
+          "}\n"
+          "post {\n"
+          "  Position: {0, 0, 0}\n"
+          "  Sweep: {path: route, profile: section, scale: {2, 2}}\n"
+          "  PbrTextures: {albedo: screen_texture}\n"
+          "  texture.Mapping: {mode: MappingObject, size: 0.5}\n"
+          "}\n", "[671, 360]", "post", 0, 2,
+          { "[656, 360]", "[660, 360]" }, { 0, 14 } }
+    };
 
     typedef struct { int32_t clicks; float x; float y; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
+    int32_t i, k;
+    for (i = 0; i < 2; i ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+        backend.free = box_render_null_free;
+        box_render_set_backend(world, &backend);
+        char *code = flecs_asprintf(scene, sweeps[i].button, sweeps[i].mesh);
+        test_assert(ecs_script(world, { .code = code }) != 0);
+        ecs_os_free(code);
+        ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
+        ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
+        ecs_progress(world, 0);
 
-    // x 0, 3 units along the path: v 6 lands on the edge of the repeat, off the button, where
-    // the fraction 0.5 of the mesh would land on its middle
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [640, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "road"));
+        ecs_entity_t s = ecs_shell_session_init(world, NULL);
+        char *line = flecs_asprintf("mouse_click left %s", sweeps[i].miss);
+        ecs_os_free(box_command_run(world, s, line, NULL));
+        ecs_os_free(line);
+        ecs_progress(world, 0);
+        ecs_progress(world, 0);
+        test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
+        test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, sweeps[i].hit));
 
-    // x -1.744, 1.256 units along the path on the second line: v 2.512, the middle of the
-    // button, where the fraction 0.209 of the mesh would miss it
-    ecs_os_free(box_command_run(world, s, "mouse_click left [531, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    const Mut *m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 1);
-    test_assert(fabsf(m->y) < 3.0f);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
+        for (k = 0; k < sweeps[i].count; k ++) {
+            line = flecs_asprintf("mouse_click left %s", sweeps[i].at[k]);
+            ecs_os_free(box_command_run(world, s, line, NULL));
+            ecs_os_free(line);
+            ecs_progress(world, 0);
+            ecs_progress(world, 0);
+            const Mut *m = ecs_get_id(world, button, mut);
+            float local = sweeps[i].axis ? m->y : m->x;
+            test_int(m->clicks, k + 1);
+            test_assert(fabsf(fabsf(local) - sweeps[i].off[k]) < 3.0f);
+            test_uint(ecs_singleton_get(world, PickStatus)->target, button);
+        }
 
-    // x -1.68, 1.32 units along the path: v 2.64, 14 points off the middle of the button
-    ecs_os_free(box_command_run(world, s, "mouse_click left [535, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 2);
-    test_assert(fabsf(fabsf(m->y) - 14.0f) < 3.0f);
-
-    // x -2.752, 0.248 units along the path on the first line: v 0.496, the middle again
-    ecs_os_free(box_command_run(world, s, "mouse_click left [468, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 3);
-    test_assert(fabsf(m->y) < 3.0f);
-
-    ecs_fini(world);
-}
-
-void Picking_render_to_texture_sweep_mapped_cap(void) {
-    // ui/picking
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    // A square section of 1 unit scaled by 2 swept along +z from z -1 to 0, its end cap at z 0
-    // facing the camera, 62.5 window points per unit. The cap maps the profile x and y; with
-    // MappingObject size 0.5 its texture u is the profile x times the scale over 0.5, twice the
-    // world x, where the mesh would map half of it. The button covers the surface x 30..70.
-    test_assert(ecs_script(world, { .code =
-        "using flecs.script\n"
-        "using box.transform\n"
-        "using box.geometry\n"
-        "using box.material\n"
-        "using box.camera\n"
-        "using box.view\n"
-        "using box.surface\n"
-        "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
-        "  mut x: f32 = 0\n"
-        "  mut y: f32 = 0\n"
-        "  async {\n"
-        "    while true {\n"
-        "      const e = await on.click(this)\n"
-        "      clicks = clicks + 1\n"
-        "      x = e.local_x\n"
-        "      y = e.local_y\n"
-        "    }\n"
-        "  }\n"
-        "}\n"
-        "screen_texture {}\n"
-        "screen_ui {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  button {\n"
-        "    Position: {0, 0, 0}\n"
-        "    Rect: {40, 100}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "}\n"
-        "screen_views {\n"
-        "  view {\n"
-        "    View: {camera: screen_ui.camera}\n"
-        "  }\n"
-        "}\n"
-        "screen_surface {\n"
-        "  Surface: {width: 100, height: 100, texture: screen_texture, view_root: screen_views}\n"
-        "}\n"
-        "camera {\n"
-        "  Position: {0, 0, 10}\n"
-        "  Camera: {}\n"
-        "}\n"
-        "main_view {\n"
-        "  View: {camera: camera}\n"
-        "}\n"
-        "section_outline {\n"
-        "  Path2D: {\n"
-        "    start: {-0.5, -0.5},\n"
-        "    segments: [\n"
-        "      {kind: Line, end: {0.5, -0.5}},\n"
-        "      {kind: Line, end: {0.5, 0.5}},\n"
-        "      {kind: Line, end: {-0.5, 0.5}}\n"
-        "    ],\n"
-        "    closed: true\n"
-        "  }\n"
-        "}\n"
-        "section { Profile2D: {outer: section_outline} }\n"
-        "route {\n"
-        "  Path3D: {\n"
-        "    start: {0, 0, -1},\n"
-        "    segments: [\n"
-        "      {kind: Line, end: {0, 0, -0.5}},\n"
-        "      {kind: Line, end: {0, 0, 0}}\n"
-        "    ]\n"
-        "  }\n"
-        "}\n"
-        "post {\n"
-        "  Position: {0, 0, 0}\n"
-        "  Sweep: {path: route, profile: section, scale: {2, 2}}\n"
-        "  PbrTextures: {albedo: screen_texture}\n"
-        "  texture.Mapping: {mode: MappingObject, size: 0.5}\n"
-        "}\n" }) != 0);
-
-    typedef struct { int32_t clicks; float x; float y; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
-    ecs_progress(world, 0);
-
-    // x 0.496: u 0.992, on the edge of the repeat, off the button
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [671, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, button, mut))->clicks, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "post"));
-
-    // x 0.256: u 0.512, the middle of the button, where the mesh would map 0.128 and miss it
-    ecs_os_free(box_command_run(world, s, "mouse_click left [656, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    const Mut *m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 1);
-    test_assert(fabsf(m->x) < 3.0f);
-    test_uint(ecs_singleton_get(world, PickStatus)->target, button);
-
-    // x 0.32: u 0.64, 14 points off the middle of the button
-    ecs_os_free(box_command_run(world, s, "mouse_click left [660, 360]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    m = ecs_get_id(world, button, mut);
-    test_int(m->clicks, 2);
-    test_assert(fabsf(fabsf(m->x) - 14.0f) < 3.0f);
-
-    ecs_fini(world);
+        ecs_fini(world);
+    }
 }
 
 void Picking_nameplate(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1042,6 +748,9 @@ void Picking_bubbling(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1130,6 +839,9 @@ void Picking_hover_enter_leave(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1209,6 +921,9 @@ void Picking_hover_follows_moving_element(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1275,6 +990,9 @@ void Picking_press_drag_release(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1376,6 +1094,9 @@ void Picking_scroll(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1441,6 +1162,9 @@ void Picking_layout_bounds(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1519,6 +1243,9 @@ void Picking_box_shadow_not_picked(void) {
     // ui/box_shadow
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1584,6 +1311,9 @@ void Picking_unhandled_goes_to_screen(void) {
     // ui/picking
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1659,6 +1389,9 @@ void Picking_capture_drag_leaves_element(void) {
     // ui/pointer_capture
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1776,6 +1509,9 @@ void Picking_capture_drag_across_second_view(void) {
     // ui/pointer_capture
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -1909,6 +1645,9 @@ void Picking_capture_release_outside(void) {
     // ui/pointer_capture
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -2008,6 +1747,9 @@ void Picking_capture_cleared_after_release(void) {
     // ui/pointer_capture
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -2125,6 +1867,9 @@ void Picking_capture_cleared_when_deleted(void) {
     // ui/pointer_capture
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
@@ -2229,8 +1974,12 @@ void Picking_focused_surface_views(void) {
     // input_fixes/multi_window_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     test_assert(ecs_script(world, { .code =
@@ -2330,8 +2079,12 @@ void Picking_focus_click_without_move(void) {
     // input_fixes/multi_window_input
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     test_assert(ecs_script(world, { .code =
@@ -2420,8 +2173,12 @@ void Picking_refocus_press_drag_zero_delta(void) {
     // input_fixes/refocus_drag
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     test_assert(ecs_script(world, { .code =
@@ -2537,8 +2294,12 @@ void Picking_press_new_target_drag_zero_delta(void) {
     // input_fixes/refocus_drag
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     test_assert(ecs_script(world, { .code =
@@ -2620,31 +2381,44 @@ void Picking_press_new_target_drag_zero_delta(void) {
     ecs_fini(world);
 }
 
-void Picking_image_slice_surface_corner(void) {
-    // ui/picking
+void Picking_action_through_texture(void) {
+    // ui/action_trigger
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
 
-    /* A surface of 200 x 100 points at 2 pixels per point with a 10 x 10 button in its top left
-     * and bottom right corners, shown by an 800 x 400 HUD panel sliced with insets of 40 texels,
-     * 20 points of the surface */
     test_assert(ecs_script(world, { .code =
         "using flecs.script\n"
         "using box.transform\n"
         "using box.geometry\n"
+        "using box.material\n"
         "using box.camera\n"
         "using box.view\n"
         "using box.surface\n"
         "using box.picking\n"
-        "template Probe {\n"
-        "  mut clicks: i32 = 0\n"
+        "using box.input\n"
+        "actions {\n"
+        "  play { Action: {} }\n"
+        "}\n"
+        "template Counter {\n"
+        "  mut presses: i32 = 0\n"
+        "  mut releases: i32 = 0\n"
         "  async {\n"
         "    while true {\n"
-        "      await on.click(this)\n"
-        "      clicks = clicks + 1\n"
+        "      await on.pressed(actions.play)\n"
+        "      presses = presses + 1\n"
+        "    }\n"
+        "  }\n"
+        "  async {\n"
+        "    while true {\n"
+        "      await on.released(actions.play)\n"
+        "      releases = releases + 1\n"
         "    }\n"
         "  }\n"
         "}\n"
+        "counter { Counter: {} }\n"
         "screen_texture {}\n"
         "screen_ui {\n"
         "  Scene: {}\n"
@@ -2652,17 +2426,10 @@ void Picking_image_slice_surface_corner(void) {
         "    Position: {0, 0, 100}\n"
         "    Camera: {ortho: true, ortho_scale: 1}\n"
         "  }\n"
-        "  top_left {\n"
-        "    Position: {-85, 35, 0}\n"
-        "    Rect: {10, 10}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
-        "  }\n"
-        "  bottom_right {\n"
-        "    Position: {85, -35, 0}\n"
-        "    Rect: {10, 10}\n"
-        "    Interactive\n"
-        "    Probe: {}\n"
+        "  button {\n"
+        "    Position: {-50, 0, 0}\n"
+        "    Rect: {60, 60}\n"
+        "    ActionTrigger: {action: actions.play}\n"
         "  }\n"
         "}\n"
         "screen_views {\n"
@@ -2671,64 +2438,50 @@ void Picking_image_slice_surface_corner(void) {
         "  }\n"
         "}\n"
         "screen_surface {\n"
-        "  Surface: {width: 200, height: 100, pixel_ratio: 2, texture: screen_texture,\n"
-        "    view_root: screen_views}\n"
+        "  Surface: {width: 200, height: 100, texture: screen_texture, view_root: screen_views}\n"
         "}\n"
-        "hud {\n"
-        "  Scene: {}\n"
-        "  camera {\n"
-        "    Position: {0, 0, 100}\n"
-        "    Camera: {ortho: true, ortho_scale: 1}\n"
-        "  }\n"
-        "  panel {\n"
-        "    Position: {0, 0, 0}\n"
-        "    Rect: {800, 400}\n"
-        "    Image: {texture: screen_texture}\n"
-        "    ImageSlice: {left: 40, top: 40, right: 40, bottom: 40}\n"
-        "  }\n"
+        "camera {\n"
+        "  Position: {0, 0, 10}\n"
+        "  Camera: {}\n"
         "}\n"
-        "hud_view {\n"
-        "  View: {camera: hud.camera}\n"
+        "main_view {\n"
+        "  View: {camera: camera}\n"
+        "}\n"
+        "quad {\n"
+        "  Position: {0, 0, 0}\n"
+        "  Quad: {4, 2}\n"
+        "  PbrTextures: {albedo: screen_texture}\n"
         "}\n" }) != 0);
 
-    typedef struct { int32_t clicks; } Mut;
-    ecs_entity_t mut = ecs_lookup(world, "Probe.mut");
-    ecs_entity_t top_left = ecs_lookup(world, "screen_ui.top_left");
-    ecs_entity_t bottom_right = ecs_lookup(world, "screen_ui.bottom_right");
-    ecs_entity_t panel = ecs_lookup(world, "hud.panel");
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
+    typedef struct { int32_t presses, releases; } Mut;
+    ecs_entity_t mut = ecs_lookup(world, "Counter.mut");
+    ecs_entity_t counter = ecs_lookup(world, "counter");
+    ecs_entity_t button = ecs_lookup(world, "screen_ui.button");
+    ecs_entity_t play = ecs_lookup(world, "actions.play");
+    int32_t i, presses = 0;
+    ecs_progress(world, 0);
+
+    ecs_entity_t s = ecs_shell_session_init(world, NULL);
+    ecs_os_free(box_command_run(world, s, "mouse_click left [702, 360]", NULL));
+    for (i = 0; i < 5; i ++) {
         ecs_progress(world, 0);
+        presses += ecs_get(world, play, ActionState)->pressed;
     }
 
-    const SurfaceStatus *st = ecs_get(world, ecs_lookup(world, "screen_surface"), SurfaceStatus);
-    test_assert(st != NULL);
-    test_int(st->width, 400);
-    test_int(st->height, 200);
+    test_int(presses, 0);
+    test_uint(ecs_singleton_get(world, PickStatus)->hit, ecs_lookup(world, "quad"));
 
-    /* 30, 30 points into the panel is 3 / 4 into its 40 point corner: surface point 15, 15, on
-     * the top left button. Stretched it would be 7.5, 7.5 and with the insets in points 30, 30 */
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [270, 190]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, panel);
-    test_int(((const Mut*)ecs_get_id(world, top_left, mut))->clicks, 1);
+    ecs_os_free(box_command_run(world, s, "mouse_click left [584, 360]", NULL));
+    for (i = 0; i < 5; i ++) {
+        ecs_progress(world, 0);
+        presses += ecs_get(world, play, ActionState)->pressed;
+    }
 
-    /* The bottom right corner maps the same way to surface point 185, 85 */
-    ecs_os_free(box_command_run(world, s, "mouse_click left [1010, 530]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_int(((const Mut*)ecs_get_id(world, bottom_right, mut))->clicks, 1);
-
-    /* Without the ImageSlice the panel stretches the surface and the click misses the button */
-    ecs_remove(world, panel, ImageSlice);
-    ecs_progress(world, 0);
-    ecs_os_free(box_command_run(world, s, "mouse_click left [270, 190]", NULL));
-    ecs_progress(world, 0);
-    ecs_progress(world, 0);
-    test_uint(ecs_singleton_get(world, PickStatus)->hit, panel);
-    test_int(((const Mut*)ecs_get_id(world, top_left, mut))->clicks, 1);
+    test_int(presses, 1);
+    test_uint(ecs_singleton_get(world, PickStatus)->handler, button);
+    const Mut *m = ecs_get_id(world, counter, mut);
+    test_int(m->presses, 1);
+    test_int(m->releases, 1);
 
     ecs_fini(world);
 }

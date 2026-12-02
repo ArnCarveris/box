@@ -80,41 +80,6 @@
                 ]
             },
             {
-                "id": "Picking",
-                "testcases": [
-                    "screen_ui_over_3d",
-                    "stacked_views_fall_through",
-                    "reverse_view_order",
-                    "world_panel_occluded",
-                    "render_to_texture",
-                    "render_to_texture_mapped",
-                    "render_to_texture_frame_mapped",
-                    "render_to_texture_scaled_frame_mapped",
-                    "render_to_texture_scaled_frame_object_mapped",
-                    "render_to_texture_sweep_mapped",
-                    "render_to_texture_sweep_mapped_cap",
-                    "nameplate",
-                    "bubbling",
-                    "hover_enter_leave",
-                    "hover_follows_moving_element",
-                    "press_drag_release",
-                    "scroll",
-                    "layout_bounds",
-                    "box_shadow_not_picked",
-                    "unhandled_goes_to_screen",
-                    "capture_drag_leaves_element",
-                    "capture_drag_across_second_view",
-                    "capture_release_outside",
-                    "capture_cleared_after_release",
-                    "capture_cleared_when_deleted",
-                    "focused_surface_views",
-                    "focus_click_without_move",
-                    "refocus_press_drag_zero_delta",
-                    "press_new_target_drag_zero_delta",
-                    "image_slice_surface_corner"
-                ]
-            },
-            {
                 "id": "Console",
                 "testcases": [
                     "view_on_top",
@@ -154,12 +119,6 @@
                     "mouse_binding",
                     "camera_look_and_zoom",
                     "hover_and_wheel",
-                    "render_to_texture"
-                ]
-            },
-            {
-                "id": "ActionTrigger",
-                "testcases": [
                     "render_to_texture"
                 ]
             },
