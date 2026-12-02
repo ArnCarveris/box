@@ -1285,8 +1285,8 @@ static void box_audio_effect_tail(
         fx->quiet = fx->quiet < (1 << 30) ? fx->quiet + frames : fx->quiet;
         box_audio_effect_wet(core, fx, k, NULL, NULL, core->effect_l, core->effect_r, frames,
             true);
-        box_audio_effect_mix_out(fx, k, k->latency ? late_l : NULL, late_r, core->effect_l,
-            core->effect_r, frames, false);
+        box_audio_effect_mix_out(fx, k, k->latency ? late_l : NULL,
+            k->latency ? late_r : NULL, core->effect_l, core->effect_r, frames, false);
         box_audio_ramp_mix2(&fx->blend, l, r, core->effect_l, core->effect_r, frames);
     }
 }
