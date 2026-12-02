@@ -1,7 +1,7 @@
 /**
  * @file stresstest.h
  * @brief The stress test mode: its reflected components and the functions it shares, included
- * by game.h, which holds the rest of the game's.
+ * by game.h.
  */
 
 #ifndef OREELSE_STRESSTEST_H
