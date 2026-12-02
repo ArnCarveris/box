@@ -71,7 +71,7 @@ static WGPUPipelineLayout box_gpu_mesh_layout(
     WGPUBindGroupLayout material)
 {
     WGPUBindGroupLayout groups[4] = {
-        gpu->view_layout, material, gpu->instance_layout, gpu->volume_layout
+        gpu->view_layout, material, gpu->instance_layout, gpu->probe_volumes->layout
     };
 
     return wgpuDeviceCreatePipelineLayout(gpu->device, &(WGPUPipelineLayoutDescriptor){

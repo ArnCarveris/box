@@ -178,7 +178,7 @@ static box_gpu_volume_t* box_gpu_volume_new(
             { .binding = 3, .buffer = v->visibility, .size = visibility }
         };
         WGPUBindGroupDescriptor desc = {
-            .layout = gpu->volume_layout,
+            .layout = gpu->probe_volumes->layout,
             .entryCount = 4,
             .entries = entries
         };
@@ -302,7 +302,7 @@ static void box_gpu_volume_grid(
 void box_gpu_volumes_origin(
     box_gpu_t *gpu)
 {
-    ecs_map_iter_t it = ecs_map_iter(&gpu->volumes);
+    ecs_map_iter_t it = ecs_map_iter(&gpu->probe_volumes->map);
     while (ecs_map_next(&it)) {
         box_gpu_volume_grid(gpu, ecs_map_ptr(&it));
     }
@@ -437,27 +437,37 @@ void box_gpu_volume_init(
     };
     WGPUBindGroupLayoutDescriptor layout = { .entryCount = 4, .entries = entries };
     box_gpu_volume_uniforms_t none = { .size = { 1, 1, 1, 0 } };
-    gpu->volume_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
-    ecs_map_init(&gpu->volumes, NULL);
-    gpu->no_volume = box_gpu_volume_new(gpu, 1);
-    box_gpu_queue_write_buffer(gpu->queue, gpu->no_volume->grid, 0, &none, sizeof(none));
+    box_gpu_probe_volumes_t *pv = ecs_os_calloc_t(box_gpu_probe_volumes_t);
+    gpu->probe_volumes = pv;
+    pv->layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
+    ecs_map_init(&pv->map, NULL);
+    pv->none = box_gpu_volume_new(gpu, 1);
+    box_gpu_queue_write_buffer(gpu->queue, pv->none->grid, 0, &none, sizeof(none));
 }
 
 void box_gpu_volume_fini(
     box_gpu_t *gpu)
 {
-    ecs_map_iter_t it = ecs_map_iter(&gpu->volumes);
+    box_gpu_probe_volumes_t *pv = gpu->probe_volumes;
+    if (!pv) {
+        goto done;
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&pv->map);
     while (ecs_map_next(&it)) {
         box_gpu_volume_free(ecs_map_ptr(&it));
     }
 
-    ecs_map_fini(&gpu->volumes);
-    if (gpu->no_volume) {
-        box_gpu_volume_free(gpu->no_volume);
-        gpu->no_volume = NULL;
+    ecs_map_fini(&pv->map);
+    if (pv->none) {
+        box_gpu_volume_free(pv->none);
     }
 
-    BOX_GPU_RELEASE(gpu->volume_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(pv->layout, wgpuBindGroupLayoutRelease);
+    ecs_os_free(pv);
+    gpu->probe_volumes = NULL;
+done:
+    return;
 }
 
 void box_gpu_volume_apply(
@@ -467,7 +477,7 @@ void box_gpu_volume_apply(
     const box_render_volume_desc_t *desc,
     uint32_t size)
 {
-    box_gpu_volume_t *v = ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, handle);
+    box_gpu_volume_t *v = ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, handle);
     uint64_t words = desc ? ((uint64_t)desc->probes + 31) / 32 : 0;
     bool valid = desc && desc->probes &&
         (uint64_t)desc->size[0] * desc->size[1] * desc->size[2] == desc->probes &&
@@ -478,15 +488,15 @@ void box_gpu_volume_apply(
         box_gpu_volume_write(gpu, grown, desc);
         box_gpu_volume_carry(gpu, v, grown, desc);
         box_gpu_volume_free(v);
-        ecs_map_remove(&gpu->volumes, handle);
-        ecs_map_insert_ptr(&gpu->volumes, handle, grown);
+        ecs_map_remove(&gpu->probe_volumes->map, handle);
+        ecs_map_insert_ptr(&gpu->probe_volumes->map, handle, grown);
         goto done;
     }
 
     if (v && (op == BOX_RENDER_DESTROY || !valid || op == BOX_RENDER_CREATE ||
         v->count != desc->probes))
     {
-        ecs_map_remove(&gpu->volumes, handle);
+        ecs_map_remove(&gpu->probe_volumes->map, handle);
         box_gpu_volume_free(v);
         v = NULL;
     }
@@ -503,7 +513,7 @@ void box_gpu_volume_apply(
 
     if (!v) {
         v = box_gpu_volume_new(gpu, desc->probes);
-        ecs_map_insert_ptr(&gpu->volumes, handle, v);
+        ecs_map_insert_ptr(&gpu->probe_volumes->map, handle, v);
         box_gpu_volume_write(gpu, v, desc);
     } else if (op == BOX_RENDER_CREATE || desc->op == BOX_RENDER_VOLUME_FILL) {
         box_gpu_volume_write(gpu, v, desc);
@@ -520,10 +530,10 @@ WGPUBindGroup box_gpu_volume_group(
     const box_render_view_t *v)
 {
     box_gpu_volume_t *volume = v->volume
-        ? ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, v->volume)
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->volume)
         : NULL;
 
-    return volume ? volume->group[v->volume_buffer & 1u] : gpu->no_volume->group[0];
+    return volume ? volume->group[v->volume_buffer & 1u] : gpu->probe_volumes->none->group[0];
 }
 
 bool box_render_gpu_read_volume_sh(
@@ -536,11 +546,12 @@ bool box_render_gpu_read_volume_sh(
     bool result = false;
     float zh3[BOX_RENDER_ZH3_VECTORS][4];
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_volume_sh");
-    if (!gpu || buffer > 1) {
+    if (!gpu || !gpu->probe_volumes || buffer > 1) {
         goto done;
     }
 
-    const box_gpu_volume_t *v = ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, volume);
+    const box_gpu_volume_t *v = ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t,
+        volume);
     if (!v || probe >= v->count) {
         goto done;
     }

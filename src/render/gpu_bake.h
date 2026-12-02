@@ -13,6 +13,52 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Uniforms of a probe volume, as in Volume of etc/shaders/mesh.wgsl */
+typedef struct box_gpu_volume_uniforms_t {
+    float origin[4];                /**< First probe, w is the spacing */
+    uint32_t size[4];               /**< Probes per axis, w is 1 when views sample the probes */
+} box_gpu_volume_uniforms_t;
+
+/** An irradiance probe volume: grid uniforms, two buffers with the SH of every probe, which
+ * the passes of a bake read and write in turn, the validity mask and the visibility maps */
+typedef struct box_gpu_volume_t {
+    WGPUBuffer grid;                /**< box_gpu_volume_uniforms_t */
+    WGPUBuffer probes[2];           /**< BOX_RENDER_ZH3_VECTORS vec4 per probe */
+    WGPUBuffer valid;               /**< A byte per cell, a bit per corner probe views sample */
+    WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_TEXELS packed halves per probe */
+    uint32_t count;                 /**< Probes of the volume */
+    float spacing;                  /**< World units between neighbouring probes */
+    double origin[3];               /**< World position of the first probe, relative to the
+                                     *   origin of the world */
+    uint32_t size[3];               /**< Probes per axis */
+    WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
+                                     *   visibility as group 3 */
+} box_gpu_volume_t;
+
+/** The irradiance probe volumes */
+typedef struct box_gpu_probe_volumes_t {
+    WGPUBindGroupLayout layout;     /**< Binds the probe volume a view samples */
+    ecs_map_t map;                  /**< Handle to box_gpu_volume_t */
+    box_gpu_volume_t *none;         /**< 1x1x1 volume of the views that use the hemisphere */
+} box_gpu_probe_volumes_t;
+
+/** The reflection probe cubemaps and the passes that store, mip and prefilter them */
+typedef struct box_gpu_reflections_t {
+    ecs_map_t map;                  /**< Handle to box_gpu_reflect_t */
+    WGPUBindGroupLayout store_layout; /**< Binds a face atlas and mip 0 of a cube array */
+    WGPUPipelineLayout store_pipeline_layout; /**< Pipeline layout of the store */
+    WGPUComputePipeline store;      /**< Store pipeline, NULL until the bake shader exists */
+    WGPUBindGroupLayout mip_layout; /**< Binds two mip levels of a cube array */
+    WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip pass */
+    WGPUComputePipeline mip;        /**< Mip pipeline, NULL until the bake shader exists */
+    WGPUBindGroupLayout prefilter_layout; /**< Binds the source cubes and a mip level */
+    WGPUPipelineLayout prefilter_pipeline_layout; /**< Pipeline layout of the prefilter */
+    WGPUComputePipeline prefilter;  /**< Prefilter pipeline, NULL until the bake shader exists */
+    WGPUSampler sampler;            /**< Trilinear sampler of the source cubes */
+    box_gpu_reflect_t *source;      /**< Source cubes of a chunk, NULL before the first */
+    box_gpu_reflect_t *none;        /**< One black slot, bound by views without probes */
+} box_gpu_reflections_t;
+
 /** Probes captured by one command buffer at most */
 #define BOX_GPU_BAKE_CHUNK (128)
 
@@ -363,14 +409,15 @@ bool box_gpu_bake_ready(
     box_gpu_t *gpu,
     box_gpu_bake_t *b);
 
-/** Create the layout of the probe volumes and the volume of views without one.
+/** Create the probe volume state of the backend: the layout of the probe volumes and the
+ * volume of views without one.
  *
  * @param gpu The backend
  */
 void box_gpu_volume_init(
     box_gpu_t *gpu);
 
-/** Release the probe volumes and their layout.
+/** Release the probe volumes, their layout and the probe volume state.
  *
  * @param gpu The backend
  */
@@ -410,14 +457,15 @@ WGPUBindGroup box_gpu_volume_group(
     box_gpu_t *gpu,
     const box_render_view_t *v);
 
-/** Create the layouts of the reflection cubemap passes.
+/** Create the reflection state of the backend with the layouts of the reflection cubemap
+ * passes.
  *
  * @param gpu The backend
  */
 void box_gpu_reflect_init(
     box_gpu_t *gpu);
 
-/** Release the reflection cubemaps, their pipelines and layouts.
+/** Release the reflection cubemaps, their pipelines, layouts and the reflection state.
  *
  * @param gpu The backend
  */

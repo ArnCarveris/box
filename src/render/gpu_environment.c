@@ -556,7 +556,7 @@ bool box_gpu_environment_draw_background(
     WGPUBindGroupEntry entries[3] = {
         { .binding = 4, .buffer = gpu->view_buffer, .size = sizeof(box_gpu_view_uniforms_t) },
         { .binding = 5, .textureView = e->cube },
-        { .binding = 6, .sampler = gpu->reflect_sampler }
+        { .binding = 6, .sampler = gpu->reflections->sampler }
     };
     WGPUBindGroup group = box_gpu_group_get(gpu, &e->background_group, s->layout, entries, 3);
     box_gpu_pass_bind_pipeline(pass, pipeline);

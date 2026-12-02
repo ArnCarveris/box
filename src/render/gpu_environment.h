@@ -12,6 +12,43 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Format of the reflection probe cubemaps, the smallest one that is filterable and writable
+ * as a storage texture on core WebGPU everywhere */
+#define BOX_GPU_REFLECT_FORMAT (WGPUTextureFormat_RGBA16Float)
+
+/** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
+#define BOX_GPU_REFLECT_MIN_MIP (4)
+
+/** What a cube array is created with */
+typedef struct box_gpu_reflect_desc_t {
+    uint32_t resolution;            /**< Face edge of mip 0 in texels */
+    uint32_t cubes;                 /**< Cubemap slots */
+    bool source;                    /**< A full mip chain down to 1 texel, else down to
+                                     *   BOX_GPU_REFLECT_MIN_MIP texels */
+    uint64_t sh_size;               /**< Bytes of the SH buffer, 0 for none */
+    WGPUBufferUsage sh_usage;       /**< Usage of the SH buffer */
+    uint64_t visibility_size;       /**< Bytes of the visibility buffer, 0 for none */
+} box_gpu_reflect_desc_t;
+
+/** Cubemap array of the reflection probes of a scene: 6 layers per slot, mip 0 the mirror and
+ * each higher mip level down to BOX_GPU_REFLECT_MIN_MIP texels the GGX prefiltered radiance of
+ * a rougher surface, with the L2 SH irradiance of each slot.
+ *
+ * The source cubes the prefilter of a chunk samples are one too, with a full box filtered mip
+ * chain and no SH. */
+typedef struct box_gpu_reflect_t {
+    WGPUTexture texture;            /**< The texture, BOX_GPU_REFLECT_FORMAT */
+    WGPUTextureView cube;           /**< Cube array view of every mip level */
+    WGPUTextureView *levels;        /**< 2D array view of every layer of each mip level */
+    WGPUBuffer sh;                  /**< BOX_RENDER_SH_COEFFICIENTS vec4 per slot, in the basis
+                                     *   and order of mesh.wgsl, NULL for source cubes */
+    WGPUBuffer visibility;          /**< Visibility maps the projection writes besides the SH,
+                                     *   unused, NULL for source cubes */
+    uint32_t resolution;            /**< Face edge of mip 0 in texels */
+    uint32_t cubes;                 /**< Cubemap slots */
+    uint32_t mips;                  /**< Mip levels */
+} box_gpu_reflect_t;
+
 /** Format of the environment cubemaps, filterable and writable as a storage texture */
 #define BOX_GPU_ENVIRONMENT_FORMAT (BOX_GPU_REFLECT_FORMAT)
 

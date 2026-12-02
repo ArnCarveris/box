@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "gpu_bake.h"
 #include "gpu_batch.h"
 #include "packet_terrain.h"
 #include "packet_texture_graph.h"
@@ -64,7 +65,7 @@ static void box_gpu_layer_layouts(
             .entries = blend
         });
     WGPUBindGroupLayout groups[4] = {
-        gpu->view_layout, gpu->layer_layout, gpu->instance_layout, gpu->volume_layout
+        gpu->view_layout, gpu->layer_layout, gpu->instance_layout, gpu->probe_volumes->layout
     };
     gpu->layer_mesh_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){

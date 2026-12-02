@@ -187,18 +187,19 @@ void box_gpu_reflect_init(
             WGPUStorageTextureAccess_WriteOnly, BOX_GPU_REFLECT_FORMAT,
             WGPUTextureViewDimension_2DArray)
     };
-    ecs_map_init(&gpu->reflections, NULL);
-    gpu->reflect_store_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    box_gpu_reflections_t *r = ecs_os_calloc_t(box_gpu_reflections_t);
+    gpu->reflections = r;
+    ecs_map_init(&r->map, NULL);
+    r->store_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = store });
-    gpu->reflect_mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    r->mip_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = mip });
-    gpu->reflect_prefilter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
+    r->prefilter_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 4, .entries = prefilter });
-    gpu->reflect_store_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->reflect_store_layout);
-    gpu->reflect_mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, gpu->reflect_mip_layout);
-    gpu->reflect_prefilter_pipeline_layout = box_gpu_pipeline_layout1(gpu,
-        gpu->reflect_prefilter_layout);
-    gpu->reflect_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
+    r->store_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->store_layout);
+    r->mip_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->mip_layout);
+    r->prefilter_pipeline_layout = box_gpu_pipeline_layout1(gpu, r->prefilter_layout);
+    r->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -208,54 +209,47 @@ void box_gpu_reflect_init(
         .lodMaxClamp = 32.0f,
         .maxAnisotropy = 1
     });
-    gpu->no_reflection = box_gpu_reflect_new(gpu, 1, 1, false);
+    r->none = box_gpu_reflect_new(gpu, 1, 1, false);
 }
 
 void box_gpu_reflect_fini(
     box_gpu_t *gpu)
 {
-    if (ecs_map_is_init(&gpu->reflections)) {
-        ecs_map_iter_t it = ecs_map_iter(&gpu->reflections);
-        while (ecs_map_next(&it)) {
-            box_gpu_reflect_free(ecs_map_ptr(&it));
-        }
-
-        ecs_map_fini(&gpu->reflections);
-    }
-
-    if (gpu->reflect_source) {
-        box_gpu_reflect_free(gpu->reflect_source);
-    }
-
-    if (gpu->no_reflection) {
-        box_gpu_reflect_free(gpu->no_reflection);
-    }
-
-
-    WGPUComputePipeline pipelines[3] = {
-        gpu->reflect_store, gpu->reflect_mip, gpu->reflect_prefilter
-    };
-    WGPUPipelineLayout layouts[3] = {
-        gpu->reflect_store_pipeline_layout, gpu->reflect_mip_pipeline_layout,
-        gpu->reflect_prefilter_pipeline_layout
-    };
-    WGPUBindGroupLayout groups[3] = {
-        gpu->reflect_store_layout, gpu->reflect_mip_layout, gpu->reflect_prefilter_layout
-    };
+    box_gpu_reflections_t *r = gpu->reflections;
     int32_t i;
+    if (!r) {
+        goto done;
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&r->map);
+    while (ecs_map_next(&it)) {
+        box_gpu_reflect_free(ecs_map_ptr(&it));
+    }
+
+    ecs_map_fini(&r->map);
+    if (r->source) {
+        box_gpu_reflect_free(r->source);
+    }
+
+    if (r->none) {
+        box_gpu_reflect_free(r->none);
+    }
+
+    WGPUComputePipeline pipelines[3] = { r->store, r->mip, r->prefilter };
+    WGPUPipelineLayout layouts[3] = {
+        r->store_pipeline_layout, r->mip_pipeline_layout, r->prefilter_pipeline_layout
+    };
+    WGPUBindGroupLayout groups[3] = { r->store_layout, r->mip_layout, r->prefilter_layout };
     for (i = 0; i < 3; i ++) {
         BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
         BOX_GPU_RELEASE(layouts[i], wgpuPipelineLayoutRelease);
         BOX_GPU_RELEASE(groups[i], wgpuBindGroupLayoutRelease);
     }
 
-    gpu->reflect_source = NULL;
-    gpu->no_reflection = NULL;
-    gpu->reflect_sampler = NULL;
-    gpu->reflect_store = gpu->reflect_mip = gpu->reflect_prefilter = NULL;
-    gpu->reflect_store_pipeline_layout = gpu->reflect_mip_pipeline_layout = NULL;
-    gpu->reflect_prefilter_pipeline_layout = NULL;
-    gpu->reflect_store_layout = gpu->reflect_mip_layout = gpu->reflect_prefilter_layout = NULL;
+    ecs_os_free(r);
+    gpu->reflections = NULL;
+done:
+    return;
 }
 
 void box_gpu_reflect_apply(
@@ -264,12 +258,12 @@ void box_gpu_reflect_apply(
     uint32_t handle,
     const box_render_reflection_desc_t *desc)
 {
-    box_gpu_reflect_t *old = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, handle);
+    box_gpu_reflect_t *old = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t, handle);
     bool valid = desc && desc->resolution && desc->cubes &&
         (uint64_t)desc->cubes * BOX_GPU_REFLECT_FACES <= UINT32_MAX;
     if (op == BOX_RENDER_DESTROY || (op == BOX_RENDER_CREATE && valid)) {
         if (old) {
-            ecs_map_remove(&gpu->reflections, handle);
+            ecs_map_remove(&gpu->reflections->map, handle);
         }
     } else {
         goto done;
@@ -281,7 +275,7 @@ void box_gpu_reflect_apply(
             box_gpu_reflect_carry(gpu, old, c);
         }
 
-        ecs_map_insert_ptr(&gpu->reflections, handle, c);
+        ecs_map_insert_ptr(&gpu->reflections->map, handle, c);
     }
 
     if (old) {
@@ -300,7 +294,7 @@ const box_gpu_reflect_t* box_gpu_reflect_of(
         ecs_map_get(&gpu->buffers, v->reflections);
 
     return listed
-        ? ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, v->reflections)
+        ? ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t, v->reflections)
         : NULL;
 }
 
@@ -310,15 +304,15 @@ void box_gpu_reflect_pipelines(
     WGPUComputePipeline *next,
     WGPUComputePipeline **current)
 {
-    next[0] = box_gpu_compute_entry(gpu, gpu->reflect_store_pipeline_layout, module,
+    next[0] = box_gpu_compute_entry(gpu, gpu->reflections->store_pipeline_layout, module,
         "reflect_store");
-    next[1] = box_gpu_compute_entry(gpu, gpu->reflect_mip_pipeline_layout, module,
+    next[1] = box_gpu_compute_entry(gpu, gpu->reflections->mip_pipeline_layout, module,
         "reflect_mip");
-    next[2] = box_gpu_compute_entry(gpu, gpu->reflect_prefilter_pipeline_layout, module,
+    next[2] = box_gpu_compute_entry(gpu, gpu->reflections->prefilter_pipeline_layout, module,
         "reflect_prefilter");
-    current[0] = &gpu->reflect_store;
-    current[1] = &gpu->reflect_mip;
-    current[2] = &gpu->reflect_prefilter;
+    current[0] = &gpu->reflections->store;
+    current[1] = &gpu->reflections->mip;
+    current[2] = &gpu->reflections->prefilter;
 }
 
 /** Get the workgroups along an edge of a face of the store and mip passes.
@@ -345,7 +339,7 @@ static box_gpu_reflect_t* box_gpu_reflect_source(
     uint32_t resolution,
     uint32_t count)
 {
-    box_gpu_reflect_t *c = gpu->reflect_source;
+    box_gpu_reflect_t *c = gpu->reflections->source;
     if (c && (c->resolution != resolution || c->cubes < count)) {
         box_gpu_reflect_free(c);
         c = NULL;
@@ -353,7 +347,7 @@ static box_gpu_reflect_t* box_gpu_reflect_source(
 
     if (!c) {
         c = box_gpu_reflect_new(gpu, resolution, count, true);
-        gpu->reflect_source = c;
+        gpu->reflections->source = c;
     }
 
     return c;
@@ -392,7 +386,7 @@ static void box_gpu_reflect_dispatch(
 bool box_gpu_reflect_ready(
     const box_gpu_t *gpu)
 {
-    return gpu->reflect_store && gpu->reflect_mip && gpu->reflect_prefilter;
+    return gpu->reflections->store && gpu->reflections->mip && gpu->reflections->prefilter;
 }
 
 void box_gpu_reflect_mip_chain(
@@ -407,11 +401,11 @@ void box_gpu_reflect_mip_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        box_gpu_compute_bind_pipeline(pass, gpu->reflect_mip);
+        box_gpu_compute_bind_pipeline(pass, gpu->reflections->mip);
     }
 
     for (i = 1; i < mips; i ++) {
-        box_gpu_reflect_dispatch(gpu, pass, gpu->reflect_mip_layout, (WGPUBindGroupEntry[3]){
+        box_gpu_reflect_dispatch(gpu, pass, gpu->reflections->mip_layout, (WGPUBindGroupEntry[3]){
             { .binding = 0, .buffer = params, .size = params_size },
             { .binding = 11, .textureView = levels[i - 1] },
             { .binding = 12, .textureView = levels[i] }
@@ -432,15 +426,15 @@ void box_gpu_reflect_prefilter_chain(
 {
     uint32_t i;
     if (mips > 1) {
-        box_gpu_compute_bind_pipeline(pass, gpu->reflect_prefilter);
+        box_gpu_compute_bind_pipeline(pass, gpu->reflections->prefilter);
     }
 
     for (i = 1; i < mips; i ++) {
-        box_gpu_reflect_dispatch(gpu, pass, gpu->reflect_prefilter_layout,
+        box_gpu_reflect_dispatch(gpu, pass, gpu->reflections->prefilter_layout,
             (WGPUBindGroupEntry[4]){
                 { .binding = 0, .buffer = params, .size = params_size },
                 { .binding = 14, .textureView = source },
-                { .binding = 15, .sampler = gpu->reflect_sampler },
+                { .binding = 15, .sampler = gpu->reflections->sampler },
                 { .binding = 16, .textureView = levels[i] }
             }, 4, resolution >> i, faces);
     }
@@ -466,13 +460,13 @@ bool box_gpu_reflect_store(
     box_gpu_reflect_t *source = box_gpu_reflect_source(gpu, cube->resolution, (uint32_t)count);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "reflections");
-    box_gpu_compute_bind_pipeline(pass, gpu->reflect_store);
-    box_gpu_reflect_dispatch(gpu, pass, gpu->reflect_store_layout, (WGPUBindGroupEntry[6]){
+    box_gpu_compute_bind_pipeline(pass, gpu->reflections->store);
+    box_gpu_reflect_dispatch(gpu, pass, gpu->reflections->store_layout, (WGPUBindGroupEntry[6]){
         { .binding = 0, .buffer = params, .size = params_size },
         { .binding = 1, .textureView = atlas },
         { .binding = 10, .textureView = cube->levels[0] },
         { .binding = 13, .textureView = source->levels[0] },
-        { .binding = 15, .sampler = gpu->reflect_sampler },
+        { .binding = 15, .sampler = gpu->reflections->sampler },
         { .binding = 17, .textureView = environment ? environment : gpu->no_environment }
     }, 6, cube->resolution, faces);
     box_gpu_reflect_mip_chain(gpu, pass, params, params_size, source->levels,
@@ -494,11 +488,12 @@ bool box_render_gpu_read_reflection(
 {
     bool result = false;
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection");
-    if (!gpu || face >= BOX_GPU_REFLECT_FACES) {
+    if (!gpu || !gpu->reflections || face >= BOX_GPU_REFLECT_FACES) {
         goto done;
     }
 
-    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture);
+    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t,
+        texture);
     if (!c || slot >= c->cubes || (int64_t)c->resolution * c->resolution * 4 > count) {
         goto done;
     }
@@ -519,11 +514,12 @@ bool box_render_gpu_read_reflection_sh(
 {
     bool result = false;
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_reflection_sh");
-    if (!gpu) {
+    if (!gpu || !gpu->reflections) {
         goto done;
     }
 
-    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, texture);
+    const box_gpu_reflect_t *c = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t,
+        texture);
     if (!c || slot >= c->cubes) {
         goto done;
     }

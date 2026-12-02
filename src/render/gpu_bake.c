@@ -1439,13 +1439,13 @@ static void box_gpu_bake_pass_probes(
     out->bake = batch;
     out->scene = batch->scene;
     out->size = batch->size;
-    out->volume = ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, batch->volume);
+    out->volume = ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, batch->volume);
     out->spacing = out->volume ? out->volume->spacing : 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     if (out->volume) {
         out->ambient = batch->source == BOX_RENDER_BAKE_BLACK
-            ? gpu->no_volume->group[0]
+            ? gpu->probe_volumes->none->group[0]
             : out->volume->group[batch->source];
     }
 
@@ -1476,20 +1476,20 @@ static void box_gpu_bake_pass_reflect(
     box_gpu_bake_pass_t *out)
 {
     box_gpu_volume_t *volume = batch->volume
-        ? ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, batch->volume)
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, batch->volume)
         : NULL;
     ecs_os_memset_t(out, 0, box_gpu_bake_pass_t);
     out->kind = BOX_GPU_BAKE_REFLECT;
     out->reflect = batch;
     out->scene = batch->scene;
     out->size = batch->size;
-    out->cube = ecs_map_get_deref(&gpu->reflections, box_gpu_reflect_t, batch->texture);
+    out->cube = ecs_map_get_deref(&gpu->reflections->map, box_gpu_reflect_t, batch->texture);
     out->spacing = 1.0f;
     out->probes = ecs_vec_get_t(&packet->probes, box_render_probe_capture_t, batch->first);
     out->count = batch->count;
     out->ambient = volume && batch->volume_buffer < 2
         ? volume->group[batch->volume_buffer]
-        : gpu->no_volume->group[0];
+        : gpu->probe_volumes->none->group[0];
     glm_vec4_copy(ECS_CONST_CAST(float*, batch->lights.ambient_sky), out->sky);
     glm_vec4_copy(ECS_CONST_CAST(float*, batch->lights.ambient_ground), out->ground);
     out->environment = box_gpu_bake_environment(gpu, batch->environment);

@@ -187,7 +187,7 @@ void box_gpu_debug_init(
     d->probe_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &probe });
     WGPUBindGroupLayout probe_groups[4] = {
-        gpu->view_layout, d->probe_layout, gpu->prepass_empty_layout, gpu->volume_layout
+        gpu->view_layout, d->probe_layout, gpu->prepass_empty_layout, gpu->probe_volumes->layout
     };
     d->probe_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
@@ -543,7 +543,7 @@ static uint32_t box_gpu_debug_light_count(
     const box_render_view_t *v)
 {
     const box_gpu_volume_t *volume = box_gpu_debug_light_probes(v)
-        ? ecs_map_get_deref(&gpu->volumes, box_gpu_volume_t, v->volume)
+        ? ecs_map_get_deref(&gpu->probe_volumes->map, box_gpu_volume_t, v->volume)
         : NULL;
 
     return volume ? box_gpu_debug_probe_bound(volume->count) : 0;

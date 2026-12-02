@@ -822,7 +822,7 @@ static void box_gpu_light_entries(
     WGPUBuffer lights = box_gpu_light_binding(gpu, v, &size);
     const box_gpu_reflect_t *cube = box_gpu_reflect_of(gpu, v);
     box_gpu_buffer_t *p = cube ? box_gpu_probe_buffer(gpu, v) : NULL;
-    cube = cube ? cube : gpu->no_reflection;
+    cube = cube ? cube : gpu->reflections->none;
     box_gpu_buffer_t *clips = ecs_map_get_deref(
         &gpu->buffers, box_gpu_buffer_t, BOX_RENDER_BUFFER_CLIPS);
     WGPUBuffer tiles = NULL;
@@ -841,7 +841,7 @@ static void box_gpu_light_entries(
             .size = p ? p->size : sizeof(box_render_reflection_probe_t)
         },
         { .binding = 6, .textureView = cube->cube },
-        { .binding = 7, .sampler = gpu->reflect_sampler },
+        { .binding = 7, .sampler = gpu->reflections->sampler },
         { .binding = 8, .buffer = cube->sh, .size = wgpuBufferGetSize(cube->sh) },
         [11] = {
             .binding = 11,

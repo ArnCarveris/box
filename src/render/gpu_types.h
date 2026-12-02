@@ -883,65 +883,6 @@ typedef struct box_gpu_planet_light_t {
 #define BOX_GPU_PLANET_LIGHTS_SIZE \
     ((uint64_t)BOX_RENDER_PLANET_LIGHT_MAX * sizeof(box_gpu_planet_light_t))
 
-/** Uniforms of a probe volume, as in Volume of etc/shaders/mesh.wgsl */
-typedef struct box_gpu_volume_uniforms_t {
-    float origin[4];                /**< First probe, w is the spacing */
-    uint32_t size[4];               /**< Probes per axis, w is 1 when views sample the probes */
-} box_gpu_volume_uniforms_t;
-
-/** An irradiance probe volume: grid uniforms, two buffers with the SH of every probe, which
- * the passes of a bake read and write in turn, the validity mask and the visibility maps */
-typedef struct box_gpu_volume_t {
-    WGPUBuffer grid;                /**< box_gpu_volume_uniforms_t */
-    WGPUBuffer probes[2];           /**< BOX_RENDER_ZH3_VECTORS vec4 per probe */
-    WGPUBuffer valid;               /**< A byte per cell, a bit per corner probe views sample */
-    WGPUBuffer visibility;          /**< BOX_GPU_VISIBILITY_TEXELS packed halves per probe */
-    uint32_t count;                 /**< Probes of the volume */
-    float spacing;                  /**< World units between neighbouring probes */
-    double origin[3];               /**< World position of the first probe, relative to the
-                                     *   origin of the world */
-    uint32_t size[3];               /**< Probes per axis */
-    WGPUBindGroup group[2];         /**< Binds the grid, a probe buffer, the mask and the
-                                     *   visibility as group 3 */
-} box_gpu_volume_t;
-
-/** Format of the reflection probe cubemaps, the smallest one that is filterable and writable
- * as a storage texture on core WebGPU everywhere */
-#define BOX_GPU_REFLECT_FORMAT (WGPUTextureFormat_RGBA16Float)
-
-/** Face edge in texels of the last prefiltered mip level of a reflection cubemap at least */
-#define BOX_GPU_REFLECT_MIN_MIP (4)
-
-/** What a cube array is created with */
-typedef struct box_gpu_reflect_desc_t {
-    uint32_t resolution;            /**< Face edge of mip 0 in texels */
-    uint32_t cubes;                 /**< Cubemap slots */
-    bool source;                    /**< A full mip chain down to 1 texel, else down to
-                                     *   BOX_GPU_REFLECT_MIN_MIP texels */
-    uint64_t sh_size;               /**< Bytes of the SH buffer, 0 for none */
-    WGPUBufferUsage sh_usage;       /**< Usage of the SH buffer */
-    uint64_t visibility_size;       /**< Bytes of the visibility buffer, 0 for none */
-} box_gpu_reflect_desc_t;
-
-/** Cubemap array of the reflection probes of a scene: 6 layers per slot, mip 0 the mirror and
- * each higher mip level down to BOX_GPU_REFLECT_MIN_MIP texels the GGX prefiltered radiance of
- * a rougher surface, with the L2 SH irradiance of each slot.
- *
- * The source cubes the prefilter of a chunk samples are one too, with a full box filtered mip
- * chain and no SH. */
-typedef struct box_gpu_reflect_t {
-    WGPUTexture texture;            /**< The texture, BOX_GPU_REFLECT_FORMAT */
-    WGPUTextureView cube;           /**< Cube array view of every mip level */
-    WGPUTextureView *levels;        /**< 2D array view of every layer of each mip level */
-    WGPUBuffer sh;                  /**< BOX_RENDER_SH_COEFFICIENTS vec4 per slot, in the basis
-                                     *   and order of mesh.wgsl, NULL for source cubes */
-    WGPUBuffer visibility;          /**< Visibility maps the projection writes besides the SH,
-                                     *   unused, NULL for source cubes */
-    uint32_t resolution;            /**< Face edge of mip 0 in texels */
-    uint32_t cubes;                 /**< Cubemap slots */
-    uint32_t mips;                  /**< Mip levels */
-} box_gpu_reflect_t;
-
 /** The webgpu backend: device, shared objects and targets */
 typedef struct box_gpu_t {
     WGPUInstance instance;          /**< The instance */
@@ -1002,23 +943,9 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout prepass_empty_layout; /**< An empty bind group layout */
     WGPUBindGroup prepass_empty;    /**< The empty bind group of prepass_empty_layout */
     struct box_gpu_terrain_t *terrain; /**< Terrain sampling, walks and bakes (gpu_terrain.h) */
-    WGPUBindGroupLayout volume_layout; /**< Binds the probe volume a view samples */
-    ecs_map_t volumes;              /**< Handle to box_gpu_volume_t */
-    box_gpu_volume_t *no_volume;    /**< 1x1x1 volume of the views that use the hemisphere */
-    ecs_map_t reflections;          /**< Handle to box_gpu_reflect_t */
-    WGPUBindGroupLayout reflect_store_layout; /**< Binds a face atlas and mip 0 of a cube array */
-    WGPUPipelineLayout reflect_store_pipeline_layout; /**< Pipeline layout of the store */
-    WGPUComputePipeline reflect_store; /**< Store pipeline, NULL until the bake shader exists */
-    WGPUBindGroupLayout reflect_mip_layout; /**< Binds two mip levels of a cube array */
-    WGPUPipelineLayout reflect_mip_pipeline_layout; /**< Pipeline layout of the mip pass */
-    WGPUComputePipeline reflect_mip; /**< Mip pipeline, NULL until the bake shader exists */
-    WGPUBindGroupLayout reflect_prefilter_layout; /**< Binds the source cubes and a mip level */
-    WGPUPipelineLayout reflect_prefilter_pipeline_layout; /**< Pipeline layout of the prefilter */
-    WGPUComputePipeline reflect_prefilter; /**< Prefilter pipeline, NULL until the bake shader
-                                            *   exists */
-    WGPUSampler reflect_sampler;    /**< Trilinear sampler of the source cubes */
-    box_gpu_reflect_t *reflect_source; /**< Source cubes of a chunk, NULL before the first */
-    box_gpu_reflect_t *no_reflection; /**< One black slot, bound by views without probes */
+    struct box_gpu_probe_volumes_t *probe_volumes; /**< Irradiance probe volumes (gpu_bake.h) */
+    struct box_gpu_reflections_t *reflections; /**< Reflection probe cubemaps and their passes
+                                     *   (gpu_bake.h) */
     ecs_map_t forward;              /**< box_gpu_forward_entry_t, the forward and depth prepass
                                      *   pipelines by shader, format, blend, back face, alpha
                                      *   test, texture blend and depth mode
