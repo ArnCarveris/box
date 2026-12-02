@@ -247,7 +247,7 @@ static void box_audio_sample_release(
         }
     }
 
-    if (sample->id && sample->serial == state->serial && state->serial) {
+    if (sample->id) {
         ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = sample->id;
         ecs_vec_append_t(NULL, &state->fades, uint32_t)[0] = sample->id;
     }

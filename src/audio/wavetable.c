@@ -500,7 +500,7 @@ void box_audio_wavetable_reset(
     box_audio_module_t *state,
     AudioWavetable *w)
 {
-    if (w->id && w->serial == state->serial && state->serial) {
+    if (w->id) {
         ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = w->id;
     }
 

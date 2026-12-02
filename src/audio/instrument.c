@@ -133,7 +133,7 @@ bool box_audio_player_init(
     ecs_os_zeromem(out);
     out->entity = instrument;
     out->inst = inst;
-    out->sound = inst ? box_audio_sound_of(world, state, inst->sound) : 0;
+    out->sound = inst ? box_audio_sound_of(world, inst->sound) : 0;
     if (out->sound) {
         out->state = ecs_get_mut(world, instrument, AudioInstrumentState);
         out->synth = ecs_has(world, inst->sound, SynthSound);
@@ -260,7 +260,7 @@ void box_audio_notes_send(
             ecs_get(world, note->instrument, Instrument) : NULL;
         const AudioOutput *out;
         uint8_t bus;
-        if (!inst || !box_audio_sound_of(world, state, inst->sound)) {
+        if (!inst || !box_audio_sound_of(world, inst->sound)) {
             state->stats.not_ready += inst && box_audio_sound_loading(world, inst->sound);
             continue;
         }

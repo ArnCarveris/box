@@ -263,7 +263,7 @@ static uint64_t box_audio_song_slots(
         it = ecs_query_iter(world, queries[q]);
         while (ecs_query_next(&it)) {
             for (i = 0; i < it.count; i ++) {
-                uint32_t id = box_audio_sound_of(world, state, it.entities[i]);
+                uint32_t id = box_audio_sound_of(world, it.entities[i]);
                 if (id && box_audio_song_owns(world, song, it.entities[i])) {
                     ecs_vec_append_t(NULL, sounds, uint32_t)[0] = id;
                 }
@@ -534,14 +534,14 @@ static char* box_audio_song_fits(
     while (ecs_query_next(&it)) {
         for (i = 0; i < it.count; i ++) {
             sounds += box_audio_song_owns(world, song, it.entities[i]) &&
-                !box_audio_sound_of(world, state, it.entities[i]);
+                !box_audio_sound_of(world, it.entities[i]);
         }
     }
 
     it = ecs_query_iter(world, state->synths);
     while (ecs_query_next(&it)) {
         for (i = 0; i < it.count; i ++) {
-            bool given = box_audio_sound_of(world, state, it.entities[i]) != 0;
+            bool given = box_audio_sound_of(world, it.entities[i]) != 0;
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 synths += !given;
             } else {
@@ -572,7 +572,7 @@ static char* box_audio_song_fits(
             box_audio_sample_t *sample = s[i].sample;
             box_audio_sample_t **seen = ecs_vec_first(&samples);
             bool known = false;
-            if (!sample || (sample->id && sample->serial == state->serial) ||
+            if (!sample || sample->id ||
                 !box_audio_song_owns(world, song, it.entities[i]))
             {
                 continue;
@@ -668,7 +668,7 @@ static char* box_audio_song_allocated(
         for (i = 0; i < it.count; i ++) {
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }
@@ -678,7 +678,7 @@ static char* box_audio_song_allocated(
         for (i = 0; i < it.count; i ++) {
             if (box_audio_song_owns(world, song, it.entities[i])) {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }
@@ -691,7 +691,7 @@ static char* box_audio_song_allocated(
                 box_audio_song_owns(world, song, it.entities[i]))
             {
                 sounds ++;
-                missing_sounds += !box_audio_sound_of(world, state, it.entities[i]);
+                missing_sounds += !box_audio_sound_of(world, it.entities[i]);
             }
         }
     }

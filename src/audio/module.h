@@ -27,7 +27,7 @@
 /** What box.audio sent for a bus */
 typedef struct AudioBusState {
     uint8_t index;          /**< Index of the bus in the core, 0 when it has none */
-    uint32_t serial;        /**< Serial of the output the parameters were sent to */
+    bool sent;              /**< The parameters were sent to the output */
     ecs_entity_t output;    /**< AudioBus.output the order was compiled with */
     ecs_entity_t sends[BOX_AUDIO_SENDS]; /**< Bus of each AudioBus.sends the order was
                              *   compiled with, 0 for none */
@@ -58,8 +58,8 @@ typedef struct AudioWavetable {
     int32_t table_frames;   /**< Frames of the built table */
     bool built;             /**< The table was built, also when it makes none */
     uint32_t id;            /**< Sound id of the table in the core, 0 when not sent */
-    uint32_t serial;        /**< Serial of the output the table was sent to, 0 to send it
-                             *   again */
+    bool sent;              /**< The table was handed to the output, or it has none to
+                             *   hand */
     int32_t frames;         /**< Frames of the table sent, 0 while it has none */
     bool logged;            /**< The error or the warning of its sound was logged */
 } AudioWavetable;
@@ -499,13 +499,11 @@ bool box_audio_synth_compile(
  * current output: the id of the Wavetable of each SynthTable.table, 0 while it has none.
  *
  * @param world The world
- * @param state The state
  * @param synth What was compiled for the sound, whose patch takes the ids
  * @return Whether an id of the patch changed
  */
 bool box_audio_synth_tables(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     AudioSynth *synth);
 
 /** Frames of a built-in wavetable.

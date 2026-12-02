@@ -492,7 +492,7 @@ static void box_audio_music_poll(
 {
     box_audio_stream_status_t status;
     bool stopping = m->stopping;
-    if (!t || m->slot < 0 || m->serial != state->serial) {
+    if (!t || m->slot < 0) {
         goto done;
     }
 
@@ -673,7 +673,6 @@ static void box_audio_music_voice(
 
     m->slot = slot;
     m->voice = box_audio_new_voice(state);
-    m->serial = state->serial;
     m->consumed = 0;
     m->at = 0;
     m->volume = volume;
@@ -701,7 +700,7 @@ void box_audio_music_update(
         }
 
         if (!m->entity) {
-            if (m->voice && !m->stopping && t && m->serial == state->serial) {
+            if (m->voice && !m->stopping && t) {
                 box_audio_stop(state, m->voice);
                 m->stopping = true;
             }
@@ -785,7 +784,7 @@ void box_audio_music_send(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&state->music); i ++) {
         box_audio_music_t *m = ecs_vec_get_t(&state->music, box_audio_music_t*, i)[0];
-        bool sending = t && m->voice && !m->stopping && m->serial == state->serial;
+        bool sending = t && m->voice && !m->stopping;
         while (sending && m->ready_count && m->sent_count < BOX_AUDIO_STREAM_CHUNKS) {
             box_audio_music_chunk_t c = m->ready[0];
             if (!t->stream_chunk(t, (uint32_t)m->slot, m->voice, c.data, c.frames,

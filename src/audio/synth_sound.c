@@ -374,7 +374,6 @@ static void box_audio_synth_children(
 
 bool box_audio_synth_tables(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     AudioSynth *synth)
 {
     bool result = false;
@@ -389,7 +388,7 @@ bool box_audio_synth_tables(
 
         if (table && ecs_is_alive(world, table) && ecs_has(world, table, Wavetable)) {
             w = ecs_get(world, table, AudioWavetable);
-            id = w && state->serial && w->serial == state->serial ? w->id : 0;
+            id = w ? w->id : 0;
         }
 
         if (synth->patch.layer[i].table != id) {
@@ -599,7 +598,7 @@ bool box_audio_synth_compile(
     synth->patch = p;
     synth->table_layers = table_layers;
     ecs_os_memcpy_n(synth->tables, tables, ecs_entity_t, BOX_AUDIO_SYNTH_LAYERS);
-    box_audio_synth_tables(world, state, synth);
+    box_audio_synth_tables(world, synth);
     result = ecs_os_memcmp_t(&old, &synth->patch, box_audio_synth_patch_t) != 0;
     synth->compiled = true;
     state->stats.synths ++;

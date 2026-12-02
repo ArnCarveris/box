@@ -99,7 +99,7 @@ void box_audio_oneshot_remove(
 {
     box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots);
     int32_t last = ecs_vec_count(&state->oneshots) - 1;
-    box_audio_oneshot_forget(world, state, &shots[index]);
+    box_audio_oneshot_forget(world, &shots[index]);
     ecs_map_remove(&state->oneshot_index, shots[index].handle);
     if (index != last) {
         shots[index] = shots[last];
@@ -147,13 +147,58 @@ void box_audio_oneshot_replace(
 
 /** Forget what was sent to an output that is gone: the next frame sends everything again.
  *
+ * @param world The world
  * @param state The state
  * @param serial Serial of the new output, 0 for none
  */
 static void box_audio_reset(
+    ecs_world_t *world,
     box_audio_module_t *state,
     uint32_t serial)
 {
+    box_audio_sample_t **samples = ecs_vec_first(&state->samples);
+    ecs_iter_t it = ecs_each(world, AudioSoundId);
+    int32_t i;
+    while (ecs_each_next(&it)) {
+        ecs_os_memset_n(ecs_field(&it, AudioSoundId, 0), 0, AudioSoundId, it.count);
+    }
+
+    it = ecs_each(world, AudioVoice);
+    while (ecs_each_next(&it)) {
+        ecs_os_memset_n(ecs_field(&it, AudioVoice, 0), 0, AudioVoice, it.count);
+    }
+
+    it = ecs_each(world, AudioWavetable);
+    while (ecs_each_next(&it)) {
+        AudioWavetable *w = ecs_field(&it, AudioWavetable, 0);
+        for (i = 0; i < it.count; i ++) {
+            w[i].id = 0;
+            w[i].frames = 0;
+            w[i].sent = false;
+        }
+    }
+
+    it = ecs_each(world, AudioBusState);
+    while (ecs_each_next(&it)) {
+        AudioBusState *s = ecs_field(&it, AudioBusState, 0);
+        for (i = 0; i < it.count; i ++) {
+            s[i].sent = false;
+        }
+    }
+
+    it = ecs_each(world, AudioEmitterState);
+    while (ecs_each_next(&it)) {
+        AudioEmitterState *s = ecs_field(&it, AudioEmitterState, 0);
+        for (i = 0; i < it.count; i ++) {
+            s[i].active = 0;
+            s[i].running = false;
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&state->samples); i ++) {
+        samples[i]->id = 0;
+    }
+
     state->serial = serial;
     ecs_os_memset_n(state->sound_used, 0, uint8_t, BOX_AUDIO_SOUND_MAX);
     ecs_map_clear(&state->voices);
@@ -334,17 +379,16 @@ static void box_audio_synths(
                 synth[i].pending = true;
             }
 
-            if (synth[i].table_layers && box_audio_synth_tables(world, state, &synth[i])) {
+            if (synth[i].table_layers && box_audio_synth_tables(world, &synth[i])) {
                 synth[i].pending = true;
             }
 
-            if (s[i].id && s[i].serial == state->serial && !synth[i].pending) {
+            if (s[i].id && !synth[i].pending) {
                 continue;
             }
 
-            if (!s[i].id || s[i].serial != state->serial) {
+            if (!s[i].id) {
                 s[i].id = box_audio_sound_id(state);
-                s[i].serial = state->serial;
                 if (!s[i].id) {
                     continue;
                 }
@@ -383,12 +427,10 @@ static void box_audio_wavetables(
         for (i = 0; i < it.count; i ++) {
             float *data;
             bool loading = false;
-            if (w[i].serial == state->serial) {
+            if (w[i].sent) {
                 continue;
             }
 
-            w[i].id = 0;
-            w[i].frames = 0;
             if (!w[i].built) {
                 data = box_audio_wavetable_of(world, it.entities[i], &table[i], &w[i], &frames,
                     &floats, &loading);
@@ -404,7 +446,7 @@ static void box_audio_wavetables(
             w[i].id = w[i].table ? box_audio_sound_send(state, t, w[i].table,
                 w[i].table->count, 1, 0) : 0;
             w[i].frames = w[i].id ? w[i].table_frames : 0;
-            w[i].serial = state->serial;
+            w[i].sent = true;
         }
     }
 }
@@ -430,7 +472,7 @@ static void box_audio_sounds(
         for (i = 0; i < it.count; i ++) {
             int32_t channels = pcm[i].channels ? pcm[i].channels : 1;
             int32_t frames = ecs_vec_count(&pcm[i].samples) / (channels > 0 ? channels : 1);
-            if ((s[i].id && s[i].serial == state->serial) || frames <= 0 ||
+            if (s[i].id || frames <= 0 ||
                 (channels != 1 && channels != 2))
             {
                 continue;
@@ -441,20 +483,18 @@ static void box_audio_sounds(
             s[i].id = box_audio_sound_send(state, t, buffer, frames, channels,
                 pcm[i].sample_rate);
             box_audio_buffer_release(buffer);
-            s[i].serial = state->serial;
             state->sources_dirty |= s[i].id != 0;
         }
     }
 
     for (i = 0; i < ecs_vec_count(&state->samples); i ++) {
         box_audio_sample_t *sample = samples[i];
-        if (sample->state != LoadReady || (sample->id && sample->serial == state->serial)) {
+        if (sample->state != LoadReady || sample->id) {
             continue;
         }
 
         sample->id = box_audio_sound_send(state, t, sample->buffer, sample->frames,
             sample->channels, sample->sample_rate);
-        sample->serial = state->serial;
         state->sources_dirty |= sample->id != 0;
     }
 
@@ -464,7 +504,6 @@ static void box_audio_sounds(
 
 uint32_t box_audio_sound_of(
     ecs_world_t *world,
-    const box_audio_module_t *state,
     ecs_entity_t sound)
 {
     const box_audio_sample_t *sample = box_audio_sample_of(world, sound);
@@ -472,9 +511,9 @@ uint32_t box_audio_sound_of(
         ecs_get(world, sound, AudioSoundId) : NULL;
     uint32_t result = 0;
     if (sample) {
-        result = sample->serial == state->serial ? sample->id : 0;
+        result = sample->id;
     } else if (s) {
-        result = s->serial == state->serial ? s->id : 0;
+        result = s->id;
     }
 
     return result;
@@ -588,17 +627,13 @@ static void box_audio_source(
     bool waiting,
     const box_audio_place_t *place)
 {
-    uint32_t sound = src->playing ? box_audio_sound_of(world, state, src->sound) : 0;
+    uint32_t sound = src->playing ? box_audio_sound_of(world, src->sound) : 0;
     float volume = muted ? 0.0f : src->volume * (place ? place->gain : 1.0f);
     float pan = place ? place->pan : 0.0f, beat, tempo;
     float cutoff = place ? place->cutoff : 0.0f;
     bool away = place && !(place->gain > 0), resume;
     uint32_t handle;
     uint8_t bus;
-    if (v->serial != state->serial) {
-        *v = (AudioVoice){ .serial = state->serial };
-    }
-
     if (v->handle && sound && v->sound != sound && v->loop == src->loop && !away &&
         box_audio_legato_of(world, src->sound, NULL))
     {
@@ -889,7 +924,7 @@ uint32_t box_audio_play_send(
     uint64_t when)
 {
     box_audio_oneshot_t *shot, next;
-    uint32_t sound = box_audio_sound_of(world, state, play->sound), held, result = 0;
+    uint32_t sound = box_audio_sound_of(world, play->sound), held, result = 0;
     const AudioSpatial *spatial = NULL;
     float gain = 1.0f, pan = 0, cutoff = 0, held_cutoff, beat, tempo;
     float pitch = play->pitch > 0 ? play->pitch : 1.0f;
@@ -1251,7 +1286,7 @@ static void BoxAudioSync(
     box_audio_listener_t listener;
     bool waiting, listener_moved = false;
     if (serial != state->serial) {
-        box_audio_reset(state, serial);
+        box_audio_reset(world, state, serial);
     }
 
     if (t) {
@@ -1370,7 +1405,7 @@ static void BoxAudioSourceRemove(
 
     for (i = 0; i < it->count; i ++) {
         const AudioVoice *v = ecs_get(it->world, it->entities[i], AudioVoice);
-        if (v && v->handle && v->serial == state->serial && state->serial) {
+        if (v && v->handle) {
             ecs_vec_append_t(NULL, &state->stops, uint32_t)[0] = v->handle;
             ecs_map_remove(&state->voices, v->handle);
         }
@@ -1411,7 +1446,7 @@ static void BoxAudioPcmChange(
 
     for (i = 0; i < it->count; i ++) {
         AudioSoundId *s = ecs_get_mut(it->world, it->entities[i], AudioSoundId);
-        if (s && s->id && s->serial == state->serial && state->serial) {
+        if (s && s->id) {
             ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = s->id;
             if (it->event == EcsOnRemove) {
                 ecs_vec_append_t(NULL, &state->fades, uint32_t)[0] = s->id;

@@ -230,7 +230,7 @@ void SongFile_load(void) {
     test_assert(box_audio_module_bus_index(world, group) > 0);
     test_assert(box_audio_module_bus_index(world, room) > 0);
     test_assert(box_audio_module_effect_slot(world, room) >= 0);
-    test_assert(box_audio_sound_of(world, box_audio_module_get(world), tone) != 0);
+    test_assert(box_audio_sound_of(world, tone) != 0);
 
     songfile_counts_t loaded = songfile_counts(world);
     test_int(loaded.buses, base.buses + 3);
@@ -439,7 +439,7 @@ void SongFile_swap_effects_sounds(void) {
         snprintf(name, sizeof(name), "fx_b_sound_%d", b);
         ecs_entity_t e = ecs_lookup(world, name);
         test_assert(e != 0);
-        test_assert(box_audio_sound_of(world, box_audio_module_get(world), e) != 0);
+        test_assert(box_audio_sound_of(world, e) != 0);
     }
 
     ecs_fini(world);
@@ -635,7 +635,7 @@ void SongFile_sound_files_wait(void) {
     test_assert(sample != 0 && kick != 0);
     test_int(ecs_get(world, sample, SoundStatus)->load.state, LoadReady);
     test_int(ecs_get(world, kick, SoundStatus)->load.state, LoadReady);
-    test_assert(box_audio_sound_of(world, state, sample) != 0);
+    test_assert(box_audio_sound_of(world, sample) != 0);
     test_bool(ecs_singleton_get(world, Transport)->playing, true);
 
     audio_run(world, 10);
