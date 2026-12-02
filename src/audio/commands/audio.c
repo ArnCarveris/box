@@ -112,11 +112,11 @@ static const char* box_cmd_audio_effect_state(
         result = "does not run: no output";
     } else if (ecs_has_id(world, e, EcsDisabled)) {
         result = "bypassed";
-    } else if (es && state->effect_frame && es->frame == state->effect_frame &&
+    } else if (es && state->effect_pool.frame && es->hold.frame == state->effect_pool.frame &&
         (es->channel != channel || es->index != j))
     {
         result = "does not run: in another slot";
-    } else if (slot < 0 && es && es->refused) {
+    } else if (slot < 0 && es && es->hold.logged) {
         result = "does not run: every effect of the pool is taken";
     } else if (!state->serial) {
         result = "does not run: no output";
@@ -193,7 +193,7 @@ static void box_cmd_audio_modulators(
             ecs_strbuf_append(buf, " depth %.2f%s on %s (%s)", (double)m[i].depth,
                 m[i].scale == AudioModOctaves ? " oct" : "",
                 m[i].member ? m[i].member : "(no member)",
-                box_audio_modulator_status(world, it.entities[i]));
+                box_audio_slot_status(world, it.entities[i], ecs_id(AudioModulatorState)));
             ecs_os_free(path);
         }
     }
@@ -723,7 +723,8 @@ static void box_cmd_audio_macros(
             char *path = ecs_get_path(world, it.entities[i]);
             ecs_iter_t cit = ecs_children(world, it.entities[i]);
             ecs_strbuf_append(buf, "\n  macro %s: value %.2f (%s)", path,
-                (double)macro[i].value, box_audio_macro_status(world, it.entities[i]));
+                (double)macro[i].value,
+                box_audio_slot_status(world, it.entities[i], ecs_id(AudioMacroState)));
             while (ecs_children_next(&cit)) {
                 for (k = 0; k < cit.count; k ++) {
                     const AudioMacroMap *m = ecs_get(world, cit.entities[k], AudioMacroMap);
@@ -751,7 +752,8 @@ static void box_cmd_audio_macros(
                     }
 
                     ecs_strbuf_append(buf, " = %.2f (%s)", (double)value,
-                        box_audio_macro_status(world, cit.entities[k]));
+                        box_audio_slot_status(world, cit.entities[k],
+                            ecs_id(AudioMacroMapState)));
                     ecs_os_free(target);
                     ecs_os_free(map_path);
                 }

@@ -1096,7 +1096,7 @@ static void box_cmd_check_play_effects(
             char **paths = ecs_vec_first(&p->refused_effects);
             char *path;
             bool seen = false;
-            if (!es[i].refused) {
+            if (!es[i].hold.logged) {
                 continue;
             }
 

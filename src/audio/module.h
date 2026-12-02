@@ -175,10 +175,9 @@ typedef struct box_audio_module_t {
     box_audio_meter_window_t meters[BOX_AUDIO_BUS_MAX]; /**< Levels of each bus index */
     float reduction[BOX_AUDIO_EFFECT_MAX]; /**< Gain reduction of each effect slot in the last
                                    *   frame, dB */
+    box_audio_slots_t effect_pool; /**< The owners of the effect slots of the core */
     box_audio_effect_sent_t effects[BOX_AUDIO_EFFECT_MAX]; /**< What each effect slot of the
-                                   *   core holds and got */
-    uint32_t effect_frame;        /**< Frames of the module, which tell the insert slots of
-                                   *   this frame from older ones */
+                                   *   core got */
     bool effect_beat;             /**< An effect of this frame reads the beat clock of the
                                    *   core: a pattern gate or a beat repeat */
     uint32_t serial;              /**< Serial of the output the state was sent to */

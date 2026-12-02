@@ -288,7 +288,7 @@ int32_t box_audio_module_effects(
     box_audio_module_t *state = box_audio_module_get(world);
     int32_t i, result = 0;
     for (i = 0; state && i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        result += state->effects[i].entity != 0;
+        result += state->effect_pool.owner[i] != 0;
     }
 
     return result;
@@ -1175,6 +1175,7 @@ void BoxAudioImport(
     box_audio_module_t *state = ecs_os_calloc_t(box_audio_module_t);
     state->next_voice = 1;
     state->master = master;
+    box_audio_slots_init(&state->effect_pool, BOX_AUDIO_EFFECT_MAX, ecs_id(AudioEffectState));
     ecs_os_memset(state->keys, BOX_AUDIO_BUS_NONE, ECS_SIZEOF(state->keys));
     ecs_map_init(&state->voices, NULL);
     ecs_vec_init_t(NULL, &state->oneshots, box_audio_oneshot_t, 0);

@@ -252,11 +252,9 @@ int32_t box_audio_target_index(
         *bus = result;
     } else {
         es = ecs_get(world, target, AudioEffectState);
-        if (es && es->slot && es->component == component &&
-            state->effects[es->slot - 1].entity == target)
-        {
-            result = es->slot - 1;
-            *bus = es->bus;
+        if (es && es->component == component) {
+            result = box_audio_slots_owned(&state->effect_pool, target, &es->hold);
+            *bus = result >= 0 ? es->bus : -1;
         }
     }
 

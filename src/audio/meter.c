@@ -100,7 +100,7 @@ static void box_audio_meter_write(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             AudioMeter m = {0};
-            int32_t index = -1;
+            int32_t index = -1, slot;
             if (e == state->master) {
                 index = 0;
             } else if (buses && buses[i].index && state->bus_entity[buses[i].index] == e) {
@@ -115,10 +115,10 @@ static void box_audio_meter_write(
                 m.rms_right = w->rms_right;
             }
 
-            if (effects && effects[i].slot &&
-                state->effects[effects[i].slot - 1].entity == e)
-            {
-                m.reduction = state->reduction[effects[i].slot - 1];
+            slot = effects ?
+                box_audio_slots_owned(&state->effect_pool, e, &effects[i].hold) : -1;
+            if (slot >= 0) {
+                m.reduction = state->reduction[slot];
             }
 
             meters[i] = m;
@@ -179,7 +179,7 @@ static void box_audio_meter_job_add(
     }
 
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        ecs_entity_t e = state->effects[i].entity;
+        ecs_entity_t e = state->effect_pool.owner[i];
         if (!e) {
             continue;
         }

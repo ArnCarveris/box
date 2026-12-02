@@ -60,9 +60,7 @@ int32_t box_audio_module_effect_slot(
     }
 
     s = ecs_get(world, e, AudioEffectState);
-    if (s && s->slot && state->effects[s->slot - 1].entity == e) {
-        result = s->slot - 1;
-    }
+    result = box_audio_slots_owned(&state->effect_pool, e, s ? &s->hold : NULL);
 
 done:
     return result;
@@ -494,8 +492,8 @@ static void box_audio_effect_claims(
             continue;
         }
 
-        if (es->frame == state->effect_frame) {
-            es->twice_frame = state->effect_frame;
+        if (es->hold.frame == state->effect_pool.frame) {
+            es->twice_frame = state->effect_pool.frame;
             if (!es->twice) {
                 char *path = ecs_get_path(world, e);
                 char *first = ecs_get_path(world, es->channel);
@@ -511,7 +509,8 @@ static void box_audio_effect_claims(
             continue;
         }
 
-        es->frame = state->effect_frame;
+        es->hold.frame = state->effect_pool.frame;
+        es->hold.status = BOX_AUDIO_SLOT_RUNS;
         es->channel = channel;
         es->bus = index;
         es->index = (uint8_t)j;
@@ -521,57 +520,74 @@ static void box_audio_effect_claims(
     }
 }
 
-/** Free the effect slots whose entity was deleted, is no effect any more or no insert slot
- * names this frame; they are taken off and their tails fade out.
+/** What an effect that takes a slot of the pool needs of it */
+typedef struct box_audio_effect_need_t {
+    const box_audio_module_t *state; /**< The state */
+    int32_t floats;         /**< Floats of memory its kind needs */
+    uint64_t freed;         /**< Slots freed this frame, a bit each */
+} box_audio_effect_need_t;
+
+/** Take off the effect of a slot the sweep frees, so its tail fades out, and note that the
+ * slot was freed this frame.
  *
  * @param world The world
- * @param state The state
- * @return Slots freed, a bit each
+ * @param ctx The box_audio_effect_need_t of the frame
+ * @param slot The slot
+ * @param hold What its effect holds of it, NULL for one that is deleted
  */
-static uint64_t box_audio_effects_free(
+static void box_audio_effect_release(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    void *ctx,
+    int32_t slot,
+    box_audio_slot_hold_t *hold)
 {
-    uint64_t result = 0;
-    uint32_t i;
-    for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        box_audio_effect_sent_t *sent = &state->effects[i];
-        ecs_entity_t e = sent->entity;
-        AudioEffectState *es = e && ecs_is_alive(world, e) ?
-            ecs_get_mut(world, e, AudioEffectState) : NULL;
-        if (!e || (es && es->slot == i + 1 && es->frame == state->effect_frame &&
-            es->kind != BOX_AUDIO_EFFECT_NONE))
-        {
-            continue;
-        }
+    box_audio_effect_need_t *need = ctx;
+    box_audio_module_t *state = (box_audio_module_t*)need->state;
+    box_audio_effect_sent_t *sent = &state->effects[slot];
+    (void)world;
+    if (sent->sent && sent->kind != BOX_AUDIO_EFFECT_NONE) {
+        box_audio_effect_send(state, (uint32_t)slot, BOX_AUDIO_EFFECT_NONE, sent->bus,
+            sent->index, BOX_AUDIO_BUS_NONE, sent->params);
+    }
 
-        if (sent->sent && sent->kind != BOX_AUDIO_EFFECT_NONE) {
-            box_audio_effect_send(state, i, BOX_AUDIO_EFFECT_NONE, sent->bus, sent->index,
-                BOX_AUDIO_BUS_NONE, sent->params);
-        }
+    if (hold) {
+        ((AudioEffectState*)hold)->twice = false;
+    }
 
-        if (es && es->slot == i + 1) {
-            es->slot = 0;
-            es->twice = false;
-        }
+    sent->sent = false;
+    need->freed |= (uint64_t)1 << slot;
+}
 
-        sent->entity = 0;
-        result |= (uint64_t)1 << i;
+/** Rank a free slot of the pool for an effect: first a slot whose memory holds its kind, then
+ * one that never had memory, then any slot that was not freed this frame, so a tail that fades
+ * out keeps its slot when it can.
+ *
+ * @param ctx The box_audio_effect_need_t of the effect
+ * @param slot The slot
+ * @return The rank
+ */
+static int32_t box_audio_effect_rank(
+    const void *ctx,
+    int32_t slot)
+{
+    const box_audio_effect_need_t *need = ctx;
+    const box_audio_effect_sent_t *sent = &need->state->effects[slot];
+    int32_t result = 3;
+    if (!(need->freed & ((uint64_t)1 << slot))) {
+        result = sent->floats > 0 && sent->floats >= need->floats ? 0 :
+            (!sent->floats ? 1 : 2);
     }
 
     return result;
 }
 
-/** Give an effect a free slot of the pool, or log once that every slot is taken. Prefers a
- * slot whose memory holds the kind, then one that never had memory, then any slot that was not
- * freed this frame, so a tail that fades out keeps its slot when it can.
+/** Give an effect its slot of the pool, or log once that every slot is taken.
  *
  * @param world The world
  * @param state The state
  * @param e The entity
  * @param es What was done for it
- * @param need Floats of memory its kind needs
- * @param freed Slots freed this frame, a bit each
+ * @param need What it needs of the slot
  * @return The slot, -1 when the pool is full
  */
 static int32_t box_audio_effect_alloc(
@@ -579,38 +595,22 @@ static int32_t box_audio_effect_alloc(
     box_audio_module_t *state,
     ecs_entity_t e,
     AudioEffectState *es,
-    int32_t need,
-    uint64_t freed)
+    const box_audio_effect_need_t *need)
 {
-    int32_t i, pass, result = -1;
-    for (pass = 0; pass < 4 && result < 0; pass ++) {
-        for (i = 0; i < BOX_AUDIO_EFFECT_MAX && result < 0; i ++) {
-            const box_audio_effect_sent_t *sent = &state->effects[i];
-            bool fresh = !(freed & ((uint64_t)1 << i));
-            bool fits = sent->floats > 0 && sent->floats >= need;
-            bool empty = !sent->floats;
-            if (sent->entity || (pass == 0 && !(fresh && fits)) ||
-                (pass == 1 && !(fresh && empty)) || (pass == 2 && !fresh))
-            {
-                continue;
-            }
-
-            result = i;
-        }
-    }
-
+    int32_t result = box_audio_slots_acquire(&state->effect_pool, e, &es->hold,
+        box_audio_effect_rank, need);
     if (result >= 0) {
-        state->effects[result].entity = e;
-        state->effects[result].sent = false;
-        es->slot = (uint8_t)(result + 1);
-        es->refused = false;
-    } else if (!es->refused) {
+        es->hold.logged = false;
+    } else if (!es->hold.logged) {
         char *path = ecs_get_path(world, e);
         ecs_err("box.audio: more than %d effects, '%s' does nothing", BOX_AUDIO_EFFECT_MAX,
             path);
         ecs_os_free(path);
-        es->refused = true;
-        es->slot = 0;
+        es->hold.logged = true;
+    }
+
+    if (result < 0) {
+        es->hold.status = BOX_AUDIO_SLOT_FULL;
     }
 
     return result;
@@ -678,12 +678,9 @@ void box_audio_effects_sync(
 {
     ecs_entity_t claimed[BOX_AUDIO_BUS_MAX * BOX_AUDIO_EFFECT_SLOTS];
     ecs_iter_t it = ecs_query_iter(world, state->buses);
+    box_audio_effect_need_t need = { .state = state };
     int32_t count = 0, i;
-    uint64_t freed;
-    state->effect_frame ++;
-    if (!state->effect_frame) {
-        state->effect_frame = 1;
-    }
+    box_audio_slots_begin(&state->effect_pool);
 
     while (ecs_query_next(&it)) {
         const AudioBus *bus = ecs_field(&it, AudioBus, 0);
@@ -698,7 +695,7 @@ void box_audio_effects_sync(
         }
     }
 
-    freed = box_audio_effects_free(world, state);
+    box_audio_slots_sweep(world, &state->effect_pool, box_audio_effect_release, &need);
     state->effect_beat = false;
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = claimed[i];
@@ -706,23 +703,23 @@ void box_audio_effects_sync(
         float params[BOX_AUDIO_EFFECT_PARAMS];
         uint32_t kind = box_audio_module_effect_params(world, es->component,
             ecs_get_id(world, e, es->component), params), send, key;
-        int32_t slot, need = box_audio_effect_floats(kind, t->sample_rate);
+        int32_t slot;
         box_audio_effect_sent_t *sent;
-        if (es->twice_frame != state->effect_frame) {
+        need.floats = box_audio_effect_floats(kind, t->sample_rate);
+        if (es->twice_frame != state->effect_pool.frame) {
             es->twice = false;
         }
 
-        slot = es->slot && state->effects[es->slot - 1].entity == e ? es->slot - 1 :
-            box_audio_effect_alloc(world, state, e, es, need, freed);
+        slot = box_audio_effect_alloc(world, state, e, es, &need);
         if (slot < 0) {
             continue;
         }
 
         sent = &state->effects[slot];
-        if (need > 0 && sent->floats < need && t->sample_rate > 0 &&
-            t->effect_memory(t, (uint32_t)slot, need))
+        if (need.floats > 0 && sent->floats < need.floats && t->sample_rate > 0 &&
+            t->effect_memory(t, (uint32_t)slot, need.floats))
         {
-            sent->floats = need;
+            sent->floats = need.floats;
         }
 
         send = ecs_has_id(world, e, EcsDisabled) ? BOX_AUDIO_EFFECT_NONE : kind;

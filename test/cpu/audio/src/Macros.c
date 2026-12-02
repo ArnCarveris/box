@@ -501,8 +501,9 @@ void Macros_errors(void) {
     audio_run(world, 10);
     test_int(audio_log_errors, 4);
     audio_log_stop();
-    test_str(box_audio_macro_status(world, m), "does nothing: see the error it logged");
-    test_str(box_audio_macro_status(world, build), "runs");
+    test_str(box_audio_slot_status(world, m, ecs_id(AudioMacroMapState)),
+        "does nothing: see the error it logged");
+    test_str(box_audio_slot_status(world, build, ecs_id(AudioMacroState)), "runs");
     ecs_fini(world);
 }
 

@@ -22,7 +22,8 @@ int32_t box_audio_macro_slot(
     const AudioMacroState *ms = e && ecs_is_alive(world, e) ?
         ecs_get(world, e, AudioMacroState) : NULL;
 
-    return ms && ms->slot && ms->status == BOX_AUDIO_MACRO_STATUS_RUNS ? ms->slot - 1 : -1;
+    return ms && ms->hold.slot && ms->hold.status == BOX_AUDIO_SLOT_RUNS ?
+        ms->hold.slot - 1 : -1;
 }
 
 /** Get the value of a macro the core gets, 0..1.
@@ -36,38 +37,23 @@ static float box_audio_macro_value(
     return value >= 0 ? (value <= 1 ? value : 1.0f) : 0.0f;
 }
 
-/** Find a slot for a macro: its own, else the first free one.
+/** Forget what the value of a macro slot the sweep frees got.
  *
- * @param macros The macros
- * @param e The macro
- * @param ms Its state
- * @return The slot, -1 when every slot is taken
+ * @param world The world
+ * @param ctx The state
+ * @param slot The slot
+ * @param hold What its macro holds of it, unused
  */
-static int32_t box_audio_macro_find_slot(
-    box_audio_macros_t *macros,
-    ecs_entity_t e,
-    AudioMacroState *ms)
+static void box_audio_macro_release(
+    ecs_world_t *world,
+    void *ctx,
+    int32_t slot,
+    box_audio_slot_hold_t *hold)
 {
-    int32_t i, result = -1;
-    if (ms->slot && macros->slots[ms->slot - 1].entity == e) {
-        result = ms->slot - 1;
-        goto done;
-    }
-
-    for (i = 0; i < BOX_AUDIO_MACRO_MAX && result < 0; i ++) {
-        if (!macros->slots[i].entity) {
-            result = i;
-        }
-    }
-
-    if (result >= 0) {
-        macros->slots[result].entity = e;
-        macros->slots[result].sent = false;
-        ms->slot = (uint8_t)(result + 1);
-    }
-
-done:
-    return result;
+    box_audio_module_t *state = ctx;
+    (void)world;
+    (void)hold;
+    state->macros.slots[slot].sent = false;
 }
 
 /** Give every macro a slot, send the values that changed and free the slots of the macros
@@ -82,6 +68,7 @@ static void box_audio_macros_values(
 {
     box_audio_macros_t *macros = &state->macros;
     ecs_iter_t it = ecs_query_iter(world, macros->query);
+    uint32_t frame = box_audio_slots_begin(&macros->pool);
     int32_t i, slot;
     char *path;
     while (ecs_query_next(&it)) {
@@ -92,34 +79,34 @@ static void box_audio_macros_values(
             ecs_entity_t e = it.entities[i];
             box_audio_macro_sent_t *sent;
             float value;
-            ms[i].frame = macros->frame;
+            ms[i].hold.frame = frame;
             if (ms[i].maps <= BOX_AUDIO_MACRO_MAPS) {
                 ms[i].maps_logged = false;
             }
 
             ms[i].maps = 0;
             if (disabled) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_DISABLED;
+                ms[i].hold.status = BOX_AUDIO_SLOT_DISABLED;
                 continue;
             }
 
-            slot = box_audio_macro_find_slot(macros, e, &ms[i]);
+            slot = box_audio_slots_acquire(&macros->pool, e, &ms[i].hold, NULL, NULL);
             if (slot < 0) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_FULL;
-                if (!ms[i].logged) {
+                ms[i].hold.status = BOX_AUDIO_SLOT_FULL;
+                if (!ms[i].hold.logged) {
                     path = ecs_get_path(world, e);
                     ecs_err("box.audio: more than %d macros, '%s' does nothing",
                         BOX_AUDIO_MACROS, path);
                     ecs_os_free(path);
-                    ms[i].logged = true;
+                    ms[i].hold.logged = true;
                     macros->stats.errors ++;
                 }
 
                 continue;
             }
 
-            ms[i].status = BOX_AUDIO_MACRO_STATUS_RUNS;
-            ms[i].logged = false;
+            ms[i].hold.status = BOX_AUDIO_SLOT_RUNS;
+            ms[i].hold.logged = false;
             sent = &macros->slots[slot];
             value = box_audio_macro_value(m[i].value);
             if (state->serial && (!sent->sent || sent->value != value) &&
@@ -133,24 +120,7 @@ static void box_audio_macros_values(
         }
     }
 
-    for (i = 0; i < BOX_AUDIO_MACRO_MAX; i ++) {
-        box_audio_macro_sent_t *sent = &macros->slots[i];
-        ecs_entity_t e = sent->entity;
-        AudioMacroState *ms = e && ecs_is_alive(world, e) ?
-            ecs_get_mut(world, e, AudioMacroState) : NULL;
-        if (!e || (ms && ms->slot == i + 1 && ms->frame == macros->frame &&
-            ms->status == BOX_AUDIO_MACRO_STATUS_RUNS && ecs_has(world, e, AudioMacro)))
-        {
-            continue;
-        }
-
-        if (ms && ms->slot == i + 1) {
-            ms->slot = 0;
-        }
-
-        sent->entity = 0;
-        sent->sent = false;
-    }
+    box_audio_slots_sweep(world, &macros->pool, box_audio_macro_release, state);
 }
 
 /** Log the error of a map once, until it changes.
@@ -168,12 +138,7 @@ static void box_audio_macro_map_error(
     AudioMacroMapState *ms,
     const char *error)
 {
-    char *path;
-    if (!ms->logged) {
-        path = ecs_get_path(world, e);
-        ecs_err("box.audio: macro map '%s' does nothing: %s", path, error);
-        ecs_os_free(path);
-        ms->logged = true;
+    if (box_audio_slot_error(world, e, &ms->hold, "macro map", error)) {
         state->macros.stats.errors ++;
     }
 }
@@ -193,58 +158,31 @@ static void box_audio_macro_map_resolve(
     const AudioMacroMap *map,
     AudioMacroMapState *ms)
 {
-    box_audio_target_t spec;
-    const void *ptr;
-    int32_t param = 0;
+    box_audio_mod_resolved_t target;
     float min = map->min, max = map->max;
-    bool frequency = false;
-    char *error = box_audio_target_resolve(world, state, map->target, map->component,
-        map->member, &spec);
-    ms->resolved = true;
-    ms->kind = 0;
+    char *error = box_audio_mod_target_resolve(world, state, map->target, map->component,
+        map->member, map->scale, &target);
     if (error) {
         goto done;
     }
 
     if (!(min == min) || !(max == max)) {
         error = flecs_asprintf("min and max must be numbers");
-    } else if (spec.kind == BOX_AUDIO_TARGET_MACRO) {
+    } else if (target.kind == BOX_AUDIO_TARGET_MACRO) {
         error = flecs_asprintf("a map cannot move the value of a macro");
-    } else if (spec.kind == BOX_AUDIO_TARGET_BUS) {
-        if (map->scale == AudioModOctaves) {
-            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s' of "
-                "Bus", map->member);
-        }
-
-        param = (int32_t)spec.param;
-    } else {
-        ptr = ecs_get_id(world, map->target, map->component);
-        param = box_audio_effect_member_param(map->component, ptr, spec.member, &frequency);
-        if (param < 0) {
-            error = flecs_asprintf("member '%s' does not reach the output as the component "
-                "is, such as the time of a Delay with a sync", map->member);
-        } else if (map->scale == AudioModOctaves && !frequency) {
-            error = flecs_asprintf("ModOctaves applies to a frequency, not to '%s'",
-                map->member);
-        } else if (map->scale == AudioModOctaves && !(min > 0 && max > 0)) {
-            error = flecs_asprintf("ModOctaves needs a min and a max above 0, not %g "
-                "and %g", (double)min, (double)max);
-        }
-
-        ms->effect = (uint8_t)box_audio_module_effect_params(world, map->component, NULL,
-            NULL);
-    }
-
-    if (!error) {
-        ms->kind = (uint8_t)spec.kind;
-        ms->param = (uint32_t)param;
+    } else if (map->scale == AudioModOctaves && !(min > 0 && max > 0)) {
+        error = flecs_asprintf("ModOctaves needs a min and a max above 0, not %g "
+            "and %g", (double)min, (double)max);
     }
 
 done:
     if (error) {
+        target.kind = 0;
         box_audio_macro_map_error(world, state, e, ms, error);
         ecs_os_free(error);
     }
+
+    ms->target = target;
 }
 
 /** Build the command of a map with a resolved target, its slot aside.
@@ -265,73 +203,26 @@ static bool box_audio_macro_map_build(
     int32_t macro,
     box_audio_cmd_macro_map_t *cmd)
 {
-    const AudioSettings *settings;
-    int32_t index, bus;
-    float min = map->min, max = map->max, gain;
+    box_audio_mod_place_t place;
     bool result = false;
     ecs_os_zeromem(cmd);
-    index = box_audio_target_index(world, state, ms->kind, map->target, map->component, &bus);
-    if (index < 0) {
+    if (!box_audio_mod_target_place(world, state, &ms->target, map->target, map->component,
+        map->scale, &place))
+    {
         goto done;
     }
 
-    cmd->param = ms->param;
-    cmd->scale = BOX_AUDIO_MOD_LINEAR;
-    if (ms->kind == BOX_AUDIO_TARGET_BUS) {
-        cmd->target = BOX_AUDIO_MOD_TARGET_BUS;
-        if (map->target == state->master && ms->param == BOX_AUDIO_PARAM_VOLUME) {
-            settings = ecs_singleton_get(world, AudioSettings);
-            gain = settings ? settings->master_volume : 1.0f;
-            min *= gain;
-            max *= gain;
-        }
-    } else {
-        cmd->target = BOX_AUDIO_MOD_TARGET_EFFECT;
-        cmd->kind = ms->effect;
-        cmd->scale = map->scale == AudioModOctaves ? BOX_AUDIO_MOD_OCTAVES :
-            BOX_AUDIO_MOD_LINEAR;
-    }
-
-    cmd->index = (uint32_t)index;
+    cmd->target = place.target;
+    cmd->index = place.index;
+    cmd->param = place.param;
+    cmd->kind = place.kind;
+    cmd->scale = place.scale;
     cmd->macro = (uint32_t)macro;
-    cmd->min = min;
-    cmd->max = max;
+    cmd->min = map->min * place.gain;
+    cmd->max = map->max * place.gain;
     cmd->curve = map->curve == map->curve ? (map->curve < -1 ? -1.0f :
         (map->curve > 1 ? 1.0f : map->curve)) : 0.0f;
     result = true;
-done:
-    return result;
-}
-
-/** Find a slot for a map: its own, else the first free one.
- *
- * @param macros The macros
- * @param e The map
- * @param ms Its state
- * @return The slot, -1 when every slot is taken
- */
-static int32_t box_audio_macro_map_slot(
-    box_audio_macros_t *macros,
-    ecs_entity_t e,
-    AudioMacroMapState *ms)
-{
-    int32_t i, result = -1;
-    if (ms->slot && macros->maps[ms->slot - 1].entity == e) {
-        result = ms->slot - 1;
-        goto done;
-    }
-
-    for (i = 0; i < BOX_AUDIO_MACRO_MAP_MAX && result < 0; i ++) {
-        if (!macros->maps[i].entity) {
-            result = i;
-        }
-    }
-
-    if (result >= 0) {
-        macros->maps[result].entity = e;
-        ms->slot = (uint16_t)(result + 1);
-    }
-
 done:
     return result;
 }
@@ -348,31 +239,45 @@ static void box_audio_macro_map_send(
     box_audio_cmd_macro_map_t *cmd)
 {
     box_audio_map_sent_t *sent = &state->macros.maps[slot];
+    bool release = cmd->target == BOX_AUDIO_MOD_TARGET_NONE;
     cmd->slot = slot;
     cmd->header = (box_audio_cmd_header_t){0};
-    if (sent->sent && !memcmp(&sent->cmd, cmd, sizeof(*cmd))) {
-        goto done;
-    }
-
-    if (!sent->sent && cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
-        sent->sent = true;
-        sent->cmd = *cmd;
-        goto done;
-    }
-
-    if (box_audio_reserve(state)) {
+    if (box_audio_slot_changed(&sent->sent, &sent->cmd, cmd, ECS_SIZEOF(*cmd), release) &&
+        box_audio_reserve(state))
+    {
         box_audio_write_macro_map(&state->writer, cmd);
-        if (cmd->target == BOX_AUDIO_MOD_TARGET_NONE) {
+        if (release) {
             state->macros.stats.releases ++;
         } else {
             state->macros.stats.maps ++;
         }
     }
+}
 
-    sent->sent = true;
-    sent->cmd = *cmd;
-done:
-    return;
+/** Take off the map of a slot the sweep frees.
+ *
+ * @param world The world
+ * @param ctx The state
+ * @param slot The slot
+ * @param hold What its map holds of it, unused
+ */
+static void box_audio_macro_map_release(
+    ecs_world_t *world,
+    void *ctx,
+    int32_t slot,
+    box_audio_slot_hold_t *hold)
+{
+    box_audio_module_t *state = ctx;
+    box_audio_cmd_macro_map_t cmd;
+    (void)world;
+    (void)hold;
+    if (state->macros.maps[slot].sent &&
+        state->macros.maps[slot].cmd.target != BOX_AUDIO_MOD_TARGET_NONE)
+    {
+        ecs_os_zeromem(&cmd);
+        cmd.target = BOX_AUDIO_MOD_TARGET_NONE;
+        box_audio_macro_map_send(state, (uint32_t)slot, &cmd);
+    }
 }
 
 /** Collect the maps that can run this frame: each with a macro that has a slot, a target in
@@ -380,11 +285,13 @@ done:
  *
  * @param world The world
  * @param state The state
+ * @param frame The frame of the map pool
  * @return Number of candidates
  */
 static int32_t box_audio_macro_maps_collect(
     ecs_world_t *world,
-    box_audio_module_t *state)
+    box_audio_module_t *state,
+    uint32_t frame)
 {
     box_audio_macros_t *macros = &state->macros;
     ecs_iter_t it = ecs_query_iter(world, macros->map_query);
@@ -399,9 +306,9 @@ static int32_t box_audio_macro_maps_collect(
             ecs_entity_t e = it.entities[i], parent;
             AudioMacroState *owner;
             box_audio_map_candidate_t *cand;
-            ms[i].frame = macros->frame;
+            ms[i].hold.frame = frame;
             if (disabled) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_DISABLED;
+                ms[i].hold.status = BOX_AUDIO_SLOT_DISABLED;
                 continue;
             }
 
@@ -409,7 +316,7 @@ static int32_t box_audio_macro_maps_collect(
             owner = parent && ecs_has(world, parent, AudioMacro) ?
                 ecs_get_mut(world, parent, AudioMacroState) : NULL;
             if (!owner) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_ERROR;
+                ms[i].hold.status = BOX_AUDIO_SLOT_ERROR;
                 box_audio_macro_map_error(world, state, e, &ms[i],
                     "it is not a child of an entity with Macro");
                 continue;
@@ -417,27 +324,27 @@ static int32_t box_audio_macro_maps_collect(
 
             macro = box_audio_macro_slot(world, parent);
             if (macro < 0) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_WAITS;
+                ms[i].hold.status = BOX_AUDIO_SLOT_WAITS;
                 continue;
             }
 
-            if (!ms[i].resolved) {
+            if (!ms[i].target.resolved) {
                 box_audio_macro_map_resolve(world, state, e, &m[i], &ms[i]);
             }
 
-            if (!ms[i].kind) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_ERROR;
+            if (!ms[i].target.kind) {
+                ms[i].hold.status = BOX_AUDIO_SLOT_ERROR;
                 continue;
             }
 
             if (!box_audio_macro_map_build(world, state, &m[i], &ms[i], macro, &cmd)) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_WAITS;
+                ms[i].hold.status = BOX_AUDIO_SLOT_WAITS;
                 continue;
             }
 
             owner->maps ++;
             if (owner->maps > BOX_AUDIO_MACRO_MAPS || count >= BOX_AUDIO_MACRO_MAP_MAX) {
-                ms[i].status = BOX_AUDIO_MACRO_STATUS_FULL;
+                ms[i].hold.status = BOX_AUDIO_SLOT_EXCESS;
                 if (!owner->maps_logged) {
                     path = ecs_get_path(world, parent);
                     map_path = ecs_get_path(world, e);
@@ -452,7 +359,7 @@ static int32_t box_audio_macro_maps_collect(
                 continue;
             }
 
-            ms[i].status = BOX_AUDIO_MACRO_STATUS_RUNS;
+            ms[i].hold.status = BOX_AUDIO_SLOT_RUNS;
             cand = &macros->candidates[count ++];
             cand->entity = e;
             cand->macro = parent;
@@ -500,7 +407,7 @@ static void box_audio_macro_maps_claim(
         cands[i].taken = true;
         ms = ecs_get_mut(world, cands[i].entity, AudioMacroMapState);
         if (ms) {
-            ms->status = BOX_AUDIO_MACRO_STATUS_TAKEN;
+            ms->hold.status = BOX_AUDIO_SLOT_TAKEN;
             if (!ms->warned) {
                 const AudioMacroMap *m = ecs_get(world, cands[i].entity, AudioMacroMap);
                 char *loser = ecs_get_path(world, cands[i].entity);
@@ -523,13 +430,12 @@ void box_audio_macros_sync(
 {
     box_audio_macros_t *macros = &state->macros;
     box_audio_map_candidate_t *cands = macros->candidates;
-    box_audio_cmd_macro_map_t cmd, none;
+    box_audio_cmd_macro_map_t cmd;
     int32_t count, i, slot;
     (void)t;
-    macros->frame ++;
-    macros->frame = macros->frame ? macros->frame : 1;
     box_audio_macros_values(world, state);
-    count = box_audio_macro_maps_collect(world, state);
+    count = box_audio_macro_maps_collect(world, state,
+        box_audio_slots_begin(&macros->map_pool));
     box_audio_macro_maps_claim(world, state, count);
     for (i = 0; i < count; i ++) {
         AudioMacroMapState *ms;
@@ -538,10 +444,11 @@ void box_audio_macros_sync(
         }
 
         ms = ecs_get_mut(world, cands[i].entity, AudioMacroMapState);
-        slot = ms ? box_audio_macro_map_slot(macros, cands[i].entity, ms) : -1;
+        slot = ms ? box_audio_slots_acquire(&macros->map_pool, cands[i].entity, &ms->hold,
+            NULL, NULL) : -1;
         if (slot < 0) {
             if (ms) {
-                ms->status = BOX_AUDIO_MACRO_STATUS_FULL;
+                ms->hold.status = BOX_AUDIO_SLOT_FULL;
             }
 
             continue;
@@ -552,67 +459,7 @@ void box_audio_macros_sync(
         box_audio_macro_map_send(state, (uint32_t)slot, &cmd);
     }
 
-    ecs_os_zeromem(&none);
-    none.target = BOX_AUDIO_MOD_TARGET_NONE;
-    for (i = 0; i < BOX_AUDIO_MACRO_MAP_MAX; i ++) {
-        box_audio_map_sent_t *sent = &macros->maps[i];
-        ecs_entity_t e = sent->entity;
-        AudioMacroMapState *ms = e && ecs_is_alive(world, e) ?
-            ecs_get_mut(world, e, AudioMacroMapState) : NULL;
-        if (!e || (ms && ms->slot == i + 1 && ms->frame == macros->frame &&
-            ms->status == BOX_AUDIO_MACRO_STATUS_RUNS && ecs_has(world, e, AudioMacroMap)))
-        {
-            continue;
-        }
-
-        if (sent->sent && sent->cmd.target != BOX_AUDIO_MOD_TARGET_NONE) {
-            cmd = none;
-            box_audio_macro_map_send(state, (uint32_t)i, &cmd);
-        }
-
-        if (ms && ms->slot == i + 1) {
-            ms->slot = 0;
-        }
-
-        sent->entity = 0;
-    }
-}
-
-const char* box_audio_macro_status(
-    const ecs_world_t *world,
-    ecs_entity_t e)
-{
-    const AudioMacroState *macro = e && ecs_is_alive(world, e) ?
-        ecs_get(world, e, AudioMacroState) : NULL;
-    const AudioMacroMapState *map = e && ecs_is_alive(world, e) ?
-        ecs_get(world, e, AudioMacroMapState) : NULL;
-    const char *result = "not looked at yet";
-    uint8_t status = macro ? macro->status : (map ? map->status : BOX_AUDIO_MACRO_STATUS_NONE);
-    switch (status) {
-    case BOX_AUDIO_MACRO_STATUS_RUNS:
-        result = "runs";
-        break;
-    case BOX_AUDIO_MACRO_STATUS_WAITS:
-        result = "waits: its target is not in the output, or its macro does not run";
-        break;
-    case BOX_AUDIO_MACRO_STATUS_ERROR:
-        result = "does nothing: see the error it logged";
-        break;
-    case BOX_AUDIO_MACRO_STATUS_FULL:
-        result = macro ? "does nothing: every macro of the core is taken" :
-            "does nothing: its macro has too many maps";
-        break;
-    case BOX_AUDIO_MACRO_STATUS_TAKEN:
-        result = "does nothing: a newer map moves its member";
-        break;
-    case BOX_AUDIO_MACRO_STATUS_DISABLED:
-        result = "disabled";
-        break;
-    default:
-        break;
-    }
-
-    return result;
+    box_audio_slots_sweep(world, &macros->map_pool, box_audio_macro_map_release, state);
 }
 
 /** Resolve a map again when it changes, and forget that its error or its warning was logged,
@@ -628,9 +475,9 @@ static void BoxAudioMacroMapSet(
         AudioMacroMapState *ms = ecs_get_mut(it->world, it->entities[i],
             AudioMacroMapState);
         if (ms) {
-            ms->logged = false;
+            ms->hold.logged = false;
             ms->warned = false;
-            ms->resolved = false;
+            ms->target.resolved = false;
         }
     }
 }
@@ -657,7 +504,7 @@ static void BoxAudioMacroMapTarget(
         for (i = 0; i < qit.count; i ++) {
             for (j = 0; j < it->count; j ++) {
                 if (m[i].target == it->entities[j] && m[i].component == it->event_id) {
-                    ms[i].resolved = false;
+                    ms[i].target.resolved = false;
                 }
             }
         }
@@ -671,6 +518,9 @@ void box_audio_macros_init(
     ecs_world_t *world,
     box_audio_module_t *state)
 {
+    box_audio_slots_init(&state->macros.pool, BOX_AUDIO_MACRO_MAX, ecs_id(AudioMacroState));
+    box_audio_slots_init(&state->macros.map_pool, BOX_AUDIO_MACRO_MAP_MAX,
+        ecs_id(AudioMacroMapState));
     state->macros.query = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Macros" }),
         .terms = {
@@ -707,4 +557,6 @@ void box_audio_macros_fini(
 {
     ecs_os_zeromem(&state->macros.slots);
     ecs_os_zeromem(&state->macros.maps);
+    ecs_os_zeromem(&state->macros.pool.owner);
+    ecs_os_zeromem(&state->macros.map_pool.owner);
 }

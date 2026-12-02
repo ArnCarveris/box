@@ -374,7 +374,7 @@ static void box_audio_song_drop(
 
     song->held_buses |= state->bus_freed & ~freed;
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        ecs_entity_t e = state->effects[i].entity;
+        ecs_entity_t e = state->effect_pool.owner[i];
         if (e && !ecs_is_alive(world, e)) {
             song->held_effects[i] = e;
         }
@@ -419,7 +419,7 @@ static int32_t box_audio_song_drain(
 
     song->held_buses &= state->bus_freed;
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        if (song->held_effects[i] && state->effects[i].entity != song->held_effects[i]) {
+        if (song->held_effects[i] && state->effect_pool.owner[i] != song->held_effects[i]) {
             song->held_effects[i] = 0;
         }
 
@@ -513,7 +513,7 @@ static char* box_audio_song_fits(
     }
 
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        free_effects += !state->effects[i].entity;
+        free_effects += !state->effect_pool.owner[i];
     }
 
     if (ecs_vec_count(&effects) > free_effects) {
@@ -634,7 +634,7 @@ static char* box_audio_song_allocated(
                 {
                     effects ++;
                     missing_effects += box_audio_module_effect_slot(world, fx) < 0 &&
-                        es->refused;
+                        es->hold.logged;
                 }
             }
         }
@@ -1272,7 +1272,7 @@ int32_t box_audio_song_held(
     }
 
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
-        result += state->song.held_effects[i] && state->effects[i].entity ==
+        result += state->song.held_effects[i] && state->effect_pool.owner[i] ==
             state->song.held_effects[i];
     }
 
