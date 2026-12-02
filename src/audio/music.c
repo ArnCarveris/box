@@ -255,9 +255,6 @@ static void box_audio_music_work(
 
 done:
     job->seconds = ecs_time_measure(&start);
-    ecs_os_mutex_lock(job->sync->lock);
-    job->sync->working --;
-    ecs_os_mutex_unlock(job->sync->lock);
 }
 
 /** Hand the decoder and the chunks of a job back to its stream, unless the stream was freed
@@ -322,7 +319,6 @@ static void box_audio_music_job_free(
     ecs_os_free(job->path);
     ecs_os_free(job->bytes);
     ecs_os_free(job->error);
-    box_audio_sample_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -341,7 +337,6 @@ static void box_audio_music_submit(
     uint8_t *bytes,
     int32_t size)
 {
-    box_audio_sample_sync_t *sync = state->sample_sync;
     box_audio_music_job_t *job = ecs_os_calloc_t(box_audio_music_job_t);
     const AudioStream *stream = m->entity && ecs_is_alive(world, m->entity) ?
         ecs_get(world, m->entity, AudioStream) : NULL;
@@ -351,7 +346,6 @@ static void box_audio_music_submit(
     job->bytes = bytes;
     job->size = size;
     job->decoder = m->decoder;
-    job->sync = sync;
     job->loop = stream ? stream->loop : false;
     job->seek = m->seek;
     job->want = m->decoder ?
@@ -363,19 +357,13 @@ static void box_audio_music_submit(
     m->decoder = NULL;
     m->seek = -1;
     m->job = true;
-    sync->refs ++;
-    ecs_os_mutex_lock(sync->lock);
-    sync->working ++;
-    ecs_os_mutex_unlock(sync->lock);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_audio_music_work,
         .complete = box_audio_music_complete,
         .ctx_free = box_audio_music_job_free,
-        .ctx = job
+        .ctx = job,
+        .group = state->decodes
     })) {
-        ecs_os_mutex_lock(sync->lock);
-        sync->working --;
-        ecs_os_mutex_unlock(sync->lock);
         m->job = false;
         m->decoder = job->decoder;
         job->decoder = NULL;

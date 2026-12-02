@@ -62,19 +62,15 @@ struct box_text_face_t {
 
 /** A load of a font file on a worker */
 typedef struct box_text_load_job_t {
-    box_text_sync_t *sync;  /**< Counter of the registry */
     ecs_entity_t font;      /**< Font entity */
-    uint32_t generation;    /**< Load request the result belongs to */
     char *path;             /**< Font file */
-    char *file;             /**< The file the load found, NULL when it was not found */
-    box_file_stamp_t stamp; /**< Stamp of file, taken before it was read */
+    box_job_file_t file;    /**< The file the load found */
     box_text_face_t *face;  /**< The result, NULL on failure */
     char *error;            /**< Why the load failed, NULL on success */
 } box_text_load_job_t;
 
 /** The field of one glyph, generated on a worker */
 typedef struct box_text_glyph_job_t {
-    box_text_sync_t *sync;  /**< Counter of the registry */
     box_text_face_t *face;  /**< Face the outline is read from */
     ecs_entity_t font;      /**< Font entity */
     uint32_t epoch;         /**< Atlas the area belongs to */
@@ -84,37 +80,6 @@ typedef struct box_text_glyph_job_t {
     uint32_t page_generation; /**< Generation of that page, a cleared page drops the field */
     uint8_t *pixels;        /**< RGBA8 rows of the field */
 } box_text_glyph_job_t;
-
-/** Add one to or remove one from the jobs in flight.
- *
- * @param sync The counter
- * @param delta The change
- */
-static void box_text_working(
-    box_text_sync_t *sync,
-    int32_t delta)
-{
-    ecs_os_mutex_lock(sync->lock);
-    sync->working += delta;
-    ecs_os_mutex_unlock(sync->lock);
-}
-
-/** Drop a reference to a job counter, freeing it with the last one.
- *
- * @param sync The counter
- */
-static void box_text_sync_release(
-    box_text_sync_t *sync)
-{
-    if (-- sync->refs) {
-        goto done;
-    }
-
-    ecs_os_mutex_free(sync->lock);
-    ecs_os_free(sync);
-done:
-    return;
-}
 
 /** Drop a reference to a face, freeing it with the last one.
  *
@@ -245,7 +210,7 @@ static void box_text_load_work(
     char *resolved = box_file_locate(job->path);
     int64_t size = 0;
     if (resolved) {
-        box_file_stamp(resolved, &job->stamp);
+        box_file_stamp(resolved, &job->file.stamp);
     }
 
     uint8_t *data = resolved ? box_file_read(resolved, BOX_TEXT_MAX_FILE, &size) : NULL;
@@ -290,8 +255,7 @@ static void box_text_load_work(
 
     job->face = face;
 done:
-    job->file = resolved;
-    box_text_working(job->sync, -1);
+    job->file.path = resolved;
 }
 
 /** Write the FontStatus of a font entity.
@@ -346,13 +310,8 @@ static void box_text_load_complete(
     box_text_font_t *font = s
         ? ecs_map_get_deref(&s->fonts, box_text_font_t, job->font)
         : NULL;
-    if (!font || font->generation != job->generation || !ecs_is_alive(world, job->font)) {
+    if (!font) {
         goto done;
-    }
-
-    if (job->file) {
-        box_file_watch_clear(world, s->watch, job->font);
-        box_file_watch_add(world, s->watch, job->font, job->file, &job->stamp);
     }
 
     int32_t revision = box_text_revision(world, job->font);
@@ -385,9 +344,8 @@ static void box_text_load_free(
     box_text_load_job_t *job = ctx;
     box_text_face_release(job->face);
     ecs_os_free(job->path);
-    ecs_os_free(job->file);
+    ecs_os_free(job->file.path);
     ecs_os_free(job->error);
-    box_text_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -400,14 +358,10 @@ void box_text_font_load(
         ? ecs_get(world, font->entity, Font)
         : NULL;
     box_text_load_job_t *job = ecs_os_calloc_t(box_text_load_job_t);
-    job->sync = s->sync;
     job->font = font->entity;
-    job->generation = ++ font->generation;
     job->path = f && f->path ? ecs_os_strdup(f->path) : NULL;
     ecs_os_free(font->path);
     font->path = f && f->path ? ecs_os_strdup(f->path) : NULL;
-    s->sync->refs ++;
-    box_text_working(s->sync, 1);
     if (f) {
         box_text_status(world, font->entity, FontLoading,
             box_text_revision(world, font->entity), NULL);
@@ -417,9 +371,11 @@ void box_text_font_load(
         .work = box_text_load_work,
         .complete = box_text_load_complete,
         .ctx_free = box_text_load_free,
-        .ctx = job
+        .ctx = job,
+        .group = s->jobs,
+        .entity = font->entity,
+        .file = &job->file
     })) {
-        box_text_working(s->sync, -1);
         box_text_load_free(job);
     }
 }
@@ -942,7 +898,6 @@ static void box_text_glyph_work(
     box_msdf_generate(&shape, &raster, job->pixels);
     box_msdf_shape_fini(&shape);
     stbtt_FreeShape(&job->face->info, v);
-    box_text_working(job->sync, -1);
 }
 
 /** Copy the field of a glyph onto its page, unless the atlas was dropped since.
@@ -1001,7 +956,6 @@ static void box_text_glyph_free(
     box_text_glyph_job_t *job = ctx;
     box_text_face_release(job->face);
     ecs_os_free(job->pixels);
-    box_text_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -1021,7 +975,6 @@ static void box_text_glyph_submit(
     const box_text_atlas_glyph_t *area)
 {
     box_text_glyph_job_t *job = ecs_os_calloc_t(box_text_glyph_job_t);
-    job->sync = s->sync;
     job->face = font->face;
     job->font = font->entity;
     job->epoch = font->epoch;
@@ -1031,15 +984,13 @@ static void box_text_glyph_submit(
     job->page = page->handle;
     job->page_generation = page->generation;
     font->face->refs ++;
-    s->sync->refs ++;
-    box_text_working(s->sync, 1);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_text_glyph_work,
         .complete = box_text_glyph_complete,
         .ctx_free = box_text_glyph_free,
-        .ctx = job
+        .ctx = job,
+        .group = s->jobs
     })) {
-        box_text_working(s->sync, -1);
         box_text_glyph_free(job);
     }
 }

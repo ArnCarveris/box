@@ -10,7 +10,7 @@
 #define BOX_TEXTURE_INTERNAL_H
 
 #include <box.h>
-#include "../app/watch.h"
+#include "../jobs/jobs.h"
 
 /** Largest dimension of a texture when no surface sets a texture quality */
 #define BOX_TEXTURE_QUALITY_DEFAULT (4096)
@@ -18,17 +18,9 @@
 /** Seconds a headless frame waits at most for the texture loads in flight */
 #define BOX_TEXTURE_HEADLESS_WAIT (10.0)
 
-/** Counter of the decodes in flight, shared by the registry and its jobs */
-typedef struct box_texture_sync_t {
-    ecs_os_mutex_t lock;    /**< Protects working */
-    int32_t working;        /**< Jobs whose decode did not finish */
-    int32_t refs;           /**< The registry and every job, changed on the main thread */
-} box_texture_sync_t;
-
 /** A texture entity with a TexturePath, a TextureGen or a TextureGraph */
 typedef struct box_texture_t {
     ecs_entity_t entity;    /**< The texture entity */
-    uint32_t generation;    /**< Bumped by every load request, older results are dropped */
     uint32_t handle;        /**< Backend handle, 0 before the first image was sent */
     uint8_t *pixels;        /**< RGBA8 rows of the image, or R8 rows of a single channel one,
                              *   kept after it was sent so a restarted backend gets it again in
@@ -204,15 +196,13 @@ typedef struct box_textures_t {
     ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
     uint32_t next_handle;       /**< Next backend handle */
     int32_t quality;            /**< Largest dimension the current loads are capped to */
-    box_texture_sync_t *sync;   /**< Decodes in flight */
+    box_job_group_t loads;      /**< Job group of the file decodes */
+    box_job_group_t gens;       /**< Job group of the generations, sharing the requests of
+                                 *   loads */
     ecs_query_t *surfaces;      /**< Entities with a Surface */
     int32_t watch;              /**< Kind of the textures in the file watch */
     ecs_entity_t removed;       /**< Source whose TextureGen is being removed, which the
                                  *   textures derived from it see as gone */
-    int32_t loads;              /**< File decodes submitted whose completion did not run */
-    int32_t gens;               /**< Generations submitted whose completion did not run */
-    box_task_track_t load_task; /**< Report of loads */
-    box_task_track_t gen_task;  /**< Report of gens */
     ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
@@ -284,13 +274,10 @@ typedef struct box_texture_gen_t {
 
 /** A decode that runs on a worker: what to load and what came out */
 typedef struct box_texture_job_t {
-    box_texture_sync_t *sync;   /**< Counter of the registry */
     ecs_entity_t entity;        /**< Texture entity */
-    uint32_t generation;        /**< Load request the result belongs to */
     char *path;                 /**< Image file */
     box_texture_gen_t *gen;     /**< What to generate instead of decoding a file, or NULL */
-    char *file;                 /**< The file the decode found, NULL when it was not found */
-    box_file_stamp_t stamp;     /**< Stamp of file, taken before it was read */
+    box_job_file_t file;        /**< The file the decode found */
     int32_t request_width;      /**< Requested width, 0 for the source width */
     int32_t request_height;     /**< Requested height, 0 for the source height */
     int32_t quality;            /**< Largest dimension of the result */
@@ -303,8 +290,6 @@ typedef struct box_texture_job_t {
     int32_t width;              /**< Width of the result */
     int32_t height;             /**< Height of the result */
     char *error;                /**< Why the decode failed, NULL on success */
-    bool generated;             /**< The job generates, it counts among the gens of the
-                                 *   registry instead of its loads */
 } box_texture_job_t;
 
 /** Create what the decodes of every world share, once per process on the main thread.

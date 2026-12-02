@@ -9,7 +9,6 @@
 
 #define BOX_TEXTURE_IMPL
 #include "texture.h"
-#include "../jobs/jobs.h"
 #include <math.h>
 
 ECS_COMPONENT_DECLARE(TextureRegistry);
@@ -17,38 +16,6 @@ ECS_COMPONENT_DECLARE(TexturePixels);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
-
-/** Drop a reference to a decode counter, freeing it with the last one.
- *
- * @param sync The counter
- */
-static void box_texture_sync_release(
-    box_texture_sync_t *sync)
-{
-    if (-- sync->refs) {
-        goto done;
-    }
-
-    ecs_os_mutex_free(sync->lock);
-    ecs_os_free(sync);
-done:
-    return;
-}
-
-/** Get the number of decodes in flight.
- *
- * @param sync The counter
- * @return Jobs whose decode did not finish
- */
-static int32_t box_texture_working(
-    box_texture_sync_t *sync)
-{
-    ecs_os_mutex_lock(sync->lock);
-    int32_t result = sync->working;
-    ecs_os_mutex_unlock(sync->lock);
-
-    return result;
-}
 
 /** Free a registry and the images it still holds.
  *
@@ -75,7 +42,6 @@ static void box_textures_free(
     ecs_vec_fini_t(NULL, &t->waiting, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->readback_dirty, ecs_entity_t);
     ecs_map_fini(&t->handles);
-    box_texture_sync_release(t->sync);
     ecs_os_free(t);
 }
 
@@ -232,31 +198,9 @@ static void box_texture_work(
     } else {
         box_texture_decode(job);
     }
-
-    ecs_os_mutex_lock(job->sync->lock);
-    job->sync->working --;
-    ecs_os_mutex_unlock(job->sync->lock);
 }
 
-/** Count a job among the loads or gens in flight of the registry.
- *
- * @param t The registry
- * @param job The job
- * @param delta 1 when it is submitted, -1 when it completed
- */
-static void box_textures_count(
-    box_textures_t *t,
-    const box_texture_job_t *job,
-    int32_t delta)
-{
-    if (job->generated) {
-        t->gens += delta;
-    } else {
-        t->loads += delta;
-    }
-}
-
-/** Hand the result of a decode to its texture, unless a newer load was requested since.
+/** Hand the result of the newest load of a texture to it.
  *
  * @param world The world
  * @param ctx The job
@@ -270,17 +214,8 @@ static void box_texture_complete(
     box_texture_t *tex = t
         ? ecs_map_get_deref(&t->textures, box_texture_t, job->entity)
         : NULL;
-    if (t) {
-        box_textures_count(t, job, -1);
-    }
-
-    if (!tex || tex->generation != job->generation || !ecs_is_alive(world, job->entity)) {
+    if (!tex) {
         goto done;
-    }
-
-    if (job->file) {
-        box_file_watch_clear(world, t->watch, job->entity);
-        box_file_watch_add(world, t->watch, job->entity, job->file, &job->stamp);
     }
 
     int32_t revision = box_texture_revision(world, job->entity);
@@ -318,10 +253,9 @@ static void box_texture_job_free(
     box_texture_job_t *job = ctx;
     ecs_os_free(job->path);
     box_texture_gen_free(job->gen);
-    ecs_os_free(job->file);
+    ecs_os_free(job->file.path);
     ecs_os_free(job->pixels);
     ecs_os_free(job->error);
-    box_texture_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -359,7 +293,7 @@ void box_texture_fail(
     const char *error)
 {
     box_texture_t *tex = box_texture_entry(t, e);
-    tex->generation ++;
+    box_job_cancel(world, t->loads, e);
     tex->waiting = false;
     ecs_os_free(tex->source_name);
     tex->source_name = NULL;
@@ -382,29 +316,21 @@ static void box_texture_submit(
 {
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
-    job->sync = t->sync;
     job->entity = e;
-    job->generation = ++ tex->generation;
-    job->generated = job->gen != NULL;
     tex->waiting = false;
     ecs_os_free(tex->source_name);
     tex->source_name = NULL;
-    t->sync->refs ++;
-    ecs_os_mutex_lock(t->sync->lock);
-    t->sync->working ++;
-    ecs_os_mutex_unlock(t->sync->lock);
     box_texture_status(world, e, TextureLoading, revision, NULL);
-    box_textures_count(t, job, 1);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
-        .ctx = job
+        .ctx = job,
+        .group = job->gen ? t->gens : t->loads,
+        .entity = e,
+        .file = &job->file
     })) {
-        box_textures_count(t, job, -1);
-        ecs_os_mutex_lock(t->sync->lock);
-        t->sync->working --;
-        ecs_os_mutex_unlock(t->sync->lock);
+        box_job_cancel(world, t->loads, e);
         box_texture_status(world, e, TextureFailed, revision, "cannot submit the load job");
         box_texture_job_free(job);
     }
@@ -499,7 +425,7 @@ static void box_texture_request_gen(
         field = exists && !removed ? ecs_get(world, gen->source, TextureGen) : NULL;
         if (!field && wait && (exists || removed)) {
             box_texture_t *tex = box_texture_entry(t, e);
-            tex->generation ++;
+            box_job_cancel(world, t->loads, e);
             tex->waiting = true;
             *ecs_vec_append_t(NULL, &t->waiting, ecs_entity_t) = e;
             ecs_os_free(tex->source_name);
@@ -589,7 +515,7 @@ static void box_texture_set_pixels(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
-    tex->generation ++;
+    box_job_cancel(world, t->loads, e);
     tex->waiting = false;
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
@@ -1297,16 +1223,16 @@ done:
  * they only wait for their completion, which runs later in the frame, and are only counted.
  *
  * @param world The world
- * @param t The registry
+ * @param decoding Decodes or generations of the group whose work did not finish
  * @param waited Seconds the frame waited
  */
 static void box_textures_warn_timeout(
     ecs_world_t *world,
-    box_textures_t *t,
+    int32_t decoding,
     double waited)
 {
     ecs_strbuf_t names = ECS_STRBUF_INIT;
-    int32_t loading = 0, i, decoding = box_texture_working(t->sync);
+    int32_t loading = 0, i;
     ecs_iter_t it = ecs_each_id(world, ecs_id(TextureStatus));
     while (ecs_each_next(&it)) {
         const TextureStatus *status = ecs_field(&it, TextureStatus, 0);
@@ -1439,11 +1365,8 @@ static void BoxTexturePreviewCount(
     }
 }
 
-/** Report the loads and generations in flight and fail the textures whose source got no
- * TextureGen since the last frame.
- *
- * Load the textures again when the texture quality of the surfaces changed and, in a headless
- * run, wait for the decodes in flight so a frame sees the same images, warning on a timeout.
+/** Fail the textures whose source got no TextureGen since the last frame and load the
+ * textures again when the texture quality of the surfaces changed.
  *
  * @param it The iterator of the system
  */
@@ -1451,34 +1374,10 @@ static void BoxTextureUpdate(
     ecs_iter_t *it)
 {
     box_textures_t *t = box_textures_get(it->world);
-    const App *app = ecs_singleton_get(it->world, App);
-    ecs_time_t start = {0};
-    if (!t) {
-        goto done;
+    if (t) {
+        box_textures_fail_waiting(it->world, t);
+        box_textures_quality_update(it->world, t);
     }
-
-    box_task_remaining(it->world, &t->load_task, BOX_TASK_TEXTURES, true, t->loads);
-    box_task_remaining(it->world, &t->gen_task, BOX_TASK_TEXTURE_GEN, true, t->gens);
-    box_textures_fail_waiting(it->world, t);
-    box_textures_quality_update(it->world, t);
-    if (!app || !app->headless || app->async_loads) {
-        goto done;
-    }
-
-    ecs_time_measure(&start);
-    while (box_texture_working(t->sync) || box_jobs_running(it->world)) {
-        ecs_time_t now = start;
-        double waited = ecs_time_measure(&now);
-        if (waited > BOX_TEXTURE_HEADLESS_WAIT) {
-            box_textures_warn_timeout(it->world, t, waited);
-            break;
-        }
-
-        ecs_os_sleep(0, 1000 * 1000);
-    }
-
-done:
-    return;
 }
 
 /* Registers a component under its C type and names it after: the name prefixes cannot produce
@@ -1686,9 +1585,6 @@ void BoxTextureImport(
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
     t->next_handle = 1;
-    t->sync = ecs_os_calloc_t(box_texture_sync_t);
-    t->sync->lock = ecs_os_mutex_new();
-    t->sync->refs = 1;
     t->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
         .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
@@ -1707,6 +1603,22 @@ void BoxTextureImport(
         .flags = EcsQueryDetectChanges
     });
     t->watch = box_file_watch_kind(world, "texture", box_texture_changed, NULL);
+    t->loads = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture",
+        .task = BOX_TASK_TEXTURES,
+        .blocking = true,
+        .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
+        .warn = box_textures_warn_timeout,
+        .watch = t->watch
+    });
+    t->gens = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "texture",
+        .task = BOX_TASK_TEXTURE_GEN,
+        .blocking = true,
+        .headless_wait = BOX_TEXTURE_HEADLESS_WAIT,
+        .warn = box_textures_warn_timeout,
+        .requests = t->loads
+    });
     ecs_singleton_ensure(world, TextureRegistry)->textures = t;
     box_texture_graphs_init(world, t);
     box_texture_readbacks_init(world, t);

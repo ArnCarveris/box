@@ -10,35 +10,6 @@
  */
 
 #include "module.h"
-#include "../jobs/jobs.h"
-
-void box_audio_sample_sync_release(
-    box_audio_sample_sync_t *sync)
-{
-    if (-- sync->refs) {
-        goto done;
-    }
-
-    ecs_os_mutex_free(sync->lock);
-    ecs_os_free(sync);
-done:
-    return;
-}
-
-/** Get the number of decodes in flight.
- *
- * @param sync The counter
- * @return Jobs whose decode did not finish
- */
-static int32_t box_audio_sample_working(
-    box_audio_sample_sync_t *sync)
-{
-    ecs_os_mutex_lock(sync->lock);
-    int32_t result = sync->working;
-    ecs_os_mutex_unlock(sync->lock);
-
-    return result;
-}
 
 /** Free a sample and its frames.
  *
@@ -106,9 +77,6 @@ static void box_audio_sample_work(
 {
     box_audio_sample_job_t *job = ctx;
     box_audio_decode(job);
-    ecs_os_mutex_lock(job->sync->lock);
-    job->sync->working --;
-    ecs_os_mutex_unlock(job->sync->lock);
 }
 
 /** Hand the frames of a decode to its sample, unless the sample was released meanwhile, and
@@ -177,7 +145,6 @@ static void box_audio_sample_job_free(
     ecs_os_free(job->path);
     ecs_os_free(job->data);
     ecs_os_free(job->error);
-    box_audio_sample_sync_release(job->sync);
     ecs_os_free(job);
 }
 
@@ -192,25 +159,17 @@ static void box_audio_sample_submit(
     box_audio_module_t *state,
     box_audio_sample_t *sample)
 {
-    box_audio_sample_sync_t *sync = state->sample_sync;
     box_audio_sample_job_t *job = ecs_os_calloc_t(box_audio_sample_job_t);
     job->key = sample->key;
     job->path = ecs_os_strdup(sample->path);
-    job->sync = sync;
-    sync->refs ++;
-    ecs_os_mutex_lock(sync->lock);
-    sync->working ++;
-    ecs_os_mutex_unlock(sync->lock);
     state->stats.decodes ++;
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_audio_sample_work,
         .complete = box_audio_sample_complete,
         .ctx_free = box_audio_sample_job_free,
-        .ctx = job
+        .ctx = job,
+        .group = state->decodes
     })) {
-        ecs_os_mutex_lock(sync->lock);
-        sync->working --;
-        ecs_os_mutex_unlock(sync->lock);
         sample->state = SoundFailed;
         sample->error = flecs_asprintf("cannot submit the decode of sound '%s'", sample->path);
         ecs_err("box.audio: %s", sample->error);
@@ -396,49 +355,17 @@ done:
     return;
 }
 
-/** Report the decodes in flight as BOX_TASK_SOUNDS, not blocking, and in a headless run wait
- * for them so a frame always hears the same sounds, and warn when the wait gives up.
- *
- * @param it The iterator of the system
- */
-static void BoxAudioSampleFrame(
-    ecs_iter_t *it)
-{
-    box_audio_module_t *state = it->ctx;
-    const App *app = ecs_singleton_get(it->world, App);
-    ecs_time_t start = {0};
-    box_task_remaining(it->world, &state->sample_task, BOX_TASK_SOUNDS, false,
-        box_audio_sample_working(state->sample_sync));
-    if (!app || !app->headless || app->async_loads) {
-        goto done;
-    }
-
-    ecs_time_measure(&start);
-    while (box_audio_sample_working(state->sample_sync) || box_jobs_running(it->world)) {
-        ecs_time_t now = start;
-        double waited = ecs_time_measure(&now);
-        if (waited > BOX_AUDIO_SAMPLE_HEADLESS_WAIT) {
-            ecs_warn("box.audio: headless sound wait timed out after %.1f s: %d decode(s) "
-                "in flight", waited, box_audio_sample_working(state->sample_sync));
-            break;
-        }
-
-        ecs_os_sleep(0, 1000 * 1000);
-    }
-
-done:
-    return;
-}
-
 void box_audio_sample_init(
     ecs_world_t *world,
     box_audio_module_t *state)
 {
     ecs_vec_init_t(NULL, &state->samples, box_audio_sample_t*, 0);
     ecs_vec_init_t(NULL, &state->fades, uint32_t, 0);
-    state->sample_sync = ecs_os_calloc_t(box_audio_sample_sync_t);
-    state->sample_sync->lock = ecs_os_mutex_new();
-    state->sample_sync->refs = 1;
+    state->decodes = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "sound",
+        .task = BOX_TASK_SOUNDS,
+        .headless_wait = BOX_AUDIO_SAMPLE_HEADLESS_WAIT
+    });
 
     state->sample_users = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "SampleUsers" }),
@@ -464,13 +391,6 @@ void box_audio_sample_init(
         .callback = BoxAudioSoundFileRemove,
         .ctx = state
     });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "SampleFrame" }),
-        .phase = EcsPreFrame,
-        .run = BoxAudioSampleFrame,
-        .ctx = state
-    });
 }
 
 void box_audio_sample_fini(
@@ -484,7 +404,4 @@ void box_audio_sample_fini(
 
     ecs_vec_fini_t(NULL, &state->samples, box_audio_sample_t*);
     ecs_vec_fini_t(NULL, &state->fades, uint32_t);
-    if (state->sample_sync) {
-        box_audio_sample_sync_release(state->sample_sync);
-    }
 }

@@ -11,6 +11,7 @@
 #define BOX_MESH_GRAPH_INTERNAL_H
 
 #include <box.h>
+#include "../jobs/jobs.h"
 
 /* Values are the same on every platform: no fused multiply-adds the compiler picks */
 #ifdef __clang__
@@ -44,13 +45,6 @@ typedef struct box_mg_kind_t {
     box_mesh_node_lod_t lod;     /**< Reduces a snapshot for a level of detail, NULL for none */
     uint32_t flags;              /**< BOX_MESH_NODE_RANDOM, BOX_MESH_NODE_DETAIL */
 } box_mg_kind_t;
-
-/** Counter of the evaluations in flight, shared by the registry and its jobs */
-typedef struct box_mg_sync_t {
-    ecs_os_mutex_t lock;         /**< Protects working */
-    int32_t working;             /**< Jobs whose work did not finish */
-    int32_t refs;                /**< The registry and every job, changed on the main thread */
-} box_mg_sync_t;
 
 /** A value of the cache */
 typedef struct box_mg_entry_t {
@@ -107,7 +101,7 @@ typedef struct box_mesh_graphs_t {
     int64_t cache_bytes;         /**< Bytes of the values of the cache */
     box_mg_entry_t *lru_first;   /**< Least recently used entry of the cache */
     box_mg_entry_t *lru_last;    /**< Most recently used entry of the cache */
-    box_mg_sync_t *sync;         /**< Counter of the evaluations in flight */
+    box_job_group_t jobs;        /**< Job group of the evaluations */
     box_mesh_graph_stats_t stats; /**< Counters */
 } box_mesh_graphs_t;
 
@@ -144,7 +138,6 @@ typedef struct box_mg_plan_t {
     ecs_vec_t links;             /**< int32_t, the input nodes of the ports of every node */
     ecs_map_t by_hash;           /**< Hash to index + 1 of a node */
     ecs_vec_t targets;           /**< box_mg_target_t */
-    box_mg_sync_t *sync;         /**< Counter of the evaluations in flight, with a reference */
     double time;                 /**< Seconds the evaluation took */
 } box_mg_plan_t;
 

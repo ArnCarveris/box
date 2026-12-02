@@ -54,12 +54,6 @@ void box_mg_plan_fini(
     ecs_vec_fini_t(NULL, &plan->links, int32_t);
     ecs_vec_fini_t(NULL, &plan->targets, box_mg_target_t);
     ecs_map_fini(&plan->by_hash);
-    if (plan->sync && !-- plan->sync->refs) {
-        ecs_os_mutex_free(plan->sync->lock);
-        ecs_os_free(plan->sync);
-    }
-
-    plan->sync = NULL;
 }
 
 /** Fail a walk with an error that names the graph; the first error is kept.

@@ -557,45 +557,6 @@ static void BoxMeshGraphBuild(
     }
 }
 
-/** In a headless run, wait for the evaluations in flight before the frame, so that their
- * completion in the frame gives the shapes their meshes as a frame of a window would later.
- *
- * @param it The iterator of the system
- */
-static void BoxMeshGraphWait(
-    ecs_iter_t *it)
-{
-    box_mesh_graphs_t *g = box_mesh_graphs_get(it->world);
-    const App *app = ecs_singleton_get(it->world, App);
-    ecs_time_t start = {0};
-    if (!g || !app || !app->headless || app->async_loads) {
-        goto done;
-    }
-
-    ecs_time_measure(&start);
-    for (;;) {
-        ecs_os_mutex_lock(g->sync->lock);
-        int32_t working = g->sync->working;
-        ecs_os_mutex_unlock(g->sync->lock);
-        ecs_time_t now = start;
-        double waited = ecs_time_measure(&now);
-        if (!working) {
-            break;
-        }
-
-        if (waited > BOX_MESH_HEADLESS_WAIT) {
-            ecs_warn("box.mesh: %d mesh graph evaluations still running after %.0f seconds",
-                working, waited);
-            break;
-        }
-
-        ecs_os_sleep(0, 1000 * 1000);
-    }
-
-done:
-    return;
-}
-
 /** Free the state of the mesh graphs of a world.
  *
  * @param world The world
@@ -634,10 +595,6 @@ static void box_mesh_graphs_fini(
     ecs_map_fini(&g->outputs);
     ecs_map_fini(&g->reached);
     box_mg_cache_fini(g);
-    if (!-- g->sync->refs) {
-        ecs_os_mutex_free(g->sync->lock);
-        ecs_os_free(g->sync);
-    }
 
     ecs_os_free(g);
 }
@@ -818,9 +775,10 @@ void BoxMeshImport(
     ecs_map_init(&g->outputs, NULL);
     ecs_map_init(&g->reached, NULL);
     ecs_map_init(&g->cache, NULL);
-    g->sync = ecs_os_calloc_t(box_mg_sync_t);
-    g->sync->lock = ecs_os_mutex_new();
-    g->sync->refs = 1;
+    g->jobs = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "mesh graph",
+        .headless_wait = BOX_MESH_HEADLESS_WAIT
+    });
     ecs_singleton_set(world, MeshGraphRegistry, { .graphs = g });
     ecs_atfini(world, box_mesh_graphs_fini, g);
 
@@ -835,11 +793,5 @@ void BoxMeshImport(
         .entity = ecs_entity(world, { .name = "Build" }),
         .phase = EcsOnStore,
         .run = BoxMeshGraphBuild
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "Wait" }),
-        .phase = EcsPreFrame,
-        .run = BoxMeshGraphWait
     });
 }

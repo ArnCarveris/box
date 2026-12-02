@@ -25,14 +25,13 @@ typedef struct box_job_desc_t {
 | `int32_t box_jobs_running(world)` | Jobs a worker took whose work isn't marked done yet |
 | `int32_t box_jobs_worker_count(cores, cpu_budget)` | Pool size formula (below) |
 
-Pattern (adapted from `src/text/font.c`; `module_working` stands for the module counter):
+Pattern (adapted from `src/text/font.c`; `s->jobs` is the group from `box_job_group_init`):
 
 ```c
-module_working(sync, 1);
 if (box_job_submit(world, &(box_job_desc_t){
-    .work = load_work, .complete = load_complete, .ctx_free = load_free, .ctx = job
+    .work = load_work, .complete = load_complete, .ctx_free = load_free, .ctx = job,
+    .group = s->jobs, .entity = font, .file = &job->file
 })) {
-    module_working(sync, -1);
     load_free(job);
 }
 ```
@@ -43,9 +42,9 @@ if (box_job_submit(world, &(box_job_desc_t){
   results in `complete`.
 - `complete` runs on the main thread in `box.jobs.Complete` (`EcsOnLoad`, immediate) of a later
   frame, then `ctx_free`.
-- Completions run in submission order and stop at the first job whose work hasn't finished: one
-  slow job holds back the completions of every job submitted after it.
-- When submit fails, `ctx_free` is not called: the caller frees `ctx` and undoes its counters.
+- Completions run in submission order within a job group and stop at the group's first job whose
+  work hasn't finished: one slow job holds back only the later jobs of its group.
+- When submit fails, `ctx_free` is not called: the caller frees `ctx`.
 - World deletion: queued work is dropped, running work finishes, `complete` never runs, `ctx_free`
   runs for every job.
 - With 0 workers (`box_jobs_set_workers(world, 0)`, always in the browser) the queued work runs in
@@ -59,7 +58,6 @@ if (box_job_submit(world, &(box_job_desc_t){
 
 ## Headless determinism
 
-A headless frame (without `--async-loads`) waits until its module's own counter and
-`box_jobs_running(world)` reach 0, since work that signals its module before returning is not yet
-visible to `box.jobs.Complete`. Texture, text and sound modules do this with a timeout, after
-which they warn with what is still loading.
+A headless frame (without `--async-loads`) waits in `box.jobs.Complete`, before the completions,
+until the work of every job group with a headless wait finished. The texture, text, sound and mesh
+graph groups do this with a timeout, after which they warn with what is still loading.

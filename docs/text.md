@@ -102,7 +102,7 @@ In a screen-space UI (ortho camera, `ortho_scale: 1`) a logical pixel is one poi
   first uses a glyph. Pages start at 256x256 and grow to 1024x1024 before a new page opens.
 - Pages beyond `Font.atlas_pages` that no visible `Text` shows are released least-recently-used
   first; their glyphs are regenerated on next use. Only shown pages may exceed the limit.
-- Systems: `box.text.Frame` (`EcsPreFrame`), `Refresh` and `Trim` (`EcsOnStore`).
+- Systems: `box.text.Refresh` and `Trim` (`EcsOnStore`).
 
 ## Tests
 

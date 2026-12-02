@@ -259,9 +259,9 @@ void Readiness_many_stuck_textures_counted(void)
     ecs_fini(world);
 }
 
-void Readiness_decoded_texture_not_named(void)
+void Readiness_decoded_texture_completes_past_held_job(void)
 {
-    // test_fixes/readiness_wait_warn
+    // test_fixes/job_groups
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     box_jobs_set_workers(world, 2);
@@ -269,46 +269,25 @@ void Readiness_decoded_texture_not_named(void)
         .headless = true, .frames = 1000, .unguarded = true, .unpaced = true });
 
     test_int(box_job_submit(world, &(box_job_desc_t){ .work = WorkHold }), 0);
-    int32_t i;
-    for (i = 0; i < 5000 && !*(volatile int32_t*)&hold_started; i ++) {
-        ecs_sleepf(0.001);
-    }
-
-    test_int(hold_started, 1);
+    wait_hold_started();
     ecs_entity_t tex = ecs_entity(world, { .name = "decoded_texture" });
     ecs_set(world, tex, TexturePath, { .path = "test/integration/visual/assets/checker.png" });
 
     int32_t level = ecs_log_set_level(-1);
     bool colors = ecs_log_enable_colors(false);
-    real_get_time = ecs_os_api.get_time_;
     real_log = ecs_os_api.log_;
-    ecs_os_api.get_time_ = FakeTime;
     ecs_os_api.log_ = CaptureLog;
-    for (i = 0; i < 500 && !strstr(warnings, "0 decode(s) in flight"); i ++) {
-        warnings[0] = '\0';
-        ecs_progress(world, 0);
-        ecs_sleepf(0.01);
-    }
-
-    ecs_os_api.get_time_ = real_get_time;
+    ecs_progress(world, 0);
     ecs_os_api.log_ = real_log;
     ecs_log_set_level(level);
     ecs_log_enable_colors(colors);
 
-    test_assert(strstr(warnings, "headless texture wait timed out") != NULL);
-    test_assert(strstr(warnings, "0 decode(s) in flight, 1 job(s) running, "
-        "1 texture load(s) not applied yet\n") != NULL);
-    test_assert(strstr(warnings, "decoded_texture") == NULL);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureLoading);
+    test_assert(strstr(warnings, "wait timed out") == NULL);
+    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
+    test_int(box_jobs_running(world), 1);
+    test_int(box_jobs_pending(world), 1);
 
     ecs_os_ainc(&hold_release);
-    for (i = 0; i < 5000 && box_jobs_running(world); i ++) {
-        ecs_sleepf(0.001);
-    }
-
-    ecs_progress(world, 0);
-    test_int(ecs_get(world, tex, TextureStatus)->state, TextureReady);
-
     ecs_fini(world);
 }
 

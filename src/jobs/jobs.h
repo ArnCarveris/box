@@ -3,19 +3,26 @@
  * @brief Job system that box modules use to run long work such as IO on worker threads.
  *
  * Work runs on a worker without access to the world, completions run on the main thread
- * in the box.jobs.Complete system in submission order. This header is private to box modules.
+ * in the box.jobs.Complete system, in submission order within the group of a job. A group counts
+ * its jobs in flight, reports them as a task, drops the result of a load a newer request
+ * replaced, watches the file a load read and is waited for by a headless frame. This header is
+ * private to box modules.
  */
 
 #ifndef BOX_JOBS_H
 #define BOX_JOBS_H
 
 #include <box.h>
+#include "../app/watch.h"
 
 /** Worker setting that sizes the pool from the core count and the CPU budget */
 #define BOX_JOBS_AUTO (-1)
 
 /** Largest number of worker threads the pool starts */
 #define BOX_JOBS_MAX_WORKERS (16)
+
+/** Largest number of job groups of a world, the default group included */
+#define BOX_JOBS_MAX_GROUPS (16)
 
 /** Cores kept free for the main thread, the render thread and the audio thread of the device */
 #define BOX_JOBS_RESERVED_CORES (3)
@@ -43,12 +50,53 @@ typedef void (*box_job_complete_t)(
 typedef void (*box_job_free_t)(
     void *ctx);
 
+/** Handle of a job group, 0 for the default group */
+typedef int32_t box_job_group_t;
+
+/** Warns that a headless frame stopped waiting for the work of a group.
+ *
+ * @param world The world
+ * @param working Jobs of the group whose work did not finish
+ * @param waited Seconds the frame waited
+ */
+typedef void (*box_job_warn_t)(
+    ecs_world_t *world,
+    int32_t working,
+    double waited);
+
+/** Description of a job group. The strings must outlive the world, such as literals. */
+typedef struct box_job_group_desc_t {
+    const char *name;            /**< What the jobs make, such as "texture", for warnings */
+    const char *task;            /**< Task the jobs in flight report, NULL for none */
+    bool blocking;               /**< The task blocks the scene */
+    double headless_wait;        /**< Seconds a headless frame waits for the work of the group
+                                  *   before its completions run, 0 does not wait */
+    box_job_warn_t warn;         /**< Warns that the wait gave up, NULL logs a generic warning */
+    int32_t watch;               /**< Kind of the file watch the file of a job is watched under
+                                  *   before its completion runs, 0 for none */
+    box_job_group_t requests;    /**< Group whose requests a job for an entity replaces, 0 for
+                                  *   the group itself */
+} box_job_group_desc_t;
+
+/** File a job read: set by its work, watched for the entity of the job before its completion
+ * runs. Owned by the context of the job. */
+typedef struct box_job_file_t {
+    char *path;                  /**< The file as it was read, NULL when none was found */
+    box_file_stamp_t stamp;      /**< Stamp of the file, taken before it was read */
+} box_job_file_t;
+
 /** Description of a job */
 typedef struct box_job_desc_t {
     box_job_work_t work;         /**< Runs on a worker thread, required */
     box_job_complete_t complete; /**< Runs on the main thread, optional */
     box_job_free_t ctx_free;     /**< Frees ctx on the main thread, optional */
     void *ctx;                   /**< Passed to every callback */
+    box_job_group_t group;       /**< Group of the job, 0 for the default group */
+    ecs_entity_t entity;         /**< Entity whose newest request the job is, 0 for none: its
+                                  *   completion is skipped when a later job of the group for
+                                  *   the entity was submitted, the request was canceled or the
+                                  *   entity was deleted */
+    box_job_file_t *file;        /**< File the work reads, in ctx, NULL for none */
 } box_job_desc_t;
 
 /** Register the box.jobs module.
@@ -57,6 +105,37 @@ typedef struct box_job_desc_t {
  */
 void BoxJobsImport(
     ecs_world_t *world);
+
+/** Create a job group. Call on the main thread, when a module is imported.
+ *
+ * @param world The world
+ * @param desc The group
+ * @return The group, 0 when box.jobs is not imported
+ */
+box_job_group_t box_job_group_init(
+    ecs_world_t *world,
+    const box_job_group_desc_t *desc);
+
+/** Cancel the request in flight for an entity: the completion of its jobs is skipped.
+ *
+ * @param world The world
+ * @param group The group of the jobs, or the group they take their requests from
+ * @param entity The entity
+ */
+void box_job_cancel(
+    ecs_world_t *world,
+    box_job_group_t group,
+    ecs_entity_t entity);
+
+/** Count the jobs of a group whose work did not finish.
+ *
+ * @param world The world
+ * @param group The group
+ * @return Number of jobs queued or working
+ */
+int32_t box_job_group_working(
+    ecs_world_t *world,
+    box_job_group_t group);
 
 /** Queue a job. The first job of a world starts its workers.
  *
@@ -91,9 +170,6 @@ int32_t box_jobs_pending(
     ecs_world_t *world);
 
 /** Count the jobs a worker took whose work is not marked finished yet.
- *
- * Work that signals its own module before it returns is not yet visible to box.jobs.Complete, so a
- * headless frame that waits for its module's work also waits for this to reach 0.
  *
  * @param world The world
  * @return Number of jobs whose work runs or just returned

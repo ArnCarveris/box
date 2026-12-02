@@ -10,7 +10,7 @@
 #define BOX_TEXT_INTERNAL_H
 
 #include <box.h>
-#include "../app/watch.h"
+#include "../jobs/jobs.h"
 
 /** Atlas texels per em of a glyph field */
 #define BOX_TEXT_EM (40)
@@ -167,17 +167,9 @@ typedef struct box_text_style_t {
     uint8_t flags;      /**< BOX_TEXT_STYLE_ flags, never 0 */
 } box_text_style_t;
 
-/** Counter of the jobs in flight, shared by the registry and its jobs */
-typedef struct box_text_sync_t {
-    ecs_os_mutex_t lock;    /**< Protects working */
-    int32_t working;        /**< Jobs whose work did not finish */
-    int32_t refs;           /**< The registry and every job, changed on the main thread */
-} box_text_sync_t;
-
 /** A font entity of the registry */
 struct box_text_font_t {
     ecs_entity_t entity;    /**< The font entity */
-    uint32_t generation;    /**< Bumped by every load request, older results are dropped */
     uint32_t epoch;         /**< Bumped when the atlas is dropped, older glyph fields are too */
     box_text_face_t *face;  /**< The loaded face, NULL before the first load succeeded */
     char *path;             /**< Font.path of the last load request */
@@ -202,14 +194,13 @@ typedef struct box_text_state_t {
     ecs_vec_t styles;           /**< Scratch of the layout: box_text_style_t, sorted */
     ecs_vec_t edges;            /**< Scratch of the styles: box_text_style_t edges of spans */
     uint32_t next_page;         /**< Next page handle */
-    box_text_sync_t *sync;      /**< Jobs in flight */
+    box_job_group_t jobs;       /**< Job group of the font loads and glyph fields */
     ecs_query_t *query;         /**< Entities with a Text, disabled ones included */
     ecs_query_t *shown;         /**< Entities with TextGlyphs, disabled ones included */
     bool trim;                  /**< A layout or a budget changed, idle pages may be released */
     ecs_entity_t default_font;  /**< box.text.DefaultFont, its variants named in FontVariants */
     bool relayout;              /**< A font was removed, every Text lays out again */
     int32_t watch;              /**< Kind of the fonts in the file watch */
-    box_task_track_t task;      /**< Report of the font and glyph jobs in flight */
 } box_text_state_t;
 
 /** Singleton that holds the font registry of a world */

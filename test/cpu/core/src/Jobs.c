@@ -569,3 +569,117 @@ void Jobs_worker_count(void)
     test_assert(box_jobs_worker_count(12, 400) <= box_jobs_worker_count(12, 0));
     test_assert(box_jobs_worker_count(4, 1000) < 4);
 }
+
+void Jobs_group_completes_past_other_group(void)
+{
+    // test_fixes/job_groups
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_jobs_set_workers(world, 2);
+    box_job_group_t slow = box_job_group_init(world, &(box_job_group_desc_t){ .name = "slow" });
+    box_job_group_t fast = box_job_group_init(world, &(box_job_group_desc_t){ .name = "fast" });
+    test_assert(slow != 0);
+    test_assert(fast != 0);
+    test_assert(slow != fast);
+
+    test_job_t job = { .index = 7 };
+    test_int(box_job_submit(world, &(box_job_desc_t){
+        .work = WorkHold, .complete = CompleteCount, .group = slow }), 0);
+    test_int(box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx = &job, .group = fast }), 0);
+
+    int32_t frames = 0;
+    while (!order_count && frames < 5000) {
+        ecs_progress(world, 0);
+        ecs_sleepf(0.001);
+        frames ++;
+    }
+
+    test_int(order_count, 1);
+    test_int(order[0], 7);
+    test_int(complete_count, 1);
+    test_int(box_jobs_pending(world), 1);
+    test_int(box_job_group_working(world, slow), 1);
+    test_int(box_job_group_working(world, fast), 0);
+
+    ecs_os_ainc(&hold_release);
+    while (box_jobs_pending(world) && frames < 10000) {
+        ecs_progress(world, 0);
+        ecs_sleepf(0.001);
+        frames ++;
+    }
+
+    test_int(complete_count, 2);
+    test_int(box_job_group_working(world, slow), 0);
+
+    ecs_fini(world);
+}
+
+void Jobs_newer_request_skips_completion(void)
+{
+    // test_fixes/job_groups
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_job_group_t group = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "loads" });
+    ecs_entity_t e = ecs_new(world);
+
+    test_job_t first = { .index = 1 }, second = { .index = 2 };
+    box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx_free = FreeCount, .ctx = &first,
+        .group = group, .entity = e });
+    box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx_free = FreeCount, .ctx = &second,
+        .group = group, .entity = e });
+
+    int32_t frames = 0;
+    while (box_jobs_pending(world) && frames < 5000) {
+        ecs_progress(world, 0);
+        ecs_sleepf(0.001);
+        frames ++;
+    }
+
+    test_int(work_count, 2);
+    test_int(order_count, 1);
+    test_int(order[0], 2);
+    test_int(free_count, 2);
+
+    ecs_fini(world);
+}
+
+void Jobs_cancel_skips_completion(void)
+{
+    // test_fixes/job_groups
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_job_group_t group = box_job_group_init(world, &(box_job_group_desc_t){
+        .name = "loads" });
+    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t other = ecs_new(world);
+    ecs_entity_t deleted = ecs_new(world);
+
+    test_job_t a = { .index = 1 }, b = { .index = 2 }, c = { .index = 3 };
+    box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx = &a, .group = group, .entity = e });
+    box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx = &b, .group = group,
+        .entity = other });
+    box_job_submit(world, &(box_job_desc_t){
+        .work = WorkJob, .complete = CompleteJob, .ctx = &c, .group = group,
+        .entity = deleted });
+    box_job_cancel(world, group, e);
+    ecs_delete(world, deleted);
+
+    int32_t frames = 0;
+    while (box_jobs_pending(world) && frames < 5000) {
+        ecs_progress(world, 0);
+        ecs_sleepf(0.001);
+        frames ++;
+    }
+
+    test_int(work_count, 3);
+    test_int(order_count, 1);
+    test_int(order[0], 2);
+
+    ecs_fini(world);
+}

@@ -197,7 +197,7 @@ void box_texture_graph_request(
     ecs_entity_t e)
 {
     box_texture_t *tex = box_texture_entry(t, e);
-    tex->generation ++;
+    box_job_cancel(world, t->loads, e);
     tex->graph_dirty = true;
     box_texture_graph_list(t, tex);
     box_texture_status(world, e, TextureLoading, box_texture_revision(world, e), NULL);

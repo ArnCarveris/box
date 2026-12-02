@@ -302,9 +302,6 @@ static void box_mesh_graph_work(
     ecs_time_measure(&start);
     box_mg_plan_eval(plan);
     plan->time = ecs_time_measure(&start);
-    ecs_os_mutex_lock(plan->sync->lock);
-    plan->sync->working --;
-    ecs_os_mutex_unlock(plan->sync->lock);
 }
 
 /** Cache the values of a plan and deliver the meshes of its targets on the main thread.
@@ -491,21 +488,14 @@ static void box_mesh_graph_submit(
         goto done;
     }
 
-    plan->sync = g->sync;
-    g->sync->refs ++;
-    ecs_os_mutex_lock(g->sync->lock);
-    g->sync->working ++;
-    ecs_os_mutex_unlock(g->sync->lock);
     g->stats.jobs ++;
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_mesh_graph_work,
         .complete = box_mesh_graph_complete,
         .ctx_free = box_mesh_graph_free,
-        .ctx = plan
+        .ctx = plan,
+        .group = g->jobs
     })) {
-        ecs_os_mutex_lock(g->sync->lock);
-        g->sync->working --;
-        ecs_os_mutex_unlock(g->sync->lock);
         box_mesh_graph_free(plan);
     }
 

@@ -7,13 +7,30 @@
 #include "../app/load.h"
 #include "../posix.h"
 
+/** Seconds a headless frame sleeps between two looks at the work of the groups */
+#define BOX_JOBS_WAIT_SLEEP (0.001)
+
 /** A job from submission until its completion ran */
 typedef struct box_job_t {
     box_job_desc_t desc;            /**< What to run */
-    struct box_job_t *next;         /**< Next job in submission order, or on the free list */
+    struct box_job_t *next;         /**< Next job of its group in submission order, or on the
+                                     *   free list */
     struct box_job_t *next_pending; /**< Next job waiting for a worker */
+    uint32_t request;               /**< Request of the entity of the job it belongs to */
     bool done;                      /**< The work finished */
 } box_job_t;
+
+/** A group of jobs: its jobs in flight and the requests of their entities */
+typedef struct box_jobs_group_t {
+    box_job_group_desc_t desc;      /**< The group, read only */
+    box_job_t *head;                /**< Oldest job that did not complete, guarded by lock */
+    box_job_t *tail;                /**< Newest job that did not complete, guarded by lock */
+    int32_t working;                /**< Jobs whose work did not finish, guarded by lock */
+    int32_t count;                  /**< Jobs that did not complete, main thread */
+    ecs_map_t requests;             /**< Entity to its request in the low and its jobs in
+                                     *   flight in the high 32 bits, main thread */
+    box_task_track_t task;          /**< Report of the jobs in flight, main thread */
+} box_jobs_group_t;
 
 typedef struct box_jobs_t box_jobs_t;
 
@@ -33,8 +50,8 @@ struct box_jobs_t {
     int32_t workers;              /**< Configured worker count or BOX_JOBS_AUTO */
     bool started;                 /**< The workers were started */
     bool quit;                    /**< Workers exit when they see this */
-    box_job_t *head;              /**< Oldest job that did not complete */
-    box_job_t *tail;              /**< Newest job that did not complete */
+    box_jobs_group_t *groups;     /**< Groups, the default group first */
+    int32_t group_count;          /**< Number of groups */
     box_job_t *pending_head;      /**< Oldest job waiting for a worker */
     box_job_t *pending_tail;      /**< Newest job waiting for a worker */
     box_job_t *free_list;         /**< Jobs that can be reused */
@@ -93,6 +110,7 @@ static void* box_jobs_worker(
             ecs_os_mutex_lock(jobs->lock);
             job->done = true;
             jobs->running --;
+            jobs->groups[job->desc.group].working --;
         } else {
             ecs_os_cond_wait(jobs->wake, jobs->lock);
         }
@@ -195,13 +213,17 @@ static void box_jobs_fini(
         box_load_clock_fini(&jobs->workers_of[i].clock);
     }
 
-    for (job = jobs->head; job; job = next) {
-        next = job->next;
-        if (job->desc.ctx_free) {
-            job->desc.ctx_free(job->desc.ctx);
+    for (i = 0; i < jobs->group_count; i ++) {
+        for (job = jobs->groups[i].head; job; job = next) {
+            next = job->next;
+            if (job->desc.ctx_free) {
+                job->desc.ctx_free(job->desc.ctx);
+            }
+
+            ecs_os_free(job);
         }
 
-        ecs_os_free(job);
+        ecs_map_fini(&jobs->groups[i].requests);
     }
 
     for (job = jobs->free_list; job; job = next) {
@@ -209,6 +231,7 @@ static void box_jobs_fini(
         ecs_os_free(job);
     }
 
+    ecs_os_free(jobs->groups);
     ecs_os_free(jobs->threads);
     ecs_os_free(jobs->workers_of);
     ecs_os_cond_free(jobs->wake);
@@ -257,6 +280,7 @@ static void BoxJobsInline(
         ecs_os_mutex_lock(jobs->lock);
         job->done = true;
         jobs->running --;
+        jobs->groups[job->desc.group].working --;
     }
 
     ecs_os_mutex_unlock(jobs->lock);
@@ -264,8 +288,180 @@ done:
     return;
 }
 
-/** Run the completions of finished jobs in submission order, stopping at the first job
- * whose work did not finish.
+/** Warn that a headless frame stopped waiting for the work of a group.
+ *
+ * @param world The world
+ * @param group The group
+ * @param working Jobs of the group whose work did not finish
+ * @param waited Seconds the frame waited
+ */
+static void box_jobs_warn(
+    ecs_world_t *world,
+    const box_jobs_group_t *group,
+    int32_t working,
+    double waited)
+{
+    if (group->desc.warn) {
+        group->desc.warn(world, working, waited);
+    } else {
+        ecs_warn("headless %s wait timed out after %.1f s: %d job(s) in flight",
+            group->desc.name ? group->desc.name : "job", waited, working);
+    }
+}
+
+/** In a headless run without async loads, wait for the work of the groups that ask for it, so
+ * their completions run in this frame as they would have on a machine that keeps up. A group
+ * that is not done by its timeout is warned about and no longer waited for in this frame.
+ *
+ * @param world The world
+ * @param jobs The pool
+ */
+static void box_jobs_wait(
+    ecs_world_t *world,
+    box_jobs_t *jobs)
+{
+    const App *app = ecs_singleton_get(world, App);
+    bool timed_out[BOX_JOBS_MAX_GROUPS] = {0};
+    int32_t working[BOX_JOBS_MAX_GROUPS];
+    ecs_time_t start = {0};
+    int32_t i;
+    bool busy = true;
+    if (!app || !app->headless || app->async_loads || !jobs->thread_count) {
+        goto done;
+    }
+
+    ecs_time_measure(&start);
+    while (busy) {
+        ecs_time_t now = start;
+        double waited = ecs_time_measure(&now);
+        busy = false;
+        ecs_os_mutex_lock(jobs->lock);
+        for (i = 0; i < jobs->group_count; i ++) {
+            working[i] = jobs->groups[i].working;
+        }
+
+        ecs_os_mutex_unlock(jobs->lock);
+        for (i = 0; i < jobs->group_count; i ++) {
+            const box_jobs_group_t *group = &jobs->groups[i];
+            if (timed_out[i] || !working[i] || group->desc.headless_wait <= 0) {
+                continue;
+            }
+
+            if (waited > group->desc.headless_wait) {
+                timed_out[i] = true;
+                box_jobs_warn(world, group, working[i], waited);
+            } else {
+                busy = true;
+            }
+        }
+
+        if (busy) {
+            ecs_sleepf(BOX_JOBS_WAIT_SLEEP);
+        }
+    }
+
+done:
+    return;
+}
+
+/** Take the leading run of jobs of a group whose work finished.
+ *
+ * @param group The group, with the pool locked
+ * @param first Receives the first job of the run
+ * @return The last job of the run, NULL when the oldest job did not finish
+ */
+static box_job_t* box_jobs_finished(
+    box_jobs_group_t *group,
+    box_job_t **first)
+{
+    box_job_t *job, *last = NULL;
+    *first = group->head;
+    for (job = group->head; job && job->done; job = job->next) {
+        last = job;
+    }
+
+    if (last) {
+        group->head = last->next;
+        if (!group->head) {
+            group->tail = NULL;
+        }
+
+        last->next = NULL;
+    }
+
+    return last;
+}
+
+/** Whether a newer request replaced the request of a job, which forgets the job.
+ *
+ * @param world The world
+ * @param jobs The pool
+ * @param job The job
+ * @return Whether the completion of the job is skipped
+ */
+static bool box_jobs_stale(
+    ecs_world_t *world,
+    box_jobs_t *jobs,
+    const box_job_t *job)
+{
+    ecs_entity_t e = job->desc.entity;
+    box_jobs_group_t *group = &jobs->groups[job->desc.group];
+    box_jobs_group_t *owner = &jobs->groups[group->desc.requests];
+    uint64_t *request;
+    bool result = false;
+    if (!e) {
+        goto done;
+    }
+
+    request = ecs_map_get(&owner->requests, e);
+    result = !request || (uint32_t)*request != job->request || !ecs_is_alive(world, e);
+    if (request && (*request >> 32) > 1) {
+        *request -= (uint64_t)1 << 32;
+    } else if (request) {
+        ecs_map_remove(&owner->requests, e);
+    }
+
+done:
+    return result;
+}
+
+/** Run the completion of a job, unless a newer request replaced it, after watching the file
+ * its work read.
+ *
+ * @param world The world
+ * @param jobs The pool
+ * @param job The job
+ */
+static void box_jobs_complete(
+    ecs_world_t *world,
+    box_jobs_t *jobs,
+    box_job_t *job)
+{
+    const box_jobs_group_t *group = &jobs->groups[job->desc.group];
+    const box_job_file_t *file = job->desc.file;
+    if (box_jobs_stale(world, jobs, job)) {
+        goto done;
+    }
+
+    if (file && file->path && group->desc.watch && job->desc.entity) {
+        box_file_watch_clear(world, group->desc.watch, job->desc.entity);
+        box_file_watch_add(world, group->desc.watch, job->desc.entity, file->path,
+            &file->stamp);
+    }
+
+    if (job->desc.complete) {
+        job->desc.complete(world, job->desc.ctx);
+    }
+
+done:
+    if (job->desc.ctx_free) {
+        job->desc.ctx_free(job->desc.ctx);
+    }
+}
+
+/** Run the completions of finished jobs, in submission order within each group: a group
+ * stops at its first job whose work did not finish. Report the jobs in flight of the groups
+ * with a task.
  *
  * @param it The iterator of the system
  */
@@ -273,47 +469,42 @@ static void BoxJobsComplete(
     ecs_iter_t *it)
 {
     box_jobs_t *jobs = it->ctx;
-    box_job_t *first, *last = NULL, *job;
-    int32_t count = 0;
+    box_job_t *first[BOX_JOBS_MAX_GROUPS], *last[BOX_JOBS_MAX_GROUPS], *job, *next;
+    int32_t i, count = 0;
 
+    box_jobs_wait(it->world, jobs);
     ecs_os_mutex_lock(jobs->lock);
-    first = jobs->head;
-    for (job = first; job && job->done; job = job->next) {
-        last = job;
-        count ++;
-    }
-
-    if (last) {
-        jobs->head = last->next;
-        if (!jobs->head) {
-            jobs->tail = NULL;
-        }
-
-        last->next = NULL;
+    for (i = 0; i < jobs->group_count; i ++) {
+        last[i] = box_jobs_finished(&jobs->groups[i], &first[i]);
     }
 
     ecs_os_mutex_unlock(jobs->lock);
-    if (!count) {
-        goto done;
-    }
-
-    for (job = first; job; job = job->next) {
-        if (job->desc.complete) {
-            job->desc.complete(it->world, job->desc.ctx);
-        }
-
-        if (job->desc.ctx_free) {
-            job->desc.ctx_free(job->desc.ctx);
+    for (i = 0; i < jobs->group_count; i ++) {
+        for (job = last[i] ? first[i] : NULL; job; job = job->next) {
+            box_jobs_complete(it->world, jobs, job);
+            jobs->groups[i].count --;
+            count ++;
         }
     }
 
     ecs_os_mutex_lock(jobs->lock);
-    last->next = jobs->free_list;
-    jobs->free_list = first;
+    for (i = 0; i < jobs->group_count; i ++) {
+        for (job = last[i] ? first[i] : NULL; job; job = next) {
+            next = job->next;
+            job->next = jobs->free_list;
+            jobs->free_list = job;
+        }
+    }
+
     jobs->count -= count;
     ecs_os_mutex_unlock(jobs->lock);
-done:
-    return;
+    for (i = 0; i < jobs->group_count; i ++) {
+        box_jobs_group_t *group = &jobs->groups[i];
+        if (group->desc.task) {
+            box_task_remaining(it->world, &group->task, group->desc.task,
+                group->desc.blocking, group->count);
+        }
+    }
 }
 
 int32_t box_jobs_worker_count(
@@ -344,7 +535,9 @@ int box_job_submit(
     const box_job_desc_t *desc)
 {
     box_jobs_t *jobs = box_jobs_get(world);
+    box_jobs_group_t *group;
     box_job_t *job;
+    uint32_t request = 0;
     int result = -1;
     if (!jobs) {
         ecs_err("box.jobs is not imported");
@@ -354,6 +547,19 @@ int box_job_submit(
     if (!desc || !desc->work) {
         ecs_err("a job needs a work callback");
         goto done;
+    }
+
+    if (desc->group < 0 || desc->group >= jobs->group_count) {
+        ecs_err("a job names a group that does not exist");
+        goto done;
+    }
+
+    group = &jobs->groups[desc->group];
+    if (desc->entity) {
+        box_jobs_group_t *owner = &jobs->groups[group->desc.requests];
+        uint64_t *value = ecs_map_ensure(&owner->requests, desc->entity);
+        request = (uint32_t)*value + 1;
+        *value = ((*value >> 32) + 1) << 32 | request;
     }
 
     ecs_os_mutex_lock(jobs->lock);
@@ -368,14 +574,16 @@ int box_job_submit(
         job = ecs_os_malloc_t(box_job_t);
     }
 
-    *job = (box_job_t){ .desc = *desc };
-    if (jobs->tail) {
-        jobs->tail->next = job;
+    *job = (box_job_t){ .desc = *desc, .request = request };
+    if (group->tail) {
+        group->tail->next = job;
     } else {
-        jobs->head = job;
+        group->head = job;
     }
 
-    jobs->tail = job;
+    group->tail = job;
+    group->working ++;
+    group->count ++;
     if (jobs->pending_tail) {
         jobs->pending_tail->next_pending = job;
     } else {
@@ -426,6 +634,69 @@ int32_t box_jobs_pending(
     return result;
 }
 
+box_job_group_t box_job_group_init(
+    ecs_world_t *world,
+    const box_job_group_desc_t *desc)
+{
+    box_jobs_t *jobs = box_jobs_get(world);
+    box_job_group_t result = 0;
+    if (!jobs || !desc) {
+        goto done;
+    }
+
+    if (jobs->group_count == BOX_JOBS_MAX_GROUPS) {
+        ecs_err("box.jobs: more than %d job groups", BOX_JOBS_MAX_GROUPS);
+        goto done;
+    }
+
+    ecs_os_mutex_lock(jobs->lock);
+    result = jobs->group_count ++;
+    jobs->groups[result] = (box_jobs_group_t){ .desc = *desc };
+    if (!desc->requests) {
+        jobs->groups[result].desc.requests = result;
+    }
+
+    ecs_map_init(&jobs->groups[result].requests, NULL);
+    ecs_os_mutex_unlock(jobs->lock);
+done:
+    return result;
+}
+
+void box_job_cancel(
+    ecs_world_t *world,
+    box_job_group_t group,
+    ecs_entity_t entity)
+{
+    box_jobs_t *jobs = box_jobs_get(world);
+    uint64_t *request;
+    if (!jobs || group < 0 || group >= jobs->group_count) {
+        goto done;
+    }
+
+    request = ecs_map_get(&jobs->groups[jobs->groups[group].desc.requests].requests, entity);
+    if (request) {
+        *request = (*request >> 32) << 32 | (uint32_t)(*request + 1);
+    }
+
+done:
+    return;
+}
+
+int32_t box_job_group_working(
+    ecs_world_t *world,
+    box_job_group_t group)
+{
+    box_jobs_t *jobs = box_jobs_get(world);
+    int32_t result = 0;
+    if (jobs && group >= 0 && group < jobs->group_count) {
+        ecs_os_mutex_lock(jobs->lock);
+        result = jobs->groups[group].working;
+        ecs_os_mutex_unlock(jobs->lock);
+    }
+
+    return result;
+}
+
 void BoxJobsImport(
     ecs_world_t *world)
 {
@@ -437,6 +708,9 @@ void BoxJobsImport(
     jobs->lock = ecs_os_mutex_new();
     jobs->wake = ecs_os_cond_new();
     jobs->workers = BOX_JOBS_AUTO;
+    jobs->groups = ecs_os_calloc_n(box_jobs_group_t, BOX_JOBS_MAX_GROUPS);
+    jobs->group_count = 1;
+    ecs_map_init(&jobs->groups[0].requests, NULL);
     ecs_singleton_set(world, JobPool, { .jobs = jobs });
     ecs_atfini(world, box_jobs_fini, jobs);
 

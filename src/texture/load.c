@@ -251,11 +251,11 @@ void box_texture_decode(
     int64_t size = 0;
     char *file = box_file_locate(job->path);
     if (file) {
-        box_file_stamp(file, &job->stamp);
+        box_file_stamp(file, &job->file.stamp);
     }
 
     uint8_t *data = file ? box_file_read(file, BOX_TEXTURE_MAX_FILE, &size) : NULL;
-    job->file = file;
+    job->file.path = file;
     if (!data || !size) {
         ecs_os_free(data);
         job->error = flecs_asprintf("cannot read image '%s'", job->path ? job->path : "");

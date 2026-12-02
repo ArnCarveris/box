@@ -286,7 +286,7 @@ void TextureSingleChannel_cpu_copy_size(void) {
         test_int(last_size, sizes[i]);
 
         ecs_os_free(job.pixels);
-        ecs_os_free(job.file);
+        ecs_os_free(job.file.path);
     }
 
     ecs_fini(world);

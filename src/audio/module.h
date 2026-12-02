@@ -7,6 +7,7 @@
 #define BOX_AUDIO_MODULE_H
 
 #include <box.h>
+#include "../jobs/jobs.h"
 #include "output.h"
 #include "analyze.h"
 #include "meter_span.h"
@@ -161,13 +162,6 @@ extern ECS_COMPONENT_DECLARE(AudioEffectState);
 /** Seconds a headless frame waits at most for the sounds that decode */
 #define BOX_AUDIO_SAMPLE_HEADLESS_WAIT (10.0)
 
-/** Decodes in flight, shared by the module and its jobs, freed by the last of them */
-typedef struct box_audio_sample_sync_t {
-    ecs_os_mutex_t lock;    /**< Protects working */
-    int32_t working;        /**< Jobs whose decode did not finish */
-    int32_t refs;           /**< The module and every job, main thread only */
-} box_audio_sample_sync_t;
-
 /** One decoded copy of a sound file, shared by every SoundFile with the same path */
 typedef struct box_audio_sample_t {
     uint64_t key;           /**< Serial of the sample, which its decode job finds it by */
@@ -183,18 +177,10 @@ typedef struct box_audio_sample_t {
     uint32_t serial;        /**< Serial of the output it was sent to */
 } box_audio_sample_t;
 
-/** Drop a reference to the counter of decodes, freeing it with the last one.
- *
- * @param sync The counter
- */
-void box_audio_sample_sync_release(
-    box_audio_sample_sync_t *sync);
-
 /** The decode of a sound file on the job system */
 typedef struct box_audio_sample_job_t {
     uint64_t key;           /**< Key of the sample */
     char *path;             /**< The file as written */
-    box_audio_sample_sync_t *sync; /**< Decodes in flight */
     float *data;            /**< Decoded frames, NULL on failure */
     int32_t frames;         /**< Number of frames */
     int32_t channels;       /**< 1 or 2, after the mix down */
@@ -296,7 +282,6 @@ typedef struct box_audio_music_job_t {
     uint8_t *bytes;         /**< The file the web fetched, NULL to read path */
     int32_t size;           /**< Bytes of bytes */
     box_audio_music_decoder_t *decoder; /**< The decoder, NULL until the file opened */
-    box_audio_sample_sync_t *sync; /**< Decodes in flight */
     bool loop;              /**< Whether the end goes on with the start */
     int64_t seek;           /**< Frame to seek to first, -1 for none */
     int64_t want;           /**< Frames to decode at most */
@@ -991,8 +976,7 @@ typedef struct box_audio_module_t {
     ecs_vec_t fades;              /**< uint32_t ids of deleted sounds whose one shots fade */
     ecs_vec_t samples;            /**< box_audio_sample_t*, the decoded sound files */
     uint64_t next_sample;         /**< Key of the next sample */
-    box_audio_sample_sync_t *sample_sync; /**< Decodes in flight */
-    box_task_track_t sample_task; /**< Report of the decodes in flight */
+    box_job_group_t decodes;      /**< Job group of the sound and stream decodes */
     ecs_query_t *sample_users;    /**< AudioSample, to update the status of its entities */
     ecs_vec_t music;              /**< box_audio_music_t*, the streams, retired ones included */
     uint64_t next_music;          /**< Key of the next stream */
