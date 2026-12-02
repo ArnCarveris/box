@@ -51,6 +51,7 @@ void TextField_overlapping_contours_no_seam(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
@@ -186,6 +187,7 @@ void TextField_sharp_corners_large(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -290,6 +292,7 @@ void TextField_tiny_fades(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -346,6 +349,7 @@ void TextField_glyphs_added_mid_run(void) {
         ECS_IMPORT(world, Box);
         App *app = ecs_singleton_get_mut(world, App);
         app->headless = true;
+        app->unpaced = true;
         ecs_singleton_modified(world, App);
 
         ecs_strbuf_t buf = ECS_STRBUF_INIT;
@@ -425,7 +429,7 @@ void TextField_glyphs_added_mid_run(void) {
     stbi_image_free(images[1]);
 }
 
-void TextField_budget_more_glyphs_than_a_page(void) {
+void TextField_budget_pages(void) {
     // ui_fixes/atlas_upload
     ecs_os_init();
     char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
@@ -449,8 +453,13 @@ void TextField_budget_more_glyphs_than_a_page(void) {
     }
 
     ecs_os_free(src);
-    unsigned char *images[2] = { NULL, NULL };
-    int w = 0, h = 0, n = 0, run;
+
+    /* A font of one atlas page and a font of 16 render the same scenes in the same order: more
+     * glyphs than a page holds, pages reused by text that comes and goes, pages kept for a text
+     * that is hidden and shown again, and four texts that swap values in one frame */
+    unsigned char *images[2][5] = {{ NULL }};
+    const int32_t min_ink[5] = { 3000, 1000, 1000, 1000, 300 };
+    int w = 0, h = 0, n = 0, run, k, i;
     for (run = 0; run < 2; run ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
@@ -465,6 +474,21 @@ void TextField_budget_more_glyphs_than_a_page(void) {
         test_int((long)fwrite(data, 1, (size_t)size, f), size);
         fclose(f);
 
+        ecs_entity_t camera = ecs_new(world);
+        ecs_set(world, camera, Position, {0, 0, 10});
+        ecs_set(world, camera, Camera, {
+            .ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
+        ecs_entity_t view = ecs_new(world);
+        ecs_set(world, view, View, {
+            .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
+        ecs_entity_t font = ecs_new(world);
+        ecs_set(world, font, Font, {.path = path, .atlas_pages = run ? 16 : 1});
+        ecs_entity_t s = ecs_new(world);
+        ecs_set(world, s, Surface, {.width = 640, .height = 400, .write_to_file = "budget.png",
+            .resolution_scale = 1});
+        char *png = flecs_asprintf("%s/budget.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+
+        /* More glyphs than a page holds */
         ecs_strbuf_t buf = ECS_STRBUF_INIT;
         int32_t c, count = 0;
         for (c = 0x21; c < 0x180 && count < 60; c ++) {
@@ -486,97 +510,25 @@ void TextField_budget_more_glyphs_than_a_page(void) {
         }
 
         char *value = ecs_strbuf_get(&buf);
-        ecs_entity_t camera = ecs_new(world);
-        ecs_set(world, camera, Position, {0, 0, 10});
-        ecs_set(world, camera, Camera, {
-            .ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-        ecs_entity_t view = ecs_new(world);
-        ecs_set(world, view, View, {
-            .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-        ecs_entity_t font = ecs_new(world);
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = run ? 16 : 1});
         ecs_entity_t e = ecs_new(world);
         ecs_set(world, e, Position, {0, 0, 0});
         ecs_set(world, e, Rgb, {255, 255, 255});
         ecs_set(world, e, Text, {.value = value, .size = 3, .line_height = 40, .font = font});
-        ecs_entity_t s = ecs_new(world);
-        ecs_set(world, s, Surface, {.width = 640, .height = 400, .write_to_file = "budget.png",
-            .resolution_scale = 1});
-        int32_t i;
         for (i = 0; i < 4; i ++) {
             ecs_progress(world, 0);
         }
 
         box_render_sync(world);
         test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
-        char *png = flecs_asprintf("%s/budget.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-        images[run] = stbi_load(png, &w, &h, &n, 4);
-        test_assert(images[run] != NULL);
-        ecs_os_free(png);
+        images[run][0] = stbi_load(png, &w, &h, &n, 4);
+        test_assert(images[run][0] != NULL);
         ecs_os_free(value);
-        ecs_os_free(path);
-        ecs_fini(world);
-    }
 
-    int32_t i, ink = 0, off = 0;
-    for (i = 0; i < w * h; i ++) {
-        int32_t a = images[0][i * 4], b = images[1][i * 4];
-        ink += b > 128;
-        off += abs(a - b) > 16;
-    }
-
-    test_assert(ink > 3000);
-    test_int(off, 0);
-    stbi_image_free(images[0]);
-    stbi_image_free(images[1]);
-    free(data);
-    ecs_os_fini();
-}
-
-void TextField_small_budget_reuses_pages(void) {
-    // ui_fixes/atlas_upload
-    ecs_os_init();
-    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
-    test_assert(src != NULL);
-    FILE *f = fopen(src, "rb");
-    test_assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *data = malloc((size_t)size);
-    test_int((long)fread(data, 1, (size_t)size, f), size);
-    fclose(f);
-    int32_t t, tables = (data[4] << 8) | data[5];
-    for (t = 0; t < tables; t ++) {
-        const uint8_t *rec = data + 12 + t * 16;
-        uint32_t off = ((uint32_t)rec[8] << 24) | (rec[9] << 16) | (rec[10] << 8) | rec[11];
-        if (!memcmp(rec, "head", 4)) {
-            data[off + 18] = 250 >> 8;
-            data[off + 19] = 250 & 0xff;
-        }
-    }
-
-    ecs_os_free(src);
-    unsigned char *images[4] = { NULL, NULL, NULL, NULL };
-    int w = 0, h = 0, n = 0, run, k;
-    for (run = 0; run < 3; run ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        App *app = ecs_singleton_get_mut(world, App);
-        app->headless = true;
-        app->unpaced = true;
-        ecs_singleton_modified(world, App);
-        char *path = flecs_asprintf("%s/big_glyphs.ttf",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-        f = fopen(path, "wb");
-        test_assert(f != NULL);
-        test_int((long)fwrite(data, 1, (size_t)size, f), size);
-        fclose(f);
-
-        char *sets[3];
+        /* Text that comes and goes reuses the pages */
+        char *sets[5];
         for (k = 0; k < 3; k ++) {
-            ecs_strbuf_t buf = ECS_STRBUF_INIT;
-            int32_t c, count = 0;
+            buf = (ecs_strbuf_t)ECS_STRBUF_INIT;
+            count = 0;
             for (c = 0x21 + k * 30; count < 30; c ++) {
                 if (c >= 0x7F && c < 0xA1) {
                     continue;
@@ -598,25 +550,8 @@ void TextField_small_budget_reuses_pages(void) {
             sets[k] = ecs_strbuf_get(&buf);
         }
 
-        ecs_entity_t camera = ecs_new(world);
-        ecs_set(world, camera, Position, {0, 0, 10});
-        ecs_set(world, camera, Camera, {
-            .ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-        ecs_entity_t view = ecs_new(world);
-        ecs_set(world, view, View, {
-            .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-        ecs_entity_t font = ecs_new(world);
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = run ? 16 : 1});
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Position, {0, 0, 0});
-        ecs_set(world, e, Rgb, {255, 255, 255});
-        ecs_entity_t s = ecs_new(world);
-        ecs_set(world, s, Surface, {.width = 640, .height = 256, .write_to_file = "reuse.png",
-            .resolution_scale = 1});
-        char *png = flecs_asprintf("%s/reuse.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
         const char *steps[7] = { sets[0], "", sets[1], "", sets[2], "", sets[0] };
-        int32_t first = run == 2 ? 6 : (run == 1 ? 4 : 0), last = run == 1 ? 4 : 6, i;
-        for (k = first; k <= last; k ++) {
+        for (k = 0; k < 7; k ++) {
             ecs_set(world, e, Text, {.value = ECS_CONST_CAST(char*, steps[k]), .size = 3,
                 .line_height = 40, .font = font});
             for (i = 0; i < 3; i ++) {
@@ -625,34 +560,126 @@ void TextField_small_budget_reuses_pages(void) {
 
             box_render_sync(world);
             if (k == 4 || k == 6) {
-                int32_t slot = run ? run + 1 : k / 2 - 2;
-                images[slot] = stbi_load(png, &w, &h, &n, 4);
-                test_assert(images[slot] != NULL);
+                images[run][k / 2 - 1] = stbi_load(png, &w, &h, &n, 4);
+                test_assert(images[run][k / 2 - 1] != NULL);
             }
         }
 
+        ecs_delete(world, e);
+        for (k = 0; k < 3; k ++) {
+            ecs_os_free(sets[k]);
+        }
+
+        /* A hidden text keeps its glyphs while other text passes through the pages */
+        for (k = 0; k < 5; k ++) {
+            buf = (ecs_strbuf_t)ECS_STRBUF_INIT;
+            count = 0;
+            for (c = 0x21 + k * 18; count < 18; c ++) {
+                ecs_strbuf_appendch(&buf, (char)c);
+                count ++;
+                if (!(count % 9)) {
+                    ecs_strbuf_appendch(&buf, '\n');
+                }
+            }
+
+            sets[k] = ecs_strbuf_get(&buf);
+        }
+
+        ecs_entity_t a = ecs_new(world), d = ecs_new(world), b = ecs_new(world);
+        ecs_set(world, a, Position, {-213, 0, 0});
+        ecs_set(world, d, Position, {0, 0, 0});
+        ecs_set(world, b, Position, {213, 0, 0});
+        ecs_set(world, a, Rgb, {255, 255, 255});
+        ecs_set(world, d, Rgb, {255, 255, 255});
+        ecs_set(world, b, Rgb, {255, 255, 255});
+        ecs_set(world, a, Text, {.value = sets[0], .size = 3, .line_height = 40, .font = font});
+        ecs_set(world, d, Text, {.value = sets[1], .size = 3, .line_height = 40, .font = font});
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+        }
+
+        ecs_enable(world, d, false);
+        for (k = 2; k < 5; k ++) {
+            ecs_set(world, b, Text, {.value = sets[k], .size = 3, .line_height = 40,
+                .font = font});
+            for (i = 0; i < 3; i ++) {
+                ecs_progress(world, 0);
+            }
+        }
+
+        ecs_enable(world, d, true);
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+        }
+
+        box_render_sync(world);
+        images[run][3] = stbi_load(png, &w, &h, &n, 4);
+        test_assert(images[run][3] != NULL);
+        ecs_delete(world, a);
+        ecs_delete(world, d);
+        ecs_delete(world, b);
+        for (k = 0; k < 5; k ++) {
+            ecs_os_free(sets[k]);
+        }
+
+        /* Four texts swap their values in one frame */
+        ecs_entity_t texts[4];
+        for (k = 0; k < 4; k ++) {
+            buf = (ecs_strbuf_t)ECS_STRBUF_INIT;
+            count = 0;
+            for (c = 0x21 + k * 30; count < 30; c ++) {
+                ecs_strbuf_appendch(&buf, (char)c);
+                count ++;
+                if (!(count % 10)) {
+                    ecs_strbuf_appendch(&buf, '\n');
+                }
+            }
+
+            sets[k] = ecs_strbuf_get(&buf);
+            texts[k] = ecs_new(world);
+            ecs_set(world, texts[k], Position, {-240 + (float)k * 160, 0, 0});
+            ecs_set(world, texts[k], Rgb, {255, 255, 255});
+            ecs_set(world, texts[k], Text, {.value = sets[k], .size = 2, .line_height = 30,
+                .font = font});
+        }
+
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+        }
+
+        for (k = 0; k < 4; k ++) {
+            ecs_set(world, texts[k], Text, {.value = sets[3 - k], .size = 2, .line_height = 30,
+                .font = font});
+        }
+
+        for (i = 0; i < 3; i ++) {
+            ecs_progress(world, 0);
+        }
+
+        box_render_sync(world);
+        images[run][4] = stbi_load(png, &w, &h, &n, 4);
+        test_assert(images[run][4] != NULL);
+        for (k = 0; k < 4; k ++) {
+            ecs_os_free(sets[k]);
+        }
+
         ecs_os_free(png);
-        ecs_os_free(sets[0]);
-        ecs_os_free(sets[1]);
-        ecs_os_free(sets[2]);
         ecs_os_free(path);
         ecs_fini(world);
     }
 
-    for (k = 0; k < 2; k ++) {
-        int32_t i, ink = 0, off = 0;
-        for (i = 0; i < w * h; i ++) {
-            int32_t a = images[k][i * 4], b = images[k + 2][i * 4];
+    for (k = 0; k < 5; k ++) {
+        int32_t p, ink = 0, off = 0;
+        for (p = 0; p < w * h; p ++) {
+            int32_t a = images[0][k][p * 4], b = images[1][k][p * 4];
             ink += b > 128;
             off += abs(a - b) > 16;
         }
 
-        test_assert(ink > 1000);
+        test_assert(ink > min_ink[k]);
         test_int(off, 0);
-    }
-
-    for (k = 0; k < 4; k ++) {
-        stbi_image_free(images[k]);
+        stbi_image_free(images[0][k]);
+        stbi_image_free(images[1][k]);
     }
 
     free(data);
@@ -665,6 +692,7 @@ void TextField_cusp_glyph(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -676,10 +704,10 @@ void TextField_cusp_glyph(void) {
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Position, {0, 0, 0});
     ecs_set(world, e, Rgb, {255, 255, 255});
-    ecs_set(world, e, Text, {.value = "\xEE\x81\x80", .size = 320,
+    ecs_set(world, e, Text, {.value = "\xEE\x81\x80", .size = 160,
         .font = ecs_lookup(world, "box.text.DefaultFont")});
     ecs_entity_t s = ecs_new(world);
-    ecs_set(world, s, Surface, {.width = 400, .height = 400, .write_to_file = "cusp.png",
+    ecs_set(world, s, Surface, {.width = 200, .height = 200, .write_to_file = "cusp.png",
         .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_progress(world, 0);
@@ -712,8 +740,8 @@ void TextField_cusp_glyph(void) {
                 continue;
             }
 
-            for (sub = 1; sub <= 8; sub ++) {
-                double t = sub / 8.0;
+            for (sub = pending ? 1 : 4; sub <= 4; sub ++) {
+                double t = sub / 4.0;
                 double c0 = pending ? (1 - t) * (1 - t) : 1 - t, c2 = pending ? t * t : t;
                 double c1 = pending ? 2 * t * (1 - t) : 0;
                 line[n][0] = c0 * on[0] + c1 * ctrl[0] + c2 * end[0];
@@ -747,11 +775,11 @@ void TextField_cusp_glyph(void) {
         }
     }
 
-    test_assert(x1 - x0 > 100);
+    test_assert(x1 - x0 > 50);
     double sx = (x1 + 1 - x0) / 900.0, sy = (y1 + 1 - y0) / 1500.0;
     int32_t inner = 0, holes = 0, spill = 0;
-    for (y = 0; y < h; y ++) {
-        for (x = 0; x < w; x ++) {
+    for (y = y0 > 2 ? y0 - 2 : 0; y < h && y <= y1 + 2; y ++) {
+        for (x = x0 > 2 ? x0 - 2 : 0; x < w && x <= x1 + 2; x ++) {
             int32_t sample, around = 0;
             for (sample = 0; sample < 49; sample ++) {
                 double qx = 100 + (x + (sample % 7) * 0.5 - 1.0 - x0) / sx;
@@ -779,7 +807,7 @@ void TextField_cusp_glyph(void) {
         }
     }
 
-    test_assert(inner > 10000);
+    test_assert(inner > 2500);
     test_int(holes, 0);
     test_assert(spill <= 2);
     stbi_image_free(px);
@@ -793,6 +821,7 @@ void TextField_rotated_small_text_same_ink(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -836,348 +865,6 @@ void TextField_rotated_small_text_same_ink(void) {
 
     ecs_os_free(png);
     ecs_fini(world);
-}
-
-void TextField_budget_keeps_shown_pages(void) {
-    // ui_fixes/atlas_upload
-    ecs_os_init();
-    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
-    test_assert(src != NULL);
-    FILE *f = fopen(src, "rb");
-    test_assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *data = malloc((size_t)size);
-    test_int((long)fread(data, 1, (size_t)size, f), size);
-    fclose(f);
-    int32_t t, tables = (data[4] << 8) | data[5];
-    for (t = 0; t < tables; t ++) {
-        const uint8_t *rec = data + 12 + t * 16;
-        uint32_t off = ((uint32_t)rec[8] << 24) | (rec[9] << 16) | (rec[10] << 8) | rec[11];
-        if (!memcmp(rec, "head", 4)) {
-            data[off + 18] = 250 >> 8;
-            data[off + 19] = 250 & 0xff;
-        }
-    }
-
-    ecs_os_free(src);
-    unsigned char *images[2] = { NULL, NULL };
-    int w = 0, h = 0, n = 0, run, k, i;
-    for (run = 0; run < 2; run ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        App *app = ecs_singleton_get_mut(world, App);
-        app->headless = true;
-        app->unpaced = true;
-        ecs_singleton_modified(world, App);
-        char *path = flecs_asprintf("%s/big_glyphs.ttf",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-        f = fopen(path, "wb");
-        test_assert(f != NULL);
-        test_int((long)fwrite(data, 1, (size_t)size, f), size);
-        fclose(f);
-        char *sets[5];
-        for (k = 0; k < 5; k ++) {
-            ecs_strbuf_t buf = ECS_STRBUF_INIT;
-            int32_t c, count = 0;
-            for (c = 0x21 + k * 18; count < 18; c ++) {
-                ecs_strbuf_appendch(&buf, (char)c);
-                count ++;
-                if (!(count % 9)) {
-                    ecs_strbuf_appendch(&buf, '\n');
-                }
-            }
-
-            sets[k] = ecs_strbuf_get(&buf);
-        }
-
-        ecs_entity_t camera = ecs_new(world);
-        ecs_set(world, camera, Position, {0, 0, 10});
-        ecs_set(world, camera, Camera, {
-            .ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-        ecs_entity_t view = ecs_new(world);
-        ecs_set(world, view, View, {
-            .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-        ecs_entity_t font = ecs_new(world);
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = run ? 16 : 1});
-        ecs_entity_t a = ecs_new(world), d = ecs_new(world), b = ecs_new(world);
-        ecs_set(world, a, Position, {-213, 0, 0});
-        ecs_set(world, d, Position, {0, 0, 0});
-        ecs_set(world, b, Position, {213, 0, 0});
-        ecs_set(world, a, Rgb, {255, 255, 255});
-        ecs_set(world, d, Rgb, {255, 255, 255});
-        ecs_set(world, b, Rgb, {255, 255, 255});
-        ecs_set(world, a, Text, {.value = sets[0], .size = 3, .line_height = 40, .font = font});
-        ecs_set(world, d, Text, {.value = sets[1], .size = 3, .line_height = 40, .font = font});
-        ecs_entity_t s = ecs_new(world);
-        ecs_set(world, s, Surface, {.width = 640, .height = 128, .write_to_file = "shown.png",
-            .resolution_scale = 1});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        ecs_enable(world, d, false);
-        for (k = 2; k < 5; k ++) {
-            ecs_set(world, b, Text, {.value = sets[k], .size = 3, .line_height = 40,
-                .font = font});
-            for (i = 0; i < 3; i ++) {
-                ecs_progress(world, 0);
-            }
-        }
-
-        ecs_enable(world, d, true);
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        box_render_sync(world);
-        char *png = flecs_asprintf("%s/shown.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-        images[run] = stbi_load(png, &w, &h, &n, 4);
-        test_assert(images[run] != NULL);
-        ecs_os_free(png);
-        for (k = 0; k < 5; k ++) {
-            ecs_os_free(sets[k]);
-        }
-
-        ecs_os_free(path);
-        ecs_fini(world);
-    }
-
-    int32_t p, ink = 0, off = 0;
-    for (p = 0; p < w * h; p ++) {
-        ink += images[1][p * 4] > 128;
-        off += abs(images[0][p * 4] - images[1][p * 4]) > 16;
-    }
-
-    test_assert(ink > 1000);
-    test_int(off, 0);
-    stbi_image_free(images[0]);
-    stbi_image_free(images[1]);
-    free(data);
-    ecs_os_fini();
-}
-
-void TextField_budget_values_in_one_frame(void) {
-    // ui_fixes/atlas_upload
-    ecs_os_init();
-    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
-    test_assert(src != NULL);
-    FILE *f = fopen(src, "rb");
-    test_assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *data = malloc((size_t)size);
-    test_int((long)fread(data, 1, (size_t)size, f), size);
-    fclose(f);
-    int32_t t, tables = (data[4] << 8) | data[5];
-    for (t = 0; t < tables; t ++) {
-        const uint8_t *rec = data + 12 + t * 16;
-        uint32_t off = ((uint32_t)rec[8] << 24) | (rec[9] << 16) | (rec[10] << 8) | rec[11];
-        if (!memcmp(rec, "head", 4)) {
-            data[off + 18] = 250 >> 8;
-            data[off + 19] = 250 & 0xff;
-        }
-    }
-
-    ecs_os_free(src);
-    unsigned char *images[2] = { NULL, NULL };
-    int w = 0, h = 0, n = 0, run, k, i;
-    for (run = 0; run < 2; run ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        App *app = ecs_singleton_get_mut(world, App);
-        app->headless = true;
-        app->unpaced = true;
-        ecs_singleton_modified(world, App);
-        char *path = flecs_asprintf("%s/big_glyphs.ttf",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-        f = fopen(path, "wb");
-        test_assert(f != NULL);
-        test_int((long)fwrite(data, 1, (size_t)size, f), size);
-        fclose(f);
-        char *sets[4];
-        for (k = 0; k < 4; k ++) {
-            ecs_strbuf_t buf = ECS_STRBUF_INIT;
-            int32_t c, count = 0;
-            for (c = 0x21 + k * 30; count < 30; c ++) {
-                ecs_strbuf_appendch(&buf, (char)c);
-                count ++;
-                if (!(count % 10)) {
-                    ecs_strbuf_appendch(&buf, '\n');
-                }
-            }
-
-            sets[k] = ecs_strbuf_get(&buf);
-        }
-
-        ecs_entity_t camera = ecs_new(world);
-        ecs_set(world, camera, Position, {0, 0, 10});
-        ecs_set(world, camera, Camera, {
-            .ortho = true, .ortho_scale = 1, .near_ = 0.1f, .far_ = 1000});
-        ecs_entity_t view = ecs_new(world);
-        ecs_set(world, view, View, {
-            .camera = camera, .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
-        ecs_entity_t font = ecs_new(world);
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = run ? 16 : 1});
-        ecs_entity_t texts[4];
-        for (k = 0; k < 4; k ++) {
-            texts[k] = ecs_new(world);
-            ecs_set(world, texts[k], Position, {-240 + (float)k * 160, 0, 0});
-            ecs_set(world, texts[k], Rgb, {255, 255, 255});
-            ecs_set(world, texts[k], Text, {.value = sets[k], .size = 2, .line_height = 30,
-                .font = font});
-        }
-
-        ecs_entity_t s = ecs_new(world);
-        ecs_set(world, s, Surface, {.width = 640, .height = 128, .write_to_file = "frame.png",
-            .resolution_scale = 1});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        for (k = 0; k < 4; k ++) {
-            ecs_set(world, texts[k], Text, {.value = sets[3 - k], .size = 2, .line_height = 30,
-                .font = font});
-        }
-
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        box_render_sync(world);
-        char *png = flecs_asprintf("%s/frame.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-        images[run] = stbi_load(png, &w, &h, &n, 4);
-        test_assert(images[run] != NULL);
-        ecs_os_free(png);
-        for (k = 0; k < 4; k ++) {
-            ecs_os_free(sets[k]);
-        }
-
-        ecs_os_free(path);
-        ecs_fini(world);
-    }
-
-    int32_t p, ink = 0, off = 0;
-    for (p = 0; p < w * h; p ++) {
-        ink += images[1][p * 4] > 128;
-        off += abs(images[0][p * 4] - images[1][p * 4]) > 16;
-    }
-
-    test_assert(ink > 300);
-    test_int(off, 0);
-    stbi_image_free(images[0]);
-    stbi_image_free(images[1]);
-    free(data);
-    ecs_os_fini();
-}
-
-/** Count the atlas textures a packet destroys, without rendering it.
- *
- * @param ctx Counter of destroyed textures
- * @param packet The packet
- */
-static void text_field_count_destroyed(
-    void *ctx,
-    const box_render_packet_t *packet)
-{
-    int32_t i, *count = ctx;
-    for (i = 0; i < ecs_vec_count(&packet->resources); i ++) {
-        const box_render_resource_t *r = ecs_vec_get_t(
-            &packet->resources, box_render_resource_t, i);
-        *count += r->kind == BOX_RENDER_TEXTURE && r->op == BOX_RENDER_DESTROY;
-    }
-}
-
-void TextField_budget_releases_idle_pages(void) {
-    // ui_fixes/atlas_upload
-    ecs_os_init();
-    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
-    test_assert(src != NULL);
-    FILE *f = fopen(src, "rb");
-    test_assert(f != NULL);
-    fseek(f, 0, SEEK_END);
-    long size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    uint8_t *data = malloc((size_t)size);
-    test_int((long)fread(data, 1, (size_t)size, f), size);
-    fclose(f);
-    int32_t t, tables = (data[4] << 8) | data[5];
-    for (t = 0; t < tables; t ++) {
-        const uint8_t *rec = data + 12 + t * 16;
-        uint32_t off = ((uint32_t)rec[8] << 24) | (rec[9] << 16) | (rec[10] << 8) | rec[11];
-        if (!memcmp(rec, "head", 4)) {
-            data[off + 18] = 250 >> 8;
-            data[off + 19] = 250 & 0xff;
-        }
-    }
-
-    ecs_os_free(src);
-    int32_t destroyed = 0, k, i, run;
-    for (run = 0; run < 1; run ++) {
-        ecs_world_t *world = ecs_init();
-        ECS_IMPORT(world, Box);
-        App *app = ecs_singleton_get_mut(world, App);
-        app->headless = true;
-        app->unpaced = true;
-        ecs_singleton_modified(world, App);
-        char *path = flecs_asprintf("%s/big_glyphs.ttf",
-            ecs_singleton_get(world, AppStatus)->tmp_dir);
-        f = fopen(path, "wb");
-        test_assert(f != NULL);
-        test_int((long)fwrite(data, 1, (size_t)size, f), size);
-        fclose(f);
-        box_render_backend_t backend = {
-            .render = text_field_count_destroyed, .ctx = &destroyed };
-        box_render_set_backend(world, &backend);
-        ecs_strbuf_t buf = ECS_STRBUF_INIT;
-        for (k = 0x21; k < 0x21 + 60; k ++) {
-            ecs_strbuf_appendch(&buf, (char)k);
-        }
-
-        char *value = ecs_strbuf_get(&buf);
-        ecs_entity_t font = ecs_new(world);
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = 0});
-        ecs_entity_t e = ecs_new(world);
-        ecs_set(world, e, Text, {.value = value, .size = 3, .font = font});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
-        int32_t revision = ecs_get(world, font, FontStatus)->revision;
-        test_int(destroyed, 0);
-
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = 1});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        test_int(ecs_get(world, font, FontStatus)->revision, revision);
-        test_int(destroyed, 0);
-
-        ecs_set(world, e, Text, {.value = "", .size = 3, .font = font});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        test_assert(destroyed >= 2);
-        int32_t kept = destroyed;
-        ecs_set(world, font, Font, {.path = path, .atlas_pages = 0});
-        for (i = 0; i < 3; i ++) {
-            ecs_progress(world, 0);
-        }
-
-        test_int(destroyed, kept + 1);
-        test_int(ecs_get(world, font, FontStatus)->revision, revision);
-        ecs_os_free(value);
-        ecs_os_free(path);
-        ecs_fini(world);
-    }
-
-    free(data);
-    ecs_os_fini();
 }
 
 /** Ink of a line of text at 13, 14 and 15 px over a flat Rect of another color, on an offscreen
@@ -1268,6 +955,7 @@ void TextField_dark_on_light_same_ink(void) {
             ECS_IMPORT(world, Box);
             App *app = ecs_singleton_get_mut(world, App);
             app->headless = true;
+            app->unpaced = true;
             ecs_singleton_modified(world, App);
             ecs_entity_t font = ecs_new(world);
             ecs_set(world, font, Font, { .path = (char*)fonts[f], .atlas_pages = 4 });

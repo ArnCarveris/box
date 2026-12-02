@@ -693,6 +693,35 @@
                     "record_lifecycle",
                     "record_surface_texture"
                 ]
+            },
+            {
+                "id": "Text",
+                "testcases": [
+                    "measure",
+                    "zero_literal_draws_nothing",
+                    "trailing_spaces_not_measured",
+                    "wrap_between_words",
+                    "wrap_long_word",
+                    "size_change_relayouts",
+                    "font_change_reloads",
+                    "default_font_removed",
+                    "script",
+                    "oversized_warns_once_per_font",
+                    "font_without_units_fails",
+                    "font_file_change_reloads",
+                    "font_tables_outside_file",
+                    "utf8_replaced",
+                    "budget_releases_idle_pages",
+                    "span_batches"
+                ]
+            },
+            {
+                "id": "TextLines",
+                "testcases": [
+                    "small_sizes_scale_linearly",
+                    "kerning_pairs",
+                    "line_break_edges"
+                ]
             }
         ]
     }

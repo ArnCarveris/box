@@ -17,40 +17,15 @@
             {
                 "id": "Text",
                 "testcases": [
-                    "measure_line",
-                    "measure_empty",
-                    "zero_literal_draws_nothing",
-                    "measure_newlines",
-                    "trailing_spaces_not_measured",
-                    "wrap_between_words",
-                    "wrap_long_word",
-                    "kerning",
-                    "size_change_relayouts",
-                    "font_change_reloads",
-                    "default_font_removed",
-                    "script",
-                    "measured_by_layout",
                     "renders_color",
                     "crisp_at_any_scale",
                     "crisp_in_perspective",
                     "align_lines",
                     "many_glyphs",
                     "dynamic_transform",
-                    "module_child_fini",
                     "oversized_glyph_missing",
-                    "oversized_warns_once_per_font",
-                    "font_without_units_fails",
-                    "font_file_change_reloads",
                     "recursive_composite_missing",
-                    "composite_limits",
-                    "font_tables_outside_file",
-                    "utf8_invalid_bytes_replaced",
-                    "utf8_overlong_replaced",
-                    "utf8_surrogates_replaced",
-                    "utf8_above_max_replaced",
-                    "utf8_valid_boundaries",
-                    "utf8_three_byte_glyph",
-                    "utf8_truncated_at_end"
+                    "composite_limits"
                 ]
             },
             {
@@ -60,23 +35,16 @@
                     "sharp_corners_large",
                     "tiny_fades",
                     "glyphs_added_mid_run",
-                    "budget_more_glyphs_than_a_page",
-                    "small_budget_reuses_pages",
+                    "budget_pages",
                     "cusp_glyph",
                     "rotated_small_text_same_ink",
-                    "dark_on_light_same_ink",
-                    "budget_keeps_shown_pages",
-                    "budget_values_in_one_frame",
-                    "budget_releases_idle_pages"
+                    "dark_on_light_same_ink"
                 ]
             },
             {
                 "id": "TextLines",
                 "testcases": [
-                    "small_sizes_scale_linearly",
                     "small_size_ink_in_bounds",
-                    "kerning_pairs",
-                    "line_break_edges",
                     "single_line_align_same"
                 ]
             },
@@ -260,14 +228,11 @@
                     "wrapped_paragraph_keeps_colors",
                     "world_space",
                     "render_to_texture",
-                    "no_extra_batches",
                     "bold_more_coverage",
                     "italic_leans",
                     "regular_unchanged",
-                    "same_batches",
                     "world_text_styled",
-                    "variant_real_bold_differs",
-                    "variant_batches"
+                    "variant_real_bold_differs"
                 ]
             },
             {
