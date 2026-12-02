@@ -42,27 +42,20 @@ void box_window_free(
 /** Process the events of every window, once per frame in box.surface.Poll. */
 void box_window_poll(void);
 
-/** Read the size of the framebuffer of a window.
+/** Read the size of a window in pixels, those of its framebuffer, and in points.
  *
  * @param window The window
  * @param width Receives the width in pixels
  * @param height Receives the height in pixels
+ * @param point_width Receives the width in points
+ * @param point_height Receives the height in points
  */
-void box_window_size(
+void box_window_measure(
     box_window_t *window,
     int32_t *width,
-    int32_t *height);
-
-/** Read the size of a window in points.
- *
- * @param window The window
- * @param width Receives the width in points
- * @param height Receives the height in points
- */
-void box_window_points(
-    box_window_t *window,
-    int32_t *width,
-    int32_t *height);
+    int32_t *height,
+    int32_t *point_width,
+    int32_t *point_height);
 
 /** Change the size of a window.
  *

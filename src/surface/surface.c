@@ -291,27 +291,6 @@ static bool box_surface_benchmark(
     return app && app->benchmark;
 }
 
-/** Get the pixels per point of a surface: those its window reports, else its pixel_ratio.
- *
- * @param s The surface
- * @param impl The engine side of the surface
- * @return The pixels per point
- */
-static float box_surface_ratio(
-    const Surface *s,
-    SurfaceImpl *impl)
-{
-    int32_t pixels = 0, points = 0, height = 0;
-    float result = s->pixel_ratio > 0 ? s->pixel_ratio : 1.0f;
-    if (impl->window) {
-        box_window_size(impl->window, &pixels, &height);
-        box_window_points(impl->window, &points, &height);
-        result = pixels > 0 && points > 0 ? (float)pixels / (float)points : 1.0f;
-    }
-
-    return result;
-}
-
 /** Describe the target of a surface: its size in pixels and points, render size and window
  * layer. Offscreen a point is pixel_ratio pixels; a window reports both, so a retina window has two
  * pixels per point.
@@ -332,16 +311,20 @@ static void box_surface_measure(
     bool benchmark,
     box_render_target_desc_t *desc)
 {
-    float ratio = box_surface_ratio(s, impl);
-    int32_t width = box_surface_points(benchmark
-        ? (int32_t)((float)BOX_APP_BENCHMARK_WIDTH / ratio + 0.5f) : s->width);
-    int32_t height = box_surface_points(benchmark
-        ? (int32_t)((float)BOX_APP_BENCHMARK_HEIGHT / ratio + 0.5f) : s->height);
+    float ratio = s->pixel_ratio > 0 ? s->pixel_ratio : 1.0f;
+    int32_t width, height;
     ecs_os_memset_t(desc, 0, box_render_target_desc_t);
-    desc->width = box_surface_points((int32_t)((float)width * ratio + 0.5f));
-    desc->height = box_surface_points((int32_t)((float)height * ratio + 0.5f));
-    desc->point_width = width;
-    desc->point_height = height;
+    if (impl->window) {
+        box_window_measure(impl->window, &desc->width, &desc->height,
+            &desc->point_width, &desc->point_height);
+        ratio = desc->width > 0 && desc->point_width > 0
+            ? (float)desc->width / (float)desc->point_width : 1.0f;
+    }
+
+    width = box_surface_points(benchmark
+        ? (int32_t)((float)BOX_APP_BENCHMARK_WIDTH / ratio + 0.5f) : s->width);
+    height = box_surface_points(benchmark
+        ? (int32_t)((float)BOX_APP_BENCHMARK_HEIGHT / ratio + 0.5f) : s->height);
     desc->vsync = vsync;
     desc->texture = s->texture != 0;
     if (impl->window) {
@@ -349,12 +332,17 @@ static void box_surface_measure(
             box_window_resize(impl->window, width, height);
             impl->window_width = width;
             impl->window_height = height;
+            box_window_measure(impl->window, &desc->width, &desc->height,
+                &desc->point_width, &desc->point_height);
         }
 
-        box_window_size(impl->window, &desc->width, &desc->height);
-        box_window_points(impl->window, &desc->point_width, &desc->point_height);
         desc->layer = box_window_layer(impl->window);
         desc->refresh = vsync ? box_window_refresh(impl->window) : 0;
+    } else {
+        desc->width = box_surface_points((int32_t)((float)width * ratio + 0.5f));
+        desc->height = box_surface_points((int32_t)((float)height * ratio + 0.5f));
+        desc->point_width = width;
+        desc->point_height = height;
     }
 
     if (desc->width > 0 && desc->height > 0 && benchmark) {
@@ -703,27 +691,6 @@ static void BoxSurfaceOnRemove(
     }
 }
 
-/** Test whether a world has a Surface that presents itself, one without a texture.
- *
- * @param world The world
- * @return Whether such a surface exists
- */
-static bool box_surface_has_window(
-    ecs_world_t *world)
-{
-    bool found = false;
-    int32_t i;
-    ecs_iter_t it = ecs_each(world, Surface);
-    while (ecs_each_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count && !found; i ++) {
-            found = s[i].texture == 0;
-        }
-    }
-
-    return found;
-}
-
 /** Create the Surface the command line asks for when the world has none that presents itself
  * after its scene loaded, or else give the first such surface the size of the command line.
  * The system then disables itself: it decides once, on the first frame.
@@ -746,9 +713,7 @@ static void BoxSurfaceFromApp(
             s->height = app->surface_height;
             ecs_modified(world, window, Surface);
         }
-    } else if (app && app->surface_width > 0 && app->surface_height > 0 &&
-        !box_surface_has_window(world))
-    {
+    } else if (app && app->surface_width > 0 && app->surface_height > 0) {
         ecs_entity_t e = ecs_new(world);
         Surface *s = ecs_ensure(world, e, Surface);
         s->width = app->surface_width;
