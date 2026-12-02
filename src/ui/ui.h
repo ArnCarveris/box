@@ -71,12 +71,6 @@ typedef struct TextEditState {
 
 extern ECS_COMPONENT_DECLARE(TextEditState);
 
-/** One character of the value of a TextEdit, decoded for the word moves */
-typedef struct box_ui_char_t {
-    int32_t offset; /**< Byte offset of its first byte */
-    int32_t kind;   /**< Its word class: 0 space, 1 word character, 2 other */
-} box_ui_char_t;
-
 /** Private state of the module, kept on the heap behind the UiState singleton */
 struct box_ui_state_t {
     ecs_query_t *focusables;     /**< Entities with Focusable */
@@ -103,7 +97,6 @@ struct box_ui_state_t {
     ecs_entity_t theme;          /**< The box.ui.theme entity */
     ecs_query_t *edits;          /**< Entities with a TextEdit */
     ecs_vec_t edit_list;         /**< ecs_entity_t scratch of the TextEdit update */
-    ecs_vec_t edit_chars;        /**< box_ui_char_t scratch of a word move */
     ecs_entity_t edit_press;     /**< TextEdit a held left press selects in, 0 for none */
     int32_t edit_clicks;         /**< Clicks of that press: 1, 2 for words, 3 for everything */
     int32_t edit_word[2];        /**< Byte range of the word a double click selected */

@@ -264,6 +264,59 @@ uint64_t box_hash_bytes(
 int32_t box_utf8_next(
     const char **str);
 
+/** Find the start of the character after a byte of a string, as box_utf8_next decodes it.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte, at the start of a character
+ * @return The first byte of the next character, the length at the end
+ */
+int32_t box_utf8_next_at(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Find the start of the character before a byte of a string.
+ *
+ * Decodes from the start of the string, since only a forward read finds the maximal subparts
+ * of an ill formed sequence.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte, at the start of a character
+ * @return The first byte of the character before it, 0 at the start
+ */
+int32_t box_utf8_prev_at(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Move a byte offset of a string to the start of the character it is in.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param at The byte offset
+ * @return The start of the character at or before it, the length at or past the end
+ */
+int32_t box_utf8_floor(
+    const char *str,
+    int32_t length,
+    int32_t at);
+
+/** Count the characters of a byte range of a string.
+ *
+ * @param str The string
+ * @param length Bytes of the string
+ * @param from First byte, at the start of a character
+ * @param to Byte after the range
+ * @return Number of characters
+ */
+int32_t box_utf8_count(
+    const char *str,
+    int32_t length,
+    int32_t from,
+    int32_t to);
+
 /** Encode a code point as UTF-8.
  *
  * Surrogates, negative values and values above U+10FFFF encode as U+FFFD.

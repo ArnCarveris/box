@@ -36,7 +36,7 @@ ECS_COMPONENT_DECLARE(TextEditState);
 #define BOX_UI_EDIT_Z_TEXT (2.0f)
 #define BOX_UI_EDIT_Z_CARET (3.0f)
 
-/** Word classes of box_ui_char_t */
+/** Word classes of the characters of a TextEdit value */
 #define BOX_UI_EDIT_SPACE (0)
 #define BOX_UI_EDIT_WORD (1)
 #define BOX_UI_EDIT_OTHER (2)
@@ -99,97 +99,6 @@ static double box_ui_edit_now(
     return (double)ecs_get_world_info(world)->world_time_total;
 }
 
-/** Find the start of the character after a byte, as box_utf8_next decodes it.
- *
- * @param str The string
- * @param length Bytes of the string
- * @param at The byte, at the start of a character
- * @return The first byte of the next character, the length at the end
- */
-static int32_t box_ui_edit_next(
-    const char *str,
-    int32_t length,
-    int32_t at)
-{
-    const char *ptr = &str[at];
-    if (at < length) {
-        box_utf8_next(&ptr);
-        at = (int32_t)(ptr - str);
-    }
-
-    return at < length ? at : length;
-}
-
-/** Find the start of the character before a byte, decoding from the start of the string since
- * only a forward read finds the maximal subparts of an ill formed sequence.
- *
- * @param str The string
- * @param length Bytes of the string
- * @param at The byte, at the start of a character
- * @return The first byte of the character before it, 0 at the start
- */
-static int32_t box_ui_edit_prev(
-    const char *str,
-    int32_t length,
-    int32_t at)
-{
-    int32_t result = 0, next = 0;
-    while (next < at) {
-        result = next;
-        next = box_ui_edit_next(str, length, next);
-    }
-
-    return result;
-}
-
-/** Move a byte offset to the start of the character it is in, clamped to the string.
- *
- * @param str The string
- * @param length Bytes of the string
- * @param at The byte offset
- * @return The start of the character at or before it, the length past the end
- */
-static int32_t box_ui_edit_floor(
-    const char *str,
-    int32_t length,
-    int32_t at)
-{
-    int32_t result = 0, next = 0;
-    if (at >= length) {
-        result = length;
-    } else {
-        while (next <= at) {
-            result = next;
-            next = box_ui_edit_next(str, length, next);
-        }
-    }
-
-    return result;
-}
-
-/** Count the characters of a byte range.
- *
- * @param str The string
- * @param length Bytes of the string
- * @param from First byte, at the start of a character
- * @param to Byte after the range
- * @return Number of characters
- */
-static int32_t box_ui_edit_count(
-    const char *str,
-    int32_t length,
-    int32_t from,
-    int32_t to)
-{
-    int32_t result = 0;
-    while (from < to) {
-        from = box_ui_edit_next(str, length, from);
-        result ++;
-    }
-
-    return result;
-}
-
 /** Get the word class of a code point: spaces, letters and digits (ASCII and every code point
  * above U+007F), or other characters.
  *
@@ -206,53 +115,6 @@ static int32_t box_ui_edit_kind(
         (code >= 'A' && code <= 'Z'))
     {
         result = BOX_UI_EDIT_WORD;
-    }
-
-    return result;
-}
-
-/** Decode the characters of a string with their word classes.
- *
- * @param chars Receives the box_ui_char_t of the characters and the end, whose offset is the
- * length of the string
- * @param str The string
- * @return Number of characters
- */
-static int32_t box_ui_edit_decode(
-    ecs_vec_t *chars,
-    const char *str)
-{
-    const char *p = str;
-    int32_t result = 0;
-    ecs_vec_clear(chars);
-    while (p[0]) {
-        box_ui_char_t *c = ecs_vec_append_t(NULL, chars, box_ui_char_t);
-        c->offset = (int32_t)(p - str);
-        c->kind = box_ui_edit_kind(box_utf8_next(&p));
-        result ++;
-    }
-
-    ecs_vec_append_t(NULL, chars, box_ui_char_t)[0] =
-        (box_ui_char_t){ .offset = (int32_t)(p - str), .kind = BOX_UI_EDIT_SPACE };
-
-    return result;
-}
-
-/** Find the character of a decoded string that a byte offset is in.
- *
- * @param chars The decoded characters with the end
- * @param count Number of characters
- * @param at The byte offset
- * @return Its index, count at or past the end
- */
-static int32_t box_ui_edit_index(
-    const box_ui_char_t *chars,
-    int32_t count,
-    int32_t at)
-{
-    int32_t result = 0;
-    while (result < count && chars[result + 1].offset <= at) {
-        result ++;
     }
 
     return result;
@@ -329,39 +191,40 @@ static int32_t box_ui_edit_word_move(
 }
 
 /** Find the run of one word class around the character at a byte offset, spaces included, the
- * selection of a double click. A password selects everything.
+ * selection of a double click. Decodes forward from the start, as box_ui_edit_word does. A
+ * password selects everything.
  *
- * @param st The module state
  * @param ed The edit
  * @param at Byte offset of the character, the length for the last one
  * @param range Receives the byte range of the run
  */
 static void box_ui_edit_word_at(
-    box_ui_state_t *st,
     const box_ui_edit_t *ed,
     int32_t at,
     int32_t *range)
 {
-    int32_t count = box_ui_edit_decode(&st->edit_chars, ed->value);
-    const box_ui_char_t *c = ecs_vec_first_t(&st->edit_chars, box_ui_char_t);
-    int32_t i = box_ui_edit_index(c, count, at), first, last;
-    i = i >= count && count > 0 ? count - 1 : i;
-    first = last = i;
+    const char *str = ed->value, *p = str, *next;
+    int32_t kind = -1, code_kind, start = 0;
+    bool found = false;
     if (ed->te->password) {
-        first = 0;
-        last = count;
-    } else if (count) {
-        while (first > 0 && c[first - 1].kind == c[i].kind) {
-            first --;
-        }
+        p = &str[ed->length];
+    } else {
+        while (p[0]) {
+            next = p;
+            code_kind = box_ui_edit_kind(box_utf8_next(&next));
+            if (code_kind != kind && found) {
+                break;
+            }
 
-        while (last < count && c[last].kind == c[i].kind) {
-            last ++;
+            start = code_kind != kind ? (int32_t)(p - str) : start;
+            kind = code_kind;
+            found = (int32_t)(next - str) > at;
+            p = next;
         }
     }
 
-    range[0] = c[first].offset;
-    range[1] = c[last].offset;
+    range[0] = start;
+    range[1] = (int32_t)(p - str);
 }
 
 /** Get the offset in the shown text of a byte offset of the value.
@@ -378,7 +241,7 @@ static int32_t box_ui_edit_shown(
     if (!ed->length) {
         result = 0;
     } else if (ed->te->password) {
-        result = box_ui_edit_count(ed->value, ed->length, 0, at) * BOX_UI_EDIT_BULLET_SIZE;
+        result = box_utf8_count(ed->value, ed->length, 0, at) * BOX_UI_EDIT_BULLET_SIZE;
     }
 
     return result;
@@ -399,10 +262,10 @@ static int32_t box_ui_edit_unshown(
         result = 0;
     } else if (ed->te->password) {
         for (chars = at / BOX_UI_EDIT_BULLET_SIZE; chars > 0 && result < ed->length; chars --) {
-            result = box_ui_edit_next(ed->value, ed->length, result);
+            result = box_utf8_next_at(ed->value, ed->length, result);
         }
     } else {
-        result = box_ui_edit_floor(ed->value, ed->length, at);
+        result = box_utf8_floor(ed->value, ed->length, at);
     }
 
     return result;
@@ -577,7 +440,7 @@ static void box_ui_edit_show(
     char *shown;
     int32_t i, chars;
     if (ed->length && ed->te->password) {
-        for (chars = box_ui_edit_count(ed->value, ed->length, 0, ed->length); chars; chars --) {
+        for (chars = box_utf8_count(ed->value, ed->length, 0, ed->length); chars; chars --) {
             ecs_strbuf_appendstrn(&buf, BOX_UI_EDIT_BULLET, BOX_UI_EDIT_BULLET_SIZE);
         }
     } else {
@@ -652,7 +515,7 @@ static int32_t box_ui_edit_hit(
     TextCaret c;
     if (under) {
         bool left = box_text_caret(world, ed->s->text, shown, &c) && tx < c.x;
-        *under = left && result > 0 ? box_ui_edit_prev(ed->value, ed->length, result) : result;
+        *under = left && result > 0 ? box_utf8_prev_at(ed->value, ed->length, result) : result;
     }
 
     return result;
@@ -698,11 +561,11 @@ static void box_ui_edit_drag(
     if (st->edit_clicks == 1) {
         caret = hit;
     } else if (st->edit_clicks == 2 && hit < st->edit_word[0]) {
-        box_ui_edit_word_at(st, ed, under, run);
+        box_ui_edit_word_at(ed, under, run);
         anchor = st->edit_word[1];
         caret = run[0];
     } else if (st->edit_clicks == 2 && hit > st->edit_word[1]) {
-        box_ui_edit_word_at(st, ed, under, run);
+        box_ui_edit_word_at(ed, under, run);
         anchor = st->edit_word[0];
         caret = run[1];
     } else if (st->edit_clicks == 2) {
@@ -743,8 +606,8 @@ static void box_ui_edit_sync(
     const LayoutItem *li;
     const TextEditStatus *cur;
     float w, margin, left, scroll, xc, xa, xe, x0, x1, y, size = ed->te->size;
-    status.caret = box_ui_edit_floor(ed->value, ed->length, status.caret);
-    status.anchor = box_ui_edit_floor(ed->value, ed->length, status.anchor);
+    status.caret = box_utf8_floor(ed->value, ed->length, status.caret);
+    status.anchor = box_utf8_floor(ed->value, ed->length, status.anchor);
     ed->status = status;
     if (focused != s->focused) {
         s->focused = focused;
@@ -932,8 +795,8 @@ static void box_ui_edit_insert(
     from = ed.status.caret < ed.status.anchor ? ed.status.caret : ed.status.anchor;
     to = ed.status.caret < ed.status.anchor ? ed.status.anchor : ed.status.caret;
     if (ed.te->max_length > 0) {
-        room = ed.te->max_length - box_ui_edit_count(ed.value, ed.length, 0, ed.length) +
-            box_ui_edit_count(ed.value, ed.length, from, to);
+        room = ed.te->max_length - box_utf8_count(ed.value, ed.length, 0, ed.length) +
+            box_utf8_count(ed.value, ed.length, from, to);
         room = room > 0 ? room : 0;
     }
 
@@ -1026,12 +889,12 @@ void box_ui_text_edit_key(
     switch (evt->key) {
     case KeyLeft:
         caret = line ? 0 : word ? box_ui_edit_word_move(&ed, caret, false) :
-            selected && !extend ? from : box_ui_edit_prev(ed.value, ed.length, caret);
+            selected && !extend ? from : box_utf8_prev_at(ed.value, ed.length, caret);
         box_ui_edit_move(world, &ed, caret, extend);
         break;
     case KeyRight:
         caret = line ? ed.length : word ? box_ui_edit_word_move(&ed, caret, true) :
-            selected && !extend ? to : box_ui_edit_next(ed.value, ed.length, caret);
+            selected && !extend ? to : box_utf8_next_at(ed.value, ed.length, caret);
         box_ui_edit_move(world, &ed, caret, extend);
         break;
     case KeyHome:
@@ -1044,11 +907,11 @@ void box_ui_text_edit_key(
         break;
     case KeyBackspace:
         box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, false) :
-            box_ui_edit_prev(ed.value, ed.length, caret));
+            box_utf8_prev_at(ed.value, ed.length, caret));
         break;
     case KeyDelete:
         box_ui_edit_erase(world, st, &ed, word ? box_ui_edit_word_move(&ed, caret, true) :
-            box_ui_edit_next(ed.value, ed.length, caret));
+            box_utf8_next_at(ed.value, ed.length, caret));
         break;
     case KeyA:
         if (cmd) {
@@ -1135,7 +998,7 @@ static void box_ui_edit_press(
     if (st->edit_clicks == 1) {
         box_ui_edit_move(world, &ed, hit, src->shift);
     } else if (st->edit_clicks == 2) {
-        box_ui_edit_word_at(st, &ed, under, st->edit_word);
+        box_ui_edit_word_at(&ed, under, st->edit_word);
         box_ui_edit_move(world, &ed, st->edit_word[1], false);
         ed.status.anchor = st->edit_word[0];
     } else {
@@ -1265,7 +1128,6 @@ void box_ui_text_edit_import(
         .cache_kind = EcsQueryCacheAuto
     });
     ecs_vec_init_t(NULL, &st->edit_list, ecs_entity_t, 0);
-    ecs_vec_init_t(NULL, &st->edit_chars, box_ui_char_t, 0);
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "TextEditRemove" }),
         .query.terms = {{ .id = ecs_id(TextEdit) }},
