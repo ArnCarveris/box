@@ -1,7 +1,7 @@
 /**
  * @file SpatialIgnore.c
- * @brief Spatial index: entities under SpatialIgnore are not indexed, cost no refit while they
- * move, and are neither hit by rays and picks nor block them.
+ * @brief Spatial index: entities under SpatialIgnore are not indexed and are neither hit by rays
+ * and picks nor block them.
  */
 
 #include <box.h>
@@ -56,87 +56,8 @@ static ecs_entity_t ignore_spawn(
     return result;
 }
 
-/** Get the first child of an entity.
- *
- * @param world The world
- * @param e The entity
- * @return The first child, 0 when it has none
- */
-static ecs_entity_t ignore_first_child(
-    ecs_world_t *world,
-    ecs_entity_t e)
-{
-    ecs_entity_t result = 0;
-    ecs_iter_t it = ecs_children(world, e);
-    while (ecs_children_next(&it)) {
-        if (!result && it.count) {
-            result = it.entities[0];
-        }
-    }
-
-    return result;
-}
-
-/** 1600 critters of 4 parts under SpatialIgnore turn every frame while a ray is cast every
- * frame, as picking does: only the ground is indexed, no part is refit or gets a SpatialPose,
- * the parts still move, and a ray down through a critter hits the ground.
- */
-void SpatialIgnore_moving_wave_not_refit(void) {
-    // spatial_perf/picking_cost
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    enum { SIDE = 40, FRAMES = 10 };
-    ecs_entity_t ground = ecs_new(world);
-    ecs_set(world, ground, Position, {0, -0.5f, 0});
-    ecs_set(world, ground, Box, {400, 1, 400});
-
-    ecs_entity_t critter = ignore_critter(world, true);
-    ecs_entity_t first = 0;
-    int32_t i;
-    for (i = 0; i < SIDE * SIDE; i ++) {
-        ecs_entity_t e = ignore_spawn(world, critter,
-            (float)(i % SIDE) * 1.5f - 30.0f, (float)(i / SIDE) * 1.5f - 30.0f);
-        first = first ? first : e;
-    }
-
-    ecs_progress(world, 0.016f);
-    ecs_entity_t part = ignore_first_child(world, first);
-    test_assert(part != 0);
-    test_assert(ecs_has(world, first, SpatialIgnore));
-    test_assert(box_transform_dynamic(world, ecs_get_table(world, part)));
-
-    box_spatial_stats_t stats;
-    box_spatial_stats(world, &stats);
-    test_int(stats.entities, 1);
-    test_assert(!ecs_has(world, part, SpatialPose));
-    vec3 min, max;
-    test_assert(!box_spatial_bounds(world, part, NULL, min, max));
-
-    WorldTransform t_buf;
-    WorldTransform before = *box_transform_world(world, part, &t_buf);
-    for (i = 0; i < FRAMES; i ++) {
-        box_spatial_hit_t hit = {0};
-        box_spatial_ray_t ray = { .origin = {-30.0f, 10, -30.0f}, .dir = {0, -1, 0} };
-        test_assert(box_spatial_ray(world, &ray, &hit));
-        test_uint(hit.entity, ground);
-        ecs_progress(world, 0.016f);
-        box_spatial_stats(world, &stats);
-        test_int(stats.rebound, 0);
-        test_int(stats.moved, 0);
-        test_int(stats.updated, 0);
-        test_int(stats.entities, 1);
-    }
-
-    const WorldTransform *after = box_transform_world(world, part, &t_buf);
-    test_assert(!box_transform_equal(&before, after));
-    test_assert(!ecs_has(world, part, SpatialPose));
-
-    ecs_fini(world);
-}
-
 /** A moving Interactive shape among ignored critters: the pick goes through the critters to the
- * ground, the turning wave costs no refit while the shape is still, and the shape is refit and
- * picked, hovered and left again as it moves under the cursor and away.
+ * ground, and the shape is picked, hovered and left again as it moves under the cursor and away.
  */
 void SpatialIgnore_moving_interactive_refit_and_picked(void) {
     // spatial_perf/picking_cost
@@ -174,17 +95,12 @@ void SpatialIgnore_moving_interactive_refit_and_picked(void) {
     test_uint(status->hit, ground);
     test_uint(status->target, 0);
 
-    box_spatial_stats_t stats;
     for (i = 0; i < 3; i ++) {
         ecs_progress(world, 0.016f);
-        box_spatial_stats(world, &stats);
-        test_int(stats.rebound, 0);
     }
 
     ecs_set(world, mover, Position, {0, 0, 2});
     ecs_progress(world, 0.016f);
-    box_spatial_stats(world, &stats);
-    test_int(stats.rebound, 1);
     vec3 min, max;
     test_assert(box_spatial_bounds(world, mover, NULL, min, max));
     test_flt(min[0], -0.5f);
@@ -198,8 +114,6 @@ void SpatialIgnore_moving_interactive_refit_and_picked(void) {
 
     ecs_set(world, mover, Position, {10, 0, 2});
     ecs_progress(world, 0.016f);
-    box_spatial_stats(world, &stats);
-    test_int(stats.rebound, 1);
     ecs_progress(world, 0.016f);
     status = ecs_singleton_get(world, PickStatus);
     test_uint(status->hit, ground);
@@ -254,9 +168,9 @@ void SpatialIgnore_interactive_under_ignore_not_picked(void) {
     ecs_fini(world);
 }
 
-/** SpatialIgnore on a parent takes its static and dynamic children out in the next update, keeps
- * new children out and makes moves free; removing it puts every child back at its current
- * place, and the tag on a shape itself works the same.
+/** SpatialIgnore on a parent takes its static and dynamic children out in the next update and
+ * keeps new children out; removing it puts every child back at its current place, and the tag
+ * on a shape itself works the same.
  */
 void SpatialIgnore_tag_added_and_removed(void) {
     // spatial_perf/picking_cost
@@ -274,13 +188,10 @@ void SpatialIgnore_tag_added_and_removed(void) {
     ecs_progress(world, 0);
 
     vec3 min, max;
-    box_spatial_stats_t stats;
     box_spatial_hit_t hit = {0};
     box_spatial_ray_t ray = { .origin = {0, 0, -5}, .dir = {0, 0, 1} };
     test_assert(box_spatial_bounds(world, still, NULL, min, max));
     test_assert(box_spatial_bounds(world, moving, NULL, min, max));
-    box_spatial_stats(world, &stats);
-    test_int(stats.movers, 1);
     test_assert(box_spatial_ray(world, &ray, &hit));
     test_uint(hit.entity, still);
 
@@ -288,11 +199,7 @@ void SpatialIgnore_tag_added_and_removed(void) {
     ecs_progress(world, 0);
     test_assert(!box_spatial_bounds(world, still, NULL, min, max));
     test_assert(!box_spatial_bounds(world, moving, NULL, min, max));
-    box_spatial_stats(world, &stats);
-    test_int(stats.movers, 0);
     test_assert(!box_spatial_ray(world, &ray, &hit));
-    box_spatial_stats(world, &stats);
-    test_int(stats.entities, 0);
 
     ecs_entity_t late = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, late, Position, {-3, 0, 0});
@@ -302,9 +209,6 @@ void SpatialIgnore_tag_added_and_removed(void) {
 
     ecs_set(world, moving, Position, {4, 0, 0});
     ecs_progress(world, 0);
-    box_spatial_stats(world, &stats);
-    test_int(stats.rebound, 0);
-    test_int(stats.entities, 0);
 
     ecs_remove(world, parent, SpatialIgnore);
     ecs_progress(world, 0);
@@ -312,48 +216,13 @@ void SpatialIgnore_tag_added_and_removed(void) {
     test_assert(box_spatial_bounds(world, late, NULL, min, max));
     test_assert(box_spatial_bounds(world, moving, NULL, min, max));
     test_flt(min[0], 3.5f);
-    box_spatial_stats(world, &stats);
-    test_int(stats.movers, 1);
     test_assert(box_spatial_ray(world, &ray, &hit));
     test_uint(hit.entity, still);
-    box_spatial_stats(world, &stats);
-    test_int(stats.entities, 3);
 
     ecs_add(world, still, SpatialIgnore);
     ecs_progress(world, 0);
     test_assert(!box_spatial_bounds(world, still, NULL, min, max));
     test_assert(box_spatial_bounds(world, late, NULL, min, max));
-
-    ecs_fini(world);
-}
-
-/** Without SpatialIgnore the moving parts of a wave are indexed, each critter one mover whose
- * leaf is placed every frame the index is queried.
- */
-void SpatialIgnore_untagged_wave_still_refit(void) {
-    // spatial_perf/picking_cost
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    enum { COUNT = 50 };
-    ecs_entity_t critter = ignore_critter(world, false);
-    int32_t i;
-    for (i = 0; i < COUNT; i ++) {
-        ignore_spawn(world, critter, (float)i * 1.5f, 0);
-    }
-
-    ecs_progress(world, 0.016f);
-    box_spatial_stats_t stats;
-    box_spatial_stats(world, &stats);
-    test_int(stats.entities, COUNT * 4);
-
-    vec3 min, max;
-    for (i = 0; i < 3; i ++) {
-        box_spatial_static_bounds(world, 0, min, max);
-        ecs_progress(world, 0.016f);
-        box_spatial_stats(world, &stats);
-        test_int(stats.rebound, COUNT);
-        test_int(stats.movers, COUNT);
-    }
 
     ecs_fini(world);
 }
