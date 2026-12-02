@@ -269,23 +269,6 @@ done:
     return;
 }
 
-/** Get the nanoseconds of one tick of the timestamps.
- *
- * @param gpu The backend
- * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
- */
-static double box_gpu_grass_period(
-    box_gpu_t *gpu)
-{
-#ifdef __EMSCRIPTEN__
-    (void)gpu;
-
-    return 1.0;
-#else
-    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
-#endif
-}
-
 /** Record the outcome of the map of a readback.
  *
  * @param status Outcome of the request
@@ -321,7 +304,7 @@ static void box_gpu_grass_measured(
 {
     const uint32_t *counts = wgpuBufferGetConstMappedRange(r->buffer, 0,
         BOX_GPU_GRASS_READBACK_BYTES);
-    double period = box_gpu_grass_period(gpu);
+    double period = box_gpu_timestamp_period(gpu);
     uint32_t i;
     if (!counts) {
         goto done;

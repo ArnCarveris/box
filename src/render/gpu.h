@@ -98,6 +98,22 @@ bool box_gpu_write_changed(
 void box_gpu_written_free(
     box_gpu_written_t *w);
 
+/** Get the nanoseconds of one tick of the timestamps.
+ *
+ * @param gpu The backend
+ * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
+ */
+double box_gpu_timestamp_period(
+    box_gpu_t *gpu);
+
+/** Convert a half float to a float.
+ *
+ * @param h The bits of the half
+ * @return The value
+ */
+float box_gpu_half_to_float(
+    uint16_t h);
+
 /** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
  * under a label: with the timestamps of the writes, or with its own without writes.
  *

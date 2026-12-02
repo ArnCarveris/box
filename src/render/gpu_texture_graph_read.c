@@ -27,23 +27,6 @@ static void box_gpu_tg_deliver(
     gpu->pending.texture_graph_reads ++;
 }
 
-/** Get the nanoseconds of one tick of the timestamps.
- *
- * @param gpu The backend
- * @return The period, 1 in the browser, which resolves timestamps in nanoseconds
- */
-static double box_gpu_tg_period(
-    box_gpu_t *gpu)
-{
-#ifdef __EMSCRIPTEN__
-    (void)gpu;
-
-    return 1.0;
-#else
-    return (double)wgpuQueueGetTimestampPeriod(gpu->queue);
-#endif
-}
-
 /** Record the outcome of the map of a timestamp readback.
  *
  * @param status Outcome of the request
@@ -88,27 +71,6 @@ static void box_gpu_tg_on_read(
     }
 }
 
-/** Convert a half float.
- *
- * @param h The bits
- * @return The value
- */
-static float box_gpu_tg_half(
-    uint16_t h)
-{
-    uint32_t exponent = (h >> 10) & 31u, mantissa = h & 1023u;
-    float result;
-    if (!exponent) {
-        result = ldexpf((float)mantissa, -24);
-    } else if (exponent == 31u) {
-        result = mantissa ? NAN : INFINITY;
-    } else {
-        result = ldexpf((float)(mantissa | 1024u), (int)exponent - 25);
-    }
-
-    return h & 0x8000u ? -result : result;
-}
-
 /** Turn the mapped copy of a readback into four floats per texel.
  *
  * @param r The readback, mapped
@@ -134,10 +96,10 @@ static float* box_gpu_tg_texels(
                 ecs_os_memcpy(out, row + x * 16, 16);
             } else if (r->format == WGPUTextureFormat_RGBA16Float) {
                 const uint16_t *t = (const uint16_t*)(row + x * 8);
-                out[0] = box_gpu_tg_half(t[0]);
-                out[1] = box_gpu_tg_half(t[1]);
-                out[2] = box_gpu_tg_half(t[2]);
-                out[3] = box_gpu_tg_half(t[3]);
+                out[0] = box_gpu_half_to_float(t[0]);
+                out[1] = box_gpu_half_to_float(t[1]);
+                out[2] = box_gpu_half_to_float(t[2]);
+                out[3] = box_gpu_half_to_float(t[3]);
             } else if (r->format == BOX_GPU_TEXTURE_SINGLE) {
                 out[0] = (float)row[x] / 255.0f;
                 out[1] = 0;
@@ -337,7 +299,8 @@ void box_gpu_tg_poll(
         if (st->state == BOX_GPU_TG_STAMP_MAPPED) {
             const uint64_t *t = wgpuBufferGetConstMappedRange(st->buffer, 0,
                 2 * sizeof(uint64_t));
-            double ns = t && t[1] > t[0] ? (double)(t[1] - t[0]) * box_gpu_tg_period(gpu) : 0;
+            double ns = t && t[1] > t[0]
+                ? (double)(t[1] - t[0]) * box_gpu_timestamp_period(gpu) : 0;
             if (ns > 0 && ns < BOX_GPU_TG_MEASURE_MAX) {
                 gpu->pending.texture_graph_ns += (int64_t)ns;
                 gpu->pending.texture_graph_timed ++;
