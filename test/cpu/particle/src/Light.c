@@ -155,58 +155,6 @@ static int32_t lights_lit(
     return stats.lights;
 }
 
-void Light_c_defaults(void) {
-    // particle/light
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleLight);
-    const ParticleLight *l = ecs_get(world, e, ParticleLight);
-    test_assert(l != NULL);
-    test_flt(l->intensity, 1);
-    test_int(l->curve.kind, CurveLinear);
-    test_int(ecs_vec_count(&l->curve.keys), 0);
-    test_flt(l->period, 0);
-    test_bool(l->loop, false);
-    test_flt(l->fade, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void Light_script_values(void) {
-    // particle/light
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    test_assert(ecs_script_run(world, "light",
-        "using box.curve\n"
-        "using box.particle\n"
-        "e {\n"
-        "  Light: {intensity: 5, curve: {kind: CurveCatmullRom, keys: [{0, 0}, "
-        "{0.33333334, 1}, {0.6666667, 0.5}, {1, 0}]}, period: 2, loop: true, fade: 0.5}\n"
-        "}\n", NULL) == 0);
-    ecs_entity_t e = ecs_lookup(world, "e");
-    const ParticleLight *l = ecs_get(world, e, ParticleLight);
-    test_assert(l != NULL);
-    test_flt(l->intensity, 5);
-    test_int(l->curve.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&l->curve.keys), 4);
-    const CurveKey *keys = ecs_vec_first_t(&l->curve.keys, CurveKey);
-    test_flt(keys[0].value, 0);
-    test_assert(keys[1].time == 1.0f / 3.0f);
-    test_flt(keys[1].value, 1);
-    test_assert(keys[2].time == 2.0f / 3.0f);
-    test_flt(keys[2].value, 0.5);
-    test_flt(keys[3].time, 1);
-    test_flt(keys[3].value, 0);
-    test_flt(l->period, 2);
-    test_bool(l->loop, true);
-    test_flt(l->fade, 0.5);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Light_follows_play(void) {
     // particle/light
     box_render_null_t *null;

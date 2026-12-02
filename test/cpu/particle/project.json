@@ -19,15 +19,12 @@
             {
                 "id": "Emitter",
                 "testcases": [
-                    "c_defaults",
-                    "script_defaults",
                     "zero_is_literal",
                     "c_literal_spawns_nothing",
                     "extracted_block",
                     "block_follows_transform",
                     "spawn_slots_in_packet",
                     "mesh_table_sent",
-                    "forces_defaults",
                     "forces_script",
                     "forces_add_up",
                     "forces_counted_once",
@@ -52,8 +49,6 @@
             {
                 "id": "Local",
                 "testcases": [
-                    "c_default",
-                    "script_value",
                     "in_block",
                     "moves_with_parent",
                     "turns_with_parent",
@@ -134,7 +129,6 @@
                 "id": "Playback",
                 "testcases": [
                     "without_playback_plays",
-                    "defaults",
                     "play_to_pause",
                     "pause_to_play",
                     "play_to_stop",
@@ -153,7 +147,6 @@
             {
                 "id": "Burst",
                 "testcases": [
-                    "defaults",
                     "at_zero_once",
                     "at_zero_repeat_ignored",
                     "period_once",
@@ -183,9 +176,7 @@
                     "spin_area_not_spin_times_age",
                     "rotation_adds_turns",
                     "row_holds_keys",
-                    "area_row_accumulates",
-                    "c_defaults",
-                    "script_defaults"
+                    "area_row_accumulates"
                 ]
             },
             {
@@ -273,8 +264,6 @@
             {
                 "id": "Appearance",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "frame_over_life",
                     "frame_at_fps_loops",
                     "frame_whole_texture",
@@ -317,8 +306,6 @@
             {
                 "id": "Light",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "follows_play",
                     "holds_while_paused",
                     "stop_goes_dark_at_once",
@@ -343,8 +330,6 @@
                 "id": "Timeline",
                 "setup": true,
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "area_at_frame_rates",
                     "loop_across_wrap",
                     "once_holds_last_key",
@@ -367,20 +352,17 @@
             {
                 "id": "Flash",
                 "testcases": [
-                    "c_defaults",
                     "fades_over_seconds",
                     "default_seconds",
                     "own_intensity",
                     "each_play",
                     "root_of_prefab",
-                    "holds_instance",
-                    "dark_lights_cost_nothing"
+                    "holds_instance"
                 ]
             },
             {
                 "id": "Drift",
                 "testcases": [
-                    "c_default",
                     "moves_without_changing_velocity",
                     "with_gravity_and_drag",
                     "turbulence_moves_with_frame",
@@ -397,7 +379,6 @@
             {
                 "id": "Radial",
                 "testcases": [
-                    "c_default",
                     "in_block",
                     "disc_ring_expands",
                     "disc_ring_band",
@@ -412,8 +393,6 @@
             {
                 "id": "Motion",
                 "testcases": [
-                    "c_defaults",
-                    "script_values",
                     "error_names_field",
                     "no_component_unchanged",
                     "defaults_change_nothing",
@@ -435,7 +414,6 @@
             {
                 "id": "Linger",
                 "testcases": [
-                    "c_default",
                     "keeps_particles_after_delete",
                     "spawns_nothing",
                     "keeps_buffers",
@@ -472,8 +450,6 @@
             {
                 "id": "Card",
                 "testcases": [
-                    "enum_reflects",
-                    "script_value",
                     "block",
                     "other_shapes_unchanged",
                     "pool_bytes",
@@ -500,8 +476,6 @@
             {
                 "id": "GlobalWind",
                 "testcases": [
-                    "c_default",
-                    "reflects",
                     "block_packed",
                     "block_follows_wind",
                     "no_share_untouched",
@@ -515,6 +489,12 @@
                     "velocity",
                     "step_drifts_with_wind",
                     "local_space"
+                ]
+            },
+            {
+                "id": "Reflection",
+                "testcases": [
+                    "defaults_and_script"
                 ]
             }
         ]

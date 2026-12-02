@@ -317,16 +317,6 @@ static int32_t check_carried(
     return result;
 }
 
-void Local_c_default(void) {
-    // particle/local
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleEmitter);
-    test_bool(ecs_get(world, e, ParticleEmitter)->local, false);
-    ecs_fini(world);
-}
-
 void Local_in_block(void) {
     // particle/local
     box_render_null_t *null;
@@ -625,14 +615,3 @@ void Local_change_empties_pool(void) {
     box_render_null_free(null);
 }
 
-void Local_script_value(void) {
-    // particle/local
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_assert(ecs_script_run(world, "test", "using box.particle\n"
-        "e { Emitter: {local: true} }\n", NULL) == 0);
-    ecs_entity_t e = ecs_lookup(world, "e");
-    test_assert(e != 0);
-    test_bool(ecs_get(world, e, ParticleEmitter)->local, true);
-    ecs_fini(world);
-}

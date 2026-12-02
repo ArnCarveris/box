@@ -142,44 +142,6 @@ static void check_global(
     test_assert(b->inherit[3] == w.offset[1]);
 }
 
-void GlobalWind_c_default(void) {
-    // particle/global_wind
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleForces);
-    const ParticleForces *f = ecs_get(world, e, ParticleForces);
-    test_assert(f != NULL);
-    test_flt(f->global_wind, 0);
-
-    ecs_fini(world);
-}
-
-void GlobalWind_reflects(void) {
-    // particle/global_wind
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t member = ecs_lookup_child(world, ecs_id(ParticleForces), "global_wind");
-    test_assert(member != 0);
-    const EcsMember *m = ecs_get(world, member, EcsMember);
-    test_assert(m != NULL);
-    test_uint(m->type, ecs_id(ecs_f32_t));
-    test_int(m->offset, (int32_t)offsetof(ParticleForces, global_wind));
-
-    test_assert(ecs_script_run(world, "forces",
-        "using box.particle\n"
-        "leaves { Forces: {drag: 2, global_wind: 0.75} }\n", NULL) == 0);
-    const ParticleForces *f = ecs_get(world, ecs_lookup(world, "leaves"), ParticleForces);
-    test_assert(f != NULL);
-    test_flt(f->global_wind, 0.75f);
-    test_flt(f->drag, 2);
-    test_flt(f->gravity[1], -9.81f);
-
-    ecs_fini(world);
-}
-
 void GlobalWind_block_packed(void) {
     // particle/global_wind
     box_render_null_t *null;

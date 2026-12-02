@@ -225,55 +225,6 @@ static double positive_area(
     return result;
 }
 
-void Timeline_c_defaults(void) {
-    // particle/timeline
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleTimeline);
-    const ParticleTimeline *t = ecs_get(world, e, ParticleTimeline);
-    test_assert(t != NULL);
-    test_flt(t->period, 0);
-    test_bool(t->loop, false);
-    test_int(t->rate.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->rate.keys), 0);
-    test_int(t->speed.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->speed.keys), 0);
-    ecs_fini(world);
-}
-
-void Timeline_script_values(void) {
-    // particle/timeline
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    int result = ecs_script_run(world, "timeline",
-        "using box.curve\n"
-        "using box.particle\n"
-        "pulse {\n"
-        "  Emitter: {rate: 50}\n"
-        "  Timeline: {period: 2, loop: true, "
-        "rate: {keys: [{0, 0}, {0.5, 1}, {1, 0}]}, "
-        "speed: {kind: CurveCatmullRom, keys: [{0, 1}, {1, 2}]}}\n"
-        "}\n", NULL);
-    test_int(result, 0);
-    ecs_entity_t e = ecs_lookup(world, "pulse");
-    test_assert(e != 0);
-    const ParticleTimeline *t = ecs_get(world, e, ParticleTimeline);
-    test_assert(t != NULL);
-    test_flt(t->period, 2);
-    test_bool(t->loop, true);
-    test_int(t->rate.kind, CurveLinear);
-    test_int(ecs_vec_count(&t->rate.keys), 3);
-    const CurveKey *rate = ecs_vec_first_t(&t->rate.keys, CurveKey);
-    test_flt(rate[1].time, 0.5f);
-    test_flt(rate[1].value, 1);
-    test_int(t->speed.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&t->speed.keys), 2);
-    const CurveKey *speed = ecs_vec_first_t(&t->speed.keys, CurveKey);
-    test_flt(speed[1].value, 2);
-    ecs_fini(world);
-}
-
 void Timeline_area_at_frame_rates(void) {
     // particle/timeline
     static const float deltas[] = { 0.1f, 0.05f, 0.02f, 0.008f, 0.004f };

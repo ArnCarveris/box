@@ -458,58 +458,6 @@ static void has(
     test_assert(found);
 }
 
-void Motion_c_defaults(void) {
-    // particle/motion
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleMotion);
-    const ParticleMotion *m = ecs_get(world, e, ParticleMotion);
-    test_assert(m != NULL);
-    const ParticleCurve *curves[] = {
-        &m->velocity_x, &m->velocity_y, &m->velocity_z, &m->force_x, &m->force_y,
-        &m->force_z, &m->speed, &m->drag
-    };
-    int32_t i;
-    for (i = 0; i < 8; i ++) {
-        test_int(curves[i]->kind, CurveLinear);
-        test_int(ecs_vec_count(&curves[i]->keys), 0);
-        test_int(ecs_vec_count(&curves[i]->max_keys), 0);
-    }
-
-    ecs_fini(world);
-}
-
-void Motion_script_values(void) {
-    // particle/motion
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    test_int(ecs_script_run(world, "motion",
-        "using box.curve\n"
-        "using box.particle\n"
-        "plain { Motion: {} }\n"
-        "custom { Motion: {\n"
-        "  velocity_y: {kind: CurveCatmullRom, keys: [{0, 0}, {0.5, 0}, {1, 2}]}\n"
-        "  force_x: {keys: [{0, 1}], max_keys: [{0, 3}]}\n"
-        "  drag: {keys: [{0, 0}, {0.2, 4}]}\n"
-        "} }\n", NULL), 0);
-    const ParticleMotion *m = ecs_get(world, ecs_lookup(world, "plain"), ParticleMotion);
-    test_assert(m != NULL);
-    test_int(ecs_vec_count(&m->velocity_y.keys), 0);
-    test_int(ecs_vec_count(&m->drag.keys), 0);
-
-    m = ecs_get(world, ecs_lookup(world, "custom"), ParticleMotion);
-    test_assert(m != NULL);
-    test_int(m->velocity_y.kind, CurveCatmullRom);
-    test_int(ecs_vec_count(&m->velocity_y.keys), 3);
-    test_flt(ecs_vec_get_t(&m->velocity_y.keys, CurveKey, 2)->value, 2);
-    test_int(ecs_vec_count(&m->force_x.max_keys), 1);
-    test_flt(ecs_vec_first_t(&m->force_x.max_keys, CurveKey)->value, 3);
-    test_flt(ecs_vec_get_t(&m->drag.keys, CurveKey, 1)->time, 0.2f);
-    test_int(ecs_vec_count(&m->speed.keys), 0);
-    ecs_fini(world);
-}
-
 void Motion_error_names_field(void) {
     // particle/motion
     ecs_world_t *world = ecs_init();

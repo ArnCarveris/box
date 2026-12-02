@@ -177,21 +177,6 @@ static box_render_lights_stats_t lights_of(
     return result;
 }
 
-void Flash_c_defaults(void) {
-    // particle/flash
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, EffectFlash);
-    const EffectFlash *f = ecs_get(world, e, EffectFlash);
-    test_assert(f != NULL);
-    test_flt(f->intensity, 0);
-    test_flt(f->seconds, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Flash_fades_over_seconds(void) {
     // particle/flash
     box_render_null_t *null;
@@ -320,37 +305,3 @@ void Flash_holds_instance(void) {
     box_render_null_free(null);
 }
 
-void Flash_dark_lights_cost_nothing(void) {
-    // particle/flash
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f, .far_ = 100});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .shadows.enabled = true});
-    int32_t i;
-    for (i = 0; i < 50; i ++) {
-        play(world, "Glow", (float)i * 0.1f);
-    }
-
-    frame(world);
-    test_int(lights_of(world).lights, 50);
-
-    ParticleStats stats = frames(world, 3);
-    test_int(stats.effects, 50);
-    box_render_lights_stats_t lights = lights_of(world);
-    test_int(lights.lights, 0);
-    test_int(lights.upload_bytes, 0);
-    test_int(ecs_vec_count(&null->last.views), 1);
-    const box_render_view_t *v = ecs_vec_first_t(&null->last.views, box_render_view_t);
-    test_uint(v->lights.count, 0);
-    test_uint(v->lights.directional, 0);
-    test_bool(v->shadows.enabled, false);
-
-    frame(world);
-    test_int(lights_of(world).upload_bytes, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}

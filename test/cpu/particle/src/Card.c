@@ -139,51 +139,6 @@ static void card_normal(
     box_particle_quat_rotate(q, z, out);
 }
 
-void Card_enum_reflects(void) {
-    // particle/card
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_int(ParticleCard, 2);
-    ParticleShape shape = ParticleCard;
-    char *str = ecs_ptr_to_expr(world, ecs_id(ParticleShape), &shape);
-    test_assert(str != NULL);
-    test_assert(strstr(str, "Card") != NULL);
-    ecs_os_free(str);
-
-    ParticleAppearance a = { .shape = ParticleSprite };
-    ecs_meta_cursor_t cur = ecs_meta_cursor(world, ecs_id(ParticleAppearance), &a);
-    test_int(ecs_meta_push(&cur), 0);
-    test_int(ecs_meta_member(&cur, "shape"), 0);
-    test_int(ecs_meta_set_string(&cur, "Card"), 0);
-    test_int(ecs_meta_pop(&cur), 0);
-    test_int(a.shape, ParticleCard);
-
-    ecs_fini(world);
-}
-
-void Card_script_value(void) {
-    // particle/card
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "card",
-        "using box.particle\n"
-        "leaf_tex {}\n"
-        "leaves { Appearance: {shape: Card, blend: Additive, texture: leaf_tex, lit: 1} }\n",
-        NULL) == 0);
-
-    const ParticleAppearance *a = ecs_get(
-        world, ecs_lookup(world, "leaves"), ParticleAppearance);
-    test_assert(a != NULL);
-    test_int(a->shape, ParticleCard);
-    test_int(a->blend, ParticleAdditive);
-    test_uint(a->texture, ecs_lookup(world, "leaf_tex"));
-    test_flt(a->lit, 1);
-
-    ecs_fini(world);
-}
-
 void Card_block(void) {
     // particle/card
     box_render_null_t *null;

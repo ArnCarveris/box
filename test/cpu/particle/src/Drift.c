@@ -350,27 +350,6 @@ static int32_t check_shifted(
     return result;
 }
 
-void Drift_c_default(void) {
-    // particle/drift
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleForces);
-    const ParticleForces *f = ecs_get(world, e, ParticleForces);
-    check_vec3(f->drift, 0, 0, 0);
-
-    test_assert(ecs_script_run(world, "forces",
-        "using box.particle\n"
-        "zone { Forces: {drift: {1, 2, 3}} }\n", NULL) == 0);
-    f = ecs_get(world, ecs_lookup(world, "zone"), ParticleForces);
-    check_vec3(f->drift, 1, 2, 3);
-    check_vec3(f->gravity, 0, -9.81f, 0);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Drift_moves_without_changing_velocity(void) {
     // particle/drift
     box_render_null_t *null;

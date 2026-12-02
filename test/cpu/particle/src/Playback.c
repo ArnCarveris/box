@@ -169,26 +169,6 @@ void Playback_without_playback_plays(void) {
     box_render_null_free(null);
 }
 
-void Playback_defaults(void) {
-    // particle/playback
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_entity_t e = emitter_new(world, 100);
-    ecs_add(world, e, ParticlePlayback);
-
-    const ParticlePlayback *p = ecs_get(world, e, ParticlePlayback);
-    test_int(p->state, ParticlePlaying);
-    test_flt(p->time, 0);
-    test_bool(p->reset, false);
-
-    ParticleStats stats = frame(world);
-    test_int(stats.spawned, 2);
-    test_flt(time_of(world, e), 0.1f);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Playback_play_to_pause(void) {
     // particle/playback
     box_render_null_t *null;

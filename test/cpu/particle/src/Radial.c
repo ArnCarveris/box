@@ -323,30 +323,6 @@ static void check_along(
     }
 }
 
-void Radial_c_default(void) {
-    // particle/radial
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleEmitter);
-    ecs_set(world, e, Position, {0, 0, 0});
-    const ParticleEmitter *p = ecs_get(world, e, ParticleEmitter);
-    test_flt(p->radial.min, 0);
-    test_flt(p->radial.max, 0);
-
-    test_assert(ecs_script_run(world, "radial",
-        "using box.particle\n"
-        "ring { Emitter: {radial: {2, 3}} }\n", NULL) == 0);
-    p = ecs_get(world, ecs_lookup(world, "ring"), ParticleEmitter);
-    test_flt(p->radial.min, 2);
-    test_flt(p->radial.max, 3);
-    test_flt(p->speed.min, 1);
-
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
 void Radial_in_block(void) {
     // particle/radial
     box_render_null_t *null;

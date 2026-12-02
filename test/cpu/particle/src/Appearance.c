@@ -157,56 +157,6 @@ static void check_identity_curves(
     }
 }
 
-void Appearance_c_defaults(void) {
-    // particle/appearance
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, ParticleAppearance);
-    const ParticleAppearance *a = ecs_get(world, e, ParticleAppearance);
-    test_assert(a != NULL);
-    test_int(a->shape, ParticleCircle);
-    test_int(a->blend, ParticleAlpha);
-    test_uint(a->texture, 0);
-    test_int(a->columns, 0);
-    test_int(a->rows, 0);
-    test_flt(a->fps, 0);
-    test_flt(a->softness, 0);
-    test_flt(a->stretch, 0);
-    test_flt(a->lit, 0);
-
-    ecs_fini(world);
-}
-
-void Appearance_script_values(void) {
-    // particle/appearance
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "appearance",
-        "using box.particle\n"
-        "smoke_tex {}\n"
-        "sprite { Appearance: {shape: Sprite, blend: Additive, "
-        "texture: smoke_tex, columns: 4, rows: 2, fps: 12, softness: 0.5, stretch: 0.1, "
-        "lit: 0.75} }\n", NULL) == 0);
-
-    const ParticleAppearance *a = ecs_get(
-        world, ecs_lookup(world, "sprite"), ParticleAppearance);
-    test_assert(a != NULL);
-    test_int(a->shape, ParticleSprite);
-    test_int(a->blend, ParticleAdditive);
-    test_uint(a->texture, ecs_lookup(world, "smoke_tex"));
-    test_int(a->columns, 4);
-    test_int(a->rows, 2);
-    test_flt(a->fps, 12);
-    test_flt(a->softness, 0.5f);
-    test_flt(a->stretch, 0.1f);
-    test_flt(a->lit, 0.75f);
-
-    ecs_fini(world);
-}
-
 void Appearance_frame_over_life(void) {
     // particle/sprite
     test_uint(box_particle_frame(4, 2, 0, 0, 2), 0);
