@@ -477,7 +477,7 @@ static bool box_audio_effect_silent(
     return result;
 }
 
-/** Run an effect over a block of its bus, in place, or skip it when it decayed and nothing
+/** Run an effect over a stretch of its bus, in place, or skip it when it decayed and nothing
  * comes in. While it blends, its output is mixed with its input by the blend; a frame at a
  * blend of 1 is its output exactly, so the output does not depend on where a block ends.
  *
@@ -485,7 +485,7 @@ static bool box_audio_effect_silent(
  * @param slot Slot of the effect
  * @param l Left samples
  * @param r Right samples
- * @param frames Frames of the block
+ * @param frames Frames of the stretch
  */
 static void box_audio_effect_run(
     box_audio_core_t *core,
@@ -542,20 +542,16 @@ static void box_audio_effect_run(
             r[i] = core->effect_r[i] + (r[i] - core->effect_r[i]) * g;
         }
     }
-
-    if (fx->moving && fx->blend.left == 0 && fx->blend.value == 0) {
-        box_audio_effect_arrive(core, slot);
-    }
 }
 
-/** Add the tail of an effect whose bus went to the master, faded out by its blend, and apply
- * its target once it is silent.
+/** Add a stretch of the tail of an effect whose bus went to the master, faded out by its
+ * blend.
  *
  * @param core The core
  * @param slot Slot of the effect
  * @param l Left samples of the master
  * @param r Right samples of the master
- * @param frames Frames of the block
+ * @param frames Frames of the stretch
  */
 static void box_audio_effect_tail(
     box_audio_core_t *core,
@@ -566,23 +562,66 @@ static void box_audio_effect_tail(
 {
     box_audio_effect_t *fx = &core->effects[slot];
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
-    bool decayed = fx->idle;
     int32_t i;
-    if (!decayed) {
+    if (!fx->idle) {
         for (i = 0; i < frames; i ++) {
             core->effect_l[i] = 0;
             core->effect_r[i] = 0;
         }
 
         fx->quiet = fx->quiet < (1 << 30) ? fx->quiet + frames : fx->quiet;
-        decayed = k->render(core, fx, core->effect_l, core->effect_r, frames, true);
-        fx->idle = decayed;
+        fx->idle = k->render(core, fx, core->effect_l, core->effect_r, frames, true);
         box_audio_ramp_mix2(&fx->blend, l, r, core->effect_l, core->effect_r, frames);
     }
+}
 
-    if (decayed || (fx->blend.left == 0 && fx->blend.value == 0)) {
+/** Run an effect over a run of the buses in stretches between the updates of the modulators
+ * that give it params, as an insert of its bus or as a tail on the master.
+ *
+ * At the end of the run, an effect that blended out of its place, or a tail that decayed or
+ * faded out, applies its target.
+ *
+ * @param core The core
+ * @param slot Slot of the effect
+ * @param l Left samples of the bus
+ * @param r Right samples of the bus
+ * @param frames Frames of the run
+ * @param tail Whether it runs as a tail
+ */
+static void box_audio_effect_points(
+    box_audio_core_t *core,
+    uint32_t slot,
+    float *l,
+    float *r,
+    int32_t frames,
+    bool tail)
+{
+    box_audio_effect_t *fx = &core->effects[slot];
+    uint64_t clock = core->now;
+    int32_t from, to, next;
+    for (from = 0; from < frames; from = to) {
+        core->now = clock + (uint64_t)from;
+        next = box_audio_mods_effect_next(core, slot);
+        while (next <= from) {
+            box_audio_mods_effect_take(core, slot);
+            next = box_audio_mods_effect_next(core, slot);
+        }
+
+        to = next < frames ? next : frames;
+        if (tail) {
+            box_audio_effect_tail(core, slot, l + from, r + from, to - from);
+        } else {
+            box_audio_effect_run(core, slot, l + from, r + from, to - from);
+        }
+    }
+
+    if (tail ? fx->idle || (fx->blend.left == 0 && fx->blend.value == 0) :
+        fx->moving && fx->blend.left == 0 && fx->blend.value == 0)
+    {
         box_audio_effect_arrive(core, slot);
     }
+
+    core->now = clock;
 }
 
 void box_audio_effects_render(
@@ -607,7 +646,7 @@ void box_audio_effects_render(
     for (i = 0; i < count; i ++) {
         const box_audio_effect_t *fx = &core->effects[list[i]];
         if (fx->attached && fx->bus == bus) {
-            box_audio_effect_run(core, list[i], l, r, frames);
+            box_audio_effect_points(core, list[i], l, r, frames, false);
         }
     }
 
@@ -615,7 +654,7 @@ void box_audio_effects_render(
     for (s = 0; s < BOX_AUDIO_EFFECT_MAX && (mask >> s); s ++) {
         const box_audio_effect_t *fx = &core->effects[s];
         if (((mask >> s) & 1) && fx->attached && fx->bus == BOX_AUDIO_BUS_NONE) {
-            box_audio_effect_tail(core, s, l, r, frames);
+            box_audio_effect_points(core, s, l, r, frames, true);
         }
     }
 }

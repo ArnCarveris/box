@@ -113,7 +113,7 @@ static float box_audio_pattern_gate_run(
     int32_t frames)
 {
     box_audio_pattern_gate_t *g = &fx->data.pattern_gate;
-    double steps = box_audio_core_beat(core, core->clock) / g->rate;
+    double steps = box_audio_core_beat(core, core->now) / g->rate;
     double per = core->beat_tempo / ((double)core->sample_rate * g->rate);
     float least = 1;
     int32_t i;
@@ -150,7 +150,7 @@ void box_audio_pattern_gate_start(
     (void)fade_in;
     box_audio_pattern_gate_target(core, fx);
     g->open = box_audio_pattern_gate_level(g,
-        box_audio_core_beat(core, core->clock) / g->rate);
+        box_audio_core_beat(core, core->now) / g->rate);
     box_audio_ramp_set(&g->floor, box_audio_pattern_gate_floor_gain(g));
     box_audio_ramp_set(&g->mix, g->target.mix);
 }

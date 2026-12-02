@@ -109,11 +109,11 @@ static void box_audio_beat_repeat_arm(
 {
     double tempo = box_audio_core_tempo(core);
     double per_beat = (double)core->sample_rate / (tempo > 0 ? tempo : BOX_AUDIO_SYNTH_TEMPO);
-    double beat = box_audio_core_beat(core, core->clock);
+    double beat = box_audio_core_beat(core, core->now);
     double grid = (double)br->target.grid, frames = (double)br->target.slice * per_beat;
     double longest = (double)box_audio_beat_repeat_slice_max(core->sample_rate);
     double off, span;
-    br->begin = core->clock;
+    br->begin = core->now;
     if (!(frames >= 8)) {
         frames = 8;
     } else if (frames > longest) {
@@ -362,7 +362,7 @@ bool box_audio_beat_repeat_render(
     for (i = 0; i < frames; i ++) {
         float xl = l[i], xr = r[i], mix = box_audio_ramp_next(&br->mix), wl = 0, wr = 0, g;
         if (br->armed && br->state == BOX_AUDIO_BEAT_REPEAT_OFF &&
-            core->clock + (uint64_t)i >= br->begin)
+            core->now + (uint64_t)i >= br->begin)
         {
             box_audio_beat_repeat_begin(core, br);
             keep = br->slice + br->room;
