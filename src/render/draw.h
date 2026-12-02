@@ -1306,8 +1306,9 @@ const box_draw_frame_pose_t* box_draws_frame_pose(
     box_render_draws_t *d,
     ecs_entity_t frame);
 
-/** Write the frame record of a shape from its texture frame: box_draws_frame_scaled for a
- * MappingObject material, else box_draws_frame.
+/** Write the frame record of a shape from its texture frame: for a MappingObject material the
+ * model record with the scale of the frame divided out, else the model record relative to the
+ * frame, or the model record itself when the frame has no world transform that inverts.
  *
  * @param world The world
  * @param d The state
