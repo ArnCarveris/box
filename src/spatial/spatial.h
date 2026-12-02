@@ -52,13 +52,9 @@ typedef struct box_spatial_shape_t {
     vec3 min;                  /**< Minimum corner of its local bounds, scaled by its shape */
     vec3 max;                  /**< Maximum corner of its local bounds, scaled by its shape */
     box_spatial_solid_t solid; /**< Solid its shape component makes it */
-    ecs_entity_t owner;        /**< Nearest of it and its ancestors with SpatialOwner, 0 for
-                                *   none */
+    ecs_entity_t owner;        /**< Nearest of it and its ancestors with a controller, the body
+                                *   it belongs to; 0 for none */
 } box_spatial_shape_t;
-
-/** Tag of an entity whose subtree is one body, such as a controlled entity: the index resolves
- * the owner of a shape when it indexes it, so a body skips its own shapes without a walk. */
-extern ECS_TAG_DECLARE(SpatialOwner);
 
 /** Accept or reject an entity whose bounds a ray hit, the narrow phase of a ray cast.
  *

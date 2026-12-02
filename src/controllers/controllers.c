@@ -198,35 +198,6 @@ static void box_controller_scratch_dtor(
     }
 }
 
-/** Make the entities that get a controller spatial owners, so the index resolves them as the
- * owner of their shapes, and stop when one stays alive without a controller.
- *
- * @param it The iterator of the observer
- */
-static void BoxControllerOwner(
-    ecs_iter_t *it)
-{
-    bool add = it->event == EcsOnAdd;
-    bool drop = !add && it->other_table && ecs_table_get_type(it->other_table)->count &&
-        !ecs_table_has_id(it->world, it->other_table, ecs_id(CameraController)) &&
-        !ecs_table_has_id(it->world, it->other_table, ecs_id(FirstPersonController));
-    int32_t i;
-    if (!SpatialOwner || ecs_is_fini(it->world)) {
-        goto done;
-    }
-
-    for (i = 0; i < it->count; i ++) {
-        if (add) {
-            ecs_add_id(it->stage, it->entities[i], SpatialOwner);
-        } else if (drop) {
-            ecs_remove_id(it->stage, it->entities[i], SpatialOwner);
-        }
-    }
-
-done:
-    return;
-}
-
 /** Free the default action scope a controller constructor reads.
  *
  * @param ctx The scope
@@ -299,20 +270,6 @@ void BoxControllersImport(
         camera->scope);
     box_controllers_ctor(world, ecs_id(FirstPersonController), box_first_person_controller_ctor,
         first_person->scope);
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "CameraOwner" }),
-        .query.terms = {{ .id = ecs_id(CameraController) }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxControllerOwner
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "FirstPersonOwner" }),
-        .query.terms = {{ .id = ecs_id(FirstPersonController) }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxControllerOwner
-    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "CameraActionsActivate" }),

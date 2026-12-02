@@ -3292,9 +3292,8 @@ void Spatial_shape_owner(void) {
     test_assert(box_spatial_shape_of(world, seat, &shape));
     test_uint(shape.owner, 0);
 
-    ecs_add_id(world, body, SpatialOwner);
+    ecs_add(world, body, CameraController);
     ecs_add(world, rider, FirstPersonController);
-    test_assert(ecs_has_id(world, rider, SpatialOwner));
     ecs_progress(world, 0);
 
     test_assert(box_spatial_shape_of(world, arm, &shape));
@@ -3310,7 +3309,6 @@ void Spatial_shape_owner(void) {
     ecs_vec_fini_t(NULL, &out, box_spatial_shape_t);
 
     ecs_remove(world, rider, FirstPersonController);
-    test_assert(!ecs_has_id(world, rider, SpatialOwner));
     ecs_progress(world, 0);
 
     test_assert(box_spatial_shape_of(world, seat, &shape));

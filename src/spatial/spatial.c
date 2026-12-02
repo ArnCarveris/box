@@ -19,7 +19,6 @@ ECS_COMPONENT_DECLARE(SpatialProxy);
 ECS_COMPONENT_DECLARE(SpatialPose);
 ECS_COMPONENT_DECLARE(SpatialIndex);
 ECS_TAG_DECLARE(SpatialIgnore);
-ECS_TAG_DECLARE(SpatialOwner);
 
 /** Construct SpatialProxy values that are not indexed.
  *
@@ -454,11 +453,12 @@ static void box_spatial_pose(
     }
 }
 
-/** Check whether an entity or one of its ancestors has SpatialIgnore, and find its owner.
+/** Check whether an entity or one of its ancestors has SpatialIgnore, and find its owner: the
+ * body of a CameraController or FirstPersonController it belongs to.
  *
  * @param world The world
  * @param e The entity
- * @param owner Receives the nearest of it and its ancestors with SpatialOwner, 0 for none
+ * @param owner Receives the nearest of it and its ancestors with a controller, 0 for none
  * @return Whether the entity stays out of the index
  */
 static bool box_spatial_ignored(
@@ -470,7 +470,9 @@ static bool box_spatial_ignored(
     *owner = 0;
     for (; e && !result; e = ecs_get_parent(world, e)) {
         result = ecs_has_id(world, e, SpatialIgnore);
-        if (!*owner && ecs_has_id(world, e, SpatialOwner)) {
+        if (!*owner && (ecs_has(world, e, CameraController) ||
+            ecs_has(world, e, FirstPersonController)))
+        {
             *owner = e;
         }
     }
@@ -961,8 +963,11 @@ static void box_spatial_observers(
     box_spatial_observer(world, "SpatialOnIgnore", (ecs_observer_desc_t){
         .query.terms = {{ .id = SpatialIgnore }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
-    box_spatial_observer(world, "SpatialOnOwner", (ecs_observer_desc_t){
-        .query.terms = {{ .id = SpatialOwner }},
+    box_spatial_observer(world, "SpatialOnCameraController", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(CameraController) }},
+        .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
+    box_spatial_observer(world, "SpatialOnFirstPersonController", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(FirstPersonController) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
     box_spatial_transform_observers(world, index);
     box_spatial_local_observers(world);
@@ -973,6 +978,7 @@ void BoxSpatialImport(
 {
     ECS_MODULE(world, BoxSpatial);
     ECS_IMPORT(world, BoxRender);
+    ECS_IMPORT(world, BoxControllers);
 
     ecs_set_name_prefix(world, "Spatial");
 
@@ -991,7 +997,6 @@ void BoxSpatialImport(
     ECS_COMPONENT_DEFINE(world, SpatialPose);
     ecs_set_hooks(world, SpatialPose, { .ctor = flecs_default_ctor });
     ECS_TAG_DEFINE(world, SpatialIgnore);
-    ECS_TAG_DEFINE(world, SpatialOwner);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
     box_state_hooks(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
