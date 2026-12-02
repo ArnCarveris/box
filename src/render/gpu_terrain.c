@@ -158,7 +158,7 @@ static bool box_gpu_terrain_masks_grow(
     m->terrain->mask_format = format;
     m->terrain->masks.columns = columns;
     m->terrain->masks.rows = rows;
-    m->terrain->masks.version = ++ gpu->texture_serial;
+    m->terrain->masks.version = ++ gpu->texture_generation;
     ecs_os_free(m->terrain->mask_serials);
     m->terrain->mask_serials = ecs_os_calloc_n(uint32_t, (int32_t)(columns * rows * 2u));
 done:
@@ -949,7 +949,7 @@ static bool box_gpu_terrain_bake_grow(
     m->terrain->bake.texels = texels;
     m->terrain->bake.columns = columns;
     m->terrain->bake.rows = rows;
-    m->terrain->bake.version = ++ gpu->texture_serial;
+    m->terrain->bake.version = ++ gpu->texture_generation;
     m->terrain->bake_keys = ecs_os_calloc_n(box_gpu_terrain_bake_key_t,
         (int32_t)(columns * rows));
     if (keys) {

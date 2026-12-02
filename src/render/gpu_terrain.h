@@ -29,8 +29,8 @@ typedef struct box_gpu_terrain_atlas_t {
     uint32_t texels;                /**< Texels along an edge of a tile, the height of a cell */
     uint32_t columns;               /**< Cells across the atlas */
     uint32_t rows;                  /**< Cells down the atlas */
-    uint32_t version;               /**< Texture serial taken when the atlas is made again, so
-                                     *   the blend groups that bound it bind the new one */
+    uint32_t version;               /**< Texture generation taken when the atlas is made again,
+                                     *   so the blend groups that bound it bind the new one */
 } box_gpu_terrain_atlas_t;
 
 /** What a cell of the bake atlas of a terrain grid mesh was baked from */

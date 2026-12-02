@@ -243,7 +243,7 @@ static void box_gpu_target_release(
     box_gpu_target_t *t)
 {
     if (t->output_view) {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, BOX_RENDER_TEXTURE_TARGET | t->handle);
     }
 
     BOX_GPU_RELEASE(t->blit_group, wgpuBindGroupRelease);
@@ -329,7 +329,7 @@ static void box_gpu_target_configure(
         t->output = box_gpu_texture(gpu, d->width, d->height, t->format, t->usage);
         if (d->texture) {
             t->output_view = wgpuTextureCreateView(t->output, NULL);
-            box_gpu_materials_clear(gpu);
+            box_gpu_materials_forget(gpu, BOX_RENDER_TEXTURE_TARGET | t->handle);
         }
     }
 

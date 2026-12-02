@@ -193,6 +193,24 @@ uint32_t box_gpu_blend_serial(
     box_gpu_t *gpu,
     uint32_t handle);
 
+/** Get the generation of the texture a blend samples through a handle.
+ *
+ * @param gpu The backend
+ * @param handle Texture handle, 0 for none
+ * @return The generation, 0 for none
+ */
+uint32_t box_gpu_blend_generation(
+    box_gpu_t *gpu,
+    uint32_t handle);
+
+/** Build the slices of the arrays a group binds again whose source image changed, which leaves
+ * the bind groups of the arrays as they are unless an array is made again.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_refresh(
+    box_gpu_t *gpu);
+
 /** Get a texture array of the blends and layers, created on first use and built again when an
  * image of one of its sources changed.
  *

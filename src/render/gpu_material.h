@@ -10,12 +10,22 @@
 
 #ifdef BOX_RENDER_WGPU
 
-/** Release every cached bind group of the texture layers, after a texture they bind changed.
+/** Release every cached bind group of the texture layers.
  *
  * @param gpu The backend
  */
 void box_gpu_materials_clear(
     box_gpu_t *gpu);
+
+/** Release the cached bind groups of the texture layers that bind a texture handle, after the
+ * texture of the handle was created, replaced or destroyed.
+ *
+ * @param gpu The backend
+ * @param handle The texture handle, with BOX_RENDER_TEXTURE_TARGET for the image of a target
+ */
+void box_gpu_materials_forget(
+    box_gpu_t *gpu,
+    uint32_t handle);
 
 /** Get the bind group of the texture layers and sampler of a batch, created on first use.
  *

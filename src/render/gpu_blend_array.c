@@ -218,6 +218,29 @@ box_gpu_blend_array_t* box_gpu_array_get(
     return a;
 }
 
+void box_gpu_blend_arrays_refresh(
+    box_gpu_t *gpu)
+{
+    box_gpu_blend_array_t *a;
+    uint32_t s;
+    for (a = gpu->blend_arrays; a; a = a->next) {
+        uint32_t dirty = 0, version = a->version;
+        for (s = 0; a->refs > 0 && s < a->count; s ++) {
+            if (box_gpu_blend_serial(gpu, a->sources[s]) != a->serials[s]) {
+                dirty |= 1u << s;
+            }
+        }
+
+        if (dirty) {
+            box_gpu_blend_array_build(gpu, a, dirty);
+        }
+
+        if (a->version != version) {
+            gpu->texture_generation ++;
+        }
+    }
+}
+
 box_gpu_blend_array_t* box_gpu_blend_array(
     box_gpu_t *gpu,
     const box_render_texture_blend_t *r,

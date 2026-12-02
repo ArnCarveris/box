@@ -90,6 +90,7 @@ box_gpu_texture_t* box_gpu_texture_create(
     result->height = height;
     result->mips = mips;
     result->serial = ++ gpu->texture_serial;
+    result->generation = ++ gpu->texture_generation;
     result->single = format == BOX_GPU_TEXTURE_SINGLE;
     result->space = result->single ? BOX_GPU_MIP_LINEAR : BOX_GPU_MIP_UNKNOWN;
     result->mipped = mips == 1;
@@ -293,14 +294,14 @@ static void box_gpu_texture_update(
 
     if (tex && (tex->mips != 1 || tex->width != width || tex->height != height))
     {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, handle);
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(tex);
         tex = NULL;
     }
 
     if (!tex) {
-        box_gpu_materials_clear(gpu);
+        box_gpu_materials_forget(gpu, handle);
         tex = box_gpu_texture_single(gpu, width, height);
         ecs_map_insert_ptr(&gpu->textures, handle, tex);
     }
@@ -335,12 +336,13 @@ void box_gpu_texture_apply(
 
     box_gpu_texture_t *tex = ecs_map_get_deref(&gpu->textures, box_gpu_texture_t, handle);
     box_gpu_mip_space_t space = BOX_GPU_MIP_UNKNOWN;
-    box_gpu_materials_clear(gpu);
+    box_gpu_materials_forget(gpu, handle);
     if (tex) {
         space = tex->space;
         ecs_map_remove(&gpu->textures, handle);
         box_gpu_texture_free(tex);
         gpu->texture_serial ++;
+        gpu->texture_generation ++;
     }
 
     if (op == BOX_RENDER_DESTROY || !desc || !desc->width || !desc->height) {
@@ -379,7 +381,7 @@ box_gpu_texture_t* box_gpu_texture_output(
         goto done;
     }
 
-    box_gpu_materials_clear(gpu);
+    box_gpu_materials_forget(gpu, handle);
     if (result) {
         space = result->space;
         ecs_map_remove(&gpu->textures, handle);

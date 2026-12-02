@@ -352,8 +352,11 @@ typedef struct box_gpu_texture_t {
     uint32_t width;                 /**< Width of the first level */
     uint32_t height;                /**< Height of the first level */
     uint32_t mips;                  /**< Mip levels of the texture */
-    uint32_t serial;                /**< Serial of the image it holds, unique across textures,
-                                     *   which the blend arrays and groups compare */
+    uint32_t serial;                /**< Serial of the image it holds, unique across textures
+                                     *   and changed by every write, which the consumers of its
+                                     *   pixels compare */
+    uint32_t generation;            /**< Generation of the texture object, unique across
+                                     *   textures, which the bind groups compare */
     box_gpu_mip_space_t space;      /**< Space of the generated levels or of the layer that
                                      *   binds it */
     bool mipped;                    /**< The levels below the first were generated */
@@ -418,8 +421,8 @@ typedef struct box_gpu_blend_group_t {
     box_gpu_blend_array_t *arrays[BOX_RENDER_BLEND_SOURCES]; /**< Its arrays, referenced, the
                                      *   heights NULL with a contrast of 0 */
     uint32_t versions[BOX_RENDER_BLEND_SOURCES]; /**< Versions of the arrays it binds */
-    uint32_t mask_serial;           /**< Serial of the image of the mask it binds */
-    uint32_t emissive_serial;       /**< Serial of the image of the emissive layer it binds */
+    uint32_t mask_generation;       /**< Generation of the mask it binds */
+    uint32_t emissive_generation;   /**< Generation of the emissive layer it binds */
     uint32_t bake_serial;           /**< Version of the bake atlas of a terrain blend it binds */
     box_render_grass_far_t grass;   /**< Far field of the Grass on a terrain blend its uniforms
                                      *   hold, all zero without one */
@@ -429,7 +432,7 @@ typedef struct box_gpu_blend_group_t {
     int64_t checked;                /**< Frame its arrays and images were last checked */
     int64_t bound;                  /**< Frame its bind group was last made, which the layers
                                      *   groups that extend it compare */
-    uint32_t seen_textures;         /**< Texture serial of the backend when its arrays and
+    uint32_t seen_textures;         /**< Texture generation of the backend when its arrays and
                                      *   images were last compared and found current, 0 for
                                      *   never */
     uint32_t seen_meshes;           /**< Mesh serial of the backend at that check */
@@ -473,14 +476,15 @@ typedef struct box_gpu_layer_group_t {
     int64_t base;                   /**< Frame the blend group whose entries it binds was
                                      *   bound (box_gpu_blend_group_t.bound), 0 for the plain
                                      *   variant */
-    uint32_t serials[BOX_GPU_MATERIAL_TEXTURES]; /**< Serials of the images of the textures of
-                                     *   the plain variant it binds */
+    uint32_t generations[BOX_GPU_MATERIAL_TEXTURES]; /**< Generations of the textures of the
+                                     *   plain variant it binds */
     WGPUBuffer buffers[BOX_RENDER_LAYERS]; /**< Layer buffers it binds */
     WGPUBindGroup group;            /**< The bind group, NULL until made */
     int64_t used;                   /**< Frame of the last packet that drew with it */
     int64_t checked;                /**< Frame it was last checked */
-    uint32_t seen_textures;         /**< Texture serial of the backend when its array and images
-                                     *   were last compared and found current, 0 for never */
+    uint32_t seen_textures;         /**< Texture generation of the backend when its array and
+                                     *   images were last compared and found current, 0 for
+                                     *   never */
     struct box_gpu_layer_group_t *next; /**< Next group */
 } box_gpu_layer_group_t;
 
@@ -763,6 +767,10 @@ typedef struct box_gpu_t {
     ecs_map_t materials;            /**< Key hash to the first box_gpu_material_t */
     ecs_vec_t mips;                 /**< uint32_t, textures whose mip levels are not generated */
     uint32_t texture_serial;        /**< Serial of the last image written into a texture */
+    uint32_t texture_generation;    /**< Generation of the last texture object created or
+                                     *   destroyed, which the bind group caches compare */
+    uint32_t blend_serial;          /**< texture_serial when the blend arrays last compared the
+                                     *   images of their sources */
     WGPUBindGroupLayout blend_layout; /**< Bind group layout of the texture_blend variant */
     WGPUTextureView blend_flat_heights; /**< One slice array view of white, the heights a blend
                                      *   with a contrast of 0 binds and does not sample */
