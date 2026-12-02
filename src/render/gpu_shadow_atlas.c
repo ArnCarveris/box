@@ -208,7 +208,8 @@ static bool box_gpu_atlas_renders(
             point = point || tiles[j].projection == BOX_RENDER_SHADOW_OCTAHEDRAL;
         }
 
-        all = !atlas->valid || !gpu->shadows->clear || atlas->revision != gpu->shadows->revision ||
+        all = !atlas->valid || !box_gpu_pipeline_render(gpu->shadows->clear) ||
+            atlas->revision != gpu->shadows->revision ||
             (point && (atlas->point_shader != gpu->shadows->point_shader ||
             atlas->point_revision != gpu->shadows->point_revision));
         all = all || box_gpu_grass_lights(gpu, packet, a->scene);
@@ -302,7 +303,7 @@ static void box_gpu_atlas_pass(
         wgpuRenderPassEncoderSetScissorRect(pass, (uint32_t)tile->x, (uint32_t)tile->y,
             (uint32_t)tile->size, (uint32_t)tile->size);
         if (!every) {
-            box_gpu_pass_bind_pipeline(pass, gpu->shadows->clear);
+            box_gpu_pass_bind_pipeline(pass, box_gpu_pipeline_render(gpu->shadows->clear));
             box_gpu_pass_draw(pass, 3, 1, 0, 0);
         }
 

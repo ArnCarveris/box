@@ -38,7 +38,7 @@ static void box_gpu_shadow_variants_release(
     uint32_t key;
     for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
         if (!box_gpu_shadow_base(key) && !(key & BOX_GPU_SHADOW_POINT) == !point) {
-            BOX_GPU_RELEASE(gpu->shadows->pipelines[key], wgpuRenderPipelineRelease);
+            box_gpu_pipelines_release(&gpu->shadows->pipelines[key], 1);
         }
     }
 }
@@ -46,13 +46,14 @@ static void box_gpu_shadow_variants_release(
 void box_gpu_shadow_pipelines_fini(
     box_gpu_t *gpu)
 {
-    uint32_t key;
-    for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
-        BOX_GPU_RELEASE(gpu->shadows->pipelines[key], wgpuRenderPipelineRelease);
-    }
-
-    BOX_GPU_RELEASE(gpu->shadows->clear, wgpuRenderPipelineRelease);
-    gpu->shadows->point_shader = 0;
+    box_gpu_shadows_t *s = gpu->shadows;
+    box_gpu_pipelines_release(s->pipelines, BOX_GPU_SHADOW_KEYS);
+    box_gpu_pipelines_release(s->next, 3);
+    box_gpu_pipelines_release(s->point_next, 2);
+    box_gpu_pipelines_release(&s->clear, 1);
+    s->point_shader = 0;
+    s->point_requested_shader = 0;
+    s->requested = 0;
 }
 
 uint32_t box_gpu_shadow_key(
@@ -89,9 +90,9 @@ uint32_t box_gpu_shadow_key(
  * @param key The casters, as box_gpu_shadow_key makes it
  * @param clip Whether a point light pipeline clips to the octant instead of discarding outside
  * it, made from the clip distances variant of the shader
- * @return The pipeline
+ * @return The held entry of the pipeline
  */
-static WGPURenderPipeline box_gpu_shadow_create(
+static box_gpu_pipeline_t* box_gpu_shadow_create(
     box_gpu_t *gpu,
     WGPUShaderModule module,
     uint32_t key,
@@ -178,7 +179,7 @@ static WGPURenderPipeline box_gpu_shadow_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc);
 }
 
 /** Create the pipeline that clears a tile of an atlas the pass loads: vs_clear of the shadow
@@ -186,9 +187,9 @@ static WGPURenderPipeline box_gpu_shadow_create(
  *
  * @param gpu The backend
  * @param module The shadow shader module
- * @return The pipeline
+ * @return The held entry of the pipeline
  */
-static WGPURenderPipeline box_gpu_shadow_clear_create(
+static box_gpu_pipeline_t* box_gpu_shadow_clear_create(
     box_gpu_t *gpu,
     WGPUShaderModule module)
 {
@@ -214,39 +215,37 @@ static WGPURenderPipeline box_gpu_shadow_clear_create(
         .multisample = { .count = 1, .mask = 0xFFFFFFFF }
     };
 
-    return box_gpu_render_pipeline(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc);
 }
 
 WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_t *gpu)
 {
+    box_gpu_shadows_t *sh = gpu->shadows;
     box_gpu_shader_t *s = ecs_map_get_deref(
         &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_SHADOW);
     if (!s || !s->module) {
         goto done;
     }
 
-    WGPURenderPipeline *plain = &gpu->shadows->pipelines[0];
-    if (*plain && gpu->shadows->revision == s->revision) {
-        goto done;
+    if (sh->requested != s->revision) {
+        box_gpu_pipelines_release(sh->next, 3);
+        sh->requested = s->revision;
+        sh->next[0] = box_gpu_shadow_create(gpu, s->module, 0, false);
+        sh->next[1] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_CUTOUT, false);
+        sh->next[2] = box_gpu_shadow_clear_create(gpu, s->module);
     }
 
-    WGPURenderPipeline *current[3] = {
-        plain, &gpu->shadows->pipelines[BOX_GPU_SHADOW_CUTOUT], &gpu->shadows->clear
+    box_gpu_pipeline_t **current[3] = {
+        &sh->pipelines[0], &sh->pipelines[BOX_GPU_SHADOW_CUTOUT], &sh->clear
     };
-    WGPURenderPipeline next[3] = {
-        box_gpu_shadow_create(gpu, s->module, 0, false),
-        box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_CUTOUT, false),
-        box_gpu_shadow_clear_create(gpu, s->module)
-    };
-    if (!box_gpu_render_pipelines_swap(current, next, 3)) {
-        goto done;
+    if (sh->next[0] && box_gpu_pipelines_swap(current, sh->next, 3)) {
+        box_gpu_shadow_variants_release(gpu, false);
+        sh->revision = sh->requested;
     }
 
-    box_gpu_shadow_variants_release(gpu, false);
-    gpu->shadows->revision = s->revision;
 done:
-    return s && s->module ? gpu->shadows->pipelines[0] : NULL;
+    return s && s->module ? box_gpu_pipeline_render(sh->pipelines[0]) : NULL;
 }
 
 WGPURenderPipeline box_gpu_shadow_point_pipeline(
@@ -268,29 +267,29 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
         goto done;
     }
 
-    WGPURenderPipeline *plain = &gpu->shadows->pipelines[BOX_GPU_SHADOW_POINT];
-    if (*plain && gpu->shadows->point_shader == handle &&
-        gpu->shadows->point_revision == s->revision)
-    {
-        goto done;
-    }
-
-    bool clip = handle == BOX_RENDER_SHADER_SHADOW_CLIP;
+    box_gpu_shadows_t *sh = gpu->shadows;
     uint32_t cutout = BOX_GPU_SHADOW_POINT | BOX_GPU_SHADOW_CUTOUT;
-    WGPURenderPipeline *current[2] = { plain, &gpu->shadows->pipelines[cutout] };
-    WGPURenderPipeline next[2] = {
-        box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POINT, clip),
-        box_gpu_shadow_create(gpu, s->module, cutout, clip)
-    };
-    if (!box_gpu_render_pipelines_swap(current, next, 2)) {
-        goto done;
+    if (sh->point_requested_shader != handle || sh->point_requested != s->revision) {
+        bool clip = handle == BOX_RENDER_SHADER_SHADOW_CLIP;
+        box_gpu_pipelines_release(sh->point_next, 2);
+        sh->point_requested_shader = handle;
+        sh->point_requested = s->revision;
+        sh->point_next[0] = box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POINT, clip);
+        sh->point_next[1] = box_gpu_shadow_create(gpu, s->module, cutout, clip);
     }
 
-    box_gpu_shadow_variants_release(gpu, true);
-    gpu->shadows->point_shader = handle;
-    gpu->shadows->point_revision = s->revision;
+    box_gpu_pipeline_t **current[2] = {
+        &sh->pipelines[BOX_GPU_SHADOW_POINT], &sh->pipelines[cutout]
+    };
+    if (sh->point_next[0] && box_gpu_pipelines_swap(current, sh->point_next, 2)) {
+        box_gpu_shadow_variants_release(gpu, true);
+        sh->point_shader = sh->point_requested_shader;
+        sh->point_revision = sh->point_requested;
+    }
+
 done:
-    return s && s->module ? gpu->shadows->pipelines[BOX_GPU_SHADOW_POINT] : NULL;
+    return s && s->module
+        ? box_gpu_pipeline_render(gpu->shadows->pipelines[BOX_GPU_SHADOW_POINT]) : NULL;
 }
 
 /** Get the shadow pipeline of a key. One that is not a base pipeline is created on first use
@@ -305,7 +304,7 @@ static WGPURenderPipeline box_gpu_shadow_variant(
     box_gpu_t *gpu,
     uint32_t key)
 {
-    WGPURenderPipeline *slot = &gpu->shadows->pipelines[key];
+    box_gpu_pipeline_t **slot = &gpu->shadows->pipelines[key];
     uint32_t handle = (key & BOX_GPU_SHADOW_POINT) && gpu->shadows->point_shader
         ? gpu->shadows->point_shader : BOX_RENDER_SHADER_SHADOW;
     box_gpu_shader_t *s = NULL;
@@ -321,7 +320,7 @@ static WGPURenderPipeline box_gpu_shadow_variant(
     *slot = box_gpu_shadow_create(gpu, s->module, key,
         handle == BOX_RENDER_SHADER_SHADOW_CLIP);
 done:
-    return *slot;
+    return box_gpu_pipeline_render(*slot);
 }
 
 void box_gpu_shadow_request(
@@ -387,7 +386,7 @@ static bool box_gpu_shadow_resolve(
         BOX_GPU_SHADOW_RANGE | BOX_GPU_SHADOW_IMPOSTOR)))
     {
         key = plain;
-        out->pipeline = gpu->shadows->pipelines[plain];
+        out->pipeline = box_gpu_pipeline_render(gpu->shadows->pipelines[plain]);
     }
 
     bool cutout = key & BOX_GPU_SHADOW_CUTOUT;
@@ -415,7 +414,9 @@ bool box_gpu_shadow_draw(
 {
     uint32_t cutout = (point ? BOX_GPU_SHADOW_POINT : 0) | BOX_GPU_SHADOW_CUTOUT;
     box_gpu_shadow_run_t run = {
-        .alpha = gpu->shadows->pipelines[cutout] != NULL, .point = point, .complete = true
+        .alpha = box_gpu_pipeline_render(gpu->shadows->pipelines[cutout]) != NULL,
+        .point = point,
+        .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
     int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,

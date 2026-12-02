@@ -752,7 +752,7 @@ static void box_gpu_tg_program_release(
 
     for (s = 0; s < program->stage_count; s ++) {
         box_gpu_tg_stage_t *stage = &program->stages[s];
-        BOX_GPU_RELEASE(stage->pipeline, wgpuComputePipelineRelease);
+        box_gpu_pipelines_release(&stage->pipeline, 1);
 
         if (stage->shader) {
             ecs_map_remove(&tg->stages, stage->shader);
@@ -786,23 +786,20 @@ static bool box_gpu_tg_program_ready(
     int32_t s;
     for (s = 0; result && s < program->stage_count; s ++) {
         box_gpu_tg_stage_t *stage = &program->stages[s];
-        WGPUShaderModule module;
-        if (stage->pipeline) {
-            continue;
-        }
-
-        module = box_gpu_shader_get(gpu, stage->shader);
+        WGPUShaderModule module = stage->pipeline ? NULL
+            : box_gpu_shader_get(gpu, stage->shader);
         if (module) {
-            stage->pipeline = box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-                .layout = stage->layout->pipeline,
-                .compute = {
-                    .module = module,
-                    .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-                }
-            });
+            stage->pipeline = box_gpu_compute_pipeline_hold(gpu,
+                &(WGPUComputePipelineDescriptor){
+                    .layout = stage->layout->pipeline,
+                    .compute = {
+                        .module = module,
+                        .entryPoint = { .data = "main", .length = WGPU_STRLEN }
+                    }
+                });
         }
 
-        result = stage->pipeline != NULL;
+        result = box_gpu_pipeline_compute(stage->pipeline) != NULL;
     }
 
     return result;
@@ -1472,7 +1469,7 @@ static void box_gpu_tg_record(
         WGPUBindGroup group = box_gpu_group_get(gpu,
             box_gpu_tg_stage_group(graph, program, s, ev->key), stage->layout->group, entries,
             BOX_GPU_TG_FIRST_INPUT + stage->input_count + stage->texture_count);
-        box_gpu_compute_bind_pipeline(pass, stage->pipeline);
+        box_gpu_compute_bind_pipeline(pass, box_gpu_pipeline_compute(stage->pipeline));
         box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
         box_gpu_compute_dispatch(pass,
             (sw + BOX_GPU_TG_GROUP - 1) / BOX_GPU_TG_GROUP,

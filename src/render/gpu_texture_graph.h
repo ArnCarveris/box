@@ -116,7 +116,7 @@ typedef struct box_gpu_tg_stage_t {
     int32_t textures[BOX_GPU_TG_TEXTURES]; /**< Those textures by index in the textures of
                                  *   the graph, binding BOX_GPU_TG_FIRST_TEXTURE + i */
     box_gpu_tg_layout_t *layout; /**< Its layouts, owned by the graph state */
-    WGPUComputePipeline pipeline; /**< Its pipeline once created */
+    box_gpu_pipeline_t *pipeline; /**< Held entry of its pipeline once its module exists */
     ecs_vec_t lines;            /**< box_gpu_tg_line_t of its code */
 } box_gpu_tg_stage_t;
 
@@ -291,7 +291,8 @@ typedef struct box_gpu_texgraphs_t {
     double time;                /**< World time of the packet being evaluated */
     uint32_t blend_shaders[2];  /**< Shader handles of the crossfades of RGBA8Unorm and of
                                  *   RGBA16Float images, 0 before they are compiled */
-    WGPUComputePipeline blend_pipelines[2]; /**< Their pipelines once created */
+    box_gpu_pipeline_t *blend_pipelines[2]; /**< Held entries of their pipelines once their
+                                 *   modules exist */
     box_gpu_tg_layout_t *blend_layouts[2]; /**< Their layouts, NULL before first use */
     uint64_t blend_prelude;     /**< Hash of the shared code they were compiled with */
     ecs_vec_t active;           /**< box_gpu_tg_graph_t*, the graphs every packet looks at */

@@ -34,8 +34,8 @@ typedef struct box_gpu_impostor_params_t {
 typedef struct box_gpu_impostor_t {
     WGPUBindGroupLayout layout;     /**< Binds a frame and the parameters of its copy */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the copies */
-    WGPURenderPipeline color;       /**< Copy into the sRGB view of an atlas, NULL until made */
-    WGPURenderPipeline linear;      /**< Copy into the linear view of an atlas, NULL until made */
+    box_gpu_pipeline_set_t pipelines; /**< Copy into the sRGB or the linear view of an atlas,
+                                     *   per color format */
     WGPUBuffer params;              /**< Parameters of the copies, BOX_GPU_IMPOSTOR_STRIDE apart */
     uint64_t params_size;           /**< Bytes of params */
     ecs_vec_t frames;               /**< box_gpu_impostor_frame_t waiting for their copy */
@@ -68,7 +68,7 @@ done:
     return result;
 }
 
-/** Request the copy pipeline of a format of an atlas view.
+/** Get the copy pipeline of a format of an atlas view.
  *
  * @param gpu The backend
  * @param s The impostor state
@@ -80,32 +80,11 @@ static WGPURenderPipeline box_gpu_impostor_pipeline(
     box_gpu_impostor_t *s,
     WGPUTextureFormat format)
 {
-    WGPURenderPipeline *slot = format == BOX_GPU_TEXTURE_SRGB ? &s->color : &s->linear;
-    WGPUShaderModule shader = box_gpu_shader_get(gpu, BOX_RENDER_SHADER_IMPOSTOR);
-    if (*slot || !shader) {
-        goto done;
-    }
-
-    WGPUColorTargetState target = { .format = format, .writeMask = WGPUColorWriteMask_All };
-    WGPUFragmentState fragment = {
-        .module = shader,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPURenderPipelineDescriptor desc = {
+    return box_gpu_pipeline_set_get(gpu, &s->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_IMPOSTOR,
         .layout = s->pipeline_layout,
-        .vertex = {
-            .module = shader,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
-    *slot = box_gpu_render_pipeline(gpu, &desc);
-done:
-    return *slot;
+        .format = format
+    });
 }
 
 /** Make the uniform buffer hold the parameters of a number of copies.
@@ -342,8 +321,7 @@ void box_gpu_impostor_fini(
 
     box_gpu_impostor_clear(s);
     ecs_vec_fini_t(NULL, &s->frames, box_gpu_impostor_frame_t);
-    BOX_GPU_RELEASE(s->color, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(s->linear, wgpuRenderPipelineRelease);
+    box_gpu_pipeline_set_fini(&s->pipelines);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(s->pipeline_layout);

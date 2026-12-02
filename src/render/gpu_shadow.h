@@ -149,17 +149,26 @@ typedef struct box_gpu_shadows_t {
     WGPUBindGroupLayout layout;     /**< Bind group layout of the shadow pass */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the shadow pass: the
                                      *   cascade, the instance and the material group */
-    WGPURenderPipeline pipelines[BOX_GPU_SHADOW_KEYS]; /**< Shadow pipeline of each
-                                     *   key: the plain and alpha tested ones of the cascades and
-                                     *   of the point light octants once the shader exists, the
-                                     *   others made on first use by box_gpu_shadow_variant */
+    box_gpu_pipeline_t *pipelines[BOX_GPU_SHADOW_KEYS]; /**< Held entry of the shadow pipeline
+                                     *   of each key: the plain and alpha tested ones of the
+                                     *   cascades and of the point light octants once they exist,
+                                     *   the others made on first use by box_gpu_shadow_variant */
+    box_gpu_pipeline_t *next[3];    /**< Held entries of the plain, alpha tested and clear
+                                     *   pipelines of the requested revision while they are
+                                     *   created, else NULL */
+    box_gpu_pipeline_t *point_next[2]; /**< Held entries of the plain and alpha tested point
+                                     *   light pipelines of the requested variant while they are
+                                     *   created, else NULL */
     int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    int32_t requested;              /**< Revision of the shader of the last request */
     WGPUPipelineLayout blend_layout; /**< Pipeline layout of the alpha tested casters
                                      *   with a TextureBlend: the shadow pass groups and the blend
                                      *   group, NULL until the first one draws */
     uint32_t point_shader;          /**< Handle of the shadow shader variant they were made
                                      *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */
     int32_t point_revision;         /**< Revision of that shader */
+    uint32_t point_requested_shader; /**< Handle of the variant of the last request */
+    int32_t point_requested;        /**< Revision of that variant */
     WGPUSampler sampler;            /**< Comparison sampler of the shadow lookups */
     WGPUTextureView empty_view;     /**< Shadow map bound by views without shadows */
     box_gpu_shadow_map_t map;       /**< Shadow map the views render their cascades into */
@@ -180,8 +189,9 @@ typedef struct box_gpu_shadows_t {
     ecs_vec_t atlas_renders;        /**< bool, whether each tile of a packet renders: its render
                                      *   flag, or every tile of an atlas that cannot keep them */
     WGPUPipelineLayout clear_layout; /**< Pipeline layout without bind groups */
-    WGPURenderPipeline clear;       /**< Writes depth 0 over the viewport with compare always,
-                                     *   which clears a tile of an atlas the pass loads */
+    box_gpu_pipeline_t *clear;      /**< Held entry of the pipeline that writes depth 0 over the
+                                     *   viewport with compare always, which clears a tile of an
+                                     *   atlas the pass loads */
     WGPUBuffer atlas_counts;        /**< Copy of the draw arguments the cull of the tiles of the
                                      *   last packet wrote, for box_render_gpu_cull_tile */
     uint64_t atlas_counts_size;     /**< Bytes of that copy */

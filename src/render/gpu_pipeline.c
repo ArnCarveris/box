@@ -4,11 +4,11 @@
  *
  * The first request of a descriptor starts the creation, on a worker thread natively (wgpu-native
  * does not implement the asynchronous calls) and with the asynchronous calls in the browser.
- * Requests get NULL until the outcome is delivered at the start of a packet, then a reference.
+ * The pipeline of the held entry is NULL until the outcome is delivered at the start of a packet.
  *
  * The cache owns the pipelines. A holder keeps its entry until it releases it; a created pipeline
- * stays in the cache BOX_GPU_PIPELINE_KEEP packets after its last request or hold, a failed one
- * until fini, so it is neither created nor reported again.
+ * stays in the cache BOX_GPU_PIPELINE_KEEP packets after its last hold ends, a failed one until
+ * fini, so it is neither created nor reported again.
  */
 
 #include "gpu.h"
@@ -19,7 +19,7 @@
  * the others */
 #define BOX_GPU_PIPELINE_WORKERS (4)
 
-/** Packets a created pipeline stays in the cache after its last request */
+/** Packets a created pipeline stays in the cache after its last hold ended */
 #define BOX_GPU_PIPELINE_KEEP (120)
 
 /** Packets between two sweeps of the cache for pipelines whose time is up */
@@ -28,8 +28,8 @@
 /** Where the creation of a pipeline of the cache is */
 typedef enum box_gpu_pipeline_state_t {
     BOX_GPU_PIPELINE_BUILDING,      /**< Being created, its outcome was not delivered */
-    BOX_GPU_PIPELINE_READY,         /**< Created, every request gets a reference */
-    BOX_GPU_PIPELINE_FAILED         /**< The creation failed, every request gets NULL */
+    BOX_GPU_PIPELINE_READY,         /**< Created, every holder reads the pipeline */
+    BOX_GPU_PIPELINE_FAILED         /**< The creation failed, every holder reads NULL */
 } box_gpu_pipeline_state_t;
 
 /** A pipeline of the cache with the copy of the descriptor it is created from */
@@ -56,7 +56,7 @@ struct box_gpu_pipeline_t {
     double seconds;                 /**< Time the creation took */
     bool failed;                    /**< The creation failed */
     bool arrived;                   /**< The outcome arrived and waits for its delivery */
-    int64_t used;                   /**< Packet of the last request */
+    int64_t used;                   /**< Packet of the last request or end of a hold */
     int32_t holds;                  /**< Holders of the entry, a held pipeline is not swept */
 };
 
@@ -972,7 +972,7 @@ static box_gpu_pipeline_t* box_gpu_pipeline_find(
     return result;
 }
 
-/** Find or start the pipeline of a descriptor, see box_gpu_render_pipeline.
+/** Find or start the pipeline of a descriptor, see box_gpu_render_pipeline_hold.
  *
  * @param gpu The backend
  * @param render The descriptor of a render pipeline, NULL for a compute pipeline
@@ -1024,34 +1024,6 @@ done:
     p->used = c->packets;
 
     return p;
-}
-
-WGPURenderPipeline box_gpu_render_pipeline(
-    box_gpu_t *gpu,
-    const WGPURenderPipelineDescriptor *desc)
-{
-    box_gpu_pipeline_t *p = box_gpu_pipeline_request(gpu, desc, NULL);
-    WGPURenderPipeline result = NULL;
-    if (p->state == BOX_GPU_PIPELINE_READY) {
-        result = p->render_pipeline;
-        wgpuRenderPipelineAddRef(result);
-    }
-
-    return result;
-}
-
-WGPUComputePipeline box_gpu_compute_pipeline(
-    box_gpu_t *gpu,
-    const WGPUComputePipelineDescriptor *desc)
-{
-    box_gpu_pipeline_t *p = box_gpu_pipeline_request(gpu, NULL, desc);
-    WGPUComputePipeline result = NULL;
-    if (p->state == BOX_GPU_PIPELINE_READY) {
-        result = p->compute_pipeline;
-        wgpuComputePipelineAddRef(result);
-    }
-
-    return result;
 }
 
 box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
@@ -1143,56 +1115,6 @@ int32_t box_gpu_pipelines_cached(
     const box_gpu_t *gpu)
 {
     return gpu->pipelines ? gpu->pipelines->count : 0;
-}
-
-bool box_gpu_render_pipelines_swap(
-    WGPURenderPipeline *const *current,
-    WGPURenderPipeline *next,
-    int32_t count)
-{
-    bool result = true;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        result = result && next[i] != NULL;
-    }
-
-    for (i = 0; i < count; i ++) {
-        WGPURenderPipeline release = result ? *current[i] : next[i];
-        BOX_GPU_RELEASE(release, wgpuRenderPipelineRelease);
-
-        if (result) {
-            *current[i] = next[i];
-        }
-
-        next[i] = NULL;
-    }
-
-    return result;
-}
-
-bool box_gpu_compute_pipelines_swap(
-    WGPUComputePipeline *const *current,
-    WGPUComputePipeline *next,
-    int32_t count)
-{
-    bool result = true;
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        result = result && next[i] != NULL;
-    }
-
-    for (i = 0; i < count; i ++) {
-        WGPUComputePipeline release = result ? *current[i] : next[i];
-        BOX_GPU_RELEASE(release, wgpuComputePipelineRelease);
-
-        if (result) {
-            *current[i] = next[i];
-        }
-
-        next[i] = NULL;
-    }
-
-    return result;
 }
 
 const WGPUBlendState box_gpu_blend_over = {
@@ -1339,21 +1261,6 @@ done:
     return;
 }
 
-WGPUComputePipeline box_gpu_compute_entry(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 bool box_gpu_compute_set_update(
     box_gpu_t *gpu,
     box_gpu_compute_set_t *set,
@@ -1413,16 +1320,6 @@ WGPUComputePipeline box_gpu_compute_set_pipeline(
     return box_gpu_pipeline_compute(set->current[index]);
 }
 
-void box_gpu_compute_pipelines_release(
-    WGPUComputePipeline *pipelines,
-    int32_t count)
-{
-    int32_t i;
-    for (i = 0; i < count; i ++) {
-        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
-    }
-}
-
 #ifndef __EMSCRIPTEN__
 /** Check whether a packet captures a target, which waits for its pipelines like a headless run.
  *
@@ -1442,7 +1339,7 @@ static bool box_gpu_pipelines_captures(
 }
 #endif
 
-/** Remove the pipelines whose time in the cache is up: created ones not requested for
+/** Remove the pipelines whose time in the cache is up: created ones not held for
  * BOX_GPU_PIPELINE_KEEP packets. Failed ones stay, so they are not created and reported again.
  *
  * @param c The cache

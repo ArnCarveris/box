@@ -425,33 +425,13 @@ double box_gpu_timestamp_period(
     box_gpu_t *gpu);
 
 /** Request a render pipeline, created in the background and counted in the stats while it is
- * created and once it exists.
+ * created and once it exists, and hold its entry in the cache until box_gpu_pipeline_release,
+ * which keeps the sweep from removing it. The cache owns the pipeline, which the holder reads with
+ * box_gpu_pipeline_render.
  *
- * The first request of a descriptor starts the creation; requests get NULL until the outcome is
- * delivered at the start of a packet, then a reference, or NULL when it failed. A headless or
- * capturing packet creates it at once unless box_render_gpu_options_t.compile_delivery holds.
- *
- * @param gpu The backend
- * @param desc The pipeline
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
- */
-WGPURenderPipeline box_gpu_render_pipeline(
-    box_gpu_t *gpu,
-    const WGPURenderPipelineDescriptor *desc);
-
-/** Request a compute pipeline, created in the background like box_gpu_render_pipeline.
- *
- * @param gpu The backend
- * @param desc The pipeline
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
- */
-WGPUComputePipeline box_gpu_compute_pipeline(
-    box_gpu_t *gpu,
-    const WGPUComputePipelineDescriptor *desc);
-
-/** Request a render pipeline like box_gpu_render_pipeline and hold its entry in the cache until
- * box_gpu_pipeline_release, which keeps the sweep from removing it. The holder reads the pipeline
- * with box_gpu_pipeline_render, which the cache owns.
+ * The first request of a descriptor starts the creation; the outcome is delivered at the start of
+ * a packet. A headless or capturing packet creates it at once unless
+ * box_render_gpu_options_t.compile_delivery holds.
  *
  * @param gpu The backend
  * @param desc The pipeline
@@ -534,31 +514,6 @@ int32_t box_gpu_pipelines_building(
 int32_t box_gpu_pipelines_cached(
     const box_gpu_t *gpu);
 
-/** Replace a group of render pipelines once every pipeline that replaces them was created, so
- * the group keeps its previous pipelines until then and when one of them failed.
- *
- * @param current The pipelines of the group, released and replaced when every next one exists
- * @param next The pipelines that replace them, released when one is NULL, set to NULL
- * @param count Pipelines of the group
- * @return Whether the group was replaced
- */
-bool box_gpu_render_pipelines_swap(
-    WGPURenderPipeline *const *current,
-    WGPURenderPipeline *next,
-    int32_t count);
-
-/** Replace a group of compute pipelines like box_gpu_render_pipelines_swap.
- *
- * @param current The pipelines of the group, released and replaced when every next one exists
- * @param next The pipelines that replace them, released when one is NULL, set to NULL
- * @param count Pipelines of the group
- * @return Whether the group was replaced
- */
-bool box_gpu_compute_pipelines_swap(
-    WGPUComputePipeline *const *current,
-    WGPUComputePipeline *next,
-    int32_t count);
-
 /** Premultiplied alpha over the color target */
 extern const WGPUBlendState box_gpu_blend_over;
 
@@ -611,22 +566,8 @@ WGPURenderPipeline box_gpu_pipeline_set_get(
 void box_gpu_pipeline_set_fini(
     box_gpu_pipeline_set_t *set);
 
-/** Request the compute pipeline of an entry point of a module (box_gpu_compute_pipeline).
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The module
- * @param entry The entry point
- * @return A reference the caller releases, NULL while the pipeline is created or when it failed
- */
-WGPUComputePipeline box_gpu_compute_entry(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry);
-
 /** Make the compute pipelines of a set match the module of its shader: when the shader was
- * recompiled, request the pipelines of the new module and replace the set once every one of them
+ * recompiled, hold the pipelines of the new module and replace the set once every one of them
  * exists, so the set keeps its previous pipelines until then and when one of them failed.
  *
  * @param gpu The backend
@@ -659,15 +600,6 @@ void box_gpu_compute_set_release(
 WGPUComputePipeline box_gpu_compute_set_pipeline(
     const box_gpu_compute_set_t *set,
     int32_t index);
-
-/** Release requested compute pipelines that are not used, the ones that are not NULL.
- *
- * @param pipelines The pipelines, set to NULL
- * @param count Pipelines
- */
-void box_gpu_compute_pipelines_release(
-    WGPUComputePipeline *pipelines,
-    int32_t count);
 
 /** Deliver the pipelines whose creation finished at the start of a packet, unless
  * box_render_gpu_options_t.compile_delivery holds them. A packet that waits for its pipelines

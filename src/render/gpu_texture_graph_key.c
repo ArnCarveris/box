@@ -74,7 +74,7 @@ void box_gpu_tg_blend_release(
 {
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        BOX_GPU_RELEASE(tg->blend_pipelines[i], wgpuComputePipelineRelease);
+        box_gpu_pipelines_release(&tg->blend_pipelines[i], 1);
 
         if (tg->blend_shaders[i]) {
             box_gpu_shader_apply(gpu, BOX_RENDER_DESTROY, tg->blend_shaders[i], NULL);
@@ -139,7 +139,7 @@ static WGPUComputePipeline box_gpu_tg_blend_pipeline(
     if (!tg->blend_pipelines[i]) {
         module = box_gpu_shader_get(gpu, tg->blend_shaders[i]);
         if (module) {
-            tg->blend_pipelines[i] = box_gpu_compute_pipeline(gpu,
+            tg->blend_pipelines[i] = box_gpu_compute_pipeline_hold(gpu,
                 &(WGPUComputePipelineDescriptor){
                     .layout = box_gpu_tg_blend_layout(gpu, tg, format)->pipeline,
                     .compute = {
@@ -150,7 +150,7 @@ static WGPUComputePipeline box_gpu_tg_blend_pipeline(
         }
     }
 
-    result = tg->blend_pipelines[i];
+    result = box_gpu_pipeline_compute(tg->blend_pipelines[i]);
 done:
     return result;
 }
