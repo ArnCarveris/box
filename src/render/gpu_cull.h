@@ -219,27 +219,21 @@ void box_gpu_cull_upload(
 void box_gpu_cull_reset(
     box_gpu_t *gpu);
 
-/** Add a cull view of probe captures with a frustum, the cascade of their sun.
+/** Add the cull view of the cascade of the sun of probe captures, slot 0 cascade 0.
  *
- * It draws the batches of the scene with bake set, the shadow casters among them for a
- * cascade, tested against the frustum and, with pixels, the smallest projected size.
+ * It draws the shadow casters among the batches of the scene with bake set that the frustum
+ * of the cascade contains.
  *
  * @param gpu The backend
  * @param packet The packet
  * @param scene Scene of the captures
- * @param slot Slot that identifies the cull view
- * @param cascade 0 for the cascade, -1 for a face
- * @param view_proj World to clip space of the face or cascade
- * @param pixels Pixels per unit at w 1 of a face, 0 to test the frustum only
+ * @param view_proj World to clip space of the cascade
  */
-void box_gpu_cull_capture_add(
+void box_gpu_cull_capture_cascade_add(
     box_gpu_t *gpu,
     const box_render_packet_t *packet,
     ecs_entity_t scene,
-    int32_t slot,
-    int32_t cascade,
-    mat4 view_proj,
-    float pixels);
+    mat4 view_proj);
 
 /** Check whether a probe capture draws a batch.
  *

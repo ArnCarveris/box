@@ -965,12 +965,9 @@ typedef struct box_gpu_cull_view_t {
     int32_t cascade;                /**< Cascade of its shadow map, -1 for the view itself */
     int32_t first_draw;             /**< First of its draws */
     int32_t draw_count;             /**< Batches it draws */
-    int32_t group_index;            /**< Index of its cull group */
-    int32_t frustum;                /**< Its bit in the masks of the jobs of the group */
     uint32_t flags;                 /**< BOX_GPU_CULL_CASTERS, _SIZE, _HISTORY, _BAKE, _EMPTY */
     uint32_t counter;               /**< Index of its counters */
     box_gpu_hiz_t *hiz;             /**< Pyramid of a view that culls by occlusion, else NULL */
-    WGPUBindGroup group;            /**< History and pyramid, or the empty ones */
     bool report;                    /**< Its counts become the CullStatus, false for captures */
     int32_t skipped;                /**< Batches it does not draw by their bounds */
     int32_t skipped_untested;       /**< Instances of those without a job, which count as tested
@@ -1009,7 +1006,6 @@ typedef struct box_gpu_cull_draw_t {
 /** A dispatch of the cull pass: the parallel job of a batch of a group and phase, with the
  * frustums that draw it, or an ordered dispatch over the jobs of one instance page */
 typedef struct box_gpu_cull_dispatch_t {
-    int32_t group;                  /**< Index of its cull group */
     uint32_t buffer;                /**< Handle of the instance page */
     uint32_t groups;                /**< Workgroups to dispatch */
     bool ordered;                   /**< One invocation per job keeps the order of its slots */

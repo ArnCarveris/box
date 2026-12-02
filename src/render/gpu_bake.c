@@ -1515,8 +1515,8 @@ static void box_gpu_bake_chunk_capture(
     box_gpu_bake_params(gpu, b, pass, probes, count);
     if (caster) {
         box_gpu_cull_reset(gpu);
-        box_gpu_cull_capture_add(gpu, packet, pass->scene, 0, 0,
-            ECS_CONST_CAST(vec4*, cascade->matrix), 0);
+        box_gpu_cull_capture_cascade_add(gpu, packet, pass->scene,
+            ECS_CONST_CAST(vec4*, cascade->matrix));
         box_gpu_cull_upload(gpu);
     }
 
