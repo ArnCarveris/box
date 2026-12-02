@@ -70,7 +70,7 @@ extern "C" {
 #define BOX_FPS_SCRIPT_PATH "etc/fps/fps.flecs"
 
 /** Path of the managed script entity of BOX_FPS_SCRIPT_PATH */
-#define BOX_FPS_SCRIPT "box.fps.script"
+#define BOX_FPS_SCRIPT "box.fps.overlay.script"
 
 /** Path of the template of the script that the panel instantiates */
 #define BOX_FPS_TEMPLATE "box.fps.FpsWidget"

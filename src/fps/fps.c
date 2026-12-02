@@ -5,8 +5,9 @@
  * that opens and closes the panels, in a scene and view of their own, each an instance of a
  * template of etc/fps/fps.flecs.
  *
- * The script draws everything the panels show. C creates the scene, camera and view, places the
- * panels at the top right of the surface, loads the script and loads it again when it changes.
+ * The script draws everything the panels show. The Overlay of the module in box.ui creates the
+ * scene, camera, screen and view and loads the script; C opens the panels at the top right of
+ * the screen.
  *
  * C provides the data, every interval of a panel and only what changed: the summaries, the time
  * and column of every bar and the first column of their parent, which rotate the bars. The
@@ -17,14 +18,7 @@
 #include <box.h>
 #include "load.h"
 #include "gpu.h"
-#include "../app/watch.h"
 #include "../app/clock.h"
-
-/** Surface size in points the panel is placed in while the world has no Surface */
-#define BOX_FPS_DEFAULT_WIDTH (1280.0f)
-
-/** Surface height in points while the world has no Surface */
-#define BOX_FPS_DEFAULT_HEIGHT (720.0f)
 
 /** Frames the update system keeps running after a change, for content that follows it late */
 #define BOX_FPS_SETTLE (2)
@@ -62,27 +56,15 @@ typedef struct box_fps_panel_t {
 
 /** State of the panels of a world, owned by the module */
 typedef struct box_fps_t {
-    ecs_entity_t scope;         /**< Root entity of the content and the view */
-    ecs_entity_t view;          /**< View of the content while a panel is open */
-    ecs_entity_t root;          /**< Scene root of the content */
-    ecs_entity_t camera;        /**< Orthographic camera at one point per unit */
-    ecs_entity_t screen;        /**< Layout root that fills the surface */
+    ecs_entity_t overlay;       /**< Entity of the Overlay of box.ui that shows the panels */
+    ecs_entity_t screen;        /**< Screen of the overlay the panels are in, 0 for none */
+    int32_t loads;              /**< OverlayStatus.loads the panels were found for */
     box_fps_panel_t fps;        /**< The fps panel */
     box_fps_panel_t load;       /**< The load panel */
     box_fps_panel_t gpu;        /**< The GPU stats panel, which has no charts */
-    ecs_entity_t script;        /**< Managed script of etc/fps/fps.flecs, 0 before it loads */
-    char *path;                 /**< Path the script was found at, NULL before it loads */
-    int32_t watch;              /**< Id of the file watch kind of the script, 0 without box.app */
-    bool reload;                /**< The script changed on disk since the last update */
-    bool missing;               /**< The script was not found since a panel opened */
-    bool shown;                 /**< The content is shown */
-    bool relayout;              /**< The surface changed since the screen was sized */
-    bool dirty;                 /**< A panel singleton was set since the last update */
+    bool dirty;                 /**< A panel singleton or the overlay changed since the last
+                                 *   update */
     int32_t settle;             /**< Frames the update still runs after the last change */
-    ecs_entity_t surface;       /**< Surface the screen fills, 0 while the world has none */
-    float width;                /**< Surface width in points the screen was sized for */
-    float height;               /**< Surface height in points the screen was sized for */
-    ecs_query_t *surfaces;      /**< Entities with a Surface, which detects their changes */
 } box_fps_t;
 
 /** Paths of the parents of the bars of the load panel, in the order of LoadSamples */
@@ -524,11 +506,60 @@ static void box_fps_samples_on_set(
     }
 }
 
-/** A panel singleton was set or removed: the update system opens and closes the panels again.
+/** Whether a panel singleton is open, closed when the event removes it.
+ *
+ * @param it Iterator of the observer of the event
+ * @param panel The open member of the singleton, NULL when there is none
+ * @param component The singleton
+ * @return Whether it is open
+ */
+static bool box_fps_panel_open(
+    const ecs_iter_t *it,
+    const bool *panel,
+    ecs_entity_t component)
+{
+    bool removed = it->event == EcsOnRemove && it->event_id == component;
+
+    return panel && *panel && !removed;
+}
+
+/** A panel singleton was set or removed: open the overlay while a panel is open, and let the
+ * update system open and close the panels again.
  *
  * @param it Iterator of the observer
  */
 static void box_fps_panel_on_set(
+    ecs_iter_t *it)
+{
+    ecs_world_t *world = it->world;
+    box_fps_t *fps = it->ctx;
+    const FpsPanel *f = ecs_singleton_get(world, FpsPanel);
+    const LoadPanel *l = ecs_singleton_get(world, LoadPanel);
+    const GpuPanel *g = ecs_singleton_get(world, GpuPanel);
+    const Overlay *o;
+    bool open = box_fps_panel_open(it, f ? &f->open : NULL, ecs_id(FpsPanel)) ||
+        box_fps_panel_open(it, l ? &l->open : NULL, ecs_id(LoadPanel)) ||
+        box_fps_panel_open(it, g ? &g->open : NULL, ecs_id(GpuPanel));
+    fps->dirty = true;
+    if (ecs_is_fini(world) || !ecs_is_alive(world, fps->overlay)) {
+        goto done;
+    }
+
+    o = ecs_get(world, fps->overlay, Overlay);
+    if (o && o->open != open) {
+        ecs_get_mut(world, fps->overlay, Overlay)->open = open;
+        ecs_modified(world, fps->overlay, Overlay);
+    }
+
+done:
+    return;
+}
+
+/** The OverlayStatus of the panels changed: the update system finds the panels again.
+ *
+ * @param it Iterator of the observer
+ */
+static void box_fps_overlay_on_set(
     ecs_iter_t *it)
 {
     box_fps_t *fps = it->ctx;
@@ -551,160 +582,6 @@ static void box_fps_load_on_set(
     }
 }
 
-/** The script of the panel changed on disk: load it again in the next update.
- *
- * @param world The world
- * @param ctx The panel state
- * @param owner The script entity
- */
-static void box_fps_script_changed(
-    ecs_world_t *world,
-    void *ctx,
-    ecs_entity_t owner)
-{
-    box_fps_t *fps = ctx;
-    (void)world;
-    if (owner == fps->script) {
-        fps->reload = true;
-    }
-}
-
-/** Load the script of the panel as a managed script in the root scope and watch its file.
- *
- * A missing file leaves the panel empty; it is looked for again the next time the panel opens.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_script_load(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    char *path = box_file_locate_cwd(BOX_FPS_SCRIPT_PATH);
-    box_file_stamp_t stamp;
-    ecs_entity_t scope, script;
-    const EcsScript *loaded;
-    if (!path) {
-        ecs_warn("box.fps: %s not found, the fps panel is empty", BOX_FPS_SCRIPT_PATH);
-        fps->missing = true;
-        goto done;
-    }
-
-    box_file_stamp(path, &stamp);
-    scope = ecs_set_scope(world, 0);
-    script = ecs_script(world, {
-        .entity = ecs_entity(world, { .name = BOX_FPS_SCRIPT }),
-        .filename = path
-    });
-    ecs_set_scope(world, scope);
-
-    loaded = script ? ecs_get(world, script, EcsScript) : NULL;
-    if (!loaded || !loaded->script || loaded->error) {
-        ecs_err("box.fps: failed to load %s", path);
-    }
-
-    fps->script = script;
-    fps->missing = false;
-    ecs_os_free(fps->path);
-    fps->path = path;
-    path = NULL;
-    if (fps->watch && script) {
-        box_file_watch_add(world, fps->watch, script, fps->path, &stamp);
-    }
-
-done:
-    ecs_os_free(path);
-}
-
-/** Load the script of the panel again from its file after it changed on disk.
- *
- * A script that fails keeps the entities of the last load that succeeded where flecs does.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_script_reload(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    box_file_stamp_t stamp;
-    ecs_entity_t scope;
-    box_file_stamp(fps->path, &stamp);
-    if (stamp.sec < 0) {
-        goto done;
-    }
-
-    scope = ecs_set_scope(world, 0);
-    if (ecs_script_reload(world, fps->script, NULL)) {
-        ecs_err("box.fps: failed to reload %s", fps->path);
-    }
-
-    ecs_set_scope(world, scope);
-    if (fps->watch) {
-        box_file_watch_add(world, fps->watch, fps->script, fps->path, &stamp);
-    }
-
-done:
-    return;
-}
-
-/** Load the script when it did not load yet, and load it again when it changed.
- *
- * A file that was not found is not looked for again until the panel opens again.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_script_sync(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    if (!fps->script && fps->missing) {
-        goto done;
-    }
-
-    if (!fps->script || !ecs_is_alive(world, fps->script)) {
-        if (fps->script && fps->watch) {
-            box_file_watch_clear(world, fps->watch, fps->script);
-        }
-
-        fps->script = 0;
-        fps->reload = false;
-        box_fps_panel_reset(&fps->fps);
-        box_fps_panel_reset(&fps->load);
-        box_fps_panel_reset(&fps->gpu);
-        box_fps_script_load(world, fps);
-    } else if (fps->reload) {
-        fps->reload = false;
-        box_fps_panel_reset(&fps->fps);
-        box_fps_panel_reset(&fps->load);
-        box_fps_panel_reset(&fps->gpu);
-        box_fps_script_reload(world, fps);
-    }
-
-done:
-    return;
-}
-
-/** Get the root entity of the content and the view, creating it when needed.
- *
- * @param world The world
- * @param fps The panel state
- * @return The root entity
- */
-static ecs_entity_t box_fps_scope(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    if (!fps->scope || !ecs_is_alive(world, fps->scope)) {
-        ecs_entity_t prev = ecs_set_scope(world, 0);
-        fps->scope = ecs_entity(world, { .name = BOX_FPS_SCOPE });
-        ecs_set_scope(world, prev);
-    }
-
-    return fps->scope;
-}
-
 /** Create a named element of the panel content.
  *
  * @param world The world
@@ -723,39 +600,6 @@ static ecs_entity_t box_fps_element(
     return result;
 }
 
-/** Create the scene, camera and screen of the content. A panel opens in the screen.
- *
- * The scene has SpatialIgnore: the bars cost no spatial update and picks pass through. The
- * screen keeps its children in order, so the fps panel stays above the load panel.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_build(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    fps->root = ecs_entity(world, { .name = "ui", .parent = box_fps_scope(world, fps) });
-    ecs_set(world, fps->root, Scene, {0});
-    ecs_add(world, fps->root, SpatialIgnore);
-    fps->camera = box_fps_element(world, fps->root, "camera");
-    ecs_set(world, fps->camera, Position, {0, 0, 100});
-    ecs_set(world, fps->camera, Camera, {
-        .fov = 60, .near_ = 0.1f, .far_ = 1000, .ortho = true, .ortho_height = 10,
-        .ortho_scale = 1
-    });
-
-    fps->screen = box_fps_element(world, fps->root, "screen");
-    ecs_add_id(world, fps->screen, EcsOrderedChildren);
-    ecs_set(world, fps->screen, Layout, {
-        .direction = DirectionColumn,
-        .padding = { BOX_FPS_MARGIN, BOX_FPS_MARGIN, BOX_FPS_MARGIN, BOX_FPS_MARGIN },
-        .spacing = BOX_FPS_MARGIN,
-        .h = AlignRight,
-        .v = VAlignTop
-    });
-}
-
 /** Make a panel an instance of its template of the script, which the script defines.
  *
  * A template that loaded again with a new entity is not on the panel anymore, so it is added
@@ -772,118 +616,6 @@ static void box_fps_template(
     if (tmpl && ecs_has(world, tmpl, EcsComponent) && !ecs_has_id(world, panel->entity, tmpl)) {
         ecs_add_id(world, panel->entity, tmpl);
     }
-}
-
-/** Find the size in points of the surface the panels show on: the first one that does not
- * render into a texture.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_measure(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    float w = BOX_FPS_DEFAULT_WIDTH, h = BOX_FPS_DEFAULT_HEIGHT;
-    ecs_entity_t surface = 0;
-    bool found = false;
-    ecs_iter_t it = ecs_query_iter(world, fps->surfaces);
-    int32_t i;
-    while (ecs_query_next(&it)) {
-        const Surface *s = ecs_field(&it, Surface, 0);
-        for (i = 0; i < it.count && !found; i ++) {
-            if (!s[i].texture) {
-                box_surface_point_size(&s[i],
-                    ecs_get(world, it.entities[i], SurfaceStatus), &w, &h);
-                surface = it.entities[i];
-                found = true;
-            }
-        }
-    }
-
-    if (surface != fps->surface || w != fps->width || h != fps->height) {
-        fps->surface = surface;
-        fps->width = w;
-        fps->height = h;
-        fps->relayout = true;
-    }
-}
-
-/** Make the screen fill the surface, or the default size without one.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_layout(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    if (fps->surface) {
-        ecs_set(world, fps->screen, LayoutFill, { fps->surface });
-    } else {
-        ecs_remove(world, fps->screen, LayoutFill);
-        ecs_set(world, fps->screen, LayoutItem, {
-            .width = { .mode = SizeModeFixed, .value = fps->width },
-            .height = { .mode = SizeModeFixed, .value = fps->height }
-        });
-    }
-
-    fps->relayout = false;
-}
-
-/** Show the content: load the script, build the scene and create its view, a view without
- * clear, lighting, culling or effects at BOX_VIEW_ORDER_FPS.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_show(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    fps->missing = false;
-    box_fps_script_sync(world, fps);
-    box_fps_build(world, fps);
-    fps->view = ecs_entity(world, { .name = "view", .parent = box_fps_scope(world, fps) });
-    ecs_set(world, fps->view, View, {
-        .camera = fps->camera,
-        .order = BOX_VIEW_ORDER_FPS
-    });
-    fps->shown = true;
-    fps->relayout = true;
-    fps->surface = 0;
-}
-
-/** Hide the content: delete its view and its scene with the panels, so closed panels cost
- * nothing. The script stays loaded.
- *
- * @param world The world
- * @param fps The panel state
- */
-static void box_fps_hide(
-    ecs_world_t *world,
-    box_fps_t *fps)
-{
-    if (fps->view && ecs_is_alive(world, fps->view)) {
-        ecs_delete(world, fps->view);
-    }
-
-    if (fps->root && ecs_is_alive(world, fps->root)) {
-        ecs_delete(world, fps->root);
-    }
-
-    fps->view = 0;
-    fps->root = 0;
-    fps->screen = 0;
-    fps->fps.entity = 0;
-    fps->load.entity = 0;
-    fps->gpu.entity = 0;
-    fps->shown = false;
-    fps->fps.refreshed = 0;
-    fps->load.refreshed = 0;
-    box_fps_panel_reset(&fps->fps);
-    box_fps_panel_reset(&fps->load);
-    box_fps_panel_reset(&fps->gpu);
 }
 
 /** Put the open panels of the screen in their order: the fps panel above the load panel above
@@ -976,24 +708,21 @@ static bool box_fps_panel_alive(
     return result;
 }
 
-/** Whether the update system has work: a panel singleton was set, the script changed on disk,
- * a change still settles, or, while the content is shown, an entity of it was deleted or a
- * surface changed.
+/** Whether the update system has work: a panel singleton or the overlay changed, a change
+ * still settles, or, while the panels are in a screen, an entity of them was deleted.
  *
  * @param world The world
  * @param fps The panel state
- * @return Whether the panels must be opened, closed, found or placed again
+ * @return Whether the panels must be opened, closed or found again
  */
 static bool box_fps_update_due(
     ecs_world_t *world,
     box_fps_t *fps)
 {
-    bool changed = fps->dirty || fps->reload;
-    if (fps->shown && !changed) {
-        changed = !ecs_is_alive(world, fps->view) || !ecs_is_alive(world, fps->root) ||
-            !ecs_is_alive(world, fps->screen) || !box_fps_panel_alive(world, &fps->fps) ||
-            !box_fps_panel_alive(world, &fps->load) || !box_fps_panel_alive(world, &fps->gpu) ||
-            ecs_query_changed(fps->surfaces);
+    bool changed = fps->dirty;
+    if (fps->screen && !changed) {
+        changed = !box_fps_panel_alive(world, &fps->fps) ||
+            !box_fps_panel_alive(world, &fps->load) || !box_fps_panel_alive(world, &fps->gpu);
     }
 
     if (changed) {
@@ -1009,8 +738,37 @@ static bool box_fps_update_due(
     return changed;
 }
 
-/** Open and close the panels from the FpsPanel, LoadPanel and GpuPanel singletons, keep their
- * script loaded and place them. The content is shown while a panel is open.
+/** Follow the content of the overlay: panels of another screen than the current one are gone,
+ * and a script that loaded again made new charts.
+ *
+ * @param fps The panel state
+ * @param s The OverlayStatus of the panels
+ */
+static void box_fps_overlay_sync(
+    box_fps_t *fps,
+    const OverlayStatus *s)
+{
+    if (s->screen != fps->screen) {
+        fps->screen = s->screen;
+        fps->fps.entity = 0;
+        fps->load.entity = 0;
+        fps->gpu.entity = 0;
+        fps->fps.refreshed = 0;
+        fps->load.refreshed = 0;
+        fps->gpu.refreshed = 0;
+        fps->loads = -1;
+    }
+
+    if (s->loads != fps->loads) {
+        fps->loads = s->loads;
+        box_fps_panel_reset(&fps->fps);
+        box_fps_panel_reset(&fps->load);
+        box_fps_panel_reset(&fps->gpu);
+    }
+}
+
+/** Open and close the panels from the FpsPanel, LoadPanel and GpuPanel singletons in the screen
+ * of the overlay, which is open while a panel is open.
  *
  * Returns at once unless box_fps_update_due: a frame in which nothing changed reads no
  * singleton, looks nothing up and writes nothing.
@@ -1025,46 +783,24 @@ static void BoxFpsUpdate(
     const FpsPanel *fps_panel;
     const LoadPanel *load_panel;
     const GpuPanel *gpu_panel;
-    bool fps_open, load_open, gpu_open, any;
+    const OverlayStatus *status;
     if (!box_fps_update_due(world, fps)) {
+        goto done;
+    }
+
+    status = ecs_get(world, fps->overlay, OverlayStatus);
+    box_fps_overlay_sync(fps, status);
+    if (!status->view) {
+        fps->settle = 0;
         goto done;
     }
 
     fps_panel = ecs_singleton_get(world, FpsPanel);
     load_panel = ecs_singleton_get(world, LoadPanel);
     gpu_panel = ecs_singleton_get(world, GpuPanel);
-    fps_open = fps_panel && fps_panel->open;
-    load_open = load_panel && load_panel->open;
-    gpu_open = gpu_panel && gpu_panel->open;
-    any = fps_open || load_open || gpu_open;
-    if (!any && fps->shown) {
-        box_fps_hide(world, fps);
-    }
-
-    if (!any) {
-        fps->settle = 0;
-        goto done;
-    }
-
-    if (fps->shown && (!ecs_is_alive(world, fps->view) || !ecs_is_alive(world, fps->root) ||
-        !ecs_is_alive(world, fps->screen)))
-    {
-        box_fps_hide(world, fps);
-    }
-
-    if (!fps->shown) {
-        box_fps_show(world, fps);
-    }
-
-    box_fps_script_sync(world, fps);
-    box_fps_panel_sync(world, fps, &fps->fps, fps_open);
-    box_fps_panel_sync(world, fps, &fps->load, load_open);
-    box_fps_panel_sync(world, fps, &fps->gpu, gpu_open);
-    box_fps_measure(world, fps);
-    if (fps->relayout) {
-        box_fps_layout(world, fps);
-    }
-
+    box_fps_panel_sync(world, fps, &fps->fps, fps_panel && fps_panel->open);
+    box_fps_panel_sync(world, fps, &fps->load, load_panel && load_panel->open);
+    box_fps_panel_sync(world, fps, &fps->gpu, gpu_panel && gpu_panel->open);
 done:
     return;
 }
@@ -1116,10 +852,8 @@ static void box_fps_free(
     ecs_world_t *world,
     void *ctx)
 {
-    box_fps_t *fps = ctx;
     (void)world;
-    ecs_os_free(fps->path);
-    ecs_os_free(fps);
+    ecs_os_free(ctx);
 }
 
 /** Export a color to the script as a constant of the module.
@@ -1232,6 +966,20 @@ void BoxFpsImport(
 
     fps->gpu.name = "gpu";
     fps->gpu.tmpl = BOX_GPU_TEMPLATE;
+    fps->overlay = ecs_entity(world, { .name = "overlay" });
+    ecs_set(world, fps->overlay, Overlay, {
+        .scope = ECS_CONST_CAST(char*, BOX_FPS_SCOPE),
+        .script = ECS_CONST_CAST(char*, BOX_FPS_SCRIPT_PATH),
+        .layout = {
+            .direction = DirectionColumn,
+            .padding = { BOX_FPS_MARGIN, BOX_FPS_MARGIN, BOX_FPS_MARGIN, BOX_FPS_MARGIN },
+            .spacing = BOX_FPS_MARGIN,
+            .h = AlignRight,
+            .v = VAlignTop
+        },
+        .order = BOX_VIEW_ORDER_FPS,
+        .pass_through = true
+    });
 
     ecs_atfini(world, box_fps_free, fps);
     ecs_singleton_add(world, FpsPanel);
@@ -1239,17 +987,17 @@ void BoxFpsImport(
     ecs_singleton_add(world, LoadPanel);
     ecs_singleton_add(world, LoadSamples);
     ecs_singleton_set(world, LoadSummary, {0});
-    fps->watch = box_file_watch_kind(world, "fps script", box_fps_script_changed, fps);
-
     fps->dirty = true;
-    fps->surfaces = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Surfaces" }),
-        .terms = {
-            { .id = ecs_id(Surface), .inout = EcsIn },
-            { .id = ecs_id(SurfaceStatus), .inout = EcsIn, .oper = EcsOptional }
-        },
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryDetectChanges
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OverlayOnSet" }),
+        .query.terms = {{
+            .id = ecs_id(OverlayStatus),
+            .src.id = fps->overlay,
+            .inout = EcsInOutNone
+        }},
+        .events = { EcsOnSet },
+        .callback = box_fps_overlay_on_set,
+        .ctx = fps
     });
 
     ecs_observer(world, {
@@ -1317,7 +1065,7 @@ void BoxFpsImport(
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "Update" }),
-        .phase = EcsOnLoad,
+        .phase = EcsPostLoad,
         .run = BoxFpsUpdate,
         .ctx = fps,
         .immediate = true
