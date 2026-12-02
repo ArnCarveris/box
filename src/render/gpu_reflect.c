@@ -503,9 +503,9 @@ bool box_render_gpu_read_reflection(
         goto done;
     }
 
-    result = box_gpu_read_rgba16f(gpu, c->texture,
+    result = box_gpu_read_texture(gpu, c->texture, 0,
         (WGPUOrigin3D){ 0, 0, slot * BOX_GPU_REFLECT_FACES + face }, c->resolution,
-        c->resolution, out);
+        c->resolution, WGPUTextureFormat_RGBA16Float, out);
 done:
 
     return result;
@@ -532,40 +532,6 @@ bool box_render_gpu_read_reflection_sh(
         (uint32_t)BOX_GPU_PROBE_SIZE, out);
 done:
     return result;
-}
-
-#else
-
-bool box_render_gpu_read_reflection(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)texture;
-    (void)slot;
-    (void)face;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_reflection_sh(
-    ecs_world_t *world,
-    uint32_t texture,
-    uint32_t slot,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)texture;
-    (void)slot;
-    (void)out;
-
-    return false;
 }
 
 #endif

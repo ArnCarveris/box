@@ -1,12 +1,14 @@
 /**
  * @file render/gpu_inspect.c
  * @brief Readbacks of the webgpu backend that inspect its state from the main thread: the
- * shared preamble of every box_render_gpu_read_* and the readbacks only tests call, the casters
- * a shadow tile kept, the levels of a depth pyramid, the atmosphere LUTs, a compute shader that
- * samples a terrain and the blades of a Grass.
+ * shared preamble of every box_render_gpu_read_*, the blocking buffer and texture reads they
+ * use, the readbacks only tests call (buffers, the casters a shadow tile kept, the levels of a
+ * depth pyramid, the atmosphere LUTs, a compute shader that samples a terrain and the blades of a
+ * Grass) and the stubs of the read API for builds without the webgpu backend.
  */
 
 #include "gpu.h"
+#include "../app/load.h"
 #include "gpu_cull.h"
 #include "gpu_grass.h"
 #include "preprocess.h"
@@ -14,9 +16,16 @@
 #include "gpu_draw.h"
 #include "packet_atmosphere.h"
 #include "render_test.h"
+#include "environment.h"
 #include "gpu_terrain.h"
 
 #ifdef BOX_RENDER_WGPU
+
+/** Outcome of mapping a readback buffer */
+typedef struct box_gpu_read_t {
+    bool done;                  /**< The map callback ran */
+    WGPUMapAsyncStatus status;  /**< Status the callback reported */
+} box_gpu_read_t;
 
 box_gpu_t* box_gpu_inspect(
     ecs_world_t *world,
@@ -38,45 +47,173 @@ done:
     return result;
 }
 
-bool box_gpu_read_rgba16f(
+/** Record the outcome of a map request.
+ *
+ * @param status Outcome of the request
+ * @param message Error text
+ * @param userdata1 The box_gpu_read_t to fill
+ * @param userdata2 Unused
+ */
+static void box_gpu_on_read(
+    WGPUMapAsyncStatus status,
+    WGPUStringView message,
+    void *userdata1,
+    void *userdata2)
+{
+    box_gpu_read_t *read = userdata1;
+    (void)message;
+    (void)userdata2;
+    read->status = status;
+    read->done = true;
+}
+
+/** Map a MapRead buffer, waiting for the map.
+ *
+ * @param gpu The backend
+ * @param staging The buffer, its copies submitted
+ * @param size Bytes to map from its start
+ * @return The mapped bytes, until the buffer is unmapped; NULL when the map failed
+ */
+static const void* box_gpu_map_wait(
+    box_gpu_t *gpu,
+    WGPUBuffer staging,
+    uint64_t size)
+{
+    box_gpu_read_t read = {0};
+    wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, (size_t)size, (WGPUBufferMapCallbackInfo){
+        .mode = WGPUCallbackMode_AllowSpontaneous,
+        .callback = box_gpu_on_read,
+        .userdata1 = &read
+    });
+    int32_t prev = box_load_wait();
+    while (!read.done) {
+        wgpuDevicePoll(gpu->device, true, NULL);
+    }
+
+    box_load_resume(prev);
+
+    return read.status == WGPUMapAsyncStatus_Success
+        ? wgpuBufferGetConstMappedRange(staging, 0, (size_t)size) : NULL;
+}
+
+bool box_gpu_read(
+    box_gpu_t *gpu,
+    WGPUBuffer buffer,
+    uint32_t offset,
+    uint32_t size,
+    void *out)
+{
+    WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
+        .size = size
+    });
+    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+    box_gpu_encoder_copy_buffer(encoder, buffer, offset, staging, 0, size);
+    box_gpu_submit(gpu, encoder);
+    const void *mapped = box_gpu_map_wait(gpu, staging, size);
+    if (mapped) {
+        ecs_os_memcpy(out, mapped, (ecs_size_t)size);
+        wgpuBufferUnmap(staging);
+    }
+
+    wgpuBufferRelease(staging);
+
+    return mapped != NULL;
+}
+
+bool box_gpu_read_texture(
     box_gpu_t *gpu,
     WGPUTexture texture,
+    uint32_t mip,
     WGPUOrigin3D origin,
     uint32_t width,
     uint32_t height,
+    WGPUTextureFormat format,
     float *out)
 {
-    uint32_t x, y, row = width * 4 * (uint32_t)sizeof(uint16_t);
+    bool half = format == WGPUTextureFormat_RGBA16Float;
+    uint32_t channels = format == WGPUTextureFormat_R32Float ? 1 : 4;
+    uint32_t row = width * channels * (half ? 2u : 4u), x, y;
     uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
+    ecs_assert(half || format == WGPUTextureFormat_R32Float ||
+        format == WGPUTextureFormat_RGBA32Float, ECS_INVALID_PARAMETER,
+        "box_gpu_read_texture reads RGBA16Float, R32Float and RGBA32Float");
+    WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
         .size = (uint64_t)stride * height
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_encoder_copy_texture_to_buffer(encoder,
         &(WGPUTexelCopyTextureInfo){
             .texture = texture,
+            .mipLevel = mip,
             .origin = origin,
             .aspect = WGPUTextureAspect_All
         },
         &(WGPUTexelCopyBufferInfo){
             .layout = { .bytesPerRow = stride, .rowsPerImage = height },
-            .buffer = buffer
+            .buffer = staging
         },
         &(WGPUExtent3D){ width, height, 1 });
     box_gpu_submit(gpu, encoder);
-    uint16_t *texels = ecs_os_malloc((ecs_size_t)(stride * height));
-    bool result = box_gpu_read(gpu, buffer, 0, stride * height, texels);
-    wgpuBufferRelease(buffer);
-    for (y = 0; result && y < height; y ++) {
-        const uint16_t *line = texels + (size_t)y * (stride / 2);
-        for (x = 0; x < width * 4; x ++) {
-            out[(size_t)y * width * 4 + x] = box_gpu_half_to_float(line[x]);
+    const uint8_t *mapped = box_gpu_map_wait(gpu, staging, (uint64_t)stride * height);
+    for (y = 0; mapped && y < height; y ++) {
+        const void *line = mapped + (size_t)y * stride;
+        float *dst = out + (size_t)y * width * channels;
+        if (half) {
+            for (x = 0; x < width * channels; x ++) {
+                dst[x] = box_gpu_half_to_float(((const uint16_t*)line)[x]);
+            }
+        } else {
+            ecs_os_memcpy(dst, line, (ecs_size_t)row);
         }
     }
 
-    ecs_os_free(texels);
+    if (mapped) {
+        wgpuBufferUnmap(staging);
+    }
 
+    wgpuBufferRelease(staging);
+
+    return mapped != NULL;
+}
+
+bool box_render_gpu_read_buffer(
+    ecs_world_t *world,
+    uint32_t handle,
+    uint32_t offset,
+    uint32_t size,
+    void *out)
+{
+    bool result = false;
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_buffer");
+    if (!gpu || !size || (offset | size) & 3) {
+        goto done;
+    }
+
+    box_gpu_buffer_t *b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, handle);
+    if (!b || (uint64_t)offset + size > b->size) {
+        goto done;
+    }
+
+    result = box_gpu_read(gpu, b->buffer, offset, size, out);
+done:
+    return result;
+}
+
+uint64_t box_render_gpu_buffer_size(
+    ecs_world_t *world,
+    uint32_t handle)
+{
+    uint64_t result = 0;
+    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_buffer_size");
+    if (!gpu) {
+        goto done;
+    }
+
+    const box_gpu_buffer_t *b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, handle);
+    result = b ? b->size : 0;
+done:
     return result;
 }
 
@@ -237,8 +374,7 @@ int32_t box_render_gpu_hiz_levels(
     int32_t result = 0;
     WGPUTexture texture = NULL;
     WGPUTextureView view = NULL;
-    WGPUBuffer buffer = NULL;
-    uint32_t l, offsets[BOX_GPU_HIZ_LEVELS], total = 0, at = 0;
+    uint32_t l, at = 0;
     box_gpu_t *gpu = width < 1 || height < 1
         ? NULL : box_gpu_inspect(world, "box_render_gpu_hiz_levels");
     if (!gpu || !gpu->cull.hiz_first || !gpu->cull.hiz_reduce) {
@@ -250,8 +386,6 @@ int32_t box_render_gpu_hiz_levels(
         uint32_t w = hiz->width >> l, h = hiz->height >> l;
         w = w ? w : 1;
         h = h ? h : 1;
-        offsets[l] = total;
-        total += ((w * 4 + 255) & ~255u) * h;
         at += w * h;
     }
 
@@ -268,51 +402,26 @@ int32_t box_render_gpu_hiz_levels(
         .sampleCount = 1
     });
     view = wgpuTextureCreateView(texture, NULL);
-    buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = total
-    });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     box_gpu_inspect_depth(gpu, encoder, (uint32_t)width, (uint32_t)height, depth, view);
     box_gpu_hiz_build(gpu, encoder, hiz, view);
+    box_gpu_submit(gpu, encoder);
+    at = 0;
     for (l = 0; l < hiz->levels; l ++) {
         uint32_t w = hiz->width >> l, h = hiz->height >> l;
         w = w ? w : 1;
         h = h ? h : 1;
-        box_gpu_encoder_copy_texture_to_buffer(encoder,
-            &(WGPUTexelCopyTextureInfo){ .texture = hiz->texture, .mipLevel = l },
-            &(WGPUTexelCopyBufferInfo){
-                .buffer = buffer,
-                .layout = {
-                    .offset = offsets[l],
-                    .bytesPerRow = (w * 4 + 255) & ~255u,
-                    .rowsPerImage = h
-                }
-            },
-            &(WGPUExtent3D){ w, h, 1 });
-    }
-
-    box_gpu_submit(gpu, encoder);
-    float *texels = ecs_os_malloc((ecs_size_t)total);
-    if (box_gpu_read(gpu, buffer, 0, total, texels)) {
-        at = 0;
-        for (l = 0; l < hiz->levels; l ++) {
-            uint32_t w = hiz->width >> l, h = hiz->height >> l, y;
-            w = w ? w : 1;
-            h = h ? h : 1;
-            for (y = 0; y < h; y ++) {
-                ecs_os_memcpy(&out[at], &texels[(offsets[l] + y * ((w * 4 + 255) & ~255u)) / 4],
-                    (ecs_size_t)(w * sizeof(float)));
-                at += w;
-            }
+        if (!box_gpu_read_texture(gpu, hiz->texture, l, (WGPUOrigin3D){0}, w, h,
+            WGPUTextureFormat_R32Float, &out[at]))
+        {
+            goto done;
         }
 
-        result = (int32_t)hiz->levels;
+        at += w * h;
     }
 
-    ecs_os_free(texels);
+    result = (int32_t)hiz->levels;
 done:
-    BOX_GPU_RELEASE(buffer, wgpuBufferRelease);
     BOX_GPU_RELEASE(view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(texture, wgpuTextureRelease);
 
@@ -344,7 +453,8 @@ bool box_render_gpu_read_atmosphere(
         goto done;
     }
 
-    result = box_gpu_read_rgba16f(gpu, texture, (WGPUOrigin3D){0}, width, height, out);
+    result = box_gpu_read_texture(gpu, texture, 0, (WGPUOrigin3D){0}, width, height,
+        WGPUTextureFormat_RGBA16Float, out);
 done:
     return result;
 }
@@ -601,6 +711,232 @@ bool box_render_gpu_grass_blades(
 {
     (void)world;
     (void)grass;
+    (void)out;
+
+    return false;
+}
+
+bool box_render_gpu_read_buffer(
+    ecs_world_t *world,
+    uint32_t handle,
+    uint32_t offset,
+    uint32_t size,
+    void *out)
+{
+    (void)world;
+    (void)handle;
+    (void)offset;
+    (void)size;
+    (void)out;
+
+    return false;
+}
+
+uint64_t box_render_gpu_buffer_size(
+    ecs_world_t *world,
+    uint32_t handle)
+{
+    (void)world;
+    (void)handle;
+
+    return 0;
+}
+
+bool box_render_gpu_read_ripple_flow(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)water;
+    (void)info;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_ripples(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)water;
+    (void)info;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_ripple_foam(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    box_render_ripples_read_t *info,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)water;
+    (void)info;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_planar(
+    ecs_world_t *world,
+    ecs_entity_t view,
+    int32_t slot,
+    int32_t *width,
+    int32_t *height,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)view;
+    (void)slot;
+    (void)width;
+    (void)height;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_spectrum(
+    ecs_world_t *world,
+    ecs_entity_t water,
+    int32_t cascade,
+    int32_t *resolution,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)water;
+    (void)cascade;
+    (void)resolution;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_spectrum_fft(
+    ecs_world_t *world,
+    int32_t resolution,
+    const float *in,
+    float *out)
+{
+    (void)world;
+    (void)resolution;
+    (void)in;
+    (void)out;
+
+    return false;
+}
+
+bool box_render_gpu_environment_state(
+    ecs_world_t *world,
+    uint32_t handle,
+    box_render_environment_state_t *out)
+{
+    (void)world;
+    (void)handle;
+    ecs_os_memset_t(out, 0, box_render_environment_state_t);
+
+    return false;
+}
+
+bool box_render_gpu_read_environment_sh(
+    ecs_world_t *world,
+    uint32_t handle,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    (void)world;
+    (void)handle;
+    (void)out;
+
+    return false;
+}
+
+bool box_render_gpu_read_environment(
+    ecs_world_t *world,
+    uint32_t handle,
+    uint32_t face,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)handle;
+    (void)face;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_reflection(
+    ecs_world_t *world,
+    uint32_t texture,
+    uint32_t slot,
+    uint32_t face,
+    float *out,
+    int32_t count)
+{
+    (void)world;
+    (void)texture;
+    (void)slot;
+    (void)face;
+    (void)out;
+    (void)count;
+
+    return false;
+}
+
+bool box_render_gpu_read_reflection_sh(
+    ecs_world_t *world,
+    uint32_t texture,
+    uint32_t slot,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    (void)world;
+    (void)texture;
+    (void)slot;
+    (void)out;
+
+    return false;
+}
+
+bool box_render_gpu_volume_bytes(
+    ecs_world_t *world,
+    uint32_t volume,
+    uint64_t *out)
+{
+    (void)world;
+    (void)volume;
+    (void)out;
+
+    return false;
+}
+
+bool box_render_gpu_read_volume_sh(
+    ecs_world_t *world,
+    uint32_t volume,
+    uint32_t buffer,
+    uint32_t probe,
+    float out[BOX_RENDER_SH_COEFFICIENTS][4])
+{
+    (void)world;
+    (void)volume;
+    (void)buffer;
+    (void)probe;
     (void)out;
 
     return false;

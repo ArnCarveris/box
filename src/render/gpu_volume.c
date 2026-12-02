@@ -577,34 +577,4 @@ done:
     return result;
 }
 
-#else
-
-bool box_render_gpu_volume_bytes(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint64_t *out)
-{
-    (void)world;
-    (void)volume;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_volume_sh(
-    ecs_world_t *world,
-    uint32_t volume,
-    uint32_t buffer,
-    uint32_t probe,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)volume;
-    (void)buffer;
-    (void)probe;
-    (void)out;
-
-    return false;
-}
-
 #endif

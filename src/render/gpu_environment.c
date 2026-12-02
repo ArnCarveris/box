@@ -601,8 +601,8 @@ bool box_render_gpu_read_environment(
         goto done;
     }
 
-    result = box_gpu_read_rgba16f(gpu, e->chain.texture, (WGPUOrigin3D){ 0, 0, face },
-        e->chain.resolution, e->chain.resolution, out);
+    result = box_gpu_read_texture(gpu, e->chain.texture, 0, (WGPUOrigin3D){ 0, 0, face },
+        e->chain.resolution, e->chain.resolution, WGPUTextureFormat_RGBA16Float, out);
 done:
 
     return result;
@@ -638,48 +638,6 @@ bool box_render_gpu_read_environment_sh(
 
     return e && e->processed &&
         box_gpu_read(gpu, e->chain.sh, 0, (uint32_t)BOX_GPU_PROBE_SIZE, out);
-}
-
-#else
-
-bool box_render_gpu_environment_state(
-    ecs_world_t *world,
-    uint32_t handle,
-    box_render_environment_state_t *out)
-{
-    (void)world;
-    (void)handle;
-    ecs_os_memset_t(out, 0, box_render_environment_state_t);
-
-    return false;
-}
-
-bool box_render_gpu_read_environment_sh(
-    ecs_world_t *world,
-    uint32_t handle,
-    float out[BOX_RENDER_SH_COEFFICIENTS][4])
-{
-    (void)world;
-    (void)handle;
-    (void)out;
-
-    return false;
-}
-
-bool box_render_gpu_read_environment(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t face,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)handle;
-    (void)face;
-    (void)out;
-    (void)count;
-
-    return false;
 }
 
 #endif

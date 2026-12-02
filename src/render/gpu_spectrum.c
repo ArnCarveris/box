@@ -550,60 +550,6 @@ void box_gpu_spectra_uniforms(
     ecs_os_memcpy_n(u->spectrum_c, r->c, uint32_t, 4);
 }
 
-/** Copy mip 0 of a layer of a texture array into memory as floats, four per texel.
- *
- * @param gpu The backend
- * @param texture The texture array
- * @param resolution Texels per side
- * @param layer The layer
- * @param out Receives four times resolution squared floats
- * @return Whether it was copied
- */
-static bool box_gpu_spectrum_copy(
-    box_gpu_t *gpu,
-    WGPUTexture texture,
-    uint32_t resolution,
-    uint32_t layer,
-    float *out)
-{
-    uint32_t row = resolution * 4 * (uint32_t)sizeof(uint16_t), x, z, c;
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * resolution
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    box_gpu_encoder_copy_texture_to_buffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = texture,
-            .mipLevel = 0,
-            .origin = { 0, 0, layer },
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = resolution },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ resolution, resolution, 1 });
-    box_gpu_submit(gpu, encoder);
-    uint16_t *texels = ecs_os_malloc((ecs_size_t)(stride * resolution));
-    bool result = box_gpu_read(gpu, buffer, 0, stride * resolution, texels);
-    wgpuBufferRelease(buffer);
-    for (z = 0; result && z < resolution; z ++) {
-        const uint16_t *line = texels + (size_t)z * (stride / sizeof(uint16_t));
-        for (x = 0; x < resolution; x ++) {
-            for (c = 0; c < 4; c ++) {
-                out[((size_t)z * resolution + x) * 4 + c] =
-                    box_gpu_half_to_float(line[x * 4 + c]);
-            }
-        }
-    }
-
-    ecs_os_free(texels);
-
-    return result;
-}
-
 bool box_render_gpu_read_spectrum(
     ecs_world_t *world,
     ecs_entity_t water,
@@ -635,7 +581,8 @@ bool box_render_gpu_read_spectrum(
         goto done;
     }
 
-    result = box_gpu_spectrum_copy(gpu, f->texture, f->resolution, (uint32_t)cascade, out);
+    result = box_gpu_read_texture(gpu, f->texture, 0, (WGPUOrigin3D){ 0, 0, (uint32_t)cascade },
+        f->resolution, f->resolution, WGPUTextureFormat_RGBA16Float, out);
 done:
     return result;
 }
@@ -673,44 +620,11 @@ bool box_render_gpu_spectrum_fft(
     box_gpu_spectrum_dispatch(gpu->spectra, pass, &f, false);
     box_gpu_compute_pass_end(pass);
     box_gpu_submit(gpu, encoder);
-    result = box_gpu_spectrum_copy(gpu, f.texture, (uint32_t)resolution, 0, out);
+    result = box_gpu_read_texture(gpu, f.texture, 0, (WGPUOrigin3D){0}, (uint32_t)resolution,
+        (uint32_t)resolution, WGPUTextureFormat_RGBA16Float, out);
     box_gpu_spectrum_release(&f);
 done:
     return result;
-}
-
-#else
-
-bool box_render_gpu_read_spectrum(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    int32_t cascade,
-    int32_t *resolution,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)cascade;
-    (void)resolution;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_spectrum_fft(
-    ecs_world_t *world,
-    int32_t resolution,
-    const float *in,
-    float *out)
-{
-    (void)world;
-    (void)resolution;
-    (void)in;
-    (void)out;
-
-    return false;
 }
 
 #endif

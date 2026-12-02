@@ -984,36 +984,18 @@ static bool box_gpu_ripples_read(
 
     uint32_t texel = what == BoxGpuRipplesReadFlow ? 4 : 1;
     uint32_t values = what == BoxGpuRipplesReadFlow ? 2 : 1, c;
-    uint32_t x, z, res = f->resolution, row = res * 4 * texel;
+    uint32_t x, z, res = f->resolution;
     if ((int64_t)res * res * values > count) {
         goto done;
     }
 
-    uint32_t stride = (row + BOX_GPU_ROW_ALIGN - 1) / BOX_GPU_ROW_ALIGN * BOX_GPU_ROW_ALIGN;
-    WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst,
-        .size = (uint64_t)stride * res
-    });
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    box_gpu_encoder_copy_texture_to_buffer(encoder,
-        &(WGPUTexelCopyTextureInfo){
-            .texture = what == BoxGpuRipplesReadFlow ? f->velocity
-                : what == BoxGpuRipplesReadFoam ? f->foam[f->current]
-                : f->textures[f->current],
-            .aspect = WGPUTextureAspect_All
-        },
-        &(WGPUTexelCopyBufferInfo){
-            .layout = { .bytesPerRow = stride, .rowsPerImage = res },
-            .buffer = buffer
-        },
-        &(WGPUExtent3D){ res, res, 1 });
-    box_gpu_submit(gpu, encoder);
-    texels = ecs_os_malloc((ecs_size_t)(stride * res));
-    result = box_gpu_read(gpu, buffer, 0, stride * res, texels);
-    wgpuBufferRelease(buffer);
+    texels = ecs_os_malloc_n(float, (int32_t)(res * res * texel));
+    result = box_gpu_read_texture(gpu, what == BoxGpuRipplesReadFlow ? f->velocity
+            : what == BoxGpuRipplesReadFoam ? f->foam[f->current] : f->textures[f->current],
+        0, (WGPUOrigin3D){0}, res, res,
+        texel == 4 ? WGPUTextureFormat_RGBA32Float : WGPUTextureFormat_R32Float, texels);
     for (z = 0; result && z < res; z ++) {
-        const float *line = texels + (size_t)((z + (uint32_t)f->origin[1]) % res) *
-            (stride / 4);
+        const float *line = texels + (size_t)((z + (uint32_t)f->origin[1]) % res) * res * texel;
         for (x = 0; x < res; x ++) {
             for (c = 0; c < values; c ++) {
                 out[((size_t)z * res + x) * values + c] =
@@ -1056,56 +1038,6 @@ bool box_render_gpu_read_ripple_flow(
     int32_t count)
 {
     return box_gpu_ripples_read(world, water, BoxGpuRipplesReadFlow, info, out, count);
-}
-
-#else
-
-bool box_render_gpu_read_ripple_flow(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_ripples(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
-}
-
-bool box_render_gpu_read_ripple_foam(
-    ecs_world_t *world,
-    ecs_entity_t water,
-    box_render_ripples_read_t *info,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)water;
-    (void)info;
-    (void)out;
-    (void)count;
-
-    return false;
 }
 
 #endif

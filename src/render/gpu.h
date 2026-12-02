@@ -921,22 +921,43 @@ box_gpu_t* box_gpu_inspect(
     ecs_world_t *world,
     const char *fn);
 
-/** Copy a region of one layer of an RGBA16Float texture into floats, waiting for the copy.
+/** Copy a range of a buffer into memory, waiting for the copy.
+ *
+ * @param gpu The backend
+ * @param buffer The buffer, with CopySrc usage
+ * @param offset Byte offset in the buffer, a multiple of 4
+ * @param size Bytes to copy, a multiple of 4
+ * @param out Receives the bytes
+ * @return Whether the bytes were copied
+ */
+bool box_gpu_read(
+    box_gpu_t *gpu,
+    WGPUBuffer buffer,
+    uint32_t offset,
+    uint32_t size,
+    void *out);
+
+/** Copy a region of one layer of a mip of a texture into floats, waiting for the copy: straight
+ * into a mappable buffer, converted from the format of the texels row by row.
  *
  * @param gpu The backend
  * @param texture The texture, with CopySrc usage
+ * @param mip The mip
  * @param origin Texel and layer of the region
  * @param width Width of the region
  * @param height Height of the region
- * @param out Receives width * height * 4 floats, row by row
+ * @param format Format of the texture: RGBA16Float, R32Float or RGBA32Float
+ * @param out Receives width * height floats per channel, texel by texel, row by row
  * @return Whether the texels were copied
  */
-bool box_gpu_read_rgba16f(
+bool box_gpu_read_texture(
     box_gpu_t *gpu,
     WGPUTexture texture,
+    uint32_t mip,
     WGPUOrigin3D origin,
     uint32_t width,
     uint32_t height,
+    WGPUTextureFormat format,
     float *out);
 
 /** Record a copy of a presented image into the readback buffer of its target.

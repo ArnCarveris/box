@@ -1,6 +1,6 @@
 /**
  * @file render/gpu_scatter.c
- * @brief Scatter pass of the webgpu backend and buffer readback.
+ * @brief Scatter pass of the webgpu backend.
  *
  * A scatter copies the changed instances of a segment of the change buffer into their slots
  * of an instance page with the engine compute shader etc/shaders/scatter.wgsl, so a frame
@@ -12,7 +12,6 @@
  */
 
 #include "gpu.h"
-#include "../app/load.h"
 #include "gpu_draw.h"
 #include "render_test.h"
 
@@ -23,12 +22,6 @@
 
 /** Largest workgroup count of one dispatch dimension */
 #define BOX_GPU_SCATTER_GROUPS_MAX (65535)
-
-/** Outcome of mapping a readback buffer */
-typedef struct box_gpu_read_t {
-    bool done;                  /**< The map callback ran */
-    WGPUMapAsyncStatus status;  /**< Status the callback reported */
-} box_gpu_read_t;
 
 void box_gpu_scatter_init(
     box_gpu_t *gpu)
@@ -206,131 +199,6 @@ done:
     gpu->pending.scattered += (int32_t)copied;
 
     return;
-}
-
-/** Record the outcome of a map request.
- *
- * @param status Outcome of the request
- * @param message Error text
- * @param userdata1 The box_gpu_read_t to fill
- * @param userdata2 Unused
- */
-static void box_gpu_on_read(
-    WGPUMapAsyncStatus status,
-    WGPUStringView message,
-    void *userdata1,
-    void *userdata2)
-{
-    box_gpu_read_t *read = userdata1;
-    (void)message;
-    (void)userdata2;
-    read->status = status;
-    read->done = true;
-}
-
-bool box_gpu_read(
-    box_gpu_t *gpu,
-    WGPUBuffer buffer,
-    uint32_t offset,
-    uint32_t size,
-    void *out)
-{
-    box_gpu_read_t read = {0};
-    WGPUBufferDescriptor desc = {
-        .usage = WGPUBufferUsage_MapRead | WGPUBufferUsage_CopyDst,
-        .size = size
-    };
-    WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &desc);
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    box_gpu_encoder_copy_buffer(encoder, buffer, offset, staging, 0, size);
-    box_gpu_submit(gpu, encoder);
-    wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, (WGPUBufferMapCallbackInfo){
-        .mode = WGPUCallbackMode_AllowSpontaneous,
-        .callback = box_gpu_on_read,
-        .userdata1 = &read
-    });
-    int32_t prev = box_load_wait();
-    while (!read.done) {
-        wgpuDevicePoll(gpu->device, true, NULL);
-    }
-
-    box_load_resume(prev);
-
-    if (read.status == WGPUMapAsyncStatus_Success) {
-        ecs_os_memcpy(out, wgpuBufferGetConstMappedRange(staging, 0, size), (ecs_size_t)size);
-        wgpuBufferUnmap(staging);
-    }
-
-    wgpuBufferRelease(staging);
-
-    return read.status == WGPUMapAsyncStatus_Success;
-}
-
-bool box_render_gpu_read_buffer(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t offset,
-    uint32_t size,
-    void *out)
-{
-    bool result = false;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_read_buffer");
-    if (!gpu || !size || (offset | size) & 3) {
-        goto done;
-    }
-
-    box_gpu_buffer_t *b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, handle);
-    if (!b || (uint64_t)offset + size > b->size) {
-        goto done;
-    }
-
-    result = box_gpu_read(gpu, b->buffer, offset, size, out);
-done:
-    return result;
-}
-
-uint64_t box_render_gpu_buffer_size(
-    ecs_world_t *world,
-    uint32_t handle)
-{
-    uint64_t result = 0;
-    box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_buffer_size");
-    if (!gpu) {
-        goto done;
-    }
-
-    const box_gpu_buffer_t *b = ecs_map_get_deref(&gpu->buffers, box_gpu_buffer_t, handle);
-    result = b ? b->size : 0;
-done:
-    return result;
-}
-
-#else
-
-bool box_render_gpu_read_buffer(
-    ecs_world_t *world,
-    uint32_t handle,
-    uint32_t offset,
-    uint32_t size,
-    void *out)
-{
-    (void)world;
-    (void)handle;
-    (void)offset;
-    (void)size;
-    (void)out;
-
-    return false;
-}
-
-uint64_t box_render_gpu_buffer_size(
-    ecs_world_t *world,
-    uint32_t handle)
-{
-    (void)world;
-    (void)handle;
-
-    return 0;
 }
 
 #endif

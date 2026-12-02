@@ -1010,33 +1010,11 @@ bool box_render_gpu_read_planar(
         goto done;
     }
 
-    result = box_gpu_read_rgba16f(gpu, img->color, (WGPUOrigin3D){0}, img->width, img->height,
-        out);
+    result = box_gpu_read_texture(gpu, img->color, 0, (WGPUOrigin3D){0}, img->width,
+        img->height, WGPUTextureFormat_RGBA16Float, out);
 done:
 
     return result;
-}
-
-#else
-
-bool box_render_gpu_read_planar(
-    ecs_world_t *world,
-    ecs_entity_t view,
-    int32_t slot,
-    int32_t *width,
-    int32_t *height,
-    float *out,
-    int32_t count)
-{
-    (void)world;
-    (void)view;
-    (void)slot;
-    (void)width;
-    (void)height;
-    (void)out;
-    (void)count;
-
-    return false;
 }
 
 #endif

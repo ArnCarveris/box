@@ -374,22 +374,6 @@ void box_gpu_compose(
 void box_gpu_instance_groups_release(
     box_gpu_buffer_t *b);
 
-/** Copy a range of a buffer into memory, waiting for the copy.
- *
- * @param gpu The backend
- * @param buffer The buffer, with CopySrc usage
- * @param offset Byte offset in the buffer, a multiple of 4
- * @param size Bytes to copy, a multiple of 4
- * @param out Receives the bytes
- * @return Whether the bytes were copied
- */
-bool box_gpu_read(
-    box_gpu_t *gpu,
-    WGPUBuffer buffer,
-    uint32_t offset,
-    uint32_t size,
-    void *out);
-
 #endif
 
 #endif
