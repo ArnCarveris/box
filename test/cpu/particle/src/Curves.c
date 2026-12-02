@@ -8,7 +8,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include <math.h>
-#include "simulate.h"
+#include "simulate_twin.h"
 
 /** Tolerance of the float comparisons */
 #define EPS (1e-5f)

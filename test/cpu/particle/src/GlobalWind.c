@@ -12,7 +12,7 @@
 #include "particles.h"
 #include "render_test.h"
 #include "wind.h"
-#include "simulate.h"
+#include "simulate_twin.h"
 
 /** Frame delta of the tests, a power of two so the clock is exact */
 #define DELTA (1.0f / 64.0f)

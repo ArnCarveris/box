@@ -8,7 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include <string.h>
-#include "simulate.h"
+#include "simulate_twin.h"
 #include "mesh_cache.h"
 
 /** Draws each shape test checks */
