@@ -1060,7 +1060,7 @@ static bool box_pick_view_ray(
         ray->max_distance = glm_vec3_distance(far_point, ray->origin);
     }
 
-    ray->scene = box_render_scene_of(world, camera);
+    ray->scene = box_view_scene_of(world, camera);
     result = glm_vec3_norm(ray->dir) > 0;
 done:
     return result;

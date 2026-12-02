@@ -386,7 +386,7 @@ static void BoxRenderExtractSpectrum(
         for (i = 0; i < qit.count; i ++) {
             const WaterSpectrum *s = self ? &spectra[i] : spectra;
             ecs_entity_t water = self ? qit.entities[i] : ecs_field_src(&qit, 0);
-            ecs_entity_t scene = box_render_scene_field(&qit, 2, i);
+            ecs_entity_t scene = box_view_scene_field(&qit, 2, i);
             if (!(box_render_scene_features(world, scene) & BOX_RENDER_FEATURE_WATER)) {
                 continue;
             }

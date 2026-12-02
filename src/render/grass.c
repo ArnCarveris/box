@@ -109,7 +109,7 @@ static void box_render_grass(
     ecs_os_memset_t(&out, 0, box_render_grass_t);
     out.grass = e;
     out.terrain = g.terrain;
-    out.scene = box_render_scene_of(world, e);
+    out.scene = box_view_scene_of(world, e);
     if (g.terrain) {
         if (!box_render_grass_terrain(world, g.terrain, &out)) {
             goto done;

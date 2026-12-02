@@ -702,7 +702,7 @@ static ecs_entity_t box_impostor_scene(
     ecs_world_t *world,
     ecs_entity_t source)
 {
-    ecs_entity_t scene = box_render_scene_of(world, source);
+    ecs_entity_t scene = box_view_scene_of(world, source);
     const Scene *from = scene ? ecs_get(world, scene, Scene) : ecs_singleton_get(world, Scene);
     Scene features = {0};
     if (from) {

@@ -176,7 +176,7 @@ static void box_draws_text_key(
     const BackFaceMode *back_face = ecs_get(world, e, BackFaceMode);
     bool fading = ecs_has_id(world, e, TransitionOpacity);
     ecs_os_memset_t(key, 0, box_draw_key_t);
-    key->scene = box_render_scene_of(world, e);
+    key->scene = box_view_scene_of(world, e);
     key->mesh = d->text_mesh;
     key->pipeline = BOX_RENDER_SHADER_SHAPE2D;
     key->blend = box_draws_blend(ecs_get(world, e, BlendMode), fading ? 0.0f : alpha, false);

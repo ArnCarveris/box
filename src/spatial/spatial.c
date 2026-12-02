@@ -559,7 +559,7 @@ static void box_spatial_refresh(
     bool indexed = t && box_spatial_local(world, cache, e, l_min, l_max, &ui);
     if (indexed) {
         box_spatial_world_bounds(l_min, l_max, t, min, max);
-        scene = rescope ? box_render_scene_of(world, e) : p->scene;
+        scene = rescope ? box_view_scene_of(world, e) : p->scene;
         dynamic = ecs_has_id(world, e, DynamicTransform);
     }
 

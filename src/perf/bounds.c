@@ -44,7 +44,7 @@ int32_t box_perf_bounds(
     vec3 max)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    ecs_entity_t scene = camera ? box_render_scene_of(world, camera) : 0;
+    ecs_entity_t scene = camera ? box_view_scene_of(world, camera) : 0;
     int32_t result = 0;
     ecs_query_t *q;
     ecs_iter_t it;
@@ -74,7 +74,7 @@ int32_t box_perf_bounds(
                 box_transform_world(world, it.entities[i], &buf) : &wt[i];
             const box_mesh_t *mesh = box_mesh_cache_get(cache, shape[i].mesh);
             vec3 a, b, lo, hi;
-            if (!mesh || box_render_scene_field(&it, 2, i) != scene) {
+            if (!mesh || box_view_scene_field(&it, 2, i) != scene) {
                 continue;
             }
 

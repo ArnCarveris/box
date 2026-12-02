@@ -708,7 +708,7 @@ static void box_chunk_foci(
 {
     int32_t count = ecs_vec_count(foci), i, own = 0;
     const box_chunk_focus_t *src = ecs_vec_first_t(foci, box_chunk_focus_t);
-    ecs_entity_t scene = box_world_scene_of(world, grid);
+    ecs_entity_t scene = box_view_scene_of(world, grid);
     for (i = 0; i < count; i ++) {
         own += src[i].scene == scene;
     }

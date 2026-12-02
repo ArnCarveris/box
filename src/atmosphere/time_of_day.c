@@ -364,7 +364,7 @@ static ecs_entity_t box_tod_first(
     while (!result && ecs_query_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count && !result; i ++) {
-            if (it.entities[i] != skip && box_render_scene_field(&it, 1, i) == scene) {
+            if (it.entities[i] != skip && box_view_scene_field(&it, 1, i) == scene) {
                 result = it.entities[i];
                 if (out) {
                     ecs_os_memcpy(out, ECS_OFFSET(ecs_field_w_size(&it, size, 0), size * i),
@@ -399,7 +399,7 @@ static void box_tod_lights(
     ecs_entity_t *sun,
     ecs_entity_t *moon)
 {
-    ecs_entity_t scene = box_render_scene_of(world, e);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     Atmosphere atmos = {0};
     *sun = t->sun;
     *moon = t->moon;

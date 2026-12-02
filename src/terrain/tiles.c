@@ -1029,7 +1029,7 @@ int32_t box_terrain_foci(
     double *heights)
 {
     box_world_focus_t foci[BOX_TERRAIN_FOCI];
-    ecs_entity_t scene = box_world_scene_of(world, e);
+    ecs_entity_t scene = box_view_scene_of(world, e);
     int32_t count = box_world_focus(world, foci, BOX_TERRAIN_FOCI), i, result = 0;
     count = count < BOX_TERRAIN_FOCI ? count : BOX_TERRAIN_FOCI;
     for (i = 0; i < count; i ++) {
@@ -1319,7 +1319,7 @@ static box_terrain_tiles_t* box_terrain_tiles_of(
     }
 
     if (!result->container || !ecs_is_alive(world, result->container)) {
-        ecs_entity_t scene = box_world_scene_of(world, e);
+        ecs_entity_t scene = box_view_scene_of(world, e);
         if (ecs_vec_count(&result->list)) {
             while (ecs_vec_count(&result->list)) {
                 box_terrain_tile_drop(world, ctx, result, ecs_vec_count(&result->list) - 1,

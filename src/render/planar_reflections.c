@@ -203,7 +203,7 @@ static void box_planar_collect(
             glm_vec3_normalize(normal);
             box_planar_entry_t *e = ecs_vec_append_t(NULL, &l->entries, box_planar_entry_t);
             e->entity = it.entities[i];
-            e->scene = box_render_scene_field(&it, 2, i);
+            e->scene = box_view_scene_field(&it, 2, i);
             glm_vec3_copy(normal, e->plane.plane);
             box_dvec3_rel(t->position, origin, at);
             e->plane.plane[3] = -glm_vec3_dot(normal, at);

@@ -571,7 +571,7 @@ static void box_lights_collect(
             const WorldTransform *transform = box_transform_world_field(
                 world, &it, transforms, i, &buf);
             const Rgb *rgb = colors ? &colors[i * color_step] : NULL;
-            ecs_entity_t member = box_render_scene_field(&it, 3, i);
+            ecs_entity_t member = box_view_scene_field(&it, 3, i);
             if (!s || member != scene) {
                 scene = member;
                 s = box_lights_ensure(l, scene);
@@ -625,7 +625,7 @@ static void box_lights_collect_atmospheres(
             const Atmosphere *values = ecs_field(&it, Atmosphere, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
                 box_light_atmos_t *a = &s->atmos;
                 if (!a->entity) {
                     a->entity = it.entities[i];
@@ -656,7 +656,7 @@ static void box_lights_collect_times(
             const TimeOfDay *values = ecs_field(&it, TimeOfDay, 0);
             int32_t i;
             for (i = 0; i < it.count; i ++) {
-                box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+                box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
                 if (!s->tod.entity) {
                     s->tod.entity = it.entities[i];
                     s->tod.sun = values[i].sun;
@@ -836,7 +836,7 @@ static void box_lights_collect_ambient(
         const AmbientLight *a = ecs_field(&it, AmbientLight, 0);
         int32_t i, c;
         for (i = 0; i < it.count; i ++) {
-            box_light_scene_t *s = box_lights_ensure(l, box_render_scene_field(&it, 1, i));
+            box_light_scene_t *s = box_lights_ensure(l, box_view_scene_field(&it, 1, i));
             const uint8_t sky[3] = { a[i].sky.r, a[i].sky.g, a[i].sky.b };
             const uint8_t ground[3] = { a[i].ground.r, a[i].ground.g, a[i].ground.b };
             float intensity = glm_max(a[i].intensity, 0.0f);
@@ -862,7 +862,7 @@ static void box_lights_collect_bakes(
     while (ecs_query_next(&it)) {
         int32_t i;
         for (i = 0; i < it.count; i ++) {
-            box_lights_ensure(l, box_render_scene_field(&it, 1, i))->baking = true;
+            box_lights_ensure(l, box_view_scene_field(&it, 1, i))->baking = true;
         }
     }
 }
@@ -1204,7 +1204,7 @@ static void box_lights_collect_atlases(
     while (ecs_query_next(&it)) {
         const ShadowAtlas *values = ecs_field(&it, ShadowAtlas, 0);
         for (i = 0; i < it.count; i ++) {
-            int32_t index = box_lights_find(l, box_render_scene_field(&it, 1, i));
+            int32_t index = box_lights_find(l, box_view_scene_field(&it, 1, i));
             box_light_scene_t *s = index != -1
                 ? ecs_vec_get_t(&l->scenes, box_light_scene_t, index)
                 : NULL;

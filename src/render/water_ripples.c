@@ -319,7 +319,7 @@ static void box_ripples_sources(
 
             box_ripple_entry_t *e = ecs_vec_append_t(NULL, &l->entries, box_ripple_entry_t);
             ecs_os_memset_t(e, 0, box_ripple_entry_t);
-            e->scene = box_render_scene_field(&it, 2, i);
+            e->scene = box_view_scene_field(&it, 2, i);
             for (k = 0; k < 3; k ++) {
                 e->to[k] = t->position[k];
                 e->from[k] = known ? m->position[k] : e->to[k];
@@ -546,7 +546,7 @@ static void box_ripples_push_flows(
             const ShapeMesh *shape = shape_self ? &shapes[i] : shapes;
             box_ripple_candidate_t c;
             float y;
-            if (box_render_scene_field(&it, 4, i) != rec->scene ||
+            if (box_view_scene_field(&it, 4, i) != rec->scene ||
                 !isfinite(flow->velocity[0]) || !isfinite(flow->velocity[1]))
             {
                 continue;
@@ -868,7 +868,7 @@ static void BoxRenderExtractRipples(
         const WorldTransform *transforms = ecs_field(&fit, WorldTransform, 2);
         for (i = 0; i < fit.count; i ++) {
             const WaterRipples *r = &ripples[i];
-            ecs_entity_t scene = box_render_scene_field(&fit, 3, i);
+            ecs_entity_t scene = box_view_scene_field(&fit, 3, i);
             if (!isfinite(r->size) || r->size <= 0.0f ||
                 !(box_render_scene_features(world, scene) & BOX_RENDER_FEATURE_WATER))
             {

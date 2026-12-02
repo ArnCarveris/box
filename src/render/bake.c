@@ -1649,7 +1649,7 @@ static void BoxRenderExtractBake(
         const LightBake *bakes = ecs_field(&qit, LightBake, 0);
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
-            box_bake_volume_t *v = box_bake_ensure(b, box_render_scene_field(&qit, 1, row));
+            box_bake_volume_t *v = box_bake_ensure(b, box_view_scene_field(&qit, 1, row));
             if (v->seen) {
                 continue;
             }

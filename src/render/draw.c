@@ -740,7 +740,7 @@ static ecs_entity_t box_draws_scene(
     const ecs_table_t *table = ecs_get_table(world, e);
     ecs_entity_t result = d->scene_of;
     if (!table || table != d->scene_table) {
-        result = box_render_scene_of(world, e);
+        result = box_view_scene_of(world, e);
         bool shared = table && !ecs_table_has_id(world, table, ecs_id(Scene)) &&
             !ecs_table_has_id(world, table, ecs_id(EcsParent));
         d->scene_table = shared ? table : NULL;
@@ -782,7 +782,7 @@ static void BoxDrawsOnLightBake(
     box_render_draws_t *d = it->ctx;
     int32_t i, b, s;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        ecs_entity_t scene = box_render_scene_of(it->world, it->entities[i]);
+        ecs_entity_t scene = box_view_scene_of(it->world, it->entities[i]);
         for (b = 0; b < ecs_vec_count(&d->batches); b ++) {
             box_draw_batch_t *batch = box_draws_batch(d, b);
             if (!batch->alive || batch->key.scene != scene || batch->key.atlas ||

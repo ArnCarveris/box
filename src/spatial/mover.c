@@ -544,7 +544,7 @@ static void box_spatial_mover_refit(
         enabled += !members[i].disabled;
     }
 
-    box_spatial_mover_leaf(index, m, mover, box_render_scene_of(world, m->entity));
+    box_spatial_mover_leaf(index, m, mover, box_view_scene_of(world, m->entity));
     box_spatial_item(box_spatial_scene(index, m->scene), m->item)->disabled = !enabled;
 done:
     return;

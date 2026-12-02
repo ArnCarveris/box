@@ -223,7 +223,7 @@ static int32_t box_ui_collect(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             bool keep = scope ? box_ui_below(world, e, scope) :
-                box_render_scene_of(world, e) == scene;
+                box_view_scene_of(world, e) == scene;
             if (keep && shown && e != focused) {
                 keep = !box_render_clip_hides(world, e);
             }
@@ -296,7 +296,7 @@ static ecs_entity_t box_ui_step_first(
         }
 
         int32_t n = box_ui_collect(
-            world, st->scopes, 0, box_render_scene_of(world, camera), false, 0, &scopes);
+            world, st->scopes, 0, box_view_scene_of(world, camera), false, 0, &scopes);
         for (s = 0; s < n && !result; s ++) {
             result = box_ui_step_in(world, st, ecs_vec_get_t(&scopes, ecs_entity_t, s)[0], back);
         }

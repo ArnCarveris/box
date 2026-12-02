@@ -289,7 +289,7 @@ static void box_atmos_collect(
         const Atmosphere *values = ecs_field(&it, Atmosphere, 0);
         int32_t i;
         for (i = 0; i < it.count; i ++) {
-            ecs_entity_t scene = box_render_scene_field(&it, 1, i);
+            ecs_entity_t scene = box_view_scene_field(&it, 1, i);
             box_atmos_scene_t *s = box_atmos_find(a, scene);
             box_render_atmosphere_desc_t key;
             if ((s && s->seen) || box_atmos_error(&values[i])) {
@@ -392,7 +392,7 @@ static void box_atmos_collect_clouds(
     while (ecs_query_next(&it)) {
         const CloudLayer *values = ecs_field(&it, CloudLayer, 0);
         for (i = 0; i < it.count; i ++) {
-            box_atmos_scene_t *s = box_atmos_find(a, box_render_scene_field(&it, 1, i));
+            box_atmos_scene_t *s = box_atmos_find(a, box_view_scene_field(&it, 1, i));
             if (s && s->seen) {
                 box_atmos_cloud_add(a, s, it.entities[i], &values[i]);
             }
@@ -507,7 +507,7 @@ static void box_atmos_collect_planets(
                 box_atmos_planet_medium(&values[i], &medium);
                 box_atmos_desc(&medium, &key);
                 l->seen = true;
-                l->scene = box_render_scene_field(&it, 2, i);
+                l->scene = box_view_scene_field(&it, 2, i);
                 l->value = values[i];
                 WorldTransform buf;
                 const WorldTransform *t = box_transform_world_field(

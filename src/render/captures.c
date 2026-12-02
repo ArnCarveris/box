@@ -206,7 +206,7 @@ static int box_render_capture_camera(
     transform = box_transform_world(world, d->camera, &buf);
     v->camera = d->camera;
     v->camera_data = *data;
-    v->scene = box_render_scene_of(world, d->camera);
+    v->scene = box_view_scene_of(world, d->camera);
     if (!source) {
         v->features = box_render_view_features(world, v->scene, NULL);
         v->scene_features = box_render_scene_features(world, v->scene);

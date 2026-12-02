@@ -874,7 +874,7 @@ static void box_reflect_bakes(
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
             const ReflectionBake *bake = &bakes[row];
-            box_reflect_scene_t *s = box_reflect_ensure(r, box_render_scene_field(&qit, 1, row));
+            box_reflect_scene_t *s = box_reflect_ensure(r, box_view_scene_field(&qit, 1, row));
             if (s->seen) {
                 continue;
             }
@@ -961,7 +961,7 @@ static void box_reflect_probes(
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
-            box_reflect_scene_t *s = box_reflect_find(r, box_render_scene_field(&qit, 2, row));
+            box_reflect_scene_t *s = box_reflect_find(r, box_view_scene_field(&qit, 2, row));
             if (!s) {
                 continue;
             }

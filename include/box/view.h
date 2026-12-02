@@ -400,6 +400,29 @@ int box_view_compare(
     int32_t order_b,
     ecs_entity_t b);
 
+/** Get the scene an entity belongs to from the cached scene membership query.
+ *
+ * @param world The world
+ * @param e The entity
+ * @return The entity when it has Scene, else its nearest ancestor with Scene, 0 for the
+ * default scene
+ */
+ecs_entity_t box_view_scene_of(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
+/** Get the scene of an entity of a query result with an optional Scene(self|up) term.
+ *
+ * @param it The iterator
+ * @param field Index of the Scene field
+ * @param row Row of the entity in the result
+ * @return The entity when it has Scene, else the source of the field, 0 for the default scene
+ */
+ecs_entity_t box_view_scene_field(
+    const ecs_iter_t *it,
+    int8_t field,
+    int32_t row);
+
 /** Register the box.view module.
  *
  * View gets a constructor that enables lighting, baked lighting, reflections, the depth prepass,

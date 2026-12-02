@@ -1706,7 +1706,7 @@ static void BoxRenderExtractParticles(
             };
             stats.emitters ++;
             box_particles_emitter(world, s, p, qit.entities[i], &emitters[i], t,
-                box_render_scene_field(&qit, 2, i), playbacks ? &playbacks[i] : NULL,
+                box_view_scene_field(&qit, 2, i), playbacks ? &playbacks[i] : NULL,
                 curves ? &curves[curves_shared ? 0 : i] : NULL,
                 timelines ? &timelines[timelines_shared ? 0 : i] : NULL,
                 motions ? &motions[motions_shared ? 0 : i] : NULL,

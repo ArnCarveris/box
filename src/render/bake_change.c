@@ -272,7 +272,7 @@ static void box_bake_record(
     if (!c->old && removed && ecs_has(world, e, WorldTransform) &&
         box_bake_shape_bounds(world, e, c->min, c->max))
     {
-        c->scene = box_render_scene_of(world, e);
+        c->scene = box_view_scene_of(world, e);
         c->old = true;
     }
 }

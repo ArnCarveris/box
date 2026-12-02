@@ -62,7 +62,7 @@ static void box_cmd_fit_collect(
     box_cmd_fit_content_t *content)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
-    ecs_entity_t scene = box_render_scene_of(world, camera);
+    ecs_entity_t scene = box_view_scene_of(world, camera);
     ecs_iter_t it = ecs_each(world, ShapeMesh);
     while (ecs_each_next(&it)) {
         int32_t i, c;
@@ -75,7 +75,7 @@ static void box_cmd_fit_collect(
         for (i = 0; i < it.count; i ++) {
             ecs_entity_t e = it.entities[i];
             vec3 corners[8];
-            if (box_render_scene_of(world, e) != scene || box_cmd_fit_held(world, e, camera) ||
+            if (box_view_scene_of(world, e) != scene || box_cmd_fit_held(world, e, camera) ||
                 !box_cmd_render_corners(world, cache, e, corners))
             {
                 continue;

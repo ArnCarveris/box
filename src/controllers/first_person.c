@@ -300,7 +300,7 @@ static void box_first_person_body(
     float step = fp->step;
     *body = (box_controller_body_t){
         .entity = e,
-        .scene = box_render_scene_of(world, e),
+        .scene = box_view_scene_of(world, e),
         .radius = fp->radius,
         .height = height + BOX_FIRST_PERSON_HEAD,
         .step = walking ? step : 0,

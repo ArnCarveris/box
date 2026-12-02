@@ -409,7 +409,7 @@ static void box_render_extract_view(
     v->order = view->order;
     v->camera = camera;
     v->parent = ecs_get_parent(world, e);
-    v->scene = box_render_scene_of(world, camera);
+    v->scene = box_view_scene_of(world, camera);
     v->camera_data = *data;
     v->clear = view->clear;
     v->debug = view->debug;
@@ -575,7 +575,6 @@ void BoxRenderImport(
     });
 
     box_render_transitions_init(world);
-    box_render_scenes_init(world);
     box_render_captures_init(world);
     box_render_impostors_init(world);
     box_render_textures_init(world);

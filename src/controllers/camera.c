@@ -202,7 +202,7 @@ static bool box_camera_move(
     float radius = cc->collide ? cc->radius : 0;
     box_controller_body_t body = {
         .entity = e,
-        .scene = cc->collide ? box_render_scene_of(world, e) : 0,
+        .scene = cc->collide ? box_view_scene_of(world, e) : 0,
         .radius = radius,
         .height = radius * 2
     };
