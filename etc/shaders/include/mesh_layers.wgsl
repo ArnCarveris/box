@@ -127,7 +127,7 @@ fn layer_taps(maps: texture_2d_array<f32>, first: u32, flags: u32, want: u32, uv
 {
     if ((want & LAYER_HAS_ALBEDO) != 0u) {
         if ((flags & LAYER_HAS_ALBEDO) != 0u) {
-            (*o).albedo += w * material_linear(layer_tap(maps, first, uv, gx, gy).rgb);
+            (*o).albedo += w * srgb_decode(layer_tap(maps, first, uv, gx, gy).rgb);
         } else {
             (*o).albedo += vec3f(w);
         }

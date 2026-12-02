@@ -2,6 +2,7 @@
 // the reflection probes (scene_reflections) and the environment (scene_environment). The includer
 // includes mesh_common.wgsl first.
 #pragma once
+#include "color.wgsl"
 
 // Indirect light of a fragment, irradiance over pi: in the direction of its normal for the
 // diffuse term and in the direction its specular term samples.
@@ -194,10 +195,6 @@ fn probe_irradiance(slot: u32, d: vec3f) -> vec3f {
         reflection_sh[at + 5u].rgb, reflection_sh[at + 6u].rgb, reflection_sh[at + 7u].rgb,
         reflection_sh[at + 8u].rgb, d);
     return max(e / PI, vec3f(0.0));
-}
-
-fn luminance(c: vec3f) -> f32 {
-    return dot(c, vec3f(0.2126, 0.7152, 0.0722));
 }
 
 // Prefiltered radiance a reflection probe reflects toward a position along the specular

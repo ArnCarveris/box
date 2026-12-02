@@ -10,6 +10,7 @@
 
 #include "render_origin.wgsl"
 #include "math.wgsl"
+#include "color.wgsl"
 
 struct Material {
     // Display encoded base color (Rgb), r | g << 8 | b << 16
@@ -585,7 +586,7 @@ fn water_transmittance(ray_length: f32, visibility: f32, deep: bool) -> f32 {
 // exactly 1 for a channel of 255, so a white absorption leaves the scene behind as it is.
 fn water_absorption(m: Material) -> vec3f {
     let c = unpack4x8unorm(m.water_flags).yzw;
-    return select(material_linear(c), vec3f(1.0), c >= vec3f(1.0));
+    return select(srgb_decode(c), vec3f(1.0), c >= vec3f(1.0));
 }
 
 // Tint of the scene behind a Water that shows through ray_length of its body, per channel:
@@ -666,14 +667,9 @@ fn water_shore(d: f32, reach: f32, phase: f32, deep: bool) -> f32 {
     return max(crest, band);
 }
 
-// Display encoded color to linear light.
-fn material_linear(c: vec3f) -> vec3f {
-    return select(pow((c + vec3f(0.055)) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
-
 // Base color of a material mixed toward a composed tint (xyz added, w kept, see
 // mesh_shading_tint) in display encoding, then converted to linear light.
 fn material_color(m: Material, tint: vec4f) -> vec3f {
     let base = unpack4x8unorm(m.color).rgb;
-    return material_linear(clamp(base * tint.w + tint.xyz, vec3f(0.0), vec3f(1.0)));
+    return srgb_decode(clamp(base * tint.w + tint.xyz, vec3f(0.0), vec3f(1.0)));
 }

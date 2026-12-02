@@ -8,6 +8,7 @@
 // curves: array<f32>, BOX_PARTICLE_CURVE_SAMPLES floats per row, baked by the extract.
 #pragma once
 #include "math.wgsl"
+#include "color.wgsl"
 
 // Rows of the curves of a ParticleMotion, box_particle_motion_rows_t: two vector curves of four
 // floats per sample, x, y and z of the velocity and w the speed, and x, y and z of the force and
@@ -231,11 +232,6 @@ fn particle_curve_blend(seed: u32, index: u32, curve: u32, max_row: u32) -> f32 
     return particle_blend(seed, index, curve);
 }
 
-// A display encoded color decoded to linear.
-fn particle_decode(c: vec3f) -> vec3f {
-    return select(pow((c + 0.055) / 1.055, vec3f(2.4)), c / 12.92, c <= vec3f(0.04045));
-}
-
 // The linear color of a particle, each channel drawn from its own stream around the display
 // encoded color and clamped to 0 to 1 before it is decoded.
 fn particle_color(seed: u32, index: u32, color: vec3f, variance: vec3f) -> vec3f {
@@ -243,7 +239,7 @@ fn particle_color(seed: u32, index: u32, color: vec3f, variance: vec3f) -> vec3f
         particle_unit(particle_hash(seed, index, STREAM_COLOR)),
         particle_unit(particle_hash(seed, index, STREAM_COLOR + 1u)),
         particle_unit(particle_hash(seed, index, STREAM_COLOR + 2u)));
-    return particle_decode(clamp(color + (2.0 * u - 1.0) * variance, vec3f(0.0), vec3f(1.0)));
+    return srgb_decode(clamp(color + (2.0 * u - 1.0) * variance, vec3f(0.0), vec3f(1.0)));
 }
 
 // The lifetime of a particle in microseconds, integers only.

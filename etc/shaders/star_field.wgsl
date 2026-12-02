@@ -10,6 +10,7 @@
 
 #include "include/view.wgsl"
 #include "include/math.wgsl"
+#include "include/color.wgsl"
 
 // Odd constant the hash keys of a star and of its values are spread by.
 const GOLDEN: u32 = 0x9e3779b9u;
@@ -61,12 +62,6 @@ fn blackbody(kelvin: f32) -> vec3f {
     return clamp(vec3f(r, g, b), vec3f(0.0), vec3f(255.0));
 }
 
-fn linear_from_srgb(c: vec3f) -> vec3f {
-    let lo = c / 12.92;
-    let hi = pow((c + 0.055) / 1.055, vec3f(2.4));
-    return select(hi, lo, c <= vec3f(0.04045));
-}
-
 @vertex fn vs(@builtin(vertex_index) vi: u32, @builtin(instance_index) ii: u32) -> VsOut {
     var out: VsOut;
     out.position = vec4f(0.0, 0.0, -1.0, 1.0);
@@ -103,7 +98,7 @@ fn linear_from_srgb(c: vec3f) -> vec3f {
     let drawn = select(radius, 0.0, point);
     let peak = select(draw.params.x * radius * radius / (radius * radius + 1.0 / 12.0),
         draw.params.x * PI * radius * radius, point);
-    let bb = linear_from_srgb(blackbody(temperature) / 255.0);
+    let bb = srgb_decode(blackbody(temperature) / 255.0);
     let color = vec3f(1.0) + (bb - vec3f(1.0)) * draw.params.w;
     if (peak <= 0.0) {
         return out;

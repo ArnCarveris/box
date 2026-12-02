@@ -1571,9 +1571,9 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
         background *= water_caustics(f, behind.world, d, s.geometric);
     }
 
-    let shallow = material_linear(unpack4x8unorm(m.water_shallow).rgb);
-    let deep_color = material_linear(unpack4x8unorm(m.water_deep).rgb);
-    let foam_color = material_linear(unpack4x8unorm(m.water_foam).rgb);
+    let shallow = srgb_decode(unpack4x8unorm(m.water_shallow).rgb);
+    let deep_color = srgb_decode(unpack4x8unorm(m.water_deep).rgb);
+    let foam_color = srgb_decode(unpack4x8unorm(m.water_foam).rgb);
     let body = mix(shallow, deep_color, water_depth_mix(d, m.water_depth, deep)) *
         reflected.diffuse;
     let through = water_transmittance(ray, m.water_visibility, deep);
@@ -1588,7 +1588,7 @@ fn water_lit(f: VertexOut, shaded: Surface, height: f32) -> vec4f {
     var glow = body;
     let scatter = water_scatter(m);
     if (scatter > 0.0 && view.lights.z != 0u) {
-        let scatter_color = material_linear(unpack4x8unorm(water_scatter_color(m)).rgb);
+        let scatter_color = srgb_decode(unpack4x8unorm(water_scatter_color(m)).rgb);
         glow += scatter_color * (scatter * water_scatter_light(f.world, s, v, height,
             reflected.diffuse));
     }

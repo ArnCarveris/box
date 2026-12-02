@@ -5,6 +5,7 @@
 // 1 - exp(-dt * speed) of the way. The first adapt of an exposure, with ready still 0, sets
 // the target exposure at once.
 #include "include/exposure.wgsl"
+#include "include/color.wgsl"
 
 struct Settings {
     // min log2 luminance, log2 luminance range, low and high percentile
@@ -40,7 +41,7 @@ fn histogram_main(
     if (pixel.x < size.x && pixel.y < size.y) {
         let c = textureLoad(input_texture, vec2i(pixel), 0);
         if (c.a > 0.0) {
-            let luma = dot(max(c.rgb, vec3f(0.0)), vec3f(0.2126, 0.7152, 0.0722));
+            let luma = luminance(max(c.rgb, vec3f(0.0)));
             var bin = 0u;
             if (luma > 0.0) {
                 let t = (log2(luma) - settings.range.x) / settings.range.y;

@@ -345,7 +345,7 @@ fn vo_model_scale(f: VertexOut) -> vec3f {
 
 fn vo_sheen(f: VertexOut) -> vec4f {
     let sheen = unpack4x8unorm(f.flat0.w);
-    return vec4f(material_linear(sheen.rgb), sheen.a);
+    return vec4f(srgb_decode(sheen.rgb), sheen.a);
 }
 
 fn vo_scalars(f: VertexOut) -> vec4f {
@@ -374,11 +374,11 @@ fn vo_layers(f: VertexOut) -> vec4f {
 
 fn vo_diffuse_transmission(f: VertexOut) -> vec4f {
     let d = unpack4x8unorm(f.flat2.x);
-    return vec4f(material_linear(d.rgb), d.a);
+    return vec4f(srgb_decode(d.rgb), d.a);
 }
 
 fn vo_attenuation(f: VertexOut) -> vec3f {
-    return material_linear(unpack4x8unorm(f.flat2.y).rgb);
+    return srgb_decode(unpack4x8unorm(f.flat2.y).rgb);
 }
 
 fn vo_transmission(f: VertexOut) -> vec4f {
@@ -528,9 +528,7 @@ fn vertex_shading_surface(v: VertexIn, shading: MeshShading, material: Material,
         let packed = bitcast<u32>(surface_data.p[21][material_region]);
         if ((packed & 0x80000000u) != 0u) {
             let tint = unpack4x8unorm(bitcast<u32>(surface_data.p[20][material_region]));
-            let linear = select(pow((tint.rgb + vec3f(0.055)) / 1.055, vec3f(2.4)),
-                tint.rgb / 12.92, tint.rgb <= vec3f(0.04045));
-            o.color *= vec4f(linear, tint.a);
+            o.color *= vec4f(srgb_decode(tint.rgb), tint.a);
             o.material = vec2f(f32((packed >> 16u) & 32767u) / 32767.0,
                 f32(packed & 65535u) / 65535.0);
         }
