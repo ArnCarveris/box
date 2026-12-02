@@ -49,6 +49,18 @@ extern "C" {
 /** Relative gate of the loudness range of EBU Tech 3342, in LU */
 #define BOX_AUDIO_LOUDNESS_RANGE_RELATIVE (20.0f)
 
+/** Hops of a second of a loudness accumulator, a hop of 10 ms */
+#define BOX_AUDIO_LOUDNESS_HOPS_PER_S (100)
+
+/** Hops of a gating block of 400 ms, the window of the momentary loudness */
+#define BOX_AUDIO_LOUDNESS_BLOCK_HOPS (40)
+
+/** Hops of the step of the gating blocks and the short-term windows, 100 ms */
+#define BOX_AUDIO_LOUDNESS_STEP_HOPS (10)
+
+/** Hops of a short-term window of 3 s */
+#define BOX_AUDIO_LOUDNESS_SHORT_HOPS (300)
+
 /** Id of the WAV chunk of a capture of a song: its start beat, tempo and bar length */
 #define BOX_AUDIO_WAV_SONG_CHUNK "bxsg"
 
@@ -173,22 +185,28 @@ typedef struct box_audio_analysis_t {
     float voiced;           /**< Fraction of the loud frames with a pitch, 0..1 */
 } box_audio_analysis_t;
 
-/** Integrated loudness measured as the frames come, for a recording that is not kept: the
- * gating blocks of 400 ms, a step of 100 ms apart, as box_audio_analyze gates them */
-typedef struct box_audio_loudness_meter_t {
+/** The loudness of BS.1770 measured as the frames come: the K-weighted squares summed over
+ * the channels per hop of 10 ms, from which the gating blocks of 400 ms and
+ * the short-term windows of 3 s, a step of 100 ms apart, and any window of hops are taken */
+typedef struct box_audio_loudness_acc_t {
     box_audio_kweight_t k[2]; /**< K-weighting of the left and the right channel */
     int32_t channels;       /**< 1 or 2 */
-    int32_t step;           /**< Frames of a step of 100 ms */
-    int32_t filled;         /**< Frames in the step that fills */
-    double sum;             /**< Sum of the squares of the weighted samples of that step */
-    double steps[4];        /**< Sums of the last four steps, step i at i % 4 */
-    int64_t done;           /**< Steps done */
-    double total;           /**< Sum of the squares of every weighted sample */
-    int64_t frames;         /**< Frames measured */
-    double *blocks;         /**< Power of each gating block */
-    int32_t block_count;    /**< Blocks in blocks */
-    int32_t block_size;     /**< Blocks blocks holds room for */
-} box_audio_loudness_meter_t;
+    int32_t hop;            /**< Frames of a hop */
+    double sum;             /**< K-weighted squares of the hop that fills */
+    double filled;          /**< Frames in the hop that fills */
+    double frames;          /**< Frames measured */
+    double *hops;           /**< K-weighted squares of each full hop */
+    int32_t hop_count;      /**< Full hops */
+    int32_t hop_capacity;   /**< Hops hops holds room for */
+} box_audio_loudness_acc_t;
+
+/** The loudness of the frames of a loudness accumulator */
+typedef struct box_audio_loudness_result_t {
+    float integrated;       /**< Integrated loudness in LUFS */
+    float momentary_max;    /**< Highest momentary (400 ms) loudness in LUFS */
+    float short_term_max;   /**< Highest short-term (3 s) loudness in LUFS */
+    float range;            /**< Loudness range (LRA) in LU */
+} box_audio_loudness_result_t;
 
 /** A part of a recording, such as a bar, with its loudness and bands */
 typedef struct box_audio_analyze_segment_t {
@@ -324,67 +342,76 @@ double box_audio_kweight(
 float box_audio_loudness(
     double power);
 
-/** Get the integrated loudness of BS.1770 from the powers of its gating blocks: the mean of
- * the blocks over the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
- * BOX_AUDIO_LOUDNESS_RELATIVE under the mean of those.
+/** Set up a loudness accumulator.
  *
- * @param blocks The power of each block, as box_audio_loudness takes it
- * @param count Number of blocks
- * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR when no block passes the gates
- */
-float box_audio_loudness_gated(
-    const double *blocks,
-    int32_t count);
-
-/** Get the largest loudness of windows, such as the momentary or short-term maximum.
- *
- * @param windows The power of each window, as box_audio_loudness takes it
- * @param count Number of windows
- * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR without windows
- */
-float box_audio_loudness_max(
-    const double *windows,
-    int32_t count);
-
-/** Set up a loudness meter.
- *
- * @param m The meter
+ * @param acc The accumulator
  * @param channels 1 or 2
  * @param sample_rate Frames per second
  */
-void box_audio_loudness_meter_init(
-    box_audio_loudness_meter_t *m,
+void box_audio_loudness_acc_init(
+    box_audio_loudness_acc_t *acc,
     int32_t channels,
     float sample_rate);
 
-/** Measure frames. Grows the blocks once per 100 ms of frames at most, never per sample.
+/** Measure a frame: K-weight its samples and add their squares. Grows the hops once per hop at
+ * most, never per sample.
  *
- * @param m The meter
- * @param left The left channel, or the only one
- * @param right The right channel, NULL for mono
+ * @param acc The accumulator
+ * @param left The left sample, or the only one
+ * @param right The right sample, unused for mono
+ * @param weighted Receives the K-weighted samples, NULL for none
+ * @return The K-weighted squares of the frame summed over the channels
+ */
+double box_audio_loudness_acc_frame(
+    box_audio_loudness_acc_t *acc,
+    float left,
+    float right,
+    double *weighted);
+
+/** Add frames that are K-weighted already, by the sum of their squares over the channels,
+ * spread evenly over the frames.
+ *
+ * @param acc The accumulator
+ * @param squares The K-weighted squares of the frames summed over the channels
  * @param frames Number of frames
  */
-void box_audio_loudness_meter_add(
-    box_audio_loudness_meter_t *m,
-    const float *left,
-    const float *right,
-    int32_t frames);
+void box_audio_loudness_acc_power(
+    box_audio_loudness_acc_t *acc,
+    double squares,
+    double frames);
 
-/** Get the integrated loudness of the frames measured: gated at -70 LUFS and at 10 LU under
- * the mean of the blocks over it. Frames shorter than a block are one block.
+/** Get the K-weighted power of a window of hops: their squares over their frames. A window
+ * that reaches past the full hops takes the hop that fills.
  *
- * @param m The meter
- * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR for silence or no frames
+ * @param acc The accumulator
+ * @param first First hop
+ * @param count Hops of the window
+ * @return The power, as box_audio_loudness takes it
  */
-float box_audio_loudness_meter_integrated(
-    const box_audio_loudness_meter_t *m);
+double box_audio_loudness_acc_window(
+    const box_audio_loudness_acc_t *acc,
+    int32_t first,
+    int32_t count);
 
-/** Free the blocks of a loudness meter.
+/** Get the loudness of the frames measured: the integrated loudness of the gating blocks over
+ * the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
+ * BOX_AUDIO_LOUDNESS_RELATIVE under their mean, the momentary and short-term maxima and the
+ * loudness range. Frames shorter than a block or a window are one block or window.
  *
- * @param m The meter
+ * @param acc The accumulator
+ * @param out Receives the loudness, BOX_AUDIO_ANALYZE_FLOOR and a range of 0 for silence
+ * @return 0 on success, -1 when out of memory
  */
-void box_audio_loudness_meter_fini(
-    box_audio_loudness_meter_t *m);
+int box_audio_loudness_acc_get(
+    const box_audio_loudness_acc_t *acc,
+    box_audio_loudness_result_t *out);
+
+/** Free the hops of a loudness accumulator.
+ *
+ * @param acc The accumulator
+ */
+void box_audio_loudness_acc_fini(
+    box_audio_loudness_acc_t *acc);
 
 /** Analyze interleaved frames.
  *

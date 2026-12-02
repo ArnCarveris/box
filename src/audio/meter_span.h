@@ -2,23 +2,15 @@
  * @file audio/meter_span.h
  * @brief The levels of a bus over a span, from the meters the core reports once per frame:
  * the peak, the RMS, the integrated and the largest short-term loudness (EBU R128, with the
- * loudness of analyze.h), and the gain reduction of an effect. Plain C, no Flecs; a frame
- * adds one meter, and only a hop of the loudness that fills up grows its array.
+ * loudness accumulator of analyze.h), and the gain reduction of an effect. Plain C, no Flecs;
+ * a frame adds one meter, and only a hop of the loudness that fills up grows its array.
  */
 
 #ifndef BOX_AUDIO_METER_SPAN_H
 #define BOX_AUDIO_METER_SPAN_H
 
 #include "core/core.h"
-
-/** Seconds of a hop of the loudness: the step of its 400 ms blocks and of its 3 s windows */
-#define BOX_AUDIO_SPAN_HOP (0.1)
-
-/** Hops of a block of the momentary loudness, which the integrated loudness gates */
-#define BOX_AUDIO_SPAN_BLOCK (4)
-
-/** Hops of a window of the short-term loudness */
-#define BOX_AUDIO_SPAN_SHORT (30)
+#include "analyze.h"
 
 /** A reduction under this many dB counts as none: the effect never engages */
 #define BOX_AUDIO_SPAN_ENGAGED (0.1f)
@@ -29,12 +21,7 @@ typedef struct box_audio_span_level_t {
     double square;          /**< Sum of the squares of both channels */
     double frames;          /**< Frames measured */
     bool loudness;          /**< Some frames came with their K-weighted squares */
-    double hop_sum;         /**< K-weighted squares of the hop that fills */
-    double hop_frames;      /**< Frames of that hop */
-    double *hops;           /**< Mean K-weighted power of each full hop, summed over the
-                             *   channels */
-    int32_t hop_count;      /**< Full hops */
-    int32_t hop_capacity;   /**< Room in hops */
+    box_audio_loudness_acc_t acc; /**< The K-weighted squares, set up by the first meter */
 } box_audio_span_level_t;
 
 /** The levels of a span in dB */

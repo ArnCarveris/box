@@ -148,7 +148,7 @@ typedef struct box_cmd_check_play_t {
     box_cmd_check_meter_t *meters; /**< The buses */
     int32_t meter_count;    /**< Buses in meters */
     ecs_vec_t refused_effects; /**< char*, owned: paths of the effects the pool refused */
-    box_audio_loudness_meter_t loudness; /**< Loudness of the master */
+    box_audio_loudness_acc_t loudness; /**< Loudness of the master */
 } box_cmd_check_play_t;
 
 /** Order entities by path.
@@ -1073,7 +1073,10 @@ static void box_cmd_check_play_frames(
     void *ctx)
 {
     box_cmd_check_play_t *p = ctx;
-    box_audio_loudness_meter_add(&p->loudness, left, right, count);
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        box_audio_loudness_acc_frame(&p->loudness, left[i], right ? right[i] : left[i], NULL);
+    }
 }
 
 /** Note the effects of the offline world that the pool refused.
@@ -1206,7 +1209,7 @@ static void box_cmd_check_play_init(
     int32_t i, k;
     *p = (box_cmd_check_play_t){ .from = c->from, .steal_beat = -1, .refuse_beat = -1,
         .voices_beat = c->from, .master_beat = c->from };
-    box_audio_loudness_meter_init(&p->loudness, 2, BOX_CMD_CHECK_RATE);
+    box_audio_loudness_acc_init(&p->loudness, 2, BOX_CMD_CHECK_RATE);
     box_cmd_check_entities(world, ecs_id(AudioBus), &list);
     box_cmd_check_entity_t *e = ecs_vec_first(&list);
     p->meters = ecs_os_calloc_n(box_cmd_check_meter_t, ecs_vec_count(&list) + 1);
@@ -1247,7 +1250,7 @@ static void box_cmd_check_play_fini(
 
     ecs_os_free(p->meters);
     ecs_vec_fini_t(NULL, &p->refused_effects, char*);
-    box_audio_loudness_meter_fini(&p->loudness);
+    box_audio_loudness_acc_fini(&p->loudness);
 }
 
 /** Add the findings of the meters of the buses of the play: clipping and silent tracks.
@@ -1294,8 +1297,11 @@ static void box_cmd_check_play_report(
 {
     char **paths = ecs_vec_first(&p->refused_effects);
     char where[512], pos[48], peak[48];
-    float lufs = box_audio_loudness_meter_integrated(&p->loudness);
+    box_audio_loudness_result_t loud;
+    float lufs;
     int32_t i;
+    box_audio_loudness_acc_get(&p->loudness, &loud);
+    lufs = loud.integrated;
     box_audio_signature_pos(&c->sig, p->voices_beat, BOX_AUDIO_POS_OFF_BEAT, peak, sizeof(peak));
     if (p->stolen > p->stolen_start) {
         box_audio_signature_pos(&c->sig, p->steal_beat, BOX_AUDIO_POS_OFF_BEAT, pos, sizeof(pos));
@@ -1369,6 +1375,7 @@ static int box_cmd_check_play(
     char option[96], pos[48];
     const char *options[1] = { option };
     char *failed = NULL;
+    box_audio_loudness_result_t loud;
     float lufs;
     int result = 0;
     if (!(to > c->from)) {
@@ -1385,7 +1392,8 @@ static int box_cmd_check_play(
         result = 0;
     } else if (!result) {
         box_cmd_check_play_report(c, &play);
-        lufs = box_audio_loudness_meter_integrated(&play.loudness);
+        box_audio_loudness_acc_get(&play.loudness, &loud);
+        lufs = loud.integrated;
         box_audio_signature_pos(&c->sig, play.voices_beat, BOX_AUDIO_POS_OFF_BEAT,
             pos, sizeof(pos));
         ecs_strbuf_append(summary, "; played bars %d..%d: peak %d voices at %s, master peak "

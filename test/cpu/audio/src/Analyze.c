@@ -336,7 +336,8 @@ static float analyze_meter(
 {
     box_audio_wav_t wav;
     box_audio_analysis_t a;
-    box_audio_loudness_meter_t m;
+    box_audio_loudness_acc_t m;
+    box_audio_loudness_result_t r;
     analyze_wav(name, &wav);
     test_int(box_audio_analyze(wav.data, wav.frames, wav.channels, wav.sample_rate, &a), 0);
     *analysis = a.integrated;
@@ -348,14 +349,17 @@ static float analyze_meter(
         right[i] = wav.data[i * wav.channels + (wav.channels > 1 ? 1 : 0)];
     }
 
-    box_audio_loudness_meter_init(&m, wav.channels, wav.sample_rate);
+    box_audio_loudness_acc_init(&m, wav.channels, wav.sample_rate);
     for (i = 0; i < wav.frames; i += chunk) {
-        int32_t n = wav.frames - i < chunk ? wav.frames - i : chunk;
-        box_audio_loudness_meter_add(&m, left + i, wav.channels > 1 ? right + i : NULL, n);
+        int32_t n = wav.frames - i < chunk ? wav.frames - i : chunk, j;
+        for (j = 0; j < n; j ++) {
+            box_audio_loudness_acc_frame(&m, left[i + j], right[i + j], NULL);
+        }
     }
 
-    float result = box_audio_loudness_meter_integrated(&m);
-    box_audio_loudness_meter_fini(&m);
+    test_int(box_audio_loudness_acc_get(&m, &r), 0);
+    float result = r.integrated;
+    box_audio_loudness_acc_fini(&m);
     free(left);
     free(right);
     box_audio_wav_fini(&wav);
@@ -377,11 +381,16 @@ void Analyze_loudness_meter(void) {
     float stereo = analyze_meter("analyze_inverted.wav", 1000, &expect);
     test_assert(fabsf(stereo - expect) < 0.1f);
 
-    box_audio_loudness_meter_t m;
-    box_audio_loudness_meter_init(&m, 2, 48000);
-    test_flt(box_audio_loudness_meter_integrated(&m), BOX_AUDIO_ANALYZE_FLOOR);
-    float silence[480] = {0};
-    box_audio_loudness_meter_add(&m, silence, silence, 480);
-    test_flt(box_audio_loudness_meter_integrated(&m), BOX_AUDIO_ANALYZE_FLOOR);
-    box_audio_loudness_meter_fini(&m);
+    box_audio_loudness_acc_t m;
+    box_audio_loudness_result_t r;
+    box_audio_loudness_acc_init(&m, 2, 48000);
+    test_int(box_audio_loudness_acc_get(&m, &r), 0);
+    test_flt(r.integrated, BOX_AUDIO_ANALYZE_FLOOR);
+    for (int32_t i = 0; i < 480; i ++) {
+        box_audio_loudness_acc_frame(&m, 0, 0, NULL);
+    }
+
+    test_int(box_audio_loudness_acc_get(&m, &r), 0);
+    test_flt(r.integrated, BOX_AUDIO_ANALYZE_FLOOR);
+    box_audio_loudness_acc_fini(&m);
 }

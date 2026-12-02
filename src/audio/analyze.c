@@ -18,15 +18,6 @@
 #define M_PI 3.14159265358979323846
 #endif
 
-/** Hops of about 10 ms in a gating block of 400 ms */
-#define BOX_AUDIO_BLOCK_HOPS (40)
-
-/** Hops in the step of the gating blocks, 100 ms */
-#define BOX_AUDIO_STEP_HOPS (10)
-
-/** Hops in a short-term window of 3 s */
-#define BOX_AUDIO_SHORT_HOPS (300)
-
 /** Frames of the pitch analysis at most */
 #define BOX_AUDIO_PITCH_FRAMES (256)
 
@@ -74,10 +65,8 @@ typedef struct box_audio_analyze_ctx_t {
     float rate;             /**< Frames per second */
     int32_t hop;            /**< Frames of a hop of about 10 ms */
     int32_t hops;           /**< Hops, the last one may be partial */
-    double *hop_kw;         /**< Sum of the K-weighted squares of every channel per hop */
+    box_audio_loudness_acc_t loudness; /**< K-weighted squares of the hops */
     float *hop_level;       /**< Mean square of a hop in dB */
-    double *blocks;         /**< Power of the gating blocks */
-    float *values;          /**< Loudness of the short-term blocks, sorted */
     int32_t first_onset;    /**< Frame of the first onset, -1 for none */
     int32_t second_onset;   /**< Frame of the second onset, -1 for none */
     int32_t last_hop;       /**< Hop of the last onset, -1 for none */
@@ -339,7 +328,15 @@ float box_audio_loudness(
     return result < BOX_AUDIO_ANALYZE_FLOOR ? BOX_AUDIO_ANALYZE_FLOOR : result;
 }
 
-float box_audio_loudness_gated(
+/** Get the integrated loudness of BS.1770 from the powers of its gating blocks: the mean of
+ * the blocks over the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
+ * BOX_AUDIO_LOUDNESS_RELATIVE under the mean of those.
+ *
+ * @param blocks The power of each block, as box_audio_loudness takes it
+ * @param count Number of blocks
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR when no block passes the gates
+ */
+static float box_audio_loudness_gated(
     const double *blocks,
     int32_t count)
 {
@@ -373,7 +370,13 @@ done:
     return result;
 }
 
-float box_audio_loudness_max(
+/** Get the largest loudness of windows, such as the momentary or short-term maximum.
+ *
+ * @param windows The power of each window, as box_audio_loudness takes it
+ * @param count Number of windows
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR without windows
+ */
+static float box_audio_loudness_max(
     const double *windows,
     int32_t count)
 {
@@ -387,95 +390,226 @@ float box_audio_loudness_max(
     return result;
 }
 
-void box_audio_loudness_meter_init(
-    box_audio_loudness_meter_t *m,
+void box_audio_loudness_acc_init(
+    box_audio_loudness_acc_t *acc,
     int32_t channels,
     float sample_rate)
 {
-    memset(m, 0, sizeof(*m));
-    m->channels = channels > 1 ? 2 : 1;
-    box_audio_kweight_init(&m->k[0], sample_rate);
-    box_audio_kweight_init(&m->k[1], sample_rate);
-    m->step = (int32_t)lround(sample_rate * 0.1);
-    m->step = m->step > 0 ? m->step : 1;
+    memset(acc, 0, sizeof(*acc));
+    acc->channels = channels > 1 ? 2 : 1;
+    box_audio_kweight_init(&acc->k[0], sample_rate);
+    box_audio_kweight_init(&acc->k[1], sample_rate);
+    acc->hop = (int32_t)(sample_rate / (float)BOX_AUDIO_LOUDNESS_HOPS_PER_S + 0.5f);
+    acc->hop = acc->hop > 0 ? acc->hop : 1;
 }
 
-/** Close the step of 100 ms that filled, and the block of the last four steps.
+/** Close the hop that filled: keep its squares.
  *
- * @param m The meter
+ * @param acc The accumulator
  */
-static void box_audio_loudness_meter_step(
-    box_audio_loudness_meter_t *m)
+static void box_audio_loudness_acc_push(
+    box_audio_loudness_acc_t *acc)
 {
-    m->steps[m->done % 4] = m->sum;
-    m->done ++;
-    m->sum = 0;
-    m->filled = 0;
-    if (m->done < 4) {
-        goto done;
-    }
-
-    if (m->block_count == m->block_size) {
-        int32_t size = m->block_size ? m->block_size * 2 : 256;
-        double *blocks = realloc(m->blocks, sizeof(double) * (size_t)size);
-        if (!blocks) {
+    if (acc->hop_count == acc->hop_capacity) {
+        int32_t capacity = acc->hop_capacity ? acc->hop_capacity * 2 : 256;
+        double *hops = realloc(acc->hops, sizeof(double) * (size_t)capacity);
+        if (!hops) {
             goto done;
         }
 
-        m->blocks = blocks;
-        m->block_size = size;
+        acc->hops = hops;
+        acc->hop_capacity = capacity;
     }
 
-    m->blocks[m->block_count ++] = (m->steps[0] + m->steps[1] + m->steps[2] + m->steps[3]) /
-        (4.0 * m->step);
+    acc->hops[acc->hop_count ++] = acc->sum;
 done:
-    return;
+    acc->sum = 0;
+    acc->filled = 0;
 }
 
-void box_audio_loudness_meter_add(
-    box_audio_loudness_meter_t *m,
-    const float *left,
-    const float *right,
-    int32_t frames)
+double box_audio_loudness_acc_frame(
+    box_audio_loudness_acc_t *acc,
+    float left,
+    float right,
+    double *weighted)
 {
-    int32_t i;
-    for (i = 0; i < frames; i ++) {
-        double l = box_audio_kweight(&m->k[0], left[i]), sq = l * l;
-        if (m->channels > 1) {
-            double r = box_audio_kweight(&m->k[1], right ? right[i] : left[i]);
-            sq += r * r;
-        }
+    double l = box_audio_kweight(&acc->k[0], left), result = l * l;
+    acc->sum += l * l;
+    if (weighted) {
+        weighted[0] = l;
+    }
 
-        m->sum += sq;
-        m->total += sq;
-        m->frames ++;
-        if (++ m->filled == m->step) {
-            box_audio_loudness_meter_step(m);
+    if (acc->channels > 1) {
+        double r = box_audio_kweight(&acc->k[1], right);
+        result += r * r;
+        acc->sum += r * r;
+        if (weighted) {
+            weighted[1] = r;
         }
     }
-}
 
-float box_audio_loudness_meter_integrated(
-    const box_audio_loudness_meter_t *m)
-{
-    float result;
-    if (m->block_count) {
-        result = box_audio_loudness_gated(m->blocks, m->block_count);
-    } else {
-        result = m->frames ? box_audio_loudness(m->total / (double)m->frames) :
-            BOX_AUDIO_ANALYZE_FLOOR;
+    acc->frames += 1;
+    acc->filled += 1;
+    if (acc->filled >= acc->hop) {
+        box_audio_loudness_acc_push(acc);
     }
 
     return result;
 }
 
-void box_audio_loudness_meter_fini(
-    box_audio_loudness_meter_t *m)
+void box_audio_loudness_acc_power(
+    box_audio_loudness_acc_t *acc,
+    double squares,
+    double frames)
 {
-    free(m->blocks);
-    m->blocks = NULL;
-    m->block_count = 0;
-    m->block_size = 0;
+    double left = frames, hop = (double)acc->hop;
+    while (left > 0) {
+        double take = hop - acc->filled < left ? hop - acc->filled : left;
+        acc->sum += squares * take / frames;
+        acc->filled += take;
+        acc->frames += take;
+        left -= take;
+        if (acc->filled >= hop) {
+            box_audio_loudness_acc_push(acc);
+        }
+    }
+}
+
+double box_audio_loudness_acc_window(
+    const box_audio_loudness_acc_t *acc,
+    int32_t first,
+    int32_t count)
+{
+    int32_t end = first + count, full = end < acc->hop_count ? end : acc->hop_count, h;
+    double sum = 0, frames = 0;
+    for (h = first; h < full; h ++) {
+        sum += acc->hops[h];
+    }
+
+    frames = full > first ? (double)(full - first) * acc->hop : 0;
+    if (end > acc->hop_count) {
+        sum += acc->sum;
+        frames += acc->filled;
+    }
+
+    return frames > 0 ? sum / frames : 0;
+}
+
+/** Get the power of the gating blocks or windows of a length, a step of
+ * BOX_AUDIO_LOUDNESS_STEP_HOPS apart; frames shorter than one are one of all of them.
+ *
+ * @param acc The accumulator
+ * @param len Hops of a block
+ * @param out Receives the power of each block
+ * @return Number of blocks
+ */
+static int32_t box_audio_loudness_acc_blocks(
+    const box_audio_loudness_acc_t *acc,
+    int32_t len,
+    double *out)
+{
+    int32_t full = acc->hop_count, count, b, h;
+    if (full < len) {
+        double sum = 0;
+        for (h = 0; h < full; h ++) {
+            sum += acc->hops[h];
+        }
+
+        sum += acc->sum;
+        out[0] = acc->frames > 0 ? sum / acc->frames : 0;
+        count = 1;
+    } else {
+        count = (full - len) / BOX_AUDIO_LOUDNESS_STEP_HOPS + 1;
+        for (b = 0; b < count; b ++) {
+            double sum = 0;
+            for (h = b * BOX_AUDIO_LOUDNESS_STEP_HOPS;
+                h < b * BOX_AUDIO_LOUDNESS_STEP_HOPS + len; h ++)
+            {
+                sum += acc->hops[h];
+            }
+
+            out[b] = sum / ((double)len * acc->hop);
+        }
+    }
+
+    return count;
+}
+
+/** Compare two floats for qsort.
+ *
+ * @param a The first
+ * @param b The second
+ * @return Their order
+ */
+static int box_audio_float_cmp(
+    const void *a,
+    const void *b)
+{
+    float x = *(const float*)a, y = *(const float*)b;
+
+    return (x > y) - (x < y);
+}
+
+int box_audio_loudness_acc_get(
+    const box_audio_loudness_acc_t *acc,
+    box_audio_loudness_result_t *out)
+{
+    int32_t size = acc->hop_count / BOX_AUDIO_LOUDNESS_STEP_HOPS + 2, count, b, n = 0;
+    double *blocks = malloc(sizeof(double) * (size_t)size), sum = 0;
+    float *values = malloc(sizeof(float) * (size_t)size), rel;
+    int result = -1;
+    out->integrated = BOX_AUDIO_ANALYZE_FLOOR;
+    out->momentary_max = BOX_AUDIO_ANALYZE_FLOOR;
+    out->short_term_max = BOX_AUDIO_ANALYZE_FLOOR;
+    out->range = 0;
+    if (!blocks || !values) {
+        goto done;
+    }
+
+    count = box_audio_loudness_acc_blocks(acc, BOX_AUDIO_LOUDNESS_BLOCK_HOPS, blocks);
+    out->momentary_max = box_audio_loudness_max(blocks, count);
+    out->integrated = box_audio_loudness_gated(blocks, count);
+    count = box_audio_loudness_acc_blocks(acc, BOX_AUDIO_LOUDNESS_SHORT_HOPS, blocks);
+    out->short_term_max = box_audio_loudness_max(blocks, count);
+    for (b = 0; b < count; b ++) {
+        if (box_audio_loudness(blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
+            sum += blocks[b];
+            n ++;
+        }
+    }
+
+    if (n) {
+        rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RANGE_RELATIVE;
+        n = 0;
+        for (b = 0; b < count; b ++) {
+            float l = box_audio_loudness(blocks[b]);
+            if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
+                values[n ++] = l;
+            }
+        }
+
+        if (n > 1) {
+            qsort(values, (size_t)n, sizeof(float), box_audio_float_cmp);
+            out->range = values[(int32_t)((n - 1) * 0.95 + 0.5)] -
+                values[(int32_t)((n - 1) * 0.1 + 0.5)];
+        }
+    }
+
+    result = 0;
+done:
+    free(blocks);
+    free(values);
+
+    return result;
+}
+
+void box_audio_loudness_acc_fini(
+    box_audio_loudness_acc_t *acc)
+{
+    free(acc->hops);
+    acc->hops = NULL;
+    acc->hop_count = 0;
+    acc->hop_capacity = 0;
 }
 
 /** Set up the interpolator of the true peak.
@@ -690,14 +824,11 @@ static void box_audio_analyze_levels(
     box_audio_analyze_ctx_t *ctx)
 {
     box_audio_analysis_t *out = ctx->out;
-    box_audio_kweight_t k[2];
     const float *x = ctx->data;
     int32_t ch = ctx->channels, i, c, first = -1, last = -1;
     double sum[2] = {0, 0}, sq = 0, ll = 0, rr = 0, lr = 0, mid = 0, side = 0;
     double kst = 0, kmono = 0, hop_sq = 0;
     float peak = 0, full = 0.99995f;
-    box_audio_kweight_init(&k[0], ctx->rate);
-    box_audio_kweight_init(&k[1], ctx->rate);
     for (i = 0; i < ctx->frames; i ++) {
         int32_t h = i / ctx->hop;
         double kx[2] = {0, 0};
@@ -719,10 +850,10 @@ static void box_audio_analyze_levels(
             {
                 out->clipped ++;
             }
-
-            kx[c] = box_audio_kweight(&k[c], v);
-            ctx->hop_kw[h] += kx[c] * kx[c];
         }
+
+        box_audio_loudness_acc_frame(&ctx->loudness, x[(int64_t)i * ch],
+            x[(int64_t)i * ch + ch - 1], kx);
 
         if (ch == 2) {
             double l = x[(int64_t)i * 2], r = x[(int64_t)i * 2 + 1];
@@ -774,96 +905,24 @@ static void box_audio_analyze_levels(
     }
 }
 
-/** Get the power of the gating blocks of a length, a step of 100 ms apart; a recording
- * shorter than one block is one block of all of it.
- *
- * @param ctx The analysis
- * @param len Hops of a block
- * @return Number of blocks written to ctx->blocks
- */
-static int32_t box_audio_analyze_blocks(
-    box_audio_analyze_ctx_t *ctx,
-    int32_t len)
-{
-    int32_t full = ctx->frames / ctx->hop, count = 0, b, h;
-    if (full < len) {
-        double sum = 0;
-        for (h = 0; h < ctx->hops; h ++) {
-            sum += ctx->hop_kw[h];
-        }
-
-        ctx->blocks[0] = sum / ctx->frames;
-        count = 1;
-    } else {
-        count = (full - len) / BOX_AUDIO_STEP_HOPS + 1;
-        for (b = 0; b < count; b ++) {
-            double sum = 0;
-            for (h = b * BOX_AUDIO_STEP_HOPS; h < b * BOX_AUDIO_STEP_HOPS + len; h ++) {
-                sum += ctx->hop_kw[h];
-            }
-
-            ctx->blocks[b] = sum / ((double)len * ctx->hop);
-        }
-    }
-
-    return count;
-}
-
-/** Compare two floats for qsort.
- *
- * @param a The first
- * @param b The second
- * @return Their order
- */
-static int box_audio_float_cmp(
-    const void *a,
-    const void *b)
-{
-    float x = *(const float*)a, y = *(const float*)b;
-
-    return (x > y) - (x < y);
-}
-
 /** Gate the blocks: the integrated loudness, momentary and short-term maxima and the
  * loudness range.
  *
  * @param ctx The analysis
+ * @return 0 on success, -1 when out of memory
  */
-static void box_audio_analyze_gating(
+static int box_audio_analyze_gating(
     box_audio_analyze_ctx_t *ctx)
 {
     box_audio_analysis_t *out = ctx->out;
-    int32_t count = box_audio_analyze_blocks(ctx, BOX_AUDIO_BLOCK_HOPS), b, n = 0;
-    double sum = 0;
-    float rel;
-    out->momentary_max = box_audio_loudness_max(ctx->blocks, count);
-    out->integrated = box_audio_loudness_gated(ctx->blocks, count);
-    count = box_audio_analyze_blocks(ctx, BOX_AUDIO_SHORT_HOPS);
-    out->short_term_max = box_audio_loudness_max(ctx->blocks, count);
-    for (b = 0; b < count; b ++) {
-        if (box_audio_loudness(ctx->blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
-            sum += ctx->blocks[b];
-            n ++;
-        }
-    }
+    box_audio_loudness_result_t r;
+    int result = box_audio_loudness_acc_get(&ctx->loudness, &r);
+    out->integrated = r.integrated;
+    out->momentary_max = r.momentary_max;
+    out->short_term_max = r.short_term_max;
+    out->range = r.range;
 
-    out->range = 0;
-    if (n) {
-        rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RANGE_RELATIVE;
-        n = 0;
-        for (b = 0; b < count; b ++) {
-            float l = box_audio_loudness(ctx->blocks[b]);
-            if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
-                ctx->values[n ++] = l;
-            }
-        }
-
-        if (n > 1) {
-            qsort(ctx->values, (size_t)n, sizeof(float), box_audio_float_cmp);
-            out->range = ctx->values[(int32_t)((n - 1) * 0.95 + 0.5)] -
-                ctx->values[(int32_t)((n - 1) * 0.1 + 0.5)];
-        }
-    }
+    return result;
 }
 
 /** Find the true peak: the sample peak and the 4x oversampled points between the samples
@@ -1439,7 +1498,7 @@ int box_audio_analyze(
     box_audio_analyze_ctx_t ctx;
     box_audio_spectrum_t s;
     box_audio_spectrum_result_t r;
-    int32_t b, blocks;
+    int32_t b;
     int result = -1;
     memset(&ctx, 0, sizeof(ctx));
     memset(&s, 0, sizeof(s));
@@ -1456,14 +1515,9 @@ int box_audio_analyze(
     ctx.hop = ctx.hop > 0 ? ctx.hop : 1;
     ctx.hops = (frames + ctx.hop - 1) / ctx.hop;
     ctx.out = out;
-    blocks = ctx.hops / BOX_AUDIO_STEP_HOPS + 2;
-    ctx.hop_kw = calloc((size_t)ctx.hops, sizeof(double));
+    box_audio_loudness_acc_init(&ctx.loudness, channels, sample_rate);
     ctx.hop_level = calloc((size_t)ctx.hops, sizeof(float));
-    ctx.blocks = malloc(sizeof(double) * (size_t)blocks);
-    ctx.values = malloc(sizeof(float) * (size_t)blocks);
-    if (!ctx.hop_kw || !ctx.hop_level || !ctx.blocks || !ctx.values ||
-        box_audio_spectrum_init(&s, BOX_AUDIO_ANALYZE_FFT))
-    {
+    if (!ctx.hop_level || box_audio_spectrum_init(&s, BOX_AUDIO_ANALYZE_FFT)) {
         goto done;
     }
 
@@ -1471,7 +1525,10 @@ int box_audio_analyze(
     out->channels = channels;
     out->sample_rate = sample_rate;
     box_audio_analyze_levels(&ctx);
-    box_audio_analyze_gating(&ctx);
+    if (box_audio_analyze_gating(&ctx)) {
+        goto done;
+    }
+
     box_audio_analyze_true_peak(&ctx);
     box_audio_spectrum_run(&s, data, channels, sample_rate, 0, frames, &r);
     for (b = 0; b < BOX_AUDIO_ANALYZE_BANDS; b ++) {
@@ -1488,10 +1545,8 @@ int box_audio_analyze(
     box_audio_analyze_pitch(&ctx);
     result = 0;
 done:
-    free(ctx.hop_kw);
+    box_audio_loudness_acc_fini(&ctx.loudness);
     free(ctx.hop_level);
-    free(ctx.blocks);
-    free(ctx.values);
     box_audio_spectrum_fini(&s);
 
     return result;
@@ -1507,11 +1562,12 @@ int box_audio_analyze_segments(
 {
     box_audio_spectrum_t s;
     box_audio_spectrum_result_t r;
-    box_audio_kweight_t k[2];
+    box_audio_loudness_acc_t loudness;
     double *acc = NULL;
-    int32_t i, c, seg = 0, b;
+    int32_t i, seg = 0, b;
     int result = -1;
     memset(&s, 0, sizeof(s));
+    memset(&loudness, 0, sizeof(loudness));
     if (!data || frames < 1 || channels < 1 || channels > 2 || !(sample_rate > 0) ||
         count < 0 || (count && !segments))
     {
@@ -1523,15 +1579,10 @@ int box_audio_analyze_segments(
         goto done;
     }
 
-    box_audio_kweight_init(&k[0], sample_rate);
-    box_audio_kweight_init(&k[1], sample_rate);
+    box_audio_loudness_acc_init(&loudness, channels, sample_rate);
     for (i = 0; i < frames; i ++) {
-        double e = 0;
-        for (c = 0; c < channels; c ++) {
-            double kx = box_audio_kweight(&k[c], data[(int64_t)i * channels + c]);
-            e += kx * kx;
-        }
-
+        double e = box_audio_loudness_acc_frame(&loudness, data[(int64_t)i * channels],
+            data[(int64_t)i * channels + channels - 1], NULL);
         while (seg < count && i >= segments[seg].end) {
             seg ++;
         }
@@ -1563,6 +1614,7 @@ int box_audio_analyze_segments(
     result = 0;
 done:
     free(acc);
+    box_audio_loudness_acc_fini(&loudness);
     box_audio_spectrum_fini(&s);
 
     return result;
