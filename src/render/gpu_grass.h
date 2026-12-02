@@ -343,8 +343,9 @@ void box_gpu_grass_begin(
     box_gpu_t *gpu,
     const box_render_packet_t *packet);
 
-/** End the grass work of a packet: copy its blade counts into a readback, mapped a packet
- * later.
+/** End the grass work of a packet: copy its blade counts into a readback, marked copied by the
+ * next packet and mapped by the one after, when the GPU finished the copy, so every packet
+ * reads one back.
  *
  * @param gpu The backend
  * @param packet The packet

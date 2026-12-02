@@ -222,9 +222,11 @@ static void box_gpu_grass_measured(
     gpu->pending.grass_reads ++;
 }
 
-/** Advance the readbacks by a packet and pick one for the packet when it has a Grass and the
- * passes are timed (box_gpu_profile_timed): the blades are counted while the detailed stats or
- * the GPU profile are on.
+/** Advance the readbacks by a packet: publish the mapped ones, map the copied ones and mark the
+ * ones the packet before wrote copied.
+ *
+ * Pick one for the packet when it has a Grass and the passes are timed (box_gpu_profile_timed):
+ * the blades are counted while the detailed stats or the GPU profile are on.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -235,10 +237,13 @@ static void box_gpu_grass_readbacks(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        const uint32_t *counts = box_gpu_readback_poll(gpu, &s->readbacks[i]);
+        box_gpu_readback_t *r = &s->readbacks[i];
+        const uint32_t *counts = box_gpu_readback_poll(gpu, r);
         if (counts) {
             box_gpu_grass_measured(gpu, counts);
-            box_gpu_readback_free(&s->readbacks[i]);
+            box_gpu_readback_free(r);
+        } else if (r->state == BOX_GPU_READBACK_WRITTEN) {
+            box_gpu_readback_copied(r, BOX_GPU_GRASS_STATS, r->frame);
         }
     }
 
@@ -480,7 +485,8 @@ void box_gpu_grass_end(
     box_gpu_encoder_copy_buffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
     box_gpu_submit(gpu, encoder);
-    box_gpu_readback_copied(r, BOX_GPU_GRASS_STATS, packet->frame);
+    r->frame = packet->frame;
+    r->state = BOX_GPU_READBACK_WRITTEN;
     s->current = -1;
 done:
     return;

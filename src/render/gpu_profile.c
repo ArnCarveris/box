@@ -11,8 +11,8 @@
  * the times of a frame add up to the time the GPU worked on it.
  *
  * The passes of a frame write their timestamps into the queries of a slot of a ring, or into
- * queries of their own, which the slot borrows. At the end of the frame the slot is resolved,
- * copied into its readback and mapped; BOX_GPU_PROFILE also logs means per label.
+ * queries of their own, which the slot borrows. The borrowed queries are copied into the readback
+ * of the slot at the end of the frame, its own at the end of the next, then it is mapped.
  */
 
 #include "gpu.h"
@@ -499,31 +499,21 @@ static void box_gpu_profile_read(
     }
 }
 
-/** Resolve the timestamps of the slot of the frame into its readback and map it.
+/** Copy the borrowed timestamps of the slot of the frame into its readback: they are resolved
+ * now, before their passes write them again in a later frame, one per BOX_GPU_PROFILE_ALIGN
+ * bytes.
  *
- * The borrowed timestamps are resolved now, before their passes write them again in a later
- * frame, one per BOX_GPU_PROFILE_ALIGN bytes, and copied over the slot's own after it.
- *
- * @param gpu The backend
  * @param p The profile
  * @param s The slot
- * @param frame Frame of the packet its passes rendered
+ * @param encoder The encoder of the copies
  */
-static void box_gpu_profile_submit(
-    box_gpu_t *gpu,
+static void box_gpu_profile_borrowed(
     box_gpu_profile_t *p,
     box_gpu_profile_slot_t *s,
-    int64_t frame)
+    WGPUCommandEncoder encoder)
 {
-    WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    uint64_t offset = (uint64_t)p->current * BOX_GPU_PROFILE_SLOT_BYTES;
     uint64_t pair = 2 * sizeof(uint64_t);
     int32_t i, q;
-    box_gpu_encoder_resolve_queries(encoder, p->queries,
-        (uint32_t)(p->current * BOX_GPU_PROFILE_PASSES * 2), (uint32_t)s->passes * 2u,
-        p->resolve, offset);
-    box_gpu_encoder_copy_buffer(encoder, p->resolve, offset, s->copy.buffer, 0,
-        (uint64_t)s->passes * pair);
     for (i = 0; i < s->passes; i ++) {
         uint32_t queries[2] = { s->begin[i], s->end[i] };
         for (q = 0; s->borrowed[i] && q < 2; q ++) {
@@ -534,10 +524,39 @@ static void box_gpu_profile_submit(
                 (uint64_t)i * pair + (uint64_t)q * sizeof(uint64_t), sizeof(uint64_t));
         }
     }
+}
 
-    box_gpu_submit(gpu, encoder);
-    box_gpu_readback_copied(&s->copy, BOX_GPU_PROFILE_SLOT_BYTES, frame);
-    box_gpu_readback_poll(gpu, &s->copy);
+/** Resolve the timestamps of the passes of a slot that wrote into its own queries and copy them
+ * into its readback, next to the borrowed ones, a packet after its frame.
+ *
+ * Metal writes the timestamps of a pass when the pass completed, which a resolve in the same or
+ * the next command buffer does not wait for, so the resolve waits for one more packet.
+ *
+ * @param p The profile
+ * @param slot Index of the slot
+ * @param encoder The encoder of the copies
+ */
+static void box_gpu_profile_resolve(
+    box_gpu_profile_t *p,
+    int32_t slot,
+    WGPUCommandEncoder encoder)
+{
+    box_gpu_profile_slot_t *s = &p->slots[slot];
+    uint64_t offset = (uint64_t)slot * BOX_GPU_PROFILE_SLOT_BYTES;
+    uint64_t pair = 2 * sizeof(uint64_t);
+    int32_t i, run;
+    box_gpu_encoder_resolve_queries(encoder, p->queries,
+        (uint32_t)(slot * BOX_GPU_PROFILE_PASSES * 2), (uint32_t)s->passes * 2u,
+        p->resolve, offset);
+    for (i = 0; i < s->passes; i = run) {
+        for (run = i; run < s->passes && !s->borrowed[run]; run ++) { }
+        if (run > i) {
+            box_gpu_encoder_copy_buffer(encoder, p->resolve, offset + (uint64_t)i * pair,
+                s->copy.buffer, (uint64_t)i * pair, (uint64_t)(run - i) * pair);
+        } else {
+            run ++;
+        }
+    }
 }
 
 void box_gpu_profile_frame(
@@ -547,19 +566,41 @@ void box_gpu_profile_frame(
     bool on = gpu->options.timing;
     bool stats = gpu->options.stats_detail;
     box_gpu_profile_t *p = box_gpu_profile_get(gpu, on || stats);
+    WGPUCommandEncoder encoder = NULL;
+    int32_t i;
     if (!p) {
         goto done;
     }
 
+    for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
+        if (p->slots[i].copy.state == BOX_GPU_READBACK_WRITTEN) {
+            encoder = encoder ? encoder : wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+            box_gpu_profile_resolve(p, i, encoder);
+            box_gpu_readback_copied(&p->slots[i].copy, BOX_GPU_PROFILE_SLOT_BYTES,
+                p->slots[i].copy.frame);
+        }
+    }
+
     if (p->current >= 0) {
         box_gpu_profile_slot_t *s = &p->slots[p->current];
+        s->copy.state = s->passes ? BOX_GPU_READBACK_WRITTEN : BOX_GPU_READBACK_FREE;
+        s->copy.frame = packet->frame;
         if (s->passes) {
-            box_gpu_profile_submit(gpu, p, s, packet->frame);
-        } else {
-            s->copy.state = BOX_GPU_READBACK_FREE;
+            encoder = encoder ? encoder : wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
+            box_gpu_profile_borrowed(p, s, encoder);
         }
 
         p->current = -1;
+    }
+
+    if (encoder) {
+        box_gpu_submit(gpu, encoder);
+    }
+
+    for (i = 0; i < BOX_GPU_PROFILE_SLOTS; i ++) {
+        if (p->slots[i].copy.state == BOX_GPU_READBACK_COPIED) {
+            box_gpu_readback_poll(gpu, &p->slots[i].copy);
+        }
     }
 
     wgpuDevicePoll(gpu->device, false, NULL);
