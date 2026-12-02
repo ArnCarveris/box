@@ -194,37 +194,36 @@
     return String(+v.toPrecision(7));
   };
 
-  // The members of node components whose ctor gives them a value other than zero. A script that
-  // leaves such a member out gets that value, so the script writes them when they differ from it,
-  // zero included.
-  M.nodeDefaults = {
-    [TEX + "nodes.Coords"]: { scale: 1 },
-    [TEX + "nodes.Time"]: { scale: 1 },
-    [TEX + "nodes.Transform"]: { scale: { x: 1, y: 1, z: 1 } },
-    [TEX + "nodes.Normal"]: { strength: 1 },
-    [TEX + "nodes.Slope"]: { strength: 1 },
-    [TEX + "nodes.Gradient"]: { strength: 1 },
-    [TEX + "nodes.Flow"]: { length_value: 1 },
-    [TEX + "nodes.Erosion"]: {
-      frequency: 4, octaves: 5, lacunarity: 2, gain: 0.5, scale: 1, branch: 1,
-    },
-    [TEX + "nodes.Transmittance"]: { steps: 64 },
-    [TEX + "nodes.Noise"]: { frequency: 4, octaves: 1, lacunarity: 2, gain: 0.5, offset: 1, channels: 1 },
-    [TEX + "nodes.Blocks"]: { courses: 8, per_course: 4, softness: -1 },
-    [TEX + "nodes.Cells"]: { count: 64, jitter: 1, edge: 0.25 },
-  };
-
-  // Whether a member value equals its default value.
+  // Whether a member value equals its default value: the value of the member in what the
+  // schema_value shell command returns for the component, which runs its ctor.
   M.sameValue = (v, d) => {
+    if (Array.isArray(d)) {
+      const list = Array.isArray(v) ? v : [];
+      return list.length === d.length && d.every((x, i) => M.sameValue(list[i], x));
+    }
     if (d && typeof d === "object") {
       return Object.keys(d).every((k) => M.sameValue((v || {})[k], d[k]));
     }
+    if (typeof d !== "number" && M.isNone(d)) return M.isNone(v);
     return (v === undefined || v === null ? 0 : v) === d;
   };
 
+  // The value the last command of a shell reply returned, without the type name the shell
+  // keys a value of the schema_value command by.
+  M.commandValue = (reply) => {
+    const results = (reply && reply.results) || [];
+    const last = results[results.length - 1] || {};
+    const r = last.result;
+    if (last.type === "flecs.meta.value" && r && typeof r === "object" &&
+        Object.keys(r).length === 1) {
+      return Object.values(r)[0];
+    }
+    return r;
+  };
+
   // A value in flecs script syntax, members that are zero left out of structs, or with defaults
-  // (M.nodeDefaults of the component) members equal to their default. ref maps an entity path to
-  // the name the script uses for it.
+  // (the value of a new component, see M.sameValue) members equal to their default. ref maps an
+  // entity path to the name the script uses for it.
   M.scriptValue = (v, ti, ref, defaults) => {
     const kind = Array.isArray(ti) ? ti[0] : (ti && typeof ti === "object" ? "struct" : null);
     if (kind === "entity") return M.isNone(v) ? "0" : ref(v);
@@ -318,7 +317,7 @@
       for (const [name, child] of t.children) {
         const n = state.nodes[child.path];
         const comps = n ? n.kinds.map((c) => `${M.scriptComp(c)}: ${M.scriptValue(n.values[c], state.types[c], ref,
-          M.nodeDefaults[c])}`) : [];
+          (state.defaults || {})[c] || undefined)}`) : [];
         if (!child.children.size && comps.length <= 1) {
           lines.push(comps.length ? `${indent}${name} { ${comps[0]} }` : `${indent}${name} {}`);
           continue;

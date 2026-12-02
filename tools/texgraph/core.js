@@ -14,6 +14,8 @@ const TG = window.TG = {
   epoch: 0,
   kinds: {},
   types: {},
+  defaults: {},
+  session: null,
   typesDirty: true,
   nodes: {},
   textures: {},
@@ -158,6 +160,32 @@ function signature() {
   return parts.join(",");
 }
 
+function command(cmd) {
+  return new Promise((resolve, reject) => {
+    const conn = TG.conn;
+    if (!conn) { reject("no connection"); return; }
+    if (!TG.session) {
+      TG.session = new Promise((ok, fail) =>
+        conn.commandSessionCreate((r) => ok(r.session), (e) => fail(e)));
+      TG.session.catch(() => { TG.session = null; });
+    }
+    TG.session.then((id) => conn.commandRun(id, cmd, {}, (r) => {
+      if (r.errors && r.errors.length) reject(r.errors.join("\n"));
+      else resolve(r);
+    }, reject), reject);
+  });
+}
+
+async function pollDefaults(kinds) {
+  const defaults = TG.defaults;
+  const missing = Object.keys(kinds).filter((c) => !(c in defaults));
+  const values = await Promise.all(missing.map((c) =>
+    command("schema_value " + c).then(TGM.commandValue, () => null)));
+  missing.forEach((c, i) => {
+    defaults[c] = values[i] && typeof values[i] === "object" ? values[i] : null;
+  });
+}
+
 async function pollKinds(needTypes) {
   const r = await query(TEX + "graph.NodeKind", { type_info: needTypes });
   const kinds = {};
@@ -213,7 +241,8 @@ async function pollStructure(epoch) {
       const kinds = await pollKinds(needTypes);
       if (epoch !== TG.epoch) return;
       const [textures, nodes, stats] = await Promise.all([
-        pollTextures(needTypes), pollNodes(kinds, needTypes), getComponent(TEX + "graph.Stats")
+        pollTextures(needTypes), pollNodes(kinds, needTypes), getComponent(TEX + "graph.Stats"),
+        pollDefaults(kinds)
       ]);
       if (epoch !== TG.epoch) return;
       TG.kinds = kinds;
@@ -352,11 +381,15 @@ TG.connect = (host) => {
 
 TG.disconnect = () => {
   if (TG.conn) {
+    const conn = TG.conn;
     TG.releasePreviews(true);
-    TG.conn.disconnect();
+    if (TG.session) TG.session.then((id) => conn.commandSessionDelete(id), () => { });
+    conn.disconnect();
   }
   TG.epoch++;
   TG.conn = null;
+  TG.session = null;
+  TG.defaults = {};
   TG.connected = false;
   TG.hasTexture = false;
   TG.kinds = {};

@@ -178,15 +178,34 @@ test("node members write zero where their default is not zero and leave out the 
   const vec3 = { x: ["float"], y: ["float"], z: ["float"] };
   const transform = { coords: ["entity"], angle_value: ["float"], scale: vec3 };
   const time = { scale: ["float"], offset: ["float"] };
-  assert.equal(M.scriptValue({ scale: 0 }, coords, ref, M.nodeDefaults[N + "Coords"]), "{scale: 0}");
-  assert.equal(M.scriptValue({ scale: 1 }, coords, ref, M.nodeDefaults[N + "Coords"]), "{}");
-  assert.equal(M.scriptValue({ scale: 0, offset: 3 }, time, ref, M.nodeDefaults[N + "Time"]),
+  const ripples = { count: ["int"], speed: ["float"], width: ["float"], coords: ["entity"] };
+  const gradient = { keys: ["vector", { position: ["float"] }] };
+  const coordsDefault = { scale: 1 };
+  const timeDefault = { scale: 1, offset: 0 };
+  const transformDefault = { coords: "#0", angle_value: 0, scale: { x: 1, y: 1, z: 1 } };
+  const ripplesDefault = { count: 64, speed: 1, width: 0.150000006, coords: "#0" };
+  assert.equal(M.scriptValue({ scale: 0 }, coords, ref, coordsDefault), "{scale: 0}");
+  assert.equal(M.scriptValue({ scale: 1 }, coords, ref, coordsDefault), "{}");
+  assert.equal(M.scriptValue({ scale: 0, offset: 3 }, time, ref, timeDefault),
     "{scale: 0, offset: 3}");
   assert.equal(M.scriptValue({ coords: 0, angle_value: 0, scale: { x: 1, y: 1, z: 1 } }, transform, ref,
-    M.nodeDefaults[N + "Transform"]), "{}");
+    transformDefault), "{}");
   assert.equal(M.scriptValue({ coords: 0, angle_value: 90, scale: { x: 0, y: 1, z: 1 } }, transform, ref,
-    M.nodeDefaults[N + "Transform"]), "{angle_value: 90, scale: {0, 1, 1}}");
-  assert.equal(M.scriptValue({ scale: 0 }, null, ref, M.nodeDefaults[N + "Coords"]), "{scale: 0}");
+    transformDefault), "{angle_value: 90, scale: {0, 1, 1}}");
+  assert.equal(M.scriptValue({ count: 64, speed: 0, width: 0.150000006, coords: "#0" }, ripples, ref,
+    ripplesDefault), "{speed: 0}");
+  assert.equal(M.scriptValue({ keys: [{ position: 0.5 }] }, gradient, ref, { keys: [] }),
+    "{keys: [{position: 0.5}]}");
+  assert.equal(M.scriptValue({ keys: [] }, gradient, ref, { keys: [] }), "{}");
+  assert.equal(M.scriptValue({ scale: 0 }, null, ref, coordsDefault), "{scale: 0}");
+});
+
+test("the value of a shell command reply drops the type name it is keyed by", () => {
+  const reply = { results: [{ type: "flecs.meta.value", result: { TexRipples: { count: 64 } } }],
+    errors: [] };
+  assert.deepEqual(M.commandValue(reply), { count: 64 });
+  assert.equal(M.commandValue({ results: [{ result: 3 }] }), 3);
+  assert.equal(M.commandValue({ results: [{}] }), undefined);
 });
 
 test("new nodes get a name no entity has", () => {
