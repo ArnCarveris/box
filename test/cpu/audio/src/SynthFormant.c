@@ -510,11 +510,11 @@ void SynthFormant_clamped(void) {
     audio_render(core, 0, 9600);
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS; i ++) {
         const box_audio_voice_t *v = &core->voices[i];
-        if (v->state == BOX_AUDIO_VOICE_PLAYING && v->handle == 1 &&
+        if (core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING && core->voice_handle[i] == 1 &&
             v->source.kind == BOX_AUDIO_SOURCE_SYNTH)
         {
             found = true;
-            test_assert(v->source.data.synth.formant.vowel == 4);
+            test_assert(v->source.data.synth->formant.vowel == 4);
         }
     }
 

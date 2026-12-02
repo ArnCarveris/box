@@ -341,7 +341,8 @@ typedef struct box_audio_synth_part_t {
 } box_audio_synth_part_t;
 
 /** A source that plays a synth patch, a copy of it, so it never allocates: the patch without
- * its layers, and a part of the core for each of its layers */
+ * its layers, and a part of the core for each of its layers. The core holds one for each voice
+ * slot, apart from the voices, so a sample or stream voice does not carry it */
 typedef struct box_audio_synth_source_t {
     int32_t layers;       /**< Layers of the patch, 0..BOX_AUDIO_SYNTH_LAYERS */
     box_audio_synth_part_t *part[BOX_AUDIO_SYNTH_LAYERS]; /**< The part of each layer */
@@ -480,7 +481,8 @@ typedef struct box_audio_synth_source_t {
 typedef union box_audio_source_data_t {
     box_audio_sample_source_t sample;  /**< BOX_AUDIO_SOURCE_SAMPLE */
     box_audio_stream_source_t stream;  /**< BOX_AUDIO_SOURCE_STREAM */
-    box_audio_synth_source_t synth;    /**< BOX_AUDIO_SOURCE_SYNTH */
+    box_audio_synth_source_t *synth;   /**< BOX_AUDIO_SOURCE_SYNTH, the synth source of the slot
+                                        * of the voice */
 } box_audio_source_data_t;
 
 /** What a voice plays */
@@ -496,10 +498,9 @@ typedef enum box_audio_voice_state_t {
     BOX_AUDIO_VOICE_STOPPING = 2  /**< The voice fades out and ends when it is silent */
 } box_audio_voice_state_t;
 
-/** A voice: a source with a bus, a volume, a pan and a pitch */
+/** A voice: a source with a bus, a volume, a pan and a pitch. Its state and handle are in
+ * box_audio_core_t.voice_state and voice_handle, dense for the scans of the voice commands */
 typedef struct box_audio_voice_t {
-    int32_t state;            /**< A box_audio_voice_state_t */
-    uint32_t handle;          /**< Handle the sender picked */
     uint32_t bus;             /**< Bus it plays into */
     float volume;             /**< Volume */
     float pan;                /**< Pan, -1..1 */
@@ -729,6 +730,10 @@ struct box_audio_core_t {
     void (*free)(void *ptr, void *ctx);      /**< Free of the allocator */
     void *ctx;            /**< Context of the allocator */
     box_audio_voice_t voices[BOX_AUDIO_VOICE_SLOTS];  /**< Voice slots */
+    uint8_t voice_state[BOX_AUDIO_VOICE_SLOTS]; /**< box_audio_voice_state_t of each slot */
+    uint32_t voice_handle[BOX_AUDIO_VOICE_SLOTS]; /**< Handle the sender picked for each slot */
+    box_audio_synth_source_t synth_sources[BOX_AUDIO_VOICE_SLOTS]; /**< Synth source of each
+                           * slot, used while its voice plays a synth sound */
     int32_t playing;      /**< Voices in BOX_AUDIO_VOICE_PLAYING */
     int32_t steals;       /**< Voices the cap stole so far */
     int32_t refused;      /**< Plays refused so far because every playing voice ranked
@@ -1317,6 +1322,7 @@ void box_audio_synth_end(
  *
  * @param core The core
  * @param source The source
+ * @param src The synth source the source plays, that of the slot of its voice
  * @param sound Id of a ready synth sound
  * @param pitch Pitch ratio
  * @param velocity Velocity of the note, 0..1, for the velocity fields of the patch
@@ -1329,6 +1335,7 @@ void box_audio_synth_end(
 void box_audio_source_synth(
     box_audio_core_t *core,
     box_audio_source_t *source,
+    box_audio_synth_source_t *src,
     uint32_t sound,
     float pitch,
     float velocity,

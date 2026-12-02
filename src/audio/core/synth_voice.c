@@ -834,6 +834,7 @@ static void box_audio_synth_routes_start(
 void box_audio_source_synth(
     box_audio_core_t *core,
     box_audio_source_t *source,
+    box_audio_synth_source_t *src,
     uint32_t sound,
     float pitch,
     float velocity,
@@ -844,12 +845,12 @@ void box_audio_source_synth(
 {
     box_audio_synth_slot_t *slot = &core->synths[core->sounds[sound].synth - 1];
     const box_audio_synth_patch_t *p = &slot->patch;
-    box_audio_synth_source_t *src = &source->data.synth;
     box_audio_synth_string_t **at;
     box_audio_synth_comb_t *comb;
     int32_t l, k, i;
     bool formant;
     source->kind = BOX_AUDIO_SOURCE_SYNTH;
+    source->data.synth = src;
     src->layers = (int32_t)p->layers;
     src->unison = false;
     src->stereo = false;

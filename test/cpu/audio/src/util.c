@@ -280,12 +280,12 @@ bool audio_synth_cutoff(
     int32_t i;
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
         box_audio_voice_t *v = &core->voices[i];
-        if (v->state == BOX_AUDIO_VOICE_PLAYING && v->handle == handle &&
+        if (core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING && core->voice_handle[i] == handle &&
             v->source.kind == BOX_AUDIO_SOURCE_SYNTH)
         {
-            *cutoff = v->source.data.synth.cutoff;
+            *cutoff = v->source.data.synth->cutoff;
             if (unison) {
-                *unison = v->source.data.synth.unison;
+                *unison = v->source.data.synth->unison;
             }
 
             result = true;
@@ -305,10 +305,10 @@ bool audio_synth_probe(
     *out = (audio_synth_probe_t){0};
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
         box_audio_voice_t *v = &core->voices[i];
-        if (v->state == BOX_AUDIO_VOICE_PLAYING && v->handle == handle &&
+        if (core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING && core->voice_handle[i] == handle &&
             v->source.kind == BOX_AUDIO_SOURCE_SYNTH)
         {
-            const box_audio_synth_source_t *src = &v->source.data.synth;
+            const box_audio_synth_source_t *src = v->source.data.synth;
             out->route_random = src->route_random;
             out->resonance = src->resonance;
             out->menv_on = src->menv_on;

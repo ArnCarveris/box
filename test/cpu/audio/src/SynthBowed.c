@@ -260,10 +260,10 @@ static bool sb_bow(
     int32_t i;
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
         box_audio_voice_t *v = &core->voices[i];
-        if (v->state == BOX_AUDIO_VOICE_PLAYING && v->handle == handle &&
+        if (core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING && core->voice_handle[i] == handle &&
             v->source.kind == BOX_AUDIO_SOURCE_SYNTH)
         {
-            *out = v->source.data.synth.part[0]->bow;
+            *out = v->source.data.synth->part[0]->bow;
             result = true;
         }
     }

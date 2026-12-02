@@ -207,37 +207,38 @@ static float box_audio_voice_level(
  * before the SOUND_FREE it can cause.
  *
  * @param core The core
- * @param v The voice
+ * @param slot Slot of the voice
  */
 static void box_audio_voice_end(
     box_audio_core_t *core,
-    box_audio_voice_t *v)
+    int32_t slot)
 {
-    if (v->state == BOX_AUDIO_VOICE_PLAYING) {
+    if (core->voice_state[slot] == BOX_AUDIO_VOICE_PLAYING) {
         core->playing --;
     }
 
-    box_audio_core_event(core, BOX_AUDIO_EVENT_VOICE_END, v->handle, 0);
-    box_audio_source_end(core, &v->source);
-    v->state = BOX_AUDIO_VOICE_FREE;
+    box_audio_core_event(core, BOX_AUDIO_EVENT_VOICE_END, core->voice_handle[slot], 0);
+    box_audio_source_end(core, &core->voices[slot].source);
+    core->voice_state[slot] = BOX_AUDIO_VOICE_FREE;
 }
 
 /** Fade a voice out over a number of frames, after which it ends.
  *
  * @param core The core
- * @param v The voice
+ * @param slot Slot of the voice
  * @param frames Frames of the fade
  */
 static void box_audio_voice_fade(
     box_audio_core_t *core,
-    box_audio_voice_t *v,
+    int32_t slot,
     int32_t frames)
 {
-    if (v->state == BOX_AUDIO_VOICE_PLAYING) {
+    box_audio_voice_t *v = &core->voices[slot];
+    if (core->voice_state[slot] == BOX_AUDIO_VOICE_PLAYING) {
         core->playing --;
     }
 
-    v->state = BOX_AUDIO_VOICE_STOPPING;
+    core->voice_state[slot] = BOX_AUDIO_VOICE_STOPPING;
     box_audio_ramp_to(&v->left, 0, frames);
     box_audio_ramp_to(&v->right, 0, frames);
 }
@@ -246,19 +247,19 @@ static void box_audio_voice_fade(
  *
  * @param core The core
  * @param handle The handle
- * @return The voice, NULL when none plays with the handle and for handle 0, which orphaned
- *     voices have
+ * @return The slot of the voice, -1 when none plays with the handle and for handle 0, which
+ *     orphaned voices have
  */
-static box_audio_voice_t* box_audio_voice_find(
-    box_audio_core_t *core,
+static int32_t box_audio_voice_find(
+    const box_audio_core_t *core,
     uint32_t handle)
 {
-    box_audio_voice_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
-        box_audio_voice_t *v = &core->voices[i];
-        if (handle && v->state == BOX_AUDIO_VOICE_PLAYING && v->handle == handle) {
-            result = v;
+    int32_t result = -1, i;
+    for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && handle && result < 0; i ++) {
+        if (core->voice_handle[i] == handle &&
+            core->voice_state[i] == BOX_AUDIO_VOICE_PLAYING)
+        {
+            result = i;
         }
     }
 
@@ -268,13 +269,17 @@ static box_audio_voice_t* box_audio_voice_find(
 /** The level of a voice to pick a victim by: the gain it fades from for a fading voice, the
  * larger of its gain targets for a playing one.
  *
- * @param v The voice
+ * @param core The core
+ * @param slot Slot of the voice
  * @return The level
  */
 static float box_audio_voice_victim_level(
-    const box_audio_voice_t *v)
+    const box_audio_core_t *core,
+    int32_t slot)
 {
-    return v->state == BOX_AUDIO_VOICE_STOPPING ?
+    const box_audio_voice_t *v = &core->voices[slot];
+
+    return core->voice_state[slot] == BOX_AUDIO_VOICE_STOPPING ?
         (v->left.value > v->right.value ? v->left.value : v->right.value) :
         box_audio_voice_level(v);
 }
@@ -282,18 +287,23 @@ static float box_audio_voice_victim_level(
 /** Whether a voice can give up what a play needs: any voice for a slot, a synth voice with
  * parts for parts, and of a playing voice only one of at most the priority of the play.
  *
- * @param v The voice
+ * @param core The core
+ * @param slot Slot of the voice
  * @param parts Whether the play needs synth parts
  * @param priority Priority of the play
  * @return Whether it can be the victim
  */
 static bool box_audio_voice_victim_fits(
-    const box_audio_voice_t *v,
+    const box_audio_core_t *core,
+    int32_t slot,
     bool parts,
     uint32_t priority)
 {
-    return (v->state != BOX_AUDIO_VOICE_PLAYING || v->priority <= priority) && (!parts ||
-        (v->source.kind == BOX_AUDIO_SOURCE_SYNTH && v->source.data.synth.layers > 0));
+    const box_audio_voice_t *v = &core->voices[slot];
+
+    return (core->voice_state[slot] != BOX_AUDIO_VOICE_PLAYING || v->priority <= priority) &&
+        (!parts || (v->source.kind == BOX_AUDIO_SOURCE_SYNTH &&
+            v->source.data.synth->layers > 0));
 }
 
 /** Pick the voice to take from for a new play: the quietest voice of a state, the first of
@@ -304,22 +314,21 @@ static bool box_audio_voice_victim_fits(
  * @param state BOX_AUDIO_VOICE_PLAYING or BOX_AUDIO_VOICE_STOPPING
  * @param parts Whether only synth voices that hold parts qualify
  * @param priority Priority of the play
- * @return The voice, NULL when none qualifies
+ * @return The slot of the voice, -1 when none qualifies
  */
-static box_audio_voice_t* box_audio_voice_victim(
-    box_audio_core_t *core,
+static int32_t box_audio_voice_victim(
+    const box_audio_core_t *core,
     int32_t state,
     bool parts,
     uint32_t priority)
 {
-    box_audio_voice_t *quietest = NULL;
-    int32_t i;
+    int32_t quietest = -1, i;
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS; i ++) {
-        box_audio_voice_t *v = &core->voices[i];
-        if (v->state == state && box_audio_voice_victim_fits(v, parts, priority) && (!quietest ||
-            box_audio_voice_victim_level(v) < box_audio_voice_victim_level(quietest)))
+        if (core->voice_state[i] == state &&
+            box_audio_voice_victim_fits(core, i, parts, priority) && (quietest < 0 ||
+            box_audio_voice_victim_level(core, i) < box_audio_voice_victim_level(core, quietest)))
         {
-            quietest = v;
+            quietest = i;
         }
     }
 
@@ -329,14 +338,15 @@ static box_audio_voice_t* box_audio_voice_victim(
 /** Report the steal of a playing voice.
  *
  * @param core The core
- * @param v The voice
+ * @param slot Slot of the voice
  */
 static void box_audio_voice_stolen(
     box_audio_core_t *core,
-    const box_audio_voice_t *v)
+    int32_t slot)
 {
     core->steals ++;
-    box_audio_core_event(core, BOX_AUDIO_EVENT_VOICE_STOLEN, v->handle, core->steals);
+    box_audio_core_event(core, BOX_AUDIO_EVENT_VOICE_STOLEN, core->voice_handle[slot],
+        core->steals);
 }
 
 /** Steal the playing voice with the lowest level of at most a priority, the first of equals,
@@ -349,9 +359,8 @@ static void box_audio_voice_steal(
     box_audio_core_t *core,
     uint32_t priority)
 {
-    box_audio_voice_t *quietest = box_audio_voice_victim(core, BOX_AUDIO_VOICE_PLAYING, false,
-        priority);
-    if (quietest) {
+    int32_t quietest = box_audio_voice_victim(core, BOX_AUDIO_VOICE_PLAYING, false, priority);
+    if (quietest >= 0) {
         box_audio_voice_stolen(core, quietest);
         box_audio_voice_fade(core, quietest, core->steal_frames);
     }
@@ -360,22 +369,21 @@ static void box_audio_voice_steal(
 /** Get a free voice slot; when every slot is taken, end the quietest fading voice.
  *
  * @param core The core
- * @return The slot
+ * @return The slot, -1 when none is free and none fades
  */
-static box_audio_voice_t* box_audio_voice_slot(
+static int32_t box_audio_voice_slot(
     box_audio_core_t *core)
 {
-    box_audio_voice_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
-        if (core->voices[i].state == BOX_AUDIO_VOICE_FREE) {
-            result = &core->voices[i];
+    int32_t result = -1, i;
+    for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && result < 0; i ++) {
+        if (core->voice_state[i] == BOX_AUDIO_VOICE_FREE) {
+            result = i;
         }
     }
 
-    if (!result) {
+    if (result < 0) {
         result = box_audio_voice_victim(core, BOX_AUDIO_VOICE_STOPPING, false, 0);
-        if (result) {
+        if (result >= 0) {
             box_audio_voice_end(core, result);
         }
     }
@@ -395,7 +403,7 @@ static bool box_audio_voice_slot_fits(
     bool result = false;
     int32_t i;
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS && !result; i ++) {
-        result = core->voices[i].state != BOX_AUDIO_VOICE_PLAYING ||
+        result = core->voice_state[i] != BOX_AUDIO_VOICE_PLAYING ||
             core->playing >= BOX_AUDIO_VOICE_MAX;
     }
 
@@ -418,10 +426,11 @@ static bool box_audio_voice_reclaim_fits(
     int32_t parts = core->synth_free_count, i;
     for (i = 0; i < BOX_AUDIO_VOICE_SLOTS; i ++) {
         const box_audio_voice_t *v = &core->voices[i];
-        if (v->state != BOX_AUDIO_VOICE_FREE && v->source.kind == BOX_AUDIO_SOURCE_SYNTH &&
-            (v->state != BOX_AUDIO_VOICE_PLAYING || v->priority <= priority))
+        if (core->voice_state[i] != BOX_AUDIO_VOICE_FREE &&
+            v->source.kind == BOX_AUDIO_SOURCE_SYNTH &&
+            (core->voice_state[i] != BOX_AUDIO_VOICE_PLAYING || v->priority <= priority))
         {
-            parts += v->source.data.synth.layers;
+            parts += v->source.data.synth->layers;
         }
     }
 
@@ -442,10 +451,10 @@ static void box_audio_voice_reclaim(
 {
     int32_t need = box_audio_synth_parts(core, sound);
     while (core->synth_free_count < need) {
-        box_audio_voice_t *v = box_audio_voice_victim(core, BOX_AUDIO_VOICE_STOPPING, true, 0);
-        if (!v) {
+        int32_t v = box_audio_voice_victim(core, BOX_AUDIO_VOICE_STOPPING, true, 0);
+        if (v < 0) {
             v = box_audio_voice_victim(core, BOX_AUDIO_VOICE_PLAYING, true, priority);
-            if (!v) {
+            if (v < 0) {
                 break;
             }
 
@@ -493,7 +502,7 @@ static bool box_audio_voice_priority_fits(
     uint32_t priority)
 {
     return core->playing < BOX_AUDIO_VOICE_MAX ||
-        box_audio_voice_victim(core, BOX_AUDIO_VOICE_PLAYING, false, priority) != NULL;
+        box_audio_voice_victim(core, BOX_AUDIO_VOICE_PLAYING, false, priority) >= 0;
 }
 
 /** Apply a play command. A synth voice starts at its gains, without the ramp: its envelope
@@ -510,8 +519,9 @@ static void box_audio_cmd_play(
     box_audio_core_t *core,
     const box_audio_cmd_play_t *cmd)
 {
-    box_audio_voice_t *v = NULL;
+    box_audio_voice_t *v;
     uint32_t priority = box_audio_priority(cmd->priority);
+    int32_t slot;
     bool synth;
     if (cmd->sound >= BOX_AUDIO_SOUND_MAX || cmd->bus >= BOX_AUDIO_BUS_MAX ||
         core->sounds[cmd->sound].state != BOX_AUDIO_SOUND_READY)
@@ -544,14 +554,15 @@ static void box_audio_cmd_play(
         box_audio_voice_steal(core, priority);
     }
 
-    v = box_audio_voice_slot(core);
-    if (!v || (synth && !box_audio_synth_fits(core, cmd->sound))) {
+    slot = box_audio_voice_slot(core);
+    if (slot < 0 || (synth && !box_audio_synth_fits(core, cmd->sound))) {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_PLAY, 0);
         goto done;
     }
 
-    v->state = BOX_AUDIO_VOICE_PLAYING;
-    v->handle = cmd->voice;
+    v = &core->voices[slot];
+    core->voice_state[slot] = BOX_AUDIO_VOICE_PLAYING;
+    core->voice_handle[slot] = cmd->voice;
     v->bus = cmd->bus;
     v->volume = box_audio_clamp(cmd->volume, 0, BOX_AUDIO_VOLUME_MAX);
     v->pan = box_audio_clamp(cmd->pan, -1, 1);
@@ -565,8 +576,8 @@ static void box_audio_cmd_play(
     if (core->sounds[cmd->sound].synth) {
         box_audio_ramp_set(&v->left, v->left.target);
         box_audio_ramp_set(&v->right, v->right.target);
-        box_audio_source_synth(core, &v->source, cmd->sound, v->pitch,
-            box_audio_clamp(cmd->velocity, 0, 1), cmd->beat, cmd->tempo,
+        box_audio_source_synth(core, &v->source, &core->synth_sources[slot], cmd->sound,
+            v->pitch, box_audio_clamp(cmd->velocity, 0, 1), cmd->beat, cmd->tempo,
             (cmd->flags & BOX_AUDIO_PLAY_LOOP) != 0,
             (cmd->flags & BOX_AUDIO_PLAY_GATE) != 0);
     } else {
@@ -608,7 +619,8 @@ static void box_audio_cmd_legato(
         .pan = cmd->pan, .pitch = cmd->pitch, .flags = cmd->flags,
         .priority = cmd->priority, .velocity = cmd->velocity, .beat = cmd->beat,
         .tempo = cmd->tempo };
-    box_audio_voice_t *v = box_audio_voice_find(core, cmd->from);
+    int32_t slot = box_audio_voice_find(core, cmd->from);
+    box_audio_voice_t *v = slot >= 0 ? &core->voices[slot] : NULL;
     float pitch = box_audio_clamp(cmd->pitch, BOX_AUDIO_PITCH_MIN, BOX_AUDIO_PITCH_MAX);
     bool ready = cmd->sound < BOX_AUDIO_SOUND_MAX && cmd->bus < BOX_AUDIO_BUS_MAX &&
         core->sounds[cmd->sound].state == BOX_AUDIO_SOUND_READY;
@@ -617,27 +629,27 @@ static void box_audio_cmd_legato(
     if (!ready) {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_LEGATO, 0);
         if (v) {
-            v->handle = cmd->voice;
+            core->voice_handle[slot] = cmd->voice;
         }
-    } else if (synth && box_audio_synth_legato(core, &v->source.data.synth, cmd->sound, pitch)) {
-        v->handle = cmd->voice;
+    } else if (synth && box_audio_synth_legato(core, v->source.data.synth, cmd->sound, pitch)) {
+        core->voice_handle[slot] = cmd->voice;
         v->bus = cmd->bus;
         v->volume = box_audio_clamp(cmd->volume, 0, BOX_AUDIO_VOLUME_MAX);
         v->pan = box_audio_clamp(cmd->pan, -1, 1);
         v->pitch = pitch;
         v->priority = box_audio_priority(cmd->priority);
         box_audio_voice_gains(core, v);
-        box_audio_synth_gate(&v->source.data.synth, (cmd->flags & BOX_AUDIO_PLAY_GATE) != 0);
+        box_audio_synth_gate(v->source.data.synth, (cmd->flags & BOX_AUDIO_PLAY_GATE) != 0);
         box_audio_voice_express_reset(core, v, true);
     } else {
         if (v && v->source.kind == BOX_AUDIO_SOURCE_SYNTH) {
-            v->source.data.synth.loop = false;
+            v->source.data.synth->loop = false;
         } else if (v) {
-            box_audio_voice_fade(core, v, core->ramp_frames);
+            box_audio_voice_fade(core, slot, core->ramp_frames);
         }
 
         if (v) {
-            v->handle = 0;
+            core->voice_handle[slot] = 0;
         }
 
         box_audio_cmd_play(core, &play);
@@ -654,18 +666,18 @@ static void box_audio_cmd_voice_release(
     box_audio_core_t *core,
     const box_audio_cmd_voice_release_t *cmd)
 {
-    box_audio_voice_t *v = box_audio_voice_find(core, cmd->voice);
+    int32_t slot = box_audio_voice_find(core, cmd->voice);
     float fade;
-    if (!v) {
+    if (slot < 0) {
         goto done;
     }
 
-    if (v->source.kind == BOX_AUDIO_SOURCE_SYNTH) {
-        box_audio_synth_release(&v->source.data.synth);
+    if (core->voices[slot].source.kind == BOX_AUDIO_SOURCE_SYNTH) {
+        box_audio_synth_release(core->voices[slot].source.data.synth);
     } else {
         fade = box_audio_clamp(cmd->fade, BOX_AUDIO_RELEASE_FADE_MIN,
             BOX_AUDIO_RELEASE_FADE_MAX);
-        box_audio_voice_fade(core, v, (int32_t)(fade * core->sample_rate + 0.5f));
+        box_audio_voice_fade(core, slot, (int32_t)(fade * core->sample_rate + 0.5f));
     }
 
 done:
@@ -681,10 +693,10 @@ static void box_audio_cmd_stream(
     box_audio_core_t *core,
     const box_audio_cmd_stream_t *cmd)
 {
-    box_audio_voice_t *v = NULL;
+    box_audio_voice_t *v;
     box_audio_stream_t *s;
     uint32_t priority = box_audio_priority(cmd->priority);
-    int32_t i;
+    int32_t slot, i;
     if (cmd->stream >= BOX_AUDIO_STREAM_MAX || cmd->bus >= BOX_AUDIO_BUS_MAX ||
         (cmd->channels != 1 && cmd->channels != 2) || core->streams[cmd->stream].open)
     {
@@ -701,8 +713,8 @@ static void box_audio_cmd_stream(
         box_audio_voice_steal(core, priority);
     }
 
-    v = box_audio_voice_slot(core);
-    if (!v) {
+    slot = box_audio_voice_slot(core);
+    if (slot < 0) {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_STREAM, 0);
         goto done;
     }
@@ -728,8 +740,9 @@ static void box_audio_cmd_stream(
     s->underruns = 0;
     s->starved = false;
 
-    v->state = BOX_AUDIO_VOICE_PLAYING;
-    v->handle = cmd->voice;
+    v = &core->voices[slot];
+    core->voice_state[slot] = BOX_AUDIO_VOICE_PLAYING;
+    core->voice_handle[slot] = cmd->voice;
     v->bus = cmd->bus;
     v->volume = box_audio_clamp(cmd->volume, 0, BOX_AUDIO_VOLUME_MAX);
     v->pan = 0;
@@ -756,15 +769,15 @@ static void box_audio_cmd_voice_ramp(
     box_audio_core_t *core,
     const box_audio_cmd_ramp_t *cmd)
 {
-    box_audio_voice_t *v = box_audio_voice_find(core, cmd->voice);
-    if (!v) {
+    int32_t slot = box_audio_voice_find(core, cmd->voice);
+    if (slot < 0) {
         goto done;
     }
 
     if (cmd->param == BOX_AUDIO_PARAM_BEND || cmd->param == BOX_AUDIO_PARAM_MOD ||
         cmd->param == BOX_AUDIO_PARAM_PRESSURE)
     {
-        box_audio_voice_ramp(core, v, cmd->param, cmd->value, cmd->frames);
+        box_audio_voice_ramp(core, &core->voices[slot], cmd->param, cmd->value, cmd->frames);
     } else {
         box_audio_core_event(core, BOX_AUDIO_EVENT_IGNORED, BOX_AUDIO_CMD_VOICE_RAMP, 0);
     }
@@ -782,11 +795,14 @@ static void box_audio_cmd_voice_set(
     box_audio_core_t *core,
     const box_audio_cmd_set_t *cmd)
 {
-    box_audio_voice_t *v = box_audio_voice_find(core, cmd->target);
+    int32_t slot = box_audio_voice_find(core, cmd->target);
+    box_audio_voice_t *v;
     float value = cmd->value;
-    if (!v) {
+    if (slot < 0) {
         goto done;
     }
+
+    v = &core->voices[slot];
 
     if (cmd->param == BOX_AUDIO_PARAM_VOLUME) {
         v->volume = box_audio_clamp(value, 0, BOX_AUDIO_VOLUME_MAX);
@@ -987,13 +1003,13 @@ void box_audio_cmd_timed(
     box_audio_core_t *core,
     const box_audio_timed_cmd_t *cmd)
 {
-    box_audio_voice_t *v;
+    int32_t slot;
     if (cmd->header.type == BOX_AUDIO_CMD_PLAY) {
         box_audio_cmd_play(core, &cmd->play);
     } else if (cmd->header.type == BOX_AUDIO_CMD_STOP) {
-        v = box_audio_voice_find(core, cmd->stop.voice);
-        if (v) {
-            box_audio_voice_fade(core, v, core->ramp_frames);
+        slot = box_audio_voice_find(core, cmd->stop.voice);
+        if (slot >= 0) {
+            box_audio_voice_fade(core, slot, core->ramp_frames);
         }
     } else if (cmd->header.type == BOX_AUDIO_CMD_VOICE_SET) {
         box_audio_cmd_voice_set(core, &cmd->set);
@@ -1417,14 +1433,15 @@ static int32_t box_audio_voice_mix(
  * BOX_AUDIO_EXPRESS_FRAMES and takes the values of the ramps after each.
  *
  * @param core The core
- * @param v The voice
+ * @param slot Slot of the voice
  * @param frames Frames of the block
  */
 static void box_audio_voice_render(
     box_audio_core_t *core,
-    box_audio_voice_t *v,
+    int32_t slot,
     int32_t frames)
 {
+    box_audio_voice_t *v = &core->voices[slot];
     bool active = v->bus < BOX_AUDIO_BUS_MAX && core->bus_active[v->bus];
     box_audio_bus_t *b = &core->buses[active ? v->bus : 0];
     int32_t done, at, n, k;
@@ -1446,10 +1463,10 @@ static void box_audio_voice_render(
         }
     }
 
-    if (done < frames || (v->state == BOX_AUDIO_VOICE_STOPPING && v->left.left == 0 &&
-        v->right.left == 0 && v->left.value == 0 && v->right.value == 0))
+    if (done < frames || (core->voice_state[slot] == BOX_AUDIO_VOICE_STOPPING &&
+        v->left.left == 0 && v->right.left == 0 && v->left.value == 0 && v->right.value == 0))
     {
-        box_audio_voice_end(core, v);
+        box_audio_voice_end(core, slot);
     }
 }
 
@@ -1649,8 +1666,8 @@ void box_audio_core_render(
         }
 
         for (k = 0; k < BOX_AUDIO_VOICE_SLOTS; k ++) {
-            if (core->voices[k].state != BOX_AUDIO_VOICE_FREE) {
-                box_audio_voice_render(core, &core->voices[k], n);
+            if (core->voice_state[k] != BOX_AUDIO_VOICE_FREE) {
+                box_audio_voice_render(core, k, n);
             }
         }
 
