@@ -36,7 +36,7 @@ typedef struct box_gpu_spectrum_params_t {
     float shape[4];                 /**< Amplitude, three unused */
 } box_gpu_spectrum_params_t;
 
-/** The spectrum members of View of lights.wgsl (spectrum_a, spectrum_b, spectrum_c) */
+/** The spectrum members of View of view.wgsl (spectrum_a, spectrum_b, spectrum_c) */
 typedef struct box_gpu_spectrum_record_t {
     float a[4];                     /**< World XZ offset of the tiles, detail, height scale */
     float b[4];                     /**< 1 / world units of the tile of each cascade, unused */

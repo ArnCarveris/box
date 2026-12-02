@@ -1377,7 +1377,7 @@ typedef struct box_gpu_cull_t {
 
 /** Uniforms of a view, written per target because the projection follows its size.
  *
- * The layout matches View in etc/shaders/include/lights.wgsl.
+ * The layout matches View in etc/shaders/include/view.wgsl.
  */
 typedef struct box_gpu_view_uniforms_t {
     mat4 view_proj;                 /**< Projection times view matrix */

@@ -1,7 +1,7 @@
 // Ambient light of a view in a direction, shared by the forward pass and the fog volumes: the L2
 // SH irradiance of the environment the view is lit with (LightSettings.environment), turned by
 // its yaw, or the hemisphere ambient of its scene. The includer declares the View uniform as
-// view (lights.wgsl) and PI. Views without an environment bind a zero SH, and their
+// view (view.wgsl) and PI. Views without an environment bind a zero SH, and their
 // view.environment.w is 0.
 #pragma once
 #include "sh.wgsl"

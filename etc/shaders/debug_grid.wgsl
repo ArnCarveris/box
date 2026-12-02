@@ -1,7 +1,7 @@
 // Infinite grid of the debug pass of a view (GridSettings): a triangle covers the target and
 // every fragment casts the ray of its pixel from the near plane through inv_view_proj, which
 // works for an orthographic camera too, onto the plane y = height.
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 #include "include/fullscreen.wgsl"
 
 struct Grid {

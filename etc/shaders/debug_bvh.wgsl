@@ -1,7 +1,7 @@
 // Boxes of the spatial index trees of the debug pass of a view (BvhDebug): instance k draws the
 // 12 edges of box k as lines placed by its pose, in the color of its tree, fainter with its depth
 // and at half the alpha for the leaf of an entity.
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 
 // Colors of the static, dynamic and UI tree, linear.
 const STATIC_COLOR: vec3f = vec3f(0.1, 0.85, 0.15);

@@ -115,7 +115,6 @@ struct CullJob {
 @group(0) @binding(20) var<storage, read_write> bounds_out: array<CullBounds>;
 @group(0) @binding(21) var<storage, read> bounds: array<CullBounds>;
 @group(1) @binding(0) var<storage, read> transforms: array<InstanceTransform>;
-@group(1) @binding(1) var<storage, read> surface_assets: array<vec4f>;
 
 const GROUP: u32 = 64u;
 const SH_COEFFICIENTS: u32 = 9u;

@@ -1,7 +1,7 @@
 // 2D shapes: instanced unit quads shaded with the analytic signed distance of a rounded
 // rectangle (Rect, Circle) or a line segment, anti-aliased over the screen footprint of each
 // fragment so edges stay crisp at any scale, distance and angle.
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 #include "include/render_origin.wgsl"
 
 // BlendMode of the pipeline: the output is shaped for the blend equation it is drawn with.

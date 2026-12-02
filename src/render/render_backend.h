@@ -1104,7 +1104,7 @@ void box_render_cull_status_init(
     ecs_world_t *world);
 
 /** What a view renders a frame with about the frame before it, the temporal members of View in
- * etc/shaders/include/lights.wgsl */
+ * etc/shaders/include/view.wgsl */
 typedef struct box_render_temporal_t {
     mat4 prev_view_proj;        /**< View projection of the previous frame the view rendered,
                                  *   the one of this frame when the history is not valid */

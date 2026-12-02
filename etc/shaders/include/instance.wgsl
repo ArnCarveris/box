@@ -1,6 +1,5 @@
 // Instance data of a batch, one per slot of each stream of its instance page.
 #pragma once
-#include "surface.wgsl"
 #include "render_origin.wgsl"
 
 // The rows of the model matrix and the cell of the grid of ORIGIN_CELL a world record is placed

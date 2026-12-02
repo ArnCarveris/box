@@ -1,4 +1,4 @@
-#include "include/lights.wgsl"
+#include "include/view.wgsl"
 #include "include/shadow.wgsl"
 #include "include/fullscreen.wgsl"
 #include "include/cascade_color.h"

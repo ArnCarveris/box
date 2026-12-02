@@ -4,7 +4,7 @@
 // that includes it binds the View as `view`.
 #pragma once
 
-#include "lights.wgsl"
+#include "view.wgsl"
 
 // Frames the sequences cycle over
 const TEMPORAL_SEQUENCE_LENGTH: u32 = 16u;

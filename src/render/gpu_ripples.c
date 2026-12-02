@@ -41,7 +41,7 @@ typedef struct box_gpu_ripple_step_t {
     uint32_t flows[4];              /**< First flowing Water rectangle, rectangles */
 } box_gpu_ripple_step_t;
 
-/** The ripple members of View of lights.wgsl (ripple_a, ripple_b, ripple_c) */
+/** The ripple members of View of view.wgsl (ripple_a, ripple_b, ripple_c) */
 typedef struct box_gpu_ripple_record_t {
     float a[4];                     /**< World XZ of the window corner, 1 / cell, strength */
     float b[4];                     /**< World Y of the Water, tolerance, border cells, cell */

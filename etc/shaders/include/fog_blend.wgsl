@@ -2,7 +2,7 @@
 // integrated froxel grid of the view (fog_volume.wgsl) at the uv and view depth of the fragment.
 // The fog apply draw fogs the opaque image before the blended draws, so each of them adds the fog
 // in front of itself. view.fog_grid.w is 0 for a view without fog volumes, which binds a texel of
-// no light and full transmittance. The includer declares the View uniform as view (lights.wgsl)
+// no light and full transmittance. The includer declares the View uniform as view (view.wgsl)
 // and the clamping trilinear sampler of binding 10 as aerial_sampler (aerial.wgsl).
 #pragma once
 
