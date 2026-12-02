@@ -16,9 +16,6 @@
 
 ECS_COMPONENT_DECLARE(AudioEmitterState);
 
-/** Longest interval in seconds, so its frames stay far inside 64 bits */
-#define BOX_AUDIO_EMITTER_INTERVAL_MAX (86400.0)
-
 /** Plays one emitter sends in one frame at most; more due in a frame are skipped */
 #define BOX_AUDIO_EMITTER_FRAME_MAX (128)
 

@@ -343,6 +343,9 @@ bool box_audio_legato_of(
 /** Seconds between the plays of an AudioEmitter at least */
 #define BOX_AUDIO_EMITTER_INTERVAL_MIN (0.01)
 
+/** Longest interval of an AudioEmitter in seconds, so its frames stay far inside 64 bits */
+#define BOX_AUDIO_EMITTER_INTERVAL_MAX (86400.0)
+
 /** Seconds a native or web output schedules the plays of emitters ahead of the frame, so a
  * batch arrives before their frame */
 #define BOX_AUDIO_EMITTER_LOOKAHEAD (0.05)

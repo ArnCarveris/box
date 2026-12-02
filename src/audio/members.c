@@ -295,3 +295,51 @@ void box_audio_sequencer_members_init(
         { "gain", 0, BOX_AUDIO_VOLUME_MAX },
         { "transpose", 12.0f * log2f(BOX_AUDIO_PITCH_MIN), 12.0f * log2f(BOX_AUDIO_PITCH_MAX) });
 }
+
+void box_audio_mixer_members_init(
+    ecs_world_t *world)
+{
+    float interval_min = (float)BOX_AUDIO_EMITTER_INTERVAL_MIN;
+    float interval_max = (float)BOX_AUDIO_EMITTER_INTERVAL_MAX;
+    box_audio_members(world, AudioSend,
+        { "level", 0, BOX_AUDIO_VOLUME_MAX });
+    box_audio_members(world, AudioBus,
+        { "volume", 0, BOX_AUDIO_VOLUME_MAX },
+        { "pan", -1, 1 },
+        { "width", 0, BOX_AUDIO_WIDTH_MAX });
+    box_audio_members(world, AudioSettings,
+        { "master_volume", 0, BOX_AUDIO_VOLUME_MAX });
+    box_audio_members(world, AudioSource,
+        { "volume", 0, BOX_AUDIO_VOLUME_MAX },
+        { "pitch", BOX_AUDIO_PITCH_MIN, BOX_AUDIO_PITCH_MAX });
+    box_audio_members(world, AudioStream,
+        { "volume", 0, BOX_AUDIO_VOLUME_MAX });
+    box_audio_members(world, AudioPcm,
+        { "channels", 1, 2 },
+        { "sample_rate", 0, 0, BOX_AUDIO_UNIT_HERTZ });
+    box_audio_members(world, AudioMeter,
+        { "reduction", 0, 0, BOX_AUDIO_UNIT_DECIBELS });
+    box_audio_members(world, SoundStatus,
+        { "sample_rate", 0, 0, BOX_AUDIO_UNIT_HERTZ });
+    box_audio_members(world, AudioStreamStatus,
+        { "sample_rate", 0, 0, BOX_AUDIO_UNIT_HERTZ },
+        { "position", 0, 0, BOX_AUDIO_UNIT_SECONDS },
+        { "buffered", 0, 0, BOX_AUDIO_UNIT_SECONDS },
+        { "decode_ms", 0, 0, BOX_AUDIO_UNIT_MILLISECONDS },
+        { "decode_max_ms", 0, 0, BOX_AUDIO_UNIT_MILLISECONDS });
+    box_audio_members(world, AudioStatus,
+        { "sample_rate", 0, 0, BOX_AUDIO_UNIT_HERTZ });
+    box_audio_members(world, AudioSpatial,
+        { "min_distance", 0, 0, BOX_AUDIO_UNIT_METERS },
+        { "max_distance", 0, 0, BOX_AUDIO_UNIT_METERS },
+        { "cutoff", BOX_AUDIO_SPATIAL_CUTOFF_MIN, BOX_AUDIO_SPATIAL_OPEN,
+            BOX_AUDIO_UNIT_HERTZ });
+    box_audio_members(world, AudioEmitter,
+        { "interval_min", interval_min, interval_max, BOX_AUDIO_UNIT_SECONDS },
+        { "interval_max", interval_min, interval_max, BOX_AUDIO_UNIT_SECONDS },
+        { "radius", 0, 0, BOX_AUDIO_UNIT_METERS },
+        { "volume_min", 0, BOX_AUDIO_VOLUME_MAX },
+        { "volume_max", 0, BOX_AUDIO_VOLUME_MAX },
+        { "pitch_min", BOX_AUDIO_PITCH_MIN, BOX_AUDIO_PITCH_MAX },
+        { "pitch_max", BOX_AUDIO_PITCH_MIN, BOX_AUDIO_PITCH_MAX });
+}

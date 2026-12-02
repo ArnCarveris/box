@@ -50,6 +50,9 @@
 /** Largest volume of a voice or a bus */
 #define BOX_AUDIO_VOLUME_MAX 4.0f
 
+/** Largest stereo width of a bus */
+#define BOX_AUDIO_WIDTH_MAX 2.0f
+
 /** Smallest and largest pitch ratio of a voice */
 #define BOX_AUDIO_PITCH_MIN (1.0f / 64.0f)
 #define BOX_AUDIO_PITCH_MAX 16.0f

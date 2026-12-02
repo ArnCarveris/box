@@ -1165,6 +1165,7 @@ void BoxAudioImport(
     box_audio_effects_register(world);
     box_audio_music_register(world);
     box_audio_state_register(world);
+    box_audio_mixer_members_init(world);
 
     ecs_entity_t master = ecs_entity(world, { .name = "master" });
     ecs_singleton_add(world, AudioSettings);

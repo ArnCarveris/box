@@ -94,6 +94,15 @@ void box_audio_modulator_members_init(
 void box_audio_sequencer_members_init(
     ecs_world_t *world);
 
+/** Set the ranges and the units of the members of the buses, sounds, sources, streams, the
+ * settings, the status and the spatial components, from the clamps of the core, the spatial
+ * model and the emitters.
+ *
+ * @param world The world
+ */
+void box_audio_mixer_members_init(
+    ecs_world_t *world);
+
 /** Set the ranges and the units of members of the audio component T, one
  * box_audio_member_t each */
 #define box_audio_members(world, T, ...) \

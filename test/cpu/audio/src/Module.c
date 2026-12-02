@@ -842,6 +842,25 @@ void Module_member_ranges(void) {
     test_assert(!ecs_has(world, offset, EcsMemberRanges));
     test_uint(ecs_get(world, offset, EcsMember)->unit, EcsSeconds);
 
+    ecs_entity_t width = ecs_lookup_child(world, ecs_id(AudioBus), "width");
+    ecs_entity_t interval = ecs_lookup_child(world, ecs_id(AudioEmitter), "interval_max");
+    ecs_entity_t radius = ecs_lookup_child(world, ecs_id(AudioEmitter), "radius");
+    test_assert(width && interval && radius);
+
+    r = ecs_get(world, width, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, BOX_AUDIO_WIDTH_MAX);
+
+    r = ecs_get(world, interval, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_EMITTER_INTERVAL_MIN);
+    test_flt(r->value.max, BOX_AUDIO_EMITTER_INTERVAL_MAX);
+    test_uint(ecs_get(world, interval, EcsMember)->unit, EcsSeconds);
+
+    test_assert(!ecs_has(world, radius, EcsMemberRanges));
+    test_uint(ecs_get(world, radius, EcsMember)->unit, EcsMeters);
+
     const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
     const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
     int32_t i, found = 0;
