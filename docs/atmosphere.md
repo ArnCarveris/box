@@ -41,7 +41,8 @@ moon {
 }
 sky {
   Atmosphere: {sun: sun, moon: moon, units_per_km: 220, ground_altitude: 3.2,
-    mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 0.8, tint: {255, 236, 214}},
+    medium: {mie: {scale_height: 1.2, anisotropy: 0.8, scattering_scale: 0.8,
+      tint: {255, 236, 214}}},
     sun_disk_intensity: 8, sun_radius: 1.1}
   TimeOfDay: {hour: 17.5, day_of_year: 172, latitude: 38, north: 205, sun: sun, moon: moon}
 }
