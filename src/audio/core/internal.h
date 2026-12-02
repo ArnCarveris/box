@@ -822,7 +822,7 @@ void box_audio_copy(
     const void *src,
     int32_t size);
 
-/** Apply a command that takes effect on a frame, now, in core.c.
+/** Apply a command that takes effect on a frame, now, in command.c.
  *
  * @param core The core
  * @param cmd The command
@@ -1009,40 +1009,6 @@ static inline void box_audio_effect_reduction(
     }
 }
 
-/** Turn the loudness meter of a bus on or off, in loudness.c; turned on, its K-weighting
- * starts from silence.
- *
- * @param b The bus
- * @param on Whether it measures
- */
-void box_audio_core_loudness(
-    box_audio_bus_t *b,
-    bool on);
-
-/** Set up the coefficients of the K-weighting of BS.1770 at the rate of a core, as
- * box_audio_kweight_init of analyze.c does, in loudness.c.
- *
- * @param core The core
- */
-void box_audio_core_kweight_init(
-    box_audio_core_t *core);
-
-/** K-weight the output of a bus over a block for its loudness meter, in loudness.c.
- *
- * @param core The core
- * @param b The bus
- * @param l Left samples of the bus after its gains
- * @param r Right samples
- * @param frames Frames of the block
- * @return The sum of the K-weighted squares of both channels
- */
-float box_audio_core_kweight(
-    box_audio_core_t *core,
-    box_audio_bus_t *b,
-    const float *l,
-    const float *r,
-    int32_t frames);
-
 /** Set the beat clock and the modulators of a new core.
  *
  * @param core The core, zeroed
@@ -1124,6 +1090,161 @@ void box_audio_mods_changed(
     box_audio_core_t *core,
     int32_t effect,
     int32_t bus);
+
+/** Apply a play command. A synth voice starts at its gains, without the ramp: its envelope
+ * starts from 0 itself, so an attack shorter than the ramp keeps its time. A sample voice with
+ * BOX_AUDIO_PLAY_ATTACK starts at its gains too.
+ *
+ * A play that every playing voice outranks at the cap, or whose synth parts only voices of a
+ * higher priority hold, is refused.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_play(
+    box_audio_core_t *core,
+    const box_audio_cmd_play_t *cmd);
+
+/** Apply a legato command: retarget the synth voice it follows and give it the new handle, or
+ * take the handle from that voice and start a new one. A synth voice that lost its handle
+ * stops looping, rings out its release and reports its end with handle 0; any other fades out.
+ *
+ * A command of a sound that is not ready leaves the voice as it is, with the new handle. A
+ * retargeted voice takes the BOX_AUDIO_PLAY_GATE of the command: with it the voice sustains
+ * until a release, without it the voice holds for the hold of its envelopes.
+ *
+ * A retargeted voice keeps the velocity of the note that started it, since its envelopes do
+ * not restart.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_legato(
+    box_audio_core_t *core,
+    const box_audio_cmd_legato_t *cmd);
+
+/** Apply a release command: a synth voice releases its envelopes, a sample or stream voice
+ * fades out over the fade of the command and ends. A voice that ended is not found.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_release(
+    box_audio_core_t *core,
+    const box_audio_cmd_voice_release_t *cmd);
+
+/** Apply a stream command: open the stream and start a voice that reads it.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_stream(
+    box_audio_core_t *core,
+    const box_audio_cmd_stream_t *cmd);
+
+/** Apply a ramp command of a voice.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_ramp(
+    box_audio_core_t *core,
+    const box_audio_cmd_ramp_t *cmd);
+
+/** Apply a set command of a voice.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_voice_set(
+    box_audio_core_t *core,
+    const box_audio_cmd_set_t *cmd);
+
+/** Apply a stop command: the voice of the handle fades out over the ramp and ends.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_stop(
+    box_audio_core_t *core,
+    const box_audio_cmd_stop_t *cmd);
+
+/** Render a block of every voice that is not free into its bus, and end those whose source
+ * or fade ends.
+ *
+ * @param core The core
+ * @param frames Frames of the block
+ */
+void box_audio_voices_render(
+    box_audio_core_t *core,
+    int32_t frames);
+
+/** Apply a release command of a sound: it frees once no voice plays it.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_release(
+    box_audio_core_t *core,
+    const box_audio_cmd_release_t *cmd);
+
+/** Set up the buses of a new core: unity gains, no sends, the master alone in the order, the
+ * K-weighting at its rate and the limiter open.
+ *
+ * @param core The core, at its sample rate
+ */
+void box_audio_buses_init(
+    box_audio_core_t *core);
+
+/** Apply a set command of a bus.
+ *
+ * @param core The core
+ * @param cmd The command
+ */
+void box_audio_cmd_bus_set(
+    box_audio_core_t *core,
+    const box_audio_cmd_set_t *cmd);
+
+/** Check and apply an order command, or refuse it with an event.
+ *
+ * @param core The core
+ * @param bytes The command, header included
+ * @param size Bytes of the command
+ */
+void box_audio_cmd_order(
+    box_audio_core_t *core,
+    const uint8_t *bytes,
+    int32_t size);
+
+/** Run the buses of the order over a run of their buffers: inserts, width, pre-fader sends,
+ * gains, meter, output and post-fader sends, the master last.
+ *
+ * @param core The core
+ * @param at First frame of the run in the buffers of the buses
+ * @param frames Frames of the run
+ */
+void box_audio_buses_render(
+    box_audio_core_t *core,
+    int32_t at,
+    int32_t frames);
+
+/** Run the master through the limiter into the output: the gain drops at once to keep the
+ * peak at the threshold and rises back linearly, and a signal under it passes as is.
+ *
+ * @param core The core
+ * @param l Left samples of the master, scaled by its gain
+ * @param r Right samples of the master
+ * @param left Receives the left output
+ * @param right Receives the right output
+ * @param frames Frames of the block
+ */
+void box_audio_limit(
+    box_audio_core_t *core,
+    const float *l,
+    const float *r,
+    float *left,
+    float *right,
+    int32_t frames);
 
 /** Set the gain targets of a bus from its parameters and what the modulators add, ramped over
  * a number of frames.
@@ -1434,82 +1555,6 @@ void box_audio_synth_express(
 void box_audio_source_pitch(
     box_audio_source_t *source,
     float pitch);
-
-/** Open the low-pass of a voice and clear it, for a voice that starts.
- *
- * @param v The voice
- */
-void box_audio_voice_filter_reset(
-    box_audio_voice_t *v);
-
-/** Move the low-pass of a voice to a cutoff of BOX_AUDIO_PARAM_CUTOFF. The log2 of its g
- * ramps linearly over BOX_AUDIO_CUTOFF_RAMP, in octaves at low cutoffs, and the stages stay
- * stable while it moves; an open target ramps to near the Nyquist and stops the filter there.
- *
- * A voice that has not rendered takes the cutoff at once. A filter that starts on a playing
- * voice starts open, with its state at the next input, so it does not click.
- *
- * @param core The core
- * @param v The voice
- * @param value Cutoff in Hz
- */
-void box_audio_voice_cutoff(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    float value);
-
-/** Run the low-pass of a voice over a block of its source in core->src_l and src_r, in
- * place, and stop it once it opened.
- *
- * @param core The core
- * @param v The voice, whose filter runs
- * @param stereo Whether the source rendered both channels
- * @param frames Frames of the block
- */
-void box_audio_voice_filter(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    bool stereo,
-    int32_t frames);
-
-/** Reset the expression of a voice to its defaults: no bend, mod 1, no pressure.
- *
- * @param core The core
- * @param v The voice
- * @param apply Whether the source takes it, for a voice whose expression may have moved
- */
-void box_audio_voice_express_reset(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    bool apply);
-
-/** Advance the ramps of the expression of a voice by a number of frames and give their
- * values to its source; once none runs the voice renders in one piece again.
- *
- * @param core The core
- * @param v The voice
- * @param frames The frames
- */
-void box_audio_voice_express_next(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    int32_t frames);
-
-/** Move a parameter of the expression of a voice to a value over a number of frames, from
- * where its ramp stands. A ramp of 0 frames jumps, and the source takes it at once.
- *
- * @param core The core
- * @param v The voice
- * @param param BOX_AUDIO_PARAM_BEND, BOX_AUDIO_PARAM_MOD or BOX_AUDIO_PARAM_PRESSURE
- * @param value The value, clamped
- * @param frames Frames of the ramp
- */
-void box_audio_voice_ramp(
-    box_audio_core_t *core,
-    box_audio_voice_t *v,
-    uint32_t param,
-    float value,
-    uint32_t frames);
 
 /** Set the expression of a source, for kinds that have one: the factor of the pitch from a
  * bend of a sample or a synth source, and the mod and the pressure of a synth source.

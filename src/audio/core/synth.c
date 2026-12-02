@@ -607,25 +607,14 @@ static void box_audio_synth_bow_routes(
  * @param rate Frames per second
  * @param now Whether the pan takes its value at once, at the start of a pass, else over the
  * control block
- * @param cents Cents of the pitch of each layer, which it adds to
- * @param width Pulse width of each layer, which it adds to
- * @param dip Factor of the level of each layer, which it multiplies
- * @param semitones Semitones of the ratio of hard sync of each layer, which it adds to
- * @param frames Frames of the position of each wavetable layer, which it adds to
- * @param octaves Octaves of the cutoff, which it adds to
- * @param vowels Vowels of the formant filter, which it adds to
+ * @param aim What the LFOs move the targets by, which the routes add to and the level of which
+ * they multiply
  */
 static void box_audio_synth_routes(
     box_audio_synth_source_t *src,
     float rate,
     bool now,
-    double *cents,
-    double *width,
-    float *dip,
-    double *semitones,
-    double *frames,
-    double *octaves,
-    double *vowels)
+    box_audio_synth_aim_t *aim)
 {
     double index[1 + BOX_AUDIO_SYNTH_LAYERS] = {0}, detune[1 + BOX_AUDIO_SYNTH_LAYERS] = {0};
     double level[1 + BOX_AUDIO_SYNTH_LAYERS] = {0};
@@ -639,7 +628,7 @@ static void box_audio_synth_routes(
         x = (double)r->amount * (double)box_audio_synth_route_value(src, r);
         switch (r->target) {
         case BOX_AUDIO_SYNTH_TO_CUTOFF:
-            *octaves += x;
+            aim->octaves += x;
             break;
         case BOX_AUDIO_SYNTH_TO_RESONANCE:
             resonance += x;
@@ -648,7 +637,7 @@ static void box_audio_synth_routes(
             index[r->layer] += x;
             break;
         case BOX_AUDIO_SYNTH_TO_PITCH:
-            cents[r->layer] += 100 * x;
+            aim->cents[r->layer] += 100 * x;
             break;
         case BOX_AUDIO_SYNTH_TO_PAN:
             pan += x;
@@ -657,16 +646,16 @@ static void box_audio_synth_routes(
             detune[r->layer] += x;
             break;
         case BOX_AUDIO_SYNTH_TO_PULSE_WIDTH:
-            width[r->layer] += x;
+            aim->width[r->layer] += x;
             break;
         case BOX_AUDIO_SYNTH_TO_SYNC:
-            semitones[r->layer] += x;
+            aim->semitones[r->layer] += x;
             break;
         case BOX_AUDIO_SYNTH_TO_POSITION:
-            frames[r->layer] += x;
+            aim->frames[r->layer] += x;
             break;
         case BOX_AUDIO_SYNTH_TO_VOWEL:
-            *vowels += x;
+            aim->vowels += x;
             break;
         case BOX_AUDIO_SYNTH_TO_BOW_PRESSURE:
         case BOX_AUDIO_SYNTH_TO_BOW_SPEED:
@@ -684,9 +673,9 @@ static void box_audio_synth_routes(
     }
 
     if (src->route_targets & (1u << BOX_AUDIO_SYNTH_TO_LEVEL)) {
-        dip[0] *= (float)(1 + level[0] > 0 ? 1 + level[0] : 0.0);
+        aim->dip[0] *= (float)(1 + level[0] > 0 ? 1 + level[0] : 0.0);
         for (l = 0; l < src->layers; l ++) {
-            dip[l + 1] *= (float)(1 + level[l + 1] > 0 ? 1 + level[l + 1] : 0.0);
+            aim->dip[l + 1] *= (float)(1 + level[l + 1] > 0 ? 1 + level[l + 1] : 0.0);
         }
     }
 
@@ -750,40 +739,37 @@ void box_audio_synth_lfo_aim(
     float rate,
     bool now)
 {
-    double cents[1 + BOX_AUDIO_SYNTH_LAYERS] = {0}, width[1 + BOX_AUDIO_SYNTH_LAYERS] = {0};
-    double semitones[1 + BOX_AUDIO_SYNTH_LAYERS] = {0};
-    double frames[1 + BOX_AUDIO_SYNTH_LAYERS] = {0};
-    double octaves = 0, vowels = 0, c, w, r;
+    box_audio_synth_aim_t aim = {{0}};
     double mod = src->route_sources & (1u << BOX_AUDIO_SYNTH_FROM_MOD) ? 1.0 : src->mod;
-    float dip[1 + BOX_AUDIO_SYNTH_LAYERS], v;
+    double c, w, r;
+    float v;
     int32_t k, l;
     for (l = 0; l <= BOX_AUDIO_SYNTH_LAYERS; l ++) {
-        dip[l] = 1;
+        aim.dip[l] = 1;
     }
 
     for (k = 0; k < src->lfos; k ++) {
         const box_audio_synth_lfo_t *d = &src->lfo_patch[k];
         const box_audio_synth_mod_t *m = &src->lfo[k];
         v = m->value * m->gain;
-        cents[d->layer] += (double)(d->pitch * v) * mod;
-        width[d->layer] += (double)(d->pulse_width * v);
-        semitones[d->layer] += (double)(d->hard_sync * v);
-        frames[d->layer] += (double)(d->position * v);
-        dip[d->layer] *= 1 - d->amplitude * m->gain * 0.5f * (1 - m->value);
-        octaves += (double)(d->cutoff * v);
-        vowels += (double)(d->vowel * v);
+        aim.cents[d->layer] += (double)(d->pitch * v) * mod;
+        aim.width[d->layer] += (double)(d->pulse_width * v);
+        aim.semitones[d->layer] += (double)(d->hard_sync * v);
+        aim.frames[d->layer] += (double)(d->position * v);
+        aim.dip[d->layer] *= 1 - d->amplitude * m->gain * 0.5f * (1 - m->value);
+        aim.octaves += (double)(d->cutoff * v);
+        aim.vowels += (double)(d->vowel * v);
     }
 
     if (src->routes) {
-        box_audio_synth_routes(src, rate, now, cents, width, dip, semitones, frames,
-            &octaves, &vowels);
+        box_audio_synth_routes(src, rate, now, &aim);
     }
 
     for (l = 0; l < src->layers; l ++) {
         box_audio_synth_part_t *part = src->part[l];
         box_audio_synth_osc_t *o = &part->osc;
         bool bend = src->bends && part->bend.on;
-        c = cents[0] + cents[l + 1];
+        c = aim.cents[0] + aim.cents[l + 1];
         if (bend) {
             c += 100 * box_audio_synth_bend_offset(part);
         }
@@ -806,20 +792,20 @@ void box_audio_synth_lfo_aim(
         }
 
         c = c != 0 ? box_audio_exp2(c * (1.0 / 1200)) : 1.0;
-        w = o->width_base + width[0] + width[l + 1];
+        w = o->width_base + aim.width[0] + aim.width[l + 1];
         w = w > BOX_AUDIO_SYNTH_PULSE_MIN ? (w < 1 - BOX_AUDIO_SYNTH_PULSE_MIN ? w :
             1 - BOX_AUDIO_SYNTH_PULSE_MIN) : BOX_AUDIO_SYNTH_PULSE_MIN;
         if (now) {
             o->vibrato = c;
             o->width = w;
-            o->tremolo = dip[l + 1];
+            o->tremolo = aim.dip[l + 1];
         }
 
         o->vibrato_step = (c - o->vibrato) * (1.0 / BOX_AUDIO_SYNTH_CONTROL);
         o->width_step = (w - o->width) * (1.0 / BOX_AUDIO_SYNTH_CONTROL);
-        o->tremolo_step = (dip[l + 1] - o->tremolo) * (1.0f / BOX_AUDIO_SYNTH_CONTROL);
+        o->tremolo_step = (aim.dip[l + 1] - o->tremolo) * (1.0f / BOX_AUDIO_SYNTH_CONTROL);
         if (o->synced) {
-            r = semitones[0] + semitones[l + 1];
+            r = aim.semitones[0] + aim.semitones[l + 1];
             if (bend) {
                 r += (double)part->layer.pitch_envelope.sync * part->bend.decay.level;
             }
@@ -834,7 +820,7 @@ void box_audio_synth_lfo_aim(
         }
 
         if (o->table) {
-            r = frames[0] + frames[l + 1];
+            r = aim.frames[0] + aim.frames[l + 1];
             if (now) {
                 o->position_lfo = r;
             }
@@ -844,17 +830,17 @@ void box_audio_synth_lfo_aim(
     }
 
     if (now) {
-        src->tremolo = dip[0];
+        src->tremolo = aim.dip[0];
     }
 
-    src->tremolo_step = (dip[0] - src->tremolo) * (1.0f / BOX_AUDIO_SYNTH_CONTROL);
+    src->tremolo_step = (aim.dip[0] - src->tremolo) * (1.0f / BOX_AUDIO_SYNTH_CONTROL);
     if (src->drifts) {
-        octaves += src->drift * BOX_AUDIO_SYNTH_DRIFT_CUTOFF *
+        aim.octaves += src->drift * BOX_AUDIO_SYNTH_DRIFT_CUTOFF *
             (double)src->drift_cutoff.value * (1.0 / 1200);
     }
 
     if (src->comb[0] && src->layers > 0) {
-        c = cents[0];
+        c = aim.cents[0];
         if (src->bends && src->part[0]->bend.on) {
             c += 100 * box_audio_synth_bend_offset(src->part[0]);
         }
@@ -863,12 +849,12 @@ void box_audio_synth_lfo_aim(
     }
 
     if (src->lfo_cutoff) {
-        src->lfo_octaves = octaves;
+        src->lfo_octaves = aim.octaves;
         box_audio_synth_cutoff(src, src->amount != 0 ? src->fenv.value : 0.0f, rate);
     }
 
     if (src->lfo_vowel) {
-        src->lfo_vowels = vowels;
+        src->lfo_vowels = aim.vowels;
         box_audio_synth_vowel(src, src->vowel_amount != 0 ? src->fenv.value : 0.0f, rate);
     }
 }
