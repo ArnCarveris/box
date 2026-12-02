@@ -237,80 +237,99 @@ static void box_console_line_fini(
     ecs_vec_fini_t(NULL, &l->spans, box_console_span_t);
 }
 
-/** Give a scrollback line the part of the spans of a text that falls on it.
+/** Get the rows of the scrollback the console keeps.
  *
- * @param l The line
- * @param spans The box_console_span_t of the text, NULL for none
- * @param from Byte of the text the line starts at
- * @param size Bytes of the text on the line
- * @param shift Bytes in front of that part on the line, the prompt
+ * @param console The console settings, NULL for none
+ * @return The rows, 0 when it keeps none
  */
-static void box_console_line_spans(
-    box_console_line_t *l,
-    const ecs_vec_t *spans,
-    int32_t from,
-    int32_t size,
-    int32_t shift)
+static int32_t box_console_keep(
+    const Console *console)
 {
-    int32_t i, count = spans ? ecs_vec_count(spans) : 0;
-    for (i = 0; i < count; i ++) {
-        box_console_span_t s = *ecs_vec_get_t(spans, box_console_span_t, i);
-        s.start = s.start > from ? s.start : from;
-        s.end = s.end < from + size ? s.end : from + size;
-        if (s.end > s.start) {
-            s.start += shift - from;
-            s.end += shift - from;
-            *ecs_vec_append_t(NULL, &l->spans, box_console_span_t) = s;
-        }
-    }
+    return console && console->scrollback > 0 ? console->scrollback : 0;
 }
 
-/** Append text to the scrollback, one line per newline, without a trailing empty line.
+/** Append console output to the scrollback, one line per newline, without a trailing empty
+ * line. Only the newest lines the scrollback can keep are added, as every line takes a row.
  *
+ * @param world The world
  * @param con The console state
- * @param prefix Text in front of the first line, NULL for none
- * @param text The text
+ * @param out The output, with the newlines and spans of the text
+ * @param text The text of the output
  * @param kind What the lines show
- * @param spans The box_console_span_t of the text the lines keep, NULL for none
+ * @param hang Byte the wrapped rows of the first line start under, -1 for its indentation
  */
 static void box_console_append(
+    ecs_world_t *world,
     box_console_t *con,
-    const char *prefix,
+    const box_console_out_t *out,
     const char *text,
     box_console_kind_t kind,
-    const ecs_vec_t *spans)
+    int32_t hang)
 {
-    const char *p = text;
-    bool first = true;
-    while (p[0] || first) {
-        const char *nl = strchr(p, '\n');
-        int32_t size = nl ? (int32_t)(nl - p) : (int32_t)strlen(p);
-        int32_t shift = first && prefix ? (int32_t)strlen(prefix) : 0;
-        box_console_line_t *l = ecs_vec_append_t(NULL, &con->lines, box_console_line_t);
+    const int32_t *starts = ecs_vec_first_t(&out->starts, int32_t);
+    int32_t newlines = ecs_vec_count(&out->starts), len = (int32_t)strlen(text);
+    int32_t count = newlines + 1, keep = box_console_keep(ecs_singleton_get(world, Console));
+    int32_t i, first, from, end;
+    box_console_line_t *lines;
+    if (newlines && starts[newlines - 1] == len) {
+        count --;
+    }
+
+    first = count > keep ? count - keep : 0;
+    if (first == count) {
+        goto done;
+    }
+
+    lines = ecs_vec_grow_t(NULL, &con->lines, box_console_line_t, count - first);
+    for (i = first; i < count; i ++) {
+        box_console_line_t *l = &lines[i - first];
+        from = i ? starts[i - 1] : 0;
+        end = i < newlines ? starts[i] - 1 : len;
         l->kind = kind;
         l->rows = 0;
         l->strip = false;
-        l->hang = shift ? shift : (int32_t)strspn(p, " \t");
-        l->hang = l->hang < size + shift ? l->hang : size + shift;
+        l->hang = !i && hang >= 0 ? hang : (int32_t)strspn(&text[from], " \t");
+        l->hang = l->hang < end - from ? l->hang : end - from;
+        l->text = flecs_asprintf("%.*s", end - from, &text[from]);
         ecs_vec_init_t(NULL, &l->spans, box_console_span_t, 0);
-        box_console_line_spans(l, spans, (int32_t)(p - text), size, shift);
-        if (first && prefix) {
-            l->text = flecs_asprintf("%s%.*s", prefix, size, p);
-        } else {
-            l->text = flecs_asprintf("%.*s", size, p);
+    }
+
+    for (i = 0; i < ecs_vec_count(&out->spans); i ++) {
+        box_console_span_t span = *ecs_vec_get_t(&out->spans, box_console_span_t, i);
+        int32_t line = 0, high = newlines;
+        while (line < high) {
+            int32_t mid = (line + high) / 2;
+            if (starts[mid] <= span.start) {
+                line = mid + 1;
+            } else {
+                high = mid;
+            }
         }
 
-        first = false;
-        p += size;
-        if (nl) {
-            p ++;
+        for (line = line > first ? line : first; line < count; line ++) {
+            box_console_span_t s = span;
+            from = line ? starts[line - 1] : 0;
+            end = line < newlines ? starts[line] - 1 : len;
+            if (from >= span.end) {
+                break;
+            }
+
+            s.start = (s.start > from ? s.start : from) - from;
+            s.end = (s.end < end ? s.end : end) - from;
+            if (s.end > s.start) {
+                *ecs_vec_append_t(NULL, &lines[line - first].spans, box_console_span_t) = s;
+            }
         }
     }
+
+done:
+    return;
 }
 
 /** Append a line that ran or was abandoned to the scrollback after the prompt it was typed
  * at, which the line keeps with the colors of its scope and $.
  *
+ * @param world The world
  * @param con The console state
  * @param prompt The prompt
  * @param prompt_spans The box_console_span_t of the prompt
@@ -319,6 +338,7 @@ static void box_console_append(
  * @param suffix Text after the line, NULL for none
  */
 static void box_console_echo(
+    ecs_world_t *world,
     box_console_t *con,
     const char *prompt,
     const ecs_vec_t *prompt_spans,
@@ -326,17 +346,29 @@ static void box_console_echo(
     const ecs_vec_t *spans,
     const char *suffix)
 {
-    int32_t i, first = ecs_vec_count(&con->lines);
-    char *text = flecs_asprintf("%s%s", line, suffix ? suffix : "");
-    box_console_line_t *l;
-    box_console_append(con, prompt, text, BoxConsoleCommand, spans);
-    l = ecs_vec_get_t(&con->lines, box_console_line_t, first);
+    int32_t i, shift = (int32_t)strlen(prompt);
+    box_console_out_t out;
+    char *text;
+    box_console_out_init(&out);
+    box_console_out_add(&out, BoxSpanNone, prompt, shift);
+    box_console_out_add(&out, BoxSpanNone, line, -1);
+    box_console_out_add(&out, BoxSpanNone, suffix ? suffix : "", -1);
+    for (i = 0; i < ecs_vec_count(spans); i ++) {
+        box_console_span_t *s = ecs_vec_append_t(NULL, &out.spans, box_console_span_t);
+        *s = *ecs_vec_get_t(spans, box_console_span_t, i);
+        s->start += shift;
+        s->end += shift;
+    }
+
     for (i = 0; i < ecs_vec_count(prompt_spans); i ++) {
-        *ecs_vec_append_t(NULL, &l->spans, box_console_span_t) =
+        *ecs_vec_append_t(NULL, &out.spans, box_console_span_t) =
             *ecs_vec_get_t(prompt_spans, box_console_span_t, i);
     }
 
+    text = box_console_out_text(&out);
+    box_console_append(world, con, &out, text, BoxConsoleCommand, shift ? shift : -1);
     ecs_os_free(text);
+    box_console_out_fini(&out);
 }
 
 /** Append the input line to the scrollback after the current prompt, with ^C after it, and
@@ -355,7 +387,8 @@ static void box_console_interrupt(
     ecs_vec_init_t(NULL, &prompt_spans, box_console_span_t, 0);
     box_console_syntax(world, con, con->line, &spans, NULL);
     prompt = box_console_prompt(world, con, &prompt_spans);
-    box_console_echo(con, prompt, &prompt_spans, con->line, &spans, BOX_CONSOLE_INTERRUPT);
+    box_console_echo(world, con, prompt, &prompt_spans, con->line, &spans,
+        BOX_CONSOLE_INTERRUPT);
     ecs_vec_fini_t(NULL, &spans, box_console_span_t);
     ecs_vec_fini_t(NULL, &prompt_spans, box_console_span_t);
     ecs_os_free(prompt);
@@ -402,13 +435,17 @@ void box_console_trim(
     box_console_t *con)
 {
     const Console *console = ecs_singleton_get(world, Console);
-    int32_t keep = console && console->scrollback > 0 ? console->scrollback : 0;
-    int32_t i, count = ecs_vec_count(&con->lines), drop = 0;
-    int32_t rows = console ? box_console_scrollback_rows(world, con, console) : count;
+    int32_t keep = box_console_keep(console);
+    int32_t i, count = ecs_vec_count(&con->lines), drop = count, rows = 0;
     box_console_line_t *lines = ecs_vec_first_t(&con->lines, box_console_line_t);
-    while (drop < count && rows > keep) {
-        rows -= console ? box_console_line_rows(world, con, console, &lines[drop]) : 1;
-        drop ++;
+    while (drop > 0) {
+        int32_t line = console ? box_console_line_rows(world, con, console, &lines[drop - 1]) : 1;
+        if (rows + line > keep) {
+            break;
+        }
+
+        rows += line;
+        drop --;
     }
 
     if (!drop) {
@@ -421,7 +458,7 @@ void box_console_trim(
 
     memmove(lines, &lines[drop], (size_t)(count - drop) * sizeof(box_console_line_t));
     ecs_vec_set_count_t(NULL, &con->lines, box_console_line_t, count - drop);
-    con->scroll = con->scroll < rows ? con->scroll : (rows > 0 ? rows : 0);
+    con->scroll = con->scroll < rows ? con->scroll : rows;
 done:
     return;
 }
@@ -589,7 +626,7 @@ char* box_console_exec(
     }
 
     box_console_history_add(con, line);
-    box_console_echo(con, prompt, &prompt_spans, line, &spans, NULL);
+    box_console_echo(world, con, prompt, &prompt_spans, line, &spans, NULL);
     ecs_vec_fini_t(NULL, &spans, box_console_span_t);
     ecs_vec_fini_t(NULL, &prompt_spans, box_console_span_t);
     ecs_os_free(prompt);
@@ -606,8 +643,8 @@ char* box_console_exec(
 
     result = box_console_out_text(&out);
     if (result[0]) {
-        box_console_append(con, NULL, result, failed ? BoxConsoleError : BoxConsoleOutput,
-            &out.spans);
+        box_console_append(world, con, &out, result,
+            failed ? BoxConsoleError : BoxConsoleOutput, -1);
     }
 
     box_console_out_fini(&out);

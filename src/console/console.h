@@ -489,6 +489,7 @@ bool box_console_syntax_split(
 typedef struct box_console_out_t {
     ecs_strbuf_t buf;           /**< The text */
     ecs_vec_t spans;            /**< box_console_span_t of the text, later ones over earlier ones */
+    ecs_vec_t starts;           /**< int32_t byte after each newline of the text */
 } box_console_out_t;
 
 /** Start an empty output.

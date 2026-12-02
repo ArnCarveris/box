@@ -63,6 +63,7 @@ void box_console_out_init(
 {
     out->buf = ECS_STRBUF_INIT;
     ecs_vec_init_t(NULL, &out->spans, box_console_span_t, 0);
+    ecs_vec_init_t(NULL, &out->starts, int32_t, 0);
 }
 
 void box_console_out_fini(
@@ -70,6 +71,7 @@ void box_console_out_fini(
 {
     ecs_strbuf_reset(&out->buf);
     ecs_vec_fini_t(NULL, &out->spans, box_console_span_t);
+    ecs_vec_fini_t(NULL, &out->starts, int32_t);
 }
 
 int32_t box_console_out_len(
@@ -96,11 +98,17 @@ void box_console_out_add(
     const char *text,
     int32_t len)
 {
-    int32_t start = box_console_out_len(out);
+    int32_t i, start = box_console_out_len(out);
     len = len < 0 ? (int32_t)strlen(text) : len;
     if (len > 0) {
         ecs_strbuf_appendstrn(&out->buf, text, len);
         box_console_out_mark(out, kind, start, start + len);
+    }
+
+    for (i = 0; i < len; i ++) {
+        if (text[i] == '\n') {
+            *ecs_vec_append_t(NULL, &out->starts, int32_t) = start + i + 1;
+        }
     }
 }
 
@@ -621,12 +629,15 @@ static void box_console_fmt_lines(
     int32_t indent)
 {
     const char *p = text;
+    int32_t i;
     while (p) {
         const char *nl = strchr(p, '\n');
         box_console_out_ansi(fmt->out, kind, p, nl ? (int32_t)(nl - p) : -1);
         if (nl) {
             box_console_out_add(fmt->out, BoxSpanNone, "\n", 1);
-            ecs_strbuf_append(&fmt->out->buf, "%*s", indent, "");
+            for (i = 0; i < indent; i ++) {
+                box_console_out_add(fmt->out, BoxSpanNone, " ", 1);
+            }
         }
 
         p = nl ? nl + 1 : NULL;
@@ -851,11 +862,12 @@ static void box_console_fmt_tree(
 
         start = box_console_out_len(fmt->out);
         for (d = 1; d < nodes[i].depth; d ++) {
-            ecs_strbuf_appendstr(&fmt->out->buf, m[d - 1] ? "|  " : "   ");
+            box_console_out_add(fmt->out, BoxSpanNone, m[d - 1] ? "|  " : "   ", 3);
         }
 
         if (nodes[i].depth > 0) {
-            ecs_strbuf_appendstr(&fmt->out->buf, m[nodes[i].depth - 1] ? "|- " : "`- ");
+            box_console_out_add(fmt->out, BoxSpanNone,
+                m[nodes[i].depth - 1] ? "|- " : "`- ", 3);
         }
 
         box_console_out_mark(fmt->out, BoxOutputDim, start, box_console_out_len(fmt->out));
