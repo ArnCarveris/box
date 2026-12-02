@@ -221,28 +221,32 @@ static void transmittance_matches(
     ecs_fini(world);
 }
 
-void AtmosphereLuts_version_steady_without_changes(void) {
+void AtmosphereLuts_version_follows_medium(void) {
     // atmosphere/luts
     ecs_world_t *world = world_new();
-    ecs_entity_t scene = scene_new(world, true, 30, NULL, NULL);
+    ecs_entity_t sun, camera;
+    ecs_entity_t scene = scene_new(world, true, 30, &sun, &camera);
     frames(world, 3);
     int32_t version = lut_version(world, scene);
     int32_t builds = gpu_stats(world).atmosphere_builds;
     test_assert(version >= 1);
     test_assert(builds >= 1);
-    frames(world, 5);
+    frames(world, 2);
     test_int(lut_version(world, scene), version);
     test_int(gpu_stats(world).atmosphere_builds, builds);
-    ecs_fini(world);
-}
 
-void AtmosphereLuts_version_changes_with_medium(void) {
-    // atmosphere/luts
-    ecs_world_t *world = world_new();
-    ecs_entity_t scene = scene_new(world, true, 30, NULL, NULL);
-    frames(world, 3);
-    int32_t version = lut_version(world, scene);
-    int32_t builds = gpu_stats(world).atmosphere_builds;
+    float transmittance = ecs_get(world, scene, AtmosphereStatus)->sun_transmittance[2];
+    ecs_set(world, sun, Rotation, {glm_rad(5), glm_rad(40), 0});
+    frames(world, 2);
+    test_assert(ecs_get(world, scene, AtmosphereStatus)->sun_transmittance[2] < transmittance);
+    test_int(lut_version(world, scene), version);
+    test_int(gpu_stats(world).atmosphere_builds, builds);
+
+    ecs_set(world, camera, Position, {100, 3000, -50});
+    ecs_set(world, camera, Rotation, {0.3f, 1.2f, 0});
+    frames(world, 2);
+    test_int(lut_version(world, scene), version);
+    test_int(gpu_stats(world).atmosphere_builds, builds);
 
     ecs_get_mut(world, scene, Atmosphere)->rayleigh.scattering_scale = 2;
     ecs_modified(world, scene, Atmosphere);
@@ -268,42 +272,7 @@ void AtmosphereLuts_version_changes_with_medium(void) {
     ecs_fini(world);
 }
 
-void AtmosphereLuts_version_kept_when_sun_moves(void) {
-    // atmosphere/luts
-    ecs_world_t *world = world_new();
-    ecs_entity_t sun;
-    ecs_entity_t scene = scene_new(world, true, 30, &sun, NULL);
-    frames(world, 3);
-    int32_t version = lut_version(world, scene);
-    int32_t builds = gpu_stats(world).atmosphere_builds;
-    float transmittance = ecs_get(world, scene, AtmosphereStatus)->sun_transmittance[2];
-
-    ecs_set(world, sun, Rotation, {glm_rad(5), glm_rad(40), 0});
-    frames(world, 2);
-    test_assert(ecs_get(world, scene, AtmosphereStatus)->sun_transmittance[2] < transmittance);
-    test_int(lut_version(world, scene), version);
-    test_int(gpu_stats(world).atmosphere_builds, builds);
-    ecs_fini(world);
-}
-
-void AtmosphereLuts_version_kept_when_camera_moves(void) {
-    // atmosphere/luts
-    ecs_world_t *world = world_new();
-    ecs_entity_t camera;
-    ecs_entity_t scene = scene_new(world, true, 30, NULL, &camera);
-    frames(world, 3);
-    int32_t version = lut_version(world, scene);
-    int32_t builds = gpu_stats(world).atmosphere_builds;
-
-    ecs_set(world, camera, Position, {100, 3000, -50});
-    ecs_set(world, camera, Rotation, {0.3f, 1.2f, 0});
-    frames(world, 2);
-    test_int(lut_version(world, scene), version);
-    test_int(gpu_stats(world).atmosphere_builds, builds);
-    ecs_fini(world);
-}
-
-void AtmosphereLuts_scene_without_atmosphere_has_no_resources(void) {
+void AtmosphereLuts_resources_follow_atmosphere(void) {
     // atmosphere/luts
     ecs_world_t *world = world_new();
     ecs_entity_t plain = scene_new(world, false, 30, NULL, NULL);
@@ -325,38 +294,21 @@ void AtmosphereLuts_scene_without_atmosphere_has_no_resources(void) {
     test_int(stats.atmosphere_views, 1);
     test_assert(box_render_atmosphere_handle(world, sky) != 0);
     test_uint(box_render_atmosphere_handle(world, plain), 0);
-    ecs_fini(world);
-}
 
-void AtmosphereLuts_removed_atmosphere_releases_resources(void) {
-    // atmosphere/luts
-    ecs_world_t *world = world_new();
-    ecs_entity_t scene = scene_new(world, true, 30, NULL, NULL);
-    frames(world, 3);
-    box_render_gpu_stats_t stats = gpu_stats(world);
+    ecs_entity_t camera = camera_new(world, sky);
+    ecs_set(world, camera, Position, {0, 500, 0});
+    ecs_set(world, camera, Rotation, {-0.5f, 2.0f, 0});
+    frames(world, 2);
+    stats = gpu_stats(world);
     test_int(stats.atmosphere_luts, 1);
-    test_int(stats.atmosphere_views, 1);
+    test_int(stats.atmosphere_views, 2);
 
-    ecs_remove(world, scene, Atmosphere);
+    ecs_remove(world, sky, Atmosphere);
     frames(world, 2);
     stats = gpu_stats(world);
     test_int(stats.atmosphere_luts, 0);
     test_int(stats.atmosphere_views, 0);
-    test_uint(box_render_atmosphere_handle(world, scene), 0);
-    ecs_fini(world);
-}
-
-void AtmosphereLuts_views_of_a_scene_get_own_volumes(void) {
-    // atmosphere/luts
-    ecs_world_t *world = world_new();
-    ecs_entity_t scene = scene_new(world, true, 30, NULL, NULL);
-    ecs_entity_t camera = camera_new(world, scene);
-    ecs_set(world, camera, Position, {0, 500, 0});
-    ecs_set(world, camera, Rotation, {-0.5f, 2.0f, 0});
-    frames(world, 3);
-    box_render_gpu_stats_t stats = gpu_stats(world);
-    test_int(stats.atmosphere_luts, 1);
-    test_int(stats.atmosphere_views, 2);
+    test_uint(box_render_atmosphere_handle(world, sky), 0);
     ecs_fini(world);
 }
 
