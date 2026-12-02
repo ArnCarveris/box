@@ -119,6 +119,7 @@ box_mg_output_t* box_mesh_graph_output(
     if (!result) {
         result = ecs_map_insert_alloc_t(&g->outputs, box_mg_output_t, node);
         ecs_os_memset_t(result, 0, box_mg_output_t);
+        ecs_vec_init_t(NULL, &result->users, ecs_entity_t, 0);
     }
 
     return result;
@@ -129,11 +130,22 @@ void box_mesh_graph_unreach(
     box_mg_record_t *r)
 {
     const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
-    int32_t i, count = ecs_vec_count(&r->reached);
+    int32_t i, j, count = ecs_vec_count(&r->reached);
     for (i = 0; i < count; i ++) {
-        ecs_map_val_t *users = ecs_map_get(&g->reached, reached[i]);
-        if (users && !-- *users) {
-            ecs_map_remove(&g->reached, reached[i]);
+        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
+        ecs_entity_t *entities = records ? ecs_vec_first_t(records, ecs_entity_t) : NULL;
+        int32_t users = records ? ecs_vec_count(records) : 0;
+        for (j = 0; j < users; j ++) {
+            if (entities[j] == r->entity) {
+                entities[j] = entities[-- users];
+                ecs_vec_remove_last(records);
+                break;
+            }
+        }
+
+        if (records && !users) {
+            ecs_vec_fini_t(NULL, records, ecs_entity_t);
+            ecs_map_remove_free(&g->reached, reached[i]);
         }
     }
 
@@ -152,7 +164,13 @@ static void box_mesh_graph_reach(
     const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
     int32_t i, count = ecs_vec_count(&r->reached);
     for (i = 0; i < count; i ++) {
-        ecs_map_ensure(&g->reached, reached[i])[0] ++;
+        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
+        if (!records) {
+            records = ecs_map_insert_alloc_t(&g->reached, ecs_vec_t, reached[i]);
+            ecs_vec_init_t(NULL, records, ecs_entity_t, 1);
+        }
+
+        *ecs_vec_append_t(NULL, records, ecs_entity_t) = r->entity;
     }
 }
 
@@ -186,14 +204,7 @@ void box_mesh_graph_deliver(
     }
 
     box_mg_cache_trim(world, g);
-    ecs_vec_init_t(NULL, &shapes, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        if (r->output == output) {
-            *ecs_vec_append_t(NULL, &shapes, ecs_entity_t) = r->entity;
-        }
-    }
+    shapes = ecs_vec_copy_t(NULL, &out->users, ecs_entity_t);
 
     count = ecs_vec_count(&shapes);
     for (i = 0; i < count; i ++) {
@@ -348,6 +359,9 @@ static void box_mesh_graph_complete(
         box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, t->entity);
         if (r && r->flight == plan && r->flight_target == i) {
             r->flight = NULL;
+            if (r->dirty) {
+                box_mesh_graph_queue(g, r);
+            }
         }
 
         if (!r || !ecs_is_alive(world, t->entity) || t->generation <= r->delivered) {
@@ -444,6 +458,10 @@ static void box_mesh_graph_build_record(
     if (rc == BOX_MG_WALK_WAIT || rc == BOX_MG_WALK_HOLD) {
         r->waiting = rc == BOX_MG_WALK_WAIT;
         r->held = rc == BOX_MG_WALK_HOLD;
+        if (r->waiting) {
+            box_mesh_graph_queue(g, r);
+        }
+
         box_mesh_graph_status(world, r, LoadPending, NULL);
         goto done;
     }
@@ -566,18 +584,9 @@ void box_mesh_graphs_build(
     ecs_world_t *world,
     box_mesh_graphs_t *g)
 {
-    ecs_vec_t build;
-    int32_t i, count;
-    ecs_vec_init_t(NULL, &build, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        if ((r->dirty || r->waiting || r->held) && !r->flight) {
-            *ecs_vec_append_t(NULL, &build, ecs_entity_t) = r->entity;
-        }
-    }
-
-    count = ecs_vec_count(&build);
+    ecs_vec_t build = g->dirty;
+    int32_t i, count = ecs_vec_count(&build);
+    ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);
     if (!count) {
         goto done;
     }
@@ -588,6 +597,11 @@ void box_mesh_graphs_build(
         ecs_entity_t e = *ecs_vec_get_t(&build, ecs_entity_t, i);
         box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, e);
         if (!r) {
+            continue;
+        }
+
+        r->queued = false;
+        if (r->flight || !(r->dirty || r->waiting)) {
             continue;
         }
 

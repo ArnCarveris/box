@@ -48,27 +48,45 @@ box_mg_kind_t* box_mesh_kind_of(
     return id ? box_mesh_kind(g, (int32_t)*id) : NULL;
 }
 
+void box_mesh_graph_queue(
+    box_mesh_graphs_t *g,
+    box_mg_record_t *r)
+{
+    if (!r->queued) {
+        r->queued = true;
+        *ecs_vec_append_t(NULL, &g->dirty, ecs_entity_t) = r->entity;
+    }
+}
+
+void box_mesh_graph_dirty(
+    box_mesh_graphs_t *g,
+    box_mg_record_t *r)
+{
+    r->dirty = true;
+    box_mesh_graph_queue(g, r);
+}
+
 void box_mesh_graphs_touch(
     box_mesh_graphs_t *g,
     ecs_entity_t e)
 {
-    int32_t i;
-    if (e && !ecs_map_get(&g->reached, e)) {
+    int32_t i, count;
+    if (!e) {
+        ecs_map_iter_t it = ecs_map_iter(&g->records);
+        while (ecs_map_next(&it)) {
+            box_mesh_graph_dirty(g, ecs_map_ptr(&it));
+        }
+
         goto done;
     }
 
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
-        int32_t count = ecs_vec_count(&r->reached);
-        if (!e) {
-            r->dirty = true;
-            continue;
-        }
-
-        for (i = 0; i < count && !r->dirty; i ++) {
-            r->dirty = reached[i] == e;
+    const ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, e);
+    count = records ? ecs_vec_count(records) : 0;
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t entity = *ecs_vec_get_t(records, ecs_entity_t, i);
+        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, entity);
+        if (r) {
+            box_mesh_graph_dirty(g, r);
         }
     }
 
@@ -320,14 +338,27 @@ done:
  *
  * @param g The state
  * @param node The output node
+ * @param shape The shape entity that stops using it
  */
 static void box_mesh_graph_output_release(
     box_mesh_graphs_t *g,
-    ecs_entity_t node)
+    ecs_entity_t node,
+    ecs_entity_t shape)
 {
     box_mg_output_t *out = ecs_map_get_deref(&g->outputs, box_mg_output_t, node);
-    if (out && -- out->users <= 0) {
+    ecs_entity_t *users = out ? ecs_vec_first_t(&out->users, ecs_entity_t) : NULL;
+    int32_t i, count = out ? ecs_vec_count(&out->users) : 0;
+    for (i = 0; i < count; i ++) {
+        if (users[i] == shape) {
+            users[i] = users[-- count];
+            ecs_vec_remove_last(&out->users);
+            break;
+        }
+    }
+
+    if (out && !count) {
         box_mesh_graph_output_clear(out);
+        ecs_vec_fini_t(NULL, &out->users, ecs_entity_t);
         ecs_map_remove_free(&g->outputs, node);
     }
 }
@@ -362,14 +393,17 @@ static void BoxMeshGraphOnSet(
         int32_t levels = graphs[i].levels > 1 ? graphs[i].levels : 1;
         levels = levels < BOX_LOD_LEVELS_MAX ? levels : BOX_LOD_LEVELS_MAX;
         if (!added && r->output == graphs[i].output) {
-            r->dirty = r->dirty || r->levels != levels;
+            if (r->levels != levels) {
+                box_mesh_graph_dirty(g, r);
+            }
+
             r->levels = levels;
             continue;
         }
 
         r->levels = levels;
         box_mg_output_t *out = box_mesh_graph_output(g, graphs[i].output);
-        out->users ++;
+        *ecs_vec_append_t(NULL, &out->users, ecs_entity_t) = e;
         const box_mg_output_t *old = r->output
             ? ecs_map_get_deref(&g->outputs, box_mg_output_t, r->output)
             : NULL;
@@ -378,11 +412,11 @@ static void BoxMeshGraphOnSet(
         }
 
         if (r->output) {
-            box_mesh_graph_output_release(g, r->output);
+            box_mesh_graph_output_release(g, r->output, e);
         }
 
         r->output = graphs[i].output;
-        r->dirty = true;
+        box_mesh_graph_dirty(g, r);
     }
 
 done:
@@ -417,7 +451,7 @@ static void BoxMeshGraphOnRemove(
         box_mesh_graph_unreach(g, r);
         ecs_vec_fini_t(NULL, &r->reached, ecs_entity_t);
         if (r->output) {
-            box_mesh_graph_output_release(g, r->output);
+            box_mesh_graph_output_release(g, r->output, e);
         }
 
         ecs_map_remove_free(&g->records, e);
@@ -658,11 +692,20 @@ static void box_mesh_graphs_fini(
     while (ecs_map_next(&it)) {
         box_mg_output_t *out = ecs_map_ptr(&it);
         box_mesh_graph_output_clear(out);
+        ecs_vec_fini_t(NULL, &out->users, ecs_entity_t);
         ecs_os_free(out);
     }
 
     ecs_map_fini(&g->outputs);
+    it = ecs_map_iter(&g->reached);
+    while (ecs_map_next(&it)) {
+        ecs_vec_t *records = ecs_map_ptr(&it);
+        ecs_vec_fini_t(NULL, records, ecs_entity_t);
+        ecs_os_free(records);
+    }
+
     ecs_map_fini(&g->reached);
+    ecs_vec_fini_t(NULL, &g->dirty, ecs_entity_t);
     box_mg_cache_fini(g);
 
     ecs_os_free(g);
@@ -777,10 +820,11 @@ void box_mesh_graph_shape_init(
     });
 
     ecs_entity_t sources[] = {
-        ecs_id(ShapeMesh), ecs_id(Mesh3), ecs_id(Path3D), ecs_id(Path2D)
+        ecs_id(ShapeMesh), ecs_id(Mesh3), ecs_id(Path3D), ecs_id(Path2D),
+        ecs_id(MeshGraphStatus)
     };
     int32_t i;
-    for (i = 0; i < 4; i ++) {
+    for (i = 0; i < 5; i ++) {
         ecs_observer(world, {
             .query.terms = {{ .id = sources[i], .src.id = EcsSelf }},
             .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
@@ -807,6 +851,7 @@ void BoxMeshImport(
     ecs_map_init(&g->records, NULL);
     ecs_map_init(&g->outputs, NULL);
     ecs_map_init(&g->reached, NULL);
+    ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);
     ecs_map_init(&g->cache, NULL);
     g->jobs = box_job_group_init(world, &(box_job_group_desc_t){
         .name = "mesh graph",

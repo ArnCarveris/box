@@ -81,7 +81,8 @@ typedef struct box_mg_output_t {
                                   *   the first entry and the levels not delivered */
     uint64_t lod_hashes[BOX_LOD_LEVELS_MAX]; /**< Content hash of the node of each level,
                                   *   the first of level 0 */
-    int32_t users;               /**< Graphs naming the node as their output */
+    ecs_vec_t users;             /**< ecs_entity_t, the shapes whose graph names the node as
+                                  *   their output */
 } box_mg_output_t;
 
 /** An entity that owns a MeshGraph */
@@ -93,7 +94,9 @@ typedef struct box_mg_record_t {
     bool dirty;                  /**< The graph builds at the next build */
     bool waiting;                /**< The last build waited for a node without a node
                                   *   component, the next build fails unless it got one */
-    bool held;                   /**< The last build waited for a source that is loading */
+    bool held;                   /**< The last build waited for a source that is loading; a
+                                  *   change of the source builds it again */
+    bool queued;                 /**< The record is in the dirty list */
     int32_t submitted;           /**< Generation of the last evaluation requested */
     struct box_mg_plan_t *flight; /**< Plan evaluating the record, NULL when none is in flight;
                                   *   a record changed meanwhile builds after it completes */
@@ -114,7 +117,9 @@ typedef struct box_mesh_graphs_t {
     ecs_map_t kind_index;        /**< Component to kind id */
     ecs_map_t records;           /**< Entity to box_mg_record_t* */
     ecs_map_t outputs;           /**< Output node to box_mg_output_t* */
-    ecs_map_t reached;           /**< Entity to the number of records that reached it */
+    ecs_map_t reached;           /**< Entity to the ecs_vec_t of the entities of the records
+                                  *   that reached it, once per time they reached it */
+    ecs_vec_t dirty;             /**< ecs_entity_t, the records the next build builds */
     ecs_map_t cache;             /**< Hash to box_mg_entry_t* */
     int64_t cache_bytes;         /**< Bytes of the values of the cache */
     box_mg_entry_t *lru_first;   /**< Least recently used entry of the cache */
@@ -193,6 +198,24 @@ box_mg_kind_t* box_mesh_kind_of(
 box_mg_kind_t* box_mesh_kind(
     const box_mesh_graphs_t *g,
     int32_t id);
+
+/** Mark a record dirty and add it to the dirty list, so the next build builds it.
+ *
+ * @param g The state
+ * @param r The record
+ */
+void box_mesh_graph_dirty(
+    box_mesh_graphs_t *g,
+    box_mg_record_t *r);
+
+/** Add a record to the dirty list once, so the next build looks at it.
+ *
+ * @param g The state
+ * @param r The record
+ */
+void box_mesh_graph_queue(
+    box_mesh_graphs_t *g,
+    box_mg_record_t *r);
 
 /** Mark the records that reached an entity, so they build again; 0 marks every record.
  *
