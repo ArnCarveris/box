@@ -90,8 +90,8 @@ static void box_cmd_camera_views(
     ecs_vec_t found;
     int32_t i;
     ecs_vec_init_t(NULL, &found, ecs_entity_t, 0);
-    ecs_iter_t it = ecs_each(world, View);
-    while (ecs_each_next(&it)) {
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->views);
+    while (ecs_query_next(&it)) {
         const View *views = ecs_field(&it, View, 0);
         for (i = 0; i < it.count; i ++) {
             if (views[i].camera == camera) {

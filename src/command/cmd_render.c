@@ -12,11 +12,14 @@
  */
 
 #include "command.h"
+#include "../geometry/shape2d.h"
 #include "../render/render.h"
 #include "../surface/surface.h"
 #include <float.h>
 #include <math.h>
 #include <string.h>
+
+ECS_COMPONENT_DECLARE(BoxCommandQueries);
 
 /** Width and height in pixels of the image of a render */
 #define BOX_CMD_RENDER_SIZE (512)
@@ -275,8 +278,7 @@ ecs_entity_t box_cmd_render_view(
 {
     ecs_entity_t result = 0;
     int32_t order = 0;
-    ecs_query_t *q = ecs_query(world, { .terms = {{ .id = ecs_id(View) }} });
-    ecs_iter_t it = ecs_query_iter(world, q);
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->views);
     while (ecs_query_next(&it)) {
         const View *views = ecs_field(&it, View, 0);
         int32_t i;
@@ -294,8 +296,6 @@ ecs_entity_t box_cmd_render_view(
             }
         }
     }
-
-    ecs_query_fini(q);
 
     return result;
 }
@@ -613,54 +613,37 @@ done:
     ecs_os_free(path);
 }
 
-/** Collect an entity and its descendants.
- *
- * @param world The world
- * @param e The entity
- * @param out Receives the entities
- */
-static void box_cmd_render_collect(
+void box_cmd_subtree(
     ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_vec_t *out)
+    ecs_entity_t root,
+    ecs_map_t *out)
 {
-    ecs_vec_t children;
+    ecs_vec_t stack;
     int32_t i;
-    ecs_vec_init_t(NULL, &children, ecs_entity_t, 0);
-    ecs_vec_append_t(NULL, out, ecs_entity_t)[0] = e;
-    ecs_iter_t it = ecs_children(world, e);
-    while (ecs_children_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_vec_append_t(NULL, &children, ecs_entity_t)[0] = it.entities[i];
+    ecs_vec_init_t(NULL, &stack, ecs_entity_t, 0);
+    ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = root;
+    while (ecs_vec_count(&stack)) {
+        ecs_entity_t e = *ecs_vec_last_t(&stack, ecs_entity_t);
+        ecs_vec_remove_last(&stack);
+        ecs_map_ensure(out, e);
+        ecs_iter_t it = ecs_children(world, e);
+        while (ecs_children_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_vec_append_t(NULL, &stack, ecs_entity_t)[0] = it.entities[i];
+            }
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&children); i ++) {
-        box_cmd_render_collect(world, *ecs_vec_get_t(&children, ecs_entity_t, i), out);
-    }
-
-    ecs_vec_fini_t(NULL, &children, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &stack, ecs_entity_t);
 }
 
-/** Get the 8 world space corners of the local bounds of the mesh of a shape, with the scale
- * of its ShapeMesh and its WorldTransform.
- *
- * @param world The world
- * @param cache The mesh cache
- * @param e The entity
- * @param out Receives the corners
- * @return Whether the entity has a mesh in the cache
- */
 bool box_cmd_render_corners(
-    ecs_world_t *world,
     const box_mesh_cache_t *cache,
-    ecs_entity_t e,
+    const ShapeMesh *shape,
+    const WorldTransform *transform,
     vec3 out[8])
 {
-    const ShapeMesh *shape = ecs_get(world, e, ShapeMesh);
     const box_mesh_t *mesh = shape && cache ? box_mesh_cache_get(cache, shape->mesh) : NULL;
-    WorldTransform transform_buf;
-    const WorldTransform *transform = box_transform_world(world, e, &transform_buf);
     mat4 m;
     int32_t i;
     if (!mesh) {
@@ -687,33 +670,6 @@ done:
     return mesh != NULL;
 }
 
-/** Grow bounds by the world space box of the mesh of a shape.
- *
- * @param world The world
- * @param cache The mesh cache
- * @param e The entity
- * @param min The minimum corner
- * @param max The maximum corner
- * @return Whether the entity has a mesh
- */
-static bool box_cmd_render_grow(
-    ecs_world_t *world,
-    const box_mesh_cache_t *cache,
-    ecs_entity_t e,
-    vec3 min,
-    vec3 max)
-{
-    vec3 corners[8];
-    int32_t i;
-    bool result = box_cmd_render_corners(world, cache, e, corners);
-    for (i = 0; result && i < 8; i ++) {
-        glm_vec3_minv(min, corners[i], min);
-        glm_vec3_maxv(max, corners[i], max);
-    }
-
-    return result;
-}
-
 /** Ask for the image of a render, with a camera that frames the bounds of its subject.
  *
  * @param world The world
@@ -727,17 +683,30 @@ static void box_cmd_render_request(
     vec3 min = { FLT_MAX, FLT_MAX, FLT_MAX }, max = { -FLT_MAX, -FLT_MAX, -FLT_MAX };
     vec3 center, eye, dir = { 1.0f, 0.8f, 1.0f }, up = { 0, 1, 0 };
     bool bounds = false;
-    ecs_vec_t entities;
+    ecs_map_t entities;
+    ecs_map_iter_t mit;
     mat4 view;
     int32_t i;
-    ecs_vec_init_t(NULL, &entities, ecs_entity_t, 0);
-    box_cmd_render_collect(world, job->subject, &entities);
-    for (i = 0; i < ecs_vec_count(&entities); i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&entities, ecs_entity_t, i);
-        bounds |= box_cmd_render_grow(world, cache, e, min, max);
+    ecs_map_init(&entities, NULL);
+    box_cmd_subtree(world, job->subject, &entities);
+    mit = ecs_map_iter(&entities);
+    while (ecs_map_next(&mit)) {
+        ecs_entity_t e = ecs_map_key(&mit);
+        WorldTransform t_buf;
+        vec3 corners[8];
+        if (box_cmd_render_corners(cache, ecs_get(world, e, ShapeMesh),
+            box_transform_world(world, e, &t_buf), corners))
+        {
+            for (i = 0; i < 8; i ++) {
+                glm_vec3_minv(min, corners[i], min);
+                glm_vec3_maxv(max, corners[i], max);
+            }
+
+            bounds = true;
+        }
     }
 
-    ecs_vec_fini_t(NULL, &entities, ecs_entity_t);
+    ecs_map_fini(&entities);
     if (!bounds) {
         WorldTransform t_buf;
         const WorldTransform *t = box_transform_world(world, job->subject, &t_buf);
@@ -808,6 +777,31 @@ void box_cmd_render_init(
     ecs_world_t *world)
 {
     ECS_IMPORT(world, BoxSurface);
+    ECS_COMPONENT_DEFINE(world, BoxCommandQueries);
+    ecs_singleton_set(world, BoxCommandQueries, {
+        .shapes = ecs_query(world, {
+            .entity = ecs_entity(world, { .name = "Shapes" }),
+            .terms = {
+                { .id = ecs_id(ShapeMesh), .inout = EcsIn },
+                { .id = ecs_id(WorldTransform), .inout = EcsIn, .oper = EcsOptional },
+                {
+                    .id = ecs_id(Scene),
+                    .src.id = EcsSelf | EcsUp,
+                    .trav = EcsChildOf,
+                    .inout = EcsInOutNone,
+                    .oper = EcsOptional
+                },
+                { .id = ecs_id(Shape2D), .inout = EcsInOutNone, .oper = EcsOptional }
+            },
+            .cache_kind = EcsQueryCacheAuto
+        }),
+        .views = ecs_query(world, {
+            .entity = ecs_entity(world, { .name = "Views" }),
+            .terms = {{ .id = ecs_id(View), .inout = EcsIn }},
+            .cache_kind = EcsQueryCacheAuto
+        })
+    });
+
     box_cmd_render_t *state = ecs_os_calloc_t(box_cmd_render_t);
     ecs_vec_init_t(NULL, &state->jobs, box_cmd_render_job_t, 0);
 

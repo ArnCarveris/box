@@ -30,25 +30,6 @@ typedef struct box_cmd_fit_content_t {
     int32_t count;          /**< Number of entities with a mesh */
 } box_cmd_fit_content_t;
 
-/** Check whether an entity is a camera or one of its descendants.
- *
- * @param world The world
- * @param e The entity
- * @param camera The camera
- * @return Whether the entity moves with the camera
- */
-static bool box_cmd_fit_held(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t camera)
-{
-    while (e && e != camera) {
-        e = ecs_get_parent(world, e);
-    }
-
-    return e == camera;
-}
-
 /** Collect the content a camera draws: the meshes of its scene, without the camera and its
  * descendants. Prefabs and disabled entities are not drawn, so they do not count.
  *
@@ -63,20 +44,22 @@ static void box_cmd_fit_collect(
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     ecs_entity_t scene = box_view_scene_of(world, camera);
-    ecs_iter_t it = ecs_each(world, ShapeMesh);
-    while (ecs_each_next(&it)) {
+    ecs_map_t held;
+    ecs_map_init(&held, NULL);
+    box_cmd_subtree(world, camera, &held);
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->shapes);
+    while (ecs_query_next(&it)) {
+        const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 0);
+        const WorldTransform *transforms = ecs_field(
+            &it, WorldTransform, BOX_CMD_SHAPE_TRANSFORM);
         int32_t i, c;
-        if (ecs_table_has_id(world, it.table, EcsPrefab) ||
-            ecs_table_has_id(world, it.table, EcsDisabled))
-        {
-            continue;
-        }
-
         for (i = 0; i < it.count; i ++) {
-            ecs_entity_t e = it.entities[i];
+            WorldTransform t_buf;
             vec3 corners[8];
-            if (box_view_scene_of(world, e) != scene || box_cmd_fit_held(world, e, camera) ||
-                !box_cmd_render_corners(world, cache, e, corners))
+            if (box_view_scene_field(&it, BOX_CMD_SHAPE_SCENE, i) != scene ||
+                ecs_map_get(&held, it.entities[i]) ||
+                !box_cmd_render_corners(cache, &shapes[i],
+                    box_transform_world_field(world, &it, transforms, i, &t_buf), corners))
             {
                 continue;
             }
@@ -90,6 +73,8 @@ static void box_cmd_fit_collect(
             content->count ++;
         }
     }
+
+    ecs_map_fini(&held);
 }
 
 /** Get the aspect ratio of a camera: its own when set, else that of the surface that renders

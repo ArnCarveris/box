@@ -128,6 +128,35 @@ void box_cmd_render_size(
     int32_t *width,
     int32_t *height);
 
+/** Cached queries the commands of the scene share, a singleton of box.command. Prefabs and
+ * disabled entities do not match them. */
+typedef struct BoxCommandQueries {
+    ecs_query_t *shapes;    /**< ShapeMesh, ?WorldTransform, ?Scene(self|up), ?Shape2D */
+    ecs_query_t *views;     /**< View */
+} BoxCommandQueries;
+
+extern ECS_COMPONENT_DECLARE(BoxCommandQueries);
+
+/** Field of the WorldTransform of BoxCommandQueries.shapes */
+#define BOX_CMD_SHAPE_TRANSFORM (1)
+
+/** Field of the Scene of BoxCommandQueries.shapes */
+#define BOX_CMD_SHAPE_SCENE (2)
+
+/** Field of the Shape2D of BoxCommandQueries.shapes */
+#define BOX_CMD_SHAPE_2D (3)
+
+/** Collect an entity and its descendants into a set.
+ *
+ * @param world The world
+ * @param root The entity
+ * @param out Receives the entities as keys, initialized by the caller
+ */
+void box_cmd_subtree(
+    ecs_world_t *world,
+    ecs_entity_t root,
+    ecs_map_t *out);
+
 /** Find the first view, in render order (View.order, then creation), that renders a camera.
  *
  * @param world The world
@@ -158,16 +187,16 @@ ecs_entity_t box_cmd_render_camera(
 /** Get the 8 world space corners of the local bounds of the mesh of a shape, with the scale
  * of its ShapeMesh and its WorldTransform.
  *
- * @param world The world
- * @param cache The mesh cache
- * @param e The entity
+ * @param cache The mesh cache, NULL for none
+ * @param shape The ShapeMesh of the shape
+ * @param transform The WorldTransform of the shape, NULL for the origin
  * @param out Receives the corners
- * @return Whether the entity has a mesh in the cache
+ * @return Whether the shape has a mesh in the cache
  */
 bool box_cmd_render_corners(
-    ecs_world_t *world,
     const box_mesh_cache_t *cache,
-    ecs_entity_t e,
+    const ShapeMesh *shape,
+    const WorldTransform *transform,
     vec3 out[8]);
 
 /** Create a resource in the session of the command that runs, in the resource folder of the

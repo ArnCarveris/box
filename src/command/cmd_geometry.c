@@ -122,25 +122,6 @@ static const char* box_cmd_geometry_arg(
     return result ? result : "";
 }
 
-/** Check whether an entity is a root or one of its descendants.
- *
- * @param world The world
- * @param e The entity
- * @param root The root
- * @return Whether it is
- */
-static bool box_cmd_geometry_within(
-    ecs_world_t *world,
-    ecs_entity_t e,
-    ecs_entity_t root)
-{
-    while (e && e != root) {
-        e = ecs_get_parent(world, e);
-    }
-
-    return e == root;
-}
-
 /** Get the mesh of a shape with its positions, the one resolved on the CPU for a parametric
  * surface.
  *
@@ -164,22 +145,6 @@ static const box_mesh_t* box_cmd_geometry_mesh(
     return result;
 }
 
-/** Check whether the shapes of a table are not drawn as 3D shapes: prefabs, disabled entities
- * and 2D shapes.
- *
- * @param world The world
- * @param table The table
- * @return Whether to skip them
- */
-static bool box_cmd_geometry_skip(
-    ecs_world_t *world,
-    const ecs_table_t *table)
-{
-    return ecs_table_has_id(world, table, EcsPrefab) ||
-        ecs_table_has_id(world, table, EcsDisabled) ||
-        ecs_table_has_id(world, table, ecs_id(Shape2D));
-}
-
 /** Add a shape and its world space triangles to a check. The normals point out of the shape,
  * also under a mirroring transform. A shape without a WorldTransform is not drawn, so it is
  * only counted.
@@ -188,16 +153,16 @@ static bool box_cmd_geometry_skip(
  * @param cache The mesh cache
  * @param e The entity
  * @param shape Its ShapeMesh
+ * @param transform Its WorldTransform, NULL for none
  */
 static void box_cmd_geometry_add_shape(
     box_cmd_geometry_check_t *c,
     const box_mesh_cache_t *cache,
     ecs_entity_t e,
-    const ShapeMesh *shape)
+    const ShapeMesh *shape,
+    const WorldTransform *transform)
 {
     const box_mesh_t *mesh = box_cmd_geometry_mesh(cache, shape);
-    WorldTransform transform_buf;
-    const WorldTransform *transform = box_transform_world(c->world, e, &transform_buf);
     box_cmd_geometry_shape_t *s;
     mat4 m;
     mat3 m3;
@@ -273,7 +238,8 @@ done:
     return;
 }
 
-/** Add the 3D shapes of the world, or of the root of the check, to a check.
+/** Add the 3D shapes of the world, or of the root of the check, to a check. Prefabs, disabled
+ * entities and 2D shapes are not drawn as 3D shapes, so they are skipped.
  *
  * @param c The check
  */
@@ -281,21 +247,34 @@ static void box_cmd_geometry_collect(
     box_cmd_geometry_check_t *c)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(c->world);
-    ecs_iter_t it = ecs_each(c->world, ShapeMesh);
-    while (ecs_each_next(&it)) {
+    ecs_map_t subtree;
+    ecs_map_init(&subtree, NULL);
+    if (c->root) {
+        box_cmd_subtree(c->world, c->root, &subtree);
+    }
+
+    ecs_iter_t it = ecs_query_iter(
+        c->world, ecs_singleton_get(c->world, BoxCommandQueries)->shapes);
+    while (ecs_query_next(&it)) {
         const ShapeMesh *shapes = ecs_field(&it, ShapeMesh, 0);
+        const WorldTransform *transforms = ecs_field(
+            &it, WorldTransform, BOX_CMD_SHAPE_TRANSFORM);
         int32_t i;
-        if (!cache || box_cmd_geometry_skip(c->world, it.table)) {
+        if (!cache || ecs_field_is_set(&it, BOX_CMD_SHAPE_2D)) {
             continue;
         }
 
         for (i = 0; i < it.count; i ++) {
+            WorldTransform t_buf;
             ecs_entity_t e = it.entities[i];
-            if (!c->root || box_cmd_geometry_within(c->world, e, c->root)) {
-                box_cmd_geometry_add_shape(c, cache, e, &shapes[i]);
+            if (!c->root || ecs_map_get(&subtree, e)) {
+                box_cmd_geometry_add_shape(c, cache, e, &shapes[i],
+                    box_transform_world_field(c->world, &it, transforms, i, &t_buf));
             }
         }
     }
+
+    ecs_map_fini(&subtree);
 }
 
 /** Clip a convex polygon by a half plane, keeping the points where a * x + b * y + k is not
@@ -1029,17 +1008,11 @@ static void box_cmd_geometry_status(
     ecs_world_t *world = ctx->world;
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     int64_t shapes = 0, tris = 0, flat = 0;
-    ecs_iter_t it = ecs_each(world, ShapeMesh);
-    while (ecs_each_next(&it)) {
+    ecs_iter_t it = ecs_query_iter(world, ecs_singleton_get(world, BoxCommandQueries)->shapes);
+    while (ecs_query_next(&it)) {
         const ShapeMesh *s = ecs_field(&it, ShapeMesh, 0);
         int32_t i;
-        if (ecs_table_has_id(world, it.table, EcsPrefab) ||
-            ecs_table_has_id(world, it.table, EcsDisabled))
-        {
-            continue;
-        }
-
-        if (ecs_table_has_id(world, it.table, ecs_id(Shape2D))) {
+        if (ecs_field_is_set(&it, BOX_CMD_SHAPE_2D)) {
             flat += it.count;
             continue;
         }
