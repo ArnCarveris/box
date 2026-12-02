@@ -10,13 +10,37 @@
 /** Zoom levels of the camera, the size of the arrays of OreZoom */
 #define ORE_ZOOM_LEVELS (3)
 
-/** The zoom levels of the camera, the type of cfg.zoom: level i sits height above the
- * astronaut and back behind it, looking at look above it.
+/** The zoom levels of the camera, the type of OrePlayerConfig.zoom: level i sits height above
+ * the astronaut and back behind it, looking at look above it.
  */
 ECS_STRUCT(OreZoom, {
     float height[3]; /**< Height of the camera above the ground per level */
     float back[3];   /**< Distance of the camera behind the astronaut along +Z per level */
     float look[3];   /**< Height of the point the camera looks at per level */
+});
+
+/** Constants of the astronaut and the camera that follows it, a singleton config.flecs sets */
+ECS_STRUCT(OrePlayerConfig, {
+    float walk_speed;        /**< Walking speed in units per second */
+    float run_multiplier;    /**< Multiplier of the walking speed while the run action is held */
+    float hover_height;      /**< Height of the jetpack over a tile with a building */
+    float hover_rise;        /**< Units a second the jetpack rises */
+    float hover_fall;        /**< Units a second the jetpack falls back to the ground */
+    float airborne;          /**< Height above which the astronaut is in the air */
+    float step_rate;         /**< Radians of the walk cycle per unit walked */
+    float bob_height;        /**< Height of the bob of a step on the ground */
+    float foot_dust_y;       /**< Height above the ground FootDust plays at */
+    float limb_blend;        /**< Fraction of the distance to their pose the limbs cover per
+                              *   second */
+    float air_trail;         /**< Times their swing the limbs trail behind in the air */
+    float air_trail_max;     /**< Most the limbs trail behind in the air, running included */
+    float air_dangle;        /**< Times their swing the limbs dangle in the air */
+    float air_dangle_rate;   /**< Radians a second of the dangle */
+    float player_splat_lift; /**< Height above the astronaut SplatBurst plays at its death */
+    float death_pitch;       /**< Radians about x the dead astronaut falls over */
+    OreZoom zoom;            /**< The zoom levels of the camera */
+    float camera_glide;      /**< Fraction of the distance to its target the camera covers per
+                              *   second */
 });
 
 /** The camera that follows the astronaut, a singleton scene.flecs sets. A restart keeps it,
@@ -36,8 +60,9 @@ ECS_STRUCT(OrePlayer, {
     bool moving;  /**< A walk key is held while playing */
     bool running; /**< Moving with the run key held */
     float hover;  /**< Height of the jetpack above the ground, its Position.y: it rises to
-                   *   cfg.hoverHeight over a tile with a building and falls back to 0 */
-    bool airborne; /**< hover is above cfg.airborne, the jetpack fires */
+                   *   OrePlayerConfig.hover_height over a tile with a building and falls back
+                   *   to 0 */
+    bool airborne; /**< hover is above OrePlayerConfig.airborne, the jetpack fires */
 });
 
 /** The astronaut of the run, a singleton run.flecs sets with the astronaut it creates */
@@ -58,13 +83,14 @@ ECS_STRUCT(OreLimb, {
  */
 ECS_STRUCT(OrePlayerGait, {
     float cycle;  /**< Phase of the walk cycle in radians, from 0 up to 2 PI: it advances the
-                   *   astronaut's speed times cfg.stepRate a second while it moves */
+                   *   astronaut's speed times OrePlayerConfig.step_rate a second while it moves */
     int32_t step; /**< Half of the cycle it is in, floor(cycle / PI): a new half step on the
                    *   ground kicks up FootDust */
 });
 
 /** Kill the astronaut, the end of the original's orePlayerDamage: SplatBurst plays
- * cfg.playerSplatLift above it, it falls over (turned cfg.deathPitch about x) and the game is lost.
+ * OrePlayerConfig.player_splat_lift above it, it falls over (turned OrePlayerConfig.death_pitch
+ * about x) and the game is lost.
  * OrePlayerHealth calls it when the astronaut's hit points drop to 0.
  *
  * @param world The world or the stage of a system

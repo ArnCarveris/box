@@ -45,36 +45,6 @@ cfg {
   export const ghostBad: Tint = {252, 174, 165, 255}
   export const ghostOpacity: f32 = 0.4627
 
-  // The jetpack: over a tile with a building the astronaut hovers at hoverHeight, rising at
-  // hoverRise and falling back to the ground at hoverFall units a second; above airborne it is
-  // in the air
-  export const hoverHeight: f32 = 3
-  export const hoverRise: f32 = 7
-  export const hoverFall: f32 = 5
-  export const airborne: f32 = 0.01
-
-  // The walk of the astronaut (OrePlayerFx): its walk cycle (OrePlayerGait) advances its speed
-  // times stepRate radians a second, it bobs up to bobHeight above the ground with every step and
-  // kicks up FootDust footDustY above the ground at every half step on the ground
-  export const stepRate: f32 = 1.6
-  export const bobHeight: f32 = 0.07
-  export const footDustY: f32 = 0.04
-
-  // The limbs of the astronaut (OreLimb) cover limbBlend * dt of the distance to their pose every
-  // frame. In the air they trail airTrail times their swing behind while moving (times the run
-  // multiplier while running, at most airTrailMax) and dangle airDangle times their swing at
-  // airDangleRate radians a second
-  export const limbBlend: f32 = 14
-  export const airTrail: f32 = 0.85
-  export const airTrailMax: f32 = 1.25
-  export const airDangle: f32 = 0.14
-  export const airDangleRate: f32 = 1.6
-
-  // The death of the astronaut: SplatBurst plays playerSplatLift above its position and it falls
-  // over, turned deathPitch about x (and its yaw dropped, as the original)
-  export const playerSplatLift: f32 = 1.1
-  export const deathPitch: f32 = 1.5708
-
   // A deposit shrinks with its ore, to a scale of depositScaleMin + (1 - depositScaleMin) *
   // amount / capacity. Every yield plays MineBurst mineBurstY above its tile and a deposit that
   // is used up PoofBurst depositPoofY above it
@@ -113,22 +83,6 @@ cfg {
 
   // A drill adds dt * drillSpeed times the Mining multiplier to its timer
   export const drillSpeed: f32 = 1
-
-  // Walking speed in units per second, and its multiplier while the run key is held
-  export const walkSpeed: f32 = 7
-  export const runMultiplier: f32 = 2
-
-  // The zoom levels of the camera, from 0 (closest, 44.6 degrees down) to 2 (59.5 degrees):
-  // the camera sits height above the ground and back behind the astronaut and looks at the
-  // point look above it
-  export const zoom: OreZoom = {
-    height: [15, 26.3, 38.9],
-    back: [14, 18.7, 20.7],
-    look: [1.2, 2.5, 3.8]
-  }
-
-  // The camera covers cameraGlide * dt of the distance to its target every frame
-  export const cameraGlide: f32 = 5
 
   // Seconds of play a warning toast and any other toast are shown
   export const warnToast: f32 = 2.5
@@ -236,6 +190,56 @@ cfg {
     gtao: [false, false, true],
     bloom: [false, true, true],
     cloud_shadows: [false, true, true]
+  }
+}
+
+$ {
+  OrePlayerConfig: {
+    // Walking speed in units per second, and its multiplier while the run key is held
+    walk_speed: 7,
+    run_multiplier: 2,
+
+    // The jetpack: over a tile with a building the astronaut hovers at hover_height, rising at
+    // hover_rise and falling back to the ground at hover_fall units a second; above airborne it is
+    // in the air
+    hover_height: 3,
+    hover_rise: 7,
+    hover_fall: 5,
+    airborne: 0.01,
+
+    // The walk of the astronaut (OrePlayerFx): its walk cycle (OrePlayerGait) advances its speed
+    // times step_rate radians a second, it bobs up to bob_height above the ground with every step
+    // and kicks up FootDust foot_dust_y above the ground at every half step on the ground
+    step_rate: 1.6,
+    bob_height: 0.07,
+    foot_dust_y: 0.04,
+
+    // The limbs of the astronaut (OreLimb) cover limb_blend * dt of the distance to their pose
+    // every frame. In the air they trail air_trail times their swing behind while moving (times
+    // the run multiplier while running, at most air_trail_max) and dangle air_dangle times their
+    // swing at air_dangle_rate radians a second
+    limb_blend: 14,
+    air_trail: 0.85,
+    air_trail_max: 1.25,
+    air_dangle: 0.14,
+    air_dangle_rate: 1.6,
+
+    // The death of the astronaut: SplatBurst plays player_splat_lift above its position and it
+    // falls over, turned death_pitch about x (and its yaw dropped, as the original)
+    player_splat_lift: 1.1,
+    death_pitch: 1.5708,
+
+    // The zoom levels of the camera, from 0 (closest, 44.6 degrees down) to 2 (59.5 degrees):
+    // the camera sits height above the ground and back behind the astronaut and looks at the
+    // point look above it
+    zoom: {
+      height: [15, 26.3, 38.9],
+      back: [14, 18.7, 20.7],
+      look: [1.2, 2.5, 3.8]
+    },
+
+    // The camera covers camera_glide * dt of the distance to its target every frame
+    camera_glide: 5
   }
 }
 

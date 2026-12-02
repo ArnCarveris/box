@@ -38,6 +38,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreUiMotion);
     ECS_META_COMPONENT(world, OreToast);
     ECS_META_COMPONENT(world, OreZoom);
+    ECS_META_COMPONENT(world, OrePlayerConfig);
     ECS_META_COMPONENT(world, OreView);
     ECS_META_COMPONENT(world, OreActions);
     ECS_META_COMPONENT(world, OrePlayer);

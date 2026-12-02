@@ -90,8 +90,8 @@ ECS_STRUCT(OreActions, {
     ecs_entity_t back;    /**< Walk toward +Z */
     ecs_entity_t left;    /**< Walk toward -X */
     ecs_entity_t right;   /**< Walk toward +X */
-    ecs_entity_t run;     /**< Run at cfg.runMultiplier times the walk speed; held at the release
-                           *   of a placement drag it fills the rectangle */
+    ecs_entity_t run;     /**< Run at OrePlayerConfig.run_multiplier times the walk speed; held at
+                           *   the release of a placement drag it fills the rectangle */
     ecs_entity_t mine;    /**< Mine the target on the hover tile, or demolish the building there */
     ecs_entity_t place;   /**< Place the selected building; its drag (ActionState.drag) tells a
                            *   click from a drag */

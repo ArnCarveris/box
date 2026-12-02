@@ -60,10 +60,12 @@ static float ore_hover_step(
 /** Walk the astronaut: diagonals are normalized, the run action doubles the speed, the
  * astronaut faces where it walks and stays within cfg.mapClamp of the center on x and z.
  *
- * Over a tile with a building it hovers on its jetpack at cfg.hoverHeight, rising at
- * cfg.hoverRise and falling at cfg.hoverFall units a second. Aboard the rocket it stands still.
+ * Over a tile with a building it hovers on its jetpack at OrePlayerConfig.hover_height, rising
+ * at OrePlayerConfig.hover_rise and falling at OrePlayerConfig.hover_fall units a second. Aboard
+ * the rocket it stands still.
  *
- * @param it Iterator over the players, with OreActions and OreMap, while playing
+ * @param it Iterator over the players, with OreActions, OreMap and OrePlayerConfig, while
+ * playing
  */
 static void OrePlayerMove(
     ecs_iter_t *it)
@@ -73,13 +75,10 @@ static void OrePlayerMove(
     Rotation *r = ecs_field(it, Rotation, 2);
     const OreActions *a = ecs_field(it, OreActions, 3);
     const OreMap *map = ecs_field(it, OreMap, 4);
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 6);
     ore_grid_t grid = ore_grid_get(it->world);
-    float hover_height = ORE_CFG(it->world, "hoverHeight");
-    float rise = ORE_CFG(it->world, "hoverRise");
-    float fall = ORE_CFG(it->world, "hoverFall");
-    float airborne = ORE_CFG(it->world, "airborne");
     float clamp = ORE_CFG(it->world, "mapClamp");
-    float speed = ORE_CFG(it->world, "walkSpeed");
+    float speed = cfg->walk_speed;
     float dx = (float)ore_action_down(it->world, a->right) -
         (float)ore_action_down(it->world, a->left);
     float dz = (float)ore_action_down(it->world, a->back) -
@@ -92,7 +91,7 @@ static void OrePlayerMove(
     float hover;
     int32_t i;
     if (running) {
-        speed *= ORE_CFG(it->world, "runMultiplier");
+        speed *= cfg->run_multiplier;
     }
 
     for (i = 0; i < it->count; i ++) {
@@ -116,8 +115,8 @@ static void OrePlayerMove(
         p[i].z = glm_clamp(p[i].z, -clamp, clamp);
         cell = ore_map_cell(map, OreMapLayerBuilding,
             ore_row_at(&grid, p[i].z), ore_col_at(&grid, p[i].x));
-        hover = ore_hover_step(player[i].hover, cell && *cell ? hover_height : 0, rise, fall,
-            it->delta_time);
+        hover = ore_hover_step(player[i].hover, cell && *cell ? cfg->hover_height : 0,
+            cfg->hover_rise, cfg->hover_fall, it->delta_time);
         p[i].y = hover;
         if (player[i].moving != moving || player[i].running != running ||
             player[i].hover != hover)
@@ -125,7 +124,7 @@ static void OrePlayerMove(
             player[i].moving = moving;
             player[i].running = running;
             player[i].hover = hover;
-            player[i].airborne = hover > airborne;
+            player[i].airborne = hover > cfg->airborne;
             ecs_modified(it->stage, it->entities[i], OrePlayer);
         }
     }
@@ -135,15 +134,15 @@ void ore_player_die(
     ecs_world_t *world,
     ecs_entity_t player)
 {
-    const ecs_world_t *real = ecs_get_world(world);
+    const OrePlayerConfig *cfg = ecs_singleton_get(world, OrePlayerConfig);
     const Position *p = ecs_get(world, player, Position);
     const OreEffects *fx = ecs_singleton_get(world, OreEffects);
     if (p && fx) {
-        vec3 at = { p->x, p->y + ORE_CFG(real, "playerSplatLift"), p->z };
+        vec3 at = { p->x, p->y + cfg->player_splat_lift, p->z };
         ore_burst(world, fx->splat_burst, at, 1.0f);
     }
 
-    ecs_set(world, player, Rotation, { ORE_CFG(real, "deathPitch"), 0, 0 });
+    ecs_set(world, player, Rotation, { cfg->death_pitch, 0, 0 });
     ore_state_set(world, OreGameStateLost);
 }
 
@@ -167,11 +166,11 @@ static void ore_jet_set(
 
 /** Animate the astronaut after its walk, the rest of the original's OrePlayerMove.
  *
- * While it moves its walk cycle advances its speed times cfg.stepRate a second and on the ground
- * it bobs |sin(cycle)| * cfg.bobHeight up. Every half step on the ground kicks up FootDust at its
- * feet, and the jet plume plays while it is airborne.
+ * While it moves its walk cycle advances its speed times OrePlayerConfig.step_rate a second and
+ * on the ground it bobs |sin(cycle)| * OrePlayerConfig.bob_height up. Every half step on the
+ * ground kicks up FootDust at its feet, and the jet plume plays while it is airborne.
  *
- * @param it Iterator over the players, with OreEffects, while playing
+ * @param it Iterator over the players, with OreEffects and OrePlayerConfig, while playing
  */
 static void OrePlayerFx(
     ecs_iter_t *it)
@@ -180,11 +179,12 @@ static void OrePlayerFx(
     OrePlayerGait *gait = ecs_field(it, OrePlayerGait, 1);
     Position *p = ecs_field(it, Position, 2);
     const OreEffects *fx = ecs_field(it, OreEffects, 3);
-    float speed = ORE_CFG(it->world, "walkSpeed");
-    float run = ORE_CFG(it->world, "runMultiplier");
-    float rate = ORE_CFG(it->world, "stepRate");
-    float bob = ORE_CFG(it->world, "bobHeight");
-    float dust_y = ORE_CFG(it->world, "footDustY");
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 5);
+    float speed = cfg->walk_speed;
+    float run = cfg->run_multiplier;
+    float rate = cfg->step_rate;
+    float bob = cfg->bob_height;
+    float dust_y = cfg->foot_dust_y;
     float two_pi = 2.0f * GLM_PIf;
     int32_t i, step;
     for (i = 0; i < it->count; i ++) {
@@ -225,17 +225,19 @@ static void OrePlayerFxHold(
     }
 }
 
-/** Swing the limbs of the astronaut toward their pose, covering cfg.limbBlend * dt of the
- * distance a frame.
+/** Swing the limbs of the astronaut toward their pose, covering OrePlayerConfig.limb_blend * dt
+ * of the distance a frame.
  *
  * On the ground a moving astronaut swings them sin(cycle + phase) * swing, a standing one holds
  * them straight.
  *
- * In the air they trail cfg.airTrail times their swing behind while it moves (times the run
- * multiplier while running, at most cfg.airTrailMax) and dangle cfg.airDangle times their swing
- * at cfg.airDangleRate radians a second of play.
+ * In the air they trail OrePlayerConfig.air_trail times their swing behind while it moves (times
+ * the run multiplier while running, at most OrePlayerConfig.air_trail_max) and dangle
+ * OrePlayerConfig.air_dangle times their swing at OrePlayerConfig.air_dangle_rate radians a
+ * second of play.
  *
- * @param it Iterator over the limbs of the players, with OreClock, while playing
+ * @param it Iterator over the limbs of the players, with OreClock and OrePlayerConfig, while
+ * playing
  */
 static void OreLimbs(
     ecs_iter_t *it)
@@ -245,15 +247,15 @@ static void OreLimbs(
     const OrePlayer *player = ecs_field(it, OrePlayer, 2);
     const OrePlayerGait *gait = ecs_field(it, OrePlayerGait, 3);
     const OreClock *clock = ecs_field(it, OreClock, 4);
-    float alpha = glm_min(it->delta_time * ORE_CFG(it->world, "limbBlend"), 1.0f);
-    float dangle = ORE_CFG(it->world, "airDangle");
-    float dangle_rate = ORE_CFG(it->world, "airDangleRate");
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 6);
+    float alpha = glm_min(it->delta_time * cfg->limb_blend, 1.0f);
+    float dangle = cfg->air_dangle;
+    float dangle_rate = cfg->air_dangle_rate;
     float lag = 0, target;
     int32_t i;
     if (player->moving) {
-        lag = glm_min(ORE_CFG(it->world, "airTrail") *
-            (player->running ? ORE_CFG(it->world, "runMultiplier") : 1.0f),
-            ORE_CFG(it->world, "airTrailMax"));
+        lag = glm_min(cfg->air_trail * (player->running ? cfg->run_multiplier : 1.0f),
+            cfg->air_trail_max);
     }
 
     for (i = 0; i < it->count; i ++) {
@@ -315,9 +317,9 @@ static void ore_camera_place(
 }
 
 /** Step the zoom level with the wheel (up zooms in), glide the camera toward the level by
- * cfg.cameraGlide * dt of the distance a frame and place it above the astronaut.
+ * OrePlayerConfig.camera_glide * dt of the distance a frame and place it above the astronaut.
  *
- * @param it Iterator over the players, with OreView and Input, in every state
+ * @param it Iterator over the players, with OreView, Input and OrePlayerConfig, in every state
  */
 static void OreCameraFollow(
     ecs_iter_t *it)
@@ -325,8 +327,9 @@ static void OreCameraFollow(
     OreView *view = ecs_field(it, OreView, 0);
     const Input *input = ecs_field(it, Input, 1);
     const Position *p = ecs_field(it, Position, 3);
-    OreZoom zoom = ecs_const_var_get_t(it->world, "cfg.zoom", OreZoom);
-    float alpha = glm_min(ORE_CFG(it->world, "cameraGlide") * it->delta_time, 1.0f);
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 4);
+    const OreZoom *zoom = &cfg->zoom;
+    float alpha = glm_min(cfg->camera_glide * it->delta_time, 1.0f);
     float wheel = input->mouse.scroll[1];
     int32_t level = view->level + (wheel > 0 ? -1 : 0) + (wheel < 0 ? 1 : 0);
     bool snap = view->height <= 0;
@@ -335,9 +338,9 @@ static void OreCameraFollow(
     level = level >= ORE_ZOOM_LEVELS ? ORE_ZOOM_LEVELS - 1 : level;
     changed = level != view->level;
     view->level = level;
-    changed |= ore_glide(&view->height, zoom.height[level], alpha, snap);
-    changed |= ore_glide(&view->back, zoom.back[level], alpha, snap);
-    changed |= ore_glide(&view->look, zoom.look[level], alpha, snap);
+    changed |= ore_glide(&view->height, zoom->height[level], alpha, snap);
+    changed |= ore_glide(&view->back, zoom->back[level], alpha, snap);
+    changed |= ore_glide(&view->look, zoom->look[level], alpha, snap);
     if (changed) {
         ecs_singleton_modified(it->stage, OreView);
     }
@@ -352,6 +355,7 @@ void ore_player_import(
 {
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t config = ecs_id(OrePlayerConfig);
 
     ecs_add_pair(world, ecs_id(OrePlayer), EcsWith, ecs_id(Position));
     ecs_add_pair(world, ecs_id(OrePlayer), EcsWith, ecs_id(Rotation));
@@ -368,7 +372,8 @@ void ore_player_import(
             { .id = ecs_id(Rotation), .src.id = EcsSelf },
             { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePlayerMove
     });
@@ -381,7 +386,8 @@ void ore_player_import(
             { .id = ecs_id(OrePlayerGait), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreEffects), .src.id = ecs_id(OreEffects), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePlayerFx
     });
@@ -405,7 +411,8 @@ void ore_player_import(
             { .id = ecs_id(OrePlayer), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = ecs_id(OrePlayerGait), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreLimbs
     });
@@ -417,7 +424,8 @@ void ore_player_import(
             { .id = ecs_id(OreView), .src.id = ecs_id(OreView), .inout = EcsInOut },
             { .id = ecs_id(Input), .src.id = ecs_id(Input), .inout = EcsIn },
             { .id = ecs_id(OrePlayer), .inout = EcsIn },
-            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn }
+            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreCameraFollow
     });
