@@ -12,6 +12,7 @@ enable clip_distances;
 #include "include/draw_range.wgsl"
 #include "include/impostor_card.wgsl"
 #include "include/octant.wgsl"
+#include "include/place_local.wgsl"
 
 // The casters of a WindSway material move by the Wind (Scene.wind) as the mesh shaders move
 // them, set per pipeline for the batches whose shapes have one (caster_wind).
@@ -58,14 +59,6 @@ struct Cascade {
 @group(2) @binding(8) var blend_mask: texture_2d<f32>;
 @group(2) @binding(9) var<uniform> blending: BlendUniforms;
 @group(2) @binding(10) var blend_heights: texture_2d_array<f32>;
-
-struct VertexIn {
-    @builtin(vertex_index) vertex: u32,
-    @location(0) position: vec3f,
-    @location(1) normal: vec3f,
-    @location(2) uv: vec2f,
-    @location(3) slot: u32,
-};
 
 // The UV of a vertex, or for a MappingObject, MappingWorld or MappingFrame material (mapped 1 plus
 // its blend) the offset of its projection, with the object (world, frame) position and normal
@@ -145,40 +138,8 @@ fn caster_world(slot: u32, vertex: vec3f) -> vec3f {
         surface_data = surfaces[slot];
     }
     let model = instance_model(transforms[slot], cascade.origin);
-    var position = vertex;
-    if (surface_data.p[0].x == 7.0) {
-        position.y *= surface_data.p[1].y;
-    } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
-        position = terrain_vertex(vertex).position;
-    } else if (surface_data.p[0].x == SKIN_SURFACE) {
-        position = skin_vertex(vertex, vec3f(0.0, 1.0, 0.0)).position;
-    }
+    let position = place_local(vertex, vec3f(0.0, 1.0, 0.0)).position;
     return caster_wind(slot, (model * vec4f(position, 1.0)).xyz, model);
-}
-
-// Object position and normal of a vertex of a parametric surface caster, as place of place.wgsl
-// derives them, for the projection of a MappingFrame material. Reads surface_data, so
-// caster_world comes first.
-struct CasterLocal {
-    position: vec3f,
-    normal: vec3f,
-};
-
-fn caster_local(v: VertexIn) -> CasterLocal {
-    var position = v.position;
-    var normal = v.normal;
-    if (surface_data.p[0].x == 7.0) {
-        position.y *= surface_data.p[1].y;
-    } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
-        let t = terrain_vertex(v.position);
-        position = t.position;
-        normal = t.normal;
-    } else if (surface_data.p[0].x == SKIN_SURFACE) {
-        let s = skin_vertex(v.position, v.normal);
-        position = s.position;
-        normal = s.normal;
-    }
-    return CasterLocal(position, normal);
 }
 
 // Dither code of the DrawRange of a caster from its visible slot, 0 without draw_range. The
@@ -236,7 +197,7 @@ fn cutout_attributes(v: VertexIn, o: ptr<function, CasterOut>) {
     if (material_mapped(material) && surface_data.p[0].x == 0.0) {
         cutout_mapping(v, material, v.position, v.normal, o);
     } else if (material_frame(material)) {
-        let local = caster_local(v);
+        let local = place_local(v.position, v.normal);
         cutout_mapping(v, material, local.position, local.normal, o);
     }
     (*o).alpha = shading.alpha;

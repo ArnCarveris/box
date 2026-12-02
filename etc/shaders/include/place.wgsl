@@ -8,14 +8,7 @@
 #include "wind.wgsl"
 #include "skin.wgsl"
 #include "draw_range.wgsl"
-
-struct VertexIn {
-    @builtin(vertex_index) vertex: u32,
-    @location(0) position: vec3f,
-    @location(1) normal: vec3f,
-    @location(2) uv: vec2f,
-    @location(3) slot: u32,
-};
+#include "place_local.wgsl"
 
 // A vertex placed in the world; normal is in the frame of the instance. vs and the depth prepass
 // both place vertices with it so the forward pass can depth test the prepass with Equal. It reads
@@ -64,18 +57,6 @@ fn place(v: VertexIn) -> Placed {
     if (slot_of(v.slot) < arrayLength(&surfaces)) {
         surface_data = surfaces[slot_of(v.slot)];
     }
-    var position = v.position;
-    var normal = v.normal;
-    if (surface_data.p[0].x == 7.0) {
-        position.y *= surface_data.p[1].y;
-    } else if (surface_data.p[0].x == TERRAIN_SURFACE) {
-        let t = terrain_vertex(v.position);
-        position = t.position;
-        normal = t.normal;
-    } else if (surface_data.p[0].x == SKIN_SURFACE) {
-        let s = skin_vertex(v.position, v.normal);
-        position = s.position;
-        normal = s.normal;
-    }
-    return place_at(v, position, normal);
+    let local = place_local(v.position, v.normal);
+    return place_at(v, local.position, local.normal);
 }
