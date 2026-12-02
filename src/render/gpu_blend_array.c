@@ -43,12 +43,12 @@ static void box_gpu_blend_array_build(
     uint32_t dirty)
 {
     box_gpu_texture_t *src[BOX_GPU_ARRAY_SLICES] = {0};
-    bool albedo = a->map == BOX_RENDER_BLEND_ALBEDO;
+    bool albedo = a->key.map == BOX_RENDER_BLEND_ALBEDO;
     WGPUTextureFormat srgb = BOX_GPU_TEXTURE_SRGB;
     WGPUTextureFormat format = albedo ? BOX_GPU_TEXTURE_SRGB : BOX_GPU_TEXTURE_FORMAT;
     uint32_t width = 1, height = 1, largest, mips, s, level;
-    for (s = 0; s < a->count; s ++) {
-        src[s] = box_gpu_blend_source(gpu, a->sources[s]);
+    for (s = 0; s < a->key.count; s ++) {
+        src[s] = box_gpu_blend_source(gpu, a->key.sources[s]);
         a->serials[s] = src[s] ? src[s]->serial : 0;
         if (src[s]) {
             uint32_t w = src[s]->width;
@@ -59,9 +59,9 @@ static void box_gpu_blend_array_build(
     }
 
     largest = width > height ? width : height;
-    if (a->quality && largest > a->quality) {
-        width = (uint32_t)(((uint64_t)width * a->quality + largest - 1) / largest);
-        height = (uint32_t)(((uint64_t)height * a->quality + largest - 1) / largest);
+    if (a->key.quality && largest > a->key.quality) {
+        width = (uint32_t)(((uint64_t)width * a->key.quality + largest - 1) / largest);
+        height = (uint32_t)(((uint64_t)height * a->key.quality + largest - 1) / largest);
         width = width ? width : 1;
         height = height ? height : 1;
     }
@@ -75,7 +75,7 @@ static void box_gpu_blend_array_build(
         WGPUTextureDescriptor desc = {
             .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment,
             .dimension = WGPUTextureDimension_2D,
-            .size = { width, height, a->count },
+            .size = { width, height, a->key.count },
             .format = BOX_GPU_TEXTURE_FORMAT,
             .mipLevelCount = mips,
             .sampleCount = 1,
@@ -89,12 +89,12 @@ static void box_gpu_blend_array_build(
         view.baseMipLevel = 0;
         view.mipLevelCount = mips;
         view.baseArrayLayer = 0;
-        view.arrayLayerCount = a->count;
+        view.arrayLayerCount = a->key.count;
         view.aspect = WGPUTextureAspect_All;
         a->view = wgpuTextureCreateView(a->texture, &view);
         for (level = 0; level < mips; level ++) {
             uint64_t w = width >> level, h = height >> level;
-            a->bytes += (w ? w : 1) * (h ? h : 1) * 4 * a->count;
+            a->bytes += (w ? w : 1) * (h ? h : 1) * 4 * a->key.count;
         }
 
         gpu->gauge.blend_bytes += (int64_t)a->bytes;
@@ -104,7 +104,7 @@ static void box_gpu_blend_array_build(
     gpu->pending.blend_builds ++;
     WGPURenderPipeline pipeline = box_gpu_blit_pipeline(gpu, format);
     if (!pipeline) {
-        for (s = 0; s < a->count; s ++) {
+        for (s = 0; s < a->key.count; s ++) {
             a->serials[s] = UINT32_MAX;
         }
 
@@ -113,14 +113,14 @@ static void box_gpu_blend_array_build(
     }
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    for (s = 0; s < a->count; s ++) {
+    for (s = 0; s < a->key.count; s ++) {
         box_gpu_texture_t *tex = src[s];
         if (!((dirty >> s) & 1u)) {
             continue;
         }
 
         if (!tex) {
-            tex = (a->flat >> s) & 1u ? gpu->flat : gpu->white;
+            tex = (a->key.flat >> s) & 1u ? gpu->flat : gpu->white;
         }
 
         WGPUTextureFormat from = tex->single ? BOX_GPU_TEXTURE_SINGLE : format;
@@ -137,7 +137,7 @@ static void box_gpu_blend_array_build(
     }
 
     for (level = 1; level < mips; level ++) {
-        for (s = 0; s < a->count; s ++) {
+        for (s = 0; s < a->key.count; s ++) {
             if (!((dirty >> s) & 1u)) {
                 continue;
             }
@@ -174,37 +174,41 @@ box_gpu_blend_array_t* box_gpu_array_get(
     uint32_t quality,
     uint32_t flat)
 {
-    uint32_t sources[BOX_GPU_ARRAY_SLICES] = {0};
+    box_gpu_blend_array_key_t key;
     box_gpu_blend_array_t *a;
     uint32_t s, dirty = 0;
     bool stale = false;
+    ecs_os_memset_t(&key, 0, box_gpu_blend_array_key_t);
+    key.map = map;
+    key.count = count;
+    key.quality = quality;
+    key.flat = flat;
     for (s = 0; s < count; s ++) {
-        sources[s] = in[s] & BOX_RENDER_TEXTURE_TARGET ? 0 : in[s];
+        key.sources[s] = in[s] & BOX_RENDER_TEXTURE_TARGET ? 0 : in[s];
     }
 
-    for (a = gpu->blends->arrays; a; a = a->next) {
-        if (a->map == map && a->count == count && a->quality == quality && a->flat == flat &&
-            !ecs_os_memcmp(a->sources, sources, ECS_SIZEOF(sources)))
-        {
+    uint64_t hash = box_hash_bytes(BOX_HASH_SEED, &key, ECS_SIZEOF(box_gpu_blend_array_key_t));
+    uint64_t *head = ecs_map_get(&gpu->blends->array_lookup, hash);
+    for (a = head ? (box_gpu_blend_array_t*)(uintptr_t)*head : NULL; a; a = a->next) {
+        if (!ecs_os_memcmp_t(&a->key, &key, box_gpu_blend_array_key_t)) {
             break;
         }
     }
 
     if (!a) {
         a = ecs_os_calloc_t(box_gpu_blend_array_t);
-        a->map = map;
-        a->count = count;
-        a->quality = quality;
-        a->flat = flat;
-        ecs_os_memcpy(a->sources, sources, ECS_SIZEOF(sources));
-        a->next = gpu->blends->arrays;
-        gpu->blends->arrays = a;
+        a->key = key;
+        a->hash = hash;
+        head = ecs_map_ensure(&gpu->blends->array_lookup, hash);
+        a->next = (box_gpu_blend_array_t*)(uintptr_t)*head;
+        *head = (uint64_t)(uintptr_t)a;
+        *ecs_vec_append_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*) = a;
         gpu->pending.blend_arrays ++;
         stale = true;
     }
 
     for (s = 0; s < count; s ++) {
-        if (stale || box_gpu_blend_serial(gpu, sources[s]) != a->serials[s]) {
+        if (stale || box_gpu_blend_serial(gpu, key.sources[s]) != a->serials[s]) {
             dirty |= 1u << s;
         }
     }
@@ -221,12 +225,14 @@ box_gpu_blend_array_t* box_gpu_array_get(
 void box_gpu_blend_arrays_refresh(
     box_gpu_t *gpu)
 {
-    box_gpu_blend_array_t *a;
+    box_gpu_blend_array_t **arrays = ecs_vec_first(&gpu->blends->arrays);
+    int32_t i, count = ecs_vec_count(&gpu->blends->arrays);
     uint32_t s;
-    for (a = gpu->blends->arrays; a; a = a->next) {
+    for (i = 0; i < count; i ++) {
+        box_gpu_blend_array_t *a = arrays[i];
         uint32_t dirty = 0, version = a->version;
-        for (s = 0; a->refs > 0 && s < a->count; s ++) {
-            if (box_gpu_blend_serial(gpu, a->sources[s]) != a->serials[s]) {
+        for (s = 0; a->refs > 0 && s < a->key.count; s ++) {
+            if (box_gpu_blend_serial(gpu, a->key.sources[s]) != a->serials[s]) {
                 dirty |= 1u << s;
             }
         }
@@ -239,6 +245,54 @@ void box_gpu_blend_arrays_refresh(
             gpu->texture_generation ++;
         }
     }
+}
+
+void box_gpu_blend_arrays_sweep(
+    box_gpu_t *gpu)
+{
+    box_gpu_blend_array_t **arrays = ecs_vec_first(&gpu->blends->arrays);
+    int32_t i = ecs_vec_count(&gpu->blends->arrays);
+    while (i --) {
+        box_gpu_blend_array_t *a = arrays[i], *prev = NULL;
+        if (a->refs > 0 || a->used == gpu->blends->frame) {
+            continue;
+        }
+
+        uint64_t *head = ecs_map_get(&gpu->blends->array_lookup, a->hash);
+        box_gpu_blend_array_t *cur = (box_gpu_blend_array_t*)(uintptr_t)*head;
+        while (cur != a) {
+            prev = cur;
+            cur = cur->next;
+        }
+
+        if (prev) {
+            prev->next = a->next;
+        } else if (a->next) {
+            *head = (uint64_t)(uintptr_t)a->next;
+        } else {
+            ecs_map_remove(&gpu->blends->array_lookup, a->hash);
+        }
+
+        ecs_vec_remove_t(&gpu->blends->arrays, box_gpu_blend_array_t*, i);
+        box_gpu_blend_array_release(gpu, a);
+        gpu->pending.blend_arrays --;
+        ecs_os_free(a);
+    }
+}
+
+void box_gpu_blend_arrays_fini(
+    box_gpu_t *gpu)
+{
+    box_gpu_blend_array_t **arrays = ecs_vec_first(&gpu->blends->arrays);
+    int32_t i, count = ecs_vec_count(&gpu->blends->arrays);
+    for (i = 0; i < count; i ++) {
+        box_gpu_blend_array_release(gpu, arrays[i]);
+        gpu->pending.blend_arrays --;
+        ecs_os_free(arrays[i]);
+    }
+
+    ecs_vec_fini_t(NULL, &gpu->blends->arrays, box_gpu_blend_array_t*);
+    ecs_map_fini(&gpu->blends->array_lookup);
 }
 
 box_gpu_blend_array_t* box_gpu_blend_array(

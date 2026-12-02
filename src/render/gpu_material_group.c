@@ -305,7 +305,7 @@ WGPUBindGroup box_gpu_layer_group(
     box_gpu_binding_sampled(gpu, packet, e);
     if (box_gpu_texture_blends(b)) {
         bg = box_gpu_blend_group_get(gpu, packet, b);
-        base = bg->arrays[0]->count;
+        base = bg->arrays[0]->key.count;
         for (k = 0; k < base; k ++) {
             sources[k] = bg->blend.contrast > 0.0f ? bg->blend.layers[k][BOX_RENDER_BLEND_HEIGHT]
                 : 0;
@@ -968,7 +968,7 @@ static void box_gpu_blend_group_bind(
     int32_t m;
     BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
     ecs_os_memcpy(u.transforms, g->blend.transforms, ECS_SIZEOF(u.transforms));
-    u.count = g->arrays[0]->count;
+    u.count = g->arrays[0]->key.count;
     u.flags = (mask ? BOX_GPU_BLEND_MASKED : 0) |
         (mask && mask->single ? BOX_GPU_BLEND_SINGLE : 0) |
         (g->blend.tiles ? BOX_GPU_BLEND_TILES : 0) |
@@ -1117,7 +1117,6 @@ void box_gpu_blends_prepare(
 {
     const box_render_batch_t *batches = ecs_vec_first(&packet->batches);
     int32_t i, count = ecs_vec_count(&packet->batches);
-    box_gpu_blend_array_t **ap;
     gpu->blends->frame ++;
     gpu->blends->retry = false;
     if (gpu->blends->serial != gpu->texture_serial) {
@@ -1141,18 +1140,7 @@ void box_gpu_blends_prepare(
     }
 
     gpu->blends->arrays_stale = false;
-    for (ap = &gpu->blends->arrays; *ap; ) {
-        box_gpu_blend_array_t *a = *ap;
-        if (a->refs > 0 || a->used == gpu->blends->frame) {
-            ap = &a->next;
-            continue;
-        }
-
-        *ap = a->next;
-        box_gpu_blend_array_release(gpu, a);
-        gpu->pending.blend_arrays --;
-        ecs_os_free(a);
-    }
+    box_gpu_blend_arrays_sweep(gpu);
 
 done:
     return;
@@ -1162,6 +1150,7 @@ void box_gpu_blends_init(
     box_gpu_t *gpu)
 {
     gpu->blends = ecs_os_calloc_t(box_gpu_blends_t);
+    ecs_map_init(&gpu->blends->array_lookup, NULL);
     ecs_map_init(&gpu->blends->layer_buffers, NULL);
 }
 
@@ -1172,13 +1161,7 @@ void box_gpu_blends_fini(
         goto done;
     }
 
-    while (gpu->blends->arrays) {
-        box_gpu_blend_array_t *a = gpu->blends->arrays;
-        gpu->blends->arrays = a->next;
-        box_gpu_blend_array_release(gpu, a);
-        gpu->pending.blend_arrays --;
-        ecs_os_free(a);
-    }
+    box_gpu_blend_arrays_fini(gpu);
 
     BOX_GPU_RELEASE(gpu->blends->layer_none, wgpuBufferRelease);
     ecs_map_fini(&gpu->blends->layer_buffers);

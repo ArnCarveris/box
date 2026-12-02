@@ -401,9 +401,9 @@ typedef struct box_gpu_texture_t {
  * heights of a TextureBlend before them) as stored, a slice default of white or a flat normal */
 #define BOX_GPU_LAYER_MAP (BOX_RENDER_BLEND_SOURCES)
 
-/** A texture array of one map of the layers of TextureBlend batches, a slice per layer, shared
- * by every blend with the same sources; or of the maps of the layers of TextureLayers batches */
-typedef struct box_gpu_blend_array_t {
+/** What a texture array of the blends and layers is made of, which the arrays are looked up
+ * by. Zeroed before it is filled, so it compares as bytes */
+typedef struct box_gpu_blend_array_key_t {
     uint32_t map;                   /**< BOX_RENDER_BLEND_ALBEDO, _ORM, _NORMAL, _HEIGHT or
                                      *   BOX_GPU_LAYER_MAP */
     uint32_t count;                 /**< Slices */
@@ -412,6 +412,13 @@ typedef struct box_gpu_blend_array_t {
                                      *   else white */
     uint32_t sources[BOX_GPU_ARRAY_SLICES]; /**< Texture handle of each slice, 0 for the
                                      *   default of the slice */
+} box_gpu_blend_array_key_t;
+
+/** A texture array of one map of the layers of TextureBlend batches, a slice per layer, shared
+ * by every blend with the same sources; or of the maps of the layers of TextureLayers batches */
+typedef struct box_gpu_blend_array_t {
+    box_gpu_blend_array_key_t key;  /**< What it is made of */
+    uint64_t hash;                  /**< Hash of key */
     uint32_t serials[BOX_GPU_ARRAY_SLICES]; /**< Serial of the image of each source it was
                                      *   built from, 0 for none: another serial rebuilds it */
     uint32_t version;               /**< Builds of the array, which the bind groups compare */
@@ -421,7 +428,7 @@ typedef struct box_gpu_blend_array_t {
     uint64_t bytes;                 /**< Bytes of the array with its mip levels */
     int32_t refs;                   /**< Bind groups that bind it */
     int64_t used;                   /**< Frame of the last packet that drew with it */
-    struct box_gpu_blend_array_t *next; /**< Next array */
+    struct box_gpu_blend_array_t *next; /**< Next array with the same hash */
 } box_gpu_blend_array_t;
 
 /** Bind group of the texture_blend variant of the mesh pipeline of a binding: the arrays of the

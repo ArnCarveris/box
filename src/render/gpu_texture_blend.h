@@ -20,7 +20,9 @@
 /** The texture arrays and layer buffers of the TextureBlend and TextureLayers bindings, kept
  * across packets */
 typedef struct box_gpu_blends_t {
-    box_gpu_blend_array_t *arrays;  /**< Texture arrays of the blend and layers groups */
+    ecs_vec_t arrays;               /**< box_gpu_blend_array_t*, texture arrays of the blend and
+                                     *   layers groups */
+    ecs_map_t array_lookup;         /**< Hash of a key to the first array with it */
     ecs_map_t layer_buffers;        /**< Layer entity to its box_gpu_layer_buffer_t */
     WGPUBuffer layer_none;          /**< Zero TextureLayer of the slots without a layer, made
                                      *   with the layouts of the layers variants */
@@ -225,6 +227,20 @@ uint32_t box_gpu_blend_generation(
  * @param gpu The backend
  */
 void box_gpu_blend_arrays_refresh(
+    box_gpu_t *gpu);
+
+/** Release the arrays no group binds and no batch of the packet drew with.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_sweep(
+    box_gpu_t *gpu);
+
+/** Release every array and the lookup of the arrays.
+ *
+ * @param gpu The backend
+ */
+void box_gpu_blend_arrays_fini(
     box_gpu_t *gpu);
 
 /** Get a texture array of the blends and layers, created on first use and built again when an
