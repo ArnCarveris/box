@@ -199,13 +199,9 @@ static void ore_stress_player(
 {
     OreMap *map = ecs_singleton_get_mut(s->world, OreMap);
     int32_t center = ORE_CFG_I32(s->world, "stressCenter");
-    ecs_iter_t it = ecs_each_id(s->world, ecs_id(OrePlayer));
-    ecs_entity_t player = 0, *building, *deposit;
+    ecs_entity_t player = ore_player(s->world), *building, *deposit;
     int32_t d, r, c;
     bool found = false;
-    while (ecs_each_next(&it)) {
-        player = !player && it.count ? it.entities[0] : player;
-    }
 
     for (d = 0; map && player && !found && d < s->grid.rows; d ++) {
         for (r = center - d; r <= center + d && !found; r ++) {

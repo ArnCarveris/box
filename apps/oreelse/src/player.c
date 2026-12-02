@@ -14,6 +14,14 @@
 #include "game.h"
 #include <math.h>
 
+ecs_entity_t ore_player(
+    const ecs_world_t *world)
+{
+    const OrePlayerRef *ref = ecs_singleton_get(world, OrePlayerRef);
+
+    return ref && ref->entity && ecs_is_alive(world, ref->entity) ? ref->entity : 0;
+}
+
 bool ore_action_down(
     const ecs_world_t *world,
     ecs_entity_t action)

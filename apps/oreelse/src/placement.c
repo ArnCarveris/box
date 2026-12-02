@@ -84,23 +84,17 @@ static void ore_place_ctx_init(
     OreMap *map,
     ore_place_ctx_t *ctx)
 {
-    ecs_iter_t it = ecs_each_id(world, ecs_id(OrePlayer));
-    const Position *p;
+    ecs_entity_t player = ore_player(world);
+    const Position *p = player ? ecs_get(world, player, Position) : NULL;
     *ctx = (ore_place_ctx_t){
         .world = world,
         .map = map,
         .grid = ore_grid_get(world),
-        .reach = ORE_CFG(world, "reach")
+        .reach = ORE_CFG(world, "reach"),
+        .player = p != NULL,
+        .px = p ? p->x : 0,
+        .pz = p ? p->z : 0
     };
-
-    while (ecs_each_next(&it)) {
-        p = !ctx->player && it.count ? ecs_get(world, it.entities[0], Position) : NULL;
-        if (p) {
-            ctx->player = true;
-            ctx->px = p->x;
-            ctx->pz = p->z;
-        }
-    }
 }
 
 /** Check the reach of a cell: the XZ distance from the astronaut to the nearest point of the

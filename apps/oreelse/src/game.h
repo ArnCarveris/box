@@ -162,6 +162,11 @@ ECS_STRUCT(OrePlayer, {
     bool airborne; /**< hover is above cfg.airborne, the jetpack fires */
 });
 
+/** The astronaut of the run, a singleton run.flecs sets with the astronaut it creates */
+ECS_STRUCT(OrePlayerRef, {
+    ecs_entity_t entity; /**< The astronaut */
+});
+
 /** A limb pivot of a model; its Rotation.x swings with the walk (OreLimbs for the astronaut,
  * OreCritterLimbs for a critter's legs)
  */
@@ -1756,6 +1761,14 @@ void ore_flow_import(
  */
 void ore_map_import(
     ecs_world_t *world);
+
+/** Get the astronaut of the run, OrePlayerRef.
+ *
+ * @param world The world or a stage
+ * @return The astronaut, 0 when there is none or it is gone
+ */
+ecs_entity_t ore_player(
+    const ecs_world_t *world);
 
 /** Register the player: walking, the camera that follows the astronaut and the astronaut's
  * animation (its walk cycle, bob, foot dust, jet plume and limbs).

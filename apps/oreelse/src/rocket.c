@@ -448,23 +448,15 @@ static void ore_rocket_board(
     ecs_world_t *world,
     OreRocketState *rocket)
 {
-    ecs_iter_t it = ecs_each(world, OrePlayer);
-    int32_t i;
-    while (ecs_each_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_set(world, it.entities[i], Position, { rocket->x, 0, rocket->z });
-            ecs_set(world, it.entities[i], Scale, { 0.001f, 0.001f, 0.001f });
-        }
+    ecs_entity_t player = ore_player(world);
+    if (player) {
+        ecs_set(world, player, Position, { rocket->x, 0, rocket->z });
+        ecs_set(world, player, Scale, { 0.001f, 0.001f, 0.001f });
     }
 
     rocket->aboard = true;
-    it = ecs_each(world, OrePlayer);
-    while (ecs_each_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            if (ecs_has(world, it.entities[i], OreHealth)) {
-                ecs_modified(world, it.entities[i], OreHealth);
-            }
-        }
+    if (player && ecs_has(world, player, OreHealth)) {
+        ecs_modified(world, player, OreHealth);
     }
 }
 

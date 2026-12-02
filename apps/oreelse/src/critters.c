@@ -116,25 +116,6 @@ static ECS_MOVE(OreCritterIndex, dst, src, {
     ecs_os_zeromem(src);
 })
 
-/** Find the astronaut.
- *
- * @param world The world
- * @return The entity with OrePlayer, 0 for none
- */
-static ecs_entity_t ore_player_find(
-    const ecs_world_t *world)
-{
-    ecs_iter_t it = ecs_each(world, OrePlayer);
-    ecs_entity_t result = 0;
-    while (ecs_each_next(&it)) {
-        if (!result && it.count) {
-            result = it.entities[0];
-        }
-    }
-
-    return result;
-}
-
 /** Get the position of a target that is still there: alive with hit points left, and not the
  * astronaut aboard a rocket.
  *
@@ -414,12 +395,13 @@ static void ore_critter_step(
 
 /** Play the critters with hit points left: targets, attacks and moves.
  *
- * @param it Iterator over the critters, with OreMap, while playing
+ * @param it Iterator over the critters, with OreMap and OrePlayerRef, while playing
  */
 static void OreCritterMove(
     ecs_iter_t *it)
 {
     const OreHealth *health = ecs_field(it, OreHealth, 1);
+    const OrePlayerRef *ref = ecs_field(it, OrePlayerRef, 11);
     ore_critter_fields_t f = {
         .critter = ecs_field(it, OreCritter, 0),
         .speed = ecs_field(it, OreSpeed, 2),
@@ -435,7 +417,7 @@ static void OreCritterMove(
         .stage = it->stage,
         .map = ecs_field(it, OreMap, 9),
         .grid = ore_grid_get(it->world),
-        .player = ore_player_find(it->world),
+        .player = ref && ecs_is_alive(it->world, ref->entity) ? ref->entity : 0,
         .buildings = ecs_count_id(it->world, ecs_id(OreBuilding)) > 0,
         .dt = it->delta_time,
         .aggro = ORE_CFG(it->world, "aggroRange"),
@@ -1278,7 +1260,9 @@ void ore_critters_import(
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OrePlayerRef), .src.id = ecs_id(OrePlayerRef), .inout = EcsIn,
+              .oper = EcsOptional }
         },
         .callback = OreCritterMove
     });
