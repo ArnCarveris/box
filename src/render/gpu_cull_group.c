@@ -1170,6 +1170,73 @@ static void box_gpu_cull_frustum_all(
     }
 }
 
+/** Clear the uniforms of the cull groups of a cull view and set the render origin.
+ *
+ * @param gpu The backend
+ * @param base Receives the uniforms
+ */
+static void box_gpu_cull_base_init(
+    const box_gpu_t *gpu,
+    box_gpu_cull_uniforms_t *base)
+{
+    ecs_os_memset_t(base, 0, box_gpu_cull_uniforms_t);
+    box_gpu_origin_split(gpu->origin, base->origin);
+}
+
+/** Start the description of a frustum that keeps everything.
+ *
+ * @param desc Receives the description
+ * @param view Entity of the view, 0 for none
+ * @param slot Slot of the view in the view buffer
+ * @param cascade Cascade of the frustum, -1 for the view itself
+ * @param index Index of the view in the packet, -1 for none
+ * @param flags BOX_GPU_CULL_ flags
+ */
+static void box_gpu_cull_desc_init(
+    box_gpu_cull_desc_t *desc,
+    ecs_entity_t view,
+    int32_t slot,
+    int32_t cascade,
+    int32_t index,
+    uint32_t flags)
+{
+    ecs_os_memset_t(desc, 0, box_gpu_cull_desc_t);
+    desc->view = view;
+    desc->slot = slot;
+    desc->cascade = cascade;
+    desc->index = index;
+    desc->flags = flags;
+    box_gpu_cull_frustum_all(&desc->frustum);
+}
+
+/** Give the frustum of a description the planes and the smallest projected size of a
+ * projection; a minimum size above 0 sets BOX_GPU_CULL_SIZE.
+ *
+ * @param desc The description
+ * @param view_proj World to clip space of the frustum
+ * @param pixels Pixels per unit at w 1
+ * @param min_size Smallest projected size in pixels that is drawn, 0 for none
+ * @param perspective Whether the projection divides by w
+ */
+static void box_gpu_cull_desc_project(
+    box_gpu_cull_desc_t *desc,
+    mat4 view_proj,
+    float pixels,
+    float min_size,
+    bool perspective)
+{
+    int32_t i;
+    box_gpu_cull_planes(view_proj, desc->frustum.planes);
+    for (i = 0; i < 4; i ++) {
+        desc->frustum.clip_w[i] = view_proj[i][3];
+    }
+
+    desc->frustum.size[0] = pixels;
+    desc->frustum.size[1] = min_size > 0 ? min_size : 0.0f;
+    desc->frustum.size[2] = perspective ? 1.0f : 0.0f;
+    desc->flags |= min_size > 0 ? BOX_GPU_CULL_SIZE : 0;
+}
+
 /** Give the groups of a view the levels of detail of the view (LodSettings), picked by the
  * distance from a camera, until box_gpu_cull_lod_end. The camera is also the one the draw
  * ranges of the instances are measured from, with or without levels.
@@ -1229,29 +1296,16 @@ void box_gpu_cull_add(
     box_gpu_cull_history_t *history = NULL;
     box_gpu_hiz_t *hiz = NULL;
     bool draws = box_camera_has_depth(&v->camera_data);
-    int32_t i, j, cascades = draws ? (int32_t)u->shadow_config[0] : 0;
+    int32_t i, cascades = draws ? (int32_t)u->shadow_config[0] : 0;
     int32_t count = cascades ? cascades + c->copies : 0;
     uint32_t renders = box_gpu_shadow_renders(gpu, slot);
-    ecs_os_memset_t(&base, 0, box_gpu_cull_uniforms_t);
-    box_gpu_origin_split(gpu->origin, base.origin);
-    ecs_os_memset_t(&view, 0, box_gpu_cull_desc_t);
-    view.view = v->view;
-    view.slot = slot;
-    view.cascade = -1;
-    view.index = index;
-    view.flags = draws ? 0 : BOX_GPU_CULL_EMPTY;
+    box_gpu_cull_base_init(gpu, &base);
+    box_gpu_cull_desc_init(&view, v->view, slot, -1, index, draws ? 0 : BOX_GPU_CULL_EMPTY);
     view.report = !v->target && v->view;
-    box_gpu_cull_frustum_all(&view.frustum);
     if (v->cull.enabled) {
-        box_gpu_cull_planes(ECS_CONST_CAST(vec4*, lens->view_proj), view.frustum.planes);
-        for (j = 0; j < 4; j ++) {
-            view.frustum.clip_w[j] = lens->view_proj[j][3];
-        }
-
-        view.frustum.size[0] = lens->proj[1][1] * (float)t->desc.render_height * 0.5f;
-        view.frustum.size[1] = v->cull.min_dimension > 0 ? v->cull.min_dimension : 0.0f;
-        view.frustum.size[2] = box_render_view_cull_camera(v)->ortho ? 0.0f : 1.0f;
-        view.flags |= view.frustum.size[1] > 0 ? BOX_GPU_CULL_SIZE : 0;
+        box_gpu_cull_desc_project(&view, ECS_CONST_CAST(vec4*, lens->view_proj),
+            lens->proj[1][1] * (float)t->desc.render_height * 0.5f, v->cull.min_dimension,
+            !box_render_view_cull_camera(v)->ortho);
         view.flags |= v->cull.bounds && draws ? BOX_GPU_CULL_BOUNDS : 0;
     }
 
@@ -1280,23 +1334,16 @@ void box_gpu_cull_add(
         }
 
         box_gpu_cull_desc_t *cascade = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
-        ecs_os_memset_t(cascade, 0, box_gpu_cull_desc_t);
-        cascade->view = v->view;
-        cascade->slot = slot;
-        cascade->cascade = i;
-        cascade->index = index;
-        cascade->flags = BOX_GPU_CULL_CASTERS;
-        box_gpu_cull_frustum_all(&cascade->frustum);
+        box_gpu_cull_desc_init(cascade, v->view, slot, i, index, BOX_GPU_CULL_CASTERS);
         if (v->cull.enabled) {
             cascade->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
             vec4 *m = ECS_CONST_CAST(vec4*, u->shadow_matrix[i < cascades ? i : 0]);
-            box_gpu_cull_planes(m, cascade->frustum.planes);
             if (v->shadows.min_texels > 0) {
-                cascade->frustum.clip_w[3] = 1.0f;
-                cascade->frustum.size[0] = 0.5f * (float)v->shadows.resolution *
-                    glm_vec3_norm((vec3){m[0][0], m[1][0], m[2][0]});
-                cascade->frustum.size[1] = v->shadows.min_texels;
-                cascade->flags |= BOX_GPU_CULL_SIZE;
+                box_gpu_cull_desc_project(cascade, m, 0.5f * (float)v->shadows.resolution *
+                    glm_vec3_norm((vec3){m[0][0], m[1][0], m[2][0]}), v->shadows.min_texels,
+                    false);
+            } else {
+                box_gpu_cull_planes(m, cascade->frustum.planes);
             }
         }
     }
@@ -1322,26 +1369,10 @@ void box_gpu_cull_reflect_add(
     const box_render_view_t *v = ecs_vec_get_t(&packet->views, box_render_view_t, index);
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t f;
-    int32_t j;
-    ecs_os_memset_t(&base, 0, box_gpu_cull_uniforms_t);
-    box_gpu_origin_split(gpu->origin, base.origin);
-    ecs_os_memset_t(&f, 0, box_gpu_cull_desc_t);
-    f.view = v->view;
-    f.slot = slot;
-    f.cascade = -1;
-    f.index = index;
-    f.flags = BOX_GPU_CULL_REFLECT;
-    box_gpu_cull_frustum_all(&f.frustum);
+    box_gpu_cull_base_init(gpu, &base);
+    box_gpu_cull_desc_init(&f, v->view, slot, -1, index, BOX_GPU_CULL_REFLECT);
     if (v->cull.enabled) {
-        box_gpu_cull_planes(view_proj, f.frustum.planes);
-        for (j = 0; j < 4; j ++) {
-            f.frustum.clip_w[j] = view_proj[j][3];
-        }
-
-        f.frustum.size[0] = pixels;
-        f.frustum.size[1] = v->cull.min_dimension > 0 ? v->cull.min_dimension : 0.0f;
-        f.frustum.size[2] = 1.0f;
-        f.flags |= f.frustum.size[1] > 0 ? BOX_GPU_CULL_SIZE : 0;
+        box_gpu_cull_desc_project(&f, view_proj, pixels, v->cull.min_dimension, true);
         f.flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;
     }
 
@@ -1367,8 +1398,7 @@ void box_gpu_cull_casters_add(
     box_gpu_cull_uniforms_t base;
     uint32_t bounds = box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0;
     int32_t i, o;
-    ecs_os_memset_t(&base, 0, box_gpu_cull_uniforms_t);
-    box_gpu_origin_split(gpu->origin, base.origin);
+    box_gpu_cull_base_init(gpu, &base);
     ecs_vec_clear(&c->frustums);
     for (i = 0; i < count; i ++) {
         bool octahedral = tiles[i].projection == BOX_RENDER_SHADOW_OCTAHEDRAL;
@@ -1378,12 +1408,8 @@ void box_gpu_cull_casters_add(
 
         for (o = 0; o < (octahedral ? BOX_RENDER_SHADOW_OCTANTS : 1); o ++) {
             box_gpu_cull_desc_t *f = ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t);
-            ecs_os_memset_t(f, 0, box_gpu_cull_desc_t);
-            f->slot = slot;
-            f->cascade = BOX_GPU_ATLAS_FRUSTUM(i, o);
-            f->index = -1;
-            f->flags = BOX_GPU_CULL_CASTERS | bounds;
-            box_gpu_cull_frustum_all(&f->frustum);
+            box_gpu_cull_desc_init(f, 0, slot, BOX_GPU_ATLAS_FRUSTUM(i, o), -1,
+                BOX_GPU_CULL_CASTERS | bounds);
             if (octahedral) {
                 box_render_shadow_octant_planes(&tiles[i], o, f->frustum.planes);
             } else {
@@ -1446,19 +1472,10 @@ void box_gpu_cull_capture_cascade_add(
 {
     box_gpu_cull_uniforms_t base;
     box_gpu_cull_desc_t f;
-    int32_t i;
-    ecs_os_memset_t(&base, 0, box_gpu_cull_uniforms_t);
-    box_gpu_origin_split(gpu->origin, base.origin);
-    ecs_os_memset_t(&f, 0, box_gpu_cull_desc_t);
-    f.index = -1;
-    f.flags = BOX_GPU_CULL_BAKE | BOX_GPU_CULL_CASTERS |
-        (box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0);
-    box_gpu_cull_planes(view_proj, f.frustum.planes);
-    for (i = 0; i < 4; i ++) {
-        f.frustum.clip_w[i] = view_proj[i][3];
-    }
-
-    f.frustum.size[2] = 1.0f;
+    box_gpu_cull_base_init(gpu, &base);
+    box_gpu_cull_desc_init(&f, 0, 0, 0, -1, BOX_GPU_CULL_BAKE | BOX_GPU_CULL_CASTERS |
+        (box_gpu_cull_scene_bounds(packet, scene) ? BOX_GPU_CULL_BOUNDS : 0));
+    box_gpu_cull_desc_project(&f, view_proj, 0, 0, true);
     box_gpu_cull_group_add(gpu, packet, scene, &f, 1, &base, NULL, NULL);
 }
 
