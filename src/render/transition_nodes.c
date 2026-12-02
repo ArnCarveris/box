@@ -286,24 +286,24 @@ done:
     return;
 }
 
-/** Add every entity of the query to the changed entities.
+/** Add the entities of the tables of the query whose Transition, transitioned components or
+ * table changed since the last extract to the changed entities. A table the query matches anew
+ * counts as changed, so the first extract visits every entity.
  *
  * @param world The world
  * @param s The state of the extract
  */
-static void box_transitions_rescan(
+static void box_transitions_collect(
     ecs_world_t *world,
     box_render_transitions_t *s)
 {
-    int32_t i;
     ecs_iter_t it = ecs_query_iter(world, s->query);
     while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            *ecs_vec_append_t(NULL, &s->dirty, ecs_entity_t) = it.entities[i];
+        if (ecs_iter_changed(&it)) {
+            ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &s->dirty, ecs_entity_t, it.count),
+                it.entities, ecs_entity_t, it.count);
         }
     }
-
-    s->rescan = false;
 }
 
 /** Advance the active nodes no change visited in this extract, drop the nodes that went idle
@@ -348,9 +348,7 @@ box_render_packet_t* box_transitions_changes(
     s->stamp ++;
     s->leaving = 0;
     ecs_vec_clear(&s->running);
-    if (s->rescan) {
-        box_transitions_rescan(world, s);
-    }
+    box_transitions_collect(world, s);
 
     if (s->node_count || ecs_vec_count(&s->dirty)) {
         p = box_render_packet(world);
@@ -381,65 +379,17 @@ box_render_packet_t* box_transitions_changes(
     return p;
 }
 
-/** Add the entities of an event to the changed entities.
+/** Add the entities that lose Transition, owned or inherited, to the changed entities: they
+ * leave the query, so only this event has their nodes visited and freed.
  *
  * @param it The iterator of the observer
  */
-static void BoxTransitionsOnChange(
+static void BoxTransitionsOnRemove(
     ecs_iter_t *it)
 {
     box_render_transitions_t *s = it->ctx;
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        *ecs_vec_append_t(NULL, &s->dirty, ecs_entity_t) = it->entities[i];
-    }
-}
-
-/** Add the entities of an event that have Transition, owned or inherited, to the changed ones.
- *
- * The Transition filter runs in the callback instead of in a second term, because a multi-term
- * observer evaluates its query for every event, which every instantiated entity paid for.
- *
- * @param it The iterator of the observer
- */
-static void BoxTransitionsOnComponent(
-    ecs_iter_t *it)
-{
-    if (ecs_search_relation(it->world, it->table, 0, ecs_id(Transition), EcsIsA,
-        EcsSelf | EcsUp, NULL, NULL, NULL) != -1)
-    {
-        BoxTransitionsOnChange(it);
-    }
-}
-
-/** Add the nodes whose entity a set of a transitioned component changes: the ones whose
- * Transition lists the component or whose slot of it is live. An entity without a node gets one
- * when it gets the component or Transition, which the observers of those events add.
- *
- * @param it The iterator of the observer
- */
-static void BoxTransitionsOnSet(
-    ecs_iter_t *it)
-{
-    box_render_transitions_t *s = it->ctx;
-    const TransitionNode *ids = ecs_table_get_id(
-        it->world, it->table, ecs_id(TransitionNode), it->offset);
-    box_render_transition_component_t component;
-    int32_t i;
-    if (!ids || !box_render_transition_component(it->event_id, &component)) {
-        goto done;
-    }
-
-    for (i = 0; i < it->count; i ++) {
-        const box_transition_node_t *node = box_transitions_node_state(s, ids[i].id);
-        if (node && node->entity == it->entities[i] &&
-            ((node->listed | node->live) & (1u << component)))
-        {
-            *ecs_vec_append_t(NULL, &s->dirty, ecs_entity_t) = it->entities[i];
-        }
-    }
-done:
-    return;
+    ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &s->dirty, ecs_entity_t, it->count),
+        it->entities, ecs_entity_t, it->count);
 }
 
 /** Add the nodes of entities that lose TransitionNode, as deleted ones do, to the nodes the
@@ -480,34 +430,39 @@ static void box_transitions_observer(
     box_types_state_observer(world, ecs_id(RenderTransitionState), &desc);
 }
 
-void box_transitions_observers(
-    ecs_world_t *world)
+void box_transitions_tracking(
+    ecs_world_t *world,
+    box_render_transitions_t *s)
 {
-    char name[128];
+    ecs_query_desc_t desc = {
+        .entity = ecs_entity(world, { .name = "Transitions" }),
+        .terms = {{
+            .id = ecs_id(Transition),
+            .src.id = EcsSelf | EcsUp,
+            .trav = EcsIsA,
+            .inout = EcsIn
+        }},
+        .flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled | EcsQueryDetectChanges,
+        .cache_kind = EcsQueryCacheAuto
+    };
     int32_t c;
-    box_transitions_observer(world, "TransitionsOnTransition", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(Transition), .src.id = EcsSelf | EcsUp, .trav = EcsIsA }},
-        .events = { EcsOnAdd, EcsOnSet, EcsOnRemove } }, BoxTransitionsOnChange);
-    box_transitions_observer(world, "TransitionsOnDisabled", (ecs_observer_desc_t){
-        .query.terms = {{ .id = EcsDisabled }},
-        .events = { EcsOnAdd, EcsOnRemove } }, BoxTransitionsOnComponent);
-    box_transitions_observer(world, "TransitionsOnNodeRemove", (ecs_observer_desc_t){
-        .query.terms = {{ .id = ecs_id(TransitionNode) }},
-        .events = { EcsOnRemove } }, BoxTransitionsOnNodeRemove);
     for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
         ecs_entity_t id = box_transitions_id((box_render_transition_component_t)c);
         bool inherit = ecs_has_pair(world, id, EcsOnInstantiate, EcsInherit);
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "TransitionsOnSet%s", ecs_get_name(world, id));
-        box_transitions_observer(world, name, (ecs_observer_desc_t){
-            .query.terms = {{ .id = id }},
-            .events = { EcsOnSet } }, BoxTransitionsOnSet);
-        ecs_os_snprintf(name, ECS_SIZEOF(name), "TransitionsOnAdd%s", ecs_get_name(world, id));
-        box_transitions_observer(world, name, (ecs_observer_desc_t){
-            .query.terms = {{
-                .id = id,
-                .src.id = inherit ? EcsSelf | EcsUp : EcsSelf,
-                .trav = inherit ? EcsIsA : 0
-            }},
-            .events = { EcsOnAdd, EcsOnRemove } }, BoxTransitionsOnComponent);
+        desc.terms[c + 1] = (ecs_term_t){
+            .id = id,
+            .src.id = inherit ? EcsSelf | EcsUp : EcsSelf,
+            .trav = inherit ? EcsIsA : 0,
+            .inout = EcsIn,
+            .oper = EcsOptional
+        };
     }
+
+    s->query = ecs_query_init(world, &desc);
+    box_transitions_observer(world, "TransitionsOnRemove", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Transition), .src.id = EcsSelf | EcsUp, .trav = EcsIsA }},
+        .events = { EcsOnRemove } }, BoxTransitionsOnRemove);
+    box_transitions_observer(world, "TransitionsOnNodeRemove", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(TransitionNode) }},
+        .events = { EcsOnRemove } }, BoxTransitionsOnNodeRemove);
 }

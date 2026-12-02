@@ -134,14 +134,13 @@ typedef struct box_transition_table_t {
 
 /** Main thread state of the transition extract */
 struct box_render_transitions_t {
-    ecs_query_t *query;             /**< Transition(self|up IsA), prefabs included, whose
-                                     *   entities the first extract visits */
+    ecs_query_t *query;             /**< Transition(self|up IsA) and each transitioned
+                                     *   component, prefabs and disabled entities included,
+                                     *   whose changed tables the extract visits */
     const ecs_world_t *world;       /**< The world, read for the TransitionNode of an entity */
-    bool rescan;                    /**< The next extract visits every entity of the query */
     int32_t node_count;             /**< Nodes that belong to an entity */
-    ecs_vec_t dirty;                /**< ecs_entity_t whose Transition, transitioned components
-                                     *   or Disabled changed since the last extract, owned or
-                                     *   inherited */
+    ecs_vec_t dirty;                /**< ecs_entity_t of the tables of query that changed
+                                     *   since the last extract and that lost Transition */
     ecs_vec_t gone;                 /**< uint32_t ids of the nodes whose entity lost
                                      *   TransitionNode, as a deleted entity does */
     ecs_vec_t active;               /**< uint32_t ids of the nodes in which a transition runs
@@ -425,13 +424,16 @@ bool box_transitions_runs(
 void box_transitions_node_define(
     ecs_world_t *world);
 
-/** Register the observers that collect the entities whose Transition, transitioned components
- * or Disabled changed, owned or inherited over IsA, and the nodes of deleted entities.
+/** Create the query whose changed tables hold the entities whose Transition, transitioned
+ * components or Disabled changed, owned or inherited over IsA, and the observers of the
+ * entities that lose Transition and of the nodes of deleted entities.
  *
  * @param world The world
+ * @param s The state of the extract
  */
-void box_transitions_observers(
-    ecs_world_t *world);
+void box_transitions_tracking(
+    ecs_world_t *world,
+    box_render_transitions_t *s);
 
 /** Visit the entities that changed since the last extract: compare their components to the
  * last targets and make and free nodes. Then advance the active nodes no change visited, drop

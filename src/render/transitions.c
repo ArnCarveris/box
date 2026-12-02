@@ -1736,22 +1736,9 @@ void box_render_transitions_init(
     ecs_vec_init_t(NULL, &s->casting, bool, 0);
     ecs_vec_init_t(NULL, &s->shadow_regions, box_render_shadow_region_t, 0);
     ecs_vec_init_t(NULL, &s->shadow_last, box_render_shadow_region_t, 0);
-    s->query = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Transitions" }),
-        .terms = {{
-            .id = ecs_id(Transition),
-            .src.id = EcsSelf | EcsUp,
-            .trav = EcsIsA,
-            .inout = EcsIn
-        }},
-        .flags = EcsQueryMatchPrefab,
-        .cache_kind = EcsQueryCacheNone
-    });
-
-    s->rescan = true;
     box_state_hooks(world, RenderTransitionState, box_transitions_free);
     ecs_singleton_set(world, RenderTransitionState, { .state = s });
-    box_transitions_observers(world);
+    box_transitions_tracking(world, s);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Transitions" }),
