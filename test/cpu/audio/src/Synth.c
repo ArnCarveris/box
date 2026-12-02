@@ -5092,3 +5092,38 @@ void Synth_script_sub(void) {
     test_assert(synth_finite(audio_tap_l, start, audio_tap_count));
     ecs_fini(world);
 }
+
+/** The scripts of the comb, bowed, drive, ladder and formant sounds load into one world and a
+ * sound of each plays. */
+void Synth_world_scripts(void) {
+    // audio/synth
+    const struct {
+        const char *file, *name, *play;
+        float level;
+    } scripts[] = {
+        { "test/assets/audio/synth_comb.flecs", "comb", "Hollow", 0.02f },
+        { "test/assets/audio/synth_bowed.flecs", "bowed", "Plain", 0.01f },
+        { "test/assets/audio/synth_drive.flecs", "drive", "Growl", 0.02f },
+        { "test/assets/audio/synth_ladder.flecs", "ladder", "Acid", 0.02f },
+        { "test/assets/audio/synth_formant.flecs", "formant", "Talk", 0.02f }
+    };
+    ecs_world_t *world = audio_world();
+    int32_t s;
+    for (s = 0; s < (int32_t)(sizeof(scripts) / sizeof(scripts[0])); s ++) {
+        char *code = audio_read(scripts[s].file);
+        ecs_entity_t sound, source;
+        test_assert(ecs_script_run(world, scripts[s].name, code, NULL) == 0);
+        ecs_os_free(code);
+        sound = ecs_lookup(world, scripts[s].play);
+        test_assert(sound != 0);
+        source = audio_source(world, sound, 0.5f, true, 0);
+        audio_run(world, 20);
+        test_assert(audio_tap_count > AUDIO_RATE / 10);
+        test_assert(audio_peak(audio_tap_l, audio_tap_count - AUDIO_RATE / 10,
+            audio_tap_count) > scripts[s].level);
+        ecs_delete(world, source);
+        audio_run(world, 10);
+    }
+
+    ecs_fini(world);
+}

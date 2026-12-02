@@ -992,12 +992,6 @@
                 ]
             },
             {
-                "id": "SynthLadderWorld",
-                "testcases": [
-                    "component"
-                ]
-            },
-            {
                 "id": "SynthFormant",
                 "testcases": [
                     "vowel_a",
@@ -1018,13 +1012,6 @@
                 ]
             },
             {
-                "id": "SynthFormantWorld",
-                "testcases": [
-                    "component",
-                    "envelope_off"
-                ]
-            },
-            {
                 "id": "SynthComb",
                 "testcases": [
                     "peaks",
@@ -1037,12 +1024,6 @@
                     "bounded",
                     "others_identical",
                     "deterministic"
-                ]
-            },
-            {
-                "id": "SynthCombWorld",
-                "testcases": [
-                    "component"
                 ]
             },
             {
@@ -1063,12 +1044,6 @@
                     "unison",
                     "deterministic",
                     "others_identical"
-                ]
-            },
-            {
-                "id": "SynthBowedWorld",
-                "testcases": [
-                    "component"
                 ]
             },
             {
@@ -1097,12 +1072,6 @@
                     "clamped",
                     "pluck_follows",
                     "script"
-                ]
-            },
-            {
-                "id": "SynthPreDriveWorld",
-                "testcases": [
-                    "component"
                 ]
             },
             {
@@ -1228,7 +1197,8 @@
                     "sub_glide",
                     "sub_alias",
                     "sub_modulator",
-                    "script_sub"
+                    "script_sub",
+                    "world_scripts"
                 ]
             },
             {
