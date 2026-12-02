@@ -21,6 +21,7 @@ void Scene_view_renders_scene_of_camera(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -99,6 +100,7 @@ void Scene_two_views_two_scenes(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -159,6 +161,7 @@ void Scene_nested_scene_nearest_ancestor(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t outer = ecs_new(world);
@@ -219,6 +222,7 @@ void Scene_reparent_moves_subtree(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -311,6 +315,7 @@ void Scene_reparent_parent_storage(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -372,6 +377,7 @@ void Scene_scene_added_and_removed(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t group = ecs_new(world);
@@ -446,6 +452,7 @@ void Scene_camera_reparented_switches_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -500,6 +507,7 @@ void Scene_lights_isolated_in_overlapping_scenes(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -573,6 +581,7 @@ void Scene_light_follows_reparent(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t a = ecs_new(world);
@@ -647,6 +656,7 @@ void Scene_light_moves_with_scene_added(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t dark = ecs_new(world);

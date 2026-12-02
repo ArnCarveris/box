@@ -38,6 +38,7 @@ static ecs_world_t* world_new(void)
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     return world;
@@ -163,7 +164,8 @@ void TextureSingleChannel_quality_caps(void) {
     // materials/textures
     ecs_world_t *world = world_new();
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 16, .height = 16, .texture_quality = (TextureQuality)2});
+    ecs_set(world, e, Surface, {.width = 16, .height = 16, .texture_quality = (TextureQuality)2,
+        .resolution_scale = 1});
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TexturePath, {.path = GRAY_PNG, .single_channel = true});
     ecs_progress(world, 0);
