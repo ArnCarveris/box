@@ -1788,3 +1788,54 @@ void box_audio_wav_fini(
     free(wav->data);
     memset(wav, 0, sizeof(*wav));
 }
+
+bool box_audio_wav_span(
+    const box_audio_wav_t *wav,
+    double from,
+    double *to,
+    int32_t *start,
+    int32_t *end)
+{
+    double length = wav->frames / (double)wav->sample_rate;
+    *to = *to < 0 || *to > length ? length : *to;
+    *start = (int32_t)floor(from * wav->sample_rate + 0.5);
+    *end = (int32_t)floor(*to * wav->sample_rate + 0.5);
+    *end = *end < wav->frames ? *end : wav->frames;
+
+    return *end > *start;
+}
+
+int32_t box_audio_wav_bars(
+    const box_audio_wav_song_t *song,
+    float sample_rate,
+    int32_t start,
+    int32_t frames,
+    box_audio_wav_bar_t *bars,
+    int32_t max,
+    int64_t *more)
+{
+    double beats_per_frame = song->tempo / 60.0 / sample_rate;
+    double first_beat = song->start_beat + start * beats_per_frame;
+    double last_beat = song->start_beat + ((double)start + frames) * beats_per_frame;
+    int64_t first = (int64_t)floor(first_beat / song->bar_beats);
+    int64_t last = (int64_t)ceil(last_beat / song->bar_beats) - 1, bar;
+    int32_t count = 0;
+    for (bar = first; bar <= last && count < max; bar ++) {
+        double s = (bar * song->bar_beats - song->start_beat) / beats_per_frame - start;
+        double e = ((bar + 1) * song->bar_beats - song->start_beat) / beats_per_frame - start;
+        int32_t fs = (int32_t)floor(s + 0.5), fe = (int32_t)floor(e + 0.5);
+        box_audio_wav_bar_t *b = &bars[count];
+        b->partial = fs < 0 || fe > frames;
+        b->start = fs < 0 ? 0 : fs;
+        b->end = fe > frames ? frames : fe;
+        if (b->end > b->start) {
+            b->number = (int64_t)floor(((start + b->start) * beats_per_frame +
+                song->start_beat) / song->bar_beats + 1e-6) + 1;
+            count ++;
+        }
+    }
+
+    *more = last - first + 1 > count ? last - first + 1 - count : 0;
+
+    return count;
+}

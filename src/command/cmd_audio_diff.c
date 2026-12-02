@@ -35,58 +35,8 @@
 /** Bars that differ most listed at most */
 #define BOX_CMD_DIFF_BARS_LISTED (4)
 
-/** Lowest band level compared, in dB against the total: a change of a band below it does
- * not matter to the mix, a band below it in both is printed as quiet */
-#define BOX_CMD_DIFF_BAND_FLOOR (-40.0f)
-
 /** Smallest change of the balance of the bands that is reported, in dB */
 #define BOX_CMD_DIFF_BALANCE_MIN (0.05f)
-
-/** Round a value to a number of decimals so that it never prints as -0.
- *
- * @param value The value
- * @param decimals Decimals printed
- * @return The value, 0 when it prints as 0
- */
-static double box_cmd_diff_round(
-    double value,
-    int decimals)
-{
-    double limit = 0.5 * pow(10.0, -decimals);
-
-    return fabs(value) < limit ? 0.0 : value;
-}
-
-/** Whether a level of the analysis is at its floor.
- *
- * @param value The level
- * @return Whether it is silence
- */
-static bool box_cmd_diff_silent(
-    float value)
-{
-    return value <= BOX_AUDIO_ANALYZE_FLOOR + 0.001f;
-}
-
-/** Append a level, -inf at the floor of the analysis.
- *
- * @param buf The output
- * @param value The level
- * @param decimals Decimals printed
- * @param unit The unit, such as "dBFS"
- */
-static void box_cmd_diff_level(
-    ecs_strbuf_t *buf,
-    float value,
-    int decimals,
-    const char *unit)
-{
-    if (box_cmd_diff_silent(value)) {
-        ecs_strbuf_append(buf, "-inf %s", unit);
-    } else {
-        ecs_strbuf_append(buf, "%.*f %s", decimals, box_cmd_diff_round(value, decimals), unit);
-    }
-}
 
 /** Append the change from one level to another in dB: -inf when only b is silent, +inf
  * when only a is, 0 when both are.
@@ -100,7 +50,7 @@ static void box_cmd_diff_delta(
     float a,
     float b)
 {
-    bool sa = box_cmd_diff_silent(a), sb = box_cmd_diff_silent(b);
+    bool sa = box_cmd_audio_silent(a), sb = box_cmd_audio_silent(b);
     if (sa && sb) {
         ecs_strbuf_appendstr(buf, "+0.0 dB");
     } else if (sa) {
@@ -108,7 +58,7 @@ static void box_cmd_diff_delta(
     } else if (sb) {
         ecs_strbuf_appendstr(buf, "-inf dB");
     } else {
-        ecs_strbuf_append(buf, "%+.1f dB", box_cmd_diff_round(b - a, 1));
+        ecs_strbuf_append(buf, "%+.1f dB", box_cmd_audio_round(b - a, 1));
     }
 }
 
@@ -132,7 +82,7 @@ static void box_cmd_diff_ratio(
     } else if (!(reference > 0)) {
         ecs_strbuf_append(buf, "+inf %s", unit);
     } else {
-        ecs_strbuf_append(buf, "%.1f %s", box_cmd_diff_round(db, 1), unit);
+        ecs_strbuf_append(buf, "%.1f %s", box_cmd_audio_round(db, 1), unit);
     }
 }
 
@@ -151,31 +101,6 @@ static void box_cmd_diff_mono(
 
         wav->channels = 1;
     }
-}
-
-/** Cut the span of seconds from..to out of a WAV.
- *
- * @param wav The WAV
- * @param from_s First second
- * @param to_s Last second, below 0 for the end
- * @param start Receives the first frame
- * @param end Receives the frame after the span
- * @return Whether the span holds a frame
- */
-static bool box_cmd_diff_span(
-    const box_audio_wav_t *wav,
-    double from_s,
-    double to_s,
-    int32_t *start,
-    int32_t *end)
-{
-    double length = wav->frames / (double)wav->sample_rate;
-    to_s = to_s < 0 || to_s > length ? length : to_s;
-    *start = (int32_t)floor(from_s * wav->sample_rate + 0.5);
-    *end = (int32_t)floor(to_s * wav->sample_rate + 0.5);
-    *end = *end < wav->frames ? *end : wav->frames;
-
-    return *end > *start;
 }
 
 /** Append whether the spans are bit identical, or how many samples differ.
@@ -235,59 +160,53 @@ static void box_cmd_diff_levels(
     const box_audio_analysis_t *b)
 {
     double la = wa->frames / (double)wa->sample_rate, lb = wb->frames / (double)wb->sample_rate;
-    float change = 0;
-    int32_t i, best = -1;
+    float change;
+    int32_t i, best;
     ecs_strbuf_append(buf, "\nlength: a %.3f s, b %.3f s, b - a %+.3f s (%+d frames)", la, lb,
-        box_cmd_diff_round(lb - la, 3), wb->frames - wa->frames);
+        box_cmd_audio_round(lb - la, 3), wb->frames - wa->frames);
     ecs_strbuf_appendstr(buf, "\nloudness: integrated ");
-    box_cmd_diff_level(buf, a->integrated, 2, "LUFS");
+    box_cmd_audio_level(buf, a->integrated, 2, "LUFS");
     ecs_strbuf_appendstr(buf, " -> ");
-    box_cmd_diff_level(buf, b->integrated, 2, "LUFS");
+    box_cmd_audio_level(buf, b->integrated, 2, "LUFS");
     ecs_strbuf_appendstr(buf, " (");
     box_cmd_diff_delta(buf, a->integrated, b->integrated);
     ecs_strbuf_appendstr(buf, "), true peak ");
-    box_cmd_diff_level(buf, a->true_peak, 2, "dBFS");
+    box_cmd_audio_level(buf, a->true_peak, 2, "dBFS");
     ecs_strbuf_appendstr(buf, " -> ");
-    box_cmd_diff_level(buf, b->true_peak, 2, "dBFS");
+    box_cmd_audio_level(buf, b->true_peak, 2, "dBFS");
     ecs_strbuf_appendstr(buf, " (");
     box_cmd_diff_delta(buf, a->true_peak, b->true_peak);
     ecs_strbuf_appendstr(buf, ")\nbands (b - a):");
     for (i = 0; i < BOX_AUDIO_ANALYZE_BANDS; i ++) {
-        float ea = box_cmd_diff_silent(a->bands[i]) || box_cmd_diff_silent(a->rms) ?
+        float ea = box_cmd_audio_silent(a->bands[i]) || box_cmd_audio_silent(a->rms) ?
             BOX_AUDIO_ANALYZE_FLOOR : a->bands[i] + a->rms;
-        float eb = box_cmd_diff_silent(b->bands[i]) || box_cmd_diff_silent(b->rms) ?
+        float eb = box_cmd_audio_silent(b->bands[i]) || box_cmd_audio_silent(b->rms) ?
             BOX_AUDIO_ANALYZE_FLOOR : b->bands[i] + b->rms;
-        float x = a->bands[i] > BOX_CMD_DIFF_BAND_FLOOR ? a->bands[i] : BOX_CMD_DIFF_BAND_FLOOR;
-        float y = b->bands[i] > BOX_CMD_DIFF_BAND_FLOOR ? b->bands[i] : BOX_CMD_DIFF_BAND_FLOOR;
         ecs_strbuf_append(buf, "%s %s ", i ? "," : "", box_audio_analyze_band_name(i));
-        if (a->bands[i] < BOX_CMD_DIFF_BAND_FLOOR && b->bands[i] < BOX_CMD_DIFF_BAND_FLOOR) {
+        if (a->bands[i] < BOX_CMD_AUDIO_BAND_FLOOR && b->bands[i] < BOX_CMD_AUDIO_BAND_FLOOR) {
             ecs_strbuf_appendstr(buf, "quiet");
         } else {
             box_cmd_diff_delta(buf, ea, eb);
         }
-
-        if (best < 0 || fabsf(y - x) > fabsf(change)) {
-            best = i;
-            change = y - x;
-        }
     }
 
+    best = box_cmd_audio_band_change(a->bands, b->bands, &change);
     if (fabsf(change) < BOX_CMD_DIFF_BALANCE_MIN) {
         ecs_strbuf_appendstr(buf, "\nbalance: unchanged, every band moved with the total");
     } else {
         ecs_strbuf_append(buf, "\nbalance: %s changed most, %+.1f dB against the total",
-            box_audio_analyze_band_name(best), box_cmd_diff_round(change, 1));
+            box_audio_analyze_band_name(best), box_cmd_audio_round(change, 1));
     }
 
     if (a->channels == 1) {
         ecs_strbuf_appendstr(buf, "\nstereo: mono, not compared");
     } else {
         ecs_strbuf_append(buf, "\nstereo: correlation %+.2f -> %+.2f (%+.2f), width side/mid ",
-            box_cmd_diff_round(a->correlation, 2), box_cmd_diff_round(b->correlation, 2),
-            box_cmd_diff_round(b->correlation - a->correlation, 2));
-        box_cmd_diff_level(buf, a->side_mid, 1, "dB");
+            box_cmd_audio_round(a->correlation, 2), box_cmd_audio_round(b->correlation, 2),
+            box_cmd_audio_round(b->correlation - a->correlation, 2));
+        box_cmd_audio_level(buf, a->side_mid, 1, "dB");
         ecs_strbuf_appendstr(buf, " -> ");
-        box_cmd_diff_level(buf, b->side_mid, 1, "dB");
+        box_cmd_audio_level(buf, b->side_mid, 1, "dB");
         ecs_strbuf_appendstr(buf, " (");
         box_cmd_diff_delta(buf, a->side_mid, b->side_mid);
         ecs_strbuf_appendstr(buf, ")");
@@ -453,7 +372,7 @@ static int box_cmd_diff_null(
     *offset = box_audio_diff_align(a, a_frames, b, b_frames, channels, max_lag);
     box_audio_diff_residual(a, a_frames, b, b_frames, channels, *offset, &total, 1);
     ecs_strbuf_append(buf, "\nnull test: offset %+d frames (%+.3f ms), residual ", *offset,
-        box_cmd_diff_round(*offset * 1000.0 / rate, 3));
+        box_cmd_audio_round(*offset * 1000.0 / rate, 3));
     box_cmd_diff_ratio(buf, total.power, total.reference, "dB against a");
     ecs_strbuf_appendstr(buf, ", ");
     box_cmd_diff_ratio(buf, total.power, (double)total.frames * channels, "dBFS");
@@ -490,30 +409,21 @@ static void box_cmd_diff_bar(
     const box_audio_analyze_segment_t *sa,
     const box_audio_analyze_segment_t *sb)
 {
-    int32_t i, best = -1;
-    float change = 0;
+    float change;
+    int32_t best = box_cmd_audio_band_change(sa->bands, sb->bands, &change);
     ecs_strbuf_append(buf, "\nbar %lld%s: residual ", (long long)bar,
         partial ? " (partial)" : "");
     box_cmd_diff_ratio(buf, d->power, d->reference, "dB against a");
     ecs_strbuf_appendstr(buf, ", loudness ");
-    box_cmd_diff_level(buf, sa->loudness, 1, "LUFS");
+    box_cmd_audio_level(buf, sa->loudness, 1, "LUFS");
     ecs_strbuf_appendstr(buf, " -> ");
-    box_cmd_diff_level(buf, sb->loudness, 1, "LUFS");
+    box_cmd_audio_level(buf, sb->loudness, 1, "LUFS");
     ecs_strbuf_appendstr(buf, " (");
     box_cmd_diff_delta(buf, sa->loudness, sb->loudness);
     ecs_strbuf_appendstr(buf, ")");
-    for (i = 0; i < BOX_AUDIO_ANALYZE_BANDS; i ++) {
-        float x = sa->bands[i] > BOX_CMD_DIFF_BAND_FLOOR ? sa->bands[i] : BOX_CMD_DIFF_BAND_FLOOR;
-        float y = sb->bands[i] > BOX_CMD_DIFF_BAND_FLOOR ? sb->bands[i] : BOX_CMD_DIFF_BAND_FLOOR;
-        if (best < 0 || fabsf(y - x) > fabsf(change)) {
-            best = i;
-            change = y - x;
-        }
-    }
-
-    if (!box_cmd_diff_silent(sa->loudness) && !box_cmd_diff_silent(sb->loudness)) {
+    if (!box_cmd_audio_silent(sa->loudness) && !box_cmd_audio_silent(sb->loudness)) {
         ecs_strbuf_append(buf, ", %s %+.1f dB", box_audio_analyze_band_name(best),
-            box_cmd_diff_round(change, 1));
+            box_cmd_audio_round(change, 1));
     }
 }
 
@@ -522,8 +432,7 @@ typedef struct box_cmd_diff_bars_t {
     box_audio_analyze_segment_t a[BOX_CMD_DIFF_BARS]; /**< The bars in a */
     box_audio_analyze_segment_t b[BOX_CMD_DIFF_BARS]; /**< The bars in b at the offset */
     box_audio_diff_segment_t d[BOX_CMD_DIFF_BARS]; /**< The residual of the bars */
-    bool partial[BOX_CMD_DIFF_BARS]; /**< Whether the span holds only a part of a bar */
-    int64_t number[BOX_CMD_DIFF_BARS]; /**< Number of a bar, from 1 */
+    box_audio_wav_bar_t grid[BOX_CMD_DIFF_BARS]; /**< The bars in the span of a */
     int32_t count;          /**< Bars in the span, at most BOX_CMD_DIFF_BARS */
     int64_t more;           /**< Bars of the span past BOX_CMD_DIFF_BARS */
 } box_cmd_diff_bars_t;
@@ -547,36 +456,18 @@ static void box_cmd_diff_bar_frames(
     int32_t b_frames,
     int32_t offset)
 {
-    double beats_per_frame = song->tempo / 60.0 / rate;
-    double first_beat = song->start_beat + start * beats_per_frame;
-    double last_beat = song->start_beat + ((double)start + a_frames) * beats_per_frame;
-    int64_t first = (int64_t)floor(first_beat / song->bar_beats);
-    int64_t last = (int64_t)ceil(last_beat / song->bar_beats) - 1, bar;
-    int32_t n = 0;
-    for (bar = first; bar <= last && n < BOX_CMD_DIFF_BARS; bar ++) {
-        double s = (bar * song->bar_beats - song->start_beat) / beats_per_frame - start;
-        double e = ((bar + 1) * song->bar_beats - song->start_beat) / beats_per_frame - start;
-        int32_t fs = (int32_t)floor(s + 0.5), fe = (int32_t)floor(e + 0.5), bs, be;
-        bars->partial[n] = fs < 0 || fe > a_frames;
-        fs = fs < 0 ? 0 : fs;
-        fe = fe > a_frames ? a_frames : fe;
-        if (fe <= fs) {
-            continue;
-        }
-
-        bs = fs + offset < 0 ? 0 : (fs + offset > b_frames ? b_frames : fs + offset);
-        be = fe + offset < 0 ? 0 : (fe + offset > b_frames ? b_frames : fe + offset);
+    int32_t n;
+    bars->count = box_audio_wav_bars(song, rate, start, a_frames, bars->grid,
+        BOX_CMD_DIFF_BARS, &bars->more);
+    for (n = 0; n < bars->count; n ++) {
+        int32_t fs = bars->grid[n].start, fe = bars->grid[n].end;
+        int32_t bs = fs + offset < 0 ? 0 : (fs + offset > b_frames ? b_frames : fs + offset);
+        int32_t be = fe + offset < 0 ? 0 : (fe + offset > b_frames ? b_frames : fe + offset);
         bars->a[n].start = bars->d[n].start = fs;
         bars->a[n].end = bars->d[n].end = fe;
         bars->b[n].start = bs;
         bars->b[n].end = be;
-        bars->number[n] = (int64_t)floor(((start + fs) * beats_per_frame + song->start_beat) /
-            song->bar_beats + 1e-6) + 1;
-        n ++;
     }
-
-    bars->count = n;
-    bars->more = last - first + 1 > n ? last - first + 1 - n : 0;
 }
 
 /** Append the bars that differ most for a capture of a song, by the power of their
@@ -644,8 +535,8 @@ static int box_cmd_diff_bars(
 
         if (best >= 0) {
             listed[best] = true;
-            box_cmd_diff_bar(buf, bars->number[best], bars->partial[best], &bars->d[best],
-                &bars->a[best], &bars->b[best]);
+            box_cmd_diff_bar(buf, bars->grid[best].number, bars->grid[best].partial,
+                &bars->d[best], &bars->a[best], &bars->b[best]);
         }
     }
 
@@ -667,7 +558,7 @@ char* box_cmd_audio_diff(
     box_audio_analysis_t xa, xb;
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     const box_audio_wav_song_t *song = NULL;
-    double from_s = from, to_s = to;
+    double to_a = to, to_b = to;
     int32_t a_start, a_end, b_start, b_end, offset = 0;
     bool channels_differ;
     const float *da, *db;
@@ -700,10 +591,10 @@ char* box_cmd_audio_diff(
         box_cmd_diff_mono(&wb);
     }
 
-    if (!box_cmd_diff_span(&wa, from_s, to_s, &a_start, &a_end) ||
-        !box_cmd_diff_span(&wb, from_s, to_s, &b_start, &b_end))
+    if (!box_audio_wav_span(&wa, from, &to_a, &a_start, &a_end) ||
+        !box_audio_wav_span(&wb, from, &to_b, &b_start, &b_end))
     {
-        ecs_err("empty span %.3f to %.3f s of '%s' (%.3f s) or '%s' (%.3f s)", from_s, to_s,
+        ecs_err("empty span %.3f to %.3f s of '%s' (%.3f s) or '%s' (%.3f s)", from, to,
             a, wa.frames / (double)wa.sample_rate, b, wb.frames / (double)wb.sample_rate);
         goto done;
     }

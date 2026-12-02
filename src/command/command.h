@@ -304,19 +304,6 @@ char* box_cmd_audio_analyze(
     double from,
     double to);
 
-/** Load the bytes of a WAV for audio.analyze, diff and plot: a resource of the session, else
- * a file as written, else a file found from the working directory or the executable.
- *
- * @param world The world
- * @param wav The resource or file
- * @param size Receives the bytes read
- * @return The bytes, which the caller frees, NULL with an error logged
- */
-uint8_t* box_cmd_audio_wav_load(
-    ecs_world_t *world,
-    const char *wav,
-    int64_t *size);
-
 /** Draw a PNG of a WAV for the audio.plot action: audio.plot <wav> [kind] [size=WxH]
  * [from=s] [to=s] [min_db=dB], a spectrogram, waveform, spectrum or loudness.
  *
@@ -335,7 +322,12 @@ char* box_cmd_audio_plot(
 
 struct box_audio_wav_t;
 
-/** Load and decode a WAV for an action of the audio command, with box_cmd_audio_wav_load.
+/** Lowest band level compared between two analyses, in dB against the total: a change of a
+ * band below it does not matter to the mix */
+#define BOX_CMD_AUDIO_BAND_FLOOR (-40.0f)
+
+/** Load and decode a WAV for an action of the audio command: a resource of the session,
+ * else a file as written, else a file found from the working directory or the executable.
  *
  * @param world The world
  * @param wav A resource of the session, else a WAV file
@@ -348,6 +340,50 @@ int box_cmd_audio_wav_decode(
     const char *wav,
     const char *action,
     struct box_audio_wav_t *out);
+
+/** Round a value to a number of decimals so that it never prints as -0.
+ *
+ * @param value The value
+ * @param decimals Decimals printed
+ * @return The value, 0 when it prints as 0
+ */
+double box_cmd_audio_round(
+    double value,
+    int decimals);
+
+/** Whether a level of an analysis is at its floor, silence.
+ *
+ * @param value The level in dB
+ * @return Whether it is silence
+ */
+bool box_cmd_audio_silent(
+    float value);
+
+/** Append a level, -inf at the floor of the analysis.
+ *
+ * @param buf The output
+ * @param value The level
+ * @param decimals Decimals printed
+ * @param unit The unit, such as "dBFS"
+ */
+void box_cmd_audio_level(
+    ecs_strbuf_t *buf,
+    float value,
+    int decimals,
+    const char *unit);
+
+/** Find the band whose level against the total changed most from one analysis to another,
+ * with both levels raised to BOX_CMD_AUDIO_BAND_FLOOR.
+ *
+ * @param from The band levels before, in dB against the total
+ * @param to The band levels after
+ * @param change Receives the change of the band, to - from
+ * @return The band
+ */
+int32_t box_cmd_audio_band_change(
+    const float *from,
+    const float *to,
+    float *change);
 
 /** Compare two WAVs for the audio.diff action: bit identity, length, loudness, true peak,
  * bands, stereo, the null test residual after alignment, its loudest spans and the bars that

@@ -62,6 +62,14 @@ typedef struct box_audio_wav_t {
     box_audio_wav_song_t song; /**< The song chunk, when has_song */
 } box_audio_wav_t;
 
+/** A bar of a capture of a song within a span of its WAV */
+typedef struct box_audio_wav_bar_t {
+    int32_t start;          /**< First frame of the bar in the span */
+    int32_t end;            /**< Frame after the bar in the span */
+    int64_t number;         /**< Number of the bar, from 1 */
+    bool partial;           /**< Whether the span holds only a part of the bar */
+} box_audio_wav_bar_t;
+
 /** A real FFT of a power of two size, with its tables */
 typedef struct box_audio_fft_t {
     int32_t size;           /**< Real samples in, size / 2 + 1 bins out */
@@ -410,6 +418,43 @@ const char* box_audio_wav_read(
  */
 void box_audio_wav_fini(
     box_audio_wav_t *wav);
+
+/** Cut the span of seconds from..to out of a WAV, rounded to frames.
+ *
+ * @param wav The WAV
+ * @param from First second
+ * @param to Last second, below 0 for the end, receives it clamped to the length
+ * @param start Receives the first frame
+ * @param end Receives the frame after the span
+ * @return Whether the span holds a frame
+ */
+bool box_audio_wav_span(
+    const box_audio_wav_t *wav,
+    double from,
+    double *to,
+    int32_t *start,
+    int32_t *end);
+
+/** Find the bars of a span of a capture of a song from the beat and tempo it started at.
+ * Bars that hold no frame of the span are left out.
+ *
+ * @param song The song chunk
+ * @param sample_rate Frames per second
+ * @param start First frame of the span in its WAV
+ * @param frames Frames of the span
+ * @param bars Receives the bars
+ * @param max Bars that fit in bars
+ * @param more Receives the bars of the span past those found
+ * @return The bars found
+ */
+int32_t box_audio_wav_bars(
+    const box_audio_wav_song_t *song,
+    float sample_rate,
+    int32_t start,
+    int32_t frames,
+    box_audio_wav_bar_t *bars,
+    int32_t max,
+    int64_t *more);
 
 #ifdef __cplusplus
 }
