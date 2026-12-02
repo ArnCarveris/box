@@ -3166,8 +3166,9 @@ void box_draws_text_remove(
     box_render_draws_t *d,
     ecs_entity_t e);
 
-/** Mark the texts whose instances change every frame, without streams of their own: their
- * glyphs write the streams their batches upload every frame.
+/** Write the instances of the texts that change every frame without a notification: the glyph
+ * transforms of a DynamicTransform text and the glyph shading of a DynamicMaterial one, into the
+ * streams their batches upload every frame.
  *
  * @param world The world
  * @param d The state

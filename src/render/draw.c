@@ -1228,7 +1228,6 @@ static void box_draws_process(
     box_render_draws_t *d)
 {
     int32_t i;
-    box_draws_text_dynamic(world, d);
     box_draws_walk(world, d);
     d->scene_table = NULL;
     for (i = 0; i < ecs_vec_count(&d->dirty); i ++) {
@@ -1237,6 +1236,7 @@ static void box_draws_process(
 
     d->scene_table = NULL;
     ecs_vec_clear(&d->dirty);
+    box_draws_text_dynamic(world, d);
     box_draws_cards_update(world, d);
 }
 

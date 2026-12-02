@@ -351,6 +351,86 @@ void box_draws_text_material(
     };
 }
 
+/** Get the material the glyphs of a Text are written in and the spans that color them.
+ *
+ * @param world The world
+ * @param e The entity
+ * @param glyphs The glyphs
+ * @param count Number of glyphs
+ * @param tint Receives the tints of the ancestors that material points at
+ * @param material Receives the material
+ * @param length Receives the byte length of Text.value, 0 when no span colors a glyph
+ * @return The spans of the Text, NULL when no span colors a glyph
+ */
+static const TextSpans* box_draws_text_glyph_material(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const box_text_glyph_t *glyphs,
+    int32_t count,
+    box_draw_tint_t *tint,
+    box_draw_material_t *material,
+    int32_t *length)
+{
+    const TextSpans *result = NULL;
+    *material = (box_draw_material_t){ .fade = 1.0f };
+    *length = 0;
+    if (!count) {
+        goto done;
+    }
+
+    box_draws_text_material(world, e, tint, material);
+    const TextSpans *spans = ecs_get(world, e, TextSpans);
+    const Text *text = spans && ecs_vec_count(&spans->spans) ? ecs_get(world, e, Text) : NULL;
+    *length = text && text->value ? (int32_t)strlen(text->value) : 0;
+    result = *length ? spans : NULL;
+done:
+    return result;
+}
+
+/** Write the instances of the glyphs of a Text into their slots.
+ *
+ * @param d The state
+ * @param ts The slots of the Text, one per glyph
+ * @param glyphs The glyphs
+ * @param count Number of glyphs
+ * @param transform World transform of the Text
+ * @param material Material of the glyphs
+ * @param spans The spans that color the glyphs, NULL for none
+ * @param length Byte length of Text.value
+ * @param kinds box_draw_kind_t, the streams the change writes besides those the batches upload
+ *        every frame
+ */
+static void box_draws_text_write(
+    box_render_draws_t *d,
+    const TextSlots *ts,
+    const box_text_glyph_t *glyphs,
+    int32_t count,
+    const WorldTransform *transform,
+    const box_draw_material_t *material,
+    const TextSpans *spans,
+    int32_t length,
+    uint8_t kinds)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
+        box_draw_batch_t *b = box_draws_batch(d, at->batch);
+        uint8_t written = kinds | box_draws_dynamic_kinds(b);
+        box_render_transform_t *t = written & BOX_DRAW_TRANSFORM
+            ? box_draws_slot_transform(b, at->slot) : NULL;
+        box_render_shading_t *sh = written & BOX_DRAW_SHADING
+            ? box_draws_slot_shading(b, at->slot) : NULL;
+        if (spans) {
+            box_draws_glyph_span(t, sh, transform, &glyphs[i], material,
+                box_text_span_color(spans, length, glyphs[i].offset));
+        } else {
+            box_draws_glyph(t, sh, transform, &glyphs[i], material);
+        }
+
+        box_draws_slot_changed(b, at->slot, kinds & BOX_DRAW_BOTH);
+    }
+}
+
 void box_draws_text_update(
     ecs_world_t *world,
     box_render_draws_t *d,
@@ -362,29 +442,16 @@ void box_draws_text_update(
     const WorldTransform *transform = box_transform_world(world, e, &transform_buf);
     bool drawn = tg && transform && ecs_has(world, e, Text) &&
         !ecs_has_id(world, e, EcsPrefab) && !ecs_has_id(world, e, EcsDisabled);
-    int32_t i, count = drawn ? ecs_vec_count(&tg->glyphs) : 0;
+    int32_t i, length, count = drawn ? ecs_vec_count(&tg->glyphs) : 0;
     const box_text_glyph_t *glyphs = drawn ? ecs_vec_first(&tg->glyphs) : NULL;
     box_draw_tint_t tint = { .keep = 1.0f };
     box_draw_key_t key;
-    box_draw_material_t material = {
-        .color = ecs_get(world, e, Rgb),
-        .opacity = ecs_get(world, e, Opacity),
-        .emissive = ecs_get(world, e, Emissive),
-        .tint = ecs_get(world, e, Tint),
-        .fade = 1.0f
-    };
-    if (count) {
-        box_draws_text_material(world, e, &tint, &material);
-    }
-
-    const TextSpans *spans = count ? ecs_get(world, e, TextSpans) : NULL;
-    const Text *text = spans && ecs_vec_count(&spans->spans) ? ecs_get(world, e, Text) : NULL;
-    int32_t length = text && text->value ? (int32_t)strlen(text->value) : 0;
+    box_draw_material_t material;
+    const TextSpans *spans = box_draws_text_glyph_material(
+        world, e, glyphs, count, &tint, &material, &length);
     float alpha = box_draws_alpha(&material);
-    if (length) {
+    if (spans) {
         alpha *= box_draws_text_spans_alpha(spans, length, glyphs, count);
-    } else {
-        spans = NULL;
     }
 
     box_draws_text_key(world, d, e, alpha, &key);
@@ -404,22 +471,52 @@ void box_draws_text_update(
 
     material.clip = count ? box_draws_clip_of(world, d, e) : 0;
     material.rank = ts ? ts->rank : 0;
-    for (i = 0; i < count; i ++) {
-        const box_draw_glyph_slot_t *at = ecs_vec_get_t(&ts->slots, box_draw_glyph_slot_t, i);
-        box_draw_batch_t *b = box_draws_batch(d, at->batch);
-        uint8_t written = kinds | box_draws_dynamic_kinds(b);
-        box_render_transform_t *t = written & BOX_DRAW_TRANSFORM
-            ? box_draws_slot_transform(b, at->slot) : NULL;
-        box_render_shading_t *sh = written & BOX_DRAW_SHADING
-            ? box_draws_slot_shading(b, at->slot) : NULL;
-        if (spans) {
-            box_draws_glyph_span(t, sh, transform, &glyphs[i], &material,
-                box_text_span_color(spans, length, glyphs[i].offset));
-        } else {
-            box_draws_glyph(t, sh, transform, &glyphs[i], &material);
+    box_draws_text_write(d, ts, glyphs, count, transform, &material, spans, length, kinds);
+}
+
+/** Write the streams the batches of the glyphs of dynamic texts upload every frame, from the
+ * fields of a query of dynamic.Texts or dynamic.TextMaterials: the glyph transforms of a
+ * DynamicTransform text and the glyph shading of a DynamicMaterial one.
+ *
+ * A change of the glyphs, the spans or the key reaches box_draws_text_update through the
+ * observers.
+ *
+ * @param it The iterator, with TextSlots, TextGlyphs and WorldTransform as fields 1 to 3
+ * @param d The state
+ */
+static void box_draws_text_fill(
+    ecs_iter_t *it,
+    box_render_draws_t *d)
+{
+    const TextSlots *slots = ecs_field(it, TextSlots, 1);
+    const TextGlyphs *glyphs = ecs_field(it, TextGlyphs, 2);
+    const WorldTransform *transforms = ecs_field(it, WorldTransform, 3);
+    bool spread = box_transform_spread(it->world, it->table);
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        const TextSlots *ts = &slots[i];
+        const box_text_glyph_t *g = ecs_vec_first(&glyphs[i].glyphs);
+        int32_t length = 0, count = ecs_vec_count(&glyphs[i].glyphs);
+        if (!count || ecs_vec_count(&ts->slots) != count) {
+            continue;
         }
 
-        box_draws_slot_changed(b, at->slot, kinds & BOX_DRAW_BOTH);
+        const box_draw_glyph_slot_t *first = ecs_vec_first(&ts->slots);
+        uint8_t kinds = box_draws_dynamic_kinds(box_draws_batch(d, first->batch));
+        box_draw_tint_t tint = { .keep = 1.0f };
+        box_draw_material_t material = { .fade = 1.0f };
+        const TextSpans *spans = NULL;
+        WorldTransform buf;
+        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
+            spread, &buf);
+        if (kinds & BOX_DRAW_SHADING) {
+            spans = box_draws_text_glyph_material(
+                it->world, it->entities[i], g, count, &tint, &material, &length);
+            material.clip = box_draws_clip_of(it->world, d, it->entities[i]);
+            material.rank = ts->rank;
+        }
+
+        box_draws_text_write(d, ts, g, count, t, &material, spans, length, 0);
     }
 }
 
@@ -428,18 +525,14 @@ void box_draws_text_dynamic(
     box_render_draws_t *d)
 {
     ecs_iter_t it = ecs_query_iter(world, d->dynamic_texts);
-    int32_t i;
     while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            box_draws_mark(world, d, it.entities[i], BOX_DRAW_KEY);
-        }
+        box_draws_text_fill(&it, d);
     }
 
     it = ecs_query_iter(world, d->dynamic_text_materials);
     while (ecs_query_next(&it)) {
-        int32_t count = box_transform_dynamic(world, it.table) ? 0 : it.count;
-        for (i = 0; i < count; i ++) {
-            box_draws_mark(world, d, it.entities[i], BOX_DRAW_KEY);
+        if (!box_transform_dynamic(world, it.table)) {
+            box_draws_text_fill(&it, d);
         }
     }
 }
@@ -550,8 +643,9 @@ void box_draws_text_init(
         .entity = ecs_entity(world, { .name = "dynamic.Texts" }),
         .terms = {
             { .id = ecs_id(Text), .inout = EcsInOutNone },
-            { .id = ecs_id(TextSlots), .inout = EcsInOutNone },
-            { .id = ecs_id(WorldTransform), .inout = EcsInOutNone },
+            { .id = ecs_id(TextSlots), .inout = EcsIn },
+            { .id = ecs_id(TextGlyphs), .inout = EcsIn },
+            { .id = ecs_id(WorldTransform), .inout = EcsIn },
             { .id = DynamicTransform, .inout = EcsInOutNone }
         },
         .cache_kind = EcsQueryCacheAuto
@@ -560,8 +654,9 @@ void box_draws_text_init(
         .entity = ecs_entity(world, { .name = "dynamic.TextMaterials" }),
         .terms = {
             { .id = ecs_id(Text), .inout = EcsInOutNone },
-            { .id = ecs_id(TextSlots), .inout = EcsInOutNone },
-            { .id = ecs_id(WorldTransform), .inout = EcsInOutNone },
+            { .id = ecs_id(TextSlots), .inout = EcsIn },
+            { .id = ecs_id(TextGlyphs), .inout = EcsIn },
+            { .id = ecs_id(WorldTransform), .inout = EcsIn },
             {
                 .id = DynamicMaterial,
                 .src.id = EcsSelf | EcsUp,
