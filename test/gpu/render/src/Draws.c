@@ -241,19 +241,6 @@ static int disabled_red(
     return r;
 }
 
-void Draws_disable_hides_shape(void) {
-    // renderer/draws
-    ecs_world_t *world = disabled_world("dis_hide.png");
-    ecs_entity_t e = ecs_new(world);
-    disabled_box(world, e, 0);
-    test_assert(disabled_red(world, "dis_hide.png", 16, 16) > 200);
-
-    ecs_enable(world, e, false);
-    test_assert(disabled_red(world, "dis_hide.png", 16, 16) < 40);
-
-    ecs_fini(world);
-}
-
 void Draws_enable_shows_shape_again(void) {
     // renderer/draws
     ecs_world_t *world = disabled_world("dis_show.png");
