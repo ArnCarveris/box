@@ -57,7 +57,6 @@ typedef struct box_mg_entry_t {
 
 /** The value delivered for an output node, which the MeshGraph shapes naming it draw */
 typedef struct box_mg_output_t {
-    ecs_entity_t node;           /**< The output node */
     box_mg_value_t *value;       /**< The delivered Mesh of level 0, NULL before the first */
     uint64_t hash;               /**< Content hash of the delivered levels, of the value alone
                                   *   without levels of detail, 0 without one */
@@ -107,9 +106,7 @@ typedef struct box_mesh_graphs_t {
 
 /** A node of a plan */
 typedef struct box_mg_node_t {
-    ecs_entity_t entity;         /**< The node entity, of the first walk that reached it */
     char *name;                  /**< Path of the node entity, for errors */
-    int32_t kind;                /**< Id of the kind */
     box_mesh_node_eval_t eval;   /**< Computes the value, NULL for a source */
     void *params;                /**< Snapshot of the node component, owned */
     uint64_t hash;               /**< Content hash */

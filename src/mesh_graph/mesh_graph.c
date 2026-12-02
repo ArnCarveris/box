@@ -128,8 +128,8 @@ static int box_mesh_kind_fill(
     const box_mesh_node_desc_t *desc)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(world, desc->component);
-    int32_t i, result = 0;
-    bool seed = false;
+    int32_t i, result = 0, callbacks = (desc->capture != NULL) + (desc->eval != NULL);
+    bool seed = false, detail = (desc->flags & BOX_MESH_NODE_DETAIL) != 0;
     kind->component = desc->component;
     kind->size = ti ? ti->size : 0;
     kind->output = desc->output;
@@ -158,7 +158,7 @@ static int box_mesh_kind_fill(
         }
     }
 
-    if (!ti || (!desc->capture == !desc->eval) ||
+    if (!ti || callbacks != (detail ? 0 : 1) || (detail && !kind->input_count) ||
         ((desc->flags & BOX_MESH_NODE_RANDOM) && !seed))
     {
         result = -1;

@@ -522,7 +522,7 @@ static float box_mg_grad(
         ((uint64_t)(uint32_t)z * 0xCB1AB31Full << 32) ^ (uint64_t)(uint32_t)seed);
     int32_t g = (int32_t)(h % 12);
     float u = g < 8 ? d[0] : d[1];
-    float v = g < 4 ? d[1] : (g == 12 || g == 14 ? d[0] : d[2]);
+    float v = g < 4 ? d[1] : d[2];
 
     return ((g & 1) ? -u : u) + ((g & 2) ? -v : v);
 }

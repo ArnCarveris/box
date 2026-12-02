@@ -381,7 +381,7 @@ static int32_t box_mg_walk_node(
     char *name)
 {
     const void *ptr = ecs_get_id(w->world, e, kind->component);
-    box_mg_node_t node = { .entity = e, .name = name, .kind = kind->id, .eval = kind->eval };
+    box_mg_node_t node = { .name = name, .eval = kind->eval };
     ecs_vec_t children;
     int32_t p, i, result = -1;
     bool complete = true;
@@ -490,7 +490,7 @@ static int32_t box_mg_walk_visit(
     ecs_map_insert(&w->visit, e, 0);
     char *name = ecs_get_path(w->world, e);
     box_mg_kind_t *kind = box_mg_walk_kind(w, e, name);
-    if (kind && (kind->flags & BOX_MESH_NODE_DETAIL) && kind->input_count) {
+    if (kind && (kind->flags & BOX_MESH_NODE_DETAIL)) {
         result = box_mg_walk_detail(w, e, kind, name);
     } else if (kind) {
         result = box_mg_walk_node(w, e, kind, name);

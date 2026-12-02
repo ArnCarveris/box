@@ -910,7 +910,8 @@ typedef void (*box_mesh_node_lod_t)(
     void *node,
     int32_t level);
 
-/** Description of a node kind for box_mesh_node_register, with capture or eval */
+/** Description of a node kind for box_mesh_node_register, with capture or eval, or neither
+ * for a BOX_MESH_NODE_DETAIL kind */
 typedef struct box_mesh_node_desc_t {
     ecs_entity_t component;       /**< Component of the nodes of the kind */
     MeshValueType output;         /**< Type of the value, MeshValueAny for the type of the

@@ -446,35 +446,6 @@ static void box_mesh_displace_lod(
     }
 }
 
-/** Value of a Detail node, which a walk never evaluates as it visits the input of its level
- * instead: a copy of its first input.
- *
- * @param node The MeshDetail
- * @param inputs The input of the level
- * @param counts Values per port
- * @param out The copy
- * @param error Receives why it failed
- * @return 0 on success
- */
-static int box_mesh_detail_eval(
-    const void *node,
-    const box_mg_value_t *const *inputs,
-    const int32_t *counts,
-    box_mg_value_t *out,
-    char **error)
-{
-    int result = 0;
-    (void)node;
-    if (!counts[0] || !inputs[0]) {
-        *error = ecs_os_strdup("no input");
-        result = -1;
-    } else {
-        box_mg_value_copy(out, inputs[0]);
-    }
-
-    return result;
-}
-
 /** Unit direction of a vector, +Y for a zero vector.
  *
  * @param in The vector
@@ -991,7 +962,6 @@ void box_mesh_nodes_mesh_register(
         .component = ecs_id(MeshDetail),
         .output = MeshValueAny,
         .inputs = {{ "levels", offsetof(MeshDetail, levels), MeshValueAny, .list = true }},
-        .eval = box_mesh_detail_eval,
         .flags = BOX_MESH_NODE_DETAIL
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){

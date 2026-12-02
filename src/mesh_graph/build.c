@@ -110,7 +110,6 @@ box_mg_output_t* box_mesh_graph_output(
     if (!result) {
         result = ecs_map_insert_alloc_t(&g->outputs, box_mg_output_t, node);
         ecs_os_memset_t(result, 0, box_mg_output_t);
-        result->node = node;
     }
 
     return result;
