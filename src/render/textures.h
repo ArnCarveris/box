@@ -146,4 +146,12 @@ void box_render_texture_previews_init(
 void box_render_texture_observers(
     ecs_world_t *world);
 
+/** Give the nodes with a TextureNodePreview the record of their preview, remove their
+ * TextureNodePreviewStatus with it and make the preview query. Called by box.texture.
+ *
+ * @param world The world
+ */
+void box_render_texture_previews_import(
+    ecs_world_t *world);
+
 #endif
