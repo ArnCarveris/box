@@ -285,7 +285,6 @@ static void box_gpu_cull_lod_add(
 {
     box_gpu_cull_t *c = &gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, d->batch);
-    box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
     box_gpu_cull_lod_job_t *lj = ecs_vec_append_t(NULL, late ? &c->lod_late : &c->lod_jobs,
         box_gpu_cull_lod_job_t);
     uint32_t levels = (uint32_t)d->levels;
@@ -316,13 +315,7 @@ static void box_gpu_cull_lod_add(
 
     job->range[3] = casters ? 1.0f : 0.0f;
 
-    if (b->bounded) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->center), job->center);
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), job->extent);
-    } else {
-        glm_vec3_copy(m->center, job->center);
-        glm_vec3_copy(m->extent, job->extent);
-    }
+    box_gpu_batch_bounds(gpu, b, job->center, job->extent);
 }
 
 /** Add the cull_lod dispatches of the level jobs of a group: consecutive jobs of one phase,
@@ -386,6 +379,39 @@ static box_gpu_cull_page_t* box_gpu_cull_page_next(
     return result;
 }
 
+void box_gpu_batch_bounds(
+    const box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    float *center,
+    float *extent)
+{
+    const box_gpu_mesh_t *m;
+    if (b->bounded) {
+        glm_vec3_copy(ECS_CONST_CAST(float*, b->center), center);
+        glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), extent);
+    } else {
+        m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
+        glm_vec3_copy(ECS_CONST_CAST(float*, m->center), center);
+        glm_vec3_copy(ECS_CONST_CAST(float*, m->extent), extent);
+    }
+}
+
+uint32_t box_gpu_batch_slots(
+    ecs_vec_t *list,
+    const box_render_packet_t *packet,
+    const box_render_batch_t *b,
+    uint32_t count)
+{
+    uint32_t result = b->first_instance;
+    if (b->listed) {
+        result = (uint32_t)ecs_vec_count(list);
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, list, uint32_t, (int32_t)count),
+            box_render_packet_data(packet, b->slots), uint32_t, (int32_t)count);
+    }
+
+    return result;
+}
+
 /** Append the job of a batch: the slot range it tests, the mesh bounds and the frustums that
  * draw it.
  *
@@ -406,20 +432,14 @@ static uint32_t box_gpu_cull_job(
     box_gpu_cull_t *c = &gpu->cull;
     const box_render_batch_t *b = ecs_vec_get_t(
         &packet->batches, box_render_batch_t, draw->batch);
-    box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, b->mesh);
     uint32_t result = (uint32_t)ecs_vec_count(&c->job_data);
     box_gpu_cull_job_t *job = ecs_vec_append_t(NULL, &c->job_data, box_gpu_cull_job_t);
     ecs_os_memset_t(job, 0, box_gpu_cull_job_t);
-    job->first = b->first_instance;
+    job->first = box_gpu_batch_slots(
+        &ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, (int32_t)draw->page)->list_data,
+        packet, b, draw->count);
     job->count = draw->count;
-    if (b->listed) {
-        box_gpu_cull_page_t *pg = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t,
-            (int32_t)draw->page);
-        job->first = (uint32_t)ecs_vec_count(&pg->list_data);
-        job->list = 1;
-        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &pg->list_data, uint32_t, (int32_t)draw->count),
-            box_render_packet_data(packet, b->slots), uint32_t, (int32_t)draw->count);
-    }
+    job->list = b->listed ? 1u : 0u;
 
     job->args = draw->args;
     job->base = draw->base;
@@ -438,13 +458,7 @@ static uint32_t box_gpu_cull_job(
         ecs_os_memcpy_n(job->range, b->range, float, 3);
     }
 
-    if (b->bounded) {
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->center), job->center);
-        glm_vec3_copy(ECS_CONST_CAST(float*, b->extent), job->extent);
-    } else {
-        glm_vec3_copy(m->center, job->center);
-        glm_vec3_copy(m->extent, job->extent);
-    }
+    box_gpu_batch_bounds(gpu, b, job->center, job->extent);
 
     return result;
 }
