@@ -841,15 +841,7 @@ uint32_t box_gpu_grass_params(
     out->shape[1] = g->clump[1];
     out->shape[2] = g->variation;
     out->shape[3] = g->fold;
-    out->wind_field[0] = g->wind_direction[0];
-    out->wind_field[1] = g->wind_direction[1];
-    out->wind_field[2] = g->wind_offset[0];
-    out->wind_field[3] = g->wind_offset[1];
-    out->wind_strength[0] = g->wind_speed;
-    out->wind_strength[1] = g->wind_gust;
-    out->wind_strength[2] = g->wind_frequency;
-    out->wind_strength[3] = g->wind_sway;
-    out->wind_time[0] = g->wind_phase;
+    box_render_grass_wind(&packet->wind, out->wind_field, out->wind_strength, out->wind_time);
 
     return (uint32_t)n;
 }

@@ -51,25 +51,25 @@ static bool box_render_grass_terrain(
     return t != NULL;
 }
 
-/** Fill the wind of a Grass from the Wind of the frame.
- *
- * @param wind The Wind of the frame (box_render_wind_frame)
- * @param out The grass
- */
-static void box_render_grass_wind(
+void box_render_grass_wind(
     const box_render_wind_t *wind,
-    box_render_grass_t *out)
+    float field[4],
+    float strength[4],
+    float time[4])
 {
     double phase = box_wrap(wind->clock * BOX_RENDER_GRASS_WIND_RATE, 1.0);
-    out->wind_direction[0] = wind->direction[0];
-    out->wind_direction[1] = wind->direction[1];
-    out->wind_offset[0] = wind->offset[0];
-    out->wind_offset[1] = wind->offset[1];
-    out->wind_speed = wind->speed;
-    out->wind_gust = wind->gust;
-    out->wind_frequency = wind->frequency;
-    out->wind_sway = wind->sway;
-    out->wind_phase = (float)phase < 1.0f ? (float)phase : 0.0f;
+    field[0] = wind->direction[0];
+    field[1] = wind->direction[1];
+    field[2] = wind->offset[0];
+    field[3] = wind->offset[1];
+    strength[0] = wind->speed;
+    strength[1] = wind->gust;
+    strength[2] = wind->frequency;
+    strength[3] = wind->sway;
+    time[0] = (float)phase < 1.0f ? (float)phase : 0.0f;
+    time[1] = 0.0f;
+    time[2] = 0.0f;
+    time[3] = 0.0f;
 }
 
 /** Append a Grass to the packet.
@@ -78,14 +78,12 @@ static void box_render_grass_wind(
  * @param p The packet
  * @param e The Grass entity
  * @param value The Grass
- * @param wind The Wind of the frame
  */
 static void box_render_grass(
     ecs_world_t *world,
     box_render_packet_t *p,
     ecs_entity_t e,
-    const Grass *value,
-    const box_render_wind_t *wind)
+    const Grass *value)
 {
     Grass g;
     WorldTransform buf;
@@ -130,7 +128,6 @@ static void box_render_grass(
     out.seed = g.seed;
     out.shadow = g.shadow_distance;
     out.shadow_lights = g.shadow_lights && g.shadow_distance > 0.0f;
-    box_render_grass_wind(wind, &out);
     *ecs_vec_append_t(NULL, &p->grasses, box_render_grass_t) = out;
     box_render_packet_use(p, BOX_RENDER_SHADER_GRASS_PLACE);
     box_render_packet_use(p, BOX_RENDER_SHADER_GRASS);
@@ -149,7 +146,7 @@ static void BoxRenderExtractGrass(
     box_render_packet_t *p = box_render_packet(it->world);
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        box_render_grass(it->world, p, it->entities[i], &grass[i], &p->wind);
+        box_render_grass(it->world, p, it->entities[i], &grass[i]);
     }
 }
 
@@ -166,6 +163,7 @@ void box_render_grass_init(
 
 void box_render_grass_far(
     const box_render_grass_t *g,
+    const box_render_wind_t *wind,
     box_render_grass_far_t *out)
 {
     float width = 0.5f * (g->width[0] + g->width[1]);
@@ -184,15 +182,7 @@ void box_render_grass_far(
     out->range[1] = full;
     out->range[2] = g->lod[2];
     out->range[3] = g->height[1];
-    out->wind_field[0] = g->wind_direction[0];
-    out->wind_field[1] = g->wind_direction[1];
-    out->wind_field[2] = g->wind_offset[0];
-    out->wind_field[3] = g->wind_offset[1];
-    out->wind_strength[0] = g->wind_speed;
-    out->wind_strength[1] = g->wind_gust;
-    out->wind_strength[2] = g->wind_frequency;
-    out->wind_strength[3] = g->wind_sway;
-    out->wind_time[0] = g->wind_phase;
+    box_render_grass_wind(wind, out->wind_field, out->wind_strength, out->wind_time);
     out->config[0] = g->mask >= 0 ? (uint32_t)g->mask + 1u : 0u;
     out->config[1] = 1u;
 }
@@ -216,7 +206,7 @@ bool box_render_grass_far_of(
     for (i = 0; i < count && !result; i ++) {
         const box_render_grass_t *g = ecs_vec_get_t(&p->grasses, box_render_grass_t, i);
         if (g->terrain == terrain) {
-            box_render_grass_far(g, out);
+            box_render_grass_far(g, &p->wind, out);
             result = true;
         }
     }

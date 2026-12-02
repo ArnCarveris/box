@@ -927,11 +927,28 @@ void box_render_planar_init(
  * above.
  *
  * @param g The Grass of the packet
+ * @param wind The Wind of the frame, which the far field waves in
  * @param out Receives the far field
  */
 void box_render_grass_far(
     const box_render_grass_t *g,
+    const box_render_wind_t *wind,
     box_render_grass_far_t *out);
+
+/** Pack the Wind of the frame as the blades of a Grass and the far field of its terrain read
+ * it (GrassWind of grass_wind.wgsl).
+ *
+ * @param wind The Wind of the frame
+ * @param field Receives the direction the wind blows toward and the offset of its gust field
+ * @param strength Receives the speed, the gust, 1 over the gust scale and the phase of the sway
+ * @param time Receives the phase of the swing and the flutter of the blades, the wind clock
+ *     times BOX_RENDER_GRASS_WIND_RATE wrapped to 0..1, then 0
+ */
+void box_render_grass_wind(
+    const box_render_wind_t *wind,
+    float field[4],
+    float strength[4],
+    float time[4]);
 
 /** Get the cascades of the directional light of a view a Grass casts into: those that start
  * within its shadow distance, none when the view renders no shadows or the Grass casts none.
