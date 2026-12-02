@@ -1353,11 +1353,9 @@ void box_draws_frame_write(
  * a dynamic ManualTransform entity, and the movers that come and go.
  *
  * @param world The world
- * @param d The state
  */
 void box_draws_mover_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d);
+    ecs_world_t *world);
 
 /** Write the frame records of the slots of the mover batches that are written every frame:
  * MappingFrame shapes whose texture frame does not move with their mover.
@@ -2687,11 +2685,9 @@ void box_draws_materials_reset(
  * MaterialId or is deleted, a shared slot with its last owner.
  *
  * @param world The world
- * @param d The state
  */
 void box_draws_materials_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d);
+    ecs_world_t *world);
 
 /** Get the slot of the material table an entity renders with.
  *

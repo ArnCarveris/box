@@ -361,6 +361,20 @@ done:
     return;
 }
 
+/** Count the entities that gain or lose DynamicTransform as changed while the world has the
+ * state.
+ *
+ * @param it The iterator of the box.transform observer
+ */
+static void BakeOnDynamic(
+    ecs_iter_t *it)
+{
+    it->ctx = box_bake_state(it->world);
+    if (it->ctx) {
+        BakeOnChange(it);
+    }
+}
+
 /** Order entities by id.
  *
  * @param a The first entity
@@ -1048,7 +1062,7 @@ void box_bake_observers(
         });
     }
 
-    box_transform_on_dynamic(world, BakeOnChange, b, NULL);
+    box_transform_on_dynamic(world, BakeOnDynamic, NULL, NULL);
     for (i = 0; i < 2; i ++) {
         box_state_observer(world, RenderBake, {
             .query.terms = {{ .id = flags[i] }},

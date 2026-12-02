@@ -125,14 +125,13 @@ typedef struct box_spatial_t {
     uint32_t frame;            /**< Updates so far, which tell the frames between bounds */
     bool stale;                /**< Leaves may lag behind the entities since the last update */
     bool queried;              /**< The index was queried since the last update */
-    int32_t refs;              /**< Observers and systems that use the state */
     uint64_t revision;         /**< Above the revision every dropped scene had, the revision
                                 *   of a scene without an index */
 } box_spatial_t;
 
 /** Singleton through which the queries find the index of a world */
 typedef struct SpatialIndex {
-    box_spatial_t *index; /**< The index, owned by the observers and systems */
+    box_spatial_t *index; /**< The index */
 } SpatialIndex;
 
 /** Component id of SpatialIndex */

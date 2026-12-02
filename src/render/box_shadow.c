@@ -818,8 +818,7 @@ void box_draws_box_shadow_init(
 }
 
 void box_draws_box_shadow_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d)
+    ecs_world_t *world)
 {
     box_draws_observer(world, "DrawsOnBoxShadow", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(BoxShadow) }},

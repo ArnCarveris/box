@@ -81,22 +81,17 @@ static void box_spatial_proxy_move(
 static box_spatial_t* box_spatial_get(
     const ecs_world_t *world)
 {
-    const SpatialIndex *s = ecs_singleton_get(world, SpatialIndex);
-
-    return s ? s->index : NULL;
+    return box_state(world, SpatialIndex);
 }
 
-/** Drop a reference to the index, freeing it with the last one.
+/** Free the index.
  *
  * @param ctx The index
  */
 static void box_spatial_release(
     void *ctx)
 {
-    box_spatial_t *index = ctx;
-    if (!-- index->refs) {
-        box_spatial_free(index);
-    }
+    box_spatial_free(ctx);
 }
 
 /** Add an entity with a proxy to the changed entities unless it is in the list.
@@ -800,28 +795,38 @@ done:
     return;
 }
 
-/** Register an observer of the index, which also matches disabled entities.
+/** Register an observer of the index, which also matches disabled entities and runs with the
+ * index as it->ctx while the world has it.
  *
  * @param world The world
- * @param index The index
  * @param name Name of the observer
  * @param desc Terms and events of the observer
  * @param callback What the observer does
  */
 static void box_spatial_observer(
     ecs_world_t *world,
-    box_spatial_t *index,
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback)
 {
     desc.entity = ecs_entity(world, { .name = name });
     desc.callback = callback;
-    desc.ctx = index;
-    desc.ctx_free = box_spatial_release;
     desc.query.flags |= EcsQueryMatchDisabled;
-    index->refs ++;
-    ecs_observer_init(world, &desc);
+    box_types_state_observer(world, ecs_id(SpatialIndex), &desc);
+}
+
+/** Mark the entities that gain or lose DynamicTransform as changed while the world has the
+ * index.
+ *
+ * @param it The iterator of the box.transform observer
+ */
+static void BoxSpatialOnDynamic(
+    ecs_iter_t *it)
+{
+    it->ctx = box_spatial_get(it->world);
+    if (it->ctx) {
+        BoxSpatialOnChange(it);
+    }
 }
 
 /** Follow static transforms: the entities whose WorldTransform was set, added or removed, and
@@ -835,30 +840,27 @@ static void box_spatial_transform_observers(
     ecs_world_t *world,
     box_spatial_t *index)
 {
-    box_spatial_observer(world, index, "SpatialOnWorldTransform", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnWorldTransform", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(WorldTransform) }},
         .events = { EcsOnSet } }, BoxSpatialOnWorld);
-    box_spatial_observer(world, index, "SpatialOnWorldTransformAdd", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnWorldTransformAdd", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(WorldTransform) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnChange);
-    index->refs ++;
-    box_transform_on_moved(world, box_spatial_on_moved, index, box_spatial_release);
+    box_transform_on_moved(world, box_spatial_on_moved, index, NULL);
 }
 
 /** Follow the local transforms under movers, which move shapes in the frame of their mover.
  *
  * @param world The world
- * @param index The index
  */
 static void box_spatial_local_observers(
-    ecs_world_t *world,
-    box_spatial_t *index)
+    ecs_world_t *world)
 {
     ecs_id_t ids[] = { ecs_id(Position), ecs_id(Rotation), ecs_id(Scale) };
     const char *names[] = { "SpatialOnPosition", "SpatialOnRotation", "SpatialOnScale" };
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        box_spatial_observer(world, index, names[i], (ecs_observer_desc_t){
+        box_spatial_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{ .id = ids[i] }},
             .events = { EcsOnSet } }, BoxSpatialOnLocal);
     }
@@ -877,47 +879,46 @@ static void box_spatial_observers(
     ecs_world_t *world,
     box_spatial_t *index)
 {
-    box_spatial_observer(world, index, "SpatialOnPrefab", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnPrefab", (ecs_observer_desc_t){
         .query.terms = {{ .id = EcsPrefab }},
         .query.flags = EcsQueryMatchPrefab,
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnChange);
-    box_spatial_observer(world, index, "SpatialOnDisabled", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnDisabled", (ecs_observer_desc_t){
         .query.terms = {{ .id = EcsDisabled }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnDisabled);
-    box_spatial_observer(world, index, "SpatialOnShape", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnShape", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnSet } }, BoxSpatialOnChange);
-    box_spatial_observer(world, index, "SpatialOnShapeRemove", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnShapeRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(ShapeMesh) }},
         .events = { EcsOnRemove } }, BoxSpatialOnShapeRemove);
-    box_spatial_observer(world, index, "SpatialOnElement", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnElement", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(LayoutBounds) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxSpatialOnChange);
-    box_spatial_observer(world, index, "SpatialOnText", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnText", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TextBounds) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxSpatialOnChange);
-    box_spatial_observer(world, index, "SpatialOnProxyRemove", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnProxyRemove", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(SpatialProxy) }},
         .events = { EcsOnRemove } }, BoxSpatialOnRemove);
-    index->refs ++;
-    box_transform_on_dynamic(world, BoxSpatialOnChange, index, box_spatial_release);
-    box_spatial_observer(world, index, "SpatialOnScene", (ecs_observer_desc_t){
+    box_transform_on_dynamic(world, BoxSpatialOnDynamic, NULL, NULL);
+    box_spatial_observer(world, "SpatialOnScene", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(Scene) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
-    box_spatial_observer(world, index, "SpatialOnChildOf", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnChildOf", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_pair(EcsChildOf, EcsWildcard) }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
-    box_spatial_observer(world, index, "SpatialOnParent", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnParent", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(EcsParent) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxSpatialOnRescope);
-    box_spatial_observer(world, index, "SpatialOnMover", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnMover", (ecs_observer_desc_t){
         .query.terms = {{ .id = DynamicTransform, .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
-    box_spatial_observer(world, index, "SpatialOnIgnore", (ecs_observer_desc_t){
+    box_spatial_observer(world, "SpatialOnIgnore", (ecs_observer_desc_t){
         .query.terms = {{ .id = SpatialIgnore }},
         .events = { EcsOnAdd, EcsOnRemove } }, BoxSpatialOnRescope);
     box_spatial_transform_observers(world, index);
-    box_spatial_local_observers(world, index);
+    box_spatial_local_observers(world);
 }
 
 void BoxSpatialImport(
@@ -944,10 +945,9 @@ void BoxSpatialImport(
     ecs_set_hooks(world, SpatialPose, { .ctor = flecs_default_ctor });
     ECS_TAG_DEFINE(world, SpatialIgnore);
     ECS_COMPONENT_DEFINE(world, SpatialIndex);
-    ecs_set_hooks(world, SpatialIndex, { .ctor = flecs_default_ctor });
+    box_state_hooks(world, SpatialIndex, box_spatial_release);
     ecs_singleton_set(world, SpatialIndex, { .index = index });
 
-    index->refs = 1;
     index->dynamic = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Dynamic" }),
         .terms = {
@@ -964,8 +964,7 @@ void BoxSpatialImport(
         .entity = ecs_entity(world, { .name = "Update" }),
         .phase = EcsOnStore,
         .run = BoxSpatialUpdate,
-        .ctx = index,
-        .ctx_free = box_spatial_release
+        .ctx = index
     });
 
     ecs_set_name_prefix(world, NULL);

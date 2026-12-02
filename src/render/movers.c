@@ -461,8 +461,7 @@ static void BoxDrawsOnMover(
 }
 
 void box_draws_mover_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d)
+    ecs_world_t *world)
 {
     ecs_id_t ids[] = { ecs_id(Position), ecs_id(Rotation), ecs_id(Scale) };
     const char *names[] = { "DrawsOnLocalPosition", "DrawsOnLocalRotation", "DrawsOnLocalScale" };

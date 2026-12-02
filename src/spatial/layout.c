@@ -20,7 +20,7 @@ ECS_COMPONENT_DECLARE(PrototypeSource);
 
 static ECS_COMPONENT_DECLARE(LayoutContext);
 
-/** Singleton that holds the layout context of a world */
+/** Singleton that owns the layout context of a world */
 typedef struct LayoutContext {
     layout_ctx_t *ptr; /**< The layout context */
 } LayoutContext;
@@ -1723,7 +1723,7 @@ static void layout_run(
     box_spatial_layout_update(it->world);
 }
 
-/** Release a reference to the layout context, freeing it with the last reference.
+/** Free the layout context.
  *
  * @param ptr The layout context
  */
@@ -1731,51 +1731,44 @@ static void layout_free(
     void *ptr)
 {
     layout_ctx_t *ctx = ptr;
-    if (--ctx->refs == 0) {
-        ecs_map_iter_t it = ecs_map_iter(&ctx->nodes);
-        while (ecs_map_next(&it)) {
-            node_free(ecs_map_ptr(&it));
-        }
-
-        ecs_map_fini(&ctx->nodes);
-        ecs_vec_fini_t(NULL, &ctx->list, layout_node_t *);
-        ecs_vec_fini_t(NULL, &ctx->frame, layout_node_t *);
-        ecs_vec_fini_t(NULL, &ctx->seeds, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &ctx->dynamic, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &ctx->queue, layout_node_t *);
-        ecs_vec_fini_t(NULL, &ctx->roots, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &ctx->children, ecs_entity_t);
-        ecs_vec_fini_t(NULL, &ctx->extents, float);
-        ecs_vec_fini_t(NULL, &ctx->links, layout_link_t);
-        ecs_os_free(ctx);
+    ecs_map_iter_t it = ecs_map_iter(&ctx->nodes);
+    while (ecs_map_next(&it)) {
+        node_free(ecs_map_ptr(&it));
     }
+
+    ecs_map_fini(&ctx->nodes);
+    ecs_vec_fini_t(NULL, &ctx->list, layout_node_t *);
+    ecs_vec_fini_t(NULL, &ctx->frame, layout_node_t *);
+    ecs_vec_fini_t(NULL, &ctx->seeds, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &ctx->dynamic, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &ctx->queue, layout_node_t *);
+    ecs_vec_fini_t(NULL, &ctx->roots, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &ctx->children, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &ctx->extents, float);
+    ecs_vec_fini_t(NULL, &ctx->links, layout_link_t);
+    ecs_os_free(ctx);
 }
 
 /** Create an observer that records changes of a layout input.
  *
  * @param world The world
- * @param ctx The layout context
  * @param id The input
  * @param set Whether setting the input is a change, besides adding and removing it
  */
 static void observe(
     ecs_world_t *world,
-    layout_ctx_t *ctx,
     ecs_id_t id,
     bool set)
 {
     ecs_observer_desc_t desc = {.query.terms = {{.id = id}},
                                 .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
                                 .events = {EcsOnAdd, EcsOnRemove},
-                                .callback = input_changed,
-                                .ctx = ctx,
-                                .ctx_free = layout_free};
+                                .callback = input_changed};
     if (set) {
         desc.events[2] = EcsOnSet;
     }
 
-    ecs_observer_init(world, &desc);
-    ctx->refs++;
+    box_types_state_observer(world, ecs_id(LayoutContext), &desc);
 }
 
 void box_spatial_layout_init(
@@ -1784,6 +1777,7 @@ void box_spatial_layout_init(
     box_spatial_layout_types(world);
     ECS_COMPONENT_DEFINE(world, LayoutOutput);
     ECS_COMPONENT_DEFINE(world, LayoutContext);
+    box_state_hooks(world, LayoutContext, layout_free);
     ECS_COMPONENT_DEFINE(world, PrototypeSource);
     ECS_TAG_DEFINE(world, ArrayPrototype);
     ecs_add_pair(world, ecs_id(PrototypeSource), EcsOnInstantiate, EcsDontInherit);
@@ -1804,12 +1798,9 @@ void box_spatial_layout_init(
     ecs_vec_init_t(NULL, &ctx->extents, float, 0);
     ecs_vec_init_t(NULL, &ctx->links, layout_link_t, 0);
     ecs_singleton_set(world, LayoutContext, {ctx});
-    ecs_observer(world, {.query.terms = {{.id = ecs_id(ShapeMesh)}},
-                         .events = {EcsOnSet},
-                         .callback = shape_changed,
-                         .ctx = ctx,
-                         .ctx_free = layout_free});
-    ctx->refs++;
+    box_state_observer(world, LayoutContext, {.query.terms = {{.id = ecs_id(ShapeMesh)}},
+                                              .events = {EcsOnSet},
+                                              .callback = shape_changed});
     ecs_id_t components[] = {ecs_id(Fit),        ecs_id(SpatialAlign),    ecs_id(Array),
                              ecs_id(Distribute), ecs_id(AttachmentFrame), ecs_id(ArrayInstance),
                              ecs_id(Position),   ecs_id(Rotation),        ecs_id(Scale),
@@ -1818,26 +1809,22 @@ void box_spatial_layout_init(
     ecs_id_t tags[] = {ecs_pair(EcsChildOf, EcsWildcard), ecs_pair(EcsIsA, EcsWildcard),
                        EcsDisabled, EcsPrefab, ManualTransform, DynamicTransform};
     for (size_t i = 0; i < sizeof(components) / sizeof(components[0]); i++) {
-        observe(world, ctx, components[i], true);
+        observe(world, components[i], true);
     }
 
     for (size_t i = 0; i < sizeof(tags) / sizeof(tags[0]); i++) {
-        observe(world, ctx, tags[i], false);
+        observe(world, tags[i], false);
     }
 
-    ecs_observer(world, {.query.terms = {{.id = ecs_id(WorldTransform)},
-                                         {.id = ManualTransform, .inout = EcsInOutFilter}},
-                         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
-                         .events = {EcsOnSet},
-                         .callback = input_changed,
-                         .ctx = ctx,
-                         .ctx_free = layout_free});
-    ctx->refs++;
+    box_state_observer(world, LayoutContext,
+        {.query.terms = {{.id = ecs_id(WorldTransform)},
+                         {.id = ManualTransform, .inout = EcsInOutFilter}},
+         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
+         .events = {EcsOnSet},
+         .callback = input_changed});
     ecs_system(world, {.entity = ecs_entity(world, {.name = "Resolve"}),
                        .phase = EcsPostUpdate,
                        .run = layout_run,
                        .immediate = true,
-                       .ctx = ctx,
-                       .ctx_free = layout_free});
-    ctx->refs++;
+                       .ctx = ctx});
 }

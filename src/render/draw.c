@@ -185,6 +185,20 @@ static void BoxDrawsOnChange(
     box_draws_on_change(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
+/** Mark the entities that gain or lose DynamicTransform as changed in every stream while the
+ * world has the state.
+ *
+ * @param it The iterator of the box.transform observer
+ */
+static void BoxDrawsOnDynamic(
+    ecs_iter_t *it)
+{
+    it->ctx = box_draws_state(it->world);
+    if (it->ctx) {
+        BoxDrawsOnChange(it);
+    }
+}
+
 /** Mark the entities of an observer event as changed in their shading: a material change.
  *
  * @param it The iterator of the observer
@@ -1413,7 +1427,7 @@ static void box_draws_material_observers(
             .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
     }
 
-    box_draws_materials_observers(world, d);
+    box_draws_materials_observers(world);
 
     box_draws_observer(world, "DrawsOnPbrTextures", (ecs_observer_desc_t){
         .query.terms = {{
@@ -1501,9 +1515,9 @@ static void box_draws_observers(
     box_draws_observer(world, "DrawsOnTextSpans", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(TextSpans) }},
         .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
-    box_draws_box_shadow_observers(world, d);
+    box_draws_box_shadow_observers(world);
     box_draws_material_observers(world, d);
-    box_transform_on_dynamic(world, BoxDrawsOnChange, d, NULL);
+    box_transform_on_dynamic(world, BoxDrawsOnDynamic, NULL, NULL);
     box_draws_observer(world, "DrawsOnWorldTransform", (ecs_observer_desc_t){
         .query.terms = {{ .id = ecs_id(WorldTransform) }},
         .events = { EcsOnSet } }, BoxDrawsOnStaticWorld);
@@ -1803,7 +1817,7 @@ void box_render_draws_init(
     box_draws_box_shadow_init(world);
     box_draws_observers(world, d);
     box_draws_transform_observers(world, d);
-    box_draws_mover_observers(world, d);
+    box_draws_mover_observers(world);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Draws" }),

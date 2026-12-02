@@ -1127,8 +1127,7 @@ done:
 }
 
 void box_draws_materials_observers(
-    ecs_world_t *world,
-    box_render_draws_t *d)
+    ecs_world_t *world)
 {
     ecs_entity_t components[23] = {
         ecs_id(Rgb), ecs_id(PbrMaterial), ecs_id(Emissive), ecs_id(TextureTransform),
