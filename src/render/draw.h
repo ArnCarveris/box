@@ -3127,6 +3127,18 @@ bool box_draws_layer(
     const box_draw_layer_t *l,
     const box_render_transform_t *t);
 
+/** Write the fields of the draw of a batch that follow its key: its scene, pipeline, shading
+ * flags, mesh, textures and sampler wrap.
+ *
+ * @param d The state
+ * @param b The batch
+ * @param out The draw
+ */
+void box_draws_batch_record(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    box_render_batch_t *out);
+
 /** Write the texture handles and the sampler wrap of a batch into its draw.
  *
  * @param d The state
@@ -3195,14 +3207,6 @@ void box_draws_batch_blend(
 ecs_entity_t box_draws_blend_owner(
     const ecs_world_t *world,
     ecs_entity_t e,
-    const box_draw_key_t *key);
-
-/** Hash the TextureLayers of a batch key, 0 without layers.
- *
- * @param key The key
- * @return The hash
- */
-uint64_t box_draws_layers_hash(
     const box_draw_key_t *key);
 
 /** Check whether a batch key has TextureLayers: a layer entity in some slot.

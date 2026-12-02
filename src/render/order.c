@@ -540,16 +540,7 @@ void box_draws_send_ordered(
 
             box_render_batch_t *out = box_render_packet_batch(p);
             out->view = v;
-            out->scene = b->key.scene;
-            out->pipeline = b->key.pipeline;
-            out->blend = b->key.blend;
-            out->back_face = b->key.back_face;
-            out->shadow = false;
-            out->box_shadow = b->key.box_shadow;
-            out->slice = b->key.slice;
-            out->polygon = b->key.polygon;
-            out->mesh = b->key.mesh;
-            box_draws_batch_textures(d, b, out);
+            box_draws_batch_record(d, b, out);
             out->instances = box_draws_store_handle(box_draws_batch_store(d, b), b->page,
                 BOX_RENDER_STREAM_TRANSFORM);
             out->first_instance = b->first + run->first;

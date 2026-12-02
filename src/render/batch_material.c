@@ -1394,18 +1394,6 @@ done:
     return;
 }
 
-uint64_t box_draws_layers_hash(
-    const box_draw_key_t *key)
-{
-    uint64_t h = 0;
-    int32_t k;
-    for (k = 0; k < BOX_RENDER_LAYERS; k ++) {
-        h = (h ^ (h >> 31)) * 0x9E3779B97F4A7C15ull + key->layers[k];
-    }
-
-    return h;
-}
-
 bool box_draws_key_layered(
     const box_draw_key_t *key)
 {
@@ -1460,6 +1448,33 @@ void box_draws_batch_layers(
     out->layers = offset;
 done:
     return;
+}
+
+void box_draws_batch_record(
+    const box_render_draws_t *d,
+    const box_draw_batch_t *b,
+    box_render_batch_t *out)
+{
+    out->scene = b->key.scene;
+    out->pipeline = b->key.pipeline;
+    out->features = b->key.features;
+    out->blend = b->key.blend;
+    out->back_face = b->key.back_face;
+    out->cutout = b->key.cutout;
+    out->transmissive = b->key.transmissive;
+    out->water = b->key.water;
+    out->shadow = b->key.shadow;
+    out->fixture = b->key.fixture;
+    out->bake = b->key.bake;
+    out->surface = b->key.surface;
+    out->box_shadow = b->key.box_shadow;
+    out->slice = b->key.slice;
+    out->polygon = b->key.polygon;
+    out->wind = b->key.wind || b->key.skin;
+    out->wind_reach = b->key.wind ? b->wind_reach : 0.0f;
+    ecs_os_memcpy_n(out->range, b->key.range, float, 3);
+    out->mesh = b->key.mesh;
+    box_draws_batch_textures(d, b, out);
 }
 
 void box_draws_batch_textures(
