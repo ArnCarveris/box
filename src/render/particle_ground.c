@@ -9,11 +9,11 @@
 
 const ParticleCollision* box_render_particles_collision(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const ParticleCollision *collision,
     const WorldTransform *transform,
     ParticleCollision *buf)
 {
-    const ParticleCollision *result = ecs_get(world, e, ParticleCollision);
+    const ParticleCollision *result = collision;
     double y = 0;
     if (result && result->ground && result->terrain && ecs_is_alive(world, result->terrain) &&
         box_terrain_ground(world, result->terrain, transform->position[0],
@@ -42,11 +42,10 @@ static bool box_particles_terrain_sampled(
 
 void box_render_particles_sampled(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const ParticleCollision *collision,
     const ParticleEmitter *emitter,
     box_render_particle_pool_t *entry)
 {
-    const ParticleCollision *collision = ecs_get(world, e, ParticleCollision);
     ecs_entity_t terrain = 0;
     uint32_t flags = 0;
     if (emitter->local) {

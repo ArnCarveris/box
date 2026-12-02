@@ -140,14 +140,23 @@ typedef struct box_particle_table_t {
 /** A burst of the frame and the emitter whose pool it spawns into */
 typedef struct box_particle_burst_t {
     ecs_entity_t emitter;   /**< Nearest ParticleEmitter at or above the burst */
-    ParticleBurst burst;    /**< The burst values */
+    const ParticleBurst *burst; /**< The burst values, in the storage of the burst */
 } box_particle_burst_t;
+
+/** The values every emitter of a frame reads, read once per frame */
+typedef struct box_particle_frame_t {
+    double origin[3];       /**< Render origin of the frame */
+    float delta;            /**< Seconds of the frame */
+    uint32_t delta_us;      /**< Microseconds of the frame */
+    const ParticleForces *forces; /**< The ParticleForces singleton, NULL for none */
+    box_render_wind_t wind; /**< The Wind of the frame (box_render_wind_frame) */
+} box_particle_frame_t;
 
 /** Main thread state of the particle extract */
 typedef struct box_render_particles_t {
     ecs_query_t *emitters;  /**< ParticleEmitter, WorldTransform, Scene(self|up), Playback,
-                             *   Curves, Appearance, ParticleLight, Point and SpotLight(self)
-                             *   and ParticleTimeline, NULL without box.particle */
+                             *   Curves, Appearance, ParticleLight, Point and SpotLight(self),
+                             *   Timeline, Motion, Forces, Collision; NULL without box.particle */
     ecs_query_t *burst_query; /**< ParticleBurst and ParticleEmitter(self|up), NULL without
                              *   box.particle */
     ecs_vec_t bursts;       /**< box_particle_burst_t of the frame, sorted by emitter */
@@ -768,7 +777,7 @@ static void box_particles_bursts_collect(
         for (i = 0; i < it.count; i ++) {
             box_particle_burst_t *b = ecs_vec_append_t(NULL, &s->bursts, box_particle_burst_t);
             b->emitter = src ? src : it.entities[i];
-            b->burst = bursts[i];
+            b->burst = &bursts[i];
         }
     }
 
@@ -808,7 +817,7 @@ static double box_particles_bursts_owed(
     }
 
     for (; lo < ecs_vec_count(&s->bursts) && bursts[lo].emitter == e; lo ++) {
-        const ParticleBurst *b = &bursts[lo].burst;
+        const ParticleBurst *b = bursts[lo].burst;
         if (b->count > 0) {
             result += (double)b->count * (double)box_particles_burst_fires(b, t0, t1, first);
         }
@@ -879,6 +888,7 @@ static void box_particles_forces_add(
  * the emitter names and of the emitter entity, each source counted once.
  *
  * @param world The world
+ * @param f The values of the frame, with the forces of the world singleton
  * @param e The emitter
  * @param named The entity ParticleEmitter.forces names, 0 for none
  * @param own The ParticleForces of the emitter entity, NULL for none or when the emitter is
@@ -887,6 +897,7 @@ static void box_particles_forces_add(
  */
 static void box_particles_forces(
     const ecs_world_t *world,
+    const box_particle_frame_t *f,
     ecs_entity_t e,
     ecs_entity_t named,
     const ParticleForces *own,
@@ -895,7 +906,7 @@ static void box_particles_forces(
     ecs_entity_t singleton = ecs_id(ParticleForces);
     ecs_os_memset_t(out, 0, ParticleForces);
     out->turbulence_scale = 1.0f;
-    box_particles_forces_add(ecs_get(world, singleton, ParticleForces), out);
+    box_particles_forces_add(f->forces, out);
     if (named && named != singleton && named != e && ecs_is_alive(world, named)) {
         box_particles_forces_add(ecs_get(world, named, ParticleForces), out);
     }
@@ -910,16 +921,15 @@ static void box_particles_forces(
  * Without a share, a Wind or a speed every one of them is 0 and the integrate pass leaves the
  * wind of the particles as it is.
  *
- * @param world The world
+ * @param wind The Wind of the frame
  * @param share ParticleForces.global_wind summed over the sources, times the world scale
  * @param out The block
  */
 static void box_particles_block_wind(
-    const ecs_world_t *world,
+    const box_render_wind_t *wind,
     float share,
     box_render_particle_block_t *out)
 {
-    box_render_wind_t wind;
     glm_vec3_zero(out->global_wind);
     out->turbulence[3] = 0.0f;
     out->wander[3] = 0.0f;
@@ -928,17 +938,16 @@ static void box_particles_block_wind(
         goto done;
     }
 
-    box_render_wind_frame(world, &wind);
-    if (!(wind.speed > 0.0f)) {
+    if (!(wind->speed > 0.0f)) {
         goto done;
     }
 
-    out->global_wind[0] = wind.direction[0] * wind.speed * share;
-    out->global_wind[1] = wind.direction[1] * wind.speed * share;
-    out->global_wind[2] = wind.gust;
-    out->turbulence[3] = wind.frequency;
-    out->wander[3] = wind.offset[0];
-    out->inherit[3] = wind.offset[1];
+    out->global_wind[0] = wind->direction[0] * wind->speed * share;
+    out->global_wind[1] = wind->direction[1] * wind->speed * share;
+    out->global_wind[2] = wind->gust;
+    out->turbulence[3] = wind->frequency;
+    out->wander[3] = wind->offset[0];
+    out->inherit[3] = wind->offset[1];
 done:
     return;
 }
@@ -958,7 +967,7 @@ done:
  *              field, so a scaled emitter moves a scaled copy of its particles; the drag is a
  *              rate and stays; turbulence z hands it to the curves of ParticleMotion
  * @param moves Whether the integrate pass moves particles in this frame
- * @param world The world, whose Wind singleton the global wind reads
+ * @param f The values of the frame, with its render origin and Wind
  * @param out The block, its seed and its seconds of the frame written
  */
 static void box_particles_block_forces(
@@ -967,7 +976,7 @@ static void box_particles_block_forces(
     const ParticleForces *forces,
     float scale,
     bool moves,
-    const ecs_world_t *world,
+    const box_particle_frame_t *f,
     box_render_particle_block_t *out)
 {
     float phase[3], frequency = scale > 0 ? forces->turbulence_scale / scale : 0.0f;
@@ -984,10 +993,9 @@ static void box_particles_block_forces(
     out->turbulence[0] = forces->turbulence * scale;
     out->turbulence[1] = frequency;
     out->turbulence[2] = scale;
-    double origin[3], frame[3];
-    box_render_origin(world, origin);
+    double frame[3];
     for (c = 0; c < 3; c ++) {
-        frame[c] = pool->frame[c] - origin[c];
+        frame[c] = pool->frame[c] - f->origin[c];
     }
 
     box_particle_phase(out->seed, phase);
@@ -997,7 +1005,7 @@ static void box_particles_block_forces(
         pool->frame[c] += moves ? (double)out->drift[c] * (double)out->acceleration[3] : 0.0;
     }
 
-    box_particles_block_wind(world, forces->global_wind * scale, out);
+    box_particles_block_wind(&f->wind, forces->global_wind * scale, out);
 }
 
 /** Write the parameters of an emitter for this frame but its forces.
@@ -1344,10 +1352,13 @@ static void box_particles_light_write(
  * @param world The world
  * @param s The state
  * @param p The packet
+ * @param f The values of the frame
  * @param e The emitter
  * @param emitter The emitter values
  * @param transform Its world transform
  * @param scene Its scene
+ * @param own Its ParticleForces, NULL for none or when the emitter is the singleton
+ * @param collision Its ParticleCollision, NULL for none
  * @param playback Its playback control, NULL to play; receives the clock and a cleared reset
  * @param curves Its ParticleCurves, NULL for none
  * @param timeline Its ParticleTimeline, NULL for none
@@ -1360,10 +1371,13 @@ static void box_particles_emitter(
     ecs_world_t *world,
     box_render_particles_t *s,
     box_render_packet_t *p,
+    const box_particle_frame_t *f,
     ecs_entity_t e,
     const ParticleEmitter *emitter,
     const WorldTransform *transform,
     ecs_entity_t scene,
+    const ParticleForces *own,
+    const ParticleCollision *collision,
     ParticlePlayback *playback,
     const ParticleCurves *curves,
     const ParticleTimeline *timeline,
@@ -1374,13 +1388,12 @@ static void box_particles_emitter(
 {
     bool card = look && look->shape == ParticleCard;
     int32_t limit = card ? BOX_PARTICLE_MAX / 2 : BOX_PARTICLE_MAX;
-    double origin[3];
-    box_render_origin(world, origin);
+    const double *origin = f->origin;
     int32_t max = emitter->max > limit ? limit : emitter->max;
     box_particle_pool_t *pool = ecs_map_get_deref(&s->by_entity, box_particle_pool_t, e);
     uint32_t life_min = box_particle_us(emitter->lifetime.min);
     uint32_t life_max = box_particle_us(emitter->lifetime.max);
-    uint32_t first, count = 0, slots = 0, delta_us = box_particle_us(p->delta), age_us;
+    uint32_t first, count = 0, slots = 0, delta_us = f->delta_us, age_us;
     PlaybackState state = playback ? playback->state : ParticlePlaying;
     bool reset = playback && playback->reset;
     uint64_t time = 0;
@@ -1448,7 +1461,7 @@ static void box_particles_emitter(
         pool->faded = 0;
     }
 
-    box_particles_velocity(pool, transform, p->delta, velocity);
+    box_particles_velocity(pool, transform, f->delta, velocity);
     age_us = reset || state == ParticlePaused ? 0 : delta_us;
     pool->clock += age_us;
     box_particles_retire(pool);
@@ -1458,7 +1471,7 @@ static void box_particles_emitter(
         uint64_t t0 = pool->time;
         pool->time += delta_us;
         count = box_particles_owed(pool, emitter,
-            box_particle_timeline_seconds(timeline, t0, pool->time, p->delta),
+            box_particle_timeline_seconds(timeline, t0, pool->time, f->delta),
             box_particles_bursts_owed(s, e, t0, pool->time, !pool->started));
         pool->started = true;
     }
@@ -1489,11 +1502,8 @@ static void box_particles_emitter(
     entry->table = pool->table ? BOX_RENDER_BUFFER_PARTICLE_TABLE_FIRST : 0;
     entry->slots = slots;
     entry->texture = box_particles_texture(world, look);
-    const ParticleForces *own = e != ecs_id(ParticleForces)
-        ? ecs_get(world, e, ParticleForces)
-        : NULL;
     ParticleForces forces;
-    box_particles_forces(world, e, emitter->forces, own, &forces);
+    box_particles_forces(world, f, e, emitter->forces, own, &forces);
     glm_vec3_scale(velocity, emitter->inherit_velocity, velocity);
     if (emitter->local) {
         glm_vec3_zero(velocity);
@@ -1504,16 +1514,15 @@ static void box_particles_emitter(
     glm_vec3_scale(ECS_CONST_CAST(float*, emitter->acceleration), scale, acceleration);
     ParticleCollision ground;
     box_particles_block(emitter, transform, origin,
-        box_render_particles_collision(world, e, transform, &ground), velocity,
-        age_us ? p->delta : 0.0f, scale, &entry->block);
+        box_render_particles_collision(world, collision, transform, &ground), velocity,
+        age_us ? f->delta : 0.0f, scale, &entry->block);
     if (timeline) {
         float speed = box_particle_timeline_speed(timeline, pool->time);
         entry->block.speed[0] *= speed;
         entry->block.speed[1] *= speed;
     }
 
-    box_particles_block_forces(pool, acceleration, &forces, scale, moves, world,
-        &entry->block);
+    box_particles_block_forces(pool, acceleration, &forces, scale, moves, f, &entry->block);
     if (curves || motion || pool->curved) {
         box_particle_rows_update(&s->curves, &pool->curves, curves);
         box_particle_rows_motion_update(&s->curves, &pool->motion, motion);
@@ -1522,7 +1531,7 @@ static void box_particles_emitter(
 
     box_particles_block_look(look, pool, scale, &entry->block);
     entry->block.local = emitter->local ? 1u : 0u;
-    box_render_particles_sampled(world, e, emitter, entry);
+    box_render_particles_sampled(world, collision, emitter, entry);
     entry->curves = pool->curved && (box_particle_rows_used(&pool->curves) ||
         box_particle_rows_motion_used(&pool->motion))
         ? BOX_RENDER_BUFFER_PARTICLE_CURVES
@@ -1574,6 +1583,7 @@ done:
  *
  * @param world The world
  * @param p The packet
+ * @param f The values of the frame
  * @param pool The lingering pool
  * @param stats Receives its counts
  * @return Whether particles live on, else the pool is to be freed
@@ -1581,12 +1591,12 @@ done:
 static bool box_particles_linger(
     const ecs_world_t *world,
     box_render_packet_t *p,
+    const box_particle_frame_t *f,
     box_particle_pool_t *pool,
     ParticleStats *stats)
 {
     ParticleForces forces;
-    uint32_t delta_us = box_particle_us(p->delta), slots = 0;
-    double origin[3];
+    uint32_t delta_us = f->delta_us, slots = 0;
     bool result = false;
     pool->clock += delta_us;
     box_particles_retire(pool);
@@ -1598,15 +1608,14 @@ static bool box_particles_linger(
     box_render_particle_pool_t *entry = ecs_vec_append_t(
         NULL, &p->particles, box_render_particle_pool_t);
     *entry = pool->entry;
-    box_render_origin(world, origin);
-    box_particles_block_shift(pool, origin, &entry->block);
+    box_particles_block_shift(pool, f->origin, &entry->block);
     entry->clear = false;
     entry->slots = slots;
-    entry->block.acceleration[3] = delta_us ? p->delta : 0.0f;
-    box_particles_forces(world, pool->entity, pool->forces, pool->has_own ? &pool->own : NULL,
-        &forces);
+    entry->block.acceleration[3] = delta_us ? f->delta : 0.0f;
+    box_particles_forces(world, f, pool->entity, pool->forces,
+        pool->has_own ? &pool->own : NULL, &forces);
     box_particles_block_forces(pool, pool->acceleration, &forces, pool->scale,
-        pool->live != 0, world, &entry->block);
+        pool->live != 0, f, &entry->block);
     entry->block.count = 0;
     entry->block.first = pool->next;
     entry->block.used = pool->used;
@@ -1652,6 +1661,7 @@ static void BoxRenderExtractParticles(
     box_render_particles_t *s = it->ctx;
     ecs_world_t *world = it->world;
     box_render_packet_t *p = NULL;
+    box_particle_frame_t frame;
     ParticleStats stats = {0};
     int32_t i;
     if (!s->emitters) {
@@ -1659,6 +1669,11 @@ static void BoxRenderExtractParticles(
     }
 
     p = box_render_packet(world);
+    box_render_origin(world, frame.origin);
+    box_render_wind_frame(world, &frame.wind);
+    frame.delta = p->delta;
+    frame.delta_us = box_particle_us(p->delta);
+    frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
     if (p->generation != s->generation) {
         box_particles_reset_backend(s);
         s->generation = p->generation;
@@ -1681,6 +1696,10 @@ static void BoxRenderExtractParticles(
         SpotLight *spots = ecs_field(&qit, SpotLight, 8);
         const ParticleTimeline *timelines = ecs_field(&qit, ParticleTimeline, 9);
         const ParticleMotion *motions = ecs_field(&qit, ParticleMotion, 10);
+        const ParticleForces *forces = ecs_field(&qit, ParticleForces, 11);
+        const ParticleCollision *collisions = ecs_field(&qit, ParticleCollision, 12);
+        bool forces_shared = forces && !ecs_field_is_self(&qit, 11);
+        bool collisions_shared = collisions && !ecs_field_is_self(&qit, 12);
         bool lights_shared = lights && !ecs_field_is_self(&qit, 6);
         bool shared = !ecs_field_is_self(&qit, 1);
         bool curves_shared = curves && !ecs_field_is_self(&qit, 4);
@@ -1698,8 +1717,12 @@ static void BoxRenderExtractParticles(
                 .spot = spots ? &spots[i] : NULL
             };
             stats.emitters ++;
-            box_particles_emitter(world, s, p, qit.entities[i], &emitters[i], t,
-                box_view_scene_field(&qit, 2, i), playbacks ? &playbacks[i] : NULL,
+            box_particles_emitter(world, s, p, &frame, qit.entities[i], &emitters[i], t,
+                box_view_scene_field(&qit, 2, i),
+                forces && qit.entities[i] != ecs_id(ParticleForces)
+                    ? &forces[forces_shared ? 0 : i] : NULL,
+                collisions ? &collisions[collisions_shared ? 0 : i] : NULL,
+                playbacks ? &playbacks[i] : NULL,
                 curves ? &curves[curves_shared ? 0 : i] : NULL,
                 timelines ? &timelines[timelines_shared ? 0 : i] : NULL,
                 motions ? &motions[motions_shared ? 0 : i] : NULL,
@@ -1731,7 +1754,7 @@ static void BoxRenderExtractParticles(
             pool->lingering = true;
         }
 
-        if (!box_particles_linger(world, p, pool, &stats)) {
+        if (!box_particles_linger(world, p, &frame, pool, &stats)) {
             box_particles_pool_free(s, p, i);
         }
     }
@@ -1858,7 +1881,9 @@ void box_render_particles_import(
                     .oper = EcsOptional
                 },
                 { .id = ecs_id(ParticleTimeline), .inout = EcsIn, .oper = EcsOptional },
-                { .id = ecs_id(ParticleMotion), .inout = EcsIn, .oper = EcsOptional }
+                { .id = ecs_id(ParticleMotion), .inout = EcsIn, .oper = EcsOptional },
+                { .id = ecs_id(ParticleForces), .inout = EcsIn, .oper = EcsOptional },
+                { .id = ecs_id(ParticleCollision), .inout = EcsIn, .oper = EcsOptional }
             },
             .cache_kind = EcsQueryCacheAuto
         });

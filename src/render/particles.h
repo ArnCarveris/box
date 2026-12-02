@@ -234,14 +234,14 @@ const float* box_render_particles_curve_table(
  * emitter where the terrain is resident there.
  *
  * @param world The world
- * @param e The emitter
+ * @param collision The ParticleCollision of the emitter, NULL for none
  * @param transform World transform of the emitter
  * @param buf Holds the collision with the height of the terrain
  * @return The collision, NULL for none
  */
 const ParticleCollision* box_render_particles_collision(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const ParticleCollision *collision,
     const WorldTransform *transform,
     ParticleCollision *buf);
 
@@ -250,13 +250,13 @@ const ParticleCollision* box_render_particles_collision(
  * which its particles collide with one by one.
  *
  * @param world The world
- * @param e The emitter
+ * @param collision The ParticleCollision of the emitter, NULL for none
  * @param emitter Its values
  * @param entry The pool of the packet, receives the terrain and the flags of its block
  */
 void box_render_particles_sampled(
     const ecs_world_t *world,
-    ecs_entity_t e,
+    const ParticleCollision *collision,
     const ParticleEmitter *emitter,
     box_render_particle_pool_t *entry);
 
