@@ -17,16 +17,19 @@
 #include <math.h>
 #include <string.h>
 
-/** The state of the spectrum of a WaterSpectrum the extract keeps between frames */
-typedef struct box_spectrum_state_t {
+/** Private component of a WaterSpectrum with the state of its spectrum between frames, added
+ * with it and inherited with it */
+typedef struct RenderWaterSpectrum {
     box_render_water_spectrum_t params; /**< The parameters of its initial spectrum */
     uint32_t revision;      /**< Revision of params */
     float height_scale;     /**< One over twice the standard deviation of its height */
     double frame[2];        /**< World XZ offset of the water frame, wrapped to its largest
                              *   tile */
     int64_t moved;          /**< Extract frame that moved the water frame last */
-    int64_t seen;           /**< Extract frame that saw it last */
-} box_spectrum_state_t;
+    int64_t seen;           /**< Extract frame that saw it last, 0 for none */
+} RenderWaterSpectrum;
+
+static ECS_COMPONENT_DECLARE(RenderWaterSpectrum);
 
 /** A scene and the owner of the WaterSpectrum it binds this frame */
 typedef struct box_spectrum_scene_t {
@@ -36,8 +39,7 @@ typedef struct box_spectrum_scene_t {
 
 /** The state of the spectrum extract */
 typedef struct box_render_spectrum_state_t {
-    ecs_query_t *spectra;   /**< WaterSpectrum with Water and their scene */
-    ecs_map_t by_water;     /**< Owner of a WaterSpectrum to box_spectrum_state_t* */
+    ecs_query_t *spectra;   /**< WaterSpectrum with Water, their scene and record */
     ecs_vec_t scenes;       /**< box_spectrum_scene_t, scratch: the scenes of this frame */
     uint32_t revisions;     /**< Revisions handed out, so a new spectrum never reuses one */
     int64_t frame;          /**< Frames extracted */
@@ -223,13 +225,15 @@ bool box_render_spectrum_revision(
     uint32_t *out)
 {
     const box_render_spectrum_state_t *l = box_spectrum_state(world);
-    const box_spectrum_state_t *st = l
-        ? ecs_map_get_deref(&l->by_water, box_spectrum_state_t, water) : NULL;
-    if (st) {
+    const RenderWaterSpectrum *st = l && ecs_is_alive(world, water) &&
+        ecs_owns(world, water, RenderWaterSpectrum)
+        ? ecs_get(world, water, RenderWaterSpectrum) : NULL;
+    bool result = st && st->seen && st->seen == l->frame;
+    if (result) {
         *out = st->revision;
     }
 
-    return st != NULL;
+    return result;
 }
 
 /** Find the owner of the WaterSpectrum a scene binds this frame, and remember the scene with an
@@ -263,11 +267,13 @@ static ecs_entity_t box_spectrum_scene(
     return result;
 }
 
-/** Update the state of the spectrum of an owner for the frame and append its record.
+/** Update the state of the spectrum of an owner for the frame and append its record. A state
+ * that was not seen in the previous frame starts over.
  *
  * @param world The world
  * @param p The packet
  * @param l The state of the extract
+ * @param st The state of the spectrum of the owner
  * @param water The owner of the WaterSpectrum
  * @param spectrum The component
  * @param shape The Water shape whose WaterFlow moves the water frame
@@ -277,6 +283,7 @@ static void box_spectrum_append(
     ecs_world_t *world,
     box_render_packet_t *p,
     box_render_spectrum_state_t *l,
+    RenderWaterSpectrum *st,
     ecs_entity_t water,
     const WaterSpectrum *spectrum,
     ecs_entity_t shape,
@@ -288,11 +295,9 @@ static void box_spectrum_append(
     ecs_os_memset_t(&params, 0, box_render_water_spectrum_t);
     box_render_spectrum_params(spectrum, &params);
 
-    box_spectrum_state_t **slot = (box_spectrum_state_t**)ecs_map_ensure(&l->by_water, water);
-    box_spectrum_state_t *st = *slot;
-    bool fresh = st == NULL;
+    bool fresh = !st->seen || (st->seen != l->frame && st->seen != l->frame - 1);
     if (fresh) {
-        st = *slot = ecs_os_calloc_t(box_spectrum_state_t);
+        ecs_os_memset_t(st, 0, RenderWaterSpectrum);
         st->moved = l->frame - 1;
     }
 
@@ -351,7 +356,8 @@ static void BoxRenderExtractSpectrum(
     ecs_iter_t qit = ecs_query_iter(world, l->spectra);
     while (ecs_query_next(&qit)) {
         const WaterSpectrum *spectra = ecs_field(&qit, WaterSpectrum, 0);
-        bool self = ecs_field_is_self(&qit, 0);
+        RenderWaterSpectrum *states = ecs_field(&qit, RenderWaterSpectrum, 3);
+        bool self = ecs_field_is_self(&qit, 0), state_self = ecs_field_is_self(&qit, 3);
         for (i = 0; i < qit.count; i ++) {
             const WaterSpectrum *s = self ? &spectra[i] : spectra;
             ecs_entity_t water = self ? qit.entities[i] : ecs_field_src(&qit, 0);
@@ -382,20 +388,36 @@ static void BoxRenderExtractSpectrum(
             }
 
             if (!appended) {
-                box_spectrum_append(world, p, l, water, s, qit.entities[i], scene);
+                RenderWaterSpectrum scratch = {0};
+                RenderWaterSpectrum *st = &scratch;
+                if (states) {
+                    st = state_self ? &states[i] : states;
+                } else {
+                    ecs_add(it->stage, water, RenderWaterSpectrum);
+                }
+
+                box_spectrum_append(world, p, l, st, water, s, qit.entities[i], scene);
             }
         }
     }
+}
 
-    ecs_map_iter_t mit = ecs_map_iter(&l->by_water);
-    while (ecs_map_next(&mit)) {
-        box_spectrum_state_t *st = ecs_map_ptr(&mit);
-        if (st->seen != l->frame) {
-            ecs_os_free(st);
-            ecs_map_remove(&l->by_water, ecs_map_key(&mit));
-            mit = ecs_map_iter(&l->by_water);
-        }
-    }
+/** Give the copy of a spectrum record no state, so the copy starts its own spectrum.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_spectrum_state_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderWaterSpectrum));
 }
 
 /** Free the state of the spectrum extract.
@@ -406,12 +428,6 @@ static void box_spectrum_free(
     void *ctx)
 {
     box_render_spectrum_state_t *l = ctx;
-    ecs_map_iter_t it = ecs_map_iter(&l->by_water);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&l->by_water);
     ecs_vec_fini_t(NULL, &l->scenes, box_spectrum_scene_t);
     ecs_os_free(l);
 }
@@ -420,8 +436,14 @@ void box_render_water_spectrum_init(
     ecs_world_t *world)
 {
     box_render_spectrum_state_t *l = ecs_os_calloc_t(box_render_spectrum_state_t);
-    ecs_map_init(&l->by_water, NULL);
     ecs_vec_init_t(NULL, &l->scenes, box_spectrum_scene_t, 0);
+    ECS_COMPONENT_DEFINE(world, RenderWaterSpectrum);
+    ecs_set_hooks(world, RenderWaterSpectrum, {
+        .ctor = flecs_default_ctor,
+        .copy = box_spectrum_state_copy
+    });
+    ecs_add_pair(world, ecs_id(RenderWaterSpectrum), EcsOnInstantiate, EcsInherit);
+    box_types_status(world, ecs_id(WaterSpectrum), ecs_id(RenderWaterSpectrum));
     l->spectra = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "WaterSpectra" }),
         .terms = {
@@ -433,7 +455,8 @@ void box_render_water_spectrum_init(
                 .trav = EcsChildOf,
                 .inout = EcsInOutNone,
                 .oper = EcsOptional
-            }
+            },
+            { .id = ecs_id(RenderWaterSpectrum), .inout = EcsInOut, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
