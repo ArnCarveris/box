@@ -219,6 +219,23 @@ void box_transform_mul(
     out->position[2] = position[2];
 }
 
+void box_transform_inverse(
+    const WorldTransform *t,
+    WorldTransform *out)
+{
+    mat3 m;
+    dvec3 position;
+    int32_t i;
+    glm_mat3_inv(ECS_CONST_CAST(vec3*, t->basis), m);
+    for (i = 0; i < 3; i ++) {
+        position[i] = -((double)m[0][i] * t->position[0] + (double)m[1][i] * t->position[1] +
+            (double)m[2][i] * t->position[2]);
+    }
+
+    glm_mat3_copy(m, out->basis);
+    box_dvec3_copy(position, out->position);
+}
+
 bool box_transform_equal(
     const WorldTransform *a,
     const WorldTransform *b)

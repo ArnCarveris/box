@@ -47,8 +47,8 @@ typedef struct layout_node_t {
     int arrange_state;             /**< 0 unsolved, 1 solving, 2 solved */
     int intrinsic_state;           /**< 0 unsolved, 1 solving, 2 solved */
     int basis_state;               /**< 0 unsolved, 1 solving, 2 solved */
-    mat4 pose;                     /**< Solved world transform */
-    mat4 basis;                    /**< Solved world orientation and scale, no translation */
+    WorldTransform pose;           /**< Solved world transform */
+    mat3 basis;                    /**< Solved world orientation and scale */
     vec3 min;                      /**< Minimum of the resolved bounds */
     vec3 max;                      /**< Maximum of the resolved bounds */
     vec3 intrinsic_min;            /**< Minimum of the bounds before fitting */

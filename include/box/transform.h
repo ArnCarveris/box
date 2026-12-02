@@ -237,6 +237,16 @@ void box_transform_mul(
     const WorldTransform *local,
     WorldTransform *out);
 
+/** Invert a transform, the translation in f64, so that box_transform_mul of the inverse and a
+ * nearby transform gives a precise relative transform anywhere in a large world.
+ *
+ * @param t The transform, its basis not singular
+ * @param out Receives the inverse, may be t
+ */
+void box_transform_inverse(
+    const WorldTransform *t,
+    WorldTransform *out);
+
 /** Test whether two transforms are the same bit for bit, without their padding.
  *
  * @param a A transform

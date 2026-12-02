@@ -399,29 +399,31 @@ int32_t box_spatial_layout_children(
 static void authored_local(
     ecs_world_t *world,
     ecs_entity_t e,
-    mat4 local)
+    WorldTransform *local)
 {
     const Position *p = ecs_get(world, e, Position);
-    const Rotation *r = ecs_get(world, e, Rotation);
-    const Scale *s = ecs_get(world, e, Scale);
-    glm_mat4_identity(local);
-    if (r) {
-        glm_euler_yxz((vec3){r->x, r->y, r->z}, local);
-    }
+    box_transform_local(p ? p : &(Position){0}, ecs_get(world, e, Rotation),
+        ecs_get(world, e, Scale), local);
+}
 
-    if (s) {
-        glm_scale(local, (vec3){s->x, s->y, s->z});
-    }
-
-    if (p) {
-        glm_vec3_copy((vec3){(float)p->x, (float)p->y, (float)p->z}, local[3]);
-    }
+/** Compute the basis of Euler angles, applied as box_transform_local applies a Rotation.
+ *
+ * @param angles The angles
+ * @param out Receives the basis
+ */
+static void euler_basis(
+    const vec3 angles,
+    mat3 out)
+{
+    mat4 m;
+    glm_euler_yxz(ECS_CONST_CAST(float *, angles), m);
+    glm_mat4_pick3(m, out);
 }
 
 static bool pose(layout_ctx_t *ctx, layout_node_t *n);
 static bool bounds(layout_ctx_t *ctx, layout_node_t *n);
 static bool arrange(layout_ctx_t *ctx, layout_node_t *n);
-static bool basis(layout_ctx_t *ctx, layout_node_t *n, mat4 result);
+static bool basis(layout_ctx_t *ctx, layout_node_t *n, mat3 result);
 static bool intrinsic_bounds(layout_ctx_t *ctx, layout_node_t *n);
 
 /** Get the node of the target of a layout rule, failing when the target is not alive.
@@ -512,10 +514,10 @@ static bool intrinsic_bounds_solve(
                     continue;
                 }
 
-                mat4 local;
+                WorldTransform local;
                 vec3 min, max;
-                authored_local(ctx->world, c->entity, local);
-                box_transform_bounds_mat4(local, c->intrinsic_min, c->intrinsic_max, min, max);
+                authored_local(ctx->world, c->entity, &local);
+                box_transform_bounds(&local, c->intrinsic_min, c->intrinsic_max, min, max);
                 glm_vec3_minv(n->intrinsic_min, min, n->intrinsic_min);
                 glm_vec3_maxv(n->intrinsic_max, max, n->intrinsic_max);
                 n->has_intrinsic = true;
@@ -542,7 +544,7 @@ static bool intrinsic_bounds_solve(
 static bool local_pose(
     layout_ctx_t *ctx,
     layout_node_t *n,
-    mat4 local,
+    WorldTransform *local,
     bool place)
 {
     ecs_world_t *world = ctx->world;
@@ -558,12 +560,12 @@ static bool local_pose(
                 goto error;
             }
 
-            mat4 step;
+            mat3 step;
             vec3 angles, scale;
             glm_vec3_scale(ECS_CONST_CAST(float *, a->rotation_step), (float)instance->index,
                            angles);
-            glm_euler_yxz(angles, step);
-            glm_mat4_mul(local, step, local);
+            euler_basis(angles, step);
+            glm_mat3_mul(local->basis, step, local->basis);
             for (int i = 0; i < 3; i++) {
                 scale[i] = 1 + a->scale_step[i] * instance->index;
             }
@@ -573,8 +575,11 @@ static bool local_pose(
                 goto error;
             }
 
-            glm_scale(local, scale);
-            local[3][axis] += a->spacing * instance->index;
+            for (int i = 0; i < 3; i++) {
+                glm_vec3_scale(local->basis[i], scale[i], local->basis[i]);
+            }
+
+            local->position[axis] += (double)(a->spacing * (float)instance->index);
             n->controlled = true;
         }
     }
@@ -588,7 +593,10 @@ static bool local_pose(
     }
 
     if (place && n->placed) {
-        glm_vec3_add(local[3], n->placement, local[3]);
+        for (int i = 0; i < 3; i++) {
+            local->position[i] += (double)n->placement[i];
+        }
+
         n->controlled = true;
     }
 
@@ -601,12 +609,12 @@ static bool anchor_frame(
     layout_ctx_t *ctx,
     layout_node_t *n,
     SpatialAnchor a,
-    mat4 frame,
+    WorldTransform *frame,
     bool position);
 
 static bool orthonormal(
-    mat4 input,
-    mat4 output);
+    const mat3 input,
+    mat3 output);
 
 /** Compute the world orientation and scale of a node, without translation.
  *
@@ -620,11 +628,11 @@ static bool orthonormal(
 static bool basis_solve(
     layout_ctx_t *ctx,
     layout_node_t *n,
-    mat4 result)
+    mat3 result)
 {
     bool ok = false;
     if (n->basis_state == 2) {
-        glm_mat4_copy(n->basis, result);
+        glm_mat3_copy(n->basis, result);
         ok = !n->error.code;
         goto done;
     }
@@ -635,22 +643,22 @@ static bool basis_solve(
     }
 
     n->basis_state = 1;
-    mat4 local;
-    if (!local_pose(ctx, n, local, false)) {
+    WorldTransform local;
+    if (!local_pose(ctx, n, &local, false)) {
         goto done;
     }
 
     ecs_entity_t parent = ecs_get_parent(ctx->world, n->entity);
     if (parent) {
         layout_node_t *p = box_spatial_layout_node_get(ctx, parent);
-        mat4 parent_basis;
+        mat3 parent_basis;
         if (!require(ctx, n, p, basis(ctx, p, parent_basis))) {
             goto done;
         }
 
-        glm_mat4_mul(parent_basis, local, n->basis);
+        glm_mat3_mul(parent_basis, local.basis, n->basis);
     } else {
-        glm_mat4_copy(local, n->basis);
+        glm_mat3_copy(local.basis, n->basis);
     }
 
     const LayoutOutput *out = ecs_get(ctx->world, n->entity, LayoutOutput);
@@ -658,55 +666,52 @@ static bool basis_solve(
         WorldTransform t_buf;
         const WorldTransform *t = box_transform_world(ctx->world, n->entity, &t_buf);
         if (t) {
-            box_transform_mat4(t, NULL, n->basis);
+            glm_mat3_copy(ECS_CONST_CAST(vec3 *, t->basis), n->basis);
         }
     }
 
     const SpatialAlign *value = ecs_get(ctx->world, n->entity, SpatialAlign);
     if (value) {
         SpatialAlign a = *value;
-        mat4 offset;
-        glm_euler_yxz(a.rotation_offset, offset);
+        mat3 offset;
+        euler_basis(a.rotation_offset, offset);
         if (a.rotation == SpatialMatch) {
             layout_node_t *t;
-            mat4 target, self, other, orientation, inverse;
+            WorldTransform self, other;
+            mat3 target, orientation, inverse;
             if (!target_get(ctx, n, a.target, &t) || !require(ctx, n, t, basis(ctx, t, target))) {
                 goto done;
             }
 
-            if (!anchor_frame(ctx, n, a.self, self, false) ||
-                !require(ctx, n, t, anchor_frame(ctx, t, a.other, other, false))) {
+            if (!anchor_frame(ctx, n, a.self, &self, false) ||
+                !require(ctx, n, t, anchor_frame(ctx, t, a.other, &other, false))) {
                 goto done;
             }
 
-            glm_mat4_mul(target, other, target);
+            glm_mat3_mul(target, other.basis, target);
             if (!orthonormal(target, orientation)) {
                 fail(ctx, n, SpatialZeroBounds, t->entity);
                 goto done;
             }
 
-            glm_mat4_mul(orientation, offset, orientation);
+            glm_mat3_mul(orientation, offset, orientation);
             if (a.self.face || a.self.frame || a.other.face || a.other.frame) {
-                glm_vec4_negate(orientation[0]);
-                glm_vec4_negate(orientation[2]);
+                glm_vec3_negate(orientation[0]);
+                glm_vec3_negate(orientation[2]);
             }
 
-            glm_vec3_zero(self[3]);
-            glm_mat4_inv(self, inverse);
-            glm_mat4_mul(orientation, inverse, orientation);
+            glm_mat3_inv(self.basis, inverse);
+            glm_mat3_mul(orientation, inverse, orientation);
             for (int i = 0; i < 3; i++) {
-                glm_vec4_scale(orientation[i], glm_vec3_norm(n->basis[i]), orientation[i]);
+                glm_vec3_scale(orientation[i], glm_vec3_norm(n->basis[i]), n->basis[i]);
             }
-
-            glm_mat4_copy(orientation, n->basis);
         } else {
-            glm_mat4_mul(n->basis, offset, n->basis);
+            glm_mat3_mul(n->basis, offset, n->basis);
         }
     }
 
-    glm_vec3_zero(n->basis[3]);
     n->basis_state = 2;
-    glm_mat4_copy(n->basis, result);
+    glm_mat3_copy(n->basis, result);
     ok = !n->error.code;
 done:
     return ok;
@@ -762,7 +767,7 @@ static bool bounds_solve(
                 continue;
             }
 
-            mat4 relative;
+            WorldTransform relative;
             const LayoutOutput *output = ecs_get(world, c->entity, LayoutOutput);
             bool manual =
                 ecs_has_id(world, c->entity, ManualTransform) && !(output && output->manual);
@@ -771,20 +776,20 @@ static bool bounds_solve(
                     break;
                 }
 
-                if (fabsf(glm_mat4_det(n->pose)) < EPS) {
+                if (fabsf(glm_mat3_det(n->pose.basis)) < EPS) {
                     fail(ctx, n, SpatialZeroBounds, n->entity);
                     break;
                 }
 
-                mat4 inv;
-                glm_mat4_inv(n->pose, inv);
-                glm_mat4_mul(inv, c->pose, relative);
-            } else if (!require(ctx, n, c, local_pose(ctx, c, relative, true))) {
+                WorldTransform inv;
+                box_transform_inverse(&n->pose, &inv);
+                box_transform_mul(&inv, &c->pose, &relative);
+            } else if (!require(ctx, n, c, local_pose(ctx, c, &relative, true))) {
                 break;
             }
 
             vec3 min, max;
-            box_transform_bounds_mat4(relative, c->min, c->max, min, max);
+            box_transform_bounds(&relative, c->min, c->max, min, max);
             glm_vec3_minv(n->min, min, n->min);
             glm_vec3_maxv(n->max, max, n->max);
             n->has_bounds = true;
@@ -807,7 +812,7 @@ static bool bounds_solve(
             goto done;
         }
 
-        mat4 self_basis, target_basis;
+        mat3 self_basis, target_basis;
         if (!basis(ctx, n, self_basis) || !require(ctx, n, t, basis(ctx, t, target_basis))) {
             goto done;
         }
@@ -881,11 +886,11 @@ static bool anchor_frame(
     layout_ctx_t *ctx,
     layout_node_t *n,
     SpatialAnchor a,
-    mat4 frame,
+    WorldTransform *frame,
     bool position)
 {
     bool ok = false;
-    glm_mat4_identity(frame);
+    *frame = (WorldTransform){.basis = GLM_MAT3_IDENTITY_INIT};
     if (a.frame) {
         use(ctx, a.frame);
         if (!ecs_is_alive(ctx->world, a.frame) ||
@@ -901,8 +906,11 @@ static bool anchor_frame(
             goto done;
         }
 
-        glm_euler_yxz(ECS_CONST_CAST(float *, attachment->rotation), frame);
-        glm_vec3_copy(ECS_CONST_CAST(float *, attachment->position), frame[3]);
+        euler_basis(attachment->rotation, frame->basis);
+        for (int i = 0; i < 3; i++) {
+            frame->position[i] = attachment->position[i];
+        }
+
         ok = true;
         goto done;
     }
@@ -920,7 +928,7 @@ static bool anchor_frame(
         }
 
         if (position) {
-            frame[3][i] = points[i] == SpatialMin   ? n->min[i]
+            frame->position[i] = points[i] == SpatialMin   ? n->min[i]
                           : points[i] == SpatialMax ? n->max[i]
                                                     : (n->min[i] + n->max[i]) * 0.5f;
         }
@@ -966,12 +974,12 @@ static bool anchor_frame(
 
         normal[axis] = sign;
         if (position) {
-            frame[3][axis] = sign > 0 ? n->max[axis] : n->min[axis];
+            frame->position[axis] = sign > 0 ? n->max[axis] : n->min[axis];
         }
 
-        glm_vec3_copy(normal, frame[2]);
-        glm_vec3_cross(up, normal, frame[0]);
-        glm_vec3_copy(up, frame[1]);
+        glm_vec3_copy(normal, frame->basis[2]);
+        glm_vec3_cross(up, normal, frame->basis[0]);
+        glm_vec3_copy(up, frame->basis[1]);
     }
 
     ok = true;
@@ -979,32 +987,32 @@ done:
     return ok;
 }
 
-/** Compute an orthonormal frame from a transform, keeping its Z axis and translation.
+/** Compute an orthonormal basis from a basis, keeping its Z axis.
  *
- * The Z axis is the normal of the XY plane of the transform, and the X axis is projected onto
- * the plane orthogonal to it.
+ * The Z axis is the normal of the XY plane of the basis, and the X axis is projected onto the
+ * plane orthogonal to it.
  *
- * @param input The transform
- * @param output The orthonormal frame
- * @return Whether the transform is not singular
+ * @param input The basis
+ * @param output The orthonormal basis, may not be input
+ * @return Whether the basis is not singular
  */
 static bool orthonormal(
-    mat4 input,
-    mat4 output)
+    const mat3 input,
+    mat3 output)
 {
-    bool ok = !(fabsf(glm_mat4_det(input)) < EPS);
+    mat3 m;
+    glm_mat3_copy(ECS_CONST_CAST(vec3 *, input), m);
+    bool ok = !(fabsf(glm_mat3_det(m)) < EPS);
     if (ok) {
-        mat4 inverse;
-        glm_mat4_inv(input, inverse);
-        glm_mat4_transpose(inverse);
-        glm_mat4_identity(output);
+        mat3 inverse;
+        glm_mat3_inv(m, inverse);
+        glm_mat3_transpose(inverse);
         glm_vec3_copy(inverse[2], output[2]);
         glm_vec3_normalize(output[2]);
-        glm_vec3_copy(input[0], output[0]);
+        glm_vec3_copy(m[0], output[0]);
         glm_vec3_muladds(output[2], -glm_vec3_dot(output[0], output[2]), output[0]);
         glm_vec3_normalize(output[0]);
         glm_vec3_cross(output[2], output[0], output[1]);
-        glm_vec3_copy(input[3], output[3]);
     }
 
     return ok;
@@ -1037,14 +1045,14 @@ static bool pose_solve(
     n->pose_state = 1;
     ecs_world_t *world = ctx->world;
     ecs_entity_t e = n->entity, parent = ecs_get_parent(world, e);
-    mat4 base = GLM_MAT4_IDENTITY_INIT, local;
+    WorldTransform base = {.basis = GLM_MAT3_IDENTITY_INIT}, local;
     if (parent) {
         layout_node_t *p = box_spatial_layout_node_get(ctx, parent);
         if (!require(ctx, n, p, pose(ctx, p))) {
             goto done;
         }
 
-        glm_mat4_copy(p->pose, base);
+        base = p->pose;
         if (ecs_has(world, parent, Distribute)) {
             if (!require(ctx, n, p, arrange(ctx, p))) {
                 goto done;
@@ -1055,11 +1063,11 @@ static bool pose_solve(
     const LayoutOutput *out = ecs_get(world, e, LayoutOutput);
     const SpatialAlign *align = ecs_get(world, e, SpatialAlign);
     const ArrayInstance *instance = ecs_get(world, e, ArrayInstance);
-    if (!local_pose(ctx, n, local, true)) {
+    if (!local_pose(ctx, n, &local, true)) {
         goto done;
     }
 
-    glm_mat4_mul(base, local, n->pose);
+    box_transform_mul(&base, &local, &n->pose);
     if (ecs_has_id(world, e, ManualTransform) && !(out && out->manual)) {
         if (align || n->controlled) {
             fail(ctx, n, SpatialConflictingLayout, e);
@@ -1068,7 +1076,7 @@ static bool pose_solve(
 
         const WorldTransform *manual = ecs_get(world, e, WorldTransform);
         if (manual) {
-            box_transform_mat4(manual, NULL, n->pose);
+            n->pose = *manual;
         }
     }
 
@@ -1092,30 +1100,38 @@ static bool pose_solve(
             goto done;
         }
 
-        mat4 self, other, target, frame;
-        if (!anchor_frame(ctx, n, a.self, self, true) ||
-            !require(ctx, n, t, anchor_frame(ctx, t, a.other, other, true))) {
+        WorldTransform self, other, target, frame;
+        if (!anchor_frame(ctx, n, a.self, &self, true) ||
+            !require(ctx, n, t, anchor_frame(ctx, t, a.other, &other, true))) {
             goto done;
         }
 
-        glm_mat4_mul(t->pose, other, target);
-        if (!orthonormal(target, frame)) {
+        box_transform_mul(&t->pose, &other, &target);
+        if (!orthonormal(target.basis, frame.basis)) {
             fail(ctx, n, SpatialZeroBounds, t->entity);
             goto done;
         }
 
-        if (!basis(ctx, n, n->pose)) {
+        if (!basis(ctx, n, n->pose.basis)) {
             goto done;
         }
 
-        vec3 desired, point;
-        glm_mat4_mulv3(frame, a.offset, 1, desired);
-        glm_mat4_mulv3(n->pose, self[3], 0, point);
-        glm_vec3_sub(desired, point, n->pose[3]);
+        dvec3 desired;
+        vec3 anchor, point;
+        box_dvec3_copy(target.position, frame.position);
+        box_transform_point(&frame, a.offset, desired);
+        for (int i = 0; i < 3; i++) {
+            anchor[i] = (float)self.position[i];
+        }
+
+        glm_mat3_mulv(n->pose.basis, anchor, point);
+        for (int i = 0; i < 3; i++) {
+            n->pose.position[i] = desired[i] - point[i];
+        }
     }
 
-    for (int i = 0; i < 4; i++) {
-        if (!box_spatial_layout_finite3(n->pose[i])) {
+    for (int i = 0; i < 3; i++) {
+        if (!isfinite(n->pose.position[i]) || !box_spatial_layout_finite3(n->pose.basis[i])) {
             fail(ctx, n, SpatialImpossible, e);
             goto done;
         }
@@ -1172,10 +1188,10 @@ static bool arrange_solve(
             break;
         }
 
-        mat4 local;
+        WorldTransform local;
         vec3 min, max;
-        authored_local(ctx->world, c->entity, local);
-        box_transform_bounds_mat4(local, c->min, c->max, min, max);
+        authored_local(ctx->world, c->entity, &local);
+        box_transform_bounds(&local, c->min, c->max, min, max);
         float *range = ecs_vec_get_t(&ctx->extents, float, extent + 2 * i);
         range[0] = min[axis];
         range[1] = max[axis];
@@ -1304,7 +1320,7 @@ static bool intrinsic_bounds(
 static bool basis(
     layout_ctx_t *ctx,
     layout_node_t *n,
-    mat4 result)
+    mat3 result)
 {
     layout_node_t *previous = enter(ctx, n);
     bool ok = basis_solve(ctx, n, result);
@@ -1376,7 +1392,8 @@ static void publish(
         }
 
         WorldTransform transform = {0};
-        box_transform_from_mat4(n->pose, NULL, &transform);
+        box_dvec3_copy(n->pose.position, transform.position);
+        glm_mat3_copy(n->pose.basis, transform.basis);
         box_spatial_layout_set_changed(
             world, e, ecs_id(WorldTransform), sizeof(transform), &transform);
     } else if (out.manual) {
