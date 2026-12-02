@@ -1,0 +1,94 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.layout
+using box.particle
+using box.transition
+using state
+using assets
+
+assets {
+  template WarpTunnel {
+    prop hue: Rgb = {170, 230, 255}
+
+    Position: {0, 0, 0}
+    box.spatial.Ignore
+
+    streaks {
+      Position: {0, 0, 0}
+      Emitter: {
+        max: 2400,
+        rate: warp_phase == 1 ? 1400 : 0,
+        shape: EmitterSphere,
+        radius: 60,
+        direction: {0, 0, 1},
+        spread: 180,
+        speed: {700, 2000},
+        lifetime: {0.35, 0.8},
+        size: {1.2, 3.2},
+        color: {hue.r, hue.g, hue.b},
+        color_variance: {50, 30, 0},
+        opacity: {0.5, 1},
+        seed: 99,
+        linger: true
+      }
+      Forces: {gravity: {0, 0, 0}}
+      Appearance: {shape: Circle, blend: Additive, stretch: 0.09}
+      Curves: {
+        opacity: {keys: [{0, 0}, {0.25, 1}, {1, 0}]}
+        size: {keys: [{0, 0.4}, {1, 1.4}]}
+      }
+    }
+
+    for i in 0..7 {
+      Shock "ring_{i}"(hue: hue, size: 1500, delay: i * 0.13, time: 0.9, z: 1)
+    }
+
+    Pop core(hue: hue, size: 900, delay: 0.7)
+  }
+
+  template WarpFlash {
+    const a = warp_phase == 1 ? 0.7 : 0
+
+    Position: {0, 0, -5}
+    Rect: {4000, 4000}
+    Rgb: {120, 200, 255}
+    BlendMode: Additive
+    Opacity: {a}
+    Transition: [Opacity: {duration: warp_phase == 1 ? 1.05 : 1.4,
+      timing_function: warp_phase == 1 ? EaseIn : EaseOut}]
+    box.spatial.Ignore
+  }
+
+  template FxLayer {
+    fx {
+      Scene: {}
+
+      ScreenCamera camera()
+
+      if warp_serial > 0 {
+        WarpTunnel "warp_{warp_serial}"(hue: warp_hue)
+      }
+
+      WarpFlash flash()
+    }
+
+    fx_view {
+      bloom { box.effects.Bloom: {intensity: 0.9, threshold: 0.4, threshold_softness: 0.3} }
+
+      View: {
+        camera: fx.camera,
+        order: 3,
+        lighting: {enabled: false},
+        culling: {enabled: false},
+        effects: [{enabled: true, effect: bloom}]
+      }
+    }
+  }
+}
+
+FxLayer fx_layer()

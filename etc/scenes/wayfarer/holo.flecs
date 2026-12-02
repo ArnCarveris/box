@@ -1,0 +1,249 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.light
+using box.effects
+using box.surface
+using box.movement
+using box.transition
+using state
+using assets
+
+state {
+  fn mix3(a: Rgb, b: Rgb, c: Rgb, wa: f32, wb: f32, wc: f32) -> Rgb {
+    {a.r * wa + b.r * wb + c.r * wc, a.g * wa + b.g * wb + c.g * wc, a.b * wa + b.b * wb + c.b * wc}
+  }
+}
+
+assets {
+  template HoloShip {
+    const moving = autopilot && route.count() > 0 && !jump_pending
+    const thrust = moving ? drive(throttle, pe) : 0
+    const hurt = 1 - hull
+
+    Position: {-256, 270, 0}
+
+    stand {
+      Position: {0, 0, 0}
+      Rotation: {0.55, 0, 0}
+
+      turntable {
+        Position: {0, 0, 0}
+        AngularVelocity: {0, 0.32, 0}
+
+        ship {
+          Position: {0, 0, 0}
+          Scale: {150, 150, 150}
+
+          ShipModel art(thrust: thrust, accent: hull < 0.4 ? c_alert : c_route)
+
+        }
+      }
+    }
+
+    pad {
+      Position: {0, -130, -40}
+      Rotation: {0.42, 0, 0}
+
+      disc {
+        Position: {0, 0, 0}
+        Torus: {segments: 64, rings: 6, smooth: true, radius: 120, tube: 2}
+        Rgb: c_shield
+        Emissive: {strength: 1.2, color: c_shield}
+      }
+
+      inner {
+        Position: {0, 0, 0}
+        Torus: {segments: 64, rings: 6, smooth: true, radius: 96, tube: 1}
+        Rgb: c_shield
+        Emissive: {strength: 0.6, color: c_shield}
+        AngularVelocity: {0, -0.4, 0}
+      }
+    }
+  }
+
+  template HoloDrive {
+    const c = jump_charge
+    const spin = 0.15 + c * 2.6 + (warping ? 4 : 0)
+    const hot = jump_pending && c >= 1
+
+    Position: {256, 256, 0}
+
+    PlasmaTex plasma(seed: 4, hue: {150, 220, 255})
+
+    core {
+      Position: {0, 0, 0}
+      Scale: {0.6 + c * 0.4, 0.6 + c * 0.4, 0.6 + c * 0.4}
+      Sphere: {radius: 62, segments: 48, smooth: true}
+      Rgb: {0, 0, 0}
+      PbrTextures: {emissive: plasma}
+      Emissive: {strength: 0.4 + c * 3 + (hot ? 2 : 0), color: {170, 225, 255}}
+      AngularVelocity: {0, 0.5 + c, 0}
+      Transition: [Scale: {duration: 0.4}, Emissive: {duration: 0.4}]
+    }
+
+    for i in 0..3 {
+      const r = 190 - i * 34
+      const ax = i == 0 ? 1 : 0
+      const ay = i == 1 ? 1 : 0
+      const az = i == 2 ? 1 : 0
+
+      "gimbal_{i}" {
+        Position: {0, 0, 0}
+        Rotation: {0.5 + i * 0.7, i * 1.1, 0.3 * i}
+        AngularVelocity: {ax * spin * (1 + i * 0.3), ay * spin * (1 + i * 0.3) + 0.05, az * spin * (1 + i * 0.3)}
+
+        band {
+          Position: {0, 0, 0}
+          Torus: {segments: 72, rings: 12, smooth: true, radius: r, tube: 7}
+          HullMetal: {tone: 1.1}
+          ClearCoat: {strength: 0.5, roughness: 0.2}
+        }
+
+        lights {
+          Position: {0, 0, 0}
+          Torus: {segments: 72, rings: 6, smooth: true, radius: r - 7, tube: 2.2}
+          Rgb: c_shield
+          Emissive: {strength: 0.3 + c * 3, color: c_shield}
+          Transition: [Emissive: {duration: 0.4}]
+        }
+
+        for k in 0..4 {
+          "node_{k}" {
+            Position: {cos(k * PI / 2) * r, 0, sin(k * PI / 2) * r}
+            Box: {16, 16, 16}
+            Bevel: {radius: 3, segments: 1}
+            HullMetal: {tone: 0.7}
+          }
+        }
+      }
+    }
+  }
+
+  template HoloCore {
+    const total = pe + ps + px
+    const hue = mix3(c_engine, c_shield, c_sensor, pe, ps, px)
+
+    Position: {256, -256, 0}
+
+    PlasmaTex plasma(seed: 9, hue: {255, 236, 200})
+
+    core {
+      Position: {0, 0, 0}
+      Sphere: {radius: 92, segments: 48, smooth: true}
+      Rgb: {0, 0, 0}
+      PbrTextures: {emissive: plasma}
+      Emissive: {strength: 2.4, color: {min(255, hue.r + 60), min(255, hue.g + 60), min(255, hue.b + 60)}}
+      AngularVelocity: {0.1, 0.4, 0}
+      Transition: [Emissive: {duration: 0.25}]
+    }
+
+    for i in 0..3 {
+      const w = i == 0 ? pe : i == 1 ? ps : px
+      const tone = i == 0 ? c_engine : i == 1 ? c_shield : c_sensor
+
+      "cage_{i}" {
+        Position: {0, 0, 0}
+        Rotation: {i * 1.05, i * 0.6 + 0.3, 1.2}
+        AngularVelocity: {0, 0.3 + w * 3, 0}
+
+        band {
+          Position: {0, 0, 0}
+          Torus: {segments: 72, rings: 10, smooth: true, radius: 150 - i * 10, tube: 4}
+          Rgb: tone
+          Emissive: {strength: 0.2 + w * 3.2, color: tone}
+          Transition: [Emissive: {duration: 0.25}]
+        }
+      }
+    }
+  }
+
+  template HoloTarget : OneShot {
+    prop id: i32 = 0
+
+    const d = pois[id]
+    const k = go ? 1 : 0.5
+
+    Position: {-256, -256, 0}
+    Scale: {k, k, k}
+    Transition: [Scale: {duration: 0.6, timing_function: EaseOut}]
+
+    turn {
+      Position: {0, 0, 0}
+
+      if d.kind == KIND_PLANET {
+        PlanetGlobe body(style: d.style, seed: id + 1, hue: d.hue, radius: 168, tilt: 0.3)
+      } else if d.kind == KIND_STATION {
+        StationModel body(size: 150, hue: {255, 226, 170})
+      } else if d.kind == KIND_GATE {
+        GateModel body(size: 170, hue: {120, 200, 255}, power: 0.5)
+      } else if d.kind == KIND_DERELICT {
+        DerelictModel body(size: 110, hue: d.hue)
+      } else {
+        AnomalyModel body(size: 150, hue: d.hue)
+      }
+    }
+  }
+
+  template HoloStage {
+    holo {
+      Scene: {shader_features: {Extended: {blend_modes: true, fresnel: true, clear_coat: true}}}
+
+      camera {
+        Position: {0, 0, 600}
+        Camera: {ortho: true, ortho_scale: 1, near_: 1, far_: 2000}
+      }
+
+      key {
+        Rotation: {-0.6, -0.7, 0}
+        DirectionalLight: {intensity: 11}
+        Rgb: {255, 244, 232}
+      }
+
+      rim {
+        Rotation: {0.4, 2.6, 0}
+        DirectionalLight: {intensity: 2.2}
+        Rgb: {120, 190, 255}
+      }
+
+      ambient {
+        AmbientLight: {sky: {110, 120, 140}, ground: {40, 40, 46}, intensity: 0.7}
+      }
+
+      HoloShip ship()
+      HoloDrive drive()
+      HoloCore core()
+
+      if target >= 0 {
+        HoloTarget "target_{target}"(id: target)
+      }
+    }
+
+    holo_views {
+      view {
+        bloom { Bloom: {intensity: 0.35, threshold: 0.9, threshold_softness: 0.4} }
+        film { Tonemap: {operator_: TonyMcMapface} }
+
+        View: {
+          camera: holo.camera,
+          clear: {enabled: true, color: {0, 0, 0, 0}},
+          shadows: {enabled: false},
+          culling: {enabled: false},
+          effects: [{enabled: true, effect: bloom}, {enabled: true, effect: film}]
+        }
+      }
+    }
+
+    holo_surface {
+      Surface: {width: 1024, height: 1024, texture: holo_tex, view_root: holo_views}
+    }
+  }
+}
+
+wayfarer_holo {
+  HoloStage stage()
+}

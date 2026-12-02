@@ -1,0 +1,224 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.transition
+using box.surface
+using box.camera
+using state
+using assets
+
+state {
+  fn fit_scale(w: f32, h: f32) -> f32 {
+    min(h / 810.0, w / 1440.0)
+  }
+
+  fn poi_tex(k: i32) -> entity {
+    match k {
+      1: tex_station
+      2: tex_gate
+      3: tex_derelict
+      _: tex_anomaly
+    }
+  }
+
+  fn tone_rgb(t: i32) -> Rgb {
+    match t {
+      1: c_route
+      2: c_engine
+      3: c_alert
+      _: c_shield
+    }
+  }
+
+  fn dim(c: Rgb, k: f32) -> Rgb {
+    {c.r * k, c.g * k, c.b * k}
+  }
+}
+
+assets {
+  template ScreenCamera {
+    Position: {0, 0, 100}
+
+    if window.has(box.surface.Status) {
+      const s = window[box.surface.Status]
+      Camera: {ortho: true, ortho_scale: fit_scale(s.point_width, s.point_height)}
+    }
+  }
+
+  template ScreenRoot {
+    if window.has(box.surface.Status) {
+      const s = window[box.surface.Status]
+      const k = fit_scale(s.point_width, s.point_height)
+
+      Item: {
+        width: {mode: Fixed, value: s.point_width / k},
+        height: {mode: Fixed, value: s.point_height / k}
+      }
+    }
+  }
+
+  template Anchor {
+    prop h: Align = Center
+    prop v: VAlign = Middle
+    prop x: f32 = 0
+    prop y: f32 = 0
+
+    Item: {h: h, v: v, x: x, y: y, width: {mode: Fixed, value: 1}, height: {mode: Fixed, value: 1}}
+  }
+
+  template OneShot {
+    mut go = false
+
+    async {
+      await next_frame()
+      await next_frame()
+      go = true
+    }
+  }
+
+  template Label {
+    prop text: string = ""
+    prop size: f32 = 13
+    prop color: Rgb = {176, 204, 220}
+    prop font: entity = font_body
+    prop x: f32 = 0
+    prop y: f32 = 0
+    prop z: f32 = 2
+    prop width: f32 = 0
+    prop align: Align = Center
+
+    Position: {x, y, z}
+    box.spatial.Ignore
+
+    if align == Center {
+      Text: {value: text, size: size, font: font, width: width, align: Center}
+      Rgb: color
+    } else {
+      Layout: {direction: Row, h: align, v: Middle}
+      Item: {width: {mode: Fixed, value: width}}
+
+      t {
+        Text: {value: text, size: size, font: font, align: align}
+        Rgb: color
+        box.spatial.Ignore
+      }
+    }
+  }
+
+  template Halo {
+    prop size: f32 = 64
+    prop color: Rgb = {255, 255, 255}
+    prop x: f32 = 0
+    prop y: f32 = 0
+    prop z: f32 = 0
+
+    Position: {x, y, z}
+    Rect: {size, size}
+    Image: {texture: tex_halo}
+    Rgb: color
+    BlendMode: Additive
+    box.spatial.Ignore
+  }
+
+  template Ring {
+    prop radius: f32 = 100
+    prop width: f32 = 1
+    prop color: Rgb = {84, 156, 186}
+    prop x: f32 = 0
+    prop y: f32 = 0
+    prop z: f32 = 0
+
+    Position: {x, y, z}
+    Circle: {radius}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Border: {width: width, color: {color.r, color.g, color.b, 255}}
+    box.spatial.Ignore
+  }
+
+  template Seg {
+    prop x1: f32 = 0
+    prop y1: f32 = 0
+    prop x2: f32 = 0
+    prop y2: f32 = 0
+    prop width: f32 = 1
+    prop color: Rgb = {84, 156, 186}
+    prop z: f32 = 0
+
+    Position: {0, 0, z}
+    Line: {x1, y1, x2, y2, width: width}
+    Rgb: color
+    BlendMode: Additive
+    box.spatial.Ignore
+  }
+
+  template Shock : OneShot {
+    prop hue: Rgb = {255, 255, 255}
+    prop size: f32 = 150
+    prop delay: f32 = 0
+    prop time: f32 = 0.8
+    prop z: f32 = 4
+
+    const k = go ? 1 : 0.04
+    const a = go ? 0 : 1
+
+    Position: {0, 0, z}
+    Scale: {k, k, 1}
+    Opacity: {a}
+    Circle: {size / 2}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Border: {width: 2, color: {hue.r, hue.g, hue.b, 255}}
+    Transition: [
+      Scale: {duration: time, delay: delay, timing_function: EaseOut},
+      Opacity: {duration: time, delay: delay, timing_function: EaseIn}
+    ]
+    box.spatial.Ignore
+  }
+
+  template Pop : OneShot {
+    prop hue: Rgb = {255, 255, 255}
+    prop size: f32 = 150
+    prop delay: f32 = 0
+    prop z: f32 = 3
+
+    const k = go ? 1.2 : 0.2
+    const a = go ? 0 : 1
+
+    Position: {0, 0, z}
+    Scale: {k, k, 1}
+    Opacity: {a}
+    Rect: {size, size}
+    Image: {texture: tex_halo}
+    Rgb: hue
+    BlendMode: Additive
+    Transition: [
+      Scale: {duration: 0.65, delay: delay, timing_function: EaseOut},
+      Opacity: {duration: 0.65, delay: delay, timing_function: EaseIn}
+    ]
+    box.spatial.Ignore
+  }
+
+  template HoloView {
+    prop quad: i32 = 0
+    prop size: f32 = 180
+    prop x: f32 = 0
+    prop y: f32 = 0
+    prop z: f32 = 1
+
+    const u0 = quad == 1 || quad == 3 ? 0.5 : 0
+    const v0 = quad >= 2 ? 0.5 : 0
+
+    Position: {x, y, z}
+    Rect: {size, size}
+    Image: {texture: holo_tex, u0: u0, v0: v0, u1: u0 + 0.5, v1: v0 + 0.5}
+    Rgb: {255, 255, 255}
+    box.spatial.Ignore
+  }
+
+}

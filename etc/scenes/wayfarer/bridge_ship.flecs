@@ -1,0 +1,307 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.widgets
+using state
+using assets
+
+assets {
+  template Heart : HeadlessPressable {
+    const cx = tri_x(pe, ps, px)
+    const cy = tri_y(pe, ps, px)
+    const gap = 0.05
+    const a0 = PI * 1.3 - pe * PI
+    const hot = clamp((heat - 0.55) / 0.45, 0, 1)
+    const kelvin = 320 + heat * 980
+    const warm = mix3(c_engine, c_shield, c_sensor, pe, ps, px)
+
+    Circle: {84}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Cursor: {CursorMove}
+    Interactive
+
+    Halo aura(size: 420, color: scram ? dim(c_alert, 0.35) : dim(mix(warm, c_alert, hot), 0.22 + hot * 0.15), z: -3)
+
+    lens {
+      Position: {0, 0, -1}
+      Rect: {180, 180}
+      Image: {texture: tex_lens}
+      Rgb: {255, 255, 255}
+      box.spatial.Ignore
+    }
+
+    dial {
+      Position: {0, 0, -0.5}
+      Rect: {150, 150}
+      Image: {texture: tex_ring_ticks}
+      Rgb: dim(c_pale, 0.16)
+      BlendMode: Additive
+      AngularVelocity: {0, 0, 0.04}
+      box.spatial.Ignore
+    }
+
+    Arc split_e(radius: 96, width: 4, start: a0 + gap / 2, span: pe * PI * 2 - gap,
+      color: c_engine, glow: scram ? 0.1 : 0.9, z: 0.5)
+    Arc split_x(radius: 96, width: 4, start: a0 + pe * PI * 2 + gap / 2, span: px * PI * 2 - gap,
+      color: c_sensor, glow: scram ? 0.1 : 0.9, z: 0.5)
+    Arc split_s(radius: 96, width: 4, start: a0 + (pe + px) * PI * 2 + gap / 2,
+      span: ps * PI * 2 - gap, color: c_shield, glow: scram ? 0.1 : 0.9, z: 0.5)
+
+    core {
+      Position: {cx, cy, 2}
+      box.spatial.Ignore
+
+      Halo bloom(size: 130 + hot * 60, color: dim(mix(lift(warm, 0.3), c_alert, hot), 0.55), z: -1)
+      HoloView orb(quad: 3, size: hover || down ? 132 : 118, z: 1)
+    }
+
+    Label gw(text: "{kelvin:.0} K", size: 10, font: font_display,
+      color: scram ? c_alert : mix(dim(c_pale, 0.55), c_alert, hot), y: -66, z: 3)
+
+    if scram {
+      Label scram_l(text: "REACTOR SCRAM", size: 13, font: font_display, color: c_alert, y: 116, z: 3)
+      Arc scram_ring(radius: 104, width: 2, start: 0, span: PI * 2 - 0.01, color: c_alert, glow: 1.2,
+        z: 0.6)
+    }
+
+    if scram_serial > 0 {
+      Shock "scram_{scram_serial}"(hue: c_alert, size: 520, time: 0.9, z: 3)
+    }
+
+    Label l_x(text: "SENSORS  {pct(px)}", size: 10, font: font_display, color: c_sensor, x: 158,
+      y: 58, z: 3)
+    Label l_s(text: "SHIELDS  {pct(ps)}", size: 10, font: font_display, color: c_shield, x: -158,
+      y: 58, z: 3)
+    Label l_e(text: "ENGINES  {pct(pe)}", size: 10, font: font_display, color: c_engine, x: -170,
+      y: -36, z: 3)
+
+    if hover && !down {
+      Label hint(text: "DRAG THE CORE TO ROUTE POWER", size: 9, font: font_mono,
+        color: dim(c_pale, 0.7), y: 112, z: 3)
+    }
+
+    async {
+      while true {
+        const e = await on.press(this)
+        emit Power(x: e.local_x, y: e.local_y)
+      }
+    }
+
+    async {
+      while true {
+        const e = await on.drag(this)
+        emit Power(x: e.local_x, y: e.local_y)
+      }
+    }
+  }
+
+  template SensorRim : OneShot {
+    const reach = (0.08 + px * 0.92) * PI
+    const z = in_zone >= 0 && zones[in_zone].kind == 0
+
+    Position: {0, RIM_Y, -6}
+    Opacity: {go ? 1 : 0}
+    Transition: [Opacity: {duration: 1.2, delay: 0.5}]
+    box.spatial.Ignore
+
+
+    p2 {
+      Path2D: {start: {0, 0 - RIM_RY}, segments: [
+        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY}, control2: {RIM_RX, 0 - 0.5523 * RIM_RY}, end: {RIM_RX, 0}},
+        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY}, control2: {0.5523 * RIM_RX, RIM_RY}, end: {0, RIM_RY}},
+        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY}, control2: {0 - RIM_RX, 0.5523 * RIM_RY}, end: {0 - RIM_RX, 0}},
+        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY}, control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY}, end: {0, 0 - RIM_RY}}
+      ]}
+    }
+
+    p3 {
+      Path3D: {start: {0, 0 - RIM_RY, 0.3}, closed: true, segments: [
+        {kind: CubicBezier, control1: {0.5523 * RIM_RX, 0 - RIM_RY, 0.3}, control2: {RIM_RX, 0 - 0.5523 * RIM_RY, 0.3}, end: {RIM_RX, 0, 0.3}},
+        {kind: CubicBezier, control1: {RIM_RX, 0.5523 * RIM_RY, 0.3}, control2: {0.5523 * RIM_RX, RIM_RY, 0.3}, end: {0, RIM_RY, 0.3}},
+        {kind: CubicBezier, control1: {0 - 0.5523 * RIM_RX, RIM_RY, 0.3}, control2: {0 - RIM_RX, 0.5523 * RIM_RY, 0.3}, end: {0 - RIM_RX, 0, 0.3}},
+        {kind: CubicBezier, control1: {0 - RIM_RX, 0 - 0.5523 * RIM_RY, 0.3}, control2: {0 - 0.5523 * RIM_RX, 0 - RIM_RY, 0.3}, end: {0, 0 - RIM_RY, 0.3}}
+      ]}
+    }
+
+    line {
+      Position: {0, 0, 0}
+      Polygon2D: {path: p2, width: 1}
+      Rgb: dim(c_sensor, 0.22)
+      BlendMode: Additive
+      box.spatial.Ignore
+    }
+
+    lit {
+      Position: {0, 0, 1}
+      Scale: {1, RIM_RY / RIM_RX, 1}
+      box.spatial.Ignore
+
+      Arc glow(radius: RIM_RX, width: 7, start: 0 - PI / 2 - reach, span: reach * 2,
+        color: dim(z ? mix(c_sensor, c_alert, 0.5) : c_sensor, 0.16), z: 0)
+      Arc core(radius: RIM_RX, width: 2, start: 0 - PI / 2 - reach, span: reach * 2,
+        color: lift(z ? mix(c_sensor, c_alert, 0.5) : c_sensor, 0.12), glow: 0.9, z: 0.1)
+    }
+
+    Motes sweep_a(path: p3, n: 3, len: 2388, speed: 140, hue: c_sensor, size: 2.4) {
+      Opacity: {0.2 + px * 0.8}
+    }
+    Motes sweep_b(path: p3, n: 3, len: 2388, speed: -140, hue: c_sensor, size: 2.4) {
+      Opacity: {0.2 + px * 0.8}
+    }
+  }
+
+  template ShipBay : OneShot {
+    const danger = in_zone >= 0
+    const hue = danger ? mix(c_shield, c_alert, 0.55) : c_shield
+    const s = shield
+    const k = 0.92 + s * 0.08
+
+    Opacity: {go ? 1 : 0}
+    Transition: [Opacity: {duration: 0.8, delay: 1.1}]
+    box.spatial.Ignore
+
+    Halo back(size: 420, color: dim(hue, 0.03 + s * 0.05), z: -3)
+
+    membrane {
+      Position: {0, 0, -1}
+      Scale: {k, k, 1}
+      Rect: {300, 214}
+      Image: {texture: tex_membrane}
+      Rgb: dim(hue, 0.06 + s * 0.4)
+      BlendMode: Additive
+      Transition: [Rgb: {duration: 0.4}, Scale: {duration: 0.5, timing_function: EaseOut}]
+      box.spatial.Ignore
+    }
+
+    HoloView ship(quad: 0, size: 280, y: 4, z: 0)
+
+    if shield_hit_serial > 0 {
+      Pop "hit_{shield_hit_serial}"(hue: lift(hue, 0.5), size: 340, z: 1)
+      Shock "ring_{shield_hit_serial}"(hue: hue, size: 300, time: 0.6, z: 1)
+    }
+
+    Label t_s(text: "DEFLECTOR", size: 9, font: font_display, color: dim(hue, 0.85), x: -60,
+      y: -112)
+    Label v_s(text: "{s * 100:.0}", size: 22, font: font_display, color: lift(hue, 0.3), x: -60,
+      y: -134)
+    Label t_h(text: "HULL", size: 9, font: font_display, color: dim(c_pale, 0.6), x: 60, y: -112)
+    Label v_h(text: "{hull * 100:.0}", size: 22, font: font_display,
+      color: hull > 0.5 ? c_pale : c_alert, x: 64, y: -138)
+
+    rule {
+      Position: {0, -124, 1}
+      Rect: {1, 30}
+      Rgb: dim(c_pale, 0.2)
+      box.spatial.Ignore
+    }
+
+    if danger {
+      Label warn(text: "HAZARD  ·  {zones[in_zone].name}", size: 10, font: font_display,
+        color: c_alert, y: 122)
+    }
+  }
+
+  template Helm : HeadlessPressable {
+    const cap = eng_cap(pe)
+    const eff = drive(throttle, pe)
+    const spd = speed_now()
+    const r = 92
+    const over = throttle > cap
+
+    Circle: {128}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Cursor: {CursorPointer}
+    Interactive
+
+    Halo heat(size: 200 + eff * 160, color: dim(c_engine, 0.08 + eff * 0.22), z: -3)
+
+    well {
+      Position: {0, 0, -2}
+      Rect: {176, 176}
+      Image: {texture: tex_lens}
+      Rgb: {255, 255, 255}
+      Opacity: {0.9}
+      box.spatial.Ignore
+    }
+
+    Arc channel(radius: r, width: 12, start: THR_A0 - THR_SPAN, span: THR_SPAN, color: {12, 18, 28},
+      z: -1)
+    Arc starved(radius: r, width: 12, start: THR_A0 - THR_SPAN, span: (1 - cap) * THR_SPAN,
+      color: {44, 14, 20}, z: -0.9)
+    Arc fluid(radius: r, width: 7, start: THR_A0 - min(throttle, cap) * THR_SPAN,
+      span: min(throttle, cap) * THR_SPAN, color: scram ? dim(c_engine, 0.3) : c_engine,
+      glow: scram ? 0.1 : 1.1, z: 0)
+    Arc fluid_core(radius: r, width: 2, start: THR_A0 - min(throttle, cap) * THR_SPAN,
+      span: min(throttle, cap) * THR_SPAN, color: scram ? dim(c_engine, 0.4) : lift(c_engine, 0.6),
+      glow: scram ? 0.1 : 1.4, z: 0.1)
+
+    if over {
+      Arc wanted(radius: r, width: 3, start: THR_A0 - throttle * THR_SPAN,
+        span: (throttle - cap) * THR_SPAN, color: dim(c_alert, 0.7), glow: 0.4, z: 0)
+    }
+
+    dam {
+      const a = THR_A0 - cap * THR_SPAN
+
+      Position: {cos(a) * r, sin(a) * r, 1}
+      Rotation: {0, 0, a}
+      Rect: {20, 2.4}
+      Rgb: over ? c_alert : c_pale
+      Emissive: {strength: 0.6, color: over ? c_alert : c_engine}
+      Transition: [Position: {duration: 0.3, timing_function: EaseOut},
+        Rotation: {duration: 0.3, timing_function: EaseOut}]
+      box.spatial.Ignore
+    }
+
+    Label dam_l(text: "CAP", size: 9, font: font_display, color: dim(c_pale, 0.6),
+      x: cos(THR_A0 - cap * THR_SPAN) * (r + 24), y: sin(THR_A0 - cap * THR_SPAN) * (r + 24), z: 1)
+
+    knob {
+      const a = THR_A0 - throttle * THR_SPAN
+
+      Position: {cos(a) * r, sin(a) * r, 2}
+      Circle: {hover || down ? 8 : 6}
+      Rgb: {255, 244, 228}
+      Border: {width: 2, color: {c_engine.r, c_engine.g, c_engine.b, 255}}
+      Emissive: {strength: 1, color: c_engine}
+      box.spatial.Ignore
+    }
+
+    Arc fuel_ch(radius: 70, width: 2, start: PI * 0.75, span: PI * 1.5, color: {22, 30, 42}, z: -1)
+    Arc fuel_v(radius: 70, width: 2, start: PI * 2.25 - fuel * PI * 1.5, span: fuel * PI * 1.5,
+      color: fuel > 0.2 ? {240, 210, 150} : c_alert, glow: 0.4, z: 0)
+
+    Label speed(text: "{spd:.0}", size: 40, font: font_display, color: lift(c_engine, 0.7), y: 12)
+    Label unit(text: "KM/S", size: 9, font: font_display, color: dim(c_pale, 0.5), y: -16)
+    Label mode(text: flight_mode(), size: 9, font: font_display,
+      color: autopilot ? c_route : dim(c_pale, 0.5), y: -34)
+    Label fuel_l(text: "FUEL {pct(fuel)}", size: 9, font: font_display, color: dim(c_pale, 0.45),
+      y: -54)
+    Label thr_l(text: "THRUST {pct(eff)}", size: 9, font: font_display, color: c_engine, x: 0,
+      y: 118)
+
+    async {
+      while true {
+        const e = await on.press(this)
+        throttle = thr_from(e.local_x, e.local_y)
+      }
+    }
+
+    async {
+      while true {
+        const e = await on.drag(this)
+        throttle = thr_from(e.local_x, e.local_y)
+      }
+    }
+  }
+}

@@ -1,0 +1,257 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.layout
+using box.text
+using box.picking
+using box.input
+using box.transition
+using box.movement
+using box.widgets
+using state
+using assets
+
+assets {
+  template Callout : OneShot {
+    const has = target >= 0
+    const d = pois[has ? target : 0]
+    const sys = systems[d.sys]
+    const routed = route.count() > 0
+    const here = has && ship_at == target
+    const tone = poi_tone(has ? target : 0)
+
+    Opacity: {go ? 1 : 0}
+    Transition: [Opacity: {duration: 0.8, delay: 1.3}]
+
+    Halo glow(size: 300, color: dim(has ? tone : c_line, 0.12), y: 92, z: -3)
+
+    lens {
+      Position: {0, 92, -1}
+      Rect: {156, 156}
+      Image: {texture: tex_lens}
+      Rgb: {255, 255, 255}
+      box.spatial.Ignore
+    }
+
+    if has {
+      HoloView preview(quad: 2, size: 176, y: 92, z: 0)
+
+      Label name(text: d.name, size: 18, font: font_display, color: c_pale, y: -4)
+      Label meta(text: d.kind == KIND_GATE ? "JUMP GATE  ·  TO {systems[d.to].name}" :
+        "{kind_name(d.kind)}  ·  {sys.name}", size: 10, font: font_display, color: tone, y: -24)
+      Label info(text: d.info, size: 14, font: font_voice, color: dim(c_pale, 0.75), y: -54,
+        width: 250)
+      Label stats(text: here ? "DOCKED HERE" : routed ? "{route_distance():.0} KM   ·   ETA {eta_text()}   ·   {jumps_text()}" : "NO COURSE",
+        size: 10, font: font_mono, color: dim(c_pale, 0.55), y: -88)
+
+      if here {
+      } else if autopilot {
+        Pill halt(label: "HALT", hue: c_engine, w: 150, y: -118) {
+          async {
+            while true {
+              await on.change(this)
+              emit Halt()
+            }
+          }
+        }
+      } else {
+        Pill engage(label: "ENGAGE AUTOPILOT", hue: c_route, w: 170, y: -118,
+          disabled: !routed || jump_pending) {
+          async {
+            while true {
+              await on.change(this)
+              emit Engage()
+            }
+          }
+        }
+      }
+    } else {
+      Label none(text: "No destination", size: 17, font: font_display, color: dim(c_pale, 0.6),
+        y: -4)
+      Label hint(text: "Choose a contact on the chart, or take a contract.", size: 14,
+        font: font_voice, color: dim(c_pale, 0.5), y: -30, width: 240)
+    }
+  }
+
+  template CourseRow : OneShot {
+    prop i: i32 = 0
+    prop n: i32 = 0
+    prop prev: i32 = 0
+
+    const p = pois[n]
+    const leg = leg_name(prev, n)
+    const first = i == 0
+    const jump = leg == "JUMP"
+
+    Position: {go ? 0 : 16, 0 - i * 38, 1}
+    Opacity: {go ? 1 : 0}
+    Transition: [
+      Position: {duration: 0.45, delay: i * 0.06, timing_function: EaseOut},
+      Opacity: {duration: 0.4, delay: i * 0.06}
+    ]
+    box.spatial.Ignore
+
+    bead {
+      Position: {0, 0, 1}
+      Rotation: {0, 0, jump ? PI / 4 : 0}
+      Rect: {first ? 10 : 8, first ? 10 : 8}
+      Rgb: first ? c_route : jump ? c_shield : {16, 26, 38}
+      Border: {width: 1.5, radius: jump ? 0 : 5, color: jump ? {c_shield.r, c_shield.g, c_shield.b, 255} : {c_route.r, c_route.g, c_route.b, 255}}
+      Emissive: {strength: first ? 1.2 : 0, color: c_route}
+      box.spatial.Ignore
+    }
+
+    Label name(text: p.name, size: 13, font: font_display, color: first ? c_pale : dim(c_pale, 0.7),
+      x: 116, y: 7, width: 210, align: Left)
+    Label leg(text: jump ? "JUMP TO {systems[p.sys].name}" : "{leg}", size: 10, font: font_mono,
+      color: jump ? c_shield : dim(c_pale, 0.4), x: 116, y: -9, width: 210, align: Left)
+  }
+
+  template Course {
+    const count: i32 = route.count()
+    const shown: i32 = min(count, 3)
+
+    box.spatial.Ignore
+
+    if count > 0 {
+      spine {
+        Position: {0, 0 - (shown - 1) * 19, 0}
+        Rect: {1.5, (shown - 1) * 38 + 2}
+        Rgb: dim(c_route, 0.45)
+        box.spatial.Ignore
+      }
+
+      for i in 0..shown {
+        CourseRow "row_{route[i]}"(i: i, n: route[i], prev: i == 0 ? leg_from : route[i - 1])
+      }
+
+      if count > shown {
+        Label more(text: "+ {count - shown} more", size: 13, font: font_voice,
+          color: dim(c_pale, 0.45), x: 116, y: 0 - shown * 38 + 8, width: 210, align: Left)
+      }
+    }
+  }
+
+  template Drive : HeadlessPressable {
+    const ready = jump_pending && jump_charge >= 1 && !warping
+    const nj = next_jump()
+    const c = jump_charge
+    const r = 100
+    const hue: Rgb = {150, 222, 255}
+
+    Circle: {118}
+    Rgb: {0, 0, 0}
+    BlendMode: Additive
+    Cursor: {ready ? CursorPointer : CursorNotAllowed}
+    Interactive
+
+    Halo glow(size: 240 + c * 160, color: dim(hue, 0.05 + c * 0.2 + (ready ? 0.1 : 0)), z: -3)
+
+    well {
+      Position: {0, 0, -2}
+      Rect: {190, 190}
+      Image: {texture: tex_lens}
+      Rgb: {255, 255, 255}
+      Opacity: {0.9}
+      box.spatial.Ignore
+    }
+
+    HoloView gyro(quad: 1, size: 230, z: -1)
+
+    Arc channel(radius: r, width: 12, start: JMP_A0, span: THR_SPAN, color: {12, 18, 28}, z: -0.5)
+    Arc charge(radius: r, width: 7, start: JMP_A0, span: c * THR_SPAN, color: hue,
+      glow: ready ? 1.8 : 0.9, z: 0)
+    Arc charge_core(radius: r, width: 2, start: JMP_A0, span: c * THR_SPAN, color: lift(hue, 0.7),
+      glow: 1.4, z: 0.1)
+
+    hold {
+      const k = jump_holding ? 0.25 : 1
+
+      Position: {0, 0, 2}
+      Scale: {k, k, 1}
+      Circle: {r - 6}
+      Rgb: {0, 0, 0}
+      BlendMode: Additive
+      Border: {width: 3, color: {220, 246, 255, 255}}
+      Opacity: {jump_holding ? 1 : 0}
+      Emissive: {strength: 1.6, color: hue}
+      Transition: [
+        Scale: {duration: jump_holding ? HOLD_SECONDS : 0.2, timing_function: Linear},
+        Opacity: {duration: 0.15}
+      ]
+      box.spatial.Ignore
+    }
+
+    Label dest(text: nj >= 0 ? "JUMP TO {systems[pois[nj].sys].name}" : "JUMP DRIVE", size: 11,
+      font: font_display, color: nj >= 0 ? hue : dim(c_pale, 0.45), y: 132)
+
+    if ready {
+      Label t(text: "HOLD TO JUMP", size: 12, font: font_display, color: lift(hue, 0.6), y: -132)
+    } else if jump_pending {
+      Label t(text: scram ? "CHARGE STALLED" : "SPOOLING  {c * 100:.0}%", size: 11,
+        font: font_display, color: scram ? c_alert : hue, y: -132)
+    } else {
+      Label t(text: "COLD", size: 11, font: font_display, color: dim(c_pale, 0.35), y: -132)
+    }
+
+    async {
+      while true {
+        await on.press(this)
+        emit JumpPress()
+        await on.release(this)
+        jump_holding = false
+      }
+    }
+  }
+
+  template Leader {
+    const d = pois[target >= 0 ? target : 0]
+    const reach = d.kind == KIND_PLANET ? d.size * 1.45 : d.kind == KIND_GATE ? 17 : 13
+    const px0 = d.x * MAP_K
+    const py0 = d.y * MAP_K + RIM_Y
+    const tx = 514
+    const ty = 342 - 92
+    const dx = tx - px0
+    const dy = ty - py0
+    const len = max(1, sqrt(dx * dx + dy * dy))
+    const r0 = reach * MAP_K + 10
+
+    box.spatial.Ignore
+
+    Ring mark(radius: r0, width: 1.2, color: dim(c_route, 0.8), x: px0, y: py0, z: 0)
+    Seg line(x1: px0 + dx / len * r0, y1: py0 + dy / len * r0, x2: tx, y2: ty, width: 1,
+      color: dim(c_route, 0.35), z: 0)
+  }
+
+  template ContractStrip : OneShot {
+    const docked = ship_at >= 0
+    const offer = docked ? offer_at(ship_at) : -1
+    const active = contract >= 0
+    const c = contracts[active ? contract : max(offer, 0)]
+    const pay = active ? contract_pay() : c.reward
+
+    Opacity: {go ? 1 : 0}
+    Transition: [Opacity: {duration: 0.6, delay: 1.6}]
+
+    if active {
+      Label head(text: "CONTRACT", size: 9, font: font_display, color: c_engine, y: 12)
+      Label body(text: "{c.cargo} for {pois[c.to].name}  ·  {pay} cr  ·  cargo {pct(hull)} intact",
+        size: 14, font: font_voice, color: dim(c_pale, 0.85), y: -6)
+    } else if offer >= 0 {
+      Label head(text: "CONTRACT OFFERED", size: 9, font: font_display, color: c_engine, y: 12)
+      Label body(text: "{c.cargo} for {pois[c.to].name}, {systems[pois[c.to].sys].name}  ·  {c.reward} cr",
+        size: 14, font: font_voice, color: c_pale, x: -60, y: -6)
+
+      Pill accept(label: "ACCEPT", hue: c_engine, w: 90, x: 210, y: -6) {
+        async {
+          while true {
+            await on.change(this)
+            emit Accept(id: offer_at(ship_at))
+          }
+        }
+      }
+    }
+  }
+}

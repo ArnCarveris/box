@@ -1,0 +1,68 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.camera
+using box.view
+using box.effects
+using box.movement
+using box.particle
+using box.layout
+using state
+using assets
+
+ScreenCamera camera()
+
+view {
+  edges { Smaa: {} }
+
+  View: {
+    camera: camera,
+    order: 0,
+    clear: {enabled: true, color: {2, 5, 10, 255}},
+    lighting: {enabled: false},
+    culling: {enabled: false},
+    effects: [{enabled: true, effect: edges}]
+  }
+}
+
+sky {
+  root {
+    ScreenRoot: {}
+    Layout: {}
+
+    art {
+      Position: {0, 0, -20}
+      Item: {width: {mode: Grow}, height: {mode: Grow}}
+      Rect: {1, 1}
+      Image: {texture: tex_nebula}
+      Rgb: {255, 255, 255}
+      box.spatial.Ignore
+    }
+  }
+
+  drift {
+    Position: {0, 0, 0}
+    Emitter: {
+      max: 700,
+      rate: 30,
+      shape: EmitterBox,
+      extents: {980, 560, 0},
+      direction: {-1, 0.2, 0},
+      spread: 25,
+      speed: {2, 9},
+      lifetime: {8, 18},
+      size: {0.7, 2.2},
+      color: {190, 230, 255},
+      color_variance: {40, 30, 10},
+      opacity: {0.2, 0.75},
+      seed: 21
+    }
+    Forces: {gravity: {0, 0, 0}, turbulence: 2, turbulence_scale: 0.01}
+    Appearance: {shape: Circle, blend: Additive}
+    Curves: {
+      opacity: {keys: [{0, 0}, {0.33333334, 1}, {0.6666667, 0.7}, {1, 0}]}
+    }
+  }
+}

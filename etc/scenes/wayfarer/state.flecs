@@ -1,0 +1,535 @@
+using flecs.script
+using flecs.script.math
+using box.material
+using box.app
+
+state {
+  struct StarSystem(
+    name: string,
+    x: f32,
+    y: f32,
+    star: Rgb,
+    cls: string,
+    faction: string,
+    blurb: string
+  )
+
+  struct Jump(a: i32, b: i32, ga: i32, gb: i32)
+
+  struct Poi(
+    sys: i32,
+    kind: i32,
+    name: string,
+    x: f32,
+    y: f32,
+    size: f32,
+    hue: Rgb,
+    style: i32,
+    to: i32,
+    hidden: bool,
+    info: string
+  )
+
+  struct Link(a: i32, b: i32, kind: i32, cost: f32)
+
+  struct Zone(sys: i32, kind: i32, name: string, x: f32, y: f32, rx: f32, ry: f32, hue: Rgb)
+
+  struct Message(who: string, text: string, tone: i32, serial: i32)
+
+  struct Contract(from: i32, to: i32, cargo: string, reward: i32)
+
+  export const systems: StarSystem[] = [
+    {name: "Tessaly", x: -280, y: -20, star: {255, 214, 150}, cls: "G2 yellow dwarf", faction: "Concord",
+      blurb: "Heart of the Concord. Busy lanes, polite traffic control and very expensive coffee."},
+    {name: "Corvane", x: -130, y: 190, star: {160, 205, 255}, cls: "B8 blue giant", faction: "Corvane Combine",
+      blurb: "Foundry worlds under a furious blue sun. Shield your eyes, and your hull."},
+    {name: "Hollow Reach", x: -110, y: -170, star: {255, 110, 90}, cls: "M4 red dwarf", faction: "Unclaimed",
+      blurb: "A dim ember smothered by the Gloam Nebula. Sensors go quiet out here."},
+    {name: "Ismere", x: 60, y: 40, star: {235, 240, 255}, cls: "F0 white star", faction: "Free Traders",
+      blurb: "Crossroads of the Reach. Every lane leads through Ismere, eventually."},
+    {name: "Kharon Drift", x: 150, y: -210, star: {255, 160, 80}, cls: "K1 orange dwarf", faction: "Drift Miners",
+      blurb: "A shattered system of ice and ore. Mind the rocks, mind the miners."},
+    {name: "Veyl", x: 250, y: 200, star: {200, 140, 255}, cls: "Pulsar", faction: "Unknown",
+      blurb: "A pulsar that sings on every band. Crews come back with strange stories."},
+    {name: "Sable Verge", x: 330, y: -40, star: {120, 255, 220}, cls: "A5 teal giant", faction: "Frontier Guild",
+      blurb: "The edge of charted space. Past the Verge, the maps go blank."}
+  ]
+
+  export const jumps: Jump[] = [
+    {a: 0, b: 1, ga: 6, gb: 13},
+    {a: 0, b: 2, ga: 7, gb: 19},
+    {a: 1, b: 3, ga: 14, gb: 28},
+    {a: 2, b: 3, ga: 20, gb: 29},
+    {a: 2, b: 4, ga: 21, gb: 36},
+    {a: 3, b: 5, ga: 30, gb: 41},
+    {a: 3, b: 6, ga: 31, gb: 48},
+    {a: 4, b: 6, ga: 37, gb: 49},
+    {a: 5, b: 6, ga: 42, gb: 50}
+  ]
+
+  export const pois: Poi[] = [
+    {sys: 0, kind: 0, name: "Tessaly Prime", x: -117, y: 67, size: 15, hue: {70, 150, 235}, style: 0, to: -1, hidden: false,
+      info: "Ocean capital of the Concord. Eleven billion souls, one traffic queue."},
+    {sys: 0, kind: 0, name: "Orun", x: -135, y: -193, size: 24, hue: {214, 170, 120}, style: 1, to: -1, hidden: false,
+      info: "Banded gas giant. Its rings are mined for water ice."},
+    {sys: 0, kind: 0, name: "Pell", x: 61, y: -51, size: 7, hue: {176, 156, 146}, style: 2, to: -1, hidden: false,
+      info: "A cratered moonlet. Home to the Concord naval academy."},
+    {sys: 0, kind: 1, name: "Halden Station", x: -45, y: 120, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Civilian dock above Tessaly Prime. Fuel, repairs, gossip."},
+    {sys: 0, kind: 1, name: "Kestrel Ring", x: 125, y: 40, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Trade ring at the heart of the lane network."},
+    {sys: 0, kind: 1, name: "Navy Bastion", x: 30, y: -150, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Concord Navy picket. Keep your transponder on."},
+    {sys: 0, kind: 2, name: "Corvane Gate", x: 192, y: 203, size: 13, hue: {120, 220, 255}, style: 0, to: 1, hidden: false,
+      info: "Jump gate to Corvane. Hold the jump drive to cross."},
+    {sys: 0, kind: 2, name: "Hollow Reach Gate", x: 247, y: -165, size: 13, hue: {120, 220, 255}, style: 0, to: 2, hidden: false,
+      info: "Jump gate to Hollow Reach. Hold the jump drive to cross."},
+    {sys: 0, kind: 3, name: "Wreck of the Saint Ione", x: -255, y: 150, size: 11, hue: {255, 190, 120}, style: 0, to: -1, hidden: true,
+      info: "A liner lost forty years ago. Her beacon still blinks, very faintly."},
+    {sys: 1, kind: 0, name: "Forge", x: -18, y: 112, size: 12, hue: {235, 110, 70}, style: 0, to: -1, hidden: false,
+      info: "A molten world dragged close to the sun for its metals."},
+    {sys: 1, kind: 0, name: "Corvane IV", x: -197, y: 72, size: 19, hue: {120, 165, 215}, style: 1, to: -1, hidden: false,
+      info: "Storm giant. The Combine skims its clouds for fuel."},
+    {sys: 1, kind: 1, name: "Anvil Platform", x: 70, y: 130, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Combine shipyard. Hulls are welded here by the thousand."},
+    {sys: 1, kind: 1, name: "Combine Refinery", x: -170, y: -40, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Fuel refinery. Cheap fuel, expensive questions."},
+    {sys: 1, kind: 2, name: "Tessaly Gate", x: -192, y: -203, size: 13, hue: {120, 220, 255}, style: 0, to: 0, hidden: false,
+      info: "Jump gate to Tessaly. Hold the jump drive to cross."},
+    {sys: 1, kind: 2, name: "Ismere Gate", x: 259, y: -155, size: 13, hue: {120, 220, 255}, style: 0, to: 3, hidden: false,
+      info: "Jump gate to Ismere. Hold the jump drive to cross."},
+    {sys: 1, kind: 4, name: "Blue Echo", x: 255, y: 110, size: 11, hue: {200, 150, 255}, style: 0, to: -1, hidden: true,
+      info: "A signal reflecting off nothing at all. The Combine denies it exists."},
+    {sys: 2, kind: 0, name: "Cinder", x: -89, y: -32, size: 10, hue: {196, 96, 72}, style: 2, to: -1, hidden: false,
+      info: "A scorched rock tidally locked to its dim star."},
+    {sys: 2, kind: 0, name: "Mourn", x: -70, y: -193, size: 16, hue: {120, 96, 150}, style: 1, to: -1, hidden: false,
+      info: "Violet gas giant wrapped in nebular haze."},
+    {sys: 2, kind: 1, name: "Lantern Outpost", x: 40, y: 110, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "The only lit window in the Reach. They keep the kettle on."},
+    {sys: 2, kind: 2, name: "Tessaly Gate", x: -247, y: 165, size: 13, hue: {120, 220, 255}, style: 0, to: 0, hidden: false,
+      info: "Jump gate to Tessaly. Hold the jump drive to cross."},
+    {sys: 2, kind: 2, name: "Ismere Gate", x: 208, y: 194, size: 13, hue: {120, 220, 255}, style: 0, to: 3, hidden: false,
+      info: "Jump gate to Ismere. Hold the jump drive to cross."},
+    {sys: 2, kind: 2, name: "Kharon Drift Gate", x: 326, y: -38, size: 13, hue: {120, 220, 255}, style: 0, to: 4, hidden: false,
+      info: "Jump gate to Kharon Drift. Hold the jump drive to cross."},
+    {sys: 2, kind: 3, name: "Ghost Freighter Ohm", x: -150, y: -205, size: 11, hue: {255, 190, 120}, style: 0, to: -1, hidden: true,
+      info: "A bulk freighter, cargo bay open, crew missing."},
+    {sys: 2, kind: 4, name: "The Quiet", x: 235, y: -150, size: 11, hue: {200, 150, 255}, style: 0, to: -1, hidden: true,
+      info: "A pocket where no signal can reach. Instruments read zero."},
+    {sys: 3, kind: 0, name: "Ismere Market", x: -21, y: 118, size: 14, hue: {90, 195, 150}, style: 0, to: -1, hidden: false,
+      info: "A garden world turned bazaar. Everything is for sale."},
+    {sys: 3, kind: 0, name: "Tallow", x: 115, y: -199, size: 20, hue: {205, 190, 150}, style: 1, to: -1, hidden: false,
+      info: "Pale giant, ringed with the debris of an old war."},
+    {sys: 3, kind: 1, name: "Free Port Ismere", x: -95, y: 30, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Neutral port. No questions, no navy, no refunds."},
+    {sys: 3, kind: 1, name: "Crossroads Exchange", x: 95, y: -40, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Commodity exchange. The busiest dock in the Reach."},
+    {sys: 3, kind: 2, name: "Corvane Gate", x: -259, y: 155, size: 13, hue: {120, 220, 255}, style: 0, to: 1, hidden: false,
+      info: "Jump gate to Corvane. Hold the jump drive to cross."},
+    {sys: 3, kind: 2, name: "Hollow Reach Gate", x: -208, y: -194, size: 13, hue: {120, 220, 255}, style: 0, to: 2, hidden: false,
+      info: "Jump gate to Hollow Reach. Hold the jump drive to cross."},
+    {sys: 3, kind: 2, name: "Veyl Gate", x: 252, y: 161, size: 13, hue: {120, 220, 255}, style: 0, to: 5, hidden: false,
+      info: "Jump gate to Veyl. Hold the jump drive to cross."},
+    {sys: 3, kind: 2, name: "Sable Verge Gate", x: 316, y: -71, size: 13, hue: {120, 220, 255}, style: 0, to: 6, hidden: false,
+      info: "Jump gate to Sable Verge. Hold the jump drive to cross."},
+    {sys: 3, kind: 3, name: "Old Beacon 7", x: -40, y: -225, size: 11, hue: {255, 190, 120}, style: 0, to: -1, hidden: true,
+      info: "A pre-Concord navigation beacon, still transmitting coordinates."},
+    {sys: 4, kind: 0, name: "Kharon", x: -70, y: 121, size: 13, hue: {185, 210, 230}, style: 2, to: -1, hidden: false,
+      info: "An ice moon cracked open like an egg. Its core is pure ore."},
+    {sys: 4, kind: 1, name: "Deepcut Mine", x: -70, y: -100, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Mining hub carved into a captured asteroid."},
+    {sys: 4, kind: 1, name: "Drift Hold", x: 120, y: 0, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Ore depot and union hall of the Drift Miners."},
+    {sys: 4, kind: 2, name: "Hollow Reach Gate", x: -326, y: 38, size: 13, hue: {120, 220, 255}, style: 0, to: 2, hidden: false,
+      info: "Jump gate to Hollow Reach. Hold the jump drive to cross."},
+    {sys: 4, kind: 2, name: "Sable Verge Gate", x: 240, y: 172, size: 13, hue: {120, 220, 255}, style: 0, to: 6, hidden: false,
+      info: "Jump gate to Sable Verge. Hold the jump drive to cross."},
+    {sys: 4, kind: 4, name: "Frozen Signal", x: -220, y: 150, size: 11, hue: {200, 150, 255}, style: 0, to: -1, hidden: true,
+      info: "A distress call, looping. It is dated two hundred years from now."},
+    {sys: 5, kind: 0, name: "Hush", x: -139, y: 80, size: 11, hue: {165, 145, 205}, style: 2, to: -1, hidden: false,
+      info: "A silent world. Radios return only static and, sometimes, singing."},
+    {sys: 5, kind: 1, name: "Listening Post Aster", x: 80, y: 95, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Research station recording the pulsar song."},
+    {sys: 5, kind: 2, name: "Ismere Gate", x: -252, y: -161, size: 13, hue: {120, 220, 255}, style: 0, to: 3, hidden: false,
+      info: "Jump gate to Ismere. Hold the jump drive to cross."},
+    {sys: 5, kind: 2, name: "Sable Verge Gate", x: 104, y: -237, size: 13, hue: {120, 220, 255}, style: 0, to: 6, hidden: false,
+      info: "Jump gate to Sable Verge. Hold the jump drive to cross."},
+    {sys: 5, kind: 4, name: "The Choir", x: -200, y: -110, size: 11, hue: {200, 150, 255}, style: 0, to: -1, hidden: true,
+      info: "Seven pulsing lights in perfect harmony. The ship hums along."},
+    {sys: 5, kind: 3, name: "Seeker Probe", x: 250, y: 150, size: 11, hue: {255, 190, 120}, style: 0, to: -1, hidden: true,
+      info: "An automated probe, centuries old, still searching."},
+    {sys: 6, kind: 0, name: "Verge", x: 113, y: 41, size: 15, hue: {100, 205, 170}, style: 0, to: -1, hidden: false,
+      info: "The last settled world. Frontier towns and big skies."},
+    {sys: 6, kind: 0, name: "Last Light", x: 115, y: -199, size: 9, hue: {225, 225, 205}, style: 2, to: -1, hidden: false,
+      info: "Ice world on the very rim of the system."},
+    {sys: 6, kind: 1, name: "Frontier Guild Hall", x: -60, y: -30, size: 12, hue: {200, 225, 240}, style: 0, to: -1, hidden: false,
+      info: "Guild of scouts and charters. Maps bought and sold."},
+    {sys: 6, kind: 2, name: "Ismere Gate", x: -316, y: 71, size: 13, hue: {120, 220, 255}, style: 0, to: 3, hidden: false,
+      info: "Jump gate to Ismere. Hold the jump drive to cross."},
+    {sys: 6, kind: 2, name: "Kharon Drift Gate", x: -240, y: -172, size: 13, hue: {120, 220, 255}, style: 0, to: 4, hidden: false,
+      info: "Jump gate to Kharon Drift. Hold the jump drive to cross."},
+    {sys: 6, kind: 2, name: "Veyl Gate", x: -104, y: 237, size: 13, hue: {120, 220, 255}, style: 0, to: 5, hidden: false,
+      info: "Jump gate to Veyl. Hold the jump drive to cross."},
+    {sys: 6, kind: 3, name: "Survey Ship Narrows", x: 275, y: 160, size: 11, hue: {255, 190, 120}, style: 0, to: -1, hidden: true,
+      info: "The ship that first charted the Verge. Abandoned, intact."}
+  ]
+
+  export const links: Link[] = [
+    {a: 3, b: 0, kind: 0, cost: 29.8},
+    {a: 3, b: 4, kind: 0, cost: 62.6},
+    {a: 4, b: 2, kind: 0, cost: 37.1},
+    {a: 4, b: 6, kind: 0, cost: 58.7},
+    {a: 4, b: 5, kind: 0, cost: 70.8},
+    {a: 5, b: 7, kind: 0, cost: 72.5},
+    {a: 5, b: 1, kind: 0, cost: 56.8},
+    {a: 3, b: 8, kind: 1, cost: 318.2},
+    {a: 13, b: 12, kind: 0, cost: 54.8},
+    {a: 12, b: 10, kind: 0, cost: 38.4},
+    {a: 12, b: 9, kind: 0, cost: 84.1},
+    {a: 9, b: 11, kind: 0, cost: 14.0},
+    {a: 11, b: 14, kind: 0, cost: 114.0},
+    {a: 11, b: 15, kind: 1, cost: 279.1},
+    {a: 19, b: 18, kind: 0, cost: 97.4},
+    {a: 18, b: 20, kind: 0, cost: 62.6},
+    {a: 18, b: 16, kind: 0, cost: 63.9},
+    {a: 16, b: 17, kind: 0, cost: 54.0},
+    {a: 18, b: 21, kind: 0, cost: 107.3},
+    {a: 17, b: 22, kind: 1, cost: 121.3},
+    {a: 21, b: 23, kind: 1, cost: 216.5},
+    {a: 28, b: 26, kind: 0, cost: 68.7},
+    {a: 29, b: 26, kind: 0, cost: 83.6},
+    {a: 26, b: 24, kind: 0, cost: 38.3},
+    {a: 26, b: 27, kind: 0, cost: 67.5},
+    {a: 27, b: 30, kind: 0, cost: 85.0},
+    {a: 27, b: 31, kind: 0, cost: 74.4},
+    {a: 27, b: 25, kind: 0, cost: 53.4},
+    {a: 26, b: 32, kind: 1, cost: 391.3},
+    {a: 36, b: 34, kind: 0, cost: 96.9},
+    {a: 34, b: 35, kind: 0, cost: 71.6},
+    {a: 35, b: 33, kind: 0, cost: 75.1},
+    {a: 35, b: 37, kind: 0, cost: 69.9},
+    {a: 34, b: 38, kind: 1, cost: 437.3},
+    {a: 41, b: 40, kind: 0, cost: 139.7},
+    {a: 40, b: 39, kind: 0, cost: 73.2},
+    {a: 40, b: 42, kind: 0, cost: 111.0},
+    {a: 41, b: 43, kind: 1, cost: 109.3},
+    {a: 40, b: 44, kind: 1, cost: 268.0},
+    {a: 48, b: 47, kind: 0, cost: 91.7},
+    {a: 49, b: 47, kind: 0, cost: 76.4},
+    {a: 50, b: 47, kind: 0, cost: 90.2},
+    {a: 47, b: 45, kind: 0, cost: 62.3},
+    {a: 45, b: 46, kind: 0, cost: 80.0},
+    {a: 45, b: 51, kind: 1, cost: 301.5},
+    {a: 6, b: 13, kind: 2, cost: 90.0},
+    {a: 7, b: 19, kind: 2, cost: 90.0},
+    {a: 14, b: 28, kind: 2, cost: 90.0},
+    {a: 20, b: 29, kind: 2, cost: 90.0},
+    {a: 21, b: 36, kind: 2, cost: 90.0},
+    {a: 30, b: 41, kind: 2, cost: 90.0},
+    {a: 31, b: 48, kind: 2, cost: 90.0},
+    {a: 37, b: 49, kind: 2, cost: 90.0},
+    {a: 42, b: 50, kind: 2, cost: 90.0}
+  ]
+
+  export const zones: Zone[] = [
+    {sys: 0, kind: 1, name: "Orun Belt", x: -50, y: -178, rx: 52, ry: 38, hue: {170, 150, 130}},
+    {sys: 1, kind: 0, name: "Glare Shoal", x: -110, y: -150, rx: 110, ry: 62, hue: {110, 170, 255}},
+    {sys: 2, kind: 0, name: "Gloam Nebula", x: -70, y: 10, rx: 215, ry: 150, hue: {210, 80, 150}},
+    {sys: 3, kind: 1, name: "Tallow Debris", x: 160, y: -160, rx: 70, ry: 42, hue: {180, 170, 150}},
+    {sys: 4, kind: 1, name: "The Drift", x: 0, y: -55, rx: 270, ry: 70, hue: {190, 170, 150}},
+    {sys: 5, kind: 0, name: "Pulsar Wake", x: 60, y: -70, rx: 130, ry: 80, hue: {170, 120, 255}},
+    {sys: 6, kind: 0, name: "Teal Veil", x: -150, y: 130, rx: 90, ry: 60, hue: {90, 230, 200}}
+  ]
+
+  export const contracts: Contract[] = [
+    {from: 3, to: 18, cargo: "Medical crates", reward: 4200},
+    {from: 4, to: 27, cargo: "Bonded spirits", reward: 3600},
+    {from: 5, to: 40, cargo: "Sealed orders", reward: 6800},
+    {from: 11, to: 34, cargo: "Drill heads", reward: 3900},
+    {from: 12, to: 3, cargo: "Refined fuel cells", reward: 3100},
+    {from: 18, to: 47, cargo: "Star charts", reward: 5200},
+    {from: 26, to: 12, cargo: "Unmarked crates", reward: 2900},
+    {from: 27, to: 11, cargo: "Hull plating", reward: 3300},
+    {from: 34, to: 26, cargo: "Raw ore", reward: 2600},
+    {from: 35, to: 5, cargo: "Ice cores", reward: 3000},
+    {from: 40, to: 4, cargo: "Pulsar recordings", reward: 4400},
+    {from: 47, to: 18, cargo: "Survey drones", reward: 4800}
+  ]
+
+  export const KIND_PLANET: i32 = 0
+  export const KIND_STATION: i32 = 1
+  export const KIND_GATE: i32 = 2
+  export const KIND_DERELICT: i32 = 3
+  export const KIND_ANOMALY: i32 = 4
+
+  export const LINK_LANE: i32 = 0
+  export const LINK_FREE: i32 = 1
+  export const LINK_JUMP: i32 = 2
+
+  export const TONE_INFO: i32 = 0
+  export const TONE_GOOD: i32 = 1
+  export const TONE_WARN: i32 = 2
+  export const TONE_ALERT: i32 = 3
+
+  export const MAP_SECTOR: i32 = 0
+  export const MAP_SYSTEM: i32 = 1
+
+  export const HOP: f32 = 0.2
+  export const START: i32 = 3
+
+  export const c_ink: Rgb = {7, 13, 24}
+  export const c_line: Rgb = {84, 156, 186}
+  export const c_pale: Rgb = {222, 242, 250}
+  export const c_text: Rgb = {176, 204, 220}
+  export const c_muted: Rgb = {98, 130, 150}
+  export const c_engine: Rgb = {255, 168, 72}
+  export const c_shield: Rgb = {80, 206, 255}
+  export const c_sensor: Rgb = {186, 132, 255}
+  export const c_route: Rgb = {120, 255, 196}
+  export const c_alert: Rgb = {255, 84, 96}
+  export const c_lane: Rgb = {96, 160, 230}
+
+  export mut map_mode: i32 = MAP_SYSTEM
+  export mut view_sys: i32 = 0
+  export mut hover_poi: i32 = -1
+  export mut hover_sys: i32 = -1
+  export mut target: i32 = -1
+
+  export mut ship_sys: i32 = 0
+  export mut ship_x: f32 = pois[START].x
+  export mut ship_y: f32 = pois[START].y
+  export mut ship_heading: f32 = 0
+  export mut ship_at: i32 = START
+  export mut leg_from: i32 = START
+  export mut route: i32[] = []
+  export mut trail: i32[] = []
+  export mut autopilot = false
+  export mut jump_pending = false
+  export mut jump_charge: f32 = 0
+  export mut jump_holding = false
+  export mut jump_hold_serial: i32 = 0
+  export mut warp_serial: i32 = 0
+  export mut warping = false
+  export mut warp_phase: i32 = 0
+  export mut warp_hue: Rgb = {170, 230, 255}
+
+  export mut throttle: f32 = 0.7
+  export mut pe: f32 = 0.42
+  export mut ps: f32 = 0.30
+  export mut px: f32 = 0.28
+  export mut shield: f32 = 1
+  export mut hull: f32 = 0.86
+  export mut fuel: f32 = 0.74
+  export mut in_zone: i32 = -1
+  export mut shield_hit_serial: i32 = 0
+  export mut credits: i32 = 48210
+  export mut distance_flown: f32 = 0
+
+  export mut revealed: bool[] = pois.map((p) -> { !p.hidden })
+  export mut reveal_serial: i32 = 0
+  export mut reveal_poi: i32 = -1
+  export mut scan_serial: i32 = 0
+
+  export mut heat: f32 = 0.2
+  export mut scram = false
+  export mut scram_serial: i32 = 0
+  export mut scan_poi: i32 = -1
+  export mut scan_p: f32 = 0
+  export mut contract: i32 = -1
+  export mut contracts_done: bool[] = contracts.map((c) -> { false })
+
+  export mut comms: Message[] = []
+  export mut comms_serial: i32 = 0
+
+  event Plot(dest: i32)
+  event Power(x: f32, y: f32)
+  event Engage()
+  event Halt()
+  event JumpHeld(serial: i32, until: f64)
+  event JumpNow()
+  event JumpPress()
+  event ShowSystem(sys: i32)
+  event ShowSector()
+  event Accept(id: i32)
+
+  fn eng_cap(e: f32) -> f32 {
+    clamp(0.18 + e * 1.65, 0, 1)
+  }
+
+  fn output() -> f32 {
+    scram ? 0.25 : 1
+  }
+
+  fn drive(t: f32, e: f32) -> f32 {
+    min(t, eng_cap(e)) * output()
+  }
+
+  fn offer_at(n: i32) -> i32 {
+    mut found: i32 = -1
+
+    for (i, c) in contracts {
+      if c.from == n && !contracts_done[i] && contract != i {
+        found = i
+      }
+    }
+
+    contract >= 0 ? -1 : found
+  }
+
+  fn contract_pay() -> i32 {
+    contract >= 0 ? round(contracts[contract].reward * (0.4 + 0.6 * hull)) : 0
+  }
+
+  fn systems_charted() -> i32 {
+    revealed.count((r) -> { r })
+  }
+
+  fn zone_at(sys: i32, x: f32, y: f32) -> i32 {
+    mut found: i32 = -1
+
+    for (i, z) in zones {
+      if z.sys == sys {
+        const dx = (x - z.x) / z.rx
+        const dy = (y - z.y) / z.ry
+
+        if dx * dx + dy * dy < 1 {
+          found = i
+        }
+      }
+    }
+
+    found
+  }
+
+  fn scan_range(s: f32, zone: i32) -> f32 {
+    const k = zone >= 0 && zones[zone].kind == 0 ? 0.45 : 1.0
+    (36 + s * 330) * k * (scram ? 0.5 : 1)
+  }
+
+  fn link_kind(a: i32, b: i32) -> i32 {
+    mut kind: i32 = -1
+
+    for l in links {
+      if (l.a == a && l.b == b) || (l.a == b && l.b == a) {
+        kind = l.kind
+      }
+    }
+
+    kind
+  }
+
+  fn leg_speed(kind: i32, t: f32, e: f32) -> f32 {
+    const d = drive(t, e)
+    kind == LINK_LANE ? 26 + d * 190 : 10 + d * 46
+  }
+
+  fn on_trail(a: i32, b: i32) -> bool {
+    mut hit = false
+
+    for i in 0..trail.count() - 1 {
+      if (trail[i] == a && trail[i + 1] == b) || (trail[i] == b && trail[i + 1] == a) {
+        hit = true
+      }
+    }
+
+    hit
+  }
+
+  fn kind_name(k: i32) -> string {
+    match k {
+      0: "Planet"
+      1: "Station"
+      2: "Jump gate"
+      3: "Derelict"
+      _: "Anomaly"
+    }
+  }
+
+  fn plot_route(from: i32, to: i32) -> i32[] {
+    const n = pois.count()
+    mut dist: f32[] = pois.map((p) -> { 1000000 })
+    mut prev: i32[] = pois.map((p) -> { -1 })
+    mut done: bool[] = pois.map((p) -> { false })
+    dist[from] = 0
+
+    for k in 0..n {
+      mut u: i32 = -1
+      mut best: f32 = 1000000
+
+      for i in 0..n {
+        if !done[i] && dist[i] < best {
+          best = dist[i]
+          u = i
+        }
+      }
+
+      if u < 0 || u == to {
+        break
+      }
+
+      done[u] = true
+
+      for l in links {
+        if l.a == u || l.b == u {
+          const v = l.a == u ? l.b : l.a
+
+          if revealed[v] {
+            const nd = dist[u] + l.cost
+
+            if nd < dist[v] {
+              dist[v] = nd
+              prev[v] = u
+            }
+          }
+        }
+      }
+    }
+
+    mut path: i32[] = []
+    mut cur: i32 = to
+
+    while cur >= 0 && cur != from {
+      path.insert(0, cur)
+      cur = prev[cur]
+    }
+
+    if cur != from {
+      path.clear()
+    }
+
+    path
+  }
+
+  fn route_length(start_x: f32, start_y: f32, r: i32[]) -> f32 {
+    mut total: f32 = 0
+    mut x = start_x
+    mut y = start_y
+
+    for n in r {
+      if pois[n].sys == ship_sys {
+        total += sqrt(sqr(pois[n].x - x) + sqr(pois[n].y - y))
+      }
+
+      x = pois[n].x
+      y = pois[n].y
+    }
+
+    total
+  }
+
+  fn say(who: string, text: string, tone: i32) {
+    comms_serial += 1
+    comms.push({who: who, text: text, tone: tone, serial: comms_serial})
+
+    if comms.count() > 4 {
+      comms.remove(0)
+    }
+  }
+
+  fn set_route(r: i32[]) {
+    route = r
+    mut t: i32[] = [leg_from]
+    t += r
+    trail = t
+  }
+}

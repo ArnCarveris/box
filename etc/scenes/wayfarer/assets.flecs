@@ -1,0 +1,31 @@
+using box.text
+using box.texture
+using box.surface
+
+window { Surface: {width: 1440, height: 810, vsync: true} }
+
+assets {
+  font_display { Font: {path: "etc/fonts/B612-Bold.ttf"} }
+  font_body { Font: {path: "etc/fonts/B612-Regular.ttf"} }
+  font_mono { Font: {path: "etc/fonts/B612-Regular.ttf"} }
+  font_voice { Font: {path: "etc/scenes/wayfarer/assets/fonts/Spectral-Italic.ttf"} }
+  font_stencil { Font: {path: "etc/scenes/wayfarer/assets/fonts/BigShouldersStencil.ttf"} }
+
+  holo_tex {}
+
+  tex_nebula { Path: {path: "etc/scenes/wayfarer/assets/nebula.jpg"} }
+  tex_halo { Path: {path: "etc/scenes/wayfarer/assets/halo.png"} }
+  tex_cloud { Path: {path: "etc/scenes/wayfarer/assets/cloud.png"} }
+  tex_vignette { Path: {path: "etc/scenes/wayfarer/assets/vignette.png"} }
+  tex_corona { Path: {path: "etc/scenes/wayfarer/assets/corona.svg", width: 512} }
+  tex_dashes { Path: {path: "etc/scenes/wayfarer/assets/dashes.svg", width: 512} }
+  tex_reticle { Path: {path: "etc/scenes/wayfarer/assets/reticle.svg", width: 128} }
+  tex_hex_grid { Path: {path: "etc/scenes/wayfarer/assets/hex_grid.svg", width: 1024} }
+  tex_station { Path: {path: "etc/scenes/wayfarer/assets/icons/station.svg", width: 128} }
+  tex_gate { Path: {path: "etc/scenes/wayfarer/assets/icons/gate.svg", width: 128} }
+  tex_derelict { Path: {path: "etc/scenes/wayfarer/assets/icons/derelict.svg", width: 128} }
+  tex_anomaly { Path: {path: "etc/scenes/wayfarer/assets/icons/anomaly.svg", width: 128} }
+  tex_ring_ticks { Path: {path: "etc/scenes/wayfarer/assets/ring_ticks.svg", width: 512} }
+  tex_membrane { Path: {path: "etc/scenes/wayfarer/assets/membrane.png"} }
+  tex_lens { Path: {path: "etc/scenes/wayfarer/assets/lens.png"} }
+}
