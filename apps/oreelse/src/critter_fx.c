@@ -42,9 +42,10 @@ static Rotation ore_euler_yxz(
 
 /** Walk the critters: the cycle advances by dt * walked speed * OreGait.step while one walks
  * (its velocity is 0 while it attacks), its body bobs |sin(anim)| * bob, 0 while it attacks, and
- * it waddles sin(anim / 2) * cfg.critterWaddle about z. OreCritterMove turns it to its heading.
+ * it waddles sin(anim / 2) * OreCritterConfig.critter_waddle about z. OreCritterMove turns it to
+ * its heading.
  *
- * @param it Iterator over the critters with their gait, while playing
+ * @param it Iterator over the critters with their gait, while playing, with OreCritterConfig
  */
 static void OreCritterFx(
     ecs_iter_t *it)
@@ -55,7 +56,7 @@ static void OreCritterFx(
     Position *p = ecs_field(it, Position, 3);
     Rotation *r = ecs_field(it, Rotation, 4);
     bool self = ecs_field_is_self(it, 2);
-    float waddle = ORE_CFG(it->world, "critterWaddle");
+    float waddle = ecs_field(it, OreCritterConfig, 6)->critter_waddle;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         const OreGait *g = self ? &gait[i] : gait;
@@ -70,9 +71,9 @@ static void OreCritterFx(
 }
 
 /** Swing the legs of the critters with their walk cycle: sin(anim + phase) * swing about x,
- * at cfg.critterAttackSwing of the swing while the critter attacks.
+ * at OreCritterConfig.critter_attack_swing of the swing while the critter attacks.
  *
- * @param it Iterator over the limbs below a critter, while playing
+ * @param it Iterator over the limbs below a critter, while playing, with OreCritterConfig
  */
 static void OreCritterLimbs(
     ecs_iter_t *it)
@@ -80,7 +81,8 @@ static void OreCritterLimbs(
     const OreLimb *limb = ecs_field(it, OreLimb, 0);
     Rotation *r = ecs_field(it, Rotation, 1);
     const OreCritter *critter = ecs_field(it, OreCritter, 2);
-    float scale = critter->attacking ? ORE_CFG(it->world, "critterAttackSwing") : 1.0f;
+    const OreCritterConfig *cfg = ecs_field(it, OreCritterConfig, 4);
+    float scale = critter->attacking ? cfg->critter_attack_swing : 1.0f;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         r[i].x = sinf(critter->anim + limb[i].phase) * limb[i].swing * scale;
@@ -159,19 +161,20 @@ static void ore_corpse_cull(
     *last = best;
 }
 
-/** Age the corpses: one lies cfg.corpseTime seconds of play, then sinks at cfg.corpseSink units
- * a second and is deleted below its OreCorpse.depth. Above cfg.corpseCap corpses the oldest are
- * deleted, so a corpse laid this frame takes the place of the oldest the next; below the cap
- * this costs nothing.
+/** Age the corpses: one lies OreCritterConfig.corpse_time seconds of play, then sinks at
+ * OreCritterConfig.corpse_sink units a second and is deleted below its OreCorpse.depth. Above
+ * OreCritterConfig.corpse_cap corpses the oldest are deleted, so a corpse laid this frame takes
+ * the place of the oldest the next; below the cap this costs nothing.
  *
  * @param it Iterator over the corpses with their positions, while playing
  */
 static void OreCorpses(
     ecs_iter_t *it)
 {
-    float life = ORE_CFG(it->world, "corpseTime");
-    float sink = ORE_CFG(it->world, "corpseSink");
-    int32_t cap = ORE_CFG_I32(it->world, "corpseCap");
+    const OreCritterConfig *cfg = ecs_singleton_get(it->world, OreCritterConfig);
+    float life = cfg->corpse_time;
+    float sink = cfg->corpse_sink;
+    int32_t cap = cfg->corpse_cap;
     ecs_entity_t last = 0;
     float age = INFINITY;
     OreCorpse *corpse;
@@ -211,23 +214,22 @@ ecs_entity_t ore_corpse_spawn(
     const OreWaveState *w = ecs_singleton_get(real, OreWaveState);
     const OreArsenal *arsenal = ecs_singleton_get(real, OreArsenal);
     ecs_entity_t root = w && w->root && ecs_is_alive(real, w->root) ? w->root : 0;
-    Tint tint = ecs_const_var_get_t(real, "cfg.corpseColor", Tint);
-    float life = ORE_CFG(real, "corpseTime");
-    float squash = ORE_CFG(real, "corpseSquash");
+    const OreCritterConfig *cfg = ecs_singleton_get(real, OreCritterConfig);
+    float life = cfg->corpse_time;
     float r = radius ? radius->value : 0.5f, tip, roll, s;
     ecs_entity_t e = 0, embers;
     Rotation pose;
     if (prefab && life > 0) {
-        tip = ORE_CFG(real, "corpseTip") + ore_random01(world) * ORE_CFG(real, "corpseTipJitter");
-        roll = (ore_random01(world) - 0.5f) * ORE_CFG(real, "corpseRoll");
+        tip = cfg->corpse_tip + ore_random01(world) * cfg->corpse_tip_jitter;
+        roll = (ore_random01(world) - 0.5f) * cfg->corpse_roll;
         pose = ore_euler_yxz(tip, yaw, roll);
         e = root ? ecs_new_w_pair(world, EcsChildOf, root) : ecs_new(world);
         ecs_add_pair(world, e, EcsIsA, prefab);
         ecs_add_id(world, e, DynamicTransform);
         ecs_set(world, e, Position, { x, 0, z });
         ecs_set_ptr(world, e, Rotation, &pose);
-        ecs_set(world, e, Scale, { 1, squash, 1 });
-        ecs_set_ptr(world, e, Tint, &tint);
+        ecs_set(world, e, Scale, { 1, cfg->corpse_squash, 1 });
+        ecs_set_ptr(world, e, Tint, &cfg->corpse_color);
         ecs_set(world, e, OreCorpse, { .age = 0, .depth = r * 2.0f + 1.0f });
         if (arsenal && arsenal->embers) {
             s = r * 2.0f;
@@ -265,7 +267,8 @@ void ore_critter_remains(
             ore_combust(world, burst, at, size);
         } else if (arsenal && arsenal->splat) {
             ore_burst(world, arsenal->splat,
-                (vec3){ at[0], at[1] + ORE_CFG(real, "splatLift"), at[2] }, 1.0f);
+                (vec3){ at[0], at[1] + ecs_singleton_get(real, OreCritterConfig)->splat_lift,
+                    at[2] }, 1.0f);
         }
 
         ore_corpse_spawn(world, prefab, at[0], at[2], yaw);
@@ -298,6 +301,7 @@ void ore_critter_fx_import(
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t config = ecs_id(OreCritterConfig);
 
     ecs_add_pair(world, ecs_id(OreGait), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreDeathBurst), EcsOnInstantiate, EcsInherit);
@@ -313,7 +317,8 @@ void ore_critter_fx_import(
               .inout = EcsIn },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreCritterFx
     });
@@ -325,7 +330,8 @@ void ore_critter_fx_import(
             { .id = ecs_id(OreLimb), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreCritter), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreCritterLimbs
     });

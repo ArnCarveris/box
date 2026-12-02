@@ -122,6 +122,8 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreDeathBurst);
     ECS_META_COMPONENT(world, OreArsenal);
     ECS_META_COMPONENT(world, OreWaveMix);
+    ECS_META_COMPONENT(world, OreWaveConfig);
+    ECS_META_COMPONENT(world, OreCritterConfig);
     ECS_META_COMPONENT(world, OreWaveStyle);
     ECS_META_COMPONENT(world, OreWaveState);
     ECS_META_COMPONENT(world, OreCritter);

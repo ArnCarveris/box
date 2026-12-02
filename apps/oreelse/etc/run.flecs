@@ -1,19 +1,20 @@
-// A new run: the astronaut at the center of the map facing north at full health with its pistol,
-// a worker of the order book, the parent of the buildings placed in the run and their
-// connectors, the parent of the critters, the parent of the projectiles, and the clock, the
-// blink signals, the toast, the generator, the inventory of the run, the starting crate in its
-// slot order, an empty order book, no building selected, the inventory screen closed on the
-// Buildings tab with nothing under the pointer, the power allocation at [2, 2, 2], no power, an
-// empty rocket with nothing shipped and the waves before the first, which starts
-// cfg.firstWaveAt seconds in. oreelse.restart() reloads this script (it created the astronaut,
-// which has OreRunScript), deposits.flecs and scenery.flecs: the reload deletes the astronaut,
-// the buildings and the projectiles and creates them again, so nothing of the previous run stays.
-// The camera, its zoom level, the render quality tier and the session seed (OreSeed) are not
-// part of a run.
+// A new run: the astronaut at the center of the map facing north at full health with its pistol, a
+// worker of the order book, the parent of the buildings placed in the run and their connectors, the
+// parent of the critters, the parent of the projectiles, and the clock, the blink signals, the
+// toast, the generator, the inventory of the run, the starting crate in its slot order, an empty
+// order book, no building selected, the inventory screen closed on the Buildings tab with nothing
+// under the pointer, the power allocation at [2, 2, 2], no power, an empty rocket with nothing
+// shipped and the waves before the first, which starts OreWaveConfig.first_wave_at seconds in.
+// oreelse.restart() reloads this script (it created the astronaut, which has OreRunScript),
+// deposits.flecs and scenery.flecs: the reload deletes the astronaut, the buildings and the
+// projectiles and creates them again, so nothing of the previous run stays. The camera, its zoom
+// level, the render quality tier and the session seed (OreSeed) are not part of a run.
 
 using flecs.script.math
 using box.transform
 using oreelse
+
+const waves = OreWaveConfig[OreWaveConfig]
 
 astronaut {
   OreRunScript
@@ -63,7 +64,7 @@ $ {
   OrePowerAlloc: {level: [2, 2, 2]}
   OrePowerState: {production: 0, demand: 0, ratio: 1, blackout: false}
   OreWaveState: {
-    root: critters, wave: 0, timer: cfg.firstWaveAt, gap: cfg.firstWaveAt, frac: 0, left: 0,
+    root: critters, wave: 0, timer: waves.first_wave_at, gap: waves.first_wave_at, frac: 0, left: 0,
     spawn: [0, 0, 0, 0], spawn_timer: 0, stagger: 0, budget: 0, style: Mixed, side: -1, kills: 0
   }
 }

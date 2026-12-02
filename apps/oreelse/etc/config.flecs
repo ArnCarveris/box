@@ -1,4 +1,5 @@
-// Constants of the game. The oreelse systems read them as cfg.<name>, once per run of a system.
+// Constants of the game: the config singletons, which the oreelse systems read and scripts read
+// as OreWaveConfig[OreWaveConfig], and the constants cfg.<name>.
 
 using box.types
 using box.material
@@ -218,18 +219,6 @@ cfg {
   export const playerRegen: f32 = 2
   export const playerRegenDelay: f32 = 5
 
-  // The waves: the first starts firstWaveAt seconds into the run, every next one waveGap seconds
-  // after the last critter of the previous one spawned. Wave w has a budget of
-  // waveBudgetBase * waveBudgetGrowth ^ (w - 1), spent on at most waveUnitCap critters, at most
-  // waveBehemothCap of them behemoths. The costs and the first waves of the tiers are on the
-  // critter prefabs (OreWaveTier)
-  export const firstWaveAt: f32 = 90
-  export const waveGap: f32 = 50
-  export const waveBudgetBase: f32 = 2
-  export const waveBudgetGrowth: f32 = 1.3
-  export const waveUnitCap: i32 = 10000
-  export const waveBehemothCap: i32 = 25
-
   // The stress test (--stresstest[=N], etc/stresstest.flecs): every run starts stressMinutes
   // minutes in (N when above 0) as a late game base. Its wall rings are the perimeters of rows
   // and columns stressEdge to stressFar and one in, the turret ring two in; a building of its
@@ -245,64 +234,6 @@ cfg {
   export const stressSolarInset: i32 = 3
   export const stressPowerMargin: f32 = 1.15
   export const stressWaveLead: f32 = 10
-
-  // The style of a wave, one draw per wave: below swarmChance a swarm, below swarmChance +
-  // eliteChance an elite wave, otherwise mixed. A style's mix is the share of the budget of
-  // every tier, mite, skitter, brute and behemoth (the order of OreArsenal)
-  export const swarmChance: f32 = 0.25
-  export const eliteChance: f32 = 0.25
-  export const mixedMix: OreWaveMix = {tier: [0.25, 0.25, 0.25, 0.25]}
-  export const swarmMix: OreWaveMix = {tier: [0.7, 0.2, 0.1, 0]}
-  export const eliteMix: OreWaveMix = {tier: [0.05, 0.15, 0.55, 0.25]}
-
-  // The spawns of a wave: one every min(spawnStagger, spawnWindow / count) seconds, the first at
-  // once, on a side of the map edgeInset inside the edge tiles, edgeSpawnJitter off on both axes
-  export const spawnStagger: f32 = 0.45
-  export const spawnWindow: f32 = 20
-  export const edgeInset: f32 = 1
-  export const edgeSpawnJitter: f32 = 5
-
-  // A critter goes for the astronaut within aggroRange, unless a building is closer, and looks
-  // for a target again every retargetInterval * U(0.75, 1.25) seconds. It walks critterJitter
-  // times its heading jitter radians off the direction to its goal, and the building on the tile
-  // wallProbe ahead becomes its target
-  export const aggroRange: f32 = 14
-  export const retargetInterval: f32 = 0.5
-  export const critterJitter: f32 = 0.22
-  export const wallProbe: f32 = 1.2
-
-  // The crowd separation and the critter spatial index: cells of crowdCell, at most crowdBucket
-  // critters of a cell looked at and the crowdNeighbors most overlapping pairs of a critter kept
-  // (up to 12, ORE_CROWD_NEAR). A critter's push is scaled by crowdPush * dt and moves it at
-  // most crowdMaxSpeed * dt
-  export const crowdCell: f32 = 1.6
-  export const crowdPush: f32 = 30
-  export const crowdMaxSpeed: f32 = 14
-  export const crowdNeighbors: i32 = 6
-  export const crowdBucket: i32 = 12
-
-  // The walk of a critter (OreCritterFx): its walk cycle advances its OreGait.step radians per
-  // unit walked and stands still while it attacks; it waddles critterWaddle * sin(cycle / 2)
-  // radians about z, and its legs swing at critterAttackSwing of their swing while it attacks
-  export const critterWaddle: f32 = 0.07
-  export const critterAttackSwing: f32 = 0.35
-
-  // The death of a critter: a critter without a death burst splats splatLift above its feet.
-  // Its corpse lies corpseTime seconds, then sinks at corpseSink units a second until it is
-  // 2 r + 1 below the ground, r its radius; at most corpseCap corpses, the oldest goes first.
-  // The corpse is tipped corpseTip + U(0, corpseTipJitter) radians about x and rolled
-  // (U(0, 1) - 0.5) * corpseRoll about z before it turns to the critter's heading (the
-  // original's Euler order x y z), squashed to corpseSquash of its height and charred with the
-  // tint corpseColor
-  export const splatLift: f32 = 0.6
-  export const corpseTime: f32 = 4
-  export const corpseSink: f32 = 0.7
-  export const corpseCap: i32 = 100
-  export const corpseTip: f32 = 1.1
-  export const corpseTipJitter: f32 = 0.2
-  export const corpseRoll: f32 = 0.8
-  export const corpseSquash: f32 = 0.55
-  export const corpseColor: Tint = {110, 105, 102, 255}
 
   // The astronaut's pistol: fully automatic, it fires a Tracer of pistolDamage at pistolSpeed
   // every pistolInterval seconds at the nearest live critter within pistolRange, from pistolY
@@ -366,5 +297,83 @@ cfg {
     gtao: [false, false, true],
     bloom: [false, true, true],
     cloud_shadows: [false, true, true]
+  }
+}
+
+$ {
+  OreWaveConfig: {
+    // The waves: the first starts first_wave_at seconds into the run, every next one wave_gap
+    // seconds after the last critter of the previous one spawned. Wave w has a budget of
+    // wave_budget_base * wave_budget_growth ^ (w - 1), spent on at most wave_unit_cap critters, at
+    // most wave_behemoth_cap of them behemoths. The costs and the first waves of the tiers are on
+    // the critter prefabs (OreWaveTier)
+    first_wave_at: 90,
+    wave_gap: 50,
+    wave_budget_base: 2,
+    wave_budget_growth: 1.3,
+    wave_unit_cap: 10000,
+    wave_behemoth_cap: 25,
+
+    // The style of a wave, one draw per wave: below swarm_chance a swarm, below swarm_chance +
+    // elite_chance an elite wave, otherwise mixed. A style's mix is the share of the budget of
+    // every tier, mite, skitter, brute and behemoth (the order of OreArsenal)
+    swarm_chance: 0.25,
+    elite_chance: 0.25,
+    mixed_mix: {tier: [0.25, 0.25, 0.25, 0.25]},
+    swarm_mix: {tier: [0.7, 0.2, 0.1, 0]},
+    elite_mix: {tier: [0.05, 0.15, 0.55, 0.25]},
+
+    // The spawns of a wave: one every min(spawn_stagger, spawn_window / count) seconds, the first
+    // at once, on a side of the map edge_inset inside the edge tiles, edge_spawn_jitter off on both
+    // axes
+    spawn_stagger: 0.45,
+    spawn_window: 20,
+    edge_inset: 1,
+    edge_spawn_jitter: 5
+  }
+}
+
+$ {
+  OreCritterConfig: {
+    // A critter goes for the astronaut within aggro_range, unless a building is closer, and looks
+    // for a target again every retarget_interval * U(0.75, 1.25) seconds. It walks critter_jitter
+    // times its heading jitter radians off the direction to its goal, and the building on the tile
+    // wall_probe ahead becomes its target
+    aggro_range: 14,
+    retarget_interval: 0.5,
+    critter_jitter: 0.22,
+    wall_probe: 1.2,
+
+    // The crowd separation and the critter spatial index: cells of crowd_cell, at most crowd_bucket
+    // critters of a cell looked at and the crowd_neighbors most overlapping pairs of a critter kept
+    // (up to 12, ORE_CROWD_NEAR). A critter's push is scaled by crowd_push * dt and moves it at
+    // most crowd_max_speed * dt
+    crowd_cell: 1.6,
+    crowd_push: 30,
+    crowd_max_speed: 14,
+    crowd_neighbors: 6,
+    crowd_bucket: 12,
+
+    // The walk of a critter (OreCritterFx): its walk cycle advances its OreGait.step radians per
+    // unit walked and stands still while it attacks; it waddles critter_waddle * sin(cycle / 2)
+    // radians about z, and its legs swing at critter_attack_swing of their swing while it attacks
+    critter_waddle: 0.07,
+    critter_attack_swing: 0.35,
+
+    // The death of a critter: a critter without a death burst splats splat_lift above its feet. Its
+    // corpse lies corpse_time seconds, then sinks at corpse_sink units a second until it is 2 r + 1
+    // below the ground, r its radius; at most corpse_cap corpses, the oldest goes first. The corpse
+    // is tipped corpse_tip + U(0, corpse_tip_jitter) radians about x and rolled (U(0, 1) - 0.5) *
+    // corpse_roll about z before it turns to the critter's heading (the original's Euler order x y
+    // z), squashed to corpse_squash of its height and charred with the tint corpse_color
+    splat_lift: 0.6,
+    corpse_time: 4,
+    corpse_sink: 0.7,
+    corpse_cap: 100,
+    corpse_tip: 1.1,
+    corpse_tip_jitter: 0.2,
+    corpse_roll: 0.8,
+    corpse_squash: 0.55,
+    corpse_color: {110, 105, 102, 255}
   }
 }

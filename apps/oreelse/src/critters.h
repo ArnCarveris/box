@@ -12,7 +12,9 @@
  */
 #define ORE_WAVE_TIERS (4)
 
-/** Neighbors a critter keeps for the crowd separation, the most cfg.crowdNeighbors */
+/** Neighbors a critter keeps for the crowd separation, the most of
+ * OreCritterConfig.crowd_neighbors
+ */
 #define ORE_CROWD_NEAR (12)
 
 /** Walking speed of a critter in units per second, on its prefab and copied */
@@ -74,9 +76,54 @@ ECS_STRUCT(OreArsenal, {
     ecs_entity_t embers;      /**< Template that smolders on a corpse, CorpseEmbers */
 });
 
-/** A share of every tier, the type of the style mixes cfg.mixedMix, cfg.swarmMix, cfg.eliteMix */
+/** A share of every tier, the type of the style mixes of OreWaveConfig */
 ECS_STRUCT(OreWaveMix, {
     float tier[4]; /**< Share of the tier in the wave's budget */
+});
+
+/** Constants of the waves, a singleton config.flecs sets */
+ECS_STRUCT(OreWaveConfig, {
+    float first_wave_at;       /**< Seconds into the run the first wave starts */
+    float wave_gap;            /**< Seconds from the last spawn of a wave to the next wave */
+    float wave_budget_base;    /**< Budget of the first wave */
+    float wave_budget_growth;  /**< Factor of the budget of every next wave */
+    int32_t wave_unit_cap;     /**< Most critters of a wave */
+    int32_t wave_behemoth_cap; /**< Most behemoths of a wave */
+    float swarm_chance;        /**< Chance of a swarm wave */
+    float elite_chance;        /**< Chance of an elite wave */
+    OreWaveMix mixed_mix;      /**< Shares of the tiers of a mixed wave */
+    OreWaveMix swarm_mix;      /**< Shares of the tiers of a swarm wave */
+    OreWaveMix elite_mix;      /**< Shares of the tiers of an elite wave */
+    float spawn_stagger;       /**< Most seconds between two spawns of a wave */
+    float spawn_window;        /**< Seconds all spawns of a wave fit in */
+    float edge_inset;          /**< Distance inside the edge tiles critters spawn at */
+    float edge_spawn_jitter;   /**< Most distance a spawn is off on both axes */
+});
+
+/** Constants of the critters' behavior, their crowd separation and their corpses, a singleton
+ * config.flecs sets
+ */
+ECS_STRUCT(OreCritterConfig, {
+    float aggro_range;          /**< A critter goes for the astronaut within this range */
+    float retarget_interval;    /**< Mean seconds between two target searches */
+    float critter_jitter;       /**< Factor of the heading jitter of a critter's walk */
+    float wall_probe;           /**< Distance ahead a building becomes the target */
+    float crowd_cell;           /**< Edge of a cell of the critter spatial index */
+    float crowd_push;           /**< Factor of dt of the push of the separation */
+    float crowd_max_speed;      /**< Factor of dt of the longest push */
+    int32_t crowd_neighbors;    /**< Most overlapping pairs a critter keeps */
+    int32_t crowd_bucket;       /**< Most critters of a cell looked at */
+    float critter_waddle;       /**< Radians a critter waddles about z */
+    float critter_attack_swing; /**< Share of the swing of the legs while attacking */
+    float splat_lift;           /**< Height above the feet a splat plays at */
+    float corpse_time;          /**< Seconds a corpse lies before it sinks */
+    float corpse_sink;          /**< Units a second a corpse sinks */
+    int32_t corpse_cap;         /**< Most corpses, the oldest goes first */
+    float corpse_tip;           /**< Radians a corpse is tipped about x */
+    float corpse_tip_jitter;    /**< Most radians added to the tip */
+    float corpse_roll;          /**< Range of the radians a corpse is rolled about z */
+    float corpse_squash;        /**< Share of its height a corpse keeps */
+    Tint corpse_color;          /**< Tint of the charred corpse */
 });
 
 /** Styles of a wave, one draw per wave: the mix of tiers its budget is spent on */

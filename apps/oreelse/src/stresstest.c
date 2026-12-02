@@ -221,8 +221,8 @@ static void ore_stress_player(
 }
 
 /** Advance the run to a play time: the clock at it, the wave counter at the waves that would
- * have started by then, floor((seconds - cfg.firstWaveAt) / cfg.waveGap), and the next wave
- * cfg.stressWaveLead seconds away.
+ * have started by then, floor((seconds - OreWaveConfig.first_wave_at) / OreWaveConfig.wave_gap),
+ * and the next wave cfg.stressWaveLead seconds away.
  *
  * @param world The world
  * @param seconds The play time
@@ -231,8 +231,9 @@ static void ore_stress_clock(
     ecs_world_t *world,
     float seconds)
 {
-    float first = ORE_CFG(world, "firstWaveAt");
-    float gap = ORE_CFG(world, "waveGap");
+    const OreWaveConfig *waves = ecs_singleton_get(world, OreWaveConfig);
+    float first = waves->first_wave_at;
+    float gap = waves->wave_gap;
     float lead = ORE_CFG(world, "stressWaveLead");
     OreWaveState *w = ecs_singleton_get_mut(world, OreWaveState);
     OreClock *clock = ecs_singleton_get_mut(world, OreClock);

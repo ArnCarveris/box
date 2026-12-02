@@ -17,23 +17,22 @@
 #include <float.h>
 #include <math.h>
 
-/** Tier of the behemoths, the last one: a wave holds at most cfg.waveBehemothCap of them */
+/** Tier of the behemoths, the last one: a wave holds at most OreWaveConfig.wave_behemoth_cap of
+ * them
+ */
 #define ORE_TIER_BEHEMOTH (ORE_WAVE_TIERS - 1)
 
-/** The constants of the critters' behavior and what a run of OreCritterMove shares */
+/** What a run of OreCritterMove shares */
 typedef struct ore_critter_ctx_t {
-    ecs_world_t *world;  /**< The world */
-    ecs_world_t *stage;  /**< The stage of the system */
-    const OreMap *map;   /**< The tile grid */
-    ore_grid_t grid;     /**< The grid of cfg */
-    ecs_entity_t player; /**< The astronaut, 0 for none */
-    bool buildings;      /**< Some building is placed, so the grid is worth searching */
-    float dt;            /**< Seconds of the frame */
-    float aggro;         /**< cfg.aggroRange */
-    float retarget;      /**< cfg.retargetInterval */
-    float probe;         /**< cfg.wallProbe */
-    float swerve;        /**< cfg.critterJitter */
-    float clamp;         /**< cfg.mapClamp */
+    ecs_world_t *world;          /**< The world */
+    ecs_world_t *stage;          /**< The stage of the system */
+    const OreMap *map;           /**< The tile grid */
+    ore_grid_t grid;             /**< The grid of cfg */
+    ecs_entity_t player;         /**< The astronaut, 0 for none */
+    bool buildings;              /**< Some building is placed, so the grid is worth searching */
+    float dt;                    /**< Seconds of the frame */
+    float clamp;                 /**< cfg.mapClamp */
+    const OreCritterConfig *cfg; /**< The constants of the critters */
 } ore_critter_ctx_t;
 
 /** The fields of a table of critters in OreCritterMove */
@@ -53,28 +52,18 @@ typedef struct ore_wave_tiers_t {
     float cost[4];      /**< Budget of a critter of the tier, 0 for no tier */
     int32_t gate[4];    /**< First wave of the tier */
     float weight[4];    /**< Share of the style over the cost */
-    int32_t behemoths;  /**< cfg.waveBehemothCap, below 0 for no cap */
+    int32_t behemoths;  /**< OreWaveConfig.wave_behemoth_cap, below 0 for no cap */
 } ore_wave_tiers_t;
 
-/** The constants of the spawns of a wave, read once per run of OreWaves */
+/** What the spawns of a wave share in a run of OreWaves */
 typedef struct ore_spawn_cfg_t {
-    float retarget; /**< cfg.retargetInterval */
-    float jitter;   /**< cfg.edgeSpawnJitter */
-    float inset;    /**< cfg.edgeInset */
-    float lo_x;     /**< X of the center of the west column */
-    float hi_x;     /**< X of the center of the east column */
-    float lo_z;     /**< Z of the center of the north row */
-    float hi_z;     /**< Z of the center of the south row */
+    const OreWaveConfig *waves;       /**< The constants of the waves */
+    const OreCritterConfig *critters; /**< The constants of the critters */
+    float lo_x;                       /**< X of the center of the west column */
+    float hi_x;                       /**< X of the center of the east column */
+    float lo_z;                       /**< Z of the center of the north row */
+    float hi_z;                       /**< Z of the center of the south row */
 } ore_spawn_cfg_t;
-
-/** The constants of the crowd separation, read once per run of OreCrowd */
-typedef struct ore_crowd_cfg_t {
-    float cell;     /**< cfg.crowdCell */
-    float push;     /**< cfg.crowdPush */
-    float top;      /**< cfg.crowdMaxSpeed */
-    int32_t near;   /**< cfg.crowdNeighbors, at most ORE_CROWD_NEAR */
-    int32_t bucket; /**< cfg.crowdBucket */
-} ore_crowd_cfg_t;
 
 /** The most overlapping neighbors of a critter in the separation */
 typedef struct ore_crowd_near_t {
@@ -224,8 +213,8 @@ static ecs_entity_t ore_building_nearest(
     return result;
 }
 
-/** Acquire a target for a critter: the astronaut within cfg.aggroRange, unless a building is
- * strictly closer; without the astronaut in range the nearest building anywhere.
+/** Acquire a target for a critter: the astronaut within OreCritterConfig.aggro_range, unless a
+ * building is strictly closer; without the astronaut in range the nearest building anywhere.
  *
  * @param ctx The context of the system run
  * @param x X of the critter
@@ -244,7 +233,7 @@ static ecs_entity_t ore_critter_acquire(
         dx = pp->x - x;
         dz = pp->z - z;
         d2 = dx * dx + dz * dz;
-        if (d2 < ctx->aggro * ctx->aggro) {
+        if (d2 < ctx->cfg->aggro_range * ctx->cfg->aggro_range) {
             best_d2 = d2;
             result = ctx->player;
         }
@@ -307,8 +296,8 @@ static void ore_critter_attack(
     }
 }
 
-/** Walk a critter a frame toward its goal: the building on the tile cfg.wallProbe ahead that is
- * not its target becomes its target, then it moves at its speed.
+/** Walk a critter a frame toward its goal: the building on the tile OreCritterConfig.wall_probe
+ * ahead that is not its target becomes its target, then it moves at its speed.
  *
  * @param ctx The context of the system run
  * @param f The fields of the critter's table
@@ -328,11 +317,11 @@ static void ore_critter_walk(
     Position *p = &f->position[i];
     float speed = f->speed[i].value;
     ecs_entity_t *block = ore_map_cell(ctx->map, OreMapLayerBuilding,
-        ore_row_at(&ctx->grid, p->z + dz * ctx->probe),
-        ore_col_at(&ctx->grid, p->x + dx * ctx->probe));
+        ore_row_at(&ctx->grid, p->z + dz * ctx->cfg->wall_probe),
+        ore_col_at(&ctx->grid, p->x + dx * ctx->cfg->wall_probe));
     if (block && *block && *block != *target) {
         *target = *block;
-        f->critter[i].retarget = ctx->retarget;
+        f->critter[i].retarget = ctx->cfg->retarget_interval;
     }
 
     f->velocity[i].x = dx * speed;
@@ -362,7 +351,7 @@ static void ore_critter_step(
     target = tp ? target : 0;
     c->retarget -= ctx->dt;
     if (!target || c->retarget <= 0) {
-        c->retarget = ctx->retarget * (0.75f + ore_random01(ctx->world) * 0.5f);
+        c->retarget = ctx->cfg->retarget_interval * (0.75f + ore_random01(ctx->world) * 0.5f);
         next = ore_critter_acquire(ctx, p->x, p->z);
         if (next && next != target) {
             target = next;
@@ -381,7 +370,7 @@ static void ore_critter_step(
     }
 
     if (dist > 0.001f) {
-        a = c->jitter * ctx->swerve;
+        a = c->jitter * ctx->cfg->critter_jitter;
         rdx = dx / dist * cosf(a) - dz / dist * sinf(a);
         rdz = dx / dist * sinf(a) + dz / dist * cosf(a);
         f->rotation[i].y = atan2f(rdx, rdz);
@@ -395,7 +384,8 @@ static void ore_critter_step(
 
 /** Play the critters with hit points left: targets, attacks and moves.
  *
- * @param it Iterator over the critters, with OreMap and OrePlayerRef, while playing
+ * @param it Iterator over the critters, with OreMap, OrePlayerRef and OreCritterConfig, while
+ * playing
  */
 static void OreCritterMove(
     ecs_iter_t *it)
@@ -420,11 +410,8 @@ static void OreCritterMove(
         .player = ref && ecs_is_alive(it->world, ref->entity) ? ref->entity : 0,
         .buildings = ecs_count_id(it->world, ecs_id(OreBuilding)) > 0,
         .dt = it->delta_time,
-        .aggro = ORE_CFG(it->world, "aggroRange"),
-        .retarget = ORE_CFG(it->world, "retargetInterval"),
-        .probe = ORE_CFG(it->world, "wallProbe"),
-        .swerve = ORE_CFG(it->world, "critterJitter"),
-        .clamp = ORE_CFG(it->world, "mapClamp")
+        .clamp = ORE_CFG(it->world, "mapClamp"),
+        .cfg = ecs_field(it, OreCritterConfig, 12)
     };
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -443,7 +430,8 @@ static void OreCritterMove(
  * @param prefab The critter prefab
  * @param x X of the critter
  * @param z Z of the critter
- * @param retarget cfg.retargetInterval, its retarget timer starts at retarget * U(0, 1)
+ * @param retarget OreCritterConfig.retarget_interval, its retarget timer starts at
+ * retarget * U(0, 1)
  * @return The critter, 0 when the prefab is no critter
  */
 static ecs_entity_t ore_critter_create(
@@ -482,7 +470,8 @@ ecs_entity_t ore_critter_spawn(
     float x,
     float z)
 {
-    return ore_critter_create(world, prefab, x, z, ORE_CFG(world, "retargetInterval"));
+    return ore_critter_create(world, prefab, x, z,
+        ecs_singleton_get(world, OreCritterConfig)->retarget_interval);
 }
 
 void ore_critter_kill(
@@ -539,48 +528,48 @@ static float ore_wave_top(
 }
 
 /** Draw the style of a wave and set up its tiers: their costs, gates and weights (the share of
- * the style's mix over the cost), and the wave's budget cfg.waveBudgetBase *
- * cfg.waveBudgetGrowth ^ (wave - 1).
+ * the style's mix over the cost), and the wave's budget OreWaveConfig.wave_budget_base *
+ * OreWaveConfig.wave_budget_growth ^ (wave - 1).
  *
  * @param world The world or a stage
+ * @param cfg The constants of the waves
  * @param w The wave state, receives the style and the budget
  * @param arsenal The prefabs of the tiers
  * @param tiers Receives the tiers
  */
 static void ore_wave_tiers(
     ecs_world_t *world,
+    const OreWaveConfig *cfg,
     OreWaveState *w,
     const OreArsenal *arsenal,
     ore_wave_tiers_t *tiers)
 {
     float roll = ore_random01(world);
-    float swarm = ORE_CFG(world, "swarmChance");
-    float elite = ORE_CFG(world, "eliteChance");
-    float growth = glm_max(ORE_CFG(world, "waveBudgetGrowth"), 1.0f);
-    const char *mix = "cfg.mixedMix";
+    float swarm = cfg->swarm_chance;
+    float elite = cfg->elite_chance;
+    float growth = glm_max(cfg->wave_budget_growth, 1.0f);
+    const OreWaveMix *share = &cfg->mixed_mix;
     const OreWaveTier *tier;
-    OreWaveMix share;
     int32_t t;
     w->style = OreWaveStyleMixed;
     if (roll < swarm) {
         w->style = OreWaveStyleSwarm;
-        mix = "cfg.swarmMix";
+        share = &cfg->swarm_mix;
     } else if (roll < swarm + elite) {
         w->style = OreWaveStyleElite;
-        mix = "cfg.eliteMix";
+        share = &cfg->elite_mix;
     }
 
-    share = ecs_const_var_get_t(world, mix, OreWaveMix);
-    tiers->behemoths = ORE_CFG_I32(world, "waveBehemothCap");
+    tiers->behemoths = cfg->wave_behemoth_cap;
     for (t = 0; t < ORE_WAVE_TIERS; t ++) {
         tier = arsenal->critters[t] ? ecs_get(world, arsenal->critters[t], OreWaveTier) : NULL;
         tiers->cost[t] = tier ? tier->cost : 0;
         tiers->gate[t] = tier ? tier->wave : INT32_MAX;
-        tiers->weight[t] = tiers->cost[t] > 0 ? share.tier[t] / tiers->cost[t] : 0;
+        tiers->weight[t] = tiers->cost[t] > 0 ? share->tier[t] / tiers->cost[t] : 0;
     }
 
     w->budget = w->wave >= 1 ?
-        ORE_CFG(world, "waveBudgetBase") * powf(growth, (float)(w->wave - 1)) : 0;
+        cfg->wave_budget_base * powf(growth, (float)(w->wave - 1)) : 0;
 }
 
 /** Pick the tier of the next critter of a wave: weighted at random among the unlocked tiers
@@ -635,22 +624,24 @@ static int32_t ore_wave_pick(
 }
 
 /** Compose a wave: draw its style and spend its budget a critter at a time, up to
- * cfg.waveUnitCap critters, into the counts of OreWaveState.spawn.
+ * OreWaveConfig.wave_unit_cap critters, into the counts of OreWaveState.spawn.
  *
  * @param world The world or a stage
+ * @param cfg The constants of the waves
  * @param w The wave state of the wave
  * @param arsenal The prefabs of the tiers
  */
 static void ore_wave_compose(
     ecs_world_t *world,
+    const OreWaveConfig *cfg,
     OreWaveState *w,
     const OreArsenal *arsenal)
 {
-    int32_t cap = ORE_CFG_I32(world, "waveUnitCap");
+    int32_t cap = cfg->wave_unit_cap;
     int32_t t, units = 0, pick = 0;
     ore_wave_tiers_t tiers;
     float left, top;
-    ore_wave_tiers(world, w, arsenal, &tiers);
+    ore_wave_tiers(world, cfg, w, arsenal, &tiers);
     for (t = 0; t < ORE_WAVE_TIERS; t ++) {
         w->spawn[t] = 0;
     }
@@ -670,23 +661,26 @@ static void ore_wave_compose(
     }
 }
 
-/** Start the next wave: compose it and set the stagger of its spawns, min(cfg.spawnStagger,
- * cfg.spawnWindow / count); the timer to the wave after it starts at cfg.waveGap.
+/** Start the next wave: compose it and set the stagger of its spawns,
+ * min(OreWaveConfig.spawn_stagger, OreWaveConfig.spawn_window / count); the timer to the wave
+ * after it starts at OreWaveConfig.wave_gap.
  *
  * @param world The world or a stage
+ * @param cfg The constants of the waves
  * @param w The wave state
  * @param arsenal The prefabs of the tiers
  */
 static void ore_wave_start(
     ecs_world_t *world,
+    const OreWaveConfig *cfg,
     OreWaveState *w,
     const OreArsenal *arsenal)
 {
-    float stagger = ORE_CFG(world, "spawnStagger");
-    float window = ORE_CFG(world, "spawnWindow");
+    float stagger = cfg->spawn_stagger;
+    float window = cfg->spawn_window;
     int32_t t;
     w->wave ++;
-    ore_wave_compose(world, w, arsenal);
+    ore_wave_compose(world, cfg, w, arsenal);
     w->left = 0;
     for (t = 0; t < ORE_WAVE_TIERS; t ++) {
         w->left += w->spawn[t];
@@ -698,7 +692,7 @@ static void ore_wave_start(
 
     w->stagger = stagger;
     w->spawn_timer = 0;
-    w->timer = ORE_CFG(world, "waveGap");
+    w->timer = cfg->wave_gap;
     w->gap = w->timer;
 }
 
@@ -738,13 +732,13 @@ static ecs_entity_t ore_wave_next(
 }
 
 /** Spawn the next critter of a wave on a side of the map other than the previous critter's:
- * cfg.edgeInset inside the edge tiles, at a uniform place along it, cfg.edgeSpawnJitter off on
- * both axes, kept on the map.
+ * OreWaveConfig.edge_inset inside the edge tiles, at a uniform place along it,
+ * OreWaveConfig.edge_spawn_jitter off on both axes, kept on the map.
  *
  * @param world The world or a stage
  * @param w The wave state, receives the side
  * @param arsenal The prefabs of the tiers
- * @param cfg The constants of the spawns
+ * @param cfg What the spawns share
  */
 static void ore_wave_spawn(
     ecs_world_t *world,
@@ -753,8 +747,9 @@ static void ore_wave_spawn(
     const ore_spawn_cfg_t *cfg)
 {
     ecs_entity_t prefab = ore_wave_next(world, w, arsenal);
-    float lo_x = cfg->lo_x + cfg->inset, hi_x = cfg->hi_x - cfg->inset;
-    float lo_z = cfg->lo_z + cfg->inset, hi_z = cfg->hi_z - cfg->inset;
+    float inset = cfg->waves->edge_inset, jitter = cfg->waves->edge_spawn_jitter;
+    float lo_x = cfg->lo_x + inset, hi_x = cfg->hi_x - inset;
+    float lo_z = cfg->lo_z + inset, hi_z = cfg->hi_z - inset;
     float t, x, z;
     int32_t side;
     if (prefab) {
@@ -765,17 +760,18 @@ static void ore_wave_spawn(
         t = ore_random01(world);
         x = side < 2 ? lo_x + t * (hi_x - lo_x) : (side == 2 ? lo_x : hi_x);
         z = side < 2 ? (side == 0 ? lo_z : hi_z) : lo_z + t * (hi_z - lo_z);
-        x += (ore_random01(world) - 0.5f) * 2.0f * cfg->jitter;
-        z += (ore_random01(world) - 0.5f) * 2.0f * cfg->jitter;
+        x += (ore_random01(world) - 0.5f) * 2.0f * jitter;
+        z += (ore_random01(world) - 0.5f) * 2.0f * jitter;
         ore_critter_create(world, prefab, glm_clamp(x, cfg->lo_x, cfg->hi_x),
-            glm_clamp(z, cfg->lo_z, cfg->hi_z), cfg->retarget);
+            glm_clamp(z, cfg->lo_z, cfg->hi_z), cfg->critters->retarget_interval);
     }
 }
 
 /** Run the waves: while nothing is left to spawn the timer counts down and at 0 the next wave
  * starts; the critters of a wave spawn one every stagger seconds, the first at once.
  *
- * @param it Iterator with OreWaveState and OreArsenal, while playing
+ * @param it Iterator with OreWaveState, OreArsenal, OreWaveConfig and OreCritterConfig, while
+ * playing
  */
 static void OreWaves(
     ecs_iter_t *it)
@@ -784,9 +780,8 @@ static void OreWaves(
     const OreArsenal *arsenal = ecs_field(it, OreArsenal, 1);
     ore_grid_t grid = ore_grid_get(it->world);
     ore_spawn_cfg_t cfg = {
-        .retarget = ORE_CFG(it->world, "retargetInterval"),
-        .jitter = ORE_CFG(it->world, "edgeSpawnJitter"),
-        .inset = ORE_CFG(it->world, "edgeInset"),
+        .waves = ecs_field(it, OreWaveConfig, 3),
+        .critters = ecs_field(it, OreCritterConfig, 4),
         .lo_x = ore_tile_x(&grid, 0),
         .hi_x = ore_tile_x(&grid, grid.cols - 1),
         .lo_z = ore_tile_z(&grid, 0),
@@ -797,7 +792,7 @@ static void OreWaves(
     } else {
         w->timer -= it->delta_time;
         if (w->timer <= 0) {
-            ore_wave_start(it->world, w, arsenal);
+            ore_wave_start(it->world, cfg.waves, w, arsenal);
         }
     }
 
@@ -886,12 +881,12 @@ static void ore_index_grow(
     }
 }
 
-/** Size the cells of an index to the map: cells of cfg.crowdCell from its west and north edges,
- * and empty it.
+/** Size the cells of an index to the map: cells of OreCritterConfig.crowd_cell from its west and
+ * north edges, and empty it.
  *
  * @param index The index
  * @param grid The grid of cfg
- * @param cell cfg.crowdCell
+ * @param cell OreCritterConfig.crowd_cell
  */
 static void ore_index_fit(
     OreCritterIndex *index,
@@ -1034,20 +1029,22 @@ static void ore_crowd_consider(
 }
 
 /** Push a critter and its most overlapping neighbors apart: the neighbors in the cells within
- * ceil(2 r / cell) of its cell, at most cfg.crowdBucket of every cell, the cfg.crowdNeighbors
- * most overlapping kept, each pair pushed in inverse proportion to the masses r^2.
+ * ceil(2 r / cell) of its cell, at most OreCritterConfig.crowd_bucket of every cell, the
+ * OreCritterConfig.crowd_neighbors (at most ORE_CROWD_NEAR) most overlapping kept, each pair
+ * pushed in inverse proportion to the masses r^2.
  *
  * @param index The index
- * @param cfg The constants of the separation
+ * @param cfg The constants of the critters
  * @param i Slot of the critter
  */
 static void ore_crowd_pair(
     OreCritterIndex *index,
-    const ore_crowd_cfg_t *cfg,
+    const OreCritterConfig *cfg,
     int32_t i)
 {
     int32_t cx = index->cell_of[i] % index->dim_x, cz = index->cell_of[i] / index->dim_x;
-    int32_t reach = (int32_t)ceilf(2.0f * index->r[i] / cfg->cell);
+    int32_t reach = (int32_t)ceilf(2.0f * index->r[i] / cfg->crowd_cell);
+    int32_t keep = cfg->crowd_neighbors > ORE_CROWD_NEAR ? ORE_CROWD_NEAR : cfg->crowd_neighbors;
     int32_t nx, nz, b, e, q, j;
     float mi = index->r[i] * index->r[i], mj, sum, wi, wj;
     ore_crowd_near_t near = { .got = 0, .weak = 0 };
@@ -1057,9 +1054,9 @@ static void ore_crowd_pair(
             if (nz >= 0 && nz < index->dim_z && nx >= 0 && nx < index->dim_x) {
                 b = index->start[nz * index->dim_x + nx];
                 e = index->start[nz * index->dim_x + nx + 1];
-                e = e - b > cfg->bucket ? b + cfg->bucket : e;
+                e = e - b > cfg->crowd_bucket ? b + cfg->crowd_bucket : e;
                 for (; b < e; b ++) {
-                    ore_crowd_consider(index, i, index->order[b], cfg->near, &near);
+                    ore_crowd_consider(index, i, index->order[b], keep, &near);
                 }
             }
         }
@@ -1078,21 +1075,22 @@ static void ore_crowd_pair(
     }
 }
 
-/** Separate the critters of an index: the push of every critter, scaled by cfg.crowdPush * dt
- * and clamped to a length of cfg.crowdMaxSpeed * dt, moves its position, kept on the map.
+/** Separate the critters of an index: the push of every critter, scaled by
+ * OreCritterConfig.crowd_push * dt and clamped to a length of OreCritterConfig.crowd_max_speed *
+ * dt, moves its position, kept on the map.
  *
  * @param index The index, sorted into its cells
- * @param cfg The constants of the separation
+ * @param cfg The constants of the critters
  * @param dt Seconds of the frame
  * @param clamp cfg.mapClamp
  */
 static void ore_crowd_separate(
     OreCritterIndex *index,
-    const ore_crowd_cfg_t *cfg,
+    const OreCritterConfig *cfg,
     float dt,
     float clamp)
 {
-    float step = cfg->top * dt, gain = cfg->push * dt, sx, sz, len;
+    float step = cfg->crowd_max_speed * dt, gain = cfg->crowd_push * dt, sx, sz, len;
     int32_t i;
     for (i = 0; i < index->count; i ++) {
         index->px[i] = 0;
@@ -1129,17 +1127,10 @@ static void OreCrowd(
 {
     OreCritterIndex *index = ecs_singleton_get_mut(it->world, OreCritterIndex);
     ore_grid_t grid = ore_grid_get(it->world);
-    ore_crowd_cfg_t cfg = {
-        .cell = ORE_CFG(it->world, "crowdCell"),
-        .push = ORE_CFG(it->world, "crowdPush"),
-        .top = ORE_CFG(it->world, "crowdMaxSpeed"),
-        .near = ORE_CFG_I32(it->world, "crowdNeighbors"),
-        .bucket = ORE_CFG_I32(it->world, "crowdBucket")
-    };
-    bool ok = index && cfg.cell > 0 && grid.rows > 0 && grid.cols > 0;
-    cfg.near = cfg.near > ORE_CROWD_NEAR ? ORE_CROWD_NEAR : cfg.near;
+    const OreCritterConfig *cfg = ecs_singleton_get(it->world, OreCritterConfig);
+    bool ok = index && cfg && cfg->crowd_cell > 0 && grid.rows > 0 && grid.cols > 0;
     if (ok) {
-        ore_index_fit(index, &grid, cfg.cell);
+        ore_index_fit(index, &grid, cfg->crowd_cell);
     } else if (index) {
         index->count = 0;
     }
@@ -1152,8 +1143,10 @@ static void OreCrowd(
 
     if (ok) {
         ore_index_bin(index);
-        if (index->count > 1 && cfg.push > 0 && cfg.near > 0 && cfg.bucket > 0) {
-            ore_crowd_separate(index, &cfg, it->delta_time, ORE_CFG(it->world, "mapClamp"));
+        if (index->count > 1 && cfg->crowd_push > 0 && cfg->crowd_neighbors > 0 &&
+            cfg->crowd_bucket > 0)
+        {
+            ore_crowd_separate(index, cfg, it->delta_time, ORE_CFG(it->world, "mapClamp"));
             ore_index_bin(index);
         }
     }
@@ -1218,6 +1211,7 @@ void ore_critters_import(
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t waves = ecs_id(OreWaveConfig), critters = ecs_id(OreCritterConfig);
 
     ecs_add_pair(world, ecs_id(OreWaveTier), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreCritter), EcsWith, ecs_id(OreTarget));
@@ -1241,7 +1235,9 @@ void ore_critters_import(
         .query.terms = {
             { .id = ecs_id(OreWaveState), .src.id = ecs_id(OreWaveState), .inout = EcsInOut },
             { .id = ecs_id(OreArsenal), .src.id = ecs_id(OreArsenal), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = waves, .src.id = waves, .inout = EcsIn },
+            { .id = critters, .src.id = critters, .inout = EcsIn }
         },
         .callback = OreWaves
     });
@@ -1262,7 +1258,8 @@ void ore_critters_import(
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = playing, .src.id = state },
             { .id = ecs_id(OrePlayerRef), .src.id = ecs_id(OrePlayerRef), .inout = EcsIn,
-              .oper = EcsOptional }
+              .oper = EcsOptional },
+            { .id = critters, .src.id = critters, .inout = EcsIn }
         },
         .callback = OreCritterMove
     });
