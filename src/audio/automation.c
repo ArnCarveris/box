@@ -24,32 +24,6 @@
 /** Longest segment of a member path */
 #define BOX_AUDIO_AUTOMATION_SEGMENT (64)
 
-/** Beats two segments may differ by at their seam and still follow each other */
-#define BOX_AUDIO_AUTOMATION_SEAM 1e-9
-
-/** Largest beat of a placement, the one of the timeline */
-#define BOX_AUDIO_AUTOMATION_BEAT_MAX 2147483648.0
-
-/** Get a beat of a component as a finite value in -2^31..2^31.
- *
- * @param beat The beat
- * @return The clamped beat, 0 when it is NaN
- */
-static double box_audio_automation_beat(
-    double beat)
-{
-    double result = beat;
-    if (isnan(result)) {
-        result = 0.0;
-    } else if (result < -BOX_AUDIO_AUTOMATION_BEAT_MAX) {
-        result = -BOX_AUDIO_AUTOMATION_BEAT_MAX;
-    } else if (result > BOX_AUDIO_AUTOMATION_BEAT_MAX) {
-        result = BOX_AUDIO_AUTOMATION_BEAT_MAX;
-    }
-
-    return result;
-}
-
 char* box_audio_member_cursor(
     const ecs_world_t *world,
     ecs_entity_t component,
@@ -352,9 +326,8 @@ done:
     return;
 }
 
-/** Rebuild the lanes: every ClipPlacement of an AutomationClip on a child of a Track,
- * disabled ones included, each with its target and the member it moves. A clip that cannot play
- * logs its error once.
+/** Rebuild the lanes from the placements of AutomationClip in the index of the timeline, each
+ * with its target and the member it moves. A clip that cannot play logs its error once.
  *
  * @param world The world
  * @param state The state
@@ -365,75 +338,62 @@ static void box_audio_automation_rebuild(
 {
     box_audio_automation_t *a = &state->automation;
     box_audio_target_t *targets = ecs_vec_first(&a->targets), spec;
+    box_audio_placement_t *index = ecs_vec_first(&state->sequencer.index);
+    const AutomationClip *ac;
     box_audio_lane_t *lane;
-    ecs_iter_t it;
     int32_t i;
+    char *error;
+    a->revision = state->sequencer.revision;
     for (i = 0; i < ecs_vec_count(&a->targets); i ++) {
         targets[i].live = false;
     }
 
     ecs_vec_clear(&a->lanes);
-    it = ecs_query_iter(world, state->sequencer.placements);
-    while (ecs_query_next(&it)) {
-        const ClipPlacement *p = ecs_field(&it, ClipPlacement, 0);
-        for (i = 0; i < it.count; i ++) {
-            ecs_entity_t track = ecs_get_parent(world, it.entities[i]);
-            const AutomationClip *ac;
-            double offset, length, span, start;
-            char *error;
-            if (!track || !ecs_has(world, track, Track) || !p[i].clip ||
-                !ecs_is_alive(world, p[i].clip) ||
-                !(ac = ecs_get(world, p[i].clip, AutomationClip)))
-            {
-                continue;
-            }
-
-            error = box_audio_automation_resolve(world, state, ac, &spec);
-            if (error) {
-                box_audio_automation_error(world, a, p[i].clip, track, error);
-                ecs_os_free(error);
-                continue;
-            }
-
-            offset = isfinite(p[i].offset) && p[i].offset > 0 ? p[i].offset : 0.0;
-            length = isfinite(ac->length) && ac->length > 0 ? (double)ac->length : 0.0;
-            span = isfinite(p[i].duration) && p[i].duration > 0 ? p[i].duration :
-                length - offset;
-            span = span < BOX_AUDIO_AUTOMATION_BEAT_MAX ? span : BOX_AUDIO_AUTOMATION_BEAT_MAX;
-            if (!(span > 0)) {
-                continue;
-            }
-
-            start = box_audio_automation_beat(p[i].start);
-            lane = ecs_vec_append_t(NULL, &a->lanes, box_audio_lane_t);
-            *lane = (box_audio_lane_t){
-                .placement = it.entities[i],
-                .track = track,
-                .clip = p[i].clip,
-                .start = start,
-                .end = start + span,
-                .offset = offset,
-                .length = p[i].loop && length > 0 ? (length > BOX_AUDIO_CLIP_LENGTH_MIN ?
-                    length : BOX_AUDIO_CLIP_LENGTH_MIN) : 0.0,
-                .target = box_audio_target_find(a, &spec),
-                .member = spec.member,
-                .on = !ecs_has_id(world, track, EcsDisabled) &&
-                    !ecs_has_id(world, it.entities[i], EcsDisabled)
-            };
-            ecs_vec_get_t(&a->targets, box_audio_target_t, lane->target)->live = true;
+    for (i = 0; i < ecs_vec_count(&state->sequencer.index); i ++) {
+        const box_audio_placement_t *pl = &index[i];
+        if (!(pl->kind & BOX_AUDIO_PLACEMENT_AUTOMATION) ||
+            !(ac = ecs_get(world, pl->clip, AutomationClip)))
+        {
+            continue;
         }
+
+        error = box_audio_automation_resolve(world, state, ac, &spec);
+        if (error) {
+            box_audio_automation_error(world, a, pl->clip, pl->track, error);
+            ecs_os_free(error);
+            continue;
+        }
+
+        lane = ecs_vec_append_t(NULL, &a->lanes, box_audio_lane_t);
+        *lane = (box_audio_lane_t){
+            .placement = pl->entity,
+            .track = pl->track,
+            .clip = pl->clip,
+            .entry = i,
+            .start = pl->start,
+            .end = pl->end,
+            .offset = pl->offset,
+            .length = pl->length,
+            .target = box_audio_target_find(a, &spec),
+            .member = spec.member,
+            .on = pl->on
+        };
+        ecs_vec_get_t(&a->targets, box_audio_target_t, lane->target)->live = true;
     }
 
     a->stats.rebuilds ++;
 }
 
-/** Sort the lanes by target and give every target the range of its lanes.
+/** Sort the lanes by target, give every target the range of its lanes and every placement
+ * of the index its lane.
  *
- * @param a The automation
+ * @param state The state
  */
 static void box_audio_lanes_sort(
-    box_audio_automation_t *a)
+    box_audio_module_t *state)
 {
+    box_audio_automation_t *a = &state->automation;
+    box_audio_placement_t *index = ecs_vec_first(&state->sequencer.index);
     box_audio_target_t *targets = ecs_vec_first(&a->targets);
     box_audio_lane_t *lanes = ecs_vec_first(&a->lanes);
     int32_t i, count = ecs_vec_count(&a->lanes);
@@ -449,6 +409,7 @@ static void box_audio_lanes_sort(
     for (i = count - 1; i >= 0; i --) {
         targets[lanes[i].target].lane = i;
         targets[lanes[i].target].lanes ++;
+        index[lanes[i].entry].lane = i;
     }
 }
 
@@ -483,11 +444,10 @@ static bool box_audio_lane_at(
     double beat,
     double *local)
 {
-    double t, phase;
+    double t;
     bool result = l->curve && beat >= l->start && beat < l->end;
     if (result && l->length > 0) {
-        phase = fmod(l->offset, l->length);
-        t = beat - (l->start - phase);
+        t = beat - box_audio_pass_origin(l->start, l->offset, l->length);
         *local = t - floor(t / l->length) * l->length;
     } else if (result) {
         *local = l->offset + (beat - l->start);
@@ -777,15 +737,15 @@ static void box_audio_lane_points(
     const CurveKey *keys = ecs_vec_first(&l->curve->keys);
     int32_t i, count = ecs_vec_count(&l->curve->keys);
     double lo = seg->start > l->start ? seg->start : l->start;
-    double hi = seg->end < l->end ? seg->end : l->end, phase, base, beat;
+    double hi = seg->end < l->end ? seg->end : l->end, origin, base, beat;
     int64_t k;
     box_audio_automation_point(a, seg, l->start);
     box_audio_automation_point(a, seg, l->end);
     if (l->length > 0) {
-        phase = fmod(l->offset, l->length);
-        k = (int64_t)floor((lo - (l->start - phase)) / l->length);
+        origin = box_audio_pass_origin(l->start, l->offset, l->length);
+        k = (int64_t)floor((lo - origin) / l->length);
         for (; ; k ++) {
-            base = l->start - phase + (double)k * l->length;
+            base = origin + (double)k * l->length;
             if (base >= hi) {
                 break;
             }
@@ -831,9 +791,10 @@ static void box_audio_automation_segment(
 {
     box_audio_automation_t *a = &state->automation;
     box_audio_target_t *targets = ecs_vec_first(&a->targets);
-    const box_audio_lane_t *lanes = ecs_vec_first(&a->lanes);
+    const box_audio_lane_t *lanes = ecs_vec_first(&a->lanes), *l;
+    const box_audio_placement_t *index = ecs_vec_first(&state->sequencer.index);
     box_audio_automation_point_t *points, *p;
-    int32_t i, j, count, kept;
+    int32_t i, j, count, kept, n = ecs_vec_count(&state->sequencer.index);
     uint64_t step, f;
     bool any = false;
     double beat;
@@ -848,12 +809,13 @@ static void box_audio_automation_segment(
         any |= targets[i].busy;
     }
 
-    for (i = 0; i < ecs_vec_count(&a->lanes); i ++) {
-        if (lanes[i].curve && lanes[i].end > seg->start && lanes[i].start < seg->end &&
-            (!stale || targets[lanes[i].target].stale))
-        {
-            targets[lanes[i].target].busy = true;
-            box_audio_lane_points(a, &lanes[i], seg);
+    for (i = box_audio_placements_first(state, seg->start);
+        i < n && index[i].start < seg->end; i ++)
+    {
+        l = index[i].lane >= 0 ? &lanes[index[i].lane] : NULL;
+        if (l && l->curve && l->end > seg->start && (!stale || targets[l->target].stale)) {
+            targets[l->target].busy = true;
+            box_audio_lane_points(a, l, seg);
             any = true;
         }
     }
@@ -964,7 +926,7 @@ static void box_audio_automation_change(
         }
 
         ecs_os_free(map);
-        box_audio_lanes_sort(a);
+        box_audio_lanes_sort(state);
     }
 
     box_audio_lanes_curves(world, a);
@@ -981,8 +943,8 @@ static void box_audio_automation_change(
             s.start = s.start < s.end ? s.start : nextafter(s.end, -INFINITY);
         }
 
-        box_audio_automation_segment(world, state, &s, isnan(expect) ||
-            fabs(s.start - expect) > BOX_AUDIO_AUTOMATION_SEAM, true);
+        box_audio_automation_segment(world, state, &s, box_audio_seam_jump(expect, s.start),
+            true);
         expect = s.end;
     }
 
@@ -1025,6 +987,8 @@ static void box_audio_automation_window(
         }
     }
 
+    box_audio_placements_update(world, state);
+    a->dirty |= a->revision != state->sequencer.revision;
     if (a->dirty || a->stale) {
         box_audio_automation_change(world, state);
     } else {
@@ -1038,8 +1002,7 @@ static void box_audio_automation_window(
 
     if (ecs_vec_count(&a->lanes) || ecs_vec_count(&a->targets)) {
         for (i = 0; i < count; i ++) {
-            jump = isnan(a->expect) ||
-                fabs(segments[i].start - a->expect) > BOX_AUDIO_AUTOMATION_SEAM;
+            jump = box_audio_seam_jump(a->expect, segments[i].start);
             box_audio_automation_segment(world, state, &segments[i], jump, false);
             a->expect = segments[i].end;
         }
@@ -1088,9 +1051,8 @@ static void box_audio_automation_reset(
     }
 }
 
-/** Mark the lanes for a rebuild when a placement, a track or an automation clip changes, a
- * placement moves to another parent or a track or a placement is disabled or enabled, and let a
- * clip that changed log its error again.
+/** Let an automation clip that changed log its error again. The change rebuilds the index of
+ * the placements, and with it the lanes.
  *
  * @param it The iterator of the observer
  */
@@ -1103,8 +1065,7 @@ static void BoxAudioAutomationChange(
         goto done;
     }
 
-    state->automation.dirty = true;
-    for (i = 0; it->event_id == ecs_id(AutomationClip) && i < it->count; i ++) {
+    for (i = 0; i < it->count; i ++) {
         ecs_map_remove(&state->automation.logged, it->entities[i]);
     }
 
@@ -1161,64 +1122,6 @@ void box_audio_automation_init(
     a->dirty = true;
     a->expect = NAN;
     box_audio_timeline_hook(state, &hook);
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationPlacement" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = ecs_id(ClipPlacement), .src.id = EcsSelf }},
-        .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationTrack" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = ecs_id(Track), .src.id = EcsSelf }},
-        .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationTrackDisabled" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
-            { .id = ecs_id(Track), .src.id = EcsSelf, .inout = EcsInOutFilter }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationPlacementDisabled" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
-            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationPlacementParent" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = ecs_childof(EcsWildcard), .src.id = EcsSelf },
-            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
-        .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
-
-    ecs_observer(world, {
-        .entity = ecs_entity(world, { .name = "AutomationPlacementParentSet" }),
-        .query.flags = EcsQueryMatchDisabled,
-        .query.terms = {{ .id = ecs_id(EcsParent), .src.id = EcsSelf },
-            { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
-        .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
-    });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "AutomationClipChange" }),

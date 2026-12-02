@@ -551,24 +551,37 @@ typedef struct box_audio_clip_note_t {
 /** What the sequencer plays of a clip: the order of the notes of its NoteClip and the sound of
  * its AudioClip, built when one of them is set or removed */
 typedef struct AudioClipState {
-    double length;          /**< NoteClip.length, else AudioClip.length, 0 when not finite or
-                             *   not positive */
+    double length;          /**< NoteClip.length, else AudioClip.length, else
+                             *   AutomationClip.length, 0 when not finite or not positive */
     ecs_vec_t order;        /**< box_audio_clip_note_t, the notes of NoteClip with a finite
                              *   start of at least 0 and a finite pitch, by start, then index */
     ecs_entity_t sound;     /**< AudioClip.sound, 0 for a clip without AudioClip */
     double offset;          /**< AudioClip.offset in seconds, at least 0 */
+    bool automation;        /**< It has an AutomationClip */
 } AudioClipState;
 
-/** A placement in the index of the sequencer */
+/** What the clip of a placement plays */
+typedef enum box_audio_placement_kind_t {
+    BOX_AUDIO_PLACEMENT_NOTES = 1,      /**< Notes of a NoteClip */
+    BOX_AUDIO_PLACEMENT_AUDIO = 2,      /**< The sound of an AudioClip */
+    BOX_AUDIO_PLACEMENT_AUTOMATION = 4  /**< The curve of an AutomationClip */
+} box_audio_placement_kind_t;
+
+/** A placement in the index of the timeline, which the sequencer and the automation share */
 typedef struct box_audio_placement_t {
     ecs_entity_t entity;    /**< The entity with ClipPlacement */
     ecs_entity_t track;     /**< Its parent with Track */
+    ecs_entity_t clip;      /**< Its clip */
     double start;           /**< First beat on the timeline */
     double end;             /**< Beat after its last one */
     double reach;           /**< Largest end of this and the placements before it */
+    double offset;          /**< Beats into the clip at which it starts, at least 0 */
+    double length;          /**< Beats of a pass when it loops, 0 when it does not */
     double scanned;         /**< Beat of the timeline up to which its notes were picked,
                              *   -INFINITY when none since the last jump */
     double timing;          /**< Seconds a note start of its track moves at most either way */
+    int32_t lane;           /**< Its automation lane, -1 for none */
+    uint8_t kind;           /**< box_audio_placement_kind_t flags of its clip */
     bool on;                /**< Its track and it are not disabled */
 } box_audio_placement_t;
 
@@ -647,6 +660,7 @@ typedef struct box_audio_sequencer_stats_t {
 typedef struct box_audio_sequencer_t {
     ecs_query_t *placements; /**< ClipPlacement, disabled ones included, uncached */
     ecs_vec_t index;        /**< box_audio_placement_t, sorted by start */
+    int32_t revision;       /**< Rebuilds of the index */
     ecs_vec_t scans;        /**< box_audio_placement_t, the index before a rebuild sorted by
                              *   entity, which carries scanned over */
     bool dirty;             /**< The index needs a rebuild */
@@ -706,6 +720,7 @@ typedef struct box_audio_lane_t {
     ecs_entity_t placement; /**< The placement */
     ecs_entity_t track;     /**< Its track */
     ecs_entity_t clip;      /**< The entity with AutomationClip */
+    int32_t entry;          /**< Its placement in the index of the timeline */
     const Curve *curve;     /**< The curve of its clip, as of the window */
     double start;           /**< First beat on the timeline */
     double end;             /**< Beat after the last one */
@@ -747,6 +762,8 @@ typedef struct box_audio_automation_t {
     bool dirty;             /**< The lanes need a rebuild and what they scheduled ahead a
                              *   new schedule */
     bool stale;             /**< Some target is stale */
+    int32_t revision;       /**< Revision of the index of the placements the lanes were built
+                             *   from */
     double expect;          /**< Beat the next segment starts at, NAN after a reset */
     box_audio_automation_stats_t stats; /**< Counters */
 } box_audio_automation_t;

@@ -19,12 +19,6 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** Largest beat of a placement, the one of the timeline */
-#define BOX_AUDIO_SEQ_BEAT_MAX 2147483648.0
-
-/** Beats two segments may differ by at their seam and still follow each other */
-#define BOX_AUDIO_SEQ_SEAM 1e-9
-
 /** Margin of a note start compared with the bounds of its placement, for floats written in a
  * script */
 #define BOX_AUDIO_SEQ_EPSILON 1e-6
@@ -34,26 +28,6 @@
 
 /** Largest humanized timing of a track, in milliseconds */
 #define BOX_AUDIO_SEQ_TIMING_MAX 50.0
-
-/** Get a beat of a component as a finite value in -2^31..2^31.
- *
- * @param beat The beat
- * @return The clamped beat, 0 when it is NaN
- */
-static double box_audio_seq_beat(
-    double beat)
-{
-    double result = beat;
-    if (isnan(result)) {
-        result = 0.0;
-    } else if (result < -BOX_AUDIO_SEQ_BEAT_MAX) {
-        result = -BOX_AUDIO_SEQ_BEAT_MAX;
-    } else if (result > BOX_AUDIO_SEQ_BEAT_MAX) {
-        result = BOX_AUDIO_SEQ_BEAT_MAX;
-    }
-
-    return result;
-}
 
 /** Get the beats a note sounds.
  *
@@ -85,16 +59,18 @@ static int box_audio_seq_compare(
     return result;
 }
 
-/** Build what the sequencer plays of a clip from its NoteClip and AudioClip. Notes with a start
- * that is not finite or negative, or a pitch that is not finite, are left out.
+/** Build what the timeline plays of a clip from its NoteClip, AudioClip and AutomationClip.
+ * Notes with a start that is not finite or negative, or a pitch that is not finite, are left out.
  *
  * @param nc The NoteClip, NULL for none
  * @param ac The AudioClip, NULL for none
+ * @param au The AutomationClip, NULL for none
  * @param out The state
  */
 static void box_audio_clip_build(
     const NoteClip *nc,
     const AudioClip *ac,
+    const AutomationClip *au,
     AudioClipState *out)
 {
     const Note *notes = nc ? ecs_vec_first(&nc->notes) : NULL;
@@ -102,8 +78,11 @@ static void box_audio_clip_build(
     out->length = nc && isfinite(nc->length) && nc->length > 0 ? (double)nc->length : 0.0;
     out->sound = ac ? ac->sound : 0;
     out->offset = ac && isfinite(ac->offset) && ac->offset > 0 ? (double)ac->offset : 0.0;
+    out->automation = au != NULL;
     if (ac && !nc) {
         out->length = isfinite(ac->length) && ac->length > 0 ? (double)ac->length : 0.0;
+    } else if (au && !nc) {
+        out->length = isfinite(au->length) && au->length > 0 ? (double)au->length : 0.0;
     }
 
     ecs_vec_clear(&out->order);
@@ -128,8 +107,8 @@ bool box_audio_placement_bounds(
 {
     double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
     double span = isfinite(p->duration) && p->duration > 0 ? p->duration : length - offset;
-    span = span > 0 ? (span < BOX_AUDIO_SEQ_BEAT_MAX ? span : BOX_AUDIO_SEQ_BEAT_MAX) : 0.0;
-    *start = box_audio_seq_beat(p->start);
+    span = span > 0 ? (span < BOX_AUDIO_BEAT_MAX ? span : BOX_AUDIO_BEAT_MAX) : 0.0;
+    *start = box_audio_beat_finite(p->start);
     *end = *start + span;
 
     return span > 0;
@@ -194,7 +173,7 @@ void box_audio_placement_notes(
 {
     double offset = isfinite(p->offset) && p->offset > 0 ? p->offset : 0.0;
     double length = isfinite(clip->length) && clip->length > 0 ? (double)clip->length : 0.0;
-    double start, end, step, phase, base;
+    double start, end, step, origin, base;
     int64_t k;
     if (!box_audio_placement_bounds(p, length, &start, &end)) {
         goto done;
@@ -202,9 +181,9 @@ void box_audio_placement_notes(
 
     if (p->loop && length > 0) {
         step = length > BOX_AUDIO_CLIP_LENGTH_MIN ? length : BOX_AUDIO_CLIP_LENGTH_MIN;
-        phase = fmod(offset, step);
+        origin = box_audio_pass_origin(start, offset, step);
         for (k = 0; ecs_vec_count(out) < max; k ++) {
-            base = start - phase + (double)k * step;
+            base = origin + (double)k * step;
             if (base >= end) {
                 break;
             }
@@ -299,18 +278,11 @@ static double box_audio_seq_timing(
     return result;
 }
 
-/** Rebuild the index of the placements: every ClipPlacement on a child of a Track, disabled
- * ones included, sorted by start, each with the largest end up to it and the beat up to which
- * it was scanned before the rebuild.
- *
- * @param world The world
- * @param seq The sequencer
- * @return Whether the index was rebuilt
- */
-static bool box_audio_sequencer_index(
+bool box_audio_placements_update(
     ecs_world_t *world,
-    box_audio_sequencer_t *seq)
+    box_audio_module_t *state)
 {
+    box_audio_sequencer_t *seq = &state->sequencer;
     box_audio_placement_t *index;
     double reach = -INFINITY;
     int32_t i, count;
@@ -321,6 +293,7 @@ static bool box_audio_sequencer_index(
     }
 
     seq->dirty = false;
+    seq->revision ++;
     seq->stats.rebuilds ++;
     count = ecs_vec_count(&seq->index);
     ecs_vec_set_count_t(NULL, &seq->scans, box_audio_placement_t, count);
@@ -341,21 +314,30 @@ static bool box_audio_sequencer_index(
             const box_audio_placement_t *prev;
             box_audio_placement_t *e;
             const AudioClipState *clip;
-            double start, end;
+            double start, end, length;
+            uint8_t kind;
             if (!tk) {
                 continue;
             }
 
             clip = p[i].clip && ecs_is_alive(world, p[i].clip) ?
                 ecs_get(world, p[i].clip, AudioClipState) : NULL;
-            if (!box_audio_placement_bounds(&p[i], clip ? clip->length : 0.0, &start, &end)) {
+            kind = !clip ? 0 : (uint8_t)(
+                (ecs_vec_count(&clip->order) ? BOX_AUDIO_PLACEMENT_NOTES : 0) |
+                (clip->sound ? BOX_AUDIO_PLACEMENT_AUDIO : 0) |
+                (clip->automation ? BOX_AUDIO_PLACEMENT_AUTOMATION : 0));
+            length = clip ? clip->length : 0.0;
+            if (!kind || !box_audio_placement_bounds(&p[i], length, &start, &end)) {
                 continue;
             }
 
             e = ecs_vec_append_t(NULL, &seq->index, box_audio_placement_t);
             *e = (box_audio_placement_t){ .entity = it.entities[i], .track = track,
-                .start = start, .end = end, .scanned = -INFINITY,
-                .timing = box_audio_seq_timing(tk, 1.0),
+                .clip = p[i].clip, .start = start, .end = end, .scanned = -INFINITY,
+                .offset = isfinite(p[i].offset) && p[i].offset > 0 ? p[i].offset : 0.0,
+                .length = p[i].loop && length > 0 ? (length > BOX_AUDIO_CLIP_LENGTH_MIN ?
+                    length : BOX_AUDIO_CLIP_LENGTH_MIN) : 0.0,
+                .timing = box_audio_seq_timing(tk, 1.0), .lane = -1, .kind = kind,
                 .on = !ecs_has_id(world, track, EcsDisabled) &&
                     !ecs_has_id(world, it.entities[i], EcsDisabled) };
             prev = bsearch(e, ecs_vec_first(&seq->scans), (size_t)ecs_vec_count(&seq->scans),
@@ -380,6 +362,24 @@ static bool box_audio_sequencer_index(
 
 done:
     return result;
+}
+
+int32_t box_audio_placements_first(
+    const box_audio_module_t *state,
+    double beat)
+{
+    const box_audio_placement_t *index = ecs_vec_first(&state->sequencer.index);
+    int32_t lo = 0, hi = ecs_vec_count(&state->sequencer.index);
+    while (lo < hi) {
+        int32_t mid = lo + (hi - lo) / 2;
+        if (index[mid].reach <= beat) {
+            lo = mid + 1;
+        } else {
+            hi = mid;
+        }
+    }
+
+    return lo;
 }
 
 /** Find the first note of a clip that starts at or after a beat of the clip.
@@ -1013,7 +1013,7 @@ static void box_audio_seq_pass(
 {
     box_audio_sequencer_t *seq = &state->sequencer;
     const box_audio_clip_note_t *order = ecs_vec_first(&v->clip->order);
-    int32_t i = box_audio_clip_find(v->clip, v->lo - base - BOX_AUDIO_SEQ_SEAM);
+    int32_t i = box_audio_clip_find(v->clip, v->lo - base - BOX_AUDIO_SEAM);
     int32_t count = ecs_vec_count(&v->clip->order);
     float transpose = isfinite(v->p->transpose) ? v->p->transpose : 0.0f;
     box_audio_scheduled_t *sch;
@@ -1306,14 +1306,14 @@ static void box_audio_seq_passes(
     bool audio)
 {
     double offset = isfinite(v->p->offset) && v->p->offset > 0 ? v->p->offset : 0.0;
-    double length = v->clip->length, phase, base;
+    double length = v->clip->length, origin, base;
     int64_t k;
     if (v->p->loop && length > 0) {
         length = length > BOX_AUDIO_CLIP_LENGTH_MIN ? length : BOX_AUDIO_CLIP_LENGTH_MIN;
-        phase = fmod(offset, length);
-        k = (int64_t)floor((v->lo - (v->start - phase)) / length);
+        origin = box_audio_pass_origin(v->start, offset, length);
+        k = (int64_t)floor((v->lo - origin) / length);
         for (k = k > 0 ? k : 0; ; k ++) {
-            base = v->start - phase + (double)k * length;
+            base = origin + (double)k * length;
             if (base >= v->hi) {
                 break;
             }
@@ -1445,10 +1445,10 @@ static void box_audio_sequencer_window(
     box_audio_sequencer_t *seq = &state->sequencer;
     box_audio_placement_t *index;
     double ahead;
-    int32_t i, k, lo, hi, n;
+    int32_t i, k, lo, n;
     bool jump;
     (void)ctx;
-    box_audio_seq_prune(world, state, box_audio_sequencer_index(world, seq));
+    box_audio_seq_prune(world, state, box_audio_placements_update(world, state));
     index = ecs_vec_first(&seq->index);
     n = ecs_vec_count(&seq->index);
     if (!n && !ecs_vec_count(&seq->sounding) && !ecs_vec_count(&seq->voices) &&
@@ -1460,7 +1460,7 @@ static void box_audio_sequencer_window(
 
     for (i = 0; i < count; i ++) {
         const box_audio_segment_t *seg = &segments[i];
-        jump = isnan(seq->expect) || fabs(seg->start - seq->expect) > BOX_AUDIO_SEQ_SEAM;
+        jump = box_audio_seam_jump(seq->expect, seg->start);
         if (jump && !isnan(seq->expect)) {
             box_audio_seq_release_all(state, seg->frame);
             box_audio_seq_ramps_drop(state);
@@ -1470,21 +1470,12 @@ static void box_audio_sequencer_window(
             index[k].scanned = -INFINITY;
         }
 
-        lo = 0;
-        hi = n;
-        while (lo < hi) {
-            int32_t mid = lo + (hi - lo) / 2;
-            if (index[mid].reach <= seg->start) {
-                lo = mid + 1;
-            } else {
-                hi = mid;
-            }
-        }
-
+        lo = box_audio_placements_first(state, seg->start);
         ahead = BOX_AUDIO_SEQ_TIMING_MAX / 1000.0 * (double)state->timeline.rate /
             seg->anchor.frames_per_beat;
         for (k = lo; k < n && index[k].start < seg->end + ahead; k ++) {
-            if (index[k].end > seg->start && (index[k].start < seg->end ||
+            if ((index[k].kind & (BOX_AUDIO_PLACEMENT_NOTES | BOX_AUDIO_PLACEMENT_AUDIO)) &&
+                index[k].end > seg->start && (index[k].start < seg->end ||
                 index[k].start < seg->end + index[k].timing * (double)state->timeline.rate /
                 seg->anchor.frames_per_beat))
             {
@@ -1568,8 +1559,8 @@ static void BoxAudioPlacementChange(
     }
 }
 
-/** Build the state of the clips whose NoteClip or AudioClip is set or removed, without the
- * removed one, and mark the index for a rebuild.
+/** Build the state of the clips whose NoteClip, AudioClip or AutomationClip is set or removed,
+ * without the removed one, and mark the index for a rebuild.
  *
  * @param it The iterator of the observer
  */
@@ -1595,6 +1586,8 @@ static void BoxAudioClipChange(
         box_audio_clip_build(
             removed && it->event_id == ecs_id(NoteClip) ? NULL : ecs_get(it->world, e, NoteClip),
             removed && it->event_id == ecs_id(AudioClip) ? NULL : ecs_get(it->world, e, AudioClip),
+            removed && it->event_id == ecs_id(AutomationClip) ? NULL :
+                ecs_get(it->world, e, AutomationClip),
             cs);
         seq->stats.clips ++;
     }
@@ -1690,6 +1683,15 @@ void box_audio_sequencer_init(
         .entity = ecs_entity(world, { .name = "ClipChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(NoteClip), .src.id = EcsSelf }},
+        .events = { EcsOnSet, EcsOnRemove },
+        .callback = BoxAudioClipChange,
+        .ctx = state
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "ClipAutomationChange" }),
+        .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
+        .query.terms = {{ .id = ecs_id(AutomationClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
         .callback = BoxAudioClipChange,
         .ctx = state

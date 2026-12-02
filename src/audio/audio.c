@@ -1063,6 +1063,7 @@ static void box_audio_state_register(
     ecs_add_pair(world, ecs_id(Track), EcsWith, ecs_id(AudioTrackState));
     ecs_add_pair(world, ecs_id(NoteClip), EcsWith, ecs_id(AudioClipState));
     ecs_add_pair(world, ecs_id(AudioClip), EcsWith, ecs_id(AudioClipState));
+    ecs_add_pair(world, ecs_id(AutomationClip), EcsWith, ecs_id(AudioClipState));
 }
 
 void BoxAudioImport(

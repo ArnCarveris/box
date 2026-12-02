@@ -40,6 +40,44 @@ void box_audio_timeline_update(
     box_audio_transport_t *t,
     bool waiting);
 
+/** Largest beat of the position, the loop and a placement, so beats times frames per beat
+ * stays well inside int64 and below 2^53, where doubles still count whole beats */
+#define BOX_AUDIO_BEAT_MAX 2147483648.0
+
+/** Beats two segments may differ by at their seam and still follow each other */
+#define BOX_AUDIO_SEAM 1e-9
+
+/** Get a beat of a component as a finite value in -2^31..2^31.
+ *
+ * @param beat The beat
+ * @return The clamped beat, 0 when it is NaN
+ */
+double box_audio_beat_finite(
+    double beat);
+
+/** Check whether a segment jumps: it does not start where the one before ended.
+ *
+ * @param expect Beat the segment before ended at, NAN after a reset
+ * @param start Beat the segment starts at
+ * @return Whether it jumps
+ */
+bool box_audio_seam_jump(
+    double expect,
+    double start);
+
+/** Get the beat of the timeline at which the first pass of a looping placement starts its
+ * clip, at or before the start of the placement; pass k starts length * k later.
+ *
+ * @param start First beat of the placement
+ * @param offset Beats into the clip at which the placement starts, at least 0
+ * @param length Beats of a pass, more than 0
+ * @return The beat
+ */
+double box_audio_pass_origin(
+    double start,
+    double offset,
+    double length);
+
 /** Add a user of the timeline.
  *
  * @param state The state
@@ -501,6 +539,29 @@ typedef struct box_audio_placed_note_t {
     ecs_entity_t clip;      /**< Its clip */
     int32_t index;          /**< Index of the note in its clip */
 } box_audio_placed_note_t;
+
+/** Rebuild the index of the placements when a placement, a track or a clip changed: every
+ * ClipPlacement on a child of a Track whose clip plays something, disabled ones included,
+ * sorted by start, each with the largest end up to it and the beat up to which it was scanned
+ * before the rebuild. The sequencer and the automation both read it, in sequencer.c.
+ *
+ * @param world The world
+ * @param state The state
+ * @return Whether the index was rebuilt
+ */
+bool box_audio_placements_update(
+    ecs_world_t *world,
+    box_audio_module_t *state);
+
+/** Find the first placement of the index that may cover a beat or come after it.
+ *
+ * @param state The state
+ * @param beat The beat
+ * @return Index of the first placement whose reach is past the beat
+ */
+int32_t box_audio_placements_first(
+    const box_audio_module_t *state,
+    double beat);
 
 /** Get the beats a placement covers: from its start for its duration, or with 0 for the
  * length of its clip minus its offset, as the sequencer plays it.
