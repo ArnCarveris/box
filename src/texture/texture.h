@@ -167,9 +167,27 @@ typedef struct box_texture_readback_t {
     bool listed;                /**< The entity is in the list of copies to update */
 } box_texture_readback_t;
 
+/** Registry entry of a texture entity, added with a TexturePath, TextureGen, TextureGraph or
+ * TexturePixels. Removing it or deleting the entity releases the backend handle. */
+typedef struct TextureEntry {
+    box_texture_t *texture;     /**< The entry, owned */
+} TextureEntry;
+
+/** Component id of TextureEntry */
+extern ECS_COMPONENT_DECLARE(TextureEntry);
+
+/** CPU copy of a texture entity, added with a TextureReadback */
+typedef struct TextureReadbackEntry {
+    box_texture_readback_t *readback; /**< The copy, owned */
+} TextureReadbackEntry;
+
+/** Component id of TextureReadbackEntry */
+extern ECS_COMPONENT_DECLARE(TextureReadbackEntry);
+
 /** Main thread state of the textures of a world */
 typedef struct box_textures_t {
-    ecs_map_t textures;         /**< Entity to box_texture_t* */
+    ecs_world_t *world;         /**< The world of the registry */
+    ecs_query_t *entries;       /**< Entities with a TextureEntry */
     ecs_vec_t queued;           /**< ecs_entity_t, textures with pixels to send */
     ecs_vec_t released;         /**< uint32_t, handles of removed textures to destroy */
     ecs_vec_t free_handles;     /**< uint32_t, handles to reuse */
@@ -195,8 +213,6 @@ typedef struct box_textures_t {
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,
                                  *   once a component being removed is gone */
-    ecs_map_t readbacks;        /**< Entity to box_texture_readback_t*, the CPU copies of the
-                                 *   textures with a TextureReadback */
     uint32_t readback_ticket;   /**< Number of the next readback of a copy */
     uint32_t readback_serial;   /**< Bumped when the CPU copy of any texture is stored, cleared
                                  *   or freed, so its readers see when to read again */
@@ -208,7 +224,7 @@ typedef struct box_textures_t {
     ecs_vec_t graph_sampling;   /**< ecs_entity_t, textures whose compiled graph samples textures */
     uint32_t bind_serial;       /**< Bumped when a texture gets or loses its backend handle, so
                                  *   the graphs that sample textures check their handles again */
-    ecs_map_t handles;          /**< Backend handle to box_texture_t* */
+    ecs_map_t handles;          /**< Backend handle to the texture entity */
     int32_t graph_awaited;      /**< Textures whose graph_awaited is set: the outcomes of the
                                  *   backend are only taken while there are some */
     ecs_vec_t readback_dirty;   /**< ecs_entity_t, textures whose copy has to be looked at: its
@@ -417,14 +433,14 @@ void box_texture_gen_normal(
 void box_texture_gen_free(
     box_texture_gen_t *gen);
 
-/** Get the registry entry of a texture entity, creating it on first use.
+/** Get the registry entry of a texture entity.
  *
- * @param t The registry
+ * @param t The registry, may be NULL
  * @param e The texture entity
- * @return The entry
+ * @return The entry, NULL when the entity has no TextureEntry
  */
 box_texture_t* box_texture_entry(
-    box_textures_t *t,
+    const box_textures_t *t,
     ecs_entity_t e);
 
 /** Write the status of a texture.
@@ -600,6 +616,13 @@ void box_texture_graph_clear(
     box_textures_t *t,
     box_texture_t *tex);
 
+/** Free a compiled graph.
+ *
+ * @param graph The graph, may be NULL
+ */
+void box_texture_graph_free(
+    box_texture_graph_t *graph);
+
 /** Put a texture in the list of graphs the next graph build looks at.
  *
  * @param t The registry
@@ -703,16 +726,6 @@ box_texture_readback_t* box_texture_readback_get(
     const box_textures_t *t,
     ecs_entity_t e);
 
-/** Get or create the CPU copy of a texture entity.
- *
- * @param t The registry
- * @param e The texture entity
- * @return The copy
- */
-box_texture_readback_t* box_texture_readback_ensure(
-    box_textures_t *t,
-    ecs_entity_t e);
-
 /** Put the CPU copy of a texture in the list of copies to update, when it has one.
  *
  * @param t The registry
@@ -759,13 +772,6 @@ void box_texture_readback_store(
  */
 void box_texture_readbacks_init(
     ecs_world_t *world,
-    box_textures_t *t);
-
-/** Free the CPU copies of a registry.
- *
- * @param t The registry
- */
-void box_texture_readbacks_fini(
     box_textures_t *t);
 
 /** Load textures again, for a new texture quality.

@@ -10,6 +10,8 @@
 #include "texture.h"
 #include <math.h>
 
+ECS_COMPONENT_DECLARE(TextureReadbackEntry);
+
 /** Get the channels of a copy format.
  *
  * @param format The format
@@ -172,21 +174,11 @@ box_texture_readback_t* box_texture_readback_get(
     const box_textures_t *t,
     ecs_entity_t e)
 {
-    return t && e ? ecs_map_get_deref(&t->readbacks, box_texture_readback_t, e) : NULL;
-}
+    const TextureReadbackEntry *entry = t && e && ecs_is_alive(t->world, e)
+        ? ecs_get(t->world, e, TextureReadbackEntry)
+        : NULL;
 
-box_texture_readback_t* box_texture_readback_ensure(
-    box_textures_t *t,
-    ecs_entity_t e)
-{
-    box_texture_readback_t **ptr = (box_texture_readback_t**)ecs_map_ensure(
-        &t->readbacks, e);
-    if (!*ptr) {
-        *ptr = ecs_os_calloc_t(box_texture_readback_t);
-        (*ptr)->entity = e;
-    }
-
-    return *ptr;
+    return entry ? entry->readback : NULL;
 }
 
 void box_texture_readback_touch(
@@ -349,20 +341,144 @@ bool box_texture_readback_sample(
     return box_texture_copy_sample(&copy, u, v, address, out);
 }
 
-/** Free a CPU copy and forget it.
+/** Free a CPU copy and its texels.
  *
- * @param t The registry
- * @param e The texture entity
+ * @param rb The copy, may be NULL
  */
 static void box_texture_readback_free(
-    box_textures_t *t,
-    ecs_entity_t e)
+    box_texture_readback_t *rb)
 {
-    box_texture_readback_t *rb = box_texture_readback_get(t, e);
     if (rb) {
         ecs_os_free(rb->data);
         ecs_os_free(rb);
-        ecs_map_remove(&t->readbacks, e);
+    }
+}
+
+/** Create the copies of TextureReadbackEntry components.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_readback_entry_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureReadbackEntry *entries = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        entries[i].readback = ecs_os_calloc_t(box_texture_readback_t);
+    }
+}
+
+/** Free the copies of TextureReadbackEntry components.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_readback_entry_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureReadbackEntry *entries = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_texture_readback_free(entries[i].readback);
+    }
+}
+
+/** Move TextureReadbackEntry components into constructed ones, freeing the copies they had.
+ *
+ * @param dst The destination components
+ * @param src The source components, left without a copy
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_readback_entry_move(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureReadbackEntry *d = dst, *s = src;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_texture_readback_free(d[i].readback);
+        d[i].readback = s[i].readback;
+        s[i].readback = NULL;
+    }
+}
+
+/** Move TextureReadbackEntry components into unconstructed ones.
+ *
+ * @param dst The destination components
+ * @param src The source components, left without a copy
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_readback_entry_move_ctor(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    TextureReadbackEntry *d = dst, *s = src;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        d[i].readback = s[i].readback;
+        s[i].readback = NULL;
+    }
+}
+
+/** Keep the copies of copied TextureReadbackEntry components: a copy belongs to one entity.
+ *
+ * @param dst The destination components
+ * @param src The source components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_texture_readback_entry_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)dst;
+    (void)src;
+    (void)count;
+    (void)ti;
+}
+
+/** Give the copies of added TextureReadbackEntry components their entity.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_texture_readback_entry_on_add(
+    ecs_iter_t *it)
+{
+    TextureReadbackEntry *entries = ecs_field(it, TextureReadbackEntry, 0);
+    int32_t i;
+    for (i = 0; i < it->count; i ++) {
+        entries[i].readback->entity = it->entities[i];
+    }
+}
+
+/** Tell the readers of the copies that removed copies are gone, outside of world fini.
+ *
+ * @param it The iterator of the hook
+ */
+static void box_texture_readback_entry_on_remove(
+    ecs_iter_t *it)
+{
+    box_textures_t *t = ecs_is_fini(it->world) ? NULL : box_textures_get(it->world);
+    if (t) {
         t->readback_serial ++;
     }
 }
@@ -378,32 +494,30 @@ static void BoxTextureReadbackOnSet(
     box_textures_t *t = box_textures_get(it->world);
     int32_t i;
     for (i = 0; t && i < it->count; i ++) {
-        box_texture_readback_ensure(t, it->entities[i]);
         box_texture_readback_touch(t, it->entities[i]);
     }
 }
 
-/** Free the copy of a texture whose TextureReadback is removed or that is deleted, and remove
- * its status.
+/** Remove the copy and the status of a texture that stays alive whose TextureReadback is
+ * removed.
  *
  * @param it The iterator of the observer
  */
 static void BoxTextureReadbackOnRemove(
     ecs_iter_t *it)
 {
-    box_textures_t *t = box_textures_get(it->world);
     bool deleted = !it->other_table || !ecs_table_get_type(it->other_table)->count;
+    bool status = ecs_table_has_id(it->world, it->table, ecs_id(TextureReadbackStatus));
     int32_t i;
-    for (i = 0; t && i < it->count; i ++) {
-        box_texture_readback_free(t, it->entities[i]);
-    }
-
-    if (deleted || !ecs_table_has_id(it->world, it->table, ecs_id(TextureReadbackStatus))) {
+    if (deleted || ecs_is_fini(it->world)) {
         goto done;
     }
 
     for (i = 0; i < it->count; i ++) {
-        ecs_remove(it->stage, it->entities[i], TextureReadbackStatus);
+        ecs_remove(it->stage, it->entities[i], TextureReadbackEntry);
+        if (status) {
+            ecs_remove(it->stage, it->entities[i], TextureReadbackStatus);
+        }
     }
 
 done:
@@ -507,7 +621,18 @@ void box_texture_readbacks_init(
     box_textures_t *t)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_map_init(&t->readbacks, NULL);
+    ECS_COMPONENT_DEFINE(world, TextureReadbackEntry);
+    ecs_add_pair(world, ecs_id(TextureReadbackEntry), EcsOnInstantiate, EcsDontInherit);
+    ecs_set_hooks(world, TextureReadbackEntry, {
+        .ctor = box_texture_readback_entry_ctor,
+        .dtor = box_texture_readback_entry_dtor,
+        .copy = box_texture_readback_entry_copy,
+        .move = box_texture_readback_entry_move,
+        .move_ctor = box_texture_readback_entry_move_ctor,
+        .on_add = box_texture_readback_entry_on_add,
+        .on_remove = box_texture_readback_entry_on_remove
+    });
+    ecs_add_pair(world, ecs_id(TextureReadback), EcsWith, ecs_id(TextureReadbackEntry));
     box_types_default(world, TextureReadback, { .keep = true });
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "ReadbackOnSet" }),
@@ -568,17 +693,4 @@ void box_texture_readbacks_init(
         .params = {{ "texture", ecs_id(ecs_entity_t) }},
         .callback = box_texture_fn_readback_ready
     });
-}
-
-void box_texture_readbacks_fini(
-    box_textures_t *t)
-{
-    ecs_map_iter_t it = ecs_map_iter(&t->readbacks);
-    while (ecs_map_next(&it)) {
-        box_texture_readback_t *rb = ecs_map_ptr(&it);
-        ecs_os_free(rb->data);
-        ecs_os_free(rb);
-    }
-
-    ecs_map_fini(&t->readbacks);
 }

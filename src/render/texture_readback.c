@@ -152,7 +152,7 @@ static bool box_render_readback_update(
     const TextureReadback *desc,
     double now)
 {
-    const box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, rb->entity);
+    const box_texture_t *tex = box_texture_entry(t, rb->entity);
     int32_t level = desc->level < 0 ? 0
         : desc->level > BOX_RENDER_READBACK_LEVEL_MAX ? BOX_RENDER_READBACK_LEVEL_MAX
         : desc->level;

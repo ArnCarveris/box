@@ -152,7 +152,7 @@ static const box_texture_t* entry_of(
 {
     box_textures_t *t = box_textures_get(world);
     test_assert(t != NULL);
-    box_texture_t *entry = ecs_map_get_deref(&t->textures, box_texture_t, tex);
+    box_texture_t *entry = box_texture_entry(t, tex);
     test_assert(entry != NULL);
 
     return entry;
@@ -922,7 +922,7 @@ void TextureGraph_remove(void) {
     test_assert(ecs_get(world, tex, Texture) == NULL);
     test_assert(ecs_get(world, tex, TextureStatus) == NULL);
     box_textures_t *t = box_textures_get(world);
-    test_assert(ecs_map_get(&t->textures, tex) == NULL);
+    test_assert(box_texture_entry(t, tex) == NULL);
 
     ecs_set(world, constant, TexConstant, { .value = { 0, 0, 0, 0 } });
     ecs_progress(world, 0);

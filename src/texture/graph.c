@@ -157,11 +157,7 @@ static void box_texture_node_kind_strings_free(
     ecs_os_free(kind->linear);
 }
 
-/** Free a compiled graph.
- *
- * @param graph The graph, may be NULL
- */
-static void box_texture_graph_free(
+void box_texture_graph_free(
     box_texture_graph_t *graph)
 {
     if (graph) {
@@ -269,8 +265,11 @@ void box_texture_graph_request(
 {
     box_texture_t *tex = box_texture_entry(t, e);
     box_job_cancel(world, t->loads, e);
-    tex->graph_dirty = true;
-    box_texture_graph_list(t, tex);
+    if (tex) {
+        tex->graph_dirty = true;
+        box_texture_graph_list(t, tex);
+    }
+
     box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
 }
 
@@ -280,12 +279,16 @@ void box_texture_graphs_touch(
 {
     int32_t i;
     if (!e) {
-        ecs_map_iter_t it = ecs_map_iter(&t->textures);
-        while (ecs_map_next(&it)) {
-            box_texture_t *tex = ecs_map_ptr(&it);
-            if (ecs_vec_count(&tex->reached)) {
-                tex->graph_dirty = true;
-                box_texture_graph_list(t, tex);
+        ecs_iter_t it = ecs_query_iter(t->world, t->entries);
+        while (ecs_query_next(&it)) {
+            const TextureEntry *entries = ecs_field(&it, TextureEntry, 0);
+            int32_t j;
+            for (j = 0; j < it.count; j ++) {
+                box_texture_t *tex = entries[j].texture;
+                if (ecs_vec_count(&tex->reached)) {
+                    tex->graph_dirty = true;
+                    box_texture_graph_list(t, tex);
+                }
             }
         }
 
@@ -296,7 +299,7 @@ void box_texture_graphs_touch(
     const ecs_entity_t *g = graphs ? ecs_vec_first_t(graphs, ecs_entity_t) : NULL;
     int32_t count = graphs ? ecs_vec_count(graphs) : 0;
     for (i = 0; i < count; i ++) {
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, g[i]);
+        box_texture_t *tex = box_texture_entry(t, g[i]);
         if (tex) {
             tex->graph_dirty = true;
             box_texture_graph_list(t, tex);
@@ -1632,7 +1635,7 @@ static void BoxTextureGraphBuild(
     count = ecs_vec_count(&t->graph_build);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&t->graph_build, ecs_entity_t, i);
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
+        box_texture_t *tex = box_texture_entry(t, e);
         if (!tex || tex->graph_pass == t->graph_pass) {
             continue;
         }
@@ -1648,7 +1651,7 @@ static void BoxTextureGraphBuild(
     count = ecs_vec_count(&build);
     for (i = 0; i < count; i ++) {
         ecs_entity_t e = *ecs_vec_get_t(&build, ecs_entity_t, i);
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
+        box_texture_t *tex = box_texture_entry(t, e);
         if (!tex) {
             continue;
         }
