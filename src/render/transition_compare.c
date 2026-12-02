@@ -157,8 +157,9 @@ void box_transitions_lobes_left(
 {
     bool leaving = false;
     int32_t c;
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !leaving; c ++) {
-        leaving = node->slots[c].leaving &&
+    for (c = 0; (node->live >> c) && !leaving; c ++) {
+        leaving = (node->live & (1u << c)) &&
+            box_transitions_slot(node, (box_render_transition_component_t)c)->leaving &&
             box_render_transition_has((box_render_transition_component_t)c,
                 BOX_RENDER_TRANSITION_LOBE);
     }
@@ -254,7 +255,8 @@ bool box_transitions_runs(
     for (c = BOX_RENDER_TRANSITION_POINT_LIGHT; !result && node->live &&
         c <= BOX_RENDER_TRANSITION_SPOT_LIGHT; c ++)
     {
-        const box_transition_slot_t *slot = &node->slots[c];
+        const box_transition_slot_t *slot = box_transitions_slot(
+            node, (box_render_transition_component_t)c);
         result = (node->live & (1u << c)) && slot->present && (slot->leaving ||
             box_render_transition_running(slot->start, slot->delay, slot->duration, time));
     }
@@ -271,7 +273,8 @@ void box_transitions_advance(
     bool lobe_left = false;
     int32_t c;
     for (c = 0; node->live >> c; c ++) {
-        box_transition_slot_t *slot = &node->slots[c];
+        box_transition_slot_t *slot = box_transitions_slot(
+            node, (box_render_transition_component_t)c);
         if (!(node->live & (1u << c)) || !slot->leaving) {
             continue;
         }
@@ -342,11 +345,59 @@ done:
     return result;
 }
 
+box_transition_slot_t* box_transitions_slot(
+    const box_transition_node_t *node,
+    box_render_transition_component_t component)
+{
+    box_transition_slot_t *result = NULL;
+    if (node->stored & (1u << component)) {
+        result = &node->slots[box_render_transition_index(node->stored, component)];
+    }
+
+    return result;
+}
+
+void box_transitions_slots_fit(
+    box_transition_node_t *node,
+    uint32_t mask)
+{
+    box_transition_slot_t *slots = NULL;
+    int32_t c, i = 0;
+    if (mask == node->stored) {
+        goto done;
+    }
+
+    if (mask) {
+        slots = ecs_os_malloc_n(box_transition_slot_t,
+            box_render_transition_index(mask, BOX_RENDER_TRANSITION_COMPONENTS));
+    }
+
+    for (c = 0; mask >> c; c ++) {
+        const box_transition_slot_t *slot;
+        if (!(mask & (1u << c))) {
+            continue;
+        }
+
+        slot = box_transitions_slot(node, (box_render_transition_component_t)c);
+        if (slot) {
+            slots[i ++] = *slot;
+        } else {
+            ecs_os_memset_t(&slots[i ++], 0, box_transition_slot_t);
+        }
+    }
+
+    ecs_os_free(node->slots);
+    node->slots = slots;
+    node->stored = mask;
+done:
+    return;
+}
+
 void box_transitions_track(
     box_transition_node_t *node,
     box_render_transition_component_t component)
 {
-    const box_transition_slot_t *slot = &node->slots[component];
+    const box_transition_slot_t *slot = box_transitions_slot(node, component);
     uint32_t bit = 1u << component;
     double end = slot->start + (double)slot->delay +
         (slot->duration > 0.0f ? (double)slot->duration : 0.0);

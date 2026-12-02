@@ -25,7 +25,7 @@ static bool box_transition_light_runs(
     double time)
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
-    const box_transition_slot_t *slot = n ? &n->slots[component] : NULL;
+    const box_transition_slot_t *slot = n ? box_transitions_slot(n, component) : NULL;
 
     return slot && slot->present && (slot->leaving ||
         box_render_transition_running(slot->start, slot->delay, slot->duration, time));
@@ -45,7 +45,7 @@ static const box_transition_slot_t* box_transition_light_slot(
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
 
-    return n ? &n->slots[component] : NULL;
+    return n ? box_transitions_slot(n, component) : NULL;
 }
 
 /** Add an entity to the light transitions of this frame when it is a light, or a light that

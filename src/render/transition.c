@@ -510,6 +510,12 @@ void box_render_transition_table_init(
 void box_render_transition_table_fini(
     box_render_transition_table_t *t)
 {
+    int32_t i, count = ecs_vec_count(&t->nodes);
+    box_render_transition_node_t *nodes = ecs_vec_first(&t->nodes);
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(nodes[i].values);
+    }
+
     ecs_vec_fini_t(NULL, &t->nodes, box_render_transition_node_t);
     ecs_vec_fini_t(NULL, &t->active, uint32_t);
 }
@@ -532,6 +538,64 @@ static box_render_transition_node_t* box_transition_node_get(
     return result;
 }
 
+int32_t box_render_transition_index(
+    uint32_t mask,
+    box_render_transition_component_t component)
+{
+    uint32_t below = mask & ((1u << component) - 1u);
+    int32_t result = 0;
+    while (below) {
+        below &= below - 1u;
+        result ++;
+    }
+
+    return result;
+}
+
+/** Get the value of a component of a node.
+ *
+ * @param node The node
+ * @param component The component
+ * @return The value, NULL when no record set the component
+ */
+static box_render_transition_value_t* box_transition_value(
+    const box_render_transition_node_t *node,
+    box_render_transition_component_t component)
+{
+    box_render_transition_value_t *result = NULL;
+    if (node->present & (1u << component)) {
+        result = &node->values[box_render_transition_index(node->present, component)];
+    }
+
+    return result;
+}
+
+/** Add a zeroed value of a component to a node that has none, moving the values after it.
+ *
+ * @param node The node
+ * @param component The component
+ * @return The value
+ */
+static box_render_transition_value_t* box_transition_value_add(
+    box_render_transition_node_t *node,
+    box_render_transition_component_t component)
+{
+    int32_t index = box_render_transition_index(node->present, component);
+    int32_t count = box_render_transition_index(node->present, BOX_RENDER_TRANSITION_COMPONENTS);
+    if (count == node->capacity) {
+        node->capacity ++;
+        node->values = ecs_os_realloc_n(
+            node->values, box_render_transition_value_t, node->capacity);
+    }
+
+    ecs_os_memmove_n(&node->values[index + 1], &node->values[index],
+        box_render_transition_value_t, count - index);
+    ecs_os_memset_t(&node->values[index], 0, box_render_transition_value_t);
+    node->present |= 1u << component;
+
+    return &node->values[index];
+}
+
 /** Drop the values of a node; it stays in the active list until the next evaluation drops it.
  *
  * @param node The node
@@ -542,7 +606,11 @@ static void box_transition_node_reset(
     bool alive)
 {
     bool listed = node->listed;
+    box_render_transition_value_t *values = node->values;
+    int32_t capacity = node->capacity;
     ecs_os_memset_t(node, 0, box_render_transition_node_t);
+    node->values = values;
+    node->capacity = capacity;
     node->listed = listed;
     node->alive = alive;
     node->posed = -1;
@@ -553,16 +621,18 @@ static void box_transition_node_reset(
  *
  * @param v The value of the component
  * @param component The component
+ * @param active Whether its transition runs
  * @param time The time
  * @param out Receives the value
  */
 static void box_transition_value_at(
     const box_render_transition_value_t *v,
     box_render_transition_component_t component,
+    bool active,
     double time,
     void *out)
 {
-    if (!v->active) {
+    if (!active) {
         ecs_os_memcpy(out, v->current, BOX_RENDER_TRANSITION_VALUE);
     } else {
         float progress = box_render_transition_progress(v->start, v->delay, v->duration, time);
@@ -610,21 +680,18 @@ static void box_transition_start(
         goto done;
     }
 
-    box_render_transition_value_t *v = &node->values[r->component];
-    if (!v->present || !box_render_transition_running(r->start, r->delay, r->duration, r->start)) {
+    uint32_t bit = 1u << r->component;
+    box_render_transition_value_t *v = box_transition_value(node, r->component);
+    if (!v || !box_render_transition_running(r->start, r->delay, r->duration, r->start)) {
+        v = v ? v : box_transition_value_add(node, r->component);
         ecs_os_memcpy(v->from, r->value, BOX_RENDER_TRANSITION_VALUE);
         ecs_os_memcpy(v->current, r->value, BOX_RENDER_TRANSITION_VALUE);
         ecs_os_memcpy(v->target, r->value, BOX_RENDER_TRANSITION_VALUE);
-        if (v->active) {
-            v->active = false;
-            node->running --;
-        }
-
-        v->present = true;
+        node->running &= ~bit;
         goto done;
     }
 
-    box_transition_value_at(v, r->component, r->start, v->from);
+    box_transition_value_at(v, r->component, (node->running & bit) != 0, r->start, v->from);
     ecs_os_memcpy(v->current, v->from, BOX_RENDER_TRANSITION_VALUE);
     ecs_os_memcpy(v->target, r->value, BOX_RENDER_TRANSITION_VALUE);
     v->start = r->start;
@@ -632,10 +699,7 @@ static void box_transition_start(
     v->duration = r->duration;
     v->timing_function = r->timing_function;
     v->bezier = r->bezier;
-    if (!v->active) {
-        v->active = true;
-        node->running ++;
-    }
+    node->running |= bit;
 
     if (!node->listed) {
         node->listed = true;
@@ -681,19 +745,20 @@ static void box_transition_evaluate(
     box_render_transition_node_t *node,
     double time)
 {
+    uint32_t running = node->running;
     int32_t c;
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
-        box_render_transition_value_t *v = &node->values[c];
-        if (!v->active) {
+    for (c = 0; running >> c; c ++) {
+        box_render_transition_component_t component = (box_render_transition_component_t)c;
+        box_render_transition_value_t *v = box_transition_value(node, component);
+        if (!(running & (1u << c))) {
             continue;
         }
 
         if (!box_render_transition_running(v->start, v->delay, v->duration, time)) {
             ecs_os_memcpy(v->current, v->target, BOX_RENDER_TRANSITION_VALUE);
-            v->active = false;
-            node->running --;
+            node->running &= ~(1u << c);
         } else {
-            box_transition_value_at(v, (box_render_transition_component_t)c, time, v->current);
+            box_transition_value_at(v, component, true, time, v->current);
         }
     }
 }
@@ -712,9 +777,9 @@ static void box_transition_pose_value(
     const float *target,
     float *out)
 {
-    const box_render_transition_value_t *v = &node->values[component];
-    if (v->active) {
-        ecs_os_memcpy(out, v->current, 3 * ECS_SIZEOF(float));
+    if (node->running & (1u << component)) {
+        ecs_os_memcpy(out, box_transition_value(node, component)->current,
+            3 * ECS_SIZEOF(float));
     } else {
         ecs_os_memcpy(out, target, 3 * ECS_SIZEOF(float));
     }
@@ -774,9 +839,10 @@ static void box_transition_pose(
     }
 
     ecs_os_memcpy(&pose, src, ECS_SIZEOF(pose));
-    const box_render_transition_value_t *pv = &node->values[BOX_RENDER_TRANSITION_POSITION];
-    if (pv->active) {
-        ecs_os_memcpy(&position, pv->current, ECS_SIZEOF(Position));
+    if (node->running & (1u << BOX_RENDER_TRANSITION_POSITION)) {
+        ecs_os_memcpy(&position,
+            box_transition_value(node, BOX_RENDER_TRANSITION_POSITION)->current,
+            ECS_SIZEOF(Position));
     } else {
         ecs_os_memcpy(&position, pose.position, ECS_SIZEOF(Position));
     }
@@ -846,21 +912,22 @@ static bool box_transition_fade_own(
     uint8_t *tint,
     float *opacity)
 {
-    const box_render_transition_value_t *t = &node->values[BOX_RENDER_TRANSITION_TINT];
-    const box_render_transition_value_t *o = &node->values[BOX_RENDER_TRANSITION_OPACITY];
     bool result = (fade->present & (1u << BOX_RENDER_TRANSITION_TINT)) != 0;
     *opacity = 1.0f;
     if (fade->present & (1u << BOX_RENDER_TRANSITION_OPACITY)) {
         *opacity = fade->opacity;
-        if (o->active) {
-            ecs_os_memcpy(opacity, o->current, ECS_SIZEOF(float));
+        if (node->running & (1u << BOX_RENDER_TRANSITION_OPACITY)) {
+            ecs_os_memcpy(opacity,
+                box_transition_value(node, BOX_RENDER_TRANSITION_OPACITY)->current,
+                ECS_SIZEOF(float));
         }
     }
 
     if (result) {
         ecs_os_memcpy(tint, fade->tint, 4);
-        if (t->active) {
-            ecs_os_memcpy(tint, t->current, 4);
+        if (node->running & (1u << BOX_RENDER_TRANSITION_TINT)) {
+            ecs_os_memcpy(tint, box_transition_value(node, BOX_RENDER_TRANSITION_TINT)->current,
+                4);
         }
     }
 
@@ -978,19 +1045,20 @@ static void box_transition_material_rendered(
     const box_render_transition_table_t *t,
     box_draw_transition_material_t *material)
 {
+    uint32_t present = material->present;
     int32_t c;
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+    for (c = 0; present >> c; c ++) {
         box_render_transition_component_t component = (box_render_transition_component_t)c;
-        const box_render_transition_node_t *node = material->nodes[c]
+        const box_render_transition_node_t *node = (present & (1u << c)) && material->nodes[c]
             ? box_transition_node_get(t, material->nodes[c]) : NULL;
+        const box_render_transition_value_t *v = node && node->alive
+            ? box_transition_value(node, component) : NULL;
         void *value = box_draws_transition_value(material, component);
-        if (!node || !node->alive || !node->values[c].present || !value ||
-            !(material->present & (1u << c)))
-        {
+        if (!v || !value) {
             continue;
         }
 
-        ecs_os_memcpy(value, node->values[c].current,
+        ecs_os_memcpy(value, v->current,
             box_render_transition_layout(component)->size);
         if (component == BOX_RENDER_TRANSITION_OPACITY) {
             material->opacity.value = glm_clamp(material->opacity.value, 0.0f, 1.0f) *
@@ -1085,8 +1153,8 @@ static void box_transition_box_shadow(
     }
 
     shadow = record.shadow;
-    v = &node->values[BOX_RENDER_TRANSITION_BOX_SHADOW];
-    if (v->present) {
+    v = box_transition_value(node, BOX_RENDER_TRANSITION_BOX_SHADOW);
+    if (v) {
         ecs_os_memcpy(&shadow, v->current, ECS_SIZEOF(BoxShadow));
     }
 
@@ -1140,17 +1208,18 @@ static void box_transition_light(
         box_render_transition_component_t component = target.kind == 1
             ? BOX_RENDER_TRANSITION_POINT_LIGHT
             : BOX_RENDER_TRANSITION_SPOT_LIGHT;
-        const box_render_transition_value_t *v = &node->values[component];
-        if (v->present) {
+        const box_render_transition_value_t *v = box_transition_value(node, component);
+        if (v) {
             ecs_os_memcpy(values, v->current,
                 box_render_transition_layout(component)->count * ECS_SIZEOF(float));
         }
     }
 
     rgb_node = target.rgb_node ? box_transition_node_get(t, target.rgb_node) : NULL;
-    if (rgb_node && rgb_node->alive && rgb_node->values[BOX_RENDER_TRANSITION_RGB].present) {
-        ecs_os_memcpy(&rgb, rgb_node->values[BOX_RENDER_TRANSITION_RGB].current,
-            ECS_SIZEOF(Rgb));
+    const box_render_transition_value_t *rgb_value = rgb_node && rgb_node->alive
+        ? box_transition_value(rgb_node, BOX_RENDER_TRANSITION_RGB) : NULL;
+    if (rgb_value) {
+        ecs_os_memcpy(&rgb, rgb_value->current, ECS_SIZEOF(Rgb));
     }
 
     box_render_lights_patch(&target, values, &rgb, &light);
@@ -1230,9 +1299,11 @@ bool box_render_transition_table_value(
     void *out)
 {
     const box_render_transition_node_t *n = box_transition_node_get(t, node);
+    const box_render_transition_value_t *v = n && n->alive
+        ? box_transition_value(n, component) : NULL;
     bool result = false;
-    if (n && n->alive && n->values[component].present) {
-        ecs_os_memcpy(out, n->values[component].current,
+    if (v) {
+        ecs_os_memcpy(out, v->current,
             box_render_transition_layout(component)->size);
         result = true;
     }

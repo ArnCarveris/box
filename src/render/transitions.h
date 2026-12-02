@@ -66,7 +66,9 @@ typedef struct box_transition_node_t {
                                      *   which none of them runs */
     int32_t active;                 /**< Its index in the active nodes plus 1, 0 when no
                                      *   transition of it runs and no slot leaves */
-    box_transition_slot_t slots[BOX_RENDER_TRANSITION_COMPONENTS]; /**< By
+    uint32_t stored;                /**< 1 << component per slot in slots: the listed and live
+                                     *   components of its last visit and the live ones since */
+    box_transition_slot_t *slots;   /**< A slot per bit of stored, in the order of
                                      *   box_render_transition_component_t */
 } box_transition_node_t;
 
@@ -240,6 +242,26 @@ bool box_transitions_opts(
     box_render_transition_component_t component,
     const TransitionSpec *spec,
     bool remove);
+
+/** Get the slot of a component of a node.
+ *
+ * @param node The node
+ * @param component The component
+ * @return The slot, NULL when the node stores none for the component
+ */
+box_transition_slot_t* box_transitions_slot(
+    const box_transition_node_t *node,
+    box_render_transition_component_t component);
+
+/** Store the slots of exactly the components of a mask in a node, keeping the slots it has of
+ * them and adding zeroed ones for the others.
+ *
+ * @param node The node
+ * @param mask 1 << component per slot to store
+ */
+void box_transitions_slots_fit(
+    box_transition_node_t *node,
+    uint32_t mask);
 
 /** Update the live slots of a node and the end of its transitions after a compare of a slot.
  *

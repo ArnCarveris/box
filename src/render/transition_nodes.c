@@ -81,7 +81,8 @@ static uint32_t box_transitions_node_new(
     } else {
         result = (uint32_t)ecs_vec_count(&s->nodes);
         if (!result) {
-            ecs_vec_append_t(NULL, &s->nodes, box_transition_node_t)->entity = 0;
+            ecs_os_memset_t(ecs_vec_append_t(NULL, &s->nodes, box_transition_node_t), 0,
+                box_transition_node_t);
             result = 1;
         }
 
@@ -142,6 +143,7 @@ static void box_transitions_node_free(
     box_render_packet_transition(p, BOX_RENDER_TRANSITION_DESTROY, id);
     box_transitions_lobes_left(world, s, node);
     box_transitions_node_activate(s, node, id, false);
+    box_transitions_slots_fit(node, 0);
     s->node_count --;
     node->entity = 0;
     *ecs_vec_append_t(NULL, &s->free, uint32_t) = id;
@@ -158,7 +160,8 @@ static bool box_transitions_node_leaves(
     bool result = false;
     int32_t c;
     for (c = 0; (node->live >> c) && !result; c ++) {
-        result = (node->live & (1u << c)) && node->slots[c].leaving;
+        result = (node->live & (1u << c)) &&
+            box_transitions_slot(node, (box_render_transition_component_t)c)->leaving;
     }
 
     return result;
@@ -265,14 +268,17 @@ static void box_transitions_visit(
     node->seen = s->stamp;
     node->listed = mask;
     visit = mask | node->live;
+    box_transitions_slots_fit(node, visit);
     for (c = 0; visit >> c; c ++) {
         box_render_transition_component_t component = (box_render_transition_component_t)c;
         if (visit & (1u << c)) {
-            box_transitions_compare(world, s, p, e, id, component, &node->slots[c],
-                specs[c], values[c]);
+            box_transitions_compare(world, s, p, e, id, component,
+                box_transitions_slot(node, component), specs[c], values[c]);
             box_transitions_track(node, component);
         }
     }
+
+    box_transitions_slots_fit(node, mask | node->live);
 
     box_transitions_node_activate(s, node, id,
         box_transitions_runs(node, p->time) || box_transitions_node_leaves(node));

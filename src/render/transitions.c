@@ -819,8 +819,10 @@ static void box_transition_send_pose(
     for (c = 0; range && c < 3; c ++) {
         bool runs = node && box_render_transitions_active(
             s, item->node, (box_render_transition_component_t)c, p->time);
-        glm_vec3_copy(runs ? ECS_CONST_CAST(float*, node->slots[c].lo) : targets[c], lo[c]);
-        glm_vec3_copy(runs ? ECS_CONST_CAST(float*, node->slots[c].hi) : targets[c], hi[c]);
+        const box_transition_slot_t *slot = runs
+            ? box_transitions_slot(node, (box_render_transition_component_t)c) : NULL;
+        glm_vec3_copy(slot ? ECS_CONST_CAST(float*, slot->lo) : targets[c], lo[c]);
+        glm_vec3_copy(slot ? ECS_CONST_CAST(float*, slot->hi) : targets[c], hi[c]);
         if (runs && c == BOX_RENDER_TRANSITION_POSITION) {
             int32_t k;
             for (k = 0; k < 3; k ++) {
@@ -940,7 +942,7 @@ static void box_transition_send_slots(
         animated->moving = item->node;
         glm_mat4_copy(rel, animated->rel);
         const box_transition_slot_t *slot = owner
-            ? &owner->slots[BOX_RENDER_TRANSITION_BOX_SHADOW] : NULL;
+            ? box_transitions_slot(owner, BOX_RENDER_TRANSITION_BOX_SHADOW) : NULL;
         if (slot && range && d->shadow_record && b->alive && box_draws_caster(b) &&
             (slot->present
                 ? box_draws_box_shadow_bound(world, item->entity, slot->lo, slot->hi, instance)
@@ -1133,7 +1135,8 @@ void box_transitions_leaving_target(
         }
 
         target->present |= 1u << c;
-        ecs_os_memcpy(value, n->slots[c].value, box_render_transition_layout(component)->size);
+        ecs_os_memcpy(value, box_transitions_slot(n, component)->value,
+            box_render_transition_layout(component)->size);
     }
 }
 
@@ -1267,13 +1270,15 @@ static void box_transition_send_fades(
             Tint leaving_tint = {0};
             Opacity leaving_opacity = {0};
             if (tint) {
-                ecs_os_memcpy(&leaving_tint, node->slots[BOX_RENDER_TRANSITION_TINT].value,
+                ecs_os_memcpy(&leaving_tint,
+                    box_transitions_slot(node, BOX_RENDER_TRANSITION_TINT)->value,
                     ECS_SIZEOF(Tint));
             }
 
             if (opacity) {
                 ecs_os_memcpy(&leaving_opacity,
-                    node->slots[BOX_RENDER_TRANSITION_OPACITY].value, ECS_SIZEOF(Opacity));
+                    box_transitions_slot(node, BOX_RENDER_TRANSITION_OPACITY)->value,
+                    ECS_SIZEOF(Opacity));
             }
 
             box_draws_transition_send_fade(world, p, item->entity, item->node, item->parent,
@@ -1583,6 +1588,12 @@ void box_transitions_release(
         goto done;
     }
 
+    int32_t i, count = ecs_vec_count(&s->nodes);
+    box_transition_node_t *nodes = ecs_vec_first(&s->nodes);
+    for (i = 0; i < count; i ++) {
+        ecs_os_free(nodes[i].slots);
+    }
+
     ecs_map_fini(&s->moving);
     ecs_map_fini(&s->tagged);
     ecs_map_fini(&s->tagged_material);
@@ -1650,7 +1661,7 @@ bool box_render_transitions_active(
 {
     const box_transition_node_t *n = box_transitions_node_state(s, node);
     const box_transition_slot_t *slot = n && (n->live & (1u << component)) && time < n->until
-        ? &n->slots[component] : NULL;
+        ? box_transitions_slot(n, component) : NULL;
 
     return slot && slot->present &&
         box_render_transition_running(slot->start, slot->delay, slot->duration, time);

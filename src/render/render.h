@@ -2932,8 +2932,6 @@ typedef struct box_render_transition_layout_t {
 
 /** Transition of one component of a node on the render thread */
 typedef struct box_render_transition_value_t {
-    bool present;                   /**< A record set the component */
-    bool active;                    /**< The transition runs */
     TimingFunction timing_function; /**< Curve */
     TransitionBezier bezier;        /**< Handles of a CubicBezier */
     float delay;                    /**< Seconds the value holds still after the start */
@@ -2948,7 +2946,9 @@ typedef struct box_render_transition_value_t {
 typedef struct box_render_transition_node_t {
     bool alive;                     /**< A create record made it and no destroy dropped it */
     bool listed;                    /**< The node is in the active list */
-    int32_t running;                /**< Values whose transition runs */
+    uint32_t present;               /**< 1 << component per component a record set, the
+                                     *   components of values */
+    uint32_t running;               /**< 1 << component per value whose transition runs */
     int64_t posed;                  /**< Frame of the packet whose pose record set world, so
                                      *   a slot or child of a node without one is skipped */
     mat4 world;                     /**< Rendered world matrix of the node in that packet */
@@ -2964,8 +2964,10 @@ typedef struct box_render_transition_node_t {
     float fade_keep;                /**< See fade_add */
     float fade_alpha;               /**< Product of the rendered opacities of the node and its
                                      *   ancestors */
-    box_render_transition_value_t values[BOX_RENDER_TRANSITION_COMPONENTS]; /**< Values by
+    box_render_transition_value_t *values; /**< A value per bit of present, in the order of
                                      *   box_render_transition_component_t */
+    int32_t capacity;               /**< Values the storage of values holds, kept when the node
+                                     *   is reset so a reused node does not allocate */
 } box_render_transition_node_t;
 
 /** Transition resolver state of the consumer of the packets, not backend state, so it survives
@@ -2975,6 +2977,17 @@ typedef struct box_render_transition_table_t {
     ecs_vec_t active;               /**< uint32_t ids of the nodes with a running transition,
                                      *   its size at least the count of nodes */
 } box_render_transition_table_t;
+
+/** Get the index of the value of a component among the values of a mask of components, the
+ * count of the components of the mask before it.
+ *
+ * @param mask 1 << component per component that has a value
+ * @param component The component
+ * @return The index of its value
+ */
+int32_t box_render_transition_index(
+    uint32_t mask,
+    box_render_transition_component_t component);
 
 /** Get the description of a transitionable component: its id, flags and field layout.
  *
