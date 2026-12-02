@@ -117,14 +117,6 @@ bool box_animation_equals(
     const void *ptr,
     float value);
 
-/** World state of the animators, a singleton on its component */
-typedef struct AnimatorWorld {
-    int32_t count;      /**< Entities with the private state of an Animator */
-} AnimatorWorld;
-
-/** Id of the private animator world singleton */
-extern ECS_COMPONENT_DECLARE(AnimatorWorld);
-
 /** Register Animator, its private state, the observers that keep it current and AnimatorPlay.
  *
  * @param world The world
