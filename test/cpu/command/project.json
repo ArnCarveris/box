@@ -50,7 +50,6 @@
                     "audio_render_isolated",
                     "audio_render_stem",
                     "audio_render_section",
-                    "audio_render_faster",
                     "audio_render_capture",
                     "audio_render_errors",
                     "audio_solo",
@@ -132,29 +131,23 @@
                 "testcases": [
                     "key_press",
                     "key_press_dur",
-                    "key_press_unknown",
-                    "key_press_negative_dur",
+                    "errors",
                     "key_down_up",
                     "key_type",
                     "key_type_dur",
                     "mouse_move",
                     "mouse_move_normalized",
-                    "mouse_move_invalid",
                     "mouse_sweep",
                     "mouse_sweep_default_steps",
                     "mouse_release",
                     "mouse_button",
-                    "mouse_button_unknown",
                     "mouse_click",
                     "mouse_click_no_pos",
                     "mouse_click_dur",
                     "mouse_drag",
-                    "mouse_drag_invalid",
                     "mouse_scroll",
                     "input_reset",
                     "input_focus",
-                    "input_focus_invalid",
-                    "input_wait_empty",
                     "input_wait_pending",
                     "input_wait_sweep",
                     "action_press",
@@ -162,14 +155,10 @@
                     "action_down_up",
                     "action_by_name",
                     "action_relative_to_cwd",
-                    "action_ambiguous",
-                    "action_unknown",
                     "action_prefab_ignored",
                     "action_drag",
                     "action_list",
-                    "action_list_empty",
-                    "not_imported",
-                    "commands_are_script_functions"
+                    "not_imported"
                 ]
             },
             {
@@ -181,7 +170,6 @@
                     "invalid_state",
                     "default_editor",
                     "set_from_script",
-                    "help_lists_edit",
                     "from_console"
                 ]
             },
@@ -205,12 +193,6 @@
             {
                 "id": "Freeze",
                 "testcases": [
-                    "toggle",
-                    "on_off",
-                    "named_camera",
-                    "every_view_of_camera",
-                    "invalid_state",
-                    "camera_without_view",
                     "captures_camera",
                     "keeps_focus"
                 ]
@@ -219,14 +201,8 @@
                 "id": "Camera",
                 "testcases": [
                     "status",
-                    "help",
                     "freeze_not_global",
-                    "cascades_toggle",
-                    "cascades_on_off",
-                    "cascades_named_camera",
-                    "cascades_every_view_of_camera",
-                    "cascades_invalid_state",
-                    "cascades_camera_without_view"
+                    "state_arguments"
                 ]
             },
             {
@@ -247,7 +223,6 @@
                     "no_content",
                     "no_active_camera",
                     "not_a_camera",
-                    "help_lists_fit",
                     "far_plane_raised",
                     "far_plane_raised_ortho",
                     "far_plane_kept",

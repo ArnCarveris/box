@@ -136,28 +136,6 @@ void Edit_set_from_script(void) {
     ecs_fini(world);
 }
 
-void Edit_help_lists_edit(void) {
-    // command/edit
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t f = ecs_lookup(world, "box.command.commands.edit");
-    test_assert(f != 0);
-    test_assert(ecs_has(world, f, EcsScriptFunction));
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, s, "help", NULL);
-    test_assert(!strncmp(out, "edit ", 5) || strstr(out, "\nedit ") != NULL);
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "help edit", NULL);
-    test_assert(strstr(out, "edit [state]") != NULL);
-    ecs_os_free(out);
-
-
-    ecs_fini(world);
-}
-
 void Edit_from_console(void) {
     // command/edit
     ecs_world_t *world = ecs_init();

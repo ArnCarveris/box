@@ -672,25 +672,6 @@ void Fit_not_a_camera(void) {
     ecs_fini(world);
 }
 
-void Fit_help_lists_fit(void) {
-    // command/fit
-    ecs_world_t *world = fit_world();
-    ecs_entity_t f = ecs_lookup(world, "box.command.commands.fit");
-    test_assert(f != 0);
-    test_assert(ecs_has(world, f, EcsScriptFunction));
-
-    ecs_entity_t s = ecs_shell_session_init(world, NULL);
-    char *out = box_command_run(world, s, "help", NULL);
-    test_assert(!strncmp(out, "fit ", 4) || strstr(out, "\nfit ") != NULL);
-    ecs_os_free(out);
-
-    out = box_command_run(world, s, "help fit", NULL);
-    test_assert(strstr(out, "fit [camera]") != NULL);
-    ecs_os_free(out);
-
-    ecs_fini(world);
-}
-
 /** Get the largest depth of corners seen from a camera.
  *
  * @param world The world
