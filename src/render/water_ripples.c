@@ -20,24 +20,28 @@
 #include <math.h>
 #include <stdlib.h>
 
-/** A field of WaterRipples the extract keeps between frames */
-typedef struct box_ripple_field_t {
-    ecs_entity_t water;     /**< Entity with the WaterRipples */
+/** Private component of a WaterRipples with the state of its field between frames, added with
+ * it */
+typedef struct RenderRippleField {
     double frame[2];        /**< World XZ offset of the water frame, the integral of WaterFlow */
     double accumulator;     /**< Seconds not stepped yet */
     int64_t origin[2];      /**< Cell of the corner of the window in the water frame */
     int32_t resolution;     /**< Cells per side */
     float cell;             /**< World units of a cell */
-    int64_t seen;           /**< Extract frame that saw it last */
-} box_ripple_field_t;
+    int64_t seen;           /**< Extract frame that saw it last, 0 for none */
+} RenderRippleField;
 
-/** A RippleSource the extract keeps between frames for its velocity */
-typedef struct box_ripple_mover_t {
+static ECS_COMPONENT_DECLARE(RenderRippleField);
+
+/** Private component of a RippleSource with its motion between frames, added with it */
+typedef struct RenderRippleMover {
     double position[3];     /**< Absolute world position at the end of the frame it was seen
                              *   last */
     float velocity[3];      /**< World velocity of that frame */
-    int64_t seen;           /**< Extract frame that saw it last */
-} box_ripple_mover_t;
+    int64_t seen;           /**< Extract frame that saw it last, 0 for none */
+} RenderRippleMover;
+
+static ECS_COMPONENT_DECLARE(RenderRippleMover);
 
 /** A RippleSource of this frame */
 typedef struct box_ripple_entry_t {
@@ -63,11 +67,9 @@ typedef struct box_ripple_candidate_t {
 
 /** The state of the ripple extract */
 typedef struct box_render_ripples_state_t {
-    ecs_query_t *fields;    /**< WaterRipples with Water, their transform and scene */
-    ecs_query_t *sources;   /**< RippleSource with a transform and scene */
+    ecs_query_t *fields;    /**< WaterRipples with Water, their transform, scene and record */
+    ecs_query_t *sources;   /**< RippleSource with a transform, scene and record */
     ecs_query_t *flows;     /**< Water shapes with WaterFlow, their transform and scene */
-    ecs_map_t by_water;     /**< Water entity to box_ripple_field_t* */
-    ecs_map_t movers;       /**< Source entity to box_ripple_mover_t* */
     ecs_vec_t entries;      /**< box_ripple_entry_t, the sources of this frame */
     ecs_vec_t scenes;       /**< ecs_entity_t, scratch: the scenes that have a field this frame */
     ecs_vec_t keep;         /**< box_material_ripple_t, scratch: the disturbances that wait */
@@ -256,26 +258,30 @@ bool box_render_ripples_velocity(
     float *out)
 {
     const box_render_ripples_state_t *l = box_ripples_state(world);
-    const box_ripple_mover_t *m = l
-        ? ecs_map_get_deref(&l->movers, box_ripple_mover_t, source) : NULL;
-    if (m) {
+    const RenderRippleMover *m = l && ecs_is_alive(world, source)
+        ? ecs_get(world, source, RenderRippleMover) : NULL;
+    bool result = m && m->seen && m->seen == l->frame;
+    if (result) {
         out[0] = m->velocity[0];
         out[1] = m->velocity[1];
         out[2] = m->velocity[2];
     }
 
-    return m != NULL;
+    return result;
 }
 
 /** Collect the RippleSource entities of the frame and update their velocities; the ones that
- * were not seen in the previous frame start still.
+ * were not seen in the previous frame start still. A source that got RippleSource before the
+ * module gets its record at the end of the extract.
  *
  * @param world The world
+ * @param stage The stage of the extract
  * @param l The state
  * @param delta Seconds of the frame
  */
 static void box_ripples_sources(
     ecs_world_t *world,
+    ecs_world_t *stage,
     box_render_ripples_state_t *l,
     double delta)
 {
@@ -284,6 +290,7 @@ static void box_ripples_sources(
     while (ecs_query_next(&it)) {
         const RippleSource *sources = ecs_field(&it, RippleSource, 0);
         const WorldTransform *transforms = ecs_field(&it, WorldTransform, 1);
+        RenderRippleMover *movers = ecs_field(&it, RenderRippleMover, 3);
         bool spread = box_transform_spread(world, it.table);
         int32_t i, k;
         for (i = 0; i < it.count; i ++) {
@@ -295,12 +302,11 @@ static void box_ripples_sources(
                 continue;
             }
 
-            box_ripple_mover_t **slot = (box_ripple_mover_t**)ecs_map_ensure(
-                &l->movers, it.entities[i]);
-            box_ripple_mover_t *m = *slot;
-            bool known = m && m->seen == l->frame - 1;
-            if (!m) {
-                m = *slot = ecs_os_calloc_t(box_ripple_mover_t);
+            RenderRippleMover scratch = {0};
+            RenderRippleMover *m = movers ? &movers[i] : &scratch;
+            bool known = m->seen && m->seen == l->frame - 1;
+            if (!movers) {
+                ecs_add(stage, it.entities[i], RenderRippleMover);
             }
 
             box_ripple_entry_t *e = ecs_vec_append_t(NULL, &l->entries, box_ripple_entry_t);
@@ -336,16 +342,6 @@ static void box_ripples_sources(
                 ? fabsf(src->extents[1]) * sz : 0.0f;
             e->strength = isfinite(src->strength) ? src->strength : 0.0f;
             e->foam = isfinite(src->foam) ? src->foam : 0.0f;
-        }
-    }
-
-    ecs_map_iter_t mit = ecs_map_iter(&l->movers);
-    while (ecs_map_next(&mit)) {
-        box_ripple_mover_t *m = ecs_map_ptr(&mit);
-        if (m->seen != l->frame) {
-            ecs_os_free(m);
-            ecs_map_remove(&l->movers, ecs_map_key(&mit));
-            mit = ecs_map_iter(&l->movers);
         }
     }
 }
@@ -511,7 +507,7 @@ static void box_ripples_push_flows(
     box_render_packet_t *p,
     box_render_ripples_state_t *l,
     box_render_water_ripples_t *rec,
-    const box_ripple_field_t *f)
+    const RenderRippleField *f)
 {
     const box_mesh_cache_t *cache = box_mesh_cache_of(world);
     double cell = f->cell, half = (double)f->resolution * cell * 0.5;
@@ -607,7 +603,7 @@ static void box_ripples_push_sources(
     const box_render_ripples_state_t *l,
     box_render_water_ripples_t *rec,
     const double *from_frame,
-    const box_ripple_field_t *f)
+    const RenderRippleField *f)
 {
     const box_ripple_entry_t *entries = ecs_vec_first_t(&l->entries, box_ripple_entry_t);
     const box_render_ripple_flow_t *flows = rec->flow_count ? ecs_vec_get_t(
@@ -669,14 +665,14 @@ static void box_ripples_push_impulses(
     const ecs_vec_t *queue,
     bool *taken,
     box_render_water_ripples_t *rec,
-    const box_ripple_field_t *f)
+    const RenderRippleField *f)
 {
     int32_t i, count = queue ? ecs_vec_count(queue) : 0, pushed = 0;
     double cell = f->cell;
     for (i = 0; i < count && pushed < BOX_RENDER_RIPPLE_IMPULSES; i ++) {
         const box_material_ripple_t *r = ecs_vec_get_t(queue, box_material_ripple_t, i);
         box_render_ripple_source_t s;
-        if (r->water != f->water || taken[i]) {
+        if (r->water != rec->water || taken[i]) {
             continue;
         }
 
@@ -729,6 +725,7 @@ static bool box_ripples_scene_taken(
  * @param world The world
  * @param p The packet
  * @param l The state
+ * @param f The field of the Water entity
  * @param water The Water entity
  * @param ripples Its WaterRipples
  * @param t Its world transform, NULL for none
@@ -740,6 +737,7 @@ static void box_ripples_field(
     ecs_world_t *world,
     box_render_packet_t *p,
     box_render_ripples_state_t *l,
+    RenderRippleField *f,
     ecs_entity_t water,
     const WaterRipples *ripples,
     const WorldTransform *t,
@@ -750,19 +748,11 @@ static void box_ripples_field(
     double delta = isfinite(p->delta) && p->delta > 0.0f ? (double)p->delta : 0.0;
     int32_t resolution = box_render_ripples_resolution(ripples->resolution), k;
     float cell = ripples->size / (float)resolution;
-    bool reset = false;
-    box_ripple_field_t **slot = (box_ripple_field_t**)ecs_map_ensure(&l->by_water, water);
-    box_ripple_field_t *f = *slot;
-    if (!f) {
-        f = *slot = ecs_os_calloc_t(box_ripple_field_t);
-        f->water = water;
-        reset = true;
+    if (f->seen != l->frame - 1) {
+        ecs_os_memset_t(f, 0, RenderRippleField);
     }
 
-    if (f->resolution != resolution || f->cell != cell || f->seen != l->frame - 1) {
-        reset = true;
-    }
-
+    bool reset = !f->seen || f->resolution != resolution || f->cell != cell;
     f->resolution = resolution;
     f->cell = cell;
     f->seen = l->frame;
@@ -854,12 +844,13 @@ static void BoxRenderExtractRipples(
     l->frame ++;
     box_dvec3_copy(p->origin, l->origin);
     ecs_vec_clear(&l->scenes);
-    box_ripples_sources(world, l, delta);
+    box_ripples_sources(world, it->stage, l, delta);
 
     ecs_iter_t fit = ecs_query_iter(world, l->fields);
     while (ecs_query_next(&fit)) {
         const WaterRipples *ripples = ecs_field(&fit, WaterRipples, 0);
         const WorldTransform *transforms = ecs_field(&fit, WorldTransform, 2);
+        RenderRippleField *fields = ecs_field(&fit, RenderRippleField, 4);
         bool spread = box_transform_spread(world, fit.table);
         for (i = 0; i < fit.count; i ++) {
             const WaterRipples *r = &ripples[i];
@@ -885,8 +876,14 @@ static void BoxRenderExtractRipples(
             WorldTransform buf;
             const WorldTransform *t = box_transform_world_field(world, &fit, transforms, i, spread,
                 &buf);
+            RenderRippleField scratch = {0};
+            if (!fields) {
+                ecs_add(it->stage, fit.entities[i], RenderRippleField);
+            }
+
             int32_t first = ecs_vec_count(&p->water_ripples);
-            box_ripples_field(world, p, l, fit.entities[i], r, t, scene, queue, taken);
+            box_ripples_field(world, p, l, fields ? &fields[i] : &scratch, fit.entities[i], r, t,
+                scene, queue, taken);
             const box_render_water_ripples_t *rec = ecs_vec_get_t(
                 &p->water_ripples, box_render_water_ripples_t, first);
             int32_t j;
@@ -916,18 +913,44 @@ static void BoxRenderExtractRipples(
         }
     }
 
-    ecs_map_iter_t mit = ecs_map_iter(&l->by_water);
-    while (ecs_map_next(&mit)) {
-        box_ripple_field_t *f = ecs_map_ptr(&mit);
-        if (f->seen != l->frame) {
-            ecs_os_free(f);
-            ecs_map_remove(&l->by_water, ecs_map_key(&mit));
-            mit = ecs_map_iter(&l->by_water);
-        }
-    }
-
     ecs_os_free(taken);
     ecs_os_free(known);
+}
+
+/** Give the copy of a field record no state, so the copy starts its own field.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_ripples_field_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderRippleField));
+}
+
+/** Give the copy of a mover record no motion, so the copy starts still.
+ *
+ * @param dst_ptr The destination values
+ * @param src_ptr The source values
+ * @param count Number of values
+ * @param ti Type info
+ */
+static void box_ripples_mover_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src_ptr;
+    (void)ti;
+    ecs_os_memset(dst_ptr, 0, count * ECS_SIZEOF(RenderRippleMover));
 }
 
 /** Free the state of the ripple extract.
@@ -938,18 +961,6 @@ static void box_ripples_free(
     void *ctx)
 {
     box_render_ripples_state_t *l = ctx;
-    ecs_map_iter_t it = ecs_map_iter(&l->by_water);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    it = ecs_map_iter(&l->movers);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&l->by_water);
-    ecs_map_fini(&l->movers);
     ecs_vec_fini_t(NULL, &l->entries, box_ripple_entry_t);
     ecs_vec_fini_t(NULL, &l->scenes, ecs_entity_t);
     ecs_vec_fini_t(NULL, &l->keep, box_material_ripple_t);
@@ -961,12 +972,24 @@ void box_render_water_ripples_init(
     ecs_world_t *world)
 {
     box_render_ripples_state_t *l = ecs_os_calloc_t(box_render_ripples_state_t);
-    ecs_map_init(&l->by_water, NULL);
-    ecs_map_init(&l->movers, NULL);
     ecs_vec_init_t(NULL, &l->entries, box_ripple_entry_t, 0);
     ecs_vec_init_t(NULL, &l->scenes, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &l->keep, box_material_ripple_t, 0);
     ecs_vec_init_t(NULL, &l->candidates, box_ripple_candidate_t, 0);
+    ECS_COMPONENT_DEFINE(world, RenderRippleField);
+    ecs_set_hooks(world, RenderRippleField, {
+        .ctor = flecs_default_ctor,
+        .copy = box_ripples_field_copy
+    });
+    ecs_add_pair(world, ecs_id(RenderRippleField), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(WaterRipples), ecs_id(RenderRippleField));
+    ECS_COMPONENT_DEFINE(world, RenderRippleMover);
+    ecs_set_hooks(world, RenderRippleMover, {
+        .ctor = flecs_default_ctor,
+        .copy = box_ripples_mover_copy
+    });
+    ecs_add_pair(world, ecs_id(RenderRippleMover), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(RippleSource), ecs_id(RenderRippleMover));
     l->fields = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "WaterRippleFields" }),
         .terms = {
@@ -979,7 +1002,8 @@ void box_render_water_ripples_init(
                 .trav = EcsChildOf,
                 .inout = EcsInOutNone,
                 .oper = EcsOptional
-            }
+            },
+            { .id = ecs_id(RenderRippleField), .inout = EcsInOut, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
@@ -994,7 +1018,8 @@ void box_render_water_ripples_init(
                 .trav = EcsChildOf,
                 .inout = EcsInOutNone,
                 .oper = EcsOptional
-            }
+            },
+            { .id = ecs_id(RenderRippleMover), .inout = EcsInOut, .oper = EcsOptional }
         },
         .cache_kind = EcsQueryCacheAuto
     });
