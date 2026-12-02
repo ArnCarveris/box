@@ -30,8 +30,7 @@ lod_tree {
   }
 
   cards { nodes.Cards: {points: leaves, shape: Bent, bend: 0.15, double_sided: true, flutter: 1} }
-  normals { nodes.CrownNormals: {mesh: cards, shape: Ellipsoid, strength: 0.8} }
-  foliage { nodes.CrownOcclusion: {mesh: normals, shape: Ellipsoid, strength: 0.8} }
+  foliage { nodes.Crown: {mesh: cards, shape: Ellipsoid, normals: 0.8, occlusion: 0.8} }
 
   bark { Graph: {output: bark_mesh, levels: 4} }
   crown { Graph: {output: foliage, levels: 4} }

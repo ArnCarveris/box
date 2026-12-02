@@ -1,7 +1,7 @@
 /**
  * @file mesh_graph/nodes_foliage.c
  * @brief Nodes of mesh graphs that dress branching curves with foliage: Leaves, Needles,
- * Cards, CrownNormals and CrownOcclusion.
+ * Cards and Crown.
  */
 
 #include "mesh_graph.h"
@@ -213,6 +213,7 @@ static bool box_mg_foliage_carries(
  *
  * @param f The foliage
  * @param curve The curve
+ * @param sway The WindSway data of the curve, as box_mg_curve_sway computes it
  * @param s The sample of the leaf
  * @param distance Distance of the sample from the start of the curve
  * @param length Length of the curve
@@ -221,15 +222,13 @@ static bool box_mg_foliage_carries(
 static void box_mg_leaf_on_curve(
     const box_mg_foliage_t *f,
     int32_t curve,
+    const vec4 *sway,
     const box_mg_sample_t *s,
     float distance,
     float length,
     box_mg_leaf_t *leaf)
 {
-    const box_mg_curves_t *c = f->c;
-    vec4 sway[3];
     int32_t k;
-    box_mg_curve_sway(c, f->level, curve, sway[0], sway[1], sway[2]);
     const float *pivot = sway[0];
     glm_vec3_copy((float*)s->position, leaf->position);
     leaf->values[0] = length > 0.0f ? distance / length : 0.0f;
@@ -434,10 +433,15 @@ static int32_t box_mg_leaves_curve(
     float tip = n->size_tip > 0.0f ? n->size_tip : 1.0f;
     float per_level = n->size_level > 0.0f ? n->size_level : 1.0f;
     int32_t level = box_mg_foliage_level(f, curve);
+    vec4 sway[3];
     box_mg_rand_t rand;
     box_mg_rand_seed(&rand, n->seed, (uint32_t)curve);
     for (l = level; l < f->highest; l ++) {
         size *= per_level;
+    }
+
+    if (p && nodes) {
+        box_mg_curve_sway(c, f->level, curve, sway[0], sway[1], sway[2]);
     }
 
     for (i = 0; p && i < nodes; i ++) {
@@ -455,7 +459,7 @@ static int32_t box_mg_leaves_curve(
             float scale = size * (1.0f + (tip - 1.0f) * u) *
                 glm_max(0.0f, 1.0f + n->size_variation * r_size);
             box_mg_leaf_t leaf = {0};
-            box_mg_leaf_on_curve(f, curve, &s, t * length, length, &leaf);
+            box_mg_leaf_on_curve(f, curve, (const vec4*)sway, &s, t * length, length, &leaf);
             box_mg_leaf_orient(n, &s, roll, center, r_tilt, r_bank, &leaf);
             glm_vec3_fill(leaf.scale, scale);
             leaf.values[7] = seed;
@@ -807,8 +811,13 @@ static int32_t box_mg_needles_curve(
     float width = n->width > 0.0f ? n->width : 0.5f;
     float length = box_mg_curve_lengths(c, curve, f->lengths);
     vec3 up = { 0.0f, 1.0f, 0.0f };
+    vec4 sway[3];
     box_mg_rand_t rand;
     box_mg_rand_seed(&rand, n->seed, (uint32_t)curve);
+    if (p) {
+        box_mg_curve_sway(c, f->level, curve, sway[0], sway[1], sway[2]);
+    }
+
     for (i = 0; p && i < fronds; i ++) {
         float da = (start + (end - start) * (float)i / (float)fronds) * length;
         float db = (start + (end - start) * (float)(i + 1) / (float)fronds) * length;
@@ -843,7 +852,7 @@ static int32_t box_mg_needles_curve(
             float hue = box_mg_rand_float(&rand);
             float bank = per > 1 ? (j ? -n->bank : n->bank) : 0.0f;
             box_mg_leaf_t leaf = {0};
-            box_mg_leaf_on_curve(f, curve, &sa, da, length, &leaf);
+            box_mg_leaf_on_curve(f, curve, (const vec4*)sway, &sa, da, length, &leaf);
             glm_vec3_copy(dir, leaf.dir);
             glm_vec3_copy(face0, leaf.face);
             box_mg_turn(leaf.face, leaf.dir, bank);
@@ -1509,39 +1518,62 @@ static float box_mg_crown_occlusion(
     return 1.0f - strength * depth;
 }
 
-/** Bend the normals of foliage toward the normals of the envelope of its crown.
+/** Shade foliage by the envelope of its crown: bend its normals toward the normals of the
+ * envelope and write its occlusion by its depth in the crown to its occlusion data channel.
  *
- * @param node The MeshCrownNormals
+ * @param node The MeshCrown
  * @param inputs The mesh
  * @param counts Values per port
  * @param out The mesh
- * @param error Unused
- * @return 0
+ * @param error Receives why it failed
+ * @return 0 on success
  */
-static int box_mesh_crown_normals_eval(
+static int box_mesh_crown_eval(
     const void *node,
     const box_mg_value_t *const *inputs,
     const int32_t *counts,
     box_mg_value_t *out,
     char **error)
 {
-    const MeshCrownNormals *n = node;
+    const MeshCrown *n = node;
     box_mg_mesh_t *m = &out->mesh;
-    float strength = glm_clamp(n->strength, 0.0f, 1.0f);
+    float normals = glm_clamp(n->normals, 0.0f, 1.0f);
+    float strength = glm_clamp(n->occlusion, 0.0f, 1.0f);
+    float absorption = n->absorption > 0.0f ? n->absorption : 0.5f;
+    float *data[16] = {0}, *occlusion = NULL;
     box_mg_crown_t cr;
     int32_t i;
+    int result = 0;
     (void)counts;
-    (void)error;
     box_mg_value_copy(out, inputs[0]);
+    if (strength > 0.0f) {
+        box_mg_mesh_data_add(m, BOX_MESH_DATA_OCCLUSION, 1, data);
+        occlusion = data[BOX_MESH_DATA_OCCLUSION];
+        if (!occlusion) {
+            *error = flecs_asprintf("the mesh has no room for the attribute %s%d",
+                BOX_MESH_DATA_ATTR, BOX_MESH_DATA_OCCLUSION);
+            result = -1;
+            goto done;
+        }
+    }
+
+    if (normals <= 0.0f && !occlusion) {
+        goto done;
+    }
+
     box_mg_crown_init(&cr, m, n->shape, n->center, n->size, n->resolution, n->smoothing);
-    for (i = 0; strength > 0.0f && i < m->vertex_count; i ++) {
+    for (i = 0; occlusion && i < m->vertex_count; i ++) {
+        occlusion[i] = box_mg_crown_occlusion(&cr, m->positions[i], strength, absorption);
+    }
+
+    for (i = 0; normals > 0.0f && i < m->vertex_count; i ++) {
         vec3 env, blended;
         if (!box_mg_crown_normal(&cr, m->positions[i], env)) {
             continue;
         }
 
-        glm_vec3_scale(m->normals[i], 1.0f - strength, blended);
-        glm_vec3_muladds(env, strength, blended);
+        glm_vec3_scale(m->normals[i], 1.0f - normals, blended);
+        glm_vec3_muladds(env, normals, blended);
         if (glm_vec3_norm2(blended) < 1e-12f) {
             glm_vec3_copy(env, blended);
         }
@@ -1550,52 +1582,7 @@ static int box_mesh_crown_normals_eval(
     }
 
     box_mg_crown_fini(&cr);
-
-    return 0;
-}
-
-/** Write the occlusion of foliage by its depth in its crown to its occlusion data channel.
- *
- * @param node The MeshCrownOcclusion
- * @param inputs The mesh
- * @param counts Values per port
- * @param out The mesh
- * @param error Receives why it failed
- * @return 0 on success
- */
-static int box_mesh_crown_occlusion_eval(
-    const void *node,
-    const box_mg_value_t *const *inputs,
-    const int32_t *counts,
-    box_mg_value_t *out,
-    char **error)
-{
-    const MeshCrownOcclusion *n = node;
-    box_mg_mesh_t *m = &out->mesh;
-    float strength = glm_clamp(n->strength, 0.0f, 1.0f);
-    float absorption = n->absorption > 0.0f ? n->absorption : 0.5f;
-    float *data[16];
-    box_mg_crown_t cr;
-    int32_t i;
-    (void)counts;
-    box_mg_value_copy(out, inputs[0]);
-    box_mg_mesh_data_add(m, BOX_MESH_DATA_OCCLUSION, 1, data);
-    float *occlusion = data[BOX_MESH_DATA_OCCLUSION];
-    int result = 0;
-    if (occlusion) {
-        box_mg_crown_init(&cr, m, n->shape, n->center, n->size, n->resolution,
-            n->smoothing);
-        for (i = 0; i < m->vertex_count; i ++) {
-            occlusion[i] = box_mg_crown_occlusion(&cr, m->positions[i], strength, absorption);
-        }
-
-        box_mg_crown_fini(&cr);
-    } else {
-        *error = flecs_asprintf("the mesh has no room for the attribute %s%d",
-            BOX_MESH_DATA_ATTR, BOX_MESH_DATA_OCCLUSION);
-        result = -1;
-    }
-
+done:
     return result;
 }
 
@@ -1605,8 +1592,7 @@ void box_mesh_nodes_foliage_register(
     box_types_default(world, MeshLeaves, { .count = 6, .end = 1.0f, .angle = 0.8f, .size = 0.1f });
     box_types_default(world, MeshNeedles, { .end = 1.0f, .width = 0.5f, .bank = 0.6f });
     box_types_default(world, MeshCards, { .bend = 0.15f, .double_sided = true, .flutter = 1.0f });
-    box_types_default(world, MeshCrownNormals, { .strength = 0.75f });
-    box_types_default(world, MeshCrownOcclusion, { .strength = 0.8f });
+    box_types_default(world, MeshCrown, { .normals = 0.75f, .occlusion = 0.8f });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshLeaves),
         .output = MeshValuePoints,
@@ -1636,15 +1622,9 @@ void box_mesh_nodes_foliage_register(
         .lod = box_mesh_cards_lod
     });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
-        .component = ecs_id(MeshCrownNormals),
+        .component = ecs_id(MeshCrown),
         .output = MeshValueMesh,
         .inputs = {{ "mesh", MeshValueMesh }},
-        .eval = box_mesh_crown_normals_eval
-    });
-    box_mesh_node_register(world, &(box_mesh_node_desc_t){
-        .component = ecs_id(MeshCrownOcclusion),
-        .output = MeshValueMesh,
-        .inputs = {{ "mesh", MeshValueMesh }},
-        .eval = box_mesh_crown_occlusion_eval
+        .eval = box_mesh_crown_eval
     });
 }

@@ -28,8 +28,7 @@ conifer {
     }
   }
   cards { nodes.Cards: {points: fronds, shape: Bent, bend: 0.1, double_sided: true, flutter: 0.6} }
-  normals { nodes.CrownNormals: {mesh: cards, shape: Density, strength: 0.7} }
-  foliage { nodes.CrownOcclusion: {mesh: normals, shape: Density, strength: 0.7} }
+  foliage { nodes.Crown: {mesh: cards, shape: Density, normals: 0.7, occlusion: 0.7} }
 
   bark { Graph: {output: bark_mesh} }
   crown { Graph: {output: foliage} }

@@ -11,9 +11,9 @@ using trees
 // curves of the last, which an envelope of the crown shortens (Prune). The bark sweeps a circle
 // along every curve (Tube), fluted at the foot; the foliage places leaf cards along the twigs
 // (Leaves) or needle fronds along the shoots (Needles), turns them into cards (Cards), bends
-// their normals toward the crown (CrownNormals) and darkens the cards deep inside it
-// (CrownOcclusion). Both shapes build levels of detail: fewer sides and rings, thin twigs
-// without bark and fewer, larger cards.
+// their normals toward the crown and darkens the cards deep inside it (Crown). Both shapes
+// build levels of detail: fewer sides and rings, thin twigs without bark and fewer, larger
+// cards.
 //
 // The bark and the leaves are materials (materials.flecs) the shapes inherit, so a scene can
 // recolor or thin every tree of a species through its leaf prefab. The Tree sets the WindSway
@@ -305,8 +305,9 @@ trees {
       }
     }
 
-    normals { nodes.CrownNormals: {mesh: cards, shape: crown_shape, strength: crown_normals} }
-    occluded { nodes.CrownOcclusion: {mesh: normals, shape: crown_shape, strength: occlusion} }
+    occluded {
+      nodes.Crown: {mesh: cards, shape: crown_shape, normals: crown_normals, occlusion: occlusion}
+    }
 
     // The bark with the mesh of the scene merged in
     bark_all {

@@ -79,7 +79,7 @@ extern "C" {
 #define BOX_MESH_DATA_HUE (5)
 
 /** Data channel of foliage: the occlusion of the indirect light of the vertex by the crown, 1
- * open and 0 fully occluded, which CrownOcclusion writes and a VertexOcclusion material applies;
+ * open and 0 fully occluded, which Crown writes and a VertexOcclusion material applies;
  * Cards writes 1 */
 #define BOX_MESH_DATA_OCCLUSION (7)
 
@@ -599,7 +599,7 @@ ECS_ENUM(MeshCardShape, {
     MeshCardCross = 2  /**< Two quads crossing along the Y axis */
 });
 
-/** Envelope of a crown for CrownNormals and CrownOcclusion */
+/** Envelope of a crown for Crown */
 ECS_ENUM(MeshCrownShape, {
     MeshCrownEllipsoid = 0, /**< Ellipsoid around center with the half extents of size; a
                              *   size of zero fits it to the bounds of the mesh */
@@ -732,42 +732,30 @@ ECS_STRUCT(MeshCards, {
                             *   with a shared back, 0 for none */
 });
 
-/** Node of a MeshGraph that bends the normals of foliage toward the normals of the envelope of
- * its crown, so the crown shades as one volume instead of a stack of cards: each normal turns
- * toward the outward normal of the envelope at the vertex by strength, 1 for the normal of the
- * envelope itself. Both sides of a double sided card face out. Defaults are set when the
- * component is added.
- */
-ECS_STRUCT(MeshCrownNormals, {
-    ecs_entity_t mesh;     /**< Mesh input node */
-    MeshCrownShape shape;  /**< Envelope */
-    vec3 center;           /**< Center of the ellipsoid */
-    vec3 size;             /**< Half extents of the ellipsoid, all 0 to fit it to the bounds
-                            *   of the mesh; a single 0 is 1 */
-    float strength;        /**< Share of the normal of the envelope, 0..1, 0.75 when added */
-    int32_t resolution;    /**< Cells of the density grid along its longest side, 0 for 16, 4
-                            *   to 64 */
-    int32_t smoothing;     /**< Blur passes of the density grid, 0 for 2 */
-});
-
-/** Node of a MeshGraph that writes the occlusion of the indirect light of foliage by the depth
- * of each vertex in its crown into the data channel BOX_MESH_DATA_OCCLUSION, which a
- * VertexOcclusion material applies (1 open, 0 fully occluded).
+/** Node of a MeshGraph that shades foliage by the envelope of its crown, so the crown shades as
+ * one volume instead of a stack of cards. It bends each normal toward the outward normal of the
+ * envelope at the vertex by normals, 1 for the normal of the envelope itself; both sides of a
+ * double sided card face out. With an occlusion other than 0 it writes the occlusion of the
+ * indirect light by the depth of each vertex in the crown into the data channel
+ * BOX_MESH_DATA_OCCLUSION, which a VertexOcclusion material applies (1 open, 0 fully occluded).
+ * Both share one envelope.
  *
  * With an ellipsoid the depth is 1 - the ellipsoid distance of the vertex from the center (1
- * at the center, 0 on and outside the surface), and the occlusion is 1 - strength * depth. With
- * the density shape the leaves between a vertex and the outside occlude it: the density summed
- * along the outward normal of the envelope, in cells, gives 1 - strength * (1 - exp(-absorption
- * * sum)). Either increases toward the center of the crown. Defaults are set when the component
- * is added.
+ * at the center, 0 on and outside the surface), and the occlusion is 1 - occlusion * depth.
+ * With the density shape the leaves between a vertex and the outside occlude it: the density
+ * summed along the outward normal of the envelope, in cells, gives 1 - occlusion * (1 -
+ * exp(-absorption * sum)). Either increases toward the center of the crown. Defaults are set
+ * when the component is added.
  */
-ECS_STRUCT(MeshCrownOcclusion, {
+ECS_STRUCT(MeshCrown, {
     ecs_entity_t mesh;     /**< Mesh input node */
     MeshCrownShape shape;  /**< Envelope */
     vec3 center;           /**< Center of the ellipsoid */
     vec3 size;             /**< Half extents of the ellipsoid, all 0 to fit it to the bounds
                             *   of the mesh; a single 0 is 1 */
-    float strength;        /**< Occlusion at full depth, 0..1, 0.8 when added */
+    float normals;         /**< Share of the normal of the envelope, 0..1, 0.75 when added */
+    float occlusion;       /**< Occlusion at full depth, 0..1, 0 to write no occlusion, 0.8 when
+                            *   added */
     float absorption;      /**< Occlusion per cell of full density of MeshCrownDensity, 0 for
                             *   0.5 */
     int32_t resolution;    /**< Cells of the density grid along its longest side, 0 for 16, 4

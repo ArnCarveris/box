@@ -6,7 +6,7 @@
  * read where a sphere, the tube between two spheres and the background should be. A small
  * three level tree grown by Stem, Branches and Prune is read at its trunk and around it. A small
  * broadleaf and a small conifer crown dressed by Leaves, Needles and Cards are drawn with and
- * without CrownNormals, read in their crowns and around them and compared.
+ * without the normals of their Crown, read in their crowns and around them and compared.
  */
 
 #include <box.h>
@@ -233,13 +233,13 @@ static float mesh_graph_foliage_mean(
 }
 
 /** Render a plant of a script with bark and crown shapes into a 64 by 64 image, with the
- * CrownNormals of its graph or with their strength set to 0, lit by a sun from the left and a
+ * normals of the Crown of its graph or with them set to 0, lit by a sun from the left and a
  * hemisphere ambient whose indirect light the VertexOcclusion of the crown darkens.
  *
  * @param script The script
  * @param name Name of the plant entity
  * @param file Name of the image
- * @param crown_normals Keep the CrownNormals of the graph
+ * @param crown_normals Keep the normals of the Crown of the graph
  * @return The image, freed with stbi_image_free
  */
 static unsigned char* mesh_graph_crown(
@@ -276,8 +276,8 @@ static unsigned char* mesh_graph_crown(
     test_assert(plant != 0);
     ecs_entity_t bark = ecs_lookup_child(world, plant, "bark");
     ecs_entity_t crown = ecs_lookup_child(world, plant, "crown");
-    ecs_entity_t normals = ecs_lookup_child(world, plant, "normals");
-    test_assert(bark != 0 && crown != 0 && normals != 0);
+    ecs_entity_t foliage = ecs_lookup_child(world, plant, "foliage");
+    test_assert(bark != 0 && crown != 0 && foliage != 0);
     ecs_set(world, bark, Position, {0, 0, 0});
     ecs_set(world, bark, Rgb, {120, 90, 70});
     ecs_set(world, bark, PbrMaterial, {.metallic = 0, .roughness = 1});
@@ -286,9 +286,9 @@ static unsigned char* mesh_graph_crown(
     ecs_set(world, crown, PbrMaterial, {.metallic = 0, .roughness = 0.8f});
     ecs_add(world, crown, VertexOcclusion);
     if (!crown_normals) {
-        MeshCrownNormals *n = ecs_get_mut(world, normals, MeshCrownNormals);
-        n->strength = 0;
-        ecs_modified(world, normals, MeshCrownNormals);
+        MeshCrown *n = ecs_get_mut(world, foliage, MeshCrown);
+        n->normals = 0;
+        ecs_modified(world, foliage, MeshCrown);
     }
 
     int32_t i;
@@ -314,12 +314,12 @@ static unsigned char* mesh_graph_crown(
     return img;
 }
 
-/** Check the images of a crown with and without CrownNormals: both have foliage in the crown
+/** Check the images of a crown with and without crown normals: both have foliage in the crown
  * and none in the corners, and the bent normals shade the crown as a volume, lit on the side
  * of the sun.
  *
- * @param flat The image without CrownNormals
- * @param bent The image with CrownNormals
+ * @param flat The image without crown normals
+ * @param bent The image with crown normals
  * @param top Row of the top of the crown region
  * @param bottom Row after the bottom of the crown region
  */

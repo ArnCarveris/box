@@ -763,8 +763,7 @@ void box_mesh_nodes_curves_register(
 void box_mesh_nodes_branch_register(
     ecs_world_t *world);
 
-/** Register the node kinds of foliage: Leaves, Needles, Cards, CrownNormals and
- * CrownOcclusion.
+/** Register the node kinds of foliage: Leaves, Needles, Cards and Crown.
  *
  * @param world The world
  */

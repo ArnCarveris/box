@@ -772,8 +772,7 @@ static void box_mesh_register(
     ECS_META_COMPONENT(world, MeshLeaves);
     ECS_META_COMPONENT(world, MeshNeedles);
     ECS_META_COMPONENT(world, MeshCards);
-    ECS_META_COMPONENT(world, MeshCrownNormals);
-    ECS_META_COMPONENT(world, MeshCrownOcclusion);
+    ECS_META_COMPONENT(world, MeshCrown);
     ecs_set_name_prefix(world, NULL);
     ecs_set_scope(world, module);
 
