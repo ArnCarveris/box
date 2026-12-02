@@ -45,7 +45,7 @@ typedef struct ore_place_ctx_t {
     const ecs_world_t *world; /**< The world */
     const OreMap *map;        /**< The tile grid */
     ore_grid_t grid;          /**< The grid of cfg */
-    float reach;              /**< cfg.reach */
+    float reach;              /**< OrePlayerConfig.reach */
     bool player;              /**< There is an astronaut; without one everything is in reach */
     float px;                 /**< X of the astronaut */
     float pz;                 /**< Z of the astronaut */
@@ -105,7 +105,7 @@ static void ore_place_ctx_init(
         .world = world,
         .map = map,
         .grid = ore_grid_get(world),
-        .reach = ORE_CFG(world, "reach"),
+        .reach = ecs_singleton_get(world, OrePlayerConfig)->reach,
         .player = p != NULL,
         .px = p ? p->x : 0,
         .pz = p ? p->z : 0
@@ -113,7 +113,7 @@ static void ore_place_ctx_init(
 }
 
 /** Check the reach of a cell: the XZ distance from the astronaut to the nearest point of the
- * rectangle of its tile centers is at most cfg.reach.
+ * rectangle of its tile centers is at most OrePlayerConfig.reach.
  *
  * @param ctx The context
  * @param row Row of the top left tile
@@ -359,7 +359,7 @@ static int32_t ore_region_cells(
     return n;
 }
 
-/** Get the most cells of a drag, cfg.dragMax within 1 and ORE_DRAG_MAX.
+/** Get the most cells of a drag, OrePlacementConfig.drag_max within 1 and ORE_DRAG_MAX.
  *
  * @param world The world
  * @return The most cells
@@ -367,13 +367,14 @@ static int32_t ore_region_cells(
 static int32_t ore_drag_max(
     const ecs_world_t *world)
 {
-    int32_t result = ORE_CFG_I32(world, "dragMax");
+    int32_t result = ecs_singleton_get(world, OrePlacementConfig)->drag_max;
 
     return result < 1 ? 1 : (result > ORE_DRAG_MAX ? ORE_DRAG_MAX : result);
 }
 
 /** Place the selected building at a cell when it can be, spending one, with a PoofBurst
- * cfg.placePoofY above the center of its footprint; the selection clears when none is left.
+ * OrePlacementConfig.place_poof_y above the center of its footprint; the selection clears when
+ * none is left.
  *
  * @param world The world
  * @param ctx The context
@@ -397,7 +398,7 @@ static bool ore_place_at(
         ore_footprint(world, prefab, &w, &h);
         vec3 at = {
             ore_tile_x(&ctx->grid, col) + (float)(w - 1) * ctx->grid.tile * 0.5f,
-            ORE_CFG(world, "placePoofY"),
+            ecs_singleton_get(world, OrePlacementConfig)->place_poof_y,
             ore_tile_z(&ctx->grid, row) + (float)(h - 1) * ctx->grid.tile * 0.5f
         };
         ore_building_place(world, prefab, row, col);
@@ -799,22 +800,12 @@ static void ore_preview_compute(
     }
 }
 
-/** The look of a ghost, read from cfg once per run of the preview */
-typedef struct ore_ghost_look_t {
-    Tint good;     /**< Tint of a ghost of a cell that can be placed, cfg.ghostGood */
-    Tint bad;      /**< Tint of a ghost of a cell that cannot, cfg.ghostBad */
-    float opacity; /**< cfg.ghostOpacity */
-    float scale;   /**< cfg.ghostScale */
-    float y;       /**< Height of a ghost, cfg.ghostY */
-    float marker;  /**< Height of a marker, cfg.previewMarkerY */
-} ore_ghost_look_t;
-
 /** Move a ghost and tint it; written only when it changes.
  *
  * @param world The world
  * @param stage The stage of the system
  * @param ghost The ghost
- * @param look The look of the ghosts
+ * @param look The look of the ghosts, OrePlacementConfig
  * @param at Footprint center (x, z)
  * @param ok The cell can be placed
  */
@@ -822,15 +813,15 @@ static void ore_ghost_show(
     const ecs_world_t *world,
     ecs_world_t *stage,
     ecs_entity_t ghost,
-    const ore_ghost_look_t *look,
+    const OrePlacementConfig *look,
     const float *at,
     bool ok)
 {
     const Position *p = ecs_get(world, ghost, Position);
     const Tint *tint = ecs_get(world, ghost, Tint);
-    const Tint *want = ok ? &look->good : &look->bad;
-    if (!p || p->x != at[0] || p->y != look->y || p->z != at[1]) {
-        ecs_set(stage, ghost, Position, { at[0], look->y, at[1] });
+    const Tint *want = ok ? &look->ghost_good : &look->ghost_bad;
+    if (!p || p->x != at[0] || p->y != look->ghost_y || p->z != at[1]) {
+        ecs_set(stage, ghost, Position, { at[0], look->ghost_y, at[1] });
     }
 
     if (!tint || tint->r != want->r || tint->g != want->g || tint->b != want->b ||
@@ -846,7 +837,7 @@ static void ore_ghost_show(
  * @param stage The stage of the system
  * @param root Parent of the preview
  * @param prefab The building prefab
- * @param look The look of the ghosts
+ * @param look The look of the ghosts, OrePlacementConfig
  * @param at Footprint center (x, z)
  * @param ok The cell can be placed
  */
@@ -854,7 +845,7 @@ static void ore_ghost_create(
     ecs_world_t *stage,
     ecs_entity_t root,
     ecs_entity_t prefab,
-    const ore_ghost_look_t *look,
+    const OrePlacementConfig *look,
     const float *at,
     bool ok)
 {
@@ -863,10 +854,10 @@ static void ore_ghost_create(
     ecs_add_id(stage, e, NoShadow);
     ecs_add_id(stage, e, DynamicTransform);
     ecs_add_pair(stage, e, EcsIsA, prefab);
-    ecs_set(stage, e, Position, { at[0], look->y, at[1] });
-    ecs_set(stage, e, Scale, { look->scale, look->scale, look->scale });
-    ecs_set_ptr(stage, e, Tint, ok ? &look->good : &look->bad);
-    ecs_set(stage, e, Opacity, { look->opacity });
+    ecs_set(stage, e, Position, { at[0], look->ghost_y, at[1] });
+    ecs_set(stage, e, Scale, { look->ghost_scale, look->ghost_scale, look->ghost_scale });
+    ecs_set_ptr(stage, e, Tint, ok ? &look->ghost_good : &look->ghost_bad);
+    ecs_set(stage, e, Opacity, { look->ghost_opacity });
 }
 
 /** Create a tile marker of the preview.
@@ -945,7 +936,7 @@ done:
  * @param stage The stage of the system
  * @param root The root of the ghosts
  * @param prefab The selected building, 0 for none
- * @param look The look of the ghosts
+ * @param look The look of the ghosts, OrePlacementConfig
  * @param out The ghosts to show
  */
 static void ore_preview_ghosts(
@@ -953,7 +944,7 @@ static void ore_preview_ghosts(
     ecs_world_t *stage,
     ecs_entity_t root,
     ecs_entity_t prefab,
-    const ore_ghost_look_t *look,
+    const OrePlacementConfig *look,
     const ore_preview_t *out)
 {
     int32_t n = 0, i;
@@ -1050,7 +1041,7 @@ static void OrePlacePreview(
         .pz = p ? p->z : 0,
         .hover = hover ? *hover : (OreHover){ .row = -1, .col = -1 }
     };
-    ore_ghost_look_t look;
+    const OrePlacementConfig *look;
     ore_place_ctx_t ctx;
     if (state->computed && ore_preview_key_equal(&key, &state->key) && !ecs_iter_changed(it)) {
         goto done;
@@ -1070,20 +1061,13 @@ static void OrePlacePreview(
         goto done;
     }
 
-    look = (ore_ghost_look_t){
-        .good = ecs_const_var_get_t(it->world, "cfg.ghostGood", Tint),
-        .bad = ecs_const_var_get_t(it->world, "cfg.ghostBad", Tint),
-        .opacity = ORE_CFG(it->world, "ghostOpacity"),
-        .scale = ORE_CFG(it->world, "ghostScale"),
-        .y = ORE_CFG(it->world, "ghostY"),
-        .marker = ORE_CFG(it->world, "previewMarkerY")
-    };
+    look = ecs_singleton_get(it->world, OrePlacementConfig);
 
     ore_preview_markers(it->world, it->stage, preview->good_root, preview->good, out->good[0],
-        out->good_count, look.marker);
+        out->good_count, look->preview_marker_y);
     ore_preview_markers(it->world, it->stage, preview->bad_root, preview->bad, out->bad[0],
-        out->bad_count, look.marker);
-    ore_preview_ghosts(it->world, it->stage, preview->ghost_root, prefab, &look, out);
+        out->bad_count, look->preview_marker_y);
+    ore_preview_ghosts(it->world, it->stage, preview->ghost_root, prefab, look, out);
     state->shown = *out;
     state->roots = *preview;
     state->prefab = prefab;

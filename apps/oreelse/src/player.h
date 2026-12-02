@@ -23,6 +23,7 @@ ECS_STRUCT(OreZoom, {
 ECS_STRUCT(OrePlayerConfig, {
     float walk_speed;        /**< Walking speed in units per second */
     float run_multiplier;    /**< Multiplier of the walking speed while the run action is held */
+    float reach;             /**< Distance on x and z the astronaut mines and places within */
     float hover_height;      /**< Height of the jetpack over a tile with a building */
     float hover_rise;        /**< Units a second the jetpack rises */
     float hover_fall;        /**< Units a second the jetpack falls back to the ground */

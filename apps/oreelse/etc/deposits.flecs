@@ -13,6 +13,7 @@ using oreelse
 
 const rng: Rng = {seed: oreelse.seed(1)}
 const centerRng: Rng = {seed: oreelse.seed(2)}
+const mining = OreMiningConfig[OreMiningConfig]
 
 // The look of each ore: the tint of the chunks, the tint of the pad and the slabs, the glow
 const ironTint: Rgb = {155, 194, 234}
@@ -41,7 +42,7 @@ deposits {
         chunks: 10, chunkSize: 0.2, chunkTall: 2.2, spread: 0.5
       }
       OreDeposit: {
-        resource: items.Luminite, amount: cfg.depositAmount, capacity: cfg.depositAmount
+        resource: items.Luminite, amount: mining.deposit_amount, capacity: mining.deposit_amount
       }
       OreTile: {layer: Deposit, row: row, col: col}
     }
@@ -66,7 +67,7 @@ deposits {
           chunks: 12, chunkSize: 0.28, spread: 0.62
         }
         OreDeposit: {
-          resource: items.Iron, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Iron, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }
@@ -92,7 +93,7 @@ deposits {
           chunks: 12, chunkSize: 0.28, spread: 0.62
         }
         OreDeposit: {
-          resource: items.Copper, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Copper, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }
@@ -118,7 +119,7 @@ deposits {
           chunks: 13, chunkSize: 0.34, chunkTall: 0.85, spread: 0.66
         }
         OreDeposit: {
-          resource: items.Stone, amount: cfg.depositAmount, capacity: cfg.depositAmount
+          resource: items.Stone, amount: mining.deposit_amount, capacity: mining.deposit_amount
         }
         OreTile: {layer: Deposit, row: row, col: col}
       }

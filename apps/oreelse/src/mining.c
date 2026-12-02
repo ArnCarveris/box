@@ -1,12 +1,12 @@
 /**
  * @file mining.c
  * @brief Mining: while the Mine action is held, the astronaut swings at the deposit on the
- * hover tile within cfg.reach, and every swing moves 1 of its ore into the inventory. A
- * building on the tile is the target instead: its swing demolishes it.
+ * hover tile within OrePlayerConfig.reach, and every swing moves 1 of its ore into the
+ * inventory. A building on the tile is the target instead: its swing demolishes it.
  *
- * A swing takes the mining time of the ore (OreMined), cfg.dozeTime for a building, and is keyed
- * to its target, the tiles of a building being one: a new target restarts it, releasing the
- * action, leaving reach or losing the target resets it.
+ * A swing takes the mining time of the ore (OreMined), OreMiningConfig.doze_time for a building,
+ * and is keyed to its target, the tiles of a building being one: a new target restarts it,
+ * releasing the action, leaving reach or losing the target resets it.
  *
  * A tile marker shows the target while playing, the TileMarkerBad one when it is out of reach.
  * Every yield plays MineBurst and shrinks the deposit; PoofBurst plays where a deposit is used
@@ -18,8 +18,9 @@
 /** Height of the tile marker above the ground */
 #define ORE_MARKER_Y (0.14f)
 
-/** Shrink a deposit with its ore: its scale goes from 1 when full down to cfg.depositScaleMin
- * when empty, the original's oreDepositMine. It is only written when it changes.
+/** Shrink a deposit with its ore: its scale goes from 1 when full down to
+ * OreMiningConfig.deposit_scale_min when empty, the original's oreDepositMine. It is only written
+ * when it changes.
  *
  * @param world The world or the stage of a system
  * @param deposit The deposit
@@ -31,7 +32,7 @@ static void ore_deposit_shrink(
     const OreDeposit *d)
 {
     const Scale *scale = ecs_get(world, deposit, Scale);
-    float min = ORE_CFG(ecs_get_world(world), "depositScaleMin");
+    float min = ecs_singleton_get(world, OreMiningConfig)->deposit_scale_min;
     float s;
     if (d->capacity > 0) {
         s = min + (1.0f - min) * (float)d->amount / (float)d->capacity;
@@ -45,7 +46,7 @@ bool ore_deposit_mine(
     ecs_world_t *world,
     ecs_entity_t deposit)
 {
-    const ecs_world_t *real = ecs_get_world(world);
+    const OreMiningConfig *cfg = ecs_singleton_get(world, OreMiningConfig);
     OreDeposit *d = deposit && ecs_is_alive(world, deposit) ?
         ecs_get_mut(world, deposit, OreDeposit) : NULL;
     const OreEffects *fx = ecs_singleton_get(world, OreEffects);
@@ -59,10 +60,10 @@ bool ore_deposit_mine(
 
     d->amount --;
     empty = d->amount <= 0;
-    at[1] = ORE_CFG(real, "mineBurstY");
+    at[1] = cfg->mine_burst_y;
     ore_burst(world, fx ? fx->mine_burst : 0, at, 1.0f);
     if (empty) {
-        at[1] = ORE_CFG(real, "depositPoofY");
+        at[1] = cfg->deposit_poof_y;
         ore_burst(world, fx ? fx->poof_burst : 0, at, 1.0f);
         result = false;
     } else {
@@ -125,12 +126,12 @@ static void ore_mining_publish(
 /** Swing at the target on the hover tile while the Mine action is held, the building there or
  * else the deposit, and show the marker on the tile.
  *
- * Within reach a swing takes the mining time of the ore or cfg.dozeTime; when it completes 1 of
- * the ore goes from the deposit into the inventory, or the building is demolished. Aboard the
- * rocket or with the inventory screen open the astronaut does not mine.
+ * Within reach a swing takes the mining time of the ore or OreMiningConfig.doze_time; when it
+ * completes 1 of the ore goes from the deposit into the inventory, or the building is
+ * demolished. Aboard the rocket or with the inventory screen open the astronaut does not mine.
  *
- * @param it Iterator over the players, with OreActions, OreHover, OreMap and OreMineMarker,
- * while playing
+ * @param it Iterator over the players, with OreActions, OreHover, OreMap, OreMineMarker,
+ * OreMiningConfig and OrePlayerConfig, while playing
  */
 static void OrePlayerMine(
     ecs_iter_t *it)
@@ -141,10 +142,11 @@ static void OrePlayerMine(
     const OreHover *hover = ecs_field(it, OreHover, 3);
     const OreMap *map = ecs_field(it, OreMap, 4);
     const OreMineMarker *marker = ecs_field(it, OreMineMarker, 5);
+    const OreMiningConfig *cfg = ecs_field(it, OreMiningConfig, 7);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
     ore_grid_t grid = ore_grid_get(it->world);
-    float reach = ORE_CFG(it->world, "reach");
-    float poof_y = ORE_CFG(it->world, "demolishPoofY");
+    float reach = ecs_field(it, OrePlayerConfig, 8)->reach;
+    float poof_y = cfg->demolish_poof_y;
     bool holding = ore_action_down(it->world, a->mine) && !ore_rocket_aboard(it->world) &&
         !ore_inventory_screen_open(it->world);
     ecs_entity_t *bcell = holding && hover->on_grid ?
@@ -158,7 +160,7 @@ static void OrePlayerMine(
     const OreMined *mined = d ? ecs_get(it->world, d->resource, OreMined) : NULL;
     float tx = target ? ore_tile_x(&grid, hover->col) : 0;
     float tz = target ? ore_tile_z(&grid, hover->row) : 0;
-    float time = building ? ORE_CFG(it->world, "dozeTime") : (mined ? mined->time : 0);
+    float time = building ? cfg->doze_time : (mined ? mined->time : 0);
     bool timed = building || mined;
     bool in_reach = false;
     OreMining next;
@@ -261,7 +263,9 @@ void ore_mining_import(
             { .id = ecs_id(OreHover), .src.id = ecs_id(OreHover), .inout = EcsIn },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = ecs_id(OreMineMarker), .src.id = ecs_id(OreMineMarker), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = playing, .src.id = state },
+            { .id = ecs_id(OreMiningConfig), .src.id = ecs_id(OreMiningConfig), .inout = EcsIn },
+            { .id = ecs_id(OrePlayerConfig), .src.id = ecs_id(OrePlayerConfig), .inout = EcsIn }
         },
         .callback = OrePlayerMine
     });

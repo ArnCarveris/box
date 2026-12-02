@@ -47,6 +47,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreLimb);
     ECS_META_COMPONENT(world, OrePlayerGait);
     ECS_META_COMPONENT(world, OreEffects);
+    ECS_META_COMPONENT(world, OreMiningConfig);
     ECS_META_COMPONENT(world, OreMining);
     ECS_META_COMPONENT(world, OreMineMarker);
     ECS_META_COMPONENT(world, OreStack);
@@ -97,6 +98,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreHealthBar);
     ECS_META_COMPONENT(world, OreHealthBars);
     ECS_META_COMPONENT(world, OreConnectRule);
+    ECS_META_COMPONENT(world, OrePlacementConfig);
     ECS_META_COMPONENT(world, OrePlacement);
     ECS_META_COMPONENT(world, OrePreview);
     ECS_META_COMPONENT(world, OreSelectKey);
