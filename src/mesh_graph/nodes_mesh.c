@@ -137,6 +137,94 @@ static void box_mg_transform_pivots(
     }
 }
 
+/** Move, turn and scale a mesh.
+ *
+ * @param m The mesh
+ * @param r The rotation
+ * @param s The scale
+ * @param position The translation
+ */
+static void box_mg_transform_mesh(
+    box_mg_mesh_t *m,
+    mat3 r,
+    const vec3 s,
+    const vec3 position)
+{
+    int32_t i;
+    for (i = 0; i < m->vertex_count; i ++) {
+        vec3 v;
+        glm_vec3_mul(m->positions[i], (float*)s, v);
+        glm_mat3_mulv(r, v, m->positions[i]);
+        glm_vec3_add(m->positions[i], (float*)position, m->positions[i]);
+        box_mg_normal(r, s, m->normals[i], m->normals[i]);
+    }
+
+    if (s[0] * s[1] * s[2] < 0.0f) {
+        box_mg_flip(m, 0);
+    }
+
+    box_mg_transform_pivots(m, r, s, position);
+}
+
+/** Move, turn and scale curves, scaling their radii by the mean scale.
+ *
+ * @param c The curves
+ * @param r The rotation
+ * @param s The scale
+ * @param position The translation
+ */
+static void box_mg_transform_curves(
+    box_mg_curves_t *c,
+    mat3 r,
+    const vec3 s,
+    const vec3 position)
+{
+    float mean = (fabsf(s[0]) + fabsf(s[1]) + fabsf(s[2])) / 3.0f;
+    int32_t i;
+    for (i = 0; i < c->point_count; i ++) {
+        vec3 v;
+        glm_vec3_mul(c->positions[i], (float*)s, v);
+        glm_mat3_mulv(r, v, c->positions[i]);
+        glm_vec3_add(c->positions[i], (float*)position, c->positions[i]);
+        glm_vec3_mul(c->tangents[i], (float*)s, v);
+        glm_mat3_mulv(r, v, c->tangents[i]);
+        glm_vec3_normalize(c->tangents[i]);
+        box_mg_normal(r, s, c->normals[i], v);
+        glm_vec3_scale(c->tangents[i], glm_vec3_dot(v, c->tangents[i]), c->normals[i]);
+        glm_vec3_sub(v, c->normals[i], c->normals[i]);
+        glm_vec3_normalize(c->normals[i]);
+        c->radii[i] *= mean;
+    }
+}
+
+/** Move, turn and scale points.
+ *
+ * @param p The points
+ * @param r The rotation
+ * @param s The scale
+ * @param position The translation
+ */
+static void box_mg_transform_points(
+    box_mg_points_t *p,
+    mat3 r,
+    const vec3 s,
+    const vec3 position)
+{
+    versor q;
+    int32_t i;
+    glm_mat3_quat(r, q);
+    for (i = 0; i < p->count; i ++) {
+        vec3 v;
+        versor turned;
+        glm_vec3_mul(p->positions[i], (float*)s, v);
+        glm_mat3_mulv(r, v, p->positions[i]);
+        glm_vec3_add(p->positions[i], (float*)position, p->positions[i]);
+        glm_quat_mul(q, p->rotations[i], turned);
+        glm_quat_copy(turned, p->rotations[i]);
+        glm_vec3_mul(p->scales[i], (float*)s, p->scales[i]);
+    }
+}
+
 /** Move, turn and scale a value.
  *
  * @param node The MeshTransform
@@ -156,56 +244,17 @@ static int box_mesh_transform_eval(
     const MeshTransform *t = node;
     mat3 r;
     vec3 s, rot = { t->rotation[0], t->rotation[1], t->rotation[2] };
-    int32_t i;
     (void)counts;
     (void)error;
     box_mg_scale(t->scale, s);
     box_mg_euler(rot, r);
     box_mg_value_copy(out, inputs[0]);
-    box_mg_mesh_t *m = &out->mesh;
-    box_mg_curves_t *c = &out->curves;
-    box_mg_points_t *p = &out->points;
-    for (i = 0; i < m->vertex_count; i ++) {
-        vec3 v;
-        glm_vec3_mul(m->positions[i], s, v);
-        glm_mat3_mulv(r, v, m->positions[i]);
-        glm_vec3_add(m->positions[i], (float*)t->position, m->positions[i]);
-        box_mg_normal(r, s, m->normals[i], m->normals[i]);
-    }
-
-    if (s[0] * s[1] * s[2] < 0.0f) {
-        box_mg_flip(m, 0);
-    }
-
-    box_mg_transform_pivots(m, r, s, t->position);
-
-    float mean = (fabsf(s[0]) + fabsf(s[1]) + fabsf(s[2])) / 3.0f;
-    for (i = 0; i < c->point_count; i ++) {
-        vec3 v;
-        glm_vec3_mul(c->positions[i], s, v);
-        glm_mat3_mulv(r, v, c->positions[i]);
-        glm_vec3_add(c->positions[i], (float*)t->position, c->positions[i]);
-        glm_vec3_mul(c->tangents[i], s, v);
-        glm_mat3_mulv(r, v, c->tangents[i]);
-        glm_vec3_normalize(c->tangents[i]);
-        box_mg_normal(r, s, c->normals[i], v);
-        glm_vec3_scale(c->tangents[i], glm_vec3_dot(v, c->tangents[i]), c->normals[i]);
-        glm_vec3_sub(v, c->normals[i], c->normals[i]);
-        glm_vec3_normalize(c->normals[i]);
-        c->radii[i] *= mean;
-    }
-
-    versor q;
-    glm_mat3_quat(r, q);
-    for (i = 0; i < p->count; i ++) {
-        vec3 v;
-        versor turned;
-        glm_vec3_mul(p->positions[i], s, v);
-        glm_mat3_mulv(r, v, p->positions[i]);
-        glm_vec3_add(p->positions[i], (float*)t->position, p->positions[i]);
-        glm_quat_mul(q, p->rotations[i], turned);
-        glm_quat_copy(turned, p->rotations[i]);
-        glm_vec3_mul(p->scales[i], s, p->scales[i]);
+    if (out->type == MeshValueMesh) {
+        box_mg_transform_mesh(&out->mesh, r, s, t->position);
+    } else if (out->type == MeshValueCurves) {
+        box_mg_transform_curves(&out->curves, r, s, t->position);
+    } else if (out->type == MeshValuePoints) {
+        box_mg_transform_points(&out->points, r, s, t->position);
     }
 
     return 0;

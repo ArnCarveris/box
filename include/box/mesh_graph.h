@@ -821,9 +821,11 @@ typedef struct box_mg_points_t {
 typedef struct box_mg_value_t {
     MeshValueType type;      /**< Which of mesh, curves and points holds the value */
     int32_t refs;            /**< References, changed on the main thread only */
-    box_mg_mesh_t mesh;      /**< The Mesh of a MeshValueMesh */
-    box_mg_curves_t curves;  /**< The Curves of a MeshValueCurves */
-    box_mg_points_t points;  /**< The Points of a MeshValuePoints */
+    union {
+        box_mg_mesh_t mesh;     /**< The Mesh of a MeshValueMesh */
+        box_mg_curves_t curves; /**< The Curves of a MeshValueCurves */
+        box_mg_points_t points; /**< The Points of a MeshValuePoints */
+    };
 } box_mg_value_t;
 
 /** An input of a node kind: an ecs_entity_t member, or an ecs_vec(ecs_entity_t) for a list */

@@ -57,25 +57,29 @@ void box_mg_value_clear(
     box_mg_mesh_t *m = &value->mesh;
     box_mg_curves_t *c = &value->curves;
     box_mg_points_t *p = &value->points;
-    ecs_os_free(m->positions);
-    ecs_os_free(m->normals);
-    ecs_os_free(m->uvs);
-    ecs_os_free(m->indices);
-    box_mg_attrs_fini(m->attrs, &m->attr_count);
-    ecs_os_free(c->offsets);
-    ecs_os_free(c->parents);
-    ecs_os_free(c->positions);
-    ecs_os_free(c->radii);
-    ecs_os_free(c->tangents);
-    ecs_os_free(c->normals);
-    box_mg_attrs_fini(c->attrs, &c->attr_count);
-    ecs_os_free(p->positions);
-    ecs_os_free(p->rotations);
-    ecs_os_free(p->scales);
-    box_mg_attrs_fini(p->attrs, &p->attr_count);
-    ecs_os_memset_t(m, 0, box_mg_mesh_t);
-    ecs_os_memset_t(c, 0, box_mg_curves_t);
-    ecs_os_memset_t(p, 0, box_mg_points_t);
+    if (value->type == MeshValueMesh) {
+        ecs_os_free(m->positions);
+        ecs_os_free(m->normals);
+        ecs_os_free(m->uvs);
+        ecs_os_free(m->indices);
+        box_mg_attrs_fini(m->attrs, &m->attr_count);
+        ecs_os_memset_t(m, 0, box_mg_mesh_t);
+    } else if (value->type == MeshValueCurves) {
+        ecs_os_free(c->offsets);
+        ecs_os_free(c->parents);
+        ecs_os_free(c->positions);
+        ecs_os_free(c->radii);
+        ecs_os_free(c->tangents);
+        ecs_os_free(c->normals);
+        box_mg_attrs_fini(c->attrs, &c->attr_count);
+        ecs_os_memset_t(c, 0, box_mg_curves_t);
+    } else if (value->type == MeshValuePoints) {
+        ecs_os_free(p->positions);
+        ecs_os_free(p->rotations);
+        ecs_os_free(p->scales);
+        box_mg_attrs_fini(p->attrs, &p->attr_count);
+        ecs_os_memset_t(p, 0, box_mg_points_t);
+    }
 }
 
 void box_mg_value_release(
@@ -314,12 +318,16 @@ int64_t box_mg_value_bytes(
     const box_mg_curves_t *c = &value->curves;
     const box_mg_points_t *p = &value->points;
     int64_t result = ECS_SIZEOF(box_mg_value_t);
-    result += (int64_t)m->vertex_count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(vec2) +
-        m->attr_count * ECS_SIZEOF(float)) + (int64_t)m->index_count * ECS_SIZEOF(uint32_t);
-    result += (int64_t)c->curve_count * ECS_SIZEOF(int32_t) * 2 + (int64_t)c->point_count *
-        (ECS_SIZEOF(vec3) * 3 + ECS_SIZEOF(float) * (1 + c->attr_count));
-    result += (int64_t)p->count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(versor) +
-        p->attr_count * ECS_SIZEOF(float));
+    if (value->type == MeshValueMesh) {
+        result += (int64_t)m->vertex_count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(vec2) +
+            m->attr_count * ECS_SIZEOF(float)) + (int64_t)m->index_count * ECS_SIZEOF(uint32_t);
+    } else if (value->type == MeshValueCurves) {
+        result += (int64_t)c->curve_count * ECS_SIZEOF(int32_t) * 2 + (int64_t)c->point_count *
+            (ECS_SIZEOF(vec3) * 3 + ECS_SIZEOF(float) * (1 + c->attr_count));
+    } else if (value->type == MeshValuePoints) {
+        result += (int64_t)p->count * (ECS_SIZEOF(vec3) * 2 + ECS_SIZEOF(versor) +
+            p->attr_count * ECS_SIZEOF(float));
+    }
 
     return result;
 }
