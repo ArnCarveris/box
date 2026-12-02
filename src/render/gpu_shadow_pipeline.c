@@ -409,7 +409,7 @@ bool box_gpu_shadow_draw(
             }
 
             if (box_gpu_cull_draw(gpu, pass, packet, d, 1, false, true, &instances) && counted) {
-                box_gpu_count(gpu, BOX_GPU_STAT_SHADOW_DRAW);
+                gpu->pending.shadow_draws ++;
             }
         }
     }

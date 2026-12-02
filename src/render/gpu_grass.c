@@ -1157,7 +1157,7 @@ bool box_gpu_grass_draw(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, e->draw_group, 1, &e->offset);
         for (l = 0; l < BOX_GRASS_LODS; l ++) {
             wgpuRenderPassEncoderDrawIndirect(pass, e->counters, (uint64_t)l * 16u);
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
 
         result = true;

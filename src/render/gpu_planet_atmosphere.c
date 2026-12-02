@@ -549,7 +549,7 @@ bool box_gpu_planets_draw(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 36, 1, 0, 0);
         wgpuBindGroupRelease(group);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
         result = true;
     }
 

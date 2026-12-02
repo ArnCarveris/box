@@ -123,7 +123,7 @@ static void box_gpu_on_error(
     (void)type;
     (void)userdata2;
     if (!box_gpu_error_capture_take(message) && !((box_gpu_t*)userdata1)->lost) {
-        box_gpu_count(userdata1, BOX_GPU_STAT_ERRORS);
+        ((box_gpu_t*)userdata1)->pending.errors ++;
         box_gpu_report("webgpu device error", message);
     }
 }
@@ -152,7 +152,7 @@ static void box_gpu_on_lost(
     if (reason != WGPUDeviceLostReason_Destroyed &&
         reason != WGPUDeviceLostReason_CallbackCancelled)
     {
-        box_gpu_count(userdata1, BOX_GPU_STAT_ERRORS);
+        ((box_gpu_t*)userdata1)->pending.errors ++;
         box_gpu_report("webgpu device lost", message);
     }
 }
@@ -1023,127 +1023,6 @@ void box_gpu_origin_split(
     }
 
     out[3] = (int32_t)rests;
-}
-
-void box_gpu_count(
-    box_gpu_t *gpu,
-    box_gpu_stat_t stat)
-{
-    switch (stat) {
-    case BOX_GPU_STAT_CREATED:
-        gpu->pending.created ++;
-        gpu->pending.targets ++;
-        break;
-    case BOX_GPU_STAT_CONFIGURED:
-        gpu->pending.configured ++;
-        break;
-    case BOX_GPU_STAT_DESTROYED:
-        gpu->pending.destroyed ++;
-        gpu->pending.targets --;
-        break;
-    case BOX_GPU_STAT_FRAMES:
-        gpu->pending.frames ++;
-        break;
-    case BOX_GPU_STAT_CAPTURES:
-        gpu->pending.captures ++;
-        break;
-    case BOX_GPU_STAT_ERRORS:
-        gpu->pending.errors ++;
-        break;
-    case BOX_GPU_STAT_SHADER_CREATED:
-        gpu->pending.shaders ++;
-        break;
-    case BOX_GPU_STAT_SHADER_DESTROYED:
-        gpu->pending.shaders --;
-        break;
-    case BOX_GPU_STAT_COMPILED:
-        gpu->pending.compiles ++;
-        break;
-    case BOX_GPU_STAT_SHADER_ERROR:
-        gpu->pending.shader_errors ++;
-        break;
-    case BOX_GPU_STAT_MESH_CREATED:
-        gpu->pending.meshes ++;
-        break;
-    case BOX_GPU_STAT_MESH_DESTROYED:
-        gpu->pending.meshes --;
-        break;
-    case BOX_GPU_STAT_BUFFER_CREATED:
-        gpu->pending.buffers ++;
-        break;
-    case BOX_GPU_STAT_BUFFER_DESTROYED:
-        gpu->pending.buffers --;
-        break;
-    case BOX_GPU_STAT_PASS:
-        gpu->pending.passes ++;
-        break;
-    case BOX_GPU_STAT_DRAW:
-        gpu->pending.draws ++;
-        break;
-    case BOX_GPU_STAT_PREPASS:
-        gpu->pending.prepasses ++;
-        break;
-    case BOX_GPU_STAT_PREPASS_DRAW:
-        gpu->pending.prepass_draws ++;
-        break;
-    case BOX_GPU_STAT_TRANSMISSION_SNAPSHOT:
-        gpu->pending.transmission_snapshots ++;
-        break;
-    case BOX_GPU_STAT_TRANSMISSION_TEXTURE:
-        gpu->pending.transmission_textures ++;
-        break;
-    case BOX_GPU_STAT_FORWARD_PASS:
-        gpu->pending.forward_passes ++;
-        break;
-    case BOX_GPU_STAT_SCATTER:
-        gpu->pending.scatters ++;
-        break;
-    case BOX_GPU_STAT_INSTANCE_BIND:
-        gpu->pending.instance_binds ++;
-        break;
-    case BOX_GPU_STAT_DATA_BIND:
-        gpu->pending.data_binds ++;
-        break;
-    case BOX_GPU_STAT_CULL_DISPATCH:
-        gpu->pending.cull_dispatches ++;
-        break;
-    case BOX_GPU_STAT_CULL_INSTANCES:
-        gpu->pending.cull_instance_dispatches ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_TILE:
-        gpu->pending.shadow_tiles ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_REUSED:
-        gpu->pending.shadow_reused ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_PASS:
-        gpu->pending.shadow_passes ++;
-        break;
-    case BOX_GPU_STAT_SHADOW_DRAW:
-        gpu->pending.shadow_draws ++;
-        break;
-    case BOX_GPU_STAT_CASCADE:
-        gpu->pending.shadow_cascades ++;
-        break;
-    case BOX_GPU_STAT_CASCADE_KEPT:
-        gpu->pending.shadow_cascades_kept ++;
-        break;
-    case BOX_GPU_STAT_COPY_DIRECT:
-        gpu->pending.copies_direct ++;
-        break;
-    case BOX_GPU_STAT_COPY_STAGED:
-        gpu->pending.copies_staged ++;
-        break;
-    case BOX_GPU_STAT_FOG_VOLUME:
-        gpu->pending.fog_volumes ++;
-        break;
-    case BOX_GPU_STAT_STAR_FIELD:
-        gpu->pending.star_fields ++;
-        break;
-    case BOX_GPU_STAT_DEBUG_PASS:
-        gpu->pending.debug_passes ++;
-        break;
-    }
 }
 
 /** Add the webgpu commands this thread recorded to the counters and start counting again.

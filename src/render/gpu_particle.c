@@ -907,7 +907,7 @@ static bool box_gpu_particle_fits(
     if (!result) {
         ecs_err("particle pool of %u slots at %u does not fit the arena of %llu bytes",
             pool->capacity, pool->offset, (unsigned long long)s->arena_size);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
     }
 
     return result;
@@ -1548,7 +1548,7 @@ bool box_gpu_particles_draw(
             run->count * stride);
         wgpuRenderPassEncoderDrawIndirect(pass, s->args,
             (uint64_t)(cv->first_run + i) * BOX_GPU_PARTICLE_ARGS * sizeof(uint32_t));
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
         result = true;
     }
 

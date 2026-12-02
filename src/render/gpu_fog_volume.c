@@ -1039,7 +1039,7 @@ void box_gpu_fog_volumes_inject(
     }
 
     for (i = 0; i < v->fog_count; i ++) {
-        box_gpu_count(gpu, BOX_GPU_STAT_FOG_VOLUME);
+        gpu->pending.fog_volumes ++;
     }
 
 done:
@@ -1122,7 +1122,7 @@ bool box_gpu_fog_volumes_draw(
     wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
     wgpuBindGroupRelease(group);
-    box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+    gpu->pending.draws ++;
     result = true;
 done:
     return result;

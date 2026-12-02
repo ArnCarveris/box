@@ -174,7 +174,7 @@ void box_gpu_cascades_tint(
     wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
     wgpuBindGroupRelease(group);
-    box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+    gpu->pending.draws ++;
 }
 
 void box_gpu_cascades_boxes(

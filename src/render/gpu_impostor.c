@@ -306,7 +306,7 @@ void box_gpu_impostor_render(
             captures[i] = box_gpu_capture_texture(gpu, encoder, tex->texture);
         } else {
             ecs_err("impostor atlas %u has no image to write", r->atlas);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
         }
     }
 

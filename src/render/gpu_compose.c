@@ -150,7 +150,7 @@ static void box_gpu_compose_one(
         ((kind & BOX_RENDER_PAGE_FRAME) && !frames) || groups > BOX_GPU_COMPOSE_GROUPS_MAX)
     {
         ecs_err("compose of %u slots of page %u is invalid", c->count, c->page);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

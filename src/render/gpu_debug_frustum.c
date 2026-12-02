@@ -382,7 +382,7 @@ static void box_gpu_frustum_submit(
     wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group, 1, &offset);
     wgpuRenderPassEncoderSetPipeline(pass, pipeline);
     wgpuRenderPassEncoderDraw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
-    box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+    gpu->pending.draws ++;
 }
 
 /** Get the pixels a point takes in a target, at least one.

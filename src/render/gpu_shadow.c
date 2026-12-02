@@ -535,12 +535,12 @@ void box_gpu_shadow_render(
             wgpuCommandEncoderCopyTextureToTexture(encoder, &copy, &layer, &extent);
             box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
                 &gpu->shadow_data, uint8_t, offset), false);
-            box_gpu_count(gpu, BOX_GPU_STAT_CASCADE_KEPT);
+            gpu->pending.shadow_cascades_kept ++;
             continue;
         }
 
         if (!(cs->renders & (1u << i))) {
-            box_gpu_count(gpu, BOX_GPU_STAT_CASCADE_KEPT);
+            gpu->pending.shadow_cascades_kept ++;
             continue;
         }
 
@@ -569,7 +569,7 @@ void box_gpu_shadow_render(
 
         box_gpu_grass_shadow(gpu, encoder, v, i, layers[i], (const float*)ecs_vec_get_t(
             &gpu->shadow_data, uint8_t, offset), false);
-        box_gpu_count(gpu, BOX_GPU_STAT_CASCADE);
+        gpu->pending.shadow_cascades ++;
         if (store && complete) {
             store->valid |= 1u << i;
             store->casters_valid |= cs->live & (1u << i);

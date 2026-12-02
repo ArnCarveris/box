@@ -104,7 +104,7 @@ static uint32_t box_gpu_scatter_one(
         groups > BOX_GPU_SCATTER_GROUPS_MAX)
     {
         ecs_err("scatter of %u instances into buffer %u is invalid", sc->count, sc->buffer);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -122,7 +122,7 @@ static uint32_t box_gpu_scatter_one(
     wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
     wgpuBindGroupRelease(group);
     dst->version = ++ gpu->buffer_writes;
-    box_gpu_count(gpu, BOX_GPU_STAT_SCATTER);
+    gpu->pending.scatters ++;
     result = sc->count;
 done:
     return result;
@@ -165,7 +165,7 @@ static uint32_t box_gpu_scatter_write(
         sizeof(header) + (uint64_t)sc->count * (bytes + sizeof(uint32_t)) > sc->size)
     {
         ecs_err("scatter of %u instances into buffer %u is invalid", sc->count, sc->buffer);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -176,7 +176,7 @@ static uint32_t box_gpu_scatter_write(
         ecs_os_memcpy(&slot, entry, ECS_SIZEOF(uint32_t));
         if (((uint64_t)slot + 1) * bytes > dst->size) {
             ecs_err("scatter slot %u is outside buffer %u", slot, sc->buffer);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
             continue;
         }
 

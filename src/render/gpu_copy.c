@@ -258,7 +258,7 @@ static uint64_t box_gpu_copy_modes(
         if (!box_gpu_copy_buffers(gpu, c, &src, &dst)) {
             ecs_err("copy of %u bytes from %u in buffer %u to %u in buffer %u is invalid",
                 c->size, c->src_offset, c->src, c->dst_offset, c->dst);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
         } else if (c->size) {
             modes[i] = BOX_GPU_COPY_DIRECT;
             w = ecs_vec_append_t(NULL, &gpu->copy_writes, box_gpu_copy_write_t);
@@ -330,12 +330,12 @@ static void box_gpu_copy_record(
         if (modes[i] == BOX_GPU_COPY_DIRECT) {
             wgpuCommandEncoderCopyBufferToBuffer(encoder, src->buffer, c->src_offset,
                 dst->buffer, c->dst_offset, c->size);
-            box_gpu_count(gpu, BOX_GPU_STAT_COPY_DIRECT);
+            gpu->pending.copies_direct ++;
         } else {
             wgpuCommandEncoderCopyBufferToBuffer(encoder, staging, offset,
                 dst->buffer, c->dst_offset, c->size);
             offset += box_gpu_copy_staged(c);
-            box_gpu_count(gpu, BOX_GPU_STAT_COPY_STAGED);
+            gpu->pending.copies_staged ++;
         }
 
         dst->version = ++ gpu->buffer_writes;
@@ -361,7 +361,7 @@ void box_gpu_copy(
     if (total > BOX_RENDER_COPY_MAX) {
         ecs_err("copies of %llu bytes exceed the %llu bytes of a packet",
             (unsigned long long)total, (unsigned long long)BOX_RENDER_COPY_MAX);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

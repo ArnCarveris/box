@@ -74,7 +74,7 @@ static bool box_gpu_terrain_atlas_grow(
     grown = grown > most ? most : grown;
     if (grown < need) {
         ecs_err("terrain %s exceed device texture capacity", what);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -261,7 +261,7 @@ static bool box_gpu_terrain_grow(
 
     if (slots <= (int64_t)slot) {
         ecs_err("terrain heights exceed device buffer capacity");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         result = false;
         goto done;
     }

@@ -1420,7 +1420,7 @@ static void box_gpu_debug_wire_draws(
         if (box_gpu_cull_draw_wire(gpu, pass, packet, d, 2, false, gpu->debug->sequence,
             b->wind, &instances))
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1631,7 +1631,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetPipeline(pass, overdraw);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, gpu->debug->overdraw_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (tint) {
@@ -1642,7 +1642,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetPipeline(pass, grid);
         wgpuRenderPassEncoderSetBindGroup(pass, 1, grid_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (wire) {
@@ -1658,16 +1658,16 @@ void box_gpu_debug_record(
     if (lights) {
         wgpuRenderPassEncoderSetPipeline(pass, probes->light);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, lights, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (reflections) {
         wgpuRenderPassEncoderSetPipeline(pass, probes->reflection);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_SPHERE_VERTICES, reflections, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
         wgpuRenderPassEncoderSetPipeline(pass, probes->box);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES, reflections * 2u, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (bvh_group) {
@@ -1675,7 +1675,7 @@ void box_gpu_debug_record(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, bvh_group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, BOX_GPU_DEBUG_BOX_VERTICES,
             (uint32_t)v->debug_box_count, 0, 0);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+        gpu->pending.draws ++;
     }
 
     if (boxes) {
@@ -1691,7 +1691,7 @@ void box_gpu_debug_record(
     BOX_GPU_RELEASE(grid_group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
-    box_gpu_count(gpu, BOX_GPU_STAT_DEBUG_PASS);
+    gpu->pending.debug_passes ++;
 done:
     return;
 }

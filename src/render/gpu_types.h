@@ -2099,47 +2099,6 @@ typedef struct box_gpu_error_capture_t {
     bool failed;                    /**< An error was reported */
 } box_gpu_error_capture_t;
 
-/** Fields of the counters of the backend */
-typedef enum box_gpu_stat_t {
-    BOX_GPU_STAT_CREATED,           /**< A target was created */
-    BOX_GPU_STAT_CONFIGURED,        /**< A target was configured */
-    BOX_GPU_STAT_DESTROYED,         /**< A target was released */
-    BOX_GPU_STAT_FRAMES,            /**< A target frame was rendered */
-    BOX_GPU_STAT_CAPTURES,          /**< A PNG file was written */
-    BOX_GPU_STAT_ERRORS,            /**< An error occurred */
-    BOX_GPU_STAT_SHADER_CREATED,    /**< A shader module got its handle */
-    BOX_GPU_STAT_SHADER_DESTROYED,  /**< A shader module was released */
-    BOX_GPU_STAT_COMPILED,          /**< A shader module compiled */
-    BOX_GPU_STAT_SHADER_ERROR,      /**< A shader module failed to compile */
-    BOX_GPU_STAT_MESH_CREATED,      /**< A mesh was created */
-    BOX_GPU_STAT_MESH_DESTROYED,    /**< A mesh was released */
-    BOX_GPU_STAT_BUFFER_CREATED,    /**< A buffer was created */
-    BOX_GPU_STAT_BUFFER_DESTROYED,  /**< A buffer was released */
-    BOX_GPU_STAT_PASS,              /**< A view pass was rendered */
-    BOX_GPU_STAT_DRAW,              /**< A draw call was recorded */
-    BOX_GPU_STAT_PREPASS,           /**< A depth prepass render pass was recorded */
-    BOX_GPU_STAT_PREPASS_DRAW,      /**< A draw call was recorded in a depth prepass */
-    BOX_GPU_STAT_TRANSMISSION_SNAPSHOT, /**< An opaque snapshot of a view was recorded */
-    BOX_GPU_STAT_TRANSMISSION_TEXTURE, /**< A snapshot texture was created */
-    BOX_GPU_STAT_FORWARD_PASS,      /**< A forward render pass of a view was begun */
-    BOX_GPU_STAT_SCATTER,           /**< A scatter dispatch was recorded */
-    BOX_GPU_STAT_INSTANCE_BIND,     /**< An instance bind group was set in a pass or bundle */
-    BOX_GPU_STAT_DATA_BIND,         /**< A per vertex data stream was bound in a pass or bundle */
-    BOX_GPU_STAT_CULL_DISPATCH,     /**< A dispatch of the cull pass of a view was recorded */
-    BOX_GPU_STAT_CULL_INSTANCES,    /**< A cull_instances dispatch of a view was recorded */
-    BOX_GPU_STAT_SHADOW_TILE,       /**< A shadow atlas tile was rendered */
-    BOX_GPU_STAT_SHADOW_REUSED,     /**< A shadow atlas tile was kept from an earlier frame */
-    BOX_GPU_STAT_SHADOW_PASS,       /**< A shadow atlas render pass was recorded */
-    BOX_GPU_STAT_SHADOW_DRAW,       /**< A draw call was recorded in a cascade or a tile */
-    BOX_GPU_STAT_CASCADE,           /**< A cascade of a view was rendered */
-    BOX_GPU_STAT_CASCADE_KEPT,      /**< A cascade of a view was kept from an earlier frame */
-    BOX_GPU_STAT_COPY_DIRECT,       /**< A copy went from its source to its destination */
-    BOX_GPU_STAT_COPY_STAGED,       /**< A copy went through the staging buffer */
-    BOX_GPU_STAT_FOG_VOLUME,        /**< A fog volume was drawn */
-    BOX_GPU_STAT_STAR_FIELD,        /**< A star field was drawn */
-    BOX_GPU_STAT_DEBUG_PASS         /**< A debug render pass of a view was recorded */
-} box_gpu_stat_t;
-
 #ifdef __EMSCRIPTEN__
 /** Stand in for the wgpu-native poll, which the browser has no equivalent of.
  *

@@ -659,7 +659,7 @@ static bool box_gpu_bake_cull(
         uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
         wgpuComputePassEncoderSetBindGroup(pass, 0, b->cull_group, 1, &offset);
         wgpuComputePassEncoderSetBindGroup(pass, 1, run->page, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         wgpuComputePassEncoderDispatchWorkgroups(pass, (uint32_t)count, run->count, 1);
     }
 
@@ -900,7 +900,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
 
         if (draw->instances != instances) {
             wgpuRenderBundleEncoderSetBindGroup(e, 2, draw->instances, 0, NULL);
-            box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+            gpu->pending.instance_binds ++;
             instances = draw->instances;
         }
 
@@ -909,7 +909,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
         if (draw->data_size) {
             wgpuRenderBundleEncoderSetVertexBuffer(
                 e, 2, draw->buffer, draw->data_offset, draw->data_size);
-            box_gpu_count(gpu, BOX_GPU_STAT_DATA_BIND);
+            gpu->pending.data_binds ++;
         }
 
         wgpuRenderBundleEncoderSetVertexBuffer(e, 1, b->slots, first * sizeof(uint32_t),
@@ -1044,7 +1044,7 @@ static void box_gpu_bake_faces_render(
         wgpuRenderPassEncoderSetScissorRect(pass, x, y, size, size);
         wgpuRenderPassEncoderExecuteBundles(pass, 1, &s->bundles[i]);
         for (d = 0; d < draws; d ++) {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 

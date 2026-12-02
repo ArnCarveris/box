@@ -232,7 +232,7 @@ static bool box_gpu_atlas_renders(
             renders[a->first + j] = all || tiles[j].render;
             result = result || renders[a->first + j];
             if (!renders[a->first + j]) {
-                box_gpu_count(gpu, BOX_GPU_STAT_SHADOW_REUSED);
+                gpu->pending.shadow_reused ++;
             }
         }
     }
@@ -292,7 +292,7 @@ static void box_gpu_atlas_pass(
     };
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "shadow other");
-    box_gpu_count(gpu, BOX_GPU_STAT_SHADOW_PASS);
+    gpu->pending.shadow_passes ++;
     for (i = 0; i < a->count; i ++) {
         const box_render_shadow_tile_t *tile = ecs_vec_get_t(
             &packet->shadow_tiles, box_render_shadow_tile_t, a->first + i);
@@ -345,7 +345,7 @@ static void box_gpu_atlas_pass(
             }
         }
 
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADOW_TILE);
+        gpu->pending.shadow_tiles ++;
     }
 
     wgpuRenderPassEncoderEnd(pass);

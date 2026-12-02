@@ -166,11 +166,11 @@ static void box_gpu_capture_on_map(
 
     if (status != WGPUMapAsyncStatus_Success) {
         ecs_err("cannot map the capture buffer of '%s'", capture->path);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
     } else if (box_gpu_capture_png(capture)) {
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
     } else {
-        box_gpu_count(gpu, BOX_GPU_STAT_CAPTURES);
+        gpu->pending.captures ++;
     }
 
     box_gpu_capture_done(gpu, capture);
@@ -192,7 +192,7 @@ void box_gpu_capture_encode(
     box_gpu_capture_t *capture;
     if (!(t->usage & WGPUTextureUsage_CopySrc)) {
         ecs_err("the image of this target cannot be copied, capture skipped");
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

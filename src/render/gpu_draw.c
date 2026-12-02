@@ -123,7 +123,7 @@ static void box_gpu_mesh_free(
     }
 
     ecs_os_free(m);
-    box_gpu_count(gpu, BOX_GPU_STAT_MESH_DESTROYED);
+    gpu->pending.meshes --;
 }
 
 void box_gpu_instance_layouts_init(
@@ -433,7 +433,7 @@ static void box_gpu_buffer_free(
     ecs_os_free(b->mirror);
     ecs_os_free(b->mirror_known);
     ecs_os_free(b);
-    box_gpu_count(gpu, BOX_GPU_STAT_BUFFER_DESTROYED);
+    gpu->pending.buffers --;
 }
 
 /** Release the forward pipelines of a map and empty it.
@@ -621,7 +621,7 @@ void box_gpu_mesh_apply(
     box_gpu_debug_mesh_adjacency(gpu, m, (const box_vertex_t*)vertices, desc->vertex_count,
         (const uint32_t*)(vertices + vertex_size));
     ecs_map_insert_ptr(&gpu->meshes, handle, m);
-    box_gpu_count(gpu, BOX_GPU_STAT_MESH_CREATED);
+    gpu->pending.meshes ++;
 done:
     return;
 }
@@ -654,7 +654,7 @@ static void box_gpu_buffer_keep(
     if (!box_gpu_buffer_copyable(from)) {
         ecs_err("buffer of %llu bytes cannot be kept, it was not created as a copy source",
             (unsigned long long)from->size);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 
@@ -710,7 +710,7 @@ void box_gpu_buffer_apply(
     }
 
     ecs_map_insert_ptr(&gpu->buffers, handle, created);
-    box_gpu_count(gpu, BOX_GPU_STAT_BUFFER_CREATED);
+    gpu->pending.buffers ++;
 done:
     if (b) {
         box_gpu_buffer_free(gpu, b);
@@ -777,7 +777,7 @@ void box_gpu_upload(
         if (!b || (uint64_t)u->offset + u->size > b->size || (u->offset | u->size) & 3) {
             ecs_err("upload of %u bytes at %u does not fit buffer %u",
                 u->size, u->offset, u->buffer);
-            box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+            gpu->pending.errors ++;
             continue;
         }
 
@@ -1034,7 +1034,7 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
         .depthStencilAttachment = &depth
     };
 
-    box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
+    gpu->pending.forward_passes ++;
 
     return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
 }
@@ -1103,7 +1103,7 @@ static void box_gpu_draw_glass(
         }
 
         if (box_gpu_cull_draw(gpu, pass, packet, d, 2, false, true, &instances)) {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1400,7 +1400,7 @@ static void box_gpu_draw_batches(
         if (box_gpu_cull_draw(gpu, vp->pass, packet, d, 2, phase == 2 && mesh, true,
             &instances))
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
+            gpu->pending.draws ++;
         }
     }
 
@@ -1507,7 +1507,7 @@ static void box_gpu_draw_pass(
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUTextureFormat format = hdr ? BOX_GPU_HDR_FORMAT : t->format;
     vp.pass = box_gpu_render_pass(gpu, encoder, &desc, "forward");
-    box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
+    gpu->pending.forward_passes ++;
     if (phase != 2) {
         box_gpu_environment_draw_background(gpu, vp.pass, format, v, offset);
     }
@@ -1575,7 +1575,7 @@ done:
  * @param late Whether it draws the late arguments of a view that culls by occlusion, else the
  * early arguments, the only ones of a view without occlusion
  * @param count Format of the overdraw count target of the pass, Undefined for a depth only pass
- * @param stat Statistic each recorded draw counts
+ * @param counter The pending counter each recorded draw adds to
  */
 static void box_gpu_draw_prepass_draws(
     box_gpu_t *gpu,
@@ -1586,7 +1586,7 @@ static void box_gpu_draw_prepass_draws(
     int32_t slot,
     bool late,
     WGPUTextureFormat count,
-    box_gpu_stat_t stat)
+    int32_t *counter)
 {
     const box_gpu_cull_view_t *cv = box_gpu_cull_view(gpu, slot, -1);
     WGPURenderPipeline bound = NULL;
@@ -1622,7 +1622,7 @@ static void box_gpu_draw_prepass_draws(
             }
 
             if (box_gpu_cull_draw(gpu, pass, packet, d, 2, late, true, &instances)) {
-                box_gpu_count(gpu, stat);
+                (*counter) ++;
             }
         }
     }
@@ -1661,11 +1661,11 @@ static void box_gpu_draw_prepass(
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
     WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "prepass");
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, late,
-        WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW);
+        WGPUTextureFormat_Undefined, &gpu->pending.prepass_draws);
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    box_gpu_count(gpu, BOX_GPU_STAT_PREPASS);
+    gpu->pending.prepasses ++;
 }
 
 bool box_gpu_draw_overdraw(
@@ -1708,7 +1708,7 @@ bool box_gpu_draw_overdraw(
         }, "overdraw");
     wgpuRenderPassEncoderSetViewport(pass, 0, 0, (float)width, (float)height, 0, 1);
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, false, format,
-        BOX_GPU_STAT_DRAW);
+        &gpu->pending.draws);
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
 done:
@@ -1792,7 +1792,7 @@ void box_gpu_draw_views(
 
         wgpuBindGroupRelease(group);
 
-        box_gpu_count(gpu, BOX_GPU_STAT_PASS);
+        gpu->pending.passes ++;
         slot ++;
     }
 

@@ -113,7 +113,7 @@ static void box_gpu_shader_slot_free(
 
     if (slot->shader.module) {
         wgpuShaderModuleRelease(slot->shader.module);
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADER_DESTROYED);
+        gpu->pending.shaders --;
     }
 
     ecs_os_free(slot->label);
@@ -139,7 +139,7 @@ static void box_gpu_shader_install(
     if (slot->shader.module) {
         wgpuShaderModuleRelease(slot->shader.module);
     } else {
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADER_CREATED);
+        gpu->pending.shaders ++;
     }
 
     slot->shader.module = module;
@@ -184,7 +184,7 @@ static void box_gpu_compile_finish(
         const char *message = compile->message
             ? compile->message : "shader module creation failed";
         ecs_err("shader '%s' failed to compile: %s", compile->label, message);
-        box_gpu_count(gpu, BOX_GPU_STAT_SHADER_ERROR);
+        gpu->pending.shader_errors ++;
         if (graph) {
             box_gpu_texture_graph_compiled(gpu, compile->handle, message);
         } else {
@@ -192,7 +192,7 @@ static void box_gpu_compile_finish(
                 compile->label);
         }
     } else {
-        box_gpu_count(gpu, BOX_GPU_STAT_COMPILED);
+        gpu->pending.compiles ++;
         if (!graph) {
             box_gpu_shader_report(gpu, compile->handle, compile->revision, NULL,
                 compile->label);

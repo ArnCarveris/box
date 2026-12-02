@@ -232,7 +232,7 @@ static box_gpu_snapshot_t* box_gpu_snapshot_new(
         .sampleCount = 1
     });
     result->depth_view = wgpuTextureCreateView(result->depth, NULL);
-    box_gpu_count(gpu, BOX_GPU_STAT_TRANSMISSION_TEXTURE);
+    gpu->pending.transmission_textures ++;
     for (i = 0; i < result->mip_count; i ++) {
         result->mips[i] = wgpuTextureCreateView(result->texture, &(WGPUTextureViewDescriptor){
             .format = format,
@@ -471,7 +471,7 @@ void box_gpu_transmission_record(
         wgpuRenderPassEncoderRelease(pass);
     }
 
-    box_gpu_count(gpu, BOX_GPU_STAT_TRANSMISSION_SNAPSHOT);
+    gpu->pending.transmission_snapshots ++;
 }
 
 /** Rectangles of the draws since the last snapshot box_gpu_transmission_plan tests a

@@ -69,15 +69,6 @@ void box_gpu_shader_report(
     const char *message,
     const char *label);
 
-/** Count an event of the backend in the pending counters, without taking the lock.
- *
- * @param gpu The backend
- * @param stat The counter
- */
-void box_gpu_count(
-    box_gpu_t *gpu,
-    box_gpu_stat_t stat);
-
 /** Get the command encoder the stages of a packet share, created on first use after a submit.
  *
  * Every submit on the queue of the thread submits it first (box_gpu_api_submit), so the

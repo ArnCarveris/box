@@ -493,7 +493,7 @@ void box_gpu_volume_apply(
 
     if (!valid) {
         ecs_err("probe volume %u has an invalid description", handle);
-        box_gpu_count(gpu, BOX_GPU_STAT_ERRORS);
+        gpu->pending.errors ++;
         goto done;
     }
 

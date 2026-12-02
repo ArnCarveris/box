@@ -311,8 +311,8 @@ bool box_gpu_star_fields_draw(
         wgpuRenderPassEncoderSetBindGroup(pass, 1, group, 0, NULL);
         wgpuRenderPassEncoderDraw(pass, 6, (uint32_t)fields[i].count, 0, 0);
         wgpuBindGroupRelease(group);
-        box_gpu_count(gpu, BOX_GPU_STAT_DRAW);
-        box_gpu_count(gpu, BOX_GPU_STAT_STAR_FIELD);
+        gpu->pending.draws ++;
+        gpu->pending.star_fields ++;
     }
 
 done:

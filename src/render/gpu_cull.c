@@ -910,7 +910,7 @@ static bool box_gpu_cull_run(
         box_gpu_cull_page_t, (int32_t)page)->group, 2, offsets);
     if (instances != *bound) {
         wgpuComputePassEncoderSetBindGroup(pass, 1, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
@@ -1024,7 +1024,7 @@ static void box_gpu_cull_dispatches(
             if (box_gpu_cull_run(gpu, pass, dp->page, dp->uniform, g->frustums, dp->buffer,
                 false, dp->history ? dp->history : g->history, groups, &instances) && views)
             {
-                box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+                gpu->pending.cull_dispatches ++;
             }
         }
     }
@@ -1048,8 +1048,8 @@ static void box_gpu_cull_dispatches(
         if (box_gpu_cull_run(gpu, pass, r->page, r->uniform, g->frustums, r->buffer, false,
             r->history, groups, &instances) && views)
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_INSTANCES);
+            gpu->pending.cull_dispatches ++;
+            gpu->pending.cull_instance_dispatches ++;
         }
     }
 
@@ -1074,7 +1074,7 @@ static void box_gpu_cull_dispatches(
             if (box_gpu_cull_run(gpu, pass, t->page, t->uniform, g->frustums, t->buffer, true,
                 g->history, groups, &instances) && views)
             {
-                box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+                gpu->pending.cull_dispatches ++;
             }
         }
     }
@@ -1097,7 +1097,7 @@ static void box_gpu_cull_dispatches(
         if (box_gpu_cull_run(gpu, pass, l->page, l->uniform, g->frustums, l->buffer, false,
             g->history, groups, &instances) && views)
         {
-            box_gpu_count(gpu, BOX_GPU_STAT_CULL_DISPATCH);
+            gpu->pending.cull_dispatches ++;
         }
     }
 
@@ -1494,7 +1494,7 @@ static bool box_gpu_cull_draw_mesh(
 
     if (instances != *bound) {
         wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
@@ -1506,7 +1506,7 @@ static bool box_gpu_cull_draw_mesh(
 
     if (m->data_size && (c->mesh_data != m->buffer || c->mesh_data_offset != m->data_offset)) {
         wgpuRenderPassEncoderSetVertexBuffer(pass, 2, m->buffer, m->data_offset, m->data_size);
-        box_gpu_count(gpu, BOX_GPU_STAT_DATA_BIND);
+        gpu->pending.data_binds ++;
         c->mesh_data = m->buffer;
         c->mesh_data_offset = m->data_offset;
     }
@@ -1599,7 +1599,7 @@ bool box_gpu_cull_draw_wire(
         ECS_INTERNAL_ERROR, "a wire draw needs firstIndex and baseVertex 0");
     if (instances != *bound) {
         wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
-        box_gpu_count(gpu, BOX_GPU_STAT_INSTANCE_BIND);
+        gpu->pending.instance_binds ++;
         *bound = instances;
     }
 
