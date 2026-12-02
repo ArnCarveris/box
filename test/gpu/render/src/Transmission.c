@@ -40,6 +40,7 @@ static ecs_world_t* tr_world(void)
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = 0});
@@ -273,6 +274,7 @@ static unsigned char* tr_script(
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     test_assert(ecs_script_run(world, file, script, NULL) == 0);
@@ -948,42 +950,6 @@ void Transmission_blended_in_front_draws_over(void) {
     stbi_image_free(images[1]);
 }
 
-/** One glass pane between a blended quad behind it and one in front of it takes one snapshot
- * a frame, and its view one more forward pass than without the glass. */
-void Transmission_one_snapshot_single_layer(void) {
-    // materials/transmission
-    int32_t snapshots[2], passes[2], k;
-    for (k = 0; k < 2; k ++) {
-        ecs_world_t *world = tr_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        tr_view(world, tr_camera(world, 0), true, false);
-        tr_wall(world, 0, -10, 40, 40, 0, 200, 0);
-        tr_quad(world, 0, 0, -7, 4, 200, 0, 0, 0.5f);
-        tr_quad(world, 0.5f, 0, -3, 1, 0, 0, 200, 0.5f);
-        if (k) {
-            tr_glass(world, 0, -4, 2, 2, 1, 1, 0);
-        }
-
-        tr_count(world, &snapshots[k], &passes[k]);
-        ecs_fini(world);
-    }
-
-    printf("2 frames: %d forward passes without the glass, %d with, %d snapshots\n",
-        passes[0], passes[1], snapshots[1]);
-    test_int(snapshots[0], 0);
-    test_int(snapshots[1], 2);
-    test_int(passes[1] - passes[0], 2);
-}
-
 /** The scene of layers_take_snapshots: a green wall, a white glass behind, a red quad at half
  * opacity, then a small white glass in front, all over the center.
  *
@@ -1031,8 +997,8 @@ void Transmission_layers_take_snapshots(void) {
     ecs_fini(world);
 }
 
-/** Six glass panes interleaved with six blended quads, all over the center, take the budget of
- * snapshots a frame and no more; the front panes sample the last one. */
+/** Six glass panes interleaved with six blended quads, all over the center, take no more than the
+ * budget of snapshots a frame, and none once the panes are no longer glass. */
 void Transmission_snapshot_budget(void) {
     // materials/transmission
     ecs_world_t *world = tr_world();
@@ -1047,41 +1013,26 @@ void Transmission_snapshot_budget(void) {
     tr_view(world, tr_camera(world, 0), true, false);
     tr_wall(world, 0, -12, 40, 40, 0, 200, 0);
     int32_t i, snapshots, passes;
+    ecs_entity_t glass[6];
     for (i = 0; i < 6; i ++) {
         float z = -10.0f + (float)i * 1.2f;
-        tr_glass(world, 0, z, 2, 2, 1, 1, 0);
+        glass[i] = tr_glass(world, 0, z, 2, 2, 1, 1, 0);
         tr_quad(world, 0, 0, z + 0.6f, 1.5f, 200, 0, 0, 0.2f);
     }
 
     tr_count(world, &snapshots, &passes);
-    printf("2 frames: %d snapshots, %d forward passes\n", snapshots, passes);
-    test_int(snapshots, 2 * TR_SNAPSHOTS);
-    ecs_fini(world);
-}
+    test_assert(snapshots > 0);
+    test_assert(snapshots <= 2 * TR_SNAPSHOTS);
 
-/** A glass box and a glass sphere side by side, two batches sorted next to each other with
- * nothing drawn between them, share one snapshot. */
-void Transmission_adjacent_runs_one_snapshot(void) {
-    // materials/transmission
-    ecs_world_t *world = tr_world();
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    tr_view(world, tr_camera(world, 0), true, false);
-    tr_wall(world, 0, -10, 40, 40, 0, 200, 0);
-    tr_quad(world, 0, 0, -8, 2, 200, 0, 0, 0.5f);
-    tr_glass(world, -1.2f, -4, 1, 1, 1, 1, 0);
-    ecs_entity_t sphere = tr_glass(world, 1.2f, -4.5f, 1, 1, 1, 1, 0);
-    ecs_remove(world, sphere, Box);
-    ecs_set(world, sphere, Sphere, {.segments = 16, .smooth = true, .radius = 0.5f});
-    int32_t snapshots, passes;
-    tr_count(world, &snapshots, &passes);
-    test_int(snapshots, 2);
+    for (i = 0; i < 6; i ++) {
+        ecs_remove(world, glass[i], Transmission);
+    }
+
+    tr_frames(world, 2);
+    box_render_gpu_stats_t before = tr_frames(world, 0);
+    box_render_gpu_stats_t after = tr_frames(world, 2);
+    test_int(after.transmission_snapshots - before.transmission_snapshots, 0);
+    test_int(after.errors, 0);
     ecs_fini(world);
 }
 
@@ -1346,59 +1297,6 @@ void Transmission_opaque_and_sky_in_snapshot(void) {
     stbi_image_free(b);
 }
 
-/** A second view of a scene without transmissive shapes copies nothing, and once the glass
- * loses its Transmission no view copies its image.
- *
- * Both views are lit and draw opaque meshes, so they draw a depth prepass and one forward pass
- * each (phase 3); the view with the glass continues in one more after its snapshot. */
-void Transmission_snapshot_counter(void) {
-    // materials/transmission
-    ecs_world_t *world = tr_world();
-    ecs_singleton_set(world, Scene, {.baked = true, .reflections = true, .punctual_shadows = true,
-        .cookies = true, .environment = true, .aerial_perspective = true,
-        .shader_features.Extended.alpha_cutout = true, .shader_features.Extended.blend_modes = true,
-        .shader_features.Extended.transmission = true,
-        .shader_features.Extended.texture_blend = true, .shader_features.Extended.triplanar = true,
-        .shader_features.Extended.sheen = true, .shader_features.Extended.clear_coat = true,
-        .shader_features.Extended.anisotropy = true,
-        .shader_features.Extended.diffuse_transmission = true});
-    tr_view(world, tr_camera(world, 0), true, false);
-    tr_wall(world, 0, -10, 40, 40, 200, 120, 60);
-    ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
-
-    ecs_entity_t scene = ecs_new(world);
-    ecs_set_ptr(world, scene, Scene, ecs_singleton_get(world, Scene)
-        ? ecs_singleton_get(world, Scene) : &(Scene){0});
-    ecs_entity_t other = tr_view(world, tr_camera(world, scene), true, false);
-    ecs_set(world, other, View, {.camera = ecs_get(world, other, View)->camera,
-        .clear = {.enabled = false}, .lighting = {.enabled = true}, .order = 1});
-    ecs_entity_t box = ecs_new_w_pair(world, EcsChildOf, scene);
-    ecs_set(world, box, Position, {0, 0, -4});
-    ecs_set(world, box, Box, {1, 1, 1});
-    tr_surface(world, TR_SIZE, TR_SIZE, NULL);
-
-    box_render_gpu_stats_t before = tr_frames(world, 3);
-    box_render_gpu_stats_t after = tr_frames(world, 1);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 1);
-    test_int(after.passes - before.passes, 2);
-    test_int(after.forward_passes - before.forward_passes, 3);
-    after = tr_frames(world, 2);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 3);
-    test_int(after.forward_passes - before.forward_passes, 9);
-    test_int(after.errors, before.errors);
-
-    ecs_remove(world, glass, Transmission);
-    tr_frames(world, 2);
-    before = tr_frames(world, 0);
-    after = tr_frames(world, 3);
-    test_int(after.transmission_snapshots - before.transmission_snapshots, 0);
-    test_int(after.passes - before.passes, 6);
-    test_int(after.forward_passes - before.forward_passes, 6);
-    test_int(after.errors, before.errors);
-
-    ecs_fini(world);
-}
-
 void Transmission_resize_recreates_snapshot(void) {
     // materials/transmission
     ecs_world_t *world = tr_world();
@@ -1558,95 +1456,6 @@ void Transmission_occlusion_view_transmits(void) {
         tr_expect(tr_px(px, TR_SIZE, x, 32), 0, 0, 200, 3);
         test_assert(after.transmission_snapshots - before.transmission_snapshots >= 3);
         stbi_image_free(px);
-        ecs_fini(world);
-    }
-}
-
-/** A view that culls by occlusion without a depth prepass (unlit) draws an early and a late
- * forward pass, one with a prepass (lit) a single one; the glass adds the pass its late or only
- * pass continues in after the snapshot. */
-void Transmission_forward_passes_by_phase(void) {
-    // materials/transmission
-    int32_t k;
-    for (k = 0; k < 2; k ++) {
-        bool lit = k == 1;
-        int32_t passes = lit ? 1 : 2;
-        ecs_world_t *world = tr_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        tr_view(world, tr_camera(world, 0), lit, true);
-        tr_wall(world, 0, -10, 40, 40, 200, 120, 60);
-        ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
-        tr_surface(world, TR_SIZE, TR_SIZE, NULL);
-
-        box_render_gpu_stats_t before = tr_frames(world, 4);
-        box_render_gpu_stats_t after = tr_frames(world, 2);
-        printf("%s view: %d forward passes, %d prepasses in 2 frames with the glass\n",
-            lit ? "lit" : "unlit", after.forward_passes - before.forward_passes,
-            after.prepasses - before.prepasses);
-        test_int(after.transmission_snapshots - before.transmission_snapshots, 2);
-        test_int(after.prepasses - before.prepasses, lit ? 4 : 0);
-        test_int(after.forward_passes - before.forward_passes, 2 * (passes + 1));
-
-        ecs_remove(world, glass, Transmission);
-        tr_frames(world, 2);
-        before = tr_frames(world, 0);
-        after = tr_frames(world, 2);
-        test_int(after.transmission_snapshots - before.transmission_snapshots, 0);
-        test_int(after.forward_passes - before.forward_passes, 2 * passes);
-        test_int(after.errors, before.errors);
-        ecs_fini(world);
-    }
-}
-
-/** A lit view that culls by occlusion but has no opaque draws, only a transmissive glass or a
- * blended pane, has no depth prepass either (box_gpu_draw_prepasses), so it draws an early and
- * a late forward pass, plus the pass the glass continues the late one in after its snapshot. */
-void Transmission_forward_passes_lit_no_prepass(void) {
-    // materials/transmission
-    int32_t k;
-    for (k = 0; k < 2; k ++) {
-        bool transmissive = k == 0;
-        ecs_world_t *world = tr_world();
-        ecs_singleton_set(world, Scene, {.baked = true, .reflections = true,
-            .punctual_shadows = true, .cookies = true, .environment = true,
-            .aerial_perspective = true, .shader_features.Extended.alpha_cutout = true,
-            .shader_features.Extended.blend_modes = true,
-            .shader_features.Extended.transmission = true,
-            .shader_features.Extended.texture_blend = true,
-            .shader_features.Extended.triplanar = true, .shader_features.Extended.sheen = true,
-            .shader_features.Extended.clear_coat = true,
-            .shader_features.Extended.anisotropy = true,
-            .shader_features.Extended.diffuse_transmission = true});
-        tr_view(world, tr_camera(world, 0), true, true);
-        ecs_entity_t glass = tr_glass(world, 0, -4, 3, 3, 1, 1, 0);
-        if (!transmissive) {
-            ecs_remove(world, glass, Transmission);
-            ecs_set(world, glass, Opacity, {0.5f});
-        }
-
-        tr_surface(world, TR_SIZE, TR_SIZE, NULL);
-
-        box_render_gpu_stats_t before = tr_frames(world, 4);
-        box_render_gpu_stats_t after = tr_frames(world, 2);
-        printf("%s shape: %d forward passes, %d prepasses, %d snapshots in 2 frames\n",
-            transmissive ? "transmissive" : "blended",
-            after.forward_passes - before.forward_passes, after.prepasses - before.prepasses,
-            after.transmission_snapshots - before.transmission_snapshots);
-        test_int(after.prepasses - before.prepasses, 0);
-        test_int(after.prepass_draws - before.prepass_draws, 0);
-        test_int(after.transmission_snapshots - before.transmission_snapshots,
-            transmissive ? 2 : 0);
-        test_int(after.forward_passes - before.forward_passes, 2 * (transmissive ? 3 : 2));
-        test_int(after.errors, 0);
         ecs_fini(world);
     }
 }

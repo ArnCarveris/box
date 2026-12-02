@@ -22,6 +22,7 @@ void Tint_mix_by_strength(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -86,12 +87,15 @@ void Tint_mix_by_strength(void) {
     ecs_fini(world);
 }
 
-void Tint_compose_childof(void) {
+/** Tints of ancestors compose, through ChildOf (top row), Parent (middle row) and a mix of both
+ * (bottom row): the blue tint of the root, then the black tint of a child. */
+void Tint_compose(void) {
     // materials/tint
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -101,150 +105,80 @@ void Tint_compose_childof(void) {
     ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
         .color = {0, 0, 0, 255}}, .lighting.enabled = false});
     ecs_entity_t reference = ecs_new(world);
-    ecs_set(world, reference, Position, {-4.5f, 0, 0});
+    ecs_set(world, reference, Position, {-4.5f, 1.4f, 0});
     ecs_set(world, reference, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, reference, Rgb, {128, 192, 255});
     ecs_entity_t parent = ecs_new(world);
     ecs_set(world, parent, Tint, {0, 0, 255, 128});
     ecs_entity_t near_ = ecs_new_w_pair(world, EcsChildOf, parent);
-    ecs_set(world, near_, Position, {-1.5f, 0, 0});
+    ecs_set(world, near_, Position, {-1.5f, 1.4f, 0});
     ecs_set(world, near_, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, near_, Rgb, {128, 192, 255});
     ecs_entity_t child = ecs_new_w_pair(world, EcsChildOf, parent);
     ecs_set(world, child, Tint, {0, 0, 0, 128});
     ecs_entity_t grandchild = ecs_new_w_pair(world, EcsChildOf, child);
-    ecs_set(world, grandchild, Position, {1.5f, 0, 0});
+    ecs_set(world, grandchild, Position, {1.5f, 1.4f, 0});
     ecs_set(world, grandchild, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, grandchild, Rgb, {128, 192, 255});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "childof.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
 
-    char *path = flecs_asprintf("%s/childof.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    unsigned char *plain = &px[(16 * 64 + 11) * 4];
-    unsigned char *blue = &px[(16 * 64 + 25) * 4];
-    unsigned char *dark = &px[(16 * 64 + 39) * 4];
-    test_assert(abs((int)plain[0] - 128) <= 2);
-    test_assert(abs((int)plain[1] - 192) <= 2);
-    test_assert(abs((int)plain[2] - 255) <= 2);
-    test_assert(abs((int)blue[0] - 64) <= 2);
-    test_assert(abs((int)blue[1] - 96) <= 2);
-    test_assert(abs((int)blue[2] - 255) <= 2);
-    test_assert(abs((int)dark[0] - 32) <= 2);
-    test_assert(abs((int)dark[1] - 48) <= 2);
-    test_assert(abs((int)dark[2] - 127) <= 2);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Tint_compose_parent(void) {
-    // materials/tint
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 6});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
-        .color = {0, 0, 0, 255}}, .lighting.enabled = false});
-    ecs_entity_t parent = ecs_new(world);
+    parent = ecs_new(world);
     ecs_set(world, parent, Tint, {0, 0, 255, 128});
-    ecs_entity_t near_ = ecs_new(world);
+    near_ = ecs_new(world);
     ecs_set(world, near_, EcsParent, {parent});
     ecs_set(world, near_, Position, {-1.5f, 0, 0});
     ecs_set(world, near_, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, near_, Rgb, {128, 192, 255});
-    ecs_entity_t child = ecs_new(world);
+    child = ecs_new(world);
     ecs_set(world, child, EcsParent, {parent});
     ecs_set(world, child, Tint, {0, 0, 0, 128});
-    ecs_entity_t grandchild = ecs_new(world);
+    grandchild = ecs_new(world);
     ecs_set(world, grandchild, EcsParent, {child});
     ecs_set(world, grandchild, Position, {1.5f, 0, 0});
     ecs_set(world, grandchild, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, grandchild, Rgb, {128, 192, 255});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "parent.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
 
-    char *path = flecs_asprintf("%s/parent.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    unsigned char *blue = &px[(16 * 64 + 25) * 4];
-    unsigned char *dark = &px[(16 * 64 + 39) * 4];
-    test_assert(abs((int)blue[0] - 64) <= 2);
-    test_assert(abs((int)blue[1] - 96) <= 2);
-    test_assert(abs((int)blue[2] - 255) <= 2);
-    test_assert(abs((int)dark[0] - 32) <= 2);
-    test_assert(abs((int)dark[1] - 48) <= 2);
-    test_assert(abs((int)dark[2] - 127) <= 2);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Tint_compose_mixed(void) {
-    // materials/tint
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 6});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
-        .color = {0, 0, 0, 255}}, .lighting.enabled = false});
     ecs_entity_t root = ecs_new(world);
     ecs_set(world, root, Tint, {0, 0, 255, 128});
     ecs_entity_t a = ecs_new_w_pair(world, EcsChildOf, root);
     ecs_set(world, a, Tint, {0, 0, 0, 128});
     ecs_entity_t a_shape = ecs_new(world);
     ecs_set(world, a_shape, EcsParent, {a});
-    ecs_set(world, a_shape, Position, {-1.5f, 0, 0});
+    ecs_set(world, a_shape, Position, {-1.5f, -1.4f, 0});
     ecs_set(world, a_shape, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, a_shape, Rgb, {128, 192, 255});
     ecs_entity_t b = ecs_new(world);
     ecs_set(world, b, EcsParent, {root});
     ecs_set(world, b, Tint, {0, 0, 0, 128});
     ecs_entity_t b_shape = ecs_new_w_pair(world, EcsChildOf, b);
-    ecs_set(world, b_shape, Position, {1.5f, 0, 0});
+    ecs_set(world, b_shape, Position, {1.5f, -1.4f, 0});
     ecs_set(world, b_shape, Box, {1.2f, 1.2f, 0.1f});
     ecs_set(world, b_shape, Rgb, {128, 192, 255});
+
     ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "mixed.png",
+    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "compose.png",
         .resolution_scale = 1});
     ecs_progress(world, 0);
     box_render_sync(world);
 
-    char *path = flecs_asprintf("%s/mixed.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    char *path = flecs_asprintf("%s/compose.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
     int w = 0, h = 0, n = 0;
     unsigned char *px = stbi_load(path, &w, &h, &n, 4);
     test_assert(px != NULL);
-    unsigned char *pa = &px[(16 * 64 + 25) * 4];
-    unsigned char *pb = &px[(16 * 64 + 39) * 4];
-    test_assert(abs((int)pa[0] - 32) <= 2);
-    test_assert(abs((int)pa[1] - 48) <= 2);
-    test_assert(abs((int)pa[2] - 127) <= 2);
-    test_assert(abs((int)pb[0] - 32) <= 2);
-    test_assert(abs((int)pb[1] - 48) <= 2);
-    test_assert(abs((int)pb[2] - 127) <= 2);
+    const int32_t rows[3] = {10, 16, 22}, cols[3] = {11, 25, 39};
+    const int32_t expect[3][3][3] = {
+        {{128, 192, 255}, {64, 96, 255}, {32, 48, 127}},
+        {{0, 0, 0}, {64, 96, 255}, {32, 48, 127}},
+        {{0, 0, 0}, {32, 48, 127}, {32, 48, 127}}
+    };
+    int32_t r, c, k;
+    for (r = 0; r < 3; r ++) {
+        for (c = 0; c < 3; c ++) {
+            unsigned char *at = &px[(rows[r] * 64 + cols[c]) * 4];
+            for (k = 0; k < 3; k ++) {
+                test_assert(abs((int)at[k] - expect[r][c][k]) <= 2);
+            }
+        }
+    }
 
     stbi_image_free(px);
     ecs_os_free(path);
@@ -257,6 +191,7 @@ void Tint_own_tint_after_ancestors(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -306,6 +241,7 @@ void Tint_change_updates_descendants(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -369,6 +305,7 @@ void Tint_remove_tint(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -428,12 +365,15 @@ void Tint_remove_tint(void) {
     ecs_fini(world);
 }
 
-void Tint_reparent_childof(void) {
+/** Moving a tinted group or a shape to another parent changes its tint in the next frame, through
+ * ChildOf (left shape) and Parent (right shape). */
+void Tint_reparent(void) {
     // materials/tint
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -448,114 +388,56 @@ void Tint_reparent_childof(void) {
     ecs_entity_t group = ecs_new_w_pair(world, EcsChildOf, blue);
     ecs_set(world, group, Tint, {0, 0, 0, 128});
     ecs_entity_t shape = ecs_new_w_pair(world, EcsChildOf, group);
-    ecs_set(world, shape, Box, {2, 2, 0.1f});
-    ecs_set(world, shape, Position, {0, 0, 0});
+    ecs_set(world, shape, Box, {1.2f, 1.2f, 0.1f});
+    ecs_set(world, shape, Position, {-1.5f, 0, 0});
     ecs_set(world, shape, Rgb, {128, 192, 255});
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "move.png",
-        .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
 
-    char *path = flecs_asprintf("%s/move.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    unsigned char *c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 32) <= 2);
-    test_assert(abs((int)c[1] - 48) <= 2);
-    test_assert(abs((int)c[2] - 127) <= 2);
-    stbi_image_free(px);
-
-    ecs_add_pair(world, group, EcsChildOf, plain);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 64) <= 2);
-    test_assert(abs((int)c[1] - 96) <= 2);
-    test_assert(abs((int)c[2] - 127) <= 2);
-    stbi_image_free(px);
-
-    ecs_add_pair(world, shape, EcsChildOf, blue);
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 64) <= 2);
-    test_assert(abs((int)c[1] - 96) <= 2);
-    test_assert(abs((int)c[2] - 255) <= 2);
-
-    stbi_image_free(px);
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Tint_reparent_parent(void) {
-    // materials/tint
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 6});
-    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera, .clear = {.enabled = true,
-        .color = {0, 0, 0, 255}}, .lighting.enabled = false});
-    ecs_entity_t blue = ecs_new(world);
-    ecs_set(world, blue, Tint, {0, 0, 255, 128});
+    ecs_entity_t blue_p = ecs_new(world);
+    ecs_set(world, blue_p, Tint, {0, 0, 255, 128});
     ecs_entity_t black = ecs_new(world);
     ecs_set(world, black, Tint, {0, 0, 0, 128});
-    ecs_entity_t group = ecs_new(world);
-    ecs_set(world, group, EcsParent, {blue});
-    ecs_entity_t shape = ecs_new(world);
-    ecs_set(world, shape, EcsParent, {group});
-    ecs_set(world, shape, Box, {2, 2, 0.1f});
-    ecs_set(world, shape, Position, {0, 0, 0});
-    ecs_set(world, shape, Rgb, {128, 192, 255});
+    ecs_entity_t group_p = ecs_new(world);
+    ecs_set(world, group_p, EcsParent, {blue_p});
+    ecs_entity_t shape_p = ecs_new(world);
+    ecs_set(world, shape_p, EcsParent, {group_p});
+    ecs_set(world, shape_p, Box, {1.2f, 1.2f, 0.1f});
+    ecs_set(world, shape_p, Position, {1.5f, 0, 0});
+    ecs_set(world, shape_p, Rgb, {128, 192, 255});
+
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 64, .height = 32, .write_to_file = "move.png",
         .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
     char *path = flecs_asprintf("%s/move.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    unsigned char *c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 64) <= 2);
-    test_assert(abs((int)c[1] - 96) <= 2);
-    test_assert(abs((int)c[2] - 255) <= 2);
-    stbi_image_free(px);
+    const int32_t expect[3][2][3] = {
+        {{32, 48, 127}, {64, 96, 255}},
+        {{64, 96, 127}, {64, 96, 127}},
+        {{64, 96, 255}, {32, 48, 127}}
+    };
+    int32_t step, c, k;
+    for (step = 0; step < 3; step ++) {
+        if (step == 1) {
+            ecs_add_pair(world, group, EcsChildOf, plain);
+            ecs_set(world, group_p, EcsParent, {black});
+        } else if (step == 2) {
+            ecs_add_pair(world, shape, EcsChildOf, blue);
+            ecs_set(world, black, EcsParent, {blue_p});
+        }
 
-    ecs_set(world, group, EcsParent, {black});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 64) <= 2);
-    test_assert(abs((int)c[1] - 96) <= 2);
-    test_assert(abs((int)c[2] - 127) <= 2);
-    stbi_image_free(px);
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        test_assert(px != NULL);
+        for (c = 0; c < 2; c ++) {
+            unsigned char *at = &px[(16 * 64 + (c ? 39 : 25)) * 4];
+            for (k = 0; k < 3; k ++) {
+                test_assert(abs((int)at[k] - expect[step][c][k]) <= 2);
+            }
+        }
 
-    ecs_set(world, black, EcsParent, {blue});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    c = &px[(16 * 64 + 32) * 4];
-    test_assert(abs((int)c[0] - 32) <= 2);
-    test_assert(abs((int)c[1] - 48) <= 2);
-    test_assert(abs((int)c[2] - 127) <= 2);
+        stbi_image_free(px);
+    }
 
-    stbi_image_free(px);
     ecs_os_free(path);
     ecs_fini(world);
 }
@@ -566,6 +448,7 @@ void Tint_leave_hierarchy(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -627,6 +510,7 @@ void Tint_dynamic_material(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -692,6 +576,7 @@ void Tint_dynamic_material_inherited(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -755,6 +640,7 @@ void Tint_keeps_opacity(void) {
         .shader_features.Extended.diffuse_transmission = true});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);

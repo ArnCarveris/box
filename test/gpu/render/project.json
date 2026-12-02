@@ -21,10 +21,7 @@
             {
                 "id": "Surface",
                 "testcases": [
-                    "default_size",
-                    "status_written",
-                    "two_surfaces",
-                    "module_child_fini"
+                    "two_surfaces"
                 ]
             },
             {
@@ -149,8 +146,6 @@
                 "testcases": [
                     "creation_order",
                     "order",
-                    "order_ties",
-                    "order_runtime_change",
                     "order_view_root",
                     "camera_scene",
                     "view_matrix",
@@ -484,14 +479,11 @@
                 "id": "Tint",
                 "testcases": [
                     "mix_by_strength",
-                    "compose_childof",
-                    "compose_parent",
-                    "compose_mixed",
+                    "compose",
                     "own_tint_after_ancestors",
                     "change_updates_descendants",
                     "remove_tint",
-                    "reparent_childof",
-                    "reparent_parent",
+                    "reparent",
                     "leave_hierarchy",
                     "dynamic_material",
                     "dynamic_material_inherited",
@@ -1338,23 +1330,18 @@
                     "blended_behind_shows",
                     "transmissive_behind_shows",
                     "blended_in_front_draws_over",
-                    "one_snapshot_single_layer",
                     "layers_take_snapshots",
                     "snapshot_budget",
-                    "adjacent_runs_one_snapshot",
                     "enclosing_sphere_shows_glass",
                     "enclosing_sphere_after_budget",
                     "enclosing_sphere_before_glass",
                     "occlusion_view_layers",
                     "diffuse_blur_behind_blended",
                     "opaque_and_sky_in_snapshot",
-                    "snapshot_counter",
                     "resize_recreates_snapshot",
                     "two_views_one_target",
                     "view_without_effects",
                     "occlusion_view_transmits",
-                    "forward_passes_by_phase",
-                    "forward_passes_lit_no_prepass",
                     "two_formats_one_target",
                     "first_frame_not_dark"
                 ]

@@ -1327,6 +1327,14 @@
                     "cascade_reversed_z",
                     "default_settings"
                 ]
+            },
+            {
+                "id": "SurfaceStatus",
+                "testcases": [
+                    "default_size",
+                    "status_written",
+                    "module_child_fini"
+                ]
             }
         ]
     }
