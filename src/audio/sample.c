@@ -287,14 +287,6 @@ const float* box_audio_sample_frames(
     return result;
 }
 
-int32_t box_audio_sample_count(
-    const ecs_world_t *world)
-{
-    box_audio_module_t *state = box_audio_module_get(world);
-
-    return state ? ecs_vec_count(&state->samples) : 0;
-}
-
 /** Take the sample of the path of every set SoundFile and release the previous one, and update
  * the sources, whose sound changed.
  *

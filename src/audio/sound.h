@@ -517,14 +517,6 @@ const float* box_audio_sample_frames(
     int32_t *channels,
     float *sample_rate);
 
-/** Count the decoded copies of sound files the module holds, loading or not.
- *
- * @param world The world
- * @return Number of samples
- */
-int32_t box_audio_sample_count(
-    const ecs_world_t *world);
-
 /** Count the sound ids in use in the core of the current output.
  *
  * @param world The world

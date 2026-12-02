@@ -28,13 +28,13 @@ void Ring_order(void) {
         test_bool(box_audio_ring_write(&ring, &i, 4, NULL, 0), true);
     }
 
-    test_int(box_audio_ring_used(&ring), 400);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 400);
     for (i = 0; i < 100; i ++) {
         test_bool(box_audio_ring_read(&ring, &value, 4), true);
         test_int(value, i);
     }
 
-    test_int(box_audio_ring_used(&ring), 0);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 0);
     test_bool(box_audio_ring_read(&ring, &value, 4), false);
     box_audio_ring_fini(&ring);
 }
@@ -58,12 +58,12 @@ void Ring_full_refuses(void) {
     test_int(written, 4);
     test_int(box_audio_ring_room(&ring), 0);
     test_bool(box_audio_ring_write(&ring, record, 1, NULL, 0), false);
-    test_int(box_audio_ring_used(&ring), 64);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 64);
 
     test_bool(box_audio_ring_read(&ring, out, 16), true);
     test_int(out[0], 0);
     test_bool(box_audio_ring_write(&ring, record, 17, NULL, 0), false);
-    test_int(box_audio_ring_used(&ring), 48);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 48);
     test_bool(box_audio_ring_write(&ring, record, 16, NULL, 0), true);
     for (i = 1; i < 5; i ++) {
         test_bool(box_audio_ring_read(&ring, out, 16), true);
@@ -72,7 +72,7 @@ void Ring_full_refuses(void) {
 
     test_bool(box_audio_ring_write(&ring, record, 8, NULL, 0), true);
     test_bool(box_audio_ring_read(&ring, out, 9), false);
-    test_int(box_audio_ring_used(&ring), 8);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 8);
     box_audio_ring_fini(&ring);
 }
 
@@ -96,7 +96,7 @@ void Ring_wrap_around(void) {
         test_assert(memcmp(record, out, 24) == 0);
     }
 
-    test_int(box_audio_ring_used(&ring), 0);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 0);
     test_int(box_audio_ring_room(&ring), 64);
     box_audio_ring_fini(&ring);
 }
@@ -107,7 +107,7 @@ void Ring_two_parts(void) {
     uint32_t header = 0xA1B2C3D4u, payload[3] = { 1, 2, 3 }, out[4];
     test_int(box_audio_ring_init(&ring, 64), 0);
     test_bool(box_audio_ring_write(&ring, &header, 4, payload, 12), true);
-    test_int(box_audio_ring_used(&ring), 16);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 16);
     test_bool(box_audio_ring_read(&ring, out, 16), true);
     test_uint(out[0], 0xA1B2C3D4u);
     test_uint(out[1], 1);
@@ -116,7 +116,7 @@ void Ring_two_parts(void) {
     test_bool(box_audio_ring_write(&ring, payload, 12, payload, 12), true);
     test_bool(box_audio_ring_write(&ring, payload, 12, payload, 12), true);
     test_bool(box_audio_ring_write(&ring, &header, 4, out, 16), false);
-    test_int(box_audio_ring_used(&ring), 48);
+    test_int((int32_t)ring.capacity - box_audio_ring_room(&ring), 48);
     test_bool(box_audio_ring_write(&ring, &header, 4, payload, 12), true);
     test_int(box_audio_ring_room(&ring), 0);
     box_audio_ring_fini(&ring);
@@ -229,6 +229,6 @@ void Ring_stress(void) {
     test_int(s.errors, 0);
     test_int(s.count, RING_STRESS_RECORDS);
     test_assert(s.sent == s.received);
-    test_int(box_audio_ring_used(&s.ring), 0);
+    test_int((int32_t)s.ring.capacity - box_audio_ring_room(&s.ring), 0);
     box_audio_ring_fini(&s.ring);
 }

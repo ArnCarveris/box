@@ -72,12 +72,4 @@ box_audio_transport_t* box_audio_output_transport(
 uint32_t box_audio_output_serial(
     const ecs_world_t *world);
 
-/** Get the state of the output of a world.
- *
- * @param world The world
- * @return The state, BOX_AUDIO_STATE_OFF when the world has no output
- */
-box_audio_state_t box_audio_output_state(
-    const ecs_world_t *world);
-
 #endif

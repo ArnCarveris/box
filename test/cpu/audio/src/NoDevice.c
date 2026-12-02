@@ -77,7 +77,7 @@ void NoDevice_headless(void) {
     t = box_audio_output_transport(world);
     test_assert(t != NULL);
     test_int(t->kind, BOX_AUDIO_TRANSPORT_NULL);
-    test_int(box_audio_output_state(world), BOX_AUDIO_STATE_NO_DEVICE);
+    test_int(t->state(t), BOX_AUDIO_STATE_NO_DEVICE);
     test_int(no_device_errors, 0);
     test_int(no_device_warnings, 0);
     ecs_fini(world);
@@ -95,7 +95,6 @@ void NoDevice_no_audio(void) {
     test_int(box_app_run(world), 0);
 
     test_assert(box_audio_output_transport(world) == NULL);
-    test_int(box_audio_output_state(world), BOX_AUDIO_STATE_OFF);
     ecs_fini(world);
 }
 
@@ -122,11 +121,11 @@ void NoDevice_failed_open(void) {
     t = box_audio_output_transport(world);
     test_assert(t != NULL);
     test_int(t->kind, BOX_AUDIO_TRANSPORT_NULL);
-    test_int(box_audio_output_state(world), BOX_AUDIO_STATE_NO_DEVICE);
+    test_int(t->state(t), BOX_AUDIO_STATE_NO_DEVICE);
     test_bool(ecs_should_quit(world), false);
 
     box_audio_output_close(world);
-    test_int(box_audio_output_state(world), BOX_AUDIO_STATE_OFF);
+    test_assert(box_audio_output_transport(world) == NULL);
     ecs_fini(world);
 }
 

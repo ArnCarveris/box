@@ -112,7 +112,7 @@ static songfile_counts_t songfile_counts(
         .effects = box_audio_module_effects(world),
         .sounds = box_audio_module_sounds(world),
         .voices = status ? status->voices : 0,
-        .samples = box_audio_sample_count(world)
+        .samples = ecs_vec_count(&box_audio_module_get(world)->samples)
     };
 }
 
@@ -644,7 +644,7 @@ void SongFile_sound_files_wait(void) {
     test_assert(state->sequencer.stats.passes > 0);
 
     songfile_unload(world);
-    test_int(box_audio_sample_count(world), 0);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 0);
     ecs_fini(world);
 }
 

@@ -131,7 +131,7 @@ static void sample_expect_failure(
     ecs_delete(world, s);
     audio_run(world, 2);
     test_flt(audio_level(AUDIO_FRAME), 0.5f);
-    test_int(box_audio_sample_count(world), 0);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 0);
     ecs_fini(world);
 }
 
@@ -306,7 +306,7 @@ void Sample_shared(void) {
         .path = ECS_CONST_CAST(char*, SAMPLE_DIR "sine_16.wav") });
     ecs_entity_t i1 = ecs_new_w_pair(world, EcsIsA, prefab);
     ecs_entity_t i2 = ecs_new_w_pair(world, EcsIsA, prefab);
-    test_int(box_audio_sample_count(world), 1);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 1);
     test_int(box_audio_module_stats(world).decodes, 1);
 
     audio_source(world, a, 0.25f, true, 0);
@@ -331,13 +331,13 @@ void Sample_shared(void) {
     ecs_delete(world, b);
     ecs_delete(world, i1);
     audio_run(world, 3);
-    test_int(box_audio_sample_count(world), 1);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 1);
     test_int(box_audio_module_sounds(world), 1);
     test_int(ecs_singleton_get(world, AudioStatus)->voices, 0);
 
     ecs_delete(world, i2);
     audio_run(world, 3);
-    test_int(box_audio_sample_count(world), 0);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 0);
     test_int(box_audio_module_sounds(world), 0);
     ecs_fini(world);
 }
@@ -357,7 +357,7 @@ void Sample_delete_while_playing(void) {
     int32_t at = audio_tap_count;
 
     ecs_delete(world, s);
-    test_int(box_audio_sample_count(world), 0);
+    test_int(ecs_vec_count(&box_audio_module_get(world)->samples), 0);
     audio_run(world, 3);
     test_assert(audio_tap_l[at] > 0.4f);
     test_assert(audio_max_step(audio_tap_l, at, audio_tap_count) < 0.01f);

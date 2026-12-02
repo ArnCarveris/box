@@ -167,10 +167,3 @@ uint32_t box_audio_output_serial(
     return output && output->transport ? output->serial : 0;
 }
 
-box_audio_state_t box_audio_output_state(
-    const ecs_world_t *world)
-{
-    box_audio_transport_t *transport = box_audio_output_transport(world);
-
-    return transport ? transport->state(transport) : BOX_AUDIO_STATE_OFF;
-}
