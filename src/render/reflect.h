@@ -49,7 +49,7 @@ typedef struct box_reflect_probe_t {
     ecs_entity_t entity;    /**< Entity with the ReflectionProbe, 0 for the scene probe */
     box_render_reflection_probe_t data; /**< Boxes and capture point, slot when resident */
     int32_t slot;           /**< Cubemap slot, -1 when the probe is not resident */
-    bool seen;              /**< The probe exists in this frame */
+    uint32_t stamp;         /**< Extract that last saw the probe, stale ones are removed */
     bool captured;          /**< The backend reported the capture of the probe into its slot */
     bool queued;            /**< A change since that capture or the one in flight queued the
                              *   probe for a new capture */
@@ -76,7 +76,6 @@ typedef struct box_reflect_scene_t {
                              *   faded out, -1 for none */
     float fade;             /**< Weight of that previous capture, 1 until the new one is ready */
     ecs_vec_t probes;       /**< box_reflect_probe_t */
-    ecs_map_t lookup;       /**< Entity of a ReflectionProbe to its index in probes */
     int32_t scene_index;    /**< Index of the scene probe in probes, -1 for none */
     ecs_vec_t slots;        /**< uint8_t per slot, 1 while a probe has it */
     int32_t resident;       /**< Probes with a slot */

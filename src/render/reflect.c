@@ -63,6 +63,7 @@ typedef struct box_render_reflect_t {
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
+    uint32_t stamp;         /**< Count of the extracts, the stamp of the probes seen in this one */
     dvec3 origin;           /**< Render origin of the extract: the probes are kept relative to
                              *   the origin of the world and sent relative to it */
 } box_render_reflect_t;
@@ -73,6 +74,14 @@ typedef struct RenderReflect {
 } RenderReflect;
 
 static ECS_COMPONENT_DECLARE(RenderReflect);
+
+/** Private component of a ReflectionProbe with the place of its probe, added with it */
+typedef struct RenderReflectProbe {
+    ecs_entity_t scene;     /**< Scene root of the scene that holds the probe, 0 for none */
+    int32_t index;          /**< Index of the probe in the probes of that scene */
+} RenderReflectProbe;
+
+static ECS_COMPONENT_DECLARE(RenderReflectProbe);
 
 /** Find the probes of a scene.
  *
@@ -101,7 +110,6 @@ static void box_reflect_scene_init(
     ecs_vec_init_t(NULL, &s->slots, uint8_t, 0);
     ecs_vec_init_t(NULL, &s->list, box_render_reflection_probe_t, 0);
     ecs_vec_init_t(NULL, &s->sent_list, box_render_reflection_probe_t, 0);
-    ecs_map_init(&s->lookup, NULL);
     box_bake_light_record_init(&s->record);
 }
 
@@ -117,7 +125,6 @@ static void box_reflect_scene_fini(
     ecs_vec_fini_t(NULL, &s->slots, uint8_t);
     ecs_vec_fini_t(NULL, &s->list, box_render_reflection_probe_t);
     ecs_vec_fini_t(NULL, &s->sent_list, box_render_reflection_probe_t);
-    ecs_map_fini(&s->lookup);
     box_bake_light_record_fini(&s->record);
 }
 
@@ -180,30 +187,49 @@ static box_reflect_probe_t* box_reflect_add_probe(
     ecs_os_memset_t(result, 0, box_reflect_probe_t);
     result->entity = entity;
     result->slot = -1;
-    if (entity) {
-        ecs_map_insert(&s->lookup, entity, (ecs_map_val_t)index);
-    } else {
+    if (!entity) {
         s->scene_index = index;
     }
 
     return result;
 }
 
-/** Find the probe of an entity in a scene, adding it when the scene lacks it.
+/** Find the probe of an entity in a scene at the place its record names, searching the scene
+ * when the record names another place, and add it when the scene lacks it.
  *
+ * @param world The world or a stage, receives the record of an entity that lacks one
  * @param s The scene
  * @param entity Entity with the ReflectionProbe
+ * @param record The record of the entity, NULL when it got ReflectionProbe before the module
  * @return The probe, valid until the next probe is added
  */
 static box_reflect_probe_t* box_reflect_ensure_probe(
+    ecs_world_t *world,
     box_reflect_scene_t *s,
-    ecs_entity_t entity)
+    ecs_entity_t entity,
+    RenderReflectProbe *record)
 {
-    ecs_map_val_t *index = ecs_map_get(&s->lookup, entity);
+    int32_t i, count = ecs_vec_count(&s->probes);
+    box_reflect_probe_t *probes = ecs_vec_first(&s->probes);
+    box_reflect_probe_t *result = NULL;
+    if (record && record->scene == s->base.scene && record->index < count &&
+        probes[record->index].entity == entity)
+    {
+        result = &probes[record->index];
+        goto done;
+    }
 
-    return index
-        ? ecs_vec_get_t(&s->probes, box_reflect_probe_t, (int32_t)*index)
-        : box_reflect_add_probe(s, entity);
+    for (i = 0; i < count && probes[i].entity != entity; i ++) { }
+    result = i < count ? &probes[i] : box_reflect_add_probe(s, entity);
+    if (record) {
+        record->scene = s->base.scene;
+        record->index = i;
+    } else {
+        ecs_set(world, entity, RenderReflectProbe, { s->base.scene, i });
+    }
+
+done:
+    return result;
 }
 
 /** Free the slot of a probe when it has one, forgetting its capture, and for the scene probe
@@ -371,35 +397,40 @@ static bool box_reflect_admit(
     return probe->slot >= 0;
 }
 
-/** Remove the probes of a scene that no longer exist, freeing their slots; the probes that
- * remain keep theirs.
+/** Remove the probes of a scene that the extract did not see, freeing their slots; the probes
+ * that remain keep theirs, and the record of a probe that moves to another index follows it.
  *
+ * @param world The world
+ * @param r The state
  * @param s The scene
  */
 static void box_reflect_prune(
+    ecs_world_t *world,
+    const box_render_reflect_t *r,
     box_reflect_scene_t *s)
 {
     int32_t i;
     for (i = ecs_vec_count(&s->probes) - 1; i >= 0; i --) {
         box_reflect_probe_t *probe = ecs_vec_get_t(&s->probes, box_reflect_probe_t, i);
         int32_t last = ecs_vec_count(&s->probes) - 1;
-        if (probe->seen) {
+        if (probe->stamp == r->stamp) {
             continue;
         }
 
         box_reflect_evict(s, probe);
-        if (probe->entity) {
-            ecs_map_remove(&s->lookup, probe->entity);
-        } else {
+        if (!probe->entity) {
             s->scene_index = -1;
         }
 
         if (i != last) {
             *probe = *ecs_vec_get_t(&s->probes, box_reflect_probe_t, last);
-            if (probe->entity) {
-                *ecs_map_get(&s->lookup, probe->entity) = (ecs_map_val_t)i;
-            } else {
+            RenderReflectProbe *record = probe->entity
+                ? ecs_get_mut(world, probe->entity, RenderReflectProbe)
+                : NULL;
+            if (!probe->entity) {
                 s->scene_index = i;
+            } else if (record && record->scene == s->base.scene && record->index == last) {
+                record->index = i;
             }
         }
 
@@ -844,7 +875,7 @@ static void box_reflect_bakes(
                 box_reflect_queue(probe);
             }
 
-            probe->seen = true;
+            probe->stamp = r->stamp;
         }
     }
 
@@ -855,16 +886,19 @@ static void box_reflect_bakes(
  * probes that moved or resized.
  *
  * @param world The world
+ * @param stage The stage of the extract, receives the records of entities that lack one
  * @param r The state
  */
 static void box_reflect_probes(
     ecs_world_t *world,
+    ecs_world_t *stage,
     box_render_reflect_t *r)
 {
     ecs_iter_t qit = ecs_query_iter(world, r->probes);
     while (ecs_query_next(&qit)) {
         const ReflectionProbe *probes = ecs_field(&qit, ReflectionProbe, 0);
         const WorldTransform *transforms = ecs_field(&qit, WorldTransform, 1);
+        RenderReflectProbe *records = ecs_field(&qit, RenderReflectProbe, 3);
         bool spread = box_transform_spread(world, qit.table);
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
@@ -873,7 +907,8 @@ static void box_reflect_probes(
                 continue;
             }
 
-            box_reflect_probe_t *probe = box_reflect_ensure_probe(s, qit.entities[row]);
+            box_reflect_probe_t *probe = box_reflect_ensure_probe(stage, s, qit.entities[row],
+                records ? &records[row] : NULL);
             box_render_reflection_probe_t was = probe->data;
             WorldTransform buf;
             box_reflect_place(&probe->data, &probes[row],
@@ -882,7 +917,7 @@ static void box_reflect_probes(
                 box_reflect_queue(probe);
             }
 
-            probe->seen = true;
+            probe->stamp = r->stamp;
         }
     }
 }
@@ -1375,7 +1410,7 @@ static void BoxRenderExtractReflect(
     const RenderStatus *status = ecs_singleton_get(world, RenderStatus);
     box_render_gpu_device_t device;
     bool gpu = box_render_gpu_device(world, &device) && !device.failed;
-    int32_t i, j, capacity = box_reflect_capacity(world);
+    int32_t i, capacity = box_reflect_capacity(world);
     if (box_probe_scenes_begin(&r->scenes, p)) {
         for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
             box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
@@ -1385,13 +1420,7 @@ static void BoxRenderExtractReflect(
         }
     }
 
-    for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
-        box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
-        for (j = 0; j < ecs_vec_count(&s->probes); j ++) {
-            ecs_vec_get_t(&s->probes, box_reflect_probe_t, j)->seen = false;
-        }
-    }
-
+    r->stamp ++;
     if (!r->bake) {
         r->bake = box_bake_state(world);
     }
@@ -1406,14 +1435,14 @@ static void BoxRenderExtractReflect(
         r->bake->reflecting = box_probe_scenes_count(&r->scenes) != 0;
     }
 
-    box_reflect_probes(world, r);
+    box_reflect_probes(world, it->stage, r);
     box_reflect_cameras(r, p);
     box_probe_scenes_timing(&r->scenes, world, box_render_gpu_reflect_timing);
     box_reflect_captured(world, r);
     r->scenes.pending = 0;
     for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
         box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
-        box_reflect_prune(s);
+        box_reflect_prune(world, r, s);
         box_reflect_assign(r, s, capacity);
         box_reflect_invalidate(r, s);
         box_reflect_progress(r, p, s, capacity, gpu, app && app->headless, status);
@@ -1441,12 +1470,13 @@ static void box_reflect_free(
     ecs_os_free(r);
 }
 
-/** Create a query of a component, the WorldTransform of its entity when asked, and the optional
- * Scene of its entity or an ancestor.
+/** Create a query of a component, the WorldTransform of its entity when asked, the optional
+ * Scene of its entity or an ancestor, and the optional record the extract keeps on the entity.
  *
  * @param world The world
  * @param component The component
  * @param transform Whether the WorldTransform comes between them, which the entity needs
+ * @param record Private component after the Scene, 0 for none
  * @param name The name of the query entity
  * @return The query
  */
@@ -1454,6 +1484,7 @@ static ecs_query_t* box_reflect_query(
     ecs_world_t *world,
     ecs_entity_t component,
     bool transform,
+    ecs_entity_t record,
     const char *name)
 {
     ecs_query_desc_t desc = {
@@ -1477,6 +1508,12 @@ static ecs_query_t* box_reflect_query(
         .oper = EcsOptional
     };
 
+    if (record) {
+        desc.terms[scene + 1] = (ecs_term_t){
+            .id = record, .inout = EcsInOut, .oper = EcsOptional
+        };
+    }
+
     return ecs_query_init(world, &desc);
 }
 
@@ -1493,8 +1530,12 @@ void box_render_reflect_init(
     });
     ecs_vec_init_t(NULL, &r->ranks, box_reflect_rank_t, 0);
     ecs_map_init(&r->light_map, NULL);
-    r->bakes = box_reflect_query(world, ecs_id(ReflectionBake), false, "ReflectionBakes");
-    r->probes = box_reflect_query(world, ecs_id(ReflectionProbe), true, "ReflectionProbes");
+    ECS_COMPONENT_DEFINE(world, RenderReflectProbe);
+    ecs_add_pair(world, ecs_id(RenderReflectProbe), EcsOnInstantiate, EcsDontInherit);
+    box_types_status(world, ecs_id(ReflectionProbe), ecs_id(RenderReflectProbe));
+    r->bakes = box_reflect_query(world, ecs_id(ReflectionBake), false, 0, "ReflectionBakes");
+    r->probes = box_reflect_query(world, ecs_id(ReflectionProbe), true,
+        ecs_id(RenderReflectProbe), "ReflectionProbes");
 
     ECS_COMPONENT_DEFINE(world, RenderReflect);
     ecs_system(world, {
