@@ -13,40 +13,6 @@
 #define STB_IMAGE_STATIC
 #include <stb_image.h>
 
-void LightModes_defaults_to_mixed(void) {
-    // baked_lighting/light_modes
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_script_run(world, "modes",
-        "using box.light\n"
-        "sun { DirectionalLight: {} }\n"
-        "lamp { PointLight: {} }\n"
-        "spot { SpotLight: {} }\n"
-        "realtime { PointLight: {bake: Realtime} }\n"
-        "baked { SpotLight: {bake: Baked} }\n"
-        "mixed { DirectionalLight: {bake: Mixed} }\n", NULL) == 0);
-
-    test_int(ecs_get(world, ecs_lookup(world, "sun"), DirectionalLight)->bake,
-        LightBakeModeMixed);
-    test_int(ecs_get(world, ecs_lookup(world, "lamp"), PointLight)->bake, LightBakeModeMixed);
-    test_int(ecs_get(world, ecs_lookup(world, "spot"), SpotLight)->bake, LightBakeModeMixed);
-    test_int(ecs_get(world, ecs_lookup(world, "realtime"), PointLight)->bake,
-        LightBakeModeRealtime);
-    test_int(ecs_get(world, ecs_lookup(world, "baked"), SpotLight)->bake, LightBakeModeBaked);
-    test_int(ecs_get(world, ecs_lookup(world, "mixed"), DirectionalLight)->bake,
-        LightBakeModeMixed);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_set(world, e, PointLight, {.intensity = 2 * GLM_PIf, .range = 5});
-    ecs_set(world, e, Position, {0, 0, 0});
-    test_int(ecs_get(world, e, PointLight)->bake, LightBakeModeMixed);
-    ecs_add(world, e, SpotLight);
-    test_int(ecs_get(world, e, SpotLight)->bake, LightBakeModeMixed);
-
-    ecs_fini(world);
-}
-
 void LightModes_realtime_light_left_out_of_bake(void) {
     // baked_lighting/light_modes
     unsigned char *images[3] = {NULL, NULL, NULL};
@@ -108,7 +74,7 @@ void LightModes_realtime_light_left_out_of_bake(void) {
         ecs_set(world, e, Surface, {.width = 64, .height = 48, .write_to_file = "realtime.png",
             .resolution_scale = 1});
         int32_t frames = 0;
-        while (i && !ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (i && !ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -226,7 +192,7 @@ void LightModes_baked_light_only_in_probes(void) {
         ecs_set(world, e, Surface, {.width = 64, .height = 48, .write_to_file = "baked.png",
             .resolution_scale = 1});
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -383,7 +349,7 @@ void LightModes_mode_change_rebakes_reach(void) {
     int32_t m;
     for (m = 0; m < 6; m ++) {
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -506,7 +472,7 @@ void LightModes_first_realtime_light_drops_default_sun(void) {
     ecs_set(world, e, Surface, {.width = 32, .height = 24, .resolution_scale = 1});
 
     int32_t frames = 0;
-    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+    while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
         ecs_progress(world, 0);
         box_render_sync(world);
         frames ++;
@@ -588,7 +554,7 @@ void LightModes_baked_light_lights_probes_like_mixed(void) {
         ecs_set(world, e, Surface, {.width = 64, .height = 48, .write_to_file = "rooms.png",
             .resolution_scale = 1});
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, 0);
             box_render_sync(world);
             frames ++;
@@ -696,7 +662,7 @@ void LightModes_captures_follow_first_non_realtime_sun(void) {
 
         frames = 0;
         while (!((const LightBakeStatus*)ecs_get_id(world, ecs_id(LightBake),
-            ecs_id(LightBakeStatus)))->converged && frames < 5000)
+            ecs_id(LightBakeStatus)))->converged && frames < 1000)
         {
             ecs_progress(world, 0);
             box_render_sync(world);

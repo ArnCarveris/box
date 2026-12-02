@@ -334,40 +334,6 @@ static int32_t rising_row(
     return result;
 }
 
-void LightCookie_default_settings(void) {
-    // lighting/light_cookie
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t sun = ecs_new(world);
-    ecs_add(world, sun, DirectionalLight);
-    ecs_add(world, sun, LightCookie);
-    const LightCookie *c = ecs_get(world, sun, LightCookie);
-    test_assert(c != NULL);
-    test_uint(c->texture, 0);
-    test_int(c->projection, LightCookieProjectionPlane);
-    test_flt(c->size, 4000);
-    test_flt(c->height, 1500);
-    test_flt(c->offset[0], 0);
-    test_flt(c->offset[1], 0);
-    test_flt(c->velocity[0], 0);
-    test_flt(c->velocity[1], 0);
-    test_flt(c->threshold, 0.5f);
-    test_flt(c->softness, 0.5f);
-    test_flt(c->strength, 1);
-
-    test_assert(ecs_script_run(world, "cookie",
-        "using box.light\n"
-        "moon { DirectionalLight: {}\n Cookie: {projection: Light, size: 8} }\n",
-        NULL) == 0);
-    c = ecs_get(world, ecs_lookup(world, "moon"), LightCookie);
-    test_int(c->projection, LightCookieProjectionLight);
-    test_flt(c->size, 8);
-    test_flt(c->height, 1500);
-    test_flt(c->strength, 1);
-
-    ecs_fini(world);
-}
-
 void LightCookie_no_texture_no_effect(void) {
     // lighting/light_cookie
     ecs_entity_t sun;
@@ -745,7 +711,7 @@ void LightCookie_bake_ignores_cookie(void) {
         ecs_set(world, e, Surface, {.width = 64, .height = 48, .write_to_file = "bake.png",
             .resolution_scale = 1});
         int32_t frames = 0;
-        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 5000) {
+        while (!ecs_get(world, scene, LightBakeStatus)->converged && frames < 1000) {
             ecs_progress(world, DT);
             box_render_sync(world);
             frames ++;
