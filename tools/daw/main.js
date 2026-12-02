@@ -150,32 +150,11 @@ function updatePosition() {
   T.pos.title = `${pos.toFixed(2)} beats`;
 }
 
-const appSel = () => document.getElementById("app-select");
-
-function updateApps(hosts) {
-  const sel = appSel();
-  const cur = DAW.host;
-  const list = hosts.slice();
-  if (cur && !list.some((h) => h.host === cur)) list.push({ host: cur, name: undefined, port: cur.split(":")[1], gone: true });
-  sel.textContent = "";
-  if (!list.length) sel.appendChild(UI.el("option", { value: "" }, "no apps found"));
-  for (const h of list) {
-    sel.appendChild(UI.el("option", { value: h.host }, `${h.name || "flecs app"} :${h.port}${h.gone ? " (gone)" : ""}`));
-  }
-  sel.value = cur || "";
-  if (!cur && hosts.length) {
-    const saved = localStorage.getItem("daw.host");
-    const pick = hosts.find((h) => h.host === saved) || hosts[0];
-    DAW.connect(pick.host);
-    sel.value = pick.host;
-  }
-}
-
 function updateDot() {
-  const dot = document.getElementById("conn-dot");
-  dot.className = "dot " + (!DAW.conn ? "" : !DAW.connected ? "wait" : DAW.hasAudio ? "ok" : "bad");
-  dot.title = !DAW.conn ? "not connected" : !DAW.connected ? "connecting" : DAW.hasAudio ? "connected" : "no box.audio";
+  BoxLayout.updateDot(DAW, DAW.hasAudio, "no box.audio");
 }
+
+let updateApps = null;
 
 function setupLayout() {
   document.querySelectorAll("#tabs button").forEach((b) => {
@@ -191,38 +170,8 @@ function setupLayout() {
     DAW.view = saved;
     document.querySelectorAll("#tabs button").forEach((x) => x.classList.toggle("active", x.dataset.view === saved));
   }
-  const grip = document.getElementById("side-grip");
-  const sideW = localStorage.getItem("daw.side.w");
-  if (sideW) document.body.style.setProperty("--side-w", sideW + "px");
-  grip.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    grip.setPointerCapture(e.pointerId);
-    grip.classList.add("active");
-    const startX = e.clientX, startW = document.getElementById("detail").offsetWidth;
-    const move = (ev) => {
-      const w = Math.max(280, Math.min(window.innerWidth * 0.7, startW + startX - ev.clientX));
-      document.body.style.setProperty("--side-w", w + "px");
-      localStorage.setItem("daw.side.w", Math.round(w));
-    };
-    const up = () => {
-      grip.classList.remove("active");
-      grip.removeEventListener("pointermove", move);
-      grip.removeEventListener("pointerup", up);
-    };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up);
-  });
-  appSel().addEventListener("change", () => { if (appSel().value) DAW.connect(appSel().value); });
-  const hostInput = document.getElementById("app-host");
-  hostInput.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter" && hostInput.value.trim()) {
-      DAW.connect(flecs.normalizeHost(hostInput.value));
-      hostInput.value = "";
-      hostInput.blur();
-      if (DAW.discovery) DAW.discovery.scan();
-    }
-  });
+  BoxLayout.sideGrip("daw");
+  updateApps = BoxLayout.appPicker(DAW, "daw");
   document.addEventListener("keydown", (e) => {
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "SELECT")) return;

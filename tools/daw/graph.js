@@ -1,12 +1,24 @@
 "use strict";
 
 const G = window.G = {
-  zoom: parseFloat(localStorage.getItem("daw.graph.zoom") || "1"),
   edgeEls: [],
   picked: new Set()
 };
 
 const GPAD = 24, GCOLW = 260, GNODEW = 184, GGAP = 16, GHEAD = 36, GCHIP = 18;
+
+BoxGraph(G, {
+  app: DAW, zoomKey: "daw.graph.zoom", minZoom: 0.3, nodeW: GNODEW, pad: GPAD,
+  nodeSel: ".gnode", marqueeIgnore: ".gnode",
+  visible: () => G.focus ? G.reachable(G.focus) : null,
+  render: () => V.renderAll(),
+  onDragged: () => {
+    if (!G.custom) {
+      G.custom = true;
+      G.applyFocus();
+    }
+  }
+});
 
 const KIND_RANK = { sound: 0, clip: 1, instrument: 2, source: 3, modulator: 4, macro: 5, track: 6, bus: 7, effect: 8, master: 9 };
 
@@ -331,13 +343,6 @@ G.posKey = () => {
   return "daw.graph.pos:" + (song && song.file ? song.file : DAW.host || "");
 };
 
-G.loadPos = () => JSON.parse(localStorage.getItem(G.posKey()) || "{}");
-
-G.savePos = (pos) => {
-  if (Object.keys(pos).length) localStorage.setItem(G.posKey(), JSON.stringify(pos));
-  else localStorage.removeItem(G.posKey());
-};
-
 G.reachable = (id) => {
   const m = G.cur;
   const seen = new Set([id]);
@@ -378,11 +383,6 @@ G.applyFocus = () => {
   }
 };
 
-G.applyPicked = () => {
-  for (const id of [...G.picked]) if (!G.cur.nodes.has(id)) G.picked.delete(id);
-  document.querySelectorAll(".gnode").forEach((el) => el.classList.toggle("picked", G.picked.has(el.dataset.id)));
-};
-
 G.togglePick = (n) => {
   if (G.picked.has(n.id)) G.picked.delete(n.id);
   else G.picked.add(n.id);
@@ -420,157 +420,6 @@ G.drawEdges = () => {
       p.el.setAttribute("d", sh.d);
     }
   }
-};
-
-G.bounds = () => {
-  let w = 0, h = 0;
-  for (const n of G.cur.nodes.values()) {
-    w = Math.max(w, n.x + GNODEW + GPAD);
-    h = Math.max(h, n.y + n.h + GPAD);
-  }
-  return { w, h };
-};
-
-G.resize = () => {
-  G.size = G.bounds();
-  const canvas = document.querySelector(".graph-canvas");
-  const svg = document.querySelector(".gedges");
-  if (!canvas || !svg) return;
-  canvas.style.width = G.size.w + "px";
-  canvas.style.height = G.size.h + "px";
-  svg.setAttribute("width", G.size.w);
-  svg.setAttribute("height", G.size.h);
-  G.setZoom(G.zoom);
-};
-
-G.autoArrange = () => {
-  G.savePos({});
-  V.renderAll();
-};
-
-G.drag = (n, el, ev) => {
-  if (ev.button !== 0) return;
-  const sx = ev.clientX, sy = ev.clientY;
-  const group = (G.picked.has(n.id) ? [...G.picked] : [n.id]).map((id) => G.cur.nodes.get(id))
-    .map((g) => ({ n: g, el: document.querySelector(`.gnode[data-id="${CSS.escape(g.id)}"]`), x: g.x, y: g.y }))
-    .filter((g) => g.el);
-  const minDx = -Math.min(...group.map((g) => g.x)), minDy = -Math.min(...group.map((g) => g.y));
-  let moving = false;
-  const move = (e) => {
-    const dx = (e.clientX - sx) / G.zoom, dy = (e.clientY - sy) / G.zoom;
-    if (!moving) {
-      if (Math.abs(dx) + Math.abs(dy) < 4) return;
-      moving = true;
-      DAW.dragging++;
-      el.setPointerCapture(e.pointerId);
-      for (const g of group) g.el.classList.add("dragging");
-    }
-    const ox = Math.round(Math.max(minDx, dx)), oy = Math.round(Math.max(minDy, dy));
-    for (const g of group) {
-      g.n.x = g.x + ox;
-      g.n.y = g.y + oy;
-      g.el.style.left = g.n.x + "px";
-      g.el.style.top = g.n.y + "px";
-    }
-    G.drawEdges();
-    G.resize();
-  };
-  const up = () => {
-    el.removeEventListener("pointermove", move);
-    el.removeEventListener("pointerup", up);
-    el.removeEventListener("pointercancel", up);
-    if (!moving) return;
-    for (const g of group) g.el.classList.remove("dragging");
-    DAW.dragging--;
-    G.justDragged = true;
-    setTimeout(() => { G.justDragged = false; }, 0);
-    const pos = G.loadPos();
-    for (const g of group) pos[g.n.id] = [g.n.x, g.n.y];
-    G.savePos(pos);
-    if (!G.custom) {
-      G.custom = true;
-      G.applyFocus();
-    }
-  };
-  el.addEventListener("pointermove", move);
-  el.addEventListener("pointerup", up);
-  el.addEventListener("pointercancel", up);
-};
-
-G.setZoom = (z, keep) => {
-  const scroller = document.querySelector(".graph");
-  const old = G.zoom;
-  G.zoom = Math.max(0.3, Math.min(2, z));
-  localStorage.setItem("daw.graph.zoom", G.zoom);
-  const sizer = document.querySelector(".graph-sizer");
-  const canvas = document.querySelector(".graph-canvas");
-  if (!sizer || !canvas) return;
-  sizer.style.width = G.size.w * G.zoom + "px";
-  sizer.style.height = G.size.h * G.zoom + "px";
-  canvas.style.transform = `scale(${G.zoom})`;
-  if (keep && scroller) {
-    const k = G.zoom / old;
-    scroller.scrollLeft = (scroller.scrollLeft + keep.x) * k - keep.x;
-    scroller.scrollTop = (scroller.scrollTop + keep.y) * k - keep.y;
-  }
-};
-
-G.fit = () => {
-  const scroller = document.querySelector(".graph");
-  if (!scroller || !G.size) return;
-  const vis = G.focus ? G.reachable(G.focus) : null;
-  const list = [...G.cur.nodes.values()].filter((n) => !vis || vis.has(n.id));
-  if (!list.length) return;
-  const x0 = Math.min(...list.map((n) => n.x)) - GPAD, y0 = Math.min(...list.map((n) => n.y)) - GPAD;
-  const x1 = Math.max(...list.map((n) => n.x + GNODEW)) + GPAD, y1 = Math.max(...list.map((n) => n.y + n.h)) + GPAD;
-  G.setZoom(Math.min(1, (scroller.clientWidth - 10) / (x1 - x0), (scroller.clientHeight - 10) / (y1 - y0)));
-  scroller.scrollLeft = x0 * G.zoom;
-  scroller.scrollTop = y0 * G.zoom;
-};
-
-G.marquee = (scroller, canvas, ev) => {
-  if (ev.button !== 0 || ev.target.closest(".gnode")) return;
-  const sr = scroller.getBoundingClientRect();
-  if (ev.clientX - sr.left >= scroller.clientWidth || ev.clientY - sr.top >= scroller.clientHeight) return;
-  const toCanvas = (e) => {
-    const r = canvas.getBoundingClientRect();
-    return { x: (e.clientX - r.left) / G.zoom, y: (e.clientY - r.top) / G.zoom };
-  };
-  const a = toCanvas(ev);
-  const base = ev.shiftKey || ev.metaKey || ev.ctrlKey ? new Set(G.picked) : new Set();
-  let box = null;
-  const move = (e) => {
-    if (!box) {
-      if (Math.abs(e.clientX - ev.clientX) + Math.abs(e.clientY - ev.clientY) < 4) return;
-      box = UI.el("div", { class: "gmarquee" });
-      canvas.appendChild(box);
-      scroller.setPointerCapture(e.pointerId);
-      DAW.dragging++;
-    }
-    const b = toCanvas(e);
-    const x0 = Math.min(a.x, b.x), y0 = Math.min(a.y, b.y), x1 = Math.max(a.x, b.x), y1 = Math.max(a.y, b.y);
-    Object.assign(box.style, { left: x0 + "px", top: y0 + "px", width: x1 - x0 + "px", height: y1 - y0 + "px" });
-    const vis = G.focus ? G.reachable(G.focus) : null;
-    G.picked = new Set(base);
-    for (const n of G.cur.nodes.values()) {
-      if (vis && !vis.has(n.id)) continue;
-      if (n.x < x1 && n.x + GNODEW > x0 && n.y < y1 && n.y + n.h > y0) G.picked.add(n.id);
-    }
-    G.applyPicked();
-  };
-  const up = () => {
-    scroller.removeEventListener("pointermove", move);
-    scroller.removeEventListener("pointerup", up);
-    scroller.removeEventListener("pointercancel", up);
-    if (!box) return;
-    box.remove();
-    DAW.dragging--;
-    G.justDragged = true;
-    setTimeout(() => { G.justDragged = false; }, 0);
-  };
-  scroller.addEventListener("pointermove", move);
-  scroller.addEventListener("pointerup", up);
-  scroller.addEventListener("pointercancel", up);
 };
 
 G.render = (root) => {

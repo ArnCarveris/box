@@ -1,8 +1,8 @@
 "use strict";
 
 // Connection to a box app over the flecs REST API: polls the node kinds, texture graphs, nodes,
-// previews and statistics, writes components coalesced per entity and component (as DAW.write
-// in tools/daw/core.js) and keeps graph.Preview on the nodes the graph view shows.
+// previews and statistics, writes components through tools/common/rest.js and keeps
+// graph.Preview on the nodes the graph view shows.
 
 const TEX = TGM.TEX;
 
@@ -32,19 +32,6 @@ const TG = window.TG = {
   deleting: new Set()
 };
 
-TG.on = (fn) => TG.listeners.push(fn);
-TG.emit = (what, arg) => { for (const fn of TG.listeners) fn(what, arg); };
-
-TG.toast = (msg, err) => {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.className = "show" + (err ? " err" : "");
-  clearTimeout(TG.toastTimer);
-  TG.toastTimer = setTimeout(() => { el.className = ""; }, err ? 5000 : 2200);
-};
-
-TG.clone = (v) => v === undefined ? v : JSON.parse(JSON.stringify(v));
-
 const pathOf = (r) => r.parent ? r.parent + "." + r.name : r.name;
 
 function query(expr, params) {
@@ -53,25 +40,6 @@ function query(expr, params) {
     if (!conn) { reject("no connection"); return; }
     conn.query(expr, Object.assign({ values: true }, params || {}), (r) => resolve(r), (e) => reject(e));
   });
-}
-
-TG.request = (method, path, params) => new Promise((resolve, reject) => {
-  const conn = TG.conn;
-  if (!conn) { reject("no connection"); return; }
-  conn._.request(conn, method, path, params || {},
-    (msg) => resolve(msg),
-    (msg) => {
-      let text = msg;
-      try { text = JSON.parse(msg).error || msg; } catch (e) { }
-      reject(text);
-    });
-});
-
-TG.entityPath = (path) => TG.conn._.escapePath(path);
-
-function getComponent(comp) {
-  return TG.request("GET", "component/" + TG.entityPath(comp), { component: comp })
-    .then((msg) => { try { return JSON.parse(msg); } catch (e) { return undefined; } }, () => undefined);
 }
 
 TG.valueOf = (path, comp) => {
@@ -87,60 +55,7 @@ function applyLocal(path, comp, partial) {
   if (t && comp === TEX + "Graph" && t.graph) Object.assign(t.graph, TG.clone(partial));
 }
 
-TG.write = (path, comp, partial) => {
-  if (!TG.conn || !path) return;
-  const key = path + "|" + comp;
-  let w = TG.pending[key];
-  if (!w) w = TG.pending[key] = { path, comp, value: {}, recent: {}, inflight: false, t: 0 };
-  Object.assign(w.value, TG.clone(partial));
-  Object.assign(w.recent, TG.clone(partial));
-  w.t = performance.now();
-  applyLocal(path, comp, partial);
-  flush(w);
-};
-
-function flush(w) {
-  if (w.inflight || !Object.keys(w.value).length) return;
-  const v = w.value;
-  w.value = {};
-  w.inflight = true;
-  const epoch = TG.epoch;
-  TG.request("PUT", "component/" + TG.entityPath(w.path), {
-    component: w.comp,
-    value: encodeURIComponent(JSON.stringify(v))
-  }).then(() => {
-    w.inflight = false;
-    w.t = performance.now();
-    if (epoch === TG.epoch) flush(w);
-  }, (err) => {
-    w.inflight = false;
-    TG.toast(`set ${TGM.short(w.comp)} on ${w.path} failed:\n${err}`, true);
-    if (epoch === TG.epoch) flush(w);
-  });
-}
-
-function overlayPending() {
-  const now = performance.now();
-  for (const key in TG.pending) {
-    const w = TG.pending[key];
-    if (!w.inflight && now - w.t > 700 && !Object.keys(w.value).length) {
-      delete TG.pending[key];
-      continue;
-    }
-    applyLocal(w.path, w.comp, w.recent);
-  }
-}
-
-TG.isPending = (path, comp) => {
-  const w = TG.pending[path + "|" + comp];
-  return !!w && (w.inflight || performance.now() - w.t < 700);
-};
-
-TG.add = (path, comp, value) => TG.request("PUT", "component/" + TG.entityPath(path),
-  value === undefined ? { component: comp } : { component: comp, value: encodeURIComponent(JSON.stringify(value)) });
-TG.removeComp = (path, comp) => TG.request("DELETE", "component/" + TG.entityPath(path), { component: comp });
-TG.create = (path) => TG.request("PUT", "entity/" + TG.entityPath(path), {});
-TG.del = (path) => TG.request("DELETE", "entity/" + TG.entityPath(path), {});
+BoxRest(TG, { apply: applyLocal, short: TGM.short });
 
 function signature() {
   const parts = [TG.tex || ""];
@@ -241,7 +156,7 @@ async function pollStructure(epoch) {
       const kinds = await pollKinds(needTypes);
       if (epoch !== TG.epoch) return;
       const [textures, nodes, stats] = await Promise.all([
-        pollTextures(needTypes), pollNodes(kinds, needTypes), getComponent(TEX + "graph.Stats"),
+        pollTextures(needTypes), pollNodes(kinds, needTypes), TG.getComponent(TEX + "graph.Stats"),
         pollDefaults(kinds)
       ]);
       if (epoch !== TG.epoch) return;
@@ -255,7 +170,7 @@ async function pollStructure(epoch) {
         TG.statsTime = performance.now();
       }
       TG.typesDirty = Object.keys(kinds).some((c) => !TG.types[c]) || !TG.types[TEX + "Graph"];
-      overlayPending();
+      TG.overlayPending();
       if (TG.tex && !TG.textures[TG.tex]) TG.tex = null;
       if (!TG.tex) {
         const first = Object.keys(TG.textures).sort()[0];

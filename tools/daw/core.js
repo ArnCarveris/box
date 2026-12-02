@@ -66,19 +66,6 @@ DAW.isNone = (ref) => !ref || ref === "#0" || ref === 0;
 DAW.hidden = (comp) => /State$/.test(comp) || /^flecs\./.test(comp) ||
   ["box.audio.Voice", "box.audio.SoundId", "box.audio.synth.State"].includes(comp);
 
-DAW.on = (fn) => DAW.listeners.push(fn);
-DAW.emit = (what) => { for (const fn of DAW.listeners) fn(what); };
-
-DAW.toast = (msg, err) => {
-  const el = document.getElementById("toast");
-  el.textContent = msg;
-  el.className = "show" + (err ? " err" : "");
-  clearTimeout(DAW.toastTimer);
-  DAW.toastTimer = setTimeout(() => { el.className = ""; }, err ? 5000 : 2200);
-};
-
-DAW.clone = (v) => v === undefined ? v : JSON.parse(JSON.stringify(v));
-
 DAW.isEffect = (rec) => {
   if (!rec) return false;
   return Object.keys(rec.comps).some((c) => DAW.effectComp(c));
@@ -137,6 +124,15 @@ DAW.kindOf = (rec) => {
   return "entity";
 };
 
+function applyLocal(path, comp, partial) {
+  const rec = DAW.ents[path];
+  if (rec && rec.comps[comp]) Object.assign(rec.comps[comp], DAW.clone(partial));
+  const single = DAW.short(comp);
+  if (path === A + single && DAW.single[single]) Object.assign(DAW.single[single], DAW.clone(partial));
+}
+
+BoxRest(DAW, { apply: applyLocal, short: DAW.short });
+
 DAW.color = (name) => {
   let h = 0;
   for (const c of name || "") h = (h * 31 + c.charCodeAt(0)) >>> 0;
@@ -153,92 +149,6 @@ function query(expr, params) {
   });
 }
 
-function getComponent(short) {
-  return new Promise((resolve) => {
-    const conn = DAW.conn;
-    if (!conn) { resolve(undefined); return; }
-    conn._.request(conn, "GET", "component/" + conn._.escapePath(A + short),
-      { component: A + short },
-      (msg) => { try { resolve(JSON.parse(msg)); } catch (e) { resolve(undefined); } },
-      () => resolve(undefined));
-  });
-}
-
-DAW.request = (method, path, params) => new Promise((resolve, reject) => {
-  const conn = DAW.conn;
-  if (!conn) { reject("no connection"); return; }
-  conn._.request(conn, method, path, params || {},
-    (msg) => resolve(msg),
-    (msg) => {
-      let text = msg;
-      try { text = JSON.parse(msg).error || msg; } catch (e) { }
-      reject(text);
-    });
-});
-
-DAW.entityPath = (path) => DAW.conn._.escapePath(path);
-
-DAW.write = (path, comp, partial) => {
-  if (!DAW.conn || !path) return;
-  const key = path + "|" + comp;
-  let w = DAW.pending[key];
-  if (!w) w = DAW.pending[key] = { path, comp, value: {}, recent: {}, inflight: false, t: 0 };
-  Object.assign(w.value, DAW.clone(partial));
-  Object.assign(w.recent, DAW.clone(partial));
-  w.t = performance.now();
-  const rec = DAW.ents[path];
-  if (rec && rec.comps[comp]) Object.assign(rec.comps[comp], DAW.clone(partial));
-  const single = DAW.short(comp);
-  if (path === A + single && DAW.single[single]) Object.assign(DAW.single[single], DAW.clone(partial));
-  flush(w);
-};
-
-function flush(w) {
-  if (w.inflight || !Object.keys(w.value).length) return;
-  const v = w.value;
-  w.value = {};
-  w.inflight = true;
-  const epoch = DAW.epoch;
-  DAW.request("PUT", "component/" + DAW.entityPath(w.path), {
-    component: w.comp,
-    value: encodeURIComponent(JSON.stringify(v))
-  }).then(() => {
-    w.inflight = false;
-    w.t = performance.now();
-    if (epoch === DAW.epoch) flush(w);
-  }, (err) => {
-    w.inflight = false;
-    DAW.toast(`set ${DAW.short(w.comp)} on ${w.path} failed:\n${err}`, true);
-    if (epoch === DAW.epoch) flush(w);
-  });
-}
-
-function overlayPending() {
-  const now = performance.now();
-  for (const key in DAW.pending) {
-    const w = DAW.pending[key];
-    if (!w.inflight && now - w.t > 700 && !Object.keys(w.value).length) {
-      delete DAW.pending[key];
-      continue;
-    }
-    const rec = DAW.ents[w.path];
-    if (rec && rec.comps[w.comp]) Object.assign(rec.comps[w.comp], DAW.clone(w.recent));
-    const single = DAW.short(w.comp);
-    if (w.path === A + single && DAW.single[single]) {
-      Object.assign(DAW.single[single], DAW.clone(w.recent));
-    }
-  }
-}
-
-DAW.isPending = (path, comp) => {
-  const w = DAW.pending[path + "|" + comp];
-  return !!w && (w.inflight || performance.now() - w.t < 700);
-};
-
-DAW.add = (path, comp) => DAW.request("PUT", "component/" + DAW.entityPath(path), { component: comp });
-DAW.removeComp = (path, comp) => DAW.request("DELETE", "component/" + DAW.entityPath(path), { component: comp });
-DAW.create = (path) => DAW.request("PUT", "entity/" + DAW.entityPath(path), {});
-DAW.del = (path) => DAW.request("DELETE", "entity/" + DAW.entityPath(path), {});
 DAW.enable = (path, on) => DAW.request("PUT", "toggle/" + DAW.entityPath(path), { enable: !!on });
 
 DAW.uniqueName = (parent, base) => {
@@ -306,7 +216,7 @@ async function pollStructure(epoch) {
         type_info: needTypes && q.values !== false
       }).catch((e) => ({ error: e }))));
       if (epoch !== DAW.epoch) return;
-      const singles = await Promise.all(SINGLETONS.map((s) => getComponent(s)));
+      const singles = await Promise.all(SINGLETONS.map((s) => DAW.getComponent(A + s)));
       if (epoch !== DAW.epoch) return;
       replies.forEach((r) => {
         if (r.error) return;
@@ -321,7 +231,7 @@ async function pollStructure(epoch) {
       DAW.ents = ents;
       DAW.typesDirty = Object.values(ents).some((r) =>
         Object.keys(r.comps).some((c) => r.comps[c] !== null && !DAW.types[c] && !DAW.hidden(c)));
-      overlayPending();
+      DAW.overlayPending();
       ensureMeters();
       const sig = signature();
       const changed = sig !== DAW.sig;
@@ -353,7 +263,7 @@ async function pollFast(epoch) {
       const [meters, transport] = await Promise.all([
         new Promise((resolve) => DAW.conn.query(A + "Meter", { values: true },
           (r) => resolve(r), () => resolve(null))),
-        getComponent("Transport")
+        DAW.getComponent(A + "Transport")
       ]);
       if (epoch !== DAW.epoch) return;
       if (meters && meters.results) {
@@ -386,7 +296,7 @@ async function pollFast(epoch) {
 async function pollStatus(epoch) {
   if (epoch !== DAW.epoch) return;
   if (DAW.connected) {
-    const status = await getComponent("Status");
+    const status = await DAW.getComponent(A + "Status");
     if (epoch !== DAW.epoch) return;
     DAW.single.Status = status;
     DAW.emit("status");

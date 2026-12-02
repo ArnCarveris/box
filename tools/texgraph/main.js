@@ -1,35 +1,12 @@
 "use strict";
 
-// The top bar (app discovery and the connection dot as in tools/daw/main.js, the texture
+// The top bar (app discovery and the connection dot from tools/common/layout.js, the texture
 // picker and the script export), the statistics bar and the wiring of the views to TG events.
 
 const T = {};
 
-const appSel = () => document.getElementById("app-select");
-
-function updateApps(hosts) {
-  const sel = appSel();
-  const cur = TG.host;
-  const list = hosts.slice();
-  if (cur && !list.some((h) => h.host === cur)) list.push({ host: cur, name: undefined, port: cur.split(":")[1], gone: true });
-  sel.textContent = "";
-  if (!list.length) sel.appendChild(G.el("option", { value: "" }, "no apps found"));
-  for (const h of list) {
-    sel.appendChild(G.el("option", { value: h.host }, `${h.name || "flecs app"} :${h.port}${h.gone ? " (gone)" : ""}`));
-  }
-  sel.value = cur || "";
-  if (!cur && hosts.length) {
-    const saved = localStorage.getItem("texgraph.host");
-    const pick = hosts.find((h) => h.host === saved) || hosts[0];
-    TG.connect(pick.host);
-    sel.value = pick.host;
-  }
-}
-
 function updateDot() {
-  const dot = document.getElementById("conn-dot");
-  dot.className = "dot " + (!TG.conn ? "" : !TG.connected ? "wait" : TG.hasTexture ? "ok" : "bad");
-  dot.title = !TG.conn ? "not connected" : !TG.connected ? "connecting" : TG.hasTexture ? "connected" : "no box.texture";
+  BoxLayout.updateDot(TG, TG.hasTexture, "no box.texture");
 }
 
 function updateTextures() {
@@ -87,40 +64,11 @@ function buildTopbar() {
   T.stats = document.getElementById("stats");
 }
 
+let updateApps = null;
+
 function setupLayout() {
-  const grip = document.getElementById("side-grip");
-  const sideW = localStorage.getItem("texgraph.side.w");
-  if (sideW) document.body.style.setProperty("--side-w", sideW + "px");
-  grip.addEventListener("pointerdown", (e) => {
-    e.preventDefault();
-    grip.setPointerCapture(e.pointerId);
-    grip.classList.add("active");
-    const startX = e.clientX, startW = document.getElementById("detail").offsetWidth;
-    const move = (ev) => {
-      const w = Math.max(280, Math.min(window.innerWidth * 0.7, startW + startX - ev.clientX));
-      document.body.style.setProperty("--side-w", w + "px");
-      localStorage.setItem("texgraph.side.w", Math.round(w));
-    };
-    const up = () => {
-      grip.classList.remove("active");
-      grip.removeEventListener("pointermove", move);
-      grip.removeEventListener("pointerup", up);
-      G.schedulePreviews();
-    };
-    grip.addEventListener("pointermove", move);
-    grip.addEventListener("pointerup", up);
-  });
-  appSel().addEventListener("change", () => { if (appSel().value) TG.connect(appSel().value); });
-  const hostInput = document.getElementById("app-host");
-  hostInput.addEventListener("keydown", (e) => {
-    e.stopPropagation();
-    if (e.key === "Enter" && hostInput.value.trim()) {
-      TG.connect(flecs.normalizeHost(hostInput.value));
-      hostInput.value = "";
-      hostInput.blur();
-      if (TG.discovery) TG.discovery.scan();
-    }
-  });
+  BoxLayout.sideGrip("texgraph", () => G.schedulePreviews());
+  updateApps = BoxLayout.appPicker(TG, "texgraph");
   document.addEventListener("keydown", (e) => {
     const t = e.target;
     if (t && (t.tagName === "INPUT" || t.tagName === "SELECT" || t.tagName === "TEXTAREA")) return;
