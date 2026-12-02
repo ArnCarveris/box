@@ -169,73 +169,39 @@ static const CullStatus* range_status(
     return result;
 }
 
-void DrawRange_beyond_far_not_drawn(void) {
+void DrawRange_ranges_draw_wall(void) {
     ecs_world_t *world = range_world();
     range_view(world, (LodSettings){0});
     ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
-    ecs_set(world, wall, DrawRange, {.far_ = 8});
-    unsigned char *px = range_capture(world, "range_far.png");
-    test_int(range_count(px, 7), 0);
-    test_int(range_count(px, 0), RANGE_SIZE * RANGE_SIZE);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
+    int32_t all = RANGE_SIZE * RANGE_SIZE;
+    struct {
+        DrawRange range;
+        int32_t min_percent;
+        int32_t max_percent;
+    } cases[] = {
+        {{.far_ = 8}, 0, 0},
+        {{.near_ = 5, .far_ = 20, .fade = 2}, 100, 100},
+        {{.near_ = 15, .fade = 2}, 0, 0},
+        {{.far_ = 9, .fade = 2}, 15, 35},
+        {{.near_ = 9, .fade = 2}, 65, 85}
+    };
 
-void DrawRange_inside_range_drawn(void) {
-    ecs_world_t *world = range_world();
-    range_view(world, (LodSettings){0});
-    ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
-    ecs_set(world, wall, DrawRange, {.near_ = 5, .far_ = 20, .fade = 2});
-    unsigned char *px = range_capture(world, "range_inside.png");
-    test_int(range_count(px, 7), RANGE_SIZE * RANGE_SIZE);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
+    int32_t i;
+    for (i = 0; i < 5; i ++) {
+        ecs_set_ptr(world, wall, DrawRange, &cases[i].range);
+        unsigned char *px = range_capture(world, "range.png");
+        int32_t lit = range_count(px, 7);
+        test_int(lit + range_count(px, 0), all);
+        if (cases[i].min_percent == cases[i].max_percent) {
+            test_int(lit, all * cases[i].min_percent / 100);
+        } else {
+            test_assert(lit > all * cases[i].min_percent / 100);
+            test_assert(lit < all * cases[i].max_percent / 100);
+        }
 
-void DrawRange_nearer_than_near_not_drawn(void) {
-    ecs_world_t *world = range_world();
-    range_view(world, (LodSettings){0});
-    ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
-    ecs_set(world, wall, DrawRange, {.near_ = 15, .fade = 2});
-    unsigned char *px = range_capture(world, "range_near.png");
-    test_int(range_count(px, 7), 0);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
+        stbi_image_free(px);
+    }
 
-void DrawRange_fade_out_band_draws_share(void) {
-    ecs_world_t *world = range_world();
-    range_view(world, (LodSettings){0});
-    ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
-    ecs_set(world, wall, DrawRange, {.far_ = 9, .fade = 2});
-    unsigned char *px = range_capture(world, "range_fade_out.png");
-    int32_t lit = range_count(px, 7);
-    int32_t dark = range_count(px, 0);
-    test_int(lit + dark, RANGE_SIZE * RANGE_SIZE);
-    test_assert(lit > RANGE_SIZE * RANGE_SIZE * 15 / 100);
-    test_assert(lit < RANGE_SIZE * RANGE_SIZE * 35 / 100);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void DrawRange_fade_in_band_draws_share(void) {
-    ecs_world_t *world = range_world();
-    range_view(world, (LodSettings){0});
-    ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
-    ecs_set(world, wall, DrawRange, {.near_ = 9, .fade = 2});
-    unsigned char *px = range_capture(world, "range_fade_in.png");
-    int32_t lit = range_count(px, 7);
-    test_int(lit + range_count(px, 0), RANGE_SIZE * RANGE_SIZE);
-    test_assert(lit > RANGE_SIZE * RANGE_SIZE * 65 / 100);
-    test_assert(lit < RANGE_SIZE * RANGE_SIZE * 85 / 100);
-    stbi_image_free(px);
-    ecs_fini(world);
-}
-
-void DrawRange_fade_is_stable(void) {
-    ecs_world_t *world = range_world();
-    range_view(world, (LodSettings){0});
-    ecs_entity_t wall = range_wall(world, -10, (Rgb){255, 255, 255});
     ecs_set(world, wall, DrawRange, {.far_ = 10, .fade = 2});
     unsigned char *a = range_capture(world, "range_stable_a.png");
     unsigned char *b = range_capture(world, "range_stable_b.png");
@@ -451,18 +417,7 @@ void DrawRange_with_levels_of_detail(void) {
     ecs_fini(world);
 }
 
-/** Create a world lit straight down by a sun, without ambient light, with a white floor on
- * y = 0 seen from 10 units above, and a slab 5 units above x = -3 out of the image whose shadow
- * falls on column 15; column 48 stays lit. The slab is 5.83 units from the camera.
- *
- * @param range The DrawRange of the slab
- * @param file Image file in the temporary folder
- * @return RGBA pixels, freed with stbi_image_free
- */
-static unsigned char* range_shadow(
-    DrawRange range,
-    const char *file)
-{
+void DrawRange_ranges_cast_shadow(void) {
     ecs_world_t *world = range_world();
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 10, 0});
@@ -482,42 +437,30 @@ static unsigned char* range_shadow(
     ecs_entity_t caster = ecs_new(world);
     ecs_set(world, caster, Position, {-3, 5, 0});
     ecs_set(world, caster, Box, {1.5f, 0.2f, 1.5f});
-    ecs_set_ptr(world, caster, DrawRange, &range);
     ecs_entity_t sun = ecs_new(world);
     ecs_set(world, sun, Rotation, {(float)GLM_PI_2, 0, 0});
     ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
-    unsigned char *px = range_capture(world, file);
-    ecs_fini(world);
 
-    return px;
-}
-
-void DrawRange_beyond_far_casts_no_shadow(void) {
-    unsigned char *px = range_shadow((DrawRange){.far_ = 4}, "range_shadow_far.png");
-    unsigned char *under = &px[(32 * RANGE_SIZE + 15) * 4];
-    unsigned char *open = &px[(32 * RANGE_SIZE + 48) * 4];
-    test_assert(open[0] > 200);
-    test_assert(abs((int)under[0] - (int)open[0]) < 8);
-    stbi_image_free(px);
-}
-
-void DrawRange_inside_range_casts_shadow(void) {
-    unsigned char *px = range_shadow((DrawRange){.far_ = 8}, "range_shadow_inside.png");
-    unsigned char *under = &px[(32 * RANGE_SIZE + 15) * 4];
-    unsigned char *open = &px[(32 * RANGE_SIZE + 48) * 4];
-    test_assert(open[0] > 200);
-    test_assert(under[0] < 30);
-    stbi_image_free(px);
-}
-
-void DrawRange_fade_band_dims_shadow(void) {
     /* 5.83 units is the middle of the fade out of a far of 5.83: half the texels cast */
-    unsigned char *px = range_shadow((DrawRange){.far_ = 5.83f, .fade = 2},
-        "range_shadow_fade.png");
-    unsigned char *under = &px[(32 * RANGE_SIZE + 15) * 4];
-    unsigned char *open = &px[(32 * RANGE_SIZE + 48) * 4];
-    test_assert(open[0] > 200);
-    test_assert(under[0] > 30);
-    test_assert(under[0] < open[0] - 30);
-    stbi_image_free(px);
+    DrawRange ranges[3] = {{.far_ = 4}, {.far_ = 8}, {.far_ = 5.83f, .fade = 2}};
+    int32_t i;
+    for (i = 0; i < 3; i ++) {
+        ecs_set_ptr(world, caster, DrawRange, &ranges[i]);
+        unsigned char *px = range_capture(world, "range_shadow.png");
+        unsigned char *under = &px[(32 * RANGE_SIZE + 15) * 4];
+        unsigned char *open = &px[(32 * RANGE_SIZE + 48) * 4];
+        test_assert(open[0] > 200);
+        if (i == 0) {
+            test_assert(abs((int)under[0] - (int)open[0]) < 8);
+        } else if (i == 1) {
+            test_assert(under[0] < 30);
+        } else {
+            test_assert(under[0] > 30);
+            test_assert(under[0] < open[0] - 30);
+        }
+
+        stbi_image_free(px);
+    }
+
+    ecs_fini(world);
 }
