@@ -151,19 +151,19 @@ static const AtmosphereStatus* frame_status(
     return result;
 }
 
-/** Get the sun transmittance of a scene whose Atmosphere is set, with a sun at an elevation.
+/** Get the sun transmittance of a new scene whose Atmosphere is set, with a sun at an elevation.
  *
+ * @param world The world
  * @param a The atmosphere
  * @param elevation Elevation of the sun in degrees
  * @param out Receives the transmittance
  */
 static void sun_transmittance(
+    ecs_world_t *world,
     const Atmosphere *a,
     float elevation,
     float *out)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world);
     Atmosphere value = *a;
     value.sun = light_new(world, scene, elevation, 0, 1);
@@ -171,23 +171,20 @@ static void sun_transmittance(
     const AtmosphereStatus *status = frame_status(world, scene);
     test_assert(status->error == NULL);
     glm_vec3_copy(ECS_CONST_CAST(float*, status->sun_transmittance), out);
-    ecs_fini(world);
-    box_render_null_free(null);
 }
 
 /** Get the default Atmosphere values.
  *
+ * @param world The world
  * @param out Receives the values
  */
 static void atmosphere_defaults(
+    ecs_world_t *world,
     Atmosphere *out)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
     ecs_entity_t e = ecs_new(world);
     ecs_add(world, e, Atmosphere);
     *out = *ecs_get(world, e, Atmosphere);
-    ecs_fini(world);
 }
 
 /** Find a light of the view list of a scene by its entity.
@@ -326,61 +323,49 @@ void Atmosphere_error_clears_when_valid(void) {
     box_render_null_free(null);
 }
 
-void Atmosphere_zenith_transmittance_near_white(void) {
+void Atmosphere_transmittance(void) {
     // atmosphere/transmittance
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     Atmosphere a;
-    float t[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 90, t);
-    test_assert(t[0] > 0.9f && t[0] <= 1.0f);
-    test_assert(t[1] > 0.8f && t[1] <= 1.0f);
-    test_assert(t[2] > 0.7f && t[2] <= 1.0f);
-    test_assert(t[0] > t[2]);
-}
+    float t[3], zenith[3], with[3], without[3];
+    atmosphere_defaults(world, &a);
 
-void Atmosphere_low_sun_transmittance_reddish(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float t[3], zenith[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 2, t);
-    sun_transmittance(&a, 90, zenith);
+    sun_transmittance(world, &a, 90, zenith);
+    test_assert(zenith[0] > 0.9f && zenith[0] <= 1.0f);
+    test_assert(zenith[1] > 0.8f && zenith[1] <= 1.0f);
+    test_assert(zenith[2] > 0.7f && zenith[2] <= 1.0f);
+    test_assert(zenith[0] > zenith[2]);
+
+    sun_transmittance(world, &a, 2, t);
     test_assert(t[0] > t[1]);
     test_assert(t[1] > t[2]);
     test_assert(t[2] > 0);
     test_assert(t[0] < zenith[0]);
     test_assert(t[2] < 0.5f * zenith[2]);
-}
 
-void Atmosphere_no_rayleigh_transmittance(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float with[3], without[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 10, with);
-    a.rayleigh.scattering_scale = 0;
-    sun_transmittance(&a, 10, without);
+    sun_transmittance(world, &a, 10, with);
+    Atmosphere no_ozone = a;
+    no_ozone.ozone_scale = 0;
+    sun_transmittance(world, &no_ozone, 10, without);
+    test_assert(without[0] > with[0]);
+    test_assert(without[1] > with[1]);
+    test_assert(without[2] >= with[2]);
+    test_assert(without[1] - with[1] > without[0] - with[0]);
+    test_assert(without[0] - with[0] > without[2] - with[2]);
+
+    Atmosphere no_rayleigh = a;
+    no_rayleigh.rayleigh.scattering_scale = 0;
+    sun_transmittance(world, &no_rayleigh, 10, without);
     test_assert(without[0] > with[0]);
     test_assert(without[1] > with[1]);
     test_assert(without[2] > with[2]);
     test_assert(without[2] - with[2] > without[1] - with[1]);
     test_assert(without[1] - with[1] > without[0] - with[0]);
     test_assert(without[2] > without[1]);
-}
 
-void Atmosphere_no_ozone_transmittance(void) {
-    // atmosphere/transmittance
-    Atmosphere a;
-    float with[3], without[3];
-    atmosphere_defaults(&a);
-    sun_transmittance(&a, 10, with);
-    a.ozone_scale = 0;
-    sun_transmittance(&a, 10, without);
-    test_assert(without[0] > with[0]);
-    test_assert(without[1] > with[1]);
-    test_assert(without[2] >= with[2]);
-    test_assert(without[1] - with[1] > without[0] - with[0]);
-    test_assert(without[0] - with[0] > without[2] - with[2]);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void Atmosphere_sun_light_attenuated(void) {

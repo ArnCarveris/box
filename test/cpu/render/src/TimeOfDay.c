@@ -132,43 +132,36 @@ static const box_render_view_t* frame_view(
  */
 static TimeOfDay tod_defaults(void)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    ecs_entity_t e = ecs_new(world);
-    ecs_add(world, e, TimeOfDay);
-    TimeOfDay result = *ecs_get(world, e, TimeOfDay);
-    ecs_fini(world);
-
-    return result;
+    return (TimeOfDay){ .hour = 12, .day_of_year = 80, .latitude = 45 };
 }
 
-/** Get the status of a time of day as it is set.
+/** Get the status of a time of day as it is set, on a new scene.
  *
+ * @param world The world
  * @param t The time of day
  * @return The status
  */
 static TimeOfDayStatus tod_status(
+    ecs_world_t *world,
     const TimeOfDay *t)
 {
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
     ecs_entity_t scene = scene_new(world, t);
     const TimeOfDayStatus *status = ecs_get(world, scene, TimeOfDayStatus);
     test_assert(status != NULL);
-    TimeOfDayStatus result = *status;
-    ecs_fini(world);
 
-    return result;
+    return *status;
 }
 
 /** Get the status of a default time of day at a day, hour and latitude.
  *
+ * @param world The world
  * @param day The day of the year
  * @param hour The hour
  * @param latitude The latitude
  * @return The status
  */
 static TimeOfDayStatus tod_at(
+    ecs_world_t *world,
     int32_t day,
     float hour,
     float latitude)
@@ -178,7 +171,7 @@ static TimeOfDayStatus tod_at(
     t.hour = hour;
     t.latitude = latitude;
 
-    return tod_status(&t);
+    return tod_status(world, &t);
 }
 
 /** Run a world headless for a number of frames at 60 frames per second.
@@ -200,25 +193,23 @@ static void run_frames(
     test_int(box_app_run(world), 0);
 }
 
-/** Get the status of a time of day after a number of headless frames.
+/** Get the status of a time of day on a new scene after two frames of half a time each.
  *
+ * @param world The world
  * @param t The time of day
- * @param frames The number of frames
+ * @param seconds The time the two frames advance
  * @return The status
  */
 static TimeOfDayStatus tod_after(
+    ecs_world_t *world,
     const TimeOfDay *t,
-    int32_t frames)
+    float seconds)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
     ecs_entity_t scene = scene_new(world, t);
-    run_frames(world, frames);
-    TimeOfDayStatus result = *ecs_get(world, scene, TimeOfDayStatus);
-    ecs_fini(world);
-    box_render_null_free(null);
+    ecs_progress(world, seconds / 2);
+    ecs_progress(world, seconds / 2);
 
-    return result;
+    return *ecs_get(world, scene, TimeOfDayStatus);
 }
 
 /** Check that a light travels from a position in the sky along its local +Z.
@@ -255,18 +246,20 @@ static void count_rotation_set(
     *count += it->count;
 }
 
-/** Get the color of the only directional light of a scene without an Atmosphere, with the sun
- * at an hour of the equinox at the equator.
+/** Get the color of the only directional light of a new scene without an Atmosphere, with the
+ * sun at an hour of the equinox at the equator.
  *
+ * @param world The world
+ * @param null The backend
  * @param hour The hour
  * @param out Receives the linear color the views get
  */
 static void fallback_color(
+    ecs_world_t *world,
+    box_render_null_t *null,
     float hour,
     float *out)
 {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
     TimeOfDay t = tod_defaults();
     t.hour = hour;
     t.latitude = 0;
@@ -276,8 +269,6 @@ static void fallback_color(
     const box_render_view_t *v = frame_view(world, null, scene);
     test_int(v->lights.directional, 1);
     glm_vec3_copy(ECS_CONST_CAST(float*, v->lights.sun_color), out);
-    ecs_fini(world);
-    box_render_null_free(null);
 }
 
 void TimeOfDay_status_follows_time_of_day(void) {
@@ -324,80 +315,97 @@ void TimeOfDay_singleton_has_status(void) {
 
 void TimeOfDay_equator_equinox_noon_zenith(void) {
     // atmosphere/time_of_day
-    TimeOfDayStatus s = tod_at(80, 12, 0);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TimeOfDayStatus s = tod_at(world, 80, 12, 0);
     test_assert(s.sun_altitude > 89.0f);
     test_assert(s.sun_altitude <= 90.0f);
     test_assert(s.daylight > 0.95f);
+    ecs_fini(world);
 }
 
 void TimeOfDay_equator_equinox_sunrise_east_sunset_west(void) {
     // atmosphere/time_of_day
-    TimeOfDayStatus s = tod_at(80, 6, 0);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TimeOfDayStatus s = tod_at(world, 80, 6, 0);
     test_near(s.sun_altitude, 0, 1);
     test_near(s.sun_azimuth, 90, 1);
 
-    s = tod_at(80, 18, 0);
+    s = tod_at(world, 80, 18, 0);
     test_near(s.sun_altitude, 0, 1);
     test_near(s.sun_azimuth, 270, 1);
 
-    s = tod_at(80, 7, 0);
+    s = tod_at(world, 80, 7, 0);
     test_near(s.sun_altitude, 15, 1);
+    ecs_fini(world);
 }
 
 void TimeOfDay_latitude_52_noon_altitudes(void) {
     // atmosphere/time_of_day
-    TimeOfDayStatus s = tod_at(80, 12, 52);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TimeOfDayStatus s = tod_at(world, 80, 12, 52);
     test_near(s.sun_altitude, 38, 1);
     test_near(s.sun_azimuth, 180, 1);
 
-    s = tod_at(172, 12, 52);
+    s = tod_at(world, 172, 12, 52);
     test_near(s.sun_altitude, 61.4f, 0.5f);
     test_near(s.sun_azimuth, 180, 1);
 
-    s = tod_at(355, 12, 52);
+    s = tod_at(world, 355, 12, 52);
     test_near(s.sun_altitude, 14.6f, 0.5f);
+    ecs_fini(world);
 }
 
 void TimeOfDay_time_scale_advances_hour(void) {
     // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     TimeOfDay t = tod_defaults();
     t.hour = 10;
     t.time_scale = 2;
-    TimeOfDayStatus a = tod_after(&t, 90);
+    TimeOfDayStatus a = tod_after(world, &t, 1.5f);
     test_near(a.hour, 13, 1e-3f);
     test_int(a.day_of_year, 80);
-    test_assert(a.sun_altitude < tod_at(80, 12, 45).sun_altitude);
+    test_assert(a.sun_altitude < tod_at(world, 80, 12, 45).sun_altitude);
     test_assert(a.sun_azimuth > 180);
 
-    TimeOfDayStatus b = tod_after(&t, 90);
+    TimeOfDayStatus b = tod_after(world, &t, 1.5f);
     test_assert(!memcmp(&a, &b, sizeof(TimeOfDayStatus)));
 
     t.time_scale = -2;
-    a = tod_after(&t, 90);
+    a = tod_after(world, &t, 1.5f);
     test_near(a.hour, 7, 1e-3f);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void TimeOfDay_time_scale_wraps_day_and_year(void) {
     // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     TimeOfDay t = tod_defaults();
     t.hour = 23.5f;
     t.day_of_year = 100;
     t.time_scale = 1;
-    TimeOfDayStatus s = tod_after(&t, 60);
+    TimeOfDayStatus s = tod_after(world, &t, 1.0f);
     test_near(s.hour, 0.5f, 1e-3f);
     test_int(s.day_of_year, 101);
 
     t.day_of_year = 365;
-    s = tod_after(&t, 60);
+    s = tod_after(world, &t, 1.0f);
     test_near(s.hour, 0.5f, 1e-3f);
     test_int(s.day_of_year, 1);
 
     t.hour = 0.5f;
     t.day_of_year = 1;
     t.time_scale = -1;
-    s = tod_after(&t, 60);
+    s = tod_after(world, &t, 1.0f);
     test_near(s.hour, 23.5f, 1e-3f);
     test_int(s.day_of_year, 365);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void TimeOfDay_set_restarts_status(void) {
@@ -428,26 +436,32 @@ void TimeOfDay_set_restarts_status(void) {
 
 void TimeOfDay_full_moon_illumination(void) {
     // atmosphere/time_of_day
-    TimeOfDayStatus s = tod_at(21, 4.67f, 45);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TimeOfDayStatus s = tod_at(world, 21, 4.67f, 45);
     test_assert(s.moon_illumination > 0.99f);
 
     TimeOfDay t = tod_defaults();
     t.day_of_year = 6;
     t.hour = 18.23f;
     t.moon_offset = 346.4f;
-    s = tod_status(&t);
+    s = tod_status(world, &t);
     test_assert(s.moon_illumination > 0.99f);
     test_assert(s.sun_altitude < 0);
+    ecs_fini(world);
 }
 
 void TimeOfDay_new_moon_illumination(void) {
     // atmosphere/time_of_day
-    TimeOfDayStatus s = tod_at(6, 18.23f, 45);
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    TimeOfDayStatus s = tod_at(world, 6, 18.23f, 45);
     test_assert(s.moon_illumination < 0.01f);
 
-    s = tod_at(14, 12, 45);
+    s = tod_at(world, 14, 12, 45);
     test_assert(s.moon_illumination > 0.3f);
     test_assert(s.moon_illumination < 0.7f);
+    ecs_fini(world);
 }
 
 void TimeOfDay_paused_sets_no_rotation(void) {
@@ -605,9 +619,11 @@ void TimeOfDay_prefab_instance_gets_owned_rotation(void) {
 
 void TimeOfDay_fallback_red_sunset(void) {
     // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     float noon[3], sunset[3];
-    fallback_color(12, noon);
-    fallback_color(17.75f, sunset);
+    fallback_color(world, null, 12, noon);
+    fallback_color(world, null, 17.75f, sunset);
     test_assert(noon[0] > 0.95f);
     test_assert(noon[2] > 0.9f * noon[0]);
     test_assert(sunset[0] > 0);
@@ -615,15 +631,21 @@ void TimeOfDay_fallback_red_sunset(void) {
     test_assert(sunset[0] > sunset[1]);
     test_assert(sunset[1] > sunset[2]);
     test_assert(sunset[2] < 0.5f * sunset[0]);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void TimeOfDay_fallback_dark_night(void) {
     // atmosphere/time_of_day
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
     float night[3];
-    fallback_color(0, night);
+    fallback_color(world, null, 0, night);
     test_flt(night[0], 0);
     test_flt(night[1], 0);
     test_flt(night[2], 0);
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 void TimeOfDay_fallback_leaves_authored_light(void) {

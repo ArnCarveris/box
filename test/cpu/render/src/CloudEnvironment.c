@@ -13,7 +13,6 @@
 #include "bake.h"
 
 /** A single channel image the layers read, loaded so the null backend has it */
-#define CLOUD_PNG "test/assets/textures/cookie_gray.png"
 
 /** Seconds of a frame */
 #define DT (1.0f / 60.0f)
@@ -113,8 +112,8 @@ static int32_t frame_renders(
     return renders(null, out);
 }
 
-/** Create a single channel texture and run frames until the backend has it, then until the
- * environment no longer renders.
+/** Create a single channel pixel texture and run a frame so the backend has it, then one until
+ * the environment no longer renders.
  *
  * @param world The world
  * @param null The backend
@@ -125,17 +124,18 @@ static ecs_entity_t cloud_texture(
     box_render_null_t *null)
 {
     ecs_entity_t result = ecs_new(world);
+    TexturePixels *p = ecs_ensure(world, result, TexturePixels);
     int32_t i;
-    ecs_set(world, result, TexturePath, {.path = ECS_CONST_CAST(char*, CLOUD_PNG),
-        .single_channel = true});
-    for (i = 0; i < 500; i ++) {
-        frame(world);
-        if (box_textures_handle(box_textures_get(world), result)) {
-            break;
-        }
-
-        ecs_os_sleep(0, 1000 * 1000);
+    p->width = 4;
+    p->height = 4;
+    p->single_channel = true;
+    p->pixels = ecs_os_malloc_n(uint8_t, 16);
+    for (i = 0; i < 16; i ++) {
+        p->pixels[i] = (uint8_t)(i * 16);
     }
+
+    ecs_modified(world, result, TexturePixels);
+    frame(world);
 
     test_assert(box_textures_handle(box_textures_get(world), result) != 0);
     frame(world);
