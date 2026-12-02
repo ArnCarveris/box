@@ -46,7 +46,7 @@ static void box_ui_overlay_script_load(
     ecs_entity_t scope, script;
     const EcsScript *loaded;
     if (!path) {
-        ecs_warn("box.ui: %s not found, the overlay %s is empty", o->script, o->scope);
+        ecs_warn("box.ui: %s not found, the %s is empty", o->script, o->scope);
         s->missing = true;
         goto done;
     }
