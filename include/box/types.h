@@ -221,6 +221,27 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Construct every new value of reflected component T as a copy of a default value; C only:
+ *
+ *     box_types_default(world, Camera, { .fov = 60, .near_ = 0.1f, .far_ = 1000 });
+ */
+#define box_types_default(world, T, ...)\
+    box_types_default_hooks(world, ecs_id(T), &(T)__VA_ARGS__)
+
+/** Install a ctor that copies a default value into every new value of a component.
+ *
+ * Uses the ctx of the hooks, so the component sets no other hook ctx. Hooks set later with a
+ * dtor, copy or move and no ctor replace the ctor, so this goes after them.
+ *
+ * @param world The world
+ * @param component The component
+ * @param value The default value, copied
+ */
+void box_types_default_hooks(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    const void *value);
+
 /** Make a status component follow a component: adding the component adds the status, zero
  * initialized unless the status has a ctor, and removing it removes the status.
  *

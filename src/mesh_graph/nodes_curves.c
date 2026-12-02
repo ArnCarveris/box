@@ -1309,29 +1309,10 @@ static int box_mesh_instance_eval(
     return 0;
 }
 
-/** Construct MeshPointsOnCurves values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_points_on_curves_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshPointsOnCurves *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshPointsOnCurves){ .count = 8, .end = 1.0f };
-    }
-}
-
 void box_mesh_nodes_curves_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshPointsOnCurves, { .ctor = box_mesh_points_on_curves_ctor });
+    box_types_default(world, MeshPointsOnCurves, { .count = 8, .end = 1.0f });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshTube),
         .output = MeshValueMesh,

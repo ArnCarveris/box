@@ -907,49 +907,11 @@ static int box_mesh_normals_eval(
     return 0;
 }
 
-/** Construct MeshTransform values with a scale of 1.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_transform_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshTransform *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshTransform){ .scale = { 1.0f, 1.0f, 1.0f } };
-    }
-}
-
-/** Construct MeshDisplace values with the documented amount.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_displace_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshDisplace *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshDisplace){ .amount = 0.1f, .frequency = 1.0f, .octaves = 1 };
-    }
-}
-
 void box_mesh_nodes_mesh_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshTransform, { .ctor = box_mesh_transform_ctor });
-    ecs_set_hooks(world, MeshDisplace, { .ctor = box_mesh_displace_ctor });
+    box_types_default(world, MeshTransform, { .scale = { 1.0f, 1.0f, 1.0f } });
+    box_types_default(world, MeshDisplace, { .amount = 0.1f, .frequency = 1.0f, .octaves = 1 });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshTransform),
         .output = MeshValueAny,

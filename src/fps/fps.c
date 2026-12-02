@@ -805,44 +805,6 @@ done:
     return;
 }
 
-/** Construct FpsPanel: closed, showing new samples every BOX_FPS_INTERVAL.
- *
- * @param ptr The panels
- * @param count Number of panels
- * @param ti Type info, unused
- */
-static void box_fps_panel_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    FpsPanel *panels = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        panels[i] = (FpsPanel){ .interval = BOX_FPS_INTERVAL };
-    }
-}
-
-/** Construct LoadPanel: closed, showing new samples every BOX_FPS_INTERVAL.
- *
- * @param ptr The panels
- * @param count Number of panels
- * @param ti Type info, unused
- */
-static void box_fps_load_panel_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    LoadPanel *panels = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        panels[i] = (LoadPanel){ .interval = BOX_FPS_INTERVAL };
-    }
-}
-
 /** Free the panel state when the world is deleted.
  *
  * @param world The world
@@ -938,9 +900,9 @@ void BoxFpsImport(
     ECS_META_COMPONENT(world, GpuGrassStats);
     ECS_META_COMPONENT(world, GpuTimeStats);
     ECS_META_COMPONENT(world, GpuStats);
-    ecs_set_hooks(world, FpsPanel, { .ctor = box_fps_panel_ctor });
+    box_types_default(world, FpsPanel, { .interval = BOX_FPS_INTERVAL });
     ecs_set_hooks(world, FpsSummary, { .ctor = flecs_default_ctor });
-    ecs_set_hooks(world, LoadPanel, { .ctor = box_fps_load_panel_ctor });
+    box_types_default(world, LoadPanel, { .interval = BOX_FPS_INTERVAL });
     ecs_set_hooks(world, LoadSamples, { .ctor = flecs_default_ctor });
     ecs_set_hooks(world, LoadSummary, { .ctor = flecs_default_ctor });
 

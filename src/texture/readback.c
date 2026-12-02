@@ -410,25 +410,6 @@ done:
     return;
 }
 
-/** Default TextureReadback: the full image, keeping the previous copy.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_readback_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextureReadback *r = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        r[i] = (TextureReadback){ .keep = true };
-    }
-}
-
 /** Sample the copy of a texture from script, one channel.
  *
  * @param world The world
@@ -527,7 +508,7 @@ void box_texture_readbacks_init(
 {
     ecs_entity_t module = ecs_get_scope(world);
     ecs_map_init(&t->readbacks, NULL);
-    ecs_set_hooks(world, TextureReadback, { .ctor = box_texture_readback_ctor });
+    box_types_default(world, TextureReadback, { .keep = true });
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "ReadbackOnSet" }),
         .query.terms = {{ .id = ecs_id(TextureReadback), .src.id = EcsSelf }},

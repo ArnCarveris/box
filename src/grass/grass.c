@@ -11,41 +11,6 @@
 /** Default distances where the levels of detail end */
 static const float box_grass_lod[BOX_GRASS_LODS] = { 20.0f, 60.0f, 200.0f };
 
-/** Construct Grass values: a dense field of short green blades on the plane of the entity,
- * without a mask.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_grass_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Grass *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Grass){
-            .mask = -1,
-            .density = BOX_GRASS_DENSITY,
-            .min_height = 0.25f,
-            .max_height = 0.6f,
-            .fold_height = BOX_GRASS_FOLD_HEIGHT,
-            .min_width = 0.03f,
-            .max_width = 0.06f,
-            .base_color = {38, 66, 18},
-            .tip_color = {150, 175, 70},
-            .clump_size = BOX_GRASS_CLUMP_SIZE,
-            .clump_follow = BOX_GRASS_CLUMP_FOLLOW,
-            .variation = BOX_GRASS_VARIATION,
-            .lod = { box_grass_lod[0], box_grass_lod[1], box_grass_lod[2] },
-            .shadow_distance = BOX_GRASS_SHADOW_DISTANCE
-        };
-    }
-}
-
 /** Get a positive and finite value, or a default.
  *
  * @param v The value
@@ -136,7 +101,22 @@ void BoxGrassImport(
     ECS_IMPORT(world, BoxRender);
 
     ECS_META_COMPONENT(world, Grass);
-    ecs_set_hooks(world, Grass, { .ctor = box_grass_ctor });
+    box_types_default(world, Grass, {
+        .mask = -1,
+        .density = BOX_GRASS_DENSITY,
+        .min_height = 0.25f,
+        .max_height = 0.6f,
+        .fold_height = BOX_GRASS_FOLD_HEIGHT,
+        .min_width = 0.03f,
+        .max_width = 0.06f,
+        .base_color = {38, 66, 18},
+        .tip_color = {150, 175, 70},
+        .clump_size = BOX_GRASS_CLUMP_SIZE,
+        .clump_follow = BOX_GRASS_CLUMP_FOLLOW,
+        .variation = BOX_GRASS_VARIATION,
+        .lod = { box_grass_lod[0], box_grass_lod[1], box_grass_lod[2] },
+        .shadow_distance = BOX_GRASS_SHADOW_DISTANCE
+    });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OnSet" }),

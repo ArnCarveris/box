@@ -88,88 +88,6 @@ static void box_atmosphere_ctor(
     }
 }
 
-/** Construct PlanetAtmosphere values with the Earth defaults.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_planet_atmosphere_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    PlanetAtmosphere *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (PlanetAtmosphere){
-            .radius = 1.0f,
-            .planet_radius = 6360.0f,
-            .thickness = 100.0f,
-            .rayleigh = { .scale_height = 8.0f, .scattering_scale = 1.0f },
-            .mie = {
-                .scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1.0f,
-                .tint = {255, 255, 255}
-            },
-            .ozone_scale = 1.0f,
-            .ground_albedo = {77, 77, 77},
-            .intensity = 1.0f,
-            .sun_radius = 0.266f
-        };
-    }
-}
-
-/** Construct CloudLayer values with the defaults.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_cloud_layer_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    CloudLayer *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (CloudLayer){
-            .size = 4000.0f,
-            .altitude = 1500.0f,
-            .threshold = 0.55f,
-            .softness = 0.15f,
-            .density = 1.0f,
-            .tint = {255, 255, 255}
-        };
-    }
-}
-
-/** Construct Wind values: calm, toward +X, with a gust of 0.5 over patches of 20 world units.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_wind_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Wind *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Wind){
-            .direction = { 1.0f, 0.0f },
-            .speed = BOX_WIND_SPEED,
-            .gust = BOX_WIND_GUST,
-            .gust_scale = BOX_WIND_GUST_SCALE
-        };
-    }
-}
-
 /** Add Environment with the defaults of an atmosphere to an entity that got Atmosphere, unless
  * it has one.
  *
@@ -405,16 +323,41 @@ void BoxAtmosphereImport(
     ecs_set_name_prefix(world, NULL);
     box_owned_hooks(world, AtmosphereStatus, BOX_OWNED_STR(AtmosphereStatus, error));
     ECS_META_COMPONENT(world, PlanetAtmosphere);
-    ecs_set_hooks(world, PlanetAtmosphere, { .ctor = box_planet_atmosphere_ctor });
+    box_types_default(world, PlanetAtmosphere, {
+        .radius = 1.0f,
+        .planet_radius = 6360.0f,
+        .thickness = 100.0f,
+        .rayleigh = { .scale_height = 8.0f, .scattering_scale = 1.0f },
+        .mie = {
+            .scale_height = 1.2f, .anisotropy = 0.8f, .scattering_scale = 1.0f,
+            .tint = {255, 255, 255}
+        },
+        .ozone_scale = 1.0f,
+        .ground_albedo = {77, 77, 77},
+        .intensity = 1.0f,
+        .sun_radius = 0.266f
+    });
     ECS_META_COMPONENT(world, PlanetAtmosphereStatus);
     box_owned_hooks(world, PlanetAtmosphereStatus,
         BOX_OWNED_STR(PlanetAtmosphereStatus, error));
     ECS_META_COMPONENT(world, CloudLayer);
-    ecs_set_hooks(world, CloudLayer, { .ctor = box_cloud_layer_ctor });
+    box_types_default(world, CloudLayer, {
+        .size = 4000.0f,
+        .altitude = 1500.0f,
+        .threshold = 0.55f,
+        .softness = 0.15f,
+        .density = 1.0f,
+        .tint = {255, 255, 255}
+    });
     ECS_META_COMPONENT(world, TimeOfDay);
     ECS_META_COMPONENT(world, TimeOfDayStatus);
     ECS_META_COMPONENT(world, Wind);
-    ecs_set_hooks(world, Wind, { .ctor = box_wind_ctor });
+    box_types_default(world, Wind, {
+        .direction = { 1.0f, 0.0f },
+        .speed = BOX_WIND_SPEED,
+        .gust = BOX_WIND_GUST,
+        .gust_scale = BOX_WIND_GUST_SCALE
+    });
     ECS_META_COMPONENT(world, WindStatus);
 
     ecs_observer(world, {

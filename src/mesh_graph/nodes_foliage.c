@@ -1604,112 +1604,17 @@ static int box_mesh_crown_occlusion_eval(
     return result;
 }
 
-/** Construct MeshLeaves values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_leaves_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshLeaves *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshLeaves){ .count = 6, .end = 1.0f, .angle = 0.8f, .size = 0.1f };
-    }
-}
-
-/** Construct MeshNeedles values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_needles_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshNeedles *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshNeedles){ .end = 1.0f, .width = 0.5f, .bank = 0.6f };
-    }
-}
-
-/** Construct MeshCards values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_cards_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshCards *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshCards){ .bend = 0.15f, .double_sided = true, .flutter = 1.0f };
-    }
-}
-
-/** Construct MeshCrownNormals values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_crown_normals_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshCrownNormals *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshCrownNormals){ .strength = 0.75f };
-    }
-}
-
-/** Construct MeshCrownOcclusion values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_crown_occlusion_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshCrownOcclusion *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshCrownOcclusion){ .strength = 0.8f };
-    }
-}
-
 /* Parameter of node kind T: its member name, offset and size. */
 #define BOX_MG_PARAM(T, member) { #member, offsetof(T, member), ECS_SIZEOF(((T*)0)->member) }
 
 void box_mesh_nodes_foliage_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshLeaves, { .ctor = box_mesh_leaves_ctor });
-    ecs_set_hooks(world, MeshNeedles, { .ctor = box_mesh_needles_ctor });
-    ecs_set_hooks(world, MeshCards, { .ctor = box_mesh_cards_ctor });
-    ecs_set_hooks(world, MeshCrownNormals, { .ctor = box_mesh_crown_normals_ctor });
-    ecs_set_hooks(world, MeshCrownOcclusion, { .ctor = box_mesh_crown_occlusion_ctor });
+    box_types_default(world, MeshLeaves, { .count = 6, .end = 1.0f, .angle = 0.8f, .size = 0.1f });
+    box_types_default(world, MeshNeedles, { .end = 1.0f, .width = 0.5f, .bank = 0.6f });
+    box_types_default(world, MeshCards, { .bend = 0.15f, .double_sided = true, .flutter = 1.0f });
+    box_types_default(world, MeshCrownNormals, { .strength = 0.75f });
+    box_types_default(world, MeshCrownOcclusion, { .strength = 0.8f });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshLeaves),
         .output = MeshValuePoints,

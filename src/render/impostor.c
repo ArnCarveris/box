@@ -234,48 +234,6 @@ static box_impostors_t* box_impostors_get(
     return c ? c->impostors : NULL;
 }
 
-/** Set the defaults of Impostor.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_impostor_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Impostor *values = ptr;
-    int32_t i;
-    ecs_os_memset(ptr, 0, ti->size * count);
-    for (i = 0; i < count; i ++) {
-        values[i].frames = 8;
-        values[i].resolution = 128;
-        values[i].hemisphere = true;
-        values[i].distance = 100.0f;
-        values[i].fade = 10.0f;
-    }
-}
-
-/** Set the default of ImpostorBudget.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_impostor_budget_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ImpostorBudget *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i].frames = BOX_IMPOSTOR_BUDGET;
-    }
-}
-
 /** Sign of a value, 1 for 0.
  *
  * @param v The value
@@ -1714,13 +1672,21 @@ void box_render_impostors_init(
         .move = box_render_impostors_move
     });
 
+    box_types_default(world, Impostor, {
+        .frames = 8,
+        .resolution = 128,
+        .hemisphere = true,
+        .distance = 100.0f,
+        .fade = 10.0f
+    });
     ecs_set_hooks(world, Impostor, {
-        .ctor = box_impostor_ctor,
         .on_add = box_impostor_on_set,
         .on_set = box_impostor_on_set,
         .on_remove = box_impostor_on_remove
     });
-    ecs_set_hooks(world, ImpostorBudget, { .ctor = box_impostor_budget_ctor });
+    box_types_default(world, ImpostorBudget, {
+        .frames = BOX_IMPOSTOR_BUDGET
+    });
     ecs_add_pair(world, ecs_id(Impostor), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(ImpostorStatus), EcsOnInstantiate, EcsDontInherit);
     ecs_add_pair(world, ecs_id(Impostor), EcsWith, ecs_id(ImpostorStatus));

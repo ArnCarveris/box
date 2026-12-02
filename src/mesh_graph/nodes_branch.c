@@ -1165,74 +1165,17 @@ static int box_mesh_pipe_model_eval(
     return 0;
 }
 
-/** Construct MeshStem values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_stem_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshStem *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshStem){ .direction = { 0.0f, 1.0f, 0.0f }, .length = 5.0f,
-            .segments = 12, .radius = 0.2f, .taper = 0.8f, .noise_frequency = 1.0f };
-    }
-}
-
-/** Construct MeshBranches values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_branches_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshBranches *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshBranches){ .count = 4, .end = 1.0f, .down_angle = 0.8f,
-            .length = 0.5f, .radius_exponent = 2.0f, .taper = 0.8f, .segments = 6 };
-    }
-}
-
-/** Construct MeshPrune values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_prune_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshPrune *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshPrune){ .size = { 1.0f, 1.0f, 1.0f }, .level = 1 };
-    }
-}
-
 /* Parameter of node kind T: its member name, offset and size. */
 #define BOX_MG_PARAM(T, member) { #member, offsetof(T, member), ECS_SIZEOF(((T*)0)->member) }
 
 void box_mesh_nodes_branch_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshStem, { .ctor = box_mesh_stem_ctor });
-    ecs_set_hooks(world, MeshBranches, { .ctor = box_mesh_branches_ctor });
-    ecs_set_hooks(world, MeshPrune, { .ctor = box_mesh_prune_ctor });
+    box_types_default(world, MeshStem, { .direction = { 0.0f, 1.0f, 0.0f }, .length = 5.0f,
+        .segments = 12, .radius = 0.2f, .taper = 0.8f, .noise_frequency = 1.0f });
+    box_types_default(world, MeshBranches, { .count = 4, .end = 1.0f, .down_angle = 0.8f,
+        .length = 0.5f, .radius_exponent = 2.0f, .taper = 0.8f, .segments = 6 });
+    box_types_default(world, MeshPrune, { .size = { 1.0f, 1.0f, 1.0f }, .level = 1 });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshStem),
         .output = MeshValueCurves,

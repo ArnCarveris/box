@@ -1,6 +1,7 @@
 /**
  * @file types/hooks.c
- * @brief Lifecycle hooks for reflected components with members that own heap memory.
+ * @brief Lifecycle hooks for reflected components with members that own heap memory or a
+ * default value.
  */
 
 #include <box.h>
@@ -203,6 +204,49 @@ void box_types_owned_hooks(
         .move = box_owned_move,
         .lifecycle_ctx = owned,
         .lifecycle_ctx_free = box_owned_hooks_free
+    });
+}
+
+/** Construct values as copies of the default value in the ctx of the hooks.
+ *
+ * @param ptr The values
+ * @param count Number of values
+ * @param ti Type info, its hooks ctx the default value
+ */
+static void box_default_ctor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        ecs_os_memcpy(ECS_ELEM(ptr, ti->size, i), ti->hooks.ctx, ti->size);
+    }
+}
+
+/** Free the default value of a component when its type info goes away.
+ *
+ * @param ctx The default value
+ */
+static void box_default_free(
+    void *ctx)
+{
+    ecs_os_free(ctx);
+}
+
+void box_types_default_hooks(
+    ecs_world_t *world,
+    ecs_entity_t component,
+    const void *value)
+{
+    const ecs_type_info_t *ti = ecs_get_type_info(world, component);
+    ecs_assert(ti != NULL, ECS_INVALID_PARAMETER, NULL);
+    ecs_assert(!ti->hooks.ctx, ECS_INVALID_OPERATION,
+        "a default value needs the hooks ctx of the component");
+    ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
+        .ctor = box_default_ctor,
+        .ctx = ecs_os_memdup(value, ti->size),
+        .ctx_free = box_default_free
     });
 }
 

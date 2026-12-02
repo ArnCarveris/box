@@ -753,309 +753,6 @@ done:
     return;
 }
 
-/** Construct TextureGen components with normal strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_gen_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TextureGen *gen = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&gen[i], 0, TextureGen);
-        gen[i].strength = 1;
-    }
-}
-
-/** Construct TexCoords components with scale 1.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_coords_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexCoords *coords = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        coords[i] = (TexCoords){ .scale = 1 };
-    }
-}
-
-/** Construct TexTime components with scale 1 and offset 0.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_time_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTime *time = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        time[i] = (TexTime){ .scale = 1 };
-    }
-}
-
-/** Construct TexTransform components with scale {1, 1, 1} and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_transform_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTransform *transform = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&transform[i], 0, TexTransform);
-        transform[i].scale[0] = 1;
-        transform[i].scale[1] = 1;
-        transform[i].scale[2] = 1;
-    }
-}
-
-/** Construct TexNormal components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_normal_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexNormal *normal = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&normal[i], 0, TexNormal);
-        normal[i].strength = 1;
-    }
-}
-
-/** Construct TexSlope components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_slope_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexSlope *slope = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&slope[i], 0, TexSlope);
-        slope[i].strength = 1;
-    }
-}
-
-/** Construct TexGradient components with strength 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_gradient_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexGradient *gradient = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&gradient[i], 0, TexGradient);
-        gradient[i].strength = 1;
-    }
-}
-
-/** Construct TexFlow components with length_value 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_flow_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexFlow *flow = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&flow[i], 0, TexFlow);
-        flow[i].length_value = 1;
-    }
-}
-
-/** Construct TexErosion components with frequency 4, five octaves, lacunarity 2, gain 0.5,
- * scale 1, branch 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_erosion_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexErosion *erosion = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&erosion[i], 0, TexErosion);
-        erosion[i].frequency = 4;
-        erosion[i].octaves = 5;
-        erosion[i].lacunarity = 2;
-        erosion[i].gain = 0.5f;
-        erosion[i].scale = 1;
-        erosion[i].branch = 1;
-    }
-}
-
-/** Construct TexTransmittance components with 64 steps and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_transmittance_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexTransmittance *transmittance = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&transmittance[i], 0, TexTransmittance);
-        transmittance[i].steps = 64;
-    }
-}
-
-/** Construct TexNoise components with frequency 4, one octave, lacunarity 2, gain 0.5, offset
- * 1, one channel and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_noise_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexNoise *noise = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&noise[i], 0, TexNoise);
-        noise[i].frequency = 4;
-        noise[i].octaves = 1;
-        noise[i].lacunarity = 2;
-        noise[i].gain = 0.5f;
-        noise[i].offset = 1;
-        noise[i].channels = 1;
-    }
-}
-
-/** Construct TexBlocks components with 8 courses of 4 blocks, the softness of 1.3 times the
- * gap and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_blocks_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexBlocks *blocks = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&blocks[i], 0, TexBlocks);
-        blocks[i].courses = 8;
-        blocks[i].per_course = 4;
-        blocks[i].softness = -1;
-    }
-}
-
-/** Construct TexCells components with 64 cells, full jitter, an edge of 0.25 and the other
- * members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_cells_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexCells *cells = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&cells[i], 0, TexCells);
-        cells[i].count = 64;
-        cells[i].jitter = 1;
-        cells[i].edge = 0.25f;
-    }
-}
-
-/** Construct TexRipples components with 64 cells, a speed of 1, a lifetime of 1, a width of
- * 0.15, a density of 1 and the other members zero.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_texture_ripples_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    TexRipples *ripples = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        ecs_os_memset_t(&ripples[i], 0, TexRipples);
-        ripples[i].count = 64;
-        ripples[i].speed = 1;
-        ripples[i].lifetime = 1;
-        ripples[i].width = 0.15f;
-        ripples[i].density_value = 1;
-    }
-}
-
 /** Free the image of TexturePixels components.
  *
  * @param ptr The components
@@ -1532,6 +1229,73 @@ static void box_texture_register(
     ecs_set_name_prefix(world, NULL);
 }
 
+/** Construct the texture components with their defaults.
+ *
+ * @param world The world
+ */
+static void box_texture_defaults(
+    ecs_world_t *world)
+{
+    box_types_default(world, TextureGen, {
+        .strength = 1
+    });
+    box_types_default(world, TexCoords, { .scale = 1 });
+    box_types_default(world, TexTime, { .scale = 1 });
+    box_types_default(world, TexTransform, {
+        .scale[0] = 1,
+        .scale[1] = 1,
+        .scale[2] = 1
+    });
+    box_types_default(world, TexNormal, {
+        .strength = 1
+    });
+    box_types_default(world, TexSlope, {
+        .strength = 1
+    });
+    box_types_default(world, TexGradient, {
+        .strength = 1
+    });
+    box_types_default(world, TexFlow, {
+        .length_value = 1
+    });
+    box_types_default(world, TexErosion, {
+        .frequency = 4,
+        .octaves = 5,
+        .lacunarity = 2,
+        .gain = 0.5f,
+        .scale = 1,
+        .branch = 1
+    });
+    box_types_default(world, TexTransmittance, {
+        .steps = 64
+    });
+    box_types_default(world, TexNoise, {
+        .frequency = 4,
+        .octaves = 1,
+        .lacunarity = 2,
+        .gain = 0.5f,
+        .offset = 1,
+        .channels = 1
+    });
+    box_types_default(world, TexBlocks, {
+        .courses = 8,
+        .per_course = 4,
+        .softness = -1
+    });
+    box_types_default(world, TexCells, {
+        .count = 64,
+        .jitter = 1,
+        .edge = 0.25f
+    });
+    box_types_default(world, TexRipples, {
+        .count = 64,
+        .speed = 1,
+        .lifetime = 1,
+        .width = 0.15f,
+        .density_value = 1
+    });
+}
+
 void BoxTextureImport(
     ecs_world_t *world)
 {
@@ -1550,20 +1314,7 @@ void BoxTextureImport(
         BOX_OWNED_VEC(TextureGen, palette, rgb));
     box_owned_hooks(world, TexRamp, BOX_OWNED_VEC(TexRamp, keys, TextureGenKey));
     box_owned_hooks(world, TexCurve, BOX_OWNED_CURVE(TexCurve, curve));
-    ecs_set_hooks(world, TextureGen, { .ctor = box_texture_gen_ctor });
-    ecs_set_hooks(world, TexCoords, { .ctor = box_texture_coords_ctor });
-    ecs_set_hooks(world, TexTime, { .ctor = box_texture_time_ctor });
-    ecs_set_hooks(world, TexTransform, { .ctor = box_texture_transform_ctor });
-    ecs_set_hooks(world, TexNormal, { .ctor = box_texture_normal_ctor });
-    ecs_set_hooks(world, TexSlope, { .ctor = box_texture_slope_ctor });
-    ecs_set_hooks(world, TexGradient, { .ctor = box_texture_gradient_ctor });
-    ecs_set_hooks(world, TexFlow, { .ctor = box_texture_flow_ctor });
-    ecs_set_hooks(world, TexErosion, { .ctor = box_texture_erosion_ctor });
-    ecs_set_hooks(world, TexTransmittance, { .ctor = box_texture_transmittance_ctor });
-    ecs_set_hooks(world, TexNoise, { .ctor = box_texture_noise_ctor });
-    ecs_set_hooks(world, TexBlocks, { .ctor = box_texture_blocks_ctor });
-    ecs_set_hooks(world, TexCells, { .ctor = box_texture_cells_ctor });
-    ecs_set_hooks(world, TexRipples, { .ctor = box_texture_ripples_ctor });
+    box_texture_defaults(world);
     box_owned_hooks(world, TextureNodePort, BOX_OWNED_STR(TextureNodePort, name),
         BOX_OWNED_STR(TextureNodePort, value));
     box_owned_hooks(world, TextureNodeParam, BOX_OWNED_STR(TextureNodeParam, name));

@@ -88,63 +88,6 @@ static void box_shape_count_ctor(
     }
 }
 
-/** Construct Torus values with the documented subdivisions.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_torus_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Torus *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Torus){ .segments = BOX_SEGMENTS, .rings = BOX_TORUS_RINGS };
-    }
-}
-
-/** Construct RoundedBox values with the documented corner subdivisions.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_rounded_box_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    RoundedBox *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (RoundedBox){ .segments = BOX_ROUNDED_BOX_SEGMENTS };
-    }
-}
-
-/** Construct Bevel values with the documented subdivisions per edge.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_bevel_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Bevel *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Bevel){ .segments = BOX_ROUNDED_BOX_SEGMENTS };
-    }
-}
-
 /** Give a shape whose first member is a count a constructor that sets it.
  *
  * @param world The world
@@ -1753,9 +1696,9 @@ void box_geometry_shapes_init(
     box_shape_count_hooks(world, ecs_id(Capsule), BOX_SEGMENTS);
     box_shape_count_hooks(world, ecs_id(Tube), BOX_SEGMENTS);
     box_shape_count_hooks(world, ecs_id(Frustum), BOX_SEGMENTS);
-    ecs_set_hooks(world, Torus, { .ctor = box_torus_ctor });
-    ecs_set_hooks(world, RoundedBox, { .ctor = box_rounded_box_ctor });
-    ecs_set_hooks(world, Bevel, { .ctor = box_bevel_ctor });
+    box_types_default(world, Torus, { .segments = BOX_SEGMENTS, .rings = BOX_TORUS_RINGS });
+    box_types_default(world, RoundedBox, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
+    box_types_default(world, Bevel, { .segments = BOX_ROUNDED_BOX_SEGMENTS });
 
     box_geometry_bevel_host(world, &(box_shape_desc_t){
         .key = box_key_bevel, .generate = box_gen_bevel, .scale = box_scale_bevel,

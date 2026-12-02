@@ -839,28 +839,6 @@ static void box_layout_registry_move(
     ecs_os_memset(src, 0, ti->size * count);
 }
 
-/** Construct LayoutItem values whose sizes have a weight of one and keep their content.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_layout_item_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    LayoutItem *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (LayoutItem){
-            .width = { .value = 1, .content_min = true },
-            .height = { .value = 1, .content_min = true }
-        };
-    }
-}
-
 void BoxLayoutImport(
     ecs_world_t *world)
 {
@@ -882,7 +860,10 @@ void BoxLayoutImport(
     ECS_META_COMPONENT(world, LayoutContent);
     ECS_META_COMPONENT(world, LayoutFloat);
     ECS_TAG_DEFINE(world, ClipChildren);
-    ecs_set_hooks(world, LayoutItem, { .ctor = box_layout_item_ctor });
+    box_types_default(world, LayoutItem, {
+        .width = { .value = 1, .content_min = true },
+        .height = { .value = 1, .content_min = true }
+    });
 
     ecs_add_pair(world, ecs_id(Layout), EcsWith, ecs_id(LayoutBounds));
     ecs_add_pair(world, ecs_id(Layout), EcsWith, EcsOrderedChildren);

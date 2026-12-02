@@ -212,30 +212,6 @@ static int32_t box_surface_scaled(
     return result;
 }
 
-/** Construct Surface values with the documented defaults.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_surface_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Surface *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Surface){
-            .width = BOX_SURFACE_WIDTH,
-            .height = BOX_SURFACE_HEIGHT,
-            .resolution_scale = 1.0f,
-            .pixel_ratio = 1.0f
-        };
-    }
-}
-
 /** Give a surface its target handle and, unless it renders offscreen, its window.
  *
  * In the browser the canvas is the window; box_window_new returns NULL without a canvas (node),
@@ -859,7 +835,12 @@ void BoxSurfaceImport(
     ECS_META_COMPONENT(world, TextureQuality);
     ECS_META_COMPONENT(world, Surface);
     box_owned_hooks(world, Surface, BOX_OWNED_STR(Surface, write_to_file));
-    ecs_set_hooks(world, Surface, { .ctor = box_surface_ctor });
+    box_types_default(world, Surface, {
+        .width = BOX_SURFACE_WIDTH,
+        .height = BOX_SURFACE_HEIGHT,
+        .resolution_scale = 1.0f,
+        .pixel_ratio = 1.0f
+    });
     ecs_set_name_prefix(world, "Surface");
     ECS_META_COMPONENT(world, SurfaceStatus);
     ECS_COMPONENT_DEFINE(world, SurfaceImpl);

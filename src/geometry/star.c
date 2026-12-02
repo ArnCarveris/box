@@ -62,29 +62,10 @@ static void box_star_scale(
     scale[2] = 1.0f;
 }
 
-/** Construct Star values with the documented inner radius.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_star_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Star *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Star){ .inner = 0.45f };
-    }
-}
-
 void box_geometry_star_init(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, Star, { .ctor = box_star_ctor });
+    box_types_default(world, Star, { .inner = 0.45f });
     box_shape_register(world, &(box_shape_desc_t){
         .component = ecs_id(Star),
         .key = box_star_key,

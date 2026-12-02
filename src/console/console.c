@@ -12,79 +12,6 @@
 
 ECS_COMPONENT_DECLARE(ConsoleHost);
 
-/** Construct Console values: closed, the left half of the surface, light text on a dark panel,
- * command lines colored in light tones, unknown names and extra arguments in the error color, the
- * prompt in teal and grey, the history suggestion dimmed, output in explorer dark theme colors.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_console_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Console *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Console){
-            .width = 0.5f,
-            .height = 1.0f,
-            .font_size = 16,
-            .line_height = 20,
-            .padding = 10,
-            .scrollback = 1000,
-            .background = {12, 16, 26, 240},
-            .border = {80, 140, 220},
-            .text = {215, 220, 230},
-            .command = {120, 200, 255},
-            .error = {255, 110, 100},
-            .input = {255, 255, 255},
-            .syntax = {
-                .name = {110, 190, 255},
-                .unknown = {255, 110, 100},
-                .entity = {130, 220, 150},
-                .missing = {255, 190, 80},
-                .number = {200, 160, 255},
-                .string = {235, 210, 140},
-                .boolean = {255, 150, 200},
-                .value = {140, 225, 225},
-                .extra = {255, 110, 100},
-                .scope = {80, 200, 200},
-                .symbol = {150, 160, 180},
-                .ghost = {95, 105, 125}
-            },
-            .output = {
-                .dim = {125, 133, 150},
-                .entity = {88, 166, 255},
-                .component = {126, 231, 135},
-                .key = {121, 192, 255},
-                .number = {210, 168, 255},
-                .string = {255, 203, 107},
-                .boolean = {255, 123, 114},
-                .keyword = {255, 123, 172},
-                .command = {88, 166, 255},
-                .param = {255, 166, 87},
-                .type = {126, 231, 135},
-                .brief = {175, 184, 198},
-                .match = {255, 214, 10},
-                .added = {86, 211, 100},
-                .removed = {248, 81, 73},
-                .red = {248, 81, 73},
-                .green = {86, 211, 100},
-                .yellow = {227, 179, 65},
-                .blue = {88, 166, 255},
-                .magenta = {188, 140, 255},
-                .cyan = {57, 197, 207},
-                .white = {240, 246, 252},
-                .grey = {139, 148, 158}
-            }
-        };
-    }
-}
-
 /** Get the console state of a world.
  *
  * @param world The world
@@ -495,7 +422,59 @@ void BoxConsoleImport(
     ECS_META_COMPONENT(world, ConsoleOutput);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Console);
-    ecs_set_hooks(world, Console, { .ctor = box_console_ctor });
+    box_types_default(world, Console, {
+        .width = 0.5f,
+        .height = 1.0f,
+        .font_size = 16,
+        .line_height = 20,
+        .padding = 10,
+        .scrollback = 1000,
+        .background = {12, 16, 26, 240},
+        .border = {80, 140, 220},
+        .text = {215, 220, 230},
+        .command = {120, 200, 255},
+        .error = {255, 110, 100},
+        .input = {255, 255, 255},
+        .syntax = {
+            .name = {110, 190, 255},
+            .unknown = {255, 110, 100},
+            .entity = {130, 220, 150},
+            .missing = {255, 190, 80},
+            .number = {200, 160, 255},
+            .string = {235, 210, 140},
+            .boolean = {255, 150, 200},
+            .value = {140, 225, 225},
+            .extra = {255, 110, 100},
+            .scope = {80, 200, 200},
+            .symbol = {150, 160, 180},
+            .ghost = {95, 105, 125}
+        },
+        .output = {
+            .dim = {125, 133, 150},
+            .entity = {88, 166, 255},
+            .component = {126, 231, 135},
+            .key = {121, 192, 255},
+            .number = {210, 168, 255},
+            .string = {255, 203, 107},
+            .boolean = {255, 123, 114},
+            .keyword = {255, 123, 172},
+            .command = {88, 166, 255},
+            .param = {255, 166, 87},
+            .type = {126, 231, 135},
+            .brief = {175, 184, 198},
+            .match = {255, 214, 10},
+            .added = {86, 211, 100},
+            .removed = {248, 81, 73},
+            .red = {248, 81, 73},
+            .green = {86, 211, 100},
+            .yellow = {227, 179, 65},
+            .blue = {88, 166, 255},
+            .magenta = {188, 140, 255},
+            .cyan = {57, 197, 207},
+            .white = {240, 246, 252},
+            .grey = {139, 148, 158}
+        }
+    });
     ecs_set_name_prefix(world, "Console");
     ECS_COMPONENT_DEFINE(world, ConsoleHost);
     ecs_set_name_prefix(world, NULL);

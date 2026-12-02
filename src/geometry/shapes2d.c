@@ -602,82 +602,6 @@ done:
     return;
 }
 
-/** Construct Border values with an opaque black border.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_border_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Border *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Border){ .color = { 0, 0, 0, 255 } };
-    }
-}
-
-/** Construct BoxShadow values with an opaque black shadow.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_box_shadow_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    BoxShadow *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (BoxShadow){ .color = { 0, 0, 0, 255 } };
-    }
-}
-
-/** Construct Line values one unit wide.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_line_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Line *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Line){ .width = 1.0f };
-    }
-}
-
-/** Construct Polygon2D values at a scale of 1 with a stroke one unit wide.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_polygon2d_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Polygon2D *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Polygon2D){ .scale = { 1.0f, 1.0f }, .width = 1.0f };
-    }
-}
-
 /** Check whether a polygon draws an asset: its Path2D or Path3D, its Profile2D or a path of it.
  *
  * @param world The world
@@ -737,44 +661,6 @@ static void box_polygon2d_asset_changed(
     ecs_query_fini(query);
 }
 
-/** Construct Image values that show the whole texture.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_image_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Image *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Image){ .u1 = 1.0f, .v1 = 1.0f };
-    }
-}
-
-/** Construct ImageSlice values without insets at a scale of 1.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti The type info
- */
-static void box_image_slice_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    ImageSlice *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (ImageSlice){ .scale = 1.0f };
-    }
-}
-
 void box_geometry_shapes2d_init(
     ecs_world_t *world)
 {
@@ -787,12 +673,12 @@ void box_geometry_shapes2d_init(
     int32_t i;
     ECS_COMPONENT_DEFINE(world, Shape2D);
     ecs_set_hooks(world, Shape2D, { .ctor = flecs_default_ctor });
-    ecs_set_hooks(world, Border, { .ctor = box_border_ctor });
-    ecs_set_hooks(world, BoxShadow, { .ctor = box_box_shadow_ctor });
-    ecs_set_hooks(world, Line, { .ctor = box_line_ctor });
-    ecs_set_hooks(world, Polygon2D, { .ctor = box_polygon2d_ctor });
-    ecs_set_hooks(world, Image, { .ctor = box_image_ctor });
-    ecs_set_hooks(world, ImageSlice, { .ctor = box_image_slice_ctor });
+    box_types_default(world, Border, { .color = { 0, 0, 0, 255 } });
+    box_types_default(world, BoxShadow, { .color = { 0, 0, 0, 255 } });
+    box_types_default(world, Line, { .width = 1.0f });
+    box_types_default(world, Polygon2D, { .scale = { 1.0f, 1.0f }, .width = 1.0f });
+    box_types_default(world, Image, { .u1 = 1.0f, .v1 = 1.0f });
+    box_types_default(world, ImageSlice, { .scale = 1.0f });
     box_shape_t *quad = box_mesh_cache_add_shape(box_mesh_cache_of(world),
         &(box_shape_desc_t){
             .component = ecs_id(Rect),

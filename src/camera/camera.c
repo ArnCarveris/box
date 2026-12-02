@@ -6,30 +6,6 @@
 #define BOX_CAMERA_IMPL
 #include <box.h>
 
-/** Construct Camera values with the documented defaults.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_camera_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Camera *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Camera){
-            .fov = BOX_CAMERA_FOV,
-            .near_ = BOX_CAMERA_NEAR,
-            .far_ = BOX_CAMERA_FAR,
-            .ortho_height = BOX_CAMERA_ORTHO_HEIGHT
-        };
-    }
-}
-
 bool box_camera_has_depth(
     const Camera *camera)
 {
@@ -150,5 +126,11 @@ void BoxCameraImport(
     ECS_IMPORT(world, BoxTypes);
 
     ECS_META_COMPONENT(world, Camera);
-    ecs_set_hooks(world, Camera, { .ctor = box_camera_ctor, .on_set = box_camera_on_set });
+    box_types_default(world, Camera, {
+        .fov = BOX_CAMERA_FOV,
+        .near_ = BOX_CAMERA_NEAR,
+        .far_ = BOX_CAMERA_FAR,
+        .ortho_height = BOX_CAMERA_ORTHO_HEIGHT
+    });
+    ecs_set_hooks(world, Camera, { .on_set = box_camera_on_set });
 }

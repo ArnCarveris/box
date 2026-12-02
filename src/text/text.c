@@ -472,25 +472,6 @@ static void box_text_ctor(
     }
 }
 
-/** Construct Font values without a path and with the documented atlas budget.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Unused
- */
-static void box_font_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Font *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Font){ .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT };
-    }
-}
-
 /** Free the default font entity the Text constructor reads.
  *
  * @param ctx The entity
@@ -597,7 +578,7 @@ void BoxTextImport(
     ECS_META_COMPONENT(world, TextSpan);
     ECS_META_COMPONENT(world, TextSpans);
     box_owned_hooks(world, Font, BOX_OWNED_STR(Font, path));
-    ecs_set_hooks(world, Font, { .ctor = box_font_ctor });
+    box_types_default(world, Font, { .atlas_pages = BOX_TEXT_ATLAS_PAGES_DEFAULT });
     box_owned_hooks(world, Text, BOX_OWNED_STR(Text, value));
     box_owned_hooks(world, TextSpans, BOX_OWNED_VEC(TextSpans, spans, TextSpan));
 

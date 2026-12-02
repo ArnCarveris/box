@@ -280,29 +280,10 @@ done:
     return result;
 }
 
-/** Construct MeshPath values with the documented defaults.
- *
- * @param ptr The values
- * @param count Number of values
- * @param ti Type info
- */
-static void box_mesh_path_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    MeshPath *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (MeshPath){ .steps = 16, .radius = 0.1f };
-    }
-}
-
 void box_mesh_nodes_source_register(
     ecs_world_t *world)
 {
-    ecs_set_hooks(world, MeshPath, { .ctor = box_mesh_path_ctor });
+    box_types_default(world, MeshPath, { .steps = 16, .radius = 0.1f });
     box_mesh_node_register(world, &(box_mesh_node_desc_t){
         .component = ecs_id(MeshShape),
         .output = MeshValueMesh,

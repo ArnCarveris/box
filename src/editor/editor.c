@@ -9,28 +9,6 @@
 
 ECS_COMPONENT_DECLARE(EditorHost);
 
-/** Construct Editor values: closed, a quarter of the surface width on the right.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_editor_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Editor *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Editor){
-            .width = 0.25f,
-            .side = EditorSideRight
-        };
-    }
-}
-
 /** Editor was set or removed: open or close the overlay, dock the screen to the side of the
  * panel and lay the panel out again.
  *
@@ -113,7 +91,10 @@ void BoxEditorImport(
     ECS_META_COMPONENT(world, EditorSide);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, Editor);
-    ecs_set_hooks(world, Editor, { .ctor = box_editor_ctor });
+    box_types_default(world, Editor, {
+        .width = 0.25f,
+        .side = EditorSideRight
+    });
     ecs_set_name_prefix(world, "Editor");
     ECS_COMPONENT_DEFINE(world, EditorHost);
     ecs_set_name_prefix(world, NULL);

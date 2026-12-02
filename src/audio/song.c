@@ -76,34 +76,14 @@ static bool box_audio_song_owns(
     return result;
 }
 
-/** Construct Song values: no title, 120 quarter notes per minute in 4/4, of unknown length,
- * looping, without lanes.
- *
- * @param ptr The components
- * @param count Number of components
- * @param ti Type info
- */
-static void box_audio_song_ctor(
-    void *ptr,
-    int32_t count,
-    const ecs_type_info_t *ti)
-{
-    Song *values = ptr;
-    int32_t i;
-    (void)ti;
-    for (i = 0; i < count; i ++) {
-        values[i] = (Song){ .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4,
-            .loop = true };
-    }
-}
-
 void box_audio_song_hooks(
     ecs_world_t *world)
 {
     box_owned_hooks(world, SongLane, BOX_OWNED_STR(SongLane, name));
     box_owned_hooks(world, Song, BOX_OWNED_STR(Song, title),
         BOX_OWNED_VEC_OF(Song, lanes, SongLane));
-    ecs_set_hooks(world, Song, { .ctor = box_audio_song_ctor });
+    box_types_default(world, Song, { .tempo = 120.0f, .beats_per_bar = 4, .beat_unit = 4,
+        .loop = true });
     box_owned_hooks(world, AudioSong, BOX_OWNED_STR(AudioSong, file));
     box_owned_hooks(world, AudioSongStatus, BOX_OWNED_STR(AudioSongStatus, file),
         BOX_OWNED_STR(AudioSongStatus, error));
