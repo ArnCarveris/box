@@ -567,10 +567,8 @@ static void box_cmd_audio_tracks(
     ecs_strbuf_t *buf)
 {
     box_audio_module_t *state = box_audio_module_get(world);
-    const box_audio_sounding_t *sounding = ecs_vec_first(&state->sequencer.sounding);
-    const box_audio_clip_voice_t *voices = ecs_vec_first(&state->sequencer.voices);
-    int32_t i, k, count = ecs_vec_count(&state->sequencer.sounding), listed, total;
-    int32_t voice_count = ecs_vec_count(&state->sequencer.voices);
+    const box_audio_voice_t *voices = ecs_vec_first(&state->voices.records);
+    int32_t i, k, count = ecs_vec_count(&state->voices.records), listed, total;
     ecs_query_t *q = ecs_query(world, {
         .terms = {{ .id = ecs_id(Track), .inout = EcsIn, .src.id = EcsSelf }},
         .flags = EcsQueryMatchDisabled
@@ -589,15 +587,18 @@ static void box_cmd_audio_tracks(
                 ecs_has_id(world, it.entities[i], EcsDisabled) ? ", disabled" : "");
             box_cmd_audio_placements(world, buf, it.entities[i]);
             for (k = 0, listed = 0, total = 0; k < count; k ++) {
-                if (sounding[k].track != it.entities[i]) {
+                if (voices[k].kind != BOX_AUDIO_VOICE_NOTE ||
+                    !(voices[k].flags & BOX_AUDIO_VOICE_SOUNDING) ||
+                    voices[k].entity != it.entities[i])
+                {
                     continue;
                 }
 
                 total ++;
                 if (listed < BOX_AUDIO_SEQ_LIST_MAX) {
                     ecs_strbuf_append(buf, "\n    sounding: pitch %.2f until beat %.3f%s",
-                        (double)sounding[k].pitch, sounding[k].end,
-                        sounding[k].release ? ", released" : "");
+                        (double)voices[k].pitch, voices[k].end,
+                        voices[k].ended ? ", released" : "");
                     listed ++;
                 }
             }
@@ -606,15 +607,18 @@ static void box_cmd_audio_tracks(
                 ecs_strbuf_append(buf, "\n    %d more sounding", total - listed);
             }
 
-            for (k = 0, listed = 0, total = 0; k < voice_count; k ++) {
-                if (voices[k].track != it.entities[i]) {
+            for (k = 0, listed = 0, total = 0; k < count; k ++) {
+                if (voices[k].kind != BOX_AUDIO_VOICE_CLIP ||
+                    !(voices[k].flags & BOX_AUDIO_VOICE_SOUNDING) ||
+                    voices[k].entity != it.entities[i])
+                {
                     continue;
                 }
 
                 total ++;
                 if (listed < BOX_AUDIO_SEQ_LIST_MAX) {
                     ecs_strbuf_append(buf, "\n    playing: audio until beat %.3f%s",
-                        voices[k].end, voices[k].stop ? ", stopped" : "");
+                        voices[k].end, voices[k].ended ? ", stopped" : "");
                     listed ++;
                 }
             }

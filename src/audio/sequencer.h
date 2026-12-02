@@ -87,18 +87,6 @@ typedef struct box_audio_placement_t {
     bool on;                /**< Its track and it are not disabled */
 } box_audio_placement_t;
 
-/** A note that the sequencer scheduled and that has not ended */
-typedef struct box_audio_sounding_t {
-    uint32_t handle;        /**< Voice handle */
-    uint64_t start;         /**< Frame it starts at */
-    uint64_t release;       /**< Frame of the RELEASE sent, 0 while none was sent */
-    double end;             /**< Beat at which its release starts */
-    float fade;             /**< Seconds of the fade of a sampler */
-    float pitch;            /**< MIDI note number played, the transpose included */
-    ecs_entity_t track;     /**< The track */
-    ecs_entity_t placement; /**< The placement */
-} box_audio_sounding_t;
-
 /** A ramp of the expression of a note that the sequencer scheduled, which it sends once the
  * beat at which it starts falls in a window */
 typedef struct box_audio_seq_ramp_t {
@@ -111,27 +99,6 @@ typedef struct box_audio_seq_ramp_t {
     ecs_entity_t track;     /**< The track */
     ecs_entity_t placement; /**< The placement */
 } box_audio_seq_ramp_t;
-
-/** A note with expression whose ramps the sequencer sent ahead, which a stop, a seek or the
- * end of its placement cancels in the core */
-typedef struct box_audio_seq_expressed_t {
-    uint32_t handle;        /**< Voice handle of the note */
-    uint64_t last;          /**< Frame of the last ramp sent */
-    ecs_entity_t track;     /**< The track */
-    ecs_entity_t placement; /**< The placement */
-} box_audio_seq_expressed_t;
-
-/** A voice of an audio clip that the sequencer scheduled and that has not stopped */
-typedef struct box_audio_clip_voice_t {
-    uint32_t handle;        /**< Voice handle */
-    uint64_t start;         /**< Frame it starts at */
-    uint64_t sound_end;     /**< Frame at which its sound ends */
-    uint64_t stop;          /**< Frame of the STOP sent, 0 while none was sent */
-    double end;             /**< Beat at which it stops: the end of its pass, of the placement
-                             *   or loop_end */
-    ecs_entity_t track;     /**< The track */
-    ecs_entity_t placement; /**< The placement */
-} box_audio_clip_voice_t;
 
 /** Counters of the sequencer, for the tests */
 typedef struct box_audio_sequencer_stats_t {
@@ -162,11 +129,8 @@ typedef struct box_audio_sequencer_t {
     ecs_vec_t scans;        /**< box_audio_placement_t, the index before a rebuild sorted by
                              *   entity, which carries scanned over */
     bool dirty;             /**< The index needs a rebuild */
-    ecs_vec_t sounding;     /**< box_audio_sounding_t */
-    ecs_vec_t voices;       /**< box_audio_clip_voice_t, the voices of audio clips */
     ecs_vec_t ramps;        /**< box_audio_seq_ramp_t, the ramps of the expression of notes
                              *   still to send */
-    ecs_vec_t expressed;    /**< box_audio_seq_expressed_t, the notes whose ramps were sent */
     double expect;          /**< Beat the next segment starts at, NAN after a reset */
     box_audio_sequencer_stats_t stats; /**< Counters */
 } box_audio_sequencer_t;

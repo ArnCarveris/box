@@ -219,7 +219,7 @@ static void box_audio_reset(
     box_audio_timeline_forget(world, state);
     state->serial = serial;
     ecs_os_memset_n(state->sound_used, 0, uint8_t, BOX_AUDIO_SOUND_MAX);
-    ecs_map_clear(&state->voices);
+    box_audio_voices_clear(&state->voices);
     ecs_vec_clear(&state->oneshots);
     ecs_map_clear(&state->oneshot_index);
     ecs_vec_clear(&state->stops);
@@ -304,8 +304,8 @@ static void box_audio_events(
             } else if (e->type == BOX_AUDIO_EVENT_VOICE_STOLEN) {
                 state->voices_stolen = e->value;
             } else if (e->type == BOX_AUDIO_EVENT_VOICE_END) {
-                ecs_map_val_t *v = ecs_map_get(&state->voices, e->id);
-                ecs_entity_t src = v ? (ecs_entity_t)v[0] : 0;
+                const box_audio_voice_t *v = box_audio_voices_get(&state->voices, e->id);
+                ecs_entity_t src = v && (v->flags & BOX_AUDIO_VOICE_PLAYING) ? v->entity : 0;
                 if (e->value > 0) {
                     state->voices_refused = e->value;
                 }
@@ -315,8 +315,8 @@ static void box_audio_events(
                     box_audio_oneshot_remove(world, state, k);
                 }
 
-                if (v) {
-                    ecs_map_remove(&state->voices, e->id);
+                if (src) {
+                    box_audio_voices_unset(&state->voices, e->id, BOX_AUDIO_VOICE_PLAYING);
                     state->sources_dirty = true;
                 }
 
@@ -680,8 +680,9 @@ static void box_audio_source(
             box_audio_voice_set(state, handle, BOX_AUDIO_PARAM_CUTOFF, cutoff);
         }
 
-        ecs_map_remove(&state->voices, v->handle);
-        ecs_map_insert(&state->voices, handle, e);
+        box_audio_voices_unset(&state->voices, v->handle, BOX_AUDIO_VOICE_PLAYING);
+        box_audio_voices_add(&state->voices, handle, BOX_AUDIO_VOICE_SOURCE,
+            BOX_AUDIO_VOICE_PLAYING)->entity = e;
         v->handle = handle;
         v->sound = sound;
         v->volume = volume;
@@ -696,7 +697,7 @@ static void box_audio_source(
     if ((v->handle || v->parked) && (!sound || v->sound != sound || v->loop != src->loop)) {
         if (v->handle) {
             box_audio_stop(state, v->handle);
-            ecs_map_remove(&state->voices, v->handle);
+            box_audio_voices_unset(&state->voices, v->handle, BOX_AUDIO_VOICE_PLAYING);
             v->handle = 0;
         }
 
@@ -725,7 +726,7 @@ static void box_audio_source(
     if (away && src->loop) {
         if (v->handle) {
             box_audio_stop(state, v->handle);
-            ecs_map_remove(&state->voices, v->handle);
+            box_audio_voices_unset(&state->voices, v->handle, BOX_AUDIO_VOICE_PLAYING);
             v->handle = 0;
             v->parked = true;
         } else if (!v->parked) {
@@ -768,7 +769,8 @@ static void box_audio_source(
             v->origin = state->time;
         }
 
-        ecs_map_insert(&state->voices, v->handle, e);
+        box_audio_voices_add(&state->voices, v->handle, BOX_AUDIO_VOICE_SOURCE,
+            BOX_AUDIO_VOICE_PLAYING)->entity = e;
         if (box_audio_reserve(state)) {
             box_audio_timeline_grid(world, state, 0, &beat, &tempo);
             box_audio_write_play_note(&state->writer, v->handle, sound, bus, volume, pan,
@@ -1438,7 +1440,7 @@ static void BoxAudioSourceRemove(
         const AudioVoice *v = ecs_get(it->world, it->entities[i], AudioVoice);
         if (v && v->handle) {
             ecs_vec_append_t(NULL, &state->stops, uint32_t)[0] = v->handle;
-            ecs_map_remove(&state->voices, v->handle);
+            box_audio_voices_unset(&state->voices, v->handle, BOX_AUDIO_VOICE_PLAYING);
         }
     }
 

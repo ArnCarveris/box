@@ -430,22 +430,16 @@ static void box_audio_seq_expressed(
     const box_audio_seq_ramp_t *r,
     uint64_t when)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_seq_expressed_t *e = ecs_vec_first(&seq->expressed);
-    int32_t i;
-    for (i = ecs_vec_count(&seq->expressed) - 1; i >= 0; i --) {
-        if (e[i].handle == r->handle) {
-            e[i].last = when > e[i].last ? when : e[i].last;
-            goto done;
-        }
+    box_audio_voice_t *v = box_audio_voices_get(&state->voices, r->handle);
+    if (!v || !(v->flags & BOX_AUDIO_VOICE_EXPRESSED)) {
+        v = box_audio_voices_add(&state->voices, r->handle, BOX_AUDIO_VOICE_NOTE,
+            BOX_AUDIO_VOICE_EXPRESSED);
+        v->last = when;
+        v->entity = r->track;
+        v->placement = r->placement;
+    } else if (when > v->last) {
+        v->last = when;
     }
-
-    e = ecs_vec_append_t(NULL, &seq->expressed, box_audio_seq_expressed_t);
-    *e = (box_audio_seq_expressed_t){ .handle = r->handle, .last = when,
-        .track = r->track, .placement = r->placement };
-
-done:
-    return;
 }
 
 /** Write a VOICE_RAMP of the expression of a note.
@@ -519,7 +513,7 @@ static void box_audio_seq_prune_ramps(
 {
     box_audio_sequencer_t *seq = &state->sequencer;
     box_audio_seq_ramp_t *r = ecs_vec_first(&seq->ramps);
-    box_audio_seq_expressed_t *e;
+    box_audio_voice_t *v;
     ecs_entity_t track = 0, placement = 0;
     uint64_t clock = state->timeline.clock;
     int32_t i, kept = 0, count = ecs_vec_count(&seq->ramps);
@@ -539,16 +533,20 @@ static void box_audio_seq_prune_ramps(
     seq->stats.ramps_dropped += count - kept;
     ecs_vec_set_count_t(NULL, &seq->ramps, box_audio_seq_ramp_t, kept);
 
-    e = ecs_vec_first(&seq->expressed);
-    for (i = ecs_vec_count(&seq->expressed) - 1; i >= 0; i --) {
-        bool remove = e[i].last < clock;
-        if (!remove && live_check && !box_audio_seq_live(world, e[i].track, e[i].placement)) {
-            box_audio_seq_ramp_cancel(state, e[i].handle);
+    v = ecs_vec_first(&state->voices.records);
+    for (i = ecs_vec_count(&state->voices.records) - 1; i >= 0; i --) {
+        bool remove = v[i].last < clock;
+        if (!(v[i].flags & BOX_AUDIO_VOICE_EXPRESSED)) {
+            continue;
+        }
+
+        if (!remove && live_check && !box_audio_seq_live(world, v[i].entity, v[i].placement)) {
+            box_audio_seq_ramp_cancel(state, v[i].handle);
             remove = true;
         }
 
         if (remove) {
-            ecs_vec_remove_t(&seq->expressed, box_audio_seq_expressed_t, i);
+            box_audio_voices_unset_at(&state->voices, i, BOX_AUDIO_VOICE_EXPRESSED);
         }
     }
 }
@@ -595,58 +593,39 @@ static void box_audio_seq_ramps(
 /** Write the RELEASE of a sounding note.
  *
  * @param state The state
- * @param s The note
+ * @param v The note
  * @param when Frame of the release, 0 for now
  */
 static void box_audio_seq_release(
     box_audio_module_t *state,
-    box_audio_sounding_t *s,
+    box_audio_voice_t *v,
     uint64_t when)
 {
     if (box_audio_reserve(state)) {
-        box_audio_write_voice_release(&state->writer, s->handle, s->fade, when);
+        box_audio_write_voice_release(&state->writer, v->handle, v->fade, when);
         state->sequencer.stats.releases ++;
     }
 
-    s->release = when ? when : (state->timeline.clock ? state->timeline.clock : 1);
-}
-
-/** Forget a handle among the plays the timeline scheduled ahead.
- *
- * @param state The state
- * @param handle The handle
- */
-static void box_audio_seq_unschedule(
-    box_audio_module_t *state,
-    uint32_t handle)
-{
-    box_audio_scheduled_t *s = ecs_vec_first(&state->timeline.scheduled);
-    int32_t i;
-    for (i = ecs_vec_count(&state->timeline.scheduled) - 1; i >= 0; i --) {
-        if (s[i].handle == handle) {
-            ecs_vec_remove_t(&state->timeline.scheduled, box_audio_scheduled_t, i);
-            break;
-        }
-    }
+    v->ended = when ? when : (state->timeline.clock ? state->timeline.clock : 1);
 }
 
 /** Write the STOP of a voice of an audio clip.
  *
  * @param state The state
- * @param cv The voice
+ * @param v The voice
  * @param when Frame of the stop, 0 for now
  */
 static void box_audio_seq_stop(
     box_audio_module_t *state,
-    box_audio_clip_voice_t *cv,
+    box_audio_voice_t *v,
     uint64_t when)
 {
     if (box_audio_reserve(state)) {
-        box_audio_write_stop(&state->writer, cv->handle, when);
+        box_audio_write_stop(&state->writer, v->handle, when);
         state->sequencer.stats.stops ++;
     }
 
-    cv->stop = when ? when : (state->timeline.clock ? state->timeline.clock : 1);
+    v->ended = when ? when : (state->timeline.clock ? state->timeline.clock : 1);
 }
 
 /** Forget the voices of audio clips whose stop went out and passed, and stop the voices of
@@ -661,23 +640,28 @@ static void box_audio_seq_prune_voices(
     box_audio_module_t *state,
     bool live_check)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     uint64_t clock = state->timeline.clock;
     int32_t i;
-    for (i = ecs_vec_count(&seq->voices) - 1; i >= 0; i --) {
-        box_audio_clip_voice_t *cv = ecs_vec_get_t(&seq->voices, box_audio_clip_voice_t, i);
-        bool remove = cv->stop && cv->stop < clock;
-        if (!remove && live_check && !box_audio_seq_live(world, cv->track, cv->placement)) {
-            if (!cv->stop || cv->stop > clock) {
-                box_audio_seq_stop(state, cv, 0);
+    for (i = ecs_vec_count(&state->voices.records) - 1; i >= 0; i --) {
+        uint8_t unset = BOX_AUDIO_VOICE_SOUNDING;
+        bool remove;
+        if (v[i].kind != BOX_AUDIO_VOICE_CLIP || !(v[i].flags & BOX_AUDIO_VOICE_SOUNDING)) {
+            continue;
+        }
+
+        remove = v[i].ended && v[i].ended < clock;
+        if (!remove && live_check && !box_audio_seq_live(world, v[i].entity, v[i].placement)) {
+            if (!v[i].ended || v[i].ended > clock) {
+                box_audio_seq_stop(state, &v[i], 0);
             }
 
-            box_audio_seq_unschedule(state, cv->handle);
+            unset |= BOX_AUDIO_VOICE_SCHEDULED;
             remove = true;
         }
 
         if (remove) {
-            ecs_vec_remove_t(&seq->voices, box_audio_clip_voice_t, i);
+            box_audio_voices_unset_at(&state->voices, i, unset);
         }
     }
 }
@@ -695,28 +679,33 @@ static void box_audio_seq_prune(
     box_audio_module_t *state,
     bool live_check)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     uint64_t clock = state->timeline.clock;
     int32_t i;
-    for (i = ecs_vec_count(&seq->sounding) - 1; i >= 0; i --) {
-        box_audio_sounding_t *s = ecs_vec_get_t(&seq->sounding, box_audio_sounding_t, i);
-        bool remove = s->release && s->release < clock;
-        if (!remove && live_check && !box_audio_seq_live(world, s->track, s->placement)) {
-            if (s->start >= clock) {
+    for (i = ecs_vec_count(&state->voices.records) - 1; i >= 0; i --) {
+        uint8_t unset = BOX_AUDIO_VOICE_SOUNDING;
+        bool remove;
+        if (v[i].kind != BOX_AUDIO_VOICE_NOTE || !(v[i].flags & BOX_AUDIO_VOICE_SOUNDING)) {
+            continue;
+        }
+
+        remove = v[i].ended && v[i].ended < clock;
+        if (!remove && live_check && !box_audio_seq_live(world, v[i].entity, v[i].placement)) {
+            if (v[i].start >= clock) {
                 if (box_audio_reserve(state)) {
-                    box_audio_write_stop(&state->writer, s->handle, 0);
+                    box_audio_write_stop(&state->writer, v[i].handle, 0);
                 }
 
-                box_audio_seq_unschedule(state, s->handle);
-            } else if (!s->release || s->release > clock) {
-                box_audio_seq_release(state, s, 0);
+                unset |= BOX_AUDIO_VOICE_SCHEDULED;
+            } else if (!v[i].ended || v[i].ended > clock) {
+                box_audio_seq_release(state, &v[i], 0);
             }
 
             remove = true;
         }
 
         if (remove) {
-            ecs_vec_remove_t(&seq->sounding, box_audio_sounding_t, i);
+            box_audio_voices_unset_at(&state->voices, i, unset);
         }
     }
 
@@ -735,19 +724,21 @@ static void box_audio_seq_release_all(
     box_audio_module_t *state,
     uint64_t when)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_sounding_t *s = ecs_vec_first(&seq->sounding);
-    box_audio_clip_voice_t *cv = ecs_vec_first(&seq->voices);
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&seq->sounding); i ++) {
-        if (!s[i].release) {
-            box_audio_seq_release(state, &s[i], when > s[i].start ? when : s[i].start);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
+    int32_t i, count = ecs_vec_count(&state->voices.records);
+    for (i = 0; i < count; i ++) {
+        if (v[i].kind == BOX_AUDIO_VOICE_NOTE && (v[i].flags & BOX_AUDIO_VOICE_SOUNDING) &&
+            !v[i].ended)
+        {
+            box_audio_seq_release(state, &v[i], when > v[i].start ? when : v[i].start);
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&seq->voices); i ++) {
-        if (!cv[i].stop) {
-            box_audio_seq_stop(state, &cv[i], when > cv[i].start ? when : cv[i].start);
+    for (i = 0; i < count; i ++) {
+        if (v[i].kind == BOX_AUDIO_VOICE_CLIP && (v[i].flags & BOX_AUDIO_VOICE_SOUNDING) &&
+            !v[i].ended)
+        {
+            box_audio_seq_stop(state, &v[i], when > v[i].start ? when : v[i].start);
         }
     }
 }
@@ -762,20 +753,21 @@ static void box_audio_seq_releases(
     box_audio_module_t *state,
     const box_audio_segment_t *seg)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_sounding_t *s = ecs_vec_first(&seq->sounding);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     int64_t f;
     uint64_t when;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&seq->sounding); i ++) {
-        if (s[i].release || s[i].end > seg->end) {
+    for (i = 0; i < ecs_vec_count(&state->voices.records); i ++) {
+        if (v[i].kind != BOX_AUDIO_VOICE_NOTE || !(v[i].flags & BOX_AUDIO_VOICE_SOUNDING) ||
+            v[i].ended || v[i].end > seg->end)
+        {
             continue;
         }
 
-        f = box_audio_anchor_frame(&seg->anchor, s[i].end);
+        f = box_audio_anchor_frame(&seg->anchor, v[i].end);
         when = f > (int64_t)seg->frame ? (uint64_t)f : seg->frame;
         when = when < seg->frame_end ? when : seg->frame_end;
-        box_audio_seq_release(state, &s[i], when > s[i].start ? when : s[i].start);
+        box_audio_seq_release(state, &v[i], when > v[i].start ? when : v[i].start);
     }
 }
 
@@ -789,29 +781,30 @@ static void box_audio_seq_stops(
     box_audio_module_t *state,
     const box_audio_segment_t *seg)
 {
-    box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_clip_voice_t *cv = ecs_vec_first(&seq->voices);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     int64_t f;
     uint64_t when;
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&seq->voices); i ++) {
-        if (cv[i].stop) {
+    for (i = 0; i < ecs_vec_count(&state->voices.records); i ++) {
+        if (v[i].kind != BOX_AUDIO_VOICE_CLIP || !(v[i].flags & BOX_AUDIO_VOICE_SOUNDING) ||
+            v[i].ended)
+        {
             continue;
         }
 
         when = UINT64_MAX;
-        if (cv[i].end <= seg->end) {
-            f = box_audio_anchor_frame(&seg->anchor, cv[i].end);
+        if (v[i].end <= seg->end) {
+            f = box_audio_anchor_frame(&seg->anchor, v[i].end);
             when = f > (int64_t)seg->frame ? (uint64_t)f : seg->frame;
             when = when < seg->frame_end ? when : seg->frame_end;
         }
 
-        if (cv[i].sound_end < seg->frame_end && cv[i].sound_end < when) {
-            when = cv[i].sound_end > seg->frame ? cv[i].sound_end : seg->frame;
+        if (v[i].sound_end < seg->frame_end && v[i].sound_end < when) {
+            when = v[i].sound_end > seg->frame ? v[i].sound_end : seg->frame;
         }
 
         if (when != UINT64_MAX) {
-            box_audio_seq_stop(state, &cv[i], when > cv[i].start ? when : cv[i].start);
+            box_audio_seq_stop(state, &v[i], when > v[i].start ? when : v[i].start);
         }
     }
 }
@@ -995,8 +988,7 @@ static void box_audio_seq_pass(
     int32_t i = box_audio_clip_find(v->clip, v->lo - base - BOX_AUDIO_SEAM);
     int32_t count = ecs_vec_count(&v->clip->order);
     float transpose = isfinite(v->p->transpose) ? v->p->transpose : 0.0f;
-    box_audio_scheduled_t *sch;
-    box_audio_sounding_t *s;
+    box_audio_voice_t *nv;
     double beat, at, end, r;
     float velocity;
     int64_t f, first;
@@ -1064,25 +1056,19 @@ static void box_audio_seq_pass(
         }
 
         seq->stats.notes ++;
-        sch = ecs_vec_append_t(NULL, &state->timeline.scheduled, box_audio_scheduled_t);
-        *sch = (box_audio_scheduled_t){ .handle = handle, .when = when };
+        nv = box_audio_voices_add(&state->voices, handle, BOX_AUDIO_VOICE_NOTE,
+            BOX_AUDIO_VOICE_SCHEDULED |
+            (v->player.inst->gate ? BOX_AUDIO_VOICE_SOUNDING : 0));
+        nv->start = when;
+        nv->end = end;
+        nv->fade = v->player.inst->release;
+        nv->pitch = n->pitch + transpose;
+        nv->entity = v->track;
+        nv->placement = v->placement;
         if (ecs_vec_count(&n->bend.keys) || ecs_vec_count(&n->mod.keys) ||
             ecs_vec_count(&n->pressure.keys))
         {
             box_audio_seq_express(state, v, n, handle, when, at, end);
-        }
-
-        if (v->player.inst->gate) {
-            s = ecs_vec_append_t(NULL, &seq->sounding, box_audio_sounding_t);
-            *s = (box_audio_sounding_t){
-                .handle = handle,
-                .start = when,
-                .end = end,
-                .fade = v->player.inst->release,
-                .pitch = n->pitch + transpose,
-                .track = v->track,
-                .placement = v->placement
-            };
         }
     }
 }
@@ -1191,8 +1177,7 @@ static void box_audio_seq_audio_pass(
     const box_audio_timeline_t *tl = &state->timeline;
     float transpose = isfinite(v->p->transpose) ? v->p->transpose : 0.0f, beat, tempo;
     double from = base > v->start ? base : v->start, end, frames, rate, ratio, position, left;
-    box_audio_scheduled_t *sch;
-    box_audio_clip_voice_t *cv;
+    box_audio_voice_t *cv;
     uint32_t sound, handle;
     int64_t f;
     uint64_t when;
@@ -1252,17 +1237,13 @@ static void box_audio_seq_audio_pass(
 
     left = ceil((frames - position) / (rate * ratio) * (double)tl->rate);
     seq->stats.passes ++;
-    sch = ecs_vec_append_t(NULL, &state->timeline.scheduled, box_audio_scheduled_t);
-    *sch = (box_audio_scheduled_t){ .handle = handle, .when = when };
-    cv = ecs_vec_append_t(NULL, &seq->voices, box_audio_clip_voice_t);
-    *cv = (box_audio_clip_voice_t){
-        .handle = handle,
-        .start = when,
-        .sound_end = when + (uint64_t)(left > 1 ? left : 1),
-        .end = end,
-        .track = v->track,
-        .placement = v->placement
-    };
+    cv = box_audio_voices_add(&state->voices, handle, BOX_AUDIO_VOICE_CLIP,
+        BOX_AUDIO_VOICE_SCHEDULED | BOX_AUDIO_VOICE_SOUNDING);
+    cv->start = when;
+    cv->sound_end = when + (uint64_t)(left > 1 ? left : 1);
+    cv->end = end;
+    cv->entity = v->track;
+    cv->placement = v->placement;
 
 done:
     return;
@@ -1428,7 +1409,7 @@ static void box_audio_sequencer_window(
     box_audio_seq_prune(world, state, box_audio_placements_update(world, state));
     index = ecs_vec_first(&seq->index);
     n = ecs_vec_count(&seq->index);
-    if (!n && !ecs_vec_count(&seq->sounding) && !ecs_vec_count(&seq->voices) &&
+    if (!n && !box_audio_voices_count(&state->voices, BOX_AUDIO_VOICE_SOUNDING) &&
         !ecs_vec_count(&seq->ramps))
     {
         seq->expect = segments[count - 1].end;
@@ -1486,36 +1467,38 @@ static void box_audio_sequencer_reset(
     void *ctx)
 {
     box_audio_sequencer_t *seq = &state->sequencer;
-    box_audio_sounding_t *s = ecs_vec_first(&seq->sounding);
-    box_audio_clip_voice_t *cv = ecs_vec_first(&seq->voices);
-    box_audio_seq_expressed_t *e = ecs_vec_first(&seq->expressed);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     uint64_t clock = state->timeline.clock;
-    int32_t i;
+    int32_t i, count = ecs_vec_count(&state->voices.records);
     (void)world;
     (void)ctx;
-    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < ecs_vec_count(&seq->expressed); i ++) {
-        if (e[i].last >= clock) {
-            box_audio_seq_ramp_cancel(state, e[i].handle);
+    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < count; i ++) {
+        if ((v[i].flags & BOX_AUDIO_VOICE_EXPRESSED) && v[i].last >= clock) {
+            box_audio_seq_ramp_cancel(state, v[i].handle);
         }
     }
 
-    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < ecs_vec_count(&seq->sounding); i ++) {
-        if (s[i].start < clock && (!s[i].release || s[i].release > clock))
+    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < count; i ++) {
+        if (v[i].kind == BOX_AUDIO_VOICE_NOTE && (v[i].flags & BOX_AUDIO_VOICE_SOUNDING) &&
+            v[i].start < clock && (!v[i].ended || v[i].ended > clock))
         {
-            box_audio_seq_release(state, &s[i], 0);
+            box_audio_seq_release(state, &v[i], 0);
         }
     }
 
-    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < ecs_vec_count(&seq->voices); i ++) {
-        if (cv[i].start < clock && (!cv[i].stop || cv[i].stop > clock))
+    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < count; i ++) {
+        if (v[i].kind == BOX_AUDIO_VOICE_CLIP && (v[i].flags & BOX_AUDIO_VOICE_SOUNDING) &&
+            v[i].start < clock && (!v[i].ended || v[i].ended > clock))
         {
-            box_audio_seq_stop(state, &cv[i], 0);
+            box_audio_seq_stop(state, &v[i], 0);
         }
     }
 
-    ecs_vec_clear(&seq->sounding);
-    ecs_vec_clear(&seq->voices);
-    ecs_vec_clear(&seq->expressed);
+    for (i = count - 1; i >= 0; i --) {
+        box_audio_voices_unset_at(&state->voices, i,
+            BOX_AUDIO_VOICE_SOUNDING | BOX_AUDIO_VOICE_EXPRESSED);
+    }
+
     box_audio_seq_ramps_drop(state);
     seq->expect = NAN;
 }
@@ -1582,10 +1565,7 @@ void box_audio_sequencer_init(
     };
     ecs_vec_init_t(NULL, &seq->index, box_audio_placement_t, 0);
     ecs_vec_init_t(NULL, &seq->scans, box_audio_placement_t, 0);
-    ecs_vec_init_t(NULL, &seq->sounding, box_audio_sounding_t, 0);
-    ecs_vec_init_t(NULL, &seq->voices, box_audio_clip_voice_t, 0);
     ecs_vec_init_t(NULL, &seq->ramps, box_audio_seq_ramp_t, 0);
-    ecs_vec_init_t(NULL, &seq->expressed, box_audio_seq_expressed_t, 0);
     seq->dirty = true;
     seq->expect = NAN;
     seq->placements = ecs_query(world, {
@@ -1680,8 +1660,5 @@ void box_audio_sequencer_fini(
     box_audio_sequencer_t *seq = &state->sequencer;
     ecs_vec_fini_t(NULL, &seq->index, box_audio_placement_t);
     ecs_vec_fini_t(NULL, &seq->scans, box_audio_placement_t);
-    ecs_vec_fini_t(NULL, &seq->sounding, box_audio_sounding_t);
-    ecs_vec_fini_t(NULL, &seq->voices, box_audio_clip_voice_t);
     ecs_vec_fini_t(NULL, &seq->ramps, box_audio_seq_ramp_t);
-    ecs_vec_fini_t(NULL, &seq->expressed, box_audio_seq_expressed_t);
 }

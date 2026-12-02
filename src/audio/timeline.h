@@ -65,12 +65,6 @@ typedef struct box_audio_timeline_hook_t {
     void *ctx;              /**< Context of the callbacks */
 } box_audio_timeline_hook_t;
 
-/** A play the timeline scheduled ahead, which a stop or a seek cancels */
-typedef struct box_audio_scheduled_t {
-    uint32_t handle;        /**< Voice handle */
-    uint64_t when;          /**< Frame it starts at */
-} box_audio_scheduled_t;
-
 /** Counters of the timeline, for the tests */
 typedef struct box_audio_timeline_stats_t {
     int64_t clicks;         /**< Clicks of the metronome scheduled */
@@ -94,7 +88,6 @@ typedef struct box_audio_timeline_t {
                              *   the later ones up to window_end */
     uint64_t window_end;    /**< Frame the next window starts at */
     ecs_vec_t segments;     /**< box_audio_segment_t, the window of the frame */
-    ecs_vec_t scheduled;    /**< box_audio_scheduled_t, plays that may not have started */
     box_audio_timeline_hook_t hooks[BOX_AUDIO_TIMELINE_HOOKS]; /**< Users of the window */
     int32_t hook_count;     /**< Hooks in hooks */
     uint32_t click;         /**< Sound id of the click of the metronome, 0 before it is sent */

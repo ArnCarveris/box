@@ -389,15 +389,16 @@ static void box_audio_timeline_advance(
 
 /** Forget the pieces before the one of the clock and the plays that started.
  *
- * @param tl The timeline
+ * @param state The state
  * @param clock The clock
  */
 static void box_audio_timeline_prune(
-    box_audio_timeline_t *tl,
+    box_audio_module_t *state,
     uint64_t clock)
 {
+    box_audio_timeline_t *tl = &state->timeline;
     box_audio_anchor_t *anchors = ecs_vec_first(&tl->anchors);
-    box_audio_scheduled_t *s = ecs_vec_first(&tl->scheduled);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
     int32_t i, first = 0, count = ecs_vec_count(&tl->anchors);
     for (i = 1; i < count; i ++) {
         if (anchors[i].frame <= clock) {
@@ -410,9 +411,9 @@ static void box_audio_timeline_prune(
         ecs_vec_set_count_t(NULL, &tl->anchors, box_audio_anchor_t, count - first);
     }
 
-    for (i = ecs_vec_count(&tl->scheduled) - 1; i >= 0; i --) {
-        if (s[i].when < clock) {
-            ecs_vec_remove_t(&tl->scheduled, box_audio_scheduled_t, i);
+    for (i = ecs_vec_count(&state->voices.records) - 1; i >= 0; i --) {
+        if ((v[i].flags & BOX_AUDIO_VOICE_SCHEDULED) && v[i].start < clock) {
+            box_audio_voices_unset_at(&state->voices, i, BOX_AUDIO_VOICE_SCHEDULED);
         }
     }
 }
@@ -432,16 +433,21 @@ static void box_audio_timeline_cancel(
     uint64_t clock)
 {
     box_audio_timeline_t *tl = &state->timeline;
-    box_audio_scheduled_t *s = ecs_vec_first(&tl->scheduled);
-    int32_t i;
-    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < ecs_vec_count(&tl->scheduled); i ++) {
-        if (s[i].when >= clock && box_audio_reserve(state)) {
-            box_audio_write_stop(&state->writer, s[i].handle, 0);
+    box_audio_voice_t *v = ecs_vec_first(&state->voices.records);
+    int32_t i, count = ecs_vec_count(&state->voices.records);
+    for (i = 0; why != BOX_AUDIO_TIMELINE_OUTPUT && i < count; i ++) {
+        if ((v[i].flags & BOX_AUDIO_VOICE_SCHEDULED) && v[i].start >= clock &&
+            box_audio_reserve(state))
+        {
+            box_audio_write_stop(&state->writer, v[i].handle, 0);
             tl->stats.cancels ++;
         }
     }
 
-    ecs_vec_clear(&tl->scheduled);
+    for (i = count - 1; i >= 0; i --) {
+        box_audio_voices_unset_at(&state->voices, i, BOX_AUDIO_VOICE_SCHEDULED);
+    }
+
     for (i = 0; i < tl->hook_count; i ++) {
         if (tl->hooks[i].reset) {
             tl->hooks[i].reset(world, state, why, tl->hooks[i].ctx);
@@ -713,7 +719,7 @@ void box_audio_timeline_update(
         }
     }
 
-    box_audio_timeline_prune(tl, clock);
+    box_audio_timeline_prune(state, clock);
     box_audio_timeline_write(world, tl, box_audio_beat_of(tl, clock));
 done:
     if (ptr && t->sample_rate > 0) {
@@ -731,13 +737,12 @@ uint32_t box_audio_timeline_play(
     float pitch,
     uint64_t when)
 {
-    box_audio_scheduled_t *s;
     uint32_t result = 0;
     if (box_audio_reserve(state)) {
         result = box_audio_new_voice(state);
         box_audio_write_play(&state->writer, result, sound, bus, volume, 0.0f, pitch, 0, when);
-        s = ecs_vec_append_t(NULL, &state->timeline.scheduled, box_audio_scheduled_t);
-        *s = (box_audio_scheduled_t){ .handle = result, .when = when };
+        box_audio_voices_add(&state->voices, result, BOX_AUDIO_VOICE_PLAY,
+            BOX_AUDIO_VOICE_SCHEDULED)->start = when;
     }
 
     return result;
@@ -951,7 +956,6 @@ void box_audio_timeline_init(
     box_audio_timeline_t *tl = &state->timeline;
     ecs_vec_init_t(NULL, &tl->anchors, box_audio_anchor_t, 0);
     ecs_vec_init_t(NULL, &tl->segments, box_audio_segment_t, 0);
-    ecs_vec_init_t(NULL, &tl->scheduled, box_audio_scheduled_t, 0);
 }
 
 void box_audio_timeline_fini(
@@ -960,5 +964,4 @@ void box_audio_timeline_fini(
     box_audio_timeline_t *tl = &state->timeline;
     ecs_vec_fini_t(NULL, &tl->anchors, box_audio_anchor_t);
     ecs_vec_fini_t(NULL, &tl->segments, box_audio_segment_t);
-    ecs_vec_fini_t(NULL, &tl->scheduled, box_audio_scheduled_t);
 }

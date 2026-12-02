@@ -13,6 +13,7 @@
 #include "analyze.h"
 #include "meter_span.h"
 #include "timeline.h"
+#include "voices.h"
 #include "sound.h"
 #include "effects.h"
 #include "modulators.h"
@@ -213,7 +214,8 @@ typedef struct box_audio_module_t {
     bool sound_overflow;          /**< The error of too many sounds was logged */
     uint8_t order[BOX_AUDIO_BUS_MAX]; /**< Bus indices of the last valid order, master last */
     int32_t order_count;          /**< Buses in order */
-    ecs_map_t voices;             /**< Voice handle to source entity */
+    box_audio_voices_t voices;    /**< The voice handles of the sources, of the plays the
+                                   *   timeline scheduled and of the sequencer */
     ecs_vec_t oneshots;           /**< box_audio_oneshot_t, in no order */
     ecs_map_t oneshot_index;      /**< Voice handle to the index of its one shot */
     uint64_t oneshot_age;         /**< Stamp of the last one shot added */

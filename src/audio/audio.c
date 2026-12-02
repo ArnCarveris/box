@@ -689,7 +689,7 @@ static void box_audio_module_free(
 {
     box_audio_module_t *state = ctx;
     ecs_os_free(state->writer.data);
-    ecs_map_fini(&state->voices);
+    box_audio_voices_fini(&state->voices);
     ecs_vec_fini_t(NULL, &state->oneshots, box_audio_oneshot_t);
     ecs_map_fini(&state->oneshot_index);
     ecs_vec_fini_t(NULL, &state->plays, box_audio_play_t);
@@ -1177,7 +1177,7 @@ void BoxAudioImport(
     state->master = master;
     box_audio_slots_init(&state->effect_pool, BOX_AUDIO_EFFECT_MAX, ecs_id(AudioEffectState));
     ecs_os_memset(state->keys, BOX_AUDIO_BUS_NONE, ECS_SIZEOF(state->keys));
-    ecs_map_init(&state->voices, NULL);
+    box_audio_voices_init(&state->voices);
     ecs_vec_init_t(NULL, &state->oneshots, box_audio_oneshot_t, 0);
     ecs_map_init(&state->oneshot_index, NULL);
     ecs_vec_init_t(NULL, &state->plays, box_audio_play_t, 0);
