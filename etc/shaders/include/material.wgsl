@@ -524,6 +524,12 @@ fn mapping_bitangent(axis: u32) -> vec3f {
     return select(vec3f(0.0, 1.0, 0.0), vec3f(1.0, 0.0, 0.0), axis == 1u);
 }
 
+// Direction of v perpendicular to the normal n, of unit length; zero along n.
+fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
+    let p = v - n * dot(n, v);
+    return p * inverseSqrt(max(dot(p, p), 1e-12));
+}
+
 // Albedo alpha of an alpha tested fragment. mapped is 0 for mesh UVs, nonzero for a projected
 // mapping (uv its offset), above 1 for a triplanar blend. mapped is flat, the same for every
 // fragment of a primitive and so of a quad, so the derivatives of either branch hold.

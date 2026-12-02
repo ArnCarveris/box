@@ -16,6 +16,7 @@
 #include "include/mesh_direct.wgsl"
 #include "include/mesh_surface.wgsl"
 #include "include/mesh_blend.wgsl"
+#include "include/mesh_shade.wgsl"
 #include "include/terrain_bake.wgsl"
 #include "include/grass_field.wgsl"
 #include "include/grass_wind.wgsl"
@@ -260,12 +261,6 @@ fn terrain_bake_material(f: TerrainOut) -> TerrainBaked {
     let nxz = b.rg * 2.0 - 1.0;
     return TerrainBaked(a.rgb * a.rgb, a.a,
         normalize(vec3f(nxz.x, sqrt(max(1.0 - dot(nxz, nxz), 0.0)), nxz.y)), b.b, b.a);
-}
-
-// Direction of v perpendicular to the normal n, of unit length; zero along n.
-fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
-    let p = v - n * dot(n, v);
-    return p * inverseSqrt(max(dot(p, p), 1e-12));
 }
 
 // The two layers of the TextureBlend a fragment shades, the two that weigh the most, and their
@@ -616,21 +611,7 @@ fn terrain_plain_layers(f: TerrainOut, geometric: vec3f) -> Layers {
     return o;
 }
 
-// The surface of a fragment of a tile: occlusion scales the indirect light only, geometric is
-// the vertex normal before the normal map, which the shadow lookup is offset along, and shade
-// the share of the first directional light the heights of the terrain hold back.
-struct Surface {
-    albedo: vec3f,
-    alpha: f32,
-    metallic: f32,
-    roughness: f32,
-    occlusion: f32,
-    emissive: vec3f,
-    normal: vec3f,
-    geometric: vec3f,
-    shade: f32,
-};
-
+// The surface of a fragment of a tile (mesh_shade.wgsl).
 fn surface_of(f: TerrainOut, geometric: vec3f, layers: Layers) -> Surface {
     let mr = tf_metallic_roughness(f);
     var s: Surface;
@@ -662,35 +643,16 @@ fn layered(f: TerrainOut, s: Surface, maps: texture_2d_array<f32>, first: u32, l
 }
 #endif
 
-// Light reflected toward the eye by one light arriving from direction l with a radiance, faded by
-// the shadow terminator of the shading normal (shadow_terminator).
-fn light_lobes(s: Surface, v: vec3f, l: vec3f, radiance: vec3f, side: u32) -> Lit {
-    let n = s.normal;
-    let a = s.roughness * s.roughness;
-    let f0 = mix(vec3f(0.04), s.albedo, s.metallic);
-    let diffuse_color = s.albedo * (1.0 - s.metallic);
-    let ndv = max(dot(n, v), 1e-4);
-    let h = normalize(l + v);
-    let ndl = max(dot(n, l), 0.0);
-    let ndh = max(dot(n, h), 0.0);
-    let ldh = max(dot(l, h), 0.0);
-    let f = fresnel_schlick(ldh, f0);
-    let specular = distribution_ggx(ndh, a) * visibility_smith(ndv, ndl, a) * f;
-    let diffuse = (vec3f(1.0) - f) * diffuse_color / PI;
-    let shaded = ndl * shadow_terminator(s.geometric, n, l);
-    return Lit(diffuse * radiance * shaded, specular * radiance * shaded);
-}
-
 // Roughness from which a terrain fragment starts to take its indirect specular light from the
 // ambient light toward its normal, and from which it takes all of it: so rough a surface
 // reflects its whole hemisphere, which the reflection probes and the environment add little to.
 const TERRAIN_ROUGH_START: f32 = 0.75;
 const TERRAIN_ROUGH_END: f32 = 0.9;
 
-// The indirect light of a terrain fragment (indirect_light), with the specular light of a rough
-// one faded into its diffuse light (TERRAIN_ROUGH_START), which a fragment that takes all of it
-// reads no probe for.
-fn terrain_indirect(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32)
+// The indirect light of a terrain fragment (indirect_light) for mesh_shade.wgsl, with the
+// specular light of a rough one faded into its diffuse light (TERRAIN_ROUGH_START), which a
+// fragment that takes all of it reads no probe for.
+fn surface_indirect(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster: u32)
     -> Indirect {
     let rough = smoothstep(TERRAIN_ROUGH_START, TERRAIN_ROUGH_END, roughness);
     if (rough >= 1.0 && !view_samples_volume()) {
@@ -701,36 +663,6 @@ fn terrain_indirect(world: vec3f, n: vec3f, spec: vec3f, roughness: f32, cluster
     var e = indirect_light(world, n, spec, roughness, cluster);
     e.specular = mix(e.specular, e.diffuse, rough);
     return e;
-}
-
-// An unlit view shows the albedo as the diffuse part and the emission as the specular one, a
-// view of an impostor frame its channel (impostor_channel).
-fn shade(s: Surface, v: vec3f, world: vec3f) -> Lit {
-    if (view.lights.z > 1u) {
-        return impostor_channel(s.albedo, s.normal, world);
-    }
-
-    if (view.lights.z == 0u) {
-        return Lit(s.albedo, s.emissive);
-    }
-
-    let n = s.normal;
-    let a = s.roughness * s.roughness;
-    let f0 = mix(vec3f(0.04), s.albedo, s.metallic);
-    let diffuse_color = s.albedo * (1.0 - s.metallic);
-    let ndv = max(dot(n, v), 1e-4);
-    let ab = env_brdf(s.roughness, ndv);
-    let spec = mix(reflect(-v, n), n, a);
-    let cluster = fragment_cluster(world);
-    let e = terrain_indirect(world, n, spec, s.roughness, cluster);
-    let specular_albedo = f0 * ab.x + ab.y;
-    let indirect_specular = specular_albedo * e.specular *
-        specular_occlusion(ndv, s.occlusion, a);
-    let indirect_diffuse = (vec3f(1.0) - specular_albedo) * diffuse_color * e.diffuse *
-        s.occlusion;
-    let direct = lights_direct(s, v, world, cluster, 1u, 0.0);
-    return Lit(direct.diffuse + indirect_diffuse, direct.specular + indirect_specular +
-        s.emissive);
 }
 
 // The surface of a fragment shaded in full, faded toward the surface of its bake by how far the

@@ -124,12 +124,6 @@ struct Surface {
     shade: f32,
 };
 
-// Direction of v perpendicular to the normal n, of unit length; zero along n.
-fn tangent_along(v: vec3f, n: vec3f) -> vec3f {
-    let p = v - n * dot(n, v);
-    return p * inverseSqrt(max(dot(p, p), 1e-12));
-}
-
 // The layers of a triplanar fragment. Explicit gradients from the derivatives of f.object, so a
 // quad that straddles a change of the dominant axis keeps its mip level. The world normals of the
 // projections blend; the frame is that of the dominant projection. Only called when
