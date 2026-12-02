@@ -160,7 +160,7 @@ uint32_t box_audio_player_note(
 {
     const Instrument *inst = player->inst;
     AudioInstrumentState *s = player->state;
-    box_audio_oneshot_t *shots, *shot, next;
+    box_audio_oneshot_t next;
     uint32_t sound = player->sound, flags, result = 0, held;
     float ratio, gain, v, spread, beat, tempo;
     int32_t k = -1;
@@ -180,11 +180,8 @@ uint32_t box_audio_player_note(
     flags = player->synth ? (inst->gate ? BOX_AUDIO_PLAY_GATE : 0) : BOX_AUDIO_PLAY_ATTACK;
     handle = handle ? handle : box_audio_new_voice(state);
     box_audio_timeline_grid(world, state, start, &beat, &tempo);
-    shots = ecs_vec_first(&state->oneshots);
-    for (k = ecs_vec_count(&state->oneshots) - 1; player->legato && k >= 0; k --) {
-        if (shots[k].legato && shots[k].channel == player->channel) {
-            break;
-        }
+    if (player->legato) {
+        k = box_audio_oneshot_legato(state, player->channel);
     }
 
     next = (box_audio_oneshot_t){
@@ -199,19 +196,13 @@ uint32_t box_audio_player_note(
         .sent_pan = pan
     };
 
-    if (player->legato && k >= 0) {
-        held = shots[k].handle;
-        shots[k] = next;
+    if (k >= 0) {
+        held = ecs_vec_get_t(&state->oneshots, box_audio_oneshot_t, k)->handle;
+        box_audio_oneshot_replace(state, k, &next);
         box_audio_write_legato_note(&state->writer, handle, held, sound, bus, gain, pan,
             ratio, v, beat, tempo, flags, priority, start);
     } else {
-        if (ecs_vec_count(&state->oneshots) >= BOX_AUDIO_ONESHOT_MAX) {
-            box_audio_oneshot_forget(world, state, ecs_vec_first(&state->oneshots));
-            ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, 0);
-        }
-
-        shot = ecs_vec_append_t(NULL, &state->oneshots, box_audio_oneshot_t);
-        *shot = next;
+        box_audio_oneshot_add(world, state, &next);
         box_audio_write_play_note(&state->writer, handle, sound, bus, gain, pan, ratio, v,
             beat, tempo, flags, priority, start);
     }

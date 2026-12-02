@@ -440,6 +440,62 @@ void box_audio_oneshot_forget(
     const box_audio_module_t *state,
     const box_audio_oneshot_t *shot);
 
+/** Find the one shot of a voice.
+ *
+ * @param state The state
+ * @param handle Handle of the voice
+ * @return Index of the one shot in oneshots, -1 when it has none
+ */
+int32_t box_audio_oneshot_find(
+    const box_audio_module_t *state,
+    uint32_t handle);
+
+/** Find the newest legato one shot of a channel.
+ *
+ * @param state The state
+ * @param channel SynthGlide.channel
+ * @return Index of the one shot in oneshots, -1 when it has none
+ */
+int32_t box_audio_oneshot_legato(
+    const box_audio_module_t *state,
+    int32_t channel);
+
+/** Track a new one shot, forgetting the oldest one when BOX_AUDIO_ONESHOT_MAX are tracked.
+ *
+ * @param world The world
+ * @param state The state
+ * @param shot The one shot
+ * @return The tracked one shot, valid until the next add or remove
+ */
+box_audio_oneshot_t* box_audio_oneshot_add(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_oneshot_t *shot);
+
+/** Put a one shot in the place of another, as the newest: the voice of a legato note that
+ * takes over the held voice.
+ *
+ * @param state The state
+ * @param index Index of the one shot it replaces
+ * @param shot The one shot
+ */
+void box_audio_oneshot_replace(
+    box_audio_module_t *state,
+    int32_t index,
+    const box_audio_oneshot_t *shot);
+
+/** Forget a one shot and stop tracking it. The last one shot moves into its index, so a loop
+ * that removes while it iterates goes from the last index down.
+ *
+ * @param world The world
+ * @param state The state
+ * @param index Index of the one shot
+ */
+void box_audio_oneshot_remove(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    int32_t index);
+
 /** Point of an emitter shape in the space of the emitter, from three uniform numbers in [0, 1):
  * uniform over the area of a disc and the volume of the other shapes.
  *

@@ -323,8 +323,7 @@ static void box_audio_song_silence(
             box_audio_write_stop(&state->writer, shot->handle, 0);
         }
 
-        box_audio_oneshot_forget(world, state, shot);
-        ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, i);
+        box_audio_oneshot_remove(world, state, i);
     }
 
     ecs_vec_fini_t(NULL, &sounds, uint32_t);

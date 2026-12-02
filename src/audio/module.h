@@ -320,6 +320,7 @@ typedef struct box_audio_oneshot_t {
     ecs_entity_t emitter;   /**< AudioEmitter that played it, 0 for none */
     float pitch;            /**< Pitch ratio of the play */
     uint64_t when;          /**< Frame of the core clock it starts at, 0 for at once */
+    uint64_t age;           /**< Stamp of when it was added, larger is newer */
 } box_audio_oneshot_t;
 
 /** A play of box_audio_play, sent with the next batch */
@@ -1006,7 +1007,9 @@ typedef struct box_audio_module_t {
     uint8_t order[BOX_AUDIO_BUS_MAX]; /**< Bus indices of the last valid order, master last */
     int32_t order_count;          /**< Buses in order */
     ecs_map_t voices;             /**< Voice handle to source entity */
-    ecs_vec_t oneshots;           /**< box_audio_oneshot_t */
+    ecs_vec_t oneshots;           /**< box_audio_oneshot_t, in no order */
+    ecs_map_t oneshot_index;      /**< Voice handle to the index of its one shot */
+    uint64_t oneshot_age;         /**< Stamp of the last one shot added */
     ecs_vec_t plays;              /**< box_audio_play_t */
     ecs_vec_t notes;              /**< box_audio_note_t */
     ecs_vec_t stops;              /**< uint32_t voice handles of deleted sources */

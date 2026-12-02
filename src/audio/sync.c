@@ -66,6 +66,85 @@ uint32_t box_audio_new_voice(
     return result;
 }
 
+int32_t box_audio_oneshot_find(
+    const box_audio_module_t *state,
+    uint32_t handle)
+{
+    ecs_map_val_t *v = ecs_map_get(&state->oneshot_index, handle);
+
+    return v ? (int32_t)v[0] : -1;
+}
+
+int32_t box_audio_oneshot_legato(
+    const box_audio_module_t *state,
+    int32_t channel)
+{
+    const box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots);
+    int32_t i, result = -1;
+    for (i = 0; i < ecs_vec_count(&state->oneshots); i ++) {
+        if (shots[i].legato && shots[i].channel == channel &&
+            (result < 0 || shots[i].age > shots[result].age))
+        {
+            result = i;
+        }
+    }
+
+    return result;
+}
+
+void box_audio_oneshot_remove(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    int32_t index)
+{
+    box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots);
+    int32_t last = ecs_vec_count(&state->oneshots) - 1;
+    box_audio_oneshot_forget(world, state, &shots[index]);
+    ecs_map_remove(&state->oneshot_index, shots[index].handle);
+    if (index != last) {
+        shots[index] = shots[last];
+        ecs_map_ensure(&state->oneshot_index, shots[index].handle)[0] = (ecs_map_val_t)index;
+    }
+
+    ecs_vec_remove_last(&state->oneshots);
+}
+
+box_audio_oneshot_t* box_audio_oneshot_add(
+    ecs_world_t *world,
+    box_audio_module_t *state,
+    const box_audio_oneshot_t *shot)
+{
+    box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots), *result;
+    int32_t i, oldest = 0, count = ecs_vec_count(&state->oneshots);
+    if (count >= BOX_AUDIO_ONESHOT_MAX) {
+        for (i = 1; i < count; i ++) {
+            oldest = shots[i].age < shots[oldest].age ? i : oldest;
+        }
+
+        box_audio_oneshot_remove(world, state, oldest);
+    }
+
+    result = ecs_vec_append_t(NULL, &state->oneshots, box_audio_oneshot_t);
+    *result = *shot;
+    result->age = ++ state->oneshot_age;
+    ecs_map_ensure(&state->oneshot_index, result->handle)[0] =
+        (ecs_map_val_t)(ecs_vec_count(&state->oneshots) - 1);
+
+    return result;
+}
+
+void box_audio_oneshot_replace(
+    box_audio_module_t *state,
+    int32_t index,
+    const box_audio_oneshot_t *shot)
+{
+    box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots);
+    ecs_map_remove(&state->oneshot_index, shots[index].handle);
+    shots[index] = *shot;
+    shots[index].age = ++ state->oneshot_age;
+    ecs_map_ensure(&state->oneshot_index, shot->handle)[0] = (ecs_map_val_t)index;
+}
+
 /** Forget what was sent to an output that is gone: the next frame sends everything again.
  *
  * @param state The state
@@ -79,6 +158,7 @@ static void box_audio_reset(
     ecs_os_memset_n(state->sound_used, 0, uint8_t, BOX_AUDIO_SOUND_MAX);
     ecs_map_clear(&state->voices);
     ecs_vec_clear(&state->oneshots);
+    ecs_map_clear(&state->oneshot_index);
     ecs_vec_clear(&state->stops);
     ecs_vec_clear(&state->releases);
     ecs_vec_clear(&state->fades);
@@ -158,17 +238,13 @@ static void box_audio_events(
             } else if (e->type == BOX_AUDIO_EVENT_VOICE_END) {
                 ecs_map_val_t *v = ecs_map_get(&state->voices, e->id);
                 ecs_entity_t src = v ? (ecs_entity_t)v[0] : 0;
-                box_audio_oneshot_t *shots = ecs_vec_first(&state->oneshots);
                 if (e->value > 0) {
                     state->voices_refused = e->value;
                 }
 
-                for (k = 0; k < ecs_vec_count(&state->oneshots); k ++) {
-                    if (shots[k].handle == e->id) {
-                        box_audio_oneshot_forget(world, state, &shots[k]);
-                        ecs_vec_remove_t(&state->oneshots, box_audio_oneshot_t, k);
-                        break;
-                    }
+                k = box_audio_oneshot_find(state, e->id);
+                if (k >= 0) {
+                    box_audio_oneshot_remove(world, state, k);
                 }
 
                 if (v) {
@@ -829,12 +905,12 @@ uint32_t box_audio_play_send(
     bool waiting,
     uint64_t when)
 {
-    box_audio_oneshot_t *shots, *shot, next;
+    box_audio_oneshot_t *shot, next;
     uint32_t sound = box_audio_sound_of(world, state, play->sound), held, result = 0;
     const AudioSpatial *spatial = NULL;
     float gain = 1.0f, pan = 0, cutoff = 0, held_cutoff, beat, tempo;
     float pitch = play->pitch > 0 ? play->pitch : 1.0f;
-    int32_t k, channel;
+    int32_t k = -1, channel = 0;
     bool legato;
     if (!sound) {
         state->stats.not_ready += box_audio_sound_loading(world, play->sound);
@@ -862,11 +938,8 @@ uint32_t box_audio_play_send(
     }
 
     legato = !play->emitter && box_audio_legato_of(world, play->sound, &channel);
-    shots = ecs_vec_first(&state->oneshots);
-    for (k = ecs_vec_count(&state->oneshots) - 1; legato && !when && k >= 0; k --) {
-        if (shots[k].legato && shots[k].channel == channel) {
-            break;
-        }
+    if (legato && !when) {
+        k = box_audio_oneshot_legato(state, channel);
     }
 
     next = (box_audio_oneshot_t){
@@ -890,10 +963,11 @@ uint32_t box_audio_play_send(
     };
 
     result = next.handle;
-    if (legato && !when && k >= 0) {
-        held = shots[k].handle;
-        held_cutoff = shots[k].sent_cutoff;
-        shots[k] = next;
+    if (k >= 0) {
+        shot = ecs_vec_get_t(&state->oneshots, box_audio_oneshot_t, k);
+        held = shot->handle;
+        held_cutoff = shot->sent_cutoff;
+        box_audio_oneshot_replace(state, k, &next);
         if (box_audio_reserve(state)) {
             box_audio_timeline_grid(world, state, 0, &beat, &tempo);
             box_audio_write_legato_note(&state->writer, next.handle, held, sound, next.bus,
@@ -907,13 +981,7 @@ uint32_t box_audio_play_send(
         goto done;
     }
 
-    if (ecs_vec_count(&state->oneshots) >= BOX_AUDIO_ONESHOT_MAX) {
-        box_audio_oneshot_forget(world, state, &shots[0]);
-        ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, 0);
-    }
-
-    shot = ecs_vec_append_t(NULL, &state->oneshots, box_audio_oneshot_t);
-    *shot = next;
+    shot = box_audio_oneshot_add(world, state, &next);
     if (box_audio_reserve(state)) {
         box_audio_timeline_grid(world, state, when, &beat, &tempo);
         box_audio_write_play_note(&state->writer, shot->handle, sound, shot->bus,
@@ -968,9 +1036,8 @@ static void box_audio_queued(
         shots = ecs_vec_first(&state->oneshots);
         for (i = ecs_vec_count(&state->oneshots) - 1; i >= 0; i --) {
             if (shots[i].sound == fades[k]) {
-                box_audio_oneshot_forget(world, state, &shots[i]);
                 box_audio_stop(state, shots[i].handle);
-                ecs_vec_remove_ordered_t(&state->oneshots, box_audio_oneshot_t, i);
+                box_audio_oneshot_remove(world, state, i);
             }
         }
     }
