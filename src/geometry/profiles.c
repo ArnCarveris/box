@@ -1691,8 +1691,10 @@ static void box_asset_consumer_set(
 }
 
 /** Observer that resolves the surfaces whose asset is deleted again once it is gone: deleting
- * an asset removes the GeometryUses pairs of its surfaces before its components. A pair that a
- * surface drops because it no longer uses the asset leaves the surface alone.
+ * an asset removes the GeometryUses pairs of its surfaces before its components.
+ *
+ * A pair that a surface drops because it no longer uses the asset leaves the surface alone, and
+ * so does a world that quits, which deletes the surfaces too.
  *
  * @param it The observer iterator
  */
@@ -1701,7 +1703,7 @@ static void box_asset_user_removed(
 {
     ecs_entity_t components[] = {
         ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    int32_t count = it->other_table ? it->count : 0;
+    int32_t count = it->other_table && !ecs_should_quit(it->world) ? it->count : 0;
     ecs_vec_t uses;
     ecs_vec_init_t(NULL, &uses, ecs_entity_t, 0);
     for (int32_t i = 0; i < count; i ++) {
@@ -1730,7 +1732,8 @@ static void box_asset_user_removed(
 }
 
 /** Observer that marks the surfaces that use a changed or removed path or profile modified,
- * which resolves them again once the change is done.
+ * which resolves them again once the change is done. A world that quits, which deletes the
+ * surfaces too, leaves them alone.
  *
  * @param it The observer iterator
  */
@@ -1739,7 +1742,8 @@ static void box_asset_changed(
 {
     ecs_entity_t components[] = {
         ecs_id(Sweep), ecs_id(Loft), ecs_id(Lathe), ecs_id(ProfileExtrusion)};
-    for (int32_t j = 0; j < it->count; j ++) {
+    int32_t count = ecs_should_quit(it->world) ? 0 : it->count;
+    for (int32_t j = 0; j < count; j ++) {
         ecs_iter_t users = ecs_each_id(it->world, ecs_pair(GeometryUses, it->entities[j]));
         while (ecs_each_next(&users)) {
             for (int32_t i = 0; i < users.count; i ++) {
