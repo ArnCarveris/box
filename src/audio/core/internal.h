@@ -351,7 +351,7 @@ typedef struct box_audio_synth_source_t {
     uint32_t envs;        /**< Bit of each envelope a layer uses: 0 the one of the patch, 1 +
                            * layer its own */
     bool modulated;       /**< Whether a layer modulates another or itself, which renders
-                           * through box_audio_synth_modulate */
+                           * through the modulating mixer */
     double inc_max;       /**< Largest turns per frame of an oscillator */
     uint32_t rng;         /**< State of the noise, xorshift32, never 0 */
     float pitch;          /**< Pitch ratio of the voice, the variance of the play included */
@@ -384,7 +384,7 @@ typedef struct box_audio_synth_source_t {
     box_audio_oversample_t drive_os[2]; /**< Oversampler of the drive, left then right */
     box_audio_dc_t drive_blocker[2]; /**< DC blocker of the drive, left then right */
     bool unison;          /**< Whether a layer has unison voices, which renders through
-                           * box_audio_synth_render_wide */
+                           * the stereo mixer */
     bool stereo;          /**< Whether a layer with unison voices has width, so the source
                            * renders a right channel too */
     double cutoff;        /**< Cutoff in Hz */

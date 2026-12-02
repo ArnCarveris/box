@@ -7,8 +7,8 @@
  * an amp, rendered per frame from a copy of the patch. A change of the
  * pitch glides exponentially in frequency over the glide of the patch, and a legato play
  * retargets the layers of a voice without a restart of its envelopes. A layer may play as
- * unison voices, detuned and spread in stereo, which render through
- * box_audio_synth_render_wide, so a patch without them renders as before at the same cost. A
+ * unison voices, detuned and spread in stereo, which render through the stereo mixer, so a
+ * patch without them renders as before at the same cost. A
  * pluck layer is a Karplus-Strong string instead of an oscillator, tuned with an allpass for the
  * fraction of a frame, which follows the pitch of its oscillator and ends the voice once it is
  * silent; with unison it rings a string per voice, detuned and panned as the voices of an
