@@ -674,10 +674,22 @@ typedef struct box_audio_target_t {
     ecs_entity_t component; /**< AudioBus, the effect component or AudioMacro */
     uint32_t param;         /**< The box_audio_param_t of a bus */
     int32_t send;           /**< Index of the send of a send level, -1 for another parameter */
+    int32_t member;         /**< Byte offset of the float member in an effect component */
     uint32_t index;         /**< Bus index, effect slot or macro slot the last value went to */
     uint32_t effect;        /**< Kind of effect the last value went to */
     uint32_t serial;        /**< Serial of the output the last value went to, 0 for none */
     uint64_t ahead;         /**< Frame of the last value scheduled, 0 for none */
+    int32_t lane;           /**< First of its lanes, which are sorted by target */
+    int32_t lanes;          /**< Number of its lanes */
+    int32_t size;           /**< Size of its effect component */
+    float scale;            /**< Factor of its values, the master volume for the one of the
+                             *   master bus */
+    float value;            /**< Value of its bus parameter or macro in the component, as of the
+                             *   last refresh */
+    uint64_t base[BOX_AUDIO_AUTOMATION_COMPONENT / 8]; /**< Its effect component, as of the
+                             *   last refresh */
+    bool ready;             /**< Its output and component exist, as of the last refresh */
+    bool stale;             /**< Its component changed since its values were scheduled */
     bool held;              /**< The last value sent is the value of its component */
     bool live;              /**< Some lane of this rebuild moves it */
     bool busy;              /**< A lane of the segment moves it, or it is not held */
@@ -688,14 +700,17 @@ typedef struct box_audio_lane_t {
     ecs_entity_t placement; /**< The placement */
     ecs_entity_t track;     /**< Its track */
     ecs_entity_t clip;      /**< The entity with AutomationClip */
+    const Curve *curve;     /**< The curve of its clip, as of the window */
     double start;           /**< First beat on the timeline */
     double end;             /**< Beat after the last one */
     double offset;          /**< Beats into the clip at which the placement starts */
     double length;          /**< Beats of a pass of a placement that loops, 0 when it does
                              *   not */
     int32_t target;         /**< Index of its target */
-    bool on;                /**< Its track and placement play and its clip exists, as of the
-                             *   window */
+    int32_t member;         /**< Byte offset of the float member it moves in an effect
+                             *   component */
+    bool on;                /**< Its track and placement are not disabled, as of the
+                             *   rebuild */
 } box_audio_lane_t;
 
 /** A frame a segment samples its automation at, with the beat it samples */
@@ -717,7 +732,7 @@ typedef struct box_audio_automation_stats_t {
 
 /** The automation lanes of the timeline, in automation.c */
 typedef struct box_audio_automation_t {
-    ecs_vec_t lanes;        /**< box_audio_lane_t, in the order of the placements */
+    ecs_vec_t lanes;        /**< box_audio_lane_t, by target, then start, then placement */
     ecs_vec_t targets;      /**< box_audio_target_t */
     ecs_vec_t past;         /**< box_audio_segment_t of the earlier windows that did not
                              *   play yet, which a change schedules again */
@@ -725,6 +740,7 @@ typedef struct box_audio_automation_t {
     ecs_map_t logged;       /**< Clips whose error was logged, until they change */
     bool dirty;             /**< The lanes need a rebuild and what they scheduled ahead a
                              *   new schedule */
+    bool stale;             /**< Some target is stale */
     double expect;          /**< Beat the next segment starts at, NAN after a reset */
     box_audio_automation_stats_t stats; /**< Counters */
 } box_audio_automation_t;

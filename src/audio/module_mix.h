@@ -230,7 +230,8 @@ char* box_audio_member_cursor(
  * @param target The entity with the AudioBus or the effect component
  * @param component AudioBus or the effect component
  * @param member Path of the member
- * @param out Receives the kind, entity, component, parameter and send of the target
+ * @param out Receives the kind, entity, component, parameter, send and member offset of the
+ *            target
  * @return NULL when the member can be moved, else the reason, to free with ecs_os_free
  */
 char* box_audio_target_resolve(
