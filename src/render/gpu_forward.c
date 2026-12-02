@@ -306,9 +306,9 @@ done:
  * @param gpu The backend
  * @param shader The shader module of the state
  * @param s The state (box_gpu_forward_state)
- * @return The pipeline
+ * @return The held request of the pipeline
  */
-static WGPURenderPipeline box_gpu_forward_create(
+static box_gpu_pipeline_t* box_gpu_forward_create(
     box_gpu_t *gpu,
     WGPUShaderModule shader,
     const box_gpu_forward_state_t *s)
@@ -432,7 +432,7 @@ static WGPURenderPipeline box_gpu_forward_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc);
 }
 
 /** Fill the state of the depth prepass pipeline of a batch the prepass draws.
@@ -487,9 +487,9 @@ static void box_gpu_prepass_state(
  * @param gpu The backend
  * @param shader The module of the mesh shader of the batch
  * @param s The state (box_gpu_prepass_state)
- * @return The pipeline
+ * @return The held request of the pipeline
  */
-static WGPURenderPipeline box_gpu_prepass_create(
+static box_gpu_pipeline_t* box_gpu_prepass_create(
     box_gpu_t *gpu,
     WGPUShaderModule shader,
     const box_gpu_forward_state_t *s)
@@ -574,7 +574,7 @@ static WGPURenderPipeline box_gpu_prepass_create(
         .fragment = &fragment
     };
 
-    return box_gpu_render_pipeline(gpu, &desc);
+    return box_gpu_render_pipeline_hold(gpu, &desc);
 }
 
 /** Check whether a batch draws in the depth prepass of a lit view: an opaque mesh of a mesh
@@ -589,32 +589,59 @@ bool box_gpu_prepass_draws(
     return b->view == -1 && box_render_is_mesh(b->pipeline) && b->blend == Opaque;
 }
 
-/** Keep a requested forward pipeline in the cache. Until it exists, a draw of its key uses the
- * pipeline of the module a recompile replaced, which it then releases.
+/** Add the entry of a key to the forward cache with the request of its pipeline.
  *
  * @param gpu The backend
  * @param key Key of the pipeline in the cache
- * @param pipeline The pipeline the request returned, NULL while it is being created
- * @return The pipeline, else the previous one of its key, NULL without one
+ * @param request The held request of the pipeline
+ * @return The entry
  */
-static WGPURenderPipeline box_gpu_forward_cache(
+static box_gpu_forward_entry_t* box_gpu_forward_add(
     box_gpu_t *gpu,
     uint64_t key,
-    WGPURenderPipeline pipeline)
+    box_gpu_pipeline_t *request)
 {
-    ecs_map_val_t *previous = ecs_map_get(&gpu->forward_previous, key);
-    WGPURenderPipeline result = pipeline;
-    if (pipeline) {
-        *ecs_map_ensure(&gpu->forward, key) = (ecs_map_val_t)(uintptr_t)pipeline;
+    box_gpu_forward_entry_t *result = ecs_map_insert_alloc_t(
+        &gpu->forward, box_gpu_forward_entry_t, key);
+    result->request = request;
+
+    return result;
+}
+
+/** Get the pipeline of an entry of the forward cache, taking it from its request once it was
+ * delivered. Until it exists, or when it failed, a draw of its key uses the pipeline of the module
+ * a recompile replaced, which is released once the new one exists.
+ *
+ * @param gpu The backend
+ * @param key Key of the entry
+ * @param e The entry
+ * @return The pipeline, else the previous one of its key, NULL without one
+ */
+static WGPURenderPipeline box_gpu_forward_settle(
+    box_gpu_t *gpu,
+    uint64_t key,
+    box_gpu_forward_entry_t *e)
+{
+    WGPURenderPipeline result = e->pipeline;
+    ecs_map_val_t *previous;
+    if (result) {
+        goto done;
+    }
+
+    if (e->request && box_gpu_pipeline_settle(gpu, e->request, &e->pipeline)) {
+        e->request = NULL;
+    }
+
+    result = e->pipeline;
+    previous = ecs_map_get(&gpu->forward_previous, key);
+    if (previous && result) {
+        wgpuRenderPipelineRelease((WGPURenderPipeline)(uintptr_t)*previous);
+        ecs_map_remove(&gpu->forward_previous, key);
     } else if (previous) {
         result = (WGPURenderPipeline)(uintptr_t)*previous;
     }
 
-    if (pipeline && previous) {
-        wgpuRenderPipelineRelease((WGPURenderPipeline)(uintptr_t)*previous);
-        ecs_map_remove(&gpu->forward_previous, key);
-    }
-
+done:
     return result;
 }
 
@@ -651,27 +678,26 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
 {
     WGPURenderPipeline result = NULL;
     box_gpu_forward_state_t state;
+    box_gpu_forward_entry_t *e;
     WGPUShaderModule shader;
-    ecs_map_val_t *cached;
     uint64_t key;
     if (!box_gpu_forward_state(gpu, b, format, equal, mirrored, &state)) {
         goto done;
     }
 
-    shader = box_gpu_shader_get(gpu,
-        state.layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
-    if (!shader) {
-        goto done;
-    }
-
     key = box_gpu_forward_key(&state);
-    cached = ecs_map_get(&gpu->forward, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    if (!e) {
+        shader = box_gpu_shader_get(gpu,
+            state.layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
+        if (!shader) {
+            goto done;
+        }
+
+        e = box_gpu_forward_add(gpu, key, box_gpu_forward_create(gpu, shader, &state));
     }
 
-    result = box_gpu_forward_cache(gpu, key, box_gpu_forward_create(gpu, shader, &state));
+    result = box_gpu_forward_settle(gpu, key, e);
 done:
     return result;
 }
@@ -685,18 +711,13 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false) &
         BOX_RENDER_OVERRIDE_SCENE;
     bool layers = box_gpu_layered(b);
+    box_gpu_forward_entry_t *e;
     WGPUShaderModule shader;
-    ecs_map_val_t *cached;
     uint64_t key;
     int32_t i;
     if (b->pipeline != BOX_RENDER_SHADER_TERRAIN || !box_gpu_texture_blends(b) ||
         !b->surface || !layout)
     {
-        goto done;
-    }
-
-    shader = box_gpu_shader_get(gpu, layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
-    if (!shader) {
         goto done;
     }
 
@@ -712,9 +733,13 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .orm_map = true,
         .terrain_bake = true
     });
-    cached = ecs_map_get(&gpu->forward, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    if (e) {
+        goto found;
+    }
+
+    shader = box_gpu_shader_get(gpu, layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
+    if (!shader) {
         goto done;
     }
 
@@ -761,7 +786,9 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .fragment = &fragment
     };
 
-    result = box_gpu_forward_cache(gpu, key, box_gpu_render_pipeline(gpu, &desc));
+    e = box_gpu_forward_add(gpu, key, box_gpu_render_pipeline_hold(gpu, &desc));
+found:
+    result = box_gpu_forward_settle(gpu, key, e);
 done:
     return result;
 }
@@ -781,23 +808,23 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     WGPUTextureFormat count)
 {
     WGPURenderPipeline result = NULL;
-    WGPUShaderModule shader = box_gpu_shader_get(gpu, b->pipeline);
     box_gpu_forward_state_t state;
-    ecs_map_val_t *cached;
+    box_gpu_forward_entry_t *e;
+    WGPUShaderModule shader;
     uint64_t key;
-    if (!shader) {
-        goto done;
-    }
-
     box_gpu_prepass_state(gpu, b, count, &state);
     key = box_gpu_forward_key(&state);
-    cached = ecs_map_get(&gpu->forward, key);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    if (!e) {
+        shader = box_gpu_shader_get(gpu, b->pipeline);
+        if (!shader) {
+            goto done;
+        }
+
+        e = box_gpu_forward_add(gpu, key, box_gpu_prepass_create(gpu, shader, &state));
     }
 
-    result = box_gpu_forward_cache(gpu, key, box_gpu_prepass_create(gpu, shader, &state));
+    result = box_gpu_forward_settle(gpu, key, e);
 done:
     return result;
 }
@@ -829,7 +856,13 @@ void box_gpu_draw_prewarm(
         ~(BOX_RENDER_FEATURE_TEXTURE_BLEND | BOX_RENDER_FEATURE_TRANSMISSION |
             BOX_RENDER_FEATURE_DISTORTION);
     uint32_t f = v->scene_features;
+    uint64_t key = ((uint64_t)f << 32) | ((uint64_t)format << 1) | (uint64_t)prepass;
     int32_t face, kind;
+    if (ecs_map_get(&gpu->forward_prewarmed, key)) {
+        goto done;
+    }
+
+    ecs_map_insert(&gpu->forward_prewarmed, key, 1);
     for (face = 0; face < 2; face ++) {
         for (kind = 0; kind < 8; kind ++) {
             bool extended = kind >= 2 && kind != 4 && kind != 5;
@@ -928,6 +961,9 @@ void box_gpu_draw_prewarm(
             box_gpu_forward_pipeline(gpu, format, &b, false);
         }
     }
+
+done:
+    return;
 }
 
 #endif

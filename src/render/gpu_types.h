@@ -1685,6 +1685,16 @@ typedef struct box_gpu_cluster_t {
                                      *   fewer lights or probes than reach, warned once */
 } box_gpu_cluster_t;
 
+/** A render pipeline entry of the pipeline cache (gpu_pipeline.c) */
+typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
+
+/** A pipeline of the forward cache, kept from its first request with the state of its creation
+ * so a key that is created or failed is not described again */
+typedef struct box_gpu_forward_entry_t {
+    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until it exists or when it failed */
+    box_gpu_pipeline_t *request;    /**< The held request while it is created, else NULL */
+} box_gpu_forward_entry_t;
+
 /** The material group of a batch found earlier in a packet (box_gpu_forward_group) */
 typedef struct box_gpu_forward_memo_t {
     uint64_t stamp;                 /**< gpu->forward_stamp when it was found */
@@ -2278,9 +2288,13 @@ typedef struct box_gpu_t {
     WGPUSampler reflect_sampler;    /**< Trilinear sampler of the source cubes */
     box_gpu_reflect_t *reflect_source; /**< Source cubes of a chunk, NULL before the first */
     box_gpu_reflect_t *no_reflection; /**< One black slot, bound by views without probes */
-    ecs_map_t forward;              /**< Forward and depth prepass pipelines by shader, format,
-                                     *   blend, back face, alpha test, texture blend and depth
-                                     *   mode (box_gpu_forward_key) */
+    ecs_map_t forward;              /**< box_gpu_forward_entry_t, the forward and depth prepass
+                                     *   pipelines by shader, format, blend, back face, alpha
+                                     *   test, texture blend and depth mode
+                                     *   (box_gpu_forward_key) */
+    ecs_map_t forward_prewarmed;    /**< Format, scene features and prepass flag of the views
+                                     *   whose pipelines box_gpu_draw_prewarm requested since
+                                     *   the last box_gpu_forward_reset */
     ecs_map_t forward_previous;     /**< Forward pipelines of the modules a recompile replaced,
                                      *   by the same key, drawn with until the pipeline of the
                                      *   new module of their key exists */

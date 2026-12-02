@@ -456,6 +456,39 @@ WGPUComputePipeline box_gpu_compute_pipeline(
     box_gpu_t *gpu,
     const WGPUComputePipelineDescriptor *desc);
 
+/** Request a render pipeline like box_gpu_render_pipeline and hold its entry in the cache until
+ * box_gpu_pipeline_settle or box_gpu_pipeline_drop, so a caller that keeps the pipeline it
+ * settles to follows its creation without describing it again.
+ *
+ * @param gpu The backend
+ * @param desc The pipeline
+ * @return The held entry
+ */
+box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
+    box_gpu_t *gpu,
+    const WGPURenderPipelineDescriptor *desc);
+
+/** Take the outcome of a held render pipeline once it was delivered, which ends the hold.
+ *
+ * @param gpu The backend
+ * @param p The held entry
+ * @param out Receives a reference the caller releases, NULL when the creation failed
+ * @return Whether the outcome was delivered, false while the pipeline is created
+ */
+bool box_gpu_pipeline_settle(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_t *p,
+    WGPURenderPipeline *out);
+
+/** End the hold of a render pipeline without taking it. A cache that is gone already freed it.
+ *
+ * @param gpu The backend
+ * @param p The held entry
+ */
+void box_gpu_pipeline_drop(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_t *p);
+
 /** Get the pipelines being created: requested, and their outcome not delivered yet.
  *
  * @param gpu The backend

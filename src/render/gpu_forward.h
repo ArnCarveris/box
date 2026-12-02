@@ -37,6 +37,8 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
  * draws with, so they compile before the first shape needs them; other blend modes than
  * AlphaBlend compile on first use.
  *
+ * A format, scene features and prepass flag requests them once until box_gpu_forward_reset.
+ *
  * Those are the opaque, alpha tested and TextureBlend ones of both back face modes with the
  * depth states of the view, the alpha blended and the transmissive ones, each when enabled.
  *

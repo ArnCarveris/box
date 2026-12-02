@@ -24,8 +24,6 @@
 /** Packets between two sweeps of the cache for pipelines whose time is up */
 #define BOX_GPU_PIPELINE_SWEEP (30)
 
-typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
-
 /** Where the creation of a pipeline of the cache is */
 typedef enum box_gpu_pipeline_state_t {
     BOX_GPU_PIPELINE_BUILDING,      /**< Being created, its outcome was not delivered */
@@ -58,6 +56,8 @@ struct box_gpu_pipeline_t {
     bool failed;                    /**< The creation failed */
     bool arrived;                   /**< The outcome arrived and waits for its delivery */
     int64_t used;                   /**< Packet of the last request */
+    int32_t holds;                  /**< Holders that wait for the outcome, a held pipeline is
+                                     *   not swept */
 };
 
 /** The pipelines of a backend and the workers that create them */
@@ -1054,6 +1054,47 @@ WGPUComputePipeline box_gpu_compute_pipeline(
     return result;
 }
 
+box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
+    box_gpu_t *gpu,
+    const WGPURenderPipelineDescriptor *desc)
+{
+    box_gpu_pipeline_t *result = box_gpu_pipeline_request(gpu, desc, NULL);
+    result->holds ++;
+
+    return result;
+}
+
+bool box_gpu_pipeline_settle(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_t *p,
+    WGPURenderPipeline *out)
+{
+    bool result = p->state != BOX_GPU_PIPELINE_BUILDING;
+    *out = NULL;
+    if (!result) {
+        goto done;
+    }
+
+    if (p->state == BOX_GPU_PIPELINE_READY) {
+        *out = p->render_pipeline;
+        wgpuRenderPipelineAddRef(*out);
+    }
+
+    p->used = gpu->pipelines->packets;
+    p->holds --;
+done:
+    return result;
+}
+
+void box_gpu_pipeline_drop(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_t *p)
+{
+    if (gpu->pipelines) {
+        p->holds --;
+    }
+}
+
 int32_t box_gpu_pipelines_building(
     const box_gpu_t *gpu)
 {
@@ -1347,7 +1388,7 @@ static void box_gpu_pipelines_sweep(
         box_gpu_pipeline_t **tail = &kept;
         while (p) {
             box_gpu_pipeline_t *next = p->next;
-            if (p->state == BOX_GPU_PIPELINE_READY &&
+            if (p->state == BOX_GPU_PIPELINE_READY && !p->holds &&
                 c->packets - p->used > BOX_GPU_PIPELINE_KEEP)
             {
                 box_gpu_pipeline_free(p);
