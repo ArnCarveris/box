@@ -1521,11 +1521,7 @@ void box_draws_batch_textures(
 {
     int32_t i;
     for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        ecs_entity_t e = b->key.textures[i];
-        out->textures[i] = e ? box_textures_handle(d->textures, e) : 0;
-        if (e && !out->textures[i] && d->world) {
-            out->textures[i] = box_render_texture_target_handle(d->world, e);
-        }
+        out->textures[i] = box_draws_texture_handle(d, b->key.textures[i]);
     }
 
     if (b->key.atlas) {
@@ -1539,10 +1535,7 @@ void box_draws_batch_textures(
         out->textures[3] = box_render_impostor_atlas(d->world, b->key.impostor, ImpostorNormal);
     }
 
-    out->foam = b->key.foam ? box_textures_handle(d->textures, b->key.foam) : 0;
-    if (b->key.foam && !out->foam && d->world) {
-        out->foam = box_render_texture_target_handle(d->world, b->key.foam);
-    }
+    out->foam = box_draws_texture_handle(d, b->key.foam);
 
     out->wrap = b->key.wrap;
 }
