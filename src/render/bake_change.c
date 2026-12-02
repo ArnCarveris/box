@@ -822,6 +822,25 @@ static const box_render_light_t* box_bake_lights_hold(
     return out;
 }
 
+/** Check whether a set of lights is the one of a record.
+ *
+ * @param r The record
+ * @param set The lights
+ * @return Whether the lights, their entities and their modes are those of the record
+ */
+static bool box_bake_lights_recorded(
+    const box_bake_light_record_t *r,
+    const box_bake_light_set_t *set)
+{
+    int32_t count = set->count;
+
+    return count == ecs_vec_count(&r->lights) && (!count ||
+        (box_bake_lights_same(set->lights, ecs_vec_first(&r->lights), count) &&
+        !ecs_os_memcmp(set->entities, ecs_vec_first(&r->entities),
+            count * ECS_SIZEOF(ecs_entity_t)) &&
+        !ecs_os_memcmp(set->modes, ecs_vec_first(&r->modes), count)));
+}
+
 void box_bake_lights_compare(
     ecs_map_t *map,
     box_bake_light_record_t *r,
@@ -834,25 +853,28 @@ void box_bake_lights_compare(
 {
     box_bake_light_set_t held = *frame;
     const box_bake_light_set_t *now = &held;
-    r->held = false;
-    if (r->known && held.count && (threshold->light > 0 || threshold->color > 0)) {
-        held.lights = box_bake_lights_hold(map, r, frame, threshold);
-    }
-
-    int32_t count = now->count, known = ecs_vec_count(&r->lights);
     bool sun = (r->view.buffer == BOX_RENDER_BUFFER_LIGHT_FIRST) !=
         (view->buffer == BOX_RENDER_BUFFER_LIGHT_FIRST);
     bool sky = ambient &&
         (ecs_os_memcmp(r->view.ambient_sky, view->ambient_sky, ECS_SIZEOF(float) * 3) ||
         ecs_os_memcmp(r->view.ambient_ground, view->ambient_ground, ECS_SIZEOF(float) * 3));
-    bool same = count == known && (!count ||
-        (box_bake_lights_same(now->lights, ecs_vec_first(&r->lights), count) &&
-        !ecs_os_memcmp(now->entities, ecs_vec_first(&r->entities),
-            count * ECS_SIZEOF(ecs_entity_t)) &&
-        !ecs_os_memcmp(now->modes, ecs_vec_first(&r->modes), count)));
+    r->held = false;
+    if (r->known && box_bake_lights_recorded(r, frame)) {
+        if (sun || sky) {
+            mark(ctx, NULL);
+        }
+
+        goto done;
+    }
+
+    if (r->known && held.count && (threshold->light > 0 || threshold->color > 0)) {
+        held.lights = box_bake_lights_hold(map, r, frame, threshold);
+    }
+
+    int32_t count = now->count;
     if (r->known && (sun || sky)) {
         mark(ctx, NULL);
-    } else if (r->known && !same) {
+    } else if (r->known && !box_bake_lights_recorded(r, now)) {
         box_bake_lights_diff(map, r, now, mark, ctx);
     }
 
@@ -865,8 +887,9 @@ void box_bake_lights_compare(
         ecs_os_memcpy_n(ecs_vec_first(&r->modes), now->modes, uint8_t, count);
     }
 
-    r->view = *view;
     r->known = true;
+done:
+    r->view = *view;
 }
 
 void box_bake_lights(
