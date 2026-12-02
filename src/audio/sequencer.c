@@ -1589,6 +1589,7 @@ void box_audio_sequencer_init(
     seq->dirty = true;
     seq->expect = NAN;
     seq->placements = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Placements" }),
         .terms = {{ .id = ecs_id(ClipPlacement), .inout = EcsIn, .src.id = EcsSelf }},
         .flags = EcsQueryMatchDisabled,
         .cache_kind = EcsQueryCacheNone
