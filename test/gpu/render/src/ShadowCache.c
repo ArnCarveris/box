@@ -21,6 +21,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "lights.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

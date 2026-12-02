@@ -14,6 +14,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "stats.h"
 #include "mesh_cache.h"
 #include "bench_memory.h"
 

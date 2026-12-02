@@ -12,6 +12,7 @@
 #include "render.h"
 #include "draw.h"
 #include "draw_material.h"
+#include "wind.h"
 
 /** Distance in repeats between two phases modulo 1, 0..0.5.
  *

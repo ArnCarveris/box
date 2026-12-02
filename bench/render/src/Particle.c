@@ -15,6 +15,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "particles.h"
 
 /** Particles the pool keeps alive */
 #define BENCH_PARTICLES (1000000)

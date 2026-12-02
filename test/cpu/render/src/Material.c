@@ -11,6 +11,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_transition.h"
+#include "stats.h"
 #include <math.h>
 #include <stddef.h>
 #include <stdio.h>

@@ -4,6 +4,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include <math.h>
 
 /** Linear Rec.709 to LMS, the rows of the matrix of Unity and Bevy */

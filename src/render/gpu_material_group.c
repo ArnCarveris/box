@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "wind.h"
 #include "gpu_texture_blend.h"
 #include "gpu_material.h"
 #include "gpu_terrain.h"

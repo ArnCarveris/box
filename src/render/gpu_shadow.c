@@ -11,6 +11,7 @@
 #include "gpu_cull.h"
 #include "gpu_grass.h"
 #include "gpu_texture.h"
+#include "shadows.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

@@ -338,4 +338,177 @@ void box_lights_collect_leaving(
     ecs_world_t *world,
     box_render_lights_t *l);
 
+/** Register the system that sends the lights of every scene and the lights of every view.
+ *
+ * Lights are collected per scene into a light buffer that is uploaded when it changed; every
+ * view of the packet gets the buffer and the ambient light of the scene of its camera, and a
+ * lit view with LightSettings.fog_volumes the FogVolumes of that scene in its frustum.
+ *
+ * @param world The world
+ */
+void box_render_lights_init(
+    ecs_world_t *world);
+
+/** Read the counters of the light extract of a world.
+ *
+ * @param world The world
+ * @param stats Receives the counters
+ */
+void box_render_lights_stats(
+    const ecs_world_t *world,
+    box_render_lights_stats_t *stats);
+
+/** Write a light of a light buffer again from the values a transition renders, as the light
+ * extract does: its color from Rgb and intensity times the record scale, the range of a point or
+ * spot light, the cone of a spot light. Position, direction and shadow tile stay; resolver only.
+ *
+ * @param target The target of the light record
+ * @param values The rendered intensity, range, inner and outer angle
+ * @param rgb The rendered Rgb, white when the target has none
+ * @param light The light, patched
+ */
+void box_render_lights_patch(
+    const box_render_transition_light_t *target,
+    const float *values,
+    const Rgb *rgb,
+    box_render_light_t *light);
+
+/** Get the state of the light extract of a world, valid as long as the world.
+ *
+ * @param world The world
+ * @return The state, NULL without the light extract
+ */
+const void* box_render_lights_state(
+    const ecs_world_t *world);
+
+/** Make the light extract attenuate the sun and moon of the scenes with an Atmosphere and
+ * write their AtmosphereStatus, called by the import of box.atmosphere.
+ *
+ * @param world The world
+ */
+void box_render_lights_atmosphere(
+    ecs_world_t *world);
+
+/** Get the sun of the valid atmosphere of a scene as the light extract of this frame found it.
+ *
+ * @param state The state of the light extract, see box_render_lights_state
+ * @param scene The scene, 0 for the default scene
+ * @param direction Receives the normalized direction toward the sun
+ * @param color Receives its linear color times intensity, before the transmittance
+ * @return Whether the scene has a valid atmosphere and a sun
+ */
+bool box_render_lights_atmos_sun(
+    const void *state,
+    ecs_entity_t scene,
+    float *direction,
+    float *color);
+
+/** Get the sun of a PlanetAtmosphere as the light extract of this frame found it: a
+ * DirectionalLight of a scene with its top of atmosphere values, which no atmosphere attenuated.
+ *
+ * @param state The state of the light extract, see box_render_lights_state
+ * @param scene The scene, 0 for the default scene
+ * @param light The DirectionalLight entity, 0 for the first one of the scene
+ * @param direction Receives the normalized direction toward the light
+ * @param color Receives its linear color times intensity
+ * @return Whether the scene has the light
+ */
+bool box_render_lights_planet_sun(
+    const void *state,
+    ecs_entity_t scene,
+    ecs_entity_t light,
+    float *direction,
+    float *color);
+
+/** Get the moon of the valid atmosphere of a scene as the light extract of this frame found it.
+ *
+ * @param state The state of the light extract, see box_render_lights_state
+ * @param scene The scene, 0 for the default scene
+ * @param direction Receives the normalized direction toward the moon
+ * @param color Receives its linear color times intensity, before the transmittance
+ * @param illumination Receives its lit fraction, 0 without a sun
+ * @return Whether the scene has a valid atmosphere and a moon
+ */
+bool box_render_lights_atmos_moon(
+    const void *state,
+    ecs_entity_t scene,
+    float *direction,
+    float *color,
+    float *illumination);
+
+/** Get the main light of the valid atmosphere of a scene as the light extract of this frame
+ * attenuated it: the sun or the moon, whichever is brighter after the transmittance and the
+ * horizon fade, the sun by day and the moon by night.
+ *
+ * @param state The state of the light extract, see box_render_lights_state
+ * @param scene The scene, 0 for the default scene
+ * @param direction Receives the normalized direction toward the light
+ * @param color Receives its linear color times intensity, times the transmittance and
+ * the horizon fade, and for the moon its illumination
+ * @param fade Receives the fade of its disk at the horizon
+ * @param moon Receives whether the light is the moon
+ * @return Whether the scene has a valid atmosphere with a sun or a moon
+ */
+bool box_render_lights_atmos_main(
+    const void *state,
+    ecs_entity_t scene,
+    float *direction,
+    float *color,
+    float *fade,
+    bool *moon);
+
+/** Make the light extract attenuate the sun and moon of the scenes with a TimeOfDay and no
+ * Atmosphere by the fallback of the time of day, called by the import of box.atmosphere.
+ *
+ * @param world The world
+ */
+void box_render_lights_time_of_day(
+    ecs_world_t *world);
+
+/** Make the light extract of a world render every shadow atlas tile every frame instead of only
+ * the tiles that changed, for tests that compare both. Applies from the next extract.
+ *
+ * @param world The world
+ * @param enabled Whether tiles that did not change are kept
+ * @return Whether the world has the light extract
+ */
+bool box_render_shadow_cache(
+    ecs_world_t *world,
+    bool enabled);
+
+/** Get the shadow atlas of a scene as the light extract of this frame left it.
+ *
+ * @param state The state of the light extract, see box_render_lights_state
+ * @param scene The scene, 0 for the default scene
+ * @param handle Receives the handle of the atlas and its tile buffer, 0 for none
+ * @return Tile records of the atlas, 0 when the scene has none
+ */
+uint32_t box_render_lights_atlas(
+    const void *state,
+    ecs_entity_t scene,
+    uint32_t *handle);
+
+/** Get the transition of a light in this frame.
+ *
+ * Returns at once in a frame without a light transition, so lights of a world that does not
+ * transition them cost a compare.
+ *
+ * @param s The state of the transition extract, NULL for none
+ * @param entity The light entity
+ * @return The transition, NULL for none
+ */
+const box_render_light_transition_t* box_render_transitions_light(
+    const box_render_transitions_t *s,
+    ecs_entity_t entity);
+
+/** Get every light transition of this frame.
+ *
+ * @param s The state of the transition extract, NULL for none
+ * @param out Receives the transitions
+ * @return Their number
+ */
+int32_t box_render_transitions_lights(
+    const box_render_transitions_t *s,
+    const box_render_light_transition_t **out);
+
 #endif

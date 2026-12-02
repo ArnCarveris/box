@@ -9,6 +9,8 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "particles.h"
+#include "wind.h"
 #include "simulate.h"
 
 /** Frame delta of the tests, a power of two so the clock is exact */

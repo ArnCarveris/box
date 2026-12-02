@@ -8,6 +8,8 @@
  */
 
 #include "render.h"
+#include "lights.h"
+#include "shadows.h"
 
 /** Smallest edge of a cascade in texels */
 #define BOX_SHADOW_RESOLUTION_MIN (16)

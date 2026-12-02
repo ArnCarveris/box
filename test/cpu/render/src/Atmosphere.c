@@ -12,6 +12,7 @@
 #include <string.h>
 #include "render.h"
 #include "bake.h"
+#include "lights.h"
 
 /** Check that two values are within a tolerance of each other.
  *

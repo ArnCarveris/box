@@ -12,6 +12,7 @@
  */
 
 #include "render.h"
+#include "particles.h"
 #include "../particle/simulate.h"
 #include "../particle/curves.h"
 #include "../particle/timeline.h"

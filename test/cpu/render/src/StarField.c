@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "atmosphere.h"
 
 /** Create a world that renders into a null backend.
  *

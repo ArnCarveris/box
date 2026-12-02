@@ -17,6 +17,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_material.h"
+#include "transitions.h"
 #include "transition_test.h"
 
 /** Difference a patched alpha or color may have from the expected one */

@@ -8,6 +8,7 @@
  */
 
 #include "lights.h"
+#include "shadows.h"
 #include <math.h>
 #include <stdlib.h>
 

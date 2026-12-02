@@ -1,0 +1,281 @@
+/**
+ * @file render/shadows.h
+ * @brief Shadow cascades and the shadow atlas of the lights (shadows.c, shadow_atlas.c) and the light
+ * cookies (cookie.c).
+ */
+
+#ifndef BOX_RENDER_SHADOWS_H
+#define BOX_RENDER_SHADOWS_H
+
+#include "render.h"
+
+/** Get the offset a LightCookie moves its pattern by at a time: its offset plus its velocity
+ * times the time, computed in double precision and wrapped to [0, size) on each axis.
+ *
+ * @param cookie The cookie, whose size is above 0
+ * @param time Seconds the world has advanced in total
+ * @param out Receives the two components in world units
+ */
+void box_render_cookie_offset(
+    const LightCookie *cookie,
+    double time,
+    float *out);
+
+/** Resolve the LightCookie of the first directional light of a view for the backend.
+ *
+ * @param world The world
+ * @param light The entity of the light
+ * @param time Seconds the world has advanced in total, in double precision
+ * @param out Receives the cookie, texture 0 when the light has none or it has no effect: no
+ *            texture, a texture without an image yet, a size at or below 0 or a strength of 0
+ */
+void box_render_cookie_resolve(
+    const ecs_world_t *world,
+    ecs_entity_t light,
+    double time,
+    box_render_view_cookie_t *out);
+
+/** Register the system that resolves the shadow settings of every view of the packet.
+ *
+ * Runs after the light extract, because a view only renders cascades when its scene has a
+ * directional light and samples the spot light tiles the light extract allocated in the shadow
+ * atlas of its scene.
+ *
+ * @param world The world
+ */
+void box_render_shadows_init(
+    ecs_world_t *world);
+
+/** Get the cascades of a view the last shadow extract scheduled to render.
+ *
+ * @param world The world
+ * @param view The view entity
+ * @return Mask of the cascades, bit i for cascade i, 0 for a view without cascades
+ */
+uint32_t box_render_shadow_rendered(
+    const ecs_world_t *world,
+    ecs_entity_t view);
+
+/** Resolve shadow settings: every field is clamped to its valid range and an even
+ * filter_size rounds up to the next odd one, other values apply as set.
+ *
+ * @param settings The settings of a view
+ * @param out Receives the resolved settings
+ */
+void box_render_shadow_settings(
+    const ShadowSettings *settings,
+    ShadowSettings *out);
+
+/** Split the view depths between near and distance into cascades.
+ *
+ * A split mixes the uniform split near + (distance - near) * i / n with the logarithmic split
+ * near * (distance / near) ^ (i / n) by lambda: 0 is uniform, 1 logarithmic.
+ *
+ * @param near_ View depth the first cascade starts at
+ * @param distance View depth the last cascade ends at
+ * @param lambda Weight of the logarithmic split
+ * @param cascades Number of cascades
+ * @param out Receives the view depth each cascade ends at, the last one is distance
+ */
+void box_render_shadow_splits(
+    float near_,
+    float distance,
+    float lambda,
+    int32_t cascades,
+    float *out);
+
+/** Fit a cascade around the bounding sphere of a slice of the view frustum.
+ *
+ * The sphere only depends on the projection and the slice depths, so its size is the same in
+ * every frame; its center is snapped to whole texels in light space, so a moving camera does
+ * not make the shadow edges shimmer.
+ *
+ * The depth range reaches back toward the light by distance, which keeps the casters between
+ * the light and the slice.
+ *
+ * @param camera World transform of the camera
+ * @param proj Projection of the view
+ * @param near_ View depth the slice starts at
+ * @param far_ View depth the slice ends at
+ * @param direction Direction toward the light
+ * @param resolution Edge of the cascade in texels
+ * @param distance Distance the casters may be in front of the slice toward the light
+ * @param out Receives the cascade
+ */
+void box_render_shadow_cascade(
+    mat4 camera,
+    mat4 proj,
+    float near_,
+    float far_,
+    const float *direction,
+    int32_t resolution,
+    float distance,
+    box_render_cascade_t *out);
+
+/** Resolve the settings of a shadow atlas: resolution rounds down to a power of two within
+ * BOX_RENDER_SHADOW_ATLAS_MIN and BOX_RENDER_SHADOW_ATLAS_MAX, min_tile to a power of two
+ * within 1 and the resolution.
+ *
+ * @param in The settings of a scene, NULL for the defaults
+ * @param out Receives the resolved settings
+ */
+void box_render_shadow_atlas_settings(
+    const ShadowAtlas *in,
+    ShadowAtlas *out);
+
+/** Get the tile edge a light asks for: its shadow_resolution rounded down to a power of two
+ * within the min_tile and the resolution of an atlas.
+ *
+ * @param resolution SpotLight.shadow_resolution
+ * @param atlas Resolved settings of the atlas
+ * @return The edge in texels
+ */
+int32_t box_render_shadow_request_size(
+    int32_t resolution,
+    const ShadowAtlas *atlas);
+
+/** Allocate the tiles of the lights of a shadow atlas.
+ *
+ * Lights are taken nearest first, then larger request, then lower entity; at most
+ * BOX_RENDER_SHADOW_TILES of them. Each gets the largest power of two up to its request that
+ * fits in the area still free, at least min_tile, else no tile.
+ *
+ * Tiles are then placed by size (largest first), then entity, in quadtree (Morton) order, which
+ * fits whenever their area does and depends only on the set of lights and their sizes.
+ *
+ * @param requests The lights, in any order
+ * @param count Number of lights
+ * @param atlas Resolved settings of the atlas
+ * @param out Receives where each light got its tile, in the order of requests
+ * @param dropped Receives the lights that got no tile, NULL for none
+ * @param scratch box_render_shadow_order_t, reused between calls, NULL to allocate one
+ * @return Tiles allocated
+ */
+int32_t box_render_shadow_allocate(
+    const box_render_shadow_request_t *requests,
+    int32_t count,
+    const ShadowAtlas *atlas,
+    box_render_shadow_place_t *out,
+    int32_t *dropped,
+    ecs_vec_t *scratch);
+
+/** Write the tile record of a spot light: the reversed Z perspective along its axis from
+ * near max(0.005 range, 0.001) to far max(range, 2 near), over its outer angle widened by the
+ * reach of the widest shadow filter, at most BOX_RENDER_SHADOW_SPOT_ANGLE_MAX.
+ *
+ * @param position World position of the light
+ * @param direction Normalized direction it shines in
+ * @param range Range of the light
+ * @param outer Outer half angle in degrees
+ * @param place The tile, with a size
+ * @param resolution Edge of the atlas in texels
+ * @param out Receives the record
+ */
+void box_render_shadow_spot(
+    const float *position,
+    const float *direction,
+    float range,
+    float outer,
+    const box_render_shadow_place_t *place,
+    int32_t resolution,
+    box_render_shadow_record_t *out);
+
+/** Get the near plane of the shadow tile of a spot or a point light.
+ *
+ * @param range Range of the light
+ * @return max(BOX_RENDER_SHADOW_NEAR_FRACTION range, BOX_RENDER_SHADOW_NEAR_MIN)
+ */
+float box_render_shadow_near(
+    float range);
+
+/** Get the far plane of the shadow tile of a spot or a point light.
+ *
+ * @param range Range of the light
+ * @return max(range, 2 near)
+ */
+float box_render_shadow_far(
+    float range);
+
+/** Write the tile record of a point light: the octahedral projection of the sphere around it,
+ * from near to far of its range (box_render_shadow_near, box_render_shadow_far). The world size
+ * of a texel per unit of distance along an octant axis is 2 sqrt(6) over the edge of the tile.
+ *
+ * @param position World position of the light
+ * @param range Range of the light
+ * @param place The tile, with a size
+ * @param resolution Edge of the atlas in texels
+ * @param out Receives the record
+ */
+void box_render_shadow_point(
+    const float *position,
+    float range,
+    const box_render_shadow_place_t *place,
+    int32_t resolution,
+    box_render_shadow_record_t *out);
+
+/** Write the 6 world planes of the box around the sphere a point light tile culls its casters
+ * by, inside where non negative, normalized.
+ *
+ * @param tile The tile, octahedral
+ * @param out Receives the planes
+ */
+void box_render_shadow_point_planes(
+    const box_render_shadow_tile_t *tile,
+    vec4 *out);
+
+/** Write the 6 world planes of the box of one octant of a point light tile: the part of the box
+ * of box_render_shadow_point_planes on the side of the light the octant faces, bit 0 of the
+ * octant negating x, bit 1 y and bit 2 z, inside where non negative, normalized.
+ *
+ * @param tile The tile, octahedral
+ * @param octant The octant, 0 to 7
+ * @param out Receives the planes
+ */
+void box_render_shadow_octant_planes(
+    const box_render_shadow_tile_t *tile,
+    int32_t octant,
+    vec4 *out);
+
+/** Get the world bounds of what a shadow atlas tile holds: the box around the sphere of the far
+ * plane of a point light tile, or for a spot light tile the box around its frustum (the cone
+ * through its corners) within that sphere.
+ *
+ * @param tile The tile
+ * @param min Receives the minimum corner
+ * @param max Receives the maximum corner
+ */
+void box_render_shadow_tile_bounds(
+    const box_render_shadow_tile_t *tile,
+    float *min,
+    float *max);
+
+/** Check whether a box may reach into what a shadow atlas tile holds: the sphere of the far
+ * plane of a point light tile, the bounds of the frustum of a spot light tile.
+ *
+ * @param tile The tile
+ * @param min Minimum corner of the box
+ * @param max Maximum corner of the box
+ * @return Whether a caster in the box may change the tile
+ */
+bool box_render_shadow_tile_touches(
+    const box_render_shadow_tile_t *tile,
+    const float *min,
+    const float *max);
+
+/** Render the tiles of an atlas that a shadow caster changed within: those a region of their
+ * scene reaches into (box_render_shadow_tile_touches).
+ *
+ * @param tiles The tiles, whose render flag is set for the touched ones
+ * @param count Tiles
+ * @param scene Scene of the atlas
+ * @param regions The regions of every scene
+ * @param region_count Regions
+ */
+void box_render_shadow_touched(
+    box_render_shadow_tile_t *tiles,
+    int32_t count,
+    ecs_entity_t scene,
+    const box_render_shadow_region_t *regions,
+    int32_t region_count);
+
+#endif

@@ -17,6 +17,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_transition.h"
+#include "transitions.h"
 #include "transition_test.h"
 #include "../../../geometry_assets.h"
 

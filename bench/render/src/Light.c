@@ -13,6 +13,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "lights.h"
 
 /** Point lights of the scene */
 #define BENCH_LIGHTS (1000)

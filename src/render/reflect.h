@@ -143,4 +143,128 @@ void box_reflect_place_focus(
     float height,
     float distance);
 
+/** Write the matrix that mirrors points about a plane.
+ *
+ * It maps p to p - 2 (n . p + d) n for the unit normal n and the offset d, so its determinant
+ * is -1 and it is its own inverse.
+ *
+ * @param plane Unit normal and minus its dot with a point of the plane
+ * @param out Receives the matrix
+ */
+void box_render_planar_matrix(
+    const float *plane,
+    mat4 out);
+
+/** Make the near plane of a reversed Z perspective projection the clip plane of a reflection
+ * (Lengyel, "Oblique View Frustum Depth Projection and Clipping").
+ *
+ * Its z row becomes w - a * plane: a point on the plane gets depth 1, a point on its negative
+ * side a depth above 1, which is clipped. The x, y and w rows do not change, so the image keeps
+ * the screen of the projection.
+ *
+ * The far plane passes through the corner of the frustum farthest along the plane, so depth
+ * stays at or above 0 within the frustum, for a finite and an infinite far plane alike.
+ *
+ * @param proj The projection, as box_camera_projection makes it
+ * @param plane The clip plane in view space, keeping its positive side
+ * @param out Receives the projection, which may be proj
+ * @return Whether the plane crosses the frustum; when not, out is proj
+ */
+bool box_render_planar_oblique(
+    mat4 proj,
+    const float *plane,
+    mat4 out);
+
+/** Pick the planes a view renders reflections of: those that cross its frustum and have its
+ * camera on their front side, at most BOX_PLANAR_REFLECTION_MAX, nearest to the camera first,
+ * then by index.
+ *
+ * The frustum is the one box_render_view_sees tests, a camera that follows the aspect of its
+ * surface taken at an aspect of 4; the planes are unbounded.
+ *
+ * @param v The view, with a perspective camera
+ * @param planes The planes
+ * @param count Planes
+ * @param out Receives the indices of the planes picked, BOX_PLANAR_REFLECTION_MAX of room
+ * @return Planes picked
+ */
+int32_t box_render_planar_select(
+    const box_render_view_t *v,
+    const box_render_planar_plane_t *planes,
+    int32_t count,
+    int32_t *out);
+
+/** Register the system that gives every lit perspective view of a scene with
+ * Scene.planar_reflections the PlanarReflections of the
+ * scene of its camera it renders (box_render_planar_select), after the light extract.
+ *
+ * @param world The world
+ */
+void box_render_planar_init(
+    ecs_world_t *world);
+
+/** Register the system that keeps the reflection probes of every scene with ReflectionBake.
+ *
+ * Runs after the bake extract, whose change records queue the probes a change reaches for a new
+ * capture. Probes keep their cubemap slot while they stay resident; the resident probes of a
+ * scene are uploaded to its reflection probe buffer when they change.
+ *
+ * @param world The world
+ */
+void box_render_reflect_init(
+    ecs_world_t *world);
+
+/** Get the resident reflection probes of a scene.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param count Receives the number of probes
+ * @return The probes in blend order, valid until the next extract, NULL when the scene has
+ *         no ReflectionBake
+ */
+const box_render_reflection_probe_t* box_render_reflect_probes(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    int32_t *count);
+
+/** Get the reflection probe cubemap array of a scene.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @return Handle of its BOX_RENDER_REFLECTION, 0 when the scene has none
+ */
+uint32_t box_render_reflect_texture(
+    const ecs_world_t *world,
+    ecs_entity_t scene);
+
+/** Get the resident reflection probes of a scene that wait for a capture, in the order they are
+ * captured: the scene probe first, then nearer to the cameras of the scene.
+ *
+ * A probe waits until its first capture is in a packet, and again from a change of what it
+ * shows until the capture after that change is in a packet; until then it shows its previous
+ * capture.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param out Receives the entity of each probe, 0 for the scene probe, NULL for none
+ * @param max Entities out holds
+ * @return Probes that wait, which may be more than max
+ */
+int32_t box_render_reflect_queue(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    ecs_entity_t *out,
+    int32_t max);
+
+/** Mark the resident reflection probes of a scene captured with nothing queued, as if the
+ * backend reported their captures, for tests that run without the GPU backend. The
+ * ReflectionBakeStatus follows in the next frame.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ */
+void box_render_reflect_settle(
+    ecs_world_t *world,
+    ecs_entity_t scene);
+
 #endif

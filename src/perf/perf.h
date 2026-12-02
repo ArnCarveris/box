@@ -7,7 +7,7 @@
 #define BOX_PERF_INTERNAL_H
 
 #include <box.h>
-#include "../render/render.h"
+#include "../render/stats.h"
 
 /** Target frame rate of a constructed PerfRun */
 #define BOX_PERF_FPS (60.0f)

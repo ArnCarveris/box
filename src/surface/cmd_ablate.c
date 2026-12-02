@@ -9,6 +9,7 @@
 
 #include "commands.h"
 #include "../render/render.h"
+#include "../render/stats.h"
 #include "../app/stats.h"
 #include <math.h>
 #include <stddef.h>

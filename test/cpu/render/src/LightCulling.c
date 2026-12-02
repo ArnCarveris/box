@@ -9,6 +9,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "lights.h"
 
 void LightCulling_lights_outside_views_culled(void) {
     ecs_world_t *world = ecs_init();

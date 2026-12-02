@@ -10,6 +10,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "reflect.h"
 
 /** Create a scene root with a ReflectionBake, a probe and a static floor.
  *

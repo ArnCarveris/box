@@ -12,6 +12,8 @@
  */
 
 #include "bake.h"
+#include "lights.h"
+#include "stats.h"
 #include "../spatial/spatial.h"
 #include "../geometry/mesh_cache.h"
 #include <float.h>

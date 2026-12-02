@@ -18,6 +18,7 @@
 #include "gpu_particle.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
+#include "particles.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -15,7 +15,7 @@
 #ifndef BOX_RENDER_PARTICLE_ROWS_H
 #define BOX_RENDER_PARTICLE_ROWS_H
 
-#include "render.h"
+#include "particles.h"
 #include "../particle/simulate.h"
 
 /** Curves of an emitter: the size, opacity, rotation and spin curves and the gradient */

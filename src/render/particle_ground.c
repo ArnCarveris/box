@@ -6,6 +6,7 @@
  */
 
 #include "render.h"
+#include "particles.h"
 
 const ParticleCollision* box_render_particles_collision(
     const ecs_world_t *world,

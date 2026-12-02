@@ -13,6 +13,8 @@
  */
 
 #include "reflect.h"
+#include "lights.h"
+#include "stats.h"
 #include "../spatial/spatial.h"
 #include <float.h>
 #include <math.h>

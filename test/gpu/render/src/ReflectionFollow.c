@@ -9,6 +9,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "reflect.h"
 
 /** Distance the focus moves before the scene probe captures again in these tests */
 #define FOLLOW_DISTANCE (10.0f)

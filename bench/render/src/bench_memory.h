@@ -9,6 +9,7 @@
 #include <box.h>
 #include <bake_bench.h>
 #include "render.h"
+#include "stats.h"
 
 /** Report the material records, the stream upload counters and the allocated page buffers of the
  * last extract.

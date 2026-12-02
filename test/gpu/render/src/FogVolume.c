@@ -23,6 +23,8 @@
 #include <string.h>
 #include <math.h>
 #include "render.h"
+#include "atmosphere.h"
+#include "reflect.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "particles.h"
 #include "simulate.h"
 #include "mesh_cache.h"
 

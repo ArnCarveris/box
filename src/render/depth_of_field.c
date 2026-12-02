@@ -5,6 +5,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include <math.h>
 
 void box_render_depth_of_field_linearize(

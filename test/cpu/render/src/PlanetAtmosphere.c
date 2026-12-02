@@ -12,6 +12,7 @@
 #include "bake.h"
 #include "draw.h"
 #include "draw_batch.h"
+#include "lights.h"
 
 /** Check that two values are within a tolerance of each other.
  *

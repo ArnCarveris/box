@@ -720,4 +720,300 @@ uint32_t box_transitions_owner(
     ecs_entity_t e,
     box_render_transition_component_t component);
 
+/** Get the index of the value of a component among the values of a mask of components, the
+ * count of the components of the mask before it.
+ *
+ * @param mask 1 << component per component that has a value
+ * @param component The component
+ * @return The index of its value
+ */
+int32_t box_render_transition_index(
+    uint32_t mask,
+    box_render_transition_component_t component);
+
+/** Get the description of a transitionable component: its id, flags and field layout.
+ *
+ * @param component The component
+ * @return The description
+ */
+const box_render_transition_layout_t* box_render_transition_layout(
+    box_render_transition_component_t component);
+
+/** Copy the fields of a component value into a value of a record or the table, zeroing the
+ * padding, so values compare and copy as bytes. A light also keeps the members that switch at
+ * once (bake, shadows and shadow_resolution), which are neither compared nor mixed.
+ *
+ * @param component The component
+ * @param src The component value
+ * @param dst Receives BOX_RENDER_TRANSITION_VALUE bytes
+ */
+void box_render_transition_pack(
+    box_render_transition_component_t component,
+    const void *src,
+    void *dst);
+
+/** Check whether two values of a component have the same bytes in every field.
+ *
+ * @param component The component
+ * @param a A value
+ * @param b A value
+ * @return Whether no field differs
+ */
+bool box_render_transition_equal(
+    box_render_transition_component_t component,
+    const void *a,
+    const void *b);
+
+/** Interpolate two values of a component per field: floats linearly, uint8_t fields in float,
+ * rounded and clamped to 0..255. 0 and 1 give the exact end values; a t outside 0..1, from a
+ * CubicBezier whose y overshoots, extrapolates past them.
+ *
+ * @param component The component
+ * @param from The value at 0
+ * @param to The value at 1
+ * @param t Eased progress
+ * @param out Receives the value, BOX_RENDER_TRANSITION_VALUE bytes
+ */
+void box_render_transition_mix(
+    box_render_transition_component_t component,
+    const void *from,
+    const void *to,
+    float t,
+    void *out);
+
+/** Get the neutral value of a component for a target: the value that renders like not having
+ * the component, with the fields that have no neutral of their own taken from the target.
+ *
+ * An added component animates from it (on_add) and a removed one to it (on_remove), so a Tint
+ * fades in its own color.
+ *
+ * Pure, with no world access. A component without a neutral value (Position, Rgb, AlphaCutoff,
+ * Transmission) gives the target.
+ *
+ * @param component The component
+ * @param target The target, packed (box_render_transition_pack)
+ * @param out Receives the neutral value, packed, BOX_RENDER_TRANSITION_VALUE bytes; may be target
+ * @return Whether the component has a neutral value
+ */
+bool box_render_transition_neutral(
+    box_render_transition_component_t component,
+    const void *target,
+    void *out);
+
+/** Get the components whose description has one of a set of flags.
+ *
+ * @param flags BOX_RENDER_TRANSITION_RANGED, _TABLE or _LOBE flags
+ * @return 1 << box_render_transition_component_t per component
+ */
+uint32_t box_render_transition_mask(
+    uint32_t flags);
+
+/** Check whether the description of a component has one of a set of flags.
+ *
+ * @param component The component
+ * @param flags BOX_RENDER_TRANSITION_RANGED, _TABLE or _LOBE flags
+ * @return Whether it has one of them
+ */
+bool box_render_transition_has(
+    box_render_transition_component_t component,
+    uint32_t flags);
+
+/** Widen the per field range of the targets of a transform component, a BoxShadow or a light
+ * by what a CubicBezier can overshoot: from + (to - from) * e, e in the hull of 0, y1, y2 and 1,
+ * is at most max(y1, y2) - 1 or -min(y1, y2) widths beyond it. Presets do not overshoot.
+ *
+ * @param component The component, nothing for one without BOX_RENDER_TRANSITION_RANGED
+ * @param spec The transition of the start
+ * @param lo The per field minimum, widened: three floats, four (offset_x, offset_y, blur and
+ * spread) for a BoxShadow, two (intensity and range) for a PointLight and four (intensity,
+ * range, inner and outer angle) for a SpotLight
+ * @param hi The per field maximum, widened
+ */
+void box_render_transition_widen(
+    box_render_transition_component_t component,
+    const TransitionSpec *spec,
+    float *lo,
+    float *hi);
+
+/** Linear progress of a transition at a time: 0 until the delay passed, then up to 1 over the
+ * duration. A duration of 0 jumps from 0 to 1 at the end of the delay.
+ *
+ * @param start World time of the start
+ * @param delay Seconds of delay
+ * @param duration Seconds of the transition
+ * @param time World time
+ * @return The progress, 0 to 1
+ */
+float box_render_transition_progress(
+    double start,
+    float delay,
+    float duration,
+    double time);
+
+/** Check whether a transition runs at a time, its progress under 1. The game thread and the
+ * resolver both decide with this function, so they agree on the last active packet.
+ *
+ * @param start World time of the start
+ * @param delay Seconds of delay
+ * @param duration Seconds of the transition
+ * @param time World time, the time of a packet
+ * @return Whether the rendered value is not yet the target
+ */
+bool box_render_transition_running(
+    double start,
+    float delay,
+    float duration,
+    double time);
+
+/** Create an empty transition table.
+ *
+ * @param t The table
+ */
+void box_render_transition_table_init(
+    box_render_transition_table_t *t);
+
+/** Free a transition table.
+ *
+ * @param t The table
+ */
+void box_render_transition_table_fini(
+    box_render_transition_table_t *t);
+
+/** Apply the transition records of a packet, evaluate every running transition at its time
+ * and patch the transforms of its pose and slot records, parent nodes first, on the thread
+ * that consumes the packets, before the backend renders it.
+ *
+ * Returns at once when the packet has no records and no transition runs. Allocates only when
+ * a record creates a node past the end of the table.
+ *
+ * @param t The table
+ * @param p The packet
+ */
+void box_render_transition_resolve(
+    box_render_transition_table_t *t,
+    box_render_packet_t *p);
+
+/** Get the value of a component of a node at the time of the last resolved packet.
+ *
+ * @param t The table
+ * @param node The node id
+ * @param component The component
+ * @param out Receives the value, the size of the component
+ * @return Whether the node exists and has a value of the component
+ */
+bool box_render_transition_table_value(
+    const box_render_transition_table_t *t,
+    uint32_t node,
+    box_render_transition_component_t component,
+    void *out);
+
+/** Get the number of nodes with a running transition.
+ *
+ * @param t The table
+ * @return The nodes
+ */
+int32_t box_render_transition_table_active(
+    const box_render_transition_table_t *t);
+
+/** Register the system that detects the changes of transitioned components and sends the
+ * transition records, a system of RenderExtract.
+ *
+ * @param world The world
+ */
+void box_render_transitions_init(
+    ecs_world_t *world);
+
+/** Register the system that sends the pose and slot records of the active transform
+ * transitions, a system of RenderExtract that runs after the batches were sent and before the
+ * shadow tiles take the regions of the casters.
+ *
+ * @param world The world
+ */
+void box_render_transitions_slots_init(
+    ecs_world_t *world);
+
+/** Get the state of the transition extract of a world, from the RenderTransitionState
+ * singleton.
+ *
+ * @param world The world
+ * @return The state, NULL without the extract
+ */
+box_render_transitions_t* box_render_transitions_get(
+    const ecs_world_t *world);
+
+/** Get the transitionable component of a component id.
+ *
+ * @param component The component id
+ * @param out Receives the transitionable component
+ * @return Whether the id is transitionable
+ */
+bool box_render_transition_component(
+    ecs_entity_t component,
+    box_render_transition_component_t *out);
+
+/** Get the node id of an entity.
+ *
+ * @param s The state of the transition extract
+ * @param entity The entity
+ * @return The node id, 0 when the entity has no node
+ */
+uint32_t box_render_transitions_node(
+    const box_render_transitions_t *s,
+    ecs_entity_t entity);
+
+/** Check whether an entity renders a component it no longer has, owned or inherited, on its
+ * way to the neutral value of an on_remove (box_transition_slot_t leaving), as the last extract
+ * saw it.
+ *
+ * @param world The world
+ * @param s The state of the transition extract, NULL for none
+ * @param entity The entity
+ * @param component The component
+ * @return Whether the component of the entity leaves
+ */
+bool box_render_transitions_leaving(
+    const ecs_world_t *world,
+    const box_render_transitions_t *s,
+    ecs_entity_t entity,
+    box_render_transition_component_t component);
+
+/** Check whether the transition of a component of a node runs at a time, as the resolver
+ * decides it: from the same start time, delay and duration, with box_render_transition_running.
+ *
+ * @param s The state of the transition extract
+ * @param node The node id
+ * @param component The component
+ * @param time World time, the time of the packet
+ * @return Whether the resolver renders a value other than the target at that time
+ */
+bool box_render_transitions_active(
+    const box_render_transitions_t *s,
+    uint32_t node,
+    box_render_transition_component_t component,
+    double time);
+
+/** Check whether any component of a node has a running transition at a time.
+ *
+ * @param s The state of the transition extract
+ * @param node The node id
+ * @param time World time, the time of the packet
+ * @return Whether one of its components is active
+ */
+bool box_render_transitions_node_active(
+    const box_render_transitions_t *s,
+    uint32_t node,
+    double time);
+
+/** Count the entities the material extract visited in the last frame, 0 in a frame without an
+ * active material transition.
+ *
+ * Those are the nodes of the transitions and their IsA instances that own a material slot, have
+ * 2D or text shading or are IsA bases; mesh instances that inherit their material are skipped.
+ *
+ * @param s The state of the transition extract
+ * @return The entities
+ */
+int32_t box_render_transitions_material_visited(
+    const box_render_transitions_t *s);
+
 #endif

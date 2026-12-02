@@ -17,6 +17,7 @@
 #define BOX_RENDER_DRAW_H
 
 #include "render.h"
+#include "stats.h"
 #include "../geometry/shape2d.h"
 #include "../texture/texture.h"
 #include "../text/text.h"

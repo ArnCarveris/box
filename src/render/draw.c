@@ -20,6 +20,7 @@
 #include "draw_order.h"
 #include "draw_store.h"
 #include "draw_text.h"
+#include "stats.h"
 #include "../terrain/terrain.h"
 
 ECS_COMPONENT_DECLARE(DrawSlot);

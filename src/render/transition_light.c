@@ -9,6 +9,7 @@
  */
 
 #include "transitions.h"
+#include "lights.h"
 
 /** Check whether a light slot of a node runs or leaves at a time.
  *

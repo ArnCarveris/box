@@ -11,6 +11,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "reflect.h"
 
 /** Create a scene root with a ReflectionBake and a static floor.
  *

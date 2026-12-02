@@ -15,6 +15,7 @@
 #include <bake_bench.h>
 #include "render.h"
 #include "draw.h"
+#include "transitions.h"
 
 /** Static shapes of the scene */
 #define BENCH_TR_STATIC (100000)

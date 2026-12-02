@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "particles.h"
 #include "simulate.h"
 
 /** Frame delta of the tests, a fixed clock */

@@ -11,6 +11,8 @@
 #include "draw_store.h"
 #include "draw_text.h"
 #include "draw_water.h"
+#include "transitions.h"
+#include "wind.h"
 #include "../terrain/terrain.h"
 #include <math.h>
 #include <float.h>

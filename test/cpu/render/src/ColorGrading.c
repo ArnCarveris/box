@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "effects.h"
 
 /** Get the default color grading settings.
  *

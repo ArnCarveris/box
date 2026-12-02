@@ -7,6 +7,7 @@
  */
 
 #include "render.h"
+#include "transitions.h"
 #include "../app/load.h"
 #include "../app/clock.h"
 #if defined(__APPLE__) && !defined(__EMSCRIPTEN__)

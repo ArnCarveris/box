@@ -10,6 +10,7 @@
 
 #include "gpu.h"
 #include "../render/render.h"
+#include "../render/stats.h"
 #include "../app/clock.h"
 
 /** State of the GPU stats of a world, owned by box.fps */

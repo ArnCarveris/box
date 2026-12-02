@@ -408,4 +408,31 @@ void box_bake_observers(
     ecs_world_t *world,
     box_render_bake_t *b);
 
+/** Register the system that keeps the irradiance probe volume of every scene with LightBake.
+ *
+ * Runs after the light extract, because the probes start out as the ambient light of the views
+ * of their scene. Views with lighting.baked sample the volume of their scene.
+ *
+ * A volume is a grid over the static bounds of its scene plus bounds_padding, probe_spacing
+ * apart; it is sent again when the grid changes and refilled when the ambient changes.
+ *
+ * @param world The world
+ */
+void box_render_bake_init(
+    ecs_world_t *world);
+
+/** Find the probe of the volume of a scene nearest to a position.
+ *
+ * @param world The world
+ * @param scene The scene, 0 for the default scene
+ * @param position The position
+ * @param out Receives the probe
+ * @return false when the scene has no probes
+ */
+bool box_render_bake_probe(
+    const ecs_world_t *world,
+    ecs_entity_t scene,
+    const vec3 position,
+    box_render_probe_t *out);
+
 #endif

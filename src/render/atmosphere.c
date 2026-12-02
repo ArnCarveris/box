@@ -13,6 +13,9 @@
  */
 
 #include "environment.h"
+#include "lights.h"
+#include "atmosphere.h"
+#include "shadows.h"
 #include "../atmosphere/atmosphere.h"
 #include "../texture/texture.h"
 #include <math.h>

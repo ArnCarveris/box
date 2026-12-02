@@ -7,6 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "particles.h"
 
 /** Frame delta of the tests, a fixed clock of a whole number of microseconds */
 #define DELTA (0.1f)

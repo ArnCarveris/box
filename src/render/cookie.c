@@ -7,6 +7,7 @@
  */
 
 #include "render.h"
+#include "shadows.h"
 #include "../texture/texture.h"
 #include <math.h>
 

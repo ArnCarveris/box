@@ -14,6 +14,7 @@
 #include "gpu_fog_volume.h"
 #include "gpu_history.h"
 #include "gpu_texture.h"
+#include "effects.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

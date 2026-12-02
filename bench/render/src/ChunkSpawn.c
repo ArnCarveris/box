@@ -11,6 +11,7 @@
 #include <bake_bench.h>
 #include <string.h>
 #include "render.h"
+#include "stats.h"
 #include "mesh_cache.h"
 
 /** Size of a cell in meters */

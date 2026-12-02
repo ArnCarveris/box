@@ -14,6 +14,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_text.h"
+#include "transitions.h"
 #include "transition_test.h"
 #include <math.h>
 

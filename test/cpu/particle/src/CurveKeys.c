@@ -10,6 +10,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
+#include "particles.h"
 #include "simulate.h"
 
 /** Tolerance of comparisons at the samples of a row */

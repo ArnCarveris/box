@@ -16,6 +16,7 @@
 #include <string.h>
 #include <math.h>
 #include "render.h"
+#include "atmosphere.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC

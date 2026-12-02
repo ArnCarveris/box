@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include "stats.h"
 #include "../app/watch.h"
 
 void Text_measure(void) {

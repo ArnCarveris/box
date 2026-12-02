@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "stats.h"
 #include <math.h>
 
 /** Number of target handles captures cycle through */

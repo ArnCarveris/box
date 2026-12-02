@@ -10,6 +10,7 @@
  */
 
 #include "render.h"
+#include "effects.h"
 #include "../texture/texture.h"
 
 /** Shortest edge of the first bloom mip */
