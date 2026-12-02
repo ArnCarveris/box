@@ -436,7 +436,7 @@ int box_audio_capture(
 
     state->capture.seconds = seconds;
     state->capture.path = ecs_os_strdup(path);
-    state->capture.serial = 0;
+    state->capture.started = false;
     state->capture.has_song = false;
     result = 0;
 done:

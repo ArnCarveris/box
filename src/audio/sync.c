@@ -232,11 +232,16 @@ static void box_audio_reset(
     box_audio_music_reset(state);
     state->sources_dirty = true;
     ecs_os_memset_n(state->meters, 0, box_audio_meter_window_t, BOX_AUDIO_BUS_MAX);
-    if (state->capture.path && state->capture.serial) {
+    state->song.held_buses = 0;
+    ecs_os_memset_n(state->song.held_effects, 0, ecs_entity_t, BOX_AUDIO_EFFECT_MAX);
+    ecs_vec_clear(&state->song.held_sounds);
+    state->meter_job.loudness = 0;
+    if (state->capture.path && state->capture.started) {
         ecs_err("box.audio: the output changed, the capture of '%s' is dropped",
             state->capture.path);
         ecs_os_free(state->capture.path);
         state->capture.path = NULL;
+        state->capture.started = false;
     }
 }
 
@@ -1234,7 +1239,7 @@ static void box_audio_capture_update(
         goto drop;
     }
 
-    if (!job->serial) {
+    if (!job->started) {
         if (t->sample_rate <= 0) {
             goto done;
         }
@@ -1245,7 +1250,7 @@ static void box_audio_capture_update(
             goto drop;
         }
 
-        job->serial = state->serial;
+        job->started = true;
         box_audio_capture_song(world, job);
         goto done;
     }
@@ -1262,7 +1267,7 @@ static void box_audio_capture_update(
 drop:
     ecs_os_free(job->path);
     job->path = NULL;
-    job->serial = 0;
+    job->started = false;
 done:
     return;
 }
@@ -1354,7 +1359,7 @@ static void BoxAudioSync(
         box_audio_modulators_sync(world, state, t);
         box_audio_timeline_update(world, state, t, waiting);
         box_audio_timeline_quantized(world, state, waiting);
-        box_audio_meter_job_sync(state, serial);
+        box_audio_meter_job_sync(state);
         state->sources_dirty = false;
     } else {
         box_audio_music_update(world, state, NULL, false);

@@ -101,7 +101,7 @@ typedef struct box_audio_module_stats_t {
 typedef struct box_audio_capture_job_t {
     float seconds;          /**< Seconds to record */
     char *path;             /**< File to write, NULL when no capture waits */
-    uint32_t serial;        /**< Serial of the output that records, 0 before it started */
+    bool started;           /**< The output records it */
     bool has_song;          /**< Whether it started while a song played */
     box_audio_wav_song_t song; /**< The beat and tempo it started at, when has_song */
 } box_audio_capture_job_t;
@@ -159,7 +159,6 @@ typedef struct box_audio_meter_job_t {
     float limiter;          /**< Largest gain reduction of the limiter of the master in dB */
     int32_t stalls;         /**< Reads during which the output did not run */
     uint64_t loudness;      /**< Bus indices whose loudness meter is on in the core */
-    uint32_t loudness_serial; /**< Serial of the output the loudness meters were sent to */
 } box_audio_meter_job_t;
 
 /** The state of the module in a world */
@@ -386,11 +385,9 @@ void box_audio_meters_update(
  * runs, and off for the others, into the batch of the frame.
  *
  * @param state The state, whose bus indices are current
- * @param serial Serial of the output
  */
 void box_audio_meter_job_sync(
-    box_audio_module_t *state,
-    uint32_t serial);
+    box_audio_module_t *state);
 
 /** Free a measurement over a span.
  *

@@ -372,13 +372,6 @@ static void box_audio_song_drop(
     ecs_delete_with(world, ecs_pair(EcsChildOf, song->root));
     song->dropping = false;
 
-    if (song->held_serial != state->serial) {
-        song->held_buses = 0;
-        ecs_os_memset_n(song->held_effects, 0, ecs_entity_t, BOX_AUDIO_EFFECT_MAX);
-        ecs_vec_clear(&song->held_sounds);
-    }
-
-    song->held_serial = state->serial;
     song->held_buses |= state->bus_freed & ~freed;
     for (i = 0; i < BOX_AUDIO_EFFECT_MAX; i ++) {
         ecs_entity_t e = state->effects[i].entity;
@@ -417,7 +410,7 @@ static int32_t box_audio_song_drain(
 {
     box_audio_song_t *song = &state->song;
     int32_t i, result = 0;
-    if (song->held_serial != state->serial || !state->serial) {
+    if (!state->serial) {
         song->held_buses = 0;
         ecs_os_memset_n(song->held_effects, 0, ecs_entity_t, BOX_AUDIO_EFFECT_MAX);
         ecs_vec_clear(&song->held_sounds);
