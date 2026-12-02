@@ -171,7 +171,8 @@ bool box_render_transition_test_value(
     uint32_t node = box_render_transition_test_node(world, entity);
     box_render_transition_table_t *t = box_render_ring_transitions(box_render_get_ring(world));
 
-    return node && box_render_transition_component(component, &c) &&
+    return node && box_render_transition_component(
+        box_render_transitions_get(world), component, &c) &&
         box_render_transition_table_value(t, node, c, out);
 }
 

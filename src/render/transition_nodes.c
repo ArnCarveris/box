@@ -304,7 +304,7 @@ static void box_transitions_visit_table(
     }
 
     if (maps && !owns) {
-        listed = box_transitions_specs(world, maps, columns, specs, &mask);
+        listed = box_transitions_specs(world, s, maps, columns, specs, &mask);
     }
 
     for (i = 0; i < it->count; i ++) {
@@ -313,7 +313,7 @@ static void box_transitions_visit_table(
         }
 
         if (maps && owns) {
-            listed = box_transitions_specs(world, &maps[i], values, specs, &mask);
+            listed = box_transitions_specs(world, s, &maps[i], values, specs, &mask);
         }
 
         box_transitions_visit(world, s, p, it->entities[i], own ? own[i].id : 0,
@@ -352,7 +352,7 @@ static void box_transitions_visit_entity(
     }
 
     if (map) {
-        listed = box_transitions_specs(world, map, values, specs, &mask);
+        listed = box_transitions_specs(world, s, map, values, specs, &mask);
     }
 
     box_transitions_visit(world, s, p, e, own ? own->id : 0,

@@ -35,11 +35,27 @@ typedef struct box_render_transition_field_t {
  * DiffuseTransmission, Fresnel and Distortion */
 #define BOX_RENDER_TRANSITION_LOBE (1u << 2)
 
+/** Removing the component snaps even though it has a neutral value: removal frees a BoxShadow
+ * at once, so only adding one animates */
+#define BOX_RENDER_TRANSITION_REMOVE_SNAPS (1u << 3)
+
+/** Write the neutral value of a component into a copy of its target: the fields that make it
+ * render like not having the component, the others keep the target.
+ *
+ * @param value The target, packed (box_render_transition_pack), receives the neutral value
+ */
+typedef void (*box_render_transition_neutral_t)(
+    void *value);
+
 /** The description of a transitionable component, the one place that lists what each
  * component is to the extract and the resolver */
 typedef struct box_render_transition_layout_t {
     const ecs_entity_t *id;         /**< The component id */
-    uint32_t flags;                 /**< BOX_RENDER_TRANSITION_RANGED, _TABLE and _LOBE */
+    uint32_t flags;                 /**< BOX_RENDER_TRANSITION_RANGED, _TABLE, _LOBE and
+                                     *   _REMOVE_SNAPS */
+    box_render_transition_neutral_t neutral; /**< Writes its neutral value, NULL for a
+                                     *   component without one, whose on_add and on_remove are
+                                     *   ignored */
     int32_t material;               /**< Offset of its value in box_draw_transition_material_t,
                                      *   -1 for a component a material does not have */
     int32_t size;                   /**< Size of the component, at most
@@ -351,6 +367,7 @@ struct box_render_transitions_t {
     ecs_vec_t fade_rels;            /**< box_transition_fade_rel_t per fade item: the chain from
                                      *   its node, excluded, down to it, included; identity for
                                      *   a node */
+    ecs_map_t components;           /**< Component id to box_render_transition_component_t */
     ecs_map_t fade_index;           /**< Entity to its fade item plus 1 */
     ecs_query_t *tagged_opacity;    /**< Entities with TransitionOpacity */
     ecs_map_t kept_opacity;         /**< Entity to 1, the drawn entities that keep
@@ -389,14 +406,12 @@ ecs_entity_t box_transitions_id(
 /** Check whether an entry opts in to animating adding or removing its component, and the
  * component has a neutral value for it.
  *
- * @param world The world
  * @param component The component
  * @param spec The valid entry, NULL for none
  * @param remove Whether to check on_remove, else on_add
  * @return Whether the change animates
  */
 bool box_transitions_opts(
-    const ecs_world_t *world,
     box_render_transition_component_t component,
     const TransitionSpec *spec,
     bool remove);
@@ -520,6 +535,7 @@ void box_transitions_track(
  * the entity a node: a component its table owns or one that animates in or out.
  *
  * @param world The world
+ * @param s The state of the extract
  * @param map The Transition map of the entity
  * @param columns The columns of the transitionable components in its table, NULL for none
  * @param specs Receives the transition of each component, NULL for none
@@ -528,6 +544,7 @@ void box_transitions_track(
  */
 bool box_transitions_specs(
     const ecs_world_t *world,
+    const box_render_transitions_t *s,
     const Transition *map,
     void *const *columns,
     const TransitionSpec **specs,
@@ -960,6 +977,16 @@ bool box_render_transition_neutral(
     const void *target,
     void *out);
 
+/** Check whether adding or removing a component can animate from or to its neutral value.
+ *
+ * @param component The component
+ * @param remove Whether the component is removed, else added
+ * @return Whether it has a neutral value for the change
+ */
+bool box_render_transition_animates(
+    box_render_transition_component_t component,
+    bool remove);
+
 /** Get the components whose description has one of a set of flags.
  *
  * @param flags BOX_RENDER_TRANSITION_RANGED, _TABLE or _LOBE flags
@@ -1103,11 +1130,13 @@ box_render_transitions_t* box_render_transitions_get(
 
 /** Get the transitionable component of a component id.
  *
+ * @param s The state of the transition extract
  * @param component The component id
  * @param out Receives the transitionable component
  * @return Whether the id is transitionable
  */
 bool box_render_transition_component(
+    const box_render_transitions_t *s,
     ecs_entity_t component,
     box_render_transition_component_t *out);
 

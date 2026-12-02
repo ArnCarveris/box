@@ -74,30 +74,7 @@ bool box_transition_supported(
     const ecs_world_t *world,
     ecs_entity_t component)
 {
-    (void)world;
-
-    return component != 0 && (
-        component == ecs_id(Position) ||
-        component == ecs_id(Rotation) ||
-        component == ecs_id(Scale) ||
-        component == ecs_id(Rgb) ||
-        component == ecs_id(Opacity) ||
-        component == ecs_id(AlphaCutoff) ||
-        component == ecs_id(Tint) ||
-        component == ecs_id(PbrMaterial) ||
-        component == ecs_id(Emissive) ||
-        component == ecs_id(TextureTransform) ||
-        component == ecs_id(Transmission) ||
-        component == ecs_id(ClearCoat) ||
-        component == ecs_id(SpecularAnisotropy) ||
-        component == ecs_id(Sheen) ||
-        component == ecs_id(DiffuseTransmission) ||
-        component == ecs_id(Fresnel) ||
-        component == ecs_id(Distortion) ||
-        component == ecs_id(BoxShadow) ||
-        component == ecs_id(Border) ||
-        component == ecs_id(PointLight) ||
-        component == ecs_id(SpotLight));
+    return ecs_is_valid(world, component) && ecs_has(world, component, Transitionable);
 }
 
 bool box_transition_neutral_supported(
@@ -105,25 +82,12 @@ bool box_transition_neutral_supported(
     ecs_entity_t component,
     bool remove)
 {
-    (void)world;
+    const Transitionable *trait = NULL;
+    if (ecs_is_valid(world, component)) {
+        trait = ecs_get(world, component, Transitionable);
+    }
 
-    return component != 0 && (
-        component == ecs_id(Rotation) ||
-        component == ecs_id(Scale) ||
-        component == ecs_id(Opacity) ||
-        component == ecs_id(Tint) ||
-        component == ecs_id(PbrMaterial) ||
-        component == ecs_id(Emissive) ||
-        component == ecs_id(TextureTransform) ||
-        component == ecs_id(ClearCoat) ||
-        component == ecs_id(SpecularAnisotropy) ||
-        component == ecs_id(Sheen) ||
-        component == ecs_id(DiffuseTransmission) ||
-        component == ecs_id(Fresnel) ||
-        component == ecs_id(Distortion) ||
-        component == ecs_id(PointLight) ||
-        component == ecs_id(SpotLight) ||
-        (!remove && component == ecs_id(BoxShadow)));
+    return trait && (remove ? trait->on_remove : trait->on_add);
 }
 
 bool box_transition_valid(
@@ -324,6 +288,7 @@ void BoxTransitionImport(
     ECS_IMPORT(world, BoxMaterial);
 
     ECS_META_COMPONENT(world, TimingFunction);
+    ECS_META_COMPONENT(world, Transitionable);
     ecs_set_name_prefix(world, "Transition");
     ECS_META_COMPONENT(world, TransitionBezier);
     ECS_META_COMPONENT(world, TransitionSpec);

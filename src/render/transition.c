@@ -74,72 +74,250 @@ _Static_assert(BOX_RENDER_TRANSITION_VALUE % sizeof(float) == 0, "A value holds 
 _Static_assert(BOX_RENDER_TRANSITION_COMPONENTS <= 32,
     "box_draw_transition_material_t.present holds a bit per component");
 
+/** Write the neutral value of a Rotation.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_rotation(
+    void *value)
+{
+    *(Rotation*)value = (Rotation){0};
+}
+
+/** Write the neutral value of a Scale.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_scale(
+    void *value)
+{
+    *(Scale*)value = (Scale){1.0f, 1.0f, 1.0f};
+}
+
+/** Write the neutral value of an Opacity.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_opacity(
+    void *value)
+{
+    ((Opacity*)value)->value = 1.0f;
+}
+
+/** Write the neutral value of a Tint.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_tint(
+    void *value)
+{
+    ((Tint*)value)->a = 0;
+}
+
+/** Write the neutral value of a PbrMaterial.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_pbr(
+    void *value)
+{
+    ((PbrMaterial*)value)->metallic = BOX_MATERIAL_METALLIC;
+    ((PbrMaterial*)value)->roughness = BOX_MATERIAL_ROUGHNESS;
+}
+
+/** Write the neutral value of an Emissive.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_emissive(
+    void *value)
+{
+    ((Emissive*)value)->strength = 0.0f;
+}
+
+/** Write the neutral value of a TextureTransform.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_uv(
+    void *value)
+{
+    ((TextureTransform*)value)->scale_x = 1.0f;
+    ((TextureTransform*)value)->scale_y = 1.0f;
+    ((TextureTransform*)value)->offset_x = 0.0f;
+    ((TextureTransform*)value)->offset_y = 0.0f;
+}
+
+/** Write the neutral value of a ClearCoat.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_clear_coat(
+    void *value)
+{
+    ((ClearCoat*)value)->strength = 0.0f;
+}
+
+/** Write the neutral value of a SpecularAnisotropy.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_anisotropy(
+    void *value)
+{
+    ((SpecularAnisotropy*)value)->strength = 0.0f;
+}
+
+/** Write the neutral value of a Sheen.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_sheen(
+    void *value)
+{
+    ((Sheen*)value)->color = (Rgb){0, 0, 0};
+}
+
+/** Write the neutral value of a DiffuseTransmission.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_diffuse_transmission(
+    void *value)
+{
+    ((DiffuseTransmission*)value)->factor = 0.0f;
+    ((DiffuseTransmission*)value)->thickness = 0.0f;
+    ((DiffuseTransmission*)value)->blur = 0.0f;
+}
+
+/** Write the neutral value of a Fresnel.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_fresnel(
+    void *value)
+{
+    ((Fresnel*)value)->strength = 0.0f;
+    ((Fresnel*)value)->opacity = 0.0f;
+}
+
+/** Write the neutral value of a Distortion.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_distortion(
+    void *value)
+{
+    ((Distortion*)value)->strength = 0.0f;
+}
+
+/** Write the neutral value of a BoxShadow.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_box_shadow(
+    void *value)
+{
+    ((BoxShadow*)value)->color.a = 0;
+}
+
+/** Write the neutral value of a PointLight.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_point_light(
+    void *value)
+{
+    ((PointLight*)value)->intensity = 0.0f;
+}
+
+/** Write the neutral value of a SpotLight.
+ *
+ * @param value The target, packed, receives the neutral value
+ */
+static void box_transition_neutral_spot_light(
+    void *value)
+{
+    ((SpotLight*)value)->intensity = 0.0f;
+}
+
 /** Description of every transitionable component, indexed by
  * box_render_transition_component_t */
 static const box_render_transition_layout_t box_transition_layouts[
     BOX_RENDER_TRANSITION_COMPONENTS] =
 {
     [BOX_RENDER_TRANSITION_POSITION] = {
-        &ecs_id(Position), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(Position), 3, {
+        &ecs_id(Position), BOX_RENDER_TRANSITION_RANGED,
+        NULL,
+        -1, ECS_SIZEOF(Position), 3, {
         BOX_TRANSITION_DOUBLE(Position, x),
         BOX_TRANSITION_DOUBLE(Position, y),
         BOX_TRANSITION_DOUBLE(Position, z) } },
     [BOX_RENDER_TRANSITION_ROTATION] = {
-        &ecs_id(Rotation), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(Rotation), 3, {
+        &ecs_id(Rotation), BOX_RENDER_TRANSITION_RANGED,
+        box_transition_neutral_rotation,
+        -1, ECS_SIZEOF(Rotation), 3, {
         BOX_TRANSITION_FLOAT(Rotation, x),
         BOX_TRANSITION_FLOAT(Rotation, y),
         BOX_TRANSITION_FLOAT(Rotation, z) } },
     [BOX_RENDER_TRANSITION_SCALE] = {
-        &ecs_id(Scale), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(Scale), 3, {
+        &ecs_id(Scale), BOX_RENDER_TRANSITION_RANGED,
+        box_transition_neutral_scale,
+        -1, ECS_SIZEOF(Scale), 3, {
         BOX_TRANSITION_FLOAT(Scale, x),
         BOX_TRANSITION_FLOAT(Scale, y),
         BOX_TRANSITION_FLOAT(Scale, z) } },
     [BOX_RENDER_TRANSITION_RGB] = {
-        &ecs_id(Rgb), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(color),
-        ECS_SIZEOF(Rgb), 3, {
+        &ecs_id(Rgb), BOX_RENDER_TRANSITION_TABLE,
+        NULL,
+        BOX_TRANSITION_MATERIAL(color), ECS_SIZEOF(Rgb), 3, {
         BOX_TRANSITION_U8(Rgb, r),
         BOX_TRANSITION_U8(Rgb, g),
         BOX_TRANSITION_U8(Rgb, b) } },
     [BOX_RENDER_TRANSITION_OPACITY] = {
-        &ecs_id(Opacity), 0, BOX_TRANSITION_MATERIAL(opacity),
-        ECS_SIZEOF(Opacity), 1, {
+        &ecs_id(Opacity), 0,
+        box_transition_neutral_opacity,
+        BOX_TRANSITION_MATERIAL(opacity), ECS_SIZEOF(Opacity), 1, {
         BOX_TRANSITION_FLOAT(Opacity, value) } },
     [BOX_RENDER_TRANSITION_ALPHA_CUTOFF] = {
-        &ecs_id(AlphaCutoff), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(cutoff),
-        ECS_SIZEOF(AlphaCutoff), 1, {
+        &ecs_id(AlphaCutoff), BOX_RENDER_TRANSITION_TABLE,
+        NULL,
+        BOX_TRANSITION_MATERIAL(cutoff), ECS_SIZEOF(AlphaCutoff), 1, {
         BOX_TRANSITION_FLOAT(AlphaCutoff, value) } },
     [BOX_RENDER_TRANSITION_TINT] = {
-        &ecs_id(Tint), 0, BOX_TRANSITION_MATERIAL(tint),
-        ECS_SIZEOF(Tint), 4, {
+        &ecs_id(Tint), 0,
+        box_transition_neutral_tint,
+        BOX_TRANSITION_MATERIAL(tint), ECS_SIZEOF(Tint), 4, {
         BOX_TRANSITION_U8(Tint, r),
         BOX_TRANSITION_U8(Tint, g),
         BOX_TRANSITION_U8(Tint, b),
         BOX_TRANSITION_U8(Tint, a) } },
     [BOX_RENDER_TRANSITION_PBR_MATERIAL] = {
-        &ecs_id(PbrMaterial), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(pbr),
-        ECS_SIZEOF(PbrMaterial), 2, {
+        &ecs_id(PbrMaterial), BOX_RENDER_TRANSITION_TABLE,
+        box_transition_neutral_pbr,
+        BOX_TRANSITION_MATERIAL(pbr), ECS_SIZEOF(PbrMaterial), 2, {
         BOX_TRANSITION_FLOAT(PbrMaterial, metallic),
         BOX_TRANSITION_FLOAT(PbrMaterial, roughness) } },
     [BOX_RENDER_TRANSITION_EMISSIVE] = {
-        &ecs_id(Emissive), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(emissive),
-        ECS_SIZEOF(Emissive), 4, {
+        &ecs_id(Emissive), BOX_RENDER_TRANSITION_TABLE,
+        box_transition_neutral_emissive,
+        BOX_TRANSITION_MATERIAL(emissive), ECS_SIZEOF(Emissive), 4, {
         BOX_TRANSITION_FLOAT(Emissive, strength),
         BOX_TRANSITION_U8(Emissive, color.r),
         BOX_TRANSITION_U8(Emissive, color.g),
         BOX_TRANSITION_U8(Emissive, color.b) } },
     [BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM] = {
-        &ecs_id(TextureTransform), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(uv),
-        ECS_SIZEOF(TextureTransform), 4, {
+        &ecs_id(TextureTransform), BOX_RENDER_TRANSITION_TABLE,
+        box_transition_neutral_uv,
+        BOX_TRANSITION_MATERIAL(uv), ECS_SIZEOF(TextureTransform), 4, {
         BOX_TRANSITION_FLOAT(TextureTransform, scale_x),
         BOX_TRANSITION_FLOAT(TextureTransform, scale_y),
         BOX_TRANSITION_FLOAT(TextureTransform, offset_x),
         BOX_TRANSITION_FLOAT(TextureTransform, offset_y) } },
     [BOX_RENDER_TRANSITION_TRANSMISSION] = {
-        &ecs_id(Transmission), BOX_RENDER_TRANSITION_TABLE, BOX_TRANSITION_MATERIAL(transmission),
-        ECS_SIZEOF(Transmission), 7, {
+        &ecs_id(Transmission), BOX_RENDER_TRANSITION_TABLE,
+        NULL,
+        BOX_TRANSITION_MATERIAL(transmission), ECS_SIZEOF(Transmission), 7, {
         BOX_TRANSITION_FLOAT(Transmission, transmission_factor),
         BOX_TRANSITION_FLOAT(Transmission, ior),
         BOX_TRANSITION_FLOAT(Transmission, thickness_factor),
@@ -148,33 +326,29 @@ static const box_render_transition_layout_t box_transition_layouts[
         BOX_TRANSITION_U8(Transmission, attenuation_color.g),
         BOX_TRANSITION_U8(Transmission, attenuation_color.b) } },
     [BOX_RENDER_TRANSITION_CLEAR_COAT] = {
-        &ecs_id(ClearCoat),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(clear_coat),
-        ECS_SIZEOF(ClearCoat), 2, {
+        &ecs_id(ClearCoat), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_clear_coat,
+        BOX_TRANSITION_MATERIAL(clear_coat), ECS_SIZEOF(ClearCoat), 2, {
         BOX_TRANSITION_FLOAT(ClearCoat, strength),
         BOX_TRANSITION_FLOAT(ClearCoat, roughness) } },
     [BOX_RENDER_TRANSITION_ANISOTROPY] = {
-        &ecs_id(SpecularAnisotropy),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(anisotropy),
-        ECS_SIZEOF(SpecularAnisotropy), 2, {
+        &ecs_id(SpecularAnisotropy), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_anisotropy,
+        BOX_TRANSITION_MATERIAL(anisotropy), ECS_SIZEOF(SpecularAnisotropy), 2, {
         BOX_TRANSITION_FLOAT(SpecularAnisotropy, strength),
         BOX_TRANSITION_FLOAT(SpecularAnisotropy, rotation) } },
     [BOX_RENDER_TRANSITION_SHEEN] = {
-        &ecs_id(Sheen),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(sheen),
-        ECS_SIZEOF(Sheen), 4, {
+        &ecs_id(Sheen), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_sheen,
+        BOX_TRANSITION_MATERIAL(sheen), ECS_SIZEOF(Sheen), 4, {
         BOX_TRANSITION_U8(Sheen, color.r),
         BOX_TRANSITION_U8(Sheen, color.g),
         BOX_TRANSITION_U8(Sheen, color.b),
         BOX_TRANSITION_FLOAT(Sheen, roughness) } },
     [BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION] = {
-        &ecs_id(DiffuseTransmission),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(diffuse_transmission),
-        ECS_SIZEOF(DiffuseTransmission), 6, {
+        &ecs_id(DiffuseTransmission), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_diffuse_transmission,
+        BOX_TRANSITION_MATERIAL(diffuse_transmission), ECS_SIZEOF(DiffuseTransmission), 6, {
         BOX_TRANSITION_FLOAT(DiffuseTransmission, factor),
         BOX_TRANSITION_U8(DiffuseTransmission, color.r),
         BOX_TRANSITION_U8(DiffuseTransmission, color.g),
@@ -182,10 +356,9 @@ static const box_render_transition_layout_t box_transition_layouts[
         BOX_TRANSITION_FLOAT(DiffuseTransmission, thickness),
         BOX_TRANSITION_FLOAT(DiffuseTransmission, blur) } },
     [BOX_RENDER_TRANSITION_FRESNEL] = {
-        &ecs_id(Fresnel),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(fresnel),
-        ECS_SIZEOF(Fresnel), 7, {
+        &ecs_id(Fresnel), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_fresnel,
+        BOX_TRANSITION_MATERIAL(fresnel), ECS_SIZEOF(Fresnel), 7, {
         BOX_TRANSITION_U8(Fresnel, color.r),
         BOX_TRANSITION_U8(Fresnel, color.g),
         BOX_TRANSITION_U8(Fresnel, color.b),
@@ -194,16 +367,16 @@ static const box_render_transition_layout_t box_transition_layouts[
         BOX_TRANSITION_FLOAT(Fresnel, bias),
         BOX_TRANSITION_FLOAT(Fresnel, opacity) } },
     [BOX_RENDER_TRANSITION_DISTORTION] = {
-        &ecs_id(Distortion),
-        BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
-        BOX_TRANSITION_MATERIAL(distortion),
-        ECS_SIZEOF(Distortion), 3, {
+        &ecs_id(Distortion), BOX_RENDER_TRANSITION_TABLE | BOX_RENDER_TRANSITION_LOBE,
+        box_transition_neutral_distortion,
+        BOX_TRANSITION_MATERIAL(distortion), ECS_SIZEOF(Distortion), 3, {
         BOX_TRANSITION_FLOAT(Distortion, strength),
         BOX_TRANSITION_FLOAT(Distortion, scale),
         BOX_TRANSITION_FLOAT(Distortion, speed) } },
     [BOX_RENDER_TRANSITION_BOX_SHADOW] = {
-        &ecs_id(BoxShadow), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(BoxShadow), 8, {
+        &ecs_id(BoxShadow), BOX_RENDER_TRANSITION_RANGED | BOX_RENDER_TRANSITION_REMOVE_SNAPS,
+        box_transition_neutral_box_shadow,
+        -1, ECS_SIZEOF(BoxShadow), 8, {
         BOX_TRANSITION_FLOAT(BoxShadow, offset_x),
         BOX_TRANSITION_FLOAT(BoxShadow, offset_y),
         BOX_TRANSITION_FLOAT(BoxShadow, blur),
@@ -213,8 +386,9 @@ static const box_render_transition_layout_t box_transition_layouts[
         BOX_TRANSITION_U8(BoxShadow, color.b),
         BOX_TRANSITION_U8(BoxShadow, color.a) } },
     [BOX_RENDER_TRANSITION_BORDER] = {
-        &ecs_id(Border), 0, BOX_TRANSITION_MATERIAL(border),
-        ECS_SIZEOF(Border), 6, {
+        &ecs_id(Border), 0,
+        NULL,
+        BOX_TRANSITION_MATERIAL(border), ECS_SIZEOF(Border), 6, {
         BOX_TRANSITION_FLOAT(Border, width),
         BOX_TRANSITION_FLOAT(Border, radius),
         BOX_TRANSITION_U8(Border, color.r),
@@ -222,13 +396,15 @@ static const box_render_transition_layout_t box_transition_layouts[
         BOX_TRANSITION_U8(Border, color.b),
         BOX_TRANSITION_U8(Border, color.a) } },
     [BOX_RENDER_TRANSITION_POINT_LIGHT] = {
-        &ecs_id(PointLight), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(PointLight), 2, {
+        &ecs_id(PointLight), BOX_RENDER_TRANSITION_RANGED,
+        box_transition_neutral_point_light,
+        -1, ECS_SIZEOF(PointLight), 2, {
         BOX_TRANSITION_FLOAT(PointLight, intensity),
         BOX_TRANSITION_FLOAT(PointLight, range) } },
     [BOX_RENDER_TRANSITION_SPOT_LIGHT] = {
-        &ecs_id(SpotLight), BOX_RENDER_TRANSITION_RANGED, -1,
-        ECS_SIZEOF(SpotLight), 4, {
+        &ecs_id(SpotLight), BOX_RENDER_TRANSITION_RANGED,
+        box_transition_neutral_spot_light,
+        -1, ECS_SIZEOF(SpotLight), 4, {
         BOX_TRANSITION_FLOAT(SpotLight, intensity),
         BOX_TRANSITION_FLOAT(SpotLight, range),
         BOX_TRANSITION_FLOAT(SpotLight, inner_angle),
@@ -405,78 +581,26 @@ bool box_render_transition_neutral(
     const void *target,
     void *out)
 {
+    box_render_transition_neutral_t neutral = box_render_transition_layout(component)->neutral;
     float value[BOX_RENDER_TRANSITION_VALUE / sizeof(float)];
-    bool result = true;
     ecs_os_memcpy(value, target, BOX_RENDER_TRANSITION_VALUE);
-    switch (component) {
-    case BOX_RENDER_TRANSITION_ROTATION:
-        *(Rotation*)value = (Rotation){0};
-        break;
-    case BOX_RENDER_TRANSITION_SCALE:
-        *(Scale*)value = (Scale){1.0f, 1.0f, 1.0f};
-        break;
-    case BOX_RENDER_TRANSITION_OPACITY:
-        ((Opacity*)value)->value = 1.0f;
-        break;
-    case BOX_RENDER_TRANSITION_TINT:
-        ((Tint*)value)->a = 0;
-        break;
-    case BOX_RENDER_TRANSITION_EMISSIVE:
-        ((Emissive*)value)->strength = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_PBR_MATERIAL:
-        ((PbrMaterial*)value)->metallic = BOX_MATERIAL_METALLIC;
-        ((PbrMaterial*)value)->roughness = BOX_MATERIAL_ROUGHNESS;
-        break;
-    case BOX_RENDER_TRANSITION_TEXTURE_TRANSFORM:
-        ((TextureTransform*)value)->scale_x = 1.0f;
-        ((TextureTransform*)value)->scale_y = 1.0f;
-        ((TextureTransform*)value)->offset_x = 0.0f;
-        ((TextureTransform*)value)->offset_y = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_CLEAR_COAT:
-        ((ClearCoat*)value)->strength = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_ANISOTROPY:
-        ((SpecularAnisotropy*)value)->strength = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_SHEEN:
-        ((Sheen*)value)->color = (Rgb){0, 0, 0};
-        break;
-    case BOX_RENDER_TRANSITION_DIFFUSE_TRANSMISSION:
-        ((DiffuseTransmission*)value)->factor = 0.0f;
-        ((DiffuseTransmission*)value)->thickness = 0.0f;
-        ((DiffuseTransmission*)value)->blur = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_FRESNEL:
-        ((Fresnel*)value)->strength = 0.0f;
-        ((Fresnel*)value)->opacity = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_DISTORTION:
-        ((Distortion*)value)->strength = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_BOX_SHADOW:
-        ((BoxShadow*)value)->color.a = 0;
-        break;
-    case BOX_RENDER_TRANSITION_POINT_LIGHT:
-        ((PointLight*)value)->intensity = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_SPOT_LIGHT:
-        ((SpotLight*)value)->intensity = 0.0f;
-        break;
-    case BOX_RENDER_TRANSITION_POSITION:
-    case BOX_RENDER_TRANSITION_RGB:
-    case BOX_RENDER_TRANSITION_ALPHA_CUTOFF:
-    case BOX_RENDER_TRANSITION_TRANSMISSION:
-    case BOX_RENDER_TRANSITION_BORDER:
-    case BOX_RENDER_TRANSITION_COMPONENTS:
-        result = false;
-        break;
+    if (neutral) {
+        neutral(value);
     }
 
     ecs_os_memcpy(out, value, BOX_RENDER_TRANSITION_VALUE);
 
-    return result;
+    return neutral != NULL;
+}
+
+bool box_render_transition_animates(
+    box_render_transition_component_t component,
+    bool remove)
+{
+    const box_render_transition_layout_t *layout = box_render_transition_layout(component);
+
+    return layout->neutral != NULL &&
+        !(remove && (layout->flags & BOX_RENDER_TRANSITION_REMOVE_SNAPS));
 }
 
 float box_render_transition_progress(

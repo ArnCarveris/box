@@ -81,13 +81,12 @@ done:
 }
 
 bool box_transitions_opts(
-    const ecs_world_t *world,
     box_render_transition_component_t component,
     const TransitionSpec *spec,
     bool remove)
 {
     return spec && (remove ? spec->on_remove : spec->on_add) &&
-        box_transition_neutral_supported(world, box_transitions_id(component), remove);
+        box_render_transition_animates(component, remove);
 }
 
 /** Start a transition of a slot to a new target, from the value the node renders.
@@ -261,7 +260,7 @@ void box_transitions_compare(
     }
 
     if (spec && value) {
-        if (!slot->present && added && box_transitions_opts(world, component, spec, false)) {
+        if (!slot->present && added && box_transitions_opts(component, spec, false)) {
             box_render_transition_neutral(component, packed, slot->value);
             box_transition_range_add(component, slot, slot->value, true);
             slot->present = true;
@@ -279,7 +278,7 @@ void box_transitions_compare(
         }
 
         slot->leaving = false;
-    } else if (slot->leaving && !value && box_transitions_opts(world, component, spec, true) &&
+    } else if (slot->leaving && !value && box_transitions_opts(component, spec, true) &&
         !ecs_has_id(world, e, box_transitions_id(component)))
     {
         if (!box_render_transition_running(slot->start, slot->delay, slot->duration, p->time)) {
@@ -287,7 +286,7 @@ void box_transitions_compare(
             slot->leaving = false;
         }
     } else if (slot->present && !value && !slot->leaving &&
-        box_transitions_opts(world, component, spec, true) &&
+        box_transitions_opts(component, spec, true) &&
         !ecs_has_id(world, e, box_transitions_id(component)))
     {
         box_render_transition_neutral(component, slot->value, packed);
@@ -304,7 +303,7 @@ void box_transitions_compare(
         slot->leaving = false;
     }
 
-    if (!value && box_transitions_opts(world, component, spec, false)) {
+    if (!value && box_transitions_opts(component, spec, false)) {
         slot->absent = !ecs_has_id(world, e, box_transitions_id(component));
     }
 
@@ -385,13 +384,13 @@ const box_transition_node_t* box_transitions_running(
 
 bool box_transitions_specs(
     const ecs_world_t *world,
+    const box_render_transitions_t *s,
     const Transition *map,
     void *const *columns,
     const TransitionSpec **specs,
     uint32_t *mask)
 {
     bool result = false;
-    int32_t c;
     ecs_os_memset_n(specs, 0, const TransitionSpec*, BOX_RENDER_TRANSITION_COMPONENTS);
     *mask = 0;
     if (!ecs_map_is_init(map)) {
@@ -402,20 +401,14 @@ bool box_transitions_specs(
     while (ecs_map_next(&it)) {
         ecs_entity_t cid = ecs_map_key(&it);
         const TransitionSpec *spec = ecs_map_ptr(&it);
-        for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
-            box_render_transition_component_t component = (box_render_transition_component_t)c;
-            if (box_transitions_id(component) != cid) {
-                continue;
-            }
-
-            if (spec && box_transition_valid(world, cid, spec)) {
-                specs[c] = spec;
-                *mask |= 1u << c;
-                result |= columns[c] || box_transitions_opts(world, component, spec, false) ||
-                    box_transitions_opts(world, component, spec, true);
-            }
-
-            break;
+        box_render_transition_component_t c;
+        if (spec && box_render_transition_component(s, cid, &c) &&
+            box_transition_valid(world, cid, spec))
+        {
+            specs[c] = spec;
+            *mask |= 1u << c;
+            result |= columns[c] || box_transitions_opts(c, spec, false) ||
+                box_transitions_opts(c, spec, true);
         }
     }
 

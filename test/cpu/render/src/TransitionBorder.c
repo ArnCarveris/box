@@ -272,7 +272,8 @@ void TransitionBorder_layout(void) {
     box_render_transition_component_t c;
     box_render_null_t *null;
     ecs_world_t *world = tr_world(&null);
-    test_assert(box_render_transition_component(ecs_id(Border), &c));
+    test_assert(box_render_transition_component(
+        box_render_transitions_get(world), ecs_id(Border), &c));
     test_int(c, BOX_RENDER_TRANSITION_BORDER);
     tr_fini(world, null);
     test_int(layout->size, ECS_SIZEOF(Border));

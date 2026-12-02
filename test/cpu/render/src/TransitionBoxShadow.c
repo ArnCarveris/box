@@ -528,7 +528,8 @@ void TransitionBoxShadow_layout(void) {
     box_render_null_t *null;
     float lo[4] = {0, 0, 0, 0}, hi[4] = {2, 4, 8, 16};
     ecs_world_t *world = tr_world(&null);
-    test_assert(box_render_transition_component(ecs_id(BoxShadow), &c));
+    test_assert(box_render_transition_component(
+        box_render_transitions_get(world), ecs_id(BoxShadow), &c));
     test_int(c, BOX_RENDER_TRANSITION_BOX_SHADOW);
     tr_fini(world, null);
     test_int(layout->size, ECS_SIZEOF(BoxShadow));

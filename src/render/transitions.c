@@ -38,19 +38,16 @@ ecs_entity_t box_transitions_id(
 }
 
 bool box_render_transition_component(
+    const box_render_transitions_t *s,
     ecs_entity_t component,
     box_render_transition_component_t *out)
 {
-    bool result = false;
-    int32_t c;
-    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS && !result; c ++) {
-        if (component && box_transitions_id((box_render_transition_component_t)c) == component) {
-            *out = (box_render_transition_component_t)c;
-            result = true;
-        }
+    const ecs_map_val_t *c = ecs_map_get(&s->components, component);
+    if (c) {
+        *out = (box_render_transition_component_t)*c;
     }
 
-    return result;
+    return c != NULL;
 }
 
 box_transition_node_t* box_transitions_node_state(
@@ -1638,6 +1635,7 @@ static void box_transitions_free(
     ecs_map_fini(&s->kept_material);
     ecs_map_fini(&s->visited);
     ecs_map_fini(&s->fading);
+    ecs_map_fini(&s->components);
     ecs_map_fini(&s->fade_index);
     ecs_map_fini(&s->kept_opacity);
     ecs_map_fini(&s->box_shadow_index);
@@ -1707,6 +1705,7 @@ void box_render_transitions_init(
 {
     box_render_transitions_t *s = ecs_os_calloc_t(box_render_transitions_t);
     ecs_entity_t scope = ecs_get_scope(world);
+    int32_t c;
     ecs_entity_t transition = ecs_entity(world, { .name = "transition", .parent = scope });
     ecs_add_id(world, transition, EcsModule);
     ecs_set_scope(world, transition);
@@ -1735,6 +1734,7 @@ void box_render_transitions_init(
     ecs_map_init(&s->kept_material, &s->allocator);
     ecs_map_init(&s->visited, &s->allocator);
     ecs_map_init(&s->fading, &s->allocator);
+    ecs_map_init(&s->components, &s->allocator);
     ecs_map_init(&s->fade_index, &s->allocator);
     ecs_map_init(&s->kept_opacity, &s->allocator);
     ecs_map_init(&s->box_shadow_index, &s->allocator);
@@ -1764,6 +1764,16 @@ void box_render_transitions_init(
     ecs_vec_init_t(NULL, &s->casting, bool, 0);
     ecs_vec_init_t(NULL, &s->shadow_regions, box_render_shadow_region_t, 0);
     ecs_vec_init_t(NULL, &s->shadow_last, box_render_shadow_region_t, 0);
+    for (c = 0; c < BOX_RENDER_TRANSITION_COMPONENTS; c ++) {
+        box_render_transition_component_t component = (box_render_transition_component_t)c;
+        ecs_entity_t id = box_transitions_id(component);
+        ecs_map_insert(&s->components, id, (ecs_map_val_t)c);
+        ecs_set(world, id, Transitionable, {
+            .on_add = box_render_transition_animates(component, false),
+            .on_remove = box_render_transition_animates(component, true)
+        });
+    }
+
     box_state_hooks(world, RenderTransitionState, box_transitions_free);
     ecs_singleton_set(world, RenderTransitionState, { .state = s });
     box_transitions_tracking(world, s);

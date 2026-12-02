@@ -118,11 +118,19 @@ float box_transition_ease_bezier(
 bool box_transition_bezier_valid(
     const TransitionBezier *bezier);
 
-/** Whether changes of a component can transition.
+/** Trait of a component whose changes can transition, added to the component entity by the
+ * module that animates it: the render module adds it to every component it transitions. */
+ECS_STRUCT(Transitionable, {
+    bool on_add;        /**< Adding the component can animate from its neutral value */
+    bool on_remove;     /**< Removing the component can animate to its neutral value */
+});
+
+/** Whether changes of a component can transition: the component has Transitionable.
  *
- * Position, Rotation, Scale, Rgb, Opacity, AlphaCutoff, Tint, PbrMaterial, Emissive,
- * TextureTransform, Transmission, ClearCoat, SpecularAnisotropy, Sheen, DiffuseTransmission,
- * Fresnel, Distortion, BoxShadow, Border, PointLight and SpotLight can. Every other id cannot.
+ * With the render module, Position, Rotation, Scale, Rgb, Opacity, AlphaCutoff, Tint,
+ * PbrMaterial, Emissive, TextureTransform, Transmission, ClearCoat, SpecularAnisotropy, Sheen,
+ * DiffuseTransmission, Fresnel, Distortion, BoxShadow, Border, PointLight and SpotLight can.
+ * Every other id cannot.
  *
  * @param world The world
  * @param component The component id
@@ -133,11 +141,12 @@ bool box_transition_supported(
     ecs_entity_t component);
 
 /** Whether adding or removing a component can animate from or to its neutral value, the value
- * that renders like not having it.
+ * that renders like not having it: Transitionable.on_add or on_remove of the component.
  *
- * Rotation, Scale, Opacity, Tint, Emissive, PbrMaterial, TextureTransform, ClearCoat,
- * SpecularAnisotropy, Sheen, DiffuseTransmission, Fresnel, Distortion (strength 0), PointLight and
- * SpotLight (intensity 0) can both ways; BoxShadow only when added, as removal frees it at once.
+ * With the render module, Rotation, Scale, Opacity, Tint, Emissive, PbrMaterial,
+ * TextureTransform, ClearCoat, SpecularAnisotropy, Sheen, DiffuseTransmission, Fresnel,
+ * Distortion (strength 0), PointLight and SpotLight (intensity 0) can both ways; BoxShadow only
+ * when added, as removal frees it at once.
  *
  * Position, Rgb, AlphaCutoff, Transmission and the components that cannot transition have no
  * neutral value: on_add or on_remove on one of them logs an error and is ignored.
