@@ -398,13 +398,13 @@ static uint64_t box_draws_local_hash(
         ECS_SIZEOF(Position), ECS_SIZEOF(Rotation), ECS_SIZEOF(Scale), ECS_SIZEOF(dvec3),
         ECS_SIZEOF(mat3)
     };
-    uint64_t result = 0xCBF29CE484222325ull;
-    int32_t i, b;
+    uint64_t result = BOX_HASH_SEED;
+    uint8_t i;
     for (i = 0; i < 5; i ++) {
-        const uint8_t *bytes = parts[i];
-        result = (result ^ (uint64_t)(i + 1)) * 0x100000001B3ull;
-        for (b = 0; bytes && b < sizes[i]; b ++) {
-            result = (result ^ bytes[b]) * 0x100000001B3ull;
+        uint8_t tag = (uint8_t)(i + 1);
+        result = box_hash_bytes(result, &tag, ECS_SIZEOF(tag));
+        if (parts[i]) {
+            result = box_hash_bytes(result, parts[i], sizes[i]);
         }
     }
 

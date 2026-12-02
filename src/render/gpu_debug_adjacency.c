@@ -37,14 +37,7 @@ static int32_t box_gpu_debug_cell(
 static uint64_t box_gpu_debug_cell_hash(
     const int32_t *c)
 {
-    uint64_t h = 1469598103934665603ull;
-    int32_t i;
-    for (i = 0; i < 3; i ++) {
-        h = (h ^ (uint32_t)c[i]) * 1099511628211ull;
-        h ^= h >> 29;
-    }
-
-    return h;
+    return box_hash_bytes(BOX_HASH_SEED, c, 3 * ECS_SIZEOF(int32_t));
 }
 
 /** Find a vertex within the weld distance of a position in a cell of the weld grid.

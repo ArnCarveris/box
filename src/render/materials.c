@@ -97,15 +97,7 @@ static void box_materials_mark(
 static uint64_t box_materials_hash(
     const box_render_material_t *record)
 {
-    const uint32_t *words = (const uint32_t*)record;
-    uint64_t h = 0xCBF29CE484222325ull;
-    int32_t i;
-    for (i = 0; i < (int32_t)(sizeof(box_render_material_t) / sizeof(uint32_t)); i ++) {
-        h = (h ^ words[i]) * 0x100000001B3ull;
-        h ^= h >> 29;
-    }
-
-    return h ^ (h >> 32);
+    return box_hash_bytes(BOX_HASH_SEED, record, ECS_SIZEOF(box_render_material_t));
 }
 
 /** Find the shared slot of a content.

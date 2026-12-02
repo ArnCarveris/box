@@ -485,28 +485,6 @@ static bool box_impostor_is_pose(
     return id == ecs_id(Position) || id == ecs_id(Rotation) || id == ecs_id(Scale);
 }
 
-/** Hash bytes into a hash, FNV-1a.
- *
- * @param h The hash
- * @param data The bytes
- * @param size Number of bytes
- * @return The new hash
- */
-static uint64_t box_impostor_fnv(
-    uint64_t h,
-    const void *data,
-    ecs_size_t size)
-{
-    const uint8_t *bytes = data;
-    ecs_size_t i;
-    for (i = 0; i < size; i ++) {
-        h ^= bytes[i];
-        h *= 1099511628211ull;
-    }
-
-    return h;
-}
-
 /** Hash the images of the textures a component refers to by its entity members, such as the
  * maps of PbrTextures: the state and revision of their loads and their size, so that a texture
  * that loads or changes bakes again. The textures become members of the impostor.
@@ -542,12 +520,12 @@ static uint64_t box_impostor_hash_textures(
             }
 
             if (status) {
-                h = box_impostor_fnv(h, &status->state, ECS_SIZEOF(status->state));
-                h = box_impostor_fnv(h, &status->revision, ECS_SIZEOF(status->revision));
+                h = box_hash_bytes(h, &status->state, ECS_SIZEOF(status->state));
+                h = box_hash_bytes(h, &status->revision, ECS_SIZEOF(status->revision));
             }
 
             if (size) {
-                h = box_impostor_fnv(h, size, ECS_SIZEOF(Texture));
+                h = box_hash_bytes(h, size, ECS_SIZEOF(Texture));
             }
         }
     }
@@ -590,7 +568,7 @@ static uint64_t box_impostor_hash_entity(
         if (ECS_IS_PAIR(id)) {
             if (ECS_PAIR_FIRST(id) == EcsIsA && depth < BOX_IMPOSTOR_DEPTH_MAX) {
                 ecs_entity_t base = ecs_pair_second(world, id);
-                h = box_impostor_fnv(h, &base, ECS_SIZEOF(base));
+                h = box_hash_bytes(h, &base, ECS_SIZEOF(base));
                 h = box_impostor_hash_entity(world, s, imp, source, base, h, root, depth + 1);
             }
 
@@ -604,9 +582,9 @@ static uint64_t box_impostor_hash_entity(
 
         const ecs_type_info_t *ti = ecs_get_type_info(world, id);
         const void *ptr = ecs_get_id(world, e, id);
-        h = box_impostor_fnv(h, &id, ECS_SIZEOF(id));
+        h = box_hash_bytes(h, &id, ECS_SIZEOF(id));
         if (ti && ptr) {
-            h = box_impostor_fnv(h, ptr, ti->size);
+            h = box_hash_bytes(h, ptr, ti->size);
             h = box_impostor_hash_textures(world, s, imp, source,
                 box_impostor_watch_refs(world, w, id), ptr, h);
         }
@@ -638,7 +616,7 @@ static uint64_t box_impostor_hash_tree(
     bool root,
     int32_t depth)
 {
-    h = box_impostor_fnv(h, &e, ECS_SIZEOF(e));
+    h = box_hash_bytes(h, &e, ECS_SIZEOF(e));
     h = box_impostor_hash_entity(world, s, imp, source, e, h, root, 0);
     if (depth >= BOX_IMPOSTOR_DEPTH_MAX) {
         goto done;
@@ -966,7 +944,7 @@ static void box_impostor_update(
     if (imp->changed) {
         imp->changed = false;
         box_impostor_members_clear(s, imp, e);
-        hash = box_impostor_hash_tree(world, s, imp, e, e, 14695981039346656037ull, true, 0);
+        hash = box_impostor_hash_tree(world, s, imp, e, e, BOX_HASH_SEED, true, 0);
     }
 
     if (!imp->scene || !ecs_is_alive(world, imp->scene)) {

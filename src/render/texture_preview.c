@@ -27,12 +27,6 @@
 /** Seconds after which a readback that was not delivered is given up */
 #define BOX_RENDER_PREVIEW_TIMEOUT (2.0)
 
-/** Offset basis of the 64 bit FNV-1a hash of the texels of a preview */
-#define BOX_RENDER_PREVIEW_FNV_BASIS (14695981039346656037ull)
-
-/** Prime of the 64 bit FNV-1a hash of the texels of a preview */
-#define BOX_RENDER_PREVIEW_FNV_PRIME (1099511628211ull)
-
 /** Private component of a TextureNodePreview with the state of its preview, added with it */
 typedef struct RenderTextureNodePreview {
     uint32_t ticket;            /**< Ticket of the readback in flight, 0 for none */
@@ -321,20 +315,10 @@ static uint64_t box_render_preview_hash(
     int32_t mode)
 {
     int32_t header[6] = { r->width, r->height, width, height, mode, (int32_t)r->format };
-    const uint8_t *bytes = (const uint8_t*)header;
-    uint64_t result = BOX_RENDER_PREVIEW_FNV_BASIS;
-    int64_t i, count = ECS_SIZEOF(header);
-    for (i = 0; i < count; i ++) {
-        result = (result ^ bytes[i]) * BOX_RENDER_PREVIEW_FNV_PRIME;
-    }
+    uint64_t result = box_hash_bytes(BOX_HASH_SEED, header, ECS_SIZEOF(header));
 
-    bytes = (const uint8_t*)r->texels;
-    count = (int64_t)r->width * r->height * box_texture_copy_texel_size(r->format);
-    for (i = 0; i < count; i ++) {
-        result = (result ^ bytes[i]) * BOX_RENDER_PREVIEW_FNV_PRIME;
-    }
-
-    return result;
+    return box_hash_bytes(result, r->texels,
+        r->width * r->height * box_texture_copy_texel_size(r->format));
 }
 
 /** Encode a delivered readback into the TextureNodePreviewStatus of its node, unless its
