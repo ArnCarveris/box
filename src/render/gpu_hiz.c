@@ -210,22 +210,8 @@ void box_gpu_hiz_pipelines(
     box_gpu_cull_t *c = &gpu->cull;
     current[0] = &c->hiz_first;
     current[1] = &c->hiz_reduce;
-    next[0] = box_gpu_compute_pipeline(gpu,
-        &(WGPUComputePipelineDescriptor){
-            .layout = c->hiz_first_pipeline_layout,
-            .compute = {
-                .module = module,
-                .entryPoint = { .data = "hiz_first", .length = WGPU_STRLEN }
-            }
-        });
-    next[1] = box_gpu_compute_pipeline(gpu,
-        &(WGPUComputePipelineDescriptor){
-            .layout = c->hiz_reduce_pipeline_layout,
-            .compute = {
-                .module = module,
-                .entryPoint = { .data = "hiz_reduce", .length = WGPU_STRLEN }
-            }
-        });
+    next[0] = box_gpu_compute_entry(gpu, c->hiz_first_pipeline_layout, module, "hiz_first");
+    next[1] = box_gpu_compute_entry(gpu, c->hiz_reduce_pipeline_layout, module, "hiz_reduce");
 }
 
 /** Get the largest power of two that is not larger than a size.

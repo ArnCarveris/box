@@ -48,9 +48,6 @@
 /** Bytes of the bounds of a block, CullBounds of etc/shaders/bake_sh.wgsl */
 #define BOX_GPU_BAKE_BOUNDS_SIZE (32)
 
-/** Words of the indexed indirect draw arguments of one draw */
-#define BOX_GPU_BAKE_ARGS (5)
-
 /** Chunks submitted at most before the queue is waited for */
 #define BOX_GPU_BAKE_IN_FLIGHT (4)
 
@@ -323,29 +320,6 @@ static box_gpu_bake_t* box_gpu_bake_state_new(
     return b;
 }
 
-/** Request a compute pipeline of an entry point of the bake shader.
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The shader module
- * @param entry The entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_bake_compute(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 /** Get the projection pipeline, created again with the cull pipeline and the reflection store
  * and mip pipelines when the bake shader was recompiled; the previous ones stay until every
  * new one exists.
@@ -365,9 +339,9 @@ static WGPUComputePipeline box_gpu_bake_pipeline(
     }
 
     WGPUComputePipeline next[6] = {
-        box_gpu_bake_compute(gpu, b->pipeline_layout, s->module, "project"),
-        box_gpu_bake_compute(gpu, b->cull_pipeline_layout, s->module, "cull"),
-        box_gpu_bake_compute(gpu, b->bounds_pipeline_layout, s->module, "cull_bounds")
+        box_gpu_compute_entry(gpu, b->pipeline_layout, s->module, "project"),
+        box_gpu_compute_entry(gpu, b->cull_pipeline_layout, s->module, "cull"),
+        box_gpu_compute_entry(gpu, b->bounds_pipeline_layout, s->module, "cull_bounds")
     };
     WGPUComputePipeline *current[6] = { &b->project, &b->cull, &b->bounds };
     box_gpu_reflect_pipelines(gpu, s->module, &next[3], &current[3]);
@@ -377,41 +351,6 @@ static WGPUComputePipeline box_gpu_bake_pipeline(
 
 done:
     return s && s->module && b->cull ? b->project : NULL;
-}
-
-/** Make a buffer of the cull hold a number of bytes, growing it by doubling.
- *
- * @param gpu The backend
- * @param buffer The buffer
- * @param size Bytes of the buffer, updated
- * @param needed Bytes it must hold
- * @param usage Usage of the buffer
- * @return Whether the buffer was created
- */
-static bool box_gpu_bake_reserve(
-    box_gpu_t *gpu,
-    WGPUBuffer *buffer,
-    uint64_t *size,
-    uint64_t needed,
-    WGPUBufferUsage usage)
-{
-    uint64_t capacity = *size ? *size : 256;
-    bool result = false;
-    if (*buffer && needed <= *size) {
-        goto done;
-    }
-
-    while (capacity < needed) {
-        capacity *= 2;
-    }
-
-    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
-
-    *buffer = box_gpu_bake_buffer(gpu, capacity, usage);
-    *size = capacity;
-    result = true;
-done:
-    return result;
 }
 
 /** Write the cull job of every batch, the batches of an instance page next to each other, and the
@@ -553,22 +492,22 @@ static void box_gpu_bake_draws(
     int32_t blocks = ecs_vec_count(&b->block_data);
     uint64_t faces = (uint64_t)chunk * 6;
     int32_t lists = ecs_vec_count(&b->list_data);
-    grown |= box_gpu_bake_reserve(gpu, &b->jobs, &b->jobs_size,
-        (uint64_t)glm_max(draws, 1) * sizeof(box_gpu_bake_job_t), WGPUBufferUsage_Storage);
-    grown |= box_gpu_bake_reserve(gpu, &b->runs, &b->runs_size,
-        (uint64_t)glm_max(runs, 1) * BOX_GPU_BAKE_RUN_STRIDE, WGPUBufferUsage_Uniform);
-    grown |= box_gpu_bake_reserve(gpu, &b->blocks, &b->blocks_size,
-        (uint64_t)glm_max(blocks, 1) * sizeof(box_gpu_bake_block_t), WGPUBufferUsage_Storage);
-    grown |= box_gpu_bake_reserve(gpu, &b->block_bounds, &b->block_bounds_size,
-        (uint64_t)glm_max(blocks, 1) * BOX_GPU_BAKE_BOUNDS_SIZE, WGPUBufferUsage_Storage);
-    grown |= box_gpu_bake_reserve(gpu, &b->slots, &b->slots_size,
+    grown |= box_gpu_buffer_reserve(gpu, &b->jobs, &b->jobs_size,
+        (uint64_t)glm_max(draws, 1) * sizeof(box_gpu_bake_job_t), WGPUBufferUsage_Storage, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->runs, &b->runs_size,
+        (uint64_t)glm_max(runs, 1) * BOX_GPU_BAKE_RUN_STRIDE, WGPUBufferUsage_Uniform, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->blocks, &b->blocks_size,
+        (uint64_t)glm_max(blocks, 1) * sizeof(box_gpu_bake_block_t), WGPUBufferUsage_Storage, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->block_bounds, &b->block_bounds_size,
+        (uint64_t)glm_max(blocks, 1) * BOX_GPU_BAKE_BOUNDS_SIZE, WGPUBufferUsage_Storage, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->slots, &b->slots_size,
         faces * glm_max(b->stride, 1) * sizeof(uint32_t),
-        WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex);
-    grown |= box_gpu_bake_reserve(gpu, &b->args, &b->args_size,
-        faces * (uint64_t)glm_max(draws, 1) * BOX_GPU_BAKE_ARGS * sizeof(uint32_t),
-        WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect);
-    grown |= box_gpu_bake_reserve(gpu, &b->lists, &b->lists_size,
-        (uint64_t)glm_max(lists, 1) * sizeof(uint32_t), WGPUBufferUsage_Storage);
+        WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->args, &b->args_size,
+        faces * (uint64_t)glm_max(draws, 1) * BOX_GPU_DRAW_ARGS * sizeof(uint32_t),
+        WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect, 256);
+    grown |= box_gpu_buffer_reserve(gpu, &b->lists, &b->lists_size,
+        (uint64_t)glm_max(lists, 1) * sizeof(uint32_t), WGPUBufferUsage_Storage, 256);
     if (draws) {
         wgpuQueueWriteBuffer(gpu->queue, b->jobs, 0, ecs_vec_first(&b->job_data),
             (size_t)draws * sizeof(box_gpu_bake_job_t));
@@ -923,7 +862,7 @@ static WGPURenderBundle box_gpu_bake_bundle(
         wgpuRenderBundleEncoderSetIndexBuffer(
             e, draw->buffer, WGPUIndexFormat_Uint32, draw->index_offset, draw->index_size);
         wgpuRenderBundleEncoderDrawIndexedIndirect(e, b->args,
-            args * BOX_GPU_BAKE_ARGS * sizeof(uint32_t));
+            args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
     }
 
     WGPURenderBundle result = wgpuRenderBundleEncoderFinish(e, NULL);

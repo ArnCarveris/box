@@ -303,40 +303,17 @@ const box_gpu_reflect_t* box_gpu_reflect_of(
         : NULL;
 }
 
-/** Request a compute pipeline of an entry point of the bake shader.
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The shader module
- * @param entry The entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_reflect_compute(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 void box_gpu_reflect_pipelines(
     box_gpu_t *gpu,
     WGPUShaderModule module,
     WGPUComputePipeline *next,
     WGPUComputePipeline **current)
 {
-    next[0] = box_gpu_reflect_compute(gpu, gpu->reflect_store_pipeline_layout, module,
+    next[0] = box_gpu_compute_entry(gpu, gpu->reflect_store_pipeline_layout, module,
         "reflect_store");
-    next[1] = box_gpu_reflect_compute(gpu, gpu->reflect_mip_pipeline_layout, module,
+    next[1] = box_gpu_compute_entry(gpu, gpu->reflect_mip_pipeline_layout, module,
         "reflect_mip");
-    next[2] = box_gpu_reflect_compute(gpu, gpu->reflect_prefilter_pipeline_layout, module,
+    next[2] = box_gpu_compute_entry(gpu, gpu->reflect_prefilter_pipeline_layout, module,
         "reflect_prefilter");
     current[0] = &gpu->reflect_store;
     current[1] = &gpu->reflect_mip;

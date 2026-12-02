@@ -55,6 +55,9 @@
 /** Nanoseconds above which a measured pass is dropped as a stale timestamp */
 #define BOX_GPU_GRASS_MEASURE_MAX (1e9)
 
+/** Compute pipelines of the place shader: reset, place and finish */
+#define BOX_GPU_GRASS_PLACE_PASSES (3)
+
 /** Draw pipelines, one per color format */
 #define BOX_GPU_GRASS_DRAWS (BOX_GPU_BLIT_FORMATS)
 
@@ -172,10 +175,9 @@ typedef struct box_gpu_grass_t {
     WGPUPipelineLayout place_pipeline_layout; /**< Sampled terrain, place_layout, then
                                      *   hiz_layout */
     WGPUPipelineLayout draw_pipeline_layout; /**< View group, then draw_layout */
-    WGPUComputePipeline reset;      /**< Writes the vertex counts and zeroes the blades */
-    WGPUComputePipeline place;      /**< Places the blades of the patches */
-    WGPUComputePipeline finish;     /**< Clamps the blades and adds the counts */
-    int32_t place_revision;         /**< Revision of the shader of the compute pipelines */
+    box_gpu_compute_set_t place;    /**< Reset writes the vertex counts and zeroes the blades,
+                                     *   place places the blades of the patches and finish
+                                     *   clamps the blades and adds the counts */
     box_gpu_grass_pipeline_t draws[BOX_GPU_GRASS_DRAWS]; /**< Draw pipelines */
     int32_t draw_count;             /**< Draw pipelines created */
     WGPURenderPipeline shadow;      /**< Draws the blades that cast into a cascade or a spot

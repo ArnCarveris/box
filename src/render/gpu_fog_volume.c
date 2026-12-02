@@ -93,9 +93,7 @@ struct box_gpu_fog_volumes_t {
     box_gpu_pipeline_set_t pipelines; /**< Apply pipeline per color format */
     ecs_map_t grids;                /**< View and target to box_gpu_froxels_t */
     uint64_t packet;                /**< Packets begun */
-    WGPUBuffer buffer;              /**< Uniforms of the passes of the packet */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes of the buffer the passes of the packet took */
+    box_gpu_uniform_ring_t ring;    /**< Uniforms of the passes of the packet */
     WGPUBuffer records;             /**< The fog volume records of the packet, written once */
     uint64_t records_size;          /**< Bytes of records */
     WGPUTexture noise;              /**< Noise texture, NULL until a volume with noise draws */
@@ -363,7 +361,7 @@ void box_gpu_fog_volumes_fini(
 
     ecs_map_fini(&f->grids);
     box_gpu_compute_set_release(&f->compute);
-    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&f->ring);
     BOX_GPU_RELEASE(f->records, wgpuBufferRelease);
     BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(f->noise, wgpuTextureRelease);
@@ -391,7 +389,7 @@ void box_gpu_fog_volumes_begin(
         goto done;
     }
 
-    f->used = 0;
+    f->ring.used = 0;
     f->packet ++;
     uint64_t records = (uint64_t)ecs_vec_count(&packet->fog_volumes) *
         sizeof(box_render_fog_volume_t);
@@ -480,41 +478,6 @@ bool box_gpu_fog_volumes_ready(
     return f && !f->unsupported && v->fog_count > 0 &&
         box_gpu_shader_get(gpu, BOX_RENDER_SHADER_FOG_VOLUME) != NULL &&
         box_gpu_fog_compute_pipelines(gpu);
-}
-
-/** Make room for the uniforms of a pass in the buffer of the packet, replacing
- * the buffer with a larger one when they do not fit; earlier passes keep the old one through
- * their bind groups.
- *
- * @param gpu The backend
- * @param need Bytes of the pass
- * @return Offset of the pass in the buffer
- */
-static uint64_t box_gpu_fog_reserve(
-    box_gpu_t *gpu,
-    uint64_t need)
-{
-    box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    uint64_t offset = f->used;
-    if (!f->buffer || offset + need > f->size) {
-        uint64_t size = f->size ? f->size : BOX_GPU_FOG_BUFFER_MIN;
-        while (size < need * 2) {
-            size *= 2;
-        }
-
-        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
-        f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        f->size = size;
-        offset = 0;
-    }
-
-    f->used = (offset + need + BOX_GPU_FOG_UNIFORM_STRIDE - 1) &
-        ~(uint64_t)(BOX_GPU_FOG_UNIFORM_STRIDE - 1);
-
-    return offset;
 }
 
 /** Fill the uniform of the passes of a view in a target, for the full segment.
@@ -859,13 +822,14 @@ void box_gpu_fog_volumes_inject(
     }
 
     box_gpu_froxels_history(g, packet, box_render_fog_distance(v->fog_distance), h.valid, &u);
-    uint64_t offset = box_gpu_fog_reserve(gpu, BOX_GPU_FOG_UNIFORM_STRIDE);
-    wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset, &u, sizeof(u));
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FOG_UNIFORM_STRIDE,
+        BOX_GPU_FOG_BUFFER_MIN);
+    wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry inject[7] = {
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         {
             .binding = 1,
-            .buffer = f->buffer,
+            .buffer = f->ring.buffer,
             .offset = offset,
             .size = BOX_GPU_FOG_UNIFORM_SIZE
         },
@@ -878,7 +842,7 @@ void box_gpu_fog_volumes_inject(
     WGPUBindGroupEntry integrate[3] = {
         {
             .binding = 1,
-            .buffer = f->buffer,
+            .buffer = f->ring.buffer,
             .offset = offset,
             .size = BOX_GPU_FOG_UNIFORM_SIZE
         },
@@ -976,10 +940,11 @@ bool box_gpu_fog_volumes_draw(
         g->height_fog = f->packet;
     }
 
-    uint64_t offset = box_gpu_fog_reserve(gpu, 2 * BOX_GPU_FOG_UNIFORM_STRIDE);
-    wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset, &u, sizeof(u));
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, 2 * BOX_GPU_FOG_UNIFORM_STRIDE,
+        BOX_GPU_FOG_BUFFER_MIN);
+    wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset, &u, sizeof(u));
     if (u.segment[1]) {
-        wgpuQueueWriteBuffer(gpu->queue, f->buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
+        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, offset + BOX_GPU_FOG_UNIFORM_STRIDE,
             &height, sizeof(height));
     }
 
@@ -987,7 +952,7 @@ bool box_gpu_fog_volumes_draw(
         { .binding = 0, .buffer = f->records, .size = WGPU_WHOLE_SIZE },
         {
             .binding = 1,
-            .buffer = f->buffer,
+            .buffer = f->ring.buffer,
             .offset = offset,
             .size = BOX_GPU_FOG_UNIFORM_SIZE
         },
@@ -997,7 +962,7 @@ bool box_gpu_fog_volumes_draw(
         { .binding = 10, .sampler = f->grid_sampler },
         {
             .binding = 13,
-            .buffer = f->buffer,
+            .buffer = f->ring.buffer,
             .offset = offset + BOX_GPU_FOG_UNIFORM_STRIDE,
             .size = sizeof(box_gpu_height_fog_t)
         },

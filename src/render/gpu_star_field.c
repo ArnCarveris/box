@@ -37,9 +37,7 @@ struct box_gpu_star_fields_t {
     WGPUBindGroupLayout layout;     /**< Uniform of a draw */
     WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
     box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
-    WGPUBuffer buffer;              /**< Uniforms of the draws of the packet */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
+    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
 };
 
 void box_gpu_star_fields_init(
@@ -68,7 +66,7 @@ void box_gpu_star_fields_fini(
     }
 
     box_gpu_pipeline_set_fini(&f->pipelines);
-    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&f->ring);
 
     wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
@@ -82,7 +80,7 @@ void box_gpu_star_fields_begin(
     box_gpu_t *gpu)
 {
     if (gpu->star_fields) {
-        gpu->star_fields->used = 0;
+        gpu->star_fields->ring.used = 0;
     }
 }
 
@@ -118,41 +116,6 @@ bool box_gpu_star_fields_ready(
 {
     return gpu->star_fields && v->star_count > 0 &&
         box_gpu_shader_get(gpu, BOX_RENDER_SHADER_STAR_FIELD) != NULL;
-}
-
-/** Make room for the uniforms of the draws of a view in the buffer of the packet, replacing the
- * buffer with a larger one when they do not fit; earlier draws keep the old one through their
- * bind groups.
- *
- * @param gpu The backend
- * @param need Bytes of the draws
- * @return Offset of the first draw in the buffer
- */
-static uint64_t box_gpu_star_reserve(
-    box_gpu_t *gpu,
-    uint64_t need)
-{
-    box_gpu_star_fields_t *f = gpu->star_fields;
-    uint64_t offset = f->used;
-    if (!f->buffer || offset + need > f->size) {
-        uint64_t size = f->size ? f->size : BOX_GPU_STAR_BUFFER_MIN;
-        while (size < need * 2) {
-            size *= 2;
-        }
-
-        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
-
-        f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        f->size = size;
-        offset = 0;
-    }
-
-    f->used = offset + need;
-
-    return offset;
 }
 
 /** Write the uniform of a star field.
@@ -201,11 +164,11 @@ bool box_gpu_star_fields_draw(
 
     const box_render_star_field_t *fields = ecs_vec_get_t(
         &packet->star_fields, box_render_star_field_t, v->star_first);
-    uint64_t offset = box_gpu_star_reserve(gpu,
-        (uint64_t)v->star_count * BOX_GPU_STAR_UNIFORM_STRIDE);
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring,
+        (uint64_t)v->star_count * BOX_GPU_STAR_UNIFORM_STRIDE, BOX_GPU_STAR_BUFFER_MIN);
     WGPUBindGroupEntry entry = {
         .binding = 0,
-        .buffer = f->buffer,
+        .buffer = f->ring.buffer,
         .offset = 0,
         .size = sizeof(box_gpu_star_uniforms_t)
     };
@@ -219,7 +182,7 @@ bool box_gpu_star_fields_draw(
 
         uint64_t at = offset + (uint64_t)i * BOX_GPU_STAR_UNIFORM_STRIDE;
         box_gpu_star_uniforms(&fields[i], &u);
-        wgpuQueueWriteBuffer(gpu->queue, f->buffer, at, &u, sizeof(u));
+        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
         entry.offset = at;
         WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device,
             &(WGPUBindGroupDescriptor){

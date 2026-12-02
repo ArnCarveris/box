@@ -94,7 +94,7 @@ void box_gpu_cull_glass_publish(
         box_gpu_cull_glass_t g = *ecs_vec_get_t(&r->glass, box_gpu_cull_glass_t, i);
         box_gpu_cull_glass_t *last = NULL;
         for (j = 0; j < g.count; j ++) {
-            g.visible += (int32_t)args[at[g.first + j] * BOX_GPU_CULL_ARGS + 1];
+            g.visible += (int32_t)args[at[g.first + j] * BOX_GPU_DRAW_ARGS + 1];
         }
 
         for (j = 0; j < ecs_vec_count(&c->glass); j ++) {

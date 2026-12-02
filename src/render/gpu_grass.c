@@ -172,18 +172,6 @@ void box_gpu_grass_draw_reset(
     BOX_GPU_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
 }
 
-/** Release the compute pipelines, which are created again with the current place shader.
- *
- * @param s The grass passes
- */
-static void box_gpu_grass_place_reset(
-    box_gpu_grass_t *s)
-{
-    BOX_GPU_RELEASE(s->reset, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->place, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->finish, wgpuComputePipelineRelease);
-}
-
 void box_gpu_grass_fini(
     box_gpu_t *gpu)
 {
@@ -200,7 +188,7 @@ void box_gpu_grass_fini(
 
     ecs_map_fini(&s->entities);
     box_gpu_grass_draw_reset(s);
-    box_gpu_grass_place_reset(s);
+    box_gpu_compute_set_release(&s->place);
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
         BOX_GPU_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
     }
@@ -613,56 +601,18 @@ done:
     return;
 }
 
-/** Create a compute pipeline of an entry point of the place shader.
- *
- * @param gpu The backend
- * @param module The module
- * @param entry The entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_grass_compute(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = gpu->grass->place_pipeline_layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 bool box_gpu_grass_place_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_grass_t *s = gpu->grass;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GRASS_PLACE);
-    if (!shader || !shader->module) {
-        goto done;
-    }
+    box_gpu_compute_entry_t entries[BOX_GPU_GRASS_PLACE_PASSES] = {
+        { s->place_pipeline_layout, "reset" },
+        { s->place_pipeline_layout, "place" },
+        { s->place_pipeline_layout, "finish" }
+    };
 
-    if (s->place_revision != shader->revision) {
-        box_gpu_grass_place_reset(s);
-        s->place_revision = shader->revision;
-    }
-
-    if (!s->reset) {
-        s->reset = box_gpu_grass_compute(gpu, shader->module, "reset");
-    }
-
-    if (!s->place) {
-        s->place = box_gpu_grass_compute(gpu, shader->module, "place");
-    }
-
-    if (!s->finish) {
-        s->finish = box_gpu_grass_compute(gpu, shader->module, "finish");
-    }
-
-done:
-    return shader && shader->module && s->reset && s->place && s->finish;
+    return box_gpu_compute_set_update(gpu, &s->place, BOX_RENDER_SHADER_GRASS_PLACE, entries,
+        BOX_GPU_GRASS_PLACE_PASSES);
 }
 
 /** Create a draw pipeline: the blades as triangle strips, both sides, into a color format,
@@ -948,11 +898,11 @@ bool box_gpu_grass_dispatch(
     wgpuComputePassEncoderSetBindGroup(pass, 0, terrain, 0, NULL);
     wgpuComputePassEncoderSetBindGroup(pass, 1, group, 1, offset);
     wgpuComputePassEncoderSetBindGroup(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(pass, s->reset);
+    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[0]);
     wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->place);
+    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[1]);
     wgpuComputePassEncoderDispatchWorkgroups(pass, n, n, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->finish);
+    wgpuComputePassEncoderSetPipeline(pass, s->place.pipelines[2]);
     wgpuComputePassEncoderDispatchWorkgroups(pass, 1, 1, 1);
     result = true;
 done:

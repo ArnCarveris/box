@@ -54,11 +54,8 @@ struct box_gpu_frustum_t {
     WGPUPipelineLayout pipeline_layout; /**< The group of a draw */
     ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline */
     int32_t revision;               /**< Revision of the shader of the pipelines */
-    WGPUBuffer buffer;              /**< Uniforms of the draws of the packet, NULL until the
-                                     *   first draw */
-    WGPUBindGroup group;            /**< Binds the buffer at a dynamic offset */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
+    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
+    box_gpu_group_t group;          /**< Binds the ring at a dynamic offset */
 };
 
 void box_gpu_frustum_init(
@@ -100,8 +97,8 @@ void box_gpu_frustum_fini(
 
     box_gpu_frustum_pipelines_free(f);
     ecs_map_fini(&f->pipelines);
-    BOX_GPU_RELEASE(f->group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    box_gpu_group_release(&f->group);
+    box_gpu_ring_fini(&f->ring);
 
     wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
@@ -115,7 +112,7 @@ void box_gpu_frustum_begin(
     box_gpu_t *gpu)
 {
     if (gpu->frustum) {
-        gpu->frustum->used = 0;
+        gpu->frustum->ring.used = 0;
     }
 }
 
@@ -330,32 +327,14 @@ static uint32_t box_gpu_frustum_reserve(
     box_gpu_t *gpu)
 {
     box_gpu_frustum_t *f = gpu->frustum;
-    uint64_t offset = f->used;
-    if (!f->buffer || offset + BOX_GPU_FRUSTUM_STRIDE > f->size) {
-        uint64_t size = f->size ? f->size * 2 : BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE;
-        BOX_GPU_RELEASE(f->group, wgpuBindGroupRelease);
-        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
-
-        f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        WGPUBindGroupEntry entry = {
-            .binding = 0,
-            .buffer = f->buffer,
-            .offset = 0,
-            .size = sizeof(box_gpu_frustum_uniforms_t)
-        };
-        f->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = f->layout,
-            .entryCount = 1,
-            .entries = &entry
-        });
-        f->size = size;
-        offset = 0;
-    }
-
-    f->used = offset + BOX_GPU_FRUSTUM_STRIDE;
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring, BOX_GPU_FRUSTUM_STRIDE,
+        BOX_GPU_FRUSTUM_DRAWS * BOX_GPU_FRUSTUM_STRIDE);
+    WGPUBindGroupEntry entry = {
+        .binding = 0,
+        .buffer = f->ring.buffer,
+        .size = sizeof(box_gpu_frustum_uniforms_t)
+    };
+    box_gpu_group_get(gpu, &f->group, f->layout, &entry, 1);
 
     return (uint32_t)offset;
 }
@@ -380,8 +359,8 @@ static void box_gpu_frustum_submit(
     uint32_t offset = box_gpu_frustum_reserve(gpu);
     u->viewport[0] = (float)t->desc.render_width;
     u->viewport[1] = (float)t->desc.render_height;
-    wgpuQueueWriteBuffer(gpu->queue, gpu->frustum->buffer, offset, u, sizeof(*u));
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group, 1, &offset);
+    wgpuQueueWriteBuffer(gpu->queue, gpu->frustum->ring.buffer, offset, u, sizeof(*u));
+    wgpuRenderPassEncoderSetBindGroup(pass, 0, gpu->frustum->group.group, 1, &offset);
     wgpuRenderPassEncoderSetPipeline(pass, pipeline);
     wgpuRenderPassEncoderDraw(pass, BOX_GPU_FRUSTUM_VERTICES, count, 0, 0);
     gpu->pending.draws ++;

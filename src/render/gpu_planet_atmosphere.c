@@ -51,9 +51,7 @@ struct box_gpu_planets_t {
     WGPUBindGroupLayout layout;     /**< Uniform, depth and LUTs of a draw */
     WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
     box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
-    WGPUBuffer buffer;              /**< Uniforms of the draws of the packet */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
+    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
     WGPUBuffer lights;              /**< box_gpu_planet_light_t by planet light slot */
     bool lights_written;            /**< The table has a planet since it was last cleared */
     WGPUTexture luts;               /**< LUT array, the transmittance LUT of a slot at the top
@@ -151,7 +149,7 @@ void box_gpu_planets_fini(
     }
 
     box_gpu_pipeline_set_fini(&f->pipelines);
-    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&f->ring);
 
     if (f->luts) {
         wgpuTextureViewRelease(f->luts_view);
@@ -171,7 +169,7 @@ void box_gpu_planets_begin(
     box_gpu_t *gpu)
 {
     if (gpu->planets) {
-        gpu->planets->used = 0;
+        gpu->planets->ring.used = 0;
     }
 }
 
@@ -367,41 +365,6 @@ bool box_gpu_planets_ready(
         box_gpu_shader_get(gpu, BOX_RENDER_SHADER_PLANET_ATMOSPHERE) != NULL;
 }
 
-/** Make room for the uniforms of the draws of a view in the buffer of the packet, replacing the
- * buffer with a larger one when they do not fit; earlier draws keep the old one through their
- * bind groups.
- *
- * @param gpu The backend
- * @param need Bytes of the draws
- * @return Offset of the first draw in the buffer
- */
-static uint64_t box_gpu_planet_reserve(
-    box_gpu_t *gpu,
-    uint64_t need)
-{
-    box_gpu_planets_t *f = gpu->planets;
-    uint64_t offset = f->used;
-    if (!f->buffer || offset + need > f->size) {
-        uint64_t size = f->size ? f->size : BOX_GPU_PLANET_BUFFER_MIN;
-        while (size < need * 2) {
-            size *= 2;
-        }
-
-        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
-
-        f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        f->size = size;
-        offset = 0;
-    }
-
-    f->used = offset + need;
-
-    return offset;
-}
-
 bool box_gpu_planets_draw(
     box_gpu_t *gpu,
     WGPURenderPassEncoder pass,
@@ -425,7 +388,8 @@ bool box_gpu_planets_draw(
     const box_render_planet_atmos_t *planets = ecs_vec_get_t(
         &packet->planet_atmospheres, box_render_planet_atmos_t, v->planet_first);
     const uint64_t stride = BOX_GPU_PLANET_UNIFORM_STRIDE;
-    uint64_t offset = box_gpu_planet_reserve(gpu, stride * (uint64_t)v->planet_count);
+    uint64_t offset = box_gpu_ring_reserve(gpu, &f->ring,
+        stride * (uint64_t)v->planet_count, BOX_GPU_PLANET_BUFFER_MIN);
     box_gpu_planet_uniforms_t u;
     ecs_os_memset_t(&u, 0, box_gpu_planet_uniforms_t);
     for (i = 0; i < v->planet_count; i ++) {
@@ -443,12 +407,12 @@ bool box_gpu_planets_draw(
         ecs_os_memcpy_n(u.center, planet->center, float, 4);
         ecs_os_memcpy_n(u.sun, planet->sun, float, 4);
         ecs_os_memcpy_n(u.sun_color, planet->sun_color, float, 4);
-        wgpuQueueWriteBuffer(gpu->queue, f->buffer, at, &u, sizeof(u));
+        wgpuQueueWriteBuffer(gpu->queue, f->ring.buffer, at, &u, sizeof(u));
 
         WGPUBindGroupEntry entries[5] = {
             {
                 .binding = 0,
-                .buffer = f->buffer,
+                .buffer = f->ring.buffer,
                 .offset = at,
                 .size = sizeof(box_gpu_planet_uniforms_t)
             },

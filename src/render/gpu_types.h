@@ -590,6 +590,17 @@ typedef struct box_gpu_fullscreen_t {
     const char *label;              /**< Label of the pass, a string that outlives the backend */
 } box_gpu_fullscreen_t;
 
+/** Alignment of the offsets of the uniform rings */
+#define BOX_GPU_UNIFORM_ALIGN (256)
+
+/** A uniform buffer that the draws of a packet take their uniforms from in order, from offset
+ * 0 each packet (box_gpu_ring_reserve) */
+typedef struct box_gpu_uniform_ring_t {
+    WGPUBuffer buffer;              /**< The buffer, NULL before the first draw */
+    uint64_t size;                  /**< Bytes of the buffer */
+    uint64_t used;                  /**< Bytes the draws of the packet took */
+} box_gpu_uniform_ring_t;
+
 /** A bind group kept across packets, made again when its layout or one of its entries changes */
 typedef struct box_gpu_group_t {
     WGPUBindGroup group;            /**< The group, NULL before the first get */
@@ -1072,7 +1083,7 @@ typedef struct box_gpu_cull_history_t {
 #define BOX_GPU_CULL_GROUP (64)
 
 /** Words of the indexed indirect draw arguments of one draw */
-#define BOX_GPU_CULL_ARGS (5)
+#define BOX_GPU_DRAW_ARGS (5)
 
 /** Scan words of a workgroup of a parallel dispatch: two mask words and its count or offset */
 #define BOX_GPU_CULL_SCAN_WORDS (3)

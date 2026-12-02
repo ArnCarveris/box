@@ -1250,6 +1250,21 @@ done:
     return;
 }
 
+WGPUComputePipeline box_gpu_compute_entry(
+    box_gpu_t *gpu,
+    WGPUPipelineLayout layout,
+    WGPUShaderModule module,
+    const char *entry)
+{
+    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
+        .layout = layout,
+        .compute = {
+            .module = module,
+            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
+        }
+    });
+}
+
 bool box_gpu_compute_set_update(
     box_gpu_t *gpu,
     box_gpu_compute_set_t *set,
@@ -1268,13 +1283,7 @@ bool box_gpu_compute_set_update(
 
     for (i = 0; i < count; i ++) {
         current[i] = &set->pipelines[i];
-        next[i] = box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-            .layout = entries[i].layout,
-            .compute = {
-                .module = s->module,
-                .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
-            }
-        });
+        next[i] = box_gpu_compute_entry(gpu, entries[i].layout, s->module, entries[i].entry);
     }
 
     if (box_gpu_compute_pipelines_swap(current, next, count)) {

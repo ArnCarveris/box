@@ -1175,6 +1175,71 @@ void box_gpu_poll(
 #endif
 }
 
+bool box_gpu_buffer_reserve(
+    box_gpu_t *gpu,
+    WGPUBuffer *buffer,
+    uint64_t *size,
+    uint64_t needed,
+    WGPUBufferUsage usage,
+    uint64_t min)
+{
+    uint64_t capacity = *size ? *size : min;
+    bool result = false;
+    if (*buffer && needed <= *size) {
+        goto done;
+    }
+
+    while (capacity < needed) {
+        capacity *= 2;
+    }
+
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
+    *buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = usage | WGPUBufferUsage_CopyDst,
+        .size = capacity
+    });
+    *size = capacity;
+    result = true;
+done:
+    return result;
+}
+
+uint64_t box_gpu_ring_reserve(
+    box_gpu_t *gpu,
+    box_gpu_uniform_ring_t *ring,
+    uint64_t need,
+    uint64_t min)
+{
+    uint64_t offset = (ring->used + BOX_GPU_UNIFORM_ALIGN - 1) &
+        ~(uint64_t)(BOX_GPU_UNIFORM_ALIGN - 1);
+    if (!ring->buffer || offset + need > ring->size) {
+        uint64_t size = ring->size ? ring->size : min;
+        while (size < (offset + need) * 2) {
+            size *= 2;
+        }
+
+        BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
+        ring->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
+            .size = size
+        });
+        ring->size = size;
+        offset = 0;
+    }
+
+    ring->used = offset + need;
+
+    return offset;
+}
+
+void box_gpu_ring_fini(
+    box_gpu_uniform_ring_t *ring)
+{
+    BOX_GPU_RELEASE(ring->buffer, wgpuBufferRelease);
+    ring->size = 0;
+    ring->used = 0;
+}
+
 bool box_gpu_write_changed(
     box_gpu_t *gpu,
     box_gpu_written_t *w,

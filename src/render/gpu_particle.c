@@ -277,20 +277,11 @@ static void box_gpu_particle_reserve(
     uint64_t need,
     WGPUBufferUsage usage)
 {
-    uint64_t capacity = *size ? *size : 4096;
     int32_t i;
-    if (*buffer && need <= *size) {
+    if (!box_gpu_buffer_reserve(gpu, buffer, size, need, usage, 4096)) {
         goto done;
     }
 
-    while (capacity < need) {
-        capacity *= 2;
-    }
-
-    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
-
-    *buffer = box_gpu_particle_buffer(gpu, capacity, usage);
-    *size = capacity;
     box_gpu_particle_groups_clear(gpu->particles);
     for (i = 0; i < 3; i ++) {
         gpu->particles->sent[i].buffer = NULL;

@@ -703,7 +703,7 @@ static void box_gpu_cull_batch_part(
         box_gpu_cull_draw_t *d = ecs_vec_get_t(&c->draws, box_gpu_cull_draw_t, index);
         d->batch = batch;
         d->skip = (skips >> f) & 1u;
-        d->args = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_CULL_ARGS);
+        d->args = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
         d->late = twice ? d->args + 1 : UINT32_MAX;
         d->page = (uint32_t)c->page_count - 1;
         d->base = pg->used;
@@ -711,7 +711,7 @@ static void box_gpu_cull_batch_part(
         d->count = range->count;
         pg->used += range->count * (twice ? 2u : 1u);
         for (i = 0; i < (twice ? 2 : 1); i ++) {
-            uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_CULL_ARGS);
+            uint32_t *args = ecs_vec_grow_t(NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
             args[0] = m->index_count;
             args[1] = 0;
             args[2] = 0;
@@ -725,7 +725,7 @@ static void box_gpu_cull_batch_part(
         d->levels = levels;
         d->merged = false;
         if (levels) {
-            d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_CULL_ARGS);
+            d->lod = (uint32_t)(ecs_vec_count(&c->arg_data) / BOX_GPU_DRAW_ARGS);
             d->lod_stride = range->count * (twice ? 2u : 1u);
             d->lod_base = pg->used;
             pg->used += (uint32_t)levels * (d->lod_stride + (twice ? range->count : 0));
@@ -733,7 +733,7 @@ static void box_gpu_cull_batch_part(
             for (i = 0; i < (twice ? 3 : 1); i ++) {
                 for (l = 0; l < levels; l ++) {
                     uint32_t *args = ecs_vec_grow_t(
-                        NULL, &c->arg_data, uint32_t, BOX_GPU_CULL_ARGS);
+                        NULL, &c->arg_data, uint32_t, BOX_GPU_DRAW_ARGS);
                     uint32_t run = d->lod_base + (uint32_t)l * d->lod_stride;
                     if (i == 1) {
                         run = d->lod_base + (uint32_t)levels * d->lod_stride +

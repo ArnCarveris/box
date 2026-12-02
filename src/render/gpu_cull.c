@@ -136,27 +136,6 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
 
-/** Request a compute pipeline of an entry point of the cull shader.
- *
- * @param gpu The backend
- * @param module The cull shader
- * @param entry Name of the entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_cull_pipeline(
-    box_gpu_t *gpu,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    return box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-        .layout = gpu->cull.pipeline_layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    });
-}
-
 void box_gpu_cull_fini(
     box_gpu_t *gpu)
 {
@@ -260,13 +239,13 @@ static bool box_gpu_cull_pipelines(
     }
 
     WGPUComputePipeline next[7] = {
-        box_gpu_cull_pipeline(gpu, s->module, "cull_instances"),
-        box_gpu_cull_pipeline(gpu, s->module, "cull_ordered"),
-        box_gpu_cull_pipeline(gpu, s->module, "cull_scan"),
-        box_gpu_cull_pipeline(gpu, s->module, "cull_write"),
+        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_instances"),
+        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_ordered"),
+        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_scan"),
+        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_write"),
         NULL,
         NULL,
-        box_gpu_cull_pipeline(gpu, s->module, "cull_lod")
+        box_gpu_compute_entry(gpu, c->pipeline_layout, s->module, "cull_lod")
     };
     WGPUComputePipeline *current[7] = {
         &c->parallel, &c->ordered, &c->scan, &c->write, NULL, NULL, &c->lod
@@ -315,7 +294,7 @@ static int64_t box_gpu_cull_triangles(
     int64_t result = 0;
     int32_t i, count = ecs_vec_count(list);
     for (i = 0; i < count; i ++) {
-        const uint32_t *a = &args[at[i] * BOX_GPU_CULL_ARGS];
+        const uint32_t *a = &args[at[i] * BOX_GPU_DRAW_ARGS];
         result += (int64_t)a[0] * a[1];
     }
 
@@ -477,43 +456,6 @@ void box_gpu_cull_begin(
     box_gpu_cull_reset(gpu);
 }
 
-/** Make a cull buffer hold a number of bytes, growing it by doubling.
- *
- * @param gpu The backend
- * @param buffer The buffer
- * @param size Bytes of the buffer, updated
- * @param needed Bytes it must hold
- * @param usage Usage of the buffer
- * @return Whether the buffer was created
- */
-static bool box_gpu_cull_reserve(
-    box_gpu_t *gpu,
-    WGPUBuffer *buffer,
-    uint64_t *size,
-    uint64_t needed,
-    WGPUBufferUsage usage)
-{
-    uint64_t capacity = *size ? *size : BOX_GPU_CULL_MIN_SIZE;
-    bool result = false;
-    if (*buffer && needed <= *size) {
-        goto done;
-    }
-
-    while (capacity < needed) {
-        capacity *= 2;
-    }
-
-    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
-    *buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-        .usage = usage | WGPUBufferUsage_CopyDst,
-        .size = capacity
-    });
-    *size = capacity;
-    result = true;
-done:
-    return result;
-}
-
 /** Make the buffers of a page hold its slots and lists, upload its lists and bind it. The lists
  * and tables that are the ones the page uploaded last are not uploaded again: the cull shader
  * writes neither.
@@ -534,12 +476,13 @@ static void box_gpu_cull_page_upload(
     }
 
     bool lists_new, scan_new;
-    grown |= box_gpu_cull_reserve(gpu, &pg->visible, &pg->visible_size,
-        (uint64_t)pg->used * sizeof(uint32_t), WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex);
-    lists_new = box_gpu_cull_reserve(gpu, &pg->lists, &pg->lists_size,
-        (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage);
-    scan_new = box_gpu_cull_reserve(gpu, &pg->scan, &pg->scan_size,
-        (uint64_t)pg->scan_used * sizeof(uint32_t), WGPUBufferUsage_Storage);
+    grown |= box_gpu_buffer_reserve(gpu, &pg->visible, &pg->visible_size,
+        (uint64_t)pg->used * sizeof(uint32_t), WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex,
+        BOX_GPU_CULL_MIN_SIZE);
+    lists_new = box_gpu_buffer_reserve(gpu, &pg->lists, &pg->lists_size,
+        (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
+    scan_new = box_gpu_buffer_reserve(gpu, &pg->scan, &pg->scan_size,
+        (uint64_t)pg->scan_used * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
     grown |= lists_new || scan_new;
     if (grown || !pg->group) {
         WGPUBindGroupEntry entries[8] = {
@@ -832,18 +775,19 @@ void box_gpu_cull_upload(
     box_gpu_cull_tables(gpu);
     box_gpu_cull_lod_upload(gpu);
     uint64_t uniforms = (uint64_t)ecs_vec_count(&c->uniform_data);
-    bool uniforms_new = box_gpu_cull_reserve(gpu, &c->uniforms, &c->uniforms_size,
+    bool uniforms_new = box_gpu_buffer_reserve(gpu, &c->uniforms, &c->uniforms_size,
         uniforms > BOX_GPU_CULL_FRUSTUMS_SIZE ? uniforms : BOX_GPU_CULL_FRUSTUMS_SIZE,
-        WGPUBufferUsage_Uniform);
-    bool jobs_new = box_gpu_cull_reserve(gpu, &c->jobs, &c->jobs_size,
+        WGPUBufferUsage_Uniform, BOX_GPU_CULL_MIN_SIZE);
+    bool jobs_new = box_gpu_buffer_reserve(gpu, &c->jobs, &c->jobs_size,
         (uint64_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t),
-        WGPUBufferUsage_Storage);
+        WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
     grown |= uniforms_new || jobs_new;
-    grown |= box_gpu_cull_reserve(gpu, &c->args, &c->args_size,
+    grown |= box_gpu_buffer_reserve(gpu, &c->args, &c->args_size,
         (uint64_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t),
-        WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect | WGPUBufferUsage_CopySrc);
-    grown |= box_gpu_cull_reserve(gpu, &c->counters, &c->counters_size, counters,
-        WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc);
+        WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect | WGPUBufferUsage_CopySrc,
+        BOX_GPU_CULL_MIN_SIZE);
+    grown |= box_gpu_buffer_reserve(gpu, &c->counters, &c->counters_size, counters,
+        WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc, BOX_GPU_CULL_MIN_SIZE);
     for (i = 0; i < c->page_count; i ++) {
         box_gpu_cull_page_upload(gpu, ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i), grown);
     }
@@ -1531,7 +1475,7 @@ static bool box_gpu_cull_draw_mesh(
     }
 
     wgpuRenderPassEncoderDrawIndexedIndirect(pass, c->args,
-        (uint64_t)args * BOX_GPU_CULL_ARGS * sizeof(uint32_t));
+        (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
 done:
     return result;
 }
@@ -1656,8 +1600,8 @@ bool box_gpu_cull_draw_wire(
     c->mesh_indices = NULL;
     c->mesh_visible = NULL;
     c->mesh_data = NULL;
-    ecs_assert(!ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_CULL_ARGS)[2] &&
-        !ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_CULL_ARGS)[3],
+    ecs_assert(!ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_DRAW_ARGS)[2] &&
+        !ecs_vec_get_t(&c->arg_data, uint32_t, (int32_t)args * BOX_GPU_DRAW_ARGS)[3],
         ECS_INTERNAL_ERROR, "a wire draw needs firstIndex and baseVertex 0");
     if (instances != *bound) {
         wgpuRenderPassEncoderSetBindGroup(pass, group, instances, 0, NULL);
@@ -1672,7 +1616,7 @@ bool box_gpu_cull_draw_wire(
     wgpuRenderPassEncoderSetIndexBuffer(
         pass, sequence, WGPUIndexFormat_Uint32, 0, WGPU_WHOLE_SIZE);
     wgpuRenderPassEncoderDrawIndexedIndirect(pass, c->args,
-        (uint64_t)args * BOX_GPU_CULL_ARGS * sizeof(uint32_t));
+        (uint64_t)args * BOX_GPU_DRAW_ARGS * sizeof(uint32_t));
 done:
     return result;
 }
@@ -1738,7 +1682,7 @@ static bool box_gpu_cull_stats_read(
                 continue;
             }
 
-            int32_t kept = (int32_t)counts[draw->args * BOX_GPU_CULL_ARGS + 1];
+            int32_t kept = (int32_t)counts[draw->args * BOX_GPU_DRAW_ARGS + 1];
             bool own = cv->cascade < 0 || !all;
             int64_t *indices = own ? &out->indices : &out->casters_indices;
             int32_t *levels = own ? out->levels : out->casters_levels;
@@ -1752,13 +1696,13 @@ static bool box_gpu_cull_stats_read(
 
             if (!draw->levels) {
                 levels[0] += kept;
-                *indices += (int64_t)kept * counts[draw->args * BOX_GPU_CULL_ARGS];
+                *indices += (int64_t)kept * counts[draw->args * BOX_GPU_DRAW_ARGS];
                 continue;
             }
 
             for (l = 0; l < draw->levels; l ++) {
                 uint32_t base, entries, at = box_gpu_cull_lod_args(draw, l, false, &base,
-                    &entries) * BOX_GPU_CULL_ARGS;
+                    &entries) * BOX_GPU_DRAW_ARGS;
                 levels[l] += (int32_t)counts[at + 1];
                 *indices += (int64_t)counts[at + 1] * counts[at];
             }

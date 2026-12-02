@@ -293,6 +293,48 @@ void box_gpu_frame_drop(void);
 void box_gpu_poll(
     box_gpu_t *gpu);
 
+/** Make a buffer hold a number of bytes: created again, with CopyDst added to its usage, at the
+ * smallest power of two times a minimum that holds them when it is missing or smaller.
+ *
+ * @param gpu The backend
+ * @param buffer The buffer, released when it is created again
+ * @param size The bytes it holds, updated
+ * @param needed The bytes it must hold
+ * @param usage Its usage
+ * @param min Bytes of the first buffer
+ * @return Whether it was created again, which drops its content and its bind groups
+ */
+bool box_gpu_buffer_reserve(
+    box_gpu_t *gpu,
+    WGPUBuffer *buffer,
+    uint64_t *size,
+    uint64_t needed,
+    WGPUBufferUsage usage,
+    uint64_t min);
+
+/** Take the next bytes of a uniform ring for a draw, at an offset aligned to
+ * BOX_GPU_UNIFORM_ALIGN. A ring that runs out is created again at least twice as large as what
+ * the packet took so far, from offset 0, so the next packet fits.
+ *
+ * @param gpu The backend
+ * @param ring The ring
+ * @param need Bytes of the draw
+ * @param min Bytes of the first buffer
+ * @return Byte offset of the draw in ring->buffer
+ */
+uint64_t box_gpu_ring_reserve(
+    box_gpu_t *gpu,
+    box_gpu_uniform_ring_t *ring,
+    uint64_t need,
+    uint64_t min);
+
+/** Release the buffer of a uniform ring.
+ *
+ * @param ring The ring
+ */
+void box_gpu_ring_fini(
+    box_gpu_uniform_ring_t *ring);
+
 /** Write bytes to a range of a buffer that only the backend writes, unless they are the bytes
  * it wrote there last.
  *
@@ -455,6 +497,20 @@ WGPURenderPipeline box_gpu_pipeline_set_get(
  */
 void box_gpu_pipeline_set_fini(
     box_gpu_pipeline_set_t *set);
+
+/** Request the compute pipeline of an entry point of a module (box_gpu_compute_pipeline).
+ *
+ * @param gpu The backend
+ * @param layout The pipeline layout
+ * @param module The module
+ * @param entry The entry point
+ * @return A reference the caller releases, NULL while the pipeline is created or when it failed
+ */
+WGPUComputePipeline box_gpu_compute_entry(
+    box_gpu_t *gpu,
+    WGPUPipelineLayout layout,
+    WGPUShaderModule module,
+    const char *entry);
 
 /** Make the compute pipelines of a set match the module of its shader: when the shader was
  * recompiled, request the pipelines of the new module and replace the set once every one of them

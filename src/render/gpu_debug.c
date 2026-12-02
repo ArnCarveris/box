@@ -114,10 +114,7 @@ struct box_gpu_debug_t {
     WGPUBuffer sequence;            /**< Index buffer 0, 1, 2, ... of the wire draws, NULL until
                                      *   the first one */
     uint32_t sequence_count;        /**< Indices in the sequence */
-    WGPUBuffer buffer;              /**< Uniforms of the draws of the packet, NULL until the
-                                     *   first draw */
-    uint64_t size;                  /**< Bytes of the buffer */
-    uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
+    box_gpu_uniform_ring_t ring;    /**< Uniforms of the draws of the packet */
     WGPUBindGroupLayout probe_layout; /**< Uniform of the probe draws, at a dynamic offset */
     WGPUPipelineLayout probe_pipeline_layout; /**< View, probe uniform, empty group, volume */
     ecs_map_t probe_pipelines;      /**< Color format to box_gpu_probe_pipelines_t */
@@ -315,7 +312,7 @@ void box_gpu_debug_fini(
 
     box_gpu_debug_pipelines_free(d, UINT32_MAX);
     ecs_map_fini(&d->pipelines);
-    BOX_GPU_RELEASE(d->buffer, wgpuBufferRelease);
+    box_gpu_ring_fini(&d->ring);
     BOX_GPU_RELEASE(d->sequence, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(d->wire_pipeline_layout);
@@ -360,7 +357,7 @@ void box_gpu_debug_begin(
     box_gpu_t *gpu)
 {
     if (gpu->debug) {
-        gpu->debug->used = 0;
+        gpu->debug->ring.used = 0;
         gpu->debug->probe_used = 0;
         gpu->debug->bvh_used = 0;
     }
@@ -1089,34 +1086,6 @@ static uint32_t box_gpu_debug_probe_uniform(
     return (uint32_t)offset;
 }
 
-/** Make room for the uniform of a draw in the buffer of the packet, replacing the buffer with a
- * larger one when it does not fit; earlier draws keep the old one through their bind groups.
- *
- * @param gpu The backend
- * @return Offset of the draw in the buffer
- */
-static uint64_t box_gpu_debug_reserve(
-    box_gpu_t *gpu)
-{
-    box_gpu_debug_t *d = gpu->debug;
-    uint64_t offset = d->used;
-    if (!d->buffer || offset + BOX_GPU_DEBUG_UNIFORM_STRIDE > d->size) {
-        uint64_t size = d->size ? d->size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        BOX_GPU_RELEASE(d->buffer, wgpuBufferRelease);
-
-        d->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
-            .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
-            .size = size
-        });
-        d->size = size;
-        offset = 0;
-    }
-
-    d->used = offset + BOX_GPU_DEBUG_UNIFORM_STRIDE;
-
-    return offset;
-}
-
 /** Create the bind group of a grid draw with its uniform, written into the buffer of the
  * packet.
  *
@@ -1130,7 +1099,8 @@ static WGPUBindGroup box_gpu_debug_grid_group(
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_grid_uniforms_t u;
-    uint64_t offset = box_gpu_debug_reserve(gpu);
+    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_grid_uniforms_t);
     box_gpu_debug_color(s->color, u.color);
     box_gpu_debug_color(s->major_color, u.major_color);
@@ -1140,10 +1110,10 @@ static WGPUBindGroup box_gpu_debug_grid_group(
     u.params[3] = s->line_width;
     u.config[0] = (float)(s->major_every > 0 ? s->major_every : 0);
     u.config[1] = s->line_width * BOX_GPU_DEBUG_MAJOR_WIDTH;
-    wgpuQueueWriteBuffer(gpu->queue, d->buffer, offset, &u, sizeof(u));
+    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
-        .buffer = d->buffer,
+        .buffer = d->ring.buffer,
         .offset = offset,
         .size = sizeof(box_gpu_grid_uniforms_t)
     };
@@ -1168,14 +1138,15 @@ static WGPUBindGroup box_gpu_debug_wire_group(
 {
     box_gpu_debug_t *d = gpu->debug;
     box_gpu_wire_uniforms_t u;
-    uint64_t offset = box_gpu_debug_reserve(gpu);
+    uint64_t offset = box_gpu_ring_reserve(gpu, &gpu->debug->ring, BOX_GPU_DEBUG_UNIFORM_STRIDE,
+        BOX_GPU_DEBUG_BUFFER_MIN);
     ecs_os_memset_t(&u, 0, box_gpu_wire_uniforms_t);
     box_gpu_debug_color(s->wireframe_color, u.color);
     u.params[0] = s->wireframe_width;
-    wgpuQueueWriteBuffer(gpu->queue, d->buffer, offset, &u, sizeof(u));
+    wgpuQueueWriteBuffer(gpu->queue, d->ring.buffer, offset, &u, sizeof(u));
     WGPUBindGroupEntry entry = {
         .binding = 0,
-        .buffer = d->buffer,
+        .buffer = d->ring.buffer,
         .offset = offset,
         .size = sizeof(box_gpu_wire_uniforms_t)
     };
