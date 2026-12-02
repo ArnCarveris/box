@@ -81,6 +81,7 @@ void Validation_degenerate_path(void)
     ECS_IMPORT(world, BoxApp);
     ecs_entity_t path = ecs_entity(world, {.name = "path"});
     Path3D value = {0};
+    ecs_vec_init_t(NULL, &value.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &value.segments, PathSegment3D) =
         (PathSegment3D){.kind = PathLine};
     ecs_set_ptr(world, path, Path3D, &value);

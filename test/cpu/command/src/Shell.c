@@ -286,7 +286,8 @@ void Shell_format_vector(void) {
     ECS_IMPORT(world, Box);
 
     ecs_entity_t vec = ecs_vector(world, { .type = ecs_id(ecs_i32_t) });
-    ecs_vec_t v = {0};
+    ecs_vec_t v;
+    ecs_vec_init_t(NULL, &v, int32_t, 0);
     ecs_vec_append_t(NULL, &v, int32_t)[0] = 10;
     ecs_vec_append_t(NULL, &v, int32_t)[0] = 20;
 

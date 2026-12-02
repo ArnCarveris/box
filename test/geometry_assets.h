@@ -7,6 +7,7 @@
 static ecs_entity_t test_path2(ecs_world_t *world, const vec2 *points, int count, bool closed)
 {
     Path2D path = {.closed = closed};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment2D, 0);
     glm_vec2_copy(ECS_CONST_CAST(float*, points[0]), path.start);
     for (int i = 1; i < count; i ++) {
         PathSegment2D *segment = ecs_vec_append_t(NULL, &path.segments, PathSegment2D);
@@ -23,6 +24,7 @@ static ecs_entity_t test_profile(ecs_world_t *world, const vec2 *points,
     int count, const int32_t *holes, int hole_count)
 {
     Profile2D profile = {0};
+    ecs_vec_init_t(NULL, &profile.holes, ecs_entity_t, 0);
     int first = 0;
     for (int ring = 0; ring <= hole_count; ring ++) {
         int end = ring == hole_count ? count : holes[ring];
@@ -58,6 +60,7 @@ static ecs_entity_t test_route(ecs_world_t *world, const vec3 start,
     const vec3 c1, const vec3 c2, const vec3 end)
 {
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     glm_vec3_copy(ECS_CONST_CAST(float*, start), path.start);
     PathSegment3D segment = {.kind = PathCubicBezier};
     glm_vec3_copy(ECS_CONST_CAST(float*, c1), segment.control1);

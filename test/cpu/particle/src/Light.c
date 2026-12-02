@@ -78,11 +78,16 @@ static ParticleLight ramp(void)
 {
     static CurveKey keys[2] = { {0, 0}, {1, 3} };
 
-    return (ParticleLight){
+    ParticleLight light = {
         .intensity = 1,
         .curve = { .keys = { .array = keys, .count = 2, .size = 2 } },
         .period = 1
     };
+#ifdef FLECS_SANITIZE
+    light.curve.keys.elem_size = ECS_SIZEOF(CurveKey);
+#endif
+
+    return light;
 }
 
 /** Set the state of the playback of an emitter, keeping its other members.
@@ -485,12 +490,17 @@ static ParticleLight hump(
     keys[1] = (CurveKey){ .time = 0.5f, .value = 1 };
     keys[2] = (CurveKey){ .time = 1, .value = 0 };
 
-    return (ParticleLight){
+    ParticleLight light = {
         .intensity = 2,
         .curve = { .kind = kind, .keys = { .array = keys, .count = 3, .size = 3 } },
         .period = 0.4f,
         .loop = loop
     };
+#ifdef FLECS_SANITIZE
+    light.curve.keys.elem_size = ECS_SIZEOF(CurveKey);
+#endif
+
+    return light;
 }
 
 /** Value of the hump curve of a kind at a quarter of its period: linear 1/2, Catmull-Rom 9/16
@@ -612,12 +622,17 @@ static ParticleLight wrap_light(
         { 0.0f, 0.4f }, { 0.15f, 1.2f }, { 0.45f, 0.7f }, { 0.8f, 1.1f }, { 1.0f, 0.4f }
     };
 
-    return (ParticleLight){
+    ParticleLight light = {
         .intensity = 2,
         .curve = { .kind = CurveCatmullRom, .keys = { .array = keys, .count = 5, .size = 5 } },
         .period = 1,
         .loop = loop
     };
+#ifdef FLECS_SANITIZE
+    light.curve.keys.elem_size = ECS_SIZEOF(CurveKey);
+#endif
+
+    return light;
 }
 
 /** Run frames of a delta from a new emitter and keep the intensity after each.

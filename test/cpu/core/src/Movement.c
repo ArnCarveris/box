@@ -282,6 +282,7 @@ static ecs_entity_t movement_path(
     bool closed)
 {
     Path3D path = { .closed = closed };
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     glm_vec3_copy(start, path.start);
     for (int i = 0; i < count; i ++) {
         *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) = segments[i];
@@ -617,6 +618,7 @@ void Movement_path_follow_prefab_path(void) {
     /* Changing the Path3D of the prefab rebuilds the table of the instance that inherits it */
     PathSegment3D seg = { .kind = PathLine, .end = {20, 0, 0} };
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) = seg;
     ecs_set_ptr(world, ecs_lookup(world, "Route"), Path3D, &path);
     ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);
@@ -644,6 +646,7 @@ void Movement_path_follow_path_changed(void) {
     /* A longer path along Z: the old table would wrap 6 to 2 along X */
     PathSegment3D s = { .kind = PathLine, .end = {0, 0, 10} };
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) = s;
     ecs_set_ptr(world, route, Path3D, &path);
     ecs_vec_fini_t(NULL, &path.segments, PathSegment3D);

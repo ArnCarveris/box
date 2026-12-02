@@ -212,6 +212,7 @@ void LargeWorld_path_follow_far(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
     Path3D line = { .start = {0, 0, 0} };
+    ecs_vec_init_t(NULL, &line.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &line.segments, PathSegment3D) = (PathSegment3D){
         .kind = PathLine, .end = {100, 0, 0} };
     ecs_entity_t path = ecs_new(world);

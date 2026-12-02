@@ -13,6 +13,7 @@ static ecs_world_t *arc_world(void) {
  * parameter evenly but not its length. */
 static ecs_entity_t arc_path(ecs_world_t *world) {
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
         (PathSegment3D){.kind = PathLine, .end = {1, 0, 0}};
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
@@ -67,6 +68,7 @@ void ArcLength_path_curve(void) {
     ecs_world_t *world = arc_world();
     /* A Catmull-Rom path through unevenly spaced points */
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     float xs[] = {0.5f, 1, 4, 4.5f, 9};
     for (int i = 0; i < 5; i ++) {
         *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
@@ -233,6 +235,7 @@ void ArcLength_corner_ring(void) {
     /* An L of two lines, 1 along +X and 1.5 along +Z, so the corner is at path parameter 0.5 and
      * at 0.4 of the length, between the rings 9 and 10 of 24 */
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
         (PathSegment3D){.kind = PathLine, .end = {1, 0, 0}};
     *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =
@@ -298,6 +301,7 @@ void ArcLength_smooth_rows(void) {
     ecs_world_t *world = arc_world();
     /* A Catmull-Rom path joins its segments smoothly, so its rings stay at even lengths */
     Path3D path = {0};
+    ecs_vec_init_t(NULL, &path.segments, PathSegment3D, 0);
     float xs[] = {0.5f, 1, 4, 4.5f, 9};
     for (int i = 0; i < 5; i ++) {
         *ecs_vec_append_t(NULL, &path.segments, PathSegment3D) =

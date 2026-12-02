@@ -959,6 +959,7 @@ void InstanceStore_every_surface_kind_uses_surface_store(void) {
     ecs_entity_t square = test_profile(world,
         (vec2[]){{-1, -1}, {1, -1}, {1, 1}, {-1, 1}}, 4, NULL, 0);
     Loft loft = {.cap_start = true, .cap_end = true};
+    ecs_vec_init_t(NULL, &loft.sections, LoftSection, 0);
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) =
         (LoftSection){.profile = square, .scale = {0.5f, 0.5f}};
     *ecs_vec_append_t(NULL, &loft.sections, LoftSection) =
