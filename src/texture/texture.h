@@ -195,8 +195,8 @@ typedef struct box_textures_t {
     uint32_t readback_ticket;   /**< Number of the next readback of a copy */
     uint32_t readback_serial;   /**< Bumped when the CPU copy of any texture is stored, cleared
                                  *   or freed, so its readers see when to read again */
-    ecs_map_t reach;            /**< Entity to the number of graphs whose last build reached it,
-                                 *   so a change of an entity no graph reached touches none */
+    ecs_map_t reach;            /**< Entity to an ecs_vec_t* of ecs_entity_t, the textures whose
+                                 *   last graph build reached it, which a change of it touches */
     ecs_query_t *quality_surfaces; /**< Entities with a Surface, whose changes compute the
                                  *   texture quality again */
     ecs_query_t *anisotropy_surfaces; /**< Entities with a Surface, whose changes compute the
