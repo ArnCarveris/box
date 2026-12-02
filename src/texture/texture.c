@@ -29,18 +29,22 @@ static void box_textures_free(
     while (ecs_map_next(&it)) {
         box_texture_t *tex = ecs_map_ptr(&it);
         ecs_os_free(tex->pixels);
-        ecs_os_free(tex->source_name);
         box_texture_graph_clear(t, tex);
         ecs_os_free(tex);
     }
 
+    it = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&it)) {
+        ecs_os_free(ecs_map_ptr(&it));
+    }
+
+    ecs_map_fini(&t->gen_dirty);
     box_texture_graphs_fini(t);
     box_texture_readbacks_fini(t);
     ecs_map_fini(&t->textures);
     ecs_vec_fini_t(NULL, &t->queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->released, uint32_t);
     ecs_vec_fini_t(NULL, &t->free_handles, uint32_t);
-    ecs_vec_fini_t(NULL, &t->waiting, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->readback_dirty, ecs_entity_t);
     ecs_map_fini(&t->handles);
     ecs_os_free(t);
@@ -294,9 +298,6 @@ void box_texture_fail(
 {
     box_texture_t *tex = box_texture_entry(t, e);
     box_job_cancel(world, t->loads, e);
-    tex->waiting = false;
-    ecs_os_free(tex->source_name);
-    tex->source_name = NULL;
     ecs_err("%s", error);
     box_texture_status(world, e, LoadFailed, box_texture_revision(world, e), error);
 }
@@ -317,9 +318,6 @@ static void box_texture_submit(
     box_texture_t *tex = box_texture_entry(t, e);
     int32_t revision = box_texture_revision(world, e);
     job->entity = e;
-    tex->waiting = false;
-    ecs_os_free(tex->source_name);
-    tex->source_name = NULL;
     box_texture_status(world, e, LoadPending, revision, NULL);
     if (box_job_submit(world, &(box_job_desc_t){
         .work = box_texture_work,
@@ -397,48 +395,30 @@ static void box_texture_request(
     box_texture_submit(world, t, e, job);
 }
 
-/** Submit a generation of the TextureGen of an entity, with the layers of its source.
+/** Submit a generation of the TextureGen of an entity, with the layers of its source. A source
+ * that is deleted or has no TextureGen with layers fails it.
  *
- * A source without a TextureGen, such as one declared later in a script, one whose TextureGen
- * is being removed or one being deleted, makes the texture wait in LoadPending when wait is
- * set, so a texture deleted with its source does not fail.
- *
- * A source that is deleted or has no layers otherwise fails it.
- *
- * @param world The world or a stage
+ * @param world The world
  * @param t The registry
  * @param e The texture entity
  * @param gen Its TextureGen
- * @param wait Wait for a source without a TextureGen instead of failing
  */
 static void box_texture_request_gen(
     ecs_world_t *world,
     box_textures_t *t,
     ecs_entity_t e,
-    const TextureGen *gen,
-    bool wait)
+    const TextureGen *gen)
 {
     const TextureGen *field = gen;
     if (gen->source) {
         bool exists = ecs_is_alive(world, gen->source);
-        bool removed = gen->source == t->removed;
-        field = exists && !removed ? ecs_get(world, gen->source, TextureGen) : NULL;
-        if (!field && wait && (exists || removed)) {
-            box_texture_t *tex = box_texture_entry(t, e);
-            box_job_cancel(world, t->loads, e);
-            tex->waiting = true;
-            *ecs_vec_append_t(NULL, &t->waiting, ecs_entity_t) = e;
-            ecs_os_free(tex->source_name);
-            tex->source_name = removed && exists ? ecs_get_path(world, gen->source) : NULL;
-            box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
-            goto done;
-        }
-
+        field = exists ? ecs_get(world, gen->source, TextureGen) : NULL;
         if (!field || !ecs_vec_count(&field->layers)) {
-            box_texture_t *tex = box_texture_entry(t, e);
             char *name = ecs_get_path(world, e);
             char *source = exists ? ecs_get_path(world, gen->source) : NULL;
-            const char *source_name = source ? source : tex->source_name;
+            const char *deleted = exists ? NULL : ecs_map_get_deref(&t->gen_dirty, char,
+                gen->source);
+            const char *source_name = source ? source : deleted;
             char *error = flecs_asprintf("texture '%s': source '%s' has no Gen with "
                 "layers", name, source_name ? source_name : "(deleted)");
             box_texture_fail(world, t, e, error);
@@ -499,6 +479,75 @@ done:
     return;
 }
 
+/** Mark a set TextureGen, so the next update generates it and the textures derived from it
+ * once. It is loading from now on.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ */
+static void box_texture_gen_mark(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e)
+{
+    ecs_map_ensure(&t->gen_dirty, e);
+    box_job_cancel(world, t->loads, e);
+    box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
+}
+
+/** Generate the TextureGens set since the last update and the textures derived from them or
+ * from a removed TextureGen, once each.
+ *
+ * @param world The world
+ * @param t The registry
+ */
+static void box_textures_gen_update(
+    ecs_world_t *world,
+    box_textures_t *t)
+{
+    ecs_vec_t marked;
+    int32_t i, count;
+    if (!ecs_map_count(&t->gen_dirty)) {
+        goto done;
+    }
+
+    ecs_iter_t it = ecs_query_iter(world, t->gen_query);
+    while (ecs_query_next(&it)) {
+        const TextureGen *gen = ecs_field(&it, TextureGen, 0);
+        for (i = 0; i < it.count; i ++) {
+            if (gen[i].source && ecs_map_get(&t->gen_dirty, gen[i].source)) {
+                ecs_map_ensure(&t->gen_dirty, it.entities[i]);
+            }
+        }
+    }
+
+    ecs_vec_init_t(NULL, &marked, ecs_entity_t, ecs_map_count(&t->gen_dirty));
+    ecs_map_iter_t mit = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&mit)) {
+        *ecs_vec_append_t(NULL, &marked, ecs_entity_t) = ecs_map_key(&mit);
+    }
+
+    count = ecs_vec_count(&marked);
+    for (i = 0; i < count; i ++) {
+        ecs_entity_t e = *ecs_vec_get_t(&marked, ecs_entity_t, i);
+        const TextureGen *gen = ecs_is_alive(world, e) ? ecs_get(world, e, TextureGen) : NULL;
+        if (gen && !ecs_has(world, e, TexturePath) && !ecs_has(world, e, TextureGraph)) {
+            box_texture_request_gen(world, t, e, gen);
+        }
+    }
+
+    mit = ecs_map_iter(&t->gen_dirty);
+    while (ecs_map_next(&mit)) {
+        ecs_os_free(ecs_map_ptr(&mit));
+    }
+
+    ecs_map_clear(&t->gen_dirty);
+    ecs_vec_fini_t(NULL, &marked, ecs_entity_t);
+done:
+    return;
+}
+
 /** Hand the image of a TexturePixels to its texture at once, dropping a load in flight.
  *
  * @param world The world or a stage
@@ -516,7 +565,6 @@ static void box_texture_set_pixels(
     int32_t revision = box_texture_revision(world, e);
     int32_t size = pixels->width * pixels->height * (pixels->single_channel ? 1 : 4);
     box_job_cancel(world, t->loads, e);
-    tex->waiting = false;
     ecs_os_free(tex->pixels);
     tex->pixels = NULL;
     if (!pixels->pixels || pixels->width <= 0 || pixels->height <= 0) {
@@ -571,41 +619,8 @@ void box_texture_load(
     } else if (path) {
         box_texture_request(world, t, e, path);
     } else if (gen) {
-        box_texture_request_gen(world, t, e, gen, true);
+        box_texture_gen_mark(world, t, e);
     }
-}
-
-/** Generate the textures again whose TextureGen derives from a source that changed.
- *
- * @param world The world or a stage
- * @param t The registry
- * @param source The generator that changed
- */
-static void box_texture_regenerate_derived(
-    ecs_world_t *world,
-    box_textures_t *t,
-    ecs_entity_t source)
-{
-    ecs_vec_t derived;
-    ecs_vec_init_t(NULL, &derived, ecs_entity_t, 0);
-    ecs_map_iter_t it = ecs_map_iter(&t->textures);
-    while (ecs_map_next(&it)) {
-        box_texture_t *tex = ecs_map_ptr(&it);
-        const TextureGen *gen = ecs_is_alive(world, tex->entity)
-            ? ecs_get(world, tex->entity, TextureGen)
-            : NULL;
-        if (gen && gen->source == source && tex->entity != source) {
-            *ecs_vec_append_t(NULL, &derived, ecs_entity_t) = tex->entity;
-        }
-    }
-
-    int32_t i, count = ecs_vec_count(&derived);
-    ecs_entity_t *entities = ecs_vec_first_t(&derived, ecs_entity_t);
-    for (i = 0; i < count; i ++) {
-        box_texture_load(world, t, entities[i]);
-    }
-
-    ecs_vec_fini_t(NULL, &derived, ecs_entity_t);
 }
 
 void box_textures_reload(
@@ -666,7 +681,8 @@ done:
     return;
 }
 
-/** Generate the image of every set TextureGen and of the generators derived from it.
+/** Load the texture of every set TextureGen: the next update generates it and the textures
+ * derived from it.
  *
  * @param it The iterator of the observer
  */
@@ -681,7 +697,6 @@ static void BoxTextureGenOnSet(
 
     for (i = 0; i < it->count; i ++) {
         box_texture_load(it->stage, t, it->entities[i]);
-        box_texture_regenerate_derived(it->stage, t, it->entities[i]);
     }
 
 done:
@@ -716,7 +731,6 @@ static void box_texture_forget(
         ecs_map_remove(&t->textures, e);
         box_texture_graphs_touch(t, e);
         ecs_os_free(tex->pixels);
-        ecs_os_free(tex->source_name);
         box_texture_graph_clear(t, tex);
         ecs_os_free(tex);
     }
@@ -825,9 +839,8 @@ static void box_texture_pixels_move(
 /** Forget the textures whose TexturePath or TextureGen is removed and release their backend
  * image; one that keeps the other or a TextureGraph loads from it instead, keeping its entry.
  *
- * The textures derived from a removed TextureGen, also on deletion of its entity, wait for it
- * and fail at the next frame unless they were deleted with it or got a source back. They are
- * updated after the entries of the batch are dropped, so the ones deleted with it are gone.
+ * A removed TextureGen, also on deletion of its entity, is marked, so the next update fails the
+ * textures derived from it that were not deleted with it and got no source back.
  *
  * @param it The iterator of the observer
  */
@@ -853,7 +866,7 @@ static void BoxTextureOnRemove(
             *ecs_vec_append_t(NULL, &t->reload, ecs_entity_t) = e;
             continue;
         } else if (keep && is_path) {
-            box_texture_request_gen(it->stage, t, e, ecs_get(it->world, e, TextureGen), true);
+            box_texture_gen_mark(it->stage, t, e);
             continue;
         } else if (keep) {
             box_texture_request(it->stage, t, e, ecs_get(it->world, e, TexturePath));
@@ -864,9 +877,10 @@ static void BoxTextureOnRemove(
     }
 
     for (i = 0; !is_path && i < it->count; i ++) {
-        t->removed = it->entities[i];
-        box_texture_regenerate_derived(it->stage, t, it->entities[i]);
-        t->removed = 0;
+        ecs_map_val_t *deleted = ecs_map_ensure(&t->gen_dirty, it->entities[i]);
+        if (!alive && !*deleted) {
+            *deleted = (ecs_map_val_t)(uintptr_t)ecs_get_path(it->world, it->entities[i]);
+        }
     }
 
 done:
@@ -965,48 +979,6 @@ static void box_textures_warn_timeout(
     ecs_os_free(list);
 }
 
-/** Fail the textures that still wait for their source to get a TextureGen, or whose source
- * lost it or was deleted. They come from the list their wait put them in.
- *
- * @param world The world
- * @param t The registry
- */
-static void box_textures_fail_waiting(
-    ecs_world_t *world,
-    box_textures_t *t)
-{
-    ecs_vec_t waiting;
-    int32_t i, count = ecs_vec_count(&t->waiting);
-    if (!count) {
-        goto done;
-    }
-
-    ecs_vec_init_t(NULL, &waiting, ecs_entity_t, 0);
-    for (i = 0; i < count; i ++) {
-        ecs_entity_t e = *ecs_vec_get_t(&t->waiting, ecs_entity_t, i);
-        box_texture_t *tex = ecs_map_get_deref(&t->textures, box_texture_t, e);
-        if (tex && tex->waiting) {
-            tex->waiting = false;
-            *ecs_vec_append_t(NULL, &waiting, ecs_entity_t) = e;
-        }
-    }
-
-    ecs_vec_clear(&t->waiting);
-    count = ecs_vec_count(&waiting);
-    ecs_entity_t *entities = ecs_vec_first_t(&waiting, ecs_entity_t);
-    for (i = 0; i < count; i ++) {
-        ecs_entity_t e = entities[i];
-        const TextureGen *gen = ecs_is_alive(world, e) ? ecs_get(world, e, TextureGen) : NULL;
-        if (gen && !ecs_has(world, e, TexturePath)) {
-            box_texture_request_gen(world, t, e, gen, false);
-        }
-    }
-
-    ecs_vec_fini_t(NULL, &waiting, ecs_entity_t);
-done:
-    return;
-}
-
 /** Load the textures again when the texture quality of the surfaces changed. The surfaces are
  * only looked at after one of them changed.
  *
@@ -1056,8 +1028,8 @@ static void BoxTexturePreviewCount(
     }
 }
 
-/** Fail the textures whose source got no TextureGen since the last frame and load the
- * textures again when the texture quality of the surfaces changed.
+/** Load the textures again when the texture quality of the surfaces changed and generate the
+ * TextureGens set or removed since the last frame with the textures derived from them.
  *
  * @param it The iterator of the system
  */
@@ -1066,8 +1038,8 @@ static void BoxTextureUpdate(
 {
     box_textures_t *t = box_textures_get(it->world);
     if (t) {
-        box_textures_fail_waiting(it->world, t);
         box_textures_quality_update(it->world, t);
+        box_textures_gen_update(it->world, t);
     }
 }
 
@@ -1340,10 +1312,15 @@ void BoxTextureImport(
     ecs_vec_init_t(NULL, &t->queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->free_handles, uint32_t, 0);
-    ecs_vec_init_t(NULL, &t->waiting, ecs_entity_t, 0);
+    ecs_map_init(&t->gen_dirty, NULL);
     ecs_vec_init_t(NULL, &t->readback_dirty, ecs_entity_t, 0);
     ecs_map_init(&t->handles, NULL);
     t->next_handle = 1;
+    t->gen_query = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "Gens" }),
+        .terms = {{ .id = ecs_id(TextureGen), .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto
+    });
     t->surfaces = ecs_query(world, {
         .entity = ecs_entity(world, { .name = "Surfaces" }),
         .terms = {{ .id = ecs_id(Surface), .inout = EcsIn }},
