@@ -160,21 +160,28 @@ void box_audio_pattern_gate_command(
     box_audio_ramp_to(&g->floor, box_audio_pattern_gate_floor_gain(g), ramp);
 }
 
-bool box_audio_pattern_gate_render(
+void box_audio_pattern_gate_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     float least = box_audio_pattern_gate_run(core, fx, l, r, frames);
     if (least < 1 && least > 0) {
         box_audio_effect_reduction(core, fx, (float)(-BOX_AUDIO_PATTERN_GATE_DB *
             box_audio_log2((double)least)));
     }
+}
 
-    return silent;
+bool box_audio_pattern_gate_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    (void)core;
+    (void)fx;
+
+    return true;
 }
 
 void box_audio_pattern_gate_rest(

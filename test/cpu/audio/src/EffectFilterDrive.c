@@ -97,7 +97,7 @@ void EffectFilterDrive_zero_identical(void) {
         }
 
         fl_direct(core, fx, p);
-        box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_RATE / 2, false);
+        box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_RATE / 2);
         for (i = 0; i < AUDIO_RATE / 2; i ++) {
             float a = fl_noise[i], b = -fl_noise[AUDIO_RATE / 2 - 1 - i], ya = a, yb = b;
             if (stages > 1) {
@@ -143,7 +143,7 @@ void EffectFilterDrive_bounded(void) {
                         fl_a_r[i] = fl_a_l[i];
                     }
 
-                    box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_FRAMES / 4, false);
+                    box_audio_filter_render(core, fx, fl_a_l, fl_a_r, AUDIO_FRAMES / 4);
                     for (i = 0; i < AUDIO_FRAMES / 4; i ++) {
                         test_assert(isfinite(fl_a_l[i]) && isfinite(fl_a_r[i]));
                         peak[d] = fabs((double)fl_a_l[i]) > peak[d] ?

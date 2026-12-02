@@ -17,7 +17,6 @@
 static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KINDS] = {
     [BOX_AUDIO_EFFECT_NONE] = { 0 },
     [BOX_AUDIO_EFFECT_REVERB] = {
-        .tail = true,
         .feed = true,
         .swap = BOX_AUDIO_REVERB_FADE * 0.5f,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_reverb_params_t, mix),
@@ -25,6 +24,8 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .start = box_audio_reverb_start,
         .command = box_audio_reverb_command,
         .render = box_audio_reverb_render,
+        .tail = box_audio_reverb_tail,
+        .decay = box_audio_reverb_decay,
         .reshape = box_audio_reverb_reshape,
         .rest = box_audio_reverb_rest
     },
@@ -56,27 +57,27 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .render = box_audio_gate_render
     },
     [BOX_AUDIO_EFFECT_DELAY] = {
-        .tail = true,
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_delay_params_t, mix),
         .floats = box_audio_delay_floats,
         .start = box_audio_delay_start,
         .command = box_audio_delay_command,
         .render = box_audio_delay_render,
+        .tail = box_audio_delay_tail,
+        .decay = box_audio_delay_decay,
         .rest = box_audio_delay_rest
     },
     [BOX_AUDIO_EFFECT_PHASER] = {
-        .tail = true,
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_phaser_params_t, mix),
         .start = box_audio_phaser_start,
         .command = box_audio_phaser_command,
         .render = box_audio_phaser_render,
+        .decay = box_audio_phaser_decay,
         .reshape = box_audio_phaser_reshape,
         .rest = box_audio_phaser_rest
     },
     [BOX_AUDIO_EFFECT_CHORUS] = {
-        .tail = true,
         .feed = true,
         .swap = BOX_AUDIO_MODULATION_RAMP,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_chorus_params_t, mix),
@@ -84,24 +85,26 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .start = box_audio_chorus_start,
         .command = box_audio_chorus_command,
         .render = box_audio_chorus_render,
+        .tail = box_audio_chorus_tail,
+        .decay = box_audio_chorus_decay,
         .reshape = box_audio_chorus_reshape,
         .rest = box_audio_chorus_rest
     },
     [BOX_AUDIO_EFFECT_SATURATOR] = {
-        .tail = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_saturator_params_t, mix),
         .latency = box_audio_saturator_latency,
         .start = box_audio_saturator_start,
         .command = box_audio_saturator_command,
         .render = box_audio_saturator_render,
+        .decay = box_audio_saturator_decay,
         .rest = box_audio_saturator_rest
     },
     [BOX_AUDIO_EFFECT_TRANSIENT_SHAPER] = {
-        .tail = true,
         .mix = -1,
         .start = box_audio_transient_shaper_start,
         .command = box_audio_transient_shaper_command,
         .render = box_audio_transient_shaper_render,
+        .decay = box_audio_transient_shaper_decay,
         .rest = box_audio_transient_shaper_rest
     },
     [BOX_AUDIO_EFFECT_VOCODER] = {
@@ -114,39 +117,41 @@ static const box_audio_effect_def_t box_audio_effect_kinds[BOX_AUDIO_EFFECT_KIND
         .reshape = box_audio_vocoder_reshape
     },
     [BOX_AUDIO_EFFECT_FREQUENCY_SHIFTER] = {
-        .tail = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_frequency_shifter_params_t, mix),
         .start = box_audio_frequency_shifter_start,
         .command = box_audio_frequency_shifter_command,
         .render = box_audio_frequency_shifter_render,
+        .decay = box_audio_frequency_shifter_decay,
         .rest = box_audio_frequency_shifter_rest
     },
     [BOX_AUDIO_EFFECT_PITCH_SHIFTER] = {
-        .tail = true,
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pitch_shifter_params_t, mix),
         .floats = box_audio_pitch_shifter_floats,
         .start = box_audio_pitch_shifter_start,
         .command = box_audio_pitch_shifter_command,
         .render = box_audio_pitch_shifter_render,
+        .tail = box_audio_pitch_shifter_tail,
+        .decay = box_audio_pitch_shifter_decay,
         .rest = box_audio_pitch_shifter_rest
     },
     [BOX_AUDIO_EFFECT_PATTERN_GATE] = {
-        .tail = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_pattern_gate_params_t, mix),
         .start = box_audio_pattern_gate_start,
         .command = box_audio_pattern_gate_command,
         .render = box_audio_pattern_gate_render,
+        .decay = box_audio_pattern_gate_decay,
         .rest = box_audio_pattern_gate_rest
     },
     [BOX_AUDIO_EFFECT_ROTARY] = {
-        .tail = true,
         .feed = true,
         .mix = BOX_AUDIO_EFFECT_PARAM(box_audio_rotary_params_t, mix),
         .floats = box_audio_rotary_floats,
         .start = box_audio_rotary_start,
         .command = box_audio_rotary_command,
         .render = box_audio_rotary_render,
+        .tail = box_audio_rotary_tail,
+        .decay = box_audio_rotary_decay,
         .rest = box_audio_rotary_rest
     },
     [BOX_AUDIO_EFFECT_BEAT_REPEAT] = {
@@ -379,7 +384,7 @@ static void box_audio_effect_apply(
     fx->key = fx->target_key;
     fx->moving = false;
     fx->quiet = 0;
-    fx->idle = k->tail;
+    fx->idle = k->decay != NULL;
     fx->attached = fx->kind != BOX_AUDIO_EFFECT_NONE && fx->bus != BOX_AUDIO_BUS_NONE &&
         box_audio_effect_ready(core, fx, fx->kind);
     if (fx->attached && !fx->entering) {
@@ -769,7 +774,9 @@ static void box_audio_effect_fade(
 
 /** Let the kind of an effect render the wet signal of a stretch in place, its input faded in
  * when it fades and its output faded around a swap, split where the fade out of a swap ends
- * to reshape it there; clear its dry ring and input fade when it decayed.
+ * to reshape it there.
+ *
+ * Once its input was silent over its tail and it decayed, it goes idle with a clear dry ring.
  *
  * @param core The core
  * @param fx The effect
@@ -793,14 +800,14 @@ static void box_audio_effect_wet(
     bool silent)
 {
     int32_t i, at, run;
-    bool decayed = false, fades;
+    bool fades;
     for (at = 0; at < frames; at += run) {
         box_audio_effect_swapped(core, fx, k);
         fades = fx->fade.left > 0 || fx->fade.value != 1.0f;
         run = fx->swap && fx->fade.left > 0 ?
             box_audio_ramp_run(&fx->fade, frames - at) : frames - at;
         box_audio_effect_feed(fx, l + at, r + at, run);
-        decayed = k->render(core, fx, l + at, r + at, run, silent) || decayed;
+        k->render(core, fx, l + at, r + at, run);
         if (fades) {
             box_audio_effect_fade(fx, k, dry_l ? dry_l + at : NULL, dry_r ? dry_r + at : NULL,
                 l + at, r + at, run);
@@ -808,7 +815,9 @@ static void box_audio_effect_wet(
     }
 
     box_audio_effect_swapped(core, fx, k);
-    if (decayed) {
+    if (silent && k->decay && fx->quiet >= (k->tail ? k->tail(core, fx) : 0) &&
+        k->decay(core, fx))
+    {
         fx->idle = true;
         box_audio_ramp_set(&fx->feed, 1);
         for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
@@ -844,7 +853,7 @@ static void box_audio_effect_run(
 {
     box_audio_effect_t *fx = &core->effects[slot];
     const box_audio_effect_def_t *k = box_audio_effect_kind(fx->kind);
-    bool silent = (k->tail || fx->entering) && box_audio_effect_silent(l, r, frames);
+    bool silent = (k->decay || fx->entering) && box_audio_effect_silent(l, r, frames);
     bool blend, dry;
     int32_t i;
     if (fx->entering) {
@@ -855,7 +864,7 @@ static void box_audio_effect_run(
             box_audio_ramp_to(&fx->blend, 1, core->effect_fade);
         }
 
-        silent = silent && k->tail;
+        silent = silent && k->decay;
     }
 
     blend = fx->blend.left > 0 || fx->blend.value != 1.0f;

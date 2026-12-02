@@ -219,18 +219,14 @@ static void box_audio_phaser_block(
     }
 }
 
-bool box_audio_phaser_render(
+void box_audio_phaser_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    bool result = false;
-    float sum = 0;
-    int32_t c, k;
     if (ph->stale) {
         uint32_t back = (uint32_t)(BOX_AUDIO_MODULATION_CONTROL - ph->control);
         ph->stale = false;
@@ -240,19 +236,28 @@ bool box_audio_phaser_render(
     }
 
     box_audio_phaser_block(core, ph, l, r, frames);
-    if (silent) {
-        for (c = 0; c < 2; c ++) {
-            sum += ph->last[c] < 0 ? -ph->last[c] : ph->last[c];
-            for (k = 0; k < ph->stages; k ++) {
-                float s = ph->state[c][k];
-                sum += s < 0 ? -s : s;
-            }
-        }
+}
 
-        if (sum < BOX_AUDIO_PHASER_SILENCE) {
-            box_audio_phaser_clear(ph);
-            result = true;
+bool box_audio_phaser_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_phaser_t *ph = &fx->data.phaser;
+    float sum = 0;
+    bool result;
+    int32_t c, k;
+    (void)core;
+    for (c = 0; c < 2; c ++) {
+        sum += ph->last[c] < 0 ? -ph->last[c] : ph->last[c];
+        for (k = 0; k < ph->stages; k ++) {
+            float s = ph->state[c][k];
+            sum += s < 0 ? -s : s;
         }
+    }
+
+    result = sum < BOX_AUDIO_PHASER_SILENCE;
+    if (result) {
+        box_audio_phaser_clear(ph);
     }
 
     return result;

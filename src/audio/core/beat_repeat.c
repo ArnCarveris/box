@@ -341,18 +341,16 @@ done:
     return;
 }
 
-bool box_audio_beat_repeat_render(
+void box_audio_beat_repeat_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_beat_repeat_t *br = &fx->data.beat_repeat;
     float *bl = br->line[0], *bright = br->line[1];
     int32_t i, keep = br->slice + br->room;
-    (void)silent;
     for (i = 0; i < frames; i ++) {
         float xl = l[i], xr = r[i], wl = 0, wr = 0, g;
         if (br->armed && br->state == BOX_AUDIO_BEAT_REPEAT_OFF &&
@@ -404,6 +402,4 @@ bool box_audio_beat_repeat_render(
             br->state = BOX_AUDIO_BEAT_REPEAT_OFF;
         }
     }
-
-    return false;
 }

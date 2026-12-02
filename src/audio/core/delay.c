@@ -250,31 +250,44 @@ static int32_t box_audio_delay_block(
     return still;
 }
 
-bool box_audio_delay_render(
+void box_audio_delay_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_delay_t *dl = &fx->data.delay;
-    int32_t still, longest;
-    bool result = false;
-    still = box_audio_delay_block(core, dl, l, r, frames);
+    int32_t still = box_audio_delay_block(core, dl, l, r, frames);
     dl->still = still < frames ? still : (dl->still < (1 << 30) ? dl->still + frames : dl->still);
-    longest = dl->to.frames + 2;
+}
+
+int32_t box_audio_delay_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    const box_audio_delay_t *dl = &fx->data.delay;
+    int32_t longest = dl->to.frames + 2;
+    (void)core;
     if (dl->crossfade && dl->from.frames + 2 > longest) {
         longest = dl->from.frames + 2;
     }
 
-    if (silent && fx->quiet >= longest && dl->still >= longest) {
+    return longest;
+}
+
+bool box_audio_delay_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_delay_t *dl = &fx->data.delay;
+    bool result = dl->still >= box_audio_delay_tail(core, fx);
+    if (result) {
         dl->valid = 0;
         dl->lp[0] = 0;
         dl->lp[1] = 0;
         dl->still = 0;
         box_audio_delay_settle(core, dl);
-        result = true;
     }
 
     return result;

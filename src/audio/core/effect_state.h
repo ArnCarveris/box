@@ -574,9 +574,6 @@ typedef struct box_audio_effect_t {
 /** A kind of effect: a row of the table of effect.c. It renders its wet signal only; the host
  * fades its input in and mixes its output with the dry signal at its wet level */
 typedef struct box_audio_effect_def_t {
-    bool tail;                /**< It rings on after its input stopped. Such a kind gets the
-                               * silence rule: a block of silent input after it decayed is not
-                               * rendered, which costs a scan of the input */
     bool feed;                /**< Its input fades in after a move, as it holds lines */
     float swap;               /**< Seconds its wet signal fades out before a reshape and in
                                * after it, 0 for a kind that never reshapes */
@@ -591,9 +588,18 @@ typedef struct box_audio_effect_def_t {
                               * at the params of fx */
     void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< New params of fx
                               * while it runs: clamp and smooth them */
-    bool (*render)(box_audio_core_t*, box_audio_effect_t*, float*, float*, int32_t, bool); /**<
-                              * Process a block of left and right samples in place, given whether
-                              * the input is silent; returns whether a kind with a tail decayed */
+    void (*render)(box_audio_core_t*, box_audio_effect_t*, float*, float*, int32_t); /**<
+                              * Render the wet signal of a block of left and right samples in
+                              * place */
+    int32_t (*tail)(const box_audio_core_t *core, const box_audio_effect_t *fx); /**< Frames
+                              * of silent input after which nothing of it reaches its output, NULL
+                              * for none */
+    bool (*decay)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Clear what it holds
+                              * when it is under silence, once its input was silent over its tail;
+                              * returns whether it decayed. A kind with it rings on after its
+                              * input stopped and gets the silence rule: a block of silent input
+                              * after it decayed is not rendered, which costs a scan of the input.
+                              * NULL for a kind that never goes idle */
     void (*reshape)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply the
                               * structure of its target, once its wet signal faded out or while
                               * it is idle, NULL for a kind that never reshapes */

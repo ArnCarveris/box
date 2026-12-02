@@ -459,28 +459,40 @@ static void box_audio_rotary_block(
     }
 }
 
-bool box_audio_rotary_render(
+void box_audio_rotary_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_rotary_t *rt = &fx->data.rotary;
-    int32_t quiet = (int32_t)(BOX_AUDIO_ROTARY_QUIET * core->sample_rate);
-    bool result = false;
     if (rt->stale) {
         rt->stale = false;
         box_audio_rotary_place(rt);
     }
 
     box_audio_rotary_block(core, rt, l, r, frames);
-    if (silent && fx->quiet >= (quiet > rt->length ? quiet : rt->length) &&
-        box_audio_rotary_level(rt) < BOX_AUDIO_ROTARY_SILENCE)
-    {
+}
+
+int32_t box_audio_rotary_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    int32_t quiet = (int32_t)(BOX_AUDIO_ROTARY_QUIET * core->sample_rate);
+
+    return quiet > fx->data.rotary.length ? quiet : fx->data.rotary.length;
+}
+
+bool box_audio_rotary_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_rotary_t *rt = &fx->data.rotary;
+    bool result = box_audio_rotary_level(rt) < BOX_AUDIO_ROTARY_SILENCE;
+    (void)core;
+    if (result) {
         box_audio_rotary_clear(rt);
-        result = true;
     }
 
     return result;

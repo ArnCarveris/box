@@ -351,17 +351,15 @@ static int32_t box_audio_chorus_block(
     return still;
 }
 
-bool box_audio_chorus_render(
+void box_audio_chorus_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_chorus_t *ch = &fx->data.chorus;
     int32_t still;
-    bool result = false;
     (void)core;
     if (ch->stale) {
         ch->stale = false;
@@ -371,10 +369,27 @@ bool box_audio_chorus_render(
     still = box_audio_chorus_block(ch, l, r, frames);
     ch->still = still < frames ? still :
         (ch->still < (1 << 30) ? ch->still + frames : ch->still);
-    if (silent && fx->quiet >= ch->length && ch->still >= ch->length) {
+}
+
+int32_t box_audio_chorus_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    (void)core;
+
+    return fx->data.chorus.length;
+}
+
+bool box_audio_chorus_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_chorus_t *ch = &fx->data.chorus;
+    bool result = ch->still >= ch->length;
+    (void)core;
+    if (result) {
         ch->valid = 0;
         ch->still = 0;
-        result = true;
     }
 
     return result;

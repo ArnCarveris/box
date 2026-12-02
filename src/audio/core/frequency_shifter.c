@@ -255,19 +255,16 @@ static inline double box_audio_frequency_shifter_path(
     return v;
 }
 
-bool box_audio_frequency_shifter_render(
+void box_audio_frequency_shifter_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
     float *io[2] = { l, r };
-    bool result = false;
-    double sum = 0;
-    int32_t i, c, p, k;
+    int32_t i, c;
     (void)core;
     for (i = 0; i < frames; i ++) {
         float shift = box_audio_ramp_next(&fs->shift);
@@ -303,25 +300,34 @@ bool box_audio_frequency_shifter_render(
         }
     }
 
-    if (silent) {
-        for (c = 0; c < 2; c ++) {
-            for (p = 0; p < 2; p ++) {
-                for (k = 0; k <= BOX_AUDIO_FREQUENCY_SHIFTER_SECTIONS; k ++) {
-                    double a = fs->node[c][p][k][0], b = fs->node[c][p][k][1];
-                    sum += (a < 0 ? -a : a) + (b < 0 ? -b : b);
-                }
+}
+
+bool box_audio_frequency_shifter_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_frequency_shifter_t *fs = &fx->data.frequency_shifter;
+    double sum = 0;
+    bool result;
+    int32_t c, p, k;
+    (void)core;
+    for (c = 0; c < 2; c ++) {
+        for (p = 0; p < 2; p ++) {
+            for (k = 0; k <= BOX_AUDIO_FREQUENCY_SHIFTER_SECTIONS; k ++) {
+                double a = fs->node[c][p][k][0], b = fs->node[c][p][k][1];
+                sum += (a < 0 ? -a : a) + (b < 0 ? -b : b);
             }
-
-            sum += fs->prev[c] < 0 ? -fs->prev[c] : fs->prev[c];
-            sum += fs->last[c] < 0 ? -fs->last[c] : fs->last[c];
-            sum += (fs->dc[c].x1 < 0 ? -fs->dc[c].x1 : fs->dc[c].x1) +
-                (fs->dc[c].y1 < 0 ? -fs->dc[c].y1 : fs->dc[c].y1);
         }
 
-        if (sum < BOX_AUDIO_FREQUENCY_SHIFTER_SILENCE) {
-            box_audio_frequency_shifter_clear(fs);
-            result = true;
-        }
+        sum += fs->prev[c] < 0 ? -fs->prev[c] : fs->prev[c];
+        sum += fs->last[c] < 0 ? -fs->last[c] : fs->last[c];
+        sum += (fs->dc[c].x1 < 0 ? -fs->dc[c].x1 : fs->dc[c].x1) +
+            (fs->dc[c].y1 < 0 ? -fs->dc[c].y1 : fs->dc[c].y1);
+    }
+
+    result = sum < BOX_AUDIO_FREQUENCY_SHIFTER_SILENCE;
+    if (result) {
+        box_audio_frequency_shifter_clear(fs);
     }
 
     return result;

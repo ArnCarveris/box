@@ -156,27 +156,41 @@ static int32_t box_audio_pitch_shifter_block(
     return still;
 }
 
-bool box_audio_pitch_shifter_render(
+void box_audio_pitch_shifter_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    int32_t still, length = ps->shift[0].length;
-    bool result = false;
+    int32_t still = box_audio_pitch_shifter_block(ps, l, r, frames);
     (void)core;
-    still = box_audio_pitch_shifter_block(ps, l, r, frames);
     ps->still = still < frames ? still : (ps->still < (1 << 30) ? ps->still + frames : ps->still);
-    if (silent && fx->quiet >= length && ps->still >= length) {
+}
+
+int32_t box_audio_pitch_shifter_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    (void)core;
+
+    return fx->data.pitch_shifter.shift[0].length;
+}
+
+bool box_audio_pitch_shifter_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
+    bool result = ps->still >= ps->shift[0].length;
+    (void)core;
+    if (result) {
         box_audio_shift_clear(&ps->shift[0]);
         box_audio_shift_clear(&ps->shift[1]);
         ps->back[0] = 0;
         ps->back[1] = 0;
         ps->still = 0;
-        result = true;
     }
 
     return result;

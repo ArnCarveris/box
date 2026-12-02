@@ -174,19 +174,17 @@ static inline float box_audio_compressor_curve(
     return result;
 }
 
-bool box_audio_compressor_render(
+void box_audio_compressor_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_compressor_t *c = &fx->data.compressor;
     const float *key[2] = { l, r };
     float most = 0;
     int32_t i;
-    (void)silent;
     box_audio_effect_key(core, fx, l, key);
 
     for (i = 0; i < frames; i ++) {
@@ -214,8 +212,6 @@ bool box_audio_compressor_render(
     }
 
     box_audio_effect_reduction(core, fx, most);
-
-    return false;
 }
 
 /** Clamp the params of an effect into the target of its gate and set its levels.
@@ -264,18 +260,16 @@ void box_audio_gate_command(
     box_audio_gate_target(core, fx);
 }
 
-bool box_audio_gate_render(
+void box_audio_gate_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_gate_t *g = &fx->data.gate;
     float least = 1;
     int32_t i;
-    (void)silent;
     for (i = 0; i < frames; i ++) {
         float x = box_audio_peak_next(&g->peak, l[i], r[i]), gain;
         double to, d;
@@ -307,8 +301,6 @@ bool box_audio_gate_render(
         box_audio_effect_reduction(core, fx, (float)(-(double)BOX_AUDIO_DYNAMICS_DB *
             box_audio_log2((double)least)));
     }
-
-    return false;
 }
 
 /** Clamp the params of an effect into the target of its transient shaper.
@@ -377,13 +369,12 @@ static inline double box_audio_transient_follow(
     return env;
 }
 
-bool box_audio_transient_shaper_render(
+void box_audio_transient_shaper_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
     int32_t i;
@@ -424,7 +415,16 @@ bool box_audio_transient_shaper_render(
         }
     }
 
-    return silent && t->fast == 0 && t->slow == 0 && t->gain == 0 &&
+}
+
+bool box_audio_transient_shaper_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    const box_audio_transient_shaper_t *t = &fx->data.transient_shaper;
+    (void)core;
+
+    return t->fast == 0 && t->slow == 0 && t->gain == 0 &&
         t->peak.current < BOX_AUDIO_EFFECT_FLOOR && t->peak.last < BOX_AUDIO_EFFECT_FLOOR;
 }
 

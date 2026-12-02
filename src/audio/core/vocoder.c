@@ -321,20 +321,18 @@ static void box_audio_vocoder_bands(
     }
 }
 
-bool box_audio_vocoder_render(
+void box_audio_vocoder_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
     float *io[2] = { l, r };
     float xn[2][BOX_AUDIO_VOCODER_CONTROL], wet[2][BOX_AUDIO_VOCODER_CONTROL];
     const float *key[2], *x[2], *m[2];
     int32_t i, j, c, n;
-    (void)silent;
     if (!box_audio_effect_key(core, fx, l, key)) {
         goto done;
     }
@@ -377,5 +375,5 @@ bool box_audio_vocoder_render(
     }
 
 done:
-    return false;
+    return;
 }

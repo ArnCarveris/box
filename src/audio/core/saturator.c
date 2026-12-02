@@ -445,19 +445,17 @@ static inline float box_audio_saturator_crush(
     return (float)(v / (double)scale);
 }
 
-bool box_audio_saturator_render(
+void box_audio_saturator_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_saturator_t *s = &fx->data.saturator;
     float *io[2] = { l, r };
-    float driven = 0, clipped = 0, sum = 0, gain, slope;
+    float driven = 0, clipped = 0, gain, slope;
     float rate_hz = core->sample_rate;
-    bool result = false;
     int32_t i, c;
     for (i = 0; i < frames; i ++) {
         box_audio_ramp_next(&s->drive);
@@ -562,28 +560,37 @@ bool box_audio_saturator_render(
         }
     }
 
-    if (silent) {
-        for (c = 0; c < 2; c ++) {
-            sum += box_audio_oversample_level(&s->os[c]);
-            sum += box_audio_oversample_level(&s->fold[c]) +
-                box_audio_saturator_abs(s->late[c]);
-            sum += (s->dc[c].x1 < 0 ? -s->dc[c].x1 : s->dc[c].x1) +
-                (s->dc[c].y1 < 0 ? -s->dc[c].y1 : s->dc[c].y1);
-            sum += box_audio_saturator_abs(s->low[c].ic1) + box_audio_saturator_abs(s->low[c].ic2) +
-                box_audio_saturator_abs(s->high[c].ic1) +
-                box_audio_saturator_abs(s->high[c].ic2) +
-                box_audio_saturator_abs(s->pre[c].x1) + box_audio_saturator_abs(s->pre[c].y1) +
-                box_audio_saturator_abs(s->post[c].x1) + box_audio_saturator_abs(s->post[c].y1) +
-                box_audio_saturator_abs(s->hold[c]);
-            for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
-                sum += fx->dry[c][i] < 0 ? -fx->dry[c][i] : fx->dry[c][i];
-            }
-        }
+}
 
-        if (sum < BOX_AUDIO_SATURATOR_SILENCE) {
-            box_audio_saturator_clear(s);
-            result = true;
+bool box_audio_saturator_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    box_audio_saturator_t *s = &fx->data.saturator;
+    float sum = 0;
+    bool result;
+    int32_t i, c;
+    (void)core;
+    for (c = 0; c < 2; c ++) {
+        sum += box_audio_oversample_level(&s->os[c]);
+        sum += box_audio_oversample_level(&s->fold[c]) +
+            box_audio_saturator_abs(s->late[c]);
+        sum += (s->dc[c].x1 < 0 ? -s->dc[c].x1 : s->dc[c].x1) +
+            (s->dc[c].y1 < 0 ? -s->dc[c].y1 : s->dc[c].y1);
+        sum += box_audio_saturator_abs(s->low[c].ic1) + box_audio_saturator_abs(s->low[c].ic2) +
+            box_audio_saturator_abs(s->high[c].ic1) +
+            box_audio_saturator_abs(s->high[c].ic2) +
+            box_audio_saturator_abs(s->pre[c].x1) + box_audio_saturator_abs(s->pre[c].y1) +
+            box_audio_saturator_abs(s->post[c].x1) + box_audio_saturator_abs(s->post[c].y1) +
+            box_audio_saturator_abs(s->hold[c]);
+        for (i = 0; i < BOX_AUDIO_EFFECT_LATENCY; i ++) {
+            sum += fx->dry[c][i] < 0 ? -fx->dry[c][i] : fx->dry[c][i];
         }
+    }
+
+    result = sum < BOX_AUDIO_SATURATOR_SILENCE;
+    if (result) {
+        box_audio_saturator_clear(s);
     }
 
     return result;

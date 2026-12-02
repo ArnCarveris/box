@@ -163,17 +163,15 @@ static inline float box_audio_filter_next(
     return box_audio_svf_drive(&svf[0], f->kind, x, drive);
 }
 
-bool box_audio_filter_render(
+void box_audio_filter_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_filter_t *f = &fx->data.filter;
     int32_t i;
-    (void)silent;
     for (i = 0; i < frames; i ++) {
         float drive;
         if (f->moving && -- f->control <= 0) {
@@ -185,6 +183,4 @@ bool box_audio_filter_render(
         l[i] = box_audio_filter_next(f, f->svf, l[i], drive);
         r[i] = box_audio_filter_next(f, f->svf_r, r[i], drive);
     }
-
-    return false;
 }

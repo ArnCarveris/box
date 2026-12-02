@@ -432,17 +432,15 @@ static int32_t box_audio_reverb_block(
     return still;
 }
 
-bool box_audio_reverb_render(
+void box_audio_reverb_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_reverb_t *rv = &fx->data.reverb;
-    int32_t still, longest = rv->length[BOX_AUDIO_REVERB_LINES - 1];
-    bool result = false;
+    int32_t still;
     box_audio_reverb_smooth(core, rv, frames);
     still = box_audio_reverb_block(rv, l, r, frames);
     if (rv->shimmer_amount.value == 0 && rv->shimmer_amount.left == 0) {
@@ -450,9 +448,26 @@ bool box_audio_reverb_render(
     }
 
     rv->still = still < frames ? still : (rv->still < (1 << 30) ? rv->still + frames : rv->still);
-    if (silent && fx->quiet >= rv->pre_length + longest && rv->still >= longest) {
+}
+
+int32_t box_audio_reverb_tail(
+    const box_audio_core_t *core,
+    const box_audio_effect_t *fx)
+{
+    const box_audio_reverb_t *rv = &fx->data.reverb;
+    (void)core;
+
+    return rv->pre_length + rv->length[BOX_AUDIO_REVERB_LINES - 1];
+}
+
+bool box_audio_reverb_decay(
+    box_audio_core_t *core,
+    box_audio_effect_t *fx)
+{
+    bool result = fx->data.reverb.still >= fx->data.reverb.length[BOX_AUDIO_REVERB_LINES - 1];
+    (void)core;
+    if (result) {
         box_audio_reverb_clear(fx);
-        result = true;
     }
 
     return result;

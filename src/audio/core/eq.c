@@ -240,18 +240,16 @@ static void box_audio_eq_moving(
     }
 }
 
-bool box_audio_eq_render(
+void box_audio_eq_render(
     box_audio_core_t *core,
     box_audio_effect_t *fx,
     float *l,
     float *r,
-    int32_t frames,
-    bool silent)
+    int32_t frames)
 {
     box_audio_eq_t *eq = &fx->data.eq;
     int32_t b;
     (void)core;
-    (void)silent;
     for (b = 0; b < BOX_AUDIO_EQ_BANDS; b ++) {
         box_audio_eq_filter_t *f = &eq->band[b];
         if (!f->active) {
@@ -268,6 +266,4 @@ bool box_audio_eq_render(
         f->active = f->left > 0 || !box_audio_eq_wire(f->c) || f->s[0][0] != 0 ||
             f->s[0][1] != 0 || f->s[1][0] != 0 || f->s[1][1] != 0;
     }
-
-    return false;
 }
