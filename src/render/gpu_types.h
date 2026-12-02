@@ -524,24 +524,6 @@ typedef struct box_gpu_buffer_t {
                                      *   kept on its transform stream */
 } box_gpu_buffer_t;
 
-/** How box_gpu_copy runs a copy of a packet */
-typedef enum box_gpu_copy_mode_t {
-    BOX_GPU_COPY_SKIP,              /**< Invalid or empty, not run */
-    BOX_GPU_COPY_DIRECT,            /**< From the source buffer into the destination buffer */
-    BOX_GPU_COPY_STAGED             /**< Through the staging buffer: source and destination are
-                                     *   the same buffer, or another copy of the packet writes a
-                                     *   range of the source it reads */
-} box_gpu_copy_mode_t;
-
-/** Range a copy of a packet writes, sorted by buffer and offset to find the copies whose source
- * another copy writes */
-typedef struct box_gpu_copy_write_t {
-    uint32_t buffer;                /**< Handle of the buffer written */
-    uint64_t start;                 /**< First byte written */
-    uint64_t end;                   /**< Byte past the last one written, then the largest end
-                                     *   of the ranges of the buffer up to this one */
-} box_gpu_copy_write_t;
-
 /** State of a readback of the backend: a mappable copy of what its passes wrote */
 typedef enum box_gpu_readback_state_t {
     BOX_GPU_READBACK_FREE,          /**< Unused */
@@ -876,21 +858,8 @@ typedef struct box_gpu_t {
     int32_t paced_count;            /**< Frames in paced */
     int32_t paced_next;             /**< Entry of paced the next frame writes */
     ecs_map_t buffers;              /**< Handle to box_gpu_buffer_t */
-    WGPUBuffer copy_staging;        /**< Staging buffer of the staged copies of a packet, NULL
-                                     *   until one stages: the smallest power of two from 64 KiB
-                                     *   that holds them, at most BOX_RENDER_COPY_MAX.
-                                     *
-                                     *   Released after BOX_RENDER_COPY_STAGING_FRAMES packets
-                                     *   without staged copies, else shrunk at most once per that
-                                     *   many to what the most a packet among them staged needs */
-    uint64_t copy_staging_size;     /**< Bytes of copy_staging, at most BOX_RENDER_COPY_MAX */
-    uint64_t copy_staging_peak;     /**< Largest staged bytes of a packet since the last check
-                                     *   whether copy_staging shrinks */
-    int32_t copy_staging_frames;    /**< Packets since that check */
-    int32_t copy_staging_idle;      /**< Packets in a row that staged nothing, at most
-                                     *   BOX_RENDER_COPY_STAGING_FRAMES */
-    ecs_vec_t copy_writes;          /**< box_gpu_copy_write_t, scratch of box_gpu_copy */
-    ecs_vec_t copy_modes;           /**< box_gpu_copy_mode_t by copy, scratch of box_gpu_copy */
+    struct box_gpu_copier_t *copier; /**< Staging buffer and scratch of the copies between
+                                     *   buffers (gpu_copy.c) */
     ecs_map_t targets;              /**< Handle to box_gpu_target_t */
     ecs_map_t shaders;              /**< Handle to box_gpu_shader_t */
     ecs_vec_t held_compiles;        /**< box_gpu_compile_t* whose outcome arrived during a
@@ -917,9 +886,8 @@ typedef struct box_gpu_t {
     uint32_t canvas;                /**< Target presented on the page canvas, 0 for none */
     box_gpu_effects_t *effects;     /**< Effect passes of the views */
     box_gpu_gtao_t *gtao;           /**< Ambient occlusion of the views */
-    ecs_vec_t histories;            /**< box_render_history_t of the views of the targets */
-    ecs_vec_t history_pairs;        /**< box_gpu_history_pair_t*, the history textures of the
-                                     *   temporal passes (gpu_history.c) */
+    struct box_gpu_histories_t *histories; /**< Histories of the views and the history
+                                     *   textures of the temporal passes (gpu_history.c) */
     box_gpu_transmission_t *transmission; /**< Opaque snapshots of transmission */
     uint32_t rendering;             /**< Target that is rendering, materials cannot sample it */
     bool timestamps;                /**< The device has timestamp queries */

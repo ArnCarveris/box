@@ -222,6 +222,14 @@ void box_gpu_copy_init(
 void box_gpu_copy_fini(
     box_gpu_t *gpu);
 
+/** Get the bytes of the staging buffer of the copies.
+ *
+ * @param gpu The backend
+ * @return The bytes, 0 without a staging buffer
+ */
+uint64_t box_gpu_copy_staging_size(
+    const box_gpu_t *gpu);
+
 /** Run the copies between buffers of a packet, after its resources and before its uploads.
  *
  * A copy between two buffers whose source no copy of the packet writes runs directly. The

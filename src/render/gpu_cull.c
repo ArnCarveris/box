@@ -1515,7 +1515,7 @@ static bool box_gpu_cull_stats_read(
     ecs_vec_init_t(NULL, &args, uint32_t, 0);
     ecs_os_memset_t(out, 0, box_render_cull_stats_t);
     box_gpu_t *gpu = box_gpu_inspect(world, "box_render_gpu_cull_stats");
-    if (!gpu) {
+    if (!gpu || !gpu->cull) {
         goto done;
     }
 

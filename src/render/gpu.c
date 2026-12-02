@@ -1456,7 +1456,7 @@ void box_gpu_stats_publish(
 {
     box_render_gpu_gauges_t *g = &gpu->gauge;
     g->pipelines_cached = box_gpu_pipelines_cached(gpu);
-    g->copy_staging = (int64_t)gpu->copy_staging_size;
+    g->copy_staging = (int64_t)box_gpu_copy_staging_size(gpu);
     if (g->copy_staging > g->copy_staging_peak) {
         g->copy_staging_peak = g->copy_staging;
     }
