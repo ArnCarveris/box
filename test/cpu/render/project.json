@@ -1293,6 +1293,14 @@
                     "change_uploads_only_changed",
                     "blended_no_alloc_steady_state"
                 ]
+            },
+            {
+                "id": "ProbeVolume",
+                "testcases": [
+                    "layout",
+                    "validity",
+                    "follows_changes"
+                ]
             }
         ]
     }
