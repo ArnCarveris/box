@@ -13,6 +13,7 @@
 
 #include "gpu_texture_graph.h"
 #include "gpu_texture.h"
+#include "packet_texture_graph.h"
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU

@@ -7,6 +7,7 @@
 #define BOX_RENDER_GPU_DEBUG_H
 
 #include "gpu.h"
+#include "packet_probe.h"
 
 #ifdef BOX_RENDER_WGPU
 

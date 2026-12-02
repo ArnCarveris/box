@@ -13,6 +13,8 @@
 
 #include "render_packet.h"
 #include "render_backend.h"
+#include "packet_atmosphere.h"
+#include "packet_transition.h"
 #include "../../etc/shaders/include/froxel.h"
 
 /** Register the observers and the system that keep the shapes of the world in batches.

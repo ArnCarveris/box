@@ -9,6 +9,9 @@
 
 #include "gpu.h"
 #include "gpu_draw.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_water.h"
 
 #ifdef BOX_RENDER_WGPU
 

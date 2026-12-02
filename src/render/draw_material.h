@@ -8,6 +8,8 @@
 #define BOX_RENDER_DRAW_MATERIAL_H
 
 #include "draw.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
 
 /** Fill the conversion tables of the instance data, once per process.
  */

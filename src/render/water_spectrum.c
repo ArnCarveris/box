@@ -12,6 +12,7 @@
  */
 
 #include "render.h"
+#include "packet_water.h"
 #include "water.h"
 #include <math.h>
 #include <string.h>

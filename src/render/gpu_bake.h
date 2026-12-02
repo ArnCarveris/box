@@ -8,6 +8,7 @@
 #define BOX_RENDER_GPU_BAKE_H
 
 #include "gpu_environment.h"
+#include "packet_probe.h"
 
 #ifdef BOX_RENDER_WGPU
 

@@ -12,6 +12,7 @@
 
 #include "gpu_water.h"
 #include "gpu_draw.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "gpu_texture.h"
 #include <math.h>

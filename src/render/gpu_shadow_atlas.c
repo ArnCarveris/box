@@ -9,6 +9,7 @@
 #include "gpu_shadow.h"
 #include "gpu_cull.h"
 #include "gpu_grass.h"
+#include "packet_light.h"
 
 #ifdef BOX_RENDER_WGPU
 

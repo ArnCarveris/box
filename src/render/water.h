@@ -7,6 +7,7 @@
 #define BOX_RENDER_WATER_H
 
 #include "render.h"
+#include "packet_water.h"
 
 /** Register the system that steps the fields of WaterRipples on the main thread: the water
  * frame of each field, its window, its steps and its sources, appended to the packet for the

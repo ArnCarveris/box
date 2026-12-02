@@ -5,6 +5,8 @@
  */
 
 #include "lights.h"
+#include "packet_light.h"
+#include "packet_transition.h"
 
 bool box_lights_list_transitions(
     const box_render_lights_t *l,

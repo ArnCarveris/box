@@ -6,6 +6,7 @@
  */
 
 #include "transitions.h"
+#include "packet_transition.h"
 
 _Static_assert(BOX_RENDER_TRANSITION_COMPONENTS <= 32, "a bit per component in node live");
 

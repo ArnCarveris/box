@@ -13,6 +13,8 @@
  */
 
 #include "gpu.h"
+#include "packet_atmosphere.h"
+#include "packet_light.h"
 #include "gpu_atmosphere.h"
 #include "gpu_texture.h"
 

@@ -17,6 +17,8 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_store.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
 #include "render_test.h"
 
 /** RGB PNG of 4 by 2 pixels, the albedo of a layer */

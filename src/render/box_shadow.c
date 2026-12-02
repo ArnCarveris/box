@@ -16,6 +16,7 @@
 #include "draw_box_shadow.h"
 #include "draw_material.h"
 #include "draw_transition.h"
+#include "packet_material.h"
 #include <math.h>
 #include <stddef.h>
 

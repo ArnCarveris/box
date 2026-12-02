@@ -10,6 +10,7 @@
 #include <string.h>
 #include "render.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "stats.h"
 

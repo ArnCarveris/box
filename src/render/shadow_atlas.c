@@ -8,6 +8,7 @@
  */
 
 #include "lights.h"
+#include "packet_light.h"
 #include "shadows.h"
 #include <math.h>
 #include <stdlib.h>

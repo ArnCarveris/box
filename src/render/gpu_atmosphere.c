@@ -9,6 +9,8 @@
  */
 
 #include "gpu_environment.h"
+#include "packet_atmosphere.h"
+#include "packet_effect.h"
 #include "gpu_atmosphere.h"
 #include "gpu_planar.h"
 #include "gpu_texture.h"

@@ -18,6 +18,8 @@
 #include "gpu_grass.h"
 #include "gpu_cull.h"
 #include "gpu_draw.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 #include "gpu_terrain.h"
 #include "gpu_texture.h"
 #include <math.h>

@@ -8,6 +8,7 @@
 #define BOX_RENDER_TRANSITIONS_H
 
 #include "draw.h"
+#include "packet_transition.h"
 
 /** Components a slot of the material table reads */
 #define BOX_TRANSITION_MASK_TABLE \

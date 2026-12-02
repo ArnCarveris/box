@@ -17,6 +17,7 @@
 #include "draw_material.h"
 #include "lights.h"
 #include "transitions.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 #include "spatial.h"
 

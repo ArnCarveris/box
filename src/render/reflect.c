@@ -14,6 +14,8 @@
 
 #include "reflect.h"
 #include "lights.h"
+#include "packet_light.h"
+#include "packet_probe.h"
 #include "stats.h"
 #include "../spatial/spatial.h"
 #include <float.h>

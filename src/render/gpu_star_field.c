@@ -12,6 +12,7 @@
  */
 
 #include "gpu.h"
+#include "packet_atmosphere.h"
 #include "gpu_atmosphere.h"
 
 #ifdef BOX_RENDER_WGPU

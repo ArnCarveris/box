@@ -7,6 +7,7 @@
 #define BOX_RENDER_DRAW_TEXT_H
 
 #include "draw.h"
+#include "packet_material.h"
 
 /** Get the material components the glyphs of a Text are written from.
  *

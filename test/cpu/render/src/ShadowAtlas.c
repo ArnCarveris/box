@@ -14,6 +14,7 @@
 #include "bake.h"
 #include "particles.h"
 #include "lights.h"
+#include "packet_light.h"
 #include "render_test.h"
 #include "shadows.h"
 

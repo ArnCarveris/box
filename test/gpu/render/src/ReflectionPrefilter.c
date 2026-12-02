@@ -8,6 +8,7 @@
 #include <math.h>
 #include "render.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
 
 /** E_00 of a uniform radiance of 1: pi times the integral of Y_00, 2 sqrt(pi) */

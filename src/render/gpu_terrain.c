@@ -14,6 +14,8 @@
  */
 
 #include "gpu.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
 #include "gpu_cull.h"
 #include "preprocess.h"
 #include "../terrain/terrain.h"

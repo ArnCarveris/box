@@ -11,6 +11,7 @@
 #include <stdlib.h>
 #include "environment.h"
 #include "bake.h"
+#include "packet_probe.h"
 #include "render_test.h"
 
 /** Frames a wait renders at most */

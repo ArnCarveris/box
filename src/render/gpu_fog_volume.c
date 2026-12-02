@@ -13,6 +13,7 @@
  */
 
 #include "gpu.h"
+#include "packet_atmosphere.h"
 #include "gpu_effects.h"
 #include "gpu_fog_volume.h"
 #include "gpu_history.h"

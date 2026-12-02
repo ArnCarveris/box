@@ -7,6 +7,7 @@
  */
 
 #include "render.h"
+#include "packet_terrain.h"
 #include "wind.h"
 #include "../grass/grass.h"
 #include "../terrain/terrain.h"

@@ -7,6 +7,7 @@
 #define BOX_RENDER_GPU_TERRAIN_H
 
 #include "gpu.h"
+#include "packet_texture_graph.h"
 
 #ifdef BOX_RENDER_WGPU
 

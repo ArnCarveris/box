@@ -14,6 +14,7 @@
 #include "draw_mover.h"
 #include "draw_order.h"
 #include "draw_store.h"
+#include "packet_light.h"
 
 /** The card of an instance: its slot in the card batch of its impostor */
 typedef struct box_draw_card_t {

@@ -14,6 +14,8 @@
 
 #include "environment.h"
 #include "lights.h"
+#include "packet_atmosphere.h"
+#include "packet_light.h"
 #include "atmosphere.h"
 #include "shadows.h"
 #include "../atmosphere/atmosphere.h"

@@ -5,6 +5,15 @@
 
 #include "render.h"
 #include "particles.h"
+#include "packet_atmosphere.h"
+#include "packet_effect.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_probe.h"
+#include "packet_terrain.h"
+#include "packet_texture_graph.h"
+#include "packet_transition.h"
+#include "packet_water.h"
 #include <stddef.h>
 #include <string.h>
 

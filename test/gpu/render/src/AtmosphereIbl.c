@@ -16,6 +16,7 @@
 #include "bake.h"
 #include "lights.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
 
 #define STB_IMAGE_IMPLEMENTATION

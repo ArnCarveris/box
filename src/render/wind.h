@@ -7,6 +7,8 @@
 #define BOX_RENDER_WIND_H
 
 #include "render.h"
+#include "packet_material.h"
+#include "packet_terrain.h"
 
 /** Resolve the values of a Wind: the direction normalized ({1, 0} when zero or not finite), the
  * speed 0 when negative or not finite, the gust clamped to 0..1, the gust scale at least

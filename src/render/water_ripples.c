@@ -14,6 +14,7 @@
  */
 
 #include "render.h"
+#include "packet_water.h"
 #include "water.h"
 #include "../geometry/mesh_cache.h"
 #include <math.h>

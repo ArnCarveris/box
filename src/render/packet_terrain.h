@@ -1,0 +1,179 @@
+/**
+ * @file render/packet_terrain.h
+ * @brief Packet records of the terrains and their grass.
+ */
+
+#ifndef BOX_RENDER_PACKET_TERRAIN_H
+#define BOX_RENDER_PACKET_TERRAIN_H
+
+#include "render_packet.h"
+
+/** Copy of the heights of a tile of a Terrain into its slot of the surface assets of its grid
+ * mesh, which the vertex stages of the tile read (terrain.wgsl), and of its masks into the mask
+ * atlas of the grid mesh, which the fragment stages of a terrain TextureBlend read.
+ *
+ * The backend copies the R32Float image of the texture into the slot when the image changed since
+ * it last copied it there, after the texture graphs evaluated and before the views render. A
+ * slot holds the rows of the image, each aligned to 256 bytes (box_terrain_row_bytes), and
+ * after them the rows of the rough heights as long; the assets grow to hold the highest slot,
+ * which copies every slot again.
+ *
+ * The RGBA8 masks of slot s go to the cell s of the atlas, s % columns across and s / columns
+ * down, a cell twice as wide as the masks image: the masks at its left, the coarse masks in the
+ * top left corner of its right half. The atlas grows by rows as the assets do.
+ */
+typedef struct box_render_terrain_height_t {
+    uint32_t mesh;          /**< Handle of the grid mesh of the tile */
+    uint32_t slot;          /**< Slot of the tile */
+    uint32_t texture;       /**< Handle of the texture with the heights of the tile */
+    uint32_t rough;         /**< Handle of the texture with the heights of the next coarser
+                             *   level at every second texel */
+    uint32_t masks;         /**< Handle of the texture with the masks of the tile, 0 for none */
+    uint32_t coarse;        /**< Handle of the texture with the masks of the next coarser level
+                             *   at every second texel, 0 for none */
+} box_render_terrain_height_t;
+
+/** A tile of a Terrain whose material the backend bakes into the bake atlas of its grid mesh:
+ * the albedo, normal, roughness, metallic and occlusion of its TextureBlend and TextureLayers,
+ * with the light of the sun that the heights of the terrain let through and their ambient
+ * occlusion, in a cell of the tile and a cell of half its texels for the next coarser level.
+ *
+ * The backend bakes a tile when its heights or masks, its material or the sun changed since it
+ * baked it, after the heights are copied and before the views render, by drawing the tile with
+ * the bake entry points of the forward pipeline of its batch.
+ */
+typedef struct box_render_terrain_bake_t {
+    uint32_t mesh;          /**< Handle of the grid mesh of the tile */
+    uint32_t slot;          /**< Slot of the tile: its heights, masks and bake cell */
+    int32_t batch;          /**< Index of the batch record of the tile in the packet */
+    uint32_t instance;      /**< Slot of the tile in the instance page of the batch */
+    int32_t index;          /**< Index of the terrain index of its terrain in terrain_indices */
+    int32_t level;          /**< Level of detail of the tile */
+    int32_t ix;             /**< Column of the tile in the grid of its level */
+    int32_t iz;             /**< Row of the tile in the grid of its level */
+} box_render_terrain_bake_t;
+
+/** The tiles of a Terrain that draw, which a bake reads the heights of beyond its own tile.
+ *
+ * The records are uint32_t in the packet data: the levels, the edge of a tile of level 0 in
+ * meters (f32 bits) and two zero words; then per level the column and row of its first cell
+ * (i32), its columns | rows << 16 and the word offset of its cells from the first record; then
+ * the cells, the slot of the tile plus one, 0 where no tile of the level draws. */
+typedef struct box_render_terrain_index_t {
+    ecs_entity_t terrain;   /**< The terrain entity */
+    uint32_t data;          /**< Offset of the records in the packet data */
+    uint32_t count;         /**< uint32_t of the records */
+} box_render_terrain_index_t;
+
+/** Levels of detail a sampled terrain indexes at most (BOX_TERRAIN_LEVELS) */
+#define BOX_RENDER_TERRAIN_LEVELS (16)
+
+/** Foci of a sampled terrain at most (BOX_TERRAIN_FOCI) */
+#define BOX_RENDER_TERRAIN_FOCI (8)
+
+/** A Terrain with TerrainSampled, whose tiles that draw the compute and vertex stages read by
+ * world position (terrain_sample.wgsl).
+ *
+ * The grid holds a window of cells by cells per level, the finest first, rows from -z, a cell per
+ * tile of the level from the tile first; each cell the slot of the tile of its node that draws
+ * plus one, 0 where none does. The backend binds the cells, the surface assets and the mask atlas
+ * of the grid mesh of the tiles, filled by the terrain_heights of the same packet. */
+typedef struct box_render_terrain_sample_t {
+    ecs_entity_t terrain;   /**< The terrain entity, the key of its bindings in the backend */
+    uint32_t mesh;          /**< Handle of the grid mesh of the tiles, 0 before one draws */
+    uint32_t grid;          /**< Data offset of the cells, levels * cells * cells uint32_t */
+    int32_t levels;         /**< Levels of detail, 0 when nothing is indexed yet */
+    int32_t cells;          /**< Cells along an edge of the window of a level */
+    int32_t resolution;     /**< Vertices along an edge of a tile */
+    int32_t focus_count;    /**< Foci in foci */
+    bool masks;             /**< The tiles have masks in the mask atlas of the mesh */
+    double origin[3];       /**< Absolute position of the frame of the terrain */
+    double tile_size;       /**< Edge of a tile of level 0 in meters */
+    double extent;          /**< Half size of a bounded terrain, 0 unbounded */
+    double foci[BOX_RENDER_TERRAIN_FOCI][2]; /**< Foci the tiles morph around in the frame of
+                             *   the terrain, x and z */
+    int32_t first[BOX_RENDER_TERRAIN_LEVELS][2]; /**< Column and row of the tile of the first
+                             *   cell of each level */
+    float morph[BOX_RENDER_TERRAIN_LEVELS][2]; /**< Distances of the nearest focus from the
+                             *   center of a tile of each level where its morph starts and ends */
+} box_render_terrain_sample_t;
+
+/** A Grass whose blades the GPU backend places around the camera of each lit view of its scene
+ * and draws (gpu_grass.c), with its defaults resolved (box_grass_resolve) and its colors
+ * linear. Positions and heights are relative to the render origin of the packet. */
+typedef struct box_render_grass_t {
+    ecs_entity_t grass;     /**< The Grass entity, the key of its buffers in the backend */
+    ecs_entity_t terrain;   /**< Terrain with TerrainSampled it grows on, 0 for the plane */
+    ecs_entity_t scene;     /**< Scene of the Grass entity, 0 for the default scene */
+    float plane;            /**< Y of the plane of a Grass without a terrain */
+    float ground[2];        /**< Lowest and highest y of the ground the blades stand on */
+    int32_t mask;           /**< Mask channel that weighs the density, -1 for none */
+    float density;          /**< Blades per square meter */
+    float height[2];        /**< Shortest and tallest blade */
+    float fold;             /**< Height below which blades fold into a V, 0 for none */
+    float width[2];         /**< Narrowest and widest blade */
+    float base[3];          /**< Linear color at the base */
+    float tip[3];           /**< Linear color at the tip */
+    float clump[2];         /**< Distance between the clumps and how strongly blades follow
+                             *   their clump */
+    float variation;        /**< How much color and height vary over the world */
+    float lod[3];           /**< Distances where levels 0 and 1 end and the blades end */
+    uint32_t seed;          /**< Seed of the hash of the cells */
+    float shadow;           /**< Distance from the camera within which the blades cast shadows,
+                             *   0 for none */
+    bool shadow_lights;     /**< The blades cast into the spot and point light tiles too */
+} box_render_grass_t;
+
+/** The far field of a Grass as the fragments of the tiles of its Terrain shade it (the grass_*
+ * of BlendUniforms in blend.wgsl, terrain_grass of terrain.wgsl), all zero for a terrain without
+ * a Grass: beyond its blades the terrain takes the colors, the variation and the waves of the
+ * wind of the grass where its mask channel has density. 112 bytes. */
+typedef struct box_render_grass_far_t {
+    float base[4];          /**< Linear color at the base of the blades, then the variation over
+                             *   the world */
+    float tip[4];           /**< Linear color at the tip of the blades, then the share of the
+                             *   ground the blades cover seen from straight above, 0 to 1 */
+    float range[4];         /**< Distances from the camera where the far field starts to fade
+                             *   in and where it is full, where the blades end, then the tallest
+                             *   blade */
+    float wind_field[4];    /**< Normalized world X and Z the Wind blows toward, wrapped local X
+                             *   and Z offset of its gust field (GrassWind.field) */
+    float wind_strength[4]; /**< Speed, gust, 1 over the gust scale and phase of the sway of the
+                             *   Wind (GrassWind.strength) */
+    float wind_time[4];     /**< Phase of the swing of the blades, then 0 (GrassWind.time) */
+    uint32_t config[4];     /**< Mask channel plus one, 0 for none; 1 when the terrain has a
+                             *   Grass; then 0 */
+} box_render_grass_far_t;
+
+/** Share of the distance where the blades of a Grass end at which its far field is full, where
+ * the blades start to shrink away (GrassParams.lod.w of grass.wgsl) */
+#define BOX_RENDER_GRASS_FAR_FULL (0.85f)
+
+/** Area of the ground a blade covers seen from above, in units of its width times its height,
+ * which with the density gives the share of the ground a field covers from above */
+#define BOX_RENDER_GRASS_FAR_AREA (1.5f)
+
+/** Least and most share of the ground a far field covers from above */
+#define BOX_RENDER_GRASS_FAR_COVER_MIN (0.2f)
+
+/** Share of the shadow distance of a Grass at which the blades that cast start to shrink away,
+ * while the darkening of the roots of the blades in the view grows back */
+#define BOX_RENDER_GRASS_SHADOW_FADE (0.4f)
+
+/** Share of the shadow distance of a Grass within which the blades cast with 3 segments, beyond
+ * it as a single triangle */
+#define BOX_RENDER_GRASS_SHADOW_LOD (0.5f)
+
+/** Factor of the length along the light at which the shadow of the tallest blade of a Grass
+ * reaches the ground, for the ground that falls away from the blades */
+#define BOX_RENDER_GRASS_SHADOW_SLACK (2.0f)
+
+/** Least height of the light over the horizon, the sine of its angle, the reach of the shadows
+ * of the blades is measured with */
+#define BOX_RENDER_GRASS_SHADOW_LOW (0.05f)
+
+/** Turns per second of the wind clock (WindStatus.clock) of the phase of the swing of the clumps
+ * of a Grass, whose blades flutter at whole multiples of it (GrassWind.time of grass_wind.wgsl) */
+#define BOX_RENDER_GRASS_WIND_RATE (0.5)
+
+#endif

@@ -10,6 +10,7 @@
  */
 
 #include "render.h"
+#include "packet_effect.h"
 #include "effects.h"
 #include "../texture/texture.h"
 

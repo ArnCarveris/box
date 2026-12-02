@@ -13,6 +13,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "draw_store.h"
+#include "packet_material.h"
 #include "render_test.h"
 #include "stats.h"
 

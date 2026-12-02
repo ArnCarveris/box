@@ -8,6 +8,7 @@
 #define BOX_RENDER_ATMOSPHERE_H
 
 #include "render.h"
+#include "packet_atmosphere.h"
 
 /** Create the fog volume extract, which gives every lit view with LightSettings.fog_volumes the
  * FogVolumes of the scene of its camera that may be in its frustum and the FogVolumeUnbounded

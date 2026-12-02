@@ -10,6 +10,7 @@
 
 #include "render.h"
 #include "reflect.h"
+#include "packet_material.h"
 #include <math.h>
 
 /** Aspect ratio the frustum of a camera that follows its surface is assumed to have at most

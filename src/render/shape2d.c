@@ -5,6 +5,7 @@
 
 #include "draw.h"
 #include "draw_text.h"
+#include "packet_material.h"
 #include <math.h>
 
 /** Half float bits of the linear light of every display encoded channel value */

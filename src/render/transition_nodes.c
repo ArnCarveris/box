@@ -10,6 +10,7 @@
  */
 
 #include "transitions.h"
+#include "packet_transition.h"
 
 ECS_COMPONENT_DECLARE(TransitionNode);
 

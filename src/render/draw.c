@@ -20,6 +20,10 @@
 #include "draw_order.h"
 #include "draw_store.h"
 #include "draw_text.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
+#include "packet_water.h"
 #include "stats.h"
 #include "../terrain/terrain.h"
 

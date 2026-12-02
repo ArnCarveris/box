@@ -8,6 +8,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "packet_water.h"
 #include "render_test.h"
 #include "water.h"
 #include <math.h>

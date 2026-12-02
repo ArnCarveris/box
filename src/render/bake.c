@@ -13,6 +13,7 @@
 
 #include "bake.h"
 #include "lights.h"
+#include "packet_probe.h"
 #include "stats.h"
 #include "../spatial/spatial.h"
 #include "../geometry/mesh_cache.h"

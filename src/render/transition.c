@@ -15,6 +15,9 @@
 #include "draw_transition.h"
 #include "lights.h"
 #include "transitions.h"
+#include "packet_light.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include <stddef.h>
 #include <math.h>
 

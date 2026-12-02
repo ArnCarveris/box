@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "atmosphere.h"
 
 /** Largest difference of a transmittance read from the LUT and the CPU transmittance */

@@ -13,6 +13,7 @@
  */
 
 #include "draw.h"
+#include "packet_material.h"
 #include "wind.h"
 #include <math.h>
 

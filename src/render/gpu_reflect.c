@@ -13,6 +13,7 @@
 #include "gpu.h"
 #include "gpu_bake.h"
 #include "gpu_draw.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "gpu_texture.h"
 

@@ -11,6 +11,7 @@
 #define BOX_RENDER_GPU_CULL_H
 
 #include "gpu.h"
+#include "packet_light.h"
 
 #ifdef BOX_RENDER_WGPU
 

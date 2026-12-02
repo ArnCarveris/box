@@ -8,6 +8,7 @@
 #define BOX_RENDER_ENVIRONMENT_H
 
 #include "render.h"
+#include "packet_probe.h"
 
 /** Description of a BOX_RENDER_ENVIRONMENT create or update.
  *

@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "render_test.h"
 #include "atmosphere.h"
 

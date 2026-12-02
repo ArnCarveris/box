@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "packet_probe.h"
 #include "render_test.h"
 
 /** Sloan's real SH basis up to band 2, as basis() of etc/shaders/bake_sh.wgsl.

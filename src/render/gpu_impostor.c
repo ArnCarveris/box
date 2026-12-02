@@ -9,6 +9,7 @@
  */
 
 #include "gpu.h"
+#include "packet_probe.h"
 #include "gpu_impostor.h"
 #include "gpu_texture.h"
 

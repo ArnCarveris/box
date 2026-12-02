@@ -8,6 +8,7 @@
 #define BOX_RENDER_SHADOWS_H
 
 #include "render.h"
+#include "packet_light.h"
 
 /** Get the offset a LightCookie moves its pattern by at a time: its offset plus its velocity
  * times the time, computed in double precision and wrapped to [0, size) on each axis.

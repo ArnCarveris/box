@@ -16,6 +16,8 @@
 #include "draw_material.h"
 #include "draw_mover.h"
 #include "draw_water.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include <math.h>
 
 /** Slot of the default material */

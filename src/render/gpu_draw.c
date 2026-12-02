@@ -17,6 +17,8 @@
 #include "gpu_cull.h"
 #include "gpu_debug.h"
 #include "gpu_draw.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include "gpu_effects.h"
 #include "gpu_fog_volume.h"
 #include "gpu_grass.h"

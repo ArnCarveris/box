@@ -25,6 +25,7 @@
 #include "render.h"
 #include "atmosphere.h"
 #include "reflect.h"
+#include "packet_probe.h"
 #include "render_test.h"
 
 #define STB_IMAGE_IMPLEMENTATION

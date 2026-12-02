@@ -8,6 +8,8 @@
 #define BOX_RENDER_TEST_H
 
 #include "render.h"
+#include "packet_probe.h"
+#include "packet_texture_graph.h"
 
 /** Backend that renders nothing and records what it received, installed by tests */
 typedef struct box_render_null_t {

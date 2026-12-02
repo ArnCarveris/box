@@ -8,6 +8,8 @@
 #define BOX_RENDER_GPU_GRASS_H
 
 #include "gpu.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 
 #ifdef BOX_RENDER_WGPU
 

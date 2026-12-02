@@ -18,6 +18,8 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include "transition_test.h"
 
 /** Difference a patched alpha or color may have from the expected one */

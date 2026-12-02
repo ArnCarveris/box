@@ -10,6 +10,7 @@
 
 #include "gpu.h"
 #include "../render/render.h"
+#include "../render/packet_atmosphere.h"
 #include "../render/stats.h"
 #include "../app/clock.h"
 

@@ -15,6 +15,7 @@
 #include "atmosphere.h"
 #include "shadows.h"
 #include "transitions.h"
+#include "packet_light.h"
 #include <float.h>
 #include <math.h>
 

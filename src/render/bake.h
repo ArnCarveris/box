@@ -8,6 +8,8 @@
 #define BOX_RENDER_BAKE_H
 
 #include "probe_scenes.h"
+#include "packet_light.h"
+#include "packet_probe.h"
 #include "../geometry/mesh_cache.h"
 
 /** Bounces a bake may have at most, as the range of Godot's LightmapGI */

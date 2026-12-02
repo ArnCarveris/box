@@ -9,6 +9,7 @@
 #define BOX_RENDER_BACKEND_H
 
 #include "render_packet.h"
+#include "packet_atmosphere.h"
 
 /** Packets in a row without staged copies after which the GPU backend releases the staging
  * buffer of the copies, and the packets after which it shrinks that buffer to what the largest

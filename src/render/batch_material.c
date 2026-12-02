@@ -12,6 +12,10 @@
 #include "draw_text.h"
 #include "draw_water.h"
 #include "transitions.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
+#include "packet_transition.h"
+#include "packet_water.h"
 #include "wind.h"
 #include "../terrain/terrain.h"
 #include <math.h>

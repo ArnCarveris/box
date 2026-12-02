@@ -20,6 +20,8 @@
 #include "draw_text.h"
 #include "draw_transition.h"
 #include "draw_water.h"
+#include "packet_material.h"
+#include "packet_transition.h"
 #include <string.h>
 
 ECS_TAG_DECLARE(TransitionTransform);

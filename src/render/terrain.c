@@ -17,6 +17,8 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "draw_mover.h"
+#include "packet_material.h"
+#include "packet_terrain.h"
 #include <math.h>
 
 /** A terrain with TerrainSampled as it was last appended to a packet */

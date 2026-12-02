@@ -15,6 +15,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
+#include "packet_probe.h"
 #include "render_test.h"
 #include "spatial.h"
 #include <string.h>

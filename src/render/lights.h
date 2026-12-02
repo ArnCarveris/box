@@ -8,6 +8,8 @@
 #define BOX_RENDER_LIGHTS_H
 
 #include "bake.h"
+#include "packet_light.h"
+#include "packet_transition.h"
 #include "../atmosphere/atmosphere.h"
 
 /** Smallest range a light record of a transition writes, as a range of 0 is a directional

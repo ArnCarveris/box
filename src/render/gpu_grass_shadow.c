@@ -11,6 +11,8 @@
  */
 
 #include "gpu.h"
+#include "packet_light.h"
+#include "packet_terrain.h"
 #include "wind.h"
 #include "gpu_grass.h"
 #include <math.h>

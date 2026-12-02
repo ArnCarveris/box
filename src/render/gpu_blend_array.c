@@ -8,6 +8,7 @@
  */
 
 #include "gpu.h"
+#include "packet_texture_graph.h"
 #include "gpu_texture_blend.h"
 #include "gpu_texture.h"
 

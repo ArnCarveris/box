@@ -14,6 +14,7 @@
 #include "gpu_environment.h"
 #include "gpu_bake.h"
 #include "gpu_draw.h"
+#include "packet_probe.h"
 #include "gpu_texture.h"
 #include <math.h>
 

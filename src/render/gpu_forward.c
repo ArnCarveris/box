@@ -8,6 +8,9 @@
 
 #include "gpu_forward.h"
 #include "gpu_draw.h"
+#include "packet_material.h"
+#include "packet_texture_graph.h"
+#include "packet_water.h"
 #include "gpu_material.h"
 #include "gpu_planar.h"
 #include <math.h>

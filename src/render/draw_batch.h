@@ -8,6 +8,7 @@
 #define BOX_RENDER_DRAW_BATCH_H
 
 #include "draw.h"
+#include "packet_material.h"
 
 /** Get a batch by index.
  *

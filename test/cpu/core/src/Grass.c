@@ -8,6 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
+#include "packet_terrain.h"
 #include "wind.h"
 #include "grass.h"
 

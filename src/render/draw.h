@@ -15,6 +15,9 @@
 #define BOX_RENDER_DRAW_H
 
 #include "render.h"
+#include "packet_transition.h"
+#include "packet_material.h"
+#include "packet_water.h"
 #include "stats.h"
 #include "../geometry/shape2d.h"
 #include "../texture/texture.h"

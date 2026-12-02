@@ -10,6 +10,7 @@
 #include <string.h>
 #include "texture.h"
 #include "render.h"
+#include "packet_texture_graph.h"
 #include "render_test.h"
 
 /** Create a headless world.

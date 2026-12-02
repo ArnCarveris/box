@@ -11,6 +11,7 @@
  */
 
 #include "render.h"
+#include "packet_atmosphere.h"
 #include "atmosphere.h"
 #include <math.h>
 #include <stdlib.h>

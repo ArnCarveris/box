@@ -7,6 +7,7 @@
 #define BOX_RENDER_GPU_EFFECTS_H
 
 #include "gpu.h"
+#include "packet_effect.h"
 #include "gpu_fog_volume.h"
 
 #ifdef BOX_RENDER_WGPU

@@ -11,6 +11,7 @@
  */
 
 #include "gpu.h"
+#include "packet_light.h"
 #include "gpu_cull.h"
 #include "gpu_shadow.h"
 #include "shadows.h"

@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include "render.h"
 #include "lights.h"
+#include "packet_light.h"
 
 #define STB_IMAGE_IMPLEMENTATION
 #define STB_IMAGE_STATIC
