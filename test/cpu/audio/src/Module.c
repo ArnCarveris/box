@@ -746,3 +746,66 @@ void Module_component_defaults(void) {
 
     ecs_fini(world);
 }
+
+void Module_member_ranges(void) {
+    // audio/module
+    ecs_world_t *world = audio_world();
+    ecs_entity_t threshold = ecs_lookup_child(world, ecs_id(Compressor), "threshold");
+    ecs_entity_t frequency = ecs_lookup_child(world, ecs_id(AudioEqBand), "frequency");
+    ecs_entity_t depth = ecs_lookup_child(world, ecs_id(Chorus), "depth");
+    ecs_entity_t stages = ecs_lookup_child(world, ecs_id(Phaser), "stages");
+    ecs_entity_t steps = ecs_lookup_child(world, ecs_id(PatternGate), "steps");
+    ecs_entity_t sync = ecs_lookup_child(world, ecs_id(Delay), "sync");
+    ecs_entity_t ping_pong = ecs_lookup_child(world, ecs_id(Delay), "ping_pong");
+    ecs_entity_t mode = ecs_lookup_child(world, ecs_id(Saturator), "mode");
+    test_assert(threshold && frequency && depth && stages && steps && sync && ping_pong && mode);
+
+    const EcsMemberRanges *r = ecs_get(world, threshold, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN);
+    test_flt(r->value.max, 0);
+    test_uint(ecs_get(world, threshold, EcsMember)->unit, EcsDeciBel);
+
+    r = ecs_get(world, frequency, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_EQ_FREQUENCY_MIN);
+    test_flt(r->value.max, BOX_AUDIO_EQ_NYQUIST * 48000.0f);
+    test_uint(ecs_get(world, frequency, EcsMember)->unit, EcsHertz);
+
+    r = ecs_get(world, depth, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_CHORUS_DEPTH_MAX);
+    test_uint(ecs_get(world, depth, EcsMember)->unit, EcsMilliSeconds);
+
+    r = ecs_get(world, stages, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, BOX_AUDIO_PHASER_STAGES_MIN);
+    test_flt(r->value.max, BOX_AUDIO_PHASER_STAGES_MAX);
+    test_uint(ecs_get(world, stages, EcsMember)->unit, 0);
+
+    r = ecs_get(world, steps, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.min, 0);
+    test_flt(r->value.max, 1);
+
+    r = ecs_get(world, sync, EcsMemberRanges);
+    test_assert(r != NULL);
+    test_flt(r->value.max, BOX_AUDIO_DELAY_MAX * BOX_AUDIO_TEMPO_MAX / 60.0f);
+
+    test_assert(!ecs_has(world, ping_pong, EcsMemberRanges));
+    test_assert(!ecs_has(world, mode, EcsMemberRanges));
+
+    const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
+    const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
+    int32_t i, found = 0;
+    for (i = 0; i < ecs_vec_count(&st->members); i ++) {
+        if (members[i].member == threshold) {
+            test_flt(members[i].range.min, BOX_AUDIO_COMPRESSOR_THRESHOLD_MIN);
+            test_uint(members[i].unit, EcsDeciBel);
+            found ++;
+        }
+    }
+    test_int(found, 1);
+
+    ecs_fini(world);
+}

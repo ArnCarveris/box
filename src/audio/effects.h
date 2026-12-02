@@ -9,6 +9,7 @@
 
 #include <box.h>
 #include "output.h"
+#include "members.h"
 
 typedef struct box_audio_module_t box_audio_module_t;
 
@@ -24,6 +25,7 @@ typedef struct box_audio_effect_param_desc_t {
     uint16_t offset;      /**< Offset of the member in the component */
     uint8_t value;        /**< A box_audio_effect_value_t */
     bool frequency;       /**< It is a frequency, which AudioModOctaves applies to */
+    uint8_t unit;         /**< Unit of the member, a box_audio_unit_t */
 } box_audio_effect_param_desc_t;
 
 /** An effect component: its kind in the core and the member of each of its parameters */
@@ -151,7 +153,9 @@ uint32_t box_audio_module_effect_params(
     const void *ptr,
     float *params);
 
-/** Create the observer that keeps the effect component and kind of AudioEffectState.
+/** Create the observer that keeps the effect component and kind of AudioEffectState, and set
+ * the range and unit of each member of the effect components from the param of the core it
+ * is copied to.
  *
  * @param world The world
  */

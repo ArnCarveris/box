@@ -1153,6 +1153,7 @@ void BoxAudioImport(
     ECS_IMPORT(world, BoxJobs);
     ECS_IMPORT(world, BoxCurve);
     ECS_IMPORT(world, BoxCommand);
+    ECS_IMPORT(world, FlecsUnits);
 
     ecs_set_name_prefix(world, "Audio");
 

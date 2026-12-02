@@ -494,14 +494,50 @@ void box_audio_effect_decode(
     }
 }
 
+/** Get the sample rate an effect of a kind is sized and ranged for.
+ *
+ * @param sample_rate Frames per second of the core
+ * @return The rate, 48000 when it is not positive or out of range
+ */
+static float box_audio_effect_rate(
+    float sample_rate)
+{
+    return sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
+}
+
 int32_t box_audio_effect_floats(
     uint32_t kind,
     float sample_rate)
 {
     const box_audio_effect_def_t *k = box_audio_effect_kind(kind);
-    float rate = sample_rate > 0 && sample_rate < 1e7f ? sample_rate : 48000.0f;
 
-    return k->floats ? k->floats(rate) : 0;
+    return k->floats ? k->floats(box_audio_effect_rate(sample_rate)) : 0;
+}
+
+bool box_audio_effect_param_range(
+    uint32_t kind,
+    int32_t param,
+    float sample_rate,
+    float *min,
+    float *max)
+{
+    const box_audio_effect_def_t *k = box_audio_effect_kind(kind);
+    const box_audio_effect_param_t *row = NULL;
+    bool result = false;
+    if (param < 0 || param >= k->param_count) {
+        goto done;
+    }
+
+    row = &k->params[param];
+    *min = row->min;
+    *max = row->max;
+    if (row->flags & BOX_AUDIO_EFFECT_PARAM_RATE) {
+        *max *= box_audio_effect_rate(sample_rate);
+    }
+
+    result = true;
+done:
+    return result;
 }
 
 /** Check whether the memory of an effect holds a kind.

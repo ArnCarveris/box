@@ -328,6 +328,23 @@ int32_t box_audio_effect_floats(
     uint32_t kind,
     float sample_rate);
 
+/** Get the range a param of a kind of effect is clamped to when its effect command decodes.
+ *
+ * @param kind A box_audio_effect_kind_t
+ * @param param Index of the param
+ * @param sample_rate Frames per second the max of a param that is a share of the sample rate
+ *   is for, 48000 when not positive
+ * @param min Out: the lowest value
+ * @param max Out: the highest value
+ * @return Whether the kind has the param
+ */
+bool box_audio_effect_param_range(
+    uint32_t kind,
+    int32_t param,
+    float sample_rate,
+    float *min,
+    float *max);
+
 /** Give an effect slot its memory, on the thread that renders, between renders.
  *
  * The memory is in the address space of the core and stays with the side that runs the core,
