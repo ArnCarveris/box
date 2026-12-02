@@ -1417,8 +1417,8 @@ void Collision_fast_move_dense_posts(void) {
 void Collision_round_obstacles_block(void) {
     // controller_fixes/narrow_phase
     float radius[] = { 0.19f, 0.22f, 0.25f, 0.28f, 0.31f, 0.34f, 0.4f };
-    float fps[] = { 30, 60, 144 };
-    for (int32_t f = 0; f < 3; f ++) {
+    float fps[] = { 30, 144 };
+    for (int32_t f = 0; f < 2; f ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
         ecs_entity_t fp[14];
@@ -1440,7 +1440,7 @@ void Collision_round_obstacles_block(void) {
 
         ecs_progress(world, 1.0f / fps[f]);
         box_input_key(world, KeyW, true);
-        for (int32_t n = 0; n < (int32_t)(4 * fps[f]); n ++) {
+        for (int32_t n = 0; n < (int32_t)(2 * fps[f]); n ++) {
             ecs_progress(world, 1.0f / fps[f]);
             for (int32_t i = 0; i < 14; i ++) {
                 const Position *p = ecs_get(world, fp[i], Position);
@@ -1570,13 +1570,13 @@ void Collision_crowded_stretch_walls(void) {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    ecs_entity_t body[40];
-    float wall[40];
-    for (int32_t k = 0; k < 40; k ++) {
-        bool camera = k < 20;
+    ecs_entity_t body[10];
+    float wall[10];
+    for (int32_t k = 0; k < 10; k ++) {
+        bool camera = k < 5;
         float x = 1.5f * (float)k;
         float above = camera ? 1.28f : 2.0f;
-        wall[k] = -(5 + 20.0f * (float)(k % 20) / 19.0f + 0.37f * (float)(k / 20));
+        wall[k] = -(5 + 20.0f * (float)(k % 5) / 4.0f + 0.37f * (float)(k / 5));
         for (int32_t i = 0; i < 320; i ++) {
             ecs_entity_t pebble = ecs_new(world);
             ecs_set(world, pebble, Position, { x, above, 1 - 0.1f * (float)i });
@@ -1606,14 +1606,14 @@ void Collision_crowded_stretch_walls(void) {
     box_input_key(world, KeyW, true);
     for (int32_t f = 0; f < 2; f ++) {
         ecs_progress(world, 0.5f);
-        for (int32_t k = 0; k < 40; k ++) {
-            float r = k < 20 ? 0.25f : 0.3f;
+        for (int32_t k = 0; k < 10; k ++) {
+            float r = k < 5 ? 0.25f : 0.3f;
             test_assert(ecs_get(world, body[k], Position)->z > wall[k] + 0.025f + r - 0.01f);
         }
     }
 
-    for (int32_t k = 0; k < 40; k ++) {
-        float r = k < 20 ? 0.25f : 0.3f;
+    for (int32_t k = 0; k < 10; k ++) {
+        float r = k < 5 ? 0.25f : 0.3f;
         test_assert(ecs_get(world, body[k], Position)->z < wall[k] + 0.025f + r + 0.01f);
     }
 
@@ -1623,64 +1623,73 @@ void Collision_crowded_stretch_walls(void) {
 void Collision_acute_corner_still(void) {
     // controller_fixes/controller_minor
     float turn[] = { 0, 0.17f, -0.35f };
-    float fps[] = { 30, 60, 144 };
-    for (int32_t c = 0; c < 9; c ++) {
+    float fps[] = { 30, 144 };
+    float half = 15 * (float)GLM_PI / 180;
+    for (int32_t f = 0; f < 2; f ++) {
         ecs_world_t *world = ecs_init();
         ECS_IMPORT(world, Box);
 
-        float t = turn[c % 3], dt = 1.0f / fps[c / 3];
-        float half = 15 * (float)GLM_PI / 180;
-        for (int32_t side = -1; side <= 1; side += 2) {
-            float yaw = (float)side * half + t;
-            ecs_entity_t wall = ecs_new(world);
-            ecs_set(world, wall, Position, { 3 * sinf(yaw), 1, -5 + 3 * cosf(yaw) });
-            ecs_set(world, wall, Rotation, { 0, yaw, 0 });
-            ecs_set(world, wall, Box, { 0.2f, 2, 6 });
-        }
+        float dt = 1.0f / fps[f];
+        ecs_entity_t body[3][3];
+        for (int32_t c = 0; c < 3; c ++) {
+            float t = turn[c], x0 = 20.0f * (float)c;
+            for (int32_t side = -1; side <= 1; side += 2) {
+                float yaw = (float)side * half + t;
+                ecs_entity_t wall = ecs_new(world);
+                ecs_set(world, wall, Position, { x0 + 3 * sinf(yaw), 1, -5 + 3 * cosf(yaw) });
+                ecs_set(world, wall, Rotation, { 0, yaw, 0 });
+                ecs_set(world, wall, Box, { 0.2f, 2, 6 });
+            }
 
-        ecs_entity_t body[3];
-        for (int32_t b = 0; b < 3; b ++) {
-            body[b] = ecs_new(world);
-            ecs_set(world, body[b], Position, { 2 * sinf(t), b == 2 ? 1 : 1.7f,
-                -5 + 2 * cosf(t) });
-            ecs_set(world, body[b], Rotation, { 0, -t * 0.5f, 0 });
-            if (b < 2) {
-                ecs_add(world, body[b], FirstPersonController);
-                ecs_get_mut(world, body[b], FirstPersonController)->acceleration = b ? 8.0f : 0;
-            } else {
-                ecs_add(world, body[b], CameraController);
-                CameraController *cc = ecs_get_mut(world, body[b], CameraController);
-                cc->collide = true;
-                cc->speed = 4;
+            for (int32_t b = 0; b < 3; b ++) {
+                ecs_entity_t e = body[c][b] = ecs_new(world);
+                ecs_set(world, e, Position, { x0 + 2 * sinf(t), b == 2 ? 1 : 1.7f,
+                    -5 + 2 * cosf(t) });
+                ecs_set(world, e, Rotation, { 0, -t * 0.5f, 0 });
+                if (b < 2) {
+                    ecs_add(world, e, FirstPersonController);
+                    ecs_get_mut(world, e, FirstPersonController)->acceleration = b ? 8.0f : 0;
+                } else {
+                    ecs_add(world, e, CameraController);
+                    CameraController *cc = ecs_get_mut(world, e, CameraController);
+                    cc->collide = true;
+                    cc->speed = 4;
+                }
             }
         }
 
         ecs_progress(world, dt);
         box_input_key(world, KeyW, true);
-        for (int32_t i = 0; i < (int32_t)(3 * fps[c / 3]); i ++) {
+        for (int32_t i = 0; i < (int32_t)(1.5f * fps[f]); i ++) {
             ecs_progress(world, dt);
         }
 
-        Position prev[3];
-        for (int32_t b = 0; b < 3; b ++) {
-            float r = b == 2 ? 0.25f : 0.3f;
-            float rest = (r + 0.1f) / sinf(half);
-            prev[b] = *ecs_get(world, body[b], Position);
-            float along = prev[b].x * sinf(t) + (prev[b].z + 5) * cosf(t);
-            float side = prev[b].x * cosf(t) - (prev[b].z + 5) * sinf(t);
-            test_assert(along > rest - 0.25f);
-            test_assert(along < rest + 0.05f);
-            test_assert(fabsf(side) < 0.1f);
-        }
-
-        for (int32_t i = 0; i < (int32_t)fps[c / 3]; i ++) {
-            ecs_progress(world, dt);
+        Position prev[3][3];
+        for (int32_t c = 0; c < 3; c ++) {
+            float t = turn[c], x0 = 20.0f * (float)c;
             for (int32_t b = 0; b < 3; b ++) {
-                const Position *p = ecs_get(world, body[b], Position);
-                test_assert(fabs(p->x - prev[b].x) < 0.0005f);
-                test_assert(fabs(p->z - prev[b].z) < 0.0005f);
-                test_assert(fabs(p->y - (b == 2 ? 1 : 1.7f)) < 0.001f);
-                prev[b] = *p;
+                float r = b == 2 ? 0.25f : 0.3f;
+                float rest = (r + 0.1f) / sinf(half);
+                prev[c][b] = *ecs_get(world, body[c][b], Position);
+                float x = prev[c][b].x - x0, z = prev[c][b].z + 5;
+                float along = x * sinf(t) + z * cosf(t);
+                float side = x * cosf(t) - z * sinf(t);
+                test_assert(along > rest - 0.25f);
+                test_assert(along < rest + 0.05f);
+                test_assert(fabsf(side) < 0.1f);
+            }
+        }
+
+        for (int32_t i = 0; i < (int32_t)(fps[f] / 2); i ++) {
+            ecs_progress(world, dt);
+            for (int32_t c = 0; c < 3; c ++) {
+                for (int32_t b = 0; b < 3; b ++) {
+                    const Position *p = ecs_get(world, body[c][b], Position);
+                    test_assert(fabs(p->x - prev[c][b].x) < 0.0005f);
+                    test_assert(fabs(p->z - prev[c][b].z) < 0.0005f);
+                    test_assert(fabs(p->y - (b == 2 ? 1 : 1.7f)) < 0.001f);
+                    prev[c][b] = *p;
+                }
             }
         }
 

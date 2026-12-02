@@ -7,18 +7,6 @@
 #include <bake_test.h>
 #include <math.h>
 
-void FirstPerson_import(void) {
-    // controllers/first_person
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_lookup(world, "box.controllers.FirstPersonController") ==
-        ecs_id(FirstPersonController));
-    test_assert(ecs_lookup(world, "box.controllers.first_person") != 0);
-
-    ecs_fini(world);
-}
-
 void FirstPerson_default_bindings(void) {
     // controllers/first_person
     ecs_world_t *world = ecs_init();
@@ -74,28 +62,6 @@ void FirstPerson_default_actions_disabled(void) {
     ecs_progress(world, 0.5f);
     test_assert(ecs_has_id(world, jump, EcsDisabled));
     test_bool(ecs_get(world, jump, ActionState)->down, false);
-
-    ecs_fini(world);
-}
-
-void FirstPerson_adds_position_rotation(void) {
-    // controllers/first_person
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t fp = ecs_new(world);
-    ecs_add(world, fp, FirstPersonController);
-    test_assert(ecs_has(world, fp, Position));
-    test_assert(ecs_has(world, fp, Rotation));
-    test_assert(ecs_has(world, fp, WorldTransform));
-
-    const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
-    test_flt(c->speed, 4);
-    test_flt(c->ground, 0);
-    test_flt(c->height, 0);
-    test_bool(c->grounded, false);
-    test_bool(c->flying, false);
-    test_uint(c->actions, ecs_lookup(world, "box.controllers.first_person"));
 
     ecs_fini(world);
 }

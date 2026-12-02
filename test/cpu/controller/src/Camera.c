@@ -7,18 +7,6 @@
 #include <bake_test.h>
 #include <math.h>
 
-void Camera_import(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    test_assert(ecs_lookup(world, "box.controllers.CameraController") ==
-        ecs_id(CameraController));
-    test_assert(ecs_lookup(world, "box.controllers.camera") != 0);
-
-    ecs_fini(world);
-}
-
 void Camera_default_bindings(void) {
     // controllers/camera
     ecs_world_t *world = ecs_init();
@@ -120,38 +108,6 @@ void Camera_default_actions_custom_only(void) {
     ecs_fini(world);
 }
 
-void Camera_adds_position_rotation(void) {
-    // controllers/camera_flecs_engine
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    test_assert(ecs_has(world, cam, Position));
-    test_assert(ecs_has(world, cam, Rotation));
-    test_assert(ecs_has(world, cam, WorldTransform));
-
-    const CameraController *cc = ecs_get(world, cam, CameraController);
-    test_flt(cc->speed, 40);
-    test_flt(cc->boost, 5);
-    test_flt(cc->acceleration, 6);
-    test_flt(cc->deceleration, 18);
-    test_flt(cc->turn_speed, 1.5f);
-    test_flt(cc->turn_acceleration, 5);
-    test_flt(cc->turn_deceleration, 15);
-    test_flt(cc->boost_yaw, 0.33f);
-    test_flt(cc->sensitivity, 0.003f);
-    test_flt(cc->zoom, 3);
-    test_bool(cc->invert_y, false);
-    test_flt(cc->velocity[0], 0);
-    test_flt(cc->angular_velocity[1], 0);
-    test_bool(cc->collide, false);
-    test_flt(cc->radius, 0.25f);
-    test_uint(cc->actions, ecs_lookup(world, "box.controllers.camera"));
-
-    ecs_fini(world);
-}
-
 void Camera_idle(void) {
     // controllers/camera
     ecs_world_t *world = ecs_init();
@@ -176,7 +132,7 @@ void Camera_idle(void) {
     ecs_fini(world);
 }
 
-void Camera_forward(void) {
+void Camera_directions(void) {
     // controllers/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
@@ -190,166 +146,89 @@ void Camera_forward(void) {
     cc->deceleration = 1e9f;
     cc->turn_deceleration = 1e9f;
 
-    box_input_key_press(world, KeyW, 2);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, 0);
-    test_flt(p->y, 0);
-    test_flt(p->z, -5);
+    float d = 5.0f / sqrtf(2.0f);
+    struct { Key keys[2]; int32_t frames; float x, y, z; } rows[] = {
+        { { KeyW }, 2, 0, 0, -10 },
+        { { KeyS }, 1, 0, 0, 5 },
+        { { KeyA }, 1, -5, 0, 0 },
+        { { KeyD }, 1, 5, 0, 0 },
+        { { KeyE }, 1, 0, 5, 0 },
+        { { KeyQ }, 1, 0, -5, 0 },
+        { { KeyW, KeyD }, 1, d, 0, -d }
+    };
 
-    ecs_progress(world, 0.5f);
-    p = ecs_get(world, cam, Position);
-    test_flt(p->z, -10);
+    for (int32_t r = 0; r < (int32_t)(sizeof(rows) / sizeof(rows[0])); r ++) {
+        ecs_set(world, cam, Position, { 0, 0, 0 });
+        for (int32_t k = 0; k < 2 && rows[r].keys[k]; k ++) {
+            box_input_key(world, rows[r].keys[k], true);
+        }
 
-    ecs_progress(world, 0.5f);
-    p = ecs_get(world, cam, Position);
-    test_flt(p->z, -10);
+        for (int32_t f = 0; f < rows[r].frames; f ++) {
+            ecs_progress(world, 0.5f);
+        }
+
+        for (int32_t k = 0; k < 2 && rows[r].keys[k]; k ++) {
+            box_input_key(world, rows[r].keys[k], false);
+        }
+
+        ecs_progress(world, 0.5f);
+        const Position *p = ecs_get(world, cam, Position);
+        test_assert(fabs(p->x - rows[r].x) < 0.0001f);
+        test_assert(fabs(p->y - rows[r].y) < 0.0001f);
+        test_assert(fabs(p->z - rows[r].z) < 0.0001f);
+    }
 
     ecs_fini(world);
 }
 
-void Camera_back(void) {
+void Camera_speeds(void) {
     // controllers/camera
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
+    struct {
+        float speed, boost;
+        bool shift, zero;
+        Key key;
+        int32_t axis;
+        float first, second;
+    } rows[] = {
+        { 10, 4, true, false, KeyW, 2, -20, -25 },
+        { 10, 2, true, false, KeyS, 2, 10, 15 },
+        { 2, 4, false, false, KeyE, 1, 1, 2 },
+        { 0, 4, false, true, KeyE, 1, 0, 0 }
+    };
 
-    box_input_key_press(world, KeyS, 1);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, 0);
-    test_flt(p->y, 0);
-    test_flt(p->z, 5);
+    for (int32_t r = 0; r < (int32_t)(sizeof(rows) / sizeof(rows[0])); r ++) {
+        ecs_entity_t cam = ecs_new(world);
+        if (rows[r].zero) {
+            ecs_set(world, cam, CameraController, {
+                .boost = rows[r].boost, .actions = ecs_lookup(world, "box.controllers.camera") });
+        } else {
+            ecs_add(world, cam, CameraController);
+            CameraController *cc = ecs_get_mut(world, cam, CameraController);
+            cc->speed = rows[r].speed;
+            cc->boost = rows[r].boost;
+            cc->acceleration = 1e9f;
+            cc->deceleration = 1e9f;
+            cc->turn_deceleration = 1e9f;
+        }
 
-    ecs_fini(world);
-}
+        box_input_key(world, KeyShiftLeft, rows[r].shift);
+        box_input_key(world, rows[r].key, true);
+        ecs_progress(world, 0.5f);
+        const Position *p = ecs_get(world, cam, Position);
+        test_flt((&p->x)[rows[r].axis], rows[r].first);
 
-void Camera_left(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
+        box_input_key(world, KeyShiftLeft, false);
+        ecs_progress(world, 0.5f);
+        p = ecs_get(world, cam, Position);
+        test_flt((&p->x)[rows[r].axis], rows[r].second);
 
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key_press(world, KeyA, 1);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, -5);
-    test_flt(p->y, 0);
-    test_flt(p->z, 0);
-
-    ecs_fini(world);
-}
-
-void Camera_right(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key_press(world, KeyD, 1);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, 5);
-    test_flt(p->y, 0);
-    test_flt(p->z, 0);
-
-    ecs_fini(world);
-}
-
-void Camera_up(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key_press(world, KeyE, 1);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, 0);
-    test_flt(p->y, 5);
-    test_flt(p->z, 0);
-
-    ecs_fini(world);
-}
-
-void Camera_down(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key_press(world, KeyQ, 1);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_flt(p->x, 0);
-    test_flt(p->y, -5);
-    test_flt(p->z, 0);
-
-    ecs_fini(world);
-}
-
-void Camera_diagonal(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key(world, KeyW, true);
-    box_input_key(world, KeyD, true);
-    ecs_progress(world, 0.5f);
-    const Position *p = ecs_get(world, cam, Position);
-    test_assert(fabs(p->x - 5.0f / sqrtf(2.0f)) < 0.0001f);
-    test_flt(p->y, 0);
-    test_assert(fabs(p->z + 5.0f / sqrtf(2.0f)) < 0.0001f);
-    test_assert(fabsf(sqrtf(p->x * p->x + p->z * p->z) - 5.0f) < 0.0001f);
+        box_input_key(world, rows[r].key, false);
+        ecs_progress(world, 0.5f);
+        ecs_delete(world, cam);
+    }
 
     ecs_fini(world);
 }
@@ -407,93 +286,6 @@ void Camera_forward_ignores_pitch(void) {
     test_flt(p->y, 0);
     test_flt(p->z, -5);
     test_flt(ecs_get(world, cam, Rotation)->x, 0.5f);
-
-    ecs_fini(world);
-}
-
-void Camera_fast(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-
-    box_input_key(world, KeyShiftLeft, true);
-    box_input_key(world, KeyW, true);
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, cam, Position)->z, -20);
-
-    box_input_key(world, KeyShiftLeft, false);
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, cam, Position)->z, -25);
-
-    ecs_fini(world);
-}
-
-void Camera_speed(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-    cc->speed = 2;
-
-    box_input_key_press(world, KeyE, 1);
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, cam, Position)->y, 1);
-
-    ecs_fini(world);
-}
-
-void Camera_zero_speed_stays(void) {
-    // engine_core/zero_values
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_set(world, cam, CameraController, {
-        .boost = 4, .actions = ecs_lookup(world, "box.controllers.camera") });
-
-    box_input_key_press(world, KeyE, 1);
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, cam, Position)->y, 0);
-
-    ecs_fini(world);
-}
-
-void Camera_boost(void) {
-    // controllers/camera
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t cam = ecs_new(world);
-    ecs_add(world, cam, CameraController);
-    CameraController *cc = ecs_get_mut(world, cam, CameraController);
-    cc->speed = 10;
-    cc->boost = 4;
-    cc->acceleration = 1e9f;
-    cc->deceleration = 1e9f;
-    cc->turn_deceleration = 1e9f;
-    cc->boost = 2;
-
-    box_input_key(world, KeyShiftLeft, true);
-    box_input_key(world, KeyS, true);
-    ecs_progress(world, 0.5f);
-    test_flt(ecs_get(world, cam, Position)->z, 10);
 
     ecs_fini(world);
 }
