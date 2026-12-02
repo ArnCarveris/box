@@ -7,7 +7,8 @@
  * weapons, buildings, their animation and lights, drones, flora, placement, its preview, rocket.
  *
  * Gameplay systems match (OreGameState, Playing), the only pause. The look applies the render
- * quality tier in every state, in EcsPreStore; the particles play the effects of etc/particles.
+ * quality tier when it, a surface or the world view is set; the particles play the effects of
+ * etc/particles.
  * The stress test builds its base in EcsOnLoad, after the purge of the tile grid.
  */
 

@@ -594,19 +594,46 @@ static void OreRocketUpdate(
         }
     }
 
-    ore_rocket_commit(it->stage, rocket, &before);
+    if (rocket->pad != before.pad || rocket->phase != before.phase) {
+        ore_rocket_derive(it->world, rocket);
+    }
+
+    if (ecs_os_memcmp_t(&before, rocket, OreRocketState)) {
+        ecs_singleton_modified(it->stage, OreRocketState);
+    }
 }
 
-/** Outside of play nothing can be done to the rocket: clear what the UI offers.
+/** Derive the values of the rocket again when what they read changes outside of the functions
+ * that change the rocket: the inventory, and the game state, outside of which nothing can be
+ * done to the rocket.
  *
- * @param it Iterator with OreRocketState, while not playing
+ * @param it Iterator with the OreInventory singleton or the game state
  */
-static void OreRocketIdle(
+static void OreRocketDerive(
     ecs_iter_t *it)
 {
-    OreRocketState *rocket = ecs_field(it, OreRocketState, 0);
-    OreRocketState before = *rocket;
-    ore_rocket_commit(it->stage, rocket, &before);
+    OreRocketState *rocket = ecs_singleton_get_mut(it->world, OreRocketState);
+    OreRocketState before;
+    if (rocket) {
+        before = *rocket;
+        ore_rocket_commit(it->world, rocket, &before);
+    }
+}
+
+/** The clamps of the pad OreRocketFx tilted last, its context */
+typedef struct ore_rocket_clamped_t {
+    ecs_entity_t pad; /**< The pad */
+    bool flying;      /**< The clamps are tilted for the flight */
+} ore_rocket_clamped_t;
+
+/** Free the context of OreRocketFx.
+ *
+ * @param ctx The ore_rocket_clamped_t
+ */
+static void ore_rocket_clamped_free(
+    void *ctx)
+{
+    ecs_os_free(ctx);
 }
 
 /** Get the seconds of the flight: the ignition time elapsed, then the ignition time plus the
@@ -714,8 +741,10 @@ done:
  * Through the ignition and the ascent a FlameBurst and a SmokeBurst play at the bottom of the
  * rocket on the first frame and every cfg.launchFxInterval seconds of the flight after.
  *
+ * The clamps are only tilted when the pad or whether the rocket flies changes.
+ *
  * @param it Iterator over the rocket model with its Rotation, with OreRocketState, OreRocketKit
- * and OreClock, while playing
+ * and OreClock, while playing; its context is the ore_rocket_clamped_t
  */
 static void OreRocketFx(
     ecs_iter_t *it)
@@ -724,6 +753,7 @@ static void OreRocketFx(
     const OreRocketState *rocket = ecs_field(it, OreRocketState, 2);
     const OreRocketKit *kit = ecs_field(it, OreRocketKit, 3);
     const OreClock *clock = ecs_field(it, OreClock, 4);
+    ore_rocket_clamped_t *clamped = it->ctx;
     float shake = ORE_CFG(it->world, "launchShake");
     float interval = ORE_CFG(it->world, "launchFxInterval");
     float ignition = ORE_CFG(it->world, "ignitionTime");
@@ -752,8 +782,12 @@ static void OreRocketFx(
         ore_burst(it->stage, kit->smoke, at, 1.0f);
     }
 
-    ore_rocket_clamps(it->world, it->stage, rocket->pad, kit->clamp,
-        flying ? ORE_CFG(it->world, "clampTilt") : 0.0f);
+    if (clamped->pad != rocket->pad || clamped->flying != flying) {
+        ore_rocket_clamps(it->world, it->stage, rocket->pad, kit->clamp,
+            flying ? ORE_CFG(it->world, "clampTilt") : 0.0f);
+        clamped->pad = rocket->pad;
+        clamped->flying = flying;
+    }
 }
 
 /** Install a part on the rocket with a key, see ore_rocket_install.
@@ -912,18 +946,24 @@ void ore_rocket_import(
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
-        .callback = OreRocketFx
+        .callback = OreRocketFx,
+        .ctx = ecs_os_calloc_t(ore_rocket_clamped_t),
+        .ctx_free = ore_rocket_clamped_free
     });
 
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreRocketIdle" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(OreRocketState), .src.id = ecs_id(OreRocketState),
-              .inout = EcsInOut },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreRocketIdle
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreRocketInventory" }),
+        .query.terms = {{ .id = ecs_id(OreInventory), .src.id = EcsSelf, .inout = EcsIn }},
+        .events = { EcsOnSet },
+        .callback = OreRocketDerive
+    });
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "OreRocketGameState" }),
+        .query.terms = {{ .id = ecs_pair(ecs_id(OreGameState), EcsWildcard),
+            .src.id = EcsSelf }},
+        .events = { EcsOnAdd },
+        .callback = OreRocketDerive
     });
 
     for (i = 0; i < (int32_t)(sizeof(functions) / sizeof(functions[0])); i ++) {
