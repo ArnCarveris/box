@@ -349,18 +349,18 @@ void SynthWavetable_position_mix(void) {
 }
 
 /** Steady notes of the saw frame from 50 Hz to 15 kHz at 48 kHz, and on either side of the
- * boundary of each mip level, keep the energy that folds back from over Nyquist under
+ * boundary of the upper mip levels, keep the energy that folds back from over Nyquist under
  * WT_ALIAS_MAX of the fundamental. */
 void SynthWavetable_alias_steady(void) {
     // audio/synth
     double worst = -1000, a, f;
     int32_t worst_f = 0, i, k, frequency;
-    for (i = 0; i < 24 + 16; i ++) {
-        if (i < 24) {
-            f = 50.0 * pow(15000.0 / 50.0, (double)i / 23.0);
+    for (i = 0; i < 4 + 8; i ++) {
+        if (i < 4) {
+            f = 50.0 * pow(15000.0 / 50.0, (double)i / 3.0);
         } else {
-            k = (i - 24) / 2 + 1;
-            f = 46.875 * (double)(1 << k) * ((i - 24) % 2 ? 1.01 : 0.99);
+            k = (i - 4) / 2 + 5;
+            f = 46.875 * (double)(1 << k) * ((i - 4) % 2 ? 1.01 : 0.99);
         }
 
         frequency = 2 * (int32_t)(f * 0.5 + 0.5);

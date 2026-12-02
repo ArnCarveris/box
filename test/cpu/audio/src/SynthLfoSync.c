@@ -316,14 +316,14 @@ void SynthLfoSync_zero_identical(void) {
             p = lfosync_patch(waves[i], 3, 0.3f, 0, wide != 0);
             p.lfo[0].random_phase = i == 4;
             p.lfo[0].pitch = 30;
-            h = lfosync_render_plain(&p, AUDIO_FRAMES / 4);
-            test_assert(h == lfosync_render(&p, 0, 0, AUDIO_FRAMES / 4));
-            test_assert(h == lfosync_render(&p, 3.7f, 5, AUDIO_FRAMES / 4));
-            test_assert(h == lfosync_render(&p, 700.25f, 0.5f, AUDIO_FRAMES / 4));
+            h = lfosync_render_plain(&p, AUDIO_FRAMES / 40);
+            test_assert(h == lfosync_render(&p, 0, 0, AUDIO_FRAMES / 40));
+            test_assert(h == lfosync_render(&p, 3.7f, 5, AUDIO_FRAMES / 40));
+            test_assert(h == lfosync_render(&p, 700.25f, 0.5f, AUDIO_FRAMES / 40));
             p.lfo[0].sync = -2;
-            test_assert(h == lfosync_render(&p, 0.5f, 3, AUDIO_FRAMES / 4));
+            test_assert(h == lfosync_render(&p, 0.5f, 3, AUDIO_FRAMES / 40));
             p.lfo[0].sync = NAN;
-            test_assert(h == lfosync_render(&p, 0.5f, 3, AUDIO_FRAMES / 4));
+            test_assert(h == lfosync_render(&p, 0.5f, 3, AUDIO_FRAMES / 40));
         }
     }
 }

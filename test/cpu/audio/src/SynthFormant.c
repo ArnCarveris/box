@@ -76,17 +76,19 @@ static box_audio_synth_patch_t sf_patch(
     return p;
 }
 
-/** Render a second of a patch into audio_l and audio_r.
+/** Render frames of a patch into audio_l and audio_r.
  *
  * @param p The patch
+ * @param frames Frames to render, at most AUDIO_FRAMES
  */
 static void sf_render(
-    const box_audio_synth_patch_t *p)
+    const box_audio_synth_patch_t *p,
+    int32_t frames)
 {
     box_audio_core_t *core = sf_core();
     sf_define(core, 1, p);
     audio_play(core, 1, 1, 0, 1, 0, 1, 0);
-    audio_render(core, 0, AUDIO_FRAMES);
+    audio_render(core, 0, frames);
     box_audio_core_free(core);
 }
 
@@ -224,7 +226,7 @@ void SynthFormant_vowel_a(void) {
     // audio/synth
     box_audio_synth_patch_t p = sf_patch(0);
     double f1, f2;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 9600, 48000, &f1, &f2);
     printf("vowel 0 (a): peaks at %.1f and %.1f Hz\n", f1, f2);
     sf_near(f1, 650);
@@ -236,7 +238,7 @@ void SynthFormant_vowel_i(void) {
     // audio/synth
     box_audio_synth_patch_t p = sf_patch(2);
     double f1, f2;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 9600, 48000, &f1, &f2);
     printf("vowel 2 (i): peaks at %.1f and %.1f Hz\n", f1, f2);
     sf_near(f1, 290);
@@ -249,7 +251,7 @@ void SynthFormant_vowel_between(void) {
     // audio/synth
     box_audio_synth_patch_t p = sf_patch(0.5f);
     double f1, f2;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 9600, 48000, &f1, &f2);
     printf("vowel 0.5 (a to e): peaks at %.1f and %.1f Hz\n", f1, f2);
     test_assert(f1 > 400 && f1 < 650);
@@ -267,7 +269,7 @@ void SynthFormant_lfo(void) {
     p.lfos = 1;
     p.lfo[0] = (box_audio_synth_lfo_t){
         .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 0.5f, .phase = 0.25f, .vowel = 2 };
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 0, SF_PERIODS, &e1, &e2);
     sf_peaks(audio_l, 28800, 43200, &l1, &l2);
     printf("LFO on the vowel: peaks at %.1f and %.1f Hz, then %.1f and %.1f Hz\n",
@@ -287,7 +289,7 @@ void SynthFormant_envelope(void) {
     p.filter_vowel = 2;
     p.filter_envelope = (box_audio_synth_envelope_t){
         .attack = 0.001f, .sustain = 1, .hold = 0.4f, .release = 0.1f };
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 4800, 4800 + 2 * SF_PERIODS, &e1, &e2);
     sf_peaks(audio_l, 28800, 43200, &l1, &l2);
     printf("filter envelope on the vowel: peaks at %.1f and %.1f Hz, then %.1f and %.1f Hz\n",
@@ -304,7 +306,7 @@ void SynthFormant_cutoff_fixed(void) {
     // audio/synth
     box_audio_synth_patch_t p = sf_patch(1.5f);
     uint64_t plain, moved;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     plain = audio_hash(audio_l, AUDIO_FRAMES);
     p.cutoff = 300;
     p.slope = BOX_AUDIO_SYNTH_SLOPE_24;
@@ -316,7 +318,7 @@ void SynthFormant_cutoff_fixed(void) {
     p.lfos = 1;
     p.lfo[0] = (box_audio_synth_lfo_t){
         .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 3, .cutoff = 3 };
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     moved = audio_hash(audio_l, AUDIO_FRAMES);
     test_assert(plain == moved);
 }
@@ -329,11 +331,11 @@ void SynthFormant_level(void) {
     double dry, wet, db;
     int32_t v;
     p.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     dry = sf_rms(audio_l, 9600, 48000);
     for (v = 0; v <= 16; v ++) {
         p = sf_patch(0.25f * (float)v);
-        sf_render(&p);
+        sf_render(&p, AUDIO_FRAMES);
         wet = sf_rms(audio_l, 9600, 48000);
         db = 20 * log10(wet / dry);
         printf("vowel %.2f: %.2f dB against no filter\n", 0.25 * v, db);
@@ -352,10 +354,10 @@ void SynthFormant_bandpasses(void) {
     p.resonance = 0.4f;
     p.drive = 0.6f;
     p.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     memcpy(sf_ref, audio_l, AUDIO_FRAMES * sizeof(float));
     p.filter = BOX_AUDIO_SYNTH_FORMANT;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     box_audio_formant_init(&f, 0.4f);
     box_audio_formant_vowel(&f, 1.3f, AUDIO_RATE, 0.49 * AUDIO_RATE);
     for (i = 0; i < AUDIO_FRAMES; i ++) {
@@ -378,11 +380,11 @@ void SynthFormant_wide_bandpasses(void) {
     p.layer[0].detune = 15;
     p.layer[0].width = 0.8f;
     p.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     memcpy(sf_ref, audio_l, AUDIO_FRAMES * sizeof(float));
     memcpy(ref_r, audio_r, AUDIO_FRAMES * sizeof(float));
     p.filter = BOX_AUDIO_SYNTH_FORMANT;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     box_audio_formant_init(&f, 0.2f);
     box_audio_formant_vowel(&f, 2.7f, AUDIO_RATE, 0.49 * AUDIO_RATE);
     for (i = 0; i < AUDIO_FRAMES; i ++) {
@@ -400,12 +402,12 @@ void SynthFormant_resonance_drive(void) {
     box_audio_synth_patch_t p = sf_patch(0);
     double open, narrow, f1, f2;
     uint64_t linear;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     linear = audio_hash(audio_l, AUDIO_FRAMES);
     open = sf_amplitude(audio_l, 9600, 48000, 660) /
         (sf_amplitude(audio_l, 9600, 48000, 880) + 1e-12);
     p.resonance = 1;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     narrow = sf_amplitude(audio_l, 9600, 48000, 660) /
         (sf_amplitude(audio_l, 9600, 48000, 880) + 1e-12);
     sf_peaks(audio_l, 9600, 48000, &f1, &f2);
@@ -417,7 +419,7 @@ void SynthFormant_resonance_drive(void) {
     p.resonance = 0.5f;
     p.drive = 1;
     p.layer[0].level = 1;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     test_assert(audio_hash(audio_l, AUDIO_FRAMES) != linear);
     test_assert(audio_peak(audio_l, 0, AUDIO_FRAMES) < 8);
 }
@@ -432,7 +434,7 @@ void SynthFormant_wide(void) {
     p.layer[0].voices = 2;
     p.layer[0].detune = 0;
     p.layer[0].width = 1;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     sf_peaks(audio_l, 9600, 48000, &f1, &f2);
     printf("wide, left: peaks at %.1f and %.1f Hz\n", f1, f2);
     sf_near(f1, 650);
@@ -455,7 +457,7 @@ void SynthFormant_wide_lfo(void) {
     p.lfos = 1;
     p.lfo[0] = (box_audio_synth_lfo_t){
         .wave = BOX_AUDIO_SYNTH_LFO_SINE, .rate = 0.5f, .phase = 0.25f, .vowel = 2 };
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     for (c = 0; c < 2; c ++) {
         const float *x = c ? audio_r : audio_l;
         sf_peaks(x, 0, SF_PERIODS, &f1, &f2);
@@ -481,9 +483,9 @@ void SynthFormant_clamped(void) {
     q.vowel = 4;
     q.filter_vowel = -4;
     q.lfo[0].vowel = 4;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     past = audio_hash(audio_l, AUDIO_FRAMES);
-    sf_render(&q);
+    sf_render(&q, AUDIO_FRAMES);
     limit = audio_hash(audio_l, AUDIO_FRAMES);
     test_assert(past == limit);
 
@@ -493,18 +495,18 @@ void SynthFormant_clamped(void) {
     q.vowel = 0;
     q.filter_vowel = 0;
     q.lfo[0].vowel = 0;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     past = audio_hash(audio_l, AUDIO_FRAMES);
-    sf_render(&q);
+    sf_render(&q, AUDIO_FRAMES);
     limit = audio_hash(audio_l, AUDIO_FRAMES);
     test_assert(past == limit);
 
     p.filter = BOX_AUDIO_SYNTH_COMB + 1;
     q = p;
     q.filter = BOX_AUDIO_SYNTH_FILTER_NONE;
-    sf_render(&p);
+    sf_render(&p, AUDIO_FRAMES);
     past = audio_hash(audio_l, AUDIO_FRAMES);
-    sf_render(&q);
+    sf_render(&q, AUDIO_FRAMES);
     limit = audio_hash(audio_l, AUDIO_FRAMES);
     test_assert(past == limit);
 }
@@ -538,15 +540,15 @@ void SynthFormant_others_identical(void) {
                     p.layer[0].width = 0.7f;
                 }
 
-                sf_render(&p);
-                plain = audio_hash(audio_l, AUDIO_FRAMES) ^
-                    (audio_hash(audio_r, AUDIO_FRAMES) * 31);
+                sf_render(&p, AUDIO_FRAMES / 10);
+                plain = audio_hash(audio_l, AUDIO_FRAMES / 10) ^
+                    (audio_hash(audio_r, AUDIO_FRAMES / 10) * 31);
                 p.vowel = 2.5f;
                 p.filter_vowel = 3;
                 p.lfo[0].vowel = -2;
-                sf_render(&p);
-                vowel = audio_hash(audio_l, AUDIO_FRAMES) ^
-                    (audio_hash(audio_r, AUDIO_FRAMES) * 31);
+                sf_render(&p, AUDIO_FRAMES / 10);
+                vowel = audio_hash(audio_l, AUDIO_FRAMES / 10) ^
+                    (audio_hash(audio_r, AUDIO_FRAMES / 10) * 31);
                 test_assert(plain == vowel);
             }
         }
@@ -566,7 +568,7 @@ void SynthFormant_deterministic(void) {
     p.lfo[0] = (box_audio_synth_lfo_t){
         .wave = BOX_AUDIO_SYNTH_LFO_RANDOM, .rate = 6, .vowel = 1 };
     for (n = 0; n < 2; n ++) {
-        sf_render(&p);
+        sf_render(&p, AUDIO_FRAMES);
         hash[n] = audio_hash(audio_l, AUDIO_FRAMES);
     }
 

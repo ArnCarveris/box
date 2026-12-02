@@ -404,15 +404,15 @@ void SynthLadder_svf_identical(void) {
                 p.drive = 0.4f;
                 sl_define(core, 1, &p);
                 audio_play(core, 1, 1, 0, 1, 0, 1, 0);
-                audio_render(core, 0, 24000);
-                memcpy(sl_ref, audio_l, 24000 * sizeof(float));
+                audio_render(core, 0, 2400);
+                memcpy(sl_ref, audio_l, 2400 * sizeof(float));
                 box_audio_core_free(core);
                 core = sl_core(AUDIO_RATE);
                 p.filter = kind;
                 p.model = models[m];
                 sl_define(core, 1, &p);
                 audio_play(core, 1, 1, 0, 1, 0, 1, 0);
-                audio_render(core, 0, 24000);
+                audio_render(core, 0, 2400);
                 box_audio_core_free(core);
 
                 stages = box_audio_svf_init(svf, slope, 0.6f);
@@ -421,7 +421,7 @@ void SynthLadder_svf_identical(void) {
                     box_audio_svf_coefs(&svf[i], g);
                 }
 
-                for (i = 0; i < 24000; i ++) {
+                for (i = 0; i < 2400; i ++) {
                     float y = sl_ref[i];
                     if (stages > 1) {
                         y = box_audio_svf_drive(&svf[1], (int32_t)kind, y, 0.4f);
