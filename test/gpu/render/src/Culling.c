@@ -290,8 +290,7 @@ void Culling_min_dimension(void) {
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = camera,
-        .culling = {.enabled = true, .occlusion = true, .min_dimension_px = 1},
-        .culling = {.enabled = true, .occlusion = true, .min_dimension_px = 8},
+        .culling = {.enabled = true, .occlusion = true, .min_dimension_px = 8, .bounds = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_entity_t large = ecs_new(world);
     ecs_set(world, large, Position, {-1, 0, -5});
@@ -299,7 +298,7 @@ void Culling_min_dimension(void) {
     ecs_set(world, large, Rgb, {255, 255, 255});
     ecs_entity_t small = ecs_new(world);
     ecs_set(world, small, Position, {4, 0, -20});
-    ecs_set(world, small, Box, {1, 1, 1});
+    ecs_set(world, small, Sphere, {.segments = 16, .radius = 0.5f});
     ecs_set(world, small, Rgb, {255, 255, 255});
     ecs_entity_t e = ecs_new(world);
     ecs_set(world, e, Surface, {.width = 64, .height = 64, .write_to_file = "small.png",
@@ -309,6 +308,7 @@ void Culling_min_dimension(void) {
 
     box_render_cull_stats_t stats;
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.skipped, 1);
     test_int(stats.tested, 2);
     test_int(stats.visible, 1);
 
@@ -320,11 +320,13 @@ void Culling_min_dimension(void) {
     test_assert(px[(32 * 64 + 43) * 4] < 20);
     stbi_image_free(px);
 
-    ecs_set(world, view, View, {.camera = camera, .culling = {.enabled = true, .occlusion = true},
+    ecs_set(world, view, View, {.camera = camera,
+        .culling = {.enabled = true, .occlusion = true, .bounds = true},
         .clear = {.enabled = true, .color = {0, 0, 0, 255}}});
     ecs_progress(world, 0);
     box_render_sync(world);
     test_bool(box_render_gpu_cull_stats(world, view, &stats), true);
+    test_int(stats.skipped, 0);
     test_int(stats.tested, 2);
     test_int(stats.visible, 2);
     px = stbi_load(path, &w, &h, &n, 4);
