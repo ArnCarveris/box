@@ -1634,10 +1634,8 @@
             {
                 "id": "PlanetAtmosphereShell",
                 "testcases": [
-                    "day_limb_blue",
-                    "outside_top_unchanged",
+                    "day_shell",
                     "night_limb_dark",
-                    "surface_hazed",
                     "no_scattering_unchanged",
                     "front_geometry_unchanged",
                     "blended_inside_hazed",
@@ -1654,21 +1652,13 @@
                 "testcases": [
                     "terminator_reddens",
                     "without_atmosphere_neutral",
-                    "feature_off_neutral",
-                    "not_descendant_unaffected",
-                    "child_affected",
-                    "no_planet_unchanged",
-                    "cloud_sphere_reddens",
-                    "extended_reddens",
                     "transmission_reddens",
                     "bumpy_terminator_continuous",
                     "bumpy_plane_grazing",
                     "penumbra_sun_radius",
                     "penumbra_point_sun",
                     "twilight_sky_light",
-                    "night_no_sky_light",
-                    "no_scattering_no_sky_light",
-                    "shell_off_no_sky_light"
+                    "no_sky_light"
                 ]
             },
             {

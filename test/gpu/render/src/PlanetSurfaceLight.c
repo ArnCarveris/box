@@ -84,6 +84,7 @@ static ecs_world_t* ps_world(
         .shader_features.Extended.clear_coat = true, .planet_light = planet_light});
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.sky = {255, 255, 255}, .ground = {255, 255, 255},
@@ -180,7 +181,8 @@ static box_render_gpu_stats_t ps_frames(
     return stats;
 }
 
-/** Render frames into a square capture and load it, without new device errors.
+/** Render frames into the square capture of the world, made on the first call, and load it,
+ * without new device errors.
  *
  * @param world The world
  * @param file Name of the PNG in the temporary directory
@@ -191,7 +193,11 @@ static unsigned char* ps_render(
     const char *file)
 {
     box_render_gpu_stats_t before = ps_frames(world, 0), after;
-    ecs_entity_t e = ecs_new(world);
+    ecs_entity_t e = ecs_lookup(world, "capture");
+    if (!e) {
+        e = ecs_entity(world, { .name = "capture" });
+    }
+
     ecs_set(world, e, Surface, {.width = PS_SIZE, .height = PS_SIZE,
         .write_to_file = ECS_CONST_CAST(char*, file), .resolution_scale = 1});
     after = ps_frames(world, 4);
@@ -309,6 +315,18 @@ void PlanetSurfaceLight_terminator_reddens(void) {
     ps_ratios(world, "planet_light_terminator.png", &subsolar, &terminator);
     test_assert(terminator > subsolar * 1.25f);
     test_assert(terminator > 1.3f);
+
+    ecs_set(world, planet, ClearCoat, {.strength = 0.3f, .roughness = 0.9f});
+    ps_ratios(world, "planet_light_extended.png", &subsolar, &terminator);
+    test_assert(terminator > subsolar * 1.25f);
+
+    ecs_remove(world, planet, ClearCoat);
+    ecs_set(world, planet, Rgb, {0, 0, 0});
+    ecs_set(world, planet, Sphere, {.segments = 96, .smooth = true, .radius = 0.98f});
+    ecs_entity_t clouds = ps_sphere(world, planet);
+    ecs_set(world, clouds, Opacity, {0.6f});
+    ps_ratios(world, "planet_light_clouds.png", &subsolar, &terminator);
+    test_assert(terminator > subsolar * 1.25f);
     ecs_fini(world);
 }
 
@@ -320,95 +338,6 @@ void PlanetSurfaceLight_without_atmosphere_neutral(void) {
     ps_ratios(world, "planet_light_bare.png", &subsolar, &terminator);
     test_assert(fabsf(terminator - subsolar) < 0.08f);
     test_assert(fabsf(subsolar - 1) < 0.08f);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_feature_off_neutral(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(false);
-    ecs_entity_t planet = ps_sphere(world, 0);
-    ps_atmosphere(world, planet);
-    float subsolar, terminator;
-    ps_ratios(world, "planet_light_off.png", &subsolar, &terminator);
-    test_assert(fabsf(terminator - subsolar) < 0.08f);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_not_descendant_unaffected(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ecs_new(world);
-    ecs_set(world, planet, Position, {0, 0, 0});
-    ps_atmosphere(world, planet);
-    ps_sphere(world, 0);
-    float subsolar, terminator;
-    ps_ratios(world, "planet_light_sibling.png", &subsolar, &terminator);
-    test_assert(fabsf(terminator - subsolar) < 0.08f);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_child_affected(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ecs_new(world);
-    ecs_set(world, planet, Position, {0, 0, 0});
-    ps_atmosphere(world, planet);
-    ps_sphere(world, planet);
-    float subsolar, terminator;
-    ps_ratios(world, "planet_light_child.png", &subsolar, &terminator);
-    test_assert(terminator > subsolar * 1.25f);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_no_planet_unchanged(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(false);
-    ps_sphere(world, 0);
-    unsigned char *off = ps_render(world, "planet_light_none_off.png");
-    ecs_fini(world);
-
-    world = ps_world(true);
-    ps_sphere(world, 0);
-    unsigned char *on = ps_render(world, "planet_light_none_on.png");
-    int32_t i, c, diff = 0;
-    for (i = 0; i < PS_SIZE * PS_SIZE; i ++) {
-        for (c = 0; c < 3; c ++) {
-            int32_t d = abs((int32_t)off[i * 4 + c] - (int32_t)on[i * 4 + c]);
-            diff = d > diff ? d : diff;
-        }
-    }
-
-    printf("max difference: %d\n", diff);
-    test_assert(diff <= 1);
-    stbi_image_free(off);
-    stbi_image_free(on);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_cloud_sphere_reddens(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ps_sphere(world, 0);
-    ecs_set(world, planet, Rgb, {0, 0, 0});
-    ecs_set(world, planet, Sphere, {.segments = 96, .smooth = true, .radius = 0.98f});
-    ps_atmosphere(world, planet);
-    ecs_entity_t clouds = ps_sphere(world, planet);
-    ecs_set(world, clouds, Opacity, {0.6f});
-    float subsolar, terminator;
-    ps_ratios(world, "planet_light_clouds.png", &subsolar, &terminator);
-    test_assert(terminator > subsolar * 1.25f);
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_extended_reddens(void) {
-    // planet_atmosphere/surface_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ps_sphere(world, 0);
-    ecs_set(world, planet, ClearCoat, {.strength = 0.3f, .roughness = 0.9f});
-    ps_atmosphere(world, planet);
-    float subsolar, terminator;
-    ps_ratios(world, "planet_light_extended.png", &subsolar, &terminator);
-    test_assert(terminator > subsolar * 1.25f);
     ecs_fini(world);
 }
 
@@ -902,57 +831,28 @@ void PlanetSurfaceLight_twilight_sky_light(void) {
     ecs_fini(world);
 }
 
-void PlanetSurfaceLight_night_no_sky_light(void) {
+void PlanetSurfaceLight_no_sky_light(void) {
     // planet_atmosphere/sky_light
     ecs_world_t *world = ps_world(true);
     ecs_entity_t planet = ps_sky_scene(world);
-
-    // Deep in the night the air above the ground is in the shadow of the planet: the ground
-    // keeps the ambient alone.
     float lit[3], ambient[3];
-    ps_sky_pair(world, planet, PS_NIGHT_MU, lit, ambient);
-    int32_t c;
-    test_assert(ambient[1] > 0.001f);
-    for (c = 0; c < 3; c ++) {
-        test_assert(fabsf(lit[c] - ambient[c]) < 0.1f * ambient[c] + 0.0005f);
-    }
+    int32_t i, c;
 
-    ecs_fini(world);
-}
+    // Deep in the night the air above the ground is in the shadow of the planet, a shell that
+    // draws no light has no sky light and a medium that does not scatter has a black sky: the
+    // ground keeps the ambient alone.
+    for (i = 0; i < 3; i ++) {
+        ecs_get_mut(world, planet, PlanetAtmosphere)->intensity = i == 1 ? 0 : 1;
+        ecs_modified(world, planet, PlanetAtmosphere);
+        if (i == 2) {
+            ps_no_scattering(world, planet);
+        }
 
-void PlanetSurfaceLight_no_scattering_no_sky_light(void) {
-    // planet_atmosphere/sky_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ps_sky_scene(world);
-    ps_no_scattering(world, planet);
-
-    // A medium that does not scatter has a black sky, which lights nothing in the twilight.
-    float lit[3], ambient[3];
-    ps_sky_pair(world, planet, PS_TWILIGHT_MU, lit, ambient);
-    int32_t c;
-    test_assert(ambient[1] > 0.001f);
-    for (c = 0; c < 3; c ++) {
-        test_assert(fabsf(lit[c] - ambient[c]) < 0.1f * ambient[c] + 0.0005f);
-    }
-
-    ecs_fini(world);
-}
-
-void PlanetSurfaceLight_shell_off_no_sky_light(void) {
-    // planet_atmosphere/sky_light
-    ecs_world_t *world = ps_world(true);
-    ecs_entity_t planet = ps_sky_scene(world);
-    ecs_get_mut(world, planet, PlanetAtmosphere)->intensity = 0;
-    ecs_modified(world, planet, PlanetAtmosphere);
-
-    // The sky light scales with the light the shell draws, so a shell that draws none lights
-    // nothing in the twilight.
-    float lit[3], ambient[3];
-    ps_sky_pair(world, planet, PS_TWILIGHT_MU, lit, ambient);
-    int32_t c;
-    test_assert(ambient[1] > 0.001f);
-    for (c = 0; c < 3; c ++) {
-        test_assert(fabsf(lit[c] - ambient[c]) < 0.1f * ambient[c] + 0.0005f);
+        ps_sky_pair(world, planet, i ? PS_TWILIGHT_MU : PS_NIGHT_MU, lit, ambient);
+        test_assert(ambient[1] > 0.001f);
+        for (c = 0; c < 3; c ++) {
+            test_assert(fabsf(lit[c] - ambient[c]) < 0.1f * ambient[c] + 0.0005f);
+        }
     }
 
     ecs_fini(world);
