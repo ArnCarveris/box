@@ -51,10 +51,9 @@ struct box_gpu_transmission_t {
     ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline of the
                                      *   downsample into it */
     int32_t revision;               /**< Revision of the shader of the pipelines */
-    WGPUTexture white;              /**< 1x1 white image of the views without a snapshot */
-    WGPUTextureView white_view;     /**< View of the white image */
-    WGPUTexture no_depth;           /**< 1x1 depth placeholder of the views without a snapshot */
-    WGPUTextureView no_depth_view;  /**< View of the depth placeholder */
+    WGPUTextureView white_view;     /**< One texel white image of the views without a
+                                     *   snapshot */
+    WGPUTextureView no_depth_view;  /**< One texel depth of the views without a snapshot */
     bool uncopyable;                /**< A color target that cannot be copied was reported */
 };
 
@@ -62,7 +61,6 @@ void box_gpu_transmission_init(
     box_gpu_t *gpu)
 {
     box_gpu_transmission_t *tr = ecs_os_calloc_t(box_gpu_transmission_t);
-    uint8_t white[4] = { 255, 255, 255, 255 };
     WGPUBindGroupLayoutEntry entries[2] = {
         {
             .binding = 0,
@@ -93,28 +91,14 @@ void box_gpu_transmission_init(
         .lodMaxClamp = 32.0f,
         .maxAnisotropy = 1
     });
-    tr->white = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
+    tr->white_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = WGPUTextureFormat_RGBA8Unorm,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+        .size = 4,
+        .texel.u8 = { 255, 255, 255, 255 }
     });
-    tr->white_view = wgpuTextureCreateView(tr->white, NULL);
-    WGPUTexelCopyTextureInfo dst = { .texture = tr->white, .aspect = WGPUTextureAspect_All };
-    WGPUTexelCopyBufferLayout layout = { .bytesPerRow = sizeof(white), .rowsPerImage = 1 };
-    WGPUExtent3D extent = { 1, 1, 1 };
-    wgpuQueueWriteTexture(gpu->queue, &dst, white, sizeof(white), &layout, &extent);
-    tr->no_depth = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_RenderAttachment,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+    tr->no_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_DEPTH_FORMAT
     });
-    tr->no_depth_view = wgpuTextureCreateView(tr->no_depth, NULL);
     ecs_map_init(&tr->pipelines, NULL);
     gpu->transmission = tr;
 }
@@ -147,10 +131,6 @@ void box_gpu_transmission_fini(
     ecs_map_fini(&tr->pipelines);
     wgpuPipelineLayoutRelease(tr->pipeline_layout);
     wgpuBindGroupLayoutRelease(tr->layout);
-    wgpuTextureViewRelease(tr->white_view);
-    wgpuTextureRelease(tr->white);
-    wgpuTextureViewRelease(tr->no_depth_view);
-    wgpuTextureRelease(tr->no_depth);
     ecs_os_free(tr);
     gpu->transmission = NULL;
 done:

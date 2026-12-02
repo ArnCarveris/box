@@ -42,21 +42,6 @@ void box_gpu_shadow_init(
         .compare = WGPUCompareFunction_GreaterEqual,
         .maxAnisotropy = 1
     };
-    WGPUTextureDescriptor empty = {
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = BOX_GPU_SHADOW_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    };
-    WGPUTextureViewDescriptor view = {
-        .format = BOX_GPU_SHADOW_FORMAT,
-        .dimension = WGPUTextureViewDimension_2DArray,
-        .mipLevelCount = 1,
-        .arrayLayerCount = 1,
-        .aspect = WGPUTextureAspect_DepthOnly
-    };
     gpu->shadow_layout = wgpuDeviceCreateBindGroupLayout(gpu->device, &layout);
     WGPUBindGroupLayout groups[3] = {
         gpu->shadow_layout, gpu->instance_layout, gpu->material_layout
@@ -69,15 +54,12 @@ void box_gpu_shadow_init(
     gpu->shadow_clear_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 0 });
     gpu->shadow_sampler = box_gpu_sampler(gpu, &sampler);
-    gpu->shadow_empty = wgpuDeviceCreateTexture(gpu->device, &empty);
-    gpu->shadow_empty_view = wgpuTextureCreateView(gpu->shadow_empty, &view);
-    gpu->no_atlas = wgpuDeviceCreateTexture(gpu->device, &empty);
-    gpu->no_atlas_view = wgpuTextureCreateView(gpu->no_atlas, &(WGPUTextureViewDescriptor){
+    gpu->shadow_empty_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_SHADOW_FORMAT,
-        .dimension = WGPUTextureViewDimension_2D,
-        .mipLevelCount = 1,
-        .arrayLayerCount = 1,
-        .aspect = WGPUTextureAspect_DepthOnly
+        .dimension = WGPUTextureViewDimension_2DArray
+    });
+    gpu->no_atlas_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_SHADOW_FORMAT
     });
     gpu->no_tiles = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform,
@@ -201,8 +183,6 @@ void box_gpu_shadow_fini(
     }
 
     BOX_GPU_RELEASE(gpu->no_tiles, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->no_atlas_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(gpu->no_atlas, wgpuTextureRelease);
     BOX_GPU_RELEASE(gpu->shadow, wgpuRenderPipelineRelease);
     BOX_GPU_RELEASE(gpu->shadow_cutout, wgpuRenderPipelineRelease);
     BOX_GPU_RELEASE(gpu->shadow_clear, wgpuRenderPipelineRelease);
@@ -222,8 +202,6 @@ void box_gpu_shadow_fini(
         box_gpu_written_free(&gpu->shadow_written);
     }
 
-    BOX_GPU_RELEASE(gpu->shadow_empty_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(gpu->shadow_empty, wgpuTextureRelease);
     BOX_GPU_RELEASE(gpu->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->shadow_blend_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->shadow_clear_layout, wgpuPipelineLayoutRelease);

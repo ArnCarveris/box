@@ -160,15 +160,9 @@ void box_gpu_grass_init(
     box_gpu_grass_readbacks_init(gpu, s);
     s->stats = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,
         WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
-    s->no_pyramid = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = WGPUTextureFormat_R32Float,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+    s->no_pyramid_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_R32Float
     });
-    s->no_pyramid_view = wgpuTextureCreateView(s->no_pyramid, NULL);
     s->no_hiz = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
         .layout = s->hiz_layout,
         .entryCount = 1,
@@ -246,8 +240,6 @@ void box_gpu_grass_fini(
     BOX_GPU_RELEASE(s->queries, wgpuQuerySetRelease);
     BOX_GPU_RELEASE(s->resolve, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(s->no_pyramid_view, wgpuTextureViewRelease);
-    BOX_GPU_RELEASE(s->no_pyramid, wgpuTextureRelease);
     BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->stats, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->place_pipeline_layout, wgpuPipelineLayoutRelease);

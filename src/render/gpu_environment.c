@@ -95,14 +95,11 @@ static box_gpu_environment_t* box_gpu_environment_new(
 void box_gpu_environment_init(
     box_gpu_t *gpu)
 {
-    const box_gpu_reflect_t *black = gpu->no_reflection;
     ecs_map_init(&gpu->environments, NULL);
-    gpu->no_environment = wgpuTextureCreateView(black->texture, &(WGPUTextureViewDescriptor){
+    gpu->no_environment = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_REFLECT_FORMAT,
         .dimension = WGPUTextureViewDimension_Cube,
-        .mipLevelCount = black->mips,
-        .arrayLayerCount = BOX_GPU_ENVIRONMENT_FACES,
-        .aspect = WGPUTextureAspect_All
+        .layers = BOX_GPU_ENVIRONMENT_FACES
     });
     gpu->no_environment_sh = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform,
@@ -183,7 +180,6 @@ void box_gpu_environment_fini(
     box_gpu_environment_image_fini(gpu);
     box_gpu_env_process_fini(gpu);
     box_gpu_env_background_fini(gpu);
-    BOX_GPU_RELEASE(gpu->no_environment, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(gpu->no_environment_sh, wgpuBufferRelease);
 
     if (ecs_map_is_init(&gpu->environments)) {

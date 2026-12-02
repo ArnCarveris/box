@@ -61,8 +61,8 @@ struct box_gpu_planets_t {
                                      *   NULL before the first planet light */
     WGPUTextureView luts_view;      /**< 2D array view of luts */
     uint32_t layers;                /**< Slots luts has the layers of */
-    WGPUTexture placeholder;        /**< 1x1 LUT array bound before the first planet light */
-    WGPUTextureView placeholder_view; /**< 2D array view of the placeholder */
+    WGPUTextureView placeholder_view; /**< One texel LUT array bound before the first planet
+                                       *   light */
     uint32_t copied[BOX_RENDER_PLANET_LIGHT_MAX]; /**< By slot, the handle of the atmosphere
                                      *   whose LUTs its layers hold, 0 for none */
     int32_t builds[BOX_RENDER_PLANET_LIGHT_MAX]; /**< By slot, the builds of that LUT */
@@ -163,7 +163,11 @@ void box_gpu_planets_init(
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = BOX_GPU_PLANET_LIGHTS_SIZE
     });
-    f->placeholder = box_gpu_planet_luts_new(gpu, 1, 1, 1, &f->placeholder_view);
+    f->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_RGBA16Float,
+        .dimension = WGPUTextureViewDimension_2DArray,
+        .usage = WGPUTextureUsage_StorageBinding
+    });
     gpu->planets = f;
 }
 
@@ -200,8 +204,6 @@ void box_gpu_planets_fini(
         wgpuTextureRelease(f->luts);
     }
 
-    wgpuTextureViewRelease(f->placeholder_view);
-    wgpuTextureRelease(f->placeholder);
     wgpuBufferRelease(f->lights);
     wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);

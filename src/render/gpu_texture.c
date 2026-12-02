@@ -343,6 +343,13 @@ void box_gpu_texture_fini(
     }
 
     ecs_vec_fini_t(NULL, &gpu->samplers, box_gpu_sampler_t);
+    for (i = 0; i < ecs_vec_count(&gpu->placeholders); i ++) {
+        box_gpu_placeholder_entry_t *p = ecs_vec_get_t(&gpu->placeholders,
+            box_gpu_placeholder_entry_t, i);
+        box_gpu_texture_release(&p->texture, &p->view);
+    }
+
+    ecs_vec_fini_t(NULL, &gpu->placeholders, box_gpu_placeholder_entry_t);
 
     BOX_GPU_RELEASE(gpu->blend_flat_heights, wgpuTextureViewRelease);
 
@@ -862,6 +869,79 @@ WGPUSampler box_gpu_sampler(
     ecs_vec_append_t(NULL, &gpu->samplers, box_gpu_sampler_t)[0] = key;
 done:
     return key.sampler;
+}
+
+/** Get whether a format has a depth aspect.
+ *
+ * @param format The format
+ * @return true for a depth or depth stencil format
+ */
+static bool box_gpu_format_depth(
+    WGPUTextureFormat format)
+{
+    return format == WGPUTextureFormat_Depth16Unorm ||
+        format == WGPUTextureFormat_Depth24Plus ||
+        format == WGPUTextureFormat_Depth24PlusStencil8 ||
+        format == WGPUTextureFormat_Depth32Float ||
+        format == WGPUTextureFormat_Depth32FloatStencil8;
+}
+
+WGPUTextureView box_gpu_placeholder_view(
+    box_gpu_t *gpu,
+    const box_gpu_placeholder_t *desc)
+{
+    box_gpu_placeholder_entry_t key;
+    ecs_os_memset_t(&key, 0, box_gpu_placeholder_entry_t);
+    key.desc.format = desc->format;
+    key.desc.dimension = desc->dimension ? desc->dimension : WGPUTextureViewDimension_2D;
+    key.desc.usage = desc->usage;
+    key.desc.layers = desc->layers ? desc->layers : 1;
+    key.desc.size = desc->size;
+    ecs_os_memcpy(key.desc.texel.u8, desc->texel.u8, desc->size);
+    int32_t i, count = ecs_vec_count(&gpu->placeholders);
+    box_gpu_placeholder_entry_t *cached = ecs_vec_first_t(&gpu->placeholders,
+        box_gpu_placeholder_entry_t);
+    for (i = 0; i < count; i ++) {
+        if (!ecs_os_memcmp_t(&key.desc, &cached[i].desc, box_gpu_placeholder_t)) {
+            key = cached[i];
+            goto done;
+        }
+    }
+
+    bool volume = key.desc.dimension == WGPUTextureViewDimension_3D;
+    uint32_t layers = key.desc.layers;
+    key.texture = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
+        .usage = WGPUTextureUsage_TextureBinding | key.desc.usage |
+            (key.desc.size ? WGPUTextureUsage_CopyDst : WGPUTextureUsage_None),
+        .dimension = volume ? WGPUTextureDimension_3D : WGPUTextureDimension_2D,
+        .size = { 1, 1, volume ? 1 : layers },
+        .format = key.desc.format,
+        .mipLevelCount = 1,
+        .sampleCount = 1
+    });
+    for (i = 0; key.desc.size && i < (int32_t)layers; i ++) {
+        WGPUTexelCopyTextureInfo dst = {
+            .texture = key.texture,
+            .origin = { 0, 0, (uint32_t)i },
+            .aspect = WGPUTextureAspect_All
+        };
+        WGPUTexelCopyBufferLayout layout = { .bytesPerRow = key.desc.size, .rowsPerImage = 1 };
+        WGPUExtent3D extent = { 1, 1, 1 };
+        wgpuQueueWriteTexture(gpu->queue, &dst, key.desc.texel.u8, key.desc.size, &layout,
+            &extent);
+    }
+
+    key.view = wgpuTextureCreateView(key.texture, &(WGPUTextureViewDescriptor){
+        .format = key.desc.format,
+        .dimension = key.desc.dimension,
+        .mipLevelCount = 1,
+        .arrayLayerCount = volume ? 1 : layers,
+        .aspect = box_gpu_format_depth(key.desc.format)
+            ? WGPUTextureAspect_DepthOnly : WGPUTextureAspect_All
+    });
+    ecs_vec_append_t(NULL, &gpu->placeholders, box_gpu_placeholder_entry_t)[0] = key;
+done:
+    return key.view;
 }
 
 WGPUSampler box_gpu_texture_sampler(

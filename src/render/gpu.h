@@ -645,6 +645,17 @@ WGPUSampler box_gpu_sampler(
     box_gpu_t *gpu,
     const WGPUSamplerDescriptor *desc);
 
+/** Get the view of a placeholder texture, created on first use. Callers share the placeholders
+ * of equal descriptions and never release them.
+ *
+ * @param gpu The backend
+ * @param desc The description of the placeholder
+ * @return The view
+ */
+WGPUTextureView box_gpu_placeholder_view(
+    box_gpu_t *gpu,
+    const box_gpu_placeholder_t *desc);
+
 /** Get the sampler of a wrap mode and an anisotropy, created on first use.
  *
  * @param gpu The backend

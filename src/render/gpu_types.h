@@ -675,6 +675,28 @@ typedef struct box_gpu_sampler_t {
     WGPUSampler sampler;            /**< The sampler */
 } box_gpu_sampler_t;
 
+/** A texture of one texel per layer, bound where a feature has no texture of its own */
+typedef struct box_gpu_placeholder_t {
+    WGPUTextureFormat format;       /**< Format of the texture */
+    WGPUTextureViewDimension dimension; /**< Dimension of the view, 2D when undefined */
+    WGPUTextureUsage usage;         /**< Usage besides TextureBinding, such as StorageBinding */
+    uint32_t layers;                /**< Array layers, 1 when 0 */
+    uint32_t size;                  /**< Bytes of the texel, 0 for a texel of zeros */
+    union {                         /**< Value of every texel, size bytes of it */
+        uint8_t u8[16];             /**< As bytes */
+        uint16_t u16[8];            /**< As 16 bit channels, such as halfs */
+        uint32_t u32[4];            /**< As 32 bit unsigned channels */
+        float f32[4];               /**< As 32 bit float channels */
+    } texel;
+} box_gpu_placeholder_t;
+
+/** A placeholder texture of the backend with the description it was created for */
+typedef struct box_gpu_placeholder_entry_t {
+    box_gpu_placeholder_t desc;     /**< Its description */
+    WGPUTexture texture;            /**< The texture */
+    WGPUTextureView view;           /**< Its view */
+} box_gpu_placeholder_entry_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
     WGPUTexture texture;            /**< The texture, BOX_GPU_TEXTURE_FORMAT or
@@ -1320,8 +1342,7 @@ typedef struct box_gpu_cull_t {
     uint32_t window;                /**< Slots of a page and words of a history page */
     bool bound;                     /**< A pass uploaded its buffers and bound its pages */
     WGPUBuffer empty_history;       /**< History of the cull views without occlusion */
-    WGPUTexture empty_hiz;          /**< Pyramid of the cull views without occlusion */
-    WGPUTextureView empty_hiz_view; /**< View of the empty pyramid */
+    WGPUTextureView empty_hiz_view; /**< Pyramid of the cull views without occlusion */
     WGPUTexture hiz_spare;          /**< Layers written instead of the levels past the last of a
                                      *   pyramid by a dispatch of BOX_GPU_HIZ_STEP levels */
     WGPUTextureView hiz_spares[BOX_GPU_HIZ_STEP - 1]; /**< View of each spare layer */
@@ -1728,6 +1749,7 @@ typedef struct box_gpu_t {
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a
                                      *   BOX_GPU_DRAW_KIND_STRIDE apart (box_gpu_draw_kind) */
     ecs_vec_t samplers;             /**< box_gpu_sampler_t, created on use */
+    ecs_vec_t placeholders;         /**< box_gpu_placeholder_entry_t, created on use */
     box_gpu_texture_t *white;       /**< Default of the albedo, emissive and ORM layers */
     box_gpu_texture_t *flat;        /**< Default of the normal layer, an unperturbed normal */
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
@@ -1768,9 +1790,8 @@ typedef struct box_gpu_t {
     WGPUTextureView terrain_bake_scratch_layers[3]; /**< View of each layer of the scratch */
     uint32_t terrain_bake_scratch_texels; /**< Texels of the bakes of a cell of the scratch */
     uint32_t terrain_bake_scratch_columns; /**< Cells across the scratch */
-    WGPUTexture terrain_bake_empty; /**< One texel array the terrain blends without a bake
-                                     *   atlas bind */
-    WGPUTextureView terrain_bake_empty_view; /**< Array view of terrain_bake_empty */
+    WGPUTextureView terrain_bake_empty_view; /**< One texel array the terrain blends without a
+                                              *   bake atlas bind */
     box_gpu_layer_buffer_t *layer_buffers; /**< Buffers of the layer entities */
     box_gpu_layer_group_t *layer_groups; /**< Bind groups of the TextureLayers batches */
     uint64_t blend_bytes;           /**< Bytes of the blend arrays */
@@ -1861,8 +1882,7 @@ typedef struct box_gpu_t {
     bool shadow_core;               /**< Point light tiles discard instead of clipping in this
                                      *   packet, see box_render_gpu_shadow_core */
     WGPUSampler shadow_sampler;     /**< Comparison sampler of the shadow lookups */
-    WGPUTexture shadow_empty;       /**< Shadow map bound by views without shadows */
-    WGPUTextureView shadow_empty_view; /**< Array view of the empty shadow map */
+    WGPUTextureView shadow_empty_view; /**< Shadow map bound by views without shadows */
     box_gpu_shadow_map_t shadow_map; /**< Shadow map the views render their cascades into */
     ecs_vec_t cascade_stores;       /**< box_gpu_cascade_store_t, the shadow maps of the views
                                      *   that keep cascades between frames */
@@ -1879,8 +1899,7 @@ typedef struct box_gpu_t {
     WGPUBuffer capture_shadow_buffer; /**< Matrix of the cascade of the captures */
     WGPUBindGroup capture_shadow_group; /**< Binds the matrix to the shadow pipeline */
     ecs_map_t atlases;              /**< Handle to box_gpu_atlas_t, the shadow atlases */
-    WGPUTexture no_atlas;           /**< Atlas bound by views without spot shadows */
-    WGPUTextureView no_atlas_view;  /**< 2D view of the empty atlas */
+    WGPUTextureView no_atlas_view;  /**< Atlas bound by views without spot shadows */
     WGPUBuffer no_tiles;            /**< Zero tile records bound by views without spot shadows */
     WGPUBuffer atlas_buffer;        /**< Tile matrices of the atlases of a packet */
     int32_t atlas_capacity;         /**< Blocks the matrix buffer holds */
@@ -2013,7 +2032,7 @@ typedef struct box_gpu_t {
                                                         *   created on first use */
     struct box_gpu_env_background_t *environment_background; /**< Background draw of the
                                                               *   views, created on first use */
-    WGPUTextureView no_environment; /**< Cube view of the black reflection slot, bound by views
+    WGPUTextureView no_environment; /**< Black cube of one texel per face, bound by views
                                      *   without an environment */
     WGPUBuffer no_environment_sh;   /**< Zero SH uniform of views without an environment */
     ecs_vec_t captures;             /**< box_gpu_capture_t* whose readback is mapping */

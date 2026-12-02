@@ -190,8 +190,7 @@ struct box_gpu_particles_t {
     WGPUBindGroup cull_group;       /**< Binds the buffers of the cull, NULL when one of them
                                      *   was replaced */
     WGPUBuffer no_table;            /**< Mesh tables and curve table of a packet without */
-    WGPUTexture no_depth;           /**< Depth bound while the view writes its depth */
-    WGPUTextureView no_depth_view;  /**< View of no_depth */
+    WGPUTextureView no_depth_view;  /**< Depth bound while the view writes its depth */
     WGPUBuffer arena;               /**< Particle arena of the packet */
     uint64_t arena_size;            /**< Bytes of the arena */
     WGPUBuffer tables;              /**< Mesh tables of the packet, no_table without */
@@ -369,15 +368,9 @@ static void box_gpu_particle_draw_init(
             .bindGroupLayoutCount = 3,
             .bindGroupLayouts = groups
         });
-    s->no_depth = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+    s->no_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = BOX_GPU_DEPTH_FORMAT
     });
-    s->no_depth_view = wgpuTextureCreateView(s->no_depth, NULL);
 }
 
 /** Create the layouts of the cull.
@@ -560,9 +553,7 @@ void box_gpu_particles_fini(
     BOX_GPU_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(s->no_depth_view, wgpuTextureViewRelease);
     BOX_GPU_RELEASE(s->depth_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RELEASE(s->no_depth, wgpuTextureRelease);
     BOX_GPU_RELEASE(s->blocks, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->slots, wgpuBufferRelease);
     BOX_GPU_RELEASE(s->work, wgpuBufferRelease);

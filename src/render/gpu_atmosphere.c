@@ -153,8 +153,7 @@ struct box_gpu_atmos_t {
     WGPUPipelineLayout sky_pipeline_layout; /**< Layout of the sky draw */
     ecs_vec_t sky_pipelines;        /**< box_gpu_blit_t, the sky draw per color format */
     int32_t sky_revision;           /**< Revision of the shader of the sky pipelines */
-    WGPUTexture placeholder;        /**< 1x1x1 volume bound by views without aerial perspective */
-    WGPUTextureView placeholder_view; /**< View of the placeholder volume */
+    WGPUTextureView placeholder_view; /**< Volume bound by views without aerial perspective */
     ecs_vec_t env_requests;         /**< box_gpu_atmos_env_request_t that wait for their render */
 };
 
@@ -429,15 +428,10 @@ void box_gpu_atmosphere_init(
     ecs_vec_init_t(NULL, &a->sky_pipelines, box_gpu_blit_t, 0);
     ecs_vec_init_t(NULL, &a->env_requests, box_gpu_atmos_env_request_t, 0);
     box_gpu_atmos_sky_layout(gpu, a);
-    a->placeholder = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_3D,
-        .size = { 1, 1, 1 },
+    a->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_ATMOS_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+        .dimension = WGPUTextureViewDimension_3D
     });
-    a->placeholder_view = wgpuTextureCreateView(a->placeholder, NULL);
     box_gpu_atmos_queries_init(gpu, a);
     gpu->atmosphere = a;
 }
@@ -524,7 +518,6 @@ void box_gpu_atmosphere_fini(
     ecs_vec_fini_t(NULL, &a->sky_pipelines, box_gpu_blit_t);
     wgpuPipelineLayoutRelease(a->sky_pipeline_layout);
     wgpuBindGroupLayoutRelease(a->sky_layout);
-    box_gpu_texture_release(&a->placeholder, &a->placeholder_view);
     ecs_map_fini(&a->luts);
     ecs_vec_fini_t(NULL, &a->views, box_gpu_atmos_view_t*);
     ecs_vec_fini_t(NULL, &a->env_requests, box_gpu_atmos_env_request_t);

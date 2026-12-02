@@ -111,15 +111,9 @@ void box_gpu_hiz_init(
         .usage = WGPUBufferUsage_Storage,
         .size = 16
     });
-    c->empty_hiz = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = WGPUTextureFormat_R32Float,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+    c->empty_hiz_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_R32Float
     });
-    c->empty_hiz_view = wgpuTextureCreateView(c->empty_hiz, NULL);
     c->hiz_spare = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_StorageBinding,
         .dimension = WGPUTextureDimension_2D,
@@ -235,8 +229,6 @@ void box_gpu_hiz_fini(
     BOX_GPU_RELEASE(c->hiz_first, wgpuComputePipelineRelease);
     BOX_GPU_RELEASE(c->hiz_reduce, wgpuComputePipelineRelease);
     wgpuBindGroupRelease(c->empty_group);
-    wgpuTextureViewRelease(c->empty_hiz_view);
-    wgpuTextureRelease(c->empty_hiz);
     for (int32_t i = 0; i < BOX_GPU_HIZ_STEP - 1; i ++) {
         wgpuTextureViewRelease(c->hiz_spares[i]);
     }

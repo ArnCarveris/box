@@ -84,8 +84,8 @@ struct box_gpu_planar_t {
     WGPURenderPipeline copy;        /**< Pipeline that writes mip 0, NULL until the shader exists */
     WGPURenderPipeline down;        /**< Pipeline that writes the mips above */
     int32_t revision;               /**< Revision of the shader of the pipelines */
-    WGPUTexture none;               /**< 1x1 transparent array of the views without reflections */
-    WGPUTextureView none_view;      /**< 2D array view of it */
+    WGPUTextureView none_view;      /**< One texel transparent array of the views without
+                                     *   reflections */
 };
 
 void box_gpu_planar_init(
@@ -125,22 +125,10 @@ void box_gpu_planar_init(
         .lodMaxClamp = 32.0f,
         .maxAnisotropy = 1
     });
-    result->none = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, BOX_PLANAR_REFLECTION_MAX },
-        .format = BOX_GPU_HDR_FORMAT,
-        .mipLevelCount = 1,
-        .sampleCount = 1
-    });
-    result->none_view = wgpuTextureCreateView(result->none, &(WGPUTextureViewDescriptor){
+    result->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_HDR_FORMAT,
         .dimension = WGPUTextureViewDimension_2DArray,
-        .baseMipLevel = 0,
-        .mipLevelCount = 1,
-        .baseArrayLayer = 0,
-        .arrayLayerCount = BOX_PLANAR_REFLECTION_MAX,
-        .aspect = WGPUTextureAspect_All
+        .layers = BOX_PLANAR_REFLECTION_MAX
     });
     gpu->planar = result;
 }
@@ -282,8 +270,6 @@ void box_gpu_planar_fini(
     box_gpu_planar_pipelines_free(p);
     wgpuPipelineLayoutRelease(p->pipeline_layout);
     wgpuBindGroupLayoutRelease(p->layout);
-    wgpuTextureViewRelease(p->none_view);
-    wgpuTextureRelease(p->none);
     ecs_vec_fini_t(NULL, &p->images, box_gpu_planar_image_t*);
     ecs_vec_fini_t(NULL, &p->arrays, box_gpu_planar_array_t*);
     ecs_vec_fini_t(NULL, &p->passes, box_gpu_planar_pass_t);

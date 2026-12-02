@@ -187,9 +187,8 @@ typedef struct box_gpu_grass_t {
     uint32_t params_capacity;       /**< Params the ring holds */
     uint32_t params_used;           /**< Params the packet wrote */
     WGPUBuffer stats;               /**< Counts of the packet */
-    WGPUTexture no_pyramid;         /**< Pyramid of the placements that do not cull by
-                                     *   occlusion */
-    WGPUTextureView no_pyramid_view; /**< View of it */
+    WGPUTextureView no_pyramid_view; /**< Pyramid of the placements that do not cull by
+                                      *   occlusion */
     WGPUBindGroup no_hiz;           /**< Binds it */
     WGPUBindGroup hiz;              /**< Binds the pyramid of the view whose blades are being
                                      *   placed after it, NULL for no_hiz */

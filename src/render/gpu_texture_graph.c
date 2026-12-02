@@ -64,15 +64,9 @@ static box_gpu_texgraphs_t* box_gpu_tg_get(
     ecs_map_init(&tg->cache, NULL);
     tg->budget = (uint64_t)BOX_GPU_TG_CACHE_BUDGET;
     tg->next_shader = BOX_GPU_TEXTURE_GRAPH_SHADER_FIRST;
-    tg->none = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
-        .usage = WGPUTextureUsage_TextureBinding,
-        .dimension = WGPUTextureDimension_2D,
-        .size = { 1, 1, 1 },
-        .format = WGPUTextureFormat_RGBA16Float,
-        .mipLevelCount = 1,
-        .sampleCount = 1
+    tg->none_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
+        .format = WGPUTextureFormat_RGBA16Float
     });
-    tg->none_view = wgpuTextureCreateView(tg->none, NULL);
     gpu->texture_graphs = tg;
 done:
     return tg;
@@ -1899,8 +1893,6 @@ void box_gpu_texture_graphs_fini(
     BOX_GPU_RELEASE(tg->queries, wgpuQuerySetRelease);
     BOX_GPU_RELEASE(tg->resolve, wgpuBufferRelease);
 
-    wgpuTextureViewRelease(tg->none_view);
-    wgpuTextureRelease(tg->none);
     ecs_map_fini(&tg->kinds);
     ecs_map_fini(&tg->graphs);
     ecs_map_fini(&tg->programs);

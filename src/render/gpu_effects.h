@@ -154,10 +154,8 @@ struct box_gpu_effects_t {
     WGPUComputePipeline bloom[BOX_GPU_BLOOM_ENTRIES]; /**< Pipeline of each bloom entry point */
     int32_t bloom_revision;         /**< Revision of the bloom shader of those pipelines */
     WGPUSampler sampler;            /**< Linear clamp sampler */
-    WGPUTexture placeholder;        /**< 1x1 image bound where a pass reads no second image */
-    WGPUTextureView placeholder_view; /**< View of the placeholder image */
-    WGPUTexture placeholder_3d;     /**< 1x1x1 volume bound where a pass reads no LUT */
-    WGPUTextureView placeholder_3d_view; /**< View of the placeholder volume */
+    WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
+    WGPUTextureView placeholder_3d_view; /**< Volume bound where a pass reads no LUT */
     WGPUTexture smaa_area;          /**< Area texture of SMAA, uploaded on first use */
     WGPUTextureView smaa_area_view; /**< View of the area texture */
     WGPUTexture smaa_search;        /**< Search texture of SMAA, uploaded with the area */
