@@ -735,7 +735,7 @@ void box_gpu_hiz_build(
         wgpuTextureViewAddRef(depth);
     }
 
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "hiz");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "hiz");
     box_gpu_hiz_dispatch(pass, c->hiz_first, hiz->first, hiz, 0, 2);
     for (i = BOX_GPU_HIZ_STEP; i < hiz->levels; i += BOX_GPU_HIZ_STEP) {
         box_gpu_hiz_dispatch(pass, c->hiz_reduce, hiz->reduce[i], hiz, i, 1);

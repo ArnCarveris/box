@@ -1014,7 +1014,7 @@ void box_gpu_ripples_simulate(
     }
 
     WGPUCommandEncoder encoder = box_gpu_frame_encoder(gpu);
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "ripples");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "ripples");
     gpu->pending.ripple_dispatches += ecs_vec_count(&s->dispatches);
     for (i = 0; i < ecs_vec_count(&s->dispatches); i ++) {
         const box_gpu_ripple_dispatch_t *d = ecs_vec_get_t(

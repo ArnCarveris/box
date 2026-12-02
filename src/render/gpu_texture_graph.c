@@ -1773,7 +1773,7 @@ void box_gpu_texture_graphs_evaluate(
             .beginningOfPassWriteIndex = (uint32_t)stamp * 2,
             .endOfPassWriteIndex = (uint32_t)stamp * 2 + 1
         };
-        WGPUComputePassEncoder cpass = box_gpu_compute_begin(gpu, encoder,
+        WGPUComputePassEncoder cpass = box_gpu_compute_pass(gpu, encoder,
             stamp >= 0 ? &writes : NULL, "texture graphs");
         for (; i < count && ev[i].pass == pass; i ++) {
             if (ev[i].key == BOX_GPU_TG_BLEND) {

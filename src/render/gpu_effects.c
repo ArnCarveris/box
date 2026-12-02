@@ -650,7 +650,7 @@ static void box_gpu_fx_record(
         .colorAttachmentCount = 1,
         .colorAttachments = &attachment
     };
-    WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, ctx->encoder, &desc,
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, ctx->encoder, &desc,
         box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader)));
     wgpuRenderPassEncoderSetPipeline(rp, pipeline);
     wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 0, NULL);
@@ -856,7 +856,7 @@ static WGPUBuffer box_gpu_fx_measure(
     });
     w = (w + stride - 1) / stride;
     h = (h + stride - 1) / stride;
-    WGPUComputePassEncoder cp = box_gpu_profile_compute_pass(gpu, ctx->encoder, "auto exposure");
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
     wgpuComputePassEncoderSetPipeline(cp, fx->histogram);
     wgpuComputePassEncoderDispatchWorkgroups(cp,
@@ -1363,7 +1363,7 @@ static bool box_gpu_fx_bloom(
     wgpuQueueWriteBuffer(gpu->queue, s->steps, 0, steps,
         (size_t)s->mip_count * BOX_GPU_BLOOM_STEP);
 
-    WGPUComputePassEncoder cp = box_gpu_profile_compute_pass(gpu, ctx->encoder, "bloom");
+    WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "bloom");
     if (s->prefilter_count) {
         box_gpu_fx_bloom_dispatch(gpu, cp, s, s->prefilter_count > 1 ? 1 : 0, ctx->input,
             NULL, s->prefilter_mips[0], 0, hw, hh);

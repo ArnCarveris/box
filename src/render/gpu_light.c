@@ -729,7 +729,7 @@ static void box_gpu_light_cluster_with(
     };
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &desc);
     wgpuCommandEncoderClearBuffer(encoder, clusters, 0, sizeof(uint32_t));
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder, "light clusters");
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "light clusters");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
     wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuComputePassEncoderDispatchWorkgroups(pass,

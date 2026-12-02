@@ -27,9 +27,6 @@
 /** Labels the profile tells apart at most */
 #define BOX_GPU_PROFILE_LABELS (BOX_RENDER_GPU_TIMING_LABELS)
 
-/** Color attachments of a render pass at most */
-#define BOX_GPU_PROFILE_ATTACHMENTS (8)
-
 /** Frames each logged mean covers */
 #define BOX_GPU_PROFILE_FRAMES (120)
 
@@ -214,34 +211,16 @@ done:
     return;
 }
 
-WGPURenderPassEncoder box_gpu_profile_render_pass(
+WGPURenderPassEncoder box_gpu_render_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const WGPURenderPassDescriptor *desc,
     const char *label)
 {
     WGPURenderPassDescriptor d = *desc;
-    WGPURenderPassColorAttachment colors[BOX_GPU_PROFILE_ATTACHMENTS];
+    WGPURenderPassColorAttachment colors[BOX_GPU_COLOR_ATTACHMENTS];
     WGPUPassTimestampWrites writes;
-    size_t i;
-    for (i = 0; gpu->clear_view && i < d.colorAttachmentCount; i ++) {
-        if (d.colorAttachments[i].view != gpu->clear_view) {
-            continue;
-        }
-
-        if (d.colorAttachments[i].loadOp == WGPULoadOp_Load &&
-            d.colorAttachmentCount <= BOX_GPU_PROFILE_ATTACHMENTS)
-        {
-            ecs_os_memcpy_n(colors, d.colorAttachments, WGPURenderPassColorAttachment,
-                (int32_t)d.colorAttachmentCount);
-            colors[i].loadOp = WGPULoadOp_Clear;
-            colors[i].clearValue = gpu->clear_color;
-            d.colorAttachments = colors;
-        }
-
-        gpu->clear_view = NULL;
-    }
-
+    box_gpu_target_clear_load(gpu, &d, colors);
     if (d.timestampWrites) {
         box_gpu_profile_borrow(gpu, label, d.timestampWrites);
     } else {
@@ -250,17 +229,30 @@ WGPURenderPassEncoder box_gpu_profile_render_pass(
 
     return wgpuCommandEncoderBeginRenderPass(encoder, &d);
 }
-
-WGPUComputePassEncoder box_gpu_profile_compute_pass(
+WGPUComputePassEncoder box_gpu_compute_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
+    const WGPUPassTimestampWrites *writes,
     const char *label)
 {
-    WGPUPassTimestampWrites writes;
+    WGPUPassTimestampWrites own;
+    ecs_assert(!writes || writes->querySet, ECS_INVALID_PARAMETER,
+        "timestamp writes without a query set");
+    ecs_assert(!writes ||
+        writes->beginningOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
+        ECS_INVALID_PARAMETER, "timestamp beginning index out of range of its query set");
+    ecs_assert(!writes ||
+        writes->endOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
+        ECS_INVALID_PARAMETER, "timestamp end index out of range of its query set");
 
-    return wgpuCommandEncoderBeginComputePass(encoder, &(WGPUComputePassDescriptor){
-        .timestampWrites = box_gpu_profile_writes(gpu, label, &writes)
-    });
+    if (writes) {
+        box_gpu_profile_borrow(gpu, label, writes);
+    } else {
+        writes = box_gpu_profile_writes(gpu, label, &own);
+    }
+
+    return wgpuCommandEncoderBeginComputePass(encoder,
+        &(WGPUComputePassDescriptor){ .timestampWrites = writes });
 }
 
 /** Mark a slot whose readback was mapped.

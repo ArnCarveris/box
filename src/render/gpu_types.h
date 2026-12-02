@@ -1898,10 +1898,9 @@ typedef struct box_gpu_t {
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */
     ecs_vec_t mesh_pages;           /**< box_gpu_mesh_page_t, the pages of the mesh pool */
     uint64_t mesh_ids;              /**< Last id given to a mesh */
-    WGPUTextureView clear_view;     /**< Image of the target being rendered that is not cleared
-                                     *   yet: the first render pass that loads it clears it to
-                                     *   clear_color instead (box_gpu_profile_render_pass), NULL
-                                     *   once a pass cleared it */
+    WGPUTextureView clear_view;     /**< Image of the target being rendered not cleared yet,
+                                     *   which the first pass that loads it clears instead
+                                     *   (box_gpu_target_clear_load), NULL once cleared */
     WGPUColor clear_color;          /**< Linear clear color of that target */
     bool polled;                    /**< The device was polled for the packet being rendered
                                      *   (box_gpu_poll) */

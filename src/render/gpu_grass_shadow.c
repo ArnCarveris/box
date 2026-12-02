@@ -211,7 +211,7 @@ static WGPURenderPassEncoder box_gpu_grass_shadow_pass(
         .depthStencilAttachment = &depth,
         .timestampWrites = box_gpu_grass_writes(s, &writes)
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc,
         "grass shadow");
     wgpuRenderPassEncoderSetBindGroup(pass, 0, s->empty_group, 0, NULL);
 

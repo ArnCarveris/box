@@ -271,7 +271,7 @@ static void box_gpu_env_image_convert(
         }
     });
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    WGPUComputePassEncoder pass = box_gpu_profile_compute_pass(gpu, encoder,
+    WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL,
         "environment image");
     wgpuComputePassEncoderSetPipeline(pass, pipeline);
     wgpuComputePassEncoderSetBindGroup(pass, 0, group, 0, NULL);

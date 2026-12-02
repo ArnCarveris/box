@@ -824,7 +824,7 @@ static WGPUComputePassEncoder box_gpu_atmos_begin(
         r->count += 2;
     }
 
-    WGPUComputePassEncoder result = box_gpu_compute_begin(gpu, encoder, timed, "atmosphere");
+    WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, timed, "atmosphere");
     wgpuComputePassEncoderSetPipeline(result, a->pipelines[pass]);
 
     return result;

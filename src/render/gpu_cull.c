@@ -1018,7 +1018,7 @@ static void box_gpu_cull_pass(
     const WGPUPassTimestampWrites *writes)
 {
     if (!*pass) {
-        *pass = box_gpu_compute_begin(gpu, encoder, writes, "cull");
+        *pass = box_gpu_compute_pass(gpu, encoder, writes, "cull");
     }
 }
 

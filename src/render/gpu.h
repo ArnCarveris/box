@@ -114,25 +114,6 @@ double box_gpu_timestamp_period(
 float box_gpu_half_to_float(
     uint16_t h);
 
-/** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
- * under a label: with the timestamps of the writes, or with its own without writes.
- *
- * Debug builds assert that the query set of the writes is set and that both indices are below
- * its count, so WGPU_QUERY_SET_INDEX_UNDEFINED fails natively too: emdawnwebgpu passes it on as
- * an out of range index, which makes the pass and its command buffer invalid in the browser.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param writes Timestamps the pass writes, NULL when the pass is not timed
- * @param label Label of the pass, a string that outlives the backend
- * @return The compute pass
- */
-WGPUComputePassEncoder box_gpu_compute_begin(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes,
-    const char *label);
-
 /** Request a render pipeline, created in the background and counted in the stats while it is
  * created and once it exists.
  *
@@ -1298,11 +1279,43 @@ void box_gpu_profile_borrow(
 bool box_gpu_profile_timed(
     box_gpu_t *gpu);
 
-/** Begin a render pass that the GPU profile measures under a label when it is on, with the
- * timestamp writes of the pass when it has them.
+/** Begin a compute pass, timed when it has timestamp writes, and measured by the GPU profile
+ * under a label: with the timestamps of the writes, or with its own without writes.
  *
- * The first pass that attaches the image of the target being rendered clears it to the clear
- * color of the target when it would load it (gpu->clear_view).
+ * Debug builds assert that the query set of the writes is set and that both indices are below
+ * its count, so WGPU_QUERY_SET_INDEX_UNDEFINED fails natively too: emdawnwebgpu passes it on as
+ * an out of range index, which makes the pass and its command buffer invalid in the browser.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param writes Timestamps the pass writes, NULL when the pass is not timed
+ * @param label Label of the pass, a string that outlives the backend
+ * @return The compute pass
+ */
+WGPUComputePassEncoder box_gpu_compute_pass(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const WGPUPassTimestampWrites *writes,
+    const char *label);
+
+/** Color attachments of a render pass at most */
+#define BOX_GPU_COLOR_ATTACHMENTS (8)
+
+/** Make the first render pass that attaches the image of the target being rendered
+ * (gpu->clear_view) clear it to the clear color of the target where it would load it.
+ *
+ * @param gpu The backend
+ * @param desc The pass, whose attachments point to colors when it changes them
+ * @param colors Room for BOX_GPU_COLOR_ATTACHMENTS attachments
+ */
+void box_gpu_target_clear_load(
+    box_gpu_t *gpu,
+    WGPURenderPassDescriptor *desc,
+    WGPURenderPassColorAttachment *colors);
+
+/** Begin a render pass that the GPU profile measures under a label when it is on, with the
+ * timestamp writes of the pass when it has them. The first pass that attaches the image of the
+ * target being rendered clears it (box_gpu_target_clear_load).
  *
  * @param gpu The backend
  * @param encoder The encoder
@@ -1310,22 +1323,10 @@ bool box_gpu_profile_timed(
  * @param label Label of the pass, a string that outlives the backend
  * @return The pass
  */
-WGPURenderPassEncoder box_gpu_profile_render_pass(
+WGPURenderPassEncoder box_gpu_render_pass(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     const WGPURenderPassDescriptor *desc,
-    const char *label);
-
-/** Begin a compute pass that the GPU profile measures under a label when it is on.
- *
- * @param gpu The backend
- * @param encoder The encoder
- * @param label Label of the pass, a string that outlives the backend
- * @return The pass
- */
-WGPUComputePassEncoder box_gpu_profile_compute_pass(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
     const char *label);
 
 /** End the frame of the GPU profile: resolve the timestamps of the packet, publish the timings

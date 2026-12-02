@@ -885,32 +885,6 @@ done:
     return result;
 }
 
-WGPUComputePassEncoder box_gpu_compute_begin(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder,
-    const WGPUPassTimestampWrites *writes,
-    const char *label)
-{
-    WGPUPassTimestampWrites own;
-    ecs_assert(!writes || writes->querySet, ECS_INVALID_PARAMETER,
-        "timestamp writes without a query set");
-    ecs_assert(!writes ||
-        writes->beginningOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
-        ECS_INVALID_PARAMETER, "timestamp beginning index out of range of its query set");
-    ecs_assert(!writes ||
-        writes->endOfPassWriteIndex < wgpuQuerySetGetCount(writes->querySet),
-        ECS_INVALID_PARAMETER, "timestamp end index out of range of its query set");
-
-    if (writes) {
-        box_gpu_profile_borrow(gpu, label, writes);
-    } else {
-        writes = box_gpu_profile_writes(gpu, label, &own);
-    }
-
-    return wgpuCommandEncoderBeginComputePass(encoder,
-        &(WGPUComputePassDescriptor){ .timestampWrites = writes });
-}
-
 void box_gpu_count(
     box_gpu_t *gpu,
     box_gpu_stat_t stat)

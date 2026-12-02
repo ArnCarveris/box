@@ -1121,7 +1121,7 @@ static WGPURenderPassEncoder box_gpu_view_pass_continue(
 
     box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
 
-    return box_gpu_profile_render_pass(gpu, vp->encoder, &desc, "forward");
+    return box_gpu_render_pass(gpu, vp->encoder, &desc, "forward");
 }
 
 /** Record the transmissive draws of a view depth only into the glass depth of its snapshot, a
@@ -1157,7 +1157,7 @@ static void box_gpu_draw_glass(
         .depthLoadOp = WGPULoadOp_Load,
         .depthStoreOp = WGPUStoreOp_Store
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, vp->encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, vp->encoder,
         &(WGPURenderPassDescriptor){ .depthStencilAttachment = &depth }, "forward glass");
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderSetBindGroup(pass, 3, box_gpu_volume_group(gpu, v), 0, NULL);
@@ -1591,7 +1591,7 @@ static void box_gpu_draw_pass(
     };
     uint32_t offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUTextureFormat format = hdr ? BOX_GPU_HDR_FORMAT : t->format;
-    vp.pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "forward");
+    vp.pass = box_gpu_render_pass(gpu, encoder, &desc, "forward");
     box_gpu_count(gpu, BOX_GPU_STAT_FORWARD_PASS);
     if (phase != 2) {
         box_gpu_environment_draw_background(gpu, vp.pass, format, v, offset);
@@ -1744,7 +1744,7 @@ static void box_gpu_draw_prepass(
         .depthClearValue = 0.0f
     };
     WGPURenderPassDescriptor desc = { .depthStencilAttachment = &depth };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder, &desc, "prepass");
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &desc, "prepass");
     box_gpu_draw_prepass_draws(gpu, pass, packet, v, group, slot, late,
         WGPUTextureFormat_Undefined, BOX_GPU_STAT_PREPASS_DRAW);
 
@@ -1785,7 +1785,7 @@ bool box_gpu_draw_overdraw(
         .depthStoreOp = WGPUStoreOp_Discard,
         .depthClearValue = 0.0f
     };
-    WGPURenderPassEncoder pass = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment,

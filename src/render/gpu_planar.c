@@ -729,7 +729,7 @@ static void box_gpu_planar_pyramid_pass(
         .storeOp = WGPUStoreOp_Store,
         .clearValue = { 0, 0, 0, 0 }
     };
-    WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, encoder,
+    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
         &(WGPURenderPassDescriptor){
             .colorAttachmentCount = 1,
             .colorAttachments = &attachment
@@ -951,7 +951,7 @@ void box_gpu_planar_render(
             .depthStoreOp = WGPUStoreOp_Discard,
             .depthClearValue = 0.0f
         };
-        WGPURenderPassEncoder rp = box_gpu_profile_render_pass(gpu, encoder,
+        WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
             &(WGPURenderPassDescriptor){
                 .colorAttachmentCount = 1,
                 .colorAttachments = &attachment,
