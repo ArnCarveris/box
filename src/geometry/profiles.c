@@ -637,14 +637,14 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
                 int next_outer = 0;
                 const LoftSection *s = &sections[section];
                 if (!box_path_finite(s->offset, 3) || !box_path_finite(s->rotation, 3) ||
-                    !box_path_finite(s->scale, 2) ||
-                    !box_profile_resolve(world, s->profile, 0, steps, &next, &next_outer, NULL))
+                    !box_path_finite(s->scale, 2) || (section &&
+                    !box_profile_resolve(world, s->profile, 0, steps, &next, &next_outer, NULL)))
                 {
                     ecs_vec_fini_t(NULL, &next, vec4);
                     goto done;
                 }
-                const vec4 *samples = ecs_vec_first(&next);
-                bool match = ecs_vec_count(&next) == count && next_outer == outer;
+                const vec4 *samples = section ? ecs_vec_first(&next) : points;
+                bool match = !section || (ecs_vec_count(&next) == count && next_outer == outer);
                 for (int i = 0; match && i < count; i ++) {
                     match = samples[i][2] == points[i][2] && samples[i][3] == points[i][3];
                 }
@@ -739,15 +739,24 @@ typedef struct box_asset_key_t {
     float rims[4];        /**< Rims, steps per rim and depth of a beveled ProfileExtrusion */
 } box_asset_key_t;
 
-static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
+/** Key of a Sweep, Loft, Lathe or ProfileExtrusion: the steps and rings, the regions and kind of
+ * its resolved surface and a hash of the assets of the surface. A value that did not resolve
+ * has a zero key.
+ *
+ * @param value The value
+ * @param kind The kind of the shape
+ * @param surface The resolved surface of the value
+ * @param bevel The rims of a beveled ProfileExtrusion, NULL for none
+ * @param key The key, a box_asset_key_t
+ */
+static void box_asset_key(const void *value, int kind, const box_surface_data_t *surface,
     const box_profile_bevel_t *bevel, box_shape_key_t *key)
 {
     box_asset_key_t *k = (box_asset_key_t*)key;
-    box_surface_data_t d = {0};
-    vec3 min, max;
-    if (!box_resolve(world, value, kind, &d, min, max)) {
+    if (!surface || surface->p[0][0] == 0) {
         return;
     }
+    const box_surface_data_t d = *surface;
     int segments = 0, rings = 0;
     if (kind == 1) {
         segments = ((const Sweep*)value)->segments; rings = ((const Sweep*)value)->rings;
@@ -779,29 +788,23 @@ static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
     }
     key->f[2] = d.p[4][1];
     key->f[3] = d.p[4][3];
-    ecs_os_free(d.assets);
 }
 
-static void box_asset_generate(const ecs_world_t *world, const void *value, int kind,
+/** Generate the mesh of a key of a Sweep, Loft, Lathe or ProfileExtrusion from its resolved
+ * surface, resolved with the steps of the key; the mesh keeps a copy of the surface assets.
+ *
+ * @param surface The resolved surface
+ * @param kind The kind of the shape
+ * @param key The key
+ * @param mesh The mesh
+ */
+static void box_asset_generate(const box_surface_data_t *surface, int kind,
     const box_shape_key_t *key, box_mesh_t *mesh)
 {
-    box_surface_data_t d = {0};
-    vec3 min, max;
-    Sweep sweep;
-    Loft loft;
-    /* The profile of a level of detail has the steps of its key */
-    if (kind == 1) {
-        sweep = *(const Sweep*)value;
-        sweep.segments = key->i[0];
-        value = &sweep;
-    } else if (kind == 2) {
-        loft = *(const Loft*)value;
-        loft.segments = key->i[0];
-        value = &loft;
-    }
-    if (!key->i[2] || !box_resolve(world, value, kind, &d, min, max)) {
+    if (!key->i[2] || !surface || surface->p[0][0] == 0) {
         return;
     }
+    const box_surface_data_t d = *surface;
     int count = (int)d.p[5][1], outer = (int)d.p[5][2];
     int rows = kind == 7 ? 1 : key->i[1];
     /* A Sweep puts a ring on each corner of its path, the other rings at even lengths between */
@@ -849,7 +852,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     {
         ecs_err("surface mesh capacity exceeded");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         return;
     }
     uint64_t total_size = (uint64_t)vertices * sizeof(box_vertex_t) +
@@ -857,7 +859,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     if (total_size > INT_MAX) {
         ecs_err("surface mesh allocation exceeds capacity");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         return;
     }
     mesh->vertices = ecs_os_malloc_n(box_vertex_t, vertices);
@@ -865,7 +866,6 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
     if (!mesh->vertices || !mesh->indices) {
         ecs_err("surface mesh allocation failed");
         ecs_os_free(row_v);
-        ecs_os_free(d.assets);
         box_mesh_fini(mesh);
         return;
     }
@@ -963,7 +963,7 @@ static void box_asset_generate(const ecs_world_t *world, const void *value, int 
         }
     }
     ecs_os_free(row_v);
-    mesh->surface_assets = d.assets;
+    mesh->surface_assets = ecs_os_memdup_n(d.assets, vec4, d.asset_count);
     mesh->surface_asset_count = d.asset_count;
 }
 
@@ -1024,12 +1024,13 @@ static void box_asset_shape_key(
     box_shape_key_t *key)
 {
     box_asset_value_t buf;
-    box_asset_key(in->world, box_asset_level(in, &buf), (int)(intptr_t)in->ctx, NULL, key);
+    box_asset_key(box_asset_level(in, &buf), (int)(intptr_t)in->ctx, in->surface, NULL, key);
 }
 
 /** Generate the mesh of a key of a Sweep, Loft, Lathe or ProfileExtrusion.
  *
- * @param in The value, and the kind of the shape as context
+ * @param in The resolved surface of the level of the key, and the kind of the shape as
+ * context
  * @param key The key
  * @param mesh The mesh
  */
@@ -1038,7 +1039,7 @@ static void box_asset_shape_generate(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    box_asset_generate(in->world, in->value, (int)(intptr_t)in->ctx, key, mesh);
+    box_asset_generate(in->surface, (int)(intptr_t)in->ctx, key, mesh);
 }
 
 /** Surface of a level of a Sweep, Loft, Lathe or ProfileExtrusion: its profile resolved with
@@ -1125,7 +1126,7 @@ static void box_profile_bevel_key(
     }
 
     box_profile_bevel_of(&v, &bevel);
-    box_asset_key(in->world, &v, 7, &bevel, key);
+    box_asset_key(&v, 7, in->surface, &bevel, key);
     key->i[0] = bevel.steps;
 }
 
@@ -1355,20 +1356,18 @@ static void box_profile_bevel_generate(
     const box_shape_key_t *key,
     box_mesh_t *mesh)
 {
-    const ecs_world_t *world = in->world;
-    const void *value = in->value;
-    const box_bevel_extrusion_t *v = value;
+    const box_bevel_extrusion_t *v = in->value;
     box_profile_bevel_t bevel;
-    box_surface_data_t d = {0};
     ecs_vec_t profile = {0}, corners = {0}, normals = {0};
     vec2 *offsets = NULL;
     vec4 *rings = NULL;
     int outer = 0;
-    vec3 min, max;
     box_profile_bevel_of(v, &bevel);
-    if (!key->i[2] || !box_resolve(world, value, 7, &d, min, max)) {
+    if (!key->i[2] || !in->surface || in->surface->p[0][0] == 0) {
         goto done;
     }
+
+    const box_surface_data_t d = *in->surface;
 
     int count = (int)d.p[5][1];
     const vec4 *points = d.assets + (int)d.p[5][0] - 24;
@@ -1376,7 +1375,7 @@ static void box_profile_bevel_generate(
     float depth = d.p[1][1];
     int regions = (int)d.p[3][3];
     int steps = key->i[0];
-    if (!box_profile_resolve(world, v->host.profile, 0, BOX_PATH_STEPS, &profile, &outer,
+    if (!box_profile_resolve(in->world, v->host.profile, 0, BOX_PATH_STEPS, &profile, &outer,
         &corners) ||
         ecs_vec_count(&profile) != count || outer != (int)d.p[5][2] ||
         !box_profile_normals(ecs_vec_first(&profile), ecs_vec_first(&corners), count, &normals))
@@ -1506,11 +1505,9 @@ static void box_profile_bevel_generate(
         }
     }
 
-    mesh->surface_assets = d.assets;
+    mesh->surface_assets = ecs_os_memdup_n(d.assets, vec4, d.asset_count);
     mesh->surface_asset_count = d.asset_count;
-    d.assets = NULL;
 done:
-    ecs_os_free(d.assets);
     ecs_os_free(offsets);
     ecs_os_free(rings);
     ecs_vec_fini_t(NULL, &profile, vec4);

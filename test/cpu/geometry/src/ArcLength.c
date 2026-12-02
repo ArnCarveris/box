@@ -160,6 +160,10 @@ void ArcLength_mesh_uvs(void) {
     box_shape_input_t in = {
         .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
     };
+    box_surface_data_t resolved = {0};
+    vec3 resolved_min, resolved_max;
+    sweep->desc.surface(&in, &resolved, resolved_min, resolved_max);
+    in.surface = &resolved;
     sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
@@ -185,6 +189,7 @@ void ArcLength_mesh_uvs(void) {
     }
     test_int(walls, 4 * 11 * 2);
     box_mesh_fini(&grid);
+    ecs_os_free(resolved.assets);
     ecs_fini(world);
 }
 
@@ -251,6 +256,10 @@ void ArcLength_corner_ring(void) {
     box_shape_input_t in = {
         .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
     };
+    box_surface_data_t resolved = {0};
+    vec3 resolved_min, resolved_max;
+    sweep->desc.surface(&in, &resolved, resolved_min, resolved_max);
+    in.surface = &resolved;
     sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
@@ -281,6 +290,7 @@ void ArcLength_corner_ring(void) {
     test_int(walls, 64 * 25 * 2);
     test_int(corner, 64 * 2);
     box_mesh_fini(&grid);
+    ecs_os_free(resolved.assets);
     ecs_fini(world);
 }
 
@@ -310,6 +320,10 @@ void ArcLength_smooth_rows(void) {
     box_shape_input_t in = {
         .world = sweep->world, .value = ecs_get(world, e, Sweep), .ctx = sweep->desc.ctx
     };
+    box_surface_data_t resolved = {0};
+    vec3 resolved_min, resolved_max;
+    sweep->desc.surface(&in, &resolved, resolved_min, resolved_max);
+    in.surface = &resolved;
     sweep->desc.key(&in, &key.key);
     /* The (u, v, region) grid the mesh is baked from */
     box_mesh_t grid = {0};
@@ -329,5 +343,6 @@ void ArcLength_smooth_rows(void) {
     }
     test_int(walls, 4 * 25 * 2);
     box_mesh_fini(&grid);
+    ecs_os_free(resolved.assets);
     ecs_fini(world);
 }
