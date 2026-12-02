@@ -205,6 +205,7 @@ static void box_gpu_bake_state_free(
     for (i = 0; i < BOX_GPU_BAKE_KINDS; i ++) {
         box_gpu_bake_atlas_free(&b->sets[i]);
         box_gpu_bake_bundles_free(&b->sets[i]);
+        box_gpu_group_release(&b->sets[i].project_group);
         ecs_vec_fini_t(NULL, &b->sets[i].key_draws, box_gpu_bake_draw_t);
         ecs_vec_fini_t(NULL, &b->captured[i], box_render_bake_result_t);
     }
@@ -213,8 +214,8 @@ static void box_gpu_bake_state_free(
     ecs_vec_fini_t(NULL, &b->light_data, uint32_t);
     box_gpu_bake_queries_fini(b);
     box_gpu_compute_set_release(&b->pipelines);
-    BOX_GPU_RELEASE(b->cull_group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(b->bounds_group, wgpuBindGroupRelease);
+    box_gpu_group_release(&b->cull_group);
+    box_gpu_group_release(&b->bounds_group);
 
     WGPUBuffer buffers[7] = {
         b->jobs, b->runs, b->blocks, b->block_bounds, b->slots, b->args, b->lists
@@ -516,43 +517,25 @@ static void box_gpu_bake_draws(
             (size_t)lists * sizeof(uint32_t));
     }
 
-    if (grown && b->cull_group) {
-        wgpuBindGroupRelease(b->cull_group);
-        wgpuBindGroupRelease(b->bounds_group);
-        b->cull_group = NULL;
-        b->bounds_group = NULL;
-    }
-
     b->bounds_stale = grown;
-
-    if (!b->cull_group) {
-        WGPUBindGroupEntry entries[7] = {
-            { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
-            { .binding = 5, .buffer = b->runs, .size = sizeof(box_gpu_bake_run_uniforms_t) },
-            { .binding = 6, .buffer = b->slots, .size = b->slots_size },
-            { .binding = 7, .buffer = b->args, .size = b->args_size },
-            { .binding = 8, .buffer = b->lists, .size = b->lists_size },
-            { .binding = 18, .buffer = b->jobs, .size = b->jobs_size },
-            { .binding = 21, .buffer = b->block_bounds, .size = b->block_bounds_size }
-        };
-        b->cull_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = b->cull_layout,
-            .entryCount = 7,
-            .entries = entries
-        });
-        WGPUBindGroupEntry bounds[5] = {
-            entries[1],
-            entries[4],
-            entries[5],
-            { .binding = 19, .buffer = b->blocks, .size = b->blocks_size },
-            { .binding = 20, .buffer = b->block_bounds, .size = b->block_bounds_size }
-        };
-        b->bounds_group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = b->bounds_layout,
-            .entryCount = 5,
-            .entries = bounds
-        });
-    }
+    WGPUBindGroupEntry entries[7] = {
+        { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
+        { .binding = 5, .buffer = b->runs, .size = sizeof(box_gpu_bake_run_uniforms_t) },
+        { .binding = 6, .buffer = b->slots, .size = b->slots_size },
+        { .binding = 7, .buffer = b->args, .size = b->args_size },
+        { .binding = 8, .buffer = b->lists, .size = b->lists_size },
+        { .binding = 18, .buffer = b->jobs, .size = b->jobs_size },
+        { .binding = 21, .buffer = b->block_bounds, .size = b->block_bounds_size }
+    };
+    WGPUBindGroupEntry bounds[5] = {
+        entries[1],
+        entries[4],
+        entries[5],
+        { .binding = 19, .buffer = b->blocks, .size = b->blocks_size },
+        { .binding = 20, .buffer = b->block_bounds, .size = b->block_bounds_size }
+    };
+    box_gpu_group_get(gpu, &b->cull_group, b->cull_layout, entries, 7);
+    box_gpu_group_get(gpu, &b->bounds_group, b->bounds_layout, bounds, 5);
 }
 
 /** Record the cull of the faces of a chunk: a dispatch per instance page, a workgroup per probe
@@ -586,7 +569,7 @@ static bool box_gpu_bake_cull(
         for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
             const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
             uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
-            box_gpu_compute_bind_group(pass, 0, b->bounds_group, 1, &offset);
+            box_gpu_compute_bind_group(pass, 0, b->bounds_group.group, 1, &offset);
             box_gpu_compute_bind_group(pass, 1, run->page, 0, NULL);
             box_gpu_compute_dispatch(pass, run->blocks, 1, 1);
         }
@@ -596,7 +579,7 @@ static bool box_gpu_bake_cull(
     for (r = 0; r < ecs_vec_count(&b->cull_runs); r ++) {
         const box_gpu_bake_run_t *run = ecs_vec_get_t(&b->cull_runs, box_gpu_bake_run_t, r);
         uint32_t offset = (uint32_t)(r * BOX_GPU_BAKE_RUN_STRIDE);
-        box_gpu_compute_bind_group(pass, 0, b->cull_group, 1, &offset);
+        box_gpu_compute_bind_group(pass, 0, b->cull_group.group, 1, &offset);
         box_gpu_compute_bind_group(pass, 1, run->page, 0, NULL);
         gpu->pending.instance_binds ++;
         box_gpu_compute_dispatch(pass, (uint32_t)count, run->count, 1);
@@ -1069,7 +1052,7 @@ static void box_gpu_bake_project_record(
     int32_t count,
     const WGPUPassTimestampWrites *writes)
 {
-    const box_gpu_bake_set_t *s = &b->sets[kind];
+    box_gpu_bake_set_t *s = &b->sets[kind];
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .buffer = b->params, .size = sizeof(box_gpu_bake_params_t) },
         { .binding = 1, .textureView = s->color_view },
@@ -1086,18 +1069,13 @@ static void box_gpu_bake_project_record(
             .size = (uint64_t)target->count * BOX_GPU_VISIBILITY_SIZE
         }
     };
-    WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-        .layout = b->layout,
-        .entryCount = 6,
-        .entries = entries
-    });
+    WGPUBindGroup group = box_gpu_group_get(gpu, &s->project_group, b->layout, entries, 6);
     WGPUComputePassEncoder cpass = box_gpu_compute_pass(gpu, encoder, writes,
         "bake");
     box_gpu_compute_bind_pipeline(cpass, pipeline);
     box_gpu_compute_bind_group(cpass, 0, group, 0, NULL);
     box_gpu_compute_dispatch(cpass, (uint32_t)count, 1, 1);
     box_gpu_compute_pass_end(cpass);
-    wgpuBindGroupRelease(group);
 }
 
 /** Record the projection of the faces of a chunk onto the SH of its probes.

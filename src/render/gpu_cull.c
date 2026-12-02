@@ -148,7 +148,7 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->order, uint64_t);
     for (i = 0; i < ecs_vec_count(&c->pages); i ++) {
         box_gpu_cull_page_t *pg = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i);
-        BOX_GPU_RELEASE(pg->group, wgpuBindGroupRelease);
+        box_gpu_group_release(&pg->group);
         BOX_GPU_RELEASE(pg->visible, wgpuBufferRelease);
         BOX_GPU_RELEASE(pg->lists, wgpuBufferRelease);
         BOX_GPU_RELEASE(pg->scan, wgpuBufferRelease);
@@ -370,12 +370,10 @@ void box_gpu_cull_begin(
  *
  * @param gpu The backend
  * @param pg The page
- * @param grown Whether a buffer the pages share was created again
  */
 static void box_gpu_cull_page_upload(
     box_gpu_t *gpu,
-    box_gpu_cull_page_t *pg,
-    bool grown)
+    box_gpu_cull_page_t *pg)
 {
     box_gpu_cull_t *c = gpu->cull;
     int32_t lists = ecs_vec_count(&pg->list_data);
@@ -384,36 +382,24 @@ static void box_gpu_cull_page_upload(
     }
 
     bool lists_new, scan_new;
-    grown |= box_gpu_buffer_reserve(gpu, &pg->visible, &pg->visible_size,
+    box_gpu_buffer_reserve(gpu, &pg->visible, &pg->visible_size,
         (uint64_t)pg->used * sizeof(uint32_t), WGPUBufferUsage_Storage | WGPUBufferUsage_Vertex,
         BOX_GPU_CULL_MIN_SIZE);
     lists_new = box_gpu_buffer_reserve(gpu, &pg->lists, &pg->lists_size,
         (uint64_t)lists * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
     scan_new = box_gpu_buffer_reserve(gpu, &pg->scan, &pg->scan_size,
         (uint64_t)pg->scan_used * sizeof(uint32_t), WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
-    grown |= lists_new || scan_new;
-    if (grown || !pg->group) {
-        WGPUBindGroupEntry entries[8] = {
-            {
-                .binding = 0, .buffer = c->uniforms,
-                .size = sizeof(box_gpu_cull_uniforms_t)
-            },
-            { .binding = 1, .buffer = c->jobs, .size = c->jobs_size },
-            { .binding = 2, .buffer = pg->visible, .size = pg->visible_size },
-            { .binding = 3, .buffer = c->args, .size = c->args_size },
-            { .binding = 4, .buffer = c->counters, .size = c->counters_size },
-            { .binding = 5, .buffer = pg->lists, .size = pg->lists_size },
-            { .binding = 6, .buffer = pg->scan, .size = pg->scan_size },
-            { .binding = 7, .buffer = c->uniforms, .size = BOX_GPU_CULL_FRUSTUMS_SIZE }
-        };
-        BOX_GPU_RELEASE(pg->group, wgpuBindGroupRelease);
-
-        pg->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = c->layout,
-            .entryCount = 8,
-            .entries = entries
-        });
-    }
+    WGPUBindGroupEntry entries[8] = {
+        { .binding = 0, .buffer = c->uniforms, .size = sizeof(box_gpu_cull_uniforms_t) },
+        { .binding = 1, .buffer = c->jobs, .size = c->jobs_size },
+        { .binding = 2, .buffer = pg->visible, .size = pg->visible_size },
+        { .binding = 3, .buffer = c->args, .size = c->args_size },
+        { .binding = 4, .buffer = c->counters, .size = c->counters_size },
+        { .binding = 5, .buffer = pg->lists, .size = pg->lists_size },
+        { .binding = 6, .buffer = pg->scan, .size = pg->scan_size },
+        { .binding = 7, .buffer = c->uniforms, .size = BOX_GPU_CULL_FRUSTUMS_SIZE }
+    };
+    box_gpu_group_get(gpu, &pg->group, c->layout, entries, 8);
 
     if (lists) {
         box_gpu_write_changed(gpu, &pg->list_written, lists_new, pg->lists, 0,
@@ -674,7 +660,6 @@ void box_gpu_cull_upload(
     static const uint8_t zeros[BOX_GPU_CULL_MIN_SIZE] = {0};
     uint64_t counters = (uint64_t)ecs_vec_count(&c->views) * BOX_GPU_CULL_COUNTERS *
         sizeof(uint32_t), offset;
-    bool grown = false;
     int32_t i;
     if (!ecs_vec_count(&c->views)) {
         goto done;
@@ -689,15 +674,14 @@ void box_gpu_cull_upload(
     bool jobs_new = box_gpu_buffer_reserve(gpu, &c->jobs, &c->jobs_size,
         (uint64_t)ecs_vec_count(&c->job_data) * sizeof(box_gpu_cull_job_t),
         WGPUBufferUsage_Storage, BOX_GPU_CULL_MIN_SIZE);
-    grown |= uniforms_new || jobs_new;
-    grown |= box_gpu_buffer_reserve(gpu, &c->args, &c->args_size,
+    box_gpu_buffer_reserve(gpu, &c->args, &c->args_size,
         (uint64_t)ecs_vec_count(&c->arg_data) * sizeof(uint32_t),
         WGPUBufferUsage_Storage | WGPUBufferUsage_Indirect | WGPUBufferUsage_CopySrc,
         BOX_GPU_CULL_MIN_SIZE);
-    grown |= box_gpu_buffer_reserve(gpu, &c->counters, &c->counters_size, counters,
+    box_gpu_buffer_reserve(gpu, &c->counters, &c->counters_size, counters,
         WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc, BOX_GPU_CULL_MIN_SIZE);
     for (i = 0; i < c->page_count; i ++) {
-        box_gpu_cull_page_upload(gpu, ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i), grown);
+        box_gpu_cull_page_upload(gpu, ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i));
     }
 
     c->bound = true;
@@ -762,7 +746,7 @@ static bool box_gpu_cull_run(
     }
 
     box_gpu_compute_bind_group(pass, 0, ecs_vec_get_t(&c->pages,
-        box_gpu_cull_page_t, (int32_t)page)->group, 2, offsets);
+        box_gpu_cull_page_t, (int32_t)page)->group.group, 2, offsets);
     if (instances != *bound) {
         box_gpu_compute_bind_group(pass, 1, instances, 0, NULL);
         gpu->pending.instance_binds ++;

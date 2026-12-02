@@ -368,7 +368,7 @@ typedef struct box_gpu_cull_page_t {
     box_gpu_written_t table_written; /**< Tables last written to the scan buffer */
     box_gpu_written_t list_written; /**< Slot lists last written to the list buffer */
     uint32_t used;                  /**< Visible slots its draws use in the target */
-    WGPUBindGroup group;            /**< Binds the shared buffers and its own */
+    box_gpu_group_t group;          /**< Binds the shared buffers and its own */
 } box_gpu_cull_page_t;
 
 /** Slots of one page of visible slots or history words: the 128 MiB storage binding every

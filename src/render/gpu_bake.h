@@ -245,6 +245,7 @@ typedef struct box_gpu_bake_set_t {
     WGPUTexture depth;              /**< Depth32float atlas of the faces */
     WGPUTextureView depth_view;     /**< View the faces render into */
     WGPUTextureView depth_read;     /**< Depth aspect view the projection reads */
+    box_gpu_group_t project_group;  /**< Binds the atlas and the probes of the projection */
 } box_gpu_bake_set_t;
 
 /** The captures of one bake or reflection batch: what their faces render and where they go */
@@ -299,8 +300,8 @@ struct box_gpu_bake_t {
     uint64_t args_size;             /**< Bytes of args */
     WGPUBuffer lists;               /**< Slots of the listed batches */
     uint64_t lists_size;            /**< Bytes of lists */
-    WGPUBindGroup cull_group;       /**< Binds the buffers of the cull, NULL when they changed */
-    WGPUBindGroup bounds_group;     /**< Binds the buffers of the block bounds, as cull_group */
+    box_gpu_group_t cull_group;     /**< Binds the buffers of the cull */
+    box_gpu_group_t bounds_group;   /**< Binds the buffers of the block bounds */
     bool bounds_stale;              /**< The next chunk takes the bounds of the blocks */
     uint32_t bounds_volume;         /**< Volume whose bake the bounds were taken for, 0 for none */
     uint32_t bounds_generation;     /**< Generation of that bake */
