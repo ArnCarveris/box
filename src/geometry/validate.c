@@ -72,14 +72,7 @@ static const char* box_validate_path(
             goto done;
         }
 
-        double area = 0;
-        for (int32_t i = 0; i < count; i ++) {
-            int32_t next = (i + 1) % count;
-            area += (double)data[2 * i] * data[2 * next + 1] -
-                (double)data[2 * next] * data[2 * i + 1];
-        }
-
-        if (fabs(area) < 1e-8) {
+        if (fabs(box_path_signed_area(data, count)) < 1e-8) {
             reason = "closed path has zero area; correct its footprint";
         }
     }
@@ -375,26 +368,7 @@ static bool box_validate_prism_hook(
         goto done;
     }
 
-    int32_t count = ecs_vec_count(&prism->footprint);
-    const char *reason = NULL;
-    if (count != 3 && count != 4) {
-        reason = "footprint needs 3 or 4 vertices";
-    } else {
-        const vec2 *points = ecs_vec_first(&prism->footprint);
-        float sign = 0;
-        for (int32_t i = 0; i < count; i ++) {
-            const float *a = points[i], *b = points[(i + 1) % count];
-            const float *c = points[(i + 2) % count];
-            float cross = (b[0] - a[0]) * (c[1] - b[1]) -
-                (b[1] - a[1]) * (c[0] - b[0]);
-            if (!isfinite(cross) || fabsf(cross) < 0.000001f || (i && sign * cross < 0)) {
-                reason = "footprint must be finite, convex, and nondegenerate";
-                break;
-            }
-
-            sign = cross;
-        }
-    }
+    const char *reason = box_prism_footprint_error(prism);
 
     if (!reason && (!isfinite(prism->depth) || !isfinite(prism->inset) ||
         !isfinite(prism->bevel) || !isfinite(prism->offset[0]) ||

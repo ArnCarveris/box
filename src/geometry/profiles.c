@@ -132,15 +132,11 @@ static bool box_profile_resolve(const ecs_world_t *world, ecs_entity_t entity,
         }
         int count = ecs_vec_count(&samples), first = ecs_vec_count(data);
         const vec2 *points = ecs_vec_first(&samples);
-        double area = 0;
         if (count < (profile ? 3 : 2)) {
             ecs_vec_fini_t(NULL, &samples, vec2);
             return false;
         }
-        for (int i = 0; i < count; i ++) {
-            int next = (i + 1) % count;
-            area += (double)points[i][0] * points[next][1] - (double)points[next][0] * points[i][1];
-        }
+        double area = box_path_signed_area((const float*)points, count);
         if (profile && fabs(area) < 1e-8) {
             ecs_vec_fini_t(NULL, &samples, vec2);
             return false;
@@ -503,24 +499,6 @@ static bool box_path_pack(const ecs_world_t *world, ecs_entity_t entity, bool th
     return true;
 }
 
-/** Test whether all values in an array are finite.
- *
- * @param value The values
- * @param count Number of values
- * @return True if every value is finite
- */
-static bool box_finite(
-    const float *value,
-    int count)
-{
-    bool result = true;
-    for (int i = 0; result && i < count; i ++) {
-        result = isfinite(value[i]);
-    }
-
-    return result;
-}
-
 static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
     box_surface_data_t *d, vec3 min, vec3 max)
 {
@@ -565,7 +543,7 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
             entity = s->profile;
             contour = s->contour;
             steps = s->segments;
-            if (!box_finite(s->scale, 2) || !isfinite(s->taper) || !isfinite(s->roll) ||
+            if (!box_path_finite(s->scale, 2) || !isfinite(s->taper) || !isfinite(s->roll) ||
                 !box_path_pack(world, s->path, true, &data, &offset, &segments))
             {
                 goto done;
@@ -658,8 +636,8 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
                 ecs_vec_t next = {0};
                 int next_outer = 0;
                 const LoftSection *s = &sections[section];
-                if (!box_finite(s->offset, 3) || !box_finite(s->rotation, 3) ||
-                    !box_finite(s->scale, 2) ||
+                if (!box_path_finite(s->offset, 3) || !box_path_finite(s->rotation, 3) ||
+                    !box_path_finite(s->scale, 2) ||
                     !box_profile_resolve(world, s->profile, 0, steps, &next, &next_outer, NULL))
                 {
                     ecs_vec_fini_t(NULL, &next, vec4);
@@ -680,7 +658,7 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
                     vec3 p = {samples[i][0] * s->scale[0], 0, samples[i][1] * s->scale[1]};
                     glm_mat4_mulv3(rotation, p, 1, p);
                     glm_vec3_add(p, ECS_CONST_CAST(float*, s->offset), p);
-                    if (!box_finite(p, 3) ||
+                    if (!box_path_finite(p, 3) ||
                         !box_asset_append(&data, (vec4){p[0], p[1], p[2], 0}))
                     {
                         ecs_vec_fini_t(NULL, &next, vec4);
@@ -721,7 +699,7 @@ static bool box_resolve(const ecs_world_t *world, const void *value, int kind,
         }
         ecs_vec_fini_t(NULL, &triangles, int);
     }
-    if (!box_finite(min, 3) || !box_finite(max, 3)) {
+    if (!box_path_finite(min, 3) || !box_path_finite(max, 3)) {
         goto done;
     }
     d->p[0][0] = kind;
@@ -744,19 +722,6 @@ done:
         glm_vec3_zero(max);
     }
     return ok;
-}
-
-/** Resolve a tessellation step count.
- *
- * @param value The requested step count
- * @param fallback The step count to use if value is not positive
- * @return The fallback, or value clamped to [3, 256]
- */
-static int box_steps(
-    int value,
-    int fallback)
-{
-    return value <= 0 ? fallback : (int)glm_clamp(value, 3, 256);
 }
 
 /** Rims of a beveled ProfileExtrusion, quantized */
@@ -793,8 +758,8 @@ static void box_asset_key(const ecs_world_t *world, const void *value, int kind,
     }
     /* A Sweep and a Loft keep the steps of the curved profile segments, which their generator
      * reads, a Lathe the steps around the axis */
-    key->i[0] = kind == 1 || kind == 2 ? box_path_steps(segments) : box_steps(segments, 32);
-    key->i[1] = box_steps(rings, 24);
+    key->i[0] = kind == 1 || kind == 2 ? box_path_steps(segments) : box_shape_steps(segments, 32);
+    key->i[1] = box_shape_steps(rings, 24);
     key->i[2] = (int)d.p[3][3];
     key->i[3] = kind;
     k->assets = box_hash_bytes(BOX_HASH_SEED, d.assets, d.asset_count * ECS_SIZEOF(vec4));
@@ -1079,7 +1044,7 @@ static void box_sweep_lod(
 {
     Sweep v = *(const Sweep*)value;
     v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_steps(v.rings, 24), 3, level);
+    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
     box_asset_key(world, &v, 1, NULL, key);
 }
 
@@ -1099,7 +1064,7 @@ static void box_loft_lod(
 {
     Loft v = *(const Loft*)value;
     v.segments = box_shape_lod_count(box_path_steps(v.segments), 1, level);
-    v.rings = box_shape_lod_count(box_steps(v.rings, 24), 3, level);
+    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
     box_asset_key(world, &v, 2, NULL, key);
 }
 
@@ -1118,8 +1083,8 @@ static void box_lathe_lod(
     box_shape_key_t *key)
 {
     Lathe v = *(const Lathe*)value;
-    v.segments = box_shape_lod_count(box_steps(v.segments, 32), 3, level);
-    v.rings = box_shape_lod_count(box_steps(v.rings, 24), 3, level);
+    v.segments = box_shape_lod_count(box_shape_steps(v.segments, 32), 3, level);
+    v.rings = box_shape_lod_count(box_shape_steps(v.rings, 24), 3, level);
     box_asset_key(world, &v, 3, NULL, key);
 }
 

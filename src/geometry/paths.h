@@ -39,4 +39,24 @@ PathSegmentKind box_path2_cubic(const Path2D *path, int index, vec3 out[4]);
 PathSegmentKind box_path3_cubic(const Path3D *path, int index, vec3 out[4]);
 void box_geometry_paths_init(ecs_world_t *world);
 
+/** Test whether all values in an array are finite.
+ *
+ * @param values The values
+ * @param count Number of values
+ * @return True if every value is finite
+ */
+bool box_path_finite(
+    const float *values,
+    int count);
+
+/** Twice the signed area of a closed 2D polygon, positive when counter-clockwise.
+ *
+ * @param points The x and y of each point
+ * @param count Number of points
+ * @return Twice the signed area
+ */
+double box_path_signed_area(
+    const float *points,
+    int32_t count);
+
 #endif

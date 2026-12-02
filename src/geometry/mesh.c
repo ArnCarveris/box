@@ -100,15 +100,7 @@ static void box_mesh_index(
     mesh->indices[mesh->index_count ++] = (uint32_t)index;
 }
 
-/** Compute the unnormalized geometric normal of a triangle.
- *
- * @param mesh The mesh
- * @param a First vertex index
- * @param b Second vertex index
- * @param c Third vertex index
- * @param out The normal
- */
-static void box_mesh_face_normal(
+void box_mesh_face_normal(
     const box_mesh_t *mesh,
     int32_t a,
     int32_t b,

@@ -328,6 +328,24 @@ float box_bevel_rim(
     const Bevel *bevel,
     float rim);
 
+/** Resolve a tessellation step count.
+ *
+ * @param value The requested step count
+ * @param fallback The step count to use if value is not positive
+ * @return The fallback, or value clamped to [3, 256]
+ */
+int box_shape_steps(
+    int value,
+    int fallback);
+
+/** Get why the footprint of a BeveledPrism cannot be resolved.
+ *
+ * @param prism The prism
+ * @return The reason, NULL for a strictly convex triangle or quad
+ */
+const char* box_prism_footprint_error(
+    const BeveledPrism *prism);
+
 /** Get the subdivisions per rounded edge of a Bevel.
  *
  * @param bevel The bevel
