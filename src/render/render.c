@@ -13,6 +13,7 @@
 #include "reflect.h"
 #include "shadows.h"
 #include "transitions.h"
+#include "render_test.h"
 #include "water.h"
 #include "wind.h"
 #include <math.h>

@@ -16,6 +16,7 @@
 #include "render.h"
 #include "draw.h"
 #include "transitions.h"
+#include "render_test.h"
 
 /** Static shapes of the scene */
 #define BENCH_TR_STATIC (100000)

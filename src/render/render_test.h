@@ -9,6 +9,77 @@
 
 #include "render.h"
 
+/** Backend that renders nothing and records what it received, installed by tests */
+typedef struct box_render_null_t {
+    int32_t inits;              /**< Calls to init */
+    int32_t finis;              /**< Calls to fini */
+    int32_t packets;            /**< Packets received */
+    int32_t gaps;               /**< Packets whose frame did not follow the previous one */
+    int32_t wrong_thread;       /**< Calls on another thread than the one that ran init */
+    ecs_os_thread_id_t thread;  /**< Thread that ran init */
+    int64_t frame;              /**< Frame of the last packet */
+    double time;                /**< Time of the last packet */
+    float delta;                /**< Delta of the last packet */
+    int64_t batches;            /**< Batches received in total */
+    int64_t uploads;            /**< Uploads received in total */
+    int64_t copies;             /**< Copies between buffers received in total */
+    int64_t copy_bytes;         /**< Bytes those copies move in total */
+    int64_t kept;               /**< Buffer creates received in total that keep the contents of
+                                 *   the buffer they replace (BOX_RENDER_BUFFER_KEEP) */
+    int64_t resources;          /**< Resource changes received in total */
+    int64_t bytes;              /**< Upload bytes received in total */
+    int64_t targets;            /**< Targets received in total */
+    int64_t transitions;        /**< Transition records received in total */
+    int64_t texture_graphs;     /**< Texture graph creates received in total */
+    int64_t texture_graph_destroys; /**< Texture graph destroys received in total */
+    int64_t texture_node_kinds; /**< Texture node kind creates received in total */
+    ecs_map_t graphs;           /**< Texture handle to a copy of the description of the last
+                                 *   graph created for it and not destroyed, see
+                                 *   box_render_null_texture_graph */
+    ecs_map_t node_kinds;       /**< Node kind id to a copy of its last description */
+    box_render_packet_t last;   /**< Copy of the last packet */
+} box_render_null_t;
+
+/* Test only access to the transition resolver.
+ *
+ * The in-progress value of a transition exists only on the render thread and only rendered
+ * pixels show it: no public header, component, stat or shell command returns it. These exist so
+ * that tests can check the values the resolver computes without a GPU, with the null backend.
+ * Call them on the main thread after box_render_sync, while no packet is being rendered. */
+
+/** Get the value the transition resolver computed for a component of an entity in the last
+ * packet it resolved, for tests.
+ *
+ * @param world The world
+ * @param entity The entity, which has Transition
+ * @param component The component id, one that box_transition_supported accepts
+ * @param out Receives the value in the layout of the component, the size of the component
+ * @return Whether the entity has a node and the node has a value of the component
+ */
+bool box_render_transition_test_value(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_entity_t component,
+    void *out);
+
+/** Get the node id the extract gave an entity, for tests.
+ *
+ * @param world The world
+ * @param entity The entity
+ * @return The node id, 0 when the entity has no node
+ */
+uint32_t box_render_transition_test_node(
+    ecs_world_t *world,
+    ecs_entity_t entity);
+
+/** Get the number of nodes with a running transition in the transition resolver, for tests.
+ *
+ * @param world The world
+ * @return Nodes the resolver evaluates per packet
+ */
+int32_t box_render_transition_test_active(
+    ecs_world_t *world);
+
 /** Copy mip 0 of one face of a reflection probe cubemap into memory, waiting for the copy.
  *
  * Texel (x, y) of the face, y down, follows the WebGPU cubemap convention. Only call this when
