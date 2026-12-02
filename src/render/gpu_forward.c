@@ -14,6 +14,7 @@
 #include "packet_water.h"
 #include "gpu_material.h"
 #include "gpu_planar.h"
+#include "gpu_terrain.h"
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

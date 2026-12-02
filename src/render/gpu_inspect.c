@@ -505,7 +505,7 @@ bool box_render_gpu_terrain_compute(
         .entryCount = 2,
         .entries = entries
     });
-    WGPUBindGroupLayout layouts[2] = { gpu->terrain.sample_layout, layout };
+    WGPUBindGroupLayout layouts[2] = { gpu->terrain->sample_layout, layout };
     pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,

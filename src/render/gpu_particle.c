@@ -500,7 +500,7 @@ static void box_gpu_particle_sim_layout(
         goto done;
     }
 
-    WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain.sample_layout };
+    WGPUBindGroupLayout layouts[2] = { s->sim_layout, gpu->terrain->sample_layout };
     s->sim_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
             .bindGroupLayoutCount = 2,

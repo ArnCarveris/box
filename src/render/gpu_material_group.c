@@ -874,7 +874,7 @@ static box_gpu_mesh_t* box_gpu_blend_terrain(
     box_gpu_mesh_t *result = blend->terrain
         ? ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, blend->terrain) : NULL;
 
-    return result && result->terrain.masks.view ? result : NULL;
+    return result && result->terrain && result->terrain->masks.view ? result : NULL;
 }
 
 /** Get the serial of the mask a blend group binds: the version of the mask atlas of a terrain
@@ -890,7 +890,7 @@ static uint32_t box_gpu_blend_mask_serial(
 {
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
 
-    return blend->terrain ? (m ? m->terrain.masks.version : 0)
+    return blend->terrain ? (m ? m->terrain->masks.version : 0)
         : box_gpu_blend_serial(gpu, blend->mask);
 }
 
@@ -901,7 +901,7 @@ WGPUTextureView box_gpu_blend_mask_view(
     box_gpu_mesh_t *m = box_gpu_blend_terrain(gpu, blend);
     box_gpu_texture_t *mask = blend->terrain ? NULL : box_gpu_blend_source(gpu, blend->mask);
 
-    return m ? m->terrain.masks.view : mask ? mask->linear : gpu->white->linear;
+    return m ? m->terrain->masks.view : mask ? mask->linear : gpu->white->linear;
 }
 
 /** Release a blend group and its references to its arrays, and forget the groups the batches
@@ -969,7 +969,7 @@ static void box_gpu_blend_group_bind(
     u.strata_fold = g->blend.strata_fold;
     u.grass = g->grass;
     u.terrain = terrain
-        ? terrain->terrain.masks.texels | (terrain->terrain.masks.columns << 16) : 0;
+        ? terrain->terrain->masks.texels | (terrain->terrain->masks.columns << 16) : 0;
     box_gpu_terrain_bake_view(gpu, &g->blend, &u.bake, &g->bake_serial);
     for (m = 0; g->arrays[BOX_RENDER_BLEND_HEIGHT] && m < (int32_t)u.count; m ++) {
         uint32_t serial = g->arrays[BOX_RENDER_BLEND_HEIGHT]->serials[m];

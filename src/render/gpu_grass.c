@@ -67,7 +67,7 @@ static void box_gpu_grass_layouts(
     s->draw_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = draw });
     WGPUBindGroupLayout place_groups[3] = {
-        gpu->terrain.sample_layout, s->place_layout, s->hiz_layout
+        gpu->terrain->sample_layout, s->place_layout, s->hiz_layout
     };
     s->place_pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){
