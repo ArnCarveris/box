@@ -10,7 +10,7 @@
  * a corner, against the distance of the edges near it where the true distance or the fill agrees.
  */
 
-#include "msdf.h"
+#include "msdf_internal.h"
 #include <math.h>
 #include <stdlib.h>
 
@@ -162,17 +162,20 @@ static void box_msdf_protect(
     }
 }
 
-/** Protect the four texels around every corner, where the color of the edges changes.
+/** List the corners of the shape, where the color of the edges changes, with their blocks.
  *
  * @param gen The generation
+ * @param corners Receives the corners, room for one per edge
+ * @return Number of corners
  */
-static void box_msdf_protect_corners(
-    box_msdf_gen_t *gen)
+static int32_t box_msdf_corners(
+    const box_msdf_gen_t *gen,
+    box_msdf_corner_t *corners)
 {
     const box_msdf_raster_t *r = gen->raster;
     const box_msdf_edge_t *edges = ecs_vec_first(&gen->shape->edges);
     const int32_t *counts = ecs_vec_first(&gen->shape->contours);
-    int32_t i, k, first = 0, contours = ecs_vec_count(&gen->shape->contours);
+    int32_t i, k, result = 0, first = 0, contours = ecs_vec_count(&gen->shape->contours);
     for (k = 0; k < contours; k ++) {
         int32_t prev = first + counts[k] - 1;
         for (i = first; i < first + counts[k]; i ++) {
@@ -180,17 +183,39 @@ static void box_msdf_protect_corners(
             if (!(common & (common - 1))) {
                 double px = (edges[i].p[0].x - r->left) * r->scale;
                 double py = (r->top - edges[i].p[0].y) * r->scale;
-                int32_t l = (int32_t)floor(px - 0.5), b = (int32_t)floor(py - 0.5);
-                box_msdf_protect(gen, l, b);
-                box_msdf_protect(gen, l + 1, b);
-                box_msdf_protect(gen, l, b + 1);
-                box_msdf_protect(gen, l + 1, b + 1);
+                corners[result ++] = (box_msdf_corner_t){
+                    .prev = prev, .next = i,
+                    .l = (int32_t)floor(px - 0.5) - 1, .b = (int32_t)floor(py - 0.5) - 1
+                };
             }
 
             prev = i;
         }
 
         first += counts[k];
+    }
+
+    return result;
+}
+
+/** Protect the four texels around every corner, in the middle of its block.
+ *
+ * @param gen The generation
+ * @param corners The corners
+ * @param count Number of corners
+ */
+static void box_msdf_protect_corners(
+    box_msdf_gen_t *gen,
+    const box_msdf_corner_t *corners,
+    int32_t count)
+{
+    int32_t i;
+    for (i = 0; i < count; i ++) {
+        int32_t l = corners[i].l + 1, b = corners[i].b + 1;
+        box_msdf_protect(gen, l, b);
+        box_msdf_protect(gen, l + 1, b);
+        box_msdf_protect(gen, l, b + 1);
+        box_msdf_protect(gen, l + 1, b + 1);
     }
 }
 
@@ -832,7 +857,7 @@ static bool box_msdf_corner_clashes(
                 for (sx = 0; sx < n && !result; sx ++) {
                     double fx = (sx + 0.5) / n, fy = (sy + 0.5) / n, v[4];
                     box_msdf_bilinear(gen, tx, ty, fx, fy, v);
-                    double m = fmax(fmin(v[0], v[1]), fmin(fmax(v[0], v[1]), v[2]));
+                    double m = box_msdf_median_d(v);
                     const double *h = reach[v[3] > 0.5];
                     if ((m - 0.5) * r->range * (v[3] > 0.5 ? 1 : -1) >= BOX_MSDF_CORNER_MARGIN &&
                         (fx < h[0] || 1.0 - fx < h[1]))
@@ -1378,38 +1403,17 @@ static bool box_msdf_corner_stale(
  * is repaired again from the texels the other left, for up to BOX_MSDF_CORNER_ROUNDS rounds.
  *
  * @param gen The generation
+ * @param corners The corners, whose repair stamps change
+ * @param count Number of corners
  */
 static void box_msdf_repair_corners(
-    box_msdf_gen_t *gen)
+    box_msdf_gen_t *gen,
+    box_msdf_corner_t *corners,
+    int32_t count)
 {
-    const box_msdf_raster_t *r = gen->raster;
-    const box_msdf_edge_t *edges = ecs_vec_first(&gen->shape->edges);
-    const int32_t *counts = ecs_vec_first(&gen->shape->contours);
-    int32_t i, k, round, count = 0, first = 0, stamp = 0;
-    int32_t contours = ecs_vec_count(&gen->shape->contours);
+    int32_t i, round, stamp = 0;
     int32_t *near = ecs_os_malloc_n(int32_t, ecs_vec_count(&gen->shape->edges) + 1);
-    box_msdf_corner_t *corners = ecs_os_malloc_n(
-        box_msdf_corner_t, ecs_vec_count(&gen->shape->edges) + 1);
     int8_t *sides = NULL;
-    for (k = 0; k < contours; k ++) {
-        int32_t prev = first + counts[k] - 1;
-        for (i = first; i < first + counts[k]; i ++) {
-            int32_t common = edges[prev].color & edges[i].color;
-            if (!(common & (common - 1))) {
-                double px = (edges[i].p[0].x - r->left) * r->scale;
-                double py = (r->top - edges[i].p[0].y) * r->scale;
-                corners[count ++] = (box_msdf_corner_t){
-                    .prev = prev, .next = i,
-                    .l = (int32_t)floor(px - 0.5) - 1, .b = (int32_t)floor(py - 0.5) - 1
-                };
-            }
-
-            prev = i;
-        }
-
-        first += counts[k];
-    }
-
     if (count) {
         sides = ecs_os_malloc_n(int8_t, count * BOX_MSDF_CORNER_POINTS);
         ecs_os_memset(sides, BOX_MSDF_CORNER_UNKNOWN, count * BOX_MSDF_CORNER_POINTS);
@@ -1437,7 +1441,6 @@ static void box_msdf_repair_corners(
     }
 
     ecs_os_free(sides);
-    ecs_os_free(corners);
     ecs_os_free(near);
 }
 
@@ -1445,12 +1448,15 @@ void box_msdf_correct(
     box_msdf_gen_t *gen)
 {
     int32_t i, texels = gen->raster->width * gen->raster->height;
+    box_msdf_corner_t *corners = ecs_os_malloc_n(
+        box_msdf_corner_t, ecs_vec_count(&gen->shape->edges) + 1);
+    int32_t count = box_msdf_corners(gen, corners);
     gen->medians = ecs_os_malloc_n(float, texels);
     for (i = 0; i < texels; i ++) {
         gen->medians[i] = box_msdf_median(&gen->values[i * 4]);
     }
 
-    box_msdf_protect_corners(gen);
+    box_msdf_protect_corners(gen, corners, count);
     box_msdf_protect_edges(gen);
     box_msdf_find_errors(gen);
     for (i = 0; i < texels; i ++) {
@@ -1460,8 +1466,9 @@ void box_msdf_correct(
         }
     }
 
-    box_msdf_repair_corners(gen);
+    box_msdf_repair_corners(gen, corners, count);
 
+    ecs_os_free(corners);
     ecs_os_free(gen->medians);
     gen->medians = NULL;
 }
