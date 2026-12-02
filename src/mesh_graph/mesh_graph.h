@@ -12,6 +12,7 @@
 
 #include <box.h>
 #include "../jobs/jobs.h"
+#include "../graph/graph.h"
 
 /* Values are the same on every platform: no fused multiply-adds the compiler picks */
 #ifdef __clang__
@@ -119,8 +120,7 @@ typedef struct box_mesh_graphs_t {
     ecs_vec_t kinds;             /**< box_mg_kind_t*, by id - 1 */
     ecs_map_t kind_index;        /**< Component to kind id */
     ecs_map_t outputs;           /**< Output node to box_mg_output_t* */
-    ecs_map_t reached;           /**< Entity to the ecs_vec_t of the entities of the records
-                                  *   that reached it, once per time they reached it */
+    box_graph_reach_t reach;     /**< The entities the records reached, to the records */
     ecs_vec_t dirty;             /**< ecs_entity_t, the records the next build builds */
     ecs_map_t cache;             /**< Hash to box_mg_entry_t* */
     int64_t cache_bytes;         /**< Bytes of the values of the cache */

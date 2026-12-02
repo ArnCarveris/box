@@ -11,6 +11,7 @@
 
 #include <box.h>
 #include "../jobs/jobs.h"
+#include "../graph/graph.h"
 
 /** Largest dimension of a texture when no surface sets a texture quality */
 #define BOX_TEXTURE_QUALITY_DEFAULT (4096)
@@ -215,8 +216,8 @@ typedef struct box_textures_t {
     uint32_t readback_ticket;   /**< Number of the next readback of a copy */
     uint32_t readback_serial;   /**< Bumped when the CPU copy of any texture is stored, cleared
                                  *   or freed, so its readers see when to read again */
-    ecs_map_t reach;            /**< Entity to an ecs_vec_t* of ecs_entity_t, the textures whose
-                                 *   last graph build reached it, which a change of it touches */
+    box_graph_reach_t reach;    /**< The entities the last graph builds reached, to the
+                                 *   textures, which a change of the entity touches */
     ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty or waits: the
                                  *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */

@@ -151,50 +151,10 @@ void box_mesh_graph_unreach(
     box_mesh_graphs_t *g,
     box_mg_record_t *r)
 {
-    const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
-    int32_t i, j, count = ecs_vec_count(&r->reached);
-    for (i = 0; i < count; i ++) {
-        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
-        ecs_entity_t *entities = records ? ecs_vec_first_t(records, ecs_entity_t) : NULL;
-        int32_t users = records ? ecs_vec_count(records) : 0;
-        for (j = 0; j < users; j ++) {
-            if (entities[j] == r->entity) {
-                entities[j] = entities[-- users];
-                ecs_vec_remove_last(records);
-                break;
-            }
-        }
-
-        if (records && !users) {
-            ecs_vec_fini_t(NULL, records, ecs_entity_t);
-            ecs_map_remove_free(&g->reached, reached[i]);
-        }
-    }
-
+    box_graph_reach_drop(&g->reach, r->entity, &r->reached);
     ecs_vec_clear(&r->reached);
 }
 
-/** Count the entities a record reached, so their changes find it.
- *
- * @param g The state
- * @param r The record
- */
-static void box_mesh_graph_reach(
-    box_mesh_graphs_t *g,
-    box_mg_record_t *r)
-{
-    const ecs_entity_t *reached = ecs_vec_first_t(&r->reached, ecs_entity_t);
-    int32_t i, count = ecs_vec_count(&r->reached);
-    for (i = 0; i < count; i ++) {
-        ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, reached[i]);
-        if (!records) {
-            records = ecs_map_insert_alloc_t(&g->reached, ecs_vec_t, reached[i]);
-            ecs_vec_init_t(NULL, records, ecs_entity_t, 1);
-        }
-
-        *ecs_vec_append_t(NULL, records, ecs_entity_t) = r->entity;
-    }
-}
 
 void box_mesh_graph_deliver(
     ecs_world_t *world,
@@ -461,7 +421,7 @@ static void box_mesh_graph_build_record(
             &r->reached, nodes, &error);
     }
 
-    box_mesh_graph_reach(g, r);
+    box_graph_reach_add(&g->reach, r->entity, &r->reached);
     if (rc == BOX_MG_WALK_WAIT || rc == BOX_MG_WALK_HOLD) {
         r->waiting = rc == BOX_MG_WALK_WAIT;
         r->held = rc == BOX_MG_WALK_HOLD;

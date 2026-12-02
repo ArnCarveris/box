@@ -59,10 +59,7 @@ void box_mesh_graph_queue(
     box_mesh_graphs_t *g,
     box_mg_record_t *r)
 {
-    if (!r->queued) {
-        r->queued = true;
-        *ecs_vec_append_t(NULL, &g->dirty, ecs_entity_t) = r->entity;
-    }
+    box_graph_list(&g->dirty, &r->queued, r->entity);
 }
 
 void box_mesh_graph_dirty(
@@ -93,11 +90,9 @@ void box_mesh_graphs_touch(
         goto done;
     }
 
-    const ecs_vec_t *records = ecs_map_get_deref(&g->reached, ecs_vec_t, e);
-    count = records ? ecs_vec_count(records) : 0;
+    const ecs_entity_t *records = box_graph_reach_graphs(&g->reach, e, &count);
     for (i = 0; i < count; i ++) {
-        ecs_entity_t entity = *ecs_vec_get_t(records, ecs_entity_t, i);
-        box_mg_record_t *r = box_mesh_graph_record(world, entity);
+        box_mg_record_t *r = box_mesh_graph_record(world, records[i]);
         if (r) {
             box_mesh_graph_dirty(g, r);
         }
@@ -719,14 +714,7 @@ static void box_mesh_graphs_fini(
     }
 
     ecs_map_fini(&g->outputs);
-    it = ecs_map_iter(&g->reached);
-    while (ecs_map_next(&it)) {
-        ecs_vec_t *records = ecs_map_ptr(&it);
-        ecs_vec_fini_t(NULL, records, ecs_entity_t);
-        ecs_os_free(records);
-    }
-
-    ecs_map_fini(&g->reached);
+    box_graph_reach_fini(&g->reach);
     ecs_vec_fini_t(NULL, &g->dirty, ecs_entity_t);
     box_mg_cache_fini(g);
 
@@ -880,7 +868,7 @@ void BoxMeshImport(
     ecs_vec_init_t(NULL, &g->kinds, box_mg_kind_t*, 0);
     ecs_map_init(&g->kind_index, NULL);
     ecs_map_init(&g->outputs, NULL);
-    ecs_map_init(&g->reached, NULL);
+    box_graph_reach_init(&g->reach);
     ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);
     ecs_map_init(&g->cache, NULL);
     g->jobs = box_job_group_init(world, &(box_job_group_desc_t){

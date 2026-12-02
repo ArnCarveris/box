@@ -168,44 +168,12 @@ void box_texture_graph_free(
     }
 }
 
-/** Forget the entities the last build of a graph reached in the reverse index of the
- * registry.
- *
- * @param t The registry
- * @param tex The entry of the graph
- */
-static void box_texture_reach_drop(
-    box_textures_t *t,
-    box_texture_t *tex)
-{
-    const ecs_entity_t *reached = ecs_vec_first_t(&tex->reached, ecs_entity_t);
-    int32_t i, j, count = ecs_vec_count(&tex->reached);
-    for (i = 0; i < count; i ++) {
-        ecs_vec_t *graphs = ecs_map_get_deref(&t->reach, ecs_vec_t, reached[i]);
-        if (!graphs) {
-            continue;
-        }
-
-        ecs_entity_t *g = ecs_vec_first_t(graphs, ecs_entity_t);
-        for (j = 0; j < ecs_vec_count(graphs); j ++) {
-            if (g[j] == tex->entity) {
-                ecs_vec_remove_t(graphs, ecs_entity_t, j);
-                break;
-            }
-        }
-
-        if (!ecs_vec_count(graphs)) {
-            ecs_vec_fini_t(NULL, graphs, ecs_entity_t);
-            ecs_map_remove_free(&t->reach, reached[i]);
-        }
-    }
-}
 
 void box_texture_graph_clear(
     box_textures_t *t,
     box_texture_t *tex)
 {
-    box_texture_reach_drop(t, tex);
+    box_graph_reach_drop(&t->reach, tex->entity, &tex->reached);
     box_texture_graph_free(tex->graph);
     tex->graph = NULL;
     ecs_vec_fini_t(NULL, &tex->reached, ecs_entity_t);
@@ -238,24 +206,14 @@ void box_texture_graphs_fini(
     ecs_vec_fini_t(NULL, &t->reload, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->graph_build, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->graph_sampling, ecs_entity_t);
-    ecs_map_iter_t it = ecs_map_iter(&t->reach);
-    while (ecs_map_next(&it)) {
-        ecs_vec_t *graphs = ecs_map_ptr(&it);
-        ecs_vec_fini_t(NULL, graphs, ecs_entity_t);
-        ecs_os_free(graphs);
-    }
-
-    ecs_map_fini(&t->reach);
+    box_graph_reach_fini(&t->reach);
 }
 
 void box_texture_graph_list(
     box_textures_t *t,
     box_texture_t *tex)
 {
-    if (!tex->graph_listed) {
-        tex->graph_listed = true;
-        *ecs_vec_append_t(NULL, &t->graph_build, ecs_entity_t) = tex->entity;
-    }
+    box_graph_list(&t->graph_build, &tex->graph_listed, tex->entity);
 }
 
 void box_texture_graph_request(
@@ -295,9 +253,8 @@ void box_texture_graphs_touch(
         goto done;
     }
 
-    const ecs_vec_t *graphs = ecs_map_get_deref(&t->reach, ecs_vec_t, e);
-    const ecs_entity_t *g = graphs ? ecs_vec_first_t(graphs, ecs_entity_t) : NULL;
-    int32_t count = graphs ? ecs_vec_count(graphs) : 0;
+    int32_t count;
+    const ecs_entity_t *g = box_graph_reach_graphs(&t->reach, e, &count);
     for (i = 0; i < count; i ++) {
         box_texture_t *tex = box_texture_entry(t, g[i]);
         if (tex) {
@@ -732,12 +689,6 @@ static void box_texture_graph_reach(
     if (!ecs_map_get(&b->reach, e)) {
         ecs_map_insert(&b->reach, e, 1);
         *ecs_vec_append_t(NULL, b->reached, ecs_entity_t) = e;
-        ecs_vec_t *graphs = ecs_map_ensure_alloc_t(&b->t->reach, ecs_vec_t, e);
-        if (!ecs_vec_size(graphs)) {
-            ecs_vec_init_t(NULL, graphs, ecs_entity_t, 1);
-        }
-
-        *ecs_vec_append_t(NULL, graphs, ecs_entity_t) = b->graph;
     }
 }
 
@@ -1564,7 +1515,7 @@ static void box_texture_graph_build(
     ecs_vec_init_t(NULL, &b.nodes, box_texture_graph_node_t, 0);
     ecs_vec_init_t(NULL, &b.params, uint8_t, 0);
     ecs_vec_init_t(NULL, &b.textures, box_texture_graph_texture_t, 0);
-    box_texture_reach_drop(t, tex);
+    box_graph_reach_drop(&t->reach, tex->entity, &tex->reached);
     ecs_vec_clear(&tex->reached);
     if (!graph->output) {
         box_texture_graph_error(&b, "no output node");
@@ -1572,6 +1523,7 @@ static void box_texture_graph_build(
         box_texture_graph_visit(&b, graph->output, 0, NULL, TexVector);
     }
 
+    box_graph_reach_add(&t->reach, e, &tex->reached);
     if (b.error) {
         box_texture_fail(world, t, e, b.error);
     } else if (b.waiting) {
@@ -1682,7 +1634,7 @@ void box_texture_graphs_init(
     ecs_vec_init_t(NULL, &t->reload, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->graph_build, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->graph_sampling, ecs_entity_t, 0);
-    ecs_map_init(&t->reach, NULL);
+    box_graph_reach_init(&t->reach);
     box_texture_nodes_register(world);
     ecs_observer(world, {
         .entity = ecs_entity(world, {
