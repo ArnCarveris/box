@@ -212,17 +212,18 @@ typedef struct box_shadows_key_t {
     Camera camera;          /**< Settings of the camera, its projection */
 } box_shadows_key_t;
 
-/** The cascades of a view in the earlier extracts */
-typedef struct box_shadows_history_t {
+/** The cascades of a view in the earlier extracts, on the view entity */
+typedef struct RenderShadowHistory {
     box_shadows_key_t key;  /**< What the cascades were fitted to in the last extract */
     int64_t count;          /**< Extracts since every cascade last rendered */
     int64_t seen;           /**< Extract that last resolved the cascades of the view */
     uint32_t rendered;      /**< Cascades the last extract scheduled */
-} box_shadows_history_t;
+} RenderShadowHistory;
+
+static ECS_COMPONENT_DECLARE(RenderShadowHistory);
 
 /** State of the shadow extract */
 typedef struct box_shadows_t {
-    ecs_map_t views;        /**< View entity to box_shadows_history_t */
     int64_t extract;        /**< Extracts run */
     int32_t rendered;       /**< Cascades the extract scheduled */
     int32_t kept;           /**< Cascades the extract kept from an earlier frame */
@@ -267,26 +268,28 @@ static bool box_shadows_key_equal(
 /** Decide which cascades of a view render in this frame.
  *
  * Each cascade renders when the extracts since every cascade last rendered, plus its index,
- * are a multiple of its interval; every cascade renders when the view is new to the extract or
- * what its cascades are fitted to changed.
+ * are a multiple of its interval; every cascade renders when the view is new to the extract,
+ * was not resolved in the last one or what its cascades are fitted to changed.
  *
  * While casters with a WindSway sway in its scene the interval of a cascade is at most its
- * ShadowSettings.sway_interval, 1 by default: every frame.
+ * ShadowSettings.sway_interval, 1 by default: every frame. A history the extract adds to a view
+ * lands at the end of the extract, so a new view is new in every view of the packet.
  *
+ * @param world The stage of the extract
  * @param state The state of the extract
  * @param v The view, with its shadows resolved
  * @param s The resolved settings of the view
  * @param swaying Whether the scene of the view has casters that sway in the wind
  */
 static void box_shadows_schedule(
+    ecs_world_t *world,
     box_shadows_t *state,
     box_render_view_t *v,
     const ShadowSettings *s,
     bool swaying)
 {
     box_render_view_shadows_t *out = &v->shadows;
-    box_shadows_history_t *h = ecs_map_get_deref(
-        &state->views, box_shadows_history_t, v->view);
+    RenderShadowHistory *h = ecs_get_mut(world, v->view, RenderShadowHistory);
     box_shadows_key_t key;
     uint32_t all = (1u << out->cascades) - 1u;
     int32_t i;
@@ -305,8 +308,10 @@ static void box_shadows_schedule(
     glm_vec3_copy(out->direction, key.direction);
     key.camera = *box_render_view_cull_camera(v);
     if (!h) {
-        h = ecs_os_calloc_t(box_shadows_history_t);
-        ecs_map_insert_ptr(&state->views, v->view, h);
+        h = ecs_ensure(world, v->view, RenderShadowHistory);
+        ecs_os_memset_t(h, 0, RenderShadowHistory);
+        h->count = -1;
+    } else if (h->seen != state->extract - 1) {
         h->count = -1;
     }
 
@@ -341,7 +346,7 @@ static void box_shadows_schedule(
 
 /** Resolve the shadows of a view of the packet.
  *
- * @param world The world
+ * @param world The stage of the extract
  * @param state The state of the extract
  * @param v The view
  */
@@ -387,13 +392,13 @@ static void box_shadows_view(
     out->near_ = near_;
     box_render_shadow_splits(near_, distance, s.split_lambda, s.cascades, out->splits);
     glm_vec3_normalize_to(v->lights.sun, out->direction);
-    box_shadows_schedule(state, v, &s, box_render_draws_swaying(world, v->scene));
+    box_shadows_schedule(world, state, v, &s, box_render_draws_swaying(world, v->scene));
 done:
     return;
 }
 
-/** Resolve the shadows of every view of the packet, then forget the views it did not resolve
- * cascades for and write the cascade counts of RenderStatus.
+/** Resolve the shadows of every view of the packet and write the cascade counts of
+ * RenderStatus.
  *
  * @param it The iterator of the system, its ctx the state of the extract
  */
@@ -407,17 +412,7 @@ static void BoxRenderExtractShadows(
     state->rendered = 0;
     state->kept = 0;
     for (i = 0; i < count; i ++) {
-        box_shadows_view(it->world, state, ecs_vec_get_t(&p->views, box_render_view_t, i));
-    }
-
-    ecs_map_iter_t mit = ecs_map_iter(&state->views);
-    while (ecs_map_next(&mit)) {
-        box_shadows_history_t *h = ecs_map_ptr(&mit);
-        if (h->seen != state->extract) {
-            ecs_map_remove(&state->views, ecs_map_key(&mit));
-            ecs_os_free(h);
-            mit = ecs_map_iter(&state->views);
-        }
+        box_shadows_view(it->stage, state, ecs_vec_get_t(&p->views, box_render_view_t, i));
     }
 
     RenderStatus *status = ecs_singleton_get_mut(it->world, RenderStatus);
@@ -434,14 +429,7 @@ static void BoxRenderExtractShadows(
 static void box_shadows_free(
     void *ctx)
 {
-    box_shadows_t *state = ctx;
-    ecs_map_iter_t it = ecs_map_iter(&state->views);
-    while (ecs_map_next(&it)) {
-        ecs_os_free(ecs_map_ptr(&it));
-    }
-
-    ecs_map_fini(&state->views);
-    ecs_os_free(state);
+    ecs_os_free(ctx);
 }
 
 uint32_t box_render_shadow_rendered(
@@ -449,9 +437,7 @@ uint32_t box_render_shadow_rendered(
     ecs_entity_t view)
 {
     const box_shadows_t *state = box_state(world, RenderShadows);
-    const box_shadows_history_t *h = state
-        ? ecs_map_get_deref(&state->views, box_shadows_history_t, view)
-        : NULL;
+    const RenderShadowHistory *h = state ? ecs_get(world, view, RenderShadowHistory) : NULL;
 
     return h && h->seen == state->extract ? h->rendered : 0;
 }
@@ -460,8 +446,9 @@ void box_render_shadows_init(
     ecs_world_t *world)
 {
     box_shadows_t *state = ecs_os_calloc_t(box_shadows_t);
-    ecs_map_init(&state->views, NULL);
     ECS_COMPONENT_DEFINE(world, RenderShadows);
+    ECS_COMPONENT_DEFINE(world, RenderShadowHistory);
+    ecs_add_pair(world, ecs_id(RenderShadowHistory), EcsOnInstantiate, EcsDontInherit);
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "extract.Shadows" }),
         .phase = RenderExtract,
