@@ -59,18 +59,11 @@ void box_gpu_bake_queries_fini(
             wgpuBufferUnmap(r->buffer);
         }
 
-        if (r->buffer) {
-            wgpuBufferRelease(r->buffer);
-        }
+        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
     }
 
-    if (b->queries) {
-        wgpuQuerySetRelease(b->queries);
-    }
-
-    if (b->resolve) {
-        wgpuBufferRelease(b->resolve);
-    }
+    BOX_GPU_RELEASE(b->queries, wgpuQuerySetRelease);
+    BOX_GPU_RELEASE(b->resolve, wgpuBufferRelease);
 }
 
 /** Record the outcome of the map of a timestamp readback.
@@ -308,7 +301,7 @@ void box_gpu_bake_resolve(
     }
 
     if (encoder) {
-        box_gpu_bake_submit(gpu, encoder);
+        box_gpu_submit(gpu, encoder);
     }
 }
 

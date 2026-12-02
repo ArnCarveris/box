@@ -82,17 +82,6 @@ struct box_gpu_spectra_t {
     ecs_vec_t spectra;              /**< box_gpu_spectrum_t* */
 };
 
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_SPECTRUM_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
-
 /** Create a texture array of the spectra.
  *
  * @param gpu The backend
@@ -237,17 +226,17 @@ static void box_gpu_spectrum_release(
     box_gpu_spectrum_t *f)
 {
     int32_t i;
-    BOX_GPU_SPECTRUM_RELEASE(f->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->group, wgpuBindGroupRelease);
     for (i = 0; i < BOX_GPU_SPECTRUM_MIPS; i ++) {
-        BOX_GPU_SPECTRUM_RELEASE(f->mip_groups[i], wgpuBindGroupRelease);
-        BOX_GPU_SPECTRUM_RELEASE(f->levels[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(f->mip_groups[i], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(f->levels[i], wgpuTextureViewRelease);
     }
 
-    BOX_GPU_SPECTRUM_RELEASE(f->view, wgpuTextureViewRelease);
-    BOX_GPU_SPECTRUM_RELEASE(f->texture, wgpuTextureRelease);
-    BOX_GPU_SPECTRUM_RELEASE(f->params, wgpuBufferRelease);
-    BOX_GPU_SPECTRUM_RELEASE(f->initial, wgpuBufferRelease);
-    BOX_GPU_SPECTRUM_RELEASE(f->transformed, wgpuBufferRelease);
+    BOX_GPU_RELEASE(f->view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->texture, wgpuTextureRelease);
+    BOX_GPU_RELEASE(f->params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(f->initial, wgpuBufferRelease);
+    BOX_GPU_RELEASE(f->transformed, wgpuBufferRelease);
 }
 
 /** Release a spectrum and free it.
@@ -274,16 +263,16 @@ void box_gpu_spectra_fini(
         box_gpu_spectrum_free(*ecs_vec_get_t(&s->spectra, box_gpu_spectrum_t*, i));
     }
 
-    BOX_GPU_SPECTRUM_RELEASE(s->spectrum, wgpuComputePipelineRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->rows, wgpuComputePipelineRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->columns, wgpuComputePipelineRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->mip, wgpuComputePipelineRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->mip_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->mip_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->none_view, wgpuTextureViewRelease);
-    BOX_GPU_SPECTRUM_RELEASE(s->none, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->spectrum, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->rows, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->columns, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->mip, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->mip_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->mip_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->none_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->none, wgpuTextureRelease);
     ecs_vec_fini_t(NULL, &s->spectra, box_gpu_spectrum_t*);
     ecs_os_free(s);
     gpu->spectra = NULL;
@@ -613,10 +602,7 @@ void box_gpu_spectra_evolve(
     if (encoder) {
         wgpuComputePassEncoderEnd(pass);
         wgpuComputePassEncoderRelease(pass);
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
     }
 
 done:
@@ -772,10 +758,7 @@ static bool box_gpu_spectrum_copy(
             .buffer = buffer
         },
         &(WGPUExtent3D){ resolution, resolution, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     uint16_t *texels = ecs_os_malloc((ecs_size_t)(stride * resolution));
     bool result = box_gpu_read(gpu, buffer, 0, stride * resolution, texels);
     wgpuBufferRelease(buffer);
@@ -869,10 +852,7 @@ bool box_render_gpu_spectrum_fft(
     box_gpu_spectrum_dispatch(gpu->spectra, pass, &f, false);
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     result = box_gpu_spectrum_copy(gpu, f.texture, (uint32_t)resolution, 0, out);
     box_gpu_spectrum_release(&f);
 done:

@@ -416,7 +416,7 @@ void box_gpu_fog_volumes_init(
     f->integrate_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 3, .entries = integrate });
     f->apply_layout = box_gpu_fog_apply_layout(gpu);
-    f->sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    f->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_Repeat,
         .addressModeV = WGPUAddressMode_Repeat,
         .addressModeW = WGPUAddressMode_Repeat,
@@ -426,7 +426,7 @@ void box_gpu_fog_volumes_init(
         .lodMaxClamp = 32.0f,
         .maxAnisotropy = 1
     });
-    f->grid_sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    f->grid_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -492,9 +492,7 @@ static void box_gpu_fog_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&f->pipelines);
@@ -518,17 +516,9 @@ void box_gpu_fog_volumes_fini(
     ecs_map_fini(&f->grids);
     WGPUComputePipeline pipelines[2] = { f->inject, f->integrate };
     box_gpu_compute_pipelines_release(pipelines, 2);
-    if (f->buffer) {
-        wgpuBufferRelease(f->buffer);
-    }
-
-    if (f->noise_view) {
-        wgpuTextureViewRelease(f->noise_view);
-    }
-
-    if (f->noise) {
-        wgpuTextureRelease(f->noise);
-    }
+    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->noise, wgpuTextureRelease);
 
     wgpuTextureViewRelease(f->placeholder_view);
     wgpuTextureViewRelease(f->no_sky_view);
@@ -536,8 +526,6 @@ void box_gpu_fog_volumes_fini(
     wgpuTextureRelease(f->placeholder);
     wgpuTextureViewRelease(f->no_grid_view);
     wgpuTextureRelease(f->no_grid);
-    wgpuSamplerRelease(f->sampler);
-    wgpuSamplerRelease(f->grid_sampler);
     wgpuPipelineLayoutRelease(f->inject_pipeline_layout);
     wgpuPipelineLayoutRelease(f->integrate_pipeline_layout);
     wgpuPipelineLayoutRelease(f->apply_pipeline_layout);
@@ -737,9 +725,7 @@ static uint64_t box_gpu_fog_reserve(
             size *= 2;
         }
 
-        if (f->buffer) {
-            wgpuBufferRelease(f->buffer);
-        }
+        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
         f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_Storage |

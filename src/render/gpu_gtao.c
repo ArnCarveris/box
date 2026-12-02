@@ -241,39 +241,6 @@ void box_gpu_gtao_init(
     gpu->gtao = g;
 }
 
-/** Release a texture and its view when they exist.
- *
- * @param texture The texture
- * @param view The view
- */
-static void box_gpu_gtao_release(
-    WGPUTexture *texture,
-    WGPUTextureView *view)
-{
-    if (*view) {
-        wgpuTextureViewRelease(*view);
-        *view = NULL;
-    }
-
-    if (*texture) {
-        wgpuTextureRelease(*texture);
-        *texture = NULL;
-    }
-}
-
-/** Release a bind group when it exists.
- *
- * @param group The bind group, set to NULL
- */
-static void box_gpu_gtao_group_release(
-    WGPUBindGroup *group)
-{
-    if (*group) {
-        wgpuBindGroupRelease(*group);
-        *group = NULL;
-    }
-}
-
 /** Release the bind groups of the Gtao passes of a view.
  *
  * @param s The state
@@ -282,13 +249,13 @@ static void box_gpu_gtao_groups_free(
     box_gpu_gtao_view_t *s)
 {
     int32_t i;
-    box_gpu_gtao_group_release(&s->prefilter);
-    box_gpu_gtao_group_release(&s->prefilter_last);
-    box_gpu_gtao_group_release(&s->main_pass);
+    BOX_GPU_RELEASE(s->prefilter, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->prefilter_last, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->main_pass, wgpuBindGroupRelease);
     for (i = 0; i < 2; i ++) {
-        box_gpu_gtao_group_release(&s->denoise[i]);
-        box_gpu_gtao_group_release(&s->denoise_ao[i]);
-        box_gpu_gtao_group_release(&s->upsample[i]);
+        BOX_GPU_RELEASE(s->denoise[i], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(s->denoise_ao[i], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(s->upsample[i], wgpuBindGroupRelease);
     }
 
     s->source = NULL;
@@ -304,17 +271,14 @@ static void box_gpu_gtao_images_free(
     int32_t i;
     box_gpu_gtao_groups_free(s);
     for (i = 0; i < BOX_GPU_GTAO_MIPS; i ++) {
-        if (s->depth_mips[i]) {
-            wgpuTextureViewRelease(s->depth_mips[i]);
-            s->depth_mips[i] = NULL;
-        }
+        BOX_GPU_RELEASE(s->depth_mips[i], wgpuTextureViewRelease);
     }
 
-    box_gpu_gtao_release(&s->depth, &s->depth_view);
-    box_gpu_gtao_release(&s->terms[0], &s->term_views[0]);
-    box_gpu_gtao_release(&s->terms[1], &s->term_views[1]);
-    box_gpu_gtao_release(&s->edges, &s->edges_view);
-    box_gpu_gtao_release(&s->ao, &s->ao_view);
+    box_gpu_texture_release(&s->depth, &s->depth_view);
+    box_gpu_texture_release(&s->terms[0], &s->term_views[0]);
+    box_gpu_texture_release(&s->terms[1], &s->term_views[1]);
+    box_gpu_texture_release(&s->edges, &s->edges_view);
+    box_gpu_texture_release(&s->ao, &s->ao_view);
     s->width = 0;
     s->height = 0;
     s->work_width = 0;
@@ -329,9 +293,7 @@ static void box_gpu_gtao_view_free(
     box_gpu_gtao_view_t *s)
 {
     box_gpu_gtao_images_free(s);
-    if (s->uniforms) {
-        wgpuBufferRelease(s->uniforms);
-    }
+    BOX_GPU_RELEASE(s->uniforms, wgpuBufferRelease);
 
     ecs_os_free(s);
 }
@@ -345,16 +307,10 @@ static void box_gpu_gtao_pipelines_free(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_GTAO_PASSES; i ++) {
-        if (g->pipelines[i]) {
-            wgpuComputePipelineRelease(g->pipelines[i]);
-            g->pipelines[i] = NULL;
-        }
+        BOX_GPU_RELEASE(g->pipelines[i], wgpuComputePipelineRelease);
     }
 
-    if (g->upsample) {
-        wgpuRenderPipelineRelease(g->upsample);
-        g->upsample = NULL;
-    }
+    BOX_GPU_RELEASE(g->upsample, wgpuRenderPipelineRelease);
 }
 
 void box_gpu_gtao_fini(
@@ -379,7 +335,7 @@ void box_gpu_gtao_fini(
 
     wgpuPipelineLayoutRelease(g->upsample_pipeline_layout);
     wgpuBindGroupLayoutRelease(g->upsample_layout);
-    box_gpu_gtao_release(&g->white, &g->white_view);
+    box_gpu_texture_release(&g->white, &g->white_view);
     ecs_os_free(g);
     gpu->gtao = NULL;
 done:

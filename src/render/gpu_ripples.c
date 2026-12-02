@@ -153,17 +153,6 @@ struct box_gpu_ripples_t {
     ecs_vec_t dispatches;           /**< box_gpu_ripple_dispatch_t of the frame */
 };
 
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_RIPPLES_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
-
 /** Create a texture the passes read and write as storage.
  *
  * @param gpu The backend
@@ -379,12 +368,12 @@ static void box_gpu_ripples_groups_release(
     box_gpu_ripple_field_t *f)
 {
     int32_t k;
-    BOX_GPU_RIPPLES_RELEASE(f->groups[0], wgpuBindGroupRelease);
-    BOX_GPU_RIPPLES_RELEASE(f->groups[1], wgpuBindGroupRelease);
-    BOX_GPU_RIPPLES_RELEASE(f->flow_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->groups[0], wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->groups[1], wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(f->flow_group, wgpuBindGroupRelease);
     for (k = 0; k < 4; k ++) {
-        BOX_GPU_RIPPLES_RELEASE(f->advect[k], wgpuBindGroupRelease);
-        BOX_GPU_RIPPLES_RELEASE(f->settle[k], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(f->advect[k], wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(f->settle[k], wgpuBindGroupRelease);
     }
 }
 
@@ -397,16 +386,16 @@ static void box_gpu_ripples_textures_release(
 {
     int32_t i;
     for (i = 0; i < 2; i ++) {
-        BOX_GPU_RIPPLES_RELEASE(f->views[i], wgpuTextureViewRelease);
-        BOX_GPU_RIPPLES_RELEASE(f->textures[i], wgpuTextureRelease);
-        BOX_GPU_RIPPLES_RELEASE(f->foam_views[i], wgpuTextureViewRelease);
-        BOX_GPU_RIPPLES_RELEASE(f->foam[i], wgpuTextureRelease);
+        BOX_GPU_RELEASE(f->views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(f->textures[i], wgpuTextureRelease);
+        BOX_GPU_RELEASE(f->foam_views[i], wgpuTextureViewRelease);
+        BOX_GPU_RELEASE(f->foam[i], wgpuTextureRelease);
     }
 
-    BOX_GPU_RIPPLES_RELEASE(f->velocity_view, wgpuTextureViewRelease);
-    BOX_GPU_RIPPLES_RELEASE(f->velocity, wgpuTextureRelease);
-    BOX_GPU_RIPPLES_RELEASE(f->scratch_view, wgpuTextureViewRelease);
-    BOX_GPU_RIPPLES_RELEASE(f->scratch, wgpuTextureRelease);
+    BOX_GPU_RELEASE(f->velocity_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->velocity, wgpuTextureRelease);
+    BOX_GPU_RELEASE(f->scratch_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(f->scratch, wgpuTextureRelease);
 }
 
 /** Release the textures and buffers of a field and free it.
@@ -435,24 +424,24 @@ void box_gpu_ripples_fini(
         box_gpu_ripples_field_free(*ecs_vec_get_t(&s->fields, box_gpu_ripple_field_t*, i));
     }
 
-    BOX_GPU_RIPPLES_RELEASE(s->clear, wgpuComputePipelineRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->advance, wgpuComputePipelineRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->flow, wgpuComputePipelineRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->advect, wgpuComputePipelineRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->settle, wgpuComputePipelineRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->flow_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->flow_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->advect_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->advect_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->steps, wgpuBufferRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->sources, wgpuBufferRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->flows, wgpuBufferRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->none_view, wgpuTextureViewRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->none, wgpuTextureRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->none_flow_view, wgpuTextureViewRelease);
-    BOX_GPU_RIPPLES_RELEASE(s->none_flow, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->clear, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->advance, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->flow, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->advect, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->settle, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->flow_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->flow_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->advect_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->advect_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->steps, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->sources, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->flows, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->none_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->none, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->none_flow_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->none_flow, wgpuTextureRelease);
     ecs_vec_fini_t(NULL, &s->fields, box_gpu_ripple_field_t*);
     ecs_vec_fini_t(NULL, &s->step_data, uint8_t);
     ecs_vec_fini_t(NULL, &s->dispatches, box_gpu_ripple_dispatch_t);
@@ -683,7 +672,7 @@ static void box_gpu_ripples_reserve(
     WGPUBufferUsage usage)
 {
     if (!*buffer || *size < needed) {
-        BOX_GPU_RIPPLES_RELEASE(*buffer, wgpuBufferRelease);
+        BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
         *size = needed < 256 ? 256 : needed;
         *buffer = box_gpu_ripples_buffer(gpu, *size, usage);
         gpu->ripples->buffers_serial ++;
@@ -1223,10 +1212,7 @@ static bool box_gpu_ripples_read(
             .buffer = buffer
         },
         &(WGPUExtent3D){ res, res, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     texels = ecs_os_malloc((ecs_size_t)(stride * res));
     result = box_gpu_read(gpu, buffer, 0, stride * res, texels);
     wgpuBufferRelease(buffer);

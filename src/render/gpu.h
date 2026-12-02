@@ -12,6 +12,48 @@
 
 #ifdef BOX_RENDER_WGPU
 
+/** Release a webgpu object when it exists and clear the handle.
+ *
+ * @param obj The object
+ * @param release The release function of its type
+ */
+#define BOX_GPU_RELEASE(obj, release) \
+    do { \
+        if (obj) { \
+            release(obj); \
+            (obj) = NULL; \
+        } \
+    } while (0)
+
+/** Release a texture and its view when they exist.
+ *
+ * @param texture The texture
+ * @param view The view
+ */
+void box_gpu_texture_release(
+    WGPUTexture *texture,
+    WGPUTextureView *view);
+
+/** Frees a value a backend structure owns.
+ *
+ * @param ptr The value
+ */
+typedef void (*box_gpu_free_t)(
+    void *ptr);
+
+/** Free and remove the values of a map of pointers that a packet did not mark as used.
+ *
+ * @param map The map, of pointers to values with an int64_t frame member
+ * @param frame Frame of the packet: values marked with another frame are removed
+ * @param frame_offset Offset of the frame member in a value
+ * @param free_value Frees a removed value
+ */
+void box_gpu_map_sweep(
+    ecs_map_t *map,
+    int64_t frame,
+    size_t frame_offset,
+    box_gpu_free_t free_value);
+
 /** Queue the outcome of a shader compilation for the main thread.
  *
  * @param gpu The backend
@@ -50,6 +92,15 @@ void box_gpu_count(
  */
 WGPUCommandEncoder box_gpu_frame_encoder(
     box_gpu_t *gpu);
+
+/** Finish an encoder, submit it and release it.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ */
+void box_gpu_submit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder);
 
 /** Submit the commands recorded into the shared encoder of the packet, if any.
  *
@@ -582,6 +633,17 @@ WGPUTextureView box_gpu_texture_cookie(
 WGPUTextureView box_gpu_texture_color(
     box_gpu_t *gpu,
     uint32_t handle);
+
+/** Get the sampler of a descriptor, created on first use. Every sampler of the backend comes
+ * from here: callers share samplers of equal state and never release them.
+ *
+ * @param gpu The backend
+ * @param desc The descriptor of the sampler, its label and chain are ignored
+ * @return The sampler
+ */
+WGPUSampler box_gpu_sampler(
+    box_gpu_t *gpu,
+    const WGPUSamplerDescriptor *desc);
 
 /** Get the sampler of a wrap mode and an anisotropy, created on first use.
  *
@@ -1399,7 +1461,7 @@ void box_gpu_terrain_samples(
  * with terrain_sample.wgsl at the group of terrain_sample_layout.
  *
  * @param gpu The backend
- * @param terrain The terrain entity
+ * @param terrain The terrain entity, 0 for no terrain: zero params and an empty grid
  * @return The group, valid until the next packet, NULL when the last packet did not sample it
  */
 WGPUBindGroup box_gpu_terrain_sample_group(

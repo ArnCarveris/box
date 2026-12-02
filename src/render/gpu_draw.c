@@ -114,13 +114,8 @@ static void box_gpu_mesh_free(
     wgpuBufferRelease(m->surface_assets);
     ecs_os_free(m->terrain_serials);
     ecs_os_free(m->terrain_mask_serials);
-    if (m->terrain_mask_view) {
-        wgpuTextureViewRelease(m->terrain_mask_view);
-    }
-
-    if (m->terrain_masks) {
-        wgpuTextureRelease(m->terrain_masks);
-    }
+    BOX_GPU_RELEASE(m->terrain_mask_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_masks, wgpuTextureRelease);
 
     box_gpu_terrain_bake_free(m);
     if (m->buffer) {
@@ -186,30 +181,11 @@ void box_gpu_instance_layouts_init(
 void box_gpu_instance_layouts_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->instance_layout) {
-        wgpuBindGroupLayoutRelease(gpu->instance_layout);
-        gpu->instance_layout = NULL;
-    }
-
-    if (gpu->transform_layout) {
-        wgpuBindGroupLayoutRelease(gpu->transform_layout);
-        gpu->transform_layout = NULL;
-    }
-
-    if (gpu->material_instance_layout) {
-        wgpuBindGroupLayoutRelease(gpu->material_instance_layout);
-        gpu->material_instance_layout = NULL;
-    }
-
-    if (gpu->no_materials) {
-        wgpuBufferRelease(gpu->no_materials);
-        gpu->no_materials = NULL;
-    }
-
-    if (gpu->no_water_waves) {
-        wgpuBufferRelease(gpu->no_water_waves);
-        gpu->no_water_waves = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->instance_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->transform_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->material_instance_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->no_materials, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_water_waves, wgpuBufferRelease);
 }
 
 /** Create a bind group of the streams of an instance page and surface assets.
@@ -382,20 +358,9 @@ void box_gpu_instance_groups_release(
     box_gpu_buffer_t *b)
 {
     int32_t i;
-    if (b->instances) {
-        wgpuBindGroupRelease(b->instances);
-        b->instances = NULL;
-    }
-
-    if (b->transforms) {
-        wgpuBindGroupRelease(b->transforms);
-        b->transforms = NULL;
-    }
-
-    if (b->materials) {
-        wgpuBindGroupRelease(b->materials);
-        b->materials = NULL;
-    }
+    BOX_GPU_RELEASE(b->instances, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(b->transforms, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(b->materials, wgpuBindGroupRelease);
 
     for (i = 0; i < ecs_vec_count(&b->mesh_groups); i ++) {
         box_gpu_instance_group_t *g = ecs_vec_get_t(
@@ -479,9 +444,7 @@ static void box_gpu_buffer_free(
 {
     box_gpu_instance_groups_release(b);
     ecs_vec_fini_t(NULL, &b->mesh_groups, box_gpu_instance_group_t);
-    if (b->composed) {
-        wgpuBufferRelease(b->composed);
-    }
+    BOX_GPU_RELEASE(b->composed, wgpuBufferRelease);
 
     wgpuBufferRelease(b->buffer);
     ecs_os_free(b->mirror);
@@ -500,9 +463,7 @@ static void box_gpu_forward_release(
     ecs_map_iter_t it = ecs_map_iter(map);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = ecs_map_ptr(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(map);
@@ -583,35 +544,12 @@ void box_gpu_draw_fini(
     box_gpu_planets_fini(gpu);
     box_gpu_debug_fini(gpu);
     box_gpu_planar_fini(gpu);
-    if (gpu->view_buffer) {
-        wgpuBufferRelease(gpu->view_buffer);
-        gpu->view_buffer = NULL;
-    }
-
-    if (gpu->mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->mesh_layout);
-        gpu->mesh_layout = NULL;
-    }
-
-    if (gpu->blend_mesh_layout) {
-        wgpuPipelineLayoutRelease(gpu->blend_mesh_layout);
-        gpu->blend_mesh_layout = NULL;
-    }
-
-    if (gpu->prepass_empty) {
-        wgpuBindGroupRelease(gpu->prepass_empty);
-        gpu->prepass_empty = NULL;
-    }
-
-    if (gpu->prepass_empty_layout) {
-        wgpuBindGroupLayoutRelease(gpu->prepass_empty_layout);
-        gpu->prepass_empty_layout = NULL;
-    }
-
-    if (gpu->view_layout) {
-        wgpuBindGroupLayoutRelease(gpu->view_layout);
-        gpu->view_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->blend_mesh_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->prepass_empty, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(gpu->prepass_empty_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->view_layout, wgpuBindGroupLayoutRelease);
 }
 
 void box_gpu_mesh_apply(
@@ -740,10 +678,7 @@ static void box_gpu_buffer_keep(
 
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     wgpuCommandEncoderCopyBufferToBuffer(encoder, from->buffer, 0, to->buffer, 0, size);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 done:
     return;
 }
@@ -892,9 +827,7 @@ static void box_gpu_view_reserve(
         capacity *= 2;
     }
 
-    if (gpu->view_buffer) {
-        wgpuBufferRelease(gpu->view_buffer);
-    }
+    BOX_GPU_RELEASE(gpu->view_buffer, wgpuBufferRelease);
 
     gpu->view_capacity = capacity;
     gpu->view_buffer = box_gpu_buffer_new(gpu,

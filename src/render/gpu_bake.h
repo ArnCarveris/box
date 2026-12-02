@@ -375,15 +375,6 @@ bool box_gpu_bake_ready(
     box_gpu_t *gpu,
     box_gpu_bake_t *b);
 
-/** Finish an encoder, submit it and release it.
- *
- * @param gpu The backend
- * @param encoder The encoder
- */
-void box_gpu_bake_submit(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder);
-
 #endif
 
 #endif

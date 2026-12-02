@@ -67,25 +67,10 @@ void box_gpu_compose_init(
 void box_gpu_compose_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->compose) {
-        wgpuComputePipelineRelease(gpu->compose);
-        gpu->compose = NULL;
-    }
-
-    if (gpu->compose_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->compose_pipeline_layout);
-        gpu->compose_pipeline_layout = NULL;
-    }
-
-    if (gpu->compose_layout) {
-        wgpuBindGroupLayoutRelease(gpu->compose_layout);
-        gpu->compose_layout = NULL;
-    }
-
-    if (gpu->compose_sink) {
-        wgpuBufferRelease(gpu->compose_sink);
-        gpu->compose_sink = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->compose, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(gpu->compose_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->compose_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->compose_sink, wgpuBufferRelease);
 }
 
 /** Get the compose pipeline, created again when the compose shader was recompiled; the previous

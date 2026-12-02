@@ -83,7 +83,7 @@ void box_gpu_transmission_init(
     tr->pipeline_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &tr->layout });
-    tr->sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    tr->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -129,9 +129,7 @@ static void box_gpu_transmission_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&tr->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&tr->pipelines);
@@ -149,7 +147,6 @@ void box_gpu_transmission_fini(
     ecs_map_fini(&tr->pipelines);
     wgpuPipelineLayoutRelease(tr->pipeline_layout);
     wgpuBindGroupLayoutRelease(tr->layout);
-    wgpuSamplerRelease(tr->sampler);
     wgpuTextureViewRelease(tr->white_view);
     wgpuTextureRelease(tr->white);
     wgpuTextureViewRelease(tr->no_depth_view);
@@ -308,9 +305,7 @@ static void box_gpu_snapshot_free(
     }
 
     for (i = 0; i < s->mip_count; i ++) {
-        if (s->groups[i]) {
-            wgpuBindGroupRelease(s->groups[i]);
-        }
+        BOX_GPU_RELEASE(s->groups[i], wgpuBindGroupRelease);
 
         wgpuTextureViewRelease(s->mips[i]);
     }

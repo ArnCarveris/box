@@ -298,15 +298,6 @@ WGPUTexture box_gpu_fx_texture(
     WGPUTextureFormat format,
     uint32_t mips);
 
-/** Release a texture and its view when they exist.
- *
- * @param texture The texture
- * @param view The view
- */
-void box_gpu_fx_release(
-    WGPUTexture *texture,
-    WGPUTextureView *view);
-
 /** Record a fullscreen effect pass.
  *
  * @param gpu The backend

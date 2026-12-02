@@ -81,13 +81,8 @@ static bool box_gpu_terrain_masks_grow(
         goto done;
     }
 
-    if (m->terrain_mask_view) {
-        wgpuTextureViewRelease(m->terrain_mask_view);
-    }
-
-    if (m->terrain_masks) {
-        wgpuTextureRelease(m->terrain_masks);
-    }
+    BOX_GPU_RELEASE(m->terrain_mask_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_masks, wgpuTextureRelease);
 
     m->terrain_masks = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding | WGPUTextureUsage_CopyDst,
@@ -439,22 +434,15 @@ void box_gpu_terrain_init(
 
 /** Release the bindings of a sampled terrain.
  *
- * @param ts The bindings, freed
+ * @param ptr The box_gpu_terrain_sample_t, freed
  */
 static void box_gpu_terrain_sample_free(
-    box_gpu_terrain_sample_t *ts)
+    void *ptr)
 {
-    if (ts->group) {
-        wgpuBindGroupRelease(ts->group);
-    }
-
-    if (ts->params) {
-        wgpuBufferRelease(ts->params);
-    }
-
-    if (ts->grid) {
-        wgpuBufferRelease(ts->grid);
-    }
+    box_gpu_terrain_sample_t *ts = ptr;
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(ts->params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
     ecs_os_free(ts->cells);
     ecs_os_free(ts);
@@ -476,51 +464,28 @@ void box_gpu_terrain_fini(
     ecs_os_free(gpu->terrain_tiles);
     gpu->terrain_tiles = NULL;
     gpu->terrain_tile_count = -1;
-    if (gpu->terrain_sample_layout) {
-        wgpuBindGroupLayoutRelease(gpu->terrain_sample_layout);
-        gpu->terrain_sample_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_sample_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none_params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->terrain_none_grid, wgpuBufferRelease);
 
     for (i = 0; i < 2; i ++) {
-        if (gpu->terrain_bake_layouts[i]) {
-            wgpuPipelineLayoutRelease(gpu->terrain_bake_layouts[i]);
-            gpu->terrain_bake_layouts[i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_layouts[i], wgpuPipelineLayoutRelease);
     }
 
-    if (gpu->terrain_bake_layout) {
-        wgpuBindGroupLayoutRelease(gpu->terrain_bake_layout);
-        gpu->terrain_bake_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_layout, wgpuBindGroupLayoutRelease);
 
     for (i = 0; i < 3; i ++) {
-        if (*buffers[i]) {
-            wgpuBufferRelease(*buffers[i]);
-            *buffers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(*buffers[i], wgpuBufferRelease);
     }
 
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
-        if (gpu->terrain_bake_scratch_layers[i]) {
-            wgpuTextureViewRelease(gpu->terrain_bake_scratch_layers[i]);
-            gpu->terrain_bake_scratch_layers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_scratch_layers[i], wgpuTextureViewRelease);
     }
 
-    if (gpu->terrain_bake_scratch) {
-        wgpuTextureRelease(gpu->terrain_bake_scratch);
-        gpu->terrain_bake_scratch = NULL;
-    }
-
-    if (gpu->terrain_bake_empty_view) {
-        wgpuTextureViewRelease(gpu->terrain_bake_empty_view);
-        gpu->terrain_bake_empty_view = NULL;
-    }
-
-    if (gpu->terrain_bake_empty) {
-        wgpuTextureRelease(gpu->terrain_bake_empty);
-        gpu->terrain_bake_empty = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_scratch, wgpuTextureRelease);
+    BOX_GPU_RELEASE(gpu->terrain_bake_empty_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->terrain_bake_empty, wgpuTextureRelease);
 }
 
 /** Split an absolute coordinate into whole meters and the rest of a meter.
@@ -646,9 +611,7 @@ static void box_gpu_terrain_sample(
     }
 
     if (!ts->grid || ts->grid_size < bytes) {
-        if (ts->grid) {
-            wgpuBufferRelease(ts->grid);
-        }
+        BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
         ts->grid = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
@@ -696,9 +659,7 @@ static void box_gpu_terrain_sample(
         goto done;
     }
 
-    if (ts->group) {
-        wgpuBindGroupRelease(ts->group);
-    }
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
 
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
@@ -727,39 +688,68 @@ void box_gpu_terrain_samples(
     const box_render_packet_t *packet)
 {
     int32_t i, count = ecs_vec_count(&packet->terrain_samples);
-    ecs_entity_t stale[16];
-    int32_t stale_count;
     for (i = 0; i < count; i ++) {
         box_gpu_terrain_sample(gpu, packet, ecs_vec_get_t(&packet->terrain_samples,
             box_render_terrain_sample_t, i));
     }
 
-    do {
-        ecs_map_iter_t it = ecs_map_iter(&gpu->terrain_samples);
-        stale_count = 0;
-        while (ecs_map_next(&it) && stale_count < 16) {
-            box_gpu_terrain_sample_t *ts = ecs_map_ptr(&it);
-            if (ts->frame != packet->frame) {
-                stale[stale_count ++] = ecs_map_key(&it);
-            }
-        }
+    box_gpu_map_sweep(&gpu->terrain_samples, packet->frame,
+        offsetof(box_gpu_terrain_sample_t, frame), box_gpu_terrain_sample_free);
+}
 
-        for (i = 0; i < stale_count; i ++) {
-            box_gpu_terrain_sample_free(ecs_map_get_deref(&gpu->terrain_samples,
-                box_gpu_terrain_sample_t, stale[i]));
-            ecs_map_remove(&gpu->terrain_samples, stale[i]);
-        }
-    } while (stale_count);
+/** Get the bind group of no sampled terrain, created on first use: zero params and an empty
+ * grid, so terrain_sample.wgsl samples a plane.
+ *
+ * @param gpu The backend
+ * @return The group
+ */
+static WGPUBindGroup box_gpu_terrain_none(
+    box_gpu_t *gpu)
+{
+    if (gpu->terrain_none) {
+        goto done;
+    }
+
+    gpu->terrain_none_params = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Uniform,
+        .size = (sizeof(box_gpu_terrain_sample_params_t) + 15) & ~(uint64_t)15
+    });
+    gpu->terrain_none_grid = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage,
+        .size = 16
+    });
+    WGPUBindGroupEntry entries[4] = {
+        {
+            .binding = 0,
+            .buffer = gpu->terrain_none_params,
+            .size = sizeof(box_gpu_terrain_sample_params_t)
+        },
+        { .binding = 1, .buffer = gpu->terrain_none_grid, .size = 16 },
+        { .binding = 2, .buffer = gpu->no_assets, .size = WGPU_WHOLE_SIZE },
+        { .binding = 3, .textureView = gpu->white->linear }
+    };
+    gpu->terrain_none = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
+        .layout = gpu->terrain_sample_layout,
+        .entryCount = 4,
+        .entries = entries
+    });
+done:
+    return gpu->terrain_none;
 }
 
 WGPUBindGroup box_gpu_terrain_sample_group(
     box_gpu_t *gpu,
     ecs_entity_t terrain)
 {
-    box_gpu_terrain_sample_t *ts = ecs_map_get_deref(&gpu->terrain_samples,
-        box_gpu_terrain_sample_t, terrain);
+    box_gpu_terrain_sample_t *ts = terrain
+        ? ecs_map_get_deref(&gpu->terrain_samples, box_gpu_terrain_sample_t, terrain)
+        : NULL;
+    WGPUBindGroup result = ts ? ts->group : NULL;
+    if (!terrain) {
+        result = box_gpu_terrain_none(gpu);
+    }
 
-    return ts ? ts->group : NULL;
+    return result;
 }
 
 bool box_render_gpu_terrain_compute(
@@ -869,39 +859,16 @@ bool box_render_gpu_terrain_compute(
     wgpuComputePassEncoderDispatchWorkgroups(pass, groups, 1, 1);
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     result = box_gpu_read(gpu, output, 0, out_size, out);
 done:
-    if (group) {
-        wgpuBindGroupRelease(group);
-    }
-
-    if (output) {
-        wgpuBufferRelease(output);
-    }
-
-    if (input) {
-        wgpuBufferRelease(input);
-    }
-
-    if (pipeline) {
-        wgpuComputePipelineRelease(pipeline);
-    }
-
-    if (pipeline_layout) {
-        wgpuPipelineLayoutRelease(pipeline_layout);
-    }
-
-    if (layout) {
-        wgpuBindGroupLayoutRelease(layout);
-    }
-
-    if (module) {
-        wgpuShaderModuleRelease(module);
-    }
+    BOX_GPU_RELEASE(group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(output, wgpuBufferRelease);
+    BOX_GPU_RELEASE(input, wgpuBufferRelease);
+    BOX_GPU_RELEASE(pipeline, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(module, wgpuShaderModuleRelease);
 
     box_shader_output_fini(&code);
 
@@ -953,15 +920,8 @@ typedef struct box_gpu_terrain_bake_draw_t {
 void box_gpu_terrain_bake_free(
     box_gpu_mesh_t *m)
 {
-    if (m->terrain_bake_view) {
-        wgpuTextureViewRelease(m->terrain_bake_view);
-        m->terrain_bake_view = NULL;
-    }
-
-    if (m->terrain_bake) {
-        wgpuTextureRelease(m->terrain_bake);
-        m->terrain_bake = NULL;
-    }
+    BOX_GPU_RELEASE(m->terrain_bake_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(m->terrain_bake, wgpuTextureRelease);
 
     ecs_os_free(m->terrain_bake_keys);
     m->terrain_bake_keys = NULL;
@@ -1065,10 +1025,7 @@ static bool box_gpu_terrain_bake_grow(
             &(WGPUTexelCopyTextureInfo){
                 .texture = m->terrain_bake, .aspect = WGPUTextureAspect_All },
             &(WGPUExtent3D){ columns * width, kept * texels, BOX_GPU_TERRAIN_BAKE_LAYERS });
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
         wgpuTextureRelease(old);
     }
 
@@ -1224,9 +1181,7 @@ static void box_gpu_terrain_bake_buffer(
         goto done;
     }
 
-    if (*buffer) {
-        wgpuBufferRelease(*buffer);
-    }
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
 
     *size = bytes > *size * 2u ? bytes : *size * 2u;
     *size = (*size + 255u) & ~(uint64_t)255u;
@@ -1416,14 +1371,10 @@ static bool box_gpu_terrain_bake_scratch(
     }
 
     for (i = 0; i < BOX_GPU_TERRAIN_BAKE_LAYERS; i ++) {
-        if (gpu->terrain_bake_scratch_layers[i]) {
-            wgpuTextureViewRelease(gpu->terrain_bake_scratch_layers[i]);
-        }
+        BOX_GPU_RELEASE(gpu->terrain_bake_scratch_layers[i], wgpuTextureViewRelease);
     }
 
-    if (gpu->terrain_bake_scratch) {
-        wgpuTextureRelease(gpu->terrain_bake_scratch);
-    }
+    BOX_GPU_RELEASE(gpu->terrain_bake_scratch, wgpuTextureRelease);
 
     gpu->terrain_bake_scratch = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_RenderAttachment | WGPUTextureUsage_CopySrc,

@@ -160,9 +160,6 @@ void box_gpu_grass_init(
     box_gpu_grass_readbacks_init(gpu, s);
     s->stats = box_gpu_grass_buffer(gpu, BOX_GPU_GRASS_STATS,
         WGPUBufferUsage_Storage | WGPUBufferUsage_CopySrc | WGPUBufferUsage_CopyDst);
-    s->no_params = box_gpu_grass_buffer(gpu, sizeof(box_gpu_terrain_sample_params_t),
-        WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
-    s->no_grid = box_gpu_grass_buffer(gpu, 16, WGPUBufferUsage_Storage);
     s->no_pyramid = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_TextureBinding,
         .dimension = WGPUTextureDimension_2D,
@@ -183,19 +180,20 @@ void box_gpu_grass_init(
 
 /** Release the buffers and groups of a Grass entity and the entity.
  *
- * @param e The entity
+ * @param ptr The box_gpu_grass_entity_t
  */
 static void box_gpu_grass_entity_free(
-    box_gpu_grass_entity_t *e)
+    void *ptr)
 {
-    BOX_GPU_GRASS_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->draw_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->blades, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(e->counters, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_blades, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_counters, wgpuBufferRelease);
+    box_gpu_grass_entity_t *e = ptr;
+    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
+    BOX_GPU_RELEASE(e->counters, wgpuBufferRelease);
+    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_blades, wgpuBufferRelease);
+    BOX_GPU_RELEASE(e->shadow_counters, wgpuBufferRelease);
     ecs_os_free(e);
 }
 
@@ -208,8 +206,8 @@ void box_gpu_grass_draw_reset(
     }
 
     s->draw_count = 0;
-    BOX_GPU_GRASS_RELEASE(s->shadow, wgpuRenderPipelineRelease);
-    BOX_GPU_GRASS_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(s->shadow, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(s->shadow_point, wgpuRenderPipelineRelease);
 }
 
 /** Release the compute pipelines, which are created again with the current place shader.
@@ -219,9 +217,9 @@ void box_gpu_grass_draw_reset(
 static void box_gpu_grass_place_reset(
     box_gpu_grass_t *s)
 {
-    BOX_GPU_GRASS_RELEASE(s->reset, wgpuComputePipelineRelease);
-    BOX_GPU_GRASS_RELEASE(s->place, wgpuComputePipelineRelease);
-    BOX_GPU_GRASS_RELEASE(s->finish, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->reset, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->place, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(s->finish, wgpuComputePipelineRelease);
 }
 
 void box_gpu_grass_fini(
@@ -242,27 +240,24 @@ void box_gpu_grass_fini(
     box_gpu_grass_draw_reset(s);
     box_gpu_grass_place_reset(s);
     for (i = 0; i < BOX_GPU_GRASS_READBACKS; i ++) {
-        BOX_GPU_GRASS_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
+        BOX_GPU_RELEASE(s->readbacks[i].buffer, wgpuBufferRelease);
     }
 
-    BOX_GPU_GRASS_RELEASE(s->queries, wgpuQuerySetRelease);
-    BOX_GPU_GRASS_RELEASE(s->resolve, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_terrain, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_params, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_grid, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_hiz, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_pyramid_view, wgpuTextureViewRelease);
-    BOX_GPU_GRASS_RELEASE(s->no_pyramid, wgpuTextureRelease);
-    BOX_GPU_GRASS_RELEASE(s->params, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(s->stats, wgpuBufferRelease);
-    BOX_GPU_GRASS_RELEASE(s->place_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->empty_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(s->empty_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->place_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->hiz_layout, wgpuBindGroupLayoutRelease);
-    BOX_GPU_GRASS_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->queries, wgpuQuerySetRelease);
+    BOX_GPU_RELEASE(s->resolve, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->no_hiz, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->no_pyramid_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->no_pyramid, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->stats, wgpuBufferRelease);
+    BOX_GPU_RELEASE(s->place_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->draw_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(s->empty_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->empty_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->place_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->hiz_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(s->draw_layout, wgpuBindGroupLayoutRelease);
     ecs_os_free(s);
     gpu->grass = NULL;
 done:
@@ -408,10 +403,7 @@ static void box_gpu_grass_readbacks(
     }
 
     if (encoder) {
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
     }
 
     s->current = -1;
@@ -471,10 +463,10 @@ static void box_gpu_grass_entity_groups(
         goto done;
     }
 
-    BOX_GPU_GRASS_RELEASE(e->place_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->draw_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
-    BOX_GPU_GRASS_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_place_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(e->shadow_draw_group, wgpuBindGroupRelease);
     WGPUBindGroupEntry place[4] = {
         { .binding = 0, .buffer = s->params, .size = sizeof(box_gpu_grass_params_t) },
         { .binding = 1, .buffer = e->blades, .size = blades },
@@ -541,9 +533,9 @@ static void box_gpu_grass_entity(
     e->grass = *g;
     e->frame = packet->frame;
     if (!e->blades || e->capacity != capacity) {
-        BOX_GPU_GRASS_RELEASE(e->place_group, wgpuBindGroupRelease);
-        BOX_GPU_GRASS_RELEASE(e->draw_group, wgpuBindGroupRelease);
-        BOX_GPU_GRASS_RELEASE(e->blades, wgpuBufferRelease);
+        BOX_GPU_RELEASE(e->place_group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(e->draw_group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(e->blades, wgpuBufferRelease);
         e->capacity = capacity;
         e->blades = box_gpu_grass_buffer(gpu,
             (uint64_t)capacity * BOX_GRASS_LODS * sizeof(box_gpu_grass_blade_t),
@@ -568,29 +560,12 @@ static void box_gpu_grass_sweep(
     box_gpu_grass_t *s,
     const box_render_packet_t *packet)
 {
-    ecs_entity_t stale[16];
-    int32_t i, count;
-    do {
-        ecs_map_iter_t it = ecs_map_iter(&s->entities);
-        count = 0;
-        while (ecs_map_next(&it) && count < 16) {
-            box_gpu_grass_entity_t *e = ecs_map_ptr(&it);
-            if (e->frame != packet->frame) {
-                stale[count ++] = ecs_map_key(&it);
-            }
-        }
-
-        for (i = 0; i < count; i ++) {
-            box_gpu_grass_entity_free(ecs_map_get_deref(&s->entities,
-                box_gpu_grass_entity_t, stale[i]));
-            ecs_map_remove(&s->entities, stale[i]);
-        }
-    } while (count);
+    box_gpu_map_sweep(&s->entities, packet->frame,
+        offsetof(box_gpu_grass_entity_t, frame), box_gpu_grass_entity_free);
 }
 
 /** Make the ring of params hold those of every Grass in every view of a packet, with those of
- * its shadows in the cascades of the view and in the light tiles, and the group of the sampled
- * terrain of a Grass on a plane.
+ * its shadows in the cascades of the view and in the light tiles.
  *
  * @param gpu The backend
  * @param s The grass passes
@@ -611,29 +586,11 @@ static void box_gpu_grass_params_reserve(
             capacity *= 2u;
         }
 
-        BOX_GPU_GRASS_RELEASE(s->params, wgpuBufferRelease);
+        BOX_GPU_RELEASE(s->params, wgpuBufferRelease);
         s->params = box_gpu_grass_buffer(gpu,
             (uint64_t)capacity * BOX_GPU_GRASS_PARAMS_STRIDE,
             WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst);
         s->params_capacity = capacity;
-    }
-
-    if (!s->no_terrain) {
-        WGPUBindGroupEntry entries[4] = {
-            {
-                .binding = 0,
-                .buffer = s->no_params,
-                .size = sizeof(box_gpu_terrain_sample_params_t)
-            },
-            { .binding = 1, .buffer = s->no_grid, .size = 16 },
-            { .binding = 2, .buffer = gpu->no_assets, .size = WGPU_WHOLE_SIZE },
-            { .binding = 3, .textureView = gpu->white->linear }
-        };
-        s->no_terrain = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = gpu->terrain_sample_layout,
-            .entryCount = 4,
-            .entries = entries
-        });
     }
 }
 
@@ -688,10 +645,7 @@ void box_gpu_grass_end(
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     wgpuCommandEncoderCopyBufferToBuffer(encoder, s->stats, 0, r->buffer, 0,
         BOX_GPU_GRASS_STATS);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     r->state = BOX_GPU_GRASS_WRITTEN;
     s->current = -1;
 done:
@@ -1030,8 +984,7 @@ bool box_gpu_grass_dispatch(
     uint32_t *offset)
 {
     bool result = false;
-    WGPUBindGroup terrain = e->grass.terrain
-        ? box_gpu_terrain_sample_group(gpu, e->grass.terrain) : s->no_terrain;
+    WGPUBindGroup terrain = box_gpu_terrain_sample_group(gpu, e->grass.terrain);
     if (!terrain || !group || s->params_used >= s->params_capacity) {
         goto done;
     }
@@ -1207,7 +1160,7 @@ void box_gpu_grass_record_late(
         wgpuComputePassEncoderRelease(pass);
     }
 
-    BOX_GPU_GRASS_RELEASE(s->hiz, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(s->hiz, wgpuBindGroupRelease);
 done:
     return;
 }

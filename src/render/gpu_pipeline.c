@@ -539,13 +539,8 @@ static void box_gpu_pipeline_free(
     box_gpu_pipeline_t *p)
 {
     int32_t i;
-    if (p->render_pipeline) {
-        wgpuRenderPipelineRelease(p->render_pipeline);
-    }
-
-    if (p->compute_pipeline) {
-        wgpuComputePipelineRelease(p->compute_pipeline);
-    }
+    BOX_GPU_RELEASE(p->render_pipeline, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(p->compute_pipeline, wgpuComputePipelineRelease);
 
     if (!p->compute && p->render.vertex.module) {
         wgpuShaderModuleRelease(p->render.vertex.module);
@@ -1086,9 +1081,7 @@ bool box_gpu_render_pipelines_swap(
 
     for (i = 0; i < count; i ++) {
         WGPURenderPipeline release = result ? *current[i] : next[i];
-        if (release) {
-            wgpuRenderPipelineRelease(release);
-        }
+        BOX_GPU_RELEASE(release, wgpuRenderPipelineRelease);
 
         if (result) {
             *current[i] = next[i];
@@ -1113,9 +1106,7 @@ bool box_gpu_compute_pipelines_swap(
 
     for (i = 0; i < count; i ++) {
         WGPUComputePipeline release = result ? *current[i] : next[i];
-        if (release) {
-            wgpuComputePipelineRelease(release);
-        }
+        BOX_GPU_RELEASE(release, wgpuComputePipelineRelease);
 
         if (result) {
             *current[i] = next[i];
@@ -1133,10 +1124,7 @@ void box_gpu_compute_pipelines_release(
 {
     int32_t i;
     for (i = 0; i < count; i ++) {
-        if (pipelines[i]) {
-            wgpuComputePipelineRelease(pipelines[i]);
-            pipelines[i] = NULL;
-        }
+        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
     }
 }
 

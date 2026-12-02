@@ -187,9 +187,6 @@ typedef struct box_gpu_grass_t {
     uint32_t params_capacity;       /**< Params the ring holds */
     uint32_t params_used;           /**< Params the packet wrote */
     WGPUBuffer stats;               /**< Counts of the packet */
-    WGPUBuffer no_params;           /**< Zero params of the sampled terrain of a Grass without */
-    WGPUBuffer no_grid;             /**< Empty grid of that terrain */
-    WGPUBindGroup no_terrain;       /**< Binds them, the terrain of the Grass on a plane */
     WGPUTexture no_pyramid;         /**< Pyramid of the placements that do not cull by
                                      *   occlusion */
     WGPUTextureView no_pyramid_view; /**< View of it */
@@ -208,17 +205,6 @@ typedef struct box_gpu_grass_t {
     box_gpu_grass_readback_t readbacks[BOX_GPU_GRASS_READBACKS]; /**< Count copies */
     int32_t current;                /**< Readback of the packet being rendered, -1 for none */
 } box_gpu_grass_t;
-
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_GRASS_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
 
 /** Create a buffer.
  *

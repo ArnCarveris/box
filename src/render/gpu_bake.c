@@ -90,19 +90,6 @@ static WGPUBuffer box_gpu_bake_buffer(
     return wgpuDeviceCreateBuffer(gpu->device, &desc);
 }
 
-/** Release a texture view when it exists.
- *
- * @param view The view, set to NULL
- */
-static void box_gpu_bake_view_release(
-    WGPUTextureView *view)
-{
-    if (*view) {
-        wgpuTextureViewRelease(*view);
-        *view = NULL;
-    }
-}
-
 /** Release the color and depth atlas of a kind of captures.
  *
  * @param s The atlas and bundles of the kind
@@ -110,18 +97,11 @@ static void box_gpu_bake_view_release(
 static void box_gpu_bake_atlas_free(
     box_gpu_bake_set_t *s)
 {
-    box_gpu_bake_view_release(&s->color_view);
-    box_gpu_bake_view_release(&s->depth_view);
-    box_gpu_bake_view_release(&s->depth_read);
-    if (s->color) {
-        wgpuTextureRelease(s->color);
-        s->color = NULL;
-    }
-
-    if (s->depth) {
-        wgpuTextureRelease(s->depth);
-        s->depth = NULL;
-    }
+    BOX_GPU_RELEASE(s->color_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->depth_read, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(s->color, wgpuTextureRelease);
+    BOX_GPU_RELEASE(s->depth, wgpuTextureRelease);
 
     s->size = 0;
     s->probes = 0;
@@ -192,9 +172,7 @@ static void box_gpu_bake_bundles_free(
         wgpuRenderBundleRelease(s->bundles[i]);
     }
 
-    if (s->faces_group) {
-        wgpuBindGroupRelease(s->faces_group);
-    }
+    BOX_GPU_RELEASE(s->faces_group, wgpuBindGroupRelease);
 
     if (s->bundles) {
         box_gpu_bake_hold(s, false);
@@ -226,33 +204,17 @@ static void box_gpu_bake_state_free(
     ecs_vec_fini_t(NULL, &b->view_data, uint8_t);
     ecs_vec_fini_t(NULL, &b->light_data, uint32_t);
     box_gpu_bake_queries_fini(b);
-    if (b->project) {
-        wgpuComputePipelineRelease(b->project);
-    }
-
-    if (b->cull) {
-        wgpuComputePipelineRelease(b->cull);
-    }
-
-    if (b->bounds) {
-        wgpuComputePipelineRelease(b->bounds);
-    }
-
-    if (b->cull_group) {
-        wgpuBindGroupRelease(b->cull_group);
-    }
-
-    if (b->bounds_group) {
-        wgpuBindGroupRelease(b->bounds_group);
-    }
+    BOX_GPU_RELEASE(b->project, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(b->cull, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(b->bounds, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(b->cull_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(b->bounds_group, wgpuBindGroupRelease);
 
     WGPUBuffer buffers[7] = {
         b->jobs, b->runs, b->blocks, b->block_bounds, b->slots, b->args, b->lists
     };
     for (i = 0; i < 7; i ++) {
-        if (buffers[i]) {
-            wgpuBufferRelease(buffers[i]);
-        }
+        BOX_GPU_RELEASE(buffers[i], wgpuBufferRelease);
     }
 
     ecs_vec_fini_t(NULL, &b->draws, box_gpu_bake_draw_t);
@@ -508,9 +470,7 @@ static bool box_gpu_bake_reserve(
         capacity *= 2;
     }
 
-    if (*buffer) {
-        wgpuBufferRelease(*buffer);
-    }
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
 
     *buffer = box_gpu_bake_buffer(gpu, capacity, usage);
     *size = capacity;
@@ -841,21 +801,6 @@ static void box_gpu_bake_atlas(
     b->probes = probes;
 done:
     return;
-}
-
-/** Finish an encoder, submit it and release it.
- *
- * @param gpu The backend
- * @param encoder The encoder
- */
-void box_gpu_bake_submit(
-    box_gpu_t *gpu,
-    WGPUCommandEncoder encoder)
-{
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
 }
 
 /** Write the uniforms of a face of a probe.
@@ -1549,7 +1494,7 @@ static void box_gpu_bake_chunk_capture(
     }
 
     timer->ended |= timed;
-    box_gpu_bake_submit(gpu, encoder);
+    box_gpu_submit(gpu, encoder);
 #ifndef __EMSCRIPTEN__
     if (++ b->in_flight >= BOX_GPU_BAKE_IN_FLIGHT) {
         int32_t prev = box_load_wait();

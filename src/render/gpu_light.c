@@ -169,9 +169,7 @@ static void box_gpu_cluster_free(
         gpu->cluster_entries -= c->entries;
     }
 
-    if (c->readback) {
-        wgpuBufferRelease(c->readback);
-    }
+    BOX_GPU_RELEASE(c->readback, wgpuBufferRelease);
 
     ecs_os_free(c);
 }
@@ -238,35 +236,12 @@ void box_gpu_light_fini(
     }
 
     ecs_map_fini(&gpu->clusters);
-    if (gpu->cluster) {
-        wgpuComputePipelineRelease(gpu->cluster);
-        gpu->cluster = NULL;
-    }
-
-    if (gpu->no_lights) {
-        wgpuBufferRelease(gpu->no_lights);
-        gpu->no_lights = NULL;
-    }
-
-    if (gpu->no_clips) {
-        wgpuBufferRelease(gpu->no_clips);
-        gpu->no_clips = NULL;
-    }
-
-    if (gpu->no_probes) {
-        wgpuBufferRelease(gpu->no_probes);
-        gpu->no_probes = NULL;
-    }
-
-    if (gpu->cluster_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->cluster_pipeline_layout);
-        gpu->cluster_pipeline_layout = NULL;
-    }
-
-    if (gpu->cluster_layout) {
-        wgpuBindGroupLayoutRelease(gpu->cluster_layout);
-        gpu->cluster_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->cluster, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(gpu->no_lights, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_clips, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_probes, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->cluster_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->cluster_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Get the light buffer of a view.

@@ -323,7 +323,7 @@ void box_gpu_texture_init(
 void box_gpu_texture_fini(
     box_gpu_t *gpu)
 {
-    int32_t w, a;
+    int32_t i;
     box_gpu_materials_clear(gpu);
     box_gpu_blends_clear(gpu);
     box_gpu_layer_layouts_fini(gpu);
@@ -338,19 +338,13 @@ void box_gpu_texture_fini(
     ecs_vec_fini_t(NULL, &gpu->blend_hints, box_gpu_blend_group_t*);
     ecs_vec_fini_t(NULL, &gpu->layer_hints, box_gpu_layer_group_t*);
     ecs_vec_fini_t(NULL, &gpu->forward_memo, box_gpu_forward_memo_t);
-    for (w = 0; w < BOX_GPU_WRAPS; w ++) {
-        for (a = 0; a < BOX_GPU_ANISOTROPY_LEVELS; a ++) {
-            if (gpu->samplers[w][a]) {
-                wgpuSamplerRelease(gpu->samplers[w][a]);
-                gpu->samplers[w][a] = NULL;
-            }
-        }
+    for (i = 0; i < ecs_vec_count(&gpu->samplers); i ++) {
+        wgpuSamplerRelease(ecs_vec_get_t(&gpu->samplers, box_gpu_sampler_t, i)->sampler);
     }
 
-    if (gpu->blend_flat_heights) {
-        wgpuTextureViewRelease(gpu->blend_flat_heights);
-        gpu->blend_flat_heights = NULL;
-    }
+    ecs_vec_fini_t(NULL, &gpu->samplers, box_gpu_sampler_t);
+
+    BOX_GPU_RELEASE(gpu->blend_flat_heights, wgpuTextureViewRelease);
 
     if (gpu->white) {
         box_gpu_texture_free(gpu->white);
@@ -367,20 +361,9 @@ void box_gpu_texture_fini(
         gpu->no_cookie = NULL;
     }
 
-    if (gpu->material_layout) {
-        wgpuBindGroupLayoutRelease(gpu->material_layout);
-        gpu->material_layout = NULL;
-    }
-
-    if (gpu->draw_kinds) {
-        wgpuBufferRelease(gpu->draw_kinds);
-        gpu->draw_kinds = NULL;
-    }
-
-    if (gpu->blend_layout) {
-        wgpuBindGroupLayoutRelease(gpu->blend_layout);
-        gpu->blend_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->material_layout, wgpuBindGroupLayoutRelease);
+    BOX_GPU_RELEASE(gpu->draw_kinds, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->blend_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Create a texture with one mip level and no pixels, which the backend clears to zero.
@@ -823,10 +806,7 @@ void box_gpu_texture_mips(
         }
 
         if (passes && passes + tex->mips > BOX_GPU_MIP_PASSES) {
-            WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-            wgpuQueueSubmit(gpu->queue, 1, &commands);
-            wgpuCommandBufferRelease(commands);
-            wgpuCommandEncoderRelease(encoder);
+            box_gpu_submit(gpu, encoder);
             encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
             passes = 0;
         }
@@ -838,13 +818,50 @@ void box_gpu_texture_mips(
         }
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     ecs_vec_set_count_t(NULL, &gpu->mips, uint32_t, kept);
 blends:
     box_gpu_blends_prepare(gpu, packet);
+}
+
+WGPUSampler box_gpu_sampler(
+    box_gpu_t *gpu,
+    const WGPUSamplerDescriptor *desc)
+{
+    box_gpu_sampler_t key = {
+        .address = { desc->addressModeU, desc->addressModeV, desc->addressModeW },
+        .mag = desc->magFilter,
+        .min = desc->minFilter,
+        .mip = desc->mipmapFilter,
+        .lod_min = desc->lodMinClamp,
+        .lod_max = desc->lodMaxClamp,
+        .compare = desc->compare,
+        .anisotropy = desc->maxAnisotropy
+    };
+    int32_t i, count = ecs_vec_count(&gpu->samplers);
+    box_gpu_sampler_t *cached = ecs_vec_first_t(&gpu->samplers, box_gpu_sampler_t);
+    for (i = 0; i < count; i ++) {
+        key.sampler = cached[i].sampler;
+        if (!ecs_os_memcmp_t(&key, &cached[i], box_gpu_sampler_t)) {
+            goto done;
+        }
+    }
+
+    key.sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+        .addressModeU = desc->addressModeU,
+        .addressModeV = desc->addressModeV,
+        .addressModeW = desc->addressModeW,
+        .magFilter = desc->magFilter,
+        .minFilter = desc->minFilter,
+        .mipmapFilter = desc->mipmapFilter,
+        .lodMinClamp = desc->lodMinClamp,
+        .lodMaxClamp = desc->lodMaxClamp,
+        .compare = desc->compare,
+        .maxAnisotropy = desc->maxAnisotropy
+    });
+    ecs_vec_append_t(NULL, &gpu->samplers, box_gpu_sampler_t)[0] = key;
+done:
+    return key.sampler;
 }
 
 WGPUSampler box_gpu_texture_sampler(
@@ -864,23 +881,17 @@ WGPUSampler box_gpu_texture_sampler(
         level ++;
     }
 
-    WGPUSampler *result = &gpu->samplers[wrap][level];
-    if (!*result) {
-        WGPUSamplerDescriptor desc = {
-            .addressModeU = modes[wrap],
-            .addressModeV = modes[wrap],
-            .addressModeW = modes[wrap],
-            .magFilter = WGPUFilterMode_Linear,
-            .minFilter = WGPUFilterMode_Linear,
-            .mipmapFilter = WGPUMipmapFilterMode_Linear,
-            .lodMinClamp = 0,
-            .lodMaxClamp = 32,
-            .maxAnisotropy = (uint16_t)(1u << level)
-        };
-        *result = wgpuDeviceCreateSampler(gpu->device, &desc);
-    }
-
-    return *result;
+    return box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
+        .addressModeU = modes[wrap],
+        .addressModeV = modes[wrap],
+        .addressModeW = modes[wrap],
+        .magFilter = WGPUFilterMode_Linear,
+        .minFilter = WGPUFilterMode_Linear,
+        .mipmapFilter = WGPUMipmapFilterMode_Linear,
+        .lodMinClamp = 0,
+        .lodMaxClamp = 32,
+        .maxAnisotropy = (uint16_t)(1u << level)
+    });
 }
 
 /** Hash the key of a texture layer bind group.
@@ -1203,15 +1214,8 @@ static void box_gpu_blend_array_release(
     box_gpu_t *gpu,
     box_gpu_blend_array_t *a)
 {
-    if (a->view) {
-        wgpuTextureViewRelease(a->view);
-        a->view = NULL;
-    }
-
-    if (a->texture) {
-        wgpuTextureRelease(a->texture);
-        a->texture = NULL;
-    }
+    BOX_GPU_RELEASE(a->view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 
     gpu->blend_bytes -= a->bytes;
     a->bytes = 0;
@@ -1345,10 +1349,7 @@ static void box_gpu_blend_array_build(
         }
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 done:
     return;
 }
@@ -1466,9 +1467,7 @@ static void box_gpu_blend_group_free(
         gpu->forward_stamp ++;
     }
 
-    if (g->uniforms) {
-        wgpuBufferRelease(g->uniforms);
-    }
+    BOX_GPU_RELEASE(g->uniforms, wgpuBufferRelease);
 
     ecs_os_free(g);
 }

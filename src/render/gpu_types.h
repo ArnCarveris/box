@@ -659,6 +659,19 @@ typedef struct box_gpu_mesh_page_t {
     ecs_vec_t free;                 /**< box_gpu_mesh_range_t, the free ranges by offset */
 } box_gpu_mesh_page_t;
 
+/** A sampler of the backend with the state it was created with */
+typedef struct box_gpu_sampler_t {
+    WGPUAddressMode address[3];     /**< Address modes along u, v and w */
+    WGPUFilterMode mag;             /**< Magnification filter */
+    WGPUFilterMode min;             /**< Minification filter */
+    WGPUMipmapFilterMode mip;       /**< Filter between mip levels */
+    float lod_min;                  /**< Lowest level of detail */
+    float lod_max;                  /**< Highest level of detail */
+    WGPUCompareFunction compare;    /**< Comparison of a comparison sampler */
+    uint32_t anisotropy;            /**< Maximum anisotropic samples */
+    WGPUSampler sampler;            /**< The sampler */
+} box_gpu_sampler_t;
+
 /** A sampled texture with its mip chain and the two views the layers bind */
 typedef struct box_gpu_texture_t {
     WGPUTexture texture;            /**< The texture, BOX_GPU_TEXTURE_FORMAT or
@@ -1685,7 +1698,7 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout material_layout; /**< Bind group layout of the texture layers */
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a
                                      *   BOX_GPU_DRAW_KIND_STRIDE apart (box_gpu_draw_kind) */
-    WGPUSampler samplers[BOX_GPU_WRAPS][BOX_GPU_ANISOTROPY_LEVELS]; /**< Created on use */
+    ecs_vec_t samplers;             /**< box_gpu_sampler_t, created on use */
     box_gpu_texture_t *white;       /**< Default of the albedo, emissive and ORM layers */
     box_gpu_texture_t *flat;        /**< Default of the normal layer, an unperturbed normal */
     box_gpu_texture_t *no_cookie;   /**< 1x1 white R8 texture bound as the light cookie of the
@@ -2003,6 +2016,9 @@ typedef struct box_gpu_t {
                                      *   (terrain_sample.wgsl), compute, vertex and fragment */
     ecs_map_t terrain_samples;      /**< Terrain entity to its box_gpu_terrain_sample_t, the
                                      *   terrains the last packet sampled */
+    WGPUBuffer terrain_none_params; /**< Zero params of the sampled terrain of no terrain */
+    WGPUBuffer terrain_none_grid;   /**< Empty grid of the sampled terrain of no terrain */
+    WGPUBindGroup terrain_none;     /**< Binds them, the sampled terrain of terrain 0 */
     bool lost;                      /**< The device was lost, the ring recreates it */
     bool lose;                      /**< box_render_gpu_lose_device asked to destroy it */
 } box_gpu_t;

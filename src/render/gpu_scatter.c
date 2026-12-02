@@ -55,20 +55,9 @@ void box_gpu_scatter_init(
 void box_gpu_scatter_fini(
     box_gpu_t *gpu)
 {
-    if (gpu->scatter) {
-        wgpuComputePipelineRelease(gpu->scatter);
-        gpu->scatter = NULL;
-    }
-
-    if (gpu->scatter_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->scatter_pipeline_layout);
-        gpu->scatter_pipeline_layout = NULL;
-    }
-
-    if (gpu->scatter_layout) {
-        wgpuBindGroupLayoutRelease(gpu->scatter_layout);
-        gpu->scatter_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->scatter, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(gpu->scatter_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->scatter_layout, wgpuBindGroupLayoutRelease);
 }
 
 /** Get the scatter pipeline, created again when the scatter shader was recompiled; the
@@ -285,10 +274,7 @@ bool box_gpu_read(
     WGPUBuffer staging = wgpuDeviceCreateBuffer(gpu->device, &desc);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
     wgpuCommandEncoderCopyBufferToBuffer(encoder, buffer, offset, staging, 0, size);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     wgpuBufferMapAsync(staging, WGPUMapMode_Read, 0, size, (WGPUBufferMapCallbackInfo){
         .mode = WGPUCallbackMode_AllowSpontaneous,
         .callback = box_gpu_on_read,

@@ -328,17 +328,9 @@ static void box_gpu_debug_probe_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&d->probe_pipelines);
     while (ecs_map_next(&it)) {
         box_gpu_probe_pipelines_t *p = ecs_map_ptr(&it);
-        if (p->light) {
-            wgpuRenderPipelineRelease(p->light);
-        }
-
-        if (p->reflection) {
-            wgpuRenderPipelineRelease(p->reflection);
-        }
-
-        if (p->box) {
-            wgpuRenderPipelineRelease(p->box);
-        }
+        BOX_GPU_RELEASE(p->light, wgpuRenderPipelineRelease);
+        BOX_GPU_RELEASE(p->reflection, wgpuRenderPipelineRelease);
+        BOX_GPU_RELEASE(p->box, wgpuRenderPipelineRelease);
 
         ecs_os_free(p);
     }
@@ -358,13 +350,8 @@ void box_gpu_debug_fini(
 
     box_gpu_debug_pipelines_free(d, UINT32_MAX);
     ecs_map_fini(&d->pipelines);
-    if (d->buffer) {
-        wgpuBufferRelease(d->buffer);
-    }
-
-    if (d->sequence) {
-        wgpuBufferRelease(d->sequence);
-    }
+    BOX_GPU_RELEASE(d->buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(d->sequence, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(d->wire_pipeline_layout);
     wgpuPipelineLayoutRelease(d->wire_wind_layout);
@@ -376,43 +363,22 @@ void box_gpu_debug_fini(
 
     box_gpu_debug_probe_pipelines_free(d);
     ecs_map_fini(&d->probe_pipelines);
-    if (d->probe_group) {
-        wgpuBindGroupRelease(d->probe_group);
-    }
-
-    if (d->probe_buffer) {
-        wgpuBufferRelease(d->probe_buffer);
-    }
+    BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(d->probe_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->probe_layout);
 
-    if (d->overdraw_group) {
-        wgpuBindGroupRelease(d->overdraw_group);
-    }
-
-    if (d->overdraw_view) {
-        wgpuTextureViewRelease(d->overdraw_view);
-    }
-
-    if (d->overdraw) {
-        wgpuTextureRelease(d->overdraw);
-    }
-
-    if (d->overdraw_depth_view) {
-        wgpuTextureViewRelease(d->overdraw_depth_view);
-    }
-
-    if (d->overdraw_depth) {
-        wgpuTextureRelease(d->overdraw_depth);
-    }
+    BOX_GPU_RELEASE(d->overdraw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(d->overdraw_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(d->overdraw, wgpuTextureRelease);
+    BOX_GPU_RELEASE(d->overdraw_depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(d->overdraw_depth, wgpuTextureRelease);
 
     wgpuPipelineLayoutRelease(d->overdraw_map_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->overdraw_map_layout);
 
-    if (d->bvh_buffer) {
-        wgpuBufferRelease(d->bvh_buffer);
-    }
+    BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(d->bvh_pipeline_layout);
     wgpuBindGroupLayoutRelease(d->bvh_layout);
@@ -920,9 +886,7 @@ static WGPUBindGroup box_gpu_debug_bvh_group(
             size *= 2;
         }
 
-        if (d->bvh_buffer) {
-            wgpuBufferRelease(d->bvh_buffer);
-        }
+        BOX_GPU_RELEASE(d->bvh_buffer, wgpuBufferRelease);
 
         d->bvh_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
@@ -1130,13 +1094,8 @@ static uint32_t box_gpu_debug_probe_uniform(
     box_gpu_probe_uniforms_t u;
     if (!d->probe_buffer || offset + BOX_GPU_DEBUG_UNIFORM_STRIDE > d->probe_size) {
         uint64_t size = d->probe_size ? d->probe_size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        if (d->probe_group) {
-            wgpuBindGroupRelease(d->probe_group);
-        }
-
-        if (d->probe_buffer) {
-            wgpuBufferRelease(d->probe_buffer);
-        }
+        BOX_GPU_RELEASE(d->probe_group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(d->probe_buffer, wgpuBufferRelease);
 
         d->probe_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
@@ -1178,9 +1137,7 @@ static uint64_t box_gpu_debug_reserve(
     uint64_t offset = d->used;
     if (!d->buffer || offset + BOX_GPU_DEBUG_UNIFORM_STRIDE > d->size) {
         uint64_t size = d->size ? d->size * 2 : BOX_GPU_DEBUG_BUFFER_MIN;
-        if (d->buffer) {
-            wgpuBufferRelease(d->buffer);
-        }
+        BOX_GPU_RELEASE(d->buffer, wgpuBufferRelease);
 
         d->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
@@ -1326,20 +1283,9 @@ done:
 void box_gpu_debug_mesh_free(
     box_gpu_mesh_t *m)
 {
-    if (m->wire) {
-        wgpuBindGroupRelease(m->wire);
-        m->wire = NULL;
-    }
-
-    if (m->wire_data) {
-        wgpuBindGroupRelease(m->wire_data);
-        m->wire_data = NULL;
-    }
-
-    if (m->adjacency) {
-        wgpuBufferRelease(m->adjacency);
-        m->adjacency = NULL;
-    }
+    BOX_GPU_RELEASE(m->wire, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(m->wire_data, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(m->adjacency, wgpuBufferRelease);
 }
 
 /** Check whether the wireframe draws a batch: a mesh batch, opaque or blended.
@@ -1389,9 +1335,7 @@ static bool box_gpu_debug_sequence(
         }
     }
 
-    if (d->sequence) {
-        wgpuBufferRelease(d->sequence);
-    }
+    BOX_GPU_RELEASE(d->sequence, wgpuBufferRelease);
 
     data = ecs_os_malloc_n(uint32_t, size);
     for (i = 0; i < size; i ++) {
@@ -1527,9 +1471,7 @@ static void box_gpu_debug_wire_draws(
         wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     }
 
-    if (view) {
-        wgpuBindGroupRelease(view);
-    }
+    BOX_GPU_RELEASE(view, wgpuBindGroupRelease);
 
     wgpuBindGroupRelease(wire);
 done:
@@ -1556,25 +1498,11 @@ static void box_gpu_debug_overdraw_texture(
 
     width = width > d->overdraw_width ? width : d->overdraw_width;
     height = height > d->overdraw_height ? height : d->overdraw_height;
-    if (d->overdraw_group) {
-        wgpuBindGroupRelease(d->overdraw_group);
-    }
-
-    if (d->overdraw_view) {
-        wgpuTextureViewRelease(d->overdraw_view);
-    }
-
-    if (d->overdraw) {
-        wgpuTextureRelease(d->overdraw);
-    }
-
-    if (d->overdraw_depth_view) {
-        wgpuTextureViewRelease(d->overdraw_depth_view);
-    }
-
-    if (d->overdraw_depth) {
-        wgpuTextureRelease(d->overdraw_depth);
-    }
+    BOX_GPU_RELEASE(d->overdraw_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(d->overdraw_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(d->overdraw, wgpuTextureRelease);
+    BOX_GPU_RELEASE(d->overdraw_depth_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(d->overdraw_depth, wgpuTextureRelease);
 
     d->overdraw_depth = wgpuDeviceCreateTexture(gpu->device, &(WGPUTextureDescriptor){
         .usage = WGPUTextureUsage_RenderAttachment,
@@ -1803,13 +1731,8 @@ void box_gpu_debug_record(
 
     wgpuRenderPassEncoderEnd(pass);
     wgpuRenderPassEncoderRelease(pass);
-    if (grid_group) {
-        wgpuBindGroupRelease(grid_group);
-    }
-
-    if (bvh_group) {
-        wgpuBindGroupRelease(bvh_group);
-    }
+    BOX_GPU_RELEASE(grid_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(bvh_group, wgpuBindGroupRelease);
 
     box_gpu_count(gpu, BOX_GPU_STAT_DEBUG_PASS);
 done:

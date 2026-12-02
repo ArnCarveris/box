@@ -277,9 +277,7 @@ void box_gpu_mesh_pool_fini(
     int32_t i, count = ecs_vec_count(&gpu->mesh_pages);
     for (i = 0; i < count; i ++) {
         box_gpu_mesh_page_t *pg = ecs_vec_get_t(&gpu->mesh_pages, box_gpu_mesh_page_t, i);
-        if (pg->buffer) {
-            wgpuBufferRelease(pg->buffer);
-        }
+        BOX_GPU_RELEASE(pg->buffer, wgpuBufferRelease);
 
         ecs_vec_fini_t(NULL, &pg->free, box_gpu_mesh_range_t);
     }

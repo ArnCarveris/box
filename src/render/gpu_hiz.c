@@ -97,7 +97,7 @@ void box_gpu_hiz_init(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &c->hiz_reduce_layout
         });
-    c->hiz_sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    c->hiz_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -163,9 +163,7 @@ static void box_gpu_hiz_free(
 {
     uint32_t i;
     for (i = 0; i < hiz->levels; i ++) {
-        if (hiz->reduce[i]) {
-            wgpuBindGroupRelease(hiz->reduce[i]);
-        }
+        BOX_GPU_RELEASE(hiz->reduce[i], wgpuBindGroupRelease);
 
         wgpuTextureViewRelease(hiz->mips[i]);
     }
@@ -190,9 +188,7 @@ static void box_gpu_hiz_pages_release(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&h->pages); i ++) {
         box_gpu_hiz_page_t *p = ecs_vec_get_t(&h->pages, box_gpu_hiz_page_t, i);
-        if (p->group) {
-            wgpuBindGroupRelease(p->group);
-        }
+        BOX_GPU_RELEASE(p->group, wgpuBindGroupRelease);
 
         wgpuBufferRelease(p->buffer);
     }
@@ -212,19 +208,6 @@ static void box_gpu_hiz_history_free(
     ecs_vec_fini_t(NULL, &h->pages, box_gpu_hiz_page_t);
     ecs_map_fini(&h->ranges);
     ecs_os_free(h);
-}
-
-/** Release a compute pipeline when it exists.
- *
- * @param pipeline The pipeline, set to NULL
- */
-static void box_gpu_hiz_pipeline_release(
-    WGPUComputePipeline *pipeline)
-{
-    if (*pipeline) {
-        wgpuComputePipelineRelease(*pipeline);
-        *pipeline = NULL;
-    }
 }
 
 void box_gpu_hiz_fini(
@@ -249,8 +232,8 @@ void box_gpu_hiz_fini(
     ecs_map_fini(&c->pyramids);
     ecs_map_fini(&c->frozen);
     ecs_map_fini(&c->histories);
-    box_gpu_hiz_pipeline_release(&c->hiz_first);
-    box_gpu_hiz_pipeline_release(&c->hiz_reduce);
+    BOX_GPU_RELEASE(c->hiz_first, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->hiz_reduce, wgpuComputePipelineRelease);
     wgpuBindGroupRelease(c->empty_group);
     wgpuTextureViewRelease(c->empty_hiz_view);
     wgpuTextureRelease(c->empty_hiz);
@@ -263,7 +246,6 @@ void box_gpu_hiz_fini(
     wgpuPipelineLayoutRelease(c->hiz_first_pipeline_layout);
     wgpuPipelineLayoutRelease(c->hiz_reduce_pipeline_layout);
     wgpuBindGroupLayoutRelease(c->hiz_first_layout);
-    wgpuSamplerRelease(c->hiz_sampler);
     wgpuBindGroupLayoutRelease(c->hiz_reduce_layout);
     wgpuBindGroupLayoutRelease(c->history_layout);
     c->empty_group = NULL;
@@ -656,9 +638,7 @@ WGPUBindGroup box_gpu_hiz_group(
         goto done;
     }
 
-    if (p->group) {
-        wgpuBindGroupRelease(p->group);
-    }
+    BOX_GPU_RELEASE(p->group, wgpuBindGroupRelease);
 
     WGPUBindGroupEntry entries[2] = {
         {
@@ -961,10 +941,7 @@ int32_t box_render_gpu_hiz_levels(
             &(WGPUExtent3D){ w, h, 1 });
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     float *texels = ecs_os_malloc((ecs_size_t)total);
     if (box_gpu_read(gpu, buffer, 0, total, texels)) {
         at = 0;
@@ -984,17 +961,9 @@ int32_t box_render_gpu_hiz_levels(
 
     ecs_os_free(texels);
 done:
-    if (buffer) {
-        wgpuBufferRelease(buffer);
-    }
-
-    if (view) {
-        wgpuTextureViewRelease(view);
-    }
-
-    if (texture) {
-        wgpuTextureRelease(texture);
-    }
+    BOX_GPU_RELEASE(buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(texture, wgpuTextureRelease);
 
     return result;
 }

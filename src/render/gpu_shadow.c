@@ -68,7 +68,7 @@ void box_gpu_shadow_init(
         });
     gpu->shadow_clear_layout = wgpuDeviceCreatePipelineLayout(gpu->device,
         &(WGPUPipelineLayoutDescriptor){ .bindGroupLayoutCount = 0 });
-    gpu->shadow_sampler = wgpuDeviceCreateSampler(gpu->device, &sampler);
+    gpu->shadow_sampler = box_gpu_sampler(gpu, &sampler);
     gpu->shadow_empty = wgpuDeviceCreateTexture(gpu->device, &empty);
     gpu->shadow_empty_view = wgpuTextureCreateView(gpu->shadow_empty, &view);
     gpu->no_atlas = wgpuDeviceCreateTexture(gpu->device, &empty);
@@ -100,13 +100,8 @@ void box_gpu_shadow_init(
 static void box_gpu_atlas_free(
     box_gpu_atlas_t *a)
 {
-    if (a->view) {
-        wgpuTextureViewRelease(a->view);
-    }
-
-    if (a->texture) {
-        wgpuTextureRelease(a->texture);
-    }
+    BOX_GPU_RELEASE(a->view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(a->texture, wgpuTextureRelease);
 
     ecs_os_free(a);
 }
@@ -120,21 +115,11 @@ static void box_gpu_shadow_map_free(
 {
     int32_t i;
     for (i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
-        if (gpu->shadow_layers[i]) {
-            wgpuTextureViewRelease(gpu->shadow_layers[i]);
-            gpu->shadow_layers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->shadow_layers[i], wgpuTextureViewRelease);
     }
 
-    if (gpu->shadow_map_view) {
-        wgpuTextureViewRelease(gpu->shadow_map_view);
-        gpu->shadow_map_view = NULL;
-    }
-
-    if (gpu->shadow_map) {
-        wgpuTextureRelease(gpu->shadow_map);
-        gpu->shadow_map = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->shadow_map_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->shadow_map, wgpuTextureRelease);
 
     gpu->shadow_resolution = 0;
     gpu->shadow_cascades = 0;
@@ -149,26 +134,12 @@ static void box_gpu_cascade_store_free(
 {
     int32_t i;
     for (i = 0; i < BOX_RENDER_SHADOW_CASCADES; i ++) {
-        if (store->layers[i]) {
-            wgpuTextureViewRelease(store->layers[i]);
-            store->layers[i] = NULL;
-        }
+        BOX_GPU_RELEASE(store->layers[i], wgpuTextureViewRelease);
     }
 
-    if (store->array) {
-        wgpuTextureViewRelease(store->array);
-        store->array = NULL;
-    }
-
-    if (store->texture) {
-        wgpuTextureRelease(store->texture);
-        store->texture = NULL;
-    }
-
-    if (store->casters) {
-        wgpuTextureRelease(store->casters);
-        store->casters = NULL;
-    }
+    BOX_GPU_RELEASE(store->array, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(store->texture, wgpuTextureRelease);
+    BOX_GPU_RELEASE(store->casters, wgpuTextureRelease);
 
     store->resolution = 0;
     store->cascades = 0;
@@ -183,30 +154,11 @@ static void box_gpu_cascade_store_free(
 static void box_gpu_shadow_capture_free(
     box_gpu_t *gpu)
 {
-    if (gpu->capture_shadow_group) {
-        wgpuBindGroupRelease(gpu->capture_shadow_group);
-        gpu->capture_shadow_group = NULL;
-    }
-
-    if (gpu->capture_shadow_buffer) {
-        wgpuBufferRelease(gpu->capture_shadow_buffer);
-        gpu->capture_shadow_buffer = NULL;
-    }
-
-    if (gpu->capture_shadow_layer) {
-        wgpuTextureViewRelease(gpu->capture_shadow_layer);
-        gpu->capture_shadow_layer = NULL;
-    }
-
-    if (gpu->capture_shadow_view) {
-        wgpuTextureViewRelease(gpu->capture_shadow_view);
-        gpu->capture_shadow_view = NULL;
-    }
-
-    if (gpu->capture_shadow) {
-        wgpuTextureRelease(gpu->capture_shadow);
-        gpu->capture_shadow = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->capture_shadow_group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(gpu->capture_shadow_buffer, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->capture_shadow_layer, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->capture_shadow_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->capture_shadow, wgpuTextureRelease);
 }
 
 /** Release the shadow pipelines made on first use of the cascades or the point light octants.
@@ -220,10 +172,7 @@ static void box_gpu_shadow_variants_release(
 {
     int32_t i;
     for (i = 0; i < BOX_GPU_SHADOW_VARIANTS; i ++) {
-        if (gpu->shadow_variants[point][i]) {
-            wgpuRenderPipelineRelease(gpu->shadow_variants[point][i]);
-            gpu->shadow_variants[point][i] = NULL;
-        }
+        BOX_GPU_RELEASE(gpu->shadow_variants[point][i], wgpuRenderPipelineRelease);
     }
 }
 
@@ -263,45 +212,14 @@ void box_gpu_shadow_fini(
         gpu->atlas_capacity = 0;
     }
 
-    if (gpu->no_tiles) {
-        wgpuBufferRelease(gpu->no_tiles);
-        gpu->no_tiles = NULL;
-    }
-
-    if (gpu->no_atlas_view) {
-        wgpuTextureViewRelease(gpu->no_atlas_view);
-        gpu->no_atlas_view = NULL;
-    }
-
-    if (gpu->no_atlas) {
-        wgpuTextureRelease(gpu->no_atlas);
-        gpu->no_atlas = NULL;
-    }
-
-    if (gpu->shadow) {
-        wgpuRenderPipelineRelease(gpu->shadow);
-        gpu->shadow = NULL;
-    }
-
-    if (gpu->shadow_cutout) {
-        wgpuRenderPipelineRelease(gpu->shadow_cutout);
-        gpu->shadow_cutout = NULL;
-    }
-
-    if (gpu->shadow_clear) {
-        wgpuRenderPipelineRelease(gpu->shadow_clear);
-        gpu->shadow_clear = NULL;
-    }
-
-    if (gpu->shadow_point) {
-        wgpuRenderPipelineRelease(gpu->shadow_point);
-        gpu->shadow_point = NULL;
-    }
-
-    if (gpu->shadow_point_cutout) {
-        wgpuRenderPipelineRelease(gpu->shadow_point_cutout);
-        gpu->shadow_point_cutout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->no_tiles, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_atlas_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->no_atlas, wgpuTextureRelease);
+    BOX_GPU_RELEASE(gpu->shadow, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(gpu->shadow_cutout, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(gpu->shadow_clear, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(gpu->shadow_point, wgpuRenderPipelineRelease);
+    BOX_GPU_RELEASE(gpu->shadow_point_cutout, wgpuRenderPipelineRelease);
 
     box_gpu_shadow_variants_release(gpu, false);
     box_gpu_shadow_variants_release(gpu, true);
@@ -316,40 +234,12 @@ void box_gpu_shadow_fini(
         box_gpu_written_free(&gpu->shadow_written);
     }
 
-    if (gpu->shadow_empty_view) {
-        wgpuTextureViewRelease(gpu->shadow_empty_view);
-        gpu->shadow_empty_view = NULL;
-    }
-
-    if (gpu->shadow_empty) {
-        wgpuTextureRelease(gpu->shadow_empty);
-        gpu->shadow_empty = NULL;
-    }
-
-    if (gpu->shadow_sampler) {
-        wgpuSamplerRelease(gpu->shadow_sampler);
-        gpu->shadow_sampler = NULL;
-    }
-
-    if (gpu->shadow_pipeline_layout) {
-        wgpuPipelineLayoutRelease(gpu->shadow_pipeline_layout);
-        gpu->shadow_pipeline_layout = NULL;
-    }
-
-    if (gpu->shadow_blend_layout) {
-        wgpuPipelineLayoutRelease(gpu->shadow_blend_layout);
-        gpu->shadow_blend_layout = NULL;
-    }
-
-    if (gpu->shadow_clear_layout) {
-        wgpuPipelineLayoutRelease(gpu->shadow_clear_layout);
-        gpu->shadow_clear_layout = NULL;
-    }
-
-    if (gpu->shadow_layout) {
-        wgpuBindGroupLayoutRelease(gpu->shadow_layout);
-        gpu->shadow_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->shadow_empty_view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->shadow_empty, wgpuTextureRelease);
+    BOX_GPU_RELEASE(gpu->shadow_pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->shadow_blend_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->shadow_clear_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(gpu->shadow_layout, wgpuBindGroupLayoutRelease);
 }
 
 float box_gpu_shadow_margin(
@@ -1557,9 +1447,7 @@ static void box_gpu_atlas_matrices(
             capacity *= 2;
         }
 
-        if (gpu->atlas_buffer) {
-            wgpuBufferRelease(gpu->atlas_buffer);
-        }
+        BOX_GPU_RELEASE(gpu->atlas_buffer, wgpuBufferRelease);
 
         gpu->atlas_capacity = capacity;
         gpu->atlas_buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
@@ -1802,9 +1690,7 @@ static void box_gpu_atlas_counts(
     }
 
     if (!gpu->atlas_counts || gpu->atlas_counts_size < size) {
-        if (gpu->atlas_counts) {
-            wgpuBufferRelease(gpu->atlas_counts);
-        }
+        BOX_GPU_RELEASE(gpu->atlas_counts, wgpuBufferRelease);
 
         gpu->atlas_counts = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_CopyDst | WGPUBufferUsage_CopySrc,
@@ -1871,10 +1757,7 @@ void box_gpu_atlas_render(
         box_gpu_atlas_pass(gpu, encoder, packet, i, group, culled);
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     wgpuBindGroupRelease(group);
 done:
     return;

@@ -269,10 +269,7 @@ static void box_gpu_volume_environment(
         filled += n;
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 done:
     return;
 }
@@ -367,10 +364,7 @@ static void box_gpu_volume_keep(
         WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
         wgpuCommandEncoderCopyBufferToBuffer(encoder, v->probes[desc->from], 0,
             v->probes[1 - desc->from], 0, (uint64_t)v->count * BOX_GPU_VOLUME_PROBE_SIZE);
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
     }
 
     box_gpu_volume_valid(gpu, v, desc);
@@ -422,10 +416,7 @@ static void box_gpu_volume_carry(
         }
     }
 
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 done:
     return;
 }
@@ -483,10 +474,7 @@ void box_gpu_volume_fini(
         gpu->no_volume = NULL;
     }
 
-    if (gpu->volume_layout) {
-        wgpuBindGroupLayoutRelease(gpu->volume_layout);
-        gpu->volume_layout = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->volume_layout, wgpuBindGroupLayoutRelease);
 }
 
 void box_gpu_volume_apply(

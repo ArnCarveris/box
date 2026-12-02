@@ -169,32 +169,6 @@ void box_gpu_cull_init(
     ecs_vec_init_t(NULL, &c->order, uint64_t, 0);
 }
 
-/** Release a buffer when it exists.
- *
- * @param buffer The buffer, set to NULL
- */
-static void box_gpu_cull_release(
-    WGPUBuffer *buffer)
-{
-    if (*buffer) {
-        wgpuBufferRelease(*buffer);
-        *buffer = NULL;
-    }
-}
-
-/** Release a compute pipeline when it exists.
- *
- * @param pipeline The pipeline, set to NULL
- */
-static void box_gpu_cull_pipeline_release(
-    WGPUComputePipeline *pipeline)
-{
-    if (*pipeline) {
-        wgpuComputePipelineRelease(*pipeline);
-        *pipeline = NULL;
-    }
-}
-
 /** Request a compute pipeline of an entry point of the cull shader.
  *
  * @param gpu The backend
@@ -227,7 +201,7 @@ void box_gpu_cull_fini(
             wgpuBufferUnmap(r->buffer);
         }
 
-        box_gpu_cull_release(&r->buffer);
+        BOX_GPU_RELEASE(r->buffer, wgpuBufferRelease);
         r->state = BOX_GPU_READBACK_FREE;
         ecs_vec_fini_t(NULL, &r->records, box_gpu_cull_record_t);
         ecs_vec_fini_t(NULL, &r->view_args, uint32_t);
@@ -251,13 +225,10 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->order, uint64_t);
     for (i = 0; i < ecs_vec_count(&c->pages); i ++) {
         box_gpu_cull_page_t *pg = ecs_vec_get_t(&c->pages, box_gpu_cull_page_t, i);
-        if (pg->group) {
-            wgpuBindGroupRelease(pg->group);
-        }
-
-        box_gpu_cull_release(&pg->visible);
-        box_gpu_cull_release(&pg->lists);
-        box_gpu_cull_release(&pg->scan);
+        BOX_GPU_RELEASE(pg->group, wgpuBindGroupRelease);
+        BOX_GPU_RELEASE(pg->visible, wgpuBufferRelease);
+        BOX_GPU_RELEASE(pg->lists, wgpuBufferRelease);
+        BOX_GPU_RELEASE(pg->scan, wgpuBufferRelease);
         ecs_vec_fini_t(NULL, &pg->list_data, uint32_t);
         ecs_vec_fini_t(NULL, &pg->table_data, uint32_t);
         box_gpu_written_free(&pg->list_written);
@@ -276,43 +247,28 @@ void box_gpu_cull_fini(
     ecs_vec_fini_t(NULL, &c->lod_jobs, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lod_late, box_gpu_cull_lod_job_t);
     ecs_vec_fini_t(NULL, &c->lods, box_gpu_cull_lod_t);
-    if (c->stamps) {
-        wgpuQuerySetRelease(c->stamps);
-        c->stamps = NULL;
-    }
-
-    box_gpu_cull_release(&c->stamp_resolve);
+    BOX_GPU_RELEASE(c->stamps, wgpuQuerySetRelease);
+    BOX_GPU_RELEASE(c->stamp_resolve, wgpuBufferRelease);
     c->bound = false;
-    box_gpu_cull_release(&c->uniforms);
-    box_gpu_cull_release(&c->jobs);
+    BOX_GPU_RELEASE(c->uniforms, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->jobs, wgpuBufferRelease);
     box_gpu_written_free(&c->uniforms_written);
     box_gpu_written_free(&c->jobs_written);
-    box_gpu_cull_release(&c->args);
-    box_gpu_cull_release(&c->counters);
-    if (c->parallel) {
-        wgpuComputePipelineRelease(c->parallel);
-        c->parallel = NULL;
-    }
-
-    box_gpu_cull_pipeline_release(&c->ordered);
-    box_gpu_cull_pipeline_release(&c->scan);
-    box_gpu_cull_pipeline_release(&c->write);
-    box_gpu_cull_pipeline_release(&c->lod);
-    if (c->pipeline_layout) {
-        wgpuPipelineLayoutRelease(c->pipeline_layout);
-        c->pipeline_layout = NULL;
-    }
-
-    if (c->layout) {
-        wgpuBindGroupLayoutRelease(c->layout);
-        c->layout = NULL;
-    }
+    BOX_GPU_RELEASE(c->args, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->counters, wgpuBufferRelease);
+    BOX_GPU_RELEASE(c->parallel, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->ordered, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->scan, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->write, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->lod, wgpuComputePipelineRelease);
+    BOX_GPU_RELEASE(c->pipeline_layout, wgpuPipelineLayoutRelease);
+    BOX_GPU_RELEASE(c->layout, wgpuBindGroupLayoutRelease);
 
     box_gpu_instance_layouts_fini(gpu);
 
-    box_gpu_cull_release(&gpu->no_assets);
-    box_gpu_cull_release(&gpu->no_surfaces);
-    box_gpu_cull_release(&gpu->no_frames);
+    BOX_GPU_RELEASE(gpu->no_assets, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_surfaces, wgpuBufferRelease);
+    BOX_GPU_RELEASE(gpu->no_frames, wgpuBufferRelease);
 }
 
 /** Get the cull pipelines, created again with the pyramid pipelines when the cull shader was
@@ -582,7 +538,7 @@ static bool box_gpu_cull_reserve(
         capacity *= 2;
     }
 
-    box_gpu_cull_release(buffer);
+    BOX_GPU_RELEASE(*buffer, wgpuBufferRelease);
     *buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = usage | WGPUBufferUsage_CopyDst,
         .size = capacity
@@ -634,9 +590,7 @@ static void box_gpu_cull_page_upload(
             { .binding = 6, .buffer = pg->scan, .size = pg->scan_size },
             { .binding = 7, .buffer = c->uniforms, .size = BOX_GPU_CULL_FRUSTUMS_SIZE }
         };
-        if (pg->group) {
-            wgpuBindGroupRelease(pg->group);
-        }
+        BOX_GPU_RELEASE(pg->group, wgpuBindGroupRelease);
 
         pg->group = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
             .layout = c->layout,
@@ -1344,7 +1298,7 @@ static box_gpu_cull_readback_t* box_gpu_cull_readback(
         goto done;
     }
 
-    box_gpu_cull_release(&result->buffer);
+    BOX_GPU_RELEASE(result->buffer, wgpuBufferRelease);
     result->size = BOX_GPU_CULL_COUNTERS * sizeof(uint32_t) * 16;
     while (result->size < size) {
         result->size *= 2;

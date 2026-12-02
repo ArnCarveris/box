@@ -124,10 +124,7 @@ static void box_gpu_reflect_carry(
 
     wgpuCommandEncoderCopyBufferToBuffer(encoder, from->sh, 0, to->sh, 0,
         (uint64_t)cubes * BOX_GPU_PROBE_SIZE);
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
 }
 
 void box_gpu_reflect_init(
@@ -220,7 +217,7 @@ void box_gpu_reflect_init(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &gpu->reflect_prefilter_layout
         });
-    gpu->reflect_sampler = wgpuDeviceCreateSampler(gpu->device, &(WGPUSamplerDescriptor){
+    gpu->reflect_sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
         .addressModeU = WGPUAddressMode_ClampToEdge,
         .addressModeV = WGPUAddressMode_ClampToEdge,
         .addressModeW = WGPUAddressMode_ClampToEdge,
@@ -253,9 +250,6 @@ void box_gpu_reflect_fini(
         box_gpu_reflect_free(gpu->no_reflection);
     }
 
-    if (gpu->reflect_sampler) {
-        wgpuSamplerRelease(gpu->reflect_sampler);
-    }
 
     WGPUComputePipeline pipelines[3] = {
         gpu->reflect_store, gpu->reflect_mip, gpu->reflect_prefilter
@@ -269,17 +263,9 @@ void box_gpu_reflect_fini(
     };
     int32_t i;
     for (i = 0; i < 3; i ++) {
-        if (pipelines[i]) {
-            wgpuComputePipelineRelease(pipelines[i]);
-        }
-
-        if (layouts[i]) {
-            wgpuPipelineLayoutRelease(layouts[i]);
-        }
-
-        if (groups[i]) {
-            wgpuBindGroupLayoutRelease(groups[i]);
-        }
+        BOX_GPU_RELEASE(pipelines[i], wgpuComputePipelineRelease);
+        BOX_GPU_RELEASE(layouts[i], wgpuPipelineLayoutRelease);
+        BOX_GPU_RELEASE(groups[i], wgpuBindGroupLayoutRelease);
     }
 
     gpu->reflect_source = NULL;
@@ -585,10 +571,7 @@ bool box_render_gpu_read_reflection(
             .buffer = buffer
         },
         &(WGPUExtent3D){ size, size, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     texels = ecs_os_malloc((ecs_size_t)(stride * size));
     result = box_gpu_read(gpu, buffer, 0, stride * size, texels);
     wgpuBufferRelease(buffer);

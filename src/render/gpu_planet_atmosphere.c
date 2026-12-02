@@ -180,9 +180,7 @@ static void box_gpu_planet_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&f->pipelines);
@@ -198,9 +196,7 @@ void box_gpu_planets_fini(
 
     box_gpu_planet_pipelines_free(f);
     ecs_map_fini(&f->pipelines);
-    if (f->buffer) {
-        wgpuBufferRelease(f->buffer);
-    }
+    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
     if (f->luts) {
         wgpuTextureViewRelease(f->luts_view);
@@ -446,10 +442,7 @@ void box_gpu_planet_lights_prepare(
     }
 
     if (encoder) {
-        WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-        wgpuQueueSubmit(gpu->queue, 1, &commands);
-        wgpuCommandBufferRelease(commands);
-        wgpuCommandEncoderRelease(encoder);
+        box_gpu_submit(gpu, encoder);
     }
 
     wgpuQueueWriteBuffer(gpu->queue, f->lights, 0, table, sizeof(table));
@@ -502,9 +495,7 @@ static uint64_t box_gpu_planet_reserve(
             size *= 2;
         }
 
-        if (f->buffer) {
-            wgpuBufferRelease(f->buffer);
-        }
+        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
         f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,

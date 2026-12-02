@@ -79,9 +79,7 @@ static void box_gpu_star_pipelines_free(
     ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
     while (ecs_map_next(&it)) {
         WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        if (pipeline) {
-            wgpuRenderPipelineRelease(pipeline);
-        }
+        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_map_clear(&f->pipelines);
@@ -97,9 +95,7 @@ void box_gpu_star_fields_fini(
 
     box_gpu_star_pipelines_free(f);
     ecs_map_fini(&f->pipelines);
-    if (f->buffer) {
-        wgpuBufferRelease(f->buffer);
-    }
+    BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(f->pipeline_layout);
     wgpuBindGroupLayoutRelease(f->layout);
@@ -233,9 +229,7 @@ static uint64_t box_gpu_star_reserve(
             size *= 2;
         }
 
-        if (f->buffer) {
-            wgpuBufferRelease(f->buffer);
-        }
+        BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
         f->buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
             .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,

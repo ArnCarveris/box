@@ -308,9 +308,7 @@ void box_gpu_capture_texture_write(
 void box_gpu_capture_fini(
     box_gpu_target_t *t)
 {
-    if (t->readback) {
-        wgpuBufferRelease(t->readback);
-    }
+    BOX_GPU_RELEASE(t->readback, wgpuBufferRelease);
 
     if (t->capture) {
         wgpuBufferRelease(t->capture->buffer);

@@ -197,7 +197,7 @@ static void box_gpu_blit_init(
             .bindGroupLayoutCount = 1,
             .bindGroupLayouts = &gpu->blit_layout
         });
-    gpu->sampler = wgpuDeviceCreateSampler(gpu->device, &sampler);
+    gpu->sampler = box_gpu_sampler(gpu, &sampler);
 }
 
 #ifdef __EMSCRIPTEN__
@@ -690,16 +690,38 @@ static bool box_gpu_lost(
     return gpu->lost;
 }
 
-/** Release a webgpu object when it exists.
- *
- * @param obj The object
- * @param release The release function of its type
- */
-#define BOX_GPU_RELEASE(obj, release) \
-    if (obj) { \
-        release(obj); \
-        obj = NULL; \
-    }
+void box_gpu_map_sweep(
+    ecs_map_t *map,
+    int64_t frame,
+    size_t frame_offset,
+    box_gpu_free_t free_value)
+{
+    ecs_map_key_t stale[16];
+    int32_t i, count;
+    do {
+        ecs_map_iter_t it = ecs_map_iter(map);
+        count = 0;
+        while (ecs_map_next(&it) && count < 16) {
+            void *value = ecs_map_ptr(&it);
+            if (*(int64_t*)ECS_OFFSET(value, frame_offset) != frame) {
+                stale[count ++] = ecs_map_key(&it);
+            }
+        }
+
+        for (i = 0; i < count; i ++) {
+            free_value(ecs_map_get_ptr(map, stale[i]));
+            ecs_map_remove(map, stale[i]);
+        }
+    } while (count);
+}
+
+void box_gpu_texture_release(
+    WGPUTexture *texture,
+    WGPUTextureView *view)
+{
+    BOX_GPU_RELEASE(*view, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(*texture, wgpuTextureRelease);
+}
 
 /** Release everything init created. Forget the submissions box_gpu_pace waits on, as a
  * restarted device may get the address of this one.
@@ -729,7 +751,6 @@ static void box_gpu_fini(
     }
 
     box_gpu_blit_reset(gpu);
-    BOX_GPU_RELEASE(gpu->sampler, wgpuSamplerRelease);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);
@@ -788,6 +809,16 @@ WGPUCommandEncoder box_gpu_frame_encoder(
     return box_gpu_frame_shared;
 }
 
+void box_gpu_submit(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder)
+{
+    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
+    wgpuQueueSubmit(gpu->queue, 1, &commands);
+    wgpuCommandBufferRelease(commands);
+    wgpuCommandEncoderRelease(encoder);
+}
+
 void box_gpu_frame_submit(
     box_gpu_t *gpu)
 {
@@ -798,10 +829,7 @@ void box_gpu_frame_submit(
 
 void box_gpu_frame_drop(void)
 {
-    if (box_gpu_frame_shared) {
-        wgpuCommandEncoderRelease(box_gpu_frame_shared);
-        box_gpu_frame_shared = NULL;
-    }
+    BOX_GPU_RELEASE(box_gpu_frame_shared, wgpuCommandEncoderRelease);
 }
 
 void box_gpu_poll(

@@ -152,9 +152,7 @@ static void box_gpu_env_background_reset(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&s->pipelines); i ++) {
         box_gpu_blit_t *b = ecs_vec_get_t(&s->pipelines, box_gpu_blit_t, i);
-        if (b->pipeline) {
-            wgpuRenderPipelineRelease(b->pipeline);
-        }
+        BOX_GPU_RELEASE(b->pipeline, wgpuRenderPipelineRelease);
     }
 
     ecs_vec_clear(&s->pipelines);
@@ -201,9 +199,7 @@ static void box_gpu_env_process_fini(
 
     ecs_map_fini(&s->sources);
     ecs_vec_fini_t(NULL, &s->due, box_gpu_environment_t*);
-    if (s->sh) {
-        wgpuComputePipelineRelease(s->sh);
-    }
+    BOX_GPU_RELEASE(s->sh, wgpuComputePipelineRelease);
 
     wgpuPipelineLayoutRelease(s->sh_pipeline_layout);
     wgpuBindGroupLayoutRelease(s->sh_layout);
@@ -219,15 +215,8 @@ void box_gpu_environment_fini(
     box_gpu_environment_image_fini(gpu);
     box_gpu_env_process_fini(gpu);
     box_gpu_env_background_fini(gpu);
-    if (gpu->no_environment) {
-        wgpuTextureViewRelease(gpu->no_environment);
-        gpu->no_environment = NULL;
-    }
-
-    if (gpu->no_environment_sh) {
-        wgpuBufferRelease(gpu->no_environment_sh);
-        gpu->no_environment_sh = NULL;
-    }
+    BOX_GPU_RELEASE(gpu->no_environment, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(gpu->no_environment_sh, wgpuBufferRelease);
 
     if (ecs_map_is_init(&gpu->environments)) {
         ecs_map_iter_t it = ecs_map_iter(&gpu->environments);
@@ -518,7 +507,7 @@ void box_gpu_environment_process(
         e->runs ++;
     }
 
-    box_gpu_bake_submit(gpu, encoder);
+    box_gpu_submit(gpu, encoder);
     if (readback != -1) {
         b->readbacks[readback].probes = count;
         b->readbacks[readback].kind = BOX_GPU_BAKE_ENVIRONMENT;
@@ -784,10 +773,7 @@ bool box_render_gpu_read_environment(
             .buffer = buffer
         },
         &(WGPUExtent3D){ size, size, 1 });
-    WGPUCommandBuffer commands = wgpuCommandEncoderFinish(encoder, NULL);
-    wgpuQueueSubmit(gpu->queue, 1, &commands);
-    wgpuCommandBufferRelease(commands);
-    wgpuCommandEncoderRelease(encoder);
+    box_gpu_submit(gpu, encoder);
     texels = ecs_os_malloc((ecs_size_t)(stride * size));
     result = box_gpu_read(gpu, buffer, 0, stride * size, texels);
     wgpuBufferRelease(buffer);

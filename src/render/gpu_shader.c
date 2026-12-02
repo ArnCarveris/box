@@ -59,9 +59,7 @@ static box_render_compile_delivery_t box_gpu_shader_delivery(
 static void box_gpu_compile_free(
     box_gpu_compile_t *compile)
 {
-    if (compile->module) {
-        wgpuShaderModuleRelease(compile->module);
-    }
+    BOX_GPU_RELEASE(compile->module, wgpuShaderModuleRelease);
 
     ecs_os_free(compile->label);
     ecs_os_free(compile->message);
@@ -592,9 +590,7 @@ void box_gpu_blit_reset(
 {
     int32_t i;
     for (i = 0; i < gpu->blit_count; i ++) {
-        if (gpu->blits[i].pipeline) {
-            wgpuRenderPipelineRelease(gpu->blits[i].pipeline);
-        }
+        BOX_GPU_RELEASE(gpu->blits[i].pipeline, wgpuRenderPipelineRelease);
 
         gpu->blits[i].pipeline = NULL;
     }
