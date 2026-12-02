@@ -151,9 +151,8 @@ static void box_draws_groups(
 {
     const box_render_transform_t *t = ecs_vec_first(&b->transforms);
     const uint32_t *movers = ecs_vec_first(&b->movers);
-    int32_t i, g, r, count = ecs_vec_count(&b->movers), last = -1;
+    int32_t i, r, count = ecs_vec_count(&b->movers);
     float local[6];
-    (void)d;
     if (!b->groups_dirty) {
         goto done;
     }
@@ -166,22 +165,12 @@ static void box_draws_groups(
 
     for (i = 0; i < count; i ++) {
         uint32_t mover = movers[i] & BOX_RENDER_MOVER_INDEX;
-        box_draw_group_t *group = last >= 0
-            ? ecs_vec_get_t(&b->groups, box_draw_group_t, last) : NULL;
+        box_draw_mover_t *m = box_draws_mover(d, mover);
+        box_draw_group_t *group = m->group >= 0 && m->group < ecs_vec_count(&b->groups)
+            ? ecs_vec_get_t(&b->groups, box_draw_group_t, m->group) : NULL;
         float center[3], extent[3];
         if (!group || group->mover != mover) {
-            group = NULL;
-            for (g = 0; g < ecs_vec_count(&b->groups) && !group; g ++) {
-                box_draw_group_t *cur = ecs_vec_get_t(&b->groups, box_draw_group_t, g);
-                if (cur->mover == mover) {
-                    group = cur;
-                    last = g;
-                }
-            }
-        }
-
-        if (!group) {
-            last = ecs_vec_count(&b->groups);
+            m->group = ecs_vec_count(&b->groups);
             group = ecs_vec_append_t(NULL, &b->groups, box_draw_group_t);
             group->mover = mover;
             for (r = 0; r < 3; r ++) {

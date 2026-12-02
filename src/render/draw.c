@@ -1855,7 +1855,7 @@ void box_render_draws_shadow_record(
         d->shadow_record = record;
         if (!record) {
             ecs_vec_clear(&d->shadow_regions);
-            ecs_vec_clear(&d->shadow_materials);
+            box_draws_material_shadows_clear(d);
         }
     }
 }

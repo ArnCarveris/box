@@ -33,12 +33,14 @@ typedef enum box_materials_flag_t {
                                          *   with a TextureScroll */
     BOX_MATERIALS_TRANSITION = 1 << 3,  /**< Private for a running material transition */
     BOX_MATERIALS_TRANSITING = 1 << 4,  /**< The slot is in transiting */
-    BOX_MATERIALS_SCROLLING = 1 << 5    /**< The slot is in scrolling */
+    BOX_MATERIALS_SCROLLING = 1 << 5,   /**< The slot is in scrolling */
+    BOX_MATERIALS_SHADOW = 1 << 6       /**< The slot is in shadow_materials of the draws */
 } box_materials_flag_t;
 
 /** Flags a slot keeps when it changes hands: the lists it is in */
 #define BOX_MATERIALS_LISTS \
-    (BOX_MATERIALS_MARKED | BOX_MATERIALS_TRANSITING | BOX_MATERIALS_SCROLLING)
+    (BOX_MATERIALS_MARKED | BOX_MATERIALS_TRANSITING | BOX_MATERIALS_SCROLLING | \
+     BOX_MATERIALS_SHADOW)
 
 /** Get a slot of the table.
  *
@@ -431,12 +433,50 @@ static void box_materials_shadow(
     const box_render_material_t *was,
     const box_render_material_t *record)
 {
-    if (d->shadow_record && (was->cutoff != record->cutoff ||
+    if (was->cutoff != record->cutoff ||
         ecs_os_memcmp(was->uv, record->uv, ECS_SIZEOF(float) * 4) ||
-        was->mapping != record->mapping || was->mapping_size != record->mapping_size))
+        was->mapping != record->mapping || was->mapping_size != record->mapping_size)
     {
+        box_draws_material_shadow(d, slot);
+    }
+}
+
+void box_draws_material_shadow(
+    box_render_draws_t *d,
+    uint32_t slot)
+{
+    box_draw_materials_t *m = &d->materials;
+    box_draw_material_slot_t *s = (int32_t)slot < ecs_vec_count(&m->slots)
+        ? box_materials_slot(m, slot) : NULL;
+    if (d->shadow_record && s && !(s->flags & BOX_MATERIALS_SHADOW)) {
+        s->flags |= BOX_MATERIALS_SHADOW;
         *ecs_vec_append_t(NULL, &d->shadow_materials, uint32_t) = slot;
     }
+}
+
+bool box_draws_material_shadowed(
+    const box_render_draws_t *d,
+    uint32_t slot)
+{
+    const box_draw_materials_t *m = &d->materials;
+
+    return (int32_t)slot < ecs_vec_count(&m->slots) && (ecs_vec_get_t(&m->slots,
+        box_draw_material_slot_t, (int32_t)slot)->flags & BOX_MATERIALS_SHADOW);
+}
+
+void box_draws_material_shadows_clear(
+    box_render_draws_t *d)
+{
+    box_draw_materials_t *m = &d->materials;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&d->shadow_materials); i ++) {
+        uint32_t slot = *ecs_vec_get_t(&d->shadow_materials, uint32_t, i);
+        if ((int32_t)slot < ecs_vec_count(&m->slots)) {
+            box_materials_slot(m, slot)->flags &= (uint8_t)~BOX_MATERIALS_SHADOW;
+        }
+    }
+
+    ecs_vec_clear(&d->shadow_materials);
 }
 
 /** Hash the material of an owner and give it the shared record of that content.

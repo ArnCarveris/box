@@ -525,8 +525,7 @@ static void box_draws_shadow_materials(
     const ecs_world_t *world,
     box_render_draws_t *d)
 {
-    const uint32_t *changed = ecs_vec_first_t(&d->shadow_materials, uint32_t);
-    int32_t i, j, k, count = ecs_vec_count(&d->shadow_materials);
+    int32_t i, j, count = ecs_vec_count(&d->shadow_materials);
     for (i = 0; count && i < ecs_vec_count(&d->batches); i ++) {
         box_draw_batch_t *b = box_draws_batch(d, i);
         if (!b->alive || !b->key.cutout || !box_draws_caster(b)) {
@@ -536,18 +535,13 @@ static void box_draws_shadow_materials(
         for (j = 0; j < ecs_vec_count(&b->entities); j ++) {
             uint32_t material = box_draws_slot_mesh_shading(b, j)->material &
                 BOX_RENDER_MESH_MATERIAL_MASK;
-            bool hit = false;
-            for (k = 0; k < count && !hit; k ++) {
-                hit = changed[k] == material;
-            }
-
-            if (hit) {
+            if (box_draws_material_shadowed(d, material)) {
                 box_draws_shadow_slot(world, d, b, j);
             }
         }
     }
 
-    ecs_vec_clear(&d->shadow_materials);
+    box_draws_material_shadows_clear(d);
 }
 
 /** Get the revision of the albedo image an alpha tested caster batch renders its tiles with,

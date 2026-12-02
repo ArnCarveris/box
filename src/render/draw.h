@@ -536,6 +536,8 @@ typedef struct box_draw_mover_t {
     box_render_transform_t pose; /**< Its world transform when the movers were last placed */
     box_render_transform_t was; /**< Its world transform before that */
     float scale;            /**< Its uniform world scale when its slots were last written */
+    int32_t group;          /**< Index of its group in the last batch box_draws_groups made the
+                             *   groups of, valid while that group is of this mover */
     bool moved;             /**< pose differs from was */
 } box_draw_mover_t;
 
@@ -2810,6 +2812,33 @@ uint32_t box_draws_material_private(
  */
 void box_draws_materials_resolve(
     ecs_world_t *world,
+    box_render_draws_t *d);
+
+/** Add a slot of the material table to shadow_materials while recording shadow regions: its
+ * cutoff or UV transform, which alpha tested casters read, changed.
+ *
+ * @param d The state
+ * @param slot The slot
+ */
+void box_draws_material_shadow(
+    box_render_draws_t *d,
+    uint32_t slot);
+
+/** Check whether a slot of the material table is in shadow_materials.
+ *
+ * @param d The state
+ * @param slot The slot
+ * @return Whether alpha tested casters of the slot record their regions
+ */
+bool box_draws_material_shadowed(
+    const box_render_draws_t *d,
+    uint32_t slot);
+
+/** Empty shadow_materials.
+ *
+ * @param d The state
+ */
+void box_draws_material_shadows_clear(
     box_render_draws_t *d);
 
 /** Pack the changed private slots of the material table from their owners and upload the

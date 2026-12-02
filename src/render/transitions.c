@@ -646,8 +646,8 @@ static void box_transition_material_slots_changed(
         const box_transition_material_t *item = ecs_vec_get_t(
             &s->material_slots, box_transition_material_t, i);
         box_draws_material_changed(d, item->entity);
-        if (item->shadow && d->shadow_record) {
-            *ecs_vec_append_t(NULL, &d->shadow_materials, uint32_t) = item->slot;
+        if (item->shadow) {
+            box_draws_material_shadow(d, item->slot);
         }
     }
 }
