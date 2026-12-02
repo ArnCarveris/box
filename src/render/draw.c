@@ -92,6 +92,7 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->moved, box_draw_moved_t);
+    ecs_map_fini(&d->pending);
     ecs_vec_fini_t(NULL, &d->walk, box_draw_walk_t);
     ecs_vec_fini_t(NULL, &d->fade_links, box_draw_fade_link_t);
     ecs_vec_fini_t(NULL, &d->planets, ecs_entity_t);
@@ -298,7 +299,7 @@ static void box_draws_on_moved(
 }
 
 /** Remember the entities whose parent changed as roots of changed subtrees, and make the 2D
- * draw order again. A reparented entity writes its transform and its shading: its clip,
+ * draw order again when one of them is in it. A reparented entity writes its transform and its shading: its clip,
  * opacity and tints follow the new ancestors, its rank the new order.
  *
  * @param it The iterator of the observer
@@ -307,7 +308,11 @@ static void BoxDrawsOnHierarchy(
     ecs_iter_t *it)
 {
     box_render_draws_t *d = it->ctx;
-    d->order_dirty = true;
+    int32_t i;
+    for (i = 0; !d->order_dirty && i < it->count; i ++) {
+        d->order_dirty = ecs_map_get(&d->paths, it->entities[i]) != NULL;
+    }
+
     box_draws_on_move(it, BOX_DRAW_BOTH);
 }
 
@@ -582,7 +587,52 @@ static int32_t box_draws_fade_root(
     return result;
 }
 
-/** Mark every entity of the changed subtrees, the roots included.
+/** Merge the changed subtrees of the same root into its first one, and remember the index of
+ * each root, so a walk that reaches a later root covers it.
+ *
+ * @param d The state
+ */
+static void box_draws_walk_pending(
+    box_render_draws_t *d)
+{
+    box_draw_moved_t *moved = ecs_vec_first_t(&d->moved, box_draw_moved_t);
+    int32_t i, count = ecs_vec_count(&d->moved);
+    for (i = 0; count > 1 && i < count; i ++) {
+        ecs_map_val_t *v = ecs_map_ensure(&d->pending, moved[i].root);
+        if (*v) {
+            moved[*v - 1].kinds |= moved[i].kinds;
+            moved[i].root = 0;
+        } else {
+            *v = (ecs_map_val_t)i + 1;
+        }
+    }
+}
+
+/** Drop a changed subtree that a walk covers: one whose root the walk reached, which comes
+ * after the subtree of the walk and changes no stream the walk does not.
+ *
+ * @param d The state
+ * @param e The entity the walk reached
+ * @param index Index of the subtree of the walk in moved
+ * @param kinds box_draw_kind_t of the walk
+ */
+static void box_draws_walk_cover(
+    box_render_draws_t *d,
+    ecs_entity_t e,
+    int32_t index,
+    uint8_t kinds)
+{
+    const ecs_map_val_t *v = ecs_map_get(&d->pending, e);
+    if (v && (int32_t)*v - 1 > index) {
+        box_draw_moved_t *other = ecs_vec_get_t(&d->moved, box_draw_moved_t, (int32_t)*v - 1);
+        if (!(other->kinds & ~kinds)) {
+            other->root = 0;
+        }
+    }
+}
+
+/** Mark every entity of the changed subtrees, the roots included, once per subtree a walk does
+ * not cover.
  *
  * The walk carries the Opacity and Tint of the ancestors down, so each shape gets its fade
  * (BOX_DRAW_FADE in DrawSlot.changed) without walking up the hierarchy again.
@@ -595,9 +645,11 @@ static void box_draws_walk(
     box_render_draws_t *d)
 {
     int32_t i;
+    box_draws_walk_pending(d);
     for (i = 0; i < ecs_vec_count(&d->moved); i ++) {
         box_draw_moved_t moved = *ecs_vec_get_t(&d->moved, box_draw_moved_t, i);
-        if (!ecs_is_alive(world, moved.root)) {
+        bool pending = ecs_map_count(&d->pending) != 0;
+        if (!moved.root || !ecs_is_alive(world, moved.root)) {
             continue;
         }
 
@@ -609,6 +661,10 @@ static void box_draws_walk(
             box_draw_walk_t cur = *ecs_vec_last_t(&d->walk, box_draw_walk_t);
             int32_t children = -2;
             ecs_vec_remove_last(&d->walk);
+            if (pending && cur.e != moved.root) {
+                box_draws_walk_cover(d, cur.e, i, moved.kinds);
+            }
+
             DrawSlot *s = box_draws_mark_slot(world, d, cur.e, moved.kinds);
             if ((moved.kinds & BOX_DRAW_BOTH) == BOX_DRAW_BOTH) {
                 box_draws_material_moved(d, cur.e);
@@ -633,6 +689,10 @@ static void box_draws_walk(
                 }
             }
         }
+    }
+
+    if (ecs_map_count(&d->pending)) {
+        ecs_map_clear(&d->pending);
     }
 
     ecs_vec_clear(&d->moved);
@@ -1861,6 +1921,7 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->free_batches, int32_t, 0);
     ecs_vec_init_t(NULL, &d->dirty, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->moved, box_draw_moved_t, 0);
+    ecs_map_init(&d->pending, NULL);
     ecs_vec_init_t(NULL, &d->walk, box_draw_walk_t, 0);
     ecs_vec_init_t(NULL, &d->fade_links, box_draw_fade_link_t, 0);
     ecs_vec_init_t(NULL, &d->released, uint32_t, 0);

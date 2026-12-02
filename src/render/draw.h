@@ -838,6 +838,8 @@ typedef struct box_render_draws_t {
     ecs_map_t lookup;           /**< Key hash to the index of the first batch plus one */
     ecs_vec_t dirty;            /**< ecs_entity_t, entities whose instance may have changed */
     ecs_vec_t moved;            /**< box_draw_moved_t, roots of changed subtrees */
+    ecs_map_t pending;          /**< Root of a changed subtree to its index in moved plus one,
+                                 *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
     ecs_vec_t fade_links;       /**< box_draw_fade_link_t, ancestors of the subtree walks */
     ecs_map_t meshes;           /**< Mesh handles the backend received */
