@@ -905,8 +905,10 @@ typedef struct box_render_draws_t {
     ecs_map_t frame_poses;      /**< Texture frame to its index in frame_cache plus one */
     ecs_vec_t frame_cache;      /**< box_draw_frame_pose_t, the frames of the live records */
     int64_t tick;               /**< Extracts run, which tells the frame poses of this one apart */
-    ecs_map_t cards;            /**< Instance of the prefab of an impostor to its card, the
-                                 *   slot in the card batch of the impostor that it draws */
+    ecs_map_t cards;            /**< Instance of the prefab of an impostor to the index of its
+                                 *   card in card_list */
+    ecs_vec_t card_list;        /**< box_draw_card_t, the cards: the slots in the card batches
+                                 *   of the impostors that the instances draw */
     ecs_map_t impostors;        /**< Entity with Impostor to the prefab and range of its cards */
     ecs_map_t card_sources;     /**< Prefab of the cards of an impostor to the impostor */
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
@@ -2460,6 +2462,72 @@ const DrawRange* box_draws_card_range(
 void box_draws_cards_update(
     ecs_world_t *world,
     box_render_draws_t *d);
+
+/** Set the cards of an impostor (ImpostorDraw): the prefab whose mesh and material they draw
+ * and the distance beyond which they draw, or remove every card of the impostor.
+ *
+ * A change of the prefab or the range writes the cards again; a change of the range also gives
+ * the shapes below the instances their new far end.
+ *
+ * @param world The world
+ * @param d The state, NULL without the draw extract
+ * @param impostor The entity with the Impostor
+ * @param card The prefab of the cards, 0 to remove the cards of the impostor
+ * @param distance Distance beyond which the cards draw, which the instances end at
+ * @param fade Half width of the crossfade around the distance
+ */
+void box_draws_impostor(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t impostor,
+    ecs_entity_t card,
+    float distance,
+    float fade);
+
+/** Give an instance of the prefab of an impostor a card: a slot in the card batch of the
+ * impostor at the transform of the instance, which no entity holds. Nothing happens when the
+ * instance has a card or the impostor has no cards (box_draws_impostor).
+ *
+ * @param d The state, NULL without the draw extract
+ * @param impostor The entity with the Impostor
+ * @param inst The instance
+ */
+void box_draws_card_add(
+    box_render_draws_t *d,
+    ecs_entity_t impostor,
+    ecs_entity_t inst);
+
+/** Remove the card of an instance, giving back its slot at once.
+ *
+ * @param world The world
+ * @param d The state, NULL without the draw extract
+ * @param inst The instance, which may be gone
+ */
+void box_draws_card_remove(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t inst);
+
+/** Count the cards of an impostor.
+ *
+ * @param d The state, NULL without the draw extract
+ * @param impostor The entity with the Impostor
+ * @return The cards of the instances of the impostor
+ */
+int32_t box_draws_impostor_cards(
+    const box_render_draws_t *d,
+    ecs_entity_t impostor);
+
+/** Remove the cards of an impostor whose instances are gone or no longer instances of it.
+ *
+ * @param world The world
+ * @param d The state
+ * @param impostor The entity with the Impostor
+ */
+void box_draws_cards_prune(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t impostor);
 
 /** Get the slot of the card of an instance.
  *

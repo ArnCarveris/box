@@ -11,7 +11,7 @@
  * the prefab of a ready bake gets a card beyond Impostor.distance, a slot of the draws.
  */
 
-#include "render.h"
+#include "draw.h"
 #include "../geometry/mesh_cache.h"
 #include "../spatial/spatial.h"
 #include <float.h>
@@ -69,9 +69,10 @@ typedef struct box_impostor_t {
     ImpostorStatus status;      /**< Status last written */
     bool status_dirty;          /**< The status changed since it was written */
     ecs_entity_t card;          /**< Prefab with the mesh and material of the cards, 0 for none */
-    ecs_map_t cards;            /**< Instances of the prefab with a card, mapped to 1 */
-    bool dirty;                 /**< Instances of the prefab were added or removed since the
-                                 *   cards were last matched to them */
+    ecs_vec_t added;            /**< ecs_entity_t, instances the prefab gained since the
+                                 *   cards were matched to them */
+    bool dirty;                 /**< Every instance of the prefab is matched to the cards in
+                                 *   the next extract */
     vec3 extent;                /**< Half extents of the bounds the last bake framed */
     int32_t card_revision;      /**< Bake revision whose grid the card mesh holds */
     float distance;             /**< Impostor.distance the ranges of the cards have, -1 for none */
@@ -95,7 +96,6 @@ typedef struct box_impostors_t {
     ecs_vec_t sent;             /**< uint32_t, targets the previous packet created */
     ecs_vec_t released;         /**< uint32_t, atlases to destroy in the next packet */
     ecs_vec_t reads;            /**< box_impostor_read_t to add to the next packet */
-    ecs_vec_t scratch;          /**< ecs_entity_t, instances that the scan of the cards found */
     ecs_query_t *query;         /**< Impostor, prefabs included */
     uint32_t next_texture;      /**< Counter of atlas handles */
     uint32_t next_target;       /**< Counter of target handles */
@@ -129,7 +129,7 @@ static void box_impostor_free(
         }
     }
 
-    ecs_map_fini(&imp->cards);
+    ecs_vec_fini_t(NULL, &imp->added, ecs_entity_t);
     ecs_vec_fini_t(NULL, &imp->members, ecs_entity_t);
     ecs_os_free(imp);
 }
@@ -169,7 +169,6 @@ static void box_render_impostors_dtor(
         ecs_vec_fini_t(NULL, &s->sent, uint32_t);
         ecs_vec_fini_t(NULL, &s->released, uint32_t);
         ecs_vec_fini_t(NULL, &s->reads, box_impostor_read_t);
-        ecs_vec_fini_t(NULL, &s->scratch, ecs_entity_t);
         ecs_os_free(s);
         c[i].impostors = NULL;
     }
@@ -922,7 +921,7 @@ static void box_impostor_update(
     if (!imp) {
         imp = ecs_os_calloc_t(box_impostor_t);
         ecs_map_insert_ptr(&s->impostors, e, imp);
-        ecs_map_init(&imp->cards, NULL);
+        ecs_vec_init_t(NULL, &imp->added, ecs_entity_t, 0);
         ecs_vec_init_t(NULL, &imp->members, ecs_entity_t, 0);
         imp->status_dirty = true;
         imp->dirty = true;
@@ -1244,70 +1243,6 @@ static void box_impostor_card_prefab(
     imp->dirty = true;
 }
 
-/** Give an instance of the prefab of an impostor its card.
- *
- * @param world The world
- * @param imp The impostor
- * @param e The entity with Impostor
- * @param inst The instance
- */
-static void box_impostor_card_add(
-    ecs_world_t *world,
-    box_impostor_t *imp,
-    ecs_entity_t e,
-    ecs_entity_t inst)
-{
-    ecs_map_insert(&imp->cards, inst, 1);
-    box_render_draws_card_add(world, e, inst);
-}
-
-/** Remove the card of an instance.
- *
- * @param world The world
- * @param imp The impostor
- * @param inst The instance, which may be gone
- */
-static void box_impostor_card_remove(
-    ecs_world_t *world,
-    box_impostor_t *imp,
-    ecs_entity_t inst)
-{
-    box_render_draws_card_remove(world, inst);
-    ecs_map_remove(&imp->cards, inst);
-}
-
-/** Remove the cards of every instance of an impostor, or of those that are no longer alive
- * instances of its prefab.
- *
- * @param world The world
- * @param s The impostor state
- * @param imp The impostor
- * @param e The entity with Impostor, 0 to remove every card
- */
-static void box_impostor_cards_remove(
-    ecs_world_t *world,
-    box_impostors_t *s,
-    box_impostor_t *imp,
-    ecs_entity_t e)
-{
-    int32_t i;
-    ecs_vec_clear(&s->scratch);
-    ecs_map_iter_t it = ecs_map_iter(&imp->cards);
-    while (ecs_map_next(&it)) {
-        ecs_entity_t inst = ecs_map_key(&it);
-        if (!e || !ecs_is_alive(world, inst) || !ecs_has_pair(world, inst, EcsIsA, e)) {
-            *ecs_vec_append_t(NULL, &s->scratch, ecs_entity_t) = inst;
-        }
-    }
-
-    for (i = 0; i < ecs_vec_count(&s->scratch); i ++) {
-        box_impostor_card_remove(world, imp, *ecs_vec_get_t(&s->scratch, ecs_entity_t, i));
-    }
-
-    ecs_vec_clear(&s->scratch);
-    imp->dirty = true;
-}
-
 /** Check whether an instance is a prefab or lives in the scene of an impostor, such as the copy
  * a bake renders, which get no card.
  *
@@ -1341,56 +1276,81 @@ static bool box_impostor_skipped(
  * of the instances that are gone.
  *
  * @param world The world
+ * @param d The draw state
  * @param s The impostor state
  * @param imp The impostor
  * @param e The entity with Impostor
  */
 static void box_impostor_cards_scan(
     ecs_world_t *world,
-    box_impostors_t *s,
+    box_render_draws_t *d,
+    const box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t e)
 {
-    int32_t i, kept = 0, added = 0;
-    ecs_vec_clear(&s->scratch);
+    int32_t i, kept = 0;
     ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, e));
     while (ecs_each_next(&it)) {
         for (i = 0; i < it.count; i ++) {
-            if (ecs_map_get(&imp->cards, it.entities[i])) {
+            ecs_entity_t inst = it.entities[i];
+            if (box_draws_card(d, inst)) {
                 kept ++;
-            } else {
-                *ecs_vec_append_t(NULL, &s->scratch, ecs_entity_t) = it.entities[i];
+            } else if (!box_impostor_skipped(world, s, inst)) {
+                box_draws_card_add(d, e, inst);
+                kept ++;
             }
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&s->scratch); i ++) {
-        ecs_entity_t inst = *ecs_vec_get_t(&s->scratch, ecs_entity_t, i);
-        if (!box_impostor_skipped(world, s, inst)) {
-            box_impostor_card_add(world, imp, e, inst);
-            added ++;
+    if (box_draws_impostor_cards(d, e) > kept) {
+        box_draws_cards_prune(world, d, e);
+    }
+
+    ecs_vec_clear(&imp->added);
+    imp->dirty = false;
+}
+
+/** Give the instances that the prefab of an impostor gained since the last extract a card.
+ *
+ * @param world The world
+ * @param d The draw state
+ * @param s The impostor state
+ * @param imp The impostor
+ * @param e The entity with Impostor
+ */
+static void box_impostor_cards_added(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    const box_impostors_t *s,
+    box_impostor_t *imp,
+    ecs_entity_t e)
+{
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(&imp->added); i ++) {
+        ecs_entity_t inst = *ecs_vec_get_t(&imp->added, ecs_entity_t, i);
+        if (ecs_is_alive(world, inst) && ecs_has_pair(world, inst, EcsIsA, e) &&
+            !box_impostor_skipped(world, s, inst))
+        {
+            box_draws_card_add(d, e, inst);
         }
     }
 
-    ecs_vec_clear(&s->scratch);
-    if (ecs_map_count(&imp->cards) > kept + added) {
-        box_impostor_cards_remove(world, s, imp, e);
-    }
-
-    imp->dirty = false;
+    ecs_vec_clear(&imp->added);
 }
 
 /** Follow the instances of an impostor with cards while it has a ready bake and a distance, and
  * remove them otherwise, so the instances draw their whole hierarchy until the bake is ready.
  *
  * @param world The world
+ * @param d The draw state
  * @param s The impostor state
  * @param imp The impostor
  * @param e The entity with Impostor
  */
 static void box_impostor_cards(
     ecs_world_t *world,
-    box_impostors_t *s,
+    box_render_draws_t *d,
+    const box_impostors_t *s,
     box_impostor_t *imp,
     ecs_entity_t e)
 {
@@ -1398,20 +1358,18 @@ static void box_impostor_cards(
     float distance = value && isfinite(value->distance) ? value->distance : 0.0f;
     float fade = value && isfinite(value->fade) ? glm_max(value->fade, 0.0f) : 0.0f;
     if (!imp->status.ready || !imp->front[ImpostorAlbedo] || distance <= 0.0f) {
-        if (ecs_map_count(&imp->cards)) {
-            box_impostor_cards_remove(world, s, imp, 0);
-        }
-
         if (imp->distance >= 0.0f) {
-            box_render_draws_impostor(world, e, 0, 0.0f, 0.0f);
+            box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
             imp->distance = -1.0f;
         }
 
+        ecs_vec_clear(&imp->added);
+        imp->dirty = true;
         goto done;
     }
 
     if (!imp->card || !ecs_is_alive(world, imp->card)) {
-        box_impostor_cards_remove(world, s, imp, 0);
+        box_draws_impostor(world, d, e, 0, 0.0f, 0.0f);
         box_impostor_card_prefab(world, imp);
     }
 
@@ -1423,11 +1381,13 @@ static void box_impostor_cards(
     if (distance != imp->distance || fade != imp->fade) {
         imp->distance = distance;
         imp->fade = fade;
-        box_render_draws_impostor(world, e, imp->card, distance, fade);
+        box_draws_impostor(world, d, e, imp->card, distance, fade);
     }
 
     if (imp->dirty) {
-        box_impostor_cards_scan(world, s, imp, e);
+        box_impostor_cards_scan(world, d, s, imp, e);
+    } else if (ecs_vec_count(&imp->added)) {
+        box_impostor_cards_added(world, d, s, imp, e);
     }
 
 done:
@@ -1448,6 +1408,7 @@ static void BoxRenderExtractImpostors(
 {
     ecs_world_t *world = it->world;
     box_impostors_t *s = box_impostors_get(world);
+    box_render_draws_t *d = NULL;
     const ImpostorBudget *b = ecs_singleton_get(world, ImpostorBudget);
     int32_t i, budget = b ? glm_imax(b->frames, 1) : BOX_IMPOSTOR_BUDGET;
     box_render_packet_t *p = NULL;
@@ -1513,6 +1474,7 @@ static void BoxRenderExtractImpostors(
     }
 
     ecs_vec_clear(&s->reads);
+    d = box_draws_state(world);
     ecs_map_iter_t mit = ecs_map_iter(&s->impostors);
     while (ecs_map_next(&mit)) {
         box_impostor_t *imp = ecs_map_ptr(&mit);
@@ -1526,7 +1488,7 @@ static void BoxRenderExtractImpostors(
             ecs_set_ptr(world, e, ImpostorStatus, &imp->status);
         }
 
-        box_impostor_cards(world, s, imp, e);
+        box_impostor_cards(world, d, s, imp, e);
         s->work |= imp->baking || imp->changed || imp->rebake;
     }
 
@@ -1536,8 +1498,8 @@ done:
     return;
 }
 
-/** Mark the impostor whose prefab an entity became or stopped being an instance of, so its cards
- * follow the instances. An instance that stops being one, or is deleted, loses its card at once.
+/** Queue the instances that the prefab of an impostor gained for a card in the next extract. An
+ * instance that stops being one, or is deleted, loses its card at once.
  *
  * @param it The iterator of the observer
  */
@@ -1554,7 +1516,6 @@ static void box_impostor_on_instance(
 
     imp = ecs_map_get_deref(&s->impostors, box_impostor_t, ecs_pair_second(it->world, id));
     if (imp) {
-        imp->dirty = true;
         s->work = true;
     }
 
@@ -1562,10 +1523,14 @@ static void box_impostor_on_instance(
         box_impostor_mark_member(s, it->entities[i]);
     }
 
-    for (i = 0; imp && it->event == EcsOnRemove && i < it->count; i ++) {
-        if (ecs_map_get(&imp->cards, it->entities[i])) {
-            box_impostor_card_remove(it->world, imp, it->entities[i]);
+    if (imp && it->event == EcsOnRemove) {
+        box_render_draws_t *d = box_draws_state(it->world);
+        for (i = 0; i < it->count; i ++) {
+            box_draws_card_remove(it->world, d, it->entities[i]);
         }
+    } else if (imp && !imp->dirty) {
+        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &imp->added, ecs_entity_t, it->count),
+            it->entities, ecs_entity_t, it->count);
     }
 
 done:
@@ -1606,8 +1571,8 @@ static void box_impostor_on_remove(
             continue;
         }
 
-        box_impostor_cards_remove(it->world, s, imp, 0);
-        box_render_draws_impostor(it->world, it->entities[i], 0, 0.0f, 0.0f);
+        box_draws_impostor(it->world, box_draws_state(it->world), it->entities[i], 0, 0.0f,
+            0.0f);
         if (imp->scene && ecs_is_alive(it->world, imp->scene)) {
             ecs_delete(it->world, imp->scene);
         }
@@ -1706,7 +1671,6 @@ void box_render_impostors_init(
     ecs_vec_init_t(NULL, &s->sent, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->released, uint32_t, 0);
     ecs_vec_init_t(NULL, &s->reads, box_impostor_read_t, 0);
-    ecs_vec_init_t(NULL, &s->scratch, ecs_entity_t, 0);
     box_impostor_watch_module(world, s, "box.geometry");
     box_impostor_watch_module(world, s, "box.material");
     ecs_map_insert(&s->watched, ecs_id(Position), 1);
