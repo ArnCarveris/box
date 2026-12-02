@@ -518,27 +518,6 @@ bool box_gpu_pipelines_swap(
     box_gpu_pipeline_t **next,
     int32_t count);
 
-/** Take the outcome of a held render pipeline once it was delivered, which ends the hold.
- *
- * @param gpu The backend
- * @param p The held entry
- * @param out Receives a reference the caller releases, NULL when the creation failed
- * @return Whether the outcome was delivered, false while the pipeline is created
- */
-bool box_gpu_pipeline_settle(
-    box_gpu_t *gpu,
-    box_gpu_pipeline_t *p,
-    WGPURenderPipeline *out);
-
-/** End the hold of a render pipeline without taking it. A cache that is gone already freed it.
- *
- * @param gpu The backend
- * @param p The held entry
- */
-void box_gpu_pipeline_drop(
-    box_gpu_t *gpu,
-    box_gpu_pipeline_t *p);
-
 /** Get the pipelines being created: requested, and their outcome not delivered yet.
  *
  * @param gpu The backend

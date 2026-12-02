@@ -1133,37 +1133,6 @@ bool box_gpu_pipelines_swap(
     return delivered && created;
 }
 
-bool box_gpu_pipeline_settle(
-    box_gpu_t *gpu,
-    box_gpu_pipeline_t *p,
-    WGPURenderPipeline *out)
-{
-    bool result = p->state != BOX_GPU_PIPELINE_BUILDING;
-    *out = NULL;
-    if (!result) {
-        goto done;
-    }
-
-    if (p->state == BOX_GPU_PIPELINE_READY) {
-        *out = p->render_pipeline;
-        wgpuRenderPipelineAddRef(*out);
-    }
-
-    p->used = gpu->pipelines->packets;
-    p->holds --;
-done:
-    return result;
-}
-
-void box_gpu_pipeline_drop(
-    box_gpu_t *gpu,
-    box_gpu_pipeline_t *p)
-{
-    if (gpu->pipelines) {
-        p->holds --;
-    }
-}
-
 int32_t box_gpu_pipelines_building(
     const box_gpu_t *gpu)
 {

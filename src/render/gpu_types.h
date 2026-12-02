@@ -589,13 +589,6 @@ typedef struct box_gpu_cluster_t {
                                      *   fewer lights or probes than reach, warned once */
 } box_gpu_cluster_t;
 
-/** A pipeline of the forward cache, kept from its first request with the state of its creation
- * so a key that is created or failed is not described again */
-typedef struct box_gpu_forward_entry_t {
-    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until it exists or when it failed */
-    box_gpu_pipeline_t *request;    /**< The held request while it is created, else NULL */
-} box_gpu_forward_entry_t;
-
 /** The bytes the backend last wrote to a range of a buffer that only it writes, kept so that
  * writing the same bytes again is skipped: every write on the queue allocates a staging buffer */
 typedef struct box_gpu_written_t {
@@ -829,16 +822,18 @@ typedef struct box_gpu_t {
     struct box_gpu_probe_volumes_t *probe_volumes; /**< Irradiance probe volumes (gpu_bake.h) */
     struct box_gpu_reflections_t *reflections; /**< Reflection probe cubemaps and their passes
                                      *   (gpu_bake.h) */
-    ecs_map_t forward;              /**< box_gpu_forward_entry_t, the forward and depth prepass
+    ecs_map_t forward;              /**< Held box_gpu_pipeline_t, the forward and depth prepass
                                      *   pipelines by shader, format, blend, back face, alpha
                                      *   test, texture blend and depth mode
-                                     *   (box_gpu_forward_key) */
+                                     *   (box_gpu_forward_key), kept from their first request so
+                                     *   a key that is created or failed is not described again */
     ecs_map_t forward_prewarmed;    /**< Format, scene features and prepass flag of the views
                                      *   whose pipelines box_gpu_draw_prewarm requested since
                                      *   the last box_gpu_forward_reset */
-    ecs_map_t forward_previous;     /**< Forward pipelines of the modules a recompile replaced,
-                                     *   by the same key, drawn with until the pipeline of the
-                                     *   new module of their key exists */
+    ecs_map_t forward_previous;     /**< Held box_gpu_pipeline_t, the forward pipelines of the
+                                     *   modules a recompile replaced, by the same key, drawn
+                                     *   with until the pipeline of the new module of their key
+                                     *   exists */
     struct box_gpu_lights_t *lights; /**< Cluster pass and the light bindings of the views
                                      *   without lights (gpu_light.h) */
     WGPUBuffer view_buffer;         /**< Uniforms of the views of a target */

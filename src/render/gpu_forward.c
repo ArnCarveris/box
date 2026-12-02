@@ -591,59 +591,47 @@ bool box_gpu_prepass_draws(
     return b->view == -1 && box_render_is_mesh(b->pipeline) && b->blend == Opaque;
 }
 
-/** Add the entry of a key to the forward cache with the request of its pipeline.
+/** Add the held entry of a key to the forward cache.
  *
  * @param gpu The backend
  * @param key Key of the pipeline in the cache
- * @param request The held request of the pipeline
+ * @param p The held entry of the pipeline
  * @return The entry
  */
-static box_gpu_forward_entry_t* box_gpu_forward_add(
+static box_gpu_pipeline_t* box_gpu_forward_add(
     box_gpu_t *gpu,
     uint64_t key,
-    box_gpu_pipeline_t *request)
+    box_gpu_pipeline_t *p)
 {
-    box_gpu_forward_entry_t *result = ecs_map_insert_alloc_t(
-        &gpu->forward, box_gpu_forward_entry_t, key);
-    result->request = request;
+    ecs_map_insert_ptr(&gpu->forward, key, p);
 
-    return result;
+    return p;
 }
 
-/** Get the pipeline of an entry of the forward cache, taking it from its request once it was
- * delivered. Until it exists, or when it failed, a draw of its key uses the pipeline of the module
- * a recompile replaced, which is released once the new one exists.
+/** Get the pipeline of an entry of the forward cache. Until it exists, or when it failed, a draw
+ * of its key uses the pipeline of the module a recompile replaced, which is released once the
+ * new one exists.
  *
  * @param gpu The backend
  * @param key Key of the entry
- * @param e The entry
+ * @param p The entry
  * @return The pipeline, else the previous one of its key, NULL without one
  */
 static WGPURenderPipeline box_gpu_forward_settle(
     box_gpu_t *gpu,
     uint64_t key,
-    box_gpu_forward_entry_t *e)
+    box_gpu_pipeline_t *p)
 {
-    WGPURenderPipeline result = e->pipeline;
-    ecs_map_val_t *previous;
-    if (result) {
-        goto done;
-    }
-
-    if (e->request && box_gpu_pipeline_settle(gpu, e->request, &e->pipeline)) {
-        e->request = NULL;
-    }
-
-    result = e->pipeline;
-    previous = ecs_map_get(&gpu->forward_previous, key);
+    WGPURenderPipeline result = box_gpu_pipeline_render(p);
+    box_gpu_pipeline_t *previous = ecs_map_count(&gpu->forward_previous)
+        ? ecs_map_get_deref(&gpu->forward_previous, box_gpu_pipeline_t, key) : NULL;
     if (previous && result) {
-        wgpuRenderPipelineRelease((WGPURenderPipeline)(uintptr_t)*previous);
+        box_gpu_pipeline_release(previous);
         ecs_map_remove(&gpu->forward_previous, key);
     } else if (previous) {
-        result = (WGPURenderPipeline)(uintptr_t)*previous;
+        result = box_gpu_pipeline_render(previous);
     }
 
-done:
     return result;
 }
 
@@ -682,7 +670,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     box_gpu_batch_pipelines_t *p = r ? &r->pipelines : NULL;
     WGPURenderPipeline result = NULL;
     box_gpu_forward_state_t state;
-    box_gpu_forward_entry_t *e;
+    box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
     if (p && p->format == format && p->forward[equal][mirrored]) {
@@ -695,7 +683,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     }
 
     key = box_gpu_forward_key(&state);
-    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
     if (!e) {
         shader = box_gpu_shader_get(gpu,
             state.layers ? box_render_mesh_layers(b->pipeline) : b->pipeline);
@@ -707,7 +695,7 @@ WGPURenderPipeline box_gpu_forward_pipeline_mirrored(
     }
 
     result = box_gpu_forward_settle(gpu, key, e);
-    if (p && result && result == e->pipeline) {
+    if (p && result && result == box_gpu_pipeline_render(e)) {
         if (p->format != format) {
             ecs_os_memset(p->forward, 0, ECS_SIZEOF(p->forward));
             p->format = format;
@@ -729,7 +717,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
     uint32_t features = box_render_mesh_overrides(b->pipeline, b->features, false, false) &
         BOX_RENDER_OVERRIDE_SCENE;
     bool layers = box_gpu_layered(b);
-    box_gpu_forward_entry_t *e;
+    box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
     int32_t i;
@@ -751,7 +739,7 @@ WGPURenderPipeline box_gpu_terrain_bake_pipeline(
         .orm_map = true,
         .terrain_bake = true
     });
-    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
     if (e) {
         goto found;
     }
@@ -829,7 +817,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
         ? box_gpu_batch_get(gpu, b) : NULL;
     WGPURenderPipeline result = r ? r->pipelines.prepass : NULL;
     box_gpu_forward_state_t state;
-    box_gpu_forward_entry_t *e;
+    box_gpu_pipeline_t *e;
     WGPUShaderModule shader;
     uint64_t key;
     if (result) {
@@ -838,7 +826,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
 
     box_gpu_prepass_state(gpu, b, count, &state);
     key = box_gpu_forward_key(&state);
-    e = ecs_map_get_deref(&gpu->forward, box_gpu_forward_entry_t, key);
+    e = ecs_map_get_deref(&gpu->forward, box_gpu_pipeline_t, key);
     if (!e) {
         shader = box_gpu_shader_get(gpu, b->pipeline);
         if (!shader) {
@@ -849,7 +837,7 @@ WGPURenderPipeline box_gpu_prepass_pipeline(
     }
 
     result = box_gpu_forward_settle(gpu, key, e);
-    if (r && result == e->pipeline) {
+    if (r && result && result == box_gpu_pipeline_render(e)) {
         r->pipelines.prepass = result;
     }
 

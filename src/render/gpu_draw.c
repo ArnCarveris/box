@@ -111,7 +111,7 @@ void box_gpu_forward_reset(
 
     it = ecs_map_iter(&gpu->forward_previous);
     while (!keep && ecs_map_next(&it)) {
-        wgpuRenderPipelineRelease(ecs_map_ptr(&it));
+        box_gpu_pipeline_release(ecs_map_ptr(&it));
     }
 
     if (!keep) {
@@ -120,23 +120,14 @@ void box_gpu_forward_reset(
 
     it = ecs_map_iter(&gpu->forward);
     while (ecs_map_next(&it)) {
-        box_gpu_forward_entry_t *e = ecs_map_ptr(&it);
-        if (e->request) {
-            box_gpu_pipeline_drop(gpu, e->request);
-        }
-
-        if (e->pipeline && keep) {
+        box_gpu_pipeline_t *p = ecs_map_ptr(&it);
+        if (keep && box_gpu_pipeline_render(p)) {
             ecs_map_val_t *previous = ecs_map_ensure(&gpu->forward_previous, ecs_map_key(&it));
-            if (*previous) {
-                wgpuRenderPipelineRelease((WGPURenderPipeline)(uintptr_t)*previous);
-            }
-
-            *previous = (ecs_map_val_t)(uintptr_t)e->pipeline;
-        } else if (e->pipeline) {
-            wgpuRenderPipelineRelease(e->pipeline);
+            box_gpu_pipeline_release((box_gpu_pipeline_t*)(uintptr_t)*previous);
+            *previous = (ecs_map_val_t)(uintptr_t)p;
+        } else {
+            box_gpu_pipeline_release(p);
         }
-
-        ecs_os_free(e);
     }
 
     ecs_map_clear(&gpu->forward);
