@@ -12,7 +12,6 @@
 #include "../render/stats.h"
 #include "../app/stats.h"
 #include <math.h>
-#include <stddef.h>
 #include <stdlib.h>
 
 /** Frames a variant is timed over by default */
@@ -51,21 +50,22 @@
 /** Width of the label column of the report */
 #define BOX_CMD_ABLATE_LABEL_WIDTH (40)
 
-/** What a step of a run changes */
-typedef enum box_cmd_ablate_target_t {
-    BoxCmdAblateNone = 0,  /**< Nothing, a baseline */
-    BoxCmdAblateView,      /**< A member of the View */
-    BoxCmdAblateEffect,    /**< An effect of the View, which it turns off */
-    BoxCmdAblateScene,     /**< A member of the Scene of the camera */
-    BoxCmdAblateSurface    /**< A member of the Surface the view renders to */
-} box_cmd_ablate_target_t;
+/** Section of the report a variant is listed under */
+typedef enum box_cmd_ablate_section_t {
+    BoxCmdAblateResolution = 0,     /**< Resolution scale */
+    BoxCmdAblateTextures,           /**< Texture filtering and quality */
+    BoxCmdAblateLighting,           /**< Lighting and the features under it */
+    BoxCmdAblateEffects,            /**< Effects of the view */
+    BoxCmdAblateFeatures            /**< Shader features of the Scene */
+} box_cmd_ablate_section_t;
 
-/** Type of the member a step writes */
-typedef enum box_cmd_ablate_kind_t {
-    BoxCmdAblateBool = 0,  /**< bool */
-    BoxCmdAblateFloat,     /**< float */
-    BoxCmdAblateInt        /**< int32_t or an enum */
-} box_cmd_ablate_kind_t;
+/** A component the ablate command writes */
+typedef enum box_cmd_ablate_comp_t {
+    BoxCmdAblateCompView,           /**< View of the view */
+    BoxCmdAblateCompScene,          /**< Scene of the scene of the camera */
+    BoxCmdAblateCompSurface,        /**< Surface of the view */
+    BoxCmdAblateCompCount           /**< Number of components */
+} box_cmd_ablate_comp_t;
 
 /** Where a run is */
 typedef enum box_cmd_ablate_phase_t {
@@ -76,35 +76,50 @@ typedef enum box_cmd_ablate_phase_t {
     BoxCmdAblateStopped    /**< Stopped before it finished */
 } box_cmd_ablate_phase_t;
 
-/** A step of a run: a baseline or a variant, and what its frames measured */
-typedef struct box_cmd_ablate_step_t {
+/** A variant of a run: the member it changes and how the report lists it */
+typedef struct box_cmd_ablate_variant_t {
     char label[48];                 /**< What it changes, such as "shadows off" */
     char note[64];                  /**< What else it changes or what it is, may be empty */
-    int32_t section;                /**< Section of the report, -1 for a baseline */
+    char path[64];                  /**< Reflected path of the member, such as
+                                     *   "lighting.enabled" or "effects[0].enabled" */
+    char value[16];                 /**< Value written to the member, as text */
+    box_cmd_ablate_section_t section; /**< Section of the report */
     int32_t depth;                  /**< Depth under the variants it depends on */
-    box_cmd_ablate_target_t target; /**< What it changes */
-    box_cmd_ablate_kind_t kind;     /**< Type of the member */
-    int32_t offset;                 /**< Offset of the member, the index of an effect */
-    float value;                    /**< Value written to the member */
-    int32_t before;                 /**< Baseline timed before it */
-    int32_t after;                  /**< Baseline timed after it */
+    box_cmd_ablate_comp_t comp;     /**< Component of the member */
+} box_cmd_ablate_variant_t;
+
+/** What a variant changes, to add it to a run */
+typedef struct box_cmd_ablate_desc_t {
+    box_cmd_ablate_section_t section; /**< Section of the report */
+    int32_t depth;                  /**< Depth under the variants it depends on */
+    box_cmd_ablate_comp_t comp;     /**< Component of the member */
+    const char *path;               /**< Reflected path of the member */
+    const char *value;              /**< Value written to the member, as text */
+    const char *label;              /**< What it changes */
+    const char *note;               /**< What else it changes or what it is, NULL for nothing */
+} box_cmd_ablate_desc_t;
+
+/** A step of the schedule of a run: the warmup, a baseline or a round of a variant */
+typedef struct box_cmd_ablate_step_t {
+    int32_t variant;                /**< Index of the variant, -1 for a baseline or the warmup */
+    int32_t baseline;               /**< Index of the baseline, -1 for a variant or the warmup */
+    int32_t round;                  /**< Round of the step */
+} box_cmd_ablate_step_t;
+
+/** What the frames of a step measured */
+typedef struct box_cmd_ablate_measure_t {
     double median_ms;               /**< Median frame interval */
     int32_t frames;                 /**< Frames timed */
     int32_t stalls;                 /**< Frames that waited for a free render packet */
     bool unsettled;                 /**< Timed without settling */
     bool done;                      /**< Timed */
-    bool warmup;                    /**< A baseline that only warms up, not reported */
-    int32_t variant;                /**< Index of the variant in its round, -1 for a baseline */
-    int32_t round;                  /**< Round of the step */
-} box_cmd_ablate_step_t;
+} box_cmd_ablate_measure_t;
 
-/** A component the ablate command writes */
-typedef enum box_cmd_ablate_comp_t {
-    BoxCmdAblateCompView,           /**< View of the view */
-    BoxCmdAblateCompScene,          /**< Scene of the scene of the camera */
-    BoxCmdAblateCompSurface,        /**< Surface of the view */
-    BoxCmdAblateCompCount           /**< Number of components */
-} box_cmd_ablate_comp_t;
+/** A round of a variant: the baseline timed before it and what its frames measured */
+typedef struct box_cmd_ablate_round_t {
+    int32_t before;                 /**< Index of the baseline timed before it */
+    box_cmd_ablate_measure_t measure; /**< What its frames measured */
+} box_cmd_ablate_round_t;
 
 /** A component the ablate command writes and the values it keeps of it */
 typedef struct box_cmd_ablate_component_t {
@@ -123,11 +138,15 @@ typedef struct box_cmd_ablate_t {
     ecs_entity_t camera;            /**< Camera of the view */
     float app_fps;                  /**< App.fps before the run */
     bool app_unpaced;               /**< App.unpaced before the run */
-    ecs_vec_t steps;                /**< box_cmd_ablate_step_t */
+    ecs_vec_t variants;             /**< box_cmd_ablate_variant_t, planned once */
+    ecs_vec_t steps;                /**< box_cmd_ablate_step_t, the schedule */
+    ecs_vec_t results;              /**< box_cmd_ablate_round_t of [variant][round] */
+    ecs_vec_t baselines;            /**< box_cmd_ablate_measure_t of every baseline */
     ecs_vec_t samples;              /**< Frame intervals of the step in ms */
     int32_t current;                /**< Step being settled or timed */
     int32_t stable;                 /**< Settled frames in a row */
     int32_t waited;                 /**< Frames since the step was applied */
+    bool unsettled;                 /**< The step is timed without settling */
     int32_t pipelines;              /**< Pipelines the GPU created at the last frame */
     int32_t compiles;               /**< Shader modules the GPU compiled at the last frame */
     box_render_bake_progress_t bake; /**< Progress of the bakes */
@@ -135,7 +154,6 @@ typedef struct box_cmd_ablate_t {
     int32_t frames;                 /**< Frames each step is timed over */
     int32_t settle;                 /**< Settled frames in a row before a step is timed */
     int32_t rounds;                 /**< Times every variant is timed */
-    int32_t variants;               /**< Variants of a round */
     double mark;                    /**< Clock at the end of the last frame */
     double started;                 /**< Clock when the run started */
     double elapsed;                 /**< Seconds the run took */
@@ -143,7 +161,7 @@ typedef struct box_cmd_ablate_t {
 
 /** What the rounds of a variant measured */
 typedef struct box_cmd_ablate_result_t {
-    const box_cmd_ablate_step_t *step; /**< The variant in the first round */
+    const box_cmd_ablate_variant_t *variant; /**< The variant */
     double median_ms;       /**< Median over the rounds of its median frame interval */
     double base_ms;         /**< Median over the rounds of its baseline */
     double delta_ms;        /**< Median over the rounds of its difference from its baseline */
@@ -163,24 +181,29 @@ static const char *box_cmd_ablate_lit_members[] = {
     "aerial_perspective", "planet_light", NULL
 };
 
-/** Get the difference from its baseline below which a variant is noise: the drift between the
- * baselines around it, at least BOX_CMD_ABLATE_NOISE of the baseline.
+/** Get the baseline a round of a variant is compared to, the mean of the baselines before and
+ * after it, and the difference from it below which the round is noise: the drift between those
+ * baselines, at least BOX_CMD_ABLATE_NOISE of the baseline.
  *
- * @param steps The steps
- * @param step The variant
- * @param base The baseline of the variant in ms
- * @return The difference in ms
+ * @param baselines The baselines
+ * @param count Number of baselines
+ * @param before Index of the baseline timed before the round
+ * @param noise Receives the difference in ms
+ * @return The median frame interval of the baseline in ms
  */
-static double box_cmd_ablate_noise(
-    const box_cmd_ablate_step_t *steps,
-    const box_cmd_ablate_step_t *step,
-    double base)
+static double box_cmd_ablate_base(
+    const box_cmd_ablate_measure_t *baselines,
+    int32_t count,
+    int32_t before,
+    double *noise)
 {
-    const box_cmd_ablate_step_t *before = &steps[step->before];
-    const box_cmd_ablate_step_t *after = &steps[step->after];
-    double drift = after->done ? fabs(after->median_ms - before->median_ms) : 0;
+    const box_cmd_ablate_measure_t *b = &baselines[before];
+    const box_cmd_ablate_measure_t *a = before + 1 < count && baselines[before + 1].done ?
+        &baselines[before + 1] : NULL;
+    double result = a ? (b->median_ms + a->median_ms) / 2 : b->median_ms;
+    *noise = fmax(a ? fabs(a->median_ms - b->median_ms) : 0, result * BOX_CMD_ABLATE_NOISE);
 
-    return fmax(drift, base * BOX_CMD_ABLATE_NOISE);
+    return result;
 }
 
 /** Get the name of an entity for the report.
@@ -198,24 +221,60 @@ static const char* box_cmd_ablate_name(
     return result ? result : "?";
 }
 
-/** Get the component of a target.
+/** Get the variant of a step.
  *
- * @param target The target
- * @return Index into the components of the state, -1 for none
+ * @param abl The state
+ * @param step The step
+ * @return The variant, NULL for a baseline or the warmup
  */
-static int32_t box_cmd_ablate_comp(
-    box_cmd_ablate_target_t target)
+static const box_cmd_ablate_variant_t* box_cmd_ablate_variant(
+    const box_cmd_ablate_t *abl,
+    const box_cmd_ablate_step_t *step)
 {
-    int32_t result = -1;
-    if (target == BoxCmdAblateView || target == BoxCmdAblateEffect) {
-        result = BoxCmdAblateCompView;
-    } else if (target == BoxCmdAblateScene) {
-        result = BoxCmdAblateCompScene;
-    } else if (target == BoxCmdAblateSurface) {
-        result = BoxCmdAblateCompSurface;
+    return step->variant >= 0 ?
+        ecs_vec_get_t(&abl->variants, box_cmd_ablate_variant_t, step->variant) : NULL;
+}
+
+/** Get where the measurement of a step is stored.
+ *
+ * @param abl The state
+ * @param step The step
+ * @return The measurement, NULL for the warmup
+ */
+static box_cmd_ablate_measure_t* box_cmd_ablate_measure(
+    box_cmd_ablate_t *abl,
+    const box_cmd_ablate_step_t *step)
+{
+    box_cmd_ablate_measure_t *result = NULL;
+    if (step->variant >= 0) {
+        result = &ecs_vec_get_t(&abl->results, box_cmd_ablate_round_t,
+            step->variant * abl->rounds + step->round)->measure;
+    } else if (step->baseline >= 0) {
+        result = ecs_vec_get_t(&abl->baselines, box_cmd_ablate_measure_t, step->baseline);
     }
 
     return result;
+}
+
+/** Point a cursor at a member of a value by its reflected path.
+ *
+ * @param world The world
+ * @param type The type of the value
+ * @param ptr The value
+ * @param path The path of the member, such as "lighting.enabled" or "effects[0].enabled"
+ * @param cur Receives the cursor
+ * @return 0 on success, -1 when the type has no such member
+ */
+static int box_cmd_ablate_member(
+    ecs_world_t *world,
+    ecs_entity_t type,
+    void *ptr,
+    const char *path,
+    ecs_meta_cursor_t *cur)
+{
+    *cur = ecs_meta_cursor(world, type, ptr);
+
+    return !cur->valid || ecs_meta_push(cur) || ecs_meta_dotmember(cur, path) ? -1 : 0;
 }
 
 /** Free a copy of a component, with its hooks while its type is still registered.
@@ -252,7 +311,7 @@ static void box_cmd_ablate_release(
     }
 }
 
-/** Release the values and the steps of a run.
+/** Release the values, the plan and the schedule of a run.
  *
  * @param world The world
  * @param abl The state
@@ -268,7 +327,10 @@ static void box_cmd_ablate_clear(
         abl->comps[i].touched = false;
     }
 
+    ecs_vec_clear(&abl->variants);
     ecs_vec_clear(&abl->steps);
+    ecs_vec_clear(&abl->results);
+    ecs_vec_clear(&abl->baselines);
     ecs_vec_clear(&abl->samples);
 }
 
@@ -281,59 +343,41 @@ static void box_cmd_ablate_free(
 {
     box_cmd_ablate_t *abl = ctx;
     box_cmd_ablate_release(abl->world, abl);
+    ecs_vec_fini_t(NULL, &abl->variants, box_cmd_ablate_variant_t);
     ecs_vec_fini_t(NULL, &abl->steps, box_cmd_ablate_step_t);
+    ecs_vec_fini_t(NULL, &abl->results, box_cmd_ablate_round_t);
+    ecs_vec_fini_t(NULL, &abl->baselines, box_cmd_ablate_measure_t);
     ecs_vec_fini_t(NULL, &abl->samples, double);
     ecs_os_free(abl);
 }
 
-/** Write the change of a step into a value of its component.
- *
- * @param step The step
- * @param ptr The value
- */
-static void box_cmd_ablate_mutate(
-    const box_cmd_ablate_step_t *step,
-    void *ptr)
-{
-    void *member = ECS_OFFSET(ptr, step->offset);
-    if (step->target == BoxCmdAblateEffect) {
-        View *view = ptr;
-        if (step->offset < ecs_vec_count(&view->effects)) {
-            ecs_vec_get_t(&view->effects, ViewEffect, step->offset)->enabled = false;
-        }
-    } else if (step->kind == BoxCmdAblateBool) {
-        *(bool*)member = step->value != 0;
-    } else if (step->kind == BoxCmdAblateFloat) {
-        *(float*)member = step->value;
-    } else {
-        *(int32_t*)member = (int32_t)step->value;
-    }
-}
-
-/** Set a component to the value the steps start from, changed by a step that targets it.
+/** Set a component to the value the steps start from, changed by a variant of its member.
  *
  * @param world The world
  * @param abl The state
- * @param comp Index of the component
- * @param step The step, NULL for the value the steps start from
+ * @param comp The component
+ * @param variant The variant, NULL for the value the steps start from
  */
 static void box_cmd_ablate_write(
     ecs_world_t *world,
     box_cmd_ablate_t *abl,
-    int32_t comp,
-    const box_cmd_ablate_step_t *step)
+    box_cmd_ablate_comp_t comp,
+    const box_cmd_ablate_variant_t *variant)
 {
     ecs_entity_t e = abl->comps[comp].entity;
     ecs_entity_t type = abl->comps[comp].type;
     const ecs_type_info_t *ti = ecs_get_type_info(world, type);
+    ecs_meta_cursor_t cur;
     ecs_value_t value;
     if (!e || !ti || !ecs_is_alive(world, e) || !abl->comps[comp].base.ptr) {
         goto done;
     }
 
     value = ecs_value_init(world, type, abl->comps[comp].base.ptr);
-    if (step && box_cmd_ablate_comp(step->target) == comp) {
-        box_cmd_ablate_mutate(step, value.ptr);
+    if (variant && variant->comp == comp && (box_cmd_ablate_member(world, type, value.ptr,
+        variant->path, &cur) || ecs_meta_set_string(&cur, variant->value)))
+    {
+        ecs_err("ablate: cannot set %s to %s", variant->path, variant->value);
     }
 
     ecs_set_id(world, e, type, (size_t)ti->size, value.ptr);
@@ -343,25 +387,25 @@ done:
     return;
 }
 
-/** Undo the change of one step and make the change of the next.
+/** Undo the change of one variant and make the change of the next.
  *
  * @param world The world
  * @param abl The state
- * @param from The step whose change is in place, NULL for none
- * @param to The step to change to
+ * @param from The variant whose change is in place, NULL for none
+ * @param to The variant to change to, NULL for none
  */
 static void box_cmd_ablate_apply(
     ecs_world_t *world,
     box_cmd_ablate_t *abl,
-    const box_cmd_ablate_step_t *from,
-    const box_cmd_ablate_step_t *to)
+    const box_cmd_ablate_variant_t *from,
+    const box_cmd_ablate_variant_t *to)
 {
-    int32_t from_comp = from ? box_cmd_ablate_comp(from->target) : -1;
-    int32_t to_comp = box_cmd_ablate_comp(to->target);
     int32_t i;
     for (i = 0; i < BoxCmdAblateCompCount; i ++) {
-        if (i == from_comp || i == to_comp) {
-            box_cmd_ablate_write(world, abl, i, to);
+        if ((from && from->comp == (box_cmd_ablate_comp_t)i) ||
+            (to && to->comp == (box_cmd_ablate_comp_t)i))
+        {
+            box_cmd_ablate_write(world, abl, (box_cmd_ablate_comp_t)i, to);
         }
     }
 }
@@ -396,92 +440,24 @@ static void box_cmd_ablate_restore(
     }
 }
 
-/** Append a step to the run.
+/** Add a variant to the plan of a run.
  *
  * @param abl The state
- * @param section Section of the report, -1 for a baseline
- * @param depth Depth under the variants it depends on
- * @param target What it changes
- * @param kind Type of the member
- * @param offset Offset of the member, the index of an effect
- * @param value Value written to the member
- * @param label What it changes
- * @param note What else it changes or what it is, NULL for nothing
- */
-static void box_cmd_ablate_push(
-    box_cmd_ablate_t *abl,
-    int32_t section,
-    int32_t depth,
-    box_cmd_ablate_target_t target,
-    box_cmd_ablate_kind_t kind,
-    size_t offset,
-    float value,
-    const char *label,
-    const char *note)
-{
-    box_cmd_ablate_step_t *step = ecs_vec_append_t(NULL, &abl->steps, box_cmd_ablate_step_t);
-    ecs_os_memset_t(step, 0, box_cmd_ablate_step_t);
-    step->section = section;
-    step->depth = depth;
-    step->target = target;
-    step->kind = kind;
-    step->offset = (int32_t)offset;
-    step->value = value;
-    ecs_os_snprintf(step->label, ECS_SIZEOF(step->label), "%s", label);
-    ecs_os_snprintf(step->note, ECS_SIZEOF(step->note), "%s", note ? note : "");
-}
-
-/** Add a baseline to the run when variants were added after the last one.
- *
- * @param abl The state
- */
-static void box_cmd_ablate_baseline(
-    box_cmd_ablate_t *abl)
-{
-    int32_t count = ecs_vec_count(&abl->steps);
-    const box_cmd_ablate_step_t *last = count ?
-        ecs_vec_get_t(&abl->steps, box_cmd_ablate_step_t, count - 1) : NULL;
-    if (!last || last->section >= 0 || last->warmup) {
-        box_cmd_ablate_push(abl, -1, 0, BoxCmdAblateNone, BoxCmdAblateBool, 0, 0, "baseline",
-            NULL);
-    }
-}
-
-/** Add a variant to the run, after a baseline when BOX_CMD_ABLATE_BASELINE_EVERY variants
- * were added since the last one.
- *
- * @param abl The state
- * @param section Section of the report
- * @param depth Depth under the variants it depends on
- * @param target What it changes
- * @param kind Type of the member
- * @param offset Offset of the member, the index of an effect
- * @param value Value written to the member
- * @param label What it changes
- * @param note What else it changes or what it is, NULL for nothing
+ * @param desc What it changes
  */
 static void box_cmd_ablate_add(
     box_cmd_ablate_t *abl,
-    int32_t section,
-    int32_t depth,
-    box_cmd_ablate_target_t target,
-    box_cmd_ablate_kind_t kind,
-    size_t offset,
-    float value,
-    const char *label,
-    const char *note)
+    const box_cmd_ablate_desc_t *desc)
 {
-    const box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
-    int32_t i = ecs_vec_count(&abl->steps) - 1, since = 0;
-    for (; i >= 0 && steps[i].section >= 0; i --) {
-        since ++;
-    }
-
-    if (since >= BOX_CMD_ABLATE_BASELINE_EVERY) {
-        box_cmd_ablate_baseline(abl);
-    }
-
-    box_cmd_ablate_push(abl, section, depth, target, kind, offset, value, label, note);
+    box_cmd_ablate_variant_t *v = ecs_vec_append_t(
+        NULL, &abl->variants, box_cmd_ablate_variant_t);
+    ecs_os_snprintf(v->label, ECS_SIZEOF(v->label), "%s", desc->label);
+    ecs_os_snprintf(v->note, ECS_SIZEOF(v->note), "%s", desc->note ? desc->note : "");
+    ecs_os_snprintf(v->path, ECS_SIZEOF(v->path), "%s", desc->path);
+    ecs_os_snprintf(v->value, ECS_SIZEOF(v->value), "%s", desc->value);
+    v->section = desc->section;
+    v->depth = desc->depth;
+    v->comp = desc->comp;
 }
 
 /** Plan the resolution scale and the texture filtering and quality of the surface.
@@ -505,18 +481,19 @@ static void box_cmd_ablate_plan_surface(
     }
 
     if ((s->resolution_scale > 0 ? s->resolution_scale : 1.0f) < 2) {
-        box_cmd_ablate_add(abl, 0, 0, BoxCmdAblateSurface, BoxCmdAblateFloat,
-            offsetof(Surface, resolution_scale), 2, "resolution_scale 2",
-            "a quarter of the pixels");
+        box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+            .section = BoxCmdAblateResolution, .comp = BoxCmdAblateCompSurface,
+            .path = "resolution_scale", .value = "2", .label = "resolution_scale 2",
+            .note = "a quarter of the pixels" });
     }
 
-    box_cmd_ablate_baseline(abl);
     for (i = 0; i < 5; i ++) {
         Anisotropy current = s->anisotropy ? s->anisotropy : AnisotropyMedium;
         if (anisotropy[i] != current) {
             ecs_os_snprintf(label, ECS_SIZEOF(label), "anisotropy %s", anisotropy_names[i]);
-            box_cmd_ablate_add(abl, 1, 0, BoxCmdAblateSurface, BoxCmdAblateInt,
-                offsetof(Surface, anisotropy), (float)anisotropy[i], label, NULL);
+            box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+                .section = BoxCmdAblateTextures, .comp = BoxCmdAblateCompSurface,
+                .path = "anisotropy", .value = anisotropy_names[i], .label = label });
         }
     }
 
@@ -524,13 +501,13 @@ static void box_cmd_ablate_plan_surface(
         TextureQuality current = s->texture_quality ? s->texture_quality : TextureQualityVeryHigh;
         if (quality[i] != current) {
             ecs_os_snprintf(label, ECS_SIZEOF(label), "texture_quality %s", quality_names[i]);
-            box_cmd_ablate_add(abl, 1, 0, BoxCmdAblateSurface, BoxCmdAblateInt,
-                offsetof(Surface, texture_quality), (float)quality[i], label,
-                "loads the textures again");
+            box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+                .section = BoxCmdAblateTextures, .comp = BoxCmdAblateCompSurface,
+                .path = "texture_quality", .value = quality_names[i], .label = label,
+                .note = "loads the textures again" });
         }
     }
 
-    box_cmd_ablate_baseline(abl);
 done:
     return;
 }
@@ -571,13 +548,35 @@ static bool box_cmd_ablate_has_effect(
     return result;
 }
 
+/** Plan a lighting member of the View or the Scene turned off.
+ *
+ * @param abl The state
+ * @param comp The component of the member
+ * @param depth Depth under the variants it depends on
+ * @param path Reflected path of the member
+ * @param label What it changes
+ * @param note What else it changes or what it is, NULL for nothing
+ */
+static void box_cmd_ablate_plan_off(
+    box_cmd_ablate_t *abl,
+    box_cmd_ablate_comp_t comp,
+    int32_t depth,
+    const char *path,
+    const char *label,
+    const char *note)
+{
+    box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+        .section = BoxCmdAblateLighting, .depth = depth, .comp = comp, .path = path,
+        .value = "false", .label = label, .note = note });
+}
+
 /** Plan the view toggle of a feature the Scene enables and the Scene member under it.
  *
  * @param abl The state
  * @param on The view setting is on and the scene has the feature
  * @param scene_on The Scene member is on
- * @param view_offset Offset of the view setting in View
- * @param scene_offset Offset of the member in Scene
+ * @param view_path Path of the view setting in View
+ * @param scene_path Path of the member in Scene
  * @param label Label of the view toggle
  * @param scene_label Label of the Scene toggle
  */
@@ -585,17 +584,16 @@ static void box_cmd_ablate_plan_pair(
     box_cmd_ablate_t *abl,
     bool on,
     bool scene_on,
-    size_t view_offset,
-    size_t scene_offset,
+    const char *view_path,
+    const char *scene_path,
     const char *label,
     const char *scene_label)
 {
     if (on) {
-        box_cmd_ablate_add(abl, 2, 1, BoxCmdAblateView, BoxCmdAblateBool, view_offset, 0,
-            label, NULL);
+        box_cmd_ablate_plan_off(abl, BoxCmdAblateCompView, 1, view_path, label, NULL);
         if (scene_on) {
-            box_cmd_ablate_add(abl, 2, 2, BoxCmdAblateScene, BoxCmdAblateBool, scene_offset,
-                0, scene_label, "shader feature");
+            box_cmd_ablate_plan_off(abl, BoxCmdAblateCompScene, 2, scene_path, scene_label,
+                "shader feature");
         }
     }
 }
@@ -623,46 +621,42 @@ static void box_cmd_ablate_plan_lighting(
         goto done;
     }
 
-    box_cmd_ablate_add(abl, 2, 0, BoxCmdAblateView, BoxCmdAblateBool,
-        offsetof(View, lighting.enabled), 0, "lighting off", "and everything under it");
+    box_cmd_ablate_plan_off(abl, BoxCmdAblateCompView, 0, "lighting.enabled", "lighting off",
+        "and everything under it");
     box_cmd_ablate_plan_pair(abl, v->shadows.enabled, s->punctual_shadows,
-        offsetof(View, shadows.enabled), offsetof(Scene, punctual_shadows),
-        "shadows off", "Scene.punctual_shadows off");
+        "shadows.enabled", "punctual_shadows", "shadows off", "Scene.punctual_shadows off");
     if (l->depth_prepass) {
-        box_cmd_ablate_add(abl, 2, 1, BoxCmdAblateView, BoxCmdAblateBool,
-            offsetof(View, lighting.depth_prepass), 0, "depth_prepass off",
+        box_cmd_ablate_plan_off(abl, BoxCmdAblateCompView, 1, "lighting.depth_prepass",
+            "depth_prepass off",
             box_cmd_ablate_has_effect(world, v, ecs_id(Gtao)) ? "Gtao needs it, off too" : NULL);
     }
 
     box_cmd_ablate_plan_pair(abl, l->baked && s->baked, true,
-        offsetof(View, lighting.baked), offsetof(Scene, baked),
-        "baked off", "Scene.baked off");
+        "lighting.baked", "baked", "baked off", "Scene.baked off");
     box_cmd_ablate_plan_pair(abl, l->reflections && s->reflections, true,
-        offsetof(View, lighting.reflections), offsetof(Scene, reflections),
-        "reflections off", "Scene.reflections off");
+        "lighting.reflections", "reflections", "reflections off", "Scene.reflections off");
     box_cmd_ablate_plan_pair(abl, l->atmosphere && atmosphere, s->aerial_perspective,
-        offsetof(View, lighting.atmosphere), offsetof(Scene, aerial_perspective),
-        "atmosphere off", "Scene.aerial_perspective off");
+        "lighting.atmosphere", "aerial_perspective", "atmosphere off",
+        "Scene.aerial_perspective off");
     box_cmd_ablate_plan_pair(abl, l->fog_volumes && box_cmd_ablate_any(world, ecs_id(FogVolume)),
-        false, offsetof(View, lighting.fog_volumes), 0, "fog_volumes off", NULL);
+        false, "lighting.fog_volumes", NULL, "fog_volumes off", NULL);
     box_cmd_ablate_plan_pair(abl, environment && l->environment.background, false,
-        offsetof(View, lighting.environment.background), 0, "environment.background off", NULL);
+        "lighting.environment.background", NULL, "environment.background off", NULL);
     if (environment && s->environment) {
-        box_cmd_ablate_add(abl, 2, 1, BoxCmdAblateScene, BoxCmdAblateBool,
-            offsetof(Scene, environment), 0, "Scene.environment off", "hemisphere ambient");
+        box_cmd_ablate_plan_off(abl, BoxCmdAblateCompScene, 1, "environment",
+            "Scene.environment off", "hemisphere ambient");
     }
 
     if (s->cookies) {
-        box_cmd_ablate_add(abl, 2, 1, BoxCmdAblateScene, BoxCmdAblateBool,
-            offsetof(Scene, cookies), 0, "Scene.cookies off", NULL);
+        box_cmd_ablate_plan_off(abl, BoxCmdAblateCompScene, 1, "cookies", "Scene.cookies off",
+            NULL);
     }
 
     if (s->planet_light) {
-        box_cmd_ablate_add(abl, 2, 1, BoxCmdAblateScene, BoxCmdAblateBool,
-            offsetof(Scene, planet_light), 0, "Scene.planet_light off", NULL);
+        box_cmd_ablate_plan_off(abl, BoxCmdAblateCompScene, 1, "planet_light",
+            "Scene.planet_light off", NULL);
     }
 
-    box_cmd_ablate_baseline(abl);
 done:
     return;
 }
@@ -702,7 +696,7 @@ static void box_cmd_ablate_plan_effects(
     box_cmd_ablate_t *abl)
 {
     const View *v = abl->comps[BoxCmdAblateCompView].orig.ptr;
-    char label[48];
+    char label[48], path[32];
     int32_t i;
     for (i = 0; i < ecs_vec_count(&v->effects); i ++) {
         const ViewEffect *e = ecs_vec_get_t(&v->effects, ViewEffect, i);
@@ -718,11 +712,12 @@ static void box_cmd_ablate_plan_effects(
             ecs_os_snprintf(label, ECS_SIZEOF(label), "effects[%d] off", i);
         }
 
-        box_cmd_ablate_add(abl, 3, 0, BoxCmdAblateEffect, BoxCmdAblateBool, (size_t)i, 0,
-            label, box_cmd_ablate_effect_kind(world, e->effect));
+        ecs_os_snprintf(path, ECS_SIZEOF(path), "effects[%d].enabled", i);
+        box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+            .section = BoxCmdAblateEffects, .comp = BoxCmdAblateCompView, .path = path,
+            .value = "false", .label = label,
+            .note = box_cmd_ablate_effect_kind(world, e->effect) });
     }
-
-    box_cmd_ablate_baseline(abl);
 }
 
 /** Test whether a Scene member is toggled by the lighting section.
@@ -742,81 +737,114 @@ static bool box_cmd_ablate_lit_member(
     return result;
 }
 
-/** Plan the bool members of a struct at an offset in the Scene that are on, each toggled off.
+/** Plan the bool members of a struct in the Scene that are on, each toggled off.
  *
  * @param world The world
  * @param abl The state
  * @param type The struct type
- * @param base Offset of the struct in Scene
+ * @param scope Path of the struct in Scene, NULL for Scene itself
  * @param prefix Prefix of the labels
  */
 static void box_cmd_ablate_plan_bools(
     ecs_world_t *world,
     box_cmd_ablate_t *abl,
     ecs_entity_t type,
-    size_t base,
+    const char *scope,
     const char *prefix)
 {
-    const Scene *s = abl->comps[BoxCmdAblateCompScene].orig.ptr;
+    void *s = abl->comps[BoxCmdAblateCompScene].orig.ptr;
     const EcsStruct *st = ecs_get(world, type, EcsStruct);
     const ecs_member_t *members = st ? ecs_vec_first_t(&st->members, ecs_member_t) : NULL;
     int32_t i, count = st ? ecs_vec_count(&st->members) : 0;
-    char label[48];
+    ecs_meta_cursor_t cur;
+    char label[48], path[64];
     for (i = 0; s && i < count; i ++) {
         const ecs_member_t *m = &members[i];
-        size_t offset = base + (size_t)m->offset;
-        if (m->type != ecs_id(ecs_bool_t) || (!base && box_cmd_ablate_lit_member(m->name)) ||
-            !*(const bool*)ECS_OFFSET(s, offset))
+        if (scope) {
+            ecs_os_snprintf(path, ECS_SIZEOF(path), "%s.%s", scope, m->name);
+        } else {
+            ecs_os_snprintf(path, ECS_SIZEOF(path), "%s", m->name);
+        }
+
+        if (m->type != ecs_id(ecs_bool_t) || (!scope && box_cmd_ablate_lit_member(m->name)) ||
+            box_cmd_ablate_member(world, ecs_id(Scene), s, path, &cur) || !ecs_meta_get_bool(&cur))
         {
             continue;
         }
 
         ecs_os_snprintf(label, ECS_SIZEOF(label), "%s.%s off", prefix, m->name);
-        box_cmd_ablate_add(abl, 4, 0, BoxCmdAblateScene, BoxCmdAblateBool, offset, 0, label,
-            NULL);
+        box_cmd_ablate_add(abl, &(box_cmd_ablate_desc_t){
+            .section = BoxCmdAblateFeatures, .comp = BoxCmdAblateCompScene, .path = path,
+            .value = "false", .label = label });
     }
 }
 
-/** Plan the shader features of the Scene of the camera that do not depend on the lighting:
- * every bool member that is on, and those of the material features of each shader.
- *
- * @param world The world
- * @param abl The state
- */
-static void box_cmd_ablate_plan_scene(
-    ecs_world_t *world,
-    box_cmd_ablate_t *abl)
-{
-    box_cmd_ablate_plan_bools(world, abl, ecs_id(Scene), 0, "Scene");
-    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures),
-        offsetof(Scene, shader_features.Extended), "Extended");
-    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures),
-        offsetof(Scene, shader_features.Terrain), "Terrain");
-    box_cmd_ablate_baseline(abl);
-}
-
-/** Link every variant to the baselines timed before and after it.
+/** Append a step to the schedule of a run.
  *
  * @param abl The state
+ * @param variant Index of the variant, -1 for a baseline or the warmup
+ * @param round Round of the step
+ * @param baseline Whether the step is a baseline
  */
-static void box_cmd_ablate_link(
-    box_cmd_ablate_t *abl)
+static void box_cmd_ablate_step(
+    box_cmd_ablate_t *abl,
+    int32_t variant,
+    int32_t round,
+    bool baseline)
 {
-    box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
-    int32_t i, count = ecs_vec_count(&abl->steps), last = 0;
-    for (i = 0; i < count; i ++) {
-        last = steps[i].section < 0 && !steps[i].warmup ? i : last;
-        steps[i].before = last;
-    }
-
-    for (i = count - 1; i >= 0; i --) {
-        last = steps[i].section < 0 && !steps[i].warmup ? i : last;
-        steps[i].after = last;
+    box_cmd_ablate_step_t *step = ecs_vec_append_t(NULL, &abl->steps, box_cmd_ablate_step_t);
+    step->variant = variant;
+    step->round = round;
+    step->baseline = -1;
+    if (baseline) {
+        step->baseline = ecs_vec_count(&abl->baselines);
+        ecs_os_memset_t(ecs_vec_append_t(NULL, &abl->baselines, box_cmd_ablate_measure_t), 0,
+            box_cmd_ablate_measure_t);
     }
 }
 
-/** Plan the steps of a run: a warmup and a baseline, then every round of the sections, each
- * section with a baseline after it.
+/** Schedule the variants of a run: a warmup and a baseline, then every round of the variants,
+ * with a baseline after every section and before a variant when BOX_CMD_ABLATE_BASELINE_EVERY
+ * variants were timed since the last one.
+ *
+ * @param abl The state
+ */
+static void box_cmd_ablate_schedule(
+    box_cmd_ablate_t *abl)
+{
+    const box_cmd_ablate_variant_t *variants = ecs_vec_first_t(
+        &abl->variants, box_cmd_ablate_variant_t);
+    int32_t count = ecs_vec_count(&abl->variants), r, v, since;
+    box_cmd_ablate_round_t *results;
+    ecs_vec_set_count_t(NULL, &abl->results, box_cmd_ablate_round_t, count * abl->rounds);
+    results = ecs_vec_first_t(&abl->results, box_cmd_ablate_round_t);
+    if (results) {
+        ecs_os_memset_n(results, 0, box_cmd_ablate_round_t, count * abl->rounds);
+    }
+
+    box_cmd_ablate_step(abl, -1, 0, false);
+    box_cmd_ablate_step(abl, -1, 0, true);
+    for (r = 0; r < abl->rounds; r ++) {
+        for (v = 0, since = 0; v < count; v ++) {
+            if (since && (since >= BOX_CMD_ABLATE_BASELINE_EVERY ||
+                variants[v].section != variants[v - 1].section))
+            {
+                box_cmd_ablate_step(abl, -1, r, true);
+                since = 0;
+            }
+
+            results[v * abl->rounds + r].before = ecs_vec_count(&abl->baselines) - 1;
+            box_cmd_ablate_step(abl, v, r, false);
+            since ++;
+        }
+
+        if (since) {
+            box_cmd_ablate_step(abl, -1, r, true);
+        }
+    }
+}
+
+/** Plan the variants of a run once, the sections in the order of the report, and schedule them.
  *
  * @param world The world
  * @param abl The state
@@ -825,27 +853,15 @@ static void box_cmd_ablate_plan(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    box_cmd_ablate_step_t *steps;
-    int32_t r, i, first, variant;
-    box_cmd_ablate_push(abl, -1, 0, BoxCmdAblateNone, BoxCmdAblateBool, 0, 0, "warmup", NULL);
-    ecs_vec_last_t(&abl->steps, box_cmd_ablate_step_t)->warmup = true;
-    box_cmd_ablate_baseline(abl);
-    for (r = 0; r < abl->rounds; r ++) {
-        first = ecs_vec_count(&abl->steps);
-        box_cmd_ablate_plan_surface(abl);
-        box_cmd_ablate_plan_lighting(world, abl);
-        box_cmd_ablate_plan_effects(world, abl);
-        box_cmd_ablate_plan_scene(world, abl);
-        steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
-        for (i = first, variant = 0; i < ecs_vec_count(&abl->steps); i ++) {
-            steps[i].round = r;
-            steps[i].variant = steps[i].section >= 0 ? variant ++ : -1;
-        }
-
-        abl->variants = variant;
-    }
-
-    box_cmd_ablate_link(abl);
+    box_cmd_ablate_plan_surface(abl);
+    box_cmd_ablate_plan_lighting(world, abl);
+    box_cmd_ablate_plan_effects(world, abl);
+    box_cmd_ablate_plan_bools(world, abl, ecs_id(Scene), NULL, "Scene");
+    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures), "shader_features.Extended",
+        "Extended");
+    box_cmd_ablate_plan_bools(world, abl, ecs_id(ShaderFeatures), "shader_features.Terrain",
+        "Terrain");
+    box_cmd_ablate_schedule(abl);
 }
 
 /** Check whether the frame rendered the scene as it settled: no blocking task such as a shader
@@ -906,7 +922,7 @@ static double box_cmd_ablate_median(
     return result;
 }
 
-/** Store what the frames of the step measured.
+/** Store what the frames of a step measured.
  *
  * @param world The world
  * @param abl The state
@@ -915,14 +931,17 @@ static double box_cmd_ablate_median(
 static void box_cmd_ablate_store(
     ecs_world_t *world,
     box_cmd_ablate_t *abl,
-    box_cmd_ablate_step_t *step)
+    const box_cmd_ablate_step_t *step)
 {
-    double *samples = ecs_vec_first_t(&abl->samples, double);
-    int32_t i, count = ecs_vec_count(&abl->samples);
-    step->frames = count;
-    step->median_ms = box_cmd_ablate_median(samples, count);
-    step->stalls = box_cmd_ablate_stalls(world) - abl->stalls;
-    step->done = true;
+    box_cmd_ablate_measure_t *m = box_cmd_ablate_measure(abl, step);
+    int32_t count = ecs_vec_count(&abl->samples);
+    if (m) {
+        m->frames = count;
+        m->median_ms = box_cmd_ablate_median(ecs_vec_first_t(&abl->samples, double), count);
+        m->stalls = box_cmd_ablate_stalls(world) - abl->stalls;
+        m->unsettled = abl->unsettled;
+        m->done = true;
+    }
 }
 
 /** Get the frames a step is timed over: those of the run, more for the warmup.
@@ -936,7 +955,7 @@ static int32_t box_cmd_ablate_frames(
     const box_cmd_ablate_step_t *step)
 {
     int32_t result = abl->frames;
-    if (step->warmup) {
+    if (step->variant < 0 && step->baseline < 0) {
         result = abl->frames * 2 > BOX_CMD_ABLATE_WARMUP ? abl->frames * 2 :
             BOX_CMD_ABLATE_WARMUP;
     }
@@ -953,7 +972,7 @@ static void box_cmd_ablate_next(
     ecs_world_t *world,
     box_cmd_ablate_t *abl)
 {
-    box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
+    const box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
     int32_t count = ecs_vec_count(&abl->steps);
     box_cmd_ablate_store(world, abl, &steps[abl->current]);
     abl->current ++;
@@ -963,7 +982,8 @@ static void box_cmd_ablate_next(
         abl->elapsed = box_app_wall_time() - abl->started;
         ecs_trace("ablate: done after %.0f s, run ablate for the report", abl->elapsed);
     } else {
-        box_cmd_ablate_apply(world, abl, &steps[abl->current - 1], &steps[abl->current]);
+        box_cmd_ablate_apply(world, abl, box_cmd_ablate_variant(abl, &steps[abl->current - 1]),
+            box_cmd_ablate_variant(abl, &steps[abl->current]));
         abl->phase = BoxCmdAblateSettle;
         abl->stable = 0;
         abl->waited = 0;
@@ -999,7 +1019,7 @@ static void BoxCmdAblate(
     box_cmd_ablate_t *abl = it->ctx;
     double now = box_app_wall_time();
     double interval = abl->mark > 0 ? (now - abl->mark) * 1000.0 : 0;
-    box_cmd_ablate_step_t *step;
+    const box_cmd_ablate_step_t *step;
     bool stable;
     abl->mark = now;
     if (abl->phase != BoxCmdAblateSettle && abl->phase != BoxCmdAblateMeasure) {
@@ -1019,7 +1039,7 @@ static void BoxCmdAblate(
     if (abl->phase == BoxCmdAblateSettle) {
         abl->stable = stable ? abl->stable + 1 : 0;
         if (abl->stable >= abl->settle || abl->waited >= BOX_CMD_ABLATE_TIMEOUT) {
-            step->unsettled = abl->stable < abl->settle;
+            abl->unsettled = abl->stable < abl->settle;
             abl->phase = BoxCmdAblateMeasure;
             abl->stalls = box_cmd_ablate_stalls(world);
             ecs_vec_clear(&abl->samples);
@@ -1193,7 +1213,7 @@ static char* box_cmd_ablate_start(
     app->unpaced = true;
     ecs_singleton_modified(world, App);
     if (abl->comps[BoxCmdAblateCompSurface].entity) {
-        box_cmd_ablate_write(world, abl, 2, NULL);
+        box_cmd_ablate_write(world, abl, BoxCmdAblateCompSurface, NULL);
     }
 
     abl->phase = BoxCmdAblateSettle;
@@ -1204,7 +1224,7 @@ static char* box_cmd_ablate_start(
     abl->started = box_app_wall_time();
     result = flecs_asprintf("ablate: started on %s, %d variants in %d rounds, %d steps of %d "
         "frames; run ablate for the progress and the report, ablate stop to stop\n",
-        box_cmd_ablate_name(world, view), abl->variants, abl->rounds,
+        box_cmd_ablate_name(world, view), ecs_vec_count(&abl->variants), abl->rounds,
         ecs_vec_count(&abl->steps), abl->frames);
 done:
     return result;
@@ -1222,10 +1242,12 @@ static char* box_cmd_ablate_progress(
 {
     const box_cmd_ablate_step_t *step = ecs_vec_get_t(
         &abl->steps, box_cmd_ablate_step_t, abl->current);
+    const box_cmd_ablate_variant_t *variant = box_cmd_ablate_variant(abl, step);
     const InProgressTask *tasks = ecs_singleton_get(world, InProgressTask);
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     ecs_strbuf_append(&buf, "ablate: step %d of %d, round %d of %d, %s: ", abl->current + 1,
-        ecs_vec_count(&abl->steps), step->round + 1, abl->rounds, step->label);
+        ecs_vec_count(&abl->steps), step->round + 1, abl->rounds,
+        variant ? variant->label : step->baseline >= 0 ? "baseline" : "warmup");
     if (abl->phase == BoxCmdAblateMeasure) {
         ecs_strbuf_append(&buf, "timing frame %d of %d", ecs_vec_count(&abl->samples),
             box_cmd_ablate_frames(abl, step));
@@ -1242,63 +1264,45 @@ static char* box_cmd_ablate_progress(
     return ecs_strbuf_get(&buf);
 }
 
-/** Get the baseline a variant is compared to: the mean of the baselines before and after it.
- *
- * @param steps The steps
- * @param step The variant
- * @return The median frame interval of the baseline in ms
- */
-static double box_cmd_ablate_base(
-    const box_cmd_ablate_step_t *steps,
-    const box_cmd_ablate_step_t *step)
-{
-    const box_cmd_ablate_step_t *before = &steps[step->before];
-    const box_cmd_ablate_step_t *after = &steps[step->after];
-    double result = before->median_ms;
-    if (after->done && after != before) {
-        result = (before->median_ms + after->median_ms) / 2;
-    }
-
-    return result;
-}
-
 /** Combine the rounds of every variant of a run.
  *
  * @param abl The state
- * @return One result per variant, abl->variants of them, which the caller frees
+ * @return One result per variant, which the caller frees
  */
 static box_cmd_ablate_result_t* box_cmd_ablate_results(
     const box_cmd_ablate_t *abl)
 {
-    const box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
-    int32_t i, v, count = ecs_vec_count(&abl->steps);
+    const box_cmd_ablate_round_t *rounds = ecs_vec_first_t(
+        &abl->results, box_cmd_ablate_round_t);
+    const box_cmd_ablate_measure_t *baselines = ecs_vec_first_t(
+        &abl->baselines, box_cmd_ablate_measure_t);
+    int32_t r, v, count = ecs_vec_count(&abl->variants);
     box_cmd_ablate_result_t *result = ecs_os_calloc_n(box_cmd_ablate_result_t,
-        abl->variants ? abl->variants : 1);
+        count ? count : 1);
     double m[BOX_CMD_ABLATE_ROUNDS_MAX], b[BOX_CMD_ABLATE_ROUNDS_MAX];
     double d[BOX_CMD_ABLATE_ROUNDS_MAX], n[BOX_CMD_ABLATE_ROUNDS_MAX];
-    for (v = 0; v < abl->variants; v ++) {
-        box_cmd_ablate_result_t *r = &result[v];
-        for (i = 0; i < count; i ++) {
-            const box_cmd_ablate_step_t *s = &steps[i];
-            if (s->variant != v || s->section < 0) {
+    for (v = 0; v < count; v ++) {
+        box_cmd_ablate_result_t *res = &result[v];
+        res->variant = ecs_vec_get_t(&abl->variants, box_cmd_ablate_variant_t, v);
+        for (r = 0; r < abl->rounds; r ++) {
+            const box_cmd_ablate_round_t *round = &rounds[v * abl->rounds + r];
+            int32_t k = res->rounds;
+            if (!round->measure.done) {
                 continue;
             }
 
-            r->step = r->step ? r->step : s;
-            if (s->done && r->rounds < BOX_CMD_ABLATE_ROUNDS_MAX) {
-                b[r->rounds] = box_cmd_ablate_base(steps, s);
-                m[r->rounds] = s->median_ms;
-                d[r->rounds] = s->median_ms - b[r->rounds];
-                n[r->rounds] = box_cmd_ablate_noise(steps, s, b[r->rounds]);
-                r->unsettled = r->unsettled || s->unsettled;
-                r->rounds ++;
-            }
+            b[k] = box_cmd_ablate_base(baselines, ecs_vec_count(&abl->baselines),
+                round->before, &n[k]);
+            m[k] = round->measure.median_ms;
+            d[k] = m[k] - b[k];
+            res->unsettled = res->unsettled || round->measure.unsettled;
+            res->rounds ++;
         }
 
-        r->median_ms = box_cmd_ablate_median(m, r->rounds);
-        r->base_ms = box_cmd_ablate_median(b, r->rounds);
-        r->delta_ms = box_cmd_ablate_median(d, r->rounds);
-        r->noise_ms = box_cmd_ablate_median(n, r->rounds);
+        res->median_ms = box_cmd_ablate_median(m, res->rounds);
+        res->base_ms = box_cmd_ablate_median(b, res->rounds);
+        res->delta_ms = box_cmd_ablate_median(d, res->rounds);
+        res->noise_ms = box_cmd_ablate_median(n, res->rounds);
     }
 
     return result;
@@ -1315,23 +1319,24 @@ static void box_cmd_ablate_header(
     const box_cmd_ablate_t *abl,
     ecs_strbuf_t *buf)
 {
-    const box_cmd_ablate_step_t *steps = ecs_vec_first_t(&abl->steps, box_cmd_ablate_step_t);
+    const box_cmd_ablate_measure_t *baselines = ecs_vec_first_t(
+        &abl->baselines, box_cmd_ablate_measure_t);
     const SurfaceStatus *ss = abl->comps[BoxCmdAblateCompSurface].entity ?
         ecs_get(world, abl->comps[BoxCmdAblateCompSurface].entity, SurfaceStatus) : NULL;
     double lo = 0, hi = 0, sum = 0, drift;
-    int32_t i, count = ecs_vec_count(&abl->steps), baselines = 0, stalls = 0, frames = 0;
+    int32_t i, count = ecs_vec_count(&abl->baselines), timed = 0, stalls = 0, frames = 0;
     for (i = 0; i < count; i ++) {
-        if (steps[i].section < 0 && steps[i].done && !steps[i].warmup) {
-            lo = baselines ? fmin(lo, steps[i].median_ms) : steps[i].median_ms;
-            hi = baselines ? fmax(hi, steps[i].median_ms) : steps[i].median_ms;
-            sum += steps[i].median_ms;
-            stalls += steps[i].stalls;
-            frames += steps[i].frames;
-            baselines ++;
+        if (baselines[i].done) {
+            lo = timed ? fmin(lo, baselines[i].median_ms) : baselines[i].median_ms;
+            hi = timed ? fmax(hi, baselines[i].median_ms) : baselines[i].median_ms;
+            sum += baselines[i].median_ms;
+            stalls += baselines[i].stalls;
+            frames += baselines[i].frames;
+            timed ++;
         }
     }
 
-    sum = baselines ? sum / baselines : 0;
+    sum = timed ? sum / timed : 0;
     drift = hi - lo;
     ecs_strbuf_append(buf, "ablate %s (camera %s)",
         box_cmd_ablate_name(world, abl->comps[BoxCmdAblateCompView].entity),
@@ -1344,7 +1349,7 @@ static void box_cmd_ablate_header(
     ecs_strbuf_append(buf, ", %d rounds of %d frames per step, uncapped without vsync, %.0f s\n",
         abl->rounds, abl->frames, abl->elapsed);
     ecs_strbuf_append(buf, "baseline %.2f ms (%.1f fps), mean of %d baselines from %.2f to "
-        "%.2f ms (%.1f%%)", sum, sum > 0 ? 1000.0 / sum : 0.0, baselines, lo, hi,
+        "%.2f ms (%.1f%%)", sum, sum > 0 ? 1000.0 / sum : 0.0, timed, lo, hi,
         sum > 0 ? 100.0 * drift / sum : 0.0);
     if (frames) {
         ecs_strbuf_append(buf, "; %.0f%% of their frames waited for the renderer (GPU bound)",
@@ -1365,9 +1370,9 @@ static void box_cmd_ablate_line(
     ecs_strbuf_t *buf,
     const box_cmd_ablate_result_t *r)
 {
-    int32_t indent = 2 + r->step->depth * 2;
+    int32_t indent = 2 + r->variant->depth * 2;
     int32_t width = BOX_CMD_ABLATE_LABEL_WIDTH - indent;
-    ecs_strbuf_append(buf, "%*s%-*s", indent, "", width, r->step->label);
+    ecs_strbuf_append(buf, "%*s%-*s", indent, "", width, r->variant->label);
     if (!r->rounds) {
         ecs_strbuf_appendstr(buf, "   not timed\n");
         goto done;
@@ -1383,8 +1388,8 @@ static void box_cmd_ablate_line(
         ecs_strbuf_appendstr(buf, "  unsettled");
     }
 
-    if (r->step->note[0]) {
-        ecs_strbuf_append(buf, "  (%s)", r->step->note);
+    if (r->variant->note[0]) {
+        ecs_strbuf_append(buf, "  (%s)", r->variant->note);
     }
 
     ecs_strbuf_appendch(buf, '\n');
@@ -1423,8 +1428,8 @@ static void box_cmd_ablate_rank(
 
         last = best->delta_ms;
         ecs_strbuf_append(buf, "  %2d. %-*s %6.2f ms  %s\n", n + 1,
-            BOX_CMD_ABLATE_LABEL_WIDTH - 6, best->step->label, -best->delta_ms,
-            box_cmd_ablate_sections[best->step->section]);
+            BOX_CMD_ABLATE_LABEL_WIDTH - 6, best->variant->label, -best->delta_ms,
+            box_cmd_ablate_sections[best->variant->section]);
     }
 
     if (!n) {
@@ -1443,7 +1448,7 @@ static char* box_cmd_ablate_report(
     const box_cmd_ablate_t *abl)
 {
     box_cmd_ablate_result_t *results = box_cmd_ablate_results(abl);
-    int32_t i, section = -1;
+    int32_t i, count = ecs_vec_count(&abl->variants), section = -1;
     ecs_strbuf_t buf = ECS_STRBUF_INIT;
     box_cmd_ablate_header(world, abl, &buf);
     if (abl->phase == BoxCmdAblateStopped) {
@@ -1451,9 +1456,9 @@ static char* box_cmd_ablate_report(
             ecs_vec_count(&abl->steps));
     }
 
-    for (i = 0; i < abl->variants; i ++) {
-        if (results[i].step->section != section) {
-            section = results[i].step->section;
+    for (i = 0; i < count; i ++) {
+        if (results[i].variant->section != section) {
+            section = results[i].variant->section;
             ecs_strbuf_append(&buf, "\n%-*s    median     delta\n", BOX_CMD_ABLATE_LABEL_WIDTH,
                 box_cmd_ablate_sections[section]);
         }
@@ -1461,7 +1466,7 @@ static char* box_cmd_ablate_report(
         box_cmd_ablate_line(&buf, &results[i]);
     }
 
-    box_cmd_ablate_rank(&buf, results, abl->variants);
+    box_cmd_ablate_rank(&buf, results, count);
     ecs_os_free(results);
 
     return ecs_strbuf_get(&buf);
@@ -1529,7 +1534,10 @@ void box_cmd_ablate_init(
         .ctx = abl
     };
     abl->world = world;
+    ecs_vec_init_t(NULL, &abl->variants, box_cmd_ablate_variant_t, 0);
     ecs_vec_init_t(NULL, &abl->steps, box_cmd_ablate_step_t, 0);
+    ecs_vec_init_t(NULL, &abl->results, box_cmd_ablate_round_t, 0);
+    ecs_vec_init_t(NULL, &abl->baselines, box_cmd_ablate_measure_t, 0);
     ecs_vec_init_t(NULL, &abl->samples, double, 0);
 
     ecs_system(world, {
