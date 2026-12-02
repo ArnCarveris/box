@@ -206,9 +206,7 @@ typedef struct box_textures_t {
                                  *   char* path of a deleted one or 0; the update generates them
                                  *   and their derived textures */
     ecs_query_t *gen_query;     /**< Entities with a TextureGen */
-    ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
-    ecs_map_t node_components;  /**< Component id to box_texture_node_kind_t*, the kind of the
-                                 *   nodes with the component */
+    box_graph_kinds_t node_kinds; /**< box_texture_node_kind_t, the node kinds */
     ecs_vec_t graph_queued;     /**< ecs_entity_t, textures with a compiled graph to send */
     ecs_vec_t graph_released;   /**< uint32_t, handles of sent graphs to destroy */
     ecs_vec_t reload;           /**< ecs_entity_t, textures to load at the next graph build,

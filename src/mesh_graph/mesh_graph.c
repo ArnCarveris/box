@@ -29,21 +29,14 @@ box_mg_kind_t* box_mesh_kind(
     const box_mesh_graphs_t *g,
     int32_t id)
 {
-    box_mg_kind_t *result = NULL;
-    if (g && id > 0 && id <= ecs_vec_count(&g->kinds)) {
-        result = *ecs_vec_get_t(&g->kinds, box_mg_kind_t*, id - 1);
-    }
-
-    return result;
+    return g ? box_graph_kind(&g->kinds, id) : NULL;
 }
 
 box_mg_kind_t* box_mesh_kind_of(
     const box_mesh_graphs_t *g,
     ecs_entity_t component)
 {
-    ecs_map_val_t *id = ecs_map_get(&g->kind_index, component);
-
-    return id ? box_mesh_kind(g, (int32_t)*id) : NULL;
+    return box_graph_kind_of(&g->kinds, component);
 }
 
 box_mg_record_t* box_mesh_graph_record(
@@ -126,11 +119,12 @@ done:
 
 /** Free what a kind owns.
  *
- * @param kind The kind
+ * @param ptr The kind, a box_mg_kind_t
  */
 static void box_mesh_kind_fini(
-    box_mg_kind_t *kind)
+    void *ptr)
 {
+    box_mg_kind_t *kind = ptr;
     int32_t i;
     for (i = 0; i < kind->input_count; i ++) {
         ecs_os_free(ECS_CONST_CAST(char*, kind->inputs[i].name));
@@ -298,14 +292,13 @@ int32_t box_mesh_node_register(
     const box_mesh_node_desc_t *desc)
 {
     box_mesh_graphs_t *g = box_mesh_graphs_get(world);
-    box_mg_kind_t *kind = NULL, *existing = NULL;
+    box_mg_kind_t *kind = NULL;
     int32_t result = 0;
     if (!g || !desc || !desc->component) {
         ecs_err("box_mesh_node_register: invalid node kind description");
         goto done;
     }
 
-    existing = box_mesh_kind_of(g, desc->component);
     kind = ecs_os_calloc_t(box_mg_kind_t);
     if (box_mesh_kind_fill(world, kind, desc)) {
         char *name = ecs_get_path(world, desc->component);
@@ -317,25 +310,9 @@ int32_t box_mesh_node_register(
         goto done;
     }
 
-    if (existing) {
-        kind->id = existing->id;
-        box_mesh_kind_fini(existing);
-        *existing = *kind;
-        ecs_os_free(kind);
-        kind = existing;
-    } else {
-        kind->id = ecs_vec_count(&g->kinds) + 1;
-        *ecs_vec_append_t(NULL, &g->kinds, box_mg_kind_t*) = kind;
-        ecs_map_insert(&g->kind_index, desc->component, (ecs_map_val_t)kind->id);
-        ecs_observer(world, {
-            .query.terms = {{ .id = desc->component }},
-            .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
-            .events = { EcsOnSet, EcsOnRemove },
-            .callback = BoxMeshNodeChanged
-        });
-    }
-
-    result = kind->id;
+    kind = box_graph_kind_put(world, &g->kinds, desc->component, kind,
+        ECS_SIZEOF(box_mg_kind_t), BoxMeshNodeChanged, &result);
+    kind->id = result;
     box_mesh_kind_reflect(world, kind);
     box_mesh_graphs_touch(world, g, 0);
 done:
@@ -696,15 +673,7 @@ static void box_mesh_graphs_fini(
     void *ctx)
 {
     box_mesh_graphs_t *g = ctx;
-    int32_t i, count = ecs_vec_count(&g->kinds);
-    for (i = 0; i < count; i ++) {
-        box_mg_kind_t *kind = *ecs_vec_get_t(&g->kinds, box_mg_kind_t*, i);
-        box_mesh_kind_fini(kind);
-        ecs_os_free(kind);
-    }
-
-    ecs_vec_fini_t(NULL, &g->kinds, box_mg_kind_t*);
-    ecs_map_fini(&g->kind_index);
+    box_graph_kinds_fini(&g->kinds);
     ecs_map_iter_t it = ecs_map_iter(&g->outputs);
     while (ecs_map_next(&it)) {
         box_mg_output_t *out = ecs_map_ptr(&it);
@@ -865,8 +834,7 @@ void BoxMeshImport(
     ECS_COMPONENT_DEFINE(world, MeshGraphRegistry);
     box_state_hooks(world, MeshGraphRegistry, box_mesh_graphs_fini);
     box_mesh_graphs_t *g = ecs_os_calloc_t(box_mesh_graphs_t);
-    ecs_vec_init_t(NULL, &g->kinds, box_mg_kind_t*, 0);
-    ecs_map_init(&g->kind_index, NULL);
+    box_graph_kinds_init(&g->kinds, box_mesh_kind_fini);
     ecs_map_init(&g->outputs, NULL);
     box_graph_reach_init(&g->reach);
     ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);

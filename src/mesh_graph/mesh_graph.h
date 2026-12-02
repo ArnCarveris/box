@@ -117,8 +117,7 @@ extern ECS_COMPONENT_DECLARE(MeshGraphRecord);
 
 /** The state of the mesh graphs of a world */
 typedef struct box_mesh_graphs_t {
-    ecs_vec_t kinds;             /**< box_mg_kind_t*, by id - 1 */
-    ecs_map_t kind_index;        /**< Component to kind id */
+    box_graph_kinds_t kinds;     /**< box_mg_kind_t, the node kinds */
     ecs_map_t outputs;           /**< Output node to box_mg_output_t* */
     box_graph_reach_t reach;     /**< The entities the records reached, to the records */
     ecs_vec_t dirty;             /**< ecs_entity_t, the records the next build builds */

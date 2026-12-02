@@ -75,12 +75,7 @@ box_texture_node_kind_t* box_texture_node_kind(
     const box_textures_t *t,
     int32_t id)
 {
-    box_texture_node_kind_t *result = NULL;
-    if (t && id > 0 && id <= ecs_vec_count(&t->node_kinds)) {
-        result = *ecs_vec_get_t(&t->node_kinds, box_texture_node_kind_t*, id - 1);
-    }
-
-    return result;
+    return t ? box_graph_kind(&t->node_kinds, id) : NULL;
 }
 
 const char* box_texture_node_kind_source(
@@ -120,8 +115,7 @@ void box_texture_node_kind_reload(
     box_textures_t *t,
     ecs_entity_t component)
 {
-    box_texture_node_kind_t *kind = ecs_map_get_deref(&t->node_components,
-        box_texture_node_kind_t, component);
+    box_texture_node_kind_t *kind = box_graph_kind_of(&t->node_kinds, component);
     if (kind && kind->file) {
         box_file_watch_clear(world, t->watch, component);
         ecs_os_free(kind->source);
@@ -133,11 +127,12 @@ void box_texture_node_kind_reload(
 
 /** Free the strings a node kind owns.
  *
- * @param kind The kind
+ * @param ptr The kind, a box_texture_node_kind_t
  */
 static void box_texture_node_kind_strings_free(
-    box_texture_node_kind_t *kind)
+    void *ptr)
 {
+    box_texture_node_kind_t *kind = ptr;
     int32_t i;
     for (i = 0; i < kind->input_count; i ++) {
         ecs_os_free(ECS_CONST_CAST(char*, kind->inputs[i].name));
@@ -191,16 +186,7 @@ void box_texture_graph_clear(
 void box_texture_graphs_fini(
     box_textures_t *t)
 {
-    int32_t i, count = ecs_vec_count(&t->node_kinds);
-    for (i = 0; i < count; i ++) {
-        box_texture_node_kind_t *kind = *ecs_vec_get_t(
-            &t->node_kinds, box_texture_node_kind_t*, i);
-        box_texture_node_kind_strings_free(kind);
-        ecs_os_free(kind);
-    }
-
-    ecs_vec_fini_t(NULL, &t->node_kinds, box_texture_node_kind_t*);
-    ecs_map_fini(&t->node_components);
+    box_graph_kinds_fini(&t->node_kinds);
     ecs_vec_fini_t(NULL, &t->graph_queued, ecs_entity_t);
     ecs_vec_fini_t(NULL, &t->graph_released, uint32_t);
     ecs_vec_fini_t(NULL, &t->reload, ecs_entity_t);
@@ -501,16 +487,13 @@ int32_t box_texture_node_register(
     const box_texture_node_desc_t *desc)
 {
     box_textures_t *t = box_textures_get(world);
-    box_texture_node_kind_t *kind = NULL, *existing = NULL;
-    int32_t result = 0, i, count;
+    box_texture_node_kind_t *kind = NULL;
+    int32_t result = 0;
     if (!t || !desc || !desc->component || !desc->function || (!desc->source && !desc->file)) {
         ecs_err("box_texture_node_register: invalid node kind description");
         goto done;
     }
 
-    count = ecs_vec_count(&t->node_kinds);
-    existing = ecs_map_get_deref(&t->node_components, box_texture_node_kind_t,
-        desc->component);
     kind = ecs_os_calloc_t(box_texture_node_kind_t);
     if (box_texture_node_kind_fill(kind, desc)) {
         char *name = ecs_get_path(world, desc->component);
@@ -523,25 +506,10 @@ int32_t box_texture_node_register(
         goto done;
     }
 
-    if (existing) {
-        kind->id = existing->id;
-        box_texture_node_kind_strings_free(existing);
-        *existing = *kind;
-        ecs_os_free(kind);
-        kind = existing;
-    } else {
-        kind->id = count + 1;
-        *ecs_vec_append_t(NULL, &t->node_kinds, box_texture_node_kind_t*) = kind;
-        ecs_map_insert_ptr(&t->node_components, desc->component, kind);
-        ecs_observer(world, {
-            .query.terms = {{ .id = desc->component }},
-            .events = { EcsOnSet, EcsOnRemove },
-            .callback = BoxTextureNodeChanged
-        });
-    }
-
+    kind = box_graph_kind_put(world, &t->node_kinds, desc->component, kind,
+        ECS_SIZEOF(box_texture_node_kind_t), BoxTextureNodeChanged, &result);
+    kind->id = result;
     kind->sent = false;
-    result = kind->id;
     box_texture_node_kind_reflect(world, kind);
     box_texture_graphs_touch(t, 0);
 done:
@@ -649,8 +617,7 @@ static void box_texture_graph_kinds_of(
             continue;
         }
 
-        box_texture_node_kind_t *kind = ecs_map_get_deref(&b->t->node_components,
-            box_texture_node_kind_t, id);
+        box_texture_node_kind_t *kind = box_graph_kind_of(&b->t->node_kinds, id);
         if (kind && kind != *result) {
             *result = *result ? *result : kind;
             (*count) ++;
@@ -1627,8 +1594,7 @@ void box_texture_graphs_init(
     ecs_world_t *world,
     box_textures_t *t)
 {
-    ecs_vec_init_t(NULL, &t->node_kinds, box_texture_node_kind_t*, 0);
-    ecs_map_init(&t->node_components, NULL);
+    box_graph_kinds_init(&t->node_kinds, box_texture_node_kind_strings_free);
     ecs_vec_init_t(NULL, &t->graph_queued, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &t->graph_released, uint32_t, 0);
     ecs_vec_init_t(NULL, &t->reload, ecs_entity_t, 0);

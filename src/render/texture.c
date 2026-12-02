@@ -195,7 +195,7 @@ static void box_render_texture_kinds_send(
     box_render_packet_t *p,
     box_textures_t *t)
 {
-    int32_t id, i, count = ecs_vec_count(&t->node_kinds);
+    int32_t id, i, count = box_graph_kinds_count(&t->node_kinds);
     for (id = 1; id <= count; id ++) {
         box_texture_node_kind_t *kind = box_texture_node_kind(t, id);
         if (kind->sent) {
@@ -643,7 +643,7 @@ bool box_render_texture_graph_reads_take(
 static void box_render_texture_graphs_requeue(
     box_textures_t *t)
 {
-    int32_t id, count = ecs_vec_count(&t->node_kinds);
+    int32_t id, count = box_graph_kinds_count(&t->node_kinds);
     for (id = 1; id <= count; id ++) {
         box_texture_node_kind(t, id)->sent = false;
     }
