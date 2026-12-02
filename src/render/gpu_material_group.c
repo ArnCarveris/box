@@ -557,43 +557,6 @@ static bool box_gpu_binding_binds(
     return result;
 }
 
-/** Release the bind groups of a binding.
- *
- * @param gpu The backend
- * @param e The binding
- */
-static void box_gpu_binding_release(
-    box_gpu_t *gpu,
-    box_gpu_binding_t *e)
-{
-    if (e->group || e->self) {
-        gpu->forward_stamp ++;
-    }
-
-    BOX_GPU_RELEASE(e->group, wgpuBindGroupRelease);
-    BOX_GPU_RELEASE(e->self, wgpuBindGroupRelease);
-    e->self_target = 0;
-}
-
-/** Check whether a binding binds a texture handle.
- *
- * @param e The binding
- * @param handle The texture handle
- * @return Whether one of its layers or its foam texture has the handle
- */
-static bool box_gpu_binding_binds(
-    const box_gpu_binding_t *e,
-    uint32_t handle)
-{
-    int32_t i;
-    bool result = e->desc.foam == handle;
-    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        result |= e->desc.textures[i] == handle;
-    }
-
-    return result;
-}
-
 void box_gpu_materials_forget(
     box_gpu_t *gpu,
     uint32_t handle)
