@@ -404,7 +404,7 @@ static inline void box_gpu_api_copy_buffer(
 /** Color format of offscreen targets */
 #define BOX_GPU_OFFSCREEN_FORMAT (WGPUTextureFormat_RGBA8UnormSrgb)
 
-/** Color formats the blit pipeline is created for, at most */
+/** Color formats the particle and grass draw pipelines are created for, at most */
 #define BOX_GPU_BLIT_FORMATS (8)
 
 /** Format of sampled textures, which albedo and emissive layers read through an sRGB view */
@@ -537,6 +537,58 @@ typedef struct box_gpu_planar_t box_gpu_planar_t;
 
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
+
+/** Most compute pipelines of a box_gpu_compute_set_t */
+#define BOX_GPU_COMPUTE_SET_MAX (8)
+
+/** The pipeline layout and entry point of a compute pipeline of a set */
+typedef struct box_gpu_compute_entry_t {
+    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    const char *entry;              /**< Entry point in the module of the shader of the set */
+} box_gpu_compute_entry_t;
+
+/** The compute pipelines of entry points of one shader, made again when the shader is
+ * recompiled (box_gpu_compute_set_update) */
+typedef struct box_gpu_compute_set_t {
+    int32_t revision;               /**< Revision of the shader the pipelines were made with */
+    WGPUComputePipeline pipelines[BOX_GPU_COMPUTE_SET_MAX]; /**< Pipeline of each entry, NULL
+                                     *   until the first ones exist */
+} box_gpu_compute_set_t;
+
+/** A render pipeline of a shader, made again when the shader is recompiled
+ * (box_gpu_render_stage) */
+typedef struct box_gpu_render_stage_t {
+    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until the first one exists */
+    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+} box_gpu_render_stage_t;
+
+/** The render pipelines of variants and color formats of a shader */
+typedef struct box_gpu_pipeline_set_t {
+    ecs_map_t stages;               /**< Variant << 32 | format to box_gpu_render_stage_t */
+} box_gpu_pipeline_set_t;
+
+/** A render pipeline that draws one triangle list into one color target */
+typedef struct box_gpu_pass_desc_t {
+    uint32_t shader;                /**< Handle of the shader */
+    WGPUPipelineLayout layout;      /**< Pipeline layout */
+    const char *vertex;             /**< Vertex entry point, NULL for vs */
+    const char *fragment;           /**< Fragment entry point, NULL for fs */
+    WGPUTextureFormat format;       /**< Format of the color target */
+    const WGPUBlendState *blend;    /**< Blend of the color target, NULL to replace it */
+    WGPUCompareFunction depth;      /**< Test against a depth target it does not write,
+                                     *   Undefined without a depth target */
+    WGPUCullMode cull;              /**< Faces culled */
+} box_gpu_pass_desc_t;
+
+/** A fullscreen triangle drawn into one color target (box_gpu_fullscreen_pass) */
+typedef struct box_gpu_fullscreen_t {
+    WGPUTextureView view;           /**< The color target */
+    WGPULoadOp load;                /**< What happens to the target first, Clear clears it to 0 */
+    WGPURenderPipeline pipeline;    /**< The pipeline */
+    WGPUBindGroup group;            /**< Bind group 0 */
+    const WGPUColor *constant;      /**< Blend constant, NULL for none */
+    const char *label;              /**< Label of the pass, a string that outlives the backend */
+} box_gpu_fullscreen_t;
 
 /** A bind group kept across packets, made again when its layout or one of its entries changes */
 typedef struct box_gpu_group_t {
@@ -1662,12 +1714,6 @@ typedef struct box_gpu_planet_light_t {
 #define BOX_GPU_PLANET_LIGHTS_SIZE \
     ((uint64_t)BOX_RENDER_PLANET_LIGHT_MAX * sizeof(box_gpu_planet_light_t))
 
-/** Pipeline of the blit or the forward pass for one color format */
-typedef struct box_gpu_blit_t {
-    WGPUTextureFormat format;       /**< Format of the color target */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
-} box_gpu_blit_t;
-
 /** Uniforms of a probe volume, as in Volume of etc/shaders/mesh.wgsl */
 typedef struct box_gpu_volume_uniforms_t {
     float origin[4];                /**< First probe, w is the spacing */
@@ -1783,8 +1829,7 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout blit_layout; /**< Bind group layout of the blit */
     WGPUPipelineLayout blit_pipeline_layout; /**< Pipeline layout of the blit */
     WGPUSampler sampler;            /**< Linear sampler of the blit */
-    box_gpu_blit_t blits[BOX_GPU_BLIT_FORMATS]; /**< Blit pipelines by format */
-    int32_t blit_count;             /**< Blit pipelines created */
+    box_gpu_pipeline_set_t blits;   /**< Blit pipeline per color format */
     WGPUBindGroupLayout view_layout; /**< Bind group layout of the view uniforms */
     WGPUBindGroupLayout material_layout; /**< Bind group layout of the texture layers */
     WGPUBuffer draw_kinds;          /**< DrawKind of mesh.wgsl of every kind, a
@@ -1890,8 +1935,7 @@ typedef struct box_gpu_t {
     int32_t view_capacity;          /**< Views the view buffer holds */
     WGPUBindGroupLayout cluster_layout; /**< Bind group layout of the cluster pass */
     WGPUPipelineLayout cluster_pipeline_layout; /**< Pipeline layout of the cluster pass */
-    WGPUComputePipeline cluster;    /**< Cluster pipeline, NULL until the shader exists */
-    int32_t cluster_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t cluster;  /**< Cluster pipeline */
     ecs_map_t clusters;             /**< View and target key to box_gpu_cluster_t */
     uint64_t cluster_entries;       /**< Index entries of the cluster buffers alive */
     WGPUBuffer no_lights;           /**< Light buffer of a view whose light buffer is missing */
@@ -1978,12 +2022,10 @@ typedef struct box_gpu_t {
     box_gpu_cull_t cull;            /**< Cull pass state */
     WGPUBindGroupLayout scatter_layout; /**< Bind group layout of the scatter pass */
     WGPUPipelineLayout scatter_pipeline_layout; /**< Pipeline layout of the scatter pass */
-    WGPUComputePipeline scatter;    /**< Scatter pipeline, NULL until the shader exists */
-    int32_t scatter_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t scatter;  /**< Scatter pipeline */
     WGPUBindGroupLayout compose_layout; /**< Bind group layout of the compose pass */
     WGPUPipelineLayout compose_pipeline_layout; /**< Pipeline layout of the compose pass */
-    WGPUComputePipeline compose;    /**< Compose pipeline, NULL until the shader exists */
-    int32_t compose_revision;       /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t compose;  /**< Compose pipeline */
     WGPUBuffer compose_sink;        /**< One writable record, the frame output of the compose of
                                      *   a mover page without the frame stream */
     ecs_map_t meshes;               /**< Handle to box_gpu_mesh_t */

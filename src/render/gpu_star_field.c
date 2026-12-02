@@ -36,9 +36,7 @@ typedef struct box_gpu_star_uniforms_t {
 struct box_gpu_star_fields_t {
     WGPUBindGroupLayout layout;     /**< Uniform of a draw */
     WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
-    ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline that draws into
-                                     *   it */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
+    box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
     WGPUBuffer buffer;              /**< Uniforms of the draws of the packet */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
@@ -58,24 +56,7 @@ void box_gpu_star_fields_init(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = groups
         });
-    ecs_map_init(&f->pipelines, NULL);
     gpu->star_fields = f;
-}
-
-/** Release the pipelines of every format.
- *
- * @param f The star field state
- */
-static void box_gpu_star_pipelines_free(
-    box_gpu_star_fields_t *f)
-{
-    ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
-    while (ecs_map_next(&it)) {
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_map_clear(&f->pipelines);
 }
 
 void box_gpu_star_fields_fini(
@@ -86,8 +67,7 @@ void box_gpu_star_fields_fini(
         goto done;
     }
 
-    box_gpu_star_pipelines_free(f);
-    ecs_map_fini(&f->pipelines);
+    box_gpu_pipeline_set_fini(&f->pipelines);
     BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
     wgpuPipelineLayoutRelease(f->pipeline_layout);
@@ -122,76 +102,14 @@ static WGPURenderPipeline box_gpu_star_pipeline(
     WGPUTextureFormat format)
 {
     box_gpu_star_fields_t *f = gpu->star_fields;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_STAR_FIELD);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    if (!shader || !shader->module) {
-        goto done;
-    }
 
-    if (f->revision != shader->revision) {
-        box_gpu_star_pipelines_free(f);
-        f->revision = shader->revision;
-    }
-
-    cached = ecs_map_get(&f->pipelines, (ecs_map_key_t)format);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_One
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_Zero,
-            .dstFactor = WGPUBlendFactor_One
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_GreaterEqual,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+    return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_STAR_FIELD,
         .layout = f->pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .format = format,
+        .blend = &box_gpu_blend_add,
+        .depth = WGPUCompareFunction_GreaterEqual
     });
-    if (result) {
-        *ecs_map_ensure(&f->pipelines, (ecs_map_key_t)format) = (ecs_map_val_t)(uintptr_t)result;
-    }
-
-done:
-    return result;
 }
 
 bool box_gpu_star_fields_ready(

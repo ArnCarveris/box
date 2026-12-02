@@ -222,7 +222,7 @@ void box_gpu_light_fini(
     }
 
     ecs_map_fini(&gpu->clusters);
-    BOX_GPU_RELEASE(gpu->cluster, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&gpu->cluster);
     BOX_GPU_RELEASE(gpu->no_lights, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_clips, wgpuBufferRelease);
     BOX_GPU_RELEASE(gpu->no_probes, wgpuBufferRelease);
@@ -555,31 +555,11 @@ WGPUBuffer box_gpu_cluster_buffer(
 static WGPUComputePipeline box_gpu_cluster_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_CLUSTER);
-    if (!s || !s->module) {
-        goto done;
-    }
+    box_gpu_compute_set_t *set = &gpu->cluster;
+    box_gpu_compute_entry_t entry = { gpu->cluster_pipeline_layout, "main" };
 
-    if (gpu->cluster && gpu->cluster_revision == s->revision) {
-        goto done;
-    }
-
-    WGPUComputePipelineDescriptor desc = {
-        .layout = gpu->cluster_pipeline_layout,
-        .compute = {
-            .module = s->module,
-            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-        }
-    };
-    WGPUComputePipeline *current = &gpu->cluster;
-    WGPUComputePipeline next = box_gpu_compute_pipeline(gpu, &desc);
-    if (box_gpu_compute_pipelines_swap(&current, &next, 1)) {
-        gpu->cluster_revision = s->revision;
-    }
-
-done:
-    return s && s->module ? gpu->cluster : NULL;
+    return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_CLUSTER, &entry, 1)
+        ? set->pipelines[0] : NULL;
 }
 
 void box_gpu_cookie_uniforms(

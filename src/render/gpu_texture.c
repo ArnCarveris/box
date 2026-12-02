@@ -504,23 +504,13 @@ void box_gpu_texture_blit(
         .entries = entries
     };
     WGPUBindGroup group = wgpuDeviceCreateBindGroup(gpu->device, &group_desc);
-    WGPURenderPassColorAttachment attachment = {
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
         .view = dst,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Clear,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassDescriptor pass_desc = {
-        .colorAttachmentCount = 1,
-        .colorAttachments = &attachment
-    };
-    WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder, &pass_desc,
-        "texture mips");
-    wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 0, NULL);
-    wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(pass);
-    wgpuRenderPassEncoderRelease(pass);
+        .load = WGPULoadOp_Clear,
+        .pipeline = pipeline,
+        .group = group,
+        .label = "texture mips"
+    });
     wgpuBindGroupRelease(group);
 }
 

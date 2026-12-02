@@ -64,7 +64,7 @@ void box_gpu_compose_init(
 void box_gpu_compose_fini(
     box_gpu_t *gpu)
 {
-    BOX_GPU_RELEASE(gpu->compose, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&gpu->compose);
     BOX_GPU_RELEASE(gpu->compose_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->compose_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->compose_sink, wgpuBufferRelease);
@@ -79,31 +79,11 @@ void box_gpu_compose_fini(
 static WGPUComputePipeline box_gpu_compose_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_COMPOSE);
-    if (!s || !s->module) {
-        goto done;
-    }
+    box_gpu_compute_set_t *set = &gpu->compose;
+    box_gpu_compute_entry_t entry = { gpu->compose_pipeline_layout, "main" };
 
-    if (gpu->compose && gpu->compose_revision == s->revision) {
-        goto done;
-    }
-
-    WGPUComputePipelineDescriptor desc = {
-        .layout = gpu->compose_pipeline_layout,
-        .compute = {
-            .module = s->module,
-            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-        }
-    };
-    WGPUComputePipeline *current = &gpu->compose;
-    WGPUComputePipeline next = box_gpu_compute_pipeline(gpu, &desc);
-    if (box_gpu_compute_pipelines_swap(&current, &next, 1)) {
-        gpu->compose_revision = s->revision;
-    }
-
-done:
-    return s && s->module ? gpu->compose : NULL;
+    return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_COMPOSE, &entry, 1)
+        ? set->pipelines[0] : NULL;
 }
 
 /** Make the buffer of the world records of a stream of a mover page, the size of the stream.

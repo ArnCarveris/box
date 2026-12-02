@@ -45,7 +45,7 @@ void box_gpu_scatter_init(
 void box_gpu_scatter_fini(
     box_gpu_t *gpu)
 {
-    BOX_GPU_RELEASE(gpu->scatter, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&gpu->scatter);
     BOX_GPU_RELEASE(gpu->scatter_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->scatter_layout, wgpuBindGroupLayoutRelease);
 }
@@ -59,31 +59,11 @@ void box_gpu_scatter_fini(
 static WGPUComputePipeline box_gpu_scatter_pipeline(
     box_gpu_t *gpu)
 {
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_SCATTER);
-    if (!s || !s->module) {
-        goto done;
-    }
+    box_gpu_compute_set_t *set = &gpu->scatter;
+    box_gpu_compute_entry_t entry = { gpu->scatter_pipeline_layout, "main" };
 
-    if (gpu->scatter && gpu->scatter_revision == s->revision) {
-        goto done;
-    }
-
-    WGPUComputePipelineDescriptor desc = {
-        .layout = gpu->scatter_pipeline_layout,
-        .compute = {
-            .module = s->module,
-            .entryPoint = { .data = "main", .length = WGPU_STRLEN }
-        }
-    };
-    WGPUComputePipeline *current = &gpu->scatter;
-    WGPUComputePipeline next = box_gpu_compute_pipeline(gpu, &desc);
-    if (box_gpu_compute_pipelines_swap(&current, &next, 1)) {
-        gpu->scatter_revision = s->revision;
-    }
-
-done:
-    return s && s->module ? gpu->scatter : NULL;
+    return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_SCATTER, &entry, 1)
+        ? set->pipelines[0] : NULL;
 }
 
 /** Record the dispatch of one scatter.

@@ -144,9 +144,7 @@ static void box_gpu_shader_install(
     slot->installed = revision;
     ecs_os_free(slot->label);
     slot->label = ecs_os_strdup(label);
-    if (handle == BOX_RENDER_SHADER_BLIT) {
-        box_gpu_blit_reset(gpu);
-    } else if (box_render_is_mesh(handle) || box_render_is_mesh_layers(handle) ||
+    if (box_render_is_mesh(handle) || box_render_is_mesh_layers(handle) ||
         handle == BOX_RENDER_SHADER_SHAPE2D)
     {
         box_gpu_forward_reset(gpu, true);
@@ -473,7 +471,7 @@ static void box_gpu_shader_release(
     }
 
     if (handle == BOX_RENDER_SHADER_BLIT) {
-        box_gpu_blit_reset(gpu);
+        box_gpu_pipeline_set_fini(&gpu->blits);
     } else if (box_render_is_mesh(handle) || box_render_is_mesh_layers(handle) ||
         handle == BOX_RENDER_SHADER_SHAPE2D)
     {
@@ -570,19 +568,6 @@ void box_gpu_shader_fini(
     }
 
     ecs_map_clear(&gpu->shaders);
-}
-
-void box_gpu_blit_reset(
-    box_gpu_t *gpu)
-{
-    int32_t i;
-    for (i = 0; i < gpu->blit_count; i ++) {
-        BOX_GPU_RELEASE(gpu->blits[i].pipeline, wgpuRenderPipelineRelease);
-
-        gpu->blits[i].pipeline = NULL;
-    }
-
-    gpu->blit_count = 0;
 }
 
 #endif

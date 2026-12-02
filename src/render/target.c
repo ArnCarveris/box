@@ -25,51 +25,11 @@ WGPURenderPipeline box_gpu_blit_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format)
 {
-    WGPURenderPipeline result = NULL;
-    WGPUShaderModule shader = box_gpu_shader_get(gpu, BOX_RENDER_SHADER_BLIT);
-    int32_t i;
-    for (i = 0; i < gpu->blit_count; i ++) {
-        if (gpu->blits[i].format == format) {
-            result = gpu->blits[i].pipeline;
-            goto done;
-        }
-    }
-
-    if (!shader) {
-        goto done;
-    }
-
-    if (gpu->blit_count == BOX_GPU_BLIT_FORMATS) {
-        ecs_err("too many target formats for the blit pipeline");
-        goto done;
-    }
-
-    WGPUColorTargetState target = { .format = format, .writeMask = WGPUColorWriteMask_All };
-    WGPUFragmentState fragment = {
-        .module = shader,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPURenderPipelineDescriptor desc = {
+    return box_gpu_pipeline_set_get(gpu, &gpu->blits, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_BLIT,
         .layout = gpu->blit_pipeline_layout,
-        .vertex = {
-            .module = shader,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
-    result = box_gpu_render_pipeline(gpu, &desc);
-    if (result) {
-        gpu->blits[gpu->blit_count].format = format;
-        gpu->blits[gpu->blit_count].pipeline = result;
-        gpu->blit_count ++;
-    }
-
-done:
-    return result;
+        .format = format
+    });
 }
 
 /** Create a 2D color texture.

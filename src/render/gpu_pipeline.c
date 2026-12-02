@@ -1116,6 +1116,181 @@ bool box_gpu_compute_pipelines_swap(
     return result;
 }
 
+const WGPUBlendState box_gpu_blend_over = {
+    .color = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_One,
+        .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
+    },
+    .alpha = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_One,
+        .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
+    }
+};
+
+const WGPUBlendState box_gpu_blend_add = {
+    .color = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_One,
+        .dstFactor = WGPUBlendFactor_One
+    },
+    .alpha = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_Zero,
+        .dstFactor = WGPUBlendFactor_One
+    }
+};
+
+const WGPUBlendState box_gpu_blend_scatter = {
+    .color = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_One,
+        .dstFactor = WGPUBlendFactor_SrcAlpha
+    },
+    .alpha = {
+        .operation = WGPUBlendOperation_Add,
+        .srcFactor = WGPUBlendFactor_Zero,
+        .dstFactor = WGPUBlendFactor_One
+    }
+};
+
+WGPURenderPipeline box_gpu_render_stage(
+    box_gpu_t *gpu,
+    box_gpu_render_stage_t *stage,
+    const box_gpu_pass_desc_t *desc)
+{
+    const box_gpu_shader_t *s = ecs_map_get_deref(
+        &gpu->shaders, box_gpu_shader_t, desc->shader);
+    if (!s || !s->module || (stage->pipeline && stage->revision == s->revision)) {
+        goto done;
+    }
+
+    WGPUColorTargetState target = {
+        .format = desc->format,
+        .blend = desc->blend,
+        .writeMask = WGPUColorWriteMask_All
+    };
+    WGPUFragmentState fragment = {
+        .module = s->module,
+        .entryPoint = { .data = desc->fragment ? desc->fragment : "fs", .length = WGPU_STRLEN },
+        .targetCount = 1,
+        .targets = &target
+    };
+    WGPUDepthStencilState depth = {
+        .format = BOX_GPU_DEPTH_FORMAT,
+        .depthWriteEnabled = WGPUOptionalBool_False,
+        .depthCompare = desc->depth,
+        .stencilFront = { .compare = WGPUCompareFunction_Always },
+        .stencilBack = { .compare = WGPUCompareFunction_Always }
+    };
+    WGPURenderPipeline *current = &stage->pipeline;
+    WGPURenderPipeline next = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+        .layout = desc->layout,
+        .vertex = {
+            .module = s->module,
+            .entryPoint = { .data = desc->vertex ? desc->vertex : "vs", .length = WGPU_STRLEN }
+        },
+        .primitive = {
+            .topology = WGPUPrimitiveTopology_TriangleList,
+            .frontFace = WGPUFrontFace_CCW,
+            .cullMode = desc->cull
+        },
+        .depthStencil = desc->depth != WGPUCompareFunction_Undefined ? &depth : NULL,
+        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
+        .fragment = &fragment
+    });
+    if (box_gpu_render_pipelines_swap(&current, &next, 1)) {
+        stage->revision = s->revision;
+    }
+
+done:
+    return s && s->module ? stage->pipeline : NULL;
+}
+
+void box_gpu_render_stage_release(
+    box_gpu_render_stage_t *stage)
+{
+    BOX_GPU_RELEASE(stage->pipeline, wgpuRenderPipelineRelease);
+    stage->revision = 0;
+}
+
+WGPURenderPipeline box_gpu_pipeline_set_get(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_set_t *set,
+    uint32_t variant,
+    const box_gpu_pass_desc_t *desc)
+{
+    if (!ecs_map_is_init(&set->stages)) {
+        ecs_map_init(&set->stages, NULL);
+    }
+
+    box_gpu_render_stage_t *stage = ecs_map_ensure_alloc_t(&set->stages, box_gpu_render_stage_t,
+        ((uint64_t)variant << 32) | (uint64_t)desc->format);
+
+    return box_gpu_render_stage(gpu, stage, desc);
+}
+
+void box_gpu_pipeline_set_fini(
+    box_gpu_pipeline_set_t *set)
+{
+    if (!ecs_map_is_init(&set->stages)) {
+        goto done;
+    }
+
+    ecs_map_iter_t it = ecs_map_iter(&set->stages);
+    while (ecs_map_next(&it)) {
+        box_gpu_render_stage_t *stage = ecs_map_ptr(&it);
+        box_gpu_render_stage_release(stage);
+        ecs_os_free(stage);
+    }
+
+    ecs_map_fini(&set->stages);
+done:
+    return;
+}
+
+bool box_gpu_compute_set_update(
+    box_gpu_t *gpu,
+    box_gpu_compute_set_t *set,
+    uint32_t shader,
+    const box_gpu_compute_entry_t *entries,
+    int32_t count)
+{
+    const box_gpu_shader_t *s = ecs_map_get_deref(&gpu->shaders, box_gpu_shader_t, shader);
+    WGPUComputePipeline next[BOX_GPU_COMPUTE_SET_MAX];
+    WGPUComputePipeline *current[BOX_GPU_COMPUTE_SET_MAX];
+    int32_t i;
+    ecs_assert(count <= BOX_GPU_COMPUTE_SET_MAX, ECS_INTERNAL_ERROR, NULL);
+    if (!s || !s->module || (set->pipelines[0] && set->revision == s->revision)) {
+        goto done;
+    }
+
+    for (i = 0; i < count; i ++) {
+        current[i] = &set->pipelines[i];
+        next[i] = box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
+            .layout = entries[i].layout,
+            .compute = {
+                .module = s->module,
+                .entryPoint = { .data = entries[i].entry, .length = WGPU_STRLEN }
+            }
+        });
+    }
+
+    if (box_gpu_compute_pipelines_swap(current, next, count)) {
+        set->revision = s->revision;
+    }
+
+done:
+    return s && s->module && set->pipelines[0];
+}
+
+void box_gpu_compute_set_release(
+    box_gpu_compute_set_t *set)
+{
+    box_gpu_compute_pipelines_release(set->pipelines, BOX_GPU_COMPUTE_SET_MAX);
+}
+
 void box_gpu_compute_pipelines_release(
     WGPUComputePipeline *pipelines,
     int32_t count)

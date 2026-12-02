@@ -48,12 +48,7 @@ struct box_gpu_snapshot_t {
 };
 
 struct box_gpu_transmission_t {
-    WGPUBindGroupLayout layout;     /**< Source mip and sampler of a downsample */
-    WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the downsample */
-    WGPUSampler sampler;            /**< Linear clamp sampler of the downsample */
-    ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline of the
-                                     *   downsample into it */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
+    box_gpu_pipeline_set_t pipelines; /**< Downsample pipeline per color format */
     WGPUTextureView white_view;     /**< One texel white image of the views without a
                                      *   snapshot */
     WGPUTextureView no_depth_view;  /**< One texel depth of the views without a snapshot */
@@ -64,24 +59,6 @@ void box_gpu_transmission_init(
     box_gpu_t *gpu)
 {
     box_gpu_transmission_t *tr = ecs_os_calloc_t(box_gpu_transmission_t);
-    WGPUBindGroupLayoutEntry entries[2] = {
-        box_gpu_entry_texture(0, WGPUShaderStage_Fragment, WGPUTextureSampleType_Float,
-            WGPUTextureViewDimension_2D),
-        box_gpu_entry_sampler(1, WGPUShaderStage_Fragment, WGPUSamplerBindingType_Filtering)
-    };
-    tr->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
-        &(WGPUBindGroupLayoutDescriptor){ .entryCount = 2, .entries = entries });
-    tr->pipeline_layout = box_gpu_pipeline_layout1(gpu, tr->layout);
-    tr->sampler = box_gpu_sampler(gpu, &(WGPUSamplerDescriptor){
-        .addressModeU = WGPUAddressMode_ClampToEdge,
-        .addressModeV = WGPUAddressMode_ClampToEdge,
-        .addressModeW = WGPUAddressMode_ClampToEdge,
-        .magFilter = WGPUFilterMode_Linear,
-        .minFilter = WGPUFilterMode_Linear,
-        .mipmapFilter = WGPUMipmapFilterMode_Nearest,
-        .lodMaxClamp = 32.0f,
-        .maxAnisotropy = 1
-    });
     tr->white_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = WGPUTextureFormat_RGBA8Unorm,
         .size = 4,
@@ -90,24 +67,7 @@ void box_gpu_transmission_init(
     tr->no_depth_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_DEPTH_FORMAT
     });
-    ecs_map_init(&tr->pipelines, NULL);
     gpu->transmission = tr;
-}
-
-/** Release the downsample pipelines of every format.
- *
- * @param tr The transmission state
- */
-static void box_gpu_transmission_pipelines_free(
-    box_gpu_transmission_t *tr)
-{
-    ecs_map_iter_t it = ecs_map_iter(&tr->pipelines);
-    while (ecs_map_next(&it)) {
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_map_clear(&tr->pipelines);
 }
 
 void box_gpu_transmission_fini(
@@ -118,10 +78,7 @@ void box_gpu_transmission_fini(
         goto done;
     }
 
-    box_gpu_transmission_pipelines_free(tr);
-    ecs_map_fini(&tr->pipelines);
-    wgpuPipelineLayoutRelease(tr->pipeline_layout);
-    wgpuBindGroupLayoutRelease(tr->layout);
+    box_gpu_pipeline_set_fini(&tr->pipelines);
     ecs_os_free(tr);
     gpu->transmission = NULL;
 done:
@@ -139,49 +96,13 @@ static WGPURenderPipeline box_gpu_transmission_pipeline(
     box_gpu_t *gpu,
     WGPUTextureFormat format)
 {
-    box_gpu_transmission_t *tr = gpu->transmission;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_TRANSMISSION);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    if (!shader || !shader->module) {
-        goto done;
-    }
-
-    if (tr->revision != shader->revision) {
-        box_gpu_transmission_pipelines_free(tr);
-        tr->revision = shader->revision;
-    }
-
-    cached = ecs_map_get(&tr->pipelines, (ecs_map_key_t)format);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUColorTargetState target = { .format = format, .writeMask = WGPUColorWriteMask_All };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs_main", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = tr->pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    if (result) {
-        *ecs_map_ensure(&tr->pipelines, (ecs_map_key_t)format) = (ecs_map_val_t)(uintptr_t)result;
-    }
-
-done:
-    return result;
+    return box_gpu_pipeline_set_get(gpu, &gpu->transmission->pipelines, 0,
+        &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_TRANSMISSION,
+            .layout = gpu->blit_pipeline_layout,
+            .fragment = "fs_main",
+            .format = format
+        });
 }
 
 /** Create a snapshot, its depth copy and the bind groups of its downsample passes.
@@ -251,10 +172,10 @@ static box_gpu_snapshot_t* box_gpu_snapshot_new(
     for (i = 1; i < result->mip_count; i ++) {
         WGPUBindGroupEntry entries[2] = {
             { .binding = 0, .textureView = result->mips[i - 1] },
-            { .binding = 1, .sampler = tr->sampler }
+            { .binding = 1, .sampler = gpu->sampler }
         };
         result->groups[i] = wgpuDeviceCreateBindGroup(gpu->device, &(WGPUBindGroupDescriptor){
-            .layout = tr->layout,
+            .layout = gpu->blit_layout,
             .entryCount = 2,
             .entries = entries
         });
@@ -456,22 +377,13 @@ void box_gpu_transmission_record(
     }
 
     for (i = 1; pipeline && i < s->mip_rendered; i ++) {
-        WGPURenderPassColorAttachment attachment = {
+        box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
             .view = s->mips[i],
-            .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-            .loadOp = WGPULoadOp_Clear,
-            .storeOp = WGPUStoreOp_Store
-        };
-        WGPURenderPassEncoder pass = box_gpu_render_pass(gpu, encoder,
-            &(WGPURenderPassDescriptor){
-                .colorAttachmentCount = 1,
-                .colorAttachments = &attachment
-            }, "transmission");
-        wgpuRenderPassEncoderSetPipeline(pass, pipeline);
-        wgpuRenderPassEncoderSetBindGroup(pass, 0, s->groups[i], 0, NULL);
-        wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
-        wgpuRenderPassEncoderEnd(pass);
-        wgpuRenderPassEncoderRelease(pass);
+            .load = WGPULoadOp_Clear,
+            .pipeline = pipeline,
+            .group = s->groups[i],
+            .label = "transmission"
+        });
     }
 
     gpu->pending.transmission_snapshots ++;

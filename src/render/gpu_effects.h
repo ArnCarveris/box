@@ -74,11 +74,10 @@ typedef enum box_gpu_fx_blend_t {
 /** A render pipeline of an effect shader entry point, format and blend */
 typedef struct box_gpu_fx_pipeline_t {
     uint32_t shader;                /**< Shader handle */
-    int32_t revision;               /**< Revision of the module the pipeline was made with */
     const char *entry;              /**< Fragment entry point */
     WGPUTextureFormat format;       /**< Format of the output */
     box_gpu_fx_blend_t blend;       /**< How the output is written */
-    WGPURenderPipeline pipeline;    /**< The pipeline */
+    box_gpu_render_stage_t stage;   /**< The pipeline */
 } box_gpu_fx_pipeline_t;
 
 /** State of an effect of a view in a target, kept while the effect runs every frame */
@@ -135,14 +134,11 @@ struct box_gpu_effects_t {
     WGPUPipelineLayout smaa_pipeline_layout; /**< Pipeline layout of the SMAA passes */
     WGPUBindGroupLayout measure_layout; /**< Bindings of the exposure compute passes */
     WGPUPipelineLayout measure_pipeline_layout; /**< Pipeline layout of the compute passes */
-    WGPUComputePipeline histogram;  /**< Pipeline that fills the luminance histogram */
-    WGPUComputePipeline adapt;      /**< Pipeline that adapts the exposure */
-    int32_t measure_revision;       /**< Revision of the exposure shader of those pipelines */
+    box_gpu_compute_set_t measure;  /**< Pipelines that fill the luminance histogram and adapt
+                                     *   the exposure */
     WGPUBindGroupLayout bloom_layout; /**< Bindings of the bloom compute passes */
     WGPUPipelineLayout bloom_pipeline_layout; /**< Pipeline layout of the bloom passes */
-    WGPUComputePipeline bloom[BOX_GPU_BLOOM_ENTRIES]; /**< Pipeline of each bloom entry point */
-    int32_t bloom_revision;         /**< Revision of the bloom shader of those pipelines */
-    WGPUSampler sampler;            /**< Linear clamp sampler */
+    box_gpu_compute_set_t bloom;    /**< Pipeline of each bloom entry point */
     WGPUTextureView placeholder_view; /**< Image bound where a pass reads no second image */
     WGPUTextureView placeholder_3d_view; /**< Volume bound where a pass reads no LUT */
     WGPUTexture smaa_area;          /**< Area texture of SMAA, uploaded on first use */
@@ -383,7 +379,7 @@ bool box_gpu_fx_depth_of_field(
     const box_gpu_fx_ctx_t *ctx,
     const box_render_effect_t *e);
 
-/** Create the layouts, sampler and placeholders of the effect passes.
+/** Create the layouts and placeholders of the effect passes.
  *
  * @param gpu The backend
  */

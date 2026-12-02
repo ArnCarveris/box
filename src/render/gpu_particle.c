@@ -150,9 +150,9 @@ struct box_gpu_particles_t {
     WGPUPipelineLayout sim_pipeline_layout; /**< Pipeline layout of the compute passes: the
                                      *   simulation and the sampled terrain, created with the
                                      *   first compute pipelines */
-    WGPUComputePipeline integrate;  /**< Ages and moves the used slots of the pools */
-    WGPUComputePipeline spawn;      /**< Writes the spawned particles into their slots */
-    int32_t sim_revision;           /**< Revision of the shader the compute pipelines use */
+    box_gpu_compute_set_t sim;      /**< Integrate, which ages and moves the used slots of the
+                                     *   pools, and spawn, which writes the spawned particles
+                                     *   into their slots */
     WGPUBindGroupLayout draw_layout; /**< Blocks, particles, chunks, sprite, sampler, curves */
     WGPUBindGroupLayout depth_layout; /**< Depth of the view a soft particle reads, lights and
                                      *   clusters of the view */
@@ -176,9 +176,8 @@ struct box_gpu_particles_t {
     WGPUBindGroupLayout cull_layout; /**< Uniforms, blocks, particles, chunks, curves, runs, scan
                                      *   words, draw arguments and visible particles */
     WGPUPipelineLayout cull_pipeline_layout; /**< Pipeline layout of the cull */
-    WGPUComputePipeline culls[BOX_GPU_PARTICLE_CULLS]; /**< Tests the particles, scans the counts
-                                     *   of the chunks of the runs, writes the particles kept */
-    int32_t cull_revision;          /**< Revision of the shader the cull pipelines use */
+    box_gpu_compute_set_t culls;    /**< Tests the particles, scans the counts of the chunks of
+                                     *   the runs, writes the particles kept */
     WGPUBuffer cull_uniforms;       /**< box_gpu_particle_cull_t of the views of the target,
                                      *   BOX_GPU_PARTICLE_CULL_STRIDE apart */
     uint64_t cull_uniforms_size;    /**< Bytes of the uniform buffer */
@@ -431,17 +430,6 @@ static void box_gpu_particle_draw_reset(
     s->draw_count = 0;
 }
 
-/** Release the compute pipelines, which are created again with the current simulation shader.
- *
- * @param s The particle state
- */
-static void box_gpu_particle_sim_reset(
-    box_gpu_particles_t *s)
-{
-    BOX_GPU_RELEASE(s->integrate, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->spawn, wgpuComputePipelineRelease);
-}
-
 /** Release the pipelines, layouts, buffers and lists of the cull.
  *
  * @param s The particle state
@@ -449,11 +437,7 @@ static void box_gpu_particle_sim_reset(
 static void box_gpu_particle_cull_fini(
     box_gpu_particles_t *s)
 {
-    int32_t i;
-    for (i = 0; i < BOX_GPU_PARTICLE_CULLS; i ++) {
-        BOX_GPU_RELEASE(s->culls[i], wgpuComputePipelineRelease);
-    }
-
+    box_gpu_compute_set_release(&s->culls);
     BOX_GPU_RELEASE(s->cull_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->cull_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->cull_uniforms, wgpuBufferRelease);
@@ -480,7 +464,7 @@ void box_gpu_particles_fini(
     box_gpu_particle_groups_clear(s);
     box_gpu_groups_fini(&s->depth_groups);
     box_gpu_particle_draw_reset(s);
-    box_gpu_particle_sim_reset(s);
+    box_gpu_compute_set_release(&s->sim);
     box_gpu_particle_cull_fini(s);
     BOX_GPU_RELEASE(s->sim_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->sim_layout, wgpuBindGroupLayoutRelease);
@@ -510,31 +494,6 @@ void box_gpu_particles_fini(
     gpu->particles = NULL;
 done:
     return;
-}
-
-/** Create a compute pipeline of an entry point of the simulation shader.
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The module
- * @param entry The entry point
- * @return The pipeline
- */
-static WGPUComputePipeline box_gpu_particle_compute(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    WGPUComputePipelineDescriptor desc = {
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    };
-
-    return box_gpu_compute_pipeline(gpu, &desc);
 }
 
 /** Create the pipeline layout of the compute passes and the group of no sampled terrain, after
@@ -570,24 +529,13 @@ static bool box_gpu_particle_sim_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = gpu->particles;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PARTICLE_SIM);
-    if (!shader || !shader->module || (s->integrate && s->sim_revision == shader->revision)) {
-        goto done;
-    }
-
     box_gpu_particle_sim_layout(gpu);
-    WGPUComputePipeline *current[2] = { &s->integrate, &s->spawn };
-    WGPUComputePipeline next[2] = {
-        box_gpu_particle_compute(gpu, s->sim_pipeline_layout, shader->module, "integrate"),
-        box_gpu_particle_compute(gpu, s->sim_pipeline_layout, shader->module, "spawn")
+    box_gpu_compute_entry_t entries[2] = {
+        { s->sim_pipeline_layout, "integrate" },
+        { s->sim_pipeline_layout, "spawn" }
     };
-    if (box_gpu_compute_pipelines_swap(current, next, 2)) {
-        s->sim_revision = shader->revision;
-    }
 
-done:
-    return shader && shader->module && s->integrate;
+    return box_gpu_compute_set_update(gpu, &s->sim, BOX_RENDER_SHADER_PARTICLE_SIM, entries, 2);
 }
 
 /** Make the cull pipelines match the cull shader; the previous ones stay until every new one
@@ -600,26 +548,14 @@ static bool box_gpu_particle_cull_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_particles_t *s = gpu->particles;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PARTICLE_CULL);
-    if (!shader || !shader->module || (s->culls[0] && s->cull_revision == shader->revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline *current[BOX_GPU_PARTICLE_CULLS] = {
-        &s->culls[0], &s->culls[1], &s->culls[2]
+    box_gpu_compute_entry_t entries[BOX_GPU_PARTICLE_CULLS] = {
+        { s->cull_pipeline_layout, "cull_test" },
+        { s->cull_pipeline_layout, "cull_scan" },
+        { s->cull_pipeline_layout, "cull_write" }
     };
-    WGPUComputePipeline next[BOX_GPU_PARTICLE_CULLS] = {
-        box_gpu_particle_compute(gpu, s->cull_pipeline_layout, shader->module, "cull_test"),
-        box_gpu_particle_compute(gpu, s->cull_pipeline_layout, shader->module, "cull_scan"),
-        box_gpu_particle_compute(gpu, s->cull_pipeline_layout, shader->module, "cull_write")
-    };
-    if (box_gpu_compute_pipelines_swap(current, next, BOX_GPU_PARTICLE_CULLS)) {
-        s->cull_revision = shader->revision;
-    }
 
-done:
-    return shader && shader->module && s->culls[0];
+    return box_gpu_compute_set_update(gpu, &s->culls, BOX_RENDER_SHADER_PARTICLE_CULL, entries,
+        BOX_GPU_PARTICLE_CULLS);
 }
 
 /** Create the draw pipeline of a color format and a blend.
@@ -1130,7 +1066,7 @@ void box_gpu_particles_simulate(
 
         wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &offset);
         wgpuComputePassEncoderSetBindGroup(pass, 1, terrain, 0, NULL);
-        wgpuComputePassEncoderSetPipeline(pass, d->spawn ? s->spawn : s->integrate);
+        wgpuComputePassEncoderSetPipeline(pass, s->sim.pipelines[d->spawn ? 1 : 0]);
         wgpuComputePassEncoderDispatchWorkgroups(pass, d->groups, 1, 1);
     }
 
@@ -1494,11 +1430,11 @@ void box_gpu_particles_cull_record(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "particle cull");
     wgpuComputePassEncoderSetBindGroup(pass, 0, box_gpu_particle_cull_group(gpu), 1,
         &cv->uniform);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls[0]);
+    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[0]);
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls[1]);
+    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[1]);
     box_gpu_particle_dispatch_rows(pass, (uint32_t)cv->run_count);
-    wgpuComputePassEncoderSetPipeline(pass, s->culls[2]);
+    wgpuComputePassEncoderSetPipeline(pass, s->culls.pipelines[2]);
     box_gpu_particle_dispatch_rows(pass, cv->count);
     wgpuComputePassEncoderEnd(pass);
     wgpuComputePassEncoderRelease(pass);

@@ -31,8 +31,7 @@ struct box_gpu_env_image_t {
     WGPUBindGroupLayout layout;     /**< Binds the uniforms, the image, its sampler and the
                                      *   target */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the conversion */
-    WGPUComputePipeline pipeline;   /**< Conversion pipeline, NULL until the shader exists */
-    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+    box_gpu_compute_set_t pipeline; /**< Conversion pipeline */
     WGPUSampler sampler;            /**< Linear sampler, repeating along the longitude */
     WGPUBuffer params;              /**< Uniforms of the conversion */
     ecs_vec_t pending;              /**< box_gpu_env_pending_t that wait for the conversion */
@@ -109,7 +108,7 @@ void box_gpu_environment_image_fini(
     }
 
     ecs_vec_fini_t(NULL, &s->pending, box_gpu_env_pending_t);
-    BOX_GPU_RELEASE(s->pipeline, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&s->pipeline);
 
     wgpuPipelineLayoutRelease(s->pipeline_layout);
     wgpuBindGroupLayoutRelease(s->layout);
@@ -189,29 +188,10 @@ static WGPUComputePipeline box_gpu_env_image_pipeline(
     box_gpu_t *gpu,
     box_gpu_env_image_t *s)
 {
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_ENVIRONMENT);
-    if (!shader || !shader->module) {
-        goto done;
-    }
+    box_gpu_compute_entry_t entry = { s->pipeline_layout, "equirect_to_cube" };
 
-    if (!s->pipeline || s->revision != shader->revision) {
-        WGPUComputePipeline *current = &s->pipeline;
-        WGPUComputePipeline next = box_gpu_compute_pipeline(gpu,
-            &(WGPUComputePipelineDescriptor){
-                .layout = s->pipeline_layout,
-                .compute = {
-                    .module = shader->module,
-                    .entryPoint = { .data = "equirect_to_cube", .length = WGPU_STRLEN }
-                }
-            });
-        if (box_gpu_compute_pipelines_swap(&current, &next, 1)) {
-            s->revision = shader->revision;
-        }
-    }
-
-done:
-    return shader && shader->module ? s->pipeline : NULL;
+    return box_gpu_compute_set_update(gpu, &s->pipeline, BOX_RENDER_SHADER_ENVIRONMENT, &entry,
+        1) ? s->pipeline.pipelines[0] : NULL;
 }
 
 /** Record and submit the conversion of an image into the target of its cubemap.

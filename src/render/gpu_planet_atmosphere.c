@@ -50,9 +50,7 @@ typedef struct box_gpu_planet_uniforms_t {
 struct box_gpu_planets_t {
     WGPUBindGroupLayout layout;     /**< Uniform, depth and LUTs of a draw */
     WGPUPipelineLayout pipeline_layout; /**< View group and the group of a draw */
-    ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline that draws into
-                                     *   it */
-    int32_t revision;               /**< Revision of the shader of the pipelines */
+    box_gpu_pipeline_set_t pipelines; /**< Pipeline per color format */
     WGPUBuffer buffer;              /**< Uniforms of the draws of the packet */
     uint64_t size;                  /**< Bytes of the buffer */
     uint64_t used;                  /**< Bytes of the buffer the draws of the packet took */
@@ -132,7 +130,6 @@ void box_gpu_planets_init(
             .bindGroupLayoutCount = 2,
             .bindGroupLayouts = groups
         });
-    ecs_map_init(&f->pipelines, NULL);
     f->lights = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Uniform | WGPUBufferUsage_CopyDst,
         .size = BOX_GPU_PLANET_LIGHTS_SIZE
@@ -145,22 +142,6 @@ void box_gpu_planets_init(
     gpu->planets = f;
 }
 
-/** Release the pipelines of every format.
- *
- * @param f The planet shell state
- */
-static void box_gpu_planet_pipelines_free(
-    box_gpu_planets_t *f)
-{
-    ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
-    while (ecs_map_next(&it)) {
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_map_clear(&f->pipelines);
-}
-
 void box_gpu_planets_fini(
     box_gpu_t *gpu)
 {
@@ -169,8 +150,7 @@ void box_gpu_planets_fini(
         goto done;
     }
 
-    box_gpu_planet_pipelines_free(f);
-    ecs_map_fini(&f->pipelines);
+    box_gpu_pipeline_set_fini(&f->pipelines);
     BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
 
     if (f->luts) {
@@ -211,76 +191,15 @@ static WGPURenderPipeline box_gpu_planet_pipeline(
     WGPUTextureFormat format)
 {
     box_gpu_planets_t *f = gpu->planets;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_PLANET_ATMOSPHERE);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    if (!shader || !shader->module) {
-        goto done;
-    }
 
-    if (f->revision != shader->revision) {
-        box_gpu_planet_pipelines_free(f);
-        f->revision = shader->revision;
-    }
-
-    cached = ecs_map_get(&f->pipelines, (ecs_map_key_t)format);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_SrcAlpha
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_Zero,
-            .dstFactor = WGPUBlendFactor_One
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Always,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+    return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_PLANET_ATMOSPHERE,
         .layout = f->pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_Front
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .format = format,
+        .blend = &box_gpu_blend_scatter,
+        .depth = WGPUCompareFunction_Always,
+        .cull = WGPUCullMode_Front
     });
-    if (result) {
-        *ecs_map_ensure(&f->pipelines, (ecs_map_key_t)format) = (ecs_map_val_t)(uintptr_t)result;
-    }
-
-done:
-    return result;
 }
 
 /** Make the LUT array hold the layer of every slot up to a slot, replacing it with a

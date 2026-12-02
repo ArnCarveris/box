@@ -981,7 +981,7 @@ static void box_gpu_fini(
         box_gpu_compose_fini(gpu);
     }
 
-    box_gpu_blit_reset(gpu);
+    box_gpu_pipeline_set_fini(&gpu->blits);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);

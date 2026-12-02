@@ -404,6 +404,83 @@ bool box_gpu_compute_pipelines_swap(
     WGPUComputePipeline *next,
     int32_t count);
 
+/** Premultiplied alpha over the color target */
+extern const WGPUBlendState box_gpu_blend_over;
+
+/** Add to the color of the target and keep its alpha */
+extern const WGPUBlendState box_gpu_blend_add;
+
+/** Add to the color of the target times the alpha of the output and keep its alpha: in scatter
+ * over transmittance */
+extern const WGPUBlendState box_gpu_blend_scatter;
+
+/** Make a render pipeline match the module of its shader: when the shader was recompiled,
+ * request the pipeline of the new module and replace the previous one once it exists.
+ *
+ * @param gpu The backend
+ * @param stage The pipeline
+ * @param desc The pipeline to make
+ * @return The pipeline, NULL while the shader has no module or the first one is created
+ */
+WGPURenderPipeline box_gpu_render_stage(
+    box_gpu_t *gpu,
+    box_gpu_render_stage_t *stage,
+    const box_gpu_pass_desc_t *desc);
+
+/** Release a render pipeline.
+ *
+ * @param stage The pipeline
+ */
+void box_gpu_render_stage_release(
+    box_gpu_render_stage_t *stage);
+
+/** Get the render pipeline of a variant and the color format of a pipeline set, made like
+ * box_gpu_render_stage.
+ *
+ * @param gpu The backend
+ * @param set The set
+ * @param variant The variant, which picks the pipeline with the format of desc
+ * @param desc The pipeline to make
+ * @return The pipeline, NULL while the shader has no module or the first one is created
+ */
+WGPURenderPipeline box_gpu_pipeline_set_get(
+    box_gpu_t *gpu,
+    box_gpu_pipeline_set_t *set,
+    uint32_t variant,
+    const box_gpu_pass_desc_t *desc);
+
+/** Release the pipelines of a set, which can be used again after.
+ *
+ * @param set The set
+ */
+void box_gpu_pipeline_set_fini(
+    box_gpu_pipeline_set_t *set);
+
+/** Make the compute pipelines of a set match the module of its shader: when the shader was
+ * recompiled, request the pipelines of the new module and replace the set once every one of them
+ * exists, so the set keeps its previous pipelines until then and when one of them failed.
+ *
+ * @param gpu The backend
+ * @param set The set
+ * @param shader Handle of the shader
+ * @param entries The pipeline layout and entry point of each pipeline
+ * @param count Pipelines, at most BOX_GPU_COMPUTE_SET_MAX
+ * @return Whether the shader has a module and every pipeline of the set exists
+ */
+bool box_gpu_compute_set_update(
+    box_gpu_t *gpu,
+    box_gpu_compute_set_t *set,
+    uint32_t shader,
+    const box_gpu_compute_entry_t *entries,
+    int32_t count);
+
+/** Release the pipelines of a set.
+ *
+ * @param set The set
+ */
+void box_gpu_compute_set_release(
+    box_gpu_compute_set_t *set);
+
 /** Release requested compute pipelines that are not used, the ones that are not NULL.
  *
  * @param pipelines The pipelines, set to NULL
@@ -557,13 +634,6 @@ void box_gpu_shader_deliver(
 void box_gpu_shader_fini(
     box_gpu_t *gpu);
 
-/** Release the blit pipelines, which are created again with the current blit shader.
- *
- * @param gpu The backend
- */
-void box_gpu_blit_reset(
-    box_gpu_t *gpu);
-
 /** Get the blit pipeline of a color format, creating it on first use.
  *
  * @param gpu The backend
@@ -675,6 +745,17 @@ WGPURenderPassEncoder box_gpu_render_pass(
     WGPUCommandEncoder encoder,
     const WGPURenderPassDescriptor *desc,
     const char *label);
+
+/** Record a render pass that draws a fullscreen triangle into one color target.
+ *
+ * @param gpu The backend
+ * @param encoder The encoder
+ * @param pass The pass
+ */
+void box_gpu_fullscreen_pass(
+    box_gpu_t *gpu,
+    WGPUCommandEncoder encoder,
+    const box_gpu_fullscreen_t *pass);
 
 /** End the frame of the GPU profile: resolve the timestamps of the packet, publish the timings
  * of the packets the GPU finished and, with BOX_GPU_PROFILE, log their means.

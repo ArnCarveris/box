@@ -215,16 +215,6 @@ void box_gpu_effects_init(
             BOX_GPU_HDR_FORMAT, WGPUTextureViewDimension_2D),
         box_gpu_entry_uniform(6, comp, 0)
     };
-    WGPUSamplerDescriptor sampler = {
-        .addressModeU = WGPUAddressMode_ClampToEdge,
-        .addressModeV = WGPUAddressMode_ClampToEdge,
-        .addressModeW = WGPUAddressMode_ClampToEdge,
-        .magFilter = WGPUFilterMode_Linear,
-        .minFilter = WGPUFilterMode_Linear,
-        .mipmapFilter = WGPUMipmapFilterMode_Nearest,
-        .lodMaxClamp = 32,
-        .maxAnisotropy = 1
-    };
     float unit[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
     fx->layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 8, .entries = entries });
@@ -239,7 +229,6 @@ void box_gpu_effects_init(
     fx->bloom_layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 6, .entries = bloom });
     fx->bloom_pipeline_layout = box_gpu_pipeline_layout1(gpu, fx->bloom_layout);
-    fx->sampler = box_gpu_sampler(gpu, &sampler);
     fx->placeholder_view = box_gpu_placeholder_view(gpu, &(box_gpu_placeholder_t){
         .format = BOX_GPU_HDR_FORMAT
     });
@@ -336,15 +325,12 @@ static void box_gpu_fx_pipelines_free(
     int32_t i;
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
-        BOX_GPU_RELEASE(p->pipeline, wgpuRenderPipelineRelease);
+        box_gpu_render_stage_release(&p->stage);
     }
 
     ecs_vec_clear(&fx->pipelines);
-    BOX_GPU_RELEASE(fx->histogram, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(fx->adapt, wgpuComputePipelineRelease);
-    for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
-        BOX_GPU_RELEASE(fx->bloom[i], wgpuComputePipelineRelease);
-    }
+    box_gpu_compute_set_release(&fx->measure);
+    box_gpu_compute_set_release(&fx->bloom);
 }
 
 void box_gpu_effects_fini(
@@ -387,62 +373,19 @@ done:
     return;
 }
 
-/** Get the revision of the module of a shader.
- *
- * @param gpu The backend
- * @param handle Handle of the shader
- * @param module Receives the module, NULL when the shader has none
- * @return The revision
- */
-static int32_t box_gpu_fx_module(
-    box_gpu_t *gpu,
-    uint32_t handle,
-    WGPUShaderModule *module)
-{
-    box_gpu_shader_t *s = ecs_map_get_deref(&gpu->shaders, box_gpu_shader_t, handle);
-    *module = s ? s->module : NULL;
-
-    return s ? s->revision : 0;
-}
-
-/** Get the blend state of a way to write the output.
- *
- * @param blend How the output is written
- * @param out Receives the blend state
- * @return The blend state, NULL to replace the output
- */
-static WGPUBlendState* box_gpu_fx_blend(
-    box_gpu_fx_blend_t blend,
-    WGPUBlendState *out)
-{
-    WGPUBlendState *result = out;
-    WGPUBlendComponent over = {
-        .operation = WGPUBlendOperation_Add,
-        .srcFactor = WGPUBlendFactor_One,
-        .dstFactor = WGPUBlendFactor_OneMinusSrcAlpha
-    };
-    WGPUBlendComponent add = {
+/** Add the output times the blend constant to the color and keep the alpha */
+static const WGPUBlendState box_gpu_fx_blend_add = {
+    .color = {
         .operation = WGPUBlendOperation_Add,
         .srcFactor = WGPUBlendFactor_Constant,
         .dstFactor = WGPUBlendFactor_One
-    };
-    WGPUBlendComponent keep = {
+    },
+    .alpha = {
         .operation = WGPUBlendOperation_Add,
         .srcFactor = WGPUBlendFactor_Zero,
         .dstFactor = WGPUBlendFactor_One
-    };
-    if (blend == BOX_GPU_FX_OVER) {
-        out->color = over;
-        out->alpha = over;
-    } else if (blend == BOX_GPU_FX_ADD) {
-        out->color = add;
-        out->alpha = keep;
-    } else {
-        result = NULL;
     }
-
-    return result;
-}
+};
 
 /** Get the pipeline of an effect entry point, created on first use and again when its shader
  * was recompiled, keeping the previous one until then. The SMAA shader has a layout of its own;
@@ -457,15 +400,8 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
     const box_gpu_fx_pass_t *pass)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    WGPUShaderModule module = NULL;
-    int32_t revision = box_gpu_fx_module(gpu, pass->shader, &module);
     box_gpu_fx_pipeline_t *found = NULL;
-    WGPUBlendState blend;
     int32_t i;
-    if (!module) {
-        goto done;
-    }
-
     for (i = 0; i < ecs_vec_count(&fx->pipelines); i ++) {
         box_gpu_fx_pipeline_t *p = ecs_vec_get_t(&fx->pipelines, box_gpu_fx_pipeline_t, i);
         if (p->shader == pass->shader && p->format == pass->format &&
@@ -474,10 +410,6 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
             found = p;
             break;
         }
-    }
-
-    if (found && found->pipeline && found->revision == revision) {
-        goto done;
     }
 
     if (!found) {
@@ -489,37 +421,17 @@ static WGPURenderPipeline box_gpu_fx_pipeline(
         found->blend = pass->blend;
     }
 
-    WGPUColorTargetState target = {
-        .format = pass->format,
-        .blend = box_gpu_fx_blend(pass->blend, &blend),
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = pass->entry, .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPURenderPipelineDescriptor desc = {
+    return box_gpu_render_stage(gpu, &found->stage, &(box_gpu_pass_desc_t){
+        .shader = pass->shader,
         .layout = pass->shader == BOX_RENDER_SHADER_SMAA
             ? fx->smaa_pipeline_layout
             : fx->pipeline_layout,
-        .vertex = {
-            .module = module,
-            .entryPoint = { .data = pass->vertex ? pass->vertex : "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    };
-    WGPURenderPipeline *current = &found->pipeline;
-    WGPURenderPipeline next = box_gpu_render_pipeline(gpu, &desc);
-    if (box_gpu_render_pipelines_swap(&current, &next, 1)) {
-        found->revision = revision;
-    }
-
-done:
-    return module && found ? found->pipeline : NULL;
+        .vertex = pass->vertex,
+        .fragment = pass->entry,
+        .format = pass->format,
+        .blend = pass->blend == BOX_GPU_FX_OVER ? &box_gpu_blend_over
+            : pass->blend == BOX_GPU_FX_ADD ? &box_gpu_fx_blend_add : NULL
+    });
 }
 
 /** Record a fullscreen pass with its pipeline and bind group.
@@ -537,28 +449,15 @@ static void box_gpu_fx_record(
     WGPURenderPipeline pipeline,
     WGPUBindGroup group)
 {
-    WGPURenderPassColorAttachment attachment = {
+    WGPUColor constant = { pass->constant, pass->constant, pass->constant, pass->constant };
+    box_gpu_fullscreen_pass(gpu, ctx->encoder, &(box_gpu_fullscreen_t){
         .view = pass->output,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassDescriptor desc = {
-        .colorAttachmentCount = 1,
-        .colorAttachments = &attachment
-    };
-    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, ctx->encoder, &desc,
-        box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader)));
-    wgpuRenderPassEncoderSetPipeline(rp, pipeline);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, group, 0, NULL);
-    if (pass->blend == BOX_GPU_FX_ADD) {
-        WGPUColor constant = { pass->constant, pass->constant, pass->constant, pass->constant };
-        wgpuRenderPassEncoderSetBlendConstant(rp, &constant);
-    }
-
-    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(rp);
-    wgpuRenderPassEncoderRelease(rp);
+        .load = pass->blend == BOX_GPU_FX_REPLACE ? WGPULoadOp_Clear : WGPULoadOp_Load,
+        .pipeline = pipeline,
+        .group = group,
+        .constant = pass->blend == BOX_GPU_FX_ADD ? &constant : NULL,
+        .label = box_gpu_shader_label(gpu, box_gpu_shader_get(gpu, pass->shader))
+    });
 }
 
 bool box_gpu_fx_draw(
@@ -576,7 +475,7 @@ bool box_gpu_fx_draw(
     WGPUBuffer exposure = pass->exposure ? pass->exposure : fx->unit_exposure;
     WGPUBindGroupEntry entries[8] = {
         { .binding = 0, .textureView = pass->input },
-        { .binding = 1, .sampler = fx->sampler },
+        { .binding = 1, .sampler = gpu->sampler },
         { .binding = 2, .buffer = uniforms, .size = BOX_GPU_FX_UNIFORMS },
         { .binding = 3, .textureView = ctx->t->depth_view },
         { .binding = 4, .textureView = pass->aux ? pass->aux : fx->placeholder_view },
@@ -649,33 +548,12 @@ static bool box_gpu_fx_measure_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    WGPUShaderModule module = NULL;
-    int32_t revision = box_gpu_fx_module(gpu, BOX_RENDER_SHADER_EXPOSURE, &module);
-    if (!module || (fx->histogram && fx->measure_revision == revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline *current[2] = { &fx->histogram, &fx->adapt };
-    WGPUComputePipeline next[2] = {
-        box_gpu_compute_pipeline(gpu,
-            &(WGPUComputePipelineDescriptor){
-                .layout = fx->measure_pipeline_layout,
-                .compute = { .module = module,
-                    .entryPoint = { .data = "histogram_main", .length = WGPU_STRLEN } }
-            }),
-        box_gpu_compute_pipeline(gpu,
-            &(WGPUComputePipelineDescriptor){
-                .layout = fx->measure_pipeline_layout,
-                .compute = { .module = module,
-                    .entryPoint = { .data = "adapt_main", .length = WGPU_STRLEN } }
-            })
+    box_gpu_compute_entry_t entries[2] = {
+        { fx->measure_pipeline_layout, "histogram_main" },
+        { fx->measure_pipeline_layout, "adapt_main" }
     };
-    if (box_gpu_compute_pipelines_swap(current, next, 2)) {
-        fx->measure_revision = revision;
-    }
 
-done:
-    return module && fx->histogram && fx->adapt;
+    return box_gpu_compute_set_update(gpu, &fx->measure, BOX_RENDER_SHADER_EXPOSURE, entries, 2);
 }
 
 /** Fill the uniforms of the exposure passes from resolved settings.
@@ -754,11 +632,11 @@ static WGPUBuffer box_gpu_fx_measure(
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
-    wgpuComputePassEncoderSetPipeline(cp, fx->histogram);
+    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[0]);
     wgpuComputePassEncoderDispatchWorkgroups(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    wgpuComputePassEncoderSetPipeline(cp, fx->adapt);
+    wgpuComputePassEncoderSetPipeline(cp, fx->measure.pipelines[1]);
     wgpuComputePassEncoderDispatchWorkgroups(cp, 1, 1, 1);
     wgpuComputePassEncoderEnd(cp);
     wgpuComputePassEncoderRelease(cp);
@@ -1104,35 +982,16 @@ static bool box_gpu_fx_bloom_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_effects_t *fx = gpu->effects;
-    WGPUShaderModule module = NULL;
-    WGPUComputePipeline *current[BOX_GPU_BLOOM_ENTRIES];
-    WGPUComputePipeline next[BOX_GPU_BLOOM_ENTRIES];
-    int32_t revision = box_gpu_fx_module(gpu, BOX_RENDER_SHADER_BLOOM, &module);
+    box_gpu_compute_entry_t entries[BOX_GPU_BLOOM_ENTRIES];
     int32_t i;
-    bool result = module != NULL;
-    if (!module || (fx->bloom[0] && fx->bloom_revision == revision)) {
-        goto done;
-    }
-
     for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
-        current[i] = &fx->bloom[i];
-        next[i] = box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-            .layout = fx->bloom_pipeline_layout,
-            .compute = { .module = module, .entryPoint = {
-                .data = box_gpu_fx_bloom_entries[i], .length = WGPU_STRLEN } }
-        });
+        entries[i] = (box_gpu_compute_entry_t){
+            fx->bloom_pipeline_layout, box_gpu_fx_bloom_entries[i]
+        };
     }
 
-    if (box_gpu_compute_pipelines_swap(current, next, BOX_GPU_BLOOM_ENTRIES)) {
-        fx->bloom_revision = revision;
-    }
-
-done:
-    for (i = 0; i < BOX_GPU_BLOOM_ENTRIES; i ++) {
-        result &= fx->bloom[i] != NULL;
-    }
-
-    return result;
+    return box_gpu_compute_set_update(gpu, &fx->bloom, BOX_RENDER_SHADER_BLOOM, entries,
+        BOX_GPU_BLOOM_ENTRIES);
 }
 
 /** Record one dispatch of a bloom, reusing the bind group the state keeps for its views.
@@ -1165,7 +1024,7 @@ static void box_gpu_fx_bloom_dispatch(
     box_gpu_effects_t *fx = gpu->effects;
     WGPUBindGroupEntry entries[6] = {
         { .binding = 0, .textureView = input },
-        { .binding = 1, .sampler = fx->sampler },
+        { .binding = 1, .sampler = gpu->sampler },
         { .binding = 2, .buffer = s->uniforms, .size = BOX_GPU_FX_UNIFORMS },
         { .binding = 4, .textureView = aux ? aux : fx->placeholder_view },
         { .binding = 5, .textureView = output },
@@ -1177,7 +1036,7 @@ static void box_gpu_fx_bloom_dispatch(
 
     width = width ? width : 1;
     height = height ? height : 1;
-    wgpuComputePassEncoderSetPipeline(cp, fx->bloom[entry]);
+    wgpuComputePassEncoderSetPipeline(cp, fx->bloom.pipelines[entry]);
     wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(cp,
         (width + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP,
@@ -1305,7 +1164,7 @@ static bool box_gpu_fx_smaa_draw(
 
     WGPUBindGroupEntry entries[BOX_GPU_SMAA_BINDINGS] = {
         { .binding = 0, .textureView = pass->input },
-        { .binding = 1, .sampler = fx->sampler },
+        { .binding = 1, .sampler = gpu->sampler },
         { .binding = 2, .buffer = pass->uniforms, .size = BOX_GPU_FX_UNIFORMS },
         { .binding = 3, .textureView = edges ? edges : fx->placeholder_view },
         { .binding = 4, .textureView = fx->smaa_area_view },

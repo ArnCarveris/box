@@ -107,11 +107,16 @@ typedef struct box_gpu_ripple_field_t {
 
 /** The entry point of a dispatch */
 typedef enum box_gpu_ripple_pass_t {
-    BoxGpuRipplesAdvance,           /**< advance, with groups[group] */
-    BoxGpuRipplesClear,             /**< clear, with groups[group] */
-    BoxGpuRipplesFlow,              /**< flow, with flow_group */
-    BoxGpuRipplesAdvect,            /**< advect, with advect[group] */
-    BoxGpuRipplesSettle             /**< settle, with settle[group] */
+    BoxGpuRipplesAdvance,           /**< advance, steps the heights, with groups[group] */
+    BoxGpuRipplesClear,             /**< clear, clears the cells that entered the window, with
+                                     *   groups[group] */
+    BoxGpuRipplesFlow,              /**< flow, writes the velocity of every cell, with
+                                     *   flow_group */
+    BoxGpuRipplesAdvect,            /**< advect, advects a texture into the scratch texture,
+                                     *   with advect[group] */
+    BoxGpuRipplesSettle,            /**< settle, copies the scratch texture back, with
+                                     *   settle[group] */
+    BOX_GPU_RIPPLE_PASSES           /**< Number of entry points */
 } box_gpu_ripple_pass_t;
 
 /** A dispatch of the frame */
@@ -130,12 +135,7 @@ struct box_gpu_ripples_t {
     WGPUPipelineLayout flow_pipeline_layout; /**< Pipeline layout of the flow pass */
     WGPUBindGroupLayout advect_layout; /**< Step, texture read, texture written, velocity */
     WGPUPipelineLayout advect_pipeline_layout; /**< Pipeline layout of advect and settle */
-    WGPUComputePipeline clear;      /**< Clears the cells that entered the window */
-    WGPUComputePipeline advance;    /**< Steps the heights */
-    WGPUComputePipeline flow;       /**< Writes the velocity of every cell */
-    WGPUComputePipeline advect;     /**< Advects a texture into the scratch texture */
-    WGPUComputePipeline settle;     /**< Copies the scratch texture back */
-    int32_t revision;               /**< Revision of the shader the pipelines use */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_ripple_pass_t */
     WGPUBuffer steps;               /**< Step uniforms of the frame */
     uint64_t steps_size;            /**< Bytes of the step buffer */
     WGPUBuffer sources;             /**< box_render_ripple_source_t of the frame */
@@ -332,11 +332,7 @@ void box_gpu_ripples_fini(
     }
 
     box_gpu_water_registry_fini(&s->fields);
-    BOX_GPU_RELEASE(s->clear, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->advance, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->flow, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->advect, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->settle, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&s->pipelines);
     BOX_GPU_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->flow_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -354,31 +350,6 @@ done:
     return;
 }
 
-/** Create a compute pipeline of an entry point of water_ripples.wgsl.
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The module
- * @param entry The entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_ripples_compute(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    WGPUComputePipelineDescriptor desc = {
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    };
-
-    return box_gpu_compute_pipeline(gpu, &desc);
-}
-
 /** Make the compute pipelines match the shader; the previous ones stay until every new one
  * exists.
  *
@@ -389,29 +360,16 @@ static bool box_gpu_ripples_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_ripples_t *s = gpu->ripples;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_WATER_RIPPLES);
-    if (!shader || !shader->module || (s->advance && s->revision == shader->revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline *current[5] = {
-        &s->clear, &s->advance, &s->flow, &s->advect, &s->settle
+    box_gpu_compute_entry_t entries[BOX_GPU_RIPPLE_PASSES] = {
+        [BoxGpuRipplesAdvance] = { s->pipeline_layout, "advance" },
+        [BoxGpuRipplesClear] = { s->pipeline_layout, "clear" },
+        [BoxGpuRipplesFlow] = { s->flow_pipeline_layout, "flow" },
+        [BoxGpuRipplesAdvect] = { s->advect_pipeline_layout, "advect" },
+        [BoxGpuRipplesSettle] = { s->advect_pipeline_layout, "settle" }
     };
-    WGPUComputePipeline next[5] = {
-        box_gpu_ripples_compute(gpu, s->pipeline_layout, shader->module, "clear"),
-        box_gpu_ripples_compute(gpu, s->pipeline_layout, shader->module, "advance"),
-        box_gpu_ripples_compute(gpu, s->flow_pipeline_layout, shader->module, "flow"),
-        box_gpu_ripples_compute(gpu, s->advect_pipeline_layout, shader->module, "advect"),
-        box_gpu_ripples_compute(gpu, s->advect_pipeline_layout, shader->module, "settle")
-    };
-    if (box_gpu_compute_pipelines_swap(current, next, 5)) {
-        s->revision = shader->revision;
-    }
 
-done:
-    return shader && shader->module && s->advance && s->clear && s->flow && s->advect &&
-        s->settle;
+    return box_gpu_compute_set_update(gpu, &s->pipelines, BOX_RENDER_SHADER_WATER_RIPPLES,
+        entries, BOX_GPU_RIPPLE_PASSES);
 }
 
 /** Get the field of a record of a packet, created (flat) when it has none or its resolution
@@ -877,25 +835,22 @@ void box_gpu_ripples_simulate(
         box_gpu_ripple_field_t *f = d->field;
         uint32_t offset = d->slot * BOX_GPU_RIPPLES_STEP_STRIDE;
         uint32_t groups = (f->resolution + BOX_GPU_RIPPLES_GROUP - 1) / BOX_GPU_RIPPLES_GROUP;
-        WGPUComputePipeline pipeline = s->advance;
+        WGPUComputePipeline pipeline = s->pipelines.pipelines[d->pass];
         WGPUBindGroup group = f->groups[d->group];
         switch (d->pass) {
         case BoxGpuRipplesAdvance:
             f->current = 1 - d->group;
             break;
         case BoxGpuRipplesClear:
-            pipeline = s->clear;
+        case BOX_GPU_RIPPLE_PASSES:
             break;
         case BoxGpuRipplesFlow:
-            pipeline = s->flow;
             group = f->flow_group;
             break;
         case BoxGpuRipplesAdvect:
-            pipeline = s->advect;
             group = f->advect[d->group];
             break;
         case BoxGpuRipplesSettle:
-            pipeline = s->settle;
             group = f->settle[d->group];
             break;
         }

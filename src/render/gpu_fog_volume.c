@@ -89,12 +89,8 @@ struct box_gpu_fog_volumes_t {
     WGPUPipelineLayout inject_pipeline_layout; /**< View group and inject_layout */
     WGPUPipelineLayout integrate_pipeline_layout; /**< view_layout and integrate_layout */
     WGPUPipelineLayout apply_pipeline_layout; /**< View group and apply_layout */
-    WGPUComputePipeline inject;     /**< Pipeline of the inject entry point */
-    WGPUComputePipeline integrate;  /**< Pipeline of the integrate entry point */
-    int32_t compute_revision;       /**< Revision of the shader of the compute pipelines */
-    ecs_map_t pipelines;            /**< Color format to the WGPURenderPipeline that applies the
-                                     *   grid into it */
-    int32_t revision;               /**< Revision of the shader of the apply pipelines */
+    box_gpu_compute_set_t compute;  /**< Pipelines of the inject and integrate entry points */
+    box_gpu_pipeline_set_t pipelines; /**< Apply pipeline per color format */
     ecs_map_t grids;                /**< View and target to box_gpu_froxels_t */
     uint64_t packet;                /**< Packets begun */
     WGPUBuffer buffer;              /**< Uniforms of the passes of the packet */
@@ -347,25 +343,8 @@ void box_gpu_fog_volumes_init(
             sampled);
     }
 
-    ecs_map_init(&f->pipelines, NULL);
     ecs_map_init(&f->grids, NULL);
     gpu->fog_volumes = f;
-}
-
-/** Release the apply pipelines of every format.
- *
- * @param f The fog volume state
- */
-static void box_gpu_fog_pipelines_free(
-    box_gpu_fog_volumes_t *f)
-{
-    ecs_map_iter_t it = ecs_map_iter(&f->pipelines);
-    while (ecs_map_next(&it)) {
-        WGPURenderPipeline pipeline = (WGPURenderPipeline)(uintptr_t)ecs_map_value(&it);
-        BOX_GPU_RELEASE(pipeline, wgpuRenderPipelineRelease);
-    }
-
-    ecs_map_clear(&f->pipelines);
 }
 
 void box_gpu_fog_volumes_fini(
@@ -376,16 +355,14 @@ void box_gpu_fog_volumes_fini(
         goto done;
     }
 
-    box_gpu_fog_pipelines_free(f);
-    ecs_map_fini(&f->pipelines);
+    box_gpu_pipeline_set_fini(&f->pipelines);
     ecs_map_iter_t it = ecs_map_iter(&f->grids);
     while (ecs_map_next(&it)) {
         box_gpu_froxels_free(ecs_map_ptr(&it));
     }
 
     ecs_map_fini(&f->grids);
-    WGPUComputePipeline pipelines[2] = { f->inject, f->integrate };
-    box_gpu_compute_pipelines_release(pipelines, 2);
+    box_gpu_compute_set_release(&f->compute);
     BOX_GPU_RELEASE(f->buffer, wgpuBufferRelease);
     BOX_GPU_RELEASE(f->records, wgpuBufferRelease);
     BOX_GPU_RELEASE(f->noise_view, wgpuTextureViewRelease);
@@ -466,76 +443,14 @@ static WGPURenderPipeline box_gpu_fog_pipeline(
     WGPUTextureFormat format)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_FOG_VOLUME);
-    WGPURenderPipeline result = NULL;
-    ecs_map_val_t *cached;
-    if (!shader || !shader->module) {
-        goto done;
-    }
 
-    if (f->revision != shader->revision) {
-        box_gpu_fog_pipelines_free(f);
-        f->revision = shader->revision;
-    }
-
-    cached = ecs_map_get(&f->pipelines, (ecs_map_key_t)format);
-    if (cached && *cached) {
-        result = (WGPURenderPipeline)(uintptr_t)*cached;
-        goto done;
-    }
-
-    WGPUBlendState blend = {
-        .color = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_One,
-            .dstFactor = WGPUBlendFactor_SrcAlpha
-        },
-        .alpha = {
-            .operation = WGPUBlendOperation_Add,
-            .srcFactor = WGPUBlendFactor_Zero,
-            .dstFactor = WGPUBlendFactor_One
-        }
-    };
-    WGPUColorTargetState target = {
-        .format = format,
-        .blend = &blend,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = shader->module,
-        .entryPoint = { .data = "fs", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    WGPUDepthStencilState depth = {
-        .format = BOX_GPU_DEPTH_FORMAT,
-        .depthWriteEnabled = WGPUOptionalBool_False,
-        .depthCompare = WGPUCompareFunction_Always,
-        .stencilFront = { .compare = WGPUCompareFunction_Always },
-        .stencilBack = { .compare = WGPUCompareFunction_Always }
-    };
-    result = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
+    return box_gpu_pipeline_set_get(gpu, &f->pipelines, 0, &(box_gpu_pass_desc_t){
+        .shader = BOX_RENDER_SHADER_FOG_VOLUME,
         .layout = f->apply_pipeline_layout,
-        .vertex = {
-            .module = shader->module,
-            .entryPoint = { .data = "vs", .length = WGPU_STRLEN }
-        },
-        .primitive = {
-            .topology = WGPUPrimitiveTopology_TriangleList,
-            .frontFace = WGPUFrontFace_CCW,
-            .cullMode = WGPUCullMode_None
-        },
-        .depthStencil = &depth,
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
+        .format = format,
+        .blend = &box_gpu_blend_scatter,
+        .depth = WGPUCompareFunction_Always
     });
-    if (result) {
-        *ecs_map_ensure(&f->pipelines, (ecs_map_key_t)format) = (ecs_map_val_t)(uintptr_t)result;
-    }
-
-done:
-    return result;
 }
 
 /** Get the inject and integrate pipelines, created again when the shader was recompiled; the
@@ -548,39 +463,12 @@ static bool box_gpu_fog_compute_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_fog_volumes_t *f = gpu->fog_volumes;
-    box_gpu_shader_t *s = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_FOG_VOLUME);
-    if (!s || !s->module) {
-        goto done;
-    }
-
-    if (f->inject && f->compute_revision == s->revision) {
-        goto done;
-    }
-
-    WGPUComputePipeline *current[2] = { &f->inject, &f->integrate };
-    WGPUComputePipeline next[2] = {
-        box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-            .layout = f->inject_pipeline_layout,
-            .compute = {
-                .module = s->module,
-                .entryPoint = { .data = "inject", .length = WGPU_STRLEN }
-            }
-        }),
-        box_gpu_compute_pipeline(gpu, &(WGPUComputePipelineDescriptor){
-            .layout = f->integrate_pipeline_layout,
-            .compute = {
-                .module = s->module,
-                .entryPoint = { .data = "integrate", .length = WGPU_STRLEN }
-            }
-        })
+    box_gpu_compute_entry_t entries[2] = {
+        { f->inject_pipeline_layout, "inject" },
+        { f->integrate_pipeline_layout, "integrate" }
     };
-    if (box_gpu_compute_pipelines_swap(current, next, 2)) {
-        f->compute_revision = s->revision;
-    }
 
-done:
-    return s && s->module && f->inject && f->integrate;
+    return box_gpu_compute_set_update(gpu, &f->compute, BOX_RENDER_SHADER_FOG_VOLUME, entries, 2);
 }
 
 bool box_gpu_fog_volumes_ready(
@@ -1017,14 +905,14 @@ void box_gpu_fog_volumes_inject(
         }, 1);
     uint32_t view_offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
-    wgpuComputePassEncoderSetPipeline(pass, f->inject);
+    wgpuComputePassEncoderSetPipeline(pass, f->compute.pipelines[0]);
     wgpuComputePassEncoderSetBindGroup(pass, 0, group, 1, &view_offset);
     wgpuComputePassEncoderSetBindGroup(pass, 1, inject_group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(pass,
         (g->size[0] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[1] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[2] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP);
-    wgpuComputePassEncoderSetPipeline(pass, f->integrate);
+    wgpuComputePassEncoderSetPipeline(pass, f->compute.pipelines[1]);
     wgpuComputePassEncoderSetBindGroup(pass, 0, view_group, 1, &view_offset);
     wgpuComputePassEncoderSetBindGroup(pass, 1, integrate_group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(pass,

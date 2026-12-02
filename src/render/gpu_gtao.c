@@ -104,11 +104,10 @@ typedef struct box_gpu_gtao_view_t {
 struct box_gpu_gtao_t {
     WGPUBindGroupLayout layouts[BOX_GPU_GTAO_PASSES]; /**< Bindings of each compute pass */
     WGPUPipelineLayout pipeline_layouts[BOX_GPU_GTAO_PASSES]; /**< Pipeline layouts of those */
-    WGPUComputePipeline pipelines[BOX_GPU_GTAO_PASSES]; /**< Pipeline of each compute pass */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each compute pass */
     WGPUBindGroupLayout upsample_layout; /**< Bindings of the bilateral upsample */
     WGPUPipelineLayout upsample_pipeline_layout; /**< Pipeline layout of the upsample */
-    WGPURenderPipeline upsample;    /**< Bilateral upsample of a half resolution term */
-    int32_t revision;               /**< Revision of the Gtao shader of the pipelines */
+    box_gpu_render_stage_t upsample; /**< Bilateral upsample of a half resolution term */
     WGPUTextureView white_view;     /**< One texel R32Float of 1, the AO of a view without
                                      *   Gtao */
     ecs_vec_t views;                /**< box_gpu_gtao_view_t* */
@@ -290,21 +289,6 @@ static void box_gpu_gtao_view_free(
     ecs_os_free(s);
 }
 
-/** Release the pipelines of Gtao.
- *
- * @param g The Gtao state
- */
-static void box_gpu_gtao_pipelines_free(
-    box_gpu_gtao_t *g)
-{
-    int32_t i;
-    for (i = 0; i < BOX_GPU_GTAO_PASSES; i ++) {
-        BOX_GPU_RELEASE(g->pipelines[i], wgpuComputePipelineRelease);
-    }
-
-    BOX_GPU_RELEASE(g->upsample, wgpuRenderPipelineRelease);
-}
-
 void box_gpu_gtao_fini(
     box_gpu_t *gpu)
 {
@@ -319,7 +303,8 @@ void box_gpu_gtao_fini(
     }
 
     ecs_vec_fini_t(NULL, &g->views, box_gpu_gtao_view_t*);
-    box_gpu_gtao_pipelines_free(g);
+    box_gpu_compute_set_release(&g->pipelines);
+    box_gpu_render_stage_release(&g->upsample);
     for (i = 0; i < BOX_GPU_GTAO_DENOISE_FINAL; i ++) {
         wgpuPipelineLayoutRelease(g->pipeline_layouts[i]);
         wgpuBindGroupLayoutRelease(g->layouts[i]);
@@ -349,55 +334,23 @@ static bool box_gpu_gtao_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_gtao_t *g = gpu->gtao;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_GTAO);
-    WGPUShaderModule module = shader ? shader->module : NULL;
-    WGPUComputePipeline next[BOX_GPU_GTAO_PASSES];
-    WGPUComputePipeline *current[BOX_GPU_GTAO_PASSES];
-    WGPURenderPipeline *upsample_current = &g->upsample, upsample;
+    box_gpu_compute_entry_t entries[BOX_GPU_GTAO_PASSES];
     int32_t i;
-    if (!module || (g->upsample && g->revision == shader->revision)) {
-        goto done;
-    }
-
     for (i = 0; i < BOX_GPU_GTAO_PASSES; i ++) {
-        current[i] = &g->pipelines[i];
-        next[i] = box_gpu_compute_pipeline(gpu,
-            &(WGPUComputePipelineDescriptor){
-                .layout = g->pipeline_layouts[i],
-                .compute = { .module = module,
-                    .entryPoint = { .data = box_gpu_gtao_entries[i], .length = WGPU_STRLEN } }
-            });
+        entries[i] = (box_gpu_compute_entry_t){ g->pipeline_layouts[i], box_gpu_gtao_entries[i] };
     }
 
-    WGPUColorTargetState target = {
-        .format = BOX_GPU_GTAO_FORMAT,
-        .writeMask = WGPUColorWriteMask_All
-    };
-    WGPUFragmentState fragment = {
-        .module = module,
-        .entryPoint = { .data = "upsample", .length = WGPU_STRLEN },
-        .targetCount = 1,
-        .targets = &target
-    };
-    upsample = box_gpu_render_pipeline(gpu, &(WGPURenderPipelineDescriptor){
-        .layout = g->upsample_pipeline_layout,
-        .vertex = { .module = module, .entryPoint = { .data = "vs", .length = WGPU_STRLEN } },
-        .primitive = { .topology = WGPUPrimitiveTopology_TriangleList },
-        .multisample = { .count = 1, .mask = 0xFFFFFFFF },
-        .fragment = &fragment
-    });
-    if (!upsample) {
-        box_gpu_compute_pipelines_release(next, BOX_GPU_GTAO_PASSES);
-    } else if (box_gpu_compute_pipelines_swap(current, next, BOX_GPU_GTAO_PASSES)) {
-        box_gpu_render_pipelines_swap(&upsample_current, &upsample, 1);
-        g->revision = shader->revision;
-    } else {
-        wgpuRenderPipelineRelease(upsample);
-    }
+    bool compute = box_gpu_compute_set_update(gpu, &g->pipelines, BOX_RENDER_SHADER_GTAO,
+        entries, BOX_GPU_GTAO_PASSES);
+    WGPURenderPipeline upsample = box_gpu_render_stage(gpu, &g->upsample,
+        &(box_gpu_pass_desc_t){
+            .shader = BOX_RENDER_SHADER_GTAO,
+            .layout = g->upsample_pipeline_layout,
+            .fragment = "upsample",
+            .format = BOX_GPU_GTAO_FORMAT
+        });
 
-done:
-    return module != NULL && g->upsample != NULL;
+    return compute && upsample;
 }
 
 /** Create an R32Float image the Gtao passes write and read.
@@ -713,7 +666,7 @@ static void box_gpu_gtao_dispatch(
     uint32_t x,
     uint32_t y)
 {
-    wgpuComputePassEncoderSetPipeline(cp, gpu->gtao->pipelines[pass]);
+    wgpuComputePassEncoderSetPipeline(cp, gpu->gtao->pipelines.pipelines[pass]);
     wgpuComputePassEncoderSetBindGroup(cp, 0, group, 0, NULL);
     wgpuComputePassEncoderDispatchWorkgroups(cp, x ? x : 1, y ? y : 1, 1);
 }
@@ -731,20 +684,13 @@ static void box_gpu_gtao_upsample(
     const box_gpu_gtao_view_t *s,
     int32_t term)
 {
-    WGPURenderPassColorAttachment attachment = {
+    box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
         .view = s->ao_view,
-        .depthSlice = WGPU_DEPTH_SLICE_UNDEFINED,
-        .loadOp = WGPULoadOp_Clear,
-        .storeOp = WGPUStoreOp_Store
-    };
-    WGPURenderPassEncoder rp = box_gpu_render_pass(gpu, encoder,
-        &(WGPURenderPassDescriptor){ .colorAttachmentCount = 1,
-            .colorAttachments = &attachment }, "gtao upsample");
-    wgpuRenderPassEncoderSetPipeline(rp, gpu->gtao->upsample);
-    wgpuRenderPassEncoderSetBindGroup(rp, 0, s->upsample[term], 0, NULL);
-    wgpuRenderPassEncoderDraw(rp, 3, 1, 0, 0);
-    wgpuRenderPassEncoderEnd(rp);
-    wgpuRenderPassEncoderRelease(rp);
+        .load = WGPULoadOp_Clear,
+        .pipeline = gpu->gtao->upsample.pipeline,
+        .group = s->upsample[term],
+        .label = "gtao upsample"
+    });
 }
 
 void box_gpu_gtao_record(

@@ -68,17 +68,22 @@ typedef struct box_gpu_spectrum_t {
     box_gpu_spectrum_record_t record; /**< Record the views of its scene take */
 } box_gpu_spectrum_t;
 
+/** The entry point of a pass of a spectrum */
+typedef enum box_gpu_spectrum_pass_t {
+    BoxGpuSpectrumInitial,          /**< spectrum, draws the initial spectrum */
+    BoxGpuSpectrumRows,             /**< rows, evolves and transforms the rows */
+    BoxGpuSpectrumColumns,          /**< columns, transforms the columns into mip 0 */
+    BoxGpuSpectrumMip,              /**< mip, averages a mip into the next */
+    BOX_GPU_SPECTRUM_PASSES         /**< Number of entry points */
+} box_gpu_spectrum_pass_t;
+
 struct box_gpu_spectra_t {
     WGPUBindGroupLayout layout;     /**< Params, initial, transformed, mip 0 written */
     WGPUPipelineLayout pipeline_layout; /**< Pipeline layout of the spectrum, rows and columns
                                      *   passes */
     WGPUBindGroupLayout mip_layout; /**< Mip read, mip written */
     WGPUPipelineLayout mip_pipeline_layout; /**< Pipeline layout of the mip pass */
-    WGPUComputePipeline spectrum;   /**< Draws the initial spectrum */
-    WGPUComputePipeline rows;       /**< Evolves and transforms the rows */
-    WGPUComputePipeline columns;    /**< Transforms the columns into mip 0 */
-    WGPUComputePipeline mip;        /**< Averages a mip into the next */
-    int32_t revision;               /**< Revision of the shader the pipelines use */
+    box_gpu_compute_set_t pipelines; /**< Pipeline of each box_gpu_spectrum_pass_t */
     WGPUTextureView none_view;      /**< One texel zero array of one layer, bound by views
                                      *   without a spectrum */
     box_gpu_water_registry_t spectra; /**< box_gpu_spectrum_t by owner and scene */
@@ -211,10 +216,7 @@ void box_gpu_spectra_fini(
         goto done;
     }
 
-    BOX_GPU_RELEASE(s->spectrum, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->rows, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->columns, wgpuComputePipelineRelease);
-    BOX_GPU_RELEASE(s->mip, wgpuComputePipelineRelease);
+    box_gpu_compute_set_release(&s->pipelines);
     BOX_GPU_RELEASE(s->pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(s->layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(s->mip_pipeline_layout, wgpuPipelineLayoutRelease);
@@ -224,31 +226,6 @@ void box_gpu_spectra_fini(
     gpu->spectra = NULL;
 done:
     return;
-}
-
-/** Create a compute pipeline of an entry point of water_spectrum.wgsl.
- *
- * @param gpu The backend
- * @param layout The pipeline layout
- * @param module The module
- * @param entry The entry point
- * @return The pipeline, NULL while it is created
- */
-static WGPUComputePipeline box_gpu_spectrum_compute(
-    box_gpu_t *gpu,
-    WGPUPipelineLayout layout,
-    WGPUShaderModule module,
-    const char *entry)
-{
-    WGPUComputePipelineDescriptor desc = {
-        .layout = layout,
-        .compute = {
-            .module = module,
-            .entryPoint = { .data = entry, .length = WGPU_STRLEN }
-        }
-    };
-
-    return box_gpu_compute_pipeline(gpu, &desc);
 }
 
 /** Make the compute pipelines match the shader; the previous ones stay until every new one
@@ -261,25 +238,15 @@ static bool box_gpu_spectra_pipelines(
     box_gpu_t *gpu)
 {
     box_gpu_spectra_t *s = gpu->spectra;
-    box_gpu_shader_t *shader = ecs_map_get_deref(
-        &gpu->shaders, box_gpu_shader_t, BOX_RENDER_SHADER_WATER_SPECTRUM);
-    if (!shader || !shader->module || (s->rows && s->revision == shader->revision)) {
-        goto done;
-    }
-
-    WGPUComputePipeline *current[4] = { &s->spectrum, &s->rows, &s->columns, &s->mip };
-    WGPUComputePipeline next[4] = {
-        box_gpu_spectrum_compute(gpu, s->pipeline_layout, shader->module, "spectrum"),
-        box_gpu_spectrum_compute(gpu, s->pipeline_layout, shader->module, "rows"),
-        box_gpu_spectrum_compute(gpu, s->pipeline_layout, shader->module, "columns"),
-        box_gpu_spectrum_compute(gpu, s->mip_pipeline_layout, shader->module, "mip")
+    box_gpu_compute_entry_t entries[BOX_GPU_SPECTRUM_PASSES] = {
+        [BoxGpuSpectrumInitial] = { s->pipeline_layout, "spectrum" },
+        [BoxGpuSpectrumRows] = { s->pipeline_layout, "rows" },
+        [BoxGpuSpectrumColumns] = { s->pipeline_layout, "columns" },
+        [BoxGpuSpectrumMip] = { s->mip_pipeline_layout, "mip" }
     };
-    if (box_gpu_compute_pipelines_swap(current, next, 4)) {
-        s->revision = shader->revision;
-    }
 
-done:
-    return shader && shader->module && s->spectrum && s->rows && s->columns && s->mip;
+    return box_gpu_compute_set_update(gpu, &s->pipelines, BOX_RENDER_SHADER_WATER_SPECTRUM,
+        entries, BOX_GPU_SPECTRUM_PASSES);
 }
 
 /** Create the buffers, the texture array and the groups of a spectrum of a size.
@@ -423,15 +390,16 @@ static void box_gpu_spectrum_dispatch(
     uint32_t groups = (n + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
     wgpuComputePassEncoderSetBindGroup(pass, 0, f->group, 0, NULL);
     if (generate) {
-        wgpuComputePassEncoderSetPipeline(pass, s->spectrum);
+        wgpuComputePassEncoderSetPipeline(pass,
+            s->pipelines.pipelines[BoxGpuSpectrumInitial]);
         wgpuComputePassEncoderDispatchWorkgroups(pass, groups, groups, f->cascades);
     }
 
-    wgpuComputePassEncoderSetPipeline(pass, s->rows);
+    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumRows]);
     wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->columns);
+    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumColumns]);
     wgpuComputePassEncoderDispatchWorkgroups(pass, n, f->cascades, 1);
-    wgpuComputePassEncoderSetPipeline(pass, s->mip);
+    wgpuComputePassEncoderSetPipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumMip]);
     for (l = 1; l < f->mips; l ++) {
         uint32_t size = n >> l;
         uint32_t mip_groups = (size + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;
