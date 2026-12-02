@@ -642,13 +642,12 @@ void box_audio_macros_init(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "MacroMapSet" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(AudioMacroMap), .src.id = EcsSelf }},
         .events = { EcsOnSet },
-        .callback = BoxAudioMacroMapSet,
-        .ctx = state
+        .callback = BoxAudioMacroMapSet
     });
 }
 

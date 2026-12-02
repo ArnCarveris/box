@@ -952,22 +952,20 @@ void box_audio_music_init(
 {
     ecs_vec_init_t(NULL, &state->music, box_audio_music_t*, 0);
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "StreamSet" }),
         .query.terms = {{ .id = ecs_id(AudioStream), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnSet },
-        .callback = BoxAudioStreamSet,
-        .ctx = state
+        .callback = BoxAudioStreamSet
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "StreamRemove" }),
         .query.terms = {{ .id = ecs_id(AudioStream), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnRemove },
-        .callback = BoxAudioStreamRemove,
-        .ctx = state
+        .callback = BoxAudioStreamRemove
     });
 }
 

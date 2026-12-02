@@ -387,22 +387,20 @@ void box_audio_sample_init(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SoundFileSet" }),
         .query.terms = {{ .id = ecs_id(SoundFile), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnSet },
-        .callback = BoxAudioSoundFileSet,
-        .ctx = state
+        .callback = BoxAudioSoundFileSet
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SoundFileRemove" }),
         .query.terms = {{ .id = ecs_id(SoundFile), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchDisabled,
         .events = { EcsOnRemove },
-        .callback = BoxAudioSoundFileRemove,
-        .ctx = state
+        .callback = BoxAudioSoundFileRemove
     });
 }
 

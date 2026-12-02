@@ -22,12 +22,7 @@ _Static_assert(BOX_AUDIO_MACROS == BOX_AUDIO_MACRO_MAX,
 _Static_assert(BOX_AUDIO_MACRO_MAPS == BOX_AUDIO_MACRO_MAP_EACH,
     "the public and the core count of maps of a macro differ");
 
-/** Singleton through which the functions of the module find its state in a world */
-typedef struct AudioModuleState {
-    box_audio_module_t *state;  /**< The state */
-} AudioModuleState;
-
-static ECS_COMPONENT_DECLARE(AudioModuleState);
+ECS_COMPONENT_DECLARE(AudioModuleState);
 ECS_TAG_DECLARE(AudioListener);
 ECS_COMPONENT_DECLARE(AudioSoundId);
 ECS_COMPONENT_DECLARE(AudioBusState);
@@ -231,10 +226,7 @@ static void box_audio_macro_components(
 box_audio_module_t* box_audio_module_get(
     const ecs_world_t *world)
 {
-    const AudioModuleState *s = ecs_id(AudioModuleState) ?
-        ecs_singleton_get(world, AudioModuleState) : NULL;
-
-    return s ? s->state : NULL;
+    return box_state(world, AudioModuleState);
 }
 
 box_audio_module_stats_t box_audio_module_stats(
@@ -687,17 +679,14 @@ static void box_audio_capture_function(
     *(bool*)result->ptr = box_audio_capture(ctx->world, seconds, path) == 0;
 }
 
-/** Free the state of the module once the world deleted its entities.
+/** Free the state of the module.
  *
- * @param world The world
  * @param ctx The state
  */
 static void box_audio_module_free(
-    ecs_world_t *world,
     void *ctx)
 {
     box_audio_module_t *state = ctx;
-    (void)world;
     ecs_os_free(state->writer.data);
     ecs_map_fini(&state->voices);
     ecs_vec_fini_t(NULL, &state->oneshots, box_audio_oneshot_t);
@@ -1163,8 +1152,8 @@ void BoxAudioImport(
     ecs_vec_init_t(NULL, &state->moved, ecs_entity_t, 0);
     box_audio_timeline_init(state);
     ECS_COMPONENT_DEFINE(world, AudioModuleState);
+    box_state_hooks(world, AudioModuleState, box_audio_module_free);
     ecs_singleton_set(world, AudioModuleState, { .state = state });
-    ecs_atfini(world, box_audio_module_free, state);
 
     box_audio_sync_init(world, state);
     box_audio_emitter_init(world, state);

@@ -1621,89 +1621,80 @@ void box_audio_sequencer_init(
 
     box_audio_timeline_hook(state, &hook);
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "PlacementChange" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(ClipPlacement), .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "TrackChange" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(Track), .src.id = EcsSelf }},
         .events = { EcsOnAdd, EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "TrackDisabled" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
             { .id = ecs_id(Track), .src.id = EcsSelf, .inout = EcsInOutFilter }},
         .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "PlacementDisabled" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = EcsDisabled, .src.id = EcsSelf },
             { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
         .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "PlacementParent" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_childof(EcsWildcard), .src.id = EcsSelf },
             { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
         .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "PlacementParentSet" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(EcsParent), .src.id = EcsSelf },
             { .id = ecs_id(ClipPlacement), .src.id = EcsSelf, .inout = EcsInOutFilter }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioPlacementChange,
-        .ctx = state
+        .callback = BoxAudioPlacementChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "ClipChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(NoteClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioClipChange,
-        .ctx = state
+        .callback = BoxAudioClipChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "ClipAutomationChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(AutomationClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioClipChange,
-        .ctx = state
+        .callback = BoxAudioClipChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "ClipSoundChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(AudioClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioClipChange,
-        .ctx = state
+        .callback = BoxAudioClipChange
     });
 }
 

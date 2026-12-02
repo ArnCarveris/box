@@ -1123,23 +1123,21 @@ void box_audio_automation_init(
     a->expect = NAN;
     box_audio_timeline_hook(state, &hook);
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "AutomationClipChange" }),
         .query.flags = EcsQueryMatchDisabled | EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(AutomationClip), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioAutomationChange,
-        .ctx = state
+        .callback = BoxAudioAutomationChange
     });
 
     for (i = 0; i < 2 + count; i ++) {
-        ecs_observer(world, {
+        box_state_observer(world, AudioModuleState, {
             .query.flags = EcsQueryMatchDisabled,
             .query.terms = {{ .id = i < 2 ? targets[i] : *effects[i - 2].component,
                 .src.id = EcsSelf }},
             .events = { EcsOnSet },
-            .callback = BoxAudioAutomationTarget,
-            .ctx = state
+            .callback = BoxAudioAutomationTarget
         });
     }
 }

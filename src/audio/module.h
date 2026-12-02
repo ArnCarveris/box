@@ -250,6 +250,13 @@ typedef struct box_audio_module_t {
     box_audio_module_stats_t stats;  /**< Counters */
 } box_audio_module_t;
 
+/** Singleton that owns the state of the module */
+typedef struct AudioModuleState {
+    box_audio_module_t *state;  /**< The state */
+} AudioModuleState;
+
+extern ECS_COMPONENT_DECLARE(AudioModuleState);
+
 /** Mark the order dirty when the sidechain of a Compressor, or the modulator of a Vocoder, in
  * an insert slot changed since the last compile. Costs nothing while no Compressor and no
  * Vocoder exists and none had a sidechain.
@@ -582,11 +589,9 @@ void box_audio_wavetable_reset(
  * changes or is removed. Needs the query of the wavetables of the state.
  *
  * @param world The world
- * @param state The state
  */
 void box_audio_wavetable_init(
-    ecs_world_t *world,
-    box_audio_module_t *state);
+    ecs_world_t *world);
 
 /** Build a built-in wavetable by additive synthesis.
  *

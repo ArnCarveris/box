@@ -509,25 +509,22 @@ void box_audio_wavetable_reset(
 }
 
 void box_audio_wavetable_init(
-    ecs_world_t *world,
-    box_audio_module_t *state)
+    ecs_world_t *world)
 {
     box_audio_wavetable_gains_init();
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "WavetablePcm" }),
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(AudioPcm), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioWavetableSound,
-        .ctx = state
+        .callback = BoxAudioWavetableSound
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "WavetableSoundStatus" }),
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(SoundStatus), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioWavetableSound,
-        .ctx = state
+        .callback = BoxAudioWavetableSound
     });
 }

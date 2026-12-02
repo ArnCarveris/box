@@ -1036,12 +1036,11 @@ static void box_audio_song_load_script(
     e = ecs_entity(world, { .parent = song->root, .name = name, .sep = "/" });
     song->script = e;
     ecs_os_strset(&song->file, song->target);
-    song->observer = ecs_observer(world, {
+    song->observer = box_state_observer(world, AudioModuleState, {
         .query.terms = {{ .id = EcsWildcard, .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnAdd, EcsOnSet },
-        .callback = BoxAudioSongChange,
-        .ctx = state
+        .callback = BoxAudioSongChange
     });
     song->loading = true;
     if (song->next_code) {
@@ -1341,13 +1340,12 @@ void box_audio_song_init(
     ecs_add_pair(world, ecs_id(Song), ecs_id(EcsScript), song->root);
     ecs_singleton_set(world, AudioSongStatus, { .state = SongNone });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SongOwner" }),
         .query.terms = {{ .id = ecs_pair(ecs_id(EcsScript), EcsWildcard), .src.id = EcsSelf }},
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,
         .events = { EcsOnAdd, EcsOnRemove },
-        .callback = BoxAudioSongOwner,
-        .ctx = state
+        .callback = BoxAudioSongOwner
     });
 
     ecs_system(world, {

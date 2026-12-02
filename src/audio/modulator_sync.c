@@ -420,13 +420,12 @@ void box_audio_modulators_init(
         .cache_kind = EcsQueryCacheAuto
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "ModulatorSet" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(AudioModulator), .src.id = EcsSelf }},
         .events = { EcsOnSet },
-        .callback = BoxAudioModulatorSet,
-        .ctx = state
+        .callback = BoxAudioModulatorSet
     });
 }
 

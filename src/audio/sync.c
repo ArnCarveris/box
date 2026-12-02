@@ -1577,61 +1577,55 @@ void box_audio_sync_init(
         .immediate = true
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "BusRemove" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(AudioBus), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
-        .callback = BoxAudioBusRemove,
-        .ctx = state
+        .callback = BoxAudioBusRemove
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SourceRemove" }),
         .query.flags = EcsQueryMatchDisabled,
         .query.terms = {{ .id = ecs_id(AudioSource), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
-        .callback = BoxAudioSourceRemove,
-        .ctx = state
+        .callback = BoxAudioSourceRemove
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "OutputChange" }),
         .query.flags = EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(AudioOutput), .src.id = EcsSelf },
             { .id = ecs_id(AudioSource), .src.id = EcsSelf, .oper = EcsNot }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioOutputChange,
-        .ctx = state
+        .callback = BoxAudioOutputChange
     });
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "PcmChange" }),
         .query.terms = {{ .id = ecs_id(AudioPcm), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioPcmChange,
-        .ctx = state
+        .callback = BoxAudioPcmChange
     });
 
     scope = box_audio_synth_scope_push(world);
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "WavetableChange" }),
         .query.flags = EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(Wavetable), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = BoxAudioWavetableChange,
-        .ctx = state
+        .callback = BoxAudioWavetableChange
     });
 
-    box_audio_wavetable_init(world, state);
+    box_audio_wavetable_init(world);
 
-    ecs_observer(world, {
+    box_state_observer(world, AudioModuleState, {
         .entity = ecs_entity(world, { .name = "SoundRemove" }),
         .query.flags = EcsQueryMatchPrefab,
         .query.terms = {{ .id = ecs_id(SynthSound), .src.id = EcsSelf }},
         .events = { EcsOnRemove },
-        .callback = BoxAudioPcmChange,
-        .ctx = state
+        .callback = BoxAudioPcmChange
     });
 
     box_audio_synth_scope_pop(world, scope);
