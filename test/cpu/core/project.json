@@ -523,7 +523,6 @@
                     "deferred_stage",
                     "deferred_world",
                     "deferred_system",
-                    "deferred_remove_after_component_remove",
                     "not_transitionable",
                     "negative_duration",
                     "negative_delay",

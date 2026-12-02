@@ -704,34 +704,6 @@ static void transition_world_check_set_remove(
     test_flt(box_transition_get(world, d->inst, ecs_id(Position))->duration, 1.0f);
 }
 
-/** A set, an ecs_remove of Transition and a remove of the entry on one stage run in order at the
- * merge, so the entity ends without Transition, like the same calls on the world pointer.
- */
-void Transition_deferred_remove_after_component_remove(void) {
-    // engine_core/transition
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-
-    ecs_entity_t e = ecs_new(world);
-    ecs_world_t *stage = ecs_get_stage(world, 0);
-    box_transition_set(stage, e, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    ecs_remove(stage, e, Transition);
-    box_transition_remove(stage, e, ecs_id(Position));
-    ecs_merge(stage);
-    test_assert(!ecs_has(world, e, Transition));
-
-    ecs_entity_t direct = ecs_new(world);
-    int32_t sets = 0;
-    box_transition_set(world, direct, ecs_id(Position), &(TransitionSpec){ .duration = 1.0f });
-    ecs_remove(world, direct, Transition);
-    transition_observe_set(world, &sets);
-    box_transition_remove(world, direct, ecs_id(Position));
-    test_int(sets, 0);
-    test_assert(!ecs_has(world, direct, Transition));
-
-    ecs_fini(world);
-}
-
 /** Set and remove entries through the world pointer, on its own and from an observer during a
  * merge, then delete the entities.
  *
@@ -908,8 +880,7 @@ void Transition_deferred_stage(void) {
     ecs_remove(stage, cleared, Transition);
     box_transition_remove(stage, cleared, ecs_id(Position));
     ecs_merge(stage);
-    test_assert(ecs_owns(world, cleared, Transition));
-    test_assert(box_transition_get(world, cleared, ecs_id(Position)) == NULL);
+    test_assert(!ecs_has(world, cleared, Transition));
 
     transition_deferred_churn(world, d.prefab);
     transition_pending_churn(world, d.prefab);

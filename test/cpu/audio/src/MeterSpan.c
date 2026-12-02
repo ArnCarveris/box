@@ -276,6 +276,7 @@ void MeterSpan_song_bars(void) {
     // audio/meter
     ecs_world_t *world = audio_world();
     ECS_IMPORT(world, BoxCommand);
+    ECS_IMPORT(world, BoxMaterial);
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     int32_t i;
     box_audio_song_load(world, "test/assets/audio/songs/basic.flecs");
