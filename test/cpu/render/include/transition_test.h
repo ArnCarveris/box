@@ -18,6 +18,42 @@
 #include "transitions.h"
 #include "packet_transition.h"
 
+/** Get the node id the extract gave an entity.
+ *
+ * @param world The world
+ * @param entity The entity
+ * @return The node id, 0 when the entity has no node
+ */
+static inline uint32_t box_render_transition_test_node(
+    ecs_world_t *world,
+    ecs_entity_t entity)
+{
+    return box_render_transitions_node(box_render_transitions_get(world), entity);
+}
+
+/** Get the value the transition resolver computed for a component of an entity in the last
+ * packet it resolved; call on the main thread after box_render_sync.
+ *
+ * @param world The world
+ * @param entity The entity, which has Transition
+ * @param component The component id, one that box_transition_supported accepts
+ * @param out Receives the value in the layout of the component, the size of the component
+ * @return Whether the entity has a node and the node has a value of the component
+ */
+static inline bool box_render_transition_test_value(
+    ecs_world_t *world,
+    ecs_entity_t entity,
+    ecs_entity_t component,
+    void *out)
+{
+    box_render_transition_component_t c;
+    uint32_t node = box_render_transition_test_node(world, entity);
+
+    return node && box_render_transition_component(
+        box_render_transitions_get(world), component, &c) &&
+        box_render_transition_table_value(box_render_transition_table_get(world), node, c, out);
+}
+
 /** Seconds every frame advances the world, a power of two so the clock is exact */
 #define TR_DELTA (0.25f)
 

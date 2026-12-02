@@ -1110,6 +1110,16 @@ bool box_render_transition_table_value(
 int32_t box_render_transition_table_active(
     const box_render_transition_table_t *t);
 
+/** Get the transition resolver table of the packet ring of a world. It belongs to the render
+ * thread: read it on the main thread only after box_render_sync, while no packet is being
+ * rendered.
+ *
+ * @param world The world
+ * @return The table
+ */
+box_render_transition_table_t* box_render_transition_table_get(
+    ecs_world_t *world);
+
 /** Register the system that detects the changes of transitioned components and sends the
  * transition records, a system of RenderExtract.
  *

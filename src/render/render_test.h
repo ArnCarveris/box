@@ -1,7 +1,7 @@
 /**
  * @file render/render_test.h
  * @brief The null backend and the hooks the test and bench projects read private render state
- * with: the values of the transition resolver, the handles of the environment cubemaps and
+ * with: the running transitions of the resolver, the handles of the environment cubemaps and
  * atmosphere LUTs and the build counters of the terrain extract.
  */
 
@@ -44,39 +44,8 @@ typedef struct box_render_null_t {
     box_render_packet_t last;   /**< Copy of the last packet */
 } box_render_null_t;
 
-/* Test only access to the transition resolver.
- *
- * The in-progress value of a transition exists only on the render thread and only rendered
- * pixels show it: no public header, component, stat or shell command returns it. These exist so
- * that tests can check the values the resolver computes without a GPU, with the null backend.
- * Call them on the main thread after box_render_sync, while no packet is being rendered. */
-
-/** Get the value the transition resolver computed for a component of an entity in the last
- * packet it resolved, for tests.
- *
- * @param world The world
- * @param entity The entity, which has Transition
- * @param component The component id, one that box_transition_supported accepts
- * @param out Receives the value in the layout of the component, the size of the component
- * @return Whether the entity has a node and the node has a value of the component
- */
-bool box_render_transition_test_value(
-    ecs_world_t *world,
-    ecs_entity_t entity,
-    ecs_entity_t component,
-    void *out);
-
-/** Get the node id the extract gave an entity, for tests.
- *
- * @param world The world
- * @param entity The entity
- * @return The node id, 0 when the entity has no node
- */
-uint32_t box_render_transition_test_node(
-    ecs_world_t *world,
-    ecs_entity_t entity);
-
-/** Get the number of nodes with a running transition in the transition resolver, for tests.
+/** Get the number of nodes with a running transition in the transition resolver, for tests
+ * and the transition bench; call on the main thread after box_render_sync.
  *
  * @param world The world
  * @return Nodes the resolver evaluates per packet

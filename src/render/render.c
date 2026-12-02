@@ -154,33 +154,16 @@ void box_render_sync(
     }
 }
 
-uint32_t box_render_transition_test_node(
-    ecs_world_t *world,
-    ecs_entity_t entity)
+box_render_transition_table_t* box_render_transition_table_get(
+    ecs_world_t *world)
 {
-    return box_render_transitions_node(box_render_transitions_get(world), entity);
-}
-
-bool box_render_transition_test_value(
-    ecs_world_t *world,
-    ecs_entity_t entity,
-    ecs_entity_t component,
-    void *out)
-{
-    box_render_transition_component_t c;
-    uint32_t node = box_render_transition_test_node(world, entity);
-    box_render_transition_table_t *t = box_render_ring_transitions(box_render_get_ring(world));
-
-    return node && box_render_transition_component(
-        box_render_transitions_get(world), component, &c) &&
-        box_render_transition_table_value(t, node, c, out);
+    return box_render_ring_transitions(box_render_get_ring(world));
 }
 
 int32_t box_render_transition_test_active(
     ecs_world_t *world)
 {
-    return box_render_transition_table_active(
-        box_render_ring_transitions(box_render_get_ring(world)));
+    return box_render_transition_table_active(box_render_transition_table_get(world));
 }
 
 /** Wait for the packets in flight before the world is deleted, so that the captures they
