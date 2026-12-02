@@ -942,7 +942,7 @@ static void BoxMaterialsOnOwn(
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         ecs_map_val_t *slot = ecs_map_get(&m->owned, (ecs_map_key_t)it->entities[i]);
         ids[i].value = slot ? (uint32_t)*slot : UINT32_MAX;
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -959,7 +959,7 @@ static void BoxMaterialsOnRemove(
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         box_materials_give(&d->materials, it->entities[i]);
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -974,7 +974,7 @@ static void BoxMaterialsOnInherited(
     box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 
@@ -990,7 +990,7 @@ static void BoxMaterialsOnIsA(
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
         box_draws_material_changed(d, it->entities[i]);
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_SHADING | BOX_DRAW_SLOT);
     }
 }
 

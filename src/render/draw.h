@@ -96,8 +96,8 @@ typedef enum box_draw_kind_t {
     BOX_DRAW_BOTH = BOX_DRAW_TRANSFORM | BOX_DRAW_SHADING, /**< Transform and shading */
     BOX_DRAW_ALL = BOX_DRAW_BOTH | BOX_DRAW_SURFACE | BOX_DRAW_FRAME, /**< Every stream, with the
                                                             *   mover stream they imply */
-    BOX_DRAW_SLOT = 1 << 5, /**< With BOX_DRAW_FADE: the material slot of the shape changed,
-                             *   so its shading reads its material again */
+    BOX_DRAW_SLOT = 1 << 5, /**< The material slot of the shape changed, so its shading
+                             *   reads its material again */
     BOX_DRAW_FADE = 1 << 6, /**< To box_draws_mark: a change that may change only the blend
                              *   and the alpha test of the key: an ancestor Opacity or Tint, a
                              *   material slot, a transform relative to a mover; in
