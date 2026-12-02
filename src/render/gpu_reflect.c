@@ -388,7 +388,7 @@ void box_gpu_reflect_mip_chain(
     uint32_t i;
     if (mips > 1) {
         box_gpu_compute_bind_pipeline(pass,
-            gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_MIP]);
+            box_gpu_compute_set_pipeline(&gpu->reflections->pipelines, BOX_GPU_REFLECT_MIP));
     }
 
     for (i = 1; i < mips; i ++) {
@@ -414,7 +414,7 @@ void box_gpu_reflect_prefilter_chain(
     uint32_t i;
     if (mips > 1) {
         box_gpu_compute_bind_pipeline(pass,
-            gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_PREFILTER]);
+            box_gpu_compute_set_pipeline(&gpu->reflections->pipelines, BOX_GPU_REFLECT_PREFILTER));
     }
 
     for (i = 1; i < mips; i ++) {
@@ -449,7 +449,7 @@ bool box_gpu_reflect_store(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, writes,
         "reflections");
     box_gpu_compute_bind_pipeline(pass,
-        gpu->reflections->pipelines.pipelines[BOX_GPU_REFLECT_STORE]);
+        box_gpu_compute_set_pipeline(&gpu->reflections->pipelines, BOX_GPU_REFLECT_STORE));
     box_gpu_reflect_dispatch(gpu, pass, gpu->reflections->store_layout, (WGPUBindGroupEntry[6]){
         { .binding = 0, .buffer = params, .size = params_size },
         { .binding = 1, .textureView = atlas },

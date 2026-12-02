@@ -576,7 +576,7 @@ static WGPUComputePipeline box_gpu_cluster_pipeline(
     box_gpu_compute_entry_t entry = { gpu->lights->cluster_pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_CLUSTER, &entry, 1)
-        ? set->pipelines[0] : NULL;
+        ? box_gpu_compute_set_pipeline(set, 0) : NULL;
 }
 
 void box_gpu_cookie_uniforms(

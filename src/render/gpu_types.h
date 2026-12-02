@@ -114,6 +114,9 @@ typedef struct box_gpu_planar_t box_gpu_planar_t;
 /** A capture on its way from the GPU to its PNG file */
 typedef struct box_gpu_capture_t box_gpu_capture_t;
 
+/** A render or compute pipeline of the pipeline cache, which owns it (gpu_pipeline.c) */
+typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
+
 /** Most compute pipelines of a box_gpu_compute_set_t */
 #define BOX_GPU_COMPUTE_SET_MAX (8)
 
@@ -124,18 +127,25 @@ typedef struct box_gpu_compute_entry_t {
 } box_gpu_compute_entry_t;
 
 /** The compute pipelines of entry points of one shader, made again when the shader is
- * recompiled (box_gpu_compute_set_update) */
+ * recompiled (box_gpu_compute_set_update). It holds their entries in the pipeline cache. */
 typedef struct box_gpu_compute_set_t {
-    int32_t revision;               /**< Revision of the shader the pipelines were made with */
-    WGPUComputePipeline pipelines[BOX_GPU_COMPUTE_SET_MAX]; /**< Pipeline of each entry, NULL
-                                     *   until the first ones exist */
+    box_gpu_pipeline_t *current[BOX_GPU_COMPUTE_SET_MAX]; /**< Held entry of each pipeline,
+                                     *   created, NULL until the first ones exist */
+    box_gpu_pipeline_t *next[BOX_GPU_COMPUTE_SET_MAX]; /**< Held entries of the pipelines of
+                                     *   the requested revision while they are created, else
+                                     *   NULL */
+    int32_t revision;               /**< Revision of the shader of the current pipelines */
+    int32_t requested;              /**< Revision of the shader of the last request */
 } box_gpu_compute_set_t;
 
 /** A render pipeline of a shader, made again when the shader is recompiled
- * (box_gpu_render_stage) */
+ * (box_gpu_render_stage). It holds its entry in the pipeline cache. */
 typedef struct box_gpu_render_stage_t {
-    WGPURenderPipeline pipeline;    /**< The pipeline, NULL until the first one exists */
-    int32_t revision;               /**< Revision of the shader the pipeline was made with */
+    box_gpu_pipeline_t *current;    /**< Held entry of the pipeline, created, NULL until the
+                                     *   first one exists */
+    box_gpu_pipeline_t *next;       /**< Held entry of the pipeline of the requested revision
+                                     *   while it is created, else NULL */
+    int32_t requested;              /**< Revision of the shader of the last request */
 } box_gpu_render_stage_t;
 
 /** The render pipelines of variants and color formats of a shader */
@@ -578,9 +588,6 @@ typedef struct box_gpu_cluster_t {
     bool cut;                       /**< The list is at its largest and a read back pass listed
                                      *   fewer lights or probes than reach, warned once */
 } box_gpu_cluster_t;
-
-/** A render pipeline entry of the pipeline cache (gpu_pipeline.c) */
-typedef struct box_gpu_pipeline_t box_gpu_pipeline_t;
 
 /** A pipeline of the forward cache, kept from its first request with the state of its creation
  * so a key that is created or failed is not described again */

@@ -885,7 +885,8 @@ void box_gpu_particles_simulate(
 
         box_gpu_compute_bind_group(pass, 0, group, 1, &offset);
         box_gpu_compute_bind_group(pass, 1, terrain, 0, NULL);
-        box_gpu_compute_bind_pipeline(pass, s->sim.pipelines[d->spawn ? 1 : 0]);
+        box_gpu_compute_bind_pipeline(pass,
+            box_gpu_compute_set_pipeline(&s->sim, d->spawn ? 1 : 0));
         box_gpu_compute_dispatch(pass, d->groups, 1, 1);
     }
 
@@ -1227,11 +1228,11 @@ void box_gpu_particles_cull_record(
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "particle cull");
     box_gpu_compute_bind_group(pass, 0, box_gpu_particle_cull_group(gpu), 1,
         &cv->uniform);
-    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 0));
     box_gpu_particle_dispatch_rows(pass, cv->count);
-    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[1]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 1));
     box_gpu_particle_dispatch_rows(pass, (uint32_t)cv->run_count);
-    box_gpu_compute_bind_pipeline(pass, s->culls.pipelines[2]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->culls, 2));
     box_gpu_particle_dispatch_rows(pass, cv->count);
     box_gpu_compute_pass_end(pass);
 done:

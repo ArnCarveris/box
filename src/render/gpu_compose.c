@@ -102,7 +102,7 @@ static WGPUComputePipeline box_gpu_compose_pipeline(
     box_gpu_compute_entry_t entry = { gpu->compose->pipeline_layout, "main" };
 
     return box_gpu_compute_set_update(gpu, set, BOX_RENDER_SHADER_COMPOSE, &entry, 1)
-        ? set->pipelines[0] : NULL;
+        ? box_gpu_compute_set_pipeline(set, 0) : NULL;
 }
 
 /** Make the buffer of the world records of a stream of a mover page, the size of the stream.

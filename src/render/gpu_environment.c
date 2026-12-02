@@ -366,7 +366,7 @@ static void box_gpu_env_record(
             { .binding = 11, .textureView = levels[level] }
         }
     });
-    box_gpu_compute_bind_pipeline(pass, s->sh.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->sh, 0));
     box_gpu_compute_bind_group(pass, 0, group, 0, NULL);
     box_gpu_compute_dispatch(pass, 1, 1, 1);
     box_gpu_compute_pass_end(pass);

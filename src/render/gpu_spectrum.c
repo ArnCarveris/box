@@ -304,15 +304,18 @@ void box_gpu_spectrum_dispatch(
     box_gpu_compute_bind_group(pass, 0, f->group, 0, NULL);
     if (generate) {
         box_gpu_compute_bind_pipeline(pass,
-            s->pipelines.pipelines[BoxGpuSpectrumInitial]);
+            box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumInitial));
         box_gpu_compute_dispatch(pass, groups, groups, f->cascades);
     }
 
-    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumRows]);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumRows));
     box_gpu_compute_dispatch(pass, n, f->cascades, 1);
-    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumColumns]);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumColumns));
     box_gpu_compute_dispatch(pass, n, f->cascades, 1);
-    box_gpu_compute_bind_pipeline(pass, s->pipelines.pipelines[BoxGpuSpectrumMip]);
+    box_gpu_compute_bind_pipeline(pass,
+        box_gpu_compute_set_pipeline(&s->pipelines, BoxGpuSpectrumMip));
     for (l = 1; l < f->mips; l ++) {
         uint32_t size = n >> l;
         uint32_t mip_groups = (size + BOX_GPU_SPECTRUM_GROUP - 1) / BOX_GPU_SPECTRUM_GROUP;

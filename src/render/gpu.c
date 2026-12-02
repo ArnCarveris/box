@@ -989,7 +989,6 @@ static void box_gpu_fini(
 {
     box_gpu_t *gpu = ctx;
     box_gpu_frame_drop();
-    box_gpu_pipelines_fini(gpu);
     box_gpu_profile_fini(gpu);
     if (gpu->device) {
         box_gpu_texture_graphs_fini(gpu);
@@ -1007,6 +1006,7 @@ static void box_gpu_fini(
     }
 
     box_gpu_pipeline_set_fini(&gpu->blits);
+    box_gpu_pipelines_fini(gpu);
     BOX_GPU_RELEASE(gpu->blit_pipeline_layout, wgpuPipelineLayoutRelease);
     BOX_GPU_RELEASE(gpu->blit_layout, wgpuBindGroupLayoutRelease);
     BOX_GPU_RELEASE(gpu->queue, wgpuQueueRelease);

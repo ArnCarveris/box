@@ -450,8 +450,8 @@ WGPUComputePipeline box_gpu_compute_pipeline(
     const WGPUComputePipelineDescriptor *desc);
 
 /** Request a render pipeline like box_gpu_render_pipeline and hold its entry in the cache until
- * box_gpu_pipeline_settle or box_gpu_pipeline_drop, so a caller that keeps the pipeline it
- * settles to follows its creation without describing it again.
+ * box_gpu_pipeline_release, which keeps the sweep from removing it. The holder reads the pipeline
+ * with box_gpu_pipeline_render, which the cache owns.
  *
  * @param gpu The backend
  * @param desc The pipeline
@@ -460,6 +460,63 @@ WGPUComputePipeline box_gpu_compute_pipeline(
 box_gpu_pipeline_t* box_gpu_render_pipeline_hold(
     box_gpu_t *gpu,
     const WGPURenderPipelineDescriptor *desc);
+
+/** Request a compute pipeline and hold its entry like box_gpu_render_pipeline_hold.
+ *
+ * @param gpu The backend
+ * @param desc The pipeline
+ * @return The held entry
+ */
+box_gpu_pipeline_t* box_gpu_compute_pipeline_hold(
+    box_gpu_t *gpu,
+    const WGPUComputePipelineDescriptor *desc);
+
+/** End a hold of an entry of the cache, which the sweep removes BOX_GPU_PIPELINE_KEEP packets
+ * after its last hold or request ends. Every hold ends before the cache is released.
+ *
+ * @param p The held entry, NULL for none
+ */
+void box_gpu_pipeline_release(
+    box_gpu_pipeline_t *p);
+
+/** Release held entries of the cache, the ones that are not NULL.
+ *
+ * @param p The held entries, set to NULL
+ * @param count Entries
+ */
+void box_gpu_pipelines_release(
+    box_gpu_pipeline_t **p,
+    int32_t count);
+
+/** Get the render pipeline of a held entry, owned by the cache.
+ *
+ * @param p The held entry, NULL for none
+ * @return The pipeline, NULL while it is created, when it failed or without an entry
+ */
+WGPURenderPipeline box_gpu_pipeline_render(
+    const box_gpu_pipeline_t *p);
+
+/** Get the compute pipeline of a held entry, owned by the cache.
+ *
+ * @param p The held entry, NULL for none
+ * @return The pipeline, NULL while it is created, when it failed or without an entry
+ */
+WGPUComputePipeline box_gpu_pipeline_compute(
+    const box_gpu_pipeline_t *p);
+
+/** Replace held entries once the outcome of every entry that replaces them was delivered: when
+ * each of them was created the current ones are released and replaced, else the next ones are
+ * released, so the current ones stay when one of them failed.
+ *
+ * @param current The held entries, released and replaced when every next one was created
+ * @param next The held entries that replace them, set to NULL once every one was delivered
+ * @param count Entries
+ * @return Whether they were replaced
+ */
+bool box_gpu_pipelines_swap(
+    box_gpu_pipeline_t **const *current,
+    box_gpu_pipeline_t **next,
+    int32_t count);
 
 /** Take the outcome of a held render pipeline once it was delivered, which ends the hold.
  *
@@ -546,7 +603,7 @@ WGPURenderPipeline box_gpu_render_stage(
     box_gpu_render_stage_t *stage,
     const box_gpu_pass_desc_t *desc);
 
-/** Release a render pipeline.
+/** Release the entries a render stage holds.
  *
  * @param stage The pipeline
  */
@@ -568,7 +625,7 @@ WGPURenderPipeline box_gpu_pipeline_set_get(
     uint32_t variant,
     const box_gpu_pass_desc_t *desc);
 
-/** Release the pipelines of a set, which can be used again after.
+/** Release the entries the stages of a set hold, which can be used again after.
  *
  * @param set The set
  */
@@ -607,12 +664,22 @@ bool box_gpu_compute_set_update(
     const box_gpu_compute_entry_t *entries,
     int32_t count);
 
-/** Release the pipelines of a set.
+/** Release the entries a set holds.
  *
  * @param set The set
  */
 void box_gpu_compute_set_release(
     box_gpu_compute_set_t *set);
+
+/** Get a compute pipeline of a set.
+ *
+ * @param set The set
+ * @param index The pipeline, an index of the entries of box_gpu_compute_set_update
+ * @return The pipeline, NULL until the first ones exist
+ */
+WGPUComputePipeline box_gpu_compute_set_pipeline(
+    const box_gpu_compute_set_t *set,
+    int32_t index);
 
 /** Release requested compute pipelines that are not used, the ones that are not NULL.
  *

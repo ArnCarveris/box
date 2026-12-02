@@ -640,7 +640,7 @@ static void box_gpu_gtao_dispatch(
     uint32_t x,
     uint32_t y)
 {
-    box_gpu_compute_bind_pipeline(cp, gpu->gtao->pipelines.pipelines[pass]);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&gpu->gtao->pipelines, pass));
     box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
     box_gpu_compute_dispatch(cp, x ? x : 1, y ? y : 1, 1);
 }
@@ -661,7 +661,7 @@ static void box_gpu_gtao_upsample(
     box_gpu_fullscreen_pass(gpu, encoder, &(box_gpu_fullscreen_t){
         .view = s->ao_view,
         .load = WGPULoadOp_Clear,
-        .pipeline = gpu->gtao->upsample.pipeline,
+        .pipeline = box_gpu_pipeline_render(gpu->gtao->upsample.current),
         .group = s->upsample[term],
         .label = "gtao upsample"
     });

@@ -731,11 +731,11 @@ static WGPUBuffer box_gpu_fx_measure(
     h = (h + stride - 1) / stride;
     WGPUComputePassEncoder cp = box_gpu_compute_pass(gpu, ctx->encoder, NULL, "auto exposure");
     box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
-    box_gpu_compute_bind_pipeline(cp, fx->measure.pipelines[0]);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 0));
     box_gpu_compute_dispatch(cp,
         (w + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP,
         (h + BOX_GPU_EXPOSURE_GROUP - 1) / BOX_GPU_EXPOSURE_GROUP, 1);
-    box_gpu_compute_bind_pipeline(cp, fx->measure.pipelines[1]);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->measure, 1));
     box_gpu_compute_dispatch(cp, 1, 1, 1);
     box_gpu_compute_pass_end(cp);
     result = s->exposure;
@@ -1142,7 +1142,7 @@ static void box_gpu_fx_bloom_dispatch(
 
     width = width ? width : 1;
     height = height ? height : 1;
-    box_gpu_compute_bind_pipeline(cp, fx->bloom.pipelines[entry]);
+    box_gpu_compute_bind_pipeline(cp, box_gpu_compute_set_pipeline(&fx->bloom, entry));
     box_gpu_compute_bind_group(cp, 0, group, 0, NULL);
     box_gpu_compute_dispatch(cp,
         (width + BOX_GPU_BLOOM_GROUP - 1) / BOX_GPU_BLOOM_GROUP,

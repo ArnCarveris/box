@@ -653,11 +653,11 @@ bool box_gpu_grass_dispatch(
     box_gpu_compute_bind_group(pass, 0, terrain, 0, NULL);
     box_gpu_compute_bind_group(pass, 1, group, 1, offset);
     box_gpu_compute_bind_group(pass, 2, s->hiz ? s->hiz : s->no_hiz, 0, NULL);
-    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 0));
     box_gpu_compute_dispatch(pass, 1, 1, 1);
-    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[1]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 1));
     box_gpu_compute_dispatch(pass, n, n, 1);
-    box_gpu_compute_bind_pipeline(pass, s->place.pipelines[2]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&s->place, 2));
     box_gpu_compute_dispatch(pass, 1, 1, 1);
     result = true;
 done:

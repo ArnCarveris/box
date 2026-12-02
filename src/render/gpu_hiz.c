@@ -549,8 +549,9 @@ void box_gpu_hiz_build(
 {
     box_gpu_cull_t *c = gpu->cull;
     uint32_t i;
-    WGPUComputePipeline *pipelines = c->pipelines.pipelines;
-    if (!pipelines[0]) {
+    WGPUComputePipeline first = box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_HIZ_FIRST);
+    WGPUComputePipeline reduce = box_gpu_compute_set_pipeline(&c->pipelines, BOX_GPU_HIZ_REDUCE);
+    if (!first) {
         goto done;
     }
 
@@ -559,13 +560,13 @@ void box_gpu_hiz_build(
         { .binding = 14, .sampler = c->hiz_sampler }
     };
     box_gpu_hiz_targets(c, hiz, 0, &entries[2]);
-    WGPUBindGroup first = box_gpu_group_get(gpu, &hiz->first, c->hiz_first_layout, entries,
+    WGPUBindGroup group = box_gpu_group_get(gpu, &hiz->first, c->hiz_first_layout, entries,
         2 + BOX_GPU_HIZ_STEP);
 
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "hiz");
-    box_gpu_hiz_dispatch(pass, pipelines[BOX_GPU_HIZ_FIRST], first, hiz, 0, 2);
+    box_gpu_hiz_dispatch(pass, first, group, hiz, 0, 2);
     for (i = BOX_GPU_HIZ_STEP; i < hiz->levels; i += BOX_GPU_HIZ_STEP) {
-        box_gpu_hiz_dispatch(pass, pipelines[BOX_GPU_HIZ_REDUCE], hiz->reduce[i], hiz, i, 1);
+        box_gpu_hiz_dispatch(pass, reduce, hiz->reduce[i], hiz, i, 1);
     }
 
     box_gpu_compute_pass_end(pass);

@@ -839,14 +839,14 @@ void box_gpu_fog_volumes_inject(
         }, 1);
     uint32_t view_offset = (uint32_t)(slot * BOX_GPU_VIEW_STRIDE);
     WGPUComputePassEncoder pass = box_gpu_compute_pass(gpu, encoder, NULL, "fog volumes");
-    box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[0]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&f->compute, 0));
     box_gpu_compute_bind_group(pass, 0, group, 1, &view_offset);
     box_gpu_compute_bind_group(pass, 1, inject_group, 1, &uniform_offset);
     box_gpu_compute_dispatch(pass,
         (g->size[0] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[1] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP,
         (g->size[2] + BOX_FROXEL_INJECT_GROUP - 1) / BOX_FROXEL_INJECT_GROUP);
-    box_gpu_compute_bind_pipeline(pass, f->compute.pipelines[1]);
+    box_gpu_compute_bind_pipeline(pass, box_gpu_compute_set_pipeline(&f->compute, 1));
     box_gpu_compute_bind_group(pass, 0, view_group, 1, &view_offset);
     box_gpu_compute_bind_group(pass, 1, integrate_group, 1, &uniform_offset);
     box_gpu_compute_dispatch(pass,

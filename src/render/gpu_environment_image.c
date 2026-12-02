@@ -191,7 +191,7 @@ static WGPUComputePipeline box_gpu_env_image_pipeline(
     box_gpu_compute_entry_t entry = { s->pipeline_layout, "equirect_to_cube" };
 
     return box_gpu_compute_set_update(gpu, &s->pipeline, BOX_RENDER_SHADER_ENVIRONMENT, &entry,
-        1) ? s->pipeline.pipelines[0] : NULL;
+        1) ? box_gpu_compute_set_pipeline(&s->pipeline, 0) : NULL;
 }
 
 /** Record and submit the conversion of an image into the target of its cubemap.

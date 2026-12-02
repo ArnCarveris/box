@@ -489,7 +489,7 @@ static WGPUComputePassEncoder box_gpu_atmos_begin(
     box_gpu_profile_sum(gpu, &gpu->pending.atmosphere_ns[pass],
         &gpu->pending.atmosphere_passes[pass]);
     WGPUComputePassEncoder result = box_gpu_compute_pass(gpu, encoder, NULL, "atmosphere");
-    box_gpu_compute_bind_pipeline(result, a->pipelines.pipelines[pass]);
+    box_gpu_compute_bind_pipeline(result, box_gpu_compute_set_pipeline(&a->pipelines, pass));
 
     return result;
 }

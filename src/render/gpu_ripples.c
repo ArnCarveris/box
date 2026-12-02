@@ -756,7 +756,7 @@ void box_gpu_ripples_simulate(
         box_gpu_ripple_field_t *f = d->field;
         uint32_t offset = d->slot * BOX_GPU_RIPPLES_STEP_STRIDE;
         uint32_t groups = (f->resolution + BOX_GPU_RIPPLES_GROUP - 1) / BOX_GPU_RIPPLES_GROUP;
-        WGPUComputePipeline pipeline = s->pipelines.pipelines[d->pass];
+        WGPUComputePipeline pipeline = box_gpu_compute_set_pipeline(&s->pipelines, d->pass);
         WGPUBindGroup group = f->groups[d->group];
         switch (d->pass) {
         case BoxGpuRipplesAdvance:

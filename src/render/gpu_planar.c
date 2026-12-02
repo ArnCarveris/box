@@ -649,13 +649,13 @@ static void box_gpu_planar_pyramid(
 {
     box_gpu_planar_t *p = gpu->planar;
     uint32_t m, width = img->width, height = img->height;
-    box_gpu_planar_pyramid_pass(gpu, encoder, p->copy.pipeline, a->mips[layer][0], img->copy_group,
-        width, height);
+    box_gpu_planar_pyramid_pass(gpu, encoder, box_gpu_pipeline_render(p->copy.current),
+        a->mips[layer][0], img->copy_group, width, height);
     for (m = 1; m < a->mip_count; m ++) {
         width = width > 1 ? width >> 1 : 1;
         height = height > 1 ? height >> 1 : 1;
-        box_gpu_planar_pyramid_pass(gpu, encoder, p->down.pipeline, a->mips[layer][m],
-            a->down_groups[layer][m], width, height);
+        box_gpu_planar_pyramid_pass(gpu, encoder, box_gpu_pipeline_render(p->down.current),
+            a->mips[layer][m], a->down_groups[layer][m], width, height);
     }
 }
 
@@ -837,7 +837,9 @@ void box_gpu_planar_render(
 
         wgpuRenderPassEncoderEnd(rp);
         wgpuRenderPassEncoderRelease(rp);
-        if (!pass->sampled || !p->copy.pipeline || !p->down.pipeline) {
+        if (!pass->sampled || !box_gpu_pipeline_render(p->copy.current) ||
+            !box_gpu_pipeline_render(p->down.current))
+        {
             continue;
         }
 
