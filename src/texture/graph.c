@@ -45,7 +45,8 @@ typedef struct box_texture_graph_build_t {
     bool wait;                  /**< Wait for a node without a node component */
     bool waiting;               /**< The walk found a node without a node component, or a
                                  *   sampled entity without a texture component */
-    bool held;                  /**< A sampled texture has no image yet */
+    bool held;                  /**< A sampled texture has no image yet, its status or the
+                                 *   status of its surface builds the graph again */
 } box_texture_graph_build_t;
 
 /** Add bytes to a 64 bit FNV-1a hash.
@@ -151,7 +152,6 @@ void box_texture_graph_clear(
     ecs_vec_fini_t(NULL, &tex->reached, ecs_entity_t);
     tex->graph_dirty = false;
     tex->graph_waiting = false;
-    tex->graph_held = false;
     tex->graph_sent = false;
     tex->graph_pending = false;
     tex->graph_outcome = 0;
@@ -252,6 +252,31 @@ static void BoxTextureNodeChanged(
 
     for (i = 0; i < it->count; i ++) {
         box_texture_graphs_touch(t, it->entities[i]);
+    }
+
+done:
+    return;
+}
+
+/** Build again the graphs that sample the texture of a surface whose status was written, so a
+ * graph held while the surface had no size builds once it has one.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxTextureSurfaceStatus(
+    ecs_iter_t *it)
+{
+    box_textures_t *t = box_textures_get(it->world);
+    int32_t i;
+    if (!t || ecs_is_fini(it->world)) {
+        goto done;
+    }
+
+    for (i = 0; i < it->count; i ++) {
+        const Surface *s = ecs_get(it->world, it->entities[i], Surface);
+        if (s && s->texture) {
+            box_texture_graphs_touch(t, s->texture);
+        }
     }
 
 done:
@@ -1379,7 +1404,6 @@ static void box_texture_graph_build(
     };
     tex->graph_dirty = false;
     tex->graph_waiting = false;
-    tex->graph_held = false;
     if (ecs_has(world, e, TexturePath) || ecs_has(world, e, TextureGen)) {
         box_texture_load(world, t, e);
         goto done;
@@ -1412,8 +1436,6 @@ static void box_texture_graph_build(
         box_texture_graph_list(t, tex);
         box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
     } else if (b.held) {
-        tex->graph_held = true;
-        box_texture_graph_list(t, tex);
         box_texture_status(world, e, LoadPending, box_texture_revision(world, e), NULL);
     } else {
         box_texture_graph_accept(world, t, e, box_texture_graph_compile(&b, graph));
@@ -1430,11 +1452,12 @@ done:
     return;
 }
 
-/** Load the textures whose source component was removed, then build the graphs that changed
- * or wait for a sampled texture to get an image, and fail the ones that waited a frame for a
- * node without a node component.
+/** Load the textures whose source component was removed, then build the graphs that changed,
+ * and fail the ones that waited a frame for a node without a node component.
  *
  * The graphs come from the list their marks put them in, so a frame without one looks at none.
+ * A graph held by a sampled texture without an image is marked again by the status of that
+ * texture, or by the SurfaceStatus of the surface that renders into it.
  *
  * @param it The iterator of the system
  */
@@ -1476,7 +1499,7 @@ static void BoxTextureGraphBuild(
 
         tex->graph_pass = t->graph_pass;
         tex->graph_listed = false;
-        if (tex->graph_dirty || tex->graph_waiting || tex->graph_held) {
+        if (tex->graph_dirty || tex->graph_waiting) {
             *ecs_vec_append_t(NULL, &build, ecs_entity_t) = e;
         }
     }
@@ -1494,7 +1517,6 @@ static void BoxTextureGraphBuild(
         if (!ecs_is_alive(world, e) || !ecs_has(world, e, TextureGraph)) {
             tex->graph_dirty = false;
             tex->graph_waiting = false;
-            tex->graph_held = false;
             continue;
         }
 
@@ -1518,6 +1540,15 @@ void box_texture_graphs_init(
     ecs_vec_init_t(NULL, &t->graph_sampling, ecs_entity_t, 0);
     ecs_map_init(&t->reach, NULL);
     box_texture_nodes_register(world);
+    ecs_observer(world, {
+        .entity = ecs_entity(world, {
+            .name = "SurfaceStatus",
+            .parent = ecs_lookup_child(world, ecs_get_scope(world), "graph")
+        }),
+        .query.terms = {{ .id = ecs_id(SurfaceStatus), .inout = EcsIn }},
+        .events = { EcsOnSet },
+        .callback = BoxTextureSurfaceStatus
+    });
     ecs_system(world, {
         .entity = ecs_entity(world, {
             .name = "Build",

@@ -43,8 +43,6 @@ typedef struct box_texture_t {
     bool graph_dirty;       /**< Its TextureGraph builds at the next graph build */
     bool graph_waiting;     /**< The last build waited for a node without a node component,
                              *   the next build fails it unless the node got one */
-    bool graph_held;        /**< The last build waited for a texture it samples to get an
-                             *   image, it builds again every frame until it has one */
     bool graph_queued;      /**< The entity is in the list of graphs to send */
     bool graph_sent;        /**< The current backend has the graph under handle */
     uint32_t graph_serial;  /**< Graphs taken for the backend, the serial of the last one */
@@ -204,8 +202,8 @@ typedef struct box_textures_t {
     ecs_query_t *anisotropy_surfaces; /**< Entities with a Surface, whose changes compute the
                                  *   sampler anisotropy again */
     ecs_vec_t waiting;          /**< ecs_entity_t, textures whose waiting was set */
-    ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty, waits or is
-                                 *   held: the graphs the next graph build looks at */
+    ecs_vec_t graph_build;      /**< ecs_entity_t, textures whose graph is dirty or waits: the
+                                 *   graphs the next graph build looks at */
     uint32_t graph_pass;        /**< Graph build passes run */
     ecs_vec_t graph_sampling;   /**< ecs_entity_t, textures whose compiled graph samples textures */
     uint32_t bind_serial;       /**< Bumped when a texture gets or loses its backend handle, so
