@@ -950,13 +950,17 @@ static void ore_craft_settle(
  *
  * @param world The world or a stage
  * @param book The order book
+ * @param crafters The query of the workers, whose change detection the iteration syncs; NULL
+ * iterates the workers without it
  */
 static void ore_craft_marks(
     const ecs_world_t *world,
-    OreCraftBook *book)
+    OreCraftBook *book,
+    ecs_query_t *crafters)
 {
     bool live[ORE_CRAFT_ORDERS] = {0}, waiting[ORE_CRAFT_ORDERS][ORE_CRAFT_ENTRIES] = {{0}};
-    ecs_iter_t it = ecs_each_id(world, ecs_id(OreCrafter));
+    ecs_iter_t it = crafters ? ecs_query_iter(world, crafters) :
+        ecs_each_id(world, ecs_id(OreCrafter));
     const OreCrafter *crafter;
     OreCraftOrder *order;
     OreCraftEntry *entry;
@@ -970,7 +974,7 @@ static void ore_craft_marks(
         }
     }
 
-    while (ecs_each_next(&it)) {
+    while (ecs_iter_next(&it)) {
         crafter = ecs_field(&it, OreCrafter, 0);
         for (j = 0; j < it.count; j ++) {
             i = ore_crafter_busy(&crafter[j]) ? ore_order_index(book, crafter[j].order) : -1;
@@ -1071,12 +1075,14 @@ static void ore_craft_rows(
  *
  * @param world The world or a stage
  * @param book The order book
+ * @param crafters The query of the workers, NULL to iterate them without change detection
  */
 static void ore_craft_refresh(
     const ecs_world_t *world,
-    OreCraftBook *book)
+    OreCraftBook *book,
+    ecs_query_t *crafters)
 {
-    ore_craft_marks(world, book);
+    ore_craft_marks(world, book, crafters);
     ore_craft_rows(book);
 }
 
@@ -1095,7 +1101,7 @@ int32_t ore_craft_order(
     }
 
     if (result) {
-        ore_craft_refresh(world, book);
+        ore_craft_refresh(world, book, NULL);
         ecs_singleton_modified(world, OreCraftBook);
     }
 
@@ -1221,7 +1227,7 @@ static bool ore_craft_cancel(
         ore_order_drop(book, index);
     }
 
-    ore_craft_refresh(world, book);
+    ore_craft_refresh(world, book, NULL);
     ecs_singleton_modified(world, OreCraftBook);
 
 done:
@@ -1340,7 +1346,8 @@ static void OreCrafterRemove(
     }
 }
 
-/** Work the crafts of the workers that are not paused, and start one on every idle worker.
+/** Work the crafts of the workers that are not paused, and start one on every idle worker. Only
+ * the workers and the order book it changed are marked modified.
  *
  * @param it Iterator over the workers, with OreCraftBook, while playing
  */
@@ -1348,7 +1355,7 @@ static void OreCraftWork(
     ecs_iter_t *it)
 {
     OreCrafter *crafter = ecs_field(it, OreCrafter, 0);
-    OreCraftBook *book = ecs_field(it, OreCraftBook, 1);
+    OreCraftBook *book = ecs_singleton_get_mut(it->world, OreCraftBook);
     OreCrafter before;
     float speed;
     int32_t i;
@@ -1377,40 +1384,61 @@ static void OreCraftWork(
     if (changed) {
         ecs_singleton_modified(it->stage, OreCraftBook);
     }
+
+    ecs_iter_skip(it);
 }
 
-/** Wrap up the orders without entries and update what the order book shows.
+/** Wrap up the orders without entries and update what the order book shows: the marks of its
+ * orders and entries and the rows. Runs only when the order book, the inventory or a worker
+ * changed.
  *
- * @param it Iterator with OreCraftBook, while playing
+ * @param it Iterator with OreCraftBook and OreInventory, while playing; its context is the query
+ * of the workers
  */
 static void OreCraftUpdate(
     ecs_iter_t *it)
 {
-    OreCraftBook *book = ecs_field(it, OreCraftBook, 0);
-    OreCraftBook before = *book;
+    OreCraftBook *book = ecs_singleton_get_mut(it->world, OreCraftBook);
+    OreCraftBook before;
+    if (!book || (!ecs_iter_changed(it) && !ecs_query_changed(it->ctx))) {
+        goto done;
+    }
+
+    before = *book;
     ore_craft_settle(it->stage, book);
-    ore_craft_refresh(it->world, book);
+    ore_craft_refresh(it->world, book, it->ctx);
     if (ecs_os_memcmp_t(&before, book, OreCraftBook)) {
         ecs_singleton_modified(it->stage, OreCraftBook);
     }
+
+done:
+    return;
 }
 
 /** Check for every item prefab with a recipe whether ordering one unit would succeed now, and
- * count the flips in OreCanOrderFlips.
+ * count the flips in OreCanOrderFlips. Runs only for the items whose OreCanOrder changed, or all
+ * of them when the order book or the inventory did.
  *
- * @param it Iterator over the items with a recipe, with OreCraftBook and OreCanOrderFlips,
- * while playing
+ * @param it Iterator over the items with a recipe, with OreCraftBook and OreInventory, while
+ * playing
  */
 static void OreCanOrderUpdate(
     ecs_iter_t *it)
 {
     OreCanOrder *can = ecs_field(it, OreCanOrder, 0);
     const OreCraftBook *book = ecs_field(it, OreCraftBook, 2);
-    OreCanOrderFlips *flips = ecs_field(it, OreCanOrderFlips, 5);
-    ore_craft_limits_t limits = ore_craft_limits(it->world);
+    OreCanOrderFlips *flips = ecs_singleton_get_mut(it->world, OreCanOrderFlips);
+    ore_craft_limits_t limits;
     ore_plan_t plan;
-    int32_t i, demand, count = flips->count;
+    int32_t i, demand, count;
     bool value;
+    if (!flips || !ecs_iter_changed(it)) {
+        ecs_iter_skip(it);
+        goto done;
+    }
+
+    limits = ore_craft_limits(it->world);
+    count = flips->count;
     for (i = 0; i < it->count; i ++) {
         value = ore_craft_context(it->world, book, &limits, it->entities[i], false, false,
             &plan, &demand);
@@ -1424,27 +1452,41 @@ static void OreCanOrderUpdate(
     if (flips->count != count) {
         ecs_singleton_modified(it->stage, OreCanOrderFlips);
     }
+
+done:
+    return;
 }
 
-/** Compute the raw ore of the item OreNeeds names.
+/** Compute the raw ore of the item OreNeeds names. Runs only when OreNeeds, the order book or
+ * the inventory changed.
  *
- * @param it Iterator with OreNeeds and OreCraftBook, while playing
+ * @param it Iterator with OreNeeds, OreCraftBook and OreInventory, while playing
  */
 static void OreNeedsUpdate(
     ecs_iter_t *it)
 {
-    OreNeeds *needs = ecs_field(it, OreNeeds, 0);
+    const OreNeeds *needs = ecs_field(it, OreNeeds, 0);
     const OreCraftBook *book = ecs_field(it, OreCraftBook, 1);
-    ore_craft_limits_t limits = ore_craft_limits(it->world);
+    ore_craft_limits_t limits;
     OreNeed ores[ORE_RAW_ORES];
+    OreNeeds *out;
     int32_t count;
+    if (!ecs_iter_changed(it)) {
+        goto done;
+    }
+
+    limits = ore_craft_limits(it->world);
     ecs_os_memset(ores, 0, ECS_SIZEOF(ores));
     count = ore_craft_needs(it->world, book, &limits, needs->item, ores);
     if (count != needs->count || ecs_os_memcmp(ores, needs->ores, ECS_SIZEOF(ores))) {
-        ecs_os_memcpy(needs->ores, ores, ECS_SIZEOF(ores));
-        needs->count = count;
+        out = ecs_singleton_get_mut(it->world, OreNeeds);
+        ecs_os_memcpy(out->ores, ores, ECS_SIZEOF(ores));
+        out->count = count;
         ecs_singleton_modified(it->stage, OreNeeds);
     }
+
+done:
+    return;
 }
 
 /** Order units of an item from a script, see ore_craft_order; only while playing.
@@ -1489,12 +1531,20 @@ void ore_craft_import(
     ecs_entity_t module = ecs_get_scope(world);
     ecs_entity_t state = ecs_id(OreGameState);
     ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_query_t *crafters;
 
     ecs_add_pair(world, ecs_id(OreCanOrder), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreRecipe), EcsWith, ecs_id(OreCanOrder));
     ecs_singleton_ensure(world, OreCraftBook);
     ecs_singleton_ensure(world, OreCanOrderFlips);
     ecs_singleton_ensure(world, OreNeeds);
+
+    crafters = ecs_query(world, {
+        .entity = ecs_entity(world, { .name = "OreCraftCrafters" }),
+        .terms = {{ .id = ecs_id(OreCrafter), .src.id = EcsSelf, .inout = EcsIn }},
+        .cache_kind = EcsQueryCacheAuto,
+        .flags = EcsQueryDetectChanges
+    });
 
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OreCrafterRemove" }),
@@ -1511,7 +1561,8 @@ void ore_craft_import(
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCrafter), .src.id = EcsSelf },
-            { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsInOut },
+            { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook),
+              .inout = EcsInOutNone },
             { .id = playing, .src.id = state }
         },
         .callback = OreCraftWork
@@ -1521,10 +1572,14 @@ void ore_craft_import(
         .entity = ecs_entity(world, { .name = "OreCraftUpdate" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsInOut },
+            { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
-        .callback = OreCraftUpdate
+        .query.cache_kind = EcsQueryCacheAuto,
+        .query.flags = EcsQueryDetectChanges,
+        .callback = OreCraftUpdate,
+        .ctx = crafters
     });
 
     ecs_system(world, {
@@ -1536,9 +1591,10 @@ void ore_craft_import(
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
             { .id = EcsPrefab, .oper = EcsOptional },
             { .id = playing, .src.id = state },
-            { .id = ecs_id(OreCanOrderFlips), .src.id = ecs_id(OreCanOrderFlips),
-              .inout = EcsInOut }
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn }
         },
+        .query.cache_kind = EcsQueryCacheAuto,
+        .query.flags = EcsQueryDetectChanges,
         .callback = OreCanOrderUpdate
     });
 
@@ -1546,10 +1602,13 @@ void ore_craft_import(
         .entity = ecs_entity(world, { .name = "OreNeedsUpdate" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsInOut },
+            { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsIn },
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
             { .id = playing, .src.id = state }
         },
+        .query.cache_kind = EcsQueryCacheAuto,
+        .query.flags = EcsQueryDetectChanges,
         .callback = OreNeedsUpdate
     });
 

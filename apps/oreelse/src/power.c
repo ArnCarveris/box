@@ -140,7 +140,8 @@ static void OreWorkerPlace(
 }
 
 /** Set the speed of the crafters of the workers to their speed times the multiplier of their
- * category, and stop them, holding their craft, in a blackout or at level 0.
+ * category, and stop them, holding their craft, in a blackout or at level 0. Only the crafters
+ * it changed are marked modified.
  *
  * @param it Iterator over the workers' crafters, with OrePowerState and OrePowerAlloc, while
  * playing
@@ -168,6 +169,8 @@ static void OrePowerWorkers(
             ecs_modified(it->stage, it->entities[i], OreCrafter);
         }
     }
+
+    ecs_iter_skip(it);
 }
 
 /** Mine with the drills: without a blackout and with Mining above 0 a drill on a live deposit
