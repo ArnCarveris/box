@@ -93,7 +93,7 @@ static void box_audio_delay_target(
     fc = dl->target.damping;
     dl->damp = 1;
     if (fc < BOX_AUDIO_DELAY_DAMPING_OFF * core->sample_rate) {
-        dl->damp = (float)(1 - box_audio_synth_exp2(
+        dl->damp = (float)(1 - box_audio_exp2(
             -BOX_AUDIO_DELAY_TAU_LOG2E * (double)fc / (double)core->sample_rate));
     }
 }

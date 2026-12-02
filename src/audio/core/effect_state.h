@@ -359,6 +359,11 @@ typedef struct box_audio_frequency_shifter_t {
     box_audio_dc_t dc[2];     /**< DC blocker of the feedback of each channel */
     float dc_coef;            /**< Pole of the DC blockers */
     uint32_t phase[2];        /**< Phase of the oscillator of each channel in 2^-32 turns */
+    double carrier[2][2];     /**< Cosine and sine of the phase of each channel, turned per frame */
+    double rotor[2][2];       /**< Cosine and sine of the step the carrier of a channel turns by */
+    uint32_t rotor_step[2];   /**< Step of the phase per frame the rotor of each channel is for */
+    int32_t fresh[2];         /**< Frames the carrier of each channel turns before it is set from
+                               * its phase again, 0 when it is to be set */
     double turn;              /**< Units of the phase per frame of a shift of 1 Hz */
     box_audio_ramp_t shift;   /**< Shift in Hz */
     box_audio_ramp_t ring;    /**< Share of the ring modulation, 0 shifts, 1 rings */

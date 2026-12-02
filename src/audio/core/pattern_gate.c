@@ -20,19 +20,6 @@
 /** Index of the length in the params, after the steps */
 #define BOX_AUDIO_PATTERN_GATE_LENGTH BOX_AUDIO_PATTERN_GATE_STEPS
 
-/** Round a value down to a whole number.
- *
- * @param x The value, within int64
- * @return The largest whole number at most x
- */
-static inline double box_audio_pattern_gate_floor(
-    double x)
-{
-    double t = (double)(int64_t)x;
-
-    return t > x ? t - 1.0 : t;
-}
-
 /** Clamp the params of an effect into the target of its pattern gate and set its edges.
  *
  * @param core The core
@@ -76,7 +63,7 @@ static void box_audio_pattern_gate_target(
 static float box_audio_pattern_gate_floor_gain(
     const box_audio_pattern_gate_t *g)
 {
-    return (float)box_audio_synth_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
+    return (float)box_audio_exp2((double)g->target.floor * BOX_AUDIO_DB_OCTAVES);
 }
 
 /** Get the openness a pattern gate moves to at a beat: the level of the step of the beat
@@ -91,7 +78,7 @@ static inline float box_audio_pattern_gate_level(
     const box_audio_pattern_gate_t *g,
     double beat)
 {
-    double u = beat / g->rate, pair = box_audio_pattern_gate_floor(u * 0.5);
+    double u = beat / g->rate, pair = box_audio_floor(u * 0.5);
     double q = u - 2.0 * pair, first = 1.0 + g->swing, phase;
     int64_t step = (int64_t)pair * 2, n;
     if (q < first) {
@@ -188,7 +175,7 @@ bool box_audio_pattern_gate_render(
     float least = box_audio_pattern_gate_run(core, fx, l, r, frames);
     if (least < 1 && least > 0) {
         box_audio_effect_reduction(core, fx, (float)(-BOX_AUDIO_PATTERN_GATE_DB *
-            box_audio_synth_log2((double)least)));
+            box_audio_log2((double)least)));
     }
 
     return silent;

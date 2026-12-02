@@ -102,7 +102,7 @@ static inline float box_audio_svf_g(
 {
     double turns = cutoff / (2.0 * (double)rate);
 
-    return box_audio_core_sin(turns) / box_audio_core_sin(turns + 0.25);
+    return (float)box_audio_sin(turns) / (float)box_audio_cos(turns);
 }
 
 /** Set the coefficients of a stage from a g and its damping.

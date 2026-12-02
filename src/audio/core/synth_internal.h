@@ -9,9 +9,6 @@
 
 #include "internal.h"
 
-/** Natural logarithm of 2 */
-#define BOX_AUDIO_SYNTH_LN2 0.69314718055994530942
-
 /** Frames between two updates of the coefficients of a filter whose cutoff an envelope moves */
 #define BOX_AUDIO_SYNTH_CONTROL 8
 

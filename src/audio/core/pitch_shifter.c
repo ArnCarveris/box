@@ -73,7 +73,7 @@ static float box_audio_pitch_shifter_ratio(
         cents *= 1 - 2 * ps->target.stereo;
     }
 
-    return (float)box_audio_synth_exp2(
+    return (float)box_audio_exp2(
         ((double)ps->target.semitones * 100.0 + (double)cents) / 1200.0);
 }
 

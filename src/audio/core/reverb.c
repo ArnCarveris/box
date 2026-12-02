@@ -67,57 +67,12 @@ static const float box_audio_reverb_right[BOX_AUDIO_REVERB_LINES] = {
 /** ln(1000), for a decay to -60 dB */
 #define BOX_AUDIO_REVERB_LN1000 6.907755278982137
 
-/** ln(2) */
-#define BOX_AUDIO_REVERB_LN2 0.6931471805599453
-
 /** Gain of the shifted copy of the shimmer, 1 / sqrt(2): the constant power windows of its two
  * taps sum to at most sqrt(2) */
 #define BOX_AUDIO_REVERB_SHIMMER_GAIN 0.70710678118654752440f
 
 /** 2 pi */
 #define BOX_AUDIO_REVERB_TAU 6.283185307179586
-
-/** Exponential without libm, so the wasm of the core needs no imports.
- *
- * @param x The exponent
- * @return e to the x, within 1e-9 relative, 0 below -700
- */
-static double box_audio_reverb_exp(
-    double x)
-{
-    double result = 0, term = 1, sum = 1, r;
-    int32_t n, i;
-    if (!(x > -700)) {
-        goto done;
-    }
-
-    if (x > 700) {
-        x = 700;
-    }
-
-    n = (int32_t)(x / BOX_AUDIO_REVERB_LN2);
-    if ((double)n * BOX_AUDIO_REVERB_LN2 > x) {
-        n --;
-    }
-
-    r = x - (double)n * BOX_AUDIO_REVERB_LN2;
-    for (i = 1; i < 16; i ++) {
-        term *= r / (double)i;
-        sum += term;
-    }
-
-    result = sum;
-    for (i = 0; i < n; i ++) {
-        result *= 2;
-    }
-
-    for (i = 0; i > n; i --) {
-        result *= 0.5;
-    }
-
-done:
-    return result;
-}
 
 /** Get the frames of the window of the shifter of the shimmer at a sample rate.
  *
@@ -192,17 +147,17 @@ static void box_audio_reverb_gains(
     double frames = (double)rv->target.decay * (double)core->sample_rate, fc;
     int32_t i;
     for (i = 0; i < BOX_AUDIO_REVERB_LINES; i ++) {
-        float g = (float)box_audio_reverb_exp(
-            -BOX_AUDIO_REVERB_LN1000 * (double)rv->length[i] / frames);
+        float g = (float)box_audio_exp2(
+            -BOX_AUDIO_LOG2E * BOX_AUDIO_REVERB_LN1000 * (double)rv->length[i] / frames);
         rv->gain_target[i] = g < BOX_AUDIO_REVERB_GAIN_MAX ? g : BOX_AUDIO_REVERB_GAIN_MAX;
     }
 
     rv->damp_target = 0;
     if (rv->target.damping > 0) {
-        fc = BOX_AUDIO_REVERB_CUTOFF * box_audio_reverb_exp(
-            -(double)rv->target.damping * 3.58351893845611);
-        rv->damp_target = (float)box_audio_reverb_exp(
-            -BOX_AUDIO_REVERB_TAU * fc / (double)core->sample_rate);
+        fc = BOX_AUDIO_REVERB_CUTOFF * box_audio_exp2(
+            -BOX_AUDIO_LOG2E * 3.58351893845611 * (double)rv->target.damping);
+        rv->damp_target = (float)box_audio_exp2(
+            -BOX_AUDIO_LOG2E * BOX_AUDIO_REVERB_TAU * fc / (double)core->sample_rate);
         if (rv->damp_target > BOX_AUDIO_REVERB_DAMP_MAX) {
             rv->damp_target = BOX_AUDIO_REVERB_DAMP_MAX;
         }
@@ -335,7 +290,7 @@ static void box_audio_reverb_target(
 static float box_audio_reverb_shimmer_ratio(
     const box_audio_reverb_t *rv)
 {
-    return (float)box_audio_synth_exp2((double)rv->target.shimmer_pitch / 12.0);
+    return (float)box_audio_exp2((double)rv->target.shimmer_pitch / 12.0);
 }
 
 void box_audio_reverb_start(
@@ -402,7 +357,7 @@ static void box_audio_reverb_smooth(
     box_audio_reverb_t *rv,
     int32_t frames)
 {
-    float k = (float)(1 - box_audio_reverb_exp(-(double)frames /
+    float k = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E * (double)frames /
         (BOX_AUDIO_REVERB_SMOOTH * (double)core->sample_rate)));
     int32_t i;
     for (i = 0; i < BOX_AUDIO_REVERB_LINES; i ++) {

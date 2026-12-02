@@ -32,10 +32,10 @@ void box_audio_core_kweight_init(
 {
     double turns = 1681.974450955533 / (double)core->sample_rate;
     double q = 0.7071752369554196, g = 3.999843853973347;
-    double kk = (double)box_audio_core_sin(turns * 0.5) /
-        (double)box_audio_core_sin(turns * 0.5 + 0.25);
-    double vh = box_audio_synth_exp2(g / 20.0 * 3.321928094887362);
-    double vb = box_audio_synth_exp2(box_audio_synth_log2(vh) * 0.4996667741545416);
+    double kk = box_audio_sin(turns * 0.5) /
+        box_audio_cos(turns * 0.5);
+    double vh = box_audio_exp2(g / 20.0 * 3.321928094887362);
+    double vb = box_audio_exp2(box_audio_log2(vh) * 0.4996667741545416);
     double a0 = 1.0 + kk / q + kk * kk;
     core->kweight[0][0] = (vh + vb * kk / q + kk * kk) / a0;
     core->kweight[0][1] = 2.0 * (kk * kk - vh) / a0;
@@ -44,8 +44,8 @@ void box_audio_core_kweight_init(
     core->kweight[0][4] = (1.0 - kk / q + kk * kk) / a0;
     turns = 38.13547087602444 / (double)core->sample_rate;
     q = 0.5003270373238773;
-    kk = (double)box_audio_core_sin(turns * 0.5) /
-        (double)box_audio_core_sin(turns * 0.5 + 0.25);
+    kk = box_audio_sin(turns * 0.5) /
+        box_audio_cos(turns * 0.5);
     a0 = 1.0 + kk / q + kk * kk;
     core->kweight[1][0] = 1.0;
     core->kweight[1][1] = -2.0;

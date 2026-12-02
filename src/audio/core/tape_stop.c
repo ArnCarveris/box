@@ -58,7 +58,7 @@ static void box_audio_tape_stop_target(
     ts->down = 1.0 / ((double)ts->target.stop_time * (double)core->sample_rate);
     ts->up = 1.0 / ((double)ts->target.start_time * (double)core->sample_rate);
     ts->power = ts->target.curve == 0 ? 1.0 :
-        box_audio_synth_exp2(2.0 * (double)ts->target.curve);
+        box_audio_exp2(2.0 * (double)ts->target.curve);
 }
 
 void box_audio_tape_stop_start(
@@ -104,7 +104,7 @@ static inline double box_audio_tape_stop_speed(
     } else if (ts->power == 1.0) {
         result = 1 - p;
     } else {
-        result = 1 - box_audio_synth_exp2(ts->power * box_audio_synth_log2(p));
+        result = 1 - box_audio_exp2(ts->power * box_audio_log2(p));
         result = result > 0 ? result : 0;
     }
 

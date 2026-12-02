@@ -16,6 +16,7 @@
 #define BOX_AUDIO_CORE_SHIFT_H
 
 #include "core.h"
+#include "dsp.h"
 
 /** Read taps of a shifter, spread evenly over its window */
 #define BOX_AUDIO_SHIFT_TAPS 2
@@ -123,7 +124,7 @@ static inline float box_audio_shift_next(
     for (t = 0; t < BOX_AUDIO_SHIFT_TAPS; t ++) {
         phase = s->phase + (double)t / (double)BOX_AUDIO_SHIFT_TAPS;
         phase -= phase >= 1 ? 1 : 0;
-        result += box_audio_core_sin(phase * 0.5) *
+        result += (float)box_audio_sin(phase * 0.5) *
             box_audio_shift_read(s, 1 + window * phase);
     }
 

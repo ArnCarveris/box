@@ -41,8 +41,8 @@ void box_audio_voice_cutoff(
         v->cutoff = v->cutoff < max ? v->cutoff : max;
     }
 
-    g = (float)box_audio_synth_log2(v->cutoff > 0 ? box_audio_svf_g(v->cutoff, rate) : open);
-    open = (float)box_audio_synth_log2(open);
+    g = (float)box_audio_log2(v->cutoff > 0 ? box_audio_svf_g(v->cutoff, rate) : open);
+    open = (float)box_audio_log2(open);
     if (v->fresh) {
         box_audio_ramp_set(&v->lowpass, g);
         v->filtered = v->cutoff > 0;
@@ -59,7 +59,7 @@ void box_audio_voice_cutoff(
         box_audio_ramp_to(&v->lowpass, g, frames > 0 ? frames : 1);
     }
 
-    box_audio_svf_coefs(&v->lp[0], (float)box_audio_synth_exp2(v->lowpass.value));
+    box_audio_svf_coefs(&v->lp[0], (float)box_audio_exp2(v->lowpass.value));
     v->lp[1].a1 = v->lp[0].a1;
     v->lp[1].a2 = v->lp[0].a2;
     v->lp[1].a3 = v->lp[0].a3;
@@ -84,7 +84,7 @@ void box_audio_voice_filter(
     for (i = 0; i < frames && v->filtered; i ++) {
         if (v->lowpass.left > 0) {
             box_audio_svf_coefs(&a,
-                (float)box_audio_synth_exp2(box_audio_ramp_next(&v->lowpass)));
+                (float)box_audio_exp2(box_audio_ramp_next(&v->lowpass)));
             b.a1 = a.a1;
             b.a2 = a.a2;
             b.a3 = a.a3;

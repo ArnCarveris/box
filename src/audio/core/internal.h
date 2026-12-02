@@ -1126,23 +1126,6 @@ void box_audio_synth_table_take(
     box_audio_synth_osc_t *o,
     uint32_t sound);
 
-/** Base 2 logarithm without libm, in synth.c, from the exponent of the double and the series
- * of atanh.
- *
- * @param x A positive finite value
- * @return The logarithm, within 1e-12
- */
-double box_audio_synth_log2(
-    double x);
-
-/** Power of 2 without libm, in synth.c.
- *
- * @param y The exponent, clamped to -1000..1000
- * @return 2 to the y
- */
-double box_audio_synth_exp2(
-    double y);
-
 /** Start a sample source on a sound and take a use of it.
  *
  * @param core The core

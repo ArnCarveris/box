@@ -819,7 +819,7 @@ bool box_audio_write_bytes(
     const void *data,
     int32_t size);
 
-/** Sine of a phase in turns, without libm, so the wasm of the core needs no imports.
+/** Sine of a phase in turns in single precision, the box_audio_sin of the oscillators.
  *
  * @param turns The phase in turns, one turn is 2 pi
  * @return The sine, within 1e-6 of sin(2 pi turns)

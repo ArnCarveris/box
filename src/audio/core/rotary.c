@@ -64,7 +64,7 @@ static double box_audio_rotary_coef(
 {
     double blocks = seconds * (double)sample_rate / BOX_AUDIO_MODULATION_CONTROL;
 
-    return 1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E / blocks);
+    return 1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E / blocks);
 }
 
 /** Clamp the params of an effect into the target of its rotary, and aim the rotors at the
@@ -112,7 +112,7 @@ static void box_audio_rotary_curve(
     box_audio_rotary_t *rt,
     float drive)
 {
-    float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_ROTARY_DRIVE_DB) *
+    float gain = (float)box_audio_exp2((double)(drive * BOX_AUDIO_ROTARY_DRIVE_DB) *
         (3.3219280948873623 / 20.0));
     box_audio_saturate_curve(&rt->curve, gain, drive * BOX_AUDIO_ROTARY_BIAS);
     rt->curve_at = drive;
@@ -158,7 +158,7 @@ static void box_audio_rotary_aim(
 {
     double angle = (m ? 0.25 : -0.25) * (double)spread;
     double turn = (r == BOX_AUDIO_ROTARY_HORN ? phase : -phase) - angle;
-    float facing = box_audio_core_sin(turn + 0.25);
+    float facing = (float)box_audio_cos(turn);
     float away = 0.5f * (1.0f - facing);
     double back = (double)rt->center[r] - (double)rt->depth[r] * (double)facing;
     double longest = (double)(rt->length - 2);
@@ -308,10 +308,10 @@ void box_audio_rotary_start(
     rt->depth[BOX_AUDIO_ROTARY_DRUM] = BOX_AUDIO_ROTARY_DRUM_DEPTH * ms;
     rt->center[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DELAY * ms;
     rt->depth[BOX_AUDIO_ROTARY_HORN] = BOX_AUDIO_ROTARY_HORN_DEPTH * ms;
-    rt->tone[BOX_AUDIO_ROTARY_DRUM] = (float)(1.0 - box_audio_synth_exp2(
+    rt->tone[BOX_AUDIO_ROTARY_DRUM] = (float)(1.0 - box_audio_exp2(
         -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_DRUM_TONE /
         (double)core->sample_rate));
-    rt->tone[BOX_AUDIO_ROTARY_HORN] = (float)(1.0 - box_audio_synth_exp2(
+    rt->tone[BOX_AUDIO_ROTARY_HORN] = (float)(1.0 - box_audio_exp2(
         -BOX_AUDIO_LOG2E * BOX_AUDIO_ROTARY_TAU * BOX_AUDIO_ROTARY_HORN_TONE /
         (double)core->sample_rate));
     g = box_audio_svf_g(BOX_AUDIO_ROTARY_CROSSOVER, core->sample_rate);

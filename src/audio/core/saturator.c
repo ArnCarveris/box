@@ -94,7 +94,7 @@ static void box_audio_saturator_curve(
     float drive,
     float asymmetry)
 {
-    float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
+    float gain = (float)box_audio_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
         BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_curve(&s->curve, gain, asymmetry * BOX_AUDIO_SATURATOR_BIAS);
     s->curve_at[0] = drive;
@@ -112,7 +112,7 @@ static void box_audio_saturator_shape(
     float drive,
     float asymmetry)
 {
-    float gain = (float)box_audio_synth_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
+    float gain = (float)box_audio_exp2((double)(drive * BOX_AUDIO_SATURATOR_DRIVE_DB) *
         BOX_AUDIO_DB_OCTAVES);
     box_audio_saturate_shape(&s->shape, s->mode, gain,
         s->mode == BOX_AUDIO_SATURATOR_RECTIFY ? asymmetry : asymmetry * BOX_AUDIO_SATURATOR_BIAS,
@@ -135,7 +135,7 @@ static void box_audio_saturator_tilt(
     float tone)
 {
     double k = (double)box_audio_svf_g(BOX_AUDIO_SATURATOR_TONE_HZ, rate);
-    double a = box_audio_synth_exp2((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB) *
+    double a = box_audio_exp2((double)(tone * BOX_AUDIO_SATURATOR_TONE_DB) *
         BOX_AUDIO_DB_OCTAVES);
     double b0 = (a + k) / (1 + a * k), b1 = (k - a) / (1 + a * k);
     double a1 = (a * k - 1) / (1 + a * k);
@@ -254,7 +254,7 @@ static void box_audio_saturator_scale(
     float bits)
 {
     s->scale = bits < BOX_AUDIO_SATURATOR_BITS_MAX ?
-        (float)box_audio_synth_exp2((double)bits - 1.0) : 0.0f;
+        (float)box_audio_exp2((double)bits - 1.0) : 0.0f;
     s->scale_at = bits;
 }
 
@@ -540,7 +540,7 @@ bool box_audio_saturator_render(
 
     driven *= gain;
     if (driven > BOX_AUDIO_SATURATOR_PEAK_MIN && clipped > 0) {
-        float db = (float)(BOX_AUDIO_SATURATOR_DB * box_audio_synth_log2(
+        float db = (float)(BOX_AUDIO_SATURATOR_DB * box_audio_log2(
             (double)driven / ((double)clipped * (double)slope)));
         if (db >= BOX_AUDIO_SATURATOR_REDUCTION_MIN) {
             box_audio_effect_reduction(core, fx, db);

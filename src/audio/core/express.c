@@ -17,7 +17,7 @@ static void box_audio_voice_express(
     box_audio_voice_t *v)
 {
     double bend = v->bend.value != 0 ?
-        box_audio_synth_exp2((double)v->bend.value * (1.0 / 12)) : 1.0;
+        box_audio_exp2((double)v->bend.value * (1.0 / 12)) : 1.0;
     box_audio_source_express(core, &v->source, bend, v->mod.value, v->pressure.value);
 }
 

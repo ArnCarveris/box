@@ -28,10 +28,10 @@ static void box_audio_synth_unison_init(
     gain = box_audio_synth_unison_gain[u->voices];
     for (k = 0; k < u->voices; k ++) {
         at = (double)k / (double)(u->voices - 1);
-        u->detune[k] = box_audio_synth_exp2((double)layer->detune * (at - 0.5) / 1200.0);
+        u->detune[k] = box_audio_exp2((double)layer->detune * (at - 0.5) / 1200.0);
         turns = ((double)layer->width * (2 * at - 1) + 1) * 0.125;
-        u->left[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_core_sin(turns + 0.25));
-        u->right[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_core_sin(turns));
+        u->left[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_cos(turns));
+        u->right[k] = (float)(BOX_AUDIO_SQRT2 * gain * box_audio_sin(turns));
     }
 
 done:
@@ -64,10 +64,10 @@ static void box_audio_synth_string_tune(
     s->inc = inc;
     s->period = n;
     s->delay = d;
-    s->c = (float)((double)box_audio_core_sin(w * (1 - f) * 0.5) /
-        (double)box_audio_core_sin(w * (1 + f) * 0.5));
-    h = (double)s->b1 + 2 * (double)s->b0 * (double)box_audio_core_sin(w + 0.25);
-    g = box_audio_synth_exp2(-BOX_AUDIO_SYNTH_DB60 * n / s->decay_frames) / h;
+    s->c = (float)(box_audio_sin(w * (1 - f) * 0.5) /
+        box_audio_sin(w * (1 + f) * 0.5));
+    h = (double)s->b1 + 2 * (double)s->b0 * box_audio_cos(w);
+    g = box_audio_exp2(-BOX_AUDIO_SYNTH_DB60 * n / s->decay_frames) / h;
     s->gain = (float)(g < BOX_AUDIO_SYNTH_STRING_GAIN_MAX ? g : BOX_AUDIO_SYNTH_STRING_GAIN_MAX);
 }
 
@@ -257,8 +257,8 @@ double box_audio_synth_comb_aim(
     if (src->comb_a < 1) {
         b = 1 - src->comb_a;
         w = src->comb_feedback < 0 ? 0.5 / n : 1.0 / n;
-        sn = (double)box_audio_core_sin(w);
-        cs = (double)box_audio_core_sin(w + 0.25);
+        sn = box_audio_sin(w);
+        cs = box_audio_cos(w);
         n -= box_audio_synth_atan(b * sn / (1 - b * cs)) /
             (2 * BOX_AUDIO_PI * w);
     }
@@ -291,14 +291,14 @@ static void box_audio_synth_bow_tune(
     n = n < s->period_max ? n : s->period_max;
     n = n > BOX_AUDIO_SYNTH_BOW_PERIOD_MIN ? n : BOX_AUDIO_SYNTH_BOW_PERIOD_MIN;
     w = 1.0 / n;
-    cut = w * BOX_AUDIO_SYNTH_BOW_HARMONIC * box_audio_synth_exp2((double)s->tone +
+    cut = w * BOX_AUDIO_SYNTH_BOW_HARMONIC * box_audio_exp2((double)s->tone +
         BOX_AUDIO_SYNTH_BOW_PRESSURE_OCTAVES * ((double)pressure - 0.5));
     cut = cut < BOX_AUDIO_SYNTH_BOW_CUTOFF_MAX ? cut : BOX_AUDIO_SYNTH_BOW_CUTOFF_MAX;
-    s->a = (float)(1 - box_audio_synth_exp2(-2 * BOX_AUDIO_PI * cut /
-        BOX_AUDIO_SYNTH_LN2));
+    s->a = (float)(1 - box_audio_exp2(-2 * BOX_AUDIO_PI * cut /
+        BOX_AUDIO_LN2));
     b = 1 - (double)s->a;
-    sn = (double)box_audio_core_sin(w);
-    cs = (double)box_audio_core_sin(w + 0.25);
+    sn = box_audio_sin(w);
+    cs = box_audio_cos(w);
     s->inc = inc;
     s->period = n;
     s->pressure = pressure;
@@ -307,7 +307,7 @@ static void box_audio_synth_bow_tune(
     s->loop = n - s->lag;
     decay = BOX_AUDIO_SYNTH_BOW_DECAY * n;
     decay = decay < s->decay_frames ? decay : s->decay_frames;
-    g = box_audio_synth_exp2(-BOX_AUDIO_SYNTH_DB60 * n / decay);
+    g = box_audio_exp2(-BOX_AUDIO_SYNTH_DB60 * n / decay);
     s->gain = (float)(g < BOX_AUDIO_SYNTH_STRING_GAIN_MAX ? g : BOX_AUDIO_SYNTH_STRING_GAIN_MAX);
 }
 
@@ -410,8 +410,8 @@ static void box_audio_synth_bow_start(
     b->speed_play = b->speed;
     b->position_play = b->position;
     b->slope = BOX_AUDIO_SYNTH_BOW_SLOPE - BOX_AUDIO_SYNTH_BOW_SLOPE_RANGE * b->pressure;
-    b->smooth = (float)(1 - box_audio_synth_exp2(-1.0 / (BOX_AUDIO_SYNTH_BOW_SMOOTH *
-        (double)rate * BOX_AUDIO_SYNTH_LN2)));
+    b->smooth = (float)(1 - box_audio_exp2(-1.0 / (BOX_AUDIO_SYNTH_BOW_SMOOTH *
+        (double)rate * BOX_AUDIO_LN2)));
     b->dc = (float)(1.0 - 2.0 * BOX_AUDIO_PI * BOX_AUDIO_SYNTH_BOW_DC / (double)rate);
 }
 void box_audio_synth_pass(
@@ -546,14 +546,14 @@ void box_audio_synth_pass(
     top = BOX_AUDIO_SYNTH_CUTOFF_NYQUIST * (double)rate;
     cut = src->cutoff_base;
     if (src->keytrack != 0) {
-        cut *= box_audio_synth_exp2((double)src->keytrack * src->key);
+        cut *= box_audio_exp2((double)src->keytrack * src->key);
         cut = cut > BOX_AUDIO_SYNTH_CUTOFF_MIN ? cut : BOX_AUDIO_SYNTH_CUTOFF_MIN;
     }
 
     if (src->pressure != 0 && src->filter && src->filter != BOX_AUDIO_SYNTH_FORMANT &&
         !(src->route_sources & (1u << BOX_AUDIO_SYNTH_FROM_PRESSURE)))
     {
-        cut *= box_audio_synth_exp2((double)src->pressure *
+        cut *= box_audio_exp2((double)src->pressure *
             (double)BOX_AUDIO_SYNTH_PRESSURE_OCTAVES);
     }
 
@@ -621,8 +621,8 @@ static void box_audio_synth_lfo_start(
     double t;
     int32_t k;
     src->lfo_rng = box_audio_synth_hash(p->seed ^ 0x4C464F21u, plays);
-    src->lfo_smooth = (float)(1 - box_audio_synth_exp2(-(double)BOX_AUDIO_SYNTH_CONTROL /
-        (BOX_AUDIO_SYNTH_LFO_SMOOTH * (double)core->sample_rate * BOX_AUDIO_SYNTH_LN2)));
+    src->lfo_smooth = (float)(1 - box_audio_exp2(-(double)BOX_AUDIO_SYNTH_CONTROL /
+        (BOX_AUDIO_SYNTH_LFO_SMOOTH * (double)core->sample_rate * BOX_AUDIO_LN2)));
     for (k = 0; k < src->lfos; k ++) {
         const box_audio_synth_lfo_t *d = &p->lfo[k];
         src->lfo_patch[k] = *d;
@@ -656,7 +656,7 @@ static void box_audio_synth_key_scale(
 {
     double f, t;
     if (e->key_scale > 0) {
-        f = box_audio_synth_exp2(-(double)e->key_scale * key);
+        f = box_audio_exp2(-(double)e->key_scale * key);
         t = (double)e->decay * f;
         e->decay = (float)(t < BOX_AUDIO_SYNTH_LENGTH_MAX ? t : BOX_AUDIO_SYNTH_LENGTH_MAX);
         t = (double)e->release * f;
@@ -677,9 +677,9 @@ static void box_audio_synth_key_aim(
     int32_t frames)
 {
     if (src->keytrack != 0) {
-        src->key_target = box_audio_synth_log2((double)pitch);
+        src->key_target = box_audio_log2((double)pitch);
         if (src->bend != 1) {
-            src->key_target += box_audio_synth_log2(src->bend);
+            src->key_target += box_audio_log2(src->bend);
         }
 
         src->key_left = frames > 0 ? frames : 1;
@@ -908,7 +908,7 @@ void box_audio_source_synth(
         box_audio_synth_velocity_layers(src, velocity);
     }
 
-    src->key = box_audio_synth_log2((double)pitch);
+    src->key = box_audio_log2((double)pitch);
     src->key_target = src->key;
     src->key_step = 0;
     src->key_left = 0;
@@ -922,7 +922,7 @@ void box_audio_source_synth(
     src->filter_envelope = p->filter_envelope;
     src->cutoff_base = (double)p->cutoff;
     if (p->filter_velocity != 0 && velocity < 1) {
-        src->cutoff_base *= box_audio_synth_exp2((double)p->filter_velocity *
+        src->cutoff_base *= box_audio_exp2((double)p->filter_velocity *
             ((double)velocity - 1));
         src->cutoff_base = src->cutoff_base > BOX_AUDIO_SYNTH_CUTOFF_MIN ? src->cutoff_base :
             BOX_AUDIO_SYNTH_CUTOFF_MIN;
@@ -1022,8 +1022,8 @@ static double box_audio_synth_glide_rest(
     const box_audio_synth_source_t *src,
     const box_audio_synth_osc_t *o)
 {
-    return src->glide_left > 0 ? box_audio_synth_exp2(
-        box_audio_synth_log2(o->glide) * (double)src->glide_left) : 1.0;
+    return src->glide_left > 0 ? box_audio_exp2(
+        box_audio_log2(o->glide) * (double)src->glide_left) : 1.0;
 }
 
 /** Move an oscillator by a factor from where it stands, at once or over a glide of frames.
@@ -1099,7 +1099,7 @@ void box_audio_synth_express(
         }
 
         if (src->keytrack != 0) {
-            d = box_audio_synth_log2(f);
+            d = box_audio_log2(f);
             src->key += d;
             src->key_target += d;
             cut = true;

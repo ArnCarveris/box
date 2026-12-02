@@ -393,10 +393,10 @@ static inline float box_audio_synth_wave(
         x = box_audio_noise(rng);
         break;
     case BOX_AUDIO_SYNTH_WAVETABLE:
-        x = o->table ? box_audio_synth_table(o, t, dt) : box_audio_core_sin(t);
+        x = o->table ? box_audio_synth_table(o, t, dt) : (float)box_audio_sin(t);
         break;
     default:
-        x = box_audio_core_sin(t);
+        x = (float)box_audio_sin(t);
         break;
     }
 
@@ -447,10 +447,10 @@ static inline double box_audio_synth_naive(
         x = t < 0.5 ? 4 * t - 1 : 3 - 4 * t;
         break;
     case BOX_AUDIO_SYNTH_WAVETABLE:
-        x = o->table ? box_audio_synth_table(o, t, dt) : box_audio_core_sin(t);
+        x = o->table ? box_audio_synth_table(o, t, dt) : (float)box_audio_sin(t);
         break;
     default:
-        x = box_audio_core_sin(t);
+        x = (float)box_audio_sin(t);
         break;
     }
 
@@ -468,7 +468,7 @@ static inline double box_audio_synth_slope(
     double t)
 {
     return wave == BOX_AUDIO_SYNTH_TRIANGLE ? (t < 0.5 ? 4.0 : -4.0) :
-        2 * BOX_AUDIO_PI * (double)box_audio_core_sin(t + 0.25);
+        2 * BOX_AUDIO_PI * box_audio_cos(t);
 }
 
 /** Corrections of the edges of a wave that fall at unwrapped phases e, lo < e <= hi, seen from

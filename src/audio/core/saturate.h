@@ -17,6 +17,7 @@
 
 #include <stdint.h>
 #include "core.h"
+#include "dsp.h"
 
 /** Frames of the base rate that the oversampler delays its signal, up and down together */
 #define BOX_AUDIO_SATURATE_LATENCY 15
@@ -217,7 +218,7 @@ static inline float box_audio_oversample_down(
  * without its mean, which a DC blocker after the clipper takes off.
  *
  * The RMS is taken over BOX_AUDIO_SATURATE_SINE_POINTS points at the middles of the steps of
- * a period, turned by a rotation, and its square root by Newton, without libm. The call is
+ * a period, turned by a rotation. The call is
  * slower than box_audio_saturate_curve and belongs where the gain changes seldom.
  *
  * @param curve Receives the constants
@@ -248,12 +249,7 @@ static inline void box_audio_saturate_curve_sine(
     sum /= BOX_AUDIO_SATURATE_SINE_POINTS;
     power = square / BOX_AUDIO_SATURATE_SINE_POINTS - sum * sum;
     if (power > 0) {
-        target = 2 * power;
-        root = target > 1 ? target : 1;
-        for (i = 0; i < 40; i ++) {
-            root = 0.5 * (root + target / root);
-        }
-
+        root = box_audio_sqrt(2 * power);
         curve->comp = (float)((double)peak / root);
     }
 }
@@ -448,7 +444,7 @@ static inline double box_audio_saturate_hard_integral(
 static inline float box_audio_saturate_fold(
     float u)
 {
-    return box_audio_core_sin((double)u * BOX_AUDIO_SATURATE_TURNS);
+    return (float)box_audio_sin((double)u * BOX_AUDIO_SATURATE_TURNS);
 }
 
 /** The rectifier: v, its negative half turned up and scaled by the blend.
@@ -556,12 +552,7 @@ static inline void box_audio_saturate_shape(
     sum /= BOX_AUDIO_SATURATE_SINE_POINTS;
     power = square / BOX_AUDIO_SATURATE_SINE_POINTS - sum * sum;
     if (power > 0) {
-        target = 2 * power;
-        root = target > 1 ? target : 1;
-        for (i = 0; i < 40; i ++) {
-            root = 0.5 * (root + target / root);
-        }
-
+        root = box_audio_sqrt(2 * power);
         shape->comp = (float)((double)peak / root);
     }
 }
@@ -578,7 +569,7 @@ static inline double box_audio_saturate_sinc(
     if (a < BOX_AUDIO_SATURATE_SINC_SERIES) {
         result = 1 - h2 / 6 * (1 - h2 / 20 * (1 - h2 / 42));
     } else {
-        result = (double)box_audio_core_sin(h * BOX_AUDIO_SATURATE_TURNS) / h;
+        result = box_audio_sin(h * BOX_AUDIO_SATURATE_TURNS) / h;
     }
 
     return result;

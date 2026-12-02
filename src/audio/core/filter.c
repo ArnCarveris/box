@@ -45,7 +45,7 @@ static void box_audio_filter_target(
         (float)BOX_AUDIO_SYNTH_SLOPE_12;
     f->target.mix = box_audio_clamp(p[4], 0, 1);
     f->target.drive = box_audio_clamp(p[5], 0, 1);
-    f->octave_target = box_audio_synth_log2((double)f->target.cutoff);
+    f->octave_target = box_audio_log2((double)f->target.cutoff);
 }
 
 /** Set the coefficients of the stages from the cutoff and the resonance that run.
@@ -57,7 +57,7 @@ static void box_audio_filter_coefs(
     const box_audio_core_t *core,
     box_audio_filter_t *f)
 {
-    double cutoff = box_audio_synth_exp2(f->octave);
+    double cutoff = box_audio_exp2(f->octave);
     float g = box_audio_svf_g(cutoff, core->sample_rate);
     int32_t s;
     box_audio_svf_damping(f->svf, f->slope, f->resonance);
@@ -97,7 +97,7 @@ void box_audio_filter_start(
     box_audio_filter_target(core, fx);
     f->octave = f->octave_target;
     f->resonance = f->target.resonance;
-    f->smooth = (float)(1 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E *
+    f->smooth = (float)(1 - box_audio_exp2(-BOX_AUDIO_LOG2E *
         (double)BOX_AUDIO_FILTER_CONTROL /
         ((double)BOX_AUDIO_FILTER_SMOOTH * (double)core->sample_rate)));
     f->control = BOX_AUDIO_FILTER_CONTROL;

@@ -65,24 +65,6 @@ typedef struct box_audio_formant_t {
     float vowel;                                /**< Vowel of the coefficients, -1 for none */
 } box_audio_formant_t;
 
-/** Square root of a value of about 1 to 10^4 by Newton's method, without the math library,
- * the same on every platform.
- *
- * @param v The value, above 0
- * @return Its square root
- */
-static inline double box_audio_formant_sqrt(
-    double v)
-{
-    double x = v > 1 ? v : 1.0;
-    int32_t i;
-    for (i = 0; i < 24; i ++) {
-        x = 0.5 * (x + v / x);
-    }
-
-    return x;
-}
-
 /** Clear a formant filter for a resonance; box_audio_formant_vowel sets its coefficients.
  *
  * @param f The filter
@@ -139,7 +121,7 @@ static inline void box_audio_formant_vowel(
             f->level[n] = (float)level;
         }
 
-        t = box_audio_formant_sqrt(BOX_AUDIO_FORMANT_NORM / power);
+        t = box_audio_sqrt(BOX_AUDIO_FORMANT_NORM / power);
         for (n = 0; n < BOX_AUDIO_FORMANTS; n ++) {
             f->level[n] = (float)((double)f->level[n] * t);
         }

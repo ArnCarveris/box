@@ -26,19 +26,6 @@
 /** Frames an edge is looked for at most ahead, so that a slow source does not overflow */
 #define BOX_AUDIO_MOD_AHEAD ((uint64_t)1 << 40)
 
-/** Round a value down to a whole number.
- *
- * @param x The value, within int64
- * @return The largest whole number at most x
- */
-static double box_audio_mod_floor(
-    double x)
-{
-    double t = (double)(int64_t)x;
-
-    return t > x ? t - 1.0 : t;
-}
-
 double box_audio_core_beat(
     const box_audio_core_t *core,
     uint64_t frame)
@@ -83,12 +70,12 @@ float box_audio_macro_map_value(
     float c = curve != curve ? 0.0f : (curve < -1 ? -1.0f : (curve > 1 ? 1.0f : curve));
     k = (double)c * (double)BOX_AUDIO_MACRO_CURVE;
     if (k > 1e-6 || k < -1e-6) {
-        x = (box_audio_synth_exp2(k * x) - 1.0) / (box_audio_synth_exp2(k) - 1.0);
+        x = (box_audio_exp2(k * x) - 1.0) / (box_audio_exp2(k) - 1.0);
     }
 
     if (scale == BOX_AUDIO_MOD_OCTAVES && min > 0 && max > 0) {
-        result = (double)min * box_audio_synth_exp2(x *
-            box_audio_synth_log2((double)max / (double)min));
+        result = (double)min * box_audio_exp2(x *
+            box_audio_log2((double)max / (double)min));
     } else {
         result = (double)min + ((double)max - (double)min) * x;
     }
@@ -252,7 +239,7 @@ static float box_audio_mod_value(
     int64_t idx, n;
     if (c->source == BOX_AUDIO_MOD_FOLLOWER) {
         if (m->env > 1e-9f) {
-            db = (float)(box_audio_synth_log2((double)m->env) * BOX_AUDIO_MOD_DB_PER_OCTAVE);
+            db = (float)(box_audio_log2((double)m->env) * BOX_AUDIO_MOD_DB_PER_OCTAVE);
             v = box_audio_clamp((db - BOX_AUDIO_MOD_FLOOR_DB) / -BOX_AUDIO_MOD_FLOOR_DB,
                 0, 1);
         }
@@ -261,7 +248,7 @@ static float box_audio_mod_value(
     }
 
     pos = box_audio_mod_cycles(core, m, frame);
-    k = box_audio_mod_floor(pos);
+    k = box_audio_floor(pos);
     x = pos - k;
     if (c->source == BOX_AUDIO_MOD_STEPS) {
         n = (int64_t)c->step_count;
@@ -294,7 +281,7 @@ static float box_audio_mod_value(
         v = box_audio_mod_random(k, (uint32_t)(m - core->mods.mod));
         break;
     default:
-        v = box_audio_core_sin(x);
+        v = (float)box_audio_sin(x);
         break;
     }
 
@@ -332,7 +319,7 @@ static uint64_t box_audio_mod_edge(
 
     unit = c->source == BOX_AUDIO_MOD_LFO && c->wave == BOX_AUDIO_MOD_SQUARE ? 0.5 : 1.0;
     pos = box_audio_mod_cycles(core, m, from);
-    target = (box_audio_mod_floor(pos / unit) + 1.0) * unit;
+    target = (box_audio_floor(pos / unit) + 1.0) * unit;
     df = (target - pos) / speed;
     if (!(df < (double)BOX_AUDIO_MOD_AHEAD)) {
         goto done;
@@ -363,9 +350,9 @@ static void box_audio_mod_follow_coefs(
     box_audio_mod_t *m)
 {
     double rate = (double)core->sample_rate;
-    m->env_rise = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
+    m->env_rise = (float)(1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.attack * rate)));
-    m->env_fall = (float)(1.0 - box_audio_synth_exp2(-BOX_AUDIO_LOG2E /
+    m->env_fall = (float)(1.0 - box_audio_exp2(-BOX_AUDIO_LOG2E /
         ((double)m->cmd.release * rate)));
 }
 
@@ -481,7 +468,7 @@ static bool box_audio_mod_check(
     out->rate = box_audio_clamp(cmd->rate, 0, BOX_AUDIO_SYNTH_LFO_RATE_MAX);
     out->sync = box_audio_clamp(cmd->sync, 0, BOX_AUDIO_SYNTH_LFO_SYNC_MAX);
     phase = box_audio_clamp(cmd->phase, -1e6f, 1e6f);
-    phase = phase - (float)box_audio_mod_floor((double)phase);
+    phase = phase - (float)box_audio_floor((double)phase);
     out->phase = phase < 1.0f ? phase : 0.0f;
     out->smooth = box_audio_clamp(cmd->smooth, 0, 1);
     out->attack = box_audio_clamp(cmd->attack, BOX_AUDIO_MOD_FOLLOW_MIN,
@@ -922,7 +909,7 @@ static void box_audio_mods_update(
                 oct = box_audio_clamp(ms->fx_octaves[i][j], -BOX_AUDIO_MOD_OCTAVES_MAX,
                     BOX_AUDIO_MOD_OCTAVES_MAX);
                 if (oct != 0 && p > 0) {
-                    p = (float)((double)p * box_audio_synth_exp2((double)oct));
+                    p = (float)((double)p * box_audio_exp2((double)oct));
                 }
 
                 p += ms->fx_add[i][j];

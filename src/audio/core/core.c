@@ -67,27 +67,7 @@ static void box_audio_copy(
 float box_audio_core_sin(
     double turns)
 {
-    double x, x2;
-    turns -= (double)(int64_t)turns;
-    if (turns < 0) {
-        turns += 1;
-    }
-
-    if (turns >= 0.5) {
-        turns -= 1;
-    }
-
-    x = turns * 2 * BOX_AUDIO_PI;
-    if (x > BOX_AUDIO_PI * 0.5) {
-        x = BOX_AUDIO_PI - x;
-    } else if (x < -BOX_AUDIO_PI * 0.5) {
-        x = -BOX_AUDIO_PI - x;
-    }
-
-    x2 = x * x;
-
-    return (float)(x * (1 - x2 / 6 * (1 - x2 / 20 * (1 - x2 / 42 * (1 - x2 / 72 *
-        (1 - x2 / 110 * (1 - x2 / 156)))))));
+    return (float)box_audio_sin(turns);
 }
 
 /** Push an event into the next slot of the ring, which has room.

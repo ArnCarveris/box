@@ -81,7 +81,7 @@ void EffectFilterDrive_zero_identical(void) {
         box_audio_filter_params_t p = fl_params(BOX_AUDIO_SYNTH_BANDPASS, 900, 0.8f,
             (box_audio_synth_slope_t)slope, 1);
         box_audio_svf_t svf[2], svf_r[2];
-        float g = box_audio_svf_g(box_audio_synth_exp2(box_audio_synth_log2(900.0)),
+        float g = box_audio_svf_g(box_audio_exp2(box_audio_log2(900.0)),
             AUDIO_RATE);
         p.drive = 0;
         stages = box_audio_svf_init(svf, (uint32_t)slope, 0.8f);

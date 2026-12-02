@@ -28,81 +28,20 @@
  * of the core, one per layer (box_audio_synth_part_t), and each pluck layer takes a string of
  * the core with its delay line (box_audio_synth_string_t) for each of its unison voices.
  *
- * Like the rest of the core it uses no libm: the sine is box_audio_core_sin and the exponential
- * sweeps and the filter envelope use the series of box_audio_synth_log2 and
- * box_audio_synth_exp2.
+ * Like the rest of the core it uses no libm: the sine, the exponential sweeps and the filter
+ * envelope use box_audio_sin, box_audio_log2 and box_audio_exp2 of dsp.h.
  */
 
 #include "synth_internal.h"
 
-/** Base 2 logarithm, from the exponent of the double and the series of atanh.
- *
- * @param x A positive finite value
- * @return The logarithm, within 1e-12
- */
-double box_audio_synth_log2(
-    double x)
-{
-    union { double d; uint64_t u; } v;
-    double m, s, s2, sum;
-    int32_t e;
-    v.d = x;
-    e = (int32_t)((v.u >> 52) & 0x7FF) - 1023;
-    v.u = (v.u & 0x000FFFFFFFFFFFFFull) | 0x3FF0000000000000ull;
-    m = v.d;
-    if (m > BOX_AUDIO_SQRT2) {
-        m *= 0.5;
-        e ++;
-    }
-
-    s = (m - 1) / (m + 1);
-    s2 = s * s;
-    sum = 1 + s2 * (1.0 / 3 + s2 * (1.0 / 5 + s2 * (1.0 / 7 + s2 * (1.0 / 9 + s2 *
-        (1.0 / 11 + s2 * (1.0 / 13 + s2 * (1.0 / 15 + s2 / 17)))))));
-
-    return (double)e + 2 * s * sum / BOX_AUDIO_SYNTH_LN2;
-}
-
-/** Power of 2, from the series of exp over the fraction and the exponent of the double.
- *
- * @param y The exponent, clamped to -1000..1000
- * @return 2 to the y
- */
-double box_audio_synth_exp2(
-    double y)
-{
-    union { double d; uint64_t u; } v;
-    double r, term = 1, sum = 1;
-    int64_t n;
-    int32_t i;
-    if (!(y >= -1000)) {
-        y = -1000;
-    } else if (y > 1000) {
-        y = 1000;
-    }
-
-    n = (int64_t)y;
-    if ((double)n > y) {
-        n --;
-    }
-
-    r = (y - (double)n) * BOX_AUDIO_SYNTH_LN2;
-    for (i = 1; i < 18; i ++) {
-        term *= r / i;
-        sum += term;
-    }
-
-    v.u = (uint64_t)(n + 1023) << 52;
-
-    return sum * v.d;
-}
 double box_audio_synth_ratio(
     double from,
     double to,
     int32_t frames)
 {
-    return box_audio_synth_exp2(box_audio_synth_log2(to / from) / (double)frames);
+    return box_audio_exp2(box_audio_log2(to / from) / (double)frames);
 }
+
 int32_t box_audio_synth_frames(
     float seconds,
     float rate)
@@ -129,8 +68,8 @@ static void box_audio_synth_curve_coefs(
     double *mul,
     double *add)
 {
-    double r = box_audio_synth_exp2(-c / ((double)n * BOX_AUDIO_SYNTH_LN2));
-    double end = box_audio_synth_exp2(-c / BOX_AUDIO_SYNTH_LN2);
+    double r = box_audio_exp2(-c / ((double)n * BOX_AUDIO_LN2));
+    double end = box_audio_exp2(-c / BOX_AUDIO_LN2);
     double a = (to - from * end) / (1 - end);
     *mul = r;
     *add = a * (1 - r);
@@ -315,8 +254,8 @@ void box_audio_synth_coefs(
     float g;
     int32_t s;
     if (src->filter == BOX_AUDIO_SYNTH_COMB) {
-        src->comb_a = src->cutoff < src->cutoff_top ? 1 - box_audio_synth_exp2(
-            -2 * BOX_AUDIO_PI * src->cutoff / ((double)rate * BOX_AUDIO_SYNTH_LN2)) : 1.0;
+        src->comb_a = src->cutoff < src->cutoff_top ? 1 - box_audio_exp2(
+            -2 * BOX_AUDIO_PI * src->cutoff / ((double)rate * BOX_AUDIO_LN2)) : 1.0;
         goto done;
     }
 
@@ -393,7 +332,7 @@ void box_audio_synth_cutoff(
         octaves += (double)src->pressure * (double)BOX_AUDIO_SYNTH_PRESSURE_OCTAVES;
     }
 
-    cut = src->cutoff_base * box_audio_synth_exp2(octaves);
+    cut = src->cutoff_base * box_audio_exp2(octaves);
     cut = cut < src->cutoff_top ? cut : src->cutoff_top;
     src->cutoff = cut > BOX_AUDIO_SYNTH_CUTOFF_MIN ? cut : BOX_AUDIO_SYNTH_CUTOFF_MIN;
     box_audio_synth_coefs(src, rate);
@@ -453,8 +392,8 @@ static double box_audio_synth_color_root(
     double hz,
     float rate)
 {
-    return box_audio_synth_exp2(-2 * BOX_AUDIO_PI * hz /
-        ((double)rate * BOX_AUDIO_SYNTH_LN2));
+    return box_audio_exp2(-2 * BOX_AUDIO_PI * hz /
+        ((double)rate * BOX_AUDIO_LN2));
 }
 void box_audio_synth_color_init(
     box_audio_synth_color_filter_t *f,
@@ -514,7 +453,7 @@ void box_audio_synth_color_init(
 
     f->sections = n;
     f->gain = n && energy > 0 ?
-        (float)box_audio_synth_exp2(-0.5 * box_audio_synth_log2(energy)) : 1.0f;
+        (float)box_audio_exp2(-0.5 * box_audio_log2(energy)) : 1.0f;
 }
 
 /** Value of the source of a route, at the control block that runs.
@@ -780,7 +719,7 @@ static void box_audio_synth_routes(
                 u->spread = x;
                 for (k = 0; k < u->voices; k ++) {
                     at = (double)k / (double)(u->voices - 1);
-                    u->detune[k] = box_audio_synth_exp2(x * (at - 0.5) / 1200.0);
+                    u->detune[k] = box_audio_exp2(x * (at - 0.5) / 1200.0);
                 }
             }
         }
@@ -853,7 +792,7 @@ void box_audio_synth_lfo_aim(
             box_audio_synth_unison_t *u = &part->unison;
             if (u->voices > 1) {
                 for (k = 0; k < u->voices; k ++) {
-                    r = box_audio_synth_exp2(src->drift * (double)u->walk[k].value *
+                    r = box_audio_exp2(src->drift * (double)u->walk[k].value *
                         (1.0 / 1200));
                     if (now) {
                         u->drift[k] = r;
@@ -866,7 +805,7 @@ void box_audio_synth_lfo_aim(
             }
         }
 
-        c = c != 0 ? box_audio_synth_exp2(c * (1.0 / 1200)) : 1.0;
+        c = c != 0 ? box_audio_exp2(c * (1.0 / 1200)) : 1.0;
         w = o->width_base + width[0] + width[l + 1];
         w = w > BOX_AUDIO_SYNTH_PULSE_MIN ? (w < 1 - BOX_AUDIO_SYNTH_PULSE_MIN ? w :
             1 - BOX_AUDIO_SYNTH_PULSE_MIN) : BOX_AUDIO_SYNTH_PULSE_MIN;
@@ -885,7 +824,7 @@ void box_audio_synth_lfo_aim(
                 r += (double)part->layer.pitch_envelope.sync * part->bend.decay.level;
             }
 
-            r = r != 0 ? o->sync_base * box_audio_synth_exp2(r * (1.0 / 12)) : o->sync_base;
+            r = r != 0 ? o->sync_base * box_audio_exp2(r * (1.0 / 12)) : o->sync_base;
             r = r > 1 ? (r < BOX_AUDIO_SYNTH_SYNC_MAX ? r : BOX_AUDIO_SYNTH_SYNC_MAX) : 1.0;
             if (now) {
                 o->sync = r;
@@ -920,7 +859,7 @@ void box_audio_synth_lfo_aim(
             c += 100 * box_audio_synth_bend_offset(src->part[0]);
         }
 
-        src->comb_pitch = c != 0 ? box_audio_synth_exp2(c * (1.0 / 1200)) : 1.0;
+        src->comb_pitch = c != 0 ? box_audio_exp2(c * (1.0 / 1200)) : 1.0;
     }
 
     if (src->lfo_cutoff) {
@@ -952,7 +891,7 @@ float box_audio_synth_lfo_wave(
         x = m->held;
         break;
     default:
-        x = box_audio_core_sin(t);
+        x = (float)box_audio_sin(t);
         break;
     }
 
@@ -1076,8 +1015,8 @@ void box_audio_synth_drift_start(
         goto done;
     }
 
-    src->drift_coef = (float)(1 - box_audio_synth_exp2(-(double)BOX_AUDIO_SYNTH_CONTROL /
-        (BOX_AUDIO_SYNTH_DRIFT_SMOOTH * (double)rate * BOX_AUDIO_SYNTH_LN2)));
+    src->drift_coef = (float)(1 - box_audio_exp2(-(double)BOX_AUDIO_SYNTH_CONTROL /
+        (BOX_AUDIO_SYNTH_DRIFT_SMOOTH * (double)rate * BOX_AUDIO_LN2)));
     for (l = 0; l < src->layers; l ++) {
         box_audio_synth_part_t *part = src->part[l];
         box_audio_synth_walk_start(&part->walk, &src->drift_rng, rate);

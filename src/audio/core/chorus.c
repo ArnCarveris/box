@@ -86,7 +86,7 @@ static double box_audio_chorus_tap(
     uint32_t offset = (uint32_t)((double)v * 4294967296.0 / (double)ch->voices);
     double turns = (double)(uint32_t)(phase + offset) * BOX_AUDIO_CHORUS_TURN;
     double result = (double)ch->delay.value +
-        (double)ch->depth.value * (double)box_audio_core_sin(turns);
+        (double)ch->depth.value * box_audio_sin(turns);
     double longest = (double)(ch->length - 2);
     if (!(result >= 1)) {
         result = 1;
