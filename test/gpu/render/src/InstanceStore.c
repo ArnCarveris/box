@@ -359,17 +359,17 @@ static void copy_script_overlap(
     box_render_packet_t *p)
 {
     /* Within COPY_A, reading words 0 to 16, which the next copy writes */
-    box_render_copy_t *c = box_render_packet_buffer_copy(p);
+    box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
         .dst_offset = 128, .size = 64};
 
     /* Into the other buffer, reading words 0 to 16 of COPY_B, which the next copy writes */
-    c = box_render_packet_buffer_copy(p);
+    c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_B, .src_offset = 0, .dst = COPY_A,
         .dst_offset = 0, .size = 64};
 
     /* Reads words 16 to 32 of COPY_A, which no copy writes: direct */
-    c = box_render_packet_buffer_copy(p);
+    c = box_render_packet_append_t(p, copies, box_render_copy_t);
     *c = (box_render_copy_t){.src = COPY_A, .src_offset = 64, .dst = COPY_B,
         .dst_offset = 0, .size = 64};
 }
@@ -398,11 +398,11 @@ static void CopyScript(ecs_iter_t *it) {
     } else if (script->frame == 1 && !script->big) {
         copy_script_overlap(p);
     } else if (script->frame == 1) {
-        box_render_copy_t *c = box_render_packet_buffer_copy(p);
+        box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
         *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
             .dst_offset = script->big, .size = script->big};
     } else if (script->small) {
-        box_render_copy_t *c = box_render_packet_buffer_copy(p);
+        box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
         *c = (box_render_copy_t){.src = COPY_A, .src_offset = 0, .dst = COPY_A,
             .dst_offset = 64, .size = 64};
     }

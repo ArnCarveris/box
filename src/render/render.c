@@ -532,7 +532,7 @@ static void box_render_extract_view(
 
     WorldTransform transform_buf;
     const WorldTransform *transform = box_transform_world(world, camera, &transform_buf);
-    box_render_view_t *v = box_render_packet_view(p);
+    box_render_view_t *v = box_render_packet_append_t(p, views, box_render_view_t);
     box_render_view_init(world, v, e, view, box_view_scene_of(world, camera));
     v->camera = camera;
     v->parent = ecs_get_parent(world, e);

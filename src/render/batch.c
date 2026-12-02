@@ -864,7 +864,7 @@ static void box_draws_copy(
 {
     box_draw_store_t *store = box_draws_batch_store(d, b);
     uint32_t stride = store->layout.stride[stream];
-    box_render_copy_t *c = box_render_packet_buffer_copy(p);
+    box_render_copy_t *c = box_render_packet_append_t(p, copies, box_render_copy_t);
     c->src = box_draws_store_handle(store, b->from_page, stream);
     c->src_offset = b->from_first * stride;
     c->dst = box_draws_store_handle(store, b->page, stream);

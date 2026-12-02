@@ -1028,7 +1028,7 @@ static void box_impostor_send(
         box_render_view_frustum(&v);
         v.target = handle;
         v.impostor = c + 1;
-        *box_render_packet_view(p) = v;
+        *box_render_packet_append_t(p, views, box_render_view_t) = v;
         box_render_packet_view_use(p, &v);
 
         box_render_target_t *target = box_render_packet_target(p, handle, NULL);

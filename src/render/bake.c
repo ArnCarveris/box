@@ -1165,8 +1165,7 @@ static void box_bake_batch(
     int32_t packet)
 {
     int32_t pass = v->submitted;
-    box_render_bake_batch_t *batch = ecs_vec_append_t(NULL, &p->bakes, box_render_bake_batch_t);
-    ecs_os_memset_t(batch, 0, box_render_bake_batch_t);
+    box_render_bake_batch_t *batch = box_render_packet_append_t(p, bakes, box_render_bake_batch_t);
     box_render_packet_use(p, BOX_RENDER_SHADER_BAKE);
     batch->volume = v->handle;
     batch->generation = v->generation;

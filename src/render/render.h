@@ -386,6 +386,22 @@ void box_render_packet_copy(
     box_render_packet_t *dst,
     const box_render_packet_t *src);
 
+/** Append a zeroed element to a vector of a packet.
+ *
+ * @param p The packet
+ * @param vec The vector, one of box_render_packet_t.vecs
+ * @param size Size of an element, which must be the size of the elements of the vector
+ * @return The zeroed element, valid until the next append to the vector
+ */
+void* box_render_packet_append(
+    box_render_packet_t *p,
+    ecs_vec_t *vec,
+    ecs_size_t size);
+
+/** Append a zeroed element of type T to the vector member of a packet */
+#define box_render_packet_append_t(p, member, T)\
+    ((T*)box_render_packet_append(p, &(p)->member, ECS_SIZEOF(T)))
+
 /** Append a transition record to a packet.
  *
  * @param p The packet
@@ -489,18 +505,10 @@ void box_render_view_init(
     const View *view,
     ecs_entity_t scene);
 
-/** Append a view to a packet.
- *
- * @param p The packet
- * @return The zeroed view
- */
-box_render_view_t* box_render_packet_view(
-    box_render_packet_t *p);
-
 /** Append a batch to a packet.
  *
  * @param p The packet
- * @return The zeroed batch
+ * @return The batch, zeroed but for a view of -1
  */
 box_render_batch_t* box_render_packet_batch(
     box_render_packet_t *p);
@@ -567,14 +575,6 @@ box_render_scatter_t* box_render_packet_scatter(
  * @return The zeroed placement
  */
 box_render_compose_t* box_render_packet_compose(
-    box_render_packet_t *p);
-
-/** Append a GPU copy between buffers to a packet.
- *
- * @param p The packet
- * @return The zeroed copy
- */
-box_render_copy_t* box_render_packet_buffer_copy(
     box_render_packet_t *p);
 
 /** Append a resource change to a packet.
