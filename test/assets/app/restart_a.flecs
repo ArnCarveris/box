@@ -1,0 +1,5 @@
+// A run root of the Restart tests of test/cpu/core
+root_a {
+  box.app.Restartable
+  box.transform.Position: {1, 2, 3}
+}

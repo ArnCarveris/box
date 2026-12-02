@@ -273,7 +273,7 @@ static void ore_cycle_quality(
         ecs_singleton_modified(world, OreQuality);
     }
 
-    ore_resolve(future, quality != NULL);
+    box_script_resolve_bool(future, quality != NULL);
 }
 
 /** The oreelse.srgb(v) script function: the byte value from 0 to 255 box decodes to the linear

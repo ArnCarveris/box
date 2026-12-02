@@ -5,7 +5,7 @@
 // order book, no building selected, the inventory screen closed on the Buildings tab with nothing
 // under the pointer, the power allocation at [2, 2, 2], no power, an empty rocket with nothing
 // shipped and the waves before the first, which starts OreWaveConfig.first_wave_at seconds in.
-// oreelse.restart() reloads this script (it created the astronaut, which has OreRunScript),
+// oreelse.restart() reloads this script (it created the astronaut, which has Restartable),
 // deposits.flecs and scenery.flecs: the reload deletes the astronaut, the buildings and the
 // projectiles and creates them again, so nothing of the previous run stays. The camera, its zoom
 // level, the render quality tier and the session seed (OreSeed) are not part of a run.
@@ -17,7 +17,7 @@ using oreelse
 const waves = OreWaveConfig[OreWaveConfig]
 
 astronaut {
-  OreRunScript
+  box.app.Restartable
   Position: {0, 0, 0}
   Rotation: {0, PI, 0}
   Astronaut: {}

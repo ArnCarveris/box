@@ -777,7 +777,7 @@ static void ore_rocket_install_function(
     ecs_script_future_t *future)
 {
     (void)argc;
-    ore_resolve(future, ore_rocket_install(ctx->world,
+    box_script_resolve_bool(future, ore_rocket_install(ctx->world,
         ore_key_item(ctx->world, *(ecs_entity_t*)argv[0].ptr)));
 }
 
@@ -795,7 +795,7 @@ static void ore_rocket_uninstall_function(
     ecs_script_future_t *future)
 {
     (void)argc;
-    ore_resolve(future, ore_rocket_uninstall(ctx->world,
+    box_script_resolve_bool(future, ore_rocket_uninstall(ctx->world,
         ore_key_item(ctx->world, *(ecs_entity_t*)argv[0].ptr)));
 }
 
@@ -814,7 +814,7 @@ static void ore_rocket_load_function(
 {
     (void)argc;
     (void)argv;
-    ore_resolve(future, ore_rocket_load(ctx->world));
+    box_script_resolve_bool(future, ore_rocket_load(ctx->world));
 }
 
 /** Launch the rocket, see ore_rocket_launch.
@@ -832,7 +832,7 @@ static void ore_rocket_launch_function(
 {
     (void)argc;
     (void)argv;
-    ore_resolve(future, ore_rocket_launch(ctx->world));
+    box_script_resolve_bool(future, ore_rocket_launch(ctx->world));
 }
 
 /** Order an item with a key while playing: one order of one unit, of cfg.craftBatch units with
@@ -856,7 +856,7 @@ static void ore_craft_key_function(
         ORE_CFG_I32(world, "craftBatch") : 1;
     (void)argc;
 
-    ore_resolve(future, item && ore_state_is(world, OreGameStatePlaying) &&
+    box_script_resolve_bool(future, item && ore_state_is(world, OreGameStatePlaying) &&
         ore_craft_order(world, item, count) > 0);
 }
 

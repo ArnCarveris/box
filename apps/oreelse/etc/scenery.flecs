@@ -8,7 +8,7 @@
 //
 // Every plant has an OreTile and registers in the tile grid (flora.c): a plant on a deposit or on
 // a tile another plant took is deleted, and a plant under a building sinks out of sight until
-// the building is gone. oreelse.restart() reloads this script (scenery has OreRunScript) for the
+// the building is gone. oreelse.restart() reloads this script (scenery has Restartable) for the
 // scenery and the flora of a new map.
 
 using flecs.script.math
@@ -21,7 +21,7 @@ const rng: Rng = {seed: oreelse.seed(4)}
 const floraSeed: Rng = {seed: oreelse.seed(5)}
 
 scenery {
-  OreRunScript
+  box.app.Restartable
 
   for i in 0..50 {
     const s = 0.4 + rng.f(0.9)

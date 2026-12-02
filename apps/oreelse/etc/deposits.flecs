@@ -25,7 +25,7 @@ const luminiteTint: Rgb = {155, 248, 237}
 const luminitePad: Rgb = {122, 141, 145}
 
 deposits {
-  OreRunScript
+  box.app.Restartable
 
   for j in 0..4 {
     const col = 23 + j % 2

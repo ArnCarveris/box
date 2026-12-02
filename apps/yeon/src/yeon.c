@@ -518,20 +518,6 @@ static void YeonDrift(
     }
 }
 
-/** Resolve a script future with a boolean and release it.
- *
- * @param future The future
- * @param value The result
- */
-static void yeon_resolve(
-    ecs_script_future_t *future,
-    bool value)
-{
-    ecs_script_future_resolve(future, &(ecs_value_t){
-        .type = ecs_id(ecs_bool_t), .ptr = &value });
-    ecs_script_future_release(future);
-}
-
 /** The restart() script function: reload the run script when the game is over.
  *
  * @param ctx Context of the function call
@@ -546,17 +532,11 @@ static void yeon_restart(
     ecs_script_future_t *future)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t parent = ecs_singleton_get(world, YeonGame)->sky_parent;
-    bool result = yeon_state_is(world, "Over");
+    bool result = yeon_state_is(world, "Over") && box_app_restart(world) > 0;
     (void)argc;
     (void)argv;
 
-    if (result) {
-        ecs_entity_t script = ecs_get_target(world, parent, ecs_id(EcsScript), 0);
-        result = script && !ecs_script_reload(world, script, NULL);
-    }
-
-    yeon_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 void YeonImport(

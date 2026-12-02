@@ -93,7 +93,7 @@ static void ore_inventory_toggle_function(
     (void)argc;
     (void)argv;
 
-    ore_resolve(future, screen && ore_inventory_screen_set(ctx->world, !screen->open));
+    box_script_resolve_bool(future, screen && ore_inventory_screen_set(ctx->world, !screen->open));
 }
 
 /** Select a tab of the construct section while the screen is open: Tab (-1) flips to the
@@ -127,7 +127,7 @@ static void ore_inventory_tab_function(
         ore_item_info_forget(world, false, true);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** A click on a stock slot: a building there toggles its selection for placement (the selected
@@ -165,7 +165,7 @@ static void ore_inventory_pick_function(
         ore_inventory_screen_set(world, false);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** A click on a slot button of the construct section: order one of its item, a batch of
@@ -188,7 +188,7 @@ static void ore_inventory_order_function(
     int32_t count = batch ? ORE_CFG_I32(world, "craftBatch") : 1;
     (void)argc;
 
-    ore_resolve(future, item && ecs_is_alive(world, item) &&
+    box_script_resolve_bool(future, item && ecs_is_alive(world, item) &&
         ore_inventory_screen_open(world) && ore_craft_order(world, item, count) > 0);
 }
 
@@ -238,7 +238,7 @@ static void ore_inventory_hover_function(
         ecs_singleton_modified(world, OreItemInfo);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** Derive the item of the info panel while the screen is open: the item of the stock slot under

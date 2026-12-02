@@ -44,15 +44,6 @@ ecs_id_t ore_state_pair(
     return ecs_pair(ecs_id(OreGameState), ecs_constant_to_entity(world, OreGameState, state));
 }
 
-void ore_resolve(
-    ecs_script_future_t *future,
-    bool value)
-{
-    ecs_script_future_resolve(future, &(ecs_value_t){
-        .type = ecs_id(ecs_bool_t), .ptr = &value });
-    ecs_script_future_release(future);
-}
-
 uint64_t ore_seed_get(
     const ecs_world_t *world,
     int32_t stream)
@@ -238,60 +229,7 @@ static void ore_cancel(
         result = ore_cancel_steps[i](ctx->world);
     }
 
-    ore_resolve(future, result);
-}
-
-/** Check whether a list of entities holds one.
- *
- * @param list The entities
- * @param e The entity
- * @return Whether e is in the list
- */
-static bool ore_list_has(
-    ecs_vec_t *list,
-    ecs_entity_t e)
-{
-    int32_t i, count = ecs_vec_count(list);
-    bool result = false;
-    for (i = 0; i < count && !result; i ++) {
-        result = *ecs_vec_get_t(list, ecs_entity_t, i) == e;
-    }
-
-    return result;
-}
-
-/** Reload the scripts that created the entities with OreRunScript: each reload deletes the
- * entities of its script and creates them again for the run of the current seed.
- *
- * @param world The world
- * @return 0 when every script reloaded, nonzero when one failed
- */
-static int ore_run_reload(
-    ecs_world_t *world)
-{
-    ecs_vec_t scripts;
-    ecs_iter_t it = ecs_each_id(world, OreRunScript);
-    int32_t i;
-    int result = 0;
-    ecs_vec_init_t(NULL, &scripts, ecs_entity_t, 0);
-    while (ecs_each_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_entity_t s = ecs_get_target(world, it.entities[i], ecs_id(EcsScript), 0);
-            if (s && !ore_list_has(&scripts, s)) {
-                ecs_vec_append_t(NULL, &scripts, ecs_entity_t)[0] = s;
-            }
-        }
-    }
-
-    for (i = 0; i < ecs_vec_count(&scripts); i ++) {
-        if (ecs_script_reload(world, *ecs_vec_get_t(&scripts, ecs_entity_t, i), NULL)) {
-            result = -1;
-        }
-    }
-
-    ecs_vec_fini_t(NULL, &scripts, ecs_entity_t);
-
-    return result;
+    box_script_resolve_bool(future, result);
 }
 
 /** Start a new run once the game is won or lost: count the run in OreSeed, so it draws from a
@@ -318,7 +256,7 @@ static void ore_restart(
     if (result) {
         seed->run ++;
         ecs_singleton_modified(world, OreSeed);
-        result = !ore_run_reload(world);
+        result = box_app_restart(world) > 0;
         ore_map_sync(world);
     }
 
@@ -326,7 +264,7 @@ static void ore_restart(
         ore_state_set(world, OreGameStatePlaying);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** The seed of a stream of the current run, for the Rng of the scripts.

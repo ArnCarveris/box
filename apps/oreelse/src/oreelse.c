@@ -15,7 +15,6 @@
 #define OREELSE_IMPL
 #include "game.h"
 
-ECS_TAG_DECLARE(OreRunScript);
 ECS_TAG_DECLARE(OreGhost);
 ECS_TAG_DECLARE(OreWorkEmitter);
 ECS_TAG_DECLARE(OreDroneWeld);
@@ -148,7 +147,6 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreStressTest);
     ECS_META_COMPONENT(world, OreStressSite);
     ECS_META_COMPONENT(world, OreStressKit);
-    ECS_TAG_DEFINE(world, OreRunScript);
     ECS_TAG_DEFINE(world, OreGhost);
     ECS_TAG_DEFINE(world, OreWorkEmitter);
     ECS_TAG_DEFINE(world, OreDroneWeld);

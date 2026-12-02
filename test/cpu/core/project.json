@@ -687,6 +687,13 @@
                 "testcases": [
                     "owning_components_have_hooks"
                 ]
+            },
+            {
+                "id": "Restart",
+                "testcases": [
+                    "reloads_scripts_of_roots",
+                    "without_roots"
+                ]
             }
         ]
     }

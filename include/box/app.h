@@ -298,6 +298,60 @@ double box_wait_until(
 int box_app_run(
     ecs_world_t *world);
 
+/** What box_app_main runs: the module of an application, its default scene and the steps it
+ * adds to the start and the end of a run. Every member is optional.
+ */
+typedef struct box_app_main_desc_t {
+    void (*init)(ecs_world_t *world); /**< Runs on the new world before Box is imported */
+    ecs_module_action_t module; /**< Import function of the module of the application, imported
+                                 *   after Box */
+    const char *module_name;    /**< C name of the module, such as "Bunnyhopper" */
+    const char *scene;          /**< Default App.scene, which a scene argument replaces */
+    int (*parse)(ecs_world_t *world, int *argc, char *argv[]); /**< Takes the arguments of the
+                                 *   application out of argv before box_app_parse reads the
+                                 *   rest, nonzero fails the run */
+    void (*start)(ecs_world_t *world); /**< Runs after the arguments were parsed and before
+                                 *   the world runs */
+    void (*stop)(ecs_world_t *world); /**< Runs before the world is deleted */
+} box_app_main_desc_t;
+
+/** The main function of an application: create a world, import Box and the module of the
+ * application, set its default scene, parse the command line into the App singleton and run the
+ * world unless App.help is set, then delete the world.
+ *
+ * @param argc Argument count, including the executable
+ * @param argv Argument array, starting with the executable
+ * @param desc The application, NULL for Box alone
+ * @return The exit status: 0 when the run completed, BOX_APP_REFUSED when the load guard
+ *         refused it, else 1
+ */
+int box_app_main(
+    int argc,
+    char *argv[],
+    const box_app_main_desc_t *desc);
+
+/** Marks an entity created by a script as a root of a run of a game, so that box_app_restart
+ * reloads that script, which deletes the entities of the script and creates them again.
+ */
+extern ECS_TAG_DECLARE(Restartable);
+
+/** Start a new run: reload every script that created an entity with Restartable, each once.
+ *
+ * @param world The world
+ * @return The scripts reloaded, -1 when a reload failed
+ */
+int32_t box_app_restart(
+    ecs_world_t *world);
+
+/** Resolve the future of a script function with a bool and release it.
+ *
+ * @param future The future
+ * @param value The result
+ */
+void box_script_resolve_bool(
+    ecs_script_future_t *future,
+    bool value);
+
 #ifdef __cplusplus
 }
 #endif

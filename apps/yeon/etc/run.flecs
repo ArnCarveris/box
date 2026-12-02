@@ -21,7 +21,10 @@ player {
   PlayerKite: {hurt: player?[YeonInvulnerable]}
 }
 
-sky {}
+// Parent of the spawned rivals and lanterns, which restart() reloads this script by
+sky {
+  box.app.Restartable
+}
 
 $ {
   YeonGame: {

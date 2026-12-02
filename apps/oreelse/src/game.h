@@ -105,11 +105,6 @@ ECS_STRUCT(OreHealth, {
     float max;   /**< Hit points of the undamaged entity */
 });
 
-/** Marks an entity created by a script that sets up a run: restart() reloads the script of
- * every entity with it, which deletes the entities of the run and creates those of a new one
- */
-extern ECS_TAG_DECLARE(OreRunScript);
-
 /** Check whether the game is in a state.
  *
  * @param world The world
@@ -138,15 +133,6 @@ void ore_state_set(
 ecs_id_t ore_state_pair(
     const ecs_world_t *world,
     OreGameState state);
-
-/** Complete the future of an async script function with a bool result.
- *
- * @param future The future
- * @param value The result
- */
-void ore_resolve(
-    ecs_script_future_t *future,
-    bool value);
 
 /** Derive a seed for the current run from the session seed (OreSeed): run k of a session
  * draws from a seed of its own, and every stream of a run is independent.

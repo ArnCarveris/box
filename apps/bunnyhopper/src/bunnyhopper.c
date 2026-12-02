@@ -301,20 +301,6 @@ static void BunnyDrift(
     }
 }
 
-/** Complete the future of a call with a bool result.
- *
- * @param future The future
- * @param value The result
- */
-static void bunny_resolve(
-    ecs_script_future_t *future,
-    bool value)
-{
-    ecs_script_future_resolve(future, &(ecs_value_t){
-        .type = ecs_id(ecs_bool_t), .ptr = &value });
-    ecs_script_future_release(future);
-}
-
 /** Jump, or double jump in the air, while playing and below BunnyConfig.max_jumps jumps.
  *
  * @param ctx Call context
@@ -342,7 +328,7 @@ static void bunny_jump(
         ecs_modified(world, player, BunnyJump);
     }
 
-    bunny_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** Start a new run once the game is over by reloading the script that created the carrot
@@ -361,17 +347,11 @@ static void bunny_restart(
     ecs_script_future_t *future)
 {
     ecs_world_t *world = ctx->world;
-    ecs_entity_t parent = ecs_singleton_get(world, BunnyGame)->carrot_parent;
-    bool result = bunny_state_is(world, "Over");
+    bool result = bunny_state_is(world, "Over") && box_app_restart(world) > 0;
     (void)argc;
     (void)argv;
 
-    if (result) {
-        ecs_entity_t script = ecs_get_target(world, parent, ecs_id(EcsScript), 0);
-        result = script && !ecs_script_reload(world, script, NULL);
-    }
-
-    bunny_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 void BunnyhopperImport(

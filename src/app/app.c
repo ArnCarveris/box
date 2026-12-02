@@ -20,6 +20,8 @@
 #include <emscripten.h>
 #endif
 
+ECS_TAG_DECLARE(Restartable);
+
 /** Samples of one series of FrameTiming, the most recent BOX_FRAME_WINDOW frames */
 typedef struct box_app_series_t {
     double values[BOX_FRAME_WINDOW];    /**< Samples in milliseconds, a ring */
@@ -1156,6 +1158,98 @@ done:
     return result;
 }
 
+int box_app_main(
+    int argc,
+    char *argv[],
+    const box_app_main_desc_t *desc)
+{
+    static const box_app_main_desc_t none = {0};
+    ecs_world_t *world = ecs_init();
+    int result = 0;
+    desc = desc ? desc : &none;
+    if (desc->init) {
+        desc->init(world);
+    }
+
+    ECS_IMPORT(world, Box);
+    if (desc->module) {
+        ecs_import_c(world, desc->module, desc->module_name);
+    }
+
+    if (desc->scene) {
+        App *app = ecs_singleton_get_mut(world, App);
+        ecs_os_free(app->scene);
+        app->scene = ecs_os_strdup(desc->scene);
+        ecs_singleton_modified(world, App);
+    }
+
+    if (desc->parse) {
+        result = desc->parse(world, &argc, argv);
+    }
+
+    if (!result) {
+        result = box_app_parse(world, argc, argv);
+    }
+
+    if (!result && !ecs_singleton_get(world, App)->help) {
+        if (desc->start) {
+            desc->start(world);
+        }
+
+        result = box_app_run(world);
+    }
+
+    if (desc->stop) {
+        desc->stop(world);
+    }
+
+    ecs_fini(world);
+
+    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
+}
+
+int32_t box_app_restart(
+    ecs_world_t *world)
+{
+    ecs_vec_t scripts;
+    ecs_iter_t it = ecs_each_id(world, Restartable);
+    int32_t i, j, result = 0;
+    ecs_vec_init_t(NULL, &scripts, ecs_entity_t, 0);
+    while (ecs_each_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t s = ecs_get_target(world, it.entities[i], ecs_id(EcsScript), 0);
+            for (j = 0; s && j < ecs_vec_count(&scripts); j ++) {
+                s = *ecs_vec_get_t(&scripts, ecs_entity_t, j) == s ? 0 : s;
+            }
+
+            if (s) {
+                *ecs_vec_append_t(NULL, &scripts, ecs_entity_t) = s;
+            }
+        }
+    }
+
+    for (i = 0; i < ecs_vec_count(&scripts); i ++) {
+        if (ecs_script_reload(world, *ecs_vec_get_t(&scripts, ecs_entity_t, i), NULL)) {
+            result = -1;
+        } else if (result >= 0) {
+            result ++;
+        }
+    }
+
+    ecs_vec_fini_t(NULL, &scripts, ecs_entity_t);
+
+    return result;
+}
+
+void box_script_resolve_bool(
+    ecs_script_future_t *future,
+    bool value)
+{
+    ecs_script_future_resolve(future, &(ecs_value_t){
+        .type = ecs_id(ecs_bool_t), .ptr = &value });
+    ecs_script_future_release(future);
+}
+
 void BoxAppImport(
     ecs_world_t *world)
 {
@@ -1167,6 +1261,7 @@ void BoxAppImport(
     ECS_META_COMPONENT(world, AppStatus);
     ecs_set_name_prefix(world, NULL);
     ECS_META_COMPONENT(world, FrameRange);
+    ECS_TAG_DEFINE(world, Restartable);
     ECS_META_COMPONENT(world, FrameTiming);
     ECS_META_COMPONENT(world, FrameSamples);
     ecs_set_hooks(world, FrameSamples, { .ctor = flecs_default_ctor });

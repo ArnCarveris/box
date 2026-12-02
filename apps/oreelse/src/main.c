@@ -81,29 +81,24 @@ static int ore_stresstest_parse(
     return result;
 }
 
-/** Load the widget library etc/scenes/ui/widgets.flecs, set the game scene as the default, take
- * the seed of the session and the stress test from the command line, parse the rest into the App
- * singleton, where a scene argument replaces the default, and run the world.
+/** Load the widget library etc/scenes/ui/widgets.flecs and take the seed of the session and the
+ * stress test from the command line.
  *
- * @param argc Argument count
- * @param argv Argument array
- * @return 0 when the run completed, BOX_APP_REFUSED when the load guard refused it, else 1
+ * @param world The world
+ * @param argc Argument count, the remaining arguments on return
+ * @param argv Argument array, compacted to the remaining arguments
+ * @return 0 on success, nonzero when an argument of the game is invalid
  */
-int main(
-    int argc,
+static int ore_parse(
+    ecs_world_t *world,
+    int *argc,
     char *argv[])
 {
-    ecs_world_t *world = ecs_init();
-    char *widgets = NULL;
+    char *widgets = box_app_locate("etc/scenes/ui/widgets.flecs");
     uint64_t seed = 0;
     float minutes = 0;
     bool stresstest = false;
     int result = 0;
-
-    ECS_IMPORT(world, Box);
-    ECS_IMPORT(world, Oreelse);
-
-    widgets = box_app_locate("etc/scenes/ui/widgets.flecs");
     if (!ecs_script(world, {
         .entity = ecs_entity(world, { .name = "box.ui.widgets" }),
         .filename = widgets
@@ -113,14 +108,9 @@ int main(
 
     ecs_os_free(widgets);
 
-    App *app = ecs_singleton_get_mut(world, App);
-    ecs_os_free(app->scene);
-    app->scene = ecs_os_strdup(OREELSE_SCENE);
-    ecs_singleton_modified(world, App);
-
-    result = ore_seed_parse(&argc, argv, &seed);
+    result = ore_seed_parse(argc, argv, &seed);
     if (!result) {
-        result = ore_stresstest_parse(&argc, argv, &stresstest, &minutes);
+        result = ore_stresstest_parse(argc, argv, &stresstest, &minutes);
     }
 
     if (!result) {
@@ -128,15 +118,23 @@ int main(
         if (stresstest) {
             ecs_singleton_set(world, OreStressTest, { .minutes = minutes, .run = -1 });
         }
-
-        result = box_app_parse(world, argc, argv);
     }
 
-    if (!result && !ecs_singleton_get(world, App)->help) {
-        result = box_app_run(world);
-    }
+    return result;
+}
 
-    ecs_fini(world);
-
-    return result == BOX_APP_REFUSED ? BOX_APP_REFUSED : (result ? 1 : 0);
+/** Run Ore Else with the settings of the command line, the game scene as the default.
+ *
+ * @param argc Argument count
+ * @param argv Argument array
+ * @return 0 when the run completed, BOX_APP_REFUSED when the load guard refused it, else 1
+ */
+int main(
+    int argc,
+    char *argv[])
+{
+    return box_app_main(argc, argv, &(box_app_main_desc_t){
+        .module = OreelseImport, .module_name = "Oreelse", .scene = OREELSE_SCENE,
+        .parse = ore_parse
+    });
 }

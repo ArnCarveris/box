@@ -572,7 +572,7 @@ static void ore_select_function(
         ore_inventory_screen_set(world, false);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** The pipette: the building under the cursor selects its type, else a deposit selects the
@@ -630,7 +630,7 @@ static void ore_pipette_function(
     }
 
 done:
-    ore_resolve(future, pl && pl->selected != 0);
+    box_script_resolve_bool(future, pl && pl->selected != 0);
 }
 
 /** The press of Place: with a building selected, the cursor on a tile and the inventory screen
@@ -662,7 +662,7 @@ static void ore_place_start_function(
         ecs_singleton_modified(world, OrePlacement);
     }
 
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** The release of Place: ends the drag in flight and places its region, the anchor alone when
@@ -707,7 +707,7 @@ static void ore_place_end_function(
 
     ecs_singleton_modified(world, OrePlacement);
 done:
-    ore_resolve(future, result);
+    box_script_resolve_bool(future, result);
 }
 
 /** A press of the Mine action throws the drag in flight away.
@@ -725,7 +725,7 @@ static void ore_cancel_drag_function(
 {
     (void)argc;
     (void)argv;
-    ore_resolve(future, ore_placement_cancel_drag(ctx->world));
+    box_script_resolve_bool(future, ore_placement_cancel_drag(ctx->world));
 }
 
 /** Add a tile center to a list of preview markers, when it has room.
