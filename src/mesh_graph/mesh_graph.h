@@ -85,9 +85,12 @@ typedef struct box_mg_output_t {
                                   *   their output */
 } box_mg_output_t;
 
-/** An entity that owns a MeshGraph */
+/** The build state of an entity that owns a MeshGraph, the private component
+ * MeshGraphRecord that comes with MeshGraph. It is sparse, so a pointer to it stays valid while
+ * the entity moves between tables, and instances do not inherit it. */
 typedef struct box_mg_record_t {
-    ecs_entity_t entity;         /**< The shape entity */
+    ecs_entity_t entity;         /**< The shape entity, 0 before its MeshGraph is set and after
+                                  *   it is removed */
     ecs_entity_t output;         /**< Output node of the record, whose box_mg_output_t it uses */
     int32_t levels;              /**< Levels of detail it builds, 1 to BOX_LOD_LEVELS_MAX */
     ecs_vec_t reached;           /**< ecs_entity_t, the entities the last build reached */
@@ -105,11 +108,16 @@ typedef struct box_mg_record_t {
                                   *   revision are in MeshGraphStatus */
 } box_mg_record_t;
 
+/** The record of a MeshGraph shape as a component */
+typedef box_mg_record_t MeshGraphRecord;
+
+/** Component id of MeshGraphRecord */
+extern ECS_COMPONENT_DECLARE(MeshGraphRecord);
+
 /** The state of the mesh graphs of a world */
 typedef struct box_mesh_graphs_t {
     ecs_vec_t kinds;             /**< box_mg_kind_t*, by id - 1 */
     ecs_map_t kind_index;        /**< Component to kind id */
-    ecs_map_t records;           /**< Entity to box_mg_record_t* */
     ecs_map_t outputs;           /**< Output node to box_mg_output_t* */
     ecs_map_t reached;           /**< Entity to the ecs_vec_t of the entities of the records
                                   *   that reached it, once per time they reached it */
@@ -193,6 +201,16 @@ box_mg_kind_t* box_mesh_kind(
     const box_mesh_graphs_t *g,
     int32_t id);
 
+/** Get the record of a MeshGraph shape.
+ *
+ * @param world The world or a stage
+ * @param e The shape entity
+ * @return The record, NULL when the entity is not alive or has no MeshGraph set
+ */
+box_mg_record_t* box_mesh_graph_record(
+    const ecs_world_t *world,
+    ecs_entity_t e);
+
 /** Mark a record dirty and add it to the dirty list, so the next build builds it.
  *
  * @param g The state
@@ -213,10 +231,12 @@ void box_mesh_graph_queue(
 
 /** Mark the records that reached an entity, so they build again; 0 marks every record.
  *
+ * @param world The world
  * @param g The state
  * @param e The entity
  */
 void box_mesh_graphs_touch(
+    const ecs_world_t *world,
     box_mesh_graphs_t *g,
     ecs_entity_t e);
 

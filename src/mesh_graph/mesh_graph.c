@@ -17,6 +17,8 @@ typedef struct MeshGraphRegistry {
 /** Component id of MeshGraphRegistry */
 static ECS_COMPONENT_DECLARE(MeshGraphRegistry);
 
+ECS_COMPONENT_DECLARE(MeshGraphRecord);
+
 box_mesh_graphs_t* box_mesh_graphs_get(
     const ecs_world_t *world)
 {
@@ -44,6 +46,15 @@ box_mg_kind_t* box_mesh_kind_of(
     return id ? box_mesh_kind(g, (int32_t)*id) : NULL;
 }
 
+box_mg_record_t* box_mesh_graph_record(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    box_mg_record_t *r = ecs_is_alive(world, e) ? ecs_get_mut(world, e, MeshGraphRecord) : NULL;
+
+    return r && r->entity ? r : NULL;
+}
+
 void box_mesh_graph_queue(
     box_mesh_graphs_t *g,
     box_mg_record_t *r)
@@ -63,14 +74,20 @@ void box_mesh_graph_dirty(
 }
 
 void box_mesh_graphs_touch(
+    const ecs_world_t *world,
     box_mesh_graphs_t *g,
     ecs_entity_t e)
 {
     int32_t i, count;
     if (!e) {
-        ecs_map_iter_t it = ecs_map_iter(&g->records);
-        while (ecs_map_next(&it)) {
-            box_mesh_graph_dirty(g, ecs_map_ptr(&it));
+        ecs_iter_t it = ecs_each(world, MeshGraphRecord);
+        while (ecs_each_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                box_mg_record_t *r = ecs_field_at(&it, MeshGraphRecord, 0, i);
+                if (r->entity) {
+                    box_mesh_graph_dirty(g, r);
+                }
+            }
         }
 
         goto done;
@@ -80,7 +97,7 @@ void box_mesh_graphs_touch(
     count = records ? ecs_vec_count(records) : 0;
     for (i = 0; i < count; i ++) {
         ecs_entity_t entity = *ecs_vec_get_t(records, ecs_entity_t, i);
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, entity);
+        box_mg_record_t *r = box_mesh_graph_record(world, entity);
         if (r) {
             box_mesh_graph_dirty(g, r);
         }
@@ -105,7 +122,7 @@ static void BoxMeshNodeChanged(
     }
 
     for (i = 0; i < it->count; i ++) {
-        box_mesh_graphs_touch(g, it->entities[i]);
+        box_mesh_graphs_touch(it->world, g, it->entities[i]);
     }
 
 done:
@@ -325,7 +342,7 @@ int32_t box_mesh_node_register(
 
     result = kind->id;
     box_mesh_kind_reflect(world, kind);
-    box_mesh_graphs_touch(g, 0);
+    box_mesh_graphs_touch(world, g, 0);
 done:
     return result;
 }
@@ -377,14 +394,9 @@ static void BoxMeshGraphOnSet(
 
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, e);
-        bool added = !r;
-        if (!r) {
-            r = ecs_map_insert_alloc_t(&g->records, box_mg_record_t, e);
-            ecs_os_memset_t(r, 0, box_mg_record_t);
-            r->entity = e;
-            ecs_vec_init_t(NULL, &r->reached, ecs_entity_t, 0);
-        }
+        box_mg_record_t *r = ecs_get_mut(it->world, e, MeshGraphRecord);
+        bool added = !r->entity;
+        r->entity = e;
 
         int32_t levels = graphs[i].levels > 1 ? graphs[i].levels : 1;
         levels = levels < BOX_LOD_LEVELS_MAX ? levels : BOX_LOD_LEVELS_MAX;
@@ -435,7 +447,7 @@ static void BoxMeshGraphOnRemove(
 
     for (i = 0; i < it->count; i ++) {
         ecs_entity_t e = it->entities[i];
-        box_mg_record_t *r = ecs_map_get_deref(&g->records, box_mg_record_t, e);
+        box_mg_record_t *r = box_mesh_graph_record(it->world, e);
         if (!r) {
             continue;
         }
@@ -445,12 +457,12 @@ static void BoxMeshGraphOnRemove(
         }
 
         box_mesh_graph_unreach(g, r);
-        ecs_vec_fini_t(NULL, &r->reached, ecs_entity_t);
         if (r->output) {
             box_mesh_graph_output_release(g, r->output, e);
         }
 
-        ecs_map_remove_free(&g->records, e);
+        ecs_vec_t reached = r->reached;
+        *r = (box_mg_record_t){ .reached = reached };
         if (live) {
             ecs_remove(it->stage, e, MeshGraphStatus);
         }
@@ -617,6 +629,70 @@ static void BoxMeshGraphBuild(
     }
 }
 
+/** Free the reached entities of records.
+ *
+ * @param ptr The records
+ * @param count Number of records
+ * @param ti The type info
+ */
+static void box_mesh_record_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_mg_record_t *r = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        ecs_vec_fini_t(NULL, &r[i].reached, ecs_entity_t);
+    }
+}
+
+/** Move records, which keep their reached entities.
+ *
+ * @param dst_ptr The destination records
+ * @param src_ptr The source records, left empty
+ * @param count Number of records
+ * @param ti The type info
+ */
+static void box_mesh_record_move(
+    void *dst_ptr,
+    void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_mg_record_t *dst = dst_ptr, *src = src_ptr;
+    int32_t i;
+    box_mesh_record_dtor(dst_ptr, count, ti);
+    for (i = 0; i < count; i ++) {
+        dst[i] = src[i];
+        src[i] = (box_mg_record_t){0};
+    }
+}
+
+/** Copy records as new records: the build state belongs to the entity it was built for, so a
+ * copy builds again when its MeshGraph is set.
+ *
+ * @param dst_ptr The destination records
+ * @param src_ptr The source records
+ * @param count Number of records
+ * @param ti The type info
+ */
+static void box_mesh_record_copy(
+    void *dst_ptr,
+    const void *src_ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_mg_record_t *dst = dst_ptr;
+    int32_t i;
+    (void)src_ptr;
+    box_mesh_record_dtor(dst_ptr, count, ti);
+    for (i = 0; i < count; i ++) {
+        dst[i] = (box_mg_record_t){0};
+    }
+}
+
 /** Free the state of the mesh graphs of a world.
  *
  * @param ctx The state
@@ -634,15 +710,7 @@ static void box_mesh_graphs_fini(
 
     ecs_vec_fini_t(NULL, &g->kinds, box_mg_kind_t*);
     ecs_map_fini(&g->kind_index);
-    ecs_map_iter_t it = ecs_map_iter(&g->records);
-    while (ecs_map_next(&it)) {
-        box_mg_record_t *r = ecs_map_ptr(&it);
-        ecs_vec_fini_t(NULL, &r->reached, ecs_entity_t);
-        ecs_os_free(r);
-    }
-
-    ecs_map_fini(&g->records);
-    it = ecs_map_iter(&g->outputs);
+    ecs_map_iter_t it = ecs_map_iter(&g->outputs);
     while (ecs_map_next(&it)) {
         box_mg_output_t *out = ecs_map_ptr(&it);
         box_mesh_graph_output_clear(out);
@@ -748,6 +816,16 @@ void box_mesh_graph_shape_init(
 {
     ecs_add_pair(world, ecs_id(MeshGraph), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(MeshGraphStatus), EcsOnInstantiate, EcsDontInherit);
+    ECS_COMPONENT_DEFINE(world, MeshGraphRecord);
+    ecs_add_id(world, ecs_id(MeshGraphRecord), EcsSparse);
+    ecs_add_pair(world, ecs_id(MeshGraphRecord), EcsOnInstantiate, EcsDontInherit);
+    ecs_set_hooks(world, MeshGraphRecord, {
+        .ctor = flecs_default_ctor,
+        .dtor = box_mesh_record_dtor,
+        .move = box_mesh_record_move,
+        .copy = box_mesh_record_copy
+    });
+    ecs_add_pair(world, ecs_id(MeshGraph), EcsWith, ecs_id(MeshGraphRecord));
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "OnSet" }),
         .query.terms = {{ .id = ecs_id(MeshGraph), .src.id = EcsSelf }},
@@ -801,7 +879,6 @@ void BoxMeshImport(
     box_mesh_graphs_t *g = ecs_os_calloc_t(box_mesh_graphs_t);
     ecs_vec_init_t(NULL, &g->kinds, box_mg_kind_t*, 0);
     ecs_map_init(&g->kind_index, NULL);
-    ecs_map_init(&g->records, NULL);
     ecs_map_init(&g->outputs, NULL);
     ecs_map_init(&g->reached, NULL);
     ecs_vec_init_t(NULL, &g->dirty, ecs_entity_t, 0);
