@@ -471,6 +471,33 @@ typedef struct box_audio_synth_source_t {
     float pan_r_step;     /**< Change of pan_r per frame */
 } box_audio_synth_source_t;
 
+/** Most frames of a run of a synth source: frames it renders together, over which no control
+ * block runs after the first */
+#define BOX_AUDIO_SYNTH_RUN 32
+
+/** The buffers of a run of a synth source, frames it renders together. The core holds one for
+ * the synth source it renders */
+typedef struct box_audio_synth_run_t {
+    float levels[2 + BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Level of each envelope
+                           * for each frame, 1 for the envelope of the layers without one */
+    double vibrato[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Vibrato of each layer for
+                           * each frame, with LFOs */
+    double width[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Pulse width of each layer
+                           * for each frame, with LFOs */
+    float tremolo[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Tremolo of each layer for
+                           * each frame, with LFOs */
+    double sync[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Ratio of hard sync of each
+                           * synced layer for each frame, with LFOs */
+    double position[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN]; /**< Frames the LFOs move the
+                           * position of each wavetable layer by for each frame, with LFOs */
+    double drift[BOX_AUDIO_SYNTH_LAYERS][BOX_AUDIO_SYNTH_RUN][BOX_AUDIO_SYNTH_UNISON_MAX]; /**< Of
+                           * each unison voice of each layer for each frame, its factor of the
+                           * pitch from its drift, with drift */
+    float amp[BOX_AUDIO_SYNTH_RUN]; /**< Tremolo of the output for each frame, with LFOs */
+    float pan_l[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the left channel for each frame, panned */
+    float pan_r[BOX_AUDIO_SYNTH_RUN]; /**< Gain of the right channel for each frame, panned */
+} box_audio_synth_run_t;
+
 /** State of the kinds of sources */
 typedef union box_audio_source_data_t {
     box_audio_sample_source_t sample;  /**< BOX_AUDIO_SOURCE_SAMPLE */
@@ -778,6 +805,7 @@ struct box_audio_core_t {
     box_audio_stream_t streams[BOX_AUDIO_STREAM_MAX]; /**< Streams by index */
     float src_l[BOX_AUDIO_CORE_BLOCK];  /**< Left or mono output of a source */
     float src_r[BOX_AUDIO_CORE_BLOCK];  /**< Right output of a stereo source */
+    box_audio_synth_run_t synth_run; /**< Buffers of the run of the synth source it renders */
     box_audio_effect_t effects[BOX_AUDIO_EFFECT_MAX]; /**< Effects by slot */
     uint64_t bus_effects[BOX_AUDIO_BUS_MAX]; /**< Effects that run on each bus, a bit per slot */
     uint64_t effect_tails; /**< Effects whose tail fades out into the master, a bit per slot */
