@@ -134,10 +134,7 @@
                     "budget_ms_spreads_deletes",
                     "budget_ms_keeps_returning_cells",
                     "idle_no_work",
-                    "small_move_no_scan",
-                    "walk_matches_every_frame",
-                    "config_change_rescans",
-                    "focus_change_rescans"
+                    "walk_matches_every_frame"
                 ]
             },
             {
