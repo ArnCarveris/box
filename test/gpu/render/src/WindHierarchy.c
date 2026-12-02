@@ -137,6 +137,7 @@ static ecs_world_t* hier_world_view(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
     ecs_singleton_set(world, AmbientLight, {.intensity = side ? 1.0f : 0.2f});
@@ -1350,7 +1351,8 @@ static int hier_red_diff(
 }
 
 /** The leaf cards of a Cards crown under a WindSway with pivots and foliage and twigs that do
- * not turn: the stems of the cards, of flutter weight 0, stay where they are, the tips flutter */
+ * not turn: the stems of the cards, of flutter weight 0, stay where they are (the center of their
+ * markers moves less than half a pixel), the tips flutter */
 void WindHierarchy_card_stems_pinned_tips_flutter(void) {
     // materials/wind_sway
     unsigned char *stems_calm = hier_cards_render(HierStems, false, true, 0, 0,
@@ -1359,7 +1361,11 @@ void WindHierarchy_card_stems_pinned_tips_flutter(void) {
         "hier_card_stems_windy.png");
     int stems = hier_red_count(stems_calm);
     test_assert(stems > 50);
-    test_assert(hier_red_diff(stems_calm, stems_windy) * 50 <= stems);
+    int last = HIER_SIZE - 1;
+    test_assert(fabsf(hier_mean_column(stems_calm, 0, last, 0, last) -
+        hier_mean_column(stems_windy, 0, last, 0, last)) < 0.5f);
+    test_assert(fabsf(hier_mean_row(stems_calm, 0, last) - hier_mean_row(stems_windy, 0, last)) <
+        0.5f);
 
     unsigned char *tips_calm = hier_cards_render(HierTips, false, true, 0, 0,
         "hier_card_tips_calm.png");
