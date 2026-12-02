@@ -2,6 +2,7 @@
 // 12 edges of box k as lines placed by its pose, in the color of its tree, fainter with its depth
 // and at half the alpha for the leaf of an entity.
 #include "include/view.wgsl"
+#include "include/box_edges.wgsl"
 
 // Colors of the static, dynamic and UI tree, linear.
 const STATIC_COLOR: vec3f = vec3f(0.1, 0.85, 0.15);
@@ -46,22 +47,9 @@ struct LineOut {
     @location(0) @interpolate(flat) color: vec4f,
 };
 
-// End i of the 12 edges of a box: edge i / 2 runs along axis i / 8.
+// End i of the 12 edges of a box (box_edge_end).
 fn box_corner(b: BvhBox, i: u32) -> vec3f {
-    let edge = i / 2u;
-    let axis = edge / 4u;
-    let k = edge % 4u;
-    let e = f32(i & 1u);
-    let b0 = f32(k & 1u);
-    let b1 = f32((k >> 1u) & 1u);
-    var c = vec3f(b0, b1, e);
-    if (axis == 0u) {
-        c = vec3f(e, b0, b1);
-    } else if (axis == 1u) {
-        c = vec3f(b0, e, b1);
-    }
-
-    return mix(b.min, b.max, c);
+    return mix(b.min, b.max, box_edge_end(i));
 }
 
 @vertex fn vs(@builtin(vertex_index) i: u32, @builtin(instance_index) instance: u32) ->

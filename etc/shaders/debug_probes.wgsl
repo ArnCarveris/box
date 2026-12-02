@@ -5,6 +5,7 @@
 #include "include/lights.wgsl"
 #include "include/probes.wgsl"
 #include "include/math.wgsl"
+#include "include/box_edges.wgsl"
 
 // Radius of a reflection probe sphere in world units without a probe_size.
 const REFLECTION_RADIUS: f32 = 0.25;
@@ -240,22 +241,9 @@ struct LineOut {
 };
 
 // End i of the 12 edges of a box of half extents extent around the center of a probe, along its
-// axes: edge i / 2 runs along axis i / 8.
+// axes (box_edge_end).
 fn box_vertex(p: ReflectionProbe, i: u32, extent: vec3f) -> vec3f {
-    let edge = i / 2u;
-    let axis = edge / 4u;
-    let k = edge % 4u;
-    let e = f32(i & 1u) * 2.0 - 1.0;
-    let b0 = f32(k & 1u) * 2.0 - 1.0;
-    let b1 = f32((k >> 1u) & 1u) * 2.0 - 1.0;
-    var c = vec3f(b0, b1, e);
-    if (axis == 0u) {
-        c = vec3f(e, b0, b1);
-    } else if (axis == 1u) {
-        c = vec3f(b0, e, b1);
-    }
-
-    let l = c * extent;
+    let l = (box_edge_end(i) * 2.0 - 1.0) * extent;
     return p.center + p.axes[0].xyz * l.x + p.axes[1].xyz * l.y + p.axes[2].xyz * l.z;
 }
 
