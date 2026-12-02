@@ -15,9 +15,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-/** Folder of the plots in the file system of the page */
-#define BOX_CMD_PLOT_WEB_DIR "/tmp"
-
 /** Lowest min_db of a plot */
 #define BOX_CMD_PLOT_MIN_DB (-200.0)
 
@@ -185,14 +182,7 @@ static char* box_cmd_plot_store(
 {
     char *path = NULL, *result = NULL;
     FILE *f = NULL;
-#ifdef __EMSCRIPTEN__
-    static int32_t box_cmd_audio_plots;
-    (void)world;
-    (void)resource;
-    path = flecs_asprintf("%s/audio_plot_%d.png", BOX_CMD_PLOT_WEB_DIR, ++ box_cmd_audio_plots);
-#else
-    path = box_command_resource(world, "image/png", resource);
-#endif
+    path = box_command_resource(world, "image/png", "audio_plot", resource);
     if (!path) {
         goto done;
     }
@@ -203,12 +193,7 @@ static char* box_cmd_plot_store(
         goto done;
     }
 
-#ifdef __EMSCRIPTEN__
-    result = path;
-    path = NULL;
-#else
-    result = ecs_os_strdup(resource->name);
-#endif
+    result = box_command_resource_result(path, resource);
 done:
     if (f) {
         fclose(f);

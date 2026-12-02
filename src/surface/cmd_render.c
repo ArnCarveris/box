@@ -81,7 +81,7 @@ static char* box_cmd_render_file(
     (void)resource;
     ecs_err("captures are not available in the browser");
 #else
-    path = box_command_resource(ctx->world, "image/png", resource);
+    path = box_command_resource(ctx->world, "image/png", "capture", resource);
 #endif
 
     return path;

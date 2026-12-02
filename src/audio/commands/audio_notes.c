@@ -272,7 +272,7 @@ static void box_cmd_notes_label(
     }
 }
 
-/** Find a track by its path from the root, else by its name.
+/** Find a track by its path from the scope of the session, else by its name.
  *
  * @param world The world
  * @param name The path or the name
@@ -282,34 +282,11 @@ static ecs_entity_t box_cmd_notes_find(
     ecs_world_t *world,
     const char *name)
 {
-    ecs_entity_t result = ecs_lookup(world, name);
-    ecs_query_t *q;
-    ecs_iter_t it;
-    const char *n;
-    int32_t i;
-    if (result && ecs_has(world, result, Track)) {
-        goto done;
-    }
-
-    result = 0;
-    q = ecs_query(world, {
-        .terms = {{ .id = ecs_id(Track), .inout = EcsIn, .src.id = EcsSelf }},
-        .flags = EcsQueryMatchDisabled
-    });
-    it = ecs_query_iter(world, q);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count && !result; i ++) {
-            n = ecs_get_name(world, it.entities[i]);
-            result = n && !ecs_os_strcmp(n, name) ? it.entities[i] : 0;
-        }
-    }
-
-    ecs_query_fini(q);
+    ecs_entity_t result = box_cmd_audio_find(world, name, ecs_id(Track));
     if (!result) {
         ecs_err("no track '%s'", name);
     }
 
-done:
     return result;
 }
 

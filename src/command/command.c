@@ -237,15 +237,20 @@ done:
 char* box_command_resource(
     ecs_world_t *world,
     const char *content_type,
+    const char *stem,
     ecs_shell_resource_t *resource)
 {
-    ecs_entity_t session = ecs_shell_get_session(world);
     char *path = NULL;
 #ifdef __EMSCRIPTEN__
-    (void)session;
-    (void)content_type;
+    static int32_t box_command_web_resources;
+    const char *ext = strchr(content_type, '/');
+    (void)world;
     (void)resource;
+    path = flecs_asprintf("%s/%s_%d.%s", BOX_COMMAND_WEB_DIR, stem,
+        ++ box_command_web_resources, ext ? ext + 1 : "bin");
 #else
+    ecs_entity_t session = ecs_shell_get_session(world);
+    (void)stem;
     if (!session) {
         ecs_err("resources are only written by commands that run in a shell session");
         goto done;
@@ -260,6 +265,22 @@ char* box_command_resource(
 done:
 #endif
     return path;
+}
+
+char* box_command_resource_result(
+    const char *path,
+    const ecs_shell_resource_t *resource)
+{
+    char *result;
+#ifdef __EMSCRIPTEN__
+    (void)resource;
+    result = ecs_os_strdup(path);
+#else
+    (void)path;
+    result = ecs_os_strdup(resource->name);
+#endif
+
+    return result;
 }
 
 char* box_command_format(

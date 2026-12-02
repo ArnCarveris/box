@@ -33,9 +33,6 @@
 #define BOX_CMD_AUDIO_RESOURCE ecs_id(ecs_shell_resource_t)
 #endif
 
-/** Folder of the captures in the file system of the page */
-#define BOX_CMD_AUDIO_WEB_DIR "/tmp"
-
 /** Get the name of an audio state as the audio command prints it.
  *
  * @param state The state
@@ -787,7 +784,7 @@ static char* box_cmd_audio_print(
     box_cmd_audio_transport(world, &buf);
     ecs_strbuf_appendch(&buf, '\n');
     box_cmd_audio_song(world, &buf);
-    ecs_entity_t master = ecs_lookup(world, "box.audio.master");
+    ecs_entity_t master = box_audio_module_get(world)->master;
     const AudioBus *mb = master ? ecs_get(world, master, AudioBus) : NULL;
     ecs_strbuf_append(&buf, "\nmaster: volume %.2f%s",
         settings ? (double)settings->master_volume : 1.0, settings && settings->mute ?
@@ -892,21 +889,11 @@ static char* box_cmd_audio_capture(
         goto done;
     }
 
-#ifdef __EMSCRIPTEN__
-    static int32_t box_cmd_audio_captures;
-    (void)resource;
-    path = flecs_asprintf("%s/audio_capture_%d.wav", BOX_CMD_AUDIO_WEB_DIR,
-        ++ box_cmd_audio_captures);
-    if (!box_audio_capture(world, (float)seconds, path)) {
-        result = path;
-        path = NULL;
-    }
-#else
-    path = box_command_resource(world, "audio/wav", resource);
+    path = box_command_resource(world, "audio/wav", "audio_capture", resource);
     if (path && !box_audio_capture(world, (float)seconds, path)) {
-        result = ecs_os_strdup(resource->name);
+        result = box_command_resource_result(path, resource);
     }
-#endif
+
 done:
     ecs_os_free(path);
 
@@ -999,55 +986,37 @@ static void box_cmd_audio_mute_cmd(
         box_cmd_switch_arg(argc, argv, 0));
 }
 
-/** The audio.mute_bus command: set or toggle the mute of a bus.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The bus and the optional state
- * @param result Receives the new mute state
- */
-static void box_cmd_audio_mute_bus_cmd(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    *(char**)result->ptr = box_cmd_audio_bus_mute(ctx->world,
-        box_cmd_arg_str(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
-}
+/** A command that sets or toggles a state of an entity it names */
+typedef struct box_cmd_audio_switch_t {
+    char* (*run)(ecs_world_t*, const char*, box_cmd_switch_t); /**< Sets the state */
+} box_cmd_audio_switch_t;
 
-/** The audio.solo command: set or toggle the solo of a bus.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The bus and the optional state
- * @param result Receives the new solo state
- */
-static void box_cmd_audio_solo_cmd(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    *(char**)result->ptr = box_cmd_audio_solo(ctx->world,
-        box_cmd_arg_str(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
-}
+/** audio.mute_bus */
+static const box_cmd_audio_switch_t box_cmd_audio_mute_bus_run = { box_cmd_audio_bus_mute };
 
-/** The audio.bypass command: bypass an effect, or stop bypassing it.
+/** audio.solo */
+static const box_cmd_audio_switch_t box_cmd_audio_solo_run = { box_cmd_audio_solo };
+
+/** audio.bypass */
+static const box_cmd_audio_switch_t box_cmd_audio_bypass_run = { box_cmd_audio_bypass };
+
+/** The audio.mute_bus, audio.solo and audio.bypass commands: set or toggle the mute or solo of
+ * a bus, or the bypass of an effect.
  *
- * @param ctx The call context
+ * @param ctx The call context, ctx->ctx the box_cmd_audio_switch_t of the command
  * @param argc Number of arguments
- * @param argv The effect and the optional state
- * @param result Receives the new bypass state
+ * @param argv The entity and the optional state
+ * @param result Receives the new state
  */
-static void box_cmd_audio_bypass_cmd(
+static void box_cmd_audio_switch_cmd(
     const ecs_function_ctx_t *ctx,
     int32_t argc,
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
-    *(char**)result->ptr = box_cmd_audio_bypass(ctx->world,
-        box_cmd_arg_str(argc, argv, 0), box_cmd_switch_arg(argc, argv, 1));
+    const box_cmd_audio_switch_t *cmd = ctx->ctx;
+    *(char**)result->ptr = cmd->run(ctx->world, box_cmd_arg_str(argc, argv, 0),
+        box_cmd_switch_arg(argc, argv, 1));
 }
 
 /** The audio.note command: play one note of a sound or an instrument now.
@@ -1272,76 +1241,41 @@ static void box_cmd_audio_plot_cmd(
         box_cmd_audio_resource(result)));
 }
 
-/** The audio.meter command: measure the levels of the buses over a span of the live output.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The options
- * @param result Receives the progress or the table
- */
-static void box_cmd_audio_meter_cmd(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
-    int32_t count = box_cmd_arg_list(argc, argv, 0, BOX_CMD_AUDIO_OPTIONS_MAX + 1, args);
-    *(char**)result->ptr = box_cmd_audio_meter_span(ctx->world, count, args);
-}
+/** A command that takes a list of options and prints text */
+typedef struct box_cmd_audio_list_t {
+    char* (*run)(ecs_world_t*, int32_t, const char**); /**< Runs the command */
+} box_cmd_audio_list_t;
 
-/** The audio.check command: lint the song or the tracks of the scene.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The options
- * @param result Receives the report
- */
-static void box_cmd_audio_check_cmd(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
-    int32_t count = box_cmd_arg_list(argc, argv, 0, BOX_CMD_AUDIO_OPTIONS_MAX + 1, args);
-    *(char**)result->ptr = box_cmd_audio_check(ctx->world, count, args);
-}
+/** audio.meter */
+static const box_cmd_audio_list_t box_cmd_audio_meter_run = { box_cmd_audio_meter_span };
 
-/** The audio.notes command: print the notes of a track per bar, or as a piano roll.
- *
- * @param ctx The call context
- * @param argc Number of arguments
- * @param argv The track and the options
- * @param result Receives the notes
- */
-static void box_cmd_audio_notes_cmd(
-    const ecs_function_ctx_t *ctx,
-    int32_t argc,
-    const ecs_value_t *argv,
-    ecs_value_t *result)
-{
-    const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
-    int32_t count = box_cmd_arg_list(argc, argv, 0, BOX_CMD_AUDIO_OPTIONS_MAX + 1, args);
-    *(char**)result->ptr = box_cmd_audio_notes(ctx->world, count, args);
-}
+/** audio.check */
+static const box_cmd_audio_list_t box_cmd_audio_check_run = { box_cmd_audio_check };
 
-/** The audio.chords command: print the chords and the key of a section.
+/** audio.notes */
+static const box_cmd_audio_list_t box_cmd_audio_notes_run = { box_cmd_audio_notes };
+
+/** audio.chords */
+static const box_cmd_audio_list_t box_cmd_audio_chords_run = { box_cmd_audio_chords };
+
+/** The audio.meter, audio.check, audio.notes and audio.chords commands: run the command with
+ * its arguments as a list of options.
  *
- * @param ctx The call context
+ * @param ctx The call context, ctx->ctx the box_cmd_audio_list_t of the command
  * @param argc Number of arguments
- * @param argv The options
- * @param result Receives the chords
+ * @param argv The arguments
+ * @param result Receives the text
  */
-static void box_cmd_audio_chords_cmd(
+static void box_cmd_audio_list_cmd(
     const ecs_function_ctx_t *ctx,
     int32_t argc,
     const ecs_value_t *argv,
     ecs_value_t *result)
 {
+    const box_cmd_audio_list_t *cmd = ctx->ctx;
     const char *args[BOX_CMD_AUDIO_OPTIONS_MAX + 1];
     int32_t count = box_cmd_arg_list(argc, argv, 0, BOX_CMD_AUDIO_OPTIONS_MAX + 1, args);
-    *(char**)result->ptr = box_cmd_audio_chords(ctx->world, count, args);
+    *(char**)result->ptr = cmd->run(ctx->world, count, args);
 }
 
 /** Register a subcommand of the audio command.
@@ -1401,7 +1335,8 @@ static void box_cmd_audio_init_mixer(
                 { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
-            .callback = box_cmd_audio_mute_bus_cmd
+            .callback = box_cmd_audio_switch_cmd,
+            .ctx = (void*)&box_cmd_audio_mute_bus_run
         });
 
     box_cmd_audio_sub(world, audio, "Set or toggle the solo of a bus",
@@ -1414,7 +1349,8 @@ static void box_cmd_audio_init_mixer(
                 { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
-            .callback = box_cmd_audio_solo_cmd
+            .callback = box_cmd_audio_switch_cmd,
+            .ctx = (void*)&box_cmd_audio_solo_run
         });
 
     box_cmd_audio_sub(world, audio, "Bypass an effect, or stop bypassing it",
@@ -1427,7 +1363,8 @@ static void box_cmd_audio_init_mixer(
                 { .name = "state", .type = ecs_id(box_cmd_switch_t), .optional = true,
                   .brief = "on or off (default: toggle)" }
             },
-            .callback = box_cmd_audio_bypass_cmd
+            .callback = box_cmd_audio_switch_cmd,
+            .ctx = (void*)&box_cmd_audio_bypass_run
         });
 
     box_cmd_audio_sub(world, audio, "Play one note of a sound or an instrument now",
@@ -1604,7 +1541,8 @@ static void box_cmd_audio_init_sequencer(
     ecs_function_desc_t meter = {
         .name = "meter",
         .return_type = ecs_id(ecs_string_t),
-        .callback = box_cmd_audio_meter_cmd
+        .callback = box_cmd_audio_list_cmd,
+        .ctx = (void*)&box_cmd_audio_meter_run
     };
     box_cmd_options_register(&meter, 0, BOX_CMD_AUDIO_OPTIONS_MAX,
         "Buses (default: every bus and the master), seconds or bars=a..b; without options "
@@ -1619,7 +1557,8 @@ static void box_cmd_audio_init_sequencer(
         .params = {
             { .name = "track", .type = ecs_id(ecs_string_t), .brief = "Path of the track" }
         },
-        .callback = box_cmd_audio_notes_cmd
+        .callback = box_cmd_audio_list_cmd,
+        .ctx = (void*)&box_cmd_audio_notes_run
     };
     box_cmd_options_register(&notes, 1, BOX_CMD_AUDIO_OPTIONS_MAX, "bars=a..b or roll");
     box_cmd_audio_sub(world, audio, "Print the notes of a track per bar, or as a piano roll",
@@ -1628,7 +1567,8 @@ static void box_cmd_audio_init_sequencer(
     ecs_function_desc_t chords = {
         .name = "chords",
         .return_type = ecs_id(ecs_string_t),
-        .callback = box_cmd_audio_chords_cmd
+        .callback = box_cmd_audio_list_cmd,
+        .ctx = (void*)&box_cmd_audio_chords_run
     };
     box_cmd_options_register(&chords, 0, BOX_CMD_AUDIO_OPTIONS_MAX,
         "Tracks (default: every track) and bars=a..b");
@@ -1638,7 +1578,8 @@ static void box_cmd_audio_init_sequencer(
     ecs_function_desc_t check = {
         .name = "check",
         .return_type = ecs_id(ecs_string_t),
-        .callback = box_cmd_audio_check_cmd
+        .callback = box_cmd_audio_list_cmd,
+        .ctx = (void*)&box_cmd_audio_check_run
     };
     box_cmd_options_register(&check, 0, BOX_CMD_AUDIO_OPTIONS_MAX, "static and bars=a..b");
     box_cmd_audio_sub(world, audio,

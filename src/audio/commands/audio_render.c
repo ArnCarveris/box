@@ -43,9 +43,6 @@
 /** Seconds of a stem of a scene without a song by default */
 #define BOX_CMD_AUDIO_RENDER_SCENE_SECONDS (10.0f)
 
-/** Folder of the renders in the file system of the page */
-#define BOX_CMD_AUDIO_RENDER_WEB_DIR "/tmp"
-
 /** Frames handed to a probe at once when the frames kept before the anchor are passed on */
 #define BOX_CMD_AUDIO_RENDER_PROBE_BLOCK (256)
 
@@ -318,11 +315,9 @@ static ecs_entity_t box_cmd_audio_render_bus(
     ecs_world_t *world,
     const char *name)
 {
-    ecs_entity_t result = ecs_lookup_path_w_sep(world, box_command_scope(world), name, ".",
-        NULL, true);
-    if (!result || !ecs_has(world, result, AudioBus)) {
+    ecs_entity_t result = box_cmd_audio_find(world, name, ecs_id(AudioBus));
+    if (!result) {
         ecs_err("'%s' is not a bus", name);
-        result = 0;
     }
 
     return result;
@@ -1177,18 +1172,11 @@ char* box_cmd_audio_render(
         goto done;
     }
 
-#ifdef __EMSCRIPTEN__
-    static int32_t box_cmd_audio_renders;
-    job->path = flecs_asprintf("%s/audio_render_%d.wav", BOX_CMD_AUDIO_RENDER_WEB_DIR,
-        ++ box_cmd_audio_renders);
-    result = ecs_os_strdup(job->path);
-    (void)resource;
-#else
-    job->path = box_command_resource(world, "audio/wav", resource);
+    job->path = box_command_resource(world, "audio/wav", "audio_render", resource);
     if (job->path) {
-        result = ecs_os_strdup(resource->name);
+        result = box_command_resource_result(job->path, resource);
     }
-#endif
+
     if (!result) {
         box_cmd_audio_render_job_free(job);
         goto done;

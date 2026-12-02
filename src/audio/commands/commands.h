@@ -145,6 +145,19 @@ char* box_cmd_audio_bypass(
     const char *name,
     box_cmd_switch_t state);
 
+/** Find an entity that a command names: master for the master, else a path from the scope of
+ * the session, else the name of an entity with the component.
+ *
+ * @param world The world
+ * @param name The name
+ * @param component The component the entity has, 0 for any entity found by path
+ * @return The entity, 0 when there is none
+ */
+ecs_entity_t box_cmd_audio_find(
+    ecs_world_t *world,
+    const char *name,
+    ecs_id_t component);
+
 /** Parse a note: a name such as C4, F#3 or Bb2, with C4 at 60, or a MIDI number 0 to 127.
  *
  * @param name The note

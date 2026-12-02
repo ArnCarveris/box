@@ -234,19 +234,35 @@ ecs_entity_t box_command_scope(
 void box_logs_init(
     ecs_world_t *world);
 
+/** Folder of the files of resources in the file system of the page */
+#define BOX_COMMAND_WEB_DIR "/tmp"
+
 /** Create a resource in the session of the command that runs, in the resource folder of the
- * process, and get its file.
+ * process, and get its file. In the browser, which has no sessions, the file is a new file
+ * stem_n in BOX_COMMAND_WEB_DIR with the extension of the content type.
  *
  * @param world The world
  * @param content_type The content type, such as "audio/wav"
- * @param resource Receives the resource
- * @return The file, which the caller frees; NULL with an error logged outside of a session,
- * NULL in the browser
+ * @param stem Start of the name of the file in the browser
+ * @param resource Receives the resource, unused in the browser
+ * @return The file, which the caller frees; NULL with an error logged outside of a session
  */
 char* box_command_resource(
     ecs_world_t *world,
     const char *content_type,
+    const char *stem,
     ecs_shell_resource_t *resource);
+
+/** Get the text a command that wrote a resource returns: the name of the resource, the file in
+ * the browser.
+ *
+ * @param path The file of the resource
+ * @param resource The resource
+ * @return The text, which the caller frees
+ */
+char* box_command_resource_result(
+    const char *path,
+    const ecs_shell_resource_t *resource);
 
 /** Style of a part of formatted command output, which the console picks a color by */
 typedef enum box_command_style_t {
