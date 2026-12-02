@@ -80,21 +80,36 @@ bool box_gpu_shadow_map_ensure(
 void box_gpu_atlas_free(
     box_gpu_atlas_t *a);
 
-/** Release the shadow pipelines made on first use of the cascades or the point light octants.
+/** Release the shadow pipelines.
  *
  * @param gpu The backend
- * @param point Whether to release those of the point light octants
  */
-void box_gpu_shadow_variants_release(
+void box_gpu_shadow_pipelines_fini(
+    box_gpu_t *gpu);
+
+/** Get the key of the shadow pipeline of a caster, which applies the rules of the variants: a
+ * TextureBlend only for alpha tested casters, per vertex data only for alpha tested or swaying
+ * ones, and a DrawRange and impostor cards not for the point light octants.
+ *
+ * @param gpu The backend
+ * @param b The batch of the caster
+ * @param point Whether the caster draws into the octants of a point light tile
+ * @param alpha Whether its alpha tested casters draw alpha tested
+ * @return The key, an index of gpu->shadow_pipelines
+ */
+uint32_t box_gpu_shadow_key(
     box_gpu_t *gpu,
-    bool point);
+    const box_render_batch_t *b,
+    bool point,
+    bool alpha);
 
 /** Get the shadow pipelines, created again when the shadow shader was recompiled; the previous
  * ones stay until all three new ones exist.
  *
  * @param gpu The backend
  * @return The plain pipeline, NULL while the shader has no module or the first ones are being
- * created; the alpha tested one is gpu->shadow_cutout, the one that clears a tile shadow_clear
+ * created; the alpha tested one has key BOX_GPU_SHADOW_CUTOUT, the one that clears a tile is
+ * gpu->shadow_clear
  */
 WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_t *gpu);
@@ -107,27 +122,23 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
  *
  * @param gpu The backend
  * @return The plain pipeline, NULL while no variant has a module or the first ones are being
- * created; the alpha tested one is gpu->shadow_point_cutout
+ * created; the alpha tested one has key BOX_GPU_SHADOW_POINT | BOX_GPU_SHADOW_CUTOUT
  */
 WGPURenderPipeline box_gpu_shadow_point_pipeline(
     box_gpu_t *gpu);
 
 /** Record the indirect draws of the shadow casters the cull pass kept in a cascade or a tile.
  *
- * Every caster binds the shading stream of its page. Plain casters draw with the plain pipeline
- * and the material group of a batch without textures; alpha tested ones with the alpha tested
- * pipeline and the material group of their batch, whose albedo texture they sample.
- *
- * Alpha tested casters with a TextureBlend draw with a pipeline of box_gpu_shadow_variant and
- * the blend group of their batch, whose layers they blend. Parametric surfaces and casters with
- * a WindSway draw with the pipelines of box_gpu_shadow_variant, and wait for them.
+ * Every caster binds the shading stream of its page and draws with the pipeline of its
+ * box_gpu_shadow_key. Plain casters bind the material group of a batch without textures; alpha
+ * tested ones the material group of their batch, whose albedo texture they sample, and with a
+ * TextureBlend the blend group of their batch, whose layers they blend. Parametric surfaces and
+ * casters with a WindSway wait for their pipelines.
  *
  * @param gpu The backend
  * @param pass The shadow pass of the cascade or the atlas
  * @param packet The packet
  * @param cv The cull view of the cascade or the tile
- * @param plain Pipeline of the plain casters
- * @param alpha Pipeline of the alpha tested casters, NULL to draw them with the plain one
  * @param point Whether the pass draws the octants of a point light tile
  * @param counted Whether the draws count in the shadow draws of the stats, false for the
  * probe captures
@@ -140,8 +151,6 @@ bool box_gpu_shadow_draw(
     WGPURenderPassEncoder pass,
     const box_render_packet_t *packet,
     const box_gpu_cull_view_t *cv,
-    WGPURenderPipeline plain,
-    WGPURenderPipeline alpha,
     bool point,
     bool counted);
 

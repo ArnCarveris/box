@@ -138,16 +138,7 @@ void box_gpu_shadow_fini(
     box_gpu_shadow_blocks_fini(&gpu->tile_blocks);
 
     BOX_GPU_RELEASE(gpu->no_tiles, wgpuBufferRelease);
-    BOX_GPU_RELEASE(gpu->shadow, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(gpu->shadow_cutout, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(gpu->shadow_clear, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(gpu->shadow_point, wgpuRenderPipelineRelease);
-    BOX_GPU_RELEASE(gpu->shadow_point_cutout, wgpuRenderPipelineRelease);
-
-    box_gpu_shadow_variants_release(gpu, false);
-    box_gpu_shadow_variants_release(gpu, true);
-
-    gpu->shadow_point_shader = 0;
+    box_gpu_shadow_pipelines_fini(gpu);
 
     box_gpu_shadow_blocks_fini(&gpu->cascade_blocks);
 
@@ -567,8 +558,7 @@ void box_gpu_shadow_render(
             "shadow atlas");
         box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
         if (cv) {
-            complete = box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow,
-                gpu->shadow_cutout, false, true);
+            complete = box_gpu_shadow_draw(gpu, pass, packet, cv, false, true);
         }
 
         wgpuRenderPassEncoderEnd(pass);

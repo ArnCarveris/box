@@ -321,11 +321,9 @@ static void box_gpu_atlas_pass(
 
             box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
             if (cv && octahedral) {
-                kept = box_gpu_shadow_draw(gpu, pass, packet, cv, point,
-                    gpu->shadow_point_cutout, true, true) && kept;
+                kept = box_gpu_shadow_draw(gpu, pass, packet, cv, true, true) && kept;
             } else if (cv) {
-                kept = box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow,
-                    gpu->shadow_cutout, false, true) && kept;
+                kept = box_gpu_shadow_draw(gpu, pass, packet, cv, false, true) && kept;
             }
         }
 

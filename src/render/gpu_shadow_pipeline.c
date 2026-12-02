@@ -14,14 +14,64 @@
 
 #ifdef BOX_RENDER_WGPU
 
-void box_gpu_shadow_variants_release(
+/** Check whether a shadow key is that of a plain or an alpha tested caster without anything else,
+ * whose pipelines box_gpu_shadow_pipeline and box_gpu_shadow_point_pipeline make.
+ *
+ * @param key The key
+ * @return Whether it is the key of a base pipeline
+ */
+static bool box_gpu_shadow_base(
+    uint32_t key)
+{
+    return !(key & ~(BOX_GPU_SHADOW_CUTOUT | BOX_GPU_SHADOW_POINT));
+}
+
+/** Release the shadow pipelines made on first use of the cascades or the point light octants.
+ *
+ * @param gpu The backend
+ * @param point Whether to release those of the point light octants
+ */
+static void box_gpu_shadow_variants_release(
     box_gpu_t *gpu,
     bool point)
 {
-    int32_t i;
-    for (i = 0; i < BOX_GPU_SHADOW_VARIANTS; i ++) {
-        BOX_GPU_RELEASE(gpu->shadow_variants[point][i], wgpuRenderPipelineRelease);
+    uint32_t key;
+    for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
+        if (!box_gpu_shadow_base(key) && !(key & BOX_GPU_SHADOW_POINT) == !point) {
+            BOX_GPU_RELEASE(gpu->shadow_pipelines[key], wgpuRenderPipelineRelease);
+        }
     }
+}
+
+void box_gpu_shadow_pipelines_fini(
+    box_gpu_t *gpu)
+{
+    uint32_t key;
+    for (key = 0; key < BOX_GPU_SHADOW_KEYS; key ++) {
+        BOX_GPU_RELEASE(gpu->shadow_pipelines[key], wgpuRenderPipelineRelease);
+    }
+
+    BOX_GPU_RELEASE(gpu->shadow_clear, wgpuRenderPipelineRelease);
+    gpu->shadow_point_shader = 0;
+}
+
+uint32_t box_gpu_shadow_key(
+    box_gpu_t *gpu,
+    const box_render_batch_t *b,
+    bool point,
+    bool alpha)
+{
+    bool cutout = b->cutout && alpha;
+    uint32_t result = point ? BOX_GPU_SHADOW_POINT : 0;
+    result |= cutout ? BOX_GPU_SHADOW_CUTOUT : 0;
+    result |= cutout && box_gpu_texture_blends(b) ? BOX_GPU_SHADOW_BLEND : 0;
+    result |= b->surface ? BOX_GPU_SHADOW_SURFACE : 0;
+    result |= b->wind ? BOX_GPU_SHADOW_WIND : 0;
+    result |= (cutout || b->wind) && box_gpu_vertex_data(gpu, b) ? BOX_GPU_SHADOW_DATA : 0;
+    result |= !point && box_render_batch_ranged(b) ? BOX_GPU_SHADOW_RANGE : 0;
+    result |= !point && b->impostor ? BOX_GPU_SHADOW_IMPOSTOR : 0;
+
+    return result;
 }
 
 /** Create a shadow pipeline from the shadow shader.
@@ -36,38 +86,23 @@ void box_gpu_shadow_variants_release(
  *
  * @param gpu The backend
  * @param module The shadow shader module
- * @param cutout Whether to create the alpha tested pipeline
- * @param point Whether to create a pipeline of the octants of the point light tiles
- * @param discard Whether that pipeline discards outside the octant instead of clipping
- * @param texture_blend Whether the alpha tested pipeline blends the layers of a TextureBlend;
- * ignored without cutout
- * @param surface Whether the casters are parametric surfaces
- * @param wind Whether the vertex stage moves the vertices by the WindSway of their material
- * (the material_wind constant), as the mesh shaders do
- * @param data Whether the vertex stage reads the per vertex data of the mesh for its
- * VertexReveal or the pivots of its WindSway (the _data entry points, a third vertex buffer);
- * ignored without cutout or wind
- * @param range Whether the casters have a DrawRange: both stages have the draw_range constant
- * and a plain caster discards with fs_range; ignored by the point light pipelines
- * @param impostor Whether the casters are impostor cards, drawn with vs_impostor and
- * fs_impostor from the frame of their atlases nearest the light; not for the point lights
+ * @param key The casters, as box_gpu_shadow_key makes it
+ * @param clip Whether a point light pipeline clips to the octant instead of discarding outside
+ * it, made from the clip distances variant of the shader
  * @return The pipeline
  */
 static WGPURenderPipeline box_gpu_shadow_create(
     box_gpu_t *gpu,
     WGPUShaderModule module,
-    bool cutout,
-    bool point,
-    bool discard,
-    bool texture_blend,
-    bool surface,
-    bool wind,
-    bool data,
-    bool range,
-    bool impostor)
+    uint32_t key,
+    bool clip)
 {
-    range = range && !point;
-    impostor = impostor && !point;
+    bool cutout = key & BOX_GPU_SHADOW_CUTOUT;
+    bool point = key & BOX_GPU_SHADOW_POINT;
+    bool surface = key & BOX_GPU_SHADOW_SURFACE;
+    bool wind = key & BOX_GPU_SHADOW_WIND;
+    bool data = key & BOX_GPU_SHADOW_DATA;
+    bool range = key & BOX_GPU_SHADOW_RANGE;
     WGPUConstantEntry vertex_constants[BOX_GPU_MESH_VERTEX_CONSTANTS];
     size_t vertex_count = box_gpu_mesh_vertex_constants(0, 0, wind, range, vertex_constants);
 
@@ -80,15 +115,13 @@ static WGPURenderPipeline box_gpu_shadow_create(
         { { "vs_point_data", "vs_point_surface_data" },
           { "vs_point_cutout_data", "vs_point_cutout_surface_data" } }
     };
-    data = data && (cutout || wind);
     const char *vs = data ? vertex_data[point][cutout][surface]
         : vertex[point][cutout][surface];
     const char *fs = point
-        ? (cutout ? "fs_point_cutout" : (discard ? "fs_point" : "fs"))
+        ? (cutout ? "fs_point_cutout" : (clip ? "fs" : "fs_point"))
         : (cutout ? "fs_cutout" : (range ? "fs_range" : "fs"));
     WGPUPipelineLayout layout = gpu->shadow_pipeline_layout;
-    texture_blend = texture_blend && cutout;
-    if (texture_blend) {
+    if (key & BOX_GPU_SHADOW_BLEND) {
         WGPUBindGroupLayout groups[3] = {
             gpu->shadow_layout, gpu->instance_layout, gpu->blend_layout
         };
@@ -104,7 +137,7 @@ static WGPURenderPipeline box_gpu_shadow_create(
         layout = gpu->shadow_blend_layout;
     }
 
-    if (impostor) {
+    if (key & BOX_GPU_SHADOW_IMPOSTOR) {
         vs = "vs_impostor";
         fs = "fs_impostor";
         data = true;
@@ -193,16 +226,17 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
         goto done;
     }
 
-    if (gpu->shadow && gpu->shadow_revision == s->revision) {
+    WGPURenderPipeline *plain = &gpu->shadow_pipelines[0];
+    if (*plain && gpu->shadow_revision == s->revision) {
         goto done;
     }
 
-    WGPURenderPipeline *current[3] = { &gpu->shadow, &gpu->shadow_cutout, &gpu->shadow_clear };
+    WGPURenderPipeline *current[3] = {
+        plain, &gpu->shadow_pipelines[BOX_GPU_SHADOW_CUTOUT], &gpu->shadow_clear
+    };
     WGPURenderPipeline next[3] = {
-        box_gpu_shadow_create(gpu, s->module, false, false, false, false, false, false,
-            false, false, false),
-        box_gpu_shadow_create(gpu, s->module, true, false, false, false, false, false,
-            false, false, false),
+        box_gpu_shadow_create(gpu, s->module, 0, false),
+        box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_CUTOUT, false),
         box_gpu_shadow_clear_create(gpu, s->module)
     };
     if (!box_gpu_render_pipelines_swap(current, next, 3)) {
@@ -212,7 +246,7 @@ WGPURenderPipeline box_gpu_shadow_pipeline(
     box_gpu_shadow_variants_release(gpu, false);
     gpu->shadow_revision = s->revision;
 done:
-    return s && s->module ? gpu->shadow : NULL;
+    return s && s->module ? gpu->shadow_pipelines[0] : NULL;
 }
 
 WGPURenderPipeline box_gpu_shadow_point_pipeline(
@@ -234,19 +268,19 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
         goto done;
     }
 
-    if (gpu->shadow_point && gpu->shadow_point_shader == handle &&
+    WGPURenderPipeline *plain = &gpu->shadow_pipelines[BOX_GPU_SHADOW_POINT];
+    if (*plain && gpu->shadow_point_shader == handle &&
         gpu->shadow_point_revision == s->revision)
     {
         goto done;
     }
 
-    bool discard = handle == BOX_RENDER_SHADER_SHADOW;
-    WGPURenderPipeline *current[2] = { &gpu->shadow_point, &gpu->shadow_point_cutout };
+    bool clip = handle == BOX_RENDER_SHADER_SHADOW_CLIP;
+    uint32_t cutout = BOX_GPU_SHADOW_POINT | BOX_GPU_SHADOW_CUTOUT;
+    WGPURenderPipeline *current[2] = { plain, &gpu->shadow_pipelines[cutout] };
     WGPURenderPipeline next[2] = {
-        box_gpu_shadow_create(gpu, s->module, false, true, discard, false, false, false,
-            false, false, false),
-        box_gpu_shadow_create(gpu, s->module, true, true, discard, false, false, false,
-            false, false, false)
+        box_gpu_shadow_create(gpu, s->module, BOX_GPU_SHADOW_POINT, clip),
+        box_gpu_shadow_create(gpu, s->module, cutout, clip)
     };
     if (!box_gpu_render_pipelines_swap(current, next, 2)) {
         goto done;
@@ -256,69 +290,26 @@ WGPURenderPipeline box_gpu_shadow_point_pipeline(
     gpu->shadow_point_shader = handle;
     gpu->shadow_point_revision = s->revision;
 done:
-    return s && s->module ? gpu->shadow_point : NULL;
+    return s && s->module ? gpu->shadow_pipelines[BOX_GPU_SHADOW_POINT] : NULL;
 }
 
-/** Get a shadow pipeline of the alpha tested casters with a TextureBlend or per vertex data, of
- * the parametric surfaces, of the casters with a WindSway or with a DrawRange, created on first
- * use from the shader of the other pipelines of the cascades, or of the point light tiles.
- *
- * They are released with those pipelines.
+/** Get the shadow pipeline of a key. One that is not a base pipeline is created on first use
+ * from the shader of the other pipelines of the cascades or of the point light tiles, and
+ * released with them.
  *
  * @param gpu The backend
- * @param point Whether to get the pipeline of the octants of the point light tiles
- * @param cutout Whether the casters are alpha tested
- * @param texture_blend Whether the alpha tested casters blend the layers of a TextureBlend
- * @param surface Whether the casters are parametric surfaces
- * @param wind Whether the casters sway (the material_wind constant)
- * @param data Whether the alpha tested or swaying casters read the per vertex data of their
- * mesh (box_gpu_vertex_data); ignored without cutout or wind
- * @param range Whether the casters have a DrawRange (the draw_range constant), ignored by the
- * point light tiles
- * @param impostor Whether the casters are impostor cards, which the point light tiles do not
- * draw: the last two variants, without then with a DrawRange
+ * @param key The casters, as box_gpu_shadow_key makes it
  * @return The pipeline, NULL without a shader module or while it is being created
  */
 static WGPURenderPipeline box_gpu_shadow_variant(
     box_gpu_t *gpu,
-    bool point,
-    bool cutout,
-    bool texture_blend,
-    bool surface,
-    bool wind,
-    bool data,
-    bool range,
-    bool impostor)
+    uint32_t key)
 {
-    texture_blend = texture_blend && cutout;
-    data = data && (cutout || wind);
-    range = range && !point;
-    int32_t index = surface ? 1 + (int32_t)cutout + (int32_t)texture_blend : 0;
-    if (wind) {
-        index = 4 + (surface ? 3 : 0) + (int32_t)cutout + (int32_t)texture_blend;
-    }
-
-    if (range) {
-        index = 10 + (wind ? 6 : 0) + (surface ? 3 : 0) + (int32_t)cutout +
-            (int32_t)texture_blend;
-    }
-
-    if (data && cutout) {
-        index = 22 + (range ? 8 : 0) + (wind ? 4 : 0) + (surface ? 2 : 0) +
-            (int32_t)texture_blend;
-    } else if (data) {
-        index = 38 + (range ? 2 : 0) + (surface ? 1 : 0);
-    }
-
-    if (impostor) {
-        index = 42 + (int32_t)range;
-    }
-
-    WGPURenderPipeline *slot = &gpu->shadow_variants[point][index];
-    uint32_t handle = point && gpu->shadow_point_shader
+    WGPURenderPipeline *slot = &gpu->shadow_pipelines[key];
+    uint32_t handle = (key & BOX_GPU_SHADOW_POINT) && gpu->shadow_point_shader
         ? gpu->shadow_point_shader : BOX_RENDER_SHADER_SHADOW;
     box_gpu_shader_t *s = NULL;
-    if (*slot) {
+    if (*slot || box_gpu_shadow_base(key)) {
         goto done;
     }
 
@@ -327,8 +318,8 @@ static WGPURenderPipeline box_gpu_shadow_variant(
         goto done;
     }
 
-    *slot = box_gpu_shadow_create(gpu, s->module, cutout, point,
-        handle == BOX_RENDER_SHADER_SHADOW, texture_blend, surface, wind, data, range, impostor);
+    *slot = box_gpu_shadow_create(gpu, s->module, key,
+        handle == BOX_RENDER_SHADER_SHADOW_CLIP);
 done:
     return *slot;
 }
@@ -344,15 +335,10 @@ void box_gpu_shadow_request(
 
     for (i = 0; i < ecs_vec_count(&packet->batches); i ++) {
         const box_render_batch_t *b = ecs_vec_get_t(&packet->batches, box_render_batch_t, i);
-        bool blend = b->cutout && box_gpu_texture_blends(b);
-        bool data = (b->cutout || b->wind) && box_gpu_vertex_data(gpu, b);
-        bool range = box_render_batch_ranged(b);
         if (b->shadow && b->view == -1 && b->blend == Opaque &&
-            box_render_is_mesh(b->pipeline) &&
-            (b->surface || blend || b->wind || data || range || b->impostor))
+            box_render_is_mesh(b->pipeline))
         {
-            box_gpu_shadow_variant(gpu, false, b->cutout, blend, b->surface, b->wind, data,
-                range, b->impostor);
+            box_gpu_shadow_variant(gpu, box_gpu_shadow_key(gpu, b, false, true));
         }
     }
 
@@ -362,8 +348,7 @@ done:
 
 /** The shadow pipelines and state of a box_gpu_shadow_draw */
 typedef struct box_gpu_shadow_run_t {
-    WGPURenderPipeline plain;       /**< Pipeline of the plain meshes */
-    WGPURenderPipeline alpha;       /**< Pipeline of the alpha tested meshes, NULL for none */
+    bool alpha;                     /**< Whether the alpha tested pipeline exists */
     bool point;                     /**< Whether it renders a face of a point light */
     WGPUBindGroup untextured;       /**< Material group of the meshes not alpha tested */
     bool complete;                  /**< Every variant pipeline the draws need exists */
@@ -387,25 +372,25 @@ static bool box_gpu_shadow_resolve(
 {
     box_gpu_shadow_run_t *run = ctx;
     bool result = !b->impostor || (!run->point && run->alpha);
+    uint32_t plain = run->point ? BOX_GPU_SHADOW_POINT : 0;
     if (!result) {
         goto done;
     }
 
-    bool cutout = b->cutout && run->alpha;
-    bool blend = cutout && box_gpu_texture_blends(b);
-    bool data = (cutout || b->wind) && box_gpu_vertex_data(gpu, b);
-    bool range = !run->point && box_render_batch_ranged(b);
-    out->pipeline = cutout ? run->alpha : run->plain;
-    if (blend || b->surface || b->wind || data || range || b->impostor) {
-        out->pipeline = box_gpu_shadow_variant(gpu, run->point, cutout, blend, b->surface,
-            b->wind, data, range, b->impostor);
+    uint32_t key = box_gpu_shadow_key(gpu, b, run->point, run->alpha);
+    out->pipeline = box_gpu_shadow_variant(gpu, key);
+    if (!box_gpu_shadow_base(key)) {
         run->complete = run->complete && out->pipeline != NULL;
     }
 
-    if (!out->pipeline && !b->surface && !b->wind && !range && !b->impostor) {
-        cutout = false;
-        out->pipeline = run->plain;
+    if (!out->pipeline && !(key & (BOX_GPU_SHADOW_SURFACE | BOX_GPU_SHADOW_WIND |
+        BOX_GPU_SHADOW_RANGE | BOX_GPU_SHADOW_IMPOSTOR)))
+    {
+        key = plain;
+        out->pipeline = gpu->shadow_pipelines[plain];
     }
+
+    bool cutout = key & BOX_GPU_SHADOW_CUTOUT;
 
     if (!out->pipeline) {
         goto done;
@@ -425,13 +410,12 @@ bool box_gpu_shadow_draw(
     WGPURenderPassEncoder pass,
     const box_render_packet_t *packet,
     const box_gpu_cull_view_t *cv,
-    WGPURenderPipeline plain,
-    WGPURenderPipeline alpha,
     bool point,
     bool counted)
 {
+    uint32_t cutout = (point ? BOX_GPU_SHADOW_POINT : 0) | BOX_GPU_SHADOW_CUTOUT;
     box_gpu_shadow_run_t run = {
-        .plain = plain, .alpha = alpha, .point = point, .complete = true
+        .alpha = gpu->shadow_pipelines[cutout] != NULL, .point = point, .complete = true
     };
     box_gpu_draw_state_t state = { .material_group = 2, .instance_group = 1 };
     int32_t draws = box_gpu_draw_run(gpu, pass, packet, cv, &state, box_gpu_shadow_resolve,

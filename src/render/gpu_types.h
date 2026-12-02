@@ -76,19 +76,36 @@
 /** Depth format of the shadow maps, cleared to 0 and compared with greater for reversed Z */
 #define BOX_GPU_SHADOW_FORMAT (WGPUTextureFormat_Depth32Float)
 
-/** Shadow pipelines made on first use per kind of tile (box_gpu_shadow_variant). 0 is the alpha
- * tested meshes with a TextureBlend, 1 to 3 the parametric surfaces (plain, alpha tested, with a
- * TextureBlend), 4 to 9 the casters with a WindSway (those three of meshes then of surfaces).
- *
- * 10 to 21 are the casters with a DrawRange (draw_range): those three of meshes then of surfaces,
- * without then with a WindSway. 22 to 37 are the alpha tested casters with per vertex data, which
- * read it for a VertexReveal: without then with a TextureBlend, of meshes then of surfaces,
- * without then with a WindSway, without then with a DrawRange.
- *
- * 38 to 41 are the plain swaying casters with per vertex data, which read it for the pivots of a
- * WindSway (of meshes then of surfaces, without then with a DrawRange). 42 and 43 are the impostor
- * cards, without then with a DrawRange */
-#define BOX_GPU_SHADOW_VARIANTS (44)
+/** Bits of the key of a shadow pipeline (box_gpu_shadow_key): an alpha tested caster */
+#define BOX_GPU_SHADOW_CUTOUT (1u << 0)
+
+/** An alpha tested caster that blends the layers of a TextureBlend */
+#define BOX_GPU_SHADOW_BLEND (1u << 1)
+
+/** A parametric surface */
+#define BOX_GPU_SHADOW_SURFACE (1u << 2)
+
+/** A caster whose vertex stage moves the vertices by the WindSway of their material (the
+ * material_wind constant), as the mesh shaders do */
+#define BOX_GPU_SHADOW_WIND (1u << 3)
+
+/** An alpha tested or swaying caster that reads the per vertex data of its mesh for its
+ * VertexReveal or the pivots of its WindSway (the _data entry points, a third vertex buffer) */
+#define BOX_GPU_SHADOW_DATA (1u << 4)
+
+/** A caster with a DrawRange: both stages have the draw_range constant and a plain caster
+ * discards with fs_range. Not of the point light octants */
+#define BOX_GPU_SHADOW_RANGE (1u << 5)
+
+/** An impostor card, drawn with vs_impostor and fs_impostor from the frame of its atlases
+ * nearest the light. Not of the point light octants */
+#define BOX_GPU_SHADOW_IMPOSTOR (1u << 6)
+
+/** A caster of the octants of a point light tile */
+#define BOX_GPU_SHADOW_POINT (1u << 7)
+
+/** Shadow pipeline keys */
+#define BOX_GPU_SHADOW_KEYS (256)
 
 /** Color format of the HDR target a view with effects renders into */
 #define BOX_GPU_HDR_FORMAT (WGPUTextureFormat_RGBA16Float)
@@ -1025,17 +1042,14 @@ typedef struct box_gpu_t {
     WGPUBindGroupLayout shadow_layout; /**< Bind group layout of the shadow pass */
     WGPUPipelineLayout shadow_pipeline_layout; /**< Pipeline layout of the shadow pass: the
                                      *   cascade, the instance and the material group */
-    WGPURenderPipeline shadow;      /**< Shadow pipeline, NULL until the shader exists */
-    WGPURenderPipeline shadow_cutout; /**< Shadow pipeline of the alpha tested casters */
+    WGPURenderPipeline shadow_pipelines[BOX_GPU_SHADOW_KEYS]; /**< Shadow pipeline of each
+                                     *   key: the plain and alpha tested ones of the cascades and
+                                     *   of the point light octants once the shader exists, the
+                                     *   others made on first use by box_gpu_shadow_variant */
     int32_t shadow_revision;        /**< Revision of the shader the pipelines were made with */
-    WGPURenderPipeline shadow_point; /**< Pipeline of the octants of the point light tiles */
-    WGPURenderPipeline shadow_point_cutout; /**< Its pipeline of the alpha tested casters */
     WGPUPipelineLayout shadow_blend_layout; /**< Pipeline layout of the alpha tested casters
                                      *   with a TextureBlend: the shadow pass groups and the blend
                                      *   group, NULL until the first one draws */
-    WGPURenderPipeline shadow_variants[2][BOX_GPU_SHADOW_VARIANTS]; /**< Pipelines made on
-                                     *   first use by box_gpu_shadow_variant, of the cascades and
-                                     *   spot tiles, then of the point light octants */
     uint32_t shadow_point_shader;   /**< Handle of the shadow shader variant they were made
                                      *   with, BOX_RENDER_SHADER_SHADOW_CLIP or _SHADOW */
     int32_t shadow_point_revision;  /**< Revision of that shader */

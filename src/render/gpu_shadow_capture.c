@@ -90,8 +90,7 @@ WGPUTextureView box_gpu_shadow_capture(
         "shadow cascades");
     box_gpu_pass_bind_group(pass, 0, group, 1, &offset);
     if (cv) {
-        box_gpu_shadow_draw(gpu, pass, packet, cv, gpu->shadow, gpu->shadow_cutout, false,
-            false);
+        box_gpu_shadow_draw(gpu, pass, packet, cv, false, false);
     }
 
     wgpuRenderPassEncoderEnd(pass);
