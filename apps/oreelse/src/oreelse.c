@@ -97,6 +97,7 @@ void OreelseImport(
     ECS_META_COMPONENT(world, OreModelBox);
     ECS_META_COMPONENT(world, OreHealthBar);
     ECS_META_COMPONENT(world, OreHealthBars);
+    ECS_META_COMPONENT(world, OreHealthBarConfig);
     ECS_META_COMPONENT(world, OreConnectRule);
     ECS_META_COMPONENT(world, OrePlacementConfig);
     ECS_META_COMPONENT(world, OrePlacement);

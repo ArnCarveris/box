@@ -21,22 +21,6 @@ cfg {
   // A plant of the flora under a building sinks floraSink units below the ground, out of sight,
   // until the building is gone
   export const floraSink: f32 = 8
-
-  // The health bar of a damaged building (etc/ui/health_bar.flecs): hpBarHeight pixels tall,
-  // hpBarMargin above the top of the projection of the building's model box and as wide as it,
-  // not shown when narrower than hpBarMinWidth. A hpBarBack plate with a 1 pixel hpBarEdge and a
-  // fill inset 1 pixel, (width - 2) * frac wide, blended from hpBarMid to hpBarFull by
-  // (frac - 0.5) * 2 at half health and above, from hpBarLow to hpBarMid by frac * 2 below.
-  // The bar is UI, so its colors keep the original's bytes and the bar blends them as the
-  // original (README.md, Colors)
-  export const hpBarHeight: f32 = 4
-  export const hpBarMargin: f32 = 6
-  export const hpBarMinWidth: f32 = 6
-  export const hpBarBack: rgba = {14, 12, 16, 200}
-  export const hpBarEdge: rgba = {6, 5, 7, 230}
-  export const hpBarFull: Rgb = {92, 236, 140}
-  export const hpBarMid: Rgb = {240, 176, 58}
-  export const hpBarLow: Rgb = {248, 84, 72}
 }
 
 $ {
@@ -432,5 +416,25 @@ $ {
     gtao: [false, false, true],
     bloom: [false, true, true],
     cloud_shadows: [false, true, true]
+  }
+}
+
+$ {
+  OreHealthBarConfig: {
+    // The health bar of a damaged building (etc/ui/health_bar.flecs): hp_bar_height pixels tall,
+    // hp_bar_margin above the top of the projection of the building's model box and as wide as
+    // it, not shown when narrower than hp_bar_min_width. A hp_bar_back plate with a 1 pixel
+    // hp_bar_edge and a fill inset 1 pixel, (width - 2) * frac wide, blended from hp_bar_mid to
+    // hp_bar_full by (frac - 0.5) * 2 at half health and above, from hp_bar_low to hp_bar_mid by
+    // frac * 2 below. The bar is UI, so its colors keep the original's bytes and the bar blends
+    // them as the original (README.md, Colors)
+    hp_bar_height: 4,
+    hp_bar_margin: 6,
+    hp_bar_min_width: 6,
+    hp_bar_back: {14, 12, 16, 200},
+    hp_bar_edge: {6, 5, 7, 230},
+    hp_bar_full: {92, 236, 140},
+    hp_bar_mid: {240, 176, 58},
+    hp_bar_low: {248, 84, 72}
   }
 }

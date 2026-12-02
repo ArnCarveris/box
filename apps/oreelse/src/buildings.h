@@ -202,6 +202,18 @@ ECS_STRUCT(OreModelBox, {
     float h; /**< Height above the ground */
 });
 
+/** Constants of the health bars (etc/ui/health_bar.flecs), a singleton config.flecs sets */
+ECS_STRUCT(OreHealthBarConfig, {
+    float hp_bar_height;    /**< Height of a bar in pixels */
+    float hp_bar_margin;    /**< Pixels above the projection of the building's model box */
+    float hp_bar_min_width; /**< Narrowest bar shown in pixels */
+    rgba hp_bar_back;       /**< Color of the plate */
+    rgba hp_bar_edge;       /**< Color of the edge of the plate */
+    Rgb hp_bar_full;        /**< Color of the fill at full health */
+    Rgb hp_bar_mid;         /**< Color of the fill at half health */
+    Rgb hp_bar_low;         /**< Color of the fill without health */
+});
+
 /** The HealthBar of a building or the astronaut (0 while undamaged), deleted with it through
  * (OreBarOf, owner) */
 ECS_STRUCT(OreHealthBar, {

@@ -15,17 +15,18 @@ template HealthBar {
   prop h: f32 = 0
   prop frac: f32 = 1
 
-  const back = cfg.hpBarBack
-  const edge = cfg.hpBarEdge
+  const bars = OreHealthBarConfig[OreHealthBarConfig]
+  const back = bars.hp_bar_back
+  const edge = bars.hp_bar_edge
 
   const upper: bool = frac >= 0.5
   const from: Rgb = match upper {
-    true: cfg.hpBarMid
-    false: cfg.hpBarLow
+    true: bars.hp_bar_mid
+    false: bars.hp_bar_low
   }
   const to: Rgb = match upper {
-    true: cfg.hpBarFull
-    false: cfg.hpBarMid
+    true: bars.hp_bar_full
+    false: bars.hp_bar_mid
   }
   const t: f32 = match upper {
     true: clamp((frac - 0.5) * 2, 0, 1)
@@ -45,11 +46,11 @@ template HealthBar {
   Anchor: {target: building, view: view}
   box.projection.Box: {
     min: {-w / 2, 0, -d / 2}, max: {w / 2, h, d / 2},
-    offset: {0, cfg.hpBarMargin + cfg.hpBarHeight / 2},
-    fit_width: true, min_width: cfg.hpBarMinWidth
+    offset: {0, bars.hp_bar_margin + bars.hp_bar_height / 2},
+    fit_width: true, min_width: bars.hp_bar_min_width
   }
   Layout: {}
-  Item: {width: {mode: Fixed}, height: {mode: Fixed, value: cfg.hpBarHeight}}
+  Item: {width: {mode: Fixed}, height: {mode: Fixed, value: bars.hp_bar_height}}
 
   plate {
     Item: {width: {mode: Grow}, height: {mode: Grow}}
