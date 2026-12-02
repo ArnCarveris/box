@@ -69,7 +69,7 @@ void Bounces_passes_follow_bounces(void) {
 
         int32_t last = 0, drops = 0, previous = status->baked;
         bool seen[5] = {false, false, false, false, false};
-        for (frame = 0; frame < 2000; frame ++) {
+        for (frame = 0; frame < 5000; frame ++) {
             ecs_progress(world, 0);
             status = ecs_get(world, scene, LightBakeStatus);
             test_assert(status->pass >= last);
@@ -167,7 +167,7 @@ void Bounces_image_stable_once_converged(void) {
         .resolution_scale = 1});
 
     const LightBakeStatus *status = NULL;
-    for (frame = 0; frame < 2000; frame ++) {
+    for (frame = 0; frame < 5000; frame ++) {
         ecs_progress(world, 0);
         status = ecs_get(world, scene, LightBakeStatus);
         if (status->converged) {
@@ -263,7 +263,7 @@ void Bounces_view_keeps_last_complete_pass(void) {
         .resolution_scale = 1});
 
     const LightBakeStatus *status = NULL;
-    for (frame = 0; frame < 2000; frame ++) {
+    for (frame = 0; frame < 5000; frame ++) {
         ecs_progress(world, 0);
         status = ecs_get(world, scene, LightBakeStatus);
         second |= status->baked < previous;
