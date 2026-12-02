@@ -1,7 +1,7 @@
-// The scene of the browser check of music streams (audio_stream.mjs). The page preloads only this
-// scene and tone_960.ogg with ?preload=; music fetches test/assets/audio/tone.ogg next to the
-// page, 480 Hz at a peak of 0.5 in a loop of 0.25 s, and plays from the gesture on. A box turns all
-// the time so every frame draws, which the check counts and times.
+// The scene of the browser check of the audio (audio.mjs). The page preloads only this scene with
+// ?preload=; music fetches test/assets/audio/tone.ogg next to the page, 480 Hz at a peak of 0.5 in
+// a loop of 0.25 s, and plays from the gesture on. A box turns all the time so every frame draws,
+// which the check counts.
 using box.transform
 using box.geometry
 using box.material

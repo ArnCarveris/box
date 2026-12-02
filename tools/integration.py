@@ -22,11 +22,12 @@ for more scenes. Scenes are names or paths; without any, every scene of the fold
 
 --jobs renders that many scenes at once (4 by default). Every run writes <out>/index.html
 (test/integration/out by default) with the baseline and the render of every scene and a
-difference image of every failing scene, failures first. A render that is byte for byte its
-baseline passes without decoding either. The difference is green where the render is brighter,
-red where it is darker, yellow where only the hue moved, at half strength when no channel moved
-more than 16, over a dimmed grey copy of the baseline where the pixels are identical. --json
-writes the results in the bake3 test report format.
+difference image of every failing scene, failures first. A render with the same pixel rows as
+its baseline passes without decoding either, and the others are compared in processes of their
+own. The difference is green where the render is brighter, red where it is darker, yellow where
+only the hue moved, at half strength when no channel moved more than 16, over a dimmed grey copy
+of the baseline where the pixels are identical. --json writes the results in the bake3 test
+report format.
 
 The run builds the app once (bake3 build) and renders every scene with a copy of that binary in
 .bake/integration, removed when the run ends, so a build in the same environment during the run
@@ -68,7 +69,7 @@ scene. Like visual, perf runs every scene with one copy of the app built at the 
 out load guard refusals, up to --guard-wait seconds for the whole run.
 
   integration.py e2e [--dir dir] [--env name] [--cfg mode] [--out dir] [--json file]
-                     [scenario ...]
+                     [--unguarded] [scenario ...]
 
 e2e runs every test_* function of every <dir>/<scenario>.py (test/integration/e2e by default)
 against a fresh headless process of the app the scenario names in APP (with the arguments in
@@ -81,10 +82,19 @@ writes the results in the bake3 test report format, one suite per scenario.
 
   integration.py local-env [--env name]
 
+  integration.py web [--dir dir] [--env name] [--cfg mode] [--bin dir] [--chrome path]
+                     [--out dir] [--json file] [check ...]
+
+web builds boxrun for the browser (bake3 --target em) and runs every <dir>/<check>.mjs
+(test/integration/web by default, harness.mjs is their shared code) with node, each in a tab of
+one headless Chrome it starts on a DevTools port Chrome picks itself. A check passes when it
+exits 0; it exits 1 on a failure and 2 when Chrome or the page could not start. --bin uses a
+browser build that is already there. The logs and screenshots go to <out>/web.
+
 local-env prints the folder of the bake3 local environment (--local-env[=name]) of the
 repository, for tools that take a build folder as an argument.
 
-visual, perf and e2e build with bake3 --local-env[=name] and look for the app binary in
+visual, perf, e2e and web build with bake3 --local-env[=name] and look for the app binary in
 <local env>/build/<app>/<arch-os-cfg>/<app>, also under ~/.bake/<root id>/local_env. The local env
 is <repo>/.bake/local_env[/<name>], or <output_dir>/local_env[/<name>] when the bake.json of
 bake3 ($BAKE_HOME/bake.json, ~/bake3/bake.json without BAKE_HOME) sets output_dir, expanded like
@@ -104,6 +114,7 @@ import shutil
 import struct
 import subprocess
 import sys
+import tempfile
 import threading
 import time
 import traceback
@@ -114,6 +125,10 @@ VISUAL_DIR = os.path.join(ROOT, "test", "integration", "visual")
 PERF_DIR = os.path.join(ROOT, "test", "integration", "perf")
 E2E_DIR = os.path.join(ROOT, "test", "integration", "e2e")
 E2E_TIMEOUT = 90
+WEB_DIR = os.path.join(ROOT, "test", "integration", "web")
+WEB_TIMEOUT = 300
+WEB_KEYS = ("output",)
+CHROME_DEFAULT = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 E2E_KEYS = ("attempts", "refusals", "load_wait", "command", "output")
 OUT_DIR = os.path.join(ROOT, "test", "integration", "out")
 DEFAULT_APP = "apps/boxrun"
@@ -258,11 +273,49 @@ def write_png(path, width, height, rows):
         f.write(chunk(b"IEND", b""))
 
 
-def same_file(a, b):
-    if os.path.getsize(a) != os.path.getsize(b):
-        return False
+def png_data(data):
+    """The IHDR and the inflated, still filtered IDAT of the bytes of a PNG."""
+    pos = len(PNG_SIGNATURE)
+    header = None
+    idat = []
+    while pos + 8 <= len(data):
+        length, kind = struct.unpack(">I4s", data[pos:pos + 8])
+        if kind == b"IHDR":
+            header = data[pos + 8:pos + 8 + length]
+        elif kind == b"IDAT":
+            idat.append(data[pos + 8:pos + 8 + length])
+        elif kind == b"IEND":
+            break
+        pos += 12 + length
+    return header, zlib.decompress(b"".join(idat))
+
+
+def same_pixels(a, b):
+    """Whether two PNGs are the same bytes, or hold the same filtered rows, so the same pixels
+    without unfiltering them."""
     with open(a, "rb") as fa, open(b, "rb") as fb:
-        return fa.read() == fb.read()
+        da, db = fa.read(), fb.read()
+    if da == db:
+        return True
+    try:
+        return png_data(da) == png_data(db)
+    except (struct.error, zlib.error):
+        return False
+
+
+def compare_files(baseline, png, diff):
+    """Compare the render png with its baseline and write the difference image to diff when
+    they differ too much (no image when diff is None): compare's result, with diff True when
+    it wrote the image."""
+    if same_pixels(baseline, png):
+        return {"ok": True, "max": 0, "mean": 0.0, "px": 0}
+    base = read_png(baseline)
+    actual = read_png(png)
+    cmp = compare(base, actual)
+    if diff and not cmp["ok"] and "reason" not in cmp:
+        write_png(diff, *diff_image(base, actual))
+        cmp["diff"] = True
+    return cmp
 
 
 def compare(base, actual):
@@ -678,21 +731,18 @@ def run_scene(scene, baseline_dir, out, update, args, guard):
     if rendered and os.path.isfile(baseline):
         shutil.copyfile(baseline, report_base)
         result["baseline"] = True
-        if same_file(baseline, png):
-            base = actual = None
-            cmp = {"ok": True, "max": 0, "mean": 0.0, "px": 0}
+        diff = None if update else report_diff
+        pool = getattr(args, "pool", None)
+        if pool:
+            cmp = pool.submit(compare_files, baseline, png, diff).result()
         else:
-            base = read_png(baseline)
-            actual = read_png(png)
-            cmp = compare(base, actual)
+            cmp = compare_files(baseline, png, diff)
+        result["diff"] = cmp.pop("diff", False)
         if "reason" in cmp:
             if not update:
                 result["detail"] = cmp["reason"]
         else:
             result.update({"max": cmp["max"], "mean": cmp["mean"], "px": cmp["px"]})
-            if not cmp["ok"] and not update:
-                write_png(report_diff, *diff_image(base, actual))
-                result["diff"] = True
             if not update:
                 result["status"] = "pass" if cmp["ok"] else "fail"
                 result["detail"] = "max %d, mean %.4f, %d px > %d" % (
@@ -916,6 +966,7 @@ def cmd_visual(args):
             results.append(r)
             print("\n".join(lines), flush=True)
 
+    args.pool = concurrent.futures.ProcessPoolExecutor(jobs)
     try:
         with concurrent.futures.ThreadPoolExecutor(jobs) as pool:
             futures = []
@@ -929,6 +980,7 @@ def cmd_visual(args):
             for future in futures:
                 future.result()
     finally:
+        args.pool.shutdown()
         os.unlink(args.binary)
     results.sort(key=lambda r: r["scene"])
     changed = tree_changes(commit)
@@ -1172,8 +1224,9 @@ def e2e_start(binary, module, log, out, prefix, args, run):
     while True:
         run["load_wait"] += wait_for_cores(args)
         run["attempts"] += 1
-        app = box_client.App(binary, getattr(module, "ARGS", []), log=log, timeout=E2E_TIMEOUT,
-                             out=out, prefix=prefix)
+        extra = ["--unguarded"] if getattr(args, "unguarded", False) else []
+        app = box_client.App(binary, extra + list(getattr(module, "ARGS", [])), log=log,
+                             timeout=E2E_TIMEOUT, out=out, prefix=prefix)
         try:
             return app.start()
         except box_client.Refused:
@@ -1286,6 +1339,112 @@ def cmd_e2e(args):
     return 1 if failed else 0
 
 
+def web_bin(args):
+    """Build the browser app and return its bin dir, the folder of boxrun.html."""
+    if args.bin:
+        return os.path.abspath(args.bin)
+    try:
+        dirs = local_env_dirs(args.env)
+    except BakeSettingsError as e:
+        sys.exit("cannot locate the bake3 environment: %s" % e)
+    env = "--local-env=" + args.env if args.env else "--local-env"
+    cmd = ["bake3", "--target", "em", env, DEFAULT_APP]
+    if args.cfg:
+        cmd += ["--cfg", args.cfg]
+    proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
+    if proc.returncode:
+        sys.exit("building %s for the browser failed:\n%s" % (
+            DEFAULT_APP, (proc.stdout + proc.stderr)[-4000:]))
+    searched = [os.path.join(d, "wasm32-Emscripten", args.cfg or "debug", "bin") for d in dirs]
+    for folder in searched:
+        if os.path.isfile(os.path.join(folder, "boxrun.html")):
+            return folder
+    sys.exit("built %s for the browser but found no boxrun.html; searched:\n  %s" % (
+        DEFAULT_APP, "\n  ".join(searched)))
+
+
+def start_chrome(chrome):
+    """Start the headless Chrome every check opens its tab in: the process, its profile folder
+    and the DevTools port it picked."""
+    profile = tempfile.mkdtemp(prefix="box-web-")
+    proc = subprocess.Popen([chrome, "--headless=new", "--enable-unsafe-webgpu",
+                             "--remote-debugging-port=0", "--user-data-dir=" + profile,
+                             "--no-first-run", "--window-size=640,480", "about:blank"],
+                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    active = os.path.join(profile, "DevToolsActivePort")
+    deadline = time.time() + 20
+    while time.time() < deadline and proc.poll() is None:
+        if os.path.isfile(active):
+            with open(active) as f:
+                port = f.readline().strip()
+            if port:
+                return proc, profile, int(port)
+        time.sleep(0.1)
+    proc.kill()
+    shutil.rmtree(profile, ignore_errors=True)
+    sys.exit("chrome did not start: %s" % chrome)
+
+
+def cmd_web(args):
+    directory = os.path.abspath(args.dir) if args.dir else WEB_DIR
+    base = os.path.abspath(args.out) if args.out else OUT_DIR
+    ignore_out(base)
+    out = os.path.join(base, "web")
+    os.makedirs(out, exist_ok=True)
+    if args.checks:
+        checks = [c if os.path.isfile(c) else os.path.join(directory, scene_name(c) + ".mjs")
+                  for c in args.checks]
+    else:
+        checks = sorted(c for c in glob.glob(os.path.join(directory, "*.mjs"))
+                        if scene_name(c) != "harness")
+    missing = [c for c in checks if not os.path.isfile(c)]
+    if missing or not checks:
+        sys.exit("no checks %s" % ", ".join(missing or [directory]))
+    start = time.time()
+    folder = web_bin(args)
+    chrome, profile, port = start_chrome(args.chrome or os.environ.get("CHROME") or
+                                         CHROME_DEFAULT)
+    results = []
+    try:
+        for check in checks:
+            name = scene_name(check)
+            begin = time.time()
+            cmd = ["node", check, "--chrome-port", str(port), "--out", out, folder]
+            try:
+                proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True,
+                                      timeout=WEB_TIMEOUT)
+                code, log = proc.returncode, proc.stdout + proc.stderr
+            except subprocess.TimeoutExpired as e:
+                code = -1
+                log = "timed out after %d s\n%s%s" % (WEB_TIMEOUT, partial_output(e.stdout),
+                                                      partial_output(e.stderr))
+            with open(os.path.join(out, name + ".log"), "w") as f:
+                f.write(log)
+            r = {"suite": "Web", "scene": name, "status": "pass" if code == 0 else "fail",
+                 "elapsed": round(time.time() - begin, 6)}
+            if code:
+                r["detail"] = ("could not start Chrome or the page" if code == 2 else
+                               "failed (exit %d), see web/%s.log" % (code, name))
+                r["output"] = "\n".join(log.strip().splitlines()[-LOG_NOTES:])
+            results.append(r)
+            print_case(r)
+    finally:
+        chrome.terminate()
+        try:
+            chrome.wait(10)
+        except subprocess.TimeoutExpired:
+            chrome.kill()
+        shutil.rmtree(profile, ignore_errors=True)
+    failed = sum(1 for r in results if r["status"] != "pass")
+    print("%d passed, %d failed in %.1f s, logs and screenshots in %s" % (
+        len(results) - failed, failed, time.time() - start, display(out)))
+    if args.json:
+        write_json(args.json, results, display(directory), time.time() - start, "Web",
+                   WEB_KEYS)
+
+    return 1 if failed else 0
+
+
 def cmd_local_env(args):
     try:
         print(local_env_dirs(args.env)[0])
@@ -1355,7 +1514,19 @@ def main():
     e2e.add_argument("--load-wait", dest="guard_wait", type=float, default=LOAD_WAIT,
                      help="seconds the whole run waits at most for the load average to drop "
                      "to the core count when the load guard refuses a start")
+    e2e.add_argument("--unguarded", action="store_true",
+                     help="start the apps even when the load average is above the core count")
     e2e.set_defaults(fn=cmd_e2e)
+    web = sub.add_parser("web", help="run the browser checks in one headless Chrome")
+    web.add_argument("checks", nargs="*", help="check names or paths, all when empty")
+    web.add_argument("--dir", help="folder of the checks, test/integration/web by default")
+    web.add_argument("--env", help="bake3 local environment, the default one when absent")
+    web.add_argument("--cfg", help="bake3 build mode, the bake3 default when absent")
+    web.add_argument("--bin", help="bin dir of a browser build to use instead of building one")
+    web.add_argument("--chrome", help="Chrome binary, $CHROME or the macOS install by default")
+    web.add_argument("--out", help="folder whose web/ folder gets the logs and screenshots")
+    web.add_argument("--json", help="write the results in the bake3 test report format")
+    web.set_defaults(fn=cmd_web)
     local_env = sub.add_parser("local-env", help="print the bake3 local environment folder")
     local_env.add_argument("--env", help="bake3 local environment, the default one when absent")
     local_env.set_defaults(fn=cmd_local_env)
