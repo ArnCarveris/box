@@ -158,7 +158,16 @@ void box_draws_transition_target(
     }
 }
 
-void box_draws_transition_shape(
+/** Resolve the 2D shape of a shape or box shadow record with the Border of its material, the
+ * rendered value when it has a node: the shape of the record with that Border applied by
+ * box_shape2d_border, its corner radius set again from it for a Rect.
+ *
+ * Pure: reads no world, so the resolver calls it on the render thread.
+ *
+ * @param material The material
+ * @param out Receives the shape
+ */
+static void box_draws_transition_shape(
     const box_draw_transition_material_t *material,
     Shape2D *out)
 {

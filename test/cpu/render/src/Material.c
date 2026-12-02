@@ -1474,17 +1474,24 @@ void Material_texture_mapping_frame_of(void) {
  * the position and the scale of the instance by the frame scale. */
 void Material_texture_mapping_frame_transform(void) {
     // materials/texture_mapping_frame
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     box_render_transform_t model = {
         {{2, 0, 0, 5}, {0, 3, 0, 6}, {0, 0, 4, 7}},
         {0, 0, 0, 1}
     };
     box_render_transform_t out;
-    box_draws_frame(&out, &model, NULL);
+    box_draw_frame_src_t src = { .mode = MappingFrame };
+    box_draws_frame_record(world, d, &src, &out, &model);
     test_assert(!ecs_os_memcmp_t(&out, &model, box_render_transform_t));
 
     /* A frame at (1, 2, 3), turned by 90 degrees around z (x to y) and scaled by 2 */
     WorldTransform frame = {.position = {1, 2, 3}, .basis = {{0, 2, 0}, {-2, 0, 0}, {0, 0, 2}}};
-    box_draws_frame(&out, &model, &frame);
+    src.frame = ecs_new(world);
+    ecs_set_ptr(world, src.frame, WorldTransform, &frame);
+    box_draws_frame_record(world, d, &src, &out, &model);
 
     /* The instance origin (5, 6, 7) is (4, 4, 4) from the frame, (4, -4, 4) in its axes,
      * (2, -2, 2) in its units */
@@ -1504,8 +1511,13 @@ void Material_texture_mapping_frame_transform(void) {
 
     /* A flat frame keeps the model matrix */
     WorldTransform flat = {.position = {1, 2, 3}, .basis = {{1, 0, 0}, {0, 0, 0}, {0, 0, 1}}};
-    box_draws_frame(&out, &model, &flat);
+    src.frame = ecs_new(world);
+    ecs_set_ptr(world, src.frame, WorldTransform, &flat);
+    box_draws_frame_record(world, d, &src, &out, &model);
     test_assert(!ecs_os_memcmp_t(&out, &model, box_render_transform_t));
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 /** Find the batch and slot of a drawn shape.
@@ -1746,15 +1758,22 @@ void Material_texture_mapping_frame_updates(void) {
  * of 10 units covers what one unit covered without the scale. */
 void Material_texture_mapping_frame_scaled(void) {
     // materials/texture_mapping_frame
+    box_render_null_t *null;
+    ecs_world_t *world = mapping_world(&null);
+    box_render_draws_t *d = box_draws_state(world);
+    test_assert(d != NULL);
     box_render_transform_t model = {
         {{10, 0, 0, 20}, {0, 20, 0, 30}, {0, 0, 30, 40}},
         {0, 0, 0, 1}
     };
     box_render_transform_t out;
+    box_draw_frame_src_t src = { .mode = MappingFrame };
 
     /* A frame at (10, 10, 10) scaled by 10 */
     WorldTransform frame = {.position = {10, 10, 10}, .basis = {{10, 0, 0}, {0, 10, 0}, {0, 0, 10}}};
-    box_draws_frame(&out, &model, &frame);
+    src.frame = ecs_new(world);
+    ecs_set_ptr(world, src.frame, WorldTransform, &frame);
+    box_draws_frame_record(world, d, &src, &out, &model);
     test_flt(out.rows[0][3], 1);
     test_flt(out.rows[1][3], 2);
     test_flt(out.rows[2][3], 3);
@@ -1766,13 +1785,18 @@ void Material_texture_mapping_frame_scaled(void) {
 
     /* A frame of scale 1 keeps world units */
     WorldTransform unit = {.position = {10, 10, 10}, .basis = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}}};
-    box_draws_frame(&out, &model, &unit);
+    src.frame = ecs_new(world);
+    ecs_set_ptr(world, src.frame, WorldTransform, &unit);
+    box_draws_frame_record(world, d, &src, &out, &model);
     test_flt(out.rows[0][3], 10);
     test_flt(out.rows[1][3], 20);
     test_flt(out.rows[2][3], 30);
     test_flt(out.rows[0][0], 10);
     test_flt(out.rows[1][1], 20);
     test_flt(out.rows[2][2], 30);
+
+    ecs_fini(world);
+    box_render_null_free(null);
 }
 
 /** Under a frame scaled by 10 a MappingFrame shape gets the record it has under a frame of

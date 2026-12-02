@@ -66,7 +66,19 @@ typedef struct RenderTerrain {
 
 static ECS_COMPONENT_DECLARE(RenderTerrain);
 
-void box_draws_terrain_key(
+/** Compute the key of the batch of the tiles of a Terrain and the material its instances draw
+ * with, as box_draws_key does for a shape: from the components of the terrain entity, with the
+ * mesh and surface of the tiles. The batch is the terrain's own (box_draw_key_t.terrain), its
+ * transforms are static and not relative to a mover, and its material has no frame.
+ *
+ * @param world The world
+ * @param d The state
+ * @param terrain The terrain entity
+ * @param shape The grid mesh of the tiles, with a surface
+ * @param key Receives the key
+ * @param material Receives the material, whose pointers stay valid until the terrain changes
+ */
+static void box_draws_terrain_key(
     ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t terrain,

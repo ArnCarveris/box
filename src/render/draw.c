@@ -655,7 +655,13 @@ float box_draws_fade(
     return result;
 }
 
-uint32_t box_draws_planet_find(
+/** Find the planet light slot of a PlanetAtmosphere entity.
+ *
+ * @param d The state
+ * @param planet The entity
+ * @return The slot, 0 when it has none
+ */
+static uint32_t box_draws_planet_find(
     const box_render_draws_t *d,
     ecs_entity_t planet)
 {
@@ -843,7 +849,17 @@ static void BoxDrawsOnSceneFeatures(
     }
 }
 
-ecs_entity_t box_draws_blend_owner(
+/** Get the entity whose TextureBlend a 3D shape draws with: the shape itself when it owns a
+ * TileTerrain, a Terrain with a TextureBlend itself, else the owner of the TextureBlend it has
+ * or inherits, 0 when it has neither or is no mesh shape. Alpha tested, blended, transmissive
+ * and triplanar shapes blend alike.
+ *
+ * @param world The world
+ * @param e The shape
+ * @param key Its key, with its pipeline resolved
+ * @return The owner, 0 for none
+ */
+static ecs_entity_t box_draws_blend_owner(
     const ecs_world_t *world,
     ecs_entity_t e,
     const box_draw_key_t *key)

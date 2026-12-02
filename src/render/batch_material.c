@@ -745,7 +745,13 @@ static float box_draws_rate(
     return isfinite(rate) ? rate : 0.0f;
 }
 
-void box_draws_material_pack_wind(
+/** Pack the WindSway words of a record again, with its VertexReveal and VertexOcclusion, which
+ * share its flags, as box_draws_material_pack packs them.
+ *
+ * @param out The record
+ * @param material The material
+ */
+static void box_draws_material_pack_wind(
     box_render_material_t *out,
     const box_draw_material_t *material)
 {
@@ -960,43 +966,6 @@ static void box_draws_frame_relative(
     out->cell[3] = 0;
 }
 
-void box_draws_frame(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame)
-{
-    mat4 inv, f, m, rel;
-    if (!frame || !(fabsf(glm_mat3_det(ECS_CONST_CAST(vec3*, frame->basis))) > 1e-30f)) {
-        *out = *model;
-        goto done;
-    }
-
-    box_transform_mat4(frame, frame->position, f);
-    glm_mat4_inv(f, inv);
-    box_render_transform_mat4(model, frame->position, m);
-    glm_mat4_mul(inv, m, rel);
-    box_draws_frame_relative(out, rel);
-
-done:
-    return;
-}
-
-void box_draws_frame_scaled(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame)
-{
-    float scale = frame ? box_transform_world_scale(frame) : 1.0f;
-    float inv = scale > 1e-20f ? 1.0f / scale : 1.0f;
-    int32_t r, c;
-    *out = *model;
-    for (r = 0; r < 3; r ++) {
-        for (c = 0; c < 3; c ++) {
-            out->rows[r][c] *= inv;
-        }
-    }
-}
-
 void box_draws_frame_src(
     const ecs_world_t *world,
     ecs_entity_t e,
@@ -1201,7 +1170,23 @@ done:
     return result;
 }
 
-bool box_draws_extended(
+/** Check whether a 3D shape draws with the extended mesh shader: its key is transmissive or
+ * water, it has a PlanarReflection with Scene.planar_reflections or a material feature its scene
+ * enables. Alpha tested, blended and TextureBlend shapes without those use the mesh shader.
+ *
+ * The query of the extended materials tells whether it has Sheen, ClearCoat, SpecularAnisotropy,
+ * DiffuseTransmission or Fresnel; only a scene with some of those off checks which.
+ *
+ * A shape that fades out a removed one of those its scene enables, with on_remove, keeps the
+ * extended mesh shader until the fade ends, so the fade renders in the same batch.
+ *
+ * @param world The world
+ * @param d The state
+ * @param e The entity
+ * @param key Its key, with every field but the pipeline set
+ * @return Whether it draws with BOX_RENDER_SHADER_MESH_EXTENDED
+ */
+static bool box_draws_extended(
     const ecs_world_t *world,
     const box_render_draws_t *d,
     ecs_entity_t e,

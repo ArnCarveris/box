@@ -950,7 +950,20 @@ static uint64_t box_draws_segment_size(
         : 0;
 }
 
-void box_draws_batch_blend(
+/** Write the TextureBlend of a texture_blend batch into the packet data of its draw.
+ *
+ * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
+ * and the contrast, so a change of a layer reaches the draw without a change of the key.
+ *
+ * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
+ *
+ * @param p The packet
+ * @param d The state
+ * @param b The batch
+ * @param out The draw, unchanged for a batch without texture_blend; its TextureLayers are
+ * written after it (box_draws_batch_layers)
+ */
+static void box_draws_batch_blend(
     box_render_packet_t *p,
     const box_render_draws_t *d,
     const box_draw_batch_t *b,

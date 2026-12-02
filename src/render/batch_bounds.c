@@ -137,7 +137,14 @@ static void box_draws_place_box(
     }
 }
 
-void box_draws_groups(
+/** Make the bounds of the slots of a mover batch in the frame of each of its movers again,
+ * when a slot changed since.
+ *
+ * @param d The state
+ * @param b The mover batch
+ * @param cache The mesh cache
+ */
+static void box_draws_groups(
     const box_render_draws_t *d,
     box_draw_batch_t *b,
     box_mesh_cache_t *cache)

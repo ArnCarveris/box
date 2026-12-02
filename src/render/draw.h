@@ -952,16 +952,6 @@ uint32_t box_draws_planet_slot(
     box_render_draws_t *d,
     ecs_entity_t planet);
 
-/** Find the planet light slot of a PlanetAtmosphere entity.
- *
- * @param d The state
- * @param planet The entity
- * @return The slot, 0 when it has none
- */
-uint32_t box_draws_planet_find(
-    const box_render_draws_t *d,
-    ecs_entity_t planet);
-
 /** Find the nearest entity with a PlanetAtmosphere at or above an entity along ChildOf.
  *
  * @param world The world
@@ -1116,18 +1106,6 @@ void box_draws_shadow_slot(
     box_draw_batch_t *b,
     int32_t slot);
 
-/** Make the bounds of the slots of a mover batch in the frame of each of its movers again,
- * when a slot changed since.
- *
- * @param d The state
- * @param b The mover batch
- * @param cache The mesh cache
- */
-void box_draws_groups(
-    const box_render_draws_t *d,
-    box_draw_batch_t *b,
-    box_mesh_cache_t *cache);
-
 /** Record the regions of the caster slots of the mover batches whose mover moved in this
  * extract, where the movers were and are, from the bounds of their groups.
  *
@@ -1235,33 +1213,6 @@ box_render_transform_t* box_draws_slot_frame(
     box_draw_batch_t *b,
     int32_t slot);
 
-/** Write the transform of an instance relative to its texture frame: the inverse of the world
- * transform of the frame, its scale included, times the model matrix of the instance. Positions
- * are in the local units of the frame, so a frame scaled by 10 shows its textures 10x larger;
- * without a frame, or with a flat one, it is the model matrix.
- *
- * @param out The relative transform
- * @param model The model matrix of the instance (box_draws_transform)
- * @param frame World transform of the frame, NULL for none
- */
-void box_draws_frame(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame);
-
-/** Write the frame record of a MappingObject instance under a texture frame: the model matrix
- * with its axes divided by the uniform world scale of the frame (box_transform_world_scale), so
- * the lengths of its columns are the scale of the instance relative to the frame.
- *
- * @param out The record
- * @param model The model matrix of the instance (box_draws_transform)
- * @param frame World transform of the frame, NULL for none
- */
-void box_draws_frame_scaled(
-    box_render_transform_t *out,
-    const box_render_transform_t *model,
-    const WorldTransform *frame);
-
 /** Check whether a 3D shape is transmissive by a Distortion its scene enables
  * (Scene.distortion): it has or inherits one, or fades out a removed one with on_remove, which
  * keeps it transmissive until the fade ends.
@@ -1275,28 +1226,6 @@ bool box_draws_distorted(
     const ecs_world_t *world,
     ecs_entity_t e,
     uint32_t features);
-
-/** Check whether a 3D shape draws with the extended mesh shader: its key is transmissive or
- * water, it has a PlanarReflection with Scene.planar_reflections or a material feature its scene
- * enables. Alpha tested, blended and TextureBlend shapes without those use the mesh shader.
- *
- * The query of the extended materials tells whether it has Sheen, ClearCoat, SpecularAnisotropy,
- * DiffuseTransmission or Fresnel; only a scene with some of those off checks which.
- *
- * A shape that fades out a removed one of those its scene enables, with on_remove, keeps the
- * extended mesh shader until the fade ends, so the fade renders in the same batch.
- *
- * @param world The world
- * @param d The state
- * @param e The entity
- * @param key Its key, with every field but the pipeline set
- * @return Whether it draws with BOX_RENDER_SHADER_MESH_EXTENDED
- */
-bool box_draws_extended(
-    const ecs_world_t *world,
-    const box_render_draws_t *d,
-    ecs_entity_t e,
-    const box_draw_key_t *key);
 
 /** Check whether an entity is a Terrain, whose tiles draw with the terrain shader.
  *
@@ -1704,19 +1633,6 @@ void box_draws_transition_target(
     const box_draw_material_t *material,
     box_draw_transition_kind_t kind);
 
-/** Resolve the 2D shape of a shape or box shadow record with the Border of its material, the
- * rendered value when it has a node: the shape of the record with that Border applied by
- * box_shape2d_border, its corner radius set again from it for a Rect.
- *
- * Pure: reads no world, so the resolver calls it on the render thread.
- *
- * @param material The material
- * @param out Receives the shape
- */
-void box_draws_transition_shape(
-    const box_draw_transition_material_t *material,
-    Shape2D *out);
-
 /** Encode a record from a material transition with the encoding of the game thread: a table
  * record with box_draws_material_pack, a 2D shading or glyph with box_draws_material, a mesh
  * shading with box_draws_mesh_shading, a shadow with box_draws_box_shadow_encode.
@@ -1824,19 +1740,6 @@ void box_draws_range_point(
 void box_draws_range_mul(
     const box_draw_transition_range_t *a,
     const box_draw_transition_range_t *b,
-    box_draw_transition_range_t *out);
-
-/** Get the range of the local matrices box_transform_local builds from a position, rotation
- * and scale whose fields lie in ranges: Ry * Rx * Rz, its columns scaled, then the position.
- * An element of a rotation never leaves -1 to 1, which bounds a long sweep.
- *
- * @param lo Minimum of each field of the position, the rotation and the scale, in that order
- * @param hi Maximum of each field of them
- * @param out Receives the range
- */
-void box_draws_range_local(
-    vec3 lo[3],
-    vec3 hi[3],
     box_draw_transition_range_t *out);
 
 /** Get the local matrix of the target pose of an entity, identity without a Position.
@@ -2556,15 +2459,6 @@ void box_draws_send(
     box_render_draws_t *d,
     box_render_packet_t *p);
 
-/** Get the slots a page of a layout holds at most: BOX_DRAWS_PAGE_BYTES over its largest
- * stride, so no buffer of the page exceeds it.
- *
- * @param layout Buffers of a page and their strides
- * @return The slots, at least 1
- */
-uint32_t box_draws_layout_chunk(
-    const box_draw_layout_t *layout);
-
 /** Initialize a store of instance pages, without pages. Its pages hold and its batches keep at
  * most the chunk of its layout (box_draws_layout_chunk).
  *
@@ -2824,16 +2718,6 @@ void box_draws_material_epoch(
     const box_draw_materials_t *m,
     box_draw_material_t *material);
 
-/** Pack the WindSway words of a record again, with its VertexReveal and VertexOcclusion, which
- * share its flags, as box_draws_material_pack packs them.
- *
- * @param out The record
- * @param material The material
- */
-void box_draws_material_pack_wind(
-    box_render_material_t *out,
-    const box_draw_material_t *material);
-
 /** Pack the private slot an entity owns again in the next send, or hash the material of the
  * owner of a shared slot again in the next box_draws_materials_resolve.
  *
@@ -2991,26 +2875,6 @@ void box_draws_key(
     const ShapeMesh *shape,
     float alpha,
     box_draw_key_t *key);
-
-/** Compute the key of the batch of the tiles of a Terrain and the material its instances draw
- * with, as box_draws_key does for a shape: from the components of the terrain entity, with the
- * mesh and surface of the tiles. The batch is the terrain's own (box_draw_key_t.terrain), its
- * transforms are static and not relative to a mover, and its material has no frame.
- *
- * @param world The world
- * @param d The state
- * @param terrain The terrain entity
- * @param shape The grid mesh of the tiles, with a surface
- * @param key Receives the key
- * @param material Receives the material, whose pointers stay valid until the terrain changes
- */
-void box_draws_terrain_key(
-    ecs_world_t *world,
-    box_render_draws_t *d,
-    ecs_entity_t terrain,
-    const ShapeMesh *shape,
-    box_draw_key_t *key,
-    box_draw_material_t *material);
 
 /** Bring the tiles that draw of every Terrain into the batch of their terrain: one instance per
  * tile, written again when the tiles of the terrain changed (box_terrain_tiles_version), its
@@ -3174,40 +3038,6 @@ void box_draws_batch_tiles(
     ecs_entity_t e,
     const TileTerrain *terrain,
     box_render_texture_blend_t *r);
-
-/** Write the TextureBlend of a texture_blend batch into the packet data of its draw.
- *
- * Writes the texture handles of the mask, layers and heights, the TextureTransform of each layer
- * and the contrast, so a change of a layer reaches the draw without a change of the key.
- *
- * Without a contrast the heights stay 0. A deleted layer counts as one without PbrTextures.
- *
- * @param p The packet
- * @param d The state
- * @param b The batch
- * @param out The draw, unchanged for a batch without texture_blend; its TextureLayers are
- * written after it (box_draws_batch_layers)
- */
-void box_draws_batch_blend(
-    box_render_packet_t *p,
-    const box_render_draws_t *d,
-    const box_draw_batch_t *b,
-    box_render_batch_t *out);
-
-/** Get the entity whose TextureBlend a 3D shape draws with: the shape itself when it owns a
- * TileTerrain, a Terrain with a TextureBlend itself, else the owner of the TextureBlend it has
- * or inherits, 0 when it has neither or is no mesh shape. Alpha tested, blended, transmissive
- * and triplanar shapes blend alike.
- *
- * @param world The world
- * @param e The shape
- * @param key Its key, with its pipeline resolved
- * @return The owner, 0 for none
- */
-ecs_entity_t box_draws_blend_owner(
-    const ecs_world_t *world,
-    ecs_entity_t e,
-    const box_draw_key_t *key);
 
 /** Check whether a batch key has TextureLayers: a layer entity in some slot.
  *
