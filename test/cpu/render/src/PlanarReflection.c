@@ -647,25 +647,11 @@ void PlanarReflection_shape_draws_with_extended(void) {
     frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
 
-    ecs_fini(world);
-    box_render_null_free(null);
-}
-
-void PlanarReflection_feature_off_draws_with_mesh_shader(void) {
-    box_render_null_t *null;
-    ecs_world_t *world = world_new(&null);
-    ecs_singleton_set(world, Scene, {.planar_reflections = false});
-    view_new(world, 0, true);
-    ecs_entity_t mirror = ecs_new(world);
-    ecs_set(world, mirror, Position, {0, 0, 0});
-    ecs_set(world, mirror, Box, {4, 0.1f, 4});
-    ecs_add(world, mirror, PlanarReflection);
-    frame(world);
-
     // A scene without Scene.planar_reflections draws the shape as without the component
+    ecs_singleton_set(world, Scene, {.planar_reflections = false});
+    frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH);
 
-    // Turning the feature on moves it to the extended mesh shader
     ecs_singleton_set(world, Scene, {.planar_reflections = true});
     frame(world);
     test_int(pipeline_of(world, mirror), BOX_RENDER_SHADER_MESH_EXTENDED);
