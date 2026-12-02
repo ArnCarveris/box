@@ -682,8 +682,9 @@ static void BoxAppSetAt(
     ecs_world_t *world = it->world;
     const AppStatus *status = ecs_singleton_get(world, AppStatus);
     int32_t frame = status ? status->frame : 0;
-    ecs_vec_t due = {0};
+    ecs_vec_t due;
     int32_t i, count;
+    ecs_vec_init_t(NULL, &due, ecs_entity_t, 0);
     while (ecs_query_next(it)) {
         const SetAt *s = ecs_field(it, SetAt, 0);
         for (i = 0; i < it->count; i ++) {
@@ -1241,6 +1242,7 @@ void BoxAppImport(
 
     box_app_set_at_t *set_at = ecs_os_calloc_t(box_app_set_at_t);
     set_at->module = ecs_id(BoxApp);
+    ecs_vec_init_t(NULL, &set_at->ids, ecs_id_t, 0);
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "SetAtOnAdd" }),
         .query = {
