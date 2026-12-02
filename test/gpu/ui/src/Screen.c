@@ -18,6 +18,7 @@ void Screen_hud_over_3d_scene(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -77,6 +78,7 @@ void Screen_ortho_scale_counts_points(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -144,6 +146,7 @@ void Screen_resolution_scale_keeps_ui_size(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -189,6 +192,7 @@ void Screen_pixel_ratio_scales_pixels(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -235,6 +239,7 @@ void Screen_views_stack_in_view_order(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -310,6 +315,7 @@ void Screen_unlit_ui_view_draws_base_color(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t ui = ecs_new(world);
@@ -355,6 +361,7 @@ void Screen_ui_view_skips_culling(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
     ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
 
@@ -402,6 +409,7 @@ void Screen_effects_of_3d_view_skip_ui(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t tonemap = ecs_new(world);
@@ -462,6 +470,7 @@ void Screen_children_draw_over_parents(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -506,6 +515,7 @@ void Screen_parent_storage_children_draw_over_parents(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -550,6 +560,7 @@ void Screen_siblings_follow_child_order(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -605,6 +616,7 @@ void Screen_order_stable_after_removal(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -670,6 +682,7 @@ void Screen_text_draws_over_background(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -722,6 +735,7 @@ void Screen_translucent_parent_under_children(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -768,6 +782,7 @@ void Screen_explicit_z_orders_siblings(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -824,6 +839,7 @@ void Screen_layout_children_draw_over_background(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -880,6 +896,7 @@ void Screen_world_space_scale(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -925,6 +942,7 @@ void Screen_world_space_rotated_children(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -985,6 +1003,7 @@ void Screen_texture_surface_sampled_by_image(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t main_surface = ecs_new(world);
@@ -1056,6 +1075,7 @@ void Screen_texture_surface_sampled_by_material(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t texture = ecs_new(world);
@@ -1113,6 +1133,7 @@ void Screen_texture_surface_removed(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t texture = ecs_new(world);
@@ -1176,6 +1197,7 @@ void Screen_texture_surface_not_sampled_by_itself(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t texture = ecs_new(world);
@@ -1236,6 +1258,7 @@ void Screen_view_root_views_skipped_by_other_surfaces(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1283,6 +1306,7 @@ void Screen_script(void) {
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     const char *code =
@@ -1384,6 +1408,7 @@ static ecs_world_t* Screen_shadow_layout_world(
     ECS_IMPORT(world, Box);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -1468,5 +1493,75 @@ void Screen_layout_resize_moves_box_shadow(void) {
     test_int(count, 0);
     stbi_image_free(px);
     stbi_image_free(end);
+    ecs_fini(world);
+}
+
+void Screen_drawn_at_projection(void) {
+    // scenes/projection
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 8, .near_ = 0.1f,
+        .far_ = 1000});
+    ecs_entity_t view = ecs_new(world);
+    ecs_set(world, view, View, {.camera = camera,
+        .clear = {.enabled = true, .color = {0, 0, 0, 255}}, .lighting.enabled = false});
+    ecs_entity_t target = ecs_new(world);
+    ecs_set(world, target, Position, {2, 1, 0});
+    ecs_entity_t ui = ecs_new(world);
+    ecs_set(world, ui, Scene, {0});
+    ecs_entity_t ui_camera = ecs_new_w_pair(world, EcsChildOf, ui);
+    ecs_set(world, ui_camera, Position, {0, 0, 10});
+    ecs_set(world, ui_camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f,
+        .far_ = 1000});
+    ecs_entity_t ui_view = ecs_new(world);
+    ecs_set(world, ui_view, View, {.camera = ui_camera, .lighting.enabled = false});
+    ecs_entity_t label = ecs_new_w_pair(world, EcsChildOf, ui);
+    ecs_set(world, label, ProjectedAnchor, {.target = target, .view = view});
+    ecs_entity_t plate = ecs_new_w_pair(world, EcsChildOf, label);
+    ecs_set(world, plate, Position, {0, 0, 0});
+    ecs_set(world, plate, Quad, {4, 4});
+    ecs_set(world, plate, Rgb, {255, 0, 0});
+    ecs_entity_t surface = ecs_new(world);
+    ecs_set(world, surface, Surface, {
+        .width = 64, .height = 32, .write_to_file = "projection.png", .resolution_scale = 1});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+
+    char *path = flecs_asprintf(
+        "%s/projection.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
+    int w = 0, h = 0, n = 0;
+    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_int(w, 64);
+    test_assert(px[(12 * 64 + 40) * 4] > 200);
+    test_assert(px[(16 * 64 + 32) * 4] < 40);
+    stbi_image_free(px);
+
+    ecs_set(world, target, Position, {2, 1, 20});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(ecs_has(world, label, ProjectedHidden));
+    test_assert(px[(12 * 64 + 40) * 4] < 40);
+    stbi_image_free(px);
+
+    ecs_set(world, target, Position, {-2, -1, 0});
+    ecs_progress(world, 0);
+    box_render_sync(world);
+    px = stbi_load(path, &w, &h, &n, 4);
+    test_assert(px != NULL);
+    test_assert(px[(20 * 64 + 24) * 4] > 200);
+    test_assert(px[(12 * 64 + 40) * 4] < 40);
+    stbi_image_free(px);
+
+    ecs_os_free(path);
     ecs_fini(world);
 }

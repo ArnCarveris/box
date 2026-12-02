@@ -248,6 +248,37 @@
                     "instances_share_tables",
                     "delete_deletes_instances"
                 ]
+            },
+            {
+                "id": "Projected",
+                "testcases": [
+                    "perspective",
+                    "offset",
+                    "orthographic",
+                    "surface_size",
+                    "surface_points",
+                    "anchor_in_ui_scene",
+                    "follows_target_same_frame",
+                    "follows_camera",
+                    "subtree_same_frame",
+                    "dynamic_anchor",
+                    "behind_camera_hidden",
+                    "off_screen_hidden",
+                    "shown_again",
+                    "missing_view_hidden",
+                    "deleted_target_hidden",
+                    "from_script",
+                    "transformed_once_per_frame",
+                    "box_perspective",
+                    "box_camera_moves",
+                    "box_fit_width",
+                    "box_fit_height",
+                    "box_behind_camera",
+                    "box_off_screen",
+                    "box_min_width",
+                    "box_removed",
+                    "box_from_script"
+                ]
             }
         ]
     }

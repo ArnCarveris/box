@@ -1,5 +1,5 @@
 /**
- * @file Projection.c
+ * @file Projected.c
  * @brief Cross scene projection: an entity placed at the projection of a target through a view.
  *
  * Without a surface a view projects for the default 1280x720 surface; the 3D camera sits 10
@@ -11,10 +11,6 @@
 #include <float.h>
 #include <math.h>
 #include "render.h"
-
-#define STB_IMAGE_IMPLEMENTATION
-#define STB_IMAGE_STATIC
-#include <stb_image.h>
 
 /** Entity a counter watches and the number of times it was seen */
 typedef struct projection_count_t {
@@ -118,10 +114,13 @@ static bool projection_bounds_match(
         fabsf(b->top - expect[2]) < 0.05f && fabsf(b->bottom - expect[3]) < 0.05f;
 }
 
-void Projection_perspective(void) {
+void Projected_perspective(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -145,10 +144,13 @@ void Projection_perspective(void) {
     ecs_fini(world);
 }
 
-void Projection_offset(void) {
+void Projected_offset(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -172,10 +174,13 @@ void Projection_offset(void) {
     ecs_fini(world);
 }
 
-void Projection_orthographic(void) {
+void Projected_orthographic(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -195,12 +200,16 @@ void Projection_orthographic(void) {
     ecs_fini(world);
 }
 
-void Projection_surface_size(void) {
+void Projected_surface_size(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -234,12 +243,16 @@ void Projection_surface_size(void) {
     ecs_fini(world);
 }
 
-void Projection_surface_points(void) {
+void Projected_surface_points(void) {
     // scenes/projection_points
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     App *app = ecs_singleton_get_mut(world, App);
     app->headless = true;
+    app->unpaced = true;
     ecs_singleton_modified(world, App);
 
     ecs_entity_t camera = ecs_new(world);
@@ -274,10 +287,13 @@ void Projection_surface_points(void) {
     ecs_fini(world);
 }
 
-void Projection_anchor_in_ui_scene(void) {
+void Projected_anchor_in_ui_scene(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -312,10 +328,13 @@ void Projection_anchor_in_ui_scene(void) {
     ecs_fini(world);
 }
 
-void Projection_follows_target_same_frame(void) {
+void Projected_follows_target_same_frame(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -351,10 +370,13 @@ void Projection_follows_target_same_frame(void) {
     ecs_fini(world);
 }
 
-void Projection_follows_camera(void) {
+void Projected_follows_camera(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t rig = ecs_new(world);
     ecs_set(world, rig, Position, {0, 0, 0});
     ecs_entity_t camera = ecs_new_w_pair(world, EcsChildOf, rig);
@@ -385,10 +407,13 @@ void Projection_follows_camera(void) {
     ecs_fini(world);
 }
 
-void Projection_subtree_same_frame(void) {
+void Projected_subtree_same_frame(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -420,10 +445,13 @@ void Projection_subtree_same_frame(void) {
     ecs_fini(world);
 }
 
-void Projection_dynamic_anchor(void) {
+void Projected_dynamic_anchor(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -451,10 +479,13 @@ void Projection_dynamic_anchor(void) {
     ecs_fini(world);
 }
 
-void Projection_behind_camera_hidden(void) {
+void Projected_behind_camera_hidden(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -491,10 +522,13 @@ void Projection_behind_camera_hidden(void) {
     ecs_fini(world);
 }
 
-void Projection_off_screen_hidden(void) {
+void Projected_off_screen_hidden(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .far_ = 20, .near_ = 0.1f});
@@ -522,10 +556,13 @@ void Projection_off_screen_hidden(void) {
     ecs_fini(world);
 }
 
-void Projection_shown_again(void) {
+void Projected_shown_again(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -557,10 +594,13 @@ void Projection_shown_again(void) {
     ecs_fini(world);
 }
 
-void Projection_missing_view_hidden(void) {
+void Projected_missing_view_hidden(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -585,10 +625,13 @@ void Projection_missing_view_hidden(void) {
     ecs_fini(world);
 }
 
-void Projection_deleted_target_hidden(void) {
+void Projected_deleted_target_hidden(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -612,10 +655,13 @@ void Projection_deleted_target_hidden(void) {
     ecs_fini(world);
 }
 
-void Projection_from_script(void) {
+void Projected_from_script(void) {
     // scenes/projection
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     test_assert(ecs_script_run(world, "projection",
         "using box.transform\n"
         "using box.camera\n"
@@ -649,79 +695,13 @@ void Projection_from_script(void) {
     ecs_fini(world);
 }
 
-void Projection_drawn_at_projection(void) {
-    // scenes/projection
-    ecs_world_t *world = ecs_init();
-    ECS_IMPORT(world, Box);
-    App *app = ecs_singleton_get_mut(world, App);
-    app->headless = true;
-    ecs_singleton_modified(world, App);
-
-    ecs_entity_t camera = ecs_new(world);
-    ecs_set(world, camera, Position, {0, 0, 10});
-    ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 8, .near_ = 0.1f,
-        .far_ = 1000});
-    ecs_entity_t view = ecs_new(world);
-    ecs_set(world, view, View, {.camera = camera,
-        .clear = {.enabled = true, .color = {0, 0, 0, 255}}, .lighting.enabled = false});
-    ecs_entity_t target = ecs_new(world);
-    ecs_set(world, target, Position, {2, 1, 0});
-    ecs_entity_t ui = ecs_new(world);
-    ecs_set(world, ui, Scene, {0});
-    ecs_entity_t ui_camera = ecs_new_w_pair(world, EcsChildOf, ui);
-    ecs_set(world, ui_camera, Position, {0, 0, 10});
-    ecs_set(world, ui_camera, Camera, {.ortho = true, .ortho_scale = 1, .near_ = 0.1f,
-        .far_ = 1000});
-    ecs_entity_t ui_view = ecs_new(world);
-    ecs_set(world, ui_view, View, {.camera = ui_camera, .lighting.enabled = false});
-    ecs_entity_t label = ecs_new_w_pair(world, EcsChildOf, ui);
-    ecs_set(world, label, ProjectedAnchor, {.target = target, .view = view});
-    ecs_entity_t plate = ecs_new_w_pair(world, EcsChildOf, label);
-    ecs_set(world, plate, Position, {0, 0, 0});
-    ecs_set(world, plate, Quad, {4, 4});
-    ecs_set(world, plate, Rgb, {255, 0, 0});
-    ecs_entity_t surface = ecs_new(world);
-    ecs_set(world, surface, Surface, {
-        .width = 64, .height = 32, .write_to_file = "projection.png", .resolution_scale = 1});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-
-    char *path = flecs_asprintf(
-        "%s/projection.png", ecs_singleton_get(world, AppStatus)->tmp_dir);
-    int w = 0, h = 0, n = 0;
-    unsigned char *px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_int(w, 64);
-    test_assert(px[(12 * 64 + 40) * 4] > 200);
-    test_assert(px[(16 * 64 + 32) * 4] < 40);
-    stbi_image_free(px);
-
-    ecs_set(world, target, Position, {2, 1, 20});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_assert(ecs_has(world, label, ProjectedHidden));
-    test_assert(px[(12 * 64 + 40) * 4] < 40);
-    stbi_image_free(px);
-
-    ecs_set(world, target, Position, {-2, -1, 0});
-    ecs_progress(world, 0);
-    box_render_sync(world);
-    px = stbi_load(path, &w, &h, &n, 4);
-    test_assert(px != NULL);
-    test_assert(px[(20 * 64 + 24) * 4] > 200);
-    test_assert(px[(12 * 64 + 40) * 4] < 40);
-    stbi_image_free(px);
-
-    ecs_os_free(path);
-    ecs_fini(world);
-}
-
-void Projection_transformed_once_per_frame(void) {
+void Projected_transformed_once_per_frame(void) {
     // core_fixes/projection_position
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -778,10 +758,13 @@ void Projection_transformed_once_per_frame(void) {
     ecs_fini(world);
 }
 
-void Projection_box_perspective(void) {
+void Projected_box_perspective(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -821,10 +804,13 @@ void Projection_box_perspective(void) {
     ecs_fini(world);
 }
 
-void Projection_box_camera_moves(void) {
+void Projected_box_camera_moves(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -864,10 +850,13 @@ void Projection_box_camera_moves(void) {
     ecs_fini(world);
 }
 
-void Projection_box_fit_width(void) {
+void Projected_box_fit_width(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -953,10 +942,13 @@ void Projection_box_fit_width(void) {
     ecs_fini(world);
 }
 
-void Projection_box_fit_height(void) {
+void Projected_box_fit_height(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -984,10 +976,13 @@ void Projection_box_fit_height(void) {
     ecs_fini(world);
 }
 
-void Projection_box_behind_camera(void) {
+void Projected_box_behind_camera(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
@@ -1037,10 +1032,13 @@ void Projection_box_behind_camera(void) {
     ecs_fini(world);
 }
 
-void Projection_box_off_screen(void) {
+void Projected_box_off_screen(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .far_ = 20, .near_ = 0.1f});
@@ -1080,10 +1078,13 @@ void Projection_box_off_screen(void) {
     ecs_fini(world);
 }
 
-void Projection_box_min_width(void) {
+void Projected_box_min_width(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -1116,10 +1117,13 @@ void Projection_box_min_width(void) {
     ecs_fini(world);
 }
 
-void Projection_box_removed(void) {
+void Projected_box_removed(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     ecs_entity_t camera = ecs_new(world);
     ecs_set(world, camera, Position, {0, 0, 10});
     ecs_set(world, camera, Camera, {.ortho = true, .ortho_height = 10, .near_ = 0.1f,
@@ -1156,10 +1160,13 @@ void Projection_box_removed(void) {
     ecs_fini(world);
 }
 
-void Projection_box_from_script(void) {
+void Projected_box_from_script(void) {
     // engine/projected_bounds
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
+    box_render_backend_t backend = box_render_null_backend(box_render_null_new());
+    backend.free = box_render_null_free;
+    box_render_set_backend(world, &backend);
     test_assert(ecs_script_run(world, "projected_box",
         "using box.transform\n"
         "using box.geometry\n"
