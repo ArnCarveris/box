@@ -1286,6 +1286,13 @@
                     "hemisphere_layout",
                     "sphere_layout"
                 ]
+            },
+            {
+                "id": "MaterialUploads",
+                "testcases": [
+                    "change_uploads_only_changed",
+                    "blended_no_alloc_steady_state"
+                ]
             }
         ]
     }
