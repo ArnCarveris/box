@@ -186,14 +186,15 @@ static void box_gpu_layer_group_free(
  *
  * @param gpu The backend
  * @param e The binding of the group
+ * @param g The group, e->layers or e->self_layers
  * @param bg The blend group of a blend binding, NULL for the plain variant
  */
 static void box_gpu_layer_group_bind(
     box_gpu_t *gpu,
     box_gpu_binding_t *e,
+    box_gpu_layer_group_t *g,
     const box_gpu_blend_group_t *bg)
 {
-    box_gpu_layer_group_t *g = &e->layers;
     WGPUBindGroupEntry entries[BOX_GPU_BLEND_LAYER_ENTRIES];
     int32_t i, n = 0;
     BOX_GPU_RELEASE(g->group, wgpuBindGroupRelease);
@@ -249,6 +250,44 @@ static void box_gpu_binding_textures(
     out[BOX_RENDER_TEXTURE_SLOTS] = self && e->desc.foam == self ? 0 : e->desc.foam;
 }
 
+/** Check whether a binding binds a texture handle.
+ *
+ * @param e The binding
+ * @param handle The texture handle
+ * @return Whether one of its layers or its foam texture has the handle
+ */
+static bool box_gpu_binding_binds(
+    const box_gpu_binding_t *e,
+    uint32_t handle)
+{
+    int32_t i;
+    bool result = e->desc.foam == handle;
+    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
+        result |= e->desc.textures[i] == handle;
+    }
+
+    return result;
+}
+
+/** Get the layers group of a binding a batch draws with into the target being rendered: the
+ * self_layers of a plain binding that samples the target, else its layers.
+ *
+ * @param gpu The backend
+ * @param e The binding
+ * @param b The batch
+ * @return The group
+ */
+static box_gpu_layer_group_t* box_gpu_layer_group_of(
+    const box_gpu_t *gpu,
+    box_gpu_binding_t *e,
+    const box_render_batch_t *b)
+{
+    bool self = gpu->rendering && !box_gpu_texture_blends(b) &&
+        box_gpu_binding_binds(e, BOX_RENDER_TEXTURE_TARGET | gpu->rendering);
+
+    return self ? &e->self_layers : &e->layers;
+}
+
 /** Mark the texture graphs a binding samples, once per packet.
  *
  * @param gpu The backend
@@ -293,7 +332,7 @@ WGPUBindGroup box_gpu_layer_group(
 {
     box_gpu_binding_t *e = box_gpu_batch_binding(gpu, b);
     const box_render_texture_layers_t *l = &e->desc.layers;
-    box_gpu_layer_group_t *g = &e->layers;
+    box_gpu_layer_group_t *g = box_gpu_layer_group_of(gpu, e, b);
     uint32_t sources[BOX_GPU_ARRAY_SLICES] = {0};
     uint32_t textures[BOX_GPU_MATERIAL_TEXTURES] = {0};
     WGPUBuffer buffers[BOX_RENDER_LAYERS];
@@ -365,7 +404,7 @@ WGPUBindGroup box_gpu_layer_group(
         ecs_os_memcpy(g->buffers, buffers, ECS_SIZEOF(buffers));
         ecs_os_memcpy(g->textures, textures, ECS_SIZEOF(textures));
         g->anisotropy = packet->anisotropy;
-        box_gpu_layer_group_bind(gpu, e, bg);
+        box_gpu_layer_group_bind(gpu, e, g, bg);
     }
 
 done:
@@ -421,7 +460,7 @@ uint64_t box_gpu_forward_content(
     }
 
     if (box_gpu_layered(b) && group) {
-        const box_gpu_layer_group_t *g = &e->layers;
+        const box_gpu_layer_group_t *g = box_gpu_layer_group_of(gpu, e, b);
         result = box_gpu_content_hash(result, &e->desc.layers, sizeof(e->desc.layers));
         result = box_gpu_content_hash(result, g->textures, sizeof(g->textures));
         result = box_gpu_content_hash(result, &e->desc.wrap, sizeof(uint32_t));
@@ -451,25 +490,6 @@ static void box_gpu_binding_release(
     BOX_GPU_RELEASE(e->group, wgpuBindGroupRelease);
     BOX_GPU_RELEASE(e->self, wgpuBindGroupRelease);
     e->self_target = 0;
-}
-
-/** Check whether a binding binds a texture handle.
- *
- * @param e The binding
- * @param handle The texture handle
- * @return Whether one of its layers or its foam texture has the handle
- */
-static bool box_gpu_binding_binds(
-    const box_gpu_binding_t *e,
-    uint32_t handle)
-{
-    int32_t i;
-    bool result = e->desc.foam == handle;
-    for (i = 0; i < BOX_RENDER_TEXTURE_SLOTS; i ++) {
-        result |= e->desc.textures[i] == handle;
-    }
-
-    return result;
 }
 
 void box_gpu_materials_forget(
@@ -502,6 +522,7 @@ static void box_gpu_binding_free(
     box_gpu_binding_release(e);
     box_gpu_blend_group_free(gpu, &e->blend);
     box_gpu_layer_group_free(gpu, &e->layers);
+    box_gpu_layer_group_free(gpu, &e->self_layers);
     if (e->desc.texture_layers) {
         box_gpu_layer_buffers_release(gpu, &e->desc.layers);
     }
@@ -561,14 +582,17 @@ void box_gpu_binding_apply(
 
     if (!desc->texture_layers) {
         box_gpu_layer_group_free(gpu, &e->layers);
+        box_gpu_layer_group_free(gpu, &e->self_layers);
     }
 
     e->desc = *desc;
     e->sampled = -1;
     e->blend.seen_textures = 0;
     e->layers.seen_textures = 0;
+    e->self_layers.seen_textures = 0;
     e->blend.checked = 0;
     e->layers.checked = 0;
+    e->self_layers.checked = 0;
 done:
     return;
 }

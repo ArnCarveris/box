@@ -506,6 +506,10 @@ typedef struct box_gpu_binding_t {
                                      *   sampled */
     box_gpu_blend_group_t blend;    /**< Blend group of a binding with texture_blend */
     box_gpu_layer_group_t layers;   /**< Layers group of a binding with texture_layers */
+    box_gpu_layer_group_t self_layers; /**< Layers group of a plain binding with texture_layers
+                                     *   for the draws into a target it samples, the layers that
+                                     *   sample the image of that target bound to their
+                                     *   defaults */
 } box_gpu_binding_t;
 
 /** Streams an instance bind group binds, by its layout */
