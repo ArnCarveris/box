@@ -466,6 +466,20 @@ void box_gpu_terrain_init(
     gpu->terrain_tile_count = -1;
 }
 
+/** Release the bind group of a sampled terrain and the references it holds on what the group
+ * binds.
+ *
+ * @param ts The sampled terrain
+ */
+static void box_gpu_terrain_sample_unbind(
+    box_gpu_terrain_sample_t *ts)
+{
+    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(ts->group_heights, wgpuBufferRelease);
+    BOX_GPU_RELEASE(ts->group_masks, wgpuTextureViewRelease);
+    BOX_GPU_RELEASE(ts->group_grid, wgpuBufferRelease);
+}
+
 /** Release the bindings of a sampled terrain.
  *
  * @param ptr The box_gpu_terrain_sample_t, freed
@@ -474,7 +488,7 @@ static void box_gpu_terrain_sample_free(
     void *ptr)
 {
     box_gpu_terrain_sample_t *ts = ptr;
-    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    box_gpu_terrain_sample_unbind(ts);
     BOX_GPU_RELEASE(ts->params, wgpuBufferRelease);
     BOX_GPU_RELEASE(ts->grid, wgpuBufferRelease);
 
@@ -693,7 +707,7 @@ static void box_gpu_terrain_sample(
         goto done;
     }
 
-    BOX_GPU_RELEASE(ts->group, wgpuBindGroupRelease);
+    box_gpu_terrain_sample_unbind(ts);
 
     WGPUBindGroupEntry entries[BOX_GPU_TERRAIN_SAMPLE_BINDINGS] = {
         {
@@ -713,6 +727,9 @@ static void box_gpu_terrain_sample(
     ts->group_heights = heights;
     ts->group_masks = masks;
     ts->group_grid = ts->grid;
+    wgpuBufferAddRef(heights);
+    wgpuTextureViewAddRef(masks);
+    wgpuBufferAddRef(ts->grid);
 done:
     return;
 }
