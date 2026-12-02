@@ -966,22 +966,3 @@ void FogVolume_view_filters(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
-
-void FogVolume_unlit_view_none(void) {
-}
-
-void FogVolume_view_disabled_none(void) {
-}
-
-void FogVolume_other_scene_none(void) {
-}
-
-void FogVolume_unbounded_other_scene_none(void) {
-}
-
-void FogVolume_unbounded_unlit_view_none(void) {
-}
-
-void FogVolume_unbounded_view_disabled_none(void) {
-}
-

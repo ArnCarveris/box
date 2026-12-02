@@ -681,13 +681,3 @@ void LightFixture_tag_change_renders_tile(void) {
     fixture_no_errors(world);
     ecs_fini(world);
 }
-
-void LightFixture_fixture_on_light_entity(void) {
-}
-
-void LightFixture_fixture_parent_of_light(void) {
-}
-
-void LightFixture_fixture_sibling_of_light(void) {
-}
-

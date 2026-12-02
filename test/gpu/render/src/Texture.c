@@ -1807,13 +1807,3 @@ void Texture_gpu_orm_back_face_plain(void) {
     ecs_os_free(file);
     ecs_fini(world);
 }
-
-void Texture_gpu_wrap_repeat(void) {
-}
-
-void Texture_gpu_wrap_clamp(void) {
-}
-
-void Texture_gpu_wrap_mirror(void) {
-}
-

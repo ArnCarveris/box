@@ -808,34 +808,3 @@ void Impostor_card_casts_shadow(void) {
     stbi_image_free(none);
     ecs_fini(world);
 }
-
-void Impostor_direction_round_trip(void) {
-}
-
-void Impostor_hemisphere_layout(void) {
-}
-
-void Impostor_sphere_layout(void) {
-}
-
-void Impostor_instances_share_prefab(void) {
-}
-
-void Impostor_hemisphere_colors_match_directions(void) {
-}
-
-void Impostor_background_uncovered(void) {
-}
-
-void Impostor_dilation_fills_border(void) {
-}
-
-void Impostor_normal_and_depth(void) {
-}
-
-void Impostor_unchanged_does_not_rebake(void) {
-}
-
-void Impostor_remove_frees_atlases(void) {
-}
-

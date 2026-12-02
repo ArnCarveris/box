@@ -457,7 +457,3 @@ void WaterWaves_without_waves_unchanged(void) {
     stbi_image_free(removed);
     ecs_fini(world);
 }
-
-void WaterWaves_ignored_without_water(void) {
-}
-

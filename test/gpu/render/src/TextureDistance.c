@@ -610,6 +610,3 @@ void TextureDistance_range_limits(void) {
     ecs_os_free(texels);
     ecs_fini(world);
 }
-
-void TextureDistance_range_edit_no_recompile(void) {
-}

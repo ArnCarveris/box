@@ -677,16 +677,3 @@ void InstanceStore_plain_pages_bind_no_surface_buffer(void) {
     ecs_os_free(path);
     ecs_fini(world);
 }
-
-void InstanceStore_instance_binds_do_not_grow_with_batches(void) {
-}
-
-void InstanceStore_scatters_follow_pages_with_changes(void) {
-}
-
-void InstanceStore_staging_released_after_frames_without_copies(void) {
-}
-
-void InstanceStore_staging_shrinks_while_copies_continue(void) {
-}
-

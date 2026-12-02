@@ -610,34 +610,3 @@ void ShadowCache_reused_equals_rendered(void) {
     cache_no_errors(s.world);
     ecs_fini(s.world);
 }
-
-void ShadowCache_static_scene_renders_once(void) {
-}
-
-void ShadowCache_moved_caster_renders_its_tile(void) {
-}
-
-void ShadowCache_added_removed_caster(void) {
-}
-
-void ShadowCache_dynamic_caster_renders_when_moved(void) {
-}
-
-void ShadowCache_cutoff_change_renders_its_tile(void) {
-}
-
-void ShadowCache_light_change_renders_its_tile(void) {
-}
-
-void ShadowCache_camera_move_renders_none(void) {
-}
-
-void ShadowCache_atlas_resolution_renders_all(void) {
-}
-
-void ShadowCache_transition_position_renders_its_tile(void) {
-}
-
-void ShadowCache_transition_rotation_scale_renders_its_tile(void) {
-}
-
