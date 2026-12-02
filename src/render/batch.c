@@ -1644,8 +1644,9 @@ static void box_draws_fill_transform(
         }
 
         WorldTransform buf;
-        const WorldTransform *t = box_transform_world_field(it->world, it, transforms, i,
-            spread, &buf);
+        const WorldTransform *t = spread
+            ? box_transform_spread_world(it->world, it->entities[i], &buf)
+            : &transforms[i];
         box_render_transform_t *out = box_draws_slot_transform(b, slots[i].slot);
         box_render_transform_t was = *out;
         box_draws_transform(out, t, &shapes[i]);

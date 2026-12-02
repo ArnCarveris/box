@@ -295,8 +295,9 @@ static void box_ripples_sources(
         int32_t i, k;
         for (i = 0; i < it.count; i ++) {
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i,
-                spread, &buf);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : &transforms[i];
             const RippleSource *src = &sources[i];
             if (!t) {
                 continue;
@@ -542,8 +543,9 @@ static void box_ripples_push_flows(
             }
 
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i, spread,
-                &buf);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : transforms ? &transforms[i] : NULL;
             ecs_os_memset_t(&c, 0, box_ripple_candidate_t);
             if (!box_ripples_flow_rect(cache, shape, surface, t, &c, &y) ||
                 !(fabsf(y - rec->height) <= BOX_RENDER_RIPPLE_PLANE_TOLERANCE) ||
@@ -874,8 +876,9 @@ static void BoxRenderExtractRipples(
             }
 
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &fit, transforms, i, spread,
-                &buf);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, fit.entities[i], &buf)
+                : transforms ? &transforms[i] : NULL;
             RenderRippleField scratch = {0};
             if (!fields) {
                 ecs_add(it->stage, fit.entities[i], RenderRippleField);

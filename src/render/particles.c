@@ -1121,8 +1121,9 @@ static void BoxRenderExtractParticles(
         bool motions_shared = motions && !ecs_field_is_self(&qit, 10);
         for (i = 0; i < qit.count; i ++) {
             WorldTransform buf, followed;
-            const WorldTransform *t = shared ? &transforms[0] :
-                box_transform_world_field(world, &qit, transforms, i, spread, &buf);
+            const WorldTransform *t = shared ? &transforms[0] : spread
+                ? box_transform_spread_world(world, qit.entities[i], &buf)
+                : &transforms[i];
             t = box_render_particles_follow(world, &emitters[i], t, &followed);
             box_particles_light_t light = {
                 .light = lights ? &lights[lights_shared ? 0 : i] : NULL,

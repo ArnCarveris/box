@@ -911,8 +911,10 @@ static void box_reflect_probes(
                 records ? &records[row] : NULL);
             box_render_reflection_probe_t was = probe->data;
             WorldTransform buf;
-            box_reflect_place(&probe->data, &probes[row],
-                box_transform_world_field(world, &qit, transforms, row, spread, &buf));
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, qit.entities[row], &buf)
+                : &transforms[row];
+            box_reflect_place(&probe->data, &probes[row], t);
             if (box_reflect_moved(&was, &probe->data)) {
                 box_reflect_queue(probe);
             }

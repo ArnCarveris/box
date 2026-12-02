@@ -335,9 +335,10 @@ static void box_fog_collect(
             box_fog_volume_t *f = ecs_vec_append_t(NULL, &l->fog_volumes, box_fog_volume_t);
             f->scene = box_view_scene_field(&it, 2, i);
             WorldTransform buf;
-            box_fog_record(&fogs[i],
-                box_transform_world_field(world, &it, transforms, i, spread, &buf),
-                p->time, p->origin, &f->record);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : &transforms[i];
+            box_fog_record(&fogs[i], t, p->time, p->origin, &f->record);
         }
     }
 }

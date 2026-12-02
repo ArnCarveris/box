@@ -557,8 +557,9 @@ static void box_atmos_collect_planets(
                 l->scene = box_view_scene_field(&it, 2, i);
                 l->value = values[i];
                 WorldTransform buf;
-                const WorldTransform *t = box_transform_world_field(
-                    world, &it, transforms, i, spread, &buf);
+                const WorldTransform *t = spread
+                    ? box_transform_spread_world(world, it.entities[i], &buf)
+                    : transforms ? &transforms[i] : NULL;
                 if (t) {
                     box_dvec3_rel(t->position, p->origin, l->center);
                     l->scale = box_transform_world_scale(t);

@@ -197,8 +197,9 @@ static void box_planar_collect(
         for (i = 0; i < it.count; i ++) {
             vec3 normal, at;
             WorldTransform buf;
-            const WorldTransform *t = box_transform_world_field(world, &it, transforms, i,
-                spread, &buf);
+            const WorldTransform *t = spread
+                ? box_transform_spread_world(world, it.entities[i], &buf)
+                : &transforms[i];
             glm_vec3_copy(ECS_CONST_CAST(float*, t->basis[1]), normal);
             if (!(glm_vec3_norm(normal) > 1e-12f)) {
                 continue;

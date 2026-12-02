@@ -419,14 +419,7 @@ done:
     return;
 }
 
-/** Get the world transform of a spread entity through the cache of the world.
- *
- * @param world The world
- * @param e The spread entity
- * @param buf Receives the transform
- * @return buf
- */
-static const WorldTransform* transformSpreadWorld(
+const WorldTransform* box_transform_spread_world(
     const ecs_world_t *world,
     ecs_entity_t e,
     WorldTransform *buf)
@@ -460,7 +453,7 @@ const WorldTransform* box_transform_world(
     const ecs_table_t *table = e ? ecs_get_table(world, e) : NULL;
     const WorldTransform *result = NULL;
     if (box_transform_spread(world, table)) {
-        result = transformSpreadWorld(world, e, buf);
+        result = box_transform_spread_world(world, e, buf);
     } else if (table) {
         result = ecs_get(world, e, WorldTransform);
     }
@@ -482,22 +475,6 @@ const WorldTransform* transformGetParentWorldTransform(
     }
 
     return t;
-}
-
-const WorldTransform* box_transform_world_field(
-    const ecs_world_t *world,
-    const ecs_iter_t *it,
-    const WorldTransform *field,
-    int32_t row,
-    bool spread,
-    WorldTransform *buf)
-{
-    const WorldTransform *result = field ? &field[row] : NULL;
-    if (result && spread) {
-        result = transformSpreadWorld(world, it->entities[row], buf);
-    }
-
-    return result;
 }
 
 bool box_transform_dynamic(

@@ -58,8 +58,9 @@ static void box_cmd_fit_collect(
             vec3 corners[8];
             if (box_view_scene_field(&it, BOX_CMD_SHAPE_SCENE, i) != scene ||
                 ecs_map_get(&held, it.entities[i]) ||
-                !box_cmd_render_corners(cache, &shapes[i],
-                    box_transform_world_field(world, &it, transforms, i, spread, &t_buf), corners))
+                !box_cmd_render_corners(cache, &shapes[i], spread
+                    ? box_transform_spread_world(world, it.entities[i], &t_buf)
+                    : transforms ? &transforms[i] : NULL, corners))
             {
                 continue;
             }

@@ -229,8 +229,10 @@ static void box_cmd_geometry_collect(
             WorldTransform t_buf;
             ecs_entity_t e = it.entities[i];
             if (!c->root || ecs_map_get(&subtree, e)) {
-                box_cmd_geometry_add_shape(c, cache, e, &shapes[i],
-                    box_transform_world_field(c->world, &it, transforms, i, spread, &t_buf));
+                const WorldTransform *t = spread
+                    ? box_transform_spread_world(c->world, e, &t_buf)
+                    : transforms ? &transforms[i] : NULL;
+                box_cmd_geometry_add_shape(c, cache, e, &shapes[i], t);
             }
         }
     }
