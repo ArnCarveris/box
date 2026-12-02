@@ -39,6 +39,16 @@ extern "C" {
 /** Level below which a sample is silence for the leading and trailing silence, in dBFS */
 #define BOX_AUDIO_ANALYZE_SILENCE_DB (-60.0f)
 
+/** Absolute gate of the integrated loudness of BS.1770, in LUFS */
+#define BOX_AUDIO_LOUDNESS_GATE (-70.0f)
+
+/** Relative gate of the integrated loudness of BS.1770, in LU under the loudness of the
+ * blocks over the absolute gate */
+#define BOX_AUDIO_LOUDNESS_RELATIVE (10.0f)
+
+/** Relative gate of the loudness range of EBU Tech 3342, in LU */
+#define BOX_AUDIO_LOUDNESS_RANGE_RELATIVE (20.0f)
+
 /** Id of the WAV chunk of a capture of a song: its start beat, tempo and bar length */
 #define BOX_AUDIO_WAV_SONG_CHUNK "bxsg"
 
@@ -313,6 +323,28 @@ double box_audio_kweight(
  */
 float box_audio_loudness(
     double power);
+
+/** Get the integrated loudness of BS.1770 from the powers of its gating blocks: the mean of
+ * the blocks over the absolute gate of BOX_AUDIO_LOUDNESS_GATE and over the relative gate of
+ * BOX_AUDIO_LOUDNESS_RELATIVE under the mean of those.
+ *
+ * @param blocks The power of each block, as box_audio_loudness takes it
+ * @param count Number of blocks
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR when no block passes the gates
+ */
+float box_audio_loudness_gated(
+    const double *blocks,
+    int32_t count);
+
+/** Get the largest loudness of windows, such as the momentary or short-term maximum.
+ *
+ * @param windows The power of each window, as box_audio_loudness takes it
+ * @param count Number of windows
+ * @return The loudness in LUFS, BOX_AUDIO_ANALYZE_FLOOR without windows
+ */
+float box_audio_loudness_max(
+    const double *windows,
+    int32_t count);
 
 /** Set up a loudness meter.
  *

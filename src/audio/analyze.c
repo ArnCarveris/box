@@ -339,6 +339,54 @@ float box_audio_loudness(
     return result < BOX_AUDIO_ANALYZE_FLOOR ? BOX_AUDIO_ANALYZE_FLOOR : result;
 }
 
+float box_audio_loudness_gated(
+    const double *blocks,
+    int32_t count)
+{
+    double sum = 0;
+    float rel, result = BOX_AUDIO_ANALYZE_FLOOR;
+    int32_t b, n = 0;
+    for (b = 0; b < count; b ++) {
+        if (box_audio_loudness(blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
+            sum += blocks[b];
+            n ++;
+        }
+    }
+
+    if (!n) {
+        goto done;
+    }
+
+    rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RELATIVE;
+    sum = 0;
+    n = 0;
+    for (b = 0; b < count; b ++) {
+        float l = box_audio_loudness(blocks[b]);
+        if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
+            sum += blocks[b];
+            n ++;
+        }
+    }
+
+    result = n ? box_audio_loudness(sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
+done:
+    return result;
+}
+
+float box_audio_loudness_max(
+    const double *windows,
+    int32_t count)
+{
+    float result = BOX_AUDIO_ANALYZE_FLOOR;
+    int32_t w;
+    for (w = 0; w < count; w ++) {
+        float l = box_audio_loudness(windows[w]);
+        result = l > result ? l : result;
+    }
+
+    return result;
+}
+
 void box_audio_loudness_meter_init(
     box_audio_loudness_meter_t *m,
     int32_t channels,
@@ -410,38 +458,14 @@ void box_audio_loudness_meter_add(
 float box_audio_loudness_meter_integrated(
     const box_audio_loudness_meter_t *m)
 {
-    double sum = 0, rel_sum = 0;
-    float rel, result = BOX_AUDIO_ANALYZE_FLOOR;
-    int32_t b, n = 0;
-    if (!m->block_count) {
+    float result;
+    if (m->block_count) {
+        result = box_audio_loudness_gated(m->blocks, m->block_count);
+    } else {
         result = m->frames ? box_audio_loudness(m->total / (double)m->frames) :
             BOX_AUDIO_ANALYZE_FLOOR;
-        goto done;
     }
 
-    for (b = 0; b < m->block_count; b ++) {
-        if (box_audio_loudness(m->blocks[b]) > -70.0f) {
-            sum += m->blocks[b];
-            n ++;
-        }
-    }
-
-    if (!n) {
-        goto done;
-    }
-
-    rel = box_audio_loudness(sum / n) - 10.0f;
-    n = 0;
-    for (b = 0; b < m->block_count; b ++) {
-        float l = box_audio_loudness(m->blocks[b]);
-        if (l > -70.0f && l > rel) {
-            rel_sum += m->blocks[b];
-            n ++;
-        }
-    }
-
-    result = n ? box_audio_loudness(rel_sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
-done:
     return result;
 }
 
@@ -810,41 +834,14 @@ static void box_audio_analyze_gating(
 {
     box_audio_analysis_t *out = ctx->out;
     int32_t count = box_audio_analyze_blocks(ctx, BOX_AUDIO_BLOCK_HOPS), b, n = 0;
-    double sum = 0, rel_sum = 0;
+    double sum = 0;
     float rel;
-    out->momentary_max = BOX_AUDIO_ANALYZE_FLOOR;
-    out->integrated = BOX_AUDIO_ANALYZE_FLOOR;
-    for (b = 0; b < count; b ++) {
-        float l = box_audio_loudness(ctx->blocks[b]);
-        out->momentary_max = l > out->momentary_max ? l : out->momentary_max;
-        if (l > -70.0f) {
-            sum += ctx->blocks[b];
-            n ++;
-        }
-    }
-
-    if (n) {
-        rel = box_audio_loudness(sum / n) - 10.0f;
-        n = 0;
-        for (b = 0; b < count; b ++) {
-            float l = box_audio_loudness(ctx->blocks[b]);
-            if (l > -70.0f && l > rel) {
-                rel_sum += ctx->blocks[b];
-                n ++;
-            }
-        }
-
-        out->integrated = n ? box_audio_loudness(rel_sum / n) : BOX_AUDIO_ANALYZE_FLOOR;
-    }
-
+    out->momentary_max = box_audio_loudness_max(ctx->blocks, count);
+    out->integrated = box_audio_loudness_gated(ctx->blocks, count);
     count = box_audio_analyze_blocks(ctx, BOX_AUDIO_SHORT_HOPS);
-    out->short_term_max = BOX_AUDIO_ANALYZE_FLOOR;
-    sum = 0;
-    n = 0;
+    out->short_term_max = box_audio_loudness_max(ctx->blocks, count);
     for (b = 0; b < count; b ++) {
-        float l = box_audio_loudness(ctx->blocks[b]);
-        out->short_term_max = l > out->short_term_max ? l : out->short_term_max;
-        if (l > -70.0f) {
+        if (box_audio_loudness(ctx->blocks[b]) > BOX_AUDIO_LOUDNESS_GATE) {
             sum += ctx->blocks[b];
             n ++;
         }
@@ -852,11 +849,11 @@ static void box_audio_analyze_gating(
 
     out->range = 0;
     if (n) {
-        rel = box_audio_loudness(sum / n) - 20.0f;
+        rel = box_audio_loudness(sum / n) - BOX_AUDIO_LOUDNESS_RANGE_RELATIVE;
         n = 0;
         for (b = 0; b < count; b ++) {
             float l = box_audio_loudness(ctx->blocks[b]);
-            if (l > -70.0f && l > rel) {
+            if (l > BOX_AUDIO_LOUDNESS_GATE && l > rel) {
                 ctx->values[n ++] = l;
             }
         }
