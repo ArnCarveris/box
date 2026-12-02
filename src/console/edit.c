@@ -291,8 +291,12 @@ static void box_console_append(
         l->hang = !i && hang >= 0 ? hang : (int32_t)strspn(&text[from], " \t");
         l->hang = l->hang < end - from ? l->hang : end - from;
         l->text = flecs_asprintf("%.*s", end - from, &text[from]);
+        l->id = ++ con->serial;
         ecs_vec_init_t(NULL, &l->spans, box_console_span_t, 0);
     }
+
+    con->total += count - first;
+    con->unmeasured += count - first;
 
     for (i = 0; i < ecs_vec_count(&out->spans); i ++) {
         box_console_span_t span = *ecs_vec_get_t(&out->spans, box_console_span_t, i);
@@ -419,13 +423,15 @@ void box_console_greet(
     l->hang = 0;
     l->rows = 0;
     l->strip = false;
+    l->id = 0;
+    con->total ++;
+    con->unmeasured ++;
     ecs_vec_init_t(NULL, &l->spans, box_console_span_t, 0);
     *ecs_vec_append_t(NULL, &l->spans, box_console_span_t) = (box_console_span_t){
         .start = (int32_t)(help - hint),
         .end = (int32_t)(help - hint) + (int32_t)strlen(BOX_CONSOLE_HINT_HELP),
         .kind = BoxSyntaxName };
     box_console_trim(world, con);
-    con->refresh = true;
 done:
     return;
 }
@@ -438,6 +444,7 @@ void box_console_trim(
     int32_t keep = box_console_keep(console);
     int32_t i, count = ecs_vec_count(&con->lines), drop = count, rows = 0;
     box_console_line_t *lines = ecs_vec_first_t(&con->lines, box_console_line_t);
+    con->log = true;
     while (drop > 0) {
         int32_t line = console ? box_console_line_rows(world, con, console, &lines[drop - 1]) : 1;
         if (rows + line > keep) {
@@ -453,6 +460,8 @@ void box_console_trim(
     }
 
     for (i = 0; i < drop; i ++) {
+        con->unmeasured -= lines[i].rows ? 0 : 1;
+        con->total -= lines[i].rows ? lines[i].rows : 1;
         box_console_line_fini(&lines[i]);
     }
 
@@ -667,8 +676,10 @@ void box_console_clear(
     }
 
     ecs_vec_clear(&con->lines);
+    con->total = 0;
+    con->unmeasured = 0;
     con->scroll = 0;
-    con->refresh = true;
+    con->log = true;
 }
 
 /** Run the input line and clear it, or only clear it when it is blank.
@@ -716,7 +727,7 @@ static void box_console_scroll(
         con->scroll = 0;
     }
 
-    con->refresh = true;
+    con->log = true;
 }
 
 /** Find the start of the word before the cursor: the whitespace before the cursor and the
@@ -913,6 +924,7 @@ void box_console_edit_fini(
     ecs_vec_fini_t(NULL, &con->lines, box_console_line_t);
     ecs_vec_fini_t(NULL, &con->history, char*);
     ecs_vec_fini_t(NULL, &con->ui.lines, ecs_entity_t);
+    ecs_vec_fini_t(NULL, &con->ui.shown, int64_t);
     ecs_vec_fini_t(NULL, &con->typed, char);
     ecs_vec_fini_t(NULL, &con->spans, box_console_span_t);
     box_console_syntax_args_clear(&con->args);

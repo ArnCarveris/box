@@ -113,6 +113,7 @@ typedef struct box_console_line_t {
                                  *   measured */
     bool strip;                 /**< Spaces at its end pass the width, it is shown without them
                                  *   so it does not gain the empty row of the caret after them */
+    int64_t id;                 /**< Number of the line, increasing from older to newer lines */
 } box_console_line_t;
 
 /** A candidate of Tab completion */
@@ -153,6 +154,8 @@ typedef struct box_console_ui_t {
     ecs_entity_t menu;          /**< Text of the candidate list under the input line, wrapped */
     ecs_vec_t lines;            /**< ecs_entity_t of the text of every visible line, and of an
                                  *   empty row for every row the scrollback does not fill */
+    ecs_vec_t shown;            /**< int64_t id of the line each element of lines shows, -1 for
+                                 *   an empty row */
 } box_console_ui_t;
 
 /** State of the console of a world, owned by the module */
@@ -164,6 +167,9 @@ typedef struct box_console_t {
     ecs_entity_t view;          /**< View of the content while the console is open */
     box_console_ui_t ui;        /**< The content */
     ecs_vec_t lines;            /**< box_console_line_t of the scrollback */
+    int64_t serial;             /**< id of the newest line */
+    int32_t total;              /**< Rows of the scrollback, a line not measured counts as one */
+    int32_t unmeasured;         /**< Lines of the scrollback that were not measured */
     ecs_vec_t history;          /**< char* of the lines that ran, oldest first */
     int32_t history_at;         /**< Line of the history being edited, count for the draft */
     char *draft;                /**< Line that was typed before walking the history, the lines
@@ -201,7 +207,9 @@ typedef struct box_console_t {
     bool shown;                 /**< The content is shown and the console takes the keyboard */
     bool enabled;               /**< The toggle action is enabled */
     bool relayout;              /**< Look or surface size changed since the last sync */
-    bool refresh;               /**< Text changed since the last sync */
+    bool refresh;               /**< Input line, prompt or menu changed since the last sync */
+    bool log;                   /**< Scrollback lines, rows or scroll changed since the last
+                                 *   sync */
     ecs_entity_t surface;       /**< Surface the content fills, 0 while the world has none */
     float width;                /**< Surface width in points the content was laid out for */
     float height;               /**< Surface height in points the content was laid out for */
@@ -635,7 +643,8 @@ int32_t box_console_line_rows(
     const Console *console,
     box_console_line_t *l);
 
-/** Get the rows the whole scrollback wraps to at the width of the panel.
+/** Get the rows the whole scrollback wraps to at the width of the panel, measuring the lines
+ * that were not measured yet.
  *
  * @param world The world
  * @param con The console state

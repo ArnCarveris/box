@@ -199,17 +199,10 @@ static int32_t console_log_lines(
     ecs_entity_t *out,
     int32_t max)
 {
-    int32_t result = 0;
-    while (result < max) {
-        char name[96];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", result);
-        ecs_entity_t e = ecs_lookup(world, name);
-        if (!e) {
-            break;
-        }
-
-        out[result ++] = e;
-    }
+    ecs_entity_t log = ecs_lookup(world, CONSOLE_LOG);
+    ecs_entities_t children = ecs_get_ordered_children(world, log);
+    int32_t result = children.count < max ? children.count : max;
+    ecs_os_memcpy_n(out, children.ids, ecs_entity_t, result);
 
     return result;
 }

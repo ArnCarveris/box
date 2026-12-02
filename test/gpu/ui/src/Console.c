@@ -369,22 +369,11 @@ void Console_enter_runs_line(void) {
 
     const Console *c = ecs_singleton_get(world, Console);
     const char *expect[] = {CONSOLE_PROMPT "ls things", "things.alpha", "things.beta"};
-    int32_t i, lines = 0;
-    while (true) {
-        char name[64];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", lines);
-        if (!ecs_lookup(world, name)) {
-            break;
-        }
-
-        lines ++;
-    }
-
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    int32_t i, lines = children.count;
     test_assert(lines >= 3);
     for (i = 0; i < 3; i ++) {
-        char name[64];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", lines - 3 + i);
-        ecs_entity_t e = ecs_lookup(world, name);
+        ecs_entity_t e = children.ids[lines - 3 + i];
         test_str(ecs_get(world, e, Text)->value, expect[i]);
         const Rgb *color = ecs_get(world, e, Rgb);
         const rgb *want = i ? &c->text : &c->command;
@@ -445,20 +434,8 @@ void Console_error_output(void) {
     }
 
     const Console *c = ecs_singleton_get(world, Console);
-    int32_t lines = 0;
-    while (true) {
-        char name[64];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", lines);
-        if (!ecs_lookup(world, name)) {
-            break;
-        }
-
-        lines ++;
-    }
-
-    char name[64];
-    ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", lines - 1);
-    ecs_entity_t e = ecs_lookup(world, name);
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    ecs_entity_t e = children.ids[children.count - 1];
     test_assert(!strncmp(ecs_get(world, e, Text)->value, BOX_COMMAND_ERROR,
         strlen(BOX_COMMAND_ERROR)));
     test_int(ecs_get(world, e, Rgb)->r, c->error.r);
@@ -586,20 +563,11 @@ void Console_scroll(void) {
         ecs_progress(world, 0);
     }
 
-    int32_t lines = 0;
-    while (true) {
-        char name[64];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", lines);
-        if (!ecs_lookup(world, name)) {
-            break;
-        }
-
-        lines ++;
-    }
-
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    int32_t lines = children.count;
     test_assert(lines > 2);
     test_assert(lines < 40);
-    ecs_entity_t first = ecs_lookup(world, CONSOLE_LOG ".line_0");
+    ecs_entity_t first = children.ids[0];
     char expect[32];
     ecs_os_snprintf(expect, sizeof(expect), "many.c%02d", 40 - lines);
     test_str(ecs_get(world, first, Text)->value, expect);
@@ -610,11 +578,13 @@ void Console_scroll(void) {
     }
 
     ecs_os_snprintf(expect, sizeof(expect), "many.c%02d", 40 - lines - (lines - 1));
+    first = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).ids[0];
     test_str(ecs_get(world, first, Text)->value, expect);
 
     box_input_mouse_scroll(world, 0, -1);
     ecs_progress(world, 0);
     ecs_os_snprintf(expect, sizeof(expect), "many.c%02d", 40 - lines - (lines - 1) + 3);
+    first = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).ids[0];
     test_str(ecs_get(world, first, Text)->value, expect);
 
     box_input_key_press(world, KeyPageDown, 1);
@@ -624,6 +594,7 @@ void Console_scroll(void) {
     }
 
     ecs_os_snprintf(expect, sizeof(expect), "many.c%02d", 40 - lines);
+    first = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).ids[0];
     test_str(ecs_get(world, first, Text)->value, expect);
 
     ecs_fini(world);
@@ -753,13 +724,13 @@ void Console_look_from_script(void) {
     test_flt(ecs_get(world, prompt, Text)->size, 24);
     test_flt(ecs_get(world, prompt, Text)->line_height, 30);
     test_int(ecs_get(world, prompt, Rgb)->g, 255);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_0") != 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_1") == 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count > 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count <= 1);
 
     ecs_singleton_set(world, Console, {.open = true, .width = 1, .height = 0});
     ecs_progress(world, 0);
     test_flt(ecs_get(world, bg, Rect)->height, 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_0") == 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count <= 0);
 
     ecs_fini(world);
 }
@@ -785,10 +756,9 @@ void Console_run_from_script(void) {
     ecs_singleton_set(world, Console, {.open = true, .height = 0.5f, .font_size = 16,
         .line_height = 20, .padding = 10, .scrollback = 100});
     ecs_progress(world, 0);
-    test_str(ecs_get(world, ecs_lookup(world, CONSOLE_LOG ".line_5"), Text)->value,
-        CONSOLE_PROMPT "ls things");
-    test_str(ecs_get(world, ecs_lookup(world, CONSOLE_LOG ".line_6"), Text)->value,
-        "things.alpha");
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    test_str(ecs_get(world, children.ids[5], Text)->value, CONSOLE_PROMPT "ls things");
+    test_str(ecs_get(world, children.ids[6], Text)->value, "things.alpha");
 
     box_input_key_press(world, KeyUp, 1);
     while (box_input_pending(world)) {
@@ -818,13 +788,12 @@ void Console_scrollback_limit(void) {
     ecs_os_free(box_console_run(world, "ls things", NULL));
     ecs_progress(world, 0);
 
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
     int32_t i;
+    test_assert(children.count >= 16);
     for (i = 0; i < 16; i ++) {
-        char name[96];
-        ecs_os_snprintf(name, sizeof(name),
-            CONSOLE_LOG ".line_%d", i);
         const char *expect = i == 14 ? "things.alpha" : i == 15 ? "things.beta" : "";
-        test_str(ecs_get(world, ecs_lookup(world, name), Text)->value, expect);
+        test_str(ecs_get(world, children.ids[i], Text)->value, expect);
     }
 
     ecs_fini(world);
@@ -1003,22 +972,22 @@ void Console_scrollback_follows_height(void) {
     // Without the hint line, which wraps to two rows, every row is one element
     ecs_os_free(box_console_run(world, "cls", NULL));
     ecs_progress(world, 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_15") != 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_16") == 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count > 15);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count <= 16);
 
     ecs_set(world, s, Surface, {.width = 640, .height = 200, .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_7") != 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_8") == 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count > 7);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count <= 8);
     ecs_entity_t log = ecs_lookup(world, CONSOLE_LOG "");
     test_flt(ecs_get(world, log, LayoutBounds)->height, 160);
 
     ecs_set(world, s, Surface, {.width = 640, .height = 440, .resolution_scale = 1});
     ecs_progress(world, 0);
     ecs_progress(world, 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_19") != 0);
-    test_assert(ecs_lookup(world, CONSOLE_LOG ".line_20") == 0);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count > 19);
+    test_assert(ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG)).count <= 20);
     ecs_fini(world);
 }
 
@@ -1386,18 +1355,11 @@ static int32_t console_cls_lines(
     ecs_world_t *world,
     int32_t *shown)
 {
-    int32_t result = 0;
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    int32_t result;
     shown[0] = 0;
-    while (true) {
-        char name[64];
-        ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", result);
-        ecs_entity_t e = ecs_lookup(world, name);
-        if (!e) {
-            break;
-        }
-
-        shown[0] += ecs_get(world, e, Text)->value[0] != '\0';
-        result ++;
+    for (result = 0; result < children.count; result ++) {
+        shown[0] += ecs_get(world, children.ids[result], Text)->value[0] != '\0';
     }
 
     return result;
@@ -1413,11 +1375,9 @@ static const char* console_cls_line(
     ecs_world_t *world,
     int32_t from_bottom)
 {
-    int32_t shown, count = console_cls_lines(world, &shown);
-    char name[64];
-    ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", count - 1 - from_bottom);
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
 
-    return ecs_get(world, ecs_lookup(world, name), Text)->value;
+    return ecs_get(world, children.ids[children.count - 1 - from_bottom], Text)->value;
 }
 
 void Console_cls_clears_scrollback(void) {
@@ -1530,10 +1490,8 @@ void Console_cls_with_args_error(void) {
     test_str(console_cls_line(world, 1), CONSOLE_PROMPT "cls x");
     test_str(console_cls_line(world, 0), BOX_COMMAND_ERROR "cls takes no arguments, got 1");
     const Console *c = ecs_singleton_get(world, Console);
-    char name[64];
-    int32_t count = console_cls_lines(world, &shown);
-    ecs_os_snprintf(name, sizeof(name), CONSOLE_LOG ".line_%d", count - 1);
-    const Rgb *color = ecs_get(world, ecs_lookup(world, name), Rgb);
+    ecs_entities_t children = ecs_get_ordered_children(world, ecs_lookup(world, CONSOLE_LOG));
+    const Rgb *color = ecs_get(world, children.ids[children.count - 1], Rgb);
     test_int(color->r, c->error.r);
     test_int(color->g, c->error.g);
     test_int(color->b, c->error.b);

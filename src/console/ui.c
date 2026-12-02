@@ -189,30 +189,6 @@ static rgb box_console_syntax_color(
     return result;
 }
 
-/** Test whether the TextSpans of an element are the given spans.
- *
- * @param cur The TextSpans, NULL when the element has none
- * @param spans The spans
- * @param count Number of spans
- * @return Whether they are the same
- */
-static bool box_console_spans_same(
-    const TextSpans *cur,
-    const TextSpan *spans,
-    int32_t count)
-{
-    int32_t i, have = cur ? ecs_vec_count(&cur->spans) : 0;
-    bool result = have == count;
-    for (i = 0; result && i < count; i ++) {
-        const TextSpan *a = ecs_vec_get_t(&cur->spans, TextSpan, i);
-        const TextSpan *b = &spans[i];
-        result = a->start == b->start && a->end == b->end && a->color.r == b->color.r &&
-            a->color.g == b->color.g && a->color.b == b->color.b && a->color.a == b->color.a;
-    }
-
-    return result;
-}
-
 /** Set the TextSpans of a text element to the spans of the line it shows, when they differ.
  * Only the colors of the glyphs change, so the text is not laid out again. The ranges are bytes
  * of the string, so they hold on every row the string wraps to.
@@ -220,32 +196,33 @@ static bool box_console_spans_same(
  * @param world The world
  * @param e The element
  * @param spans The box_console_span_t of the line, NULL for none
- * @param shift Bytes in front of the line in the string of the element, the prompt
  * @param console The Console singleton
  */
 static void box_console_spans(
     ecs_world_t *world,
     ecs_entity_t e,
     const ecs_vec_t *spans,
-    int32_t shift,
     const Console *console)
 {
     int32_t i, count = 0, total = spans ? ecs_vec_count(spans) : 0;
-    TextSpan *out = total ? ecs_os_malloc_n(TextSpan, total) : NULL;
     const TextSpans *cur = ecs_get(world, e, TextSpans);
+    int32_t have = cur ? ecs_vec_count(&cur->spans) : 0;
+    const TextSpan *at = cur ? ecs_vec_first_t(&cur->spans, TextSpan) : NULL;
+    TextSpans *ts;
+    bool same = true;
     for (i = 0; i < total; i ++) {
         const box_console_span_t *s = ecs_vec_get_t(spans, box_console_span_t, i);
         if (s->end > s->start) {
             rgb c = box_console_syntax_color(console, s->kind);
-            out[count ++] = (TextSpan){
-                .start = s->start + shift,
-                .end = s->end + shift,
-                .color = { c.r, c.g, c.b, 255 }
-            };
+            same = same && count < have && at[count].start == s->start &&
+                at[count].end == s->end && at[count].color.r == c.r &&
+                at[count].color.g == c.g && at[count].color.b == c.b &&
+                at[count].color.a == 255;
+            count ++;
         }
     }
 
-    if (box_console_spans_same(cur, out, count)) {
+    if (same && count == have) {
         goto done;
     }
 
@@ -254,15 +231,20 @@ static void box_console_spans(
         goto done;
     }
 
-    TextSpans *ts = ecs_ensure(world, e, TextSpans);
+    ts = ecs_ensure(world, e, TextSpans);
     ecs_vec_clear(&ts->spans);
-    for (i = 0; i < count; i ++) {
-        *ecs_vec_append_t(NULL, &ts->spans, TextSpan) = out[i];
+    for (i = 0; i < total; i ++) {
+        const box_console_span_t *s = ecs_vec_get_t(spans, box_console_span_t, i);
+        if (s->end > s->start) {
+            rgb c = box_console_syntax_color(console, s->kind);
+            *ecs_vec_append_t(NULL, &ts->spans, TextSpan) = (TextSpan){
+                .start = s->start, .end = s->end, .color = { c.r, c.g, c.b, 255 } };
+        }
     }
 
     ecs_modified(world, e, TextSpans);
 done:
-    ecs_os_free(out);
+    return;
 }
 
 void box_console_ui_build(
@@ -275,6 +257,7 @@ void box_console_ui_build(
     }
 
     ecs_vec_clear(&ui->lines);
+    ecs_vec_clear(&ui->shown);
     ui->root = ecs_entity(world, { .name = "ui", .parent = box_console_scope(world, con) });
     ecs_set(world, ui->root, Scene, {0});
     ui->camera = box_console_element(world, ui->root, "camera");
@@ -315,29 +298,79 @@ done:
     return;
 }
 
-/** Make the number of scrollback elements match the lines and empty rows that are shown.
+/** Give the scrollback the elements of the lines and empty rows that are shown, top to bottom.
+ *
+ * An element that showed a line keeps showing it, so a line that was shown is not laid out
+ * again when lines are added or the view scrolls. The others take the elements left over.
  *
  * @param world The world
  * @param con The console state
- * @param count Elements shown
+ * @param fill Empty rows above the lines
+ * @param first The oldest line shown
+ * @param shown Lines shown
  */
 static void box_console_ui_lines(
     ecs_world_t *world,
     box_console_t *con,
-    int32_t count)
+    int32_t fill,
+    int32_t first,
+    int32_t shown)
 {
     box_console_ui_t *ui = &con->ui;
-    while (ecs_vec_count(&ui->lines) > count) {
-        ecs_delete(world, ecs_vec_last_t(&ui->lines, ecs_entity_t)[0]);
-        ecs_vec_remove_last(&ui->lines);
+    int32_t i, j = 0, k = 0, old = ecs_vec_count(&ui->lines), count = fill + shown;
+    const box_console_line_t *lines = ecs_vec_first_t(&con->lines, box_console_line_t);
+    ecs_entity_t *from = ecs_os_malloc_n(ecs_entity_t, old + 1);
+    int64_t *was = ecs_vec_first_t(&ui->shown, int64_t);
+    ecs_entity_t *to;
+    int64_t *ids;
+    ecs_entities_t order;
+    ecs_os_memcpy_n(from, ecs_vec_first_t(&ui->lines, ecs_entity_t), ecs_entity_t, old);
+    ecs_vec_set_count_t(NULL, &ui->lines, ecs_entity_t, count);
+    to = ecs_vec_first_t(&ui->lines, ecs_entity_t);
+    for (i = 0; i < count; i ++) {
+        int64_t id = i < fill ? -1 : lines[first + i - fill].id;
+        to[i] = 0;
+        while (id >= 0 && j < old && was[j] < id) {
+            j ++;
+        }
+
+        if (id >= 0 && j < old && was[j] == id) {
+            to[i] = from[j];
+            from[j ++] = 0;
+        }
     }
 
-    while (ecs_vec_count(&ui->lines) < count) {
-        char name[32];
-        ecs_os_snprintf(name, sizeof(name), "line_%d", ecs_vec_count(&ui->lines));
-        ecs_vec_append_t(NULL, &ui->lines, ecs_entity_t)[0] =
-            box_console_text_element(world, ui->log, name);
+    for (i = 0; i < count; i ++) {
+        while (!to[i] && k < old && !from[k]) {
+            k ++;
+        }
+
+        if (!to[i] && k < old) {
+            to[i] = from[k ++];
+        } else if (!to[i]) {
+            to[i] = box_console_text_element(world, ui->log, NULL);
+        }
     }
+
+    for (; k < old; k ++) {
+        if (from[k]) {
+            ecs_delete(world, from[k]);
+        }
+    }
+
+    ecs_vec_set_count_t(NULL, &ui->shown, int64_t, count);
+    ids = ecs_vec_first_t(&ui->shown, int64_t);
+    for (i = 0; i < count; i ++) {
+        ids[i] = i < fill ? -1 : lines[first + i - fill].id;
+    }
+
+    order = ecs_get_ordered_children(world, ui->log);
+    if (order.count != count || ecs_os_memcmp(order.ids, to, ECS_SIZEOF(ecs_entity_t) * count)) {
+        ecs_set_child_order(world, ui->log, to, count);
+        ecs_modified(world, ui->log, Layout);
+    }
+
+    ecs_os_free(from);
 }
 
 /** Set the height of an element to a number of rows when it differs.
@@ -451,6 +484,7 @@ static void box_console_ui_layout(
             ecs_vec_get_t(&con->lines, box_console_line_t, i)->rows = 0;
         }
 
+        con->total = con->unmeasured = ecs_vec_count(&con->lines);
         con->trim = true;
     }
 
@@ -547,6 +581,7 @@ int32_t box_console_line_rows(
     const Console *console,
     box_console_line_t *l)
 {
+    int32_t rows = l->rows;
     if (!l->rows && con->wrap <= 0) {
         l->rows = 1;
     }
@@ -567,6 +602,11 @@ int32_t box_console_line_rows(
         }
     }
 
+    if (!rows && l->rows) {
+        con->unmeasured --;
+        con->total += l->rows - 1;
+    }
+
     return l->rows > 0 ? l->rows : 1;
 }
 
@@ -575,13 +615,16 @@ int32_t box_console_scrollback_rows(
     box_console_t *con,
     const Console *console)
 {
-    int32_t i, result = 0;
-    for (i = 0; i < ecs_vec_count(&con->lines); i ++) {
-        result += box_console_line_rows(world, con, console,
-            ecs_vec_get_t(&con->lines, box_console_line_t, i));
+    int32_t i, left = con->unmeasured;
+    box_console_line_t *lines = ecs_vec_first_t(&con->lines, box_console_line_t);
+    for (i = ecs_vec_count(&con->lines) - 1; i >= 0 && left; i --) {
+        if (!lines[i].rows) {
+            box_console_line_rows(world, con, console, &lines[i]);
+            left --;
+        }
     }
 
-    return result;
+    return con->total;
 }
 
 /** Write the input line after the prompt of the session into its text, wrapped at the width of
@@ -634,7 +677,7 @@ static int32_t box_console_ui_input(
     }
 
     box_console_text(world, ui->line, value, prompt, con, console, console->input);
-    box_console_spans(world, ui->line, &spans, 0, console);
+    box_console_spans(world, ui->line, &spans, console);
     ecs_vec_fini_t(NULL, &spans, box_console_span_t);
     ecs_os_free(value);
     ecs_os_free(con->prompted);
@@ -722,7 +765,7 @@ static int32_t box_console_ui_menu(
 
     text = box_console_out_text(&out);
     box_console_text(world, con->ui.menu, text, 0, con, console, console->text);
-    box_console_spans(world, con->ui.menu, &out.spans, 0, console);
+    box_console_spans(world, con->ui.menu, &out.spans, console);
     box_console_out_fini(&out);
     ecs_os_free(text);
     if (count) {
@@ -830,7 +873,7 @@ static void box_console_ui_scrollback(
     shown = visible > 0 && last >= 0 ? last - first + 1 : 0;
     covered = shown ? covered : 0;
     fill = visible > 0 && visible - covered + below > 0 ? visible - covered + below : 0;
-    box_console_ui_lines(world, con, fill + shown);
+    box_console_ui_lines(world, con, fill, first, shown);
     for (i = 0; i < fill + shown; i ++) {
         ecs_entity_t e = ecs_vec_get_t(&con->ui.lines, ecs_entity_t, i)[0];
         box_console_line_t *l = i >= fill ?
@@ -856,7 +899,7 @@ static void box_console_ui_scrollback(
         }
 
         box_console_text(world, e, text, l ? l->hang : 0, con, console, color);
-        box_console_spans(world, e, l ? &l->spans : NULL, 0, console);
+        box_console_spans(world, e, l ? &l->spans : NULL, console);
         box_console_rows_height(world, e, rows, console);
         ecs_os_free(stripped);
     }
@@ -915,11 +958,13 @@ void box_console_ui_sync(
         box_console_ui_layout(world, con, console);
         con->relayout = false;
         con->refresh = true;
+        con->log = true;
     }
 
     if (con->pending) {
         con->pending = false;
         con->refresh = true;
+        con->log = true;
     }
 
     if (con->failed) {
@@ -928,6 +973,7 @@ void box_console_ui_sync(
         if (!status || status->state != FontFailed) {
             con->failed = false;
             con->refresh = true;
+            con->log = true;
         }
     }
 
@@ -953,11 +999,18 @@ void box_console_ui_sync(
         int32_t input = box_console_ui_input(world, con, console);
         int32_t menu = box_console_ui_menu(world, con, console);
         float room;
+        int32_t rows;
         box_console_panel_size(con, console, &h);
         room = h - 2 * console->padding - (float)(input + menu) * lh;
-        con->rows = lh > 0 && room > 0 ? (int32_t)floorf(room / lh) : 0;
+        rows = lh > 0 && room > 0 ? (int32_t)floorf(room / lh) : 0;
+        con->log = con->log || rows != con->rows;
+        con->rows = rows;
+        con->refresh = false;
+    }
+
+    if (con->log) {
         box_console_ui_retrim(world, con, console);
         box_console_ui_scrollback(world, con, console);
-        con->refresh = false;
+        con->log = false;
     }
 }
