@@ -1279,6 +1279,29 @@
                     "water",
                     "view"
                 ]
+            },
+            {
+                "id": "LightDefaults",
+                "testcases": [
+                    "bake_settings",
+                    "bake_status",
+                    "light_components",
+                    "cookie"
+                ]
+            },
+            {
+                "id": "InstancingNull",
+                "testcases": [
+                    "uploads_follow_changes"
+                ]
+            },
+            {
+                "id": "ImpostorMath",
+                "testcases": [
+                    "direction_round_trip",
+                    "hemisphere_layout",
+                    "sphere_layout"
+                ]
             }
         ]
     }
