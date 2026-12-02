@@ -13,7 +13,6 @@
  */
 
 #include "reflect.h"
-#include "environment.h"
 #include "../spatial/spatial.h"
 #include <float.h>
 #include <math.h>
@@ -55,18 +54,11 @@ typedef struct box_reflect_rank_t {
 typedef struct box_render_reflect_t {
     ecs_query_t *bakes;     /**< Entities with ReflectionBake and their scene */
     ecs_query_t *probes;    /**< Entities with ReflectionProbe, their transform and scene */
-    ecs_vec_t scenes;       /**< box_reflect_scene_t */
-    box_render_handles_t buffers; /**< Reflection probe buffer handles */
+    box_probe_scenes_t scenes; /**< box_reflect_scene_t, the probes of each scene */
     ecs_vec_t ranks;        /**< box_reflect_rank_t, scratch of the rankings */
-    ecs_vec_t results;      /**< box_render_bake_result_t, scratch of the reported captures */
-    box_render_probe_time_t time; /**< GPU time per probe capture */
-    int32_t pending;        /**< Probes left in the scenes whose captures can progress */
-    int32_t generation;         /**< Generation of the packets the state was sent with */
     box_render_bake_t *bake; /**< State of the bake extract, looked up once */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
-    bool task;              /**< The captures left are reported, false while no scene
-                             *   progresses */
     dvec3 origin;           /**< Render origin of the extract: the probes are kept relative to
                              *   the origin of the world and sent relative to it */
 } box_render_reflect_t;
@@ -88,58 +80,37 @@ static box_reflect_scene_t* box_reflect_find(
     const box_render_reflect_t *r,
     ecs_entity_t scene)
 {
-    box_reflect_scene_t *result = NULL;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
-        if (s->scene == scene) {
-            result = s;
-            break;
-        }
-    }
-
-    return result;
+    return box_probe_scenes_find(&r->scenes, scene);
 }
 
-/** Find the probes of a scene, adding an entry when it has none.
+/** Prepare what the entry of a new scene owns.
  *
- * @param r The state
- * @param scene The scene root
- * @return The scene, valid until the next scene is added
+ * @param base The scene
  */
-static box_reflect_scene_t* box_reflect_ensure(
-    box_render_reflect_t *r,
-    ecs_entity_t scene)
+static void box_reflect_scene_init(
+    box_probe_scene_t *base)
 {
-    box_reflect_scene_t *result = box_reflect_find(r, scene);
-    if (!result) {
-        result = ecs_vec_append_t(NULL, &r->scenes, box_reflect_scene_t);
-        ecs_os_memset_t(result, 0, box_reflect_scene_t);
-        result->scene = scene;
-        result->scene_index = -1;
-        result->previous = -1;
-        ecs_vec_init_t(NULL, &result->probes, box_reflect_probe_t, 0);
-        ecs_vec_init_t(NULL, &result->slots, uint8_t, 0);
-        ecs_vec_init_t(NULL, &result->cameras, vec3, 0);
-        ecs_vec_init_t(NULL, &result->list, box_render_reflection_probe_t, 0);
-        ecs_vec_init_t(NULL, &result->sent_list, box_render_reflection_probe_t, 0);
-        ecs_map_init(&result->lookup, NULL);
-        box_bake_light_record_init(&result->record);
-    }
-
-    return result;
+    box_reflect_scene_t *s = (box_reflect_scene_t*)base;
+    s->scene_index = -1;
+    s->previous = -1;
+    ecs_vec_init_t(NULL, &s->probes, box_reflect_probe_t, 0);
+    ecs_vec_init_t(NULL, &s->slots, uint8_t, 0);
+    ecs_vec_init_t(NULL, &s->list, box_render_reflection_probe_t, 0);
+    ecs_vec_init_t(NULL, &s->sent_list, box_render_reflection_probe_t, 0);
+    ecs_map_init(&s->lookup, NULL);
+    box_bake_light_record_init(&s->record);
 }
 
 /** Free what the entry of a scene owns.
  *
- * @param s The scene
+ * @param base The scene
  */
 static void box_reflect_scene_fini(
-    box_reflect_scene_t *s)
+    box_probe_scene_t *base)
 {
+    box_reflect_scene_t *s = (box_reflect_scene_t*)base;
     ecs_vec_fini_t(NULL, &s->probes, box_reflect_probe_t);
     ecs_vec_fini_t(NULL, &s->slots, uint8_t);
-    ecs_vec_fini_t(NULL, &s->cameras, vec3);
     ecs_vec_fini_t(NULL, &s->list, box_render_reflection_probe_t);
     ecs_vec_fini_t(NULL, &s->sent_list, box_render_reflection_probe_t);
     ecs_map_fini(&s->lookup);
@@ -156,21 +127,22 @@ static void box_reflect_handle(
     box_reflect_scene_t *s)
 {
     if (!s->buffer) {
-        s->buffer = box_render_handles_take(&r->buffers);
+        s->buffer = box_render_handles_take(&r->scenes.handles);
     }
 }
 
 /** Destroy the reflection probe buffer and the cubemap array of a scene and free its handle.
  *
- * @param r The state
+ * @param handles The reflection probe buffer handles
  * @param p The packet, receives the destroy of the buffer
- * @param s The scene
+ * @param base The scene
  */
 static void box_reflect_release(
-    box_render_reflect_t *r,
+    box_render_handles_t *handles,
     box_render_packet_t *p,
-    box_reflect_scene_t *s)
+    box_probe_scene_t *base)
 {
+    box_reflect_scene_t *s = (box_reflect_scene_t*)base;
     if (s->buffer) {
         if (s->capacity) {
             box_render_packet_resource(p, BOX_RENDER_BUFFER, BOX_RENDER_DESTROY, s->buffer, 0);
@@ -182,34 +154,11 @@ static void box_reflect_release(
             s->cubes = 0;
         }
 
-        box_render_handles_release(&r->buffers, s->buffer);
+        box_render_handles_release(handles, s->buffer);
         s->buffer = 0;
         s->capacity = 0;
-        s->sent = false;
+        s->base.sent = false;
     }
-}
-
-/** Remove the entry of a scene that lost its ReflectionBake, moving the last one into its
- * place.
- *
- * @param r The state
- * @param p The packet
- * @param index Index of the scene
- */
-static void box_reflect_remove_scene(
-    box_render_reflect_t *r,
-    box_render_packet_t *p,
-    int32_t index)
-{
-    box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, index);
-    int32_t last = ecs_vec_count(&r->scenes) - 1;
-    box_reflect_release(r, p, s);
-    box_reflect_scene_fini(s);
-    if (index != last) {
-        *s = *ecs_vec_get_t(&r->scenes, box_reflect_scene_t, last);
-    }
-
-    ecs_vec_remove_last(&r->scenes);
 }
 
 /** Add a probe to a scene, without a slot.
@@ -522,7 +471,7 @@ static void box_reflect_place_scene(
     float height)
 {
     vec3 min = {0, 0, 0}, max = {0, 0, 0};
-    box_spatial_static_bounds(world, s->scene, min, max);
+    box_spatial_static_bounds(world, s->base.scene, min, max);
     s->scene_capture[0] = (min[0] + max[0]) * 0.5f;
     s->scene_capture[1] = min[1] + height;
     s->scene_capture[2] = (min[2] + max[2]) * 0.5f;
@@ -613,7 +562,7 @@ static box_reflect_rank_t* box_reflect_rank(
     const box_reflect_scene_t *s,
     bool resident)
 {
-    int32_t i, c, count = ecs_vec_count(&s->probes), cams = ecs_vec_count(&s->cameras);
+    int32_t i, c, count = ecs_vec_count(&s->probes), cams = ecs_vec_count(&s->base.cameras);
     const box_reflect_probe_t *probes = ecs_vec_first(&s->probes);
     ecs_vec_clear(&r->ranks);
     for (i = 0; i < count; i ++) {
@@ -631,7 +580,7 @@ static box_reflect_rank_t* box_reflect_rank(
         rank->distance = FLT_MAX;
         for (c = 0; c < cams; c ++) {
             float d = glm_vec3_distance2(ECS_CONST_CAST(float*, probes[i].data.center),
-                *ecs_vec_get_t(&s->cameras, vec3, c));
+                *ecs_vec_get_t(&s->base.cameras, vec3, c));
             rank->distance = glm_min(rank->distance, d);
         }
     }
@@ -756,10 +705,10 @@ static void box_reflect_send(
             BOX_RENDER_CREATE, s->buffer, sizeof(box_render_buffer_desc_t));
         desc->size = s->capacity * (uint64_t)sizeof(box_render_reflection_probe_t);
         desc->usage = BOX_RENDER_BUFFER_STORAGE;
-        s->sent = false;
+        s->base.sent = false;
     }
 
-    if (s->sent && count == ecs_vec_count(&s->sent_list) &&
+    if (s->base.sent && count == ecs_vec_count(&s->sent_list) &&
         !ecs_os_memcmp(ecs_vec_first(&s->list), ecs_vec_first(&s->sent_list), (ecs_size_t)size))
     {
         goto done;
@@ -769,7 +718,7 @@ static void box_reflect_send(
         (ecs_size_t)size);
     ecs_vec_set_count_t(NULL, &s->sent_list, box_render_reflection_probe_t, count);
     ecs_os_memcpy(ecs_vec_first(&s->sent_list), ecs_vec_first(&s->list), (ecs_size_t)size);
-    s->sent = true;
+    s->base.sent = true;
 done:
     return;
 }
@@ -784,18 +733,15 @@ static void box_reflect_status(
     ecs_iter_t *it,
     const box_reflect_scene_t *s)
 {
-    const ReflectionBakeStatus *status = s->entity && ecs_is_alive(it->world, s->entity)
-        ? ecs_get(it->world, s->entity, ReflectionBakeStatus)
-        : NULL;
+    const ReflectionBakeStatus *status = box_probe_scene_status(it->world, &s->base,
+        ecs_id(ReflectionBakeStatus));
     int32_t probes = ecs_vec_count(&s->probes), captured = s->captured;
-    bool converged = !s->error && captured == s->resident;
+    bool converged = !s->base.error && captured == s->resident;
     if (!status) {
         goto done;
     }
 
-    bool same_error = s->error
-        ? status->error && !strcmp(status->error, s->error)
-        : !status->error;
+    bool same_error = box_probe_scene_error_same(&s->base, status->error);
     if (status->probes != probes || status->resident != s->resident ||
         status->captured != captured || status->converged != converged || !same_error)
     {
@@ -804,8 +750,8 @@ static void box_reflect_status(
         value.resident = s->resident;
         value.captured = captured;
         value.converged = converged;
-        value.error = ECS_CONST_CAST(char*, s->error);
-        ecs_set_ptr(it->stage, s->entity, ReflectionBakeStatus, &value);
+        value.error = ECS_CONST_CAST(char*, s->base.error);
+        ecs_set_ptr(it->stage, s->base.entity, ReflectionBakeStatus, &value);
     }
 
 done:
@@ -825,14 +771,11 @@ static void box_reflect_bakes(
     box_render_packet_t *p)
 {
     int32_t i;
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
-        s->seen = false;
-        s->viewed = false;
+    for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
+        box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
         box_dvec3_copy(r->origin, s->origin);
         s->volume = 0;
         s->volume_buffer = 0;
-        ecs_vec_clear(&s->cameras);
     }
 
     ecs_iter_t qit = ecs_query_iter(world, r->bakes);
@@ -841,35 +784,28 @@ static void box_reflect_bakes(
         int32_t row;
         for (row = 0; row < qit.count; row ++) {
             const ReflectionBake *bake = &bakes[row];
-            box_reflect_scene_t *s = box_reflect_ensure(r, box_view_scene_field(&qit, 1, row));
-            if (s->seen) {
+            box_reflect_scene_t *s = box_probe_scenes_take(&r->scenes,
+                box_view_scene_field(&qit, 1, row), qit.entities[row]);
+            if (!s) {
                 continue;
             }
 
-            s->seen = true;
-            s->entity = qit.entities[row];
-            s->error = bake->resolution < BOX_REFLECT_RESOLUTION_MIN ||
+            s->base.error = bake->resolution < BOX_REFLECT_RESOLUTION_MIN ||
                 bake->resolution > BOX_REFLECT_RESOLUTION_MAX
                 ? BOX_REFLECT_RESOLUTION_ERROR
                 : NULL;
             s->resolution = bake->resolution;
-            s->budget_ms = bake->budget_ms;
+            s->base.budget_ms = bake->budget_ms;
             s->threshold.light = bake->light_threshold;
             s->threshold.color = bake->color_threshold;
-            s->env_handle = bake->environment
-                ? box_render_environment_handle(world, bake->environment)
-                : 0;
-            s->env_content = s->env_handle
-                ? box_render_environment_captured(world, bake->environment)
-                : 0;
-            s->env_handle = s->env_content ? s->env_handle : 0;
-            uint64_t revision = box_spatial_static_revision(world, s->scene);
+            box_probe_scene_environment(world, &s->base, bake->environment);
+            uint64_t revision = box_spatial_static_revision(world, s->base.scene);
             bool changed = !s->bounded || revision != s->revision;
             s->revision = revision;
             if (changed) {
                 glm_vec3_zero(s->min);
                 glm_vec3_zero(s->max);
-                box_spatial_static_bounds(world, s->scene, s->min, s->max);
+                box_spatial_static_bounds(world, s->base.scene, s->min, s->max);
                 s->bounded = true;
             }
 
@@ -882,7 +818,7 @@ static void box_reflect_bakes(
             }
 
             vec3 focus;
-            if (bake->follow_focus && box_reflect_focus(world, s->scene, focus)) {
+            if (bake->follow_focus && box_reflect_focus(world, s->base.scene, focus)) {
                 s->follow = true;
                 box_reflect_place_focus(s, focus, bake->scene_probe_height,
                     bake->follow_distance);
@@ -908,11 +844,7 @@ static void box_reflect_bakes(
         }
     }
 
-    for (i = ecs_vec_count(&r->scenes) - 1; i >= 0; i --) {
-        if (!ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i)->seen) {
-            box_reflect_remove_scene(r, p, i);
-        }
-    }
+    box_probe_scenes_sweep(&r->scenes, p);
 }
 
 /** Take the ReflectionProbe of every entity in a scene with ReflectionBake, queueing the
@@ -952,50 +884,41 @@ static void box_reflect_probes(
 }
 
 /** Collect the cameras of the views of every scene, the lights of the first one and the probe
- * volume buffer they show, or point the lit views that sample reflections at the reflection
- * probe buffer of their scene.
+ * volume buffer they show.
  *
- * @param world The world
  * @param r The state
  * @param p The packet
- * @param cameras Collect the cameras, else point the views at the buffers
+ */
+static void box_reflect_cameras(
+    box_render_reflect_t *r,
+    box_render_packet_t *p)
+{
+    int32_t i, count = ecs_vec_count(&p->views);
+    box_probe_scenes_views(&r->scenes, p);
+    for (i = 0; i < count; i ++) {
+        const box_render_view_t *rv = ecs_vec_get_t(&p->views, box_render_view_t, i);
+        box_reflect_scene_t *s = box_reflect_find(r, rv->scene);
+        if (s && !s->volume && rv->volume) {
+            s->volume = rv->volume;
+            s->volume_buffer = rv->volume_buffer;
+        }
+    }
+}
+
+/** Point the lit views that sample reflections at the reflection probe buffer of their scene.
+ *
+ * @param r The state
+ * @param p The packet
  */
 static void box_reflect_views(
-    const ecs_world_t *world,
     const box_render_reflect_t *r,
-    box_render_packet_t *p,
-    bool cameras)
+    box_render_packet_t *p)
 {
     int32_t i, count = ecs_vec_count(&p->views);
     for (i = 0; i < count; i ++) {
         box_render_view_t *rv = ecs_vec_get_t(&p->views, box_render_view_t, i);
-        box_reflect_scene_t *s = box_reflect_find(r, rv->scene);
-        if (!s) {
-            continue;
-        }
-
-        if (cameras) {
-            float *camera = *ecs_vec_append_t(NULL, &s->cameras, vec3);
-            int32_t k;
-            for (k = 0; k < 3; k ++) {
-                camera[k] = (float)((double)box_render_view_cull_transform(rv)[3][k] +
-                    p->origin[k]);
-            }
-
-            if (!s->viewed) {
-                s->lights = rv->lights;
-                s->viewed = true;
-            }
-
-            if (!s->volume && rv->volume) {
-                s->volume = rv->volume;
-                s->volume_buffer = rv->volume_buffer;
-            }
-
-            continue;
-        }
-
-        if (s->sent && ecs_vec_count(&s->list) && rv->lights.enabled &&
+        const box_reflect_scene_t *s = box_reflect_find(r, rv->scene);
+        if (s && s->base.sent && ecs_vec_count(&s->list) && rv->lights.enabled &&
             (rv->features & BOX_RENDER_FEATURE_REFLECTIONS))
         {
             const box_render_reflection_probe_t *last = ecs_vec_last_t(
@@ -1040,8 +963,8 @@ static void box_reflect_uncapture(
     }
 
     box_reflect_drop_previous(s);
-    s->relit = false;
-    s->settled = false;
+    s->base.relit = false;
+    s->base.settled = false;
 }
 
 /** Make the cubemap array of a scene hold the slots in use at its resolution: a power of two
@@ -1067,7 +990,7 @@ static void box_reflect_texture(
 
     used = used ? glm_max(used, s->previous + 1) : 0;
 
-    if (used && !s->error) {
+    if (used && !s->base.error) {
         cubes = BOX_REFLECT_MIN_CAPACITY;
         while (cubes < (uint32_t)used) {
             cubes *= 2;
@@ -1136,12 +1059,13 @@ static void box_reflect_captured(
     box_render_reflect_t *r)
 {
     int32_t i, j;
-    box_render_gpu_reflect_captured(world, &r->results);
-    for (i = 0; i < ecs_vec_count(&r->results); i ++) {
+    ecs_vec_t *results = &r->scenes.results;
+    box_render_gpu_reflect_captured(world, results);
+    for (i = 0; i < ecs_vec_count(results); i ++) {
         const box_render_bake_result_t *res = ecs_vec_get_t(
-            &r->results, box_render_bake_result_t, i);
-        for (j = 0; j < ecs_vec_count(&r->scenes); j ++) {
-            box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, j);
+            results, box_render_bake_result_t, i);
+        for (j = 0; j < box_probe_scenes_count(&r->scenes); j ++) {
+            box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, j);
             box_reflect_probe_t *probe = s->buffer == res->volume && s->cubes
                 ? box_reflect_flight(s, res->probe, res->generation)
                 : NULL;
@@ -1209,7 +1133,7 @@ static void box_reflect_mark_light(
     }
 
     if (!l || !(l->range > 0)) {
-        s->relit = true;
+        s->base.relit = true;
     }
 }
 
@@ -1231,13 +1155,13 @@ static void box_reflect_invalidate(
     box_reflect_scene_t *s)
 {
     const box_render_bake_t *b = r->bake;
-    const box_bake_volume_t *v = b ? box_bake_find(b, s->scene) : NULL;
+    const box_bake_volume_t *v = b ? box_bake_find(b, s->base.scene) : NULL;
     uint32_t handle = v ? v->handle : 0;
     int32_t i, j, switches = v ? v->switches : 0;
     for (i = 0; b && i < ecs_vec_count(&b->regions); i ++) {
         const box_bake_region_t *region = ecs_vec_get_t(&b->regions, box_bake_region_t, i);
         vec3 center, half;
-        if (region->scene != s->scene) {
+        if (region->scene != s->base.scene) {
             continue;
         }
 
@@ -1255,33 +1179,33 @@ static void box_reflect_invalidate(
         }
     }
 
-    if (s->viewed) {
+    if (s->base.viewed) {
         box_bake_light_set_t lights;
-        box_bake_view_lights(r->lights_state, s->scene, &lights);
-        box_bake_lights_compare(&r->light_map, &s->record, &s->lights, &lights, true,
+        box_bake_view_lights(r->lights_state, s->base.scene, &lights);
+        box_bake_lights_compare(&r->light_map, &s->record, &s->base.view, &lights, true,
             &s->threshold, box_reflect_mark_light, s);
     }
 
     if (s->bake_known && (handle != s->bake_handle || switches != s->bake_switches)) {
         box_reflect_queue_all(s);
-        s->relit |= s->bake_settled;
+        s->base.relit |= s->bake_settled;
     }
 
-    if (s->env_known && (s->env_handle != s->env_was_handle ||
-        (s->env_content != s->env_was_content && !s->record.held)))
+    if (s->env_known && (s->base.env_handle != s->env_was_handle ||
+        (s->base.env_content != s->env_was_content && !s->record.held)))
     {
         box_reflect_queue_all(s);
-        s->relit = true;
+        s->base.relit = true;
     }
 
     s->env_known = true;
-    s->env_was_handle = s->env_handle;
-    s->env_was_content = s->env_content;
+    s->env_was_handle = s->base.env_handle;
+    s->env_was_content = s->base.env_content;
 
     s->bake_known = true;
     s->bake_handle = handle;
     s->bake_switches = switches;
-    s->bake_settled = !v || v->settled || !v->compute;
+    s->bake_settled = !v || v->base.settled || !v->compute;
 }
 
 /** Order probes for their captures: the scene probe first, then nearer to the cameras of the
@@ -1302,25 +1226,6 @@ static int box_reflect_capture_cmp(
     }
 
     return result ? result : (ra->entity > rb->entity) - (ra->entity < rb->entity);
-}
-
-/** Get the probes a scene captures in a frame of its budget.
- *
- * @param r The state
- * @param s The scene
- * @return Probes of the budget at the GPU time per probe, at least one
- */
-static int32_t box_reflect_budget(
-    const box_render_reflect_t *r,
-    const box_reflect_scene_t *s)
-{
-    float probes = floorf(s->budget_ms / r->time.ms);
-    int32_t result = BOX_REFLECT_FRAME_MAX;
-    if (probes < (float)BOX_REFLECT_FRAME_MAX) {
-        result = probes < 1.0f ? 1 : (int32_t)probes;
-    }
-
-    return result;
 }
 
 /** Add the captures of the next resident probes of a scene that wait for one to the packet,
@@ -1348,7 +1253,9 @@ static void box_reflect_schedule(
         }
     }
 
-    count = headless ? n : glm_min(n, box_reflect_budget(r, s));
+    count = headless
+        ? n
+        : glm_min(n, box_probe_scene_budget(&r->scenes, &s->base, BOX_REFLECT_FRAME_MAX));
     if (!count) {
         goto done;
     }
@@ -1360,13 +1267,13 @@ static void box_reflect_schedule(
     box_render_packet_use(p, BOX_RENDER_SHADER_BAKE);
     batch->texture = s->buffer;
     batch->ticket = s->ticket;
-    batch->scene = s->scene;
+    batch->scene = s->base.scene;
     batch->size = s->resolution;
-    batch->lights = s->lights;
+    batch->lights = s->base.view;
     batch->lights.enabled = true;
     batch->volume = s->volume;
     batch->volume_buffer = s->volume_buffer;
-    batch->environment = s->env_handle;
+    batch->environment = s->base.env_handle;
     for (i = 0; i < 3; i ++) {
         batch->bounds_min[i] = (float)((double)s->min[i] - r->origin[i]);
         batch->bounds_max[i] = (float)((double)s->max[i] - r->origin[i]);
@@ -1387,21 +1294,6 @@ static void box_reflect_schedule(
 
 done:
     return;
-}
-
-/** Take the GPU time of the captures the backend measured into the time per probe.
- *
- * @param world The world
- * @param r The state
- */
-static void box_reflect_timing(
-    ecs_world_t *world,
-    box_render_reflect_t *r)
-{
-    box_render_bake_timing_t timing;
-    if (box_render_gpu_reflect_timing(world, &timing)) {
-        box_render_probe_time_measure(&r->time, &timing);
-    }
 }
 
 /** Make the cubemap array of a scene hold its resident probes and capture the next ones.
@@ -1425,20 +1317,23 @@ static void box_reflect_progress(
 {
     box_reflect_texture(r, p, s, capacity);
     box_reflect_requeue(s, status ? status->rendered : 0);
-    bool progress = gpu && s->cubes && !s->error && s->budget_ms > 0 && s->viewed;
+    bool progress = gpu && s->cubes && !s->base.error && s->base.budget_ms > 0 &&
+        s->base.viewed;
     if (progress && s->bake_settled) {
-        s->settled |= s->captured == s->resident || (s->relit && s->landed == s->resident);
+        s->base.settled |= s->captured == s->resident ||
+            (s->base.relit && s->landed == s->resident);
     }
 
-    s->pending = progress && s->captured < s->resident;
-    if (s->pending) {
+    s->base.pending = progress && s->captured < s->resident;
+    if (s->base.pending) {
         box_reflect_schedule(r, p, s, headless, (status ? status->submitted : 0) + 1);
-        r->pending += s->settled ? 0 : s->resident - s->captured;
+        r->scenes.pending += s->base.settled ? 0 : s->resident - s->captured;
     }
 }
 
 /** Report the captures left of the scenes that progress as BOX_TASK_REFLECTIONS, not
- * blocking: the resident probes and those captured.
+ * blocking: the resident probes and those captured. Once no scene progresses the report shows
+ * its total done for one frame and ends.
  *
  * @param world The world
  * @param r The state
@@ -1449,22 +1344,16 @@ static void box_reflect_report(
 {
     int32_t i, done = 0, total = 0;
     bool busy = false;
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        const box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
-        if (s->pending) {
+    for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
+        const box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
+        if (s->base.pending) {
             done += s->captured;
             total += s->resident;
             busy = true;
         }
     }
 
-    if (busy) {
-        box_task_report(world, BOX_TASK_REFLECTIONS, false, done, total);
-    } else if (r->task) {
-        box_task_report(world, BOX_TASK_REFLECTIONS, false, 0, BOX_TASK_END);
-    }
-
-    r->task = busy;
+    box_probe_scenes_report(world, &r->scenes, BOX_TASK_REFLECTIONS, busy, done, total);
 }
 
 /** Keep the probes of every scene with ReflectionBake, give them slots, upload them and
@@ -1483,19 +1372,17 @@ static void BoxRenderExtractReflect(
     box_render_gpu_device_t device;
     bool gpu = box_render_gpu_device(world, &device) && !device.failed;
     int32_t i, j, capacity = box_reflect_capacity(world);
-    if (p->generation != r->generation) {
-        r->generation = p->generation;
-        for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-            box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
-            s->sent = false;
+    if (box_probe_scenes_begin(&r->scenes, p)) {
+        for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
+            box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
             s->capacity = 0;
             s->cubes = 0;
             box_reflect_uncapture(s);
         }
     }
 
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
+    for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
+        box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
         for (j = 0; j < ecs_vec_count(&s->probes); j ++) {
             ecs_vec_get_t(&s->probes, box_reflect_probe_t, j)->seen = false;
         }
@@ -1512,16 +1399,16 @@ static void BoxRenderExtractReflect(
     box_dvec3_copy(p->origin, r->origin);
     box_reflect_bakes(world, r, p);
     if (r->bake) {
-        r->bake->reflecting = ecs_vec_count(&r->scenes) != 0;
+        r->bake->reflecting = box_probe_scenes_count(&r->scenes) != 0;
     }
 
     box_reflect_probes(world, r);
-    box_reflect_views(world, r, p, true);
-    box_reflect_timing(world, r);
+    box_reflect_cameras(r, p);
+    box_probe_scenes_timing(&r->scenes, world, box_render_gpu_reflect_timing);
     box_reflect_captured(world, r);
-    r->pending = 0;
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        box_reflect_scene_t *s = ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i);
+    r->scenes.pending = 0;
+    for (i = 0; i < box_probe_scenes_count(&r->scenes); i ++) {
+        box_reflect_scene_t *s = box_probe_scenes_get(&r->scenes, i);
         box_reflect_prune(s);
         box_reflect_assign(r, s, capacity);
         box_reflect_invalidate(r, s);
@@ -1533,7 +1420,7 @@ static void BoxRenderExtractReflect(
     }
 
     box_reflect_report(world, r);
-    box_reflect_views(world, r, p, false);
+    box_reflect_views(r, p);
 }
 
 /** Free the state of the reflection probe extract.
@@ -1544,15 +1431,8 @@ static void box_reflect_free(
     void *ctx)
 {
     box_render_reflect_t *r = ctx;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&r->scenes); i ++) {
-        box_reflect_scene_fini(ecs_vec_get_t(&r->scenes, box_reflect_scene_t, i));
-    }
-
-    ecs_vec_fini_t(NULL, &r->scenes, box_reflect_scene_t);
-    box_render_handles_fini(&r->buffers);
+    box_probe_scenes_fini(&r->scenes);
     ecs_vec_fini_t(NULL, &r->ranks, box_reflect_rank_t);
-    ecs_vec_fini_t(NULL, &r->results, box_render_bake_result_t);
     ecs_map_fini(&r->light_map);
     ecs_os_free(r);
 }
@@ -1600,12 +1480,15 @@ void box_render_reflect_init(
     ecs_world_t *world)
 {
     box_render_reflect_t *r = ecs_os_calloc_t(box_render_reflect_t);
-    ecs_vec_init_t(NULL, &r->scenes, box_reflect_scene_t, 0);
-    box_render_handles_init(&r->buffers, BOX_RENDER_BUFFER_REFLECT_FIRST);
+    box_probe_scenes_init(&r->scenes, &(box_probe_scenes_desc_t){
+        .size = ECS_SIZEOF(box_reflect_scene_t),
+        .first_handle = BOX_RENDER_BUFFER_REFLECT_FIRST,
+        .init = box_reflect_scene_init,
+        .fini = box_reflect_scene_fini,
+        .release = box_reflect_release
+    });
     ecs_vec_init_t(NULL, &r->ranks, box_reflect_rank_t, 0);
-    ecs_vec_init_t(NULL, &r->results, box_render_bake_result_t, 0);
     ecs_map_init(&r->light_map, NULL);
-    r->time.ms = BOX_RENDER_PROBE_MS;
     r->bakes = box_reflect_query(world, ecs_id(ReflectionBake), false, "ReflectionBakes");
     r->probes = box_reflect_query(world, ecs_id(ReflectionProbe), true, "ReflectionProbes");
 
@@ -1658,7 +1541,7 @@ int32_t box_render_reflect_pending(
 {
     const box_render_reflect_t *r = box_reflect_state(world);
 
-    return r ? r->pending : 0;
+    return r ? r->scenes.pending : 0;
 }
 
 int32_t box_render_reflect_queue(

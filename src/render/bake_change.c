@@ -240,7 +240,7 @@ done:
 static bool box_bake_recording(
     const box_render_bake_t *b)
 {
-    return ecs_vec_count(&b->volumes) || b->reflecting;
+    return box_probe_scenes_count(&b->volumes) || b->reflecting;
 }
 
 /** Remember a shape that changed with the bounds it had, which the spatial index still holds
@@ -557,7 +557,7 @@ static void box_bake_region(
 {
     box_bake_volume_t *v = box_bake_find(b, scene);
     vec3 lo, hi;
-    if (!v || !v->sent || !v->probes || v->fresh) {
+    if (!v || !v->base.sent || !v->probes || v->fresh) {
         goto done;
     }
 
@@ -684,8 +684,8 @@ void box_bake_changes(
     }
 
     ecs_vec_clear(&b->changes);
-    for (i = 0; ecs_vec_count(&b->regions) && i < ecs_vec_count(&b->volumes); i ++) {
-        box_bake_volume_t *v = ecs_vec_get_t(&b->volumes, box_bake_volume_t, i);
+    for (i = 0; ecs_vec_count(&b->regions) && i < box_probe_scenes_count(&b->volumes); i ++) {
+        box_bake_volume_t *v = box_probe_scenes_get(&b->volumes, i);
         int32_t words = ecs_vec_count(&v->valid);
         ecs_vec_set_count_t(NULL, &v->checked, uint32_t, words);
         if (words) {
@@ -693,7 +693,7 @@ void box_bake_changes(
         }
     }
 
-    for (i = 0; ecs_vec_count(&b->volumes) && i < ecs_vec_count(&b->regions); i ++) {
+    for (i = 0; box_probe_scenes_count(&b->volumes) && i < ecs_vec_count(&b->regions); i ++) {
         const box_bake_region_t *r = ecs_vec_get_t(&b->regions, box_bake_region_t, i);
         box_bake_region(world, b, r->scene, r->min, r->max, r->geometry);
     }
@@ -716,7 +716,7 @@ static void box_bake_mark_light(
     vec3 lo, hi;
     if (!l || !(l->range > 0)) {
         box_bake_mark_all(v);
-        v->relit = true;
+        v->base.relit = true;
     } else {
         glm_vec3_subs(ECS_CONST_CAST(float*, l->position), l->range, lo);
         glm_vec3_adds(ECS_CONST_CAST(float*, l->position), l->range, hi);
@@ -1007,7 +1007,7 @@ void box_bake_lights(
 {
     const box_bake_lights_t *l = &v->lights;
     box_bake_light_set_t now = { l->count, l->lights, l->entities, l->modes };
-    if (v->viewed && v->sent && v->probes) {
+    if (v->base.viewed && v->base.sent && v->probes) {
         box_bake_lights_compare(&b->light_map, &v->known, &l->first, &now, false,
             &v->threshold, box_bake_mark_light, v);
     }

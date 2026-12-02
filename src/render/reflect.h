@@ -25,13 +25,10 @@ typedef struct box_reflect_probe_t {
 
 /** The probes of one scene with ReflectionBake */
 typedef struct box_reflect_scene_t {
-    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
+    box_probe_scene_t base; /**< The scene, with ReflectionBake as its entity */
     dvec3 origin;           /**< Render origin of the extract, which the lights are relative to;
                              *   the points of the scene are relative to the origin of the world */
-    ecs_entity_t entity;    /**< Entity with the ReflectionBake of the scene */
-    bool seen;              /**< A ReflectionBake of the scene exists in this frame */
     bool placed;            /**< The scene probe was placed at least once */
-    bool sent;              /**< The backend has the buffer with the probes of sent */
     float height;           /**< ReflectionBake.scene_probe_height the scene probe was placed at */
     vec3 scene_capture;     /**< Capture point of the scene probe */
     bool follow;            /**< The scene probe follows a focus of the scene in this frame */
@@ -48,14 +45,11 @@ typedef struct box_reflect_scene_t {
     int32_t scene_index;    /**< Index of the scene probe in probes, -1 for none */
     ecs_vec_t slots;        /**< uint8_t per slot, 1 while a probe has it */
     int32_t resident;       /**< Probes with a slot */
-    ecs_vec_t cameras;      /**< vec3, cameras of the views of the scene in this frame */
     ecs_vec_t list;         /**< box_render_reflection_probe_t, resident probes in blend order */
     ecs_vec_t sent_list;    /**< box_render_reflection_probe_t the backend has */
     uint32_t buffer;        /**< Handle of the reflection probe buffer, 0 for none */
     uint32_t capacity;      /**< Probes the buffer holds, 0 while the backend lacks it */
-    const char *error;      /**< Why the scene captures nothing, NULL for none */
     int32_t resolution;     /**< ReflectionBake.resolution of this frame */
-    float budget_ms;        /**< ReflectionBake.budget_ms of this frame */
     uint32_t cubes;         /**< Slots of the cubemap array the backend has, 0 for none */
     int32_t made;           /**< Resolution of that cubemap array */
     uint32_t ticket;        /**< Ticket of the next capture */
@@ -63,19 +57,11 @@ typedef struct box_reflect_scene_t {
     bool bounded;           /**< The static bounds were taken at least once */
     uint64_t revision;      /**< Static revision of the spatial index of the scene the
                              *   bounds were taken at, see box_spatial_static_revision */
-    bool viewed;            /**< A view of the scene is in the packet of this frame */
-    bool pending;           /**< The captures can progress and a resident probe is uncaptured */
     vec3 min;               /**< Minimum corner of the static bounds of the scene */
     vec3 max;               /**< Maximum corner of the static bounds of the scene */
-    box_render_view_lights_t lights; /**< Lights of the first view of the scene in this frame */
     uint32_t volume;        /**< Probe volume a view of the scene samples, 0 for none */
     uint32_t volume_buffer; /**< Probe buffer of that volume the views show */
     box_bake_light_record_t record; /**< Lights of the views when the scene was last viewed */
-    uint32_t env_handle;    /**< Cubemap of ReflectionBake.environment the captures see where
-                             *   nothing covers them, 0 for the hemisphere while it has no
-                             *   content */
-    int32_t env_content;    /**< EnvironmentStatus.version that cubemap holds, of its last
-                             *   content that did more than move, 0 without one */
     bool env_known;         /**< env_was_handle and env_was_content hold those of a frame */
     uint32_t env_was_handle; /**< env_handle when the probes were last invalidated */
     int32_t env_was_content; /**< env_content when the probes were last invalidated */
@@ -86,11 +72,6 @@ typedef struct box_reflect_scene_t {
                              *   has none */
     box_bake_threshold_t threshold; /**< Thresholds of the ReflectionBake of this frame */
     int32_t landed;         /**< Resident probes with a capture, current or not */
-    bool relit;             /**< A directional light, the ambient, the environment or a settled
-                             *   light bake queued every probe since the captures were dropped */
-    bool settled;           /**< The captures converged once since they were dropped, or every
-                             *   resident probe has one with only a relight queued; PerfRun
-                             *   waits no more */
 } box_reflect_scene_t;
 
 /** Free the slot of the previous capture of the scene probe when it has one.

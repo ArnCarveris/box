@@ -7,7 +7,7 @@
 #ifndef BOX_RENDER_BAKE_H
 #define BOX_RENDER_BAKE_H
 
-#include "render.h"
+#include "probe_scenes.h"
 #include "../geometry/mesh_cache.h"
 
 /** Bounces a bake may have at most, as the range of Godot's LightmapGI */
@@ -80,29 +80,6 @@ typedef void (*box_bake_light_mark_t)(
     void *ctx,
     const box_render_light_t *light);
 
-/** Weight of a new measurement in the GPU time per probe capture */
-#define BOX_RENDER_PROBE_SMOOTHING (0.5f)
-
-/** GPU milliseconds per probe capture assumed until the backend measured one */
-#define BOX_RENDER_PROBE_MS (1.0f)
-
-/** The GPU time per probe capture of the bake or the reflection extract, which sizes the
- * captures a frame budget holds */
-typedef struct box_render_probe_time_t {
-    float ms;               /**< GPU milliseconds per probe capture */
-    bool measured;          /**< ms comes from a measurement */
-} box_render_probe_time_t;
-
-/** Take the GPU time of the captures the backend measured into the time per probe capture,
- * smoothed by BOX_RENDER_PROBE_SMOOTHING once it was measured.
- *
- * @param t The time per probe capture
- * @param timing The measurement, ignored without probes
- */
-void box_render_probe_time_measure(
-    box_render_probe_time_t *t,
-    const box_render_bake_timing_t *timing);
-
 /** A probe waiting for its capture and its squared distance to the nearest camera */
 typedef struct box_bake_pick_t {
     float distance;         /**< Squared distance to the nearest camera of the scene */
@@ -133,8 +110,7 @@ typedef struct box_bake_grid_t {
 
 /** The volume of one scene with LightBake */
 typedef struct box_bake_volume_t {
-    ecs_entity_t scene;     /**< Scene root, 0 for the default scene */
-    ecs_entity_t entity;    /**< Entity with the LightBake of the scene */
+    box_probe_scene_t base; /**< The scene of the volume, with LightBake as its entity */
     uint32_t handle;        /**< Volume handle, 0 while the grid has no probes */
     int32_t probes;         /**< Probes of the grid */
     box_bake_grid_t grid;   /**< The grid the backend has */
@@ -143,12 +119,7 @@ typedef struct box_bake_volume_t {
     bool placed;            /**< The grid was placed at least once */
     uint64_t revision;      /**< Static revision of the spatial index of the scene the grid
                              *   was placed at, see box_spatial_static_revision */
-    bool seen;              /**< A LightBake of the scene exists in this frame */
-    bool sent;              /**< The backend has the volume with this grid */
-    bool viewed;            /**< A view of the scene is in the packet of this frame */
     bool converged;         /**< The backend reported every pass of every valid probe */
-    bool pending;           /**< The bake can progress this frame, computes and has not
-                             *   converged */
     bool resort;            /**< The queue is sorted again before the next probes are taken */
     bool debug_warned;      /**< A view with ViewDebug.light_probes was warned that the grid has
                              *   more than BOX_RENDER_DEBUG_PROBES_MAX probes */
@@ -157,10 +128,6 @@ typedef struct box_bake_volume_t {
                              *   whose static bounds keep changing, was logged */
     float sh[BOX_RENDER_SH_COEFFICIENTS][4]; /**< Irradiance the probes are filled with */
     ecs_entity_t environment; /**< LightBake.environment of this frame */
-    uint32_t env_handle;    /**< Cubemap of that source the captures see where nothing covers
-                             *   them, 0 for the hemisphere while it has no content */
-    int32_t env_content;    /**< EnvironmentStatus.version that cubemap holds, of its last
-                             *   content that did more than move, 0 without one */
     uint32_t filled_env;    /**< env_handle the probes were filled with, or rebaked for */
     int32_t filled_content; /**< env_content the probes were filled with, or rebaked for */
     float ambient[BOX_RENDER_SH_COEFFICIENTS][4]; /**< Irradiance of the views of this frame */
@@ -169,16 +136,13 @@ typedef struct box_bake_volume_t {
     ecs_vec_t queue;        /**< uint32_t, probes waiting for capture, the nearest last */
     ecs_vec_t flight;       /**< box_bake_flight_t, probes in packets not reported captured */
     ecs_vec_t done;         /**< uint8_t, passes the backend reported for every probe */
-    ecs_vec_t cameras;      /**< vec3, cameras of the views of the scene in this frame */
     ecs_vec_t sorted;       /**< vec3, cameras the queue was sorted for */
     box_bake_lights_t lights; /**< Lights of the captures in this frame, with the ambient of
                                *   the first view of the scene */
     vec3 min;               /**< Minimum corner of the static bounds of the grid */
     vec3 max;               /**< Maximum corner of the static bounds of the grid */
     int32_t capture_size;   /**< LightBake.capture_size of this frame */
-    float budget_ms;        /**< LightBake.budget_ms of this frame */
     bool compute;           /**< LightBake.compute of this frame: new captures are scheduled */
-    float credit;           /**< Share of a probe the budget of the last frame left */
     int32_t bounces;        /**< LightBake.bounces of this frame */
     uint32_t generation;    /**< Number of the bake, so captures of an earlier one are ignored */
     int32_t passes;         /**< Passes of the bake, one more than its bounces */
@@ -202,27 +166,18 @@ typedef struct box_bake_volume_t {
     ecs_vec_t shown;        /**< uint32_t, the validity mask views sample with */
     box_bake_light_record_t known; /**< Lights of the captures in the last frame */
     box_bake_threshold_t threshold; /**< Thresholds of the LightBake of this frame */
-    bool relit;             /**< A directional light, the ambient or the environment queued
-                             *   every probe since the volume was filled */
-    bool settled;           /**< The bake converged once since the volume was filled, or
-                             *   completed with only a relight queued; PerfRun waits no more */
     int32_t switches;       /**< Times the views switched to a pass of a bake or a bake
                              *   converged, which changes the light reflections capture */
-    const char *error;      /**< Why the volume bakes nothing, NULL for none */
 } box_bake_volume_t;
 
 /** Main thread state of the bake extract */
 typedef struct box_render_bake_t {
     ecs_query_t *bakes;     /**< Entities with LightBake and their scene */
+    box_probe_scenes_t volumes; /**< box_bake_volume_t, the volume of each scene */
     ecs_query_t *blends;    /**< Shapes with a TextureBlend, owned or inherited, whose layers
                              *   a change of a layer entity reaches */
-    ecs_vec_t volumes;      /**< box_bake_volume_t */
-    box_render_handles_t handles; /**< Volume handles */
     ecs_vec_t hits;         /**< ecs_entity_t, scratch of the overlap queries */
     ecs_vec_t picks;        /**< box_bake_pick_t, scratch of the choice of the next probes */
-    ecs_vec_t captured;     /**< box_render_bake_result_t, scratch of the reported captures */
-    box_render_probe_time_t time; /**< GPU time per probe capture */
-    int32_t pending;        /**< Probes left in the volumes that can progress */
     ecs_vec_t changes;      /**< box_bake_change_t, shapes changed since the last extract */
     ecs_vec_t layered;      /**< ecs_entity_t, entities whose PbrTextures or TextureTransform
                              *   changed since the last extract, which TextureBlends may use */
@@ -236,11 +191,6 @@ typedef struct box_render_bake_t {
                              *   volumes are sent relative to it */
     const void *lights_state; /**< State of the light extract, looked up once */
     ecs_map_t light_map;    /**< Light entity to its index in a light record, scratch */
-    int32_t generation;         /**< Generation of the packets the state was sent with */
-    bool task;              /**< The probes left are reported, false while no volume
-                             *   progresses */
-    int32_t task_total;     /**< Total of the report at the last frame */
-    bool task_finished;     /**< The report shows its total done and ends at the next frame */
 } box_render_bake_t;
 
 /** Singleton that owns the state of the bake extract */
