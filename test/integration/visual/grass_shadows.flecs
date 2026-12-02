@@ -12,7 +12,8 @@ using box.grass
 // toward the shadow distance of the Grass (20 m) they fade into the darkened roots of the blades
 // without an edge.
 //
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 $ {
   Wind: {direction: {1, 0}, speed: 6, gust: 0.5, gust_scale: 6}
 }

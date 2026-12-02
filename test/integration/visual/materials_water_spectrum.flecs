@@ -18,7 +18,8 @@ $ {
 // the sun at the same sea, darker, its waves shaded by the sky. Each half is its own scene with
 // its own sea, which covers only its half of the image (the line below the camera runs down the
 // middle), so the two views share the image.
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 toward {
   Scene: {shader_features: {Extended: {water: true}}}
   AmbientLight: {sky: {120, 140, 180}, ground: {40, 46, 52}, intensity: 0.4}

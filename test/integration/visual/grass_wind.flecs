@@ -11,7 +11,8 @@ using box.grass
 // the blades over in bands that roll along the wind, the blades in a gust show their lighter
 // faces, and a row of red poles with WindSway leans with the grass at their feet.
 //
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 $ {
   Scene: {shader_features: {Extended: {wind: true}}}
   Wind: {direction: {1, 0}, speed: 9, gust: 0.6, gust_scale: 6}

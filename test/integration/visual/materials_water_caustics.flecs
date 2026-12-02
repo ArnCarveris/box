@@ -17,7 +17,8 @@ $ {
 // wooden footbridge across the pool casts its shadow on the floor, where the caustics stop. A
 // slow WaterFlow along +x carries the pattern; a generated normal map scrolled by texture.Scroll
 // ripples the surface.
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 water_caustics {
   Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
   AmbientLight: {sky: {150, 175, 210}, ground: {80, 72, 58}, intensity: 0.5}

@@ -11,11 +11,11 @@ using box.light
 // with height_falloff above its base at the ground and carries light noise, so the tops of the
 // pillars stand clearer than their feet. The shadows end at 60 units, inside the fog distance of
 // 100: the shafts fade out there without a ring, and the far pillars and the horizon fade into
-// the fog. The visual runner captures frame 30, after the history of the froxel grid has
-// converged, with a fixed delta of 1/60 s, so the wind has moved the noise by the same distance
+// the fog. The visual runner captures frame 10, after the history of the froxel grid has
+// converged, with a fixed delta of 1/20 s, so the wind has moved the noise by the same distance
 // on every run.
-// frames: 30
-
+// frames: 10
+// delta-time: 1/20
 camera {
   Position: {0, 2, 12}
   Rotation: {0.05, 0, 0}

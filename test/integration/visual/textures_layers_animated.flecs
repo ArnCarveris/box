@@ -10,7 +10,8 @@ using box.light
 // evolves with the world time (1 s in), on a sphere, a box and a plane, with a blue box without
 // layers. The pattern differs from frame to frame; the shapes do not change batches.
 //
-// frames: 60
+// frames: 3
+// delta-time: 1/3
 $ {
   Scene: {shader_features: {Extended: {texture_layers: true}}}
 }

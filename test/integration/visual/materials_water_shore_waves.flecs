@@ -17,7 +17,8 @@ $ {
 // so in one frame the lines stand at different distances from the shore and are not parallel to
 // it. A generated noise foam texture breaks the lines and the band up into lace; the waves are a
 // generated normal map scrolled by texture.Scroll.
-// frames: 90
+// frames: 3
+// delta-time: 1/2
 water_shore_waves {
   Scene: {shader_features: {Extended: {water: true, texture_scroll: true}}}
   AmbientLight: {sky: {150, 175, 210}, ground: {80, 72, 58}, intensity: 0.7}

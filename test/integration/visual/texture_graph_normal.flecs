@@ -18,8 +18,8 @@ using box.light
 // right a gray sphere whose albedo is the nodes.Slope of the same belt in a single channel: red on
 // the two flanks of the belt, where it is steep, a thin dark line on its crest, black at the poles
 // and over the rest of the sphere.
-// frames: 30
-
+// frames: 3
+// delta-time: 1/6
 graph_normals {
   AmbientLight: {sky: {120, 140, 170}, ground: {40, 40, 40}, intensity: 0.5}
 

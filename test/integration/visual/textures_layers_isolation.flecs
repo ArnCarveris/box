@@ -6,31 +6,13 @@ using box.camera
 using box.view
 using box.light
 
-// Isolation of texture.Layers, with Scene.texture_layers: the shapes on the right carry a full
-// snow layer, the shapes on the left have none. The left half must match the left half of
-// textures_layers_isolation_off, which renders the same shapes with the feature off.
-$ {
-  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true,
-    texture_layers: true}}}
-}
-
-camera {
-  Position: {0, 3, 8}
-  Rotation: {-0.3, 0, 0}
-  Camera: {fov: 50}
-}
-
-main_view {
-  View: {camera: camera, clear: {enabled: true, color: {110, 130, 160, 255}}}
-}
+// Isolation of texture.Layers, in two scenes drawn by two views: on top with
+// Scene.texture_layers, below the same shapes in a scene without it. In each row the shapes on
+// the right carry a full snow layer and the shapes on the left have none; the left halves of the
+// two rows must look the same, and below the shapes on the right draw as if they had no layers.
 
 $ {
   AmbientLight: {sky: {150, 165, 190}, ground: {60, 56, 50}, intensity: 0.6}
-}
-
-sun {
-  Rotation: {0.8, 0.5, 0}
-  DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
 }
 
 mask { Path: {path: "test/integration/visual/assets/blend_mask.png"} }
@@ -74,18 +56,71 @@ prefab Panel {
   texture.Blend: {mask: mask, layers: [checker_layer, stripes_layer]}
 }
 
-// Left half: no layers
-crate_l : Crate { Position: {-3.6, 0.5, 0} }
-ball_l : Ball { Position: {-2.2, 0.55, 0.6} }
-leaf_l : Leaf { Position: {-1.2, 0.8, -0.4}; Rotation: {-0.6, 0, 0} }
-panel_l : Panel { Position: {-2.6, 1.9, -1}; Rotation: {-0.4, 0, 0} }
+template Shapes {
+  crate_l : Crate { Position: {-3.6, 0.5, 0} }
+  ball_l : Ball { Position: {-2.2, 0.55, 0.6} }
+  leaf_l : Leaf { Position: {-1.2, 0.8, -0.4}; Rotation: {-0.6, 0, 0} }
+  panel_l : Panel { Position: {-2.6, 1.9, -1}; Rotation: {-0.4, 0, 0} }
 
-// Right half: the same shapes under full snow
-crate_r : Crate { Position: {1.6, 0.5, 0}; texture.Layers: {layers: [snow]} }
-ball_r : Ball { Position: {3, 0.55, 0.6}; texture.Layers: {layers: [snow]} }
-leaf_r : Leaf { Position: {4, 0.8, -0.4}; Rotation: {-0.6, 0, 0}; texture.Layers: {layers: [snow]} }
-panel_r : Panel {
-  Position: {2.6, 1.9, -1}
-  Rotation: {-0.4, 0, 0}
-  texture.Layers: {layers: [snow]}
+  crate_r : Crate { Position: {1.6, 0.5, 0}; texture.Layers: {layers: [snow]} }
+  ball_r : Ball { Position: {3, 0.55, 0.6}; texture.Layers: {layers: [snow]} }
+  leaf_r : Leaf {
+    Position: {4, 0.8, -0.4}
+    Rotation: {-0.6, 0, 0}
+    texture.Layers: {layers: [snow]}
+  }
+  panel_r : Panel {
+    Position: {2.6, 1.9, -1}
+    Rotation: {-0.4, 0, 0}
+    texture.Layers: {layers: [snow]}
+  }
+}
+
+layers_on {
+  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true,
+    texture_layers: true}}}
+
+  sun {
+    Rotation: {0.8, 0.5, 0}
+    DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  }
+
+  camera {
+    Position: {0, 0.6, 8.5}
+    Rotation: {-0.12, 0, 0}
+    Camera: {fov: 50}
+  }
+
+  shapes {
+    Position: {0, 0.4, 0}
+    Shapes: {}
+  }
+}
+
+layers_off {
+  Scene: {shader_features: {Extended: {alpha_cutout: true, texture_blend: true}}}
+
+  sun {
+    Rotation: {0.8, 0.5, 0}
+    DirectionalLight: {intensity: 1.4 * flecs.script.math.PI}
+  }
+
+  camera {
+    Position: {0, 0.6, 8.5}
+    Rotation: {-0.12, 0, 0}
+    Camera: {fov: 50}
+  }
+
+  shapes {
+    Position: {0, -2.6, 0}
+    Shapes: {}
+  }
+}
+
+on_view {
+  View: {camera: layers_on.camera, clear: {enabled: true, color: {110, 130, 160, 255}}}
+}
+
+off_view {
+  View: {camera: layers_off.camera, clear: {enabled: false}, order: 1}
 }

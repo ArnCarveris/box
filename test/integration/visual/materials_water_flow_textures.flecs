@@ -19,7 +19,8 @@ $ {
 // downstream and bend with the water, without a seam where the lengths meet. A field of
 // WaterRipples over the bend blends the velocity of the lengths, and two rocks held still in the
 // water (RippleSources with foam) leave foaming trails that drift around the bend.
-// frames: 240
+// frames: 40
+// delta-time: 1/10
 water_flow_textures {
   Scene: {shader_features: {Extended: {water: true}}}
   AmbientLight: {sky: {140, 165, 205}, ground: {70, 64, 52}, intensity: 0.6}
