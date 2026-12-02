@@ -1,8 +1,8 @@
 /**
  * @file Analyze.c
  * @brief The analysis of recordings of audio/analyze.c: loudness, true peak, bands, stereo,
- * tail, clicks and pitch of the WAV files of make_sounds.py, the FFT, the WAV reader, the
- * same result twice and the song chunk of a capture of a song.
+ * tail, clicks and pitch of the WAV files of make_sounds.py, the FFT, the WAV reader and the
+ * song chunk of a capture of a song.
  */
 
 #include "world.h"

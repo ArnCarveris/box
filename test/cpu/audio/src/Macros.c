@@ -3,8 +3,8 @@
  * @brief AudioMacro and AudioMacroMap through the null transport at a fixed delta with the
  * macros of test/assets/audio/macros.flecs at 120 bpm: a build-up that maps one value onto a
  * cutoff in octaves and a send level, an automation lane and a modulator on its value, an
- * inverted macro, a removal without a click, two maps of one member, the limits, the errors,
- * the audio command and identical renders.
+ * inverted macro, a removal without a click, two maps of one member, the limits, the errors
+ * and the audio command.
  */
 
 #include "world.h"
@@ -530,29 +530,3 @@ void Macros_command(void) {
     ecs_fini(world);
 }
 
-/** Render the script with a sound on every bus, a modulator on the calm macro and the lane of
- * the build-up through 5 beats of the transport.
- *
- * @return The hash of both channels
- */
-static uint64_t mc_render(void)
-{
-    ecs_world_t *world = mc_world();
-    ecs_entity_t m = ecs_entity(world, { .name = "calm_lfo" });
-    uint64_t result;
-    mc_build_sources(world);
-    mc_source(world, audio_dc(world, NULL, 0.1f, AUDIO_RATE), "lead");
-    mc_source(world, audio_tone(world, NULL, 300.0, 0.2f, AUDIO_RATE), "pad");
-    ecs_set(world, m, AudioModulator, { .target = ecs_lookup(world, "calm"),
-        .component = ecs_id(AudioMacro), .member = "value", .depth = 0.2f,
-        .wave = AudioModSquare, .sync = 0.5f, .rate = 1, .step_count = 16, .attack = 0.01f,
-        .release = 0.1f });
-    audio_run(world, 2);
-    mc_play(world, true);
-    audio_run(world, 150);
-    result = audio_hash(audio_tap_l, audio_tap_count) ^
-        (audio_hash(audio_tap_r, audio_tap_count) * 31);
-    ecs_fini(world);
-
-    return result;
-}

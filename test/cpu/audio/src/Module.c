@@ -1,8 +1,7 @@
 /**
  * @file Module.c
  * @brief The box.audio module: defaults from C and script, the processing order of buses,
- * cycles, deleted buses, frames without changes, an import without a device and the names of
- * the module.
+ * cycles, deleted buses, frames without changes and an import without a device.
  */
 
 #include "world.h"

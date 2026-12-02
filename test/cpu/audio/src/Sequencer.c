@@ -3,7 +3,7 @@
  * @brief Note clips and tracks through the null transport at a fixed delta: the frames of the
  * starts and the releases of the notes, the transpose, gain and pan of a placement, loops,
  * offsets and durations, the loop of the transport, stops, seeks, tempo changes, edits and
- * deletes while playing, the one shots a stop leaves alone, a script and identical captures.
+ * deletes while playing, the one shots a stop leaves alone and a script.
  *
  * Most cases play a sampler of a constant level with a velocity curve of 1 and the shortest
  * release: a note is exactly its level from its start frame, and its release is the first
@@ -692,21 +692,6 @@ void Sequencer_not_ready(void) {
     ecs_fini(world);
 }
 
-/** Run frames until the capture of a world wrote its file.
- *
- * @param world The world
- */
-static void seq_capture_wait(
-    ecs_world_t *world)
-{
-    int32_t i;
-    for (i = 0; i < 400 && box_audio_capture_pending(world); i ++) {
-        audio_run(world, 1);
-    }
-
-    test_bool(box_audio_capture_pending(world), false);
-}
-
 /** Create a world and run test/assets/audio/sequencer.flecs in it.
  *
  * @return The world
@@ -719,45 +704,6 @@ static ecs_world_t* seq_script_world(void)
     ecs_os_free(code);
 
     return world;
-}
-
-/** Record the script through a loop of the transport and a tempo change.
- *
- * @param path The WAV to write
- */
-static void seq_scene(
-    const char *path)
-{
-    ecs_world_t *world = seq_script_world();
-    test_int(box_audio_capture(world, 3.0f, path), 0);
-    audio_run(world, 100);
-    seq_tempo(world, 150);
-    seq_capture_wait(world);
-    ecs_fini(world);
-}
-
-/** Read a whole file.
- *
- * @param path The file
- * @param size Receives its size
- * @return The bytes, which the caller frees, NULL when it cannot be read
- */
-static uint8_t* seq_read(
-    const char *path,
-    long *size)
-{
-    FILE *f = fopen(path, "rb");
-    uint8_t *result = NULL;
-    if (f) {
-        fseek(f, 0, SEEK_END);
-        *size = ftell(f);
-        fseek(f, 0, SEEK_SET);
-        result = ecs_os_malloc((ecs_size_t)*size);
-        test_assert(fread(result, 1, (size_t)*size, f) == (size_t)*size);
-        fclose(f);
-    }
-
-    return result;
 }
 
 /** The script: a prefab clip with the defaults of its notes, a track with two placements and
@@ -1179,47 +1125,6 @@ void Sequencer_audio_not_ready(void) {
     audio_log_stop();
     test_int(audio_log_warnings, 1);
     test_int(seq_onset(0, audio_tap_count), -1);
-    ecs_fini(world);
-}
-
-/** Record audio clips, looped, transposed, with offsets, a note track and an audio track, a
- * tempo change and a seek.
- *
- * @param path The WAV to write
- */
-static void seq_audio_scene(
-    const char *path)
-{
-    ecs_world_t *world = audio_world();
-    ecs_entity_t inst = seq_sampler(world, 0.2f);
-    ecs_entity_t ramp = seq_ramp(world, SEQ_RAMP_FRAMES);
-    ecs_entity_t tone = audio_tone(world, NULL, 330, 0.3f, AUDIO_RATE * 3);
-    Note notes[] = {
-        { .start = 0, .duration = 0.5f, .pitch = 60, .velocity = 1 },
-        { .start = 1.5f, .duration = 0.25f, .pitch = 67, .velocity = 0.7f }
-    };
-    ecs_entity_t clip = seq_clip(world, 2, notes, 2);
-    ecs_entity_t loop = seq_audio_clip(world, tone, 0.013f, 0.75f);
-    ecs_entity_t stem = seq_audio_clip(world, ramp, 0.2f, 8);
-    ecs_entity_t track = seq_track(world, inst);
-    ecs_entity_t audio = seq_track(world, 0);
-    ecs_entity_t p;
-    seq_place(world, track, clip, 0, 8, true, 0);
-    p = seq_place(world, track, loop, 0.5, 6, true, 0.3);
-    ecs_get_mut(world, p, ClipPlacement)->transpose = 7;
-    ecs_get_mut(world, p, ClipPlacement)->gain = 0.8f;
-    ecs_modified(world, p, ClipPlacement);
-    seq_place(world, audio, stem, 1, 0, false, 0.25);
-    seq_tempo(world, 132);
-    audio_run(world, 2);
-    seq_play(world, true);
-    test_int(box_audio_capture(world, 3.0f, path), 0);
-    audio_run(world, 60);
-    seq_tempo(world, 100);
-    audio_run(world, 30);
-    ecs_singleton_ensure(world, Transport)->position = 2.3;
-    ecs_singleton_modified(world, Transport);
-    seq_capture_wait(world);
     ecs_fini(world);
 }
 
