@@ -77,7 +77,6 @@ struct box_ui_state_t {
     ecs_query_t *scopes;         /**< Entities with FocusScope */
     ecs_vec_t waiters;           /**< box_ui_waiter_t of the on.* functions */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
-    ecs_vec_t order;             /**< ecs_entity_t scratch of a Tab walk */
     ecs_vec_t text;              /**< char of the text KeyCapture took this frame, terminated */
     ecs_vec_t paste;             /**< char of the paste KeyCapture took this frame, terminated */
     box_ui_wait_ctx_t waits[BoxUiWaitCount]; /**< Contexts of the waiting functions */

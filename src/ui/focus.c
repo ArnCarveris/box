@@ -172,72 +172,44 @@ static bool box_ui_below(
     return result;
 }
 
-/** Insert an entity into a list kept in 2D draw order.
+/** Check whether Tab, the entity with the focus kept, can move to an entity of a scope: it is
+ * below the scope and not clipped away entirely by a ClipChildren ancestor, such as the content
+ * of a collapsed section or of a hidden tab page.
  *
  * @param world The world
- * @param list The ecs_entity_t list
  * @param e The entity
+ * @param scope The scope
+ * @param focused The entity with the focus, 0 for none
+ * @return Whether Tab can move to the entity
  */
-static void box_ui_order_insert(
+static bool box_ui_tab_reaches(
     const ecs_world_t *world,
-    ecs_vec_t *list,
-    ecs_entity_t e)
+    ecs_entity_t e,
+    ecs_entity_t scope,
+    ecs_entity_t focused)
 {
-    int32_t i = ecs_vec_count(list);
-    ecs_entity_t *items;
-    ecs_vec_append_t(NULL, list, ecs_entity_t);
-    items = ecs_vec_first_t(list, ecs_entity_t);
-    while (i > 0 && box_pick_drawn_after(world, items[i - 1], e)) {
-        items[i] = items[i - 1];
-        i --;
-    }
-
-    items[i] = e;
+    return box_ui_below(world, e, scope) && (e == focused || !box_render_clip_hides(world, e));
 }
 
-/** Collect the entities of a query that are below a scope, in 2D draw order.
+/** Check whether a walk in 2D draw order reaches an entity before another one.
  *
  * @param world The world
- * @param query The query
- * @param scope The scope, 0 for every entity of the query
- * @param scene Keep only entities of this scene, when scope is 0
- * @param shown Leave out the entities a ClipChildren ancestor clips away entirely, such as the
- * content of a collapsed section or of a hidden tab page, but keep the focused one
- * @param focused The entity with the focus, 0 for none
- * @param list Receives the entities
- * @return Number of entities
+ * @param a The entity
+ * @param b The other entity
+ * @param back Whether the walk goes back
+ * @return Whether the walk reaches a first
  */
-static int32_t box_ui_collect(
-    ecs_world_t *world,
-    ecs_query_t *query,
-    ecs_entity_t scope,
-    ecs_entity_t scene,
-    bool shown,
-    ecs_entity_t focused,
-    ecs_vec_t *list)
+static bool box_ui_walks_before(
+    const ecs_world_t *world,
+    ecs_entity_t a,
+    ecs_entity_t b,
+    bool back)
 {
-    ecs_iter_t it = ecs_query_iter(world, query);
-    int32_t i;
-    ecs_vec_clear(list);
-    while (ecs_query_next(&it)) {
-        for (i = 0; i < it.count; i ++) {
-            ecs_entity_t e = it.entities[i];
-            bool keep = scope ? box_ui_below(world, e, scope) :
-                box_view_scene_of(world, e) == scene;
-            if (keep && shown && e != focused) {
-                keep = !box_render_clip_hides(world, e);
-            }
-
-            if (keep) {
-                box_ui_order_insert(world, list, e);
-            }
-        }
-    }
-
-    return ecs_vec_count(list);
+    return back ? box_pick_drawn_after(world, a, b) : box_pick_drawn_after(world, b, a);
 }
 
-/** Find the Focusable entity Tab moves to inside a scope.
+/** Find the Focusable entity Tab moves to inside a scope: the nearest one after the focused one
+ * in 2D draw order, else the first one, in the order of the walk.
  *
  * @param world The world
  * @param st The module state
@@ -251,18 +223,37 @@ static ecs_entity_t box_ui_step_in(
     ecs_entity_t scope,
     bool back)
 {
-    int32_t i, at = -1, count = box_ui_collect(
-        world, st->focusables, scope, 0, true, st->focused, &st->order);
-    const ecs_entity_t *items = ecs_vec_first_t(&st->order, ecs_entity_t);
-    ecs_entity_t result = 0;
-    for (i = 0; i < count && at < 0; i ++) {
-        at = items[i] == st->focused ? i : -1;
+    ecs_iter_t it = ecs_query_iter(world, st->focusables);
+    ecs_entity_t focused = st->focused, first = 0, next = 0, result = 0;
+    int32_t i;
+    while (ecs_query_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            if (!box_ui_tab_reaches(world, e, scope, focused)) {
+                continue;
+            }
+
+            if (e == focused) {
+                result = focused;
+                continue;
+            }
+
+            if (!first || box_ui_walks_before(world, e, first, back)) {
+                first = e;
+            }
+
+            if (focused && box_ui_walks_before(world, focused, e, back) &&
+                (!next || box_ui_walks_before(world, e, next, back)))
+            {
+                next = e;
+            }
+        }
     }
 
-    if (count && at < 0) {
-        result = items[back ? count - 1 : 0];
-    } else if (count) {
-        result = items[(at + (back ? count - 1 : 1)) % count];
+    if (result && next) {
+        result = next;
+    } else if (first) {
+        result = first;
     }
 
     return result;
@@ -285,24 +276,33 @@ static ecs_entity_t box_ui_step_first(
 {
     ecs_entity_t views[BOX_PICK_VIEW_MAX];
     ecs_entity_t result = 0;
-    ecs_vec_t scopes;
-    int32_t v, s, count = box_pick_input_views(world, pst, views);
-    ecs_vec_init_t(NULL, &scopes, ecs_entity_t, 0);
+    int32_t v, i, count = box_pick_input_views(world, pst, views);
     for (v = 0; v < count && !result; v ++) {
         const View *view = ecs_get(world, views[v], View);
-        ecs_entity_t camera = view ? view->camera : 0;
+        ecs_entity_t camera = view ? view->camera : 0, scene, best = 0;
         if (!camera || !ecs_is_alive(world, camera)) {
             continue;
         }
 
-        int32_t n = box_ui_collect(
-            world, st->scopes, 0, box_view_scene_of(world, camera), false, 0, &scopes);
-        for (s = 0; s < n && !result; s ++) {
-            result = box_ui_step_in(world, st, ecs_vec_get_t(&scopes, ecs_entity_t, s)[0], back);
+        scene = box_view_scene_of(world, camera);
+        ecs_iter_t it = ecs_query_iter(world, st->scopes);
+        while (ecs_query_next(&it)) {
+            for (i = 0; i < it.count; i ++) {
+                ecs_entity_t scope = it.entities[i], next;
+                if (box_view_scene_of(world, scope) != scene ||
+                    (best && !box_pick_drawn_after(world, best, scope)))
+                {
+                    continue;
+                }
+
+                next = box_ui_step_in(world, st, scope, back);
+                if (next) {
+                    best = scope;
+                    result = next;
+                }
+            }
         }
     }
-
-    ecs_vec_fini_t(NULL, &scopes, ecs_entity_t);
 
     return result;
 }
@@ -335,16 +335,27 @@ ecs_entity_t box_ui_first_focusable(
     ecs_entity_t scope,
     ecs_entity_t skip)
 {
-    int32_t i, count = scope && ecs_is_alive(world, scope) ? box_ui_collect(
-        world, st->focusables, scope, 0, true, st->focused, &st->order) : 0;
-    const ecs_entity_t *items = ecs_vec_first_t(&st->order, ecs_entity_t);
     ecs_entity_t result = 0;
-    for (i = 0; i < count && !result; i ++) {
-        ecs_entity_t e = items[i];
-        bool skipped = skip && (e == skip || box_ui_below(world, e, skip));
-        result = !skipped && box_ui_can_focus(world, e) ? e : 0;
+    int32_t i;
+    if (!scope || !ecs_is_alive(world, scope)) {
+        goto done;
     }
 
+    ecs_iter_t it = ecs_query_iter(world, st->focusables);
+    while (ecs_query_next(&it)) {
+        for (i = 0; i < it.count; i ++) {
+            ecs_entity_t e = it.entities[i];
+            bool skipped = skip && (e == skip || box_ui_below(world, e, skip));
+            if (!skipped && box_ui_can_focus(world, e) &&
+                box_ui_tab_reaches(world, e, scope, st->focused) &&
+                (!result || box_pick_drawn_after(world, result, e)))
+            {
+                result = e;
+            }
+        }
+    }
+
+done:
     return result;
 }
 

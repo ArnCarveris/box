@@ -43,7 +43,6 @@ static void box_ui_state_dtor(
 
         ecs_vec_fini_t(NULL, &st->waiters, box_ui_waiter_t);
         ecs_vec_fini_t(NULL, &st->timers, box_ui_timer_t);
-        ecs_vec_fini_t(NULL, &st->order, ecs_entity_t);
         ecs_vec_fini_t(NULL, &st->text, char);
         ecs_vec_fini_t(NULL, &st->paste, char);
         ecs_vec_fini_t(NULL, &st->edit_list, ecs_entity_t);
@@ -125,7 +124,6 @@ void BoxUiImport(
     int32_t i;
     ecs_vec_init_t(NULL, &st->waiters, box_ui_waiter_t, 0);
     ecs_vec_init_t(NULL, &st->timers, box_ui_timer_t, 0);
-    ecs_vec_init_t(NULL, &st->order, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &st->text, char, 0);
     ecs_vec_init_t(NULL, &st->paste, char, 0);
     for (i = 0; i < BoxUiWaitCount; i ++) {
