@@ -12,9 +12,6 @@
 
 #include "core/core.h"
 
-/** Events the main thread keeps until read_events; the oldest are dropped beyond this */
-#define BOX_AUDIO_TRANSPORT_EVENTS 4096
-
 /** Bytes of a command batch the native transport sends to the audio thread at once; a larger
  * batch is split at command boundaries */
 #define BOX_AUDIO_TRANSPORT_CHUNK 4096
@@ -160,17 +157,17 @@ struct box_audio_transport_t {
      * the last call, which start over: buses receives BOX_AUDIO_BUS_MAX meters by bus index,
      * effects BOX_AUDIO_EFFECT_MAX by slot, zero for what did not render.
      *
-     * The null transport reads the core, the native one the atomic words its audio thread
-     * publishes after each callback, the web one the meters messages of the worklet. What does
-     * not render, such as a suspended page, reports nothing */
+     * The native and the null transport read the atomic words the core publishes after each
+     * render, the web one the meters messages of the worklet. What does not render, such as a
+     * suspended page, reports nothing */
     void (*meters)(box_audio_transport_t *t, box_audio_meter_t *buses,
         box_audio_effect_meter_t *effects);
 
     /** Report the state of the output */
     box_audio_state_t (*state)(box_audio_transport_t *t);
 
-    /** Once per frame: flush commands, collect events, render the frames of delta seconds
-     * when no device does, and reopen a lost device */
+    /** Once per frame: flush commands, render the frames of delta seconds when no device
+     * does, and reopen a lost device */
     void (*update)(box_audio_transport_t *t, float delta);
 
     /** Close the output and free the transport */
