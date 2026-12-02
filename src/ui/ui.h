@@ -32,13 +32,6 @@ typedef struct box_ui_wait_ctx_t {
     box_ui_wait_kind_t kind; /**< What the function waits for */
 } box_ui_wait_ctx_t;
 
-/** A script task waiting for an event on an entity */
-typedef struct box_ui_waiter_t {
-    ecs_entity_t target;         /**< Entity the task listens on */
-    box_ui_wait_kind_t kind;     /**< What it waits for */
-    ecs_script_future_t *future; /**< Future the event resolves */
-} box_ui_waiter_t;
-
 /** A script task waiting in ui.delay */
 typedef struct box_ui_timer_t {
     ecs_script_future_t *future; /**< Future the wait resolves */
@@ -79,7 +72,7 @@ extern ECS_TAG_DECLARE(TextEditPart);
 struct box_ui_state_t {
     ecs_query_t *focusables;     /**< Entities with Focusable */
     ecs_query_t *scopes;         /**< Entities with FocusScope */
-    ecs_vec_t waiters;           /**< box_ui_waiter_t of the on.* functions */
+    box_waiters_t waiters;       /**< Tasks of the on.* functions, by box_ui_wait_kind_t */
     ecs_vec_t timers;            /**< box_ui_timer_t of ui.delay */
     ecs_vec_t text;              /**< char of the text KeyCapture took this frame, terminated */
     ecs_vec_t paste;             /**< char of the paste KeyCapture took this frame, terminated */

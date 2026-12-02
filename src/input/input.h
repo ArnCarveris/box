@@ -7,6 +7,7 @@
 #define BOX_INPUT_INTERNAL_H
 
 #include <box.h>
+#include "../waiters.h"
 
 /** One script event the frame emits after the Input singleton is written */
 typedef struct box_input_emit_t {
@@ -120,7 +121,7 @@ typedef struct box_input_cursor_t {
 
 /** Private state of the action layer, a singleton */
 typedef struct InputActions {
-    ecs_vec_t waiters;                 /**< box_input_waiter_t of the tasks awaiting an action */
+    box_waiters_t waiters;             /**< Tasks awaiting an action, by phase */
     ecs_vec_t events;                  /**< box_input_action_event_t the frame raises */
     ecs_map_t bound;                   /**< Action entity to the BOX_INPUT_BOUND_* bits */
     ecs_vec_t cursors;                 /**< box_input_cursor_t of the triggers this frame */

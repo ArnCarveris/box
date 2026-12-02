@@ -11,40 +11,6 @@ static const char *box_ui_wait_names[BoxUiWaitCount] = {
     "change", "submit"
 };
 
-/** Resolve the waiters of an event on one entity.
- *
- * @param st The module state
- * @param kind What the event is
- * @param target The entity
- * @param type Type of the value
- * @param value The value
- * @return Number of resolved waiters
- */
-static int32_t box_ui_deliver_one(
-    box_ui_state_t *st,
-    box_ui_wait_kind_t kind,
-    ecs_entity_t target,
-    ecs_entity_t type,
-    const void *value)
-{
-    int32_t i, result = 0;
-    for (i = 0; i < ecs_vec_count(&st->waiters); ) {
-        box_ui_waiter_t w = *ecs_vec_get_t(&st->waiters, box_ui_waiter_t, i);
-        if (w.kind != kind || w.target != target) {
-            i ++;
-            continue;
-        }
-
-        ecs_vec_remove_ordered_t(&st->waiters, box_ui_waiter_t, i);
-        ecs_script_future_resolve(w.future, &(ecs_value_t){
-            .type = type, .ptr = ECS_CONST_CAST(void*, value) });
-        ecs_script_future_release(w.future);
-        result ++;
-    }
-
-    return result;
-}
-
 int32_t box_ui_deliver(
     ecs_world_t *world,
     box_ui_state_t *st,
@@ -55,7 +21,7 @@ int32_t box_ui_deliver(
 {
     int32_t depth = 0, result = 0;
     while (target && depth < BOX_UI_DEPTH_MAX && ecs_is_alive(world, target)) {
-        result += box_ui_deliver_one(st, kind, target, type, value);
+        result += box_waiters_deliver(&st->waiters, target, (int32_t)kind, type, value);
         target = ecs_get_parent(world, target);
         depth ++;
     }
@@ -99,8 +65,7 @@ static void box_ui_wait(
         ecs_script_future_reject(future, msg);
         ecs_script_future_release(future);
     } else {
-        ecs_vec_append_t(NULL, &wait->st->waiters, box_ui_waiter_t)[0] = (box_ui_waiter_t){
-            .target = target, .kind = wait->kind, .future = future };
+        box_waiters_add(&wait->st->waiters, future, target, (int32_t)wait->kind);
     }
 }
 
@@ -114,15 +79,7 @@ static void box_ui_wait_cancel(
     ecs_script_future_t *future)
 {
     const box_ui_wait_ctx_t *wait = ctx->ctx;
-    box_ui_state_t *st = wait->st;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&st->waiters); i ++) {
-        if (ecs_vec_get_t(&st->waiters, box_ui_waiter_t, i)->future == future) {
-            ecs_script_future_release(future);
-            ecs_vec_remove_ordered_t(&st->waiters, box_ui_waiter_t, i);
-            break;
-        }
-    }
+    box_waiters_cancel(&wait->st->waiters, future);
 }
 
 void box_ui_wait_function(

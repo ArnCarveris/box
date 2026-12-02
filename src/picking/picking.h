@@ -79,12 +79,6 @@ typedef struct box_pick_mesh_t {
     bool ready;      /**< The tree is built */
 } box_pick_mesh_t;
 
-/** A script task waiting for a wheel movement over an entity */
-typedef struct box_pick_waiter_t {
-    ecs_entity_t target;         /**< Entity the task listens on */
-    ecs_script_future_t *future; /**< Future the event resolves */
-} box_pick_waiter_t;
-
 /** Mouse buttons a trigger can use, KeyMouseLeft to KeyMouseRight */
 #define BOX_PICK_BUTTONS (3)
 
@@ -177,7 +171,7 @@ struct box_pick_state_t {
     ecs_query_t *surfaces;  /**< Entities with a Surface */
     ecs_vec_t emits;        /**< box_input_emit_t the router queued this frame */
     ecs_vec_t candidates;   /**< box_pick_candidate_t of the ray being cast */
-    ecs_vec_t waiters;      /**< box_pick_waiter_t of on.scroll */
+    box_waiters_t waiters;  /**< Tasks of on.scroll */
     ecs_vec_t roots;        /**< ecs_entity_t, view roots of the surfaces, reused by each pick */
     ecs_map_t meshes;       /**< Mesh handle to the box_pick_mesh_t of a mesh with many triangles */
     ecs_entity_t screen;    /**< Target of the events no view handles */

@@ -27,13 +27,6 @@ static const char *box_input_phase_names[BoxInputPhaseCount] = {
     "pressed", "held", "dragged", "released"
 };
 
-/** A script task waiting for an action event */
-typedef struct box_input_waiter_t {
-    ecs_script_future_t *future; /**< Future the event resolves */
-    ecs_entity_t target;         /**< Action, or a parent of the actions it waits for */
-    box_input_phase_t phase;     /**< Phase that resolves the wait */
-} box_input_waiter_t;
-
 /** One action event of the frame */
 typedef struct box_input_action_event_t {
     box_input_phase_t phase; /**< What the event reports */
@@ -69,15 +62,10 @@ static void box_input_actions_dtor(
     const ecs_type_info_t *ti)
 {
     InputActions *st = ptr;
-    int32_t i, w;
+    int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
-        box_input_waiter_t *waiters = ecs_vec_first_t(&st[i].waiters, box_input_waiter_t);
-        for (w = 0; w < ecs_vec_count(&st[i].waiters); w ++) {
-            ecs_script_future_release(waiters[w].future);
-        }
-
-        ecs_vec_fini_t(NULL, &st[i].waiters, box_input_waiter_t);
+        box_waiters_fini(&st[i].waiters);
         ecs_vec_fini_t(NULL, &st[i].events, box_input_action_event_t);
         ecs_vec_fini_t(NULL, &st[i].cursors, box_input_cursor_t);
         ecs_map_fini(&st[i].bound);
@@ -642,37 +630,6 @@ static void box_input_action_resolve(
     }
 }
 
-/** Resolve the waiters of one phase on one target.
- *
- * @param st The action state
- * @param ev The event
- * @param target The action or one of its parents
- * @return Number of waiters resolved
- */
-static int32_t box_input_deliver_one(
-    InputActions *st,
-    const box_input_action_event_t *ev,
-    ecs_entity_t target)
-{
-    ActionEvent value = ev->event;
-    int32_t i = 0, result = 0;
-    while (i < ecs_vec_count(&st->waiters)) {
-        box_input_waiter_t w = *ecs_vec_get_t(&st->waiters, box_input_waiter_t, i);
-        if (w.phase != ev->phase || w.target != target) {
-            i ++;
-            continue;
-        }
-
-        ecs_vec_remove_ordered_t(&st->waiters, box_input_waiter_t, i);
-        ecs_script_future_resolve(w.future,
-            &(ecs_value_t){ .type = ecs_id(ActionEvent), .ptr = &value });
-        ecs_script_future_release(w.future);
-        result ++;
-    }
-
-    return result;
-}
-
 /** Resolve the waiters of an event on its action and the parents of the action.
  *
  * @param world The world
@@ -688,7 +645,8 @@ static int32_t box_input_deliver(
     ecs_entity_t target = ev->event.action;
     int32_t result = 0;
     for (; target && ecs_is_alive(world, target); target = ecs_get_parent(world, target)) {
-        result += box_input_deliver_one(st, ev, target);
+        result += box_waiters_deliver(&st->waiters, target, (int32_t)ev->phase,
+            ecs_id(ActionEvent), &ev->event);
     }
 
     return result;
@@ -809,8 +767,7 @@ static void box_input_wait(
         goto done;
     }
 
-    ecs_vec_append_t(NULL, &st->waiters, box_input_waiter_t)[0] =
-        (box_input_waiter_t){ future, target, phase };
+    box_waiters_add(&st->waiters, future, target, (int32_t)phase);
 done:
     return;
 }
@@ -825,13 +782,8 @@ static void box_input_wait_cancel(
     ecs_script_future_t *future)
 {
     InputActions *st = box_input_actions(ctx->world);
-    int32_t i, count = st ? ecs_vec_count(&st->waiters) : 0;
-    for (i = 0; i < count; i ++) {
-        if (ecs_vec_get_t(&st->waiters, box_input_waiter_t, i)->future == future) {
-            ecs_script_future_release(future);
-            ecs_vec_remove_ordered_t(&st->waiters, box_input_waiter_t, i);
-            break;
-        }
+    if (st) {
+        box_waiters_cancel(&st->waiters, future);
     }
 }
 
@@ -854,7 +806,7 @@ void box_input_actions_import(
     ecs_add_pair(world, ecs_id(Action), EcsWith, ecs_id(ActionState));
 
     InputActions *st = ecs_singleton_ensure(world, InputActions);
-    ecs_vec_init_t(NULL, &st->waiters, box_input_waiter_t, 0);
+    box_waiters_init(&st->waiters);
     ecs_vec_init_t(NULL, &st->events, box_input_action_event_t, 0);
     ecs_vec_init_t(NULL, &st->cursors, box_input_cursor_t, 0);
     ecs_map_init(&st->bound, NULL);

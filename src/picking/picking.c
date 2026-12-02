@@ -31,7 +31,7 @@ static void box_pick_state_dtor(
     const ecs_type_info_t *ti)
 {
     PickingState *ps = ptr;
-    int32_t i, w;
+    int32_t i;
     (void)ti;
     for (i = 0; i < count; i ++) {
         box_pick_state_t *st = ps[i].state;
@@ -39,14 +39,9 @@ static void box_pick_state_dtor(
             continue;
         }
 
-        for (w = 0; w < ecs_vec_count(&st->waiters); w ++) {
-            ecs_script_future_release(
-                ecs_vec_get_t(&st->waiters, box_pick_waiter_t, w)->future);
-        }
-
         ecs_vec_fini_t(NULL, &st->emits, box_input_emit_t);
         ecs_vec_fini_t(NULL, &st->candidates, box_pick_candidate_t);
-        ecs_vec_fini_t(NULL, &st->waiters, box_pick_waiter_t);
+        box_waiters_fini(&st->waiters);
         ecs_vec_fini_t(NULL, &st->roots, ecs_entity_t);
         box_pick_meshes_fini(st);
         ecs_os_free(st);
@@ -461,26 +456,14 @@ static void box_pick_scroll(
     const box_pick_t *pick)
 {
     ecs_entity_t e = pick->target ? pick->target : st->screen;
-    int32_t w, resolved = 0;
+    int32_t resolved = 0;
     for (; e && !resolved && ecs_is_alive(world, e);
         e = pick->target && !ecs_has_id(world, e, InputBlocker) ? ecs_get_parent(world, e) : 0)
     {
         EcsScriptMouseEvent evt = *src;
         evt.target = e;
         box_pick_local(world, e, pick, &evt);
-        for (w = 0; w < ecs_vec_count(&st->waiters); ) {
-            box_pick_waiter_t waiter = *ecs_vec_get_t(&st->waiters, box_pick_waiter_t, w);
-            if (waiter.target != e) {
-                w ++;
-                continue;
-            }
-
-            ecs_vec_remove_ordered_t(&st->waiters, box_pick_waiter_t, w);
-            ecs_script_future_resolve(waiter.future, &(ecs_value_t){
-                .type = ecs_id(EcsScriptMouseEvent), .ptr = &evt });
-            ecs_script_future_release(waiter.future);
-            resolved ++;
-        }
+        resolved += box_waiters_deliver(&st->waiters, e, 0, ecs_id(EcsScriptMouseEvent), &evt);
     }
 
     if (resolved) {
@@ -655,8 +638,7 @@ static void box_pick_scroll_wait(
         ecs_script_future_reject(future, "on.scroll expects an entity");
         ecs_script_future_release(future);
     } else {
-        ecs_vec_append_t(NULL, &st->waiters, box_pick_waiter_t)[0] =
-            (box_pick_waiter_t){ .target = target, .future = future };
+        box_waiters_add(&st->waiters, future, target, 0);
     }
 }
 
@@ -670,14 +652,7 @@ static void box_pick_scroll_cancel(
     ecs_script_future_t *future)
 {
     box_pick_state_t *st = ctx->ctx;
-    int32_t i;
-    for (i = 0; i < ecs_vec_count(&st->waiters); i ++) {
-        if (ecs_vec_get_t(&st->waiters, box_pick_waiter_t, i)->future == future) {
-            ecs_script_future_release(future);
-            ecs_vec_remove_ordered_t(&st->waiters, box_pick_waiter_t, i);
-            break;
-        }
-    }
+    box_waiters_cancel(&st->waiters, future);
 }
 
 void BoxPickingImport(
@@ -720,7 +695,7 @@ void BoxPickingImport(
     st->screen = box_input_screen(world);
     ecs_vec_init_t(NULL, &st->emits, box_input_emit_t, 0);
     ecs_vec_init_t(NULL, &st->candidates, box_pick_candidate_t, 0);
-    ecs_vec_init_t(NULL, &st->waiters, box_pick_waiter_t, 0);
+    box_waiters_init(&st->waiters);
     ecs_vec_init_t(NULL, &st->roots, ecs_entity_t, 0);
     ecs_map_init(&st->meshes, NULL);
     box_pick_queries_init(world, st);
