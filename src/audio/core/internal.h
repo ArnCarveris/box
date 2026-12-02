@@ -906,6 +906,14 @@ void box_audio_schedule_cancel_sets(
     box_audio_core_t *core,
     const box_audio_cmd_cancel_t *cmd);
 
+/** Push an event to the ring. When the ring is full a SOUND_FREE waits for room and other
+ * events are counted in the BOX_AUDIO_EVENT_LOST event.
+ *
+ * @param core The core
+ * @param type The event type
+ * @param id The id of the event
+ * @param value The value of the event
+ */
 void box_audio_core_event(
     box_audio_core_t *core,
     int32_t type,

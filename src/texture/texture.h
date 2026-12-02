@@ -201,10 +201,9 @@ typedef struct box_textures_t {
     uint32_t anisotropy;        /**< Anisotropic samples of the samplers, the most a surface
                                  *   asks for, 0 before the first computation */
     int32_t watch;              /**< Kind of the textures in the file watch */
-    ecs_map_t gen_dirty;        /**< Entity to the char* path of a deleted entity or 0: the
-                                 *   TextureGens set or removed since the last update, which
-                                 *   generates them and the textures derived from them, naming
-                                 *   a deleted source in their failure */
+    ecs_map_t gen_dirty;        /**< TextureGens set or removed since the last update, to the
+                                 *   char* path of a deleted one or 0; the update generates them
+                                 *   and their derived textures */
     ecs_query_t *gen_query;     /**< Entities with a TextureGen */
     ecs_vec_t node_kinds;       /**< box_texture_node_kind_t*, the kind of id i + 1 at i */
     ecs_map_t node_components;  /**< Component id to box_texture_node_kind_t*, the kind of the
@@ -536,10 +535,9 @@ void box_texture_graphs_init(
     ecs_world_t *world,
     box_textures_t *t);
 
-/** Write the window elements of a lattice: per octave the cell of the origin of the window as
- * two i32 and its fraction as two f32, (x, z) at the frequency the shader steps through in
- * single precision, multiplied in double precision. An octave whose frequency is not positive
- * writes zeros.
+/** Write the window elements of a lattice: per octave the cell of the window origin as two
+ * i32 and its fraction as two f32, (x, z) at the octave frequency, multiplied in double
+ * precision for the shader to step in single precision. A frequency of 0 or less writes zeros.
  *
  * @param origin World x and z of the origin of the window
  * @param frequency Frequency of the first octave

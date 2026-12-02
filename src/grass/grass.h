@@ -27,14 +27,12 @@
 /** How much the color and height of a new Grass vary over the world */
 #define BOX_GRASS_VARIATION (0.5f)
 
-/** Resolve the defaults of a Grass: sizes of 0 or less and not finite take their defaults, the
- * largest of a range is at least its smallest, a clump follow and a variation that are not
- * finite take their defaults and the others are clamped to 0 to 1, a fold height that is not
- * finite takes its default and a negative one is 0, the density is clamped to BOX_GRASS_DENSITY_MAX,
- * each distance of the levels is at least the one before and the last at most
- * BOX_GRASS_DISTANCE_MAX, a mask outside 0 to 3 is -1, and a shadow distance that is not finite
- * takes its default, a negative one is 0 and a larger one than the last distance of the levels
- * is that distance.
+/** Resolve the defaults of a Grass. Sizes <= 0 and values that are not finite take defaults, a
+ * range max is at least its min, other follow and variation values clamp to 0..1, a negative
+ * fold height or shadow distance is 0, and the density clamps to BOX_GRASS_DENSITY_MAX.
+ *
+ * Each level distance is at least the one before and the last at most BOX_GRASS_DISTANCE_MAX. A
+ * mask outside 0..3 is -1, and the shadow distance is at most the last level distance.
  *
  * @param value The Grass
  * @param out Receives the resolved values

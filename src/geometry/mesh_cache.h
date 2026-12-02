@@ -160,9 +160,8 @@ uint32_t box_mesh_cache_acquire(
 /** Look up or generate the mesh of a shape value with its surface and take a reference to it.
  *
  * The grid of a Sweep, Loft, Lathe, EllipsoidShell, TorusShell or BeveledPrism is sampled on its
- * surface when the mesh is generated, keyed by the key of the shape and the surface: the mesh has
- * the positions and normals of the surface and the material region of each vertex in its
- * surface_assets. The surface assets of the grid stay with the mesh for the CPU.
+ * surface, keyed by shape and surface: the mesh has its positions, normals and the material
+ * region of each vertex in surface_assets, which stay with the mesh for the CPU.
  *
  * @param cache The cache
  * @param shape The shape

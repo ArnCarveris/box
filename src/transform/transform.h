@@ -81,10 +81,9 @@ typedef struct {
     WorldTransform rel;           /**< The transform relative to the anchor */
 } transform_world_cached_t;
 
-/** The transforms of spread entities relative to their anchors. A local transform that changes
- * under an anchor advances its version; a change of a hierarchy, DynamicTransform, ManualTransform,
- * a removed Position or the update of the dynamic transforms in a frame, as their local transforms
- * may be written without an event, advances the epoch. Anchors that move change neither. */
+/** The transforms of spread entities relative to their anchors. A local change under an anchor
+ * advances its version; a hierarchy, DynamicTransform or ManualTransform change, a removed Position
+ * or a dynamic transform update (written without events) the epoch. Anchor moves change neither. */
 typedef struct {
     transform_world_cached_t *entries; /**< TRANSFORM_WORLD_CACHE entries, NULL until used */
     uint64_t epoch;               /**< Advances with every change of a hierarchy and frame */

@@ -145,10 +145,9 @@ void box_cmd_ablate_init(
 void box_cmd_geometry_init(
     ecs_world_t *world);
 
-/** List the pairs of 3D shapes with faces that lie in the same plane, face the same way and
- * overlap: geometry.check [root] [tolerance=units] [area=units^2] [max=n] [hidden]. One line per
- * pair whose faces can be seen, the largest area first, and a summary line; hidden also lists
- * the pairs whose faces fight only inside other shapes or as flat faces that look alike.
+/** List pairs of 3D shapes with overlapping coplanar faces that face the same way: geometry.check
+ * [root] [tolerance=units] [area=units^2] [max=n] [hidden]. One line per visible pair, largest area
+ * first, then a summary; hidden adds pairs that fight only inside shapes or look alike.
  *
  * @param world The world
  * @param argc Number of arguments

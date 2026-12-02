@@ -39,11 +39,12 @@ void box_terrain_dims(
 
 /** A tile of a Terrain as the renderer draws it, written by the engine.
  *
- * Tiles are not entities. The renderer draws the tiles of a terrain as instances of the grid
- * mesh of the TerrainTile shape, which is registered for the component so that the mesh cache
- * makes the grid: resolution vertices per edge over the unit square in XZ, with skirts (vertices
- * at y -1) below its edges, scaled to size. The surface of an instance tells the vertex stage
- * where the heights of the tile are and how it morphs (box_terrain_tile_surface).
+ * Tiles are not entities but instances of the grid mesh the mesh cache makes for the TerrainTile
+ * shape: resolution vertices per edge over the unit XZ square, with skirts (vertices at y -1)
+ * below its edges, scaled to size.
+ *
+ * The surface of an instance tells the vertex stage where the heights of the tile are and how it
+ * morphs (box_terrain_tile_surface).
  */
 typedef struct TerrainTile {
     ecs_entity_t terrain;   /**< The terrain entity */
@@ -221,11 +222,9 @@ ecs_entity_t box_terrain_mask_node(
 
 /** Fill the surface of a tile of a Terrain.
  *
- * p[1] is the slot, the floats per row of the heights in the surface assets, the texels per row
- * and the resolution; a slot holds the rows of the heights and after them the rows of the rough
- * heights; p[2] the focus relative to the center of the tile and the morph distances;
- * p[3].x 1 when the tile has masks; p[4] the size, the skirt depth, the level and 1 when bounded;
- * p[5] the clip rectangle.
+ * p[1] is the slot (height rows, then rough height rows), floats per height row in the surface
+ * assets, texels per row and resolution; p[2] the focus relative to the tile center and morph
+ * distances; p[3].x 1 with masks; p[4] size, skirt depth, level, 1 if bounded; p[5] clip rect.
  *
  * @param value The TerrainTile
  * @param data The surface to fill

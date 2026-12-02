@@ -2,16 +2,13 @@
  * @file spatial/spatial.h
  * @brief Queries on the spatial index of box.spatial, shared with box modules.
  *
- * Every query is scoped to one scene (0 for the default scene) and answers with the world
- * bounds of shapes: the unit mesh bounds scaled by the shape and placed by WorldTransform.
+ * Queries are scoped to one scene (0 for the default) and answer with the world bounds of shapes:
+ * unit mesh bounds scaled by the shape and placed by WorldTransform. A shape with DynamicTransform
+ * is answered for by its mover (nearest of itself and its ancestors owning the tag).
  *
- * A shape with DynamicTransform is answered for by its mover, the nearest of itself and its
- * ancestors that owns the tag, with the bounds of all the shapes under the mover. A ray cast
- * that asks for shapes and box_spatial_expand_box test those shapes one by one instead.
- *
- * UI elements without a shape (LayoutBounds, else TextBounds, flat in the XY plane of their
- * WorldTransform) are indexed too, and only ray casts that ask for them see them. An entity
- * without a WorldTransform is not indexed.
+ * A mover's bounds cover all its shapes; ray casts asking for shapes and box_spatial_expand_box
+ * test them one by one. UI elements without a shape (LayoutBounds, else TextBounds, flat in their
+ * XY plane) are indexed for ray casts that ask for them; entities without WorldTransform are not.
  */
 
 #ifndef BOX_SPATIAL_PRIVATE_H
