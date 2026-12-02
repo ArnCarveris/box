@@ -1618,7 +1618,7 @@ static void box_draws_fill_material(
         uint8_t blend = box_draws_scene_blend(box_draws_at(modes, mode_step, i), alpha, cutout,
             material.shape2d, b->key.features);
         if (!b->key.transmissive && (blend != b->key.blend || cutout != b->key.cutout)) {
-            box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL);
+            box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
         }
     }
 }

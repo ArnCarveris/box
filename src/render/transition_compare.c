@@ -138,7 +138,7 @@ static void box_transition_lobe_left(
     while (ecs_vec_count(&s->instances)) {
         ecs_entity_t cur = *ecs_vec_last_t(&s->instances, ecs_entity_t);
         ecs_vec_remove_last(&s->instances);
-        box_draws_mark(world, s->draws, cur, BOX_DRAW_ALL);
+        box_draws_mark(world, s->draws, cur, BOX_DRAW_ALL | BOX_DRAW_KEY);
         ecs_iter_t it = ecs_each_id(world, ecs_pair(EcsIsA, cur));
         while (ecs_each_next(&it)) {
             for (i = 0; i < it.count; i ++) {

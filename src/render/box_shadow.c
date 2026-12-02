@@ -801,7 +801,7 @@ static void BoxDrawsOnBoxShadow(
     box_render_draws_t *d = it->ctx;
     int32_t i;
     for (i = 0; !ecs_is_fini(it->world) && i < it->count; i ++) {
-        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL);
+        box_draws_mark(it->world, d, it->entities[i], BOX_DRAW_ALL | BOX_DRAW_KEY);
     }
 }
 

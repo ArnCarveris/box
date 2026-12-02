@@ -1074,7 +1074,8 @@ static void BoxMaterialsOnComponent(
         }
 
         if (mark) {
-            box_draws_mark(world, d, it->entities[i], BOX_DRAW_SHADING);
+            box_draws_mark(world, d, it->entities[i],
+                keyed ? BOX_DRAW_SHADING | BOX_DRAW_KEY : BOX_DRAW_SHADING);
         }
     }
 

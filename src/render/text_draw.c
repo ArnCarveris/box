@@ -431,7 +431,7 @@ void box_draws_text_dynamic(
     int32_t i;
     while (ecs_query_next(&it)) {
         for (i = 0; i < it.count; i ++) {
-            box_draws_mark(world, d, it.entities[i], 0);
+            box_draws_mark(world, d, it.entities[i], BOX_DRAW_KEY);
         }
     }
 
@@ -439,7 +439,7 @@ void box_draws_text_dynamic(
     while (ecs_query_next(&it)) {
         int32_t count = box_transform_dynamic(world, it.table) ? 0 : it.count;
         for (i = 0; i < count; i ++) {
-            box_draws_mark(world, d, it.entities[i], 0);
+            box_draws_mark(world, d, it.entities[i], BOX_DRAW_KEY);
         }
     }
 }

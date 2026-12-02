@@ -90,7 +90,7 @@ static void box_draws_terrain_key(
     box_draws_shape_material(world, terrain, &slot, material);
     material->inherited = NULL;
     d->scene_table = NULL;
-    box_draws_key(world, d, terrain, shape, box_draws_alpha(material), key);
+    box_draws_key(world, d, terrain, shape, material, key);
     d->scene_table = NULL;
     key->mover = false;
     key->dynamic_transform = false;

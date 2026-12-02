@@ -121,12 +121,12 @@ static DrawSlot* box_draws_mark_slot(
     uint8_t kinds)
 {
     DrawSlot *s = ecs_get_mut(world, e, DrawSlot);
-    box_draws_card_mark(d, e, kinds);
+    box_draws_card_mark(d, e, (uint8_t)(kinds & ~BOX_DRAW_KEY));
     if (!s) {
         goto done;
     }
 
-    s->changed |= (kinds & BOX_DRAW_FADE) ? kinds : (uint8_t)(kinds | BOX_DRAW_KEY);
+    s->changed |= kinds;
     if (!s->dirty) {
         s->dirty = true;
         *ecs_vec_append_t(NULL, &d->dirty, ecs_entity_t) = e;
@@ -176,7 +176,7 @@ done:
 static void BoxDrawsOnSkin(
     ecs_iter_t *it)
 {
-    box_draws_on_change(it, BOX_DRAW_SURFACE);
+    box_draws_on_change(it, BOX_DRAW_SURFACE | BOX_DRAW_KEY);
 }
 
 /** Mark the entities of an observer event as changed in every stream: a change of the shape or
@@ -187,7 +187,7 @@ static void BoxDrawsOnSkin(
 static void BoxDrawsOnChange(
     ecs_iter_t *it)
 {
-    box_draws_on_change(it, BOX_DRAW_ALL);
+    box_draws_on_change(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
 /** Mark the entities of an observer event as changed in their shading: a material change.
@@ -197,7 +197,7 @@ static void BoxDrawsOnChange(
 static void BoxDrawsOnShading(
     ecs_iter_t *it)
 {
-    box_draws_on_change(it, BOX_DRAW_SHADING);
+    box_draws_on_change(it, BOX_DRAW_SHADING | BOX_DRAW_KEY);
 }
 
 /** Remember the entities of an observer event as roots of changed subtrees.
@@ -232,7 +232,7 @@ done:
 static void BoxDrawsOnMove(
     ecs_iter_t *it)
 {
-    box_draws_on_move(it, BOX_DRAW_ALL);
+    box_draws_on_move(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
 /** Remember the entities that became or stopped being a scene as roots of subtrees whose key
@@ -248,7 +248,7 @@ static void BoxDrawsOnScene(
         box_draws_materials_refresh(it->ctx);
     }
 
-    box_draws_on_move(it, BOX_DRAW_ALL);
+    box_draws_on_move(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
 /** Remember the entities of an observer event as roots of subtrees whose shading changed: the
@@ -275,7 +275,7 @@ static void BoxDrawsOnStaticWorld(
     ecs_iter_t *it)
 {
     if (!box_transform_dynamic(it->world, it->table)) {
-        box_draws_on_change(it, BOX_DRAW_TRANSFORM);
+        box_draws_on_change(it, BOX_DRAW_TRANSFORM | BOX_DRAW_KEY);
     }
 }
 
@@ -294,7 +294,7 @@ static void box_draws_on_moved(
 {
     int32_t i;
     for (i = 0; i < count; i ++) {
-        box_draws_mark(world, ctx, entities[i], BOX_DRAW_TRANSFORM);
+        box_draws_mark(world, ctx, entities[i], BOX_DRAW_TRANSFORM | BOX_DRAW_KEY);
     }
 }
 
@@ -313,7 +313,7 @@ static void BoxDrawsOnHierarchy(
         d->order_dirty = ecs_map_get(&d->paths, it->entities[i]) != NULL;
     }
 
-    box_draws_on_move(it, BOX_DRAW_BOTH);
+    box_draws_on_move(it, BOX_DRAW_BOTH | BOX_DRAW_KEY);
 }
 
 /** Remember the entities that got or lost TextureFrame as roots of subtrees whose instances
@@ -325,7 +325,7 @@ static void BoxDrawsOnHierarchy(
 static void BoxDrawsOnTextureFrame(
     ecs_iter_t *it)
 {
-    box_draws_on_move(it, BOX_DRAW_FRAME);
+    box_draws_on_move(it, BOX_DRAW_FRAME | BOX_DRAW_KEY);
 }
 
 /** Follow an element that got or lost LayoutFloat, or whose clip or hide_clipped changed.
@@ -364,7 +364,7 @@ static void BoxDrawsOnLayoutFloat(
 
         d->order_dirty |= it->event != EcsOnSet || (flags & 1u) != (was & 1u);
         *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-            .root = e, .kinds = BOX_DRAW_BOTH
+            .root = e, .kinds = BOX_DRAW_BOTH | BOX_DRAW_KEY
         };
     }
 
@@ -394,7 +394,7 @@ static void BoxDrawsOnClip(
         }
     }
 
-    box_draws_on_move(it, BOX_DRAW_SHADING);
+    box_draws_on_move(it, BOX_DRAW_SHADING | BOX_DRAW_KEY);
 done:
     return;
 }
@@ -859,7 +859,7 @@ static void BoxDrawsOnLightBake(
 
             for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
                 box_draws_mark(it->world, d, *ecs_vec_get_t(&batch->entities, ecs_entity_t, s),
-                    BOX_DRAW_ALL);
+                    BOX_DRAW_ALL | BOX_DRAW_KEY);
             }
         }
     }
@@ -903,7 +903,7 @@ static void BoxDrawsOnSceneFeatures(
             for (s = 0; s < ecs_vec_count(&batch->entities); s ++) {
                 ecs_entity_t e = *ecs_vec_get_t(&batch->entities, ecs_entity_t, s);
                 box_draws_material_changed(d, e);
-                box_draws_mark(it->world, d, e, BOX_DRAW_ALL);
+                box_draws_mark(it->world, d, e, BOX_DRAW_ALL | BOX_DRAW_KEY);
             }
         }
     }
@@ -949,20 +949,21 @@ void box_draws_key(
     box_render_draws_t *d,
     ecs_entity_t e,
     const ShapeMesh *shape,
-    float alpha,
+    const box_draw_material_t *material,
     box_draw_key_t *key)
 {
     const BackFaceMode *back_face = ecs_get(world, e, BackFaceMode);
     const PbrTextures *textures = ecs_get(world, e, PbrTextures);
     const TextureWrap *wrap = ecs_get(world, e, TextureWrap);
-    const Shape2D *shape2d = ecs_get(world, e, Shape2D);
+    const Shape2D *shape2d = material->shape2d;
     bool fading = ecs_has_id(world, e, TransitionOpacity);
     ecs_os_memset_t(key, 0, box_draw_key_t);
     key->scene = box_draws_scene(world, d, e);
     key->features = shape2d ? 0u : box_draws_features(world, e, key->scene);
-    key->cutout = box_draws_scene_cutout(ecs_get(world, e, AlphaCutoff),
-        ecs_get(world, e, VertexReveal), shape2d, key->features);
-    key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode), fading ? 0.0f : alpha,
+    key->cutout = box_draws_scene_cutout(material->cutoff, material->reveal, shape2d,
+        key->features);
+    key->blend = box_draws_scene_blend(ecs_get(world, e, BlendMode),
+        fading ? 0.0f : box_draws_alpha(material),
         key->cutout, shape2d, key->features);
     key->back_face = back_face ? (uint8_t)*back_face : (uint8_t)BackFaceCull;
     key->wrap = wrap ? (uint8_t)*wrap : (uint8_t)WrapRepeat;
@@ -1010,7 +1011,7 @@ void box_draws_key(
     }
 
     key->transmissive = !shape2d && (key->features & BOX_RENDER_FEATURE_TRANSMISSION) &&
-        ecs_get(world, e, Transmission) != NULL;
+        material->transmission != NULL;
     key->transmissive = key->transmissive ||
         (!shape2d && box_draws_distorted(world, e, key->features));
     const Water *water = shape2d || !(key->features & BOX_RENDER_FEATURE_WATER)
@@ -1264,7 +1265,7 @@ static void box_draws_update_shape(
             key = box_draws_batch(d, s->batch)->key;
             box_draws_key_blend(world, d, e, &material, &key);
         } else {
-            box_draws_key(world, d, e, shape, box_draws_alpha(&material), &key);
+            box_draws_key(world, d, e, shape, &material, &key);
         }
     }
 
@@ -1551,7 +1552,7 @@ static void BoxDrawsOnPlanetAtmosphere(
         }
     }
 
-    box_draws_on_move(it, BOX_DRAW_ALL);
+    box_draws_on_move(it, BOX_DRAW_ALL | BOX_DRAW_KEY);
 }
 
 void box_render_planet_observers(

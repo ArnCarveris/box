@@ -103,8 +103,9 @@ typedef enum box_draw_kind_t {
                              *   material slot, a transform relative to a mover; in
                              *   DrawSlot.changed: the walk computed fade and tint for this
                              *   extract */
-    BOX_DRAW_KEY = 1 << 7   /**< In DrawSlot.changed: a change other than BOX_DRAW_FADE, which
-                             *   may change the key */
+    BOX_DRAW_KEY = 1 << 7   /**< A change that may change the key, which box_draws_key computes
+                             *   again; without it a change keeps the key but for the blend
+                             *   and the alpha test */
 } box_draw_kind_t;
 
 /** Layout of the instance pages of a store: one buffer per stream, each with its bytes per slot */
@@ -2867,7 +2868,8 @@ void box_draws_send_ordered(
  * @param d The state
  * @param e The entity
  * @param shape Its mesh
- * @param alpha Resolved alpha of the shape
+ * @param material Its material (box_draws_shape_material), whose alpha, 2D shape, alpha test,
+ *   vertex reveal and transmission the key follows
  * @param key Receives the key
  */
 void box_draws_key(
@@ -2875,7 +2877,7 @@ void box_draws_key(
     box_render_draws_t *d,
     ecs_entity_t e,
     const ShapeMesh *shape,
-    float alpha,
+    const box_draw_material_t *material,
     box_draw_key_t *key);
 
 /** Bring the tiles that draw of every Terrain into the batch of their terrain: one instance per
