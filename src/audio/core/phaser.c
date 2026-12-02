@@ -32,6 +32,7 @@ void box_audio_phaser_derive(
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
     ph->step = (uint32_t)((double)ph->target.rate / (double)core->sample_rate * 4294967296.0);
+    ph->octave.target = (float)box_audio_log2((double)ph->target.center);
 }
 
 /** Set the coefficients of both channels for a phase of the LFO, at the depth, center and
@@ -97,18 +98,6 @@ static void box_audio_phaser_settle(
     box_audio_phaser_clear(ph);
 }
 
-/** Get the control blocks of a ramp of BOX_AUDIO_MODULATION_RAMP.
- *
- * @param core The core
- * @return Control blocks
- */
-static int32_t box_audio_phaser_controls(
-    const box_audio_core_t *core)
-{
-    return (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate) /
-        BOX_AUDIO_MODULATION_CONTROL;
-}
-
 void box_audio_phaser_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
@@ -118,10 +107,6 @@ void box_audio_phaser_start(
     ph->phase = 0;
     ph->control = 0;
     ph->stale = false;
-    box_audio_ramp_set(&ph->depth, ph->target.depth);
-    box_audio_ramp_set(&ph->octave, (float)box_audio_log2((double)ph->target.center));
-    box_audio_ramp_set(&ph->stereo, ph->target.stereo);
-    box_audio_ramp_set(&ph->feedback, ph->target.feedback);
     box_audio_phaser_coefs(core, ph, 0);
 }
 
@@ -130,13 +115,6 @@ void box_audio_phaser_command(
     box_audio_effect_t *fx)
 {
     box_audio_phaser_t *ph = &fx->data.phaser;
-    int32_t ramp = (int32_t)(BOX_AUDIO_MODULATION_RAMP * core->sample_rate);
-    int32_t controls = box_audio_phaser_controls(core);
-    box_audio_ramp_to(&ph->depth, ph->target.depth, controls);
-    box_audio_ramp_to(&ph->octave, (float)box_audio_log2((double)ph->target.center),
-        controls);
-    box_audio_ramp_to(&ph->stereo, ph->target.stereo, controls);
-    box_audio_ramp_to(&ph->feedback, ph->target.feedback, ramp);
     box_audio_effect_swap(core, fx, (int32_t)ph->target.stages != ph->stages);
 }
 
@@ -250,8 +228,4 @@ void box_audio_phaser_rest(
     ph->control = ((ph->control - frames) % BOX_AUDIO_MODULATION_CONTROL +
         BOX_AUDIO_MODULATION_CONTROL) % BOX_AUDIO_MODULATION_CONTROL;
     ph->stale = true;
-    box_audio_ramp_set(&ph->depth, ph->depth.target);
-    box_audio_ramp_set(&ph->octave, ph->octave.target);
-    box_audio_ramp_set(&ph->stereo, ph->stereo.target);
-    box_audio_ramp_set(&ph->feedback, ph->feedback.target);
 }

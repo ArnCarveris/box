@@ -238,25 +238,20 @@ static void box_audio_reverb_apply(
     rv->damp = rv->damp_target;
 }
 
-/** Get the pitch ratio of the shimmer of the target.
- *
- * @param rv The reverb
- * @return The ratio
- */
-static float box_audio_reverb_shimmer_ratio(
-    const box_audio_reverb_t *rv)
+void box_audio_reverb_derive(
+    const box_audio_core_t *core,
+    box_audio_effect_t *fx)
 {
-    return (float)box_audio_exp2((double)rv->target.shimmer_pitch / 12.0);
+    box_audio_reverb_t *rv = &fx->data.reverb;
+    (void)core;
+    rv->shimmer_ratio.target = (float)box_audio_exp2((double)rv->target.shimmer_pitch / 12.0);
 }
 
 void box_audio_reverb_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
 {
-    box_audio_reverb_t *rv = &fx->data.reverb;
     box_audio_reverb_apply(core, fx);
-    box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
-    box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
 }
 
 void box_audio_reverb_command(
@@ -271,15 +266,6 @@ void box_audio_reverb_command(
     }
 
     rv->damp = fx->idle ? rv->damp_target : rv->damp;
-    if (fx->idle) {
-        box_audio_ramp_set(&rv->shimmer_amount, rv->target.shimmer);
-        box_audio_ramp_set(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv));
-    } else {
-        int32_t ramp = (int32_t)(BOX_AUDIO_REVERB_SHIMMER_RAMP * core->sample_rate);
-        box_audio_ramp_to(&rv->shimmer_amount, rv->target.shimmer, ramp);
-        box_audio_ramp_to(&rv->shimmer_ratio, box_audio_reverb_shimmer_ratio(rv), ramp);
-    }
-
     box_audio_effect_swap(core, fx,
         rv->target.size != rv->size || rv->target.predelay != rv->predelay);
 }
@@ -452,14 +438,3 @@ bool box_audio_reverb_decay(
     return result;
 }
 
-void box_audio_reverb_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    box_audio_reverb_t *rv = &fx->data.reverb;
-    (void)core;
-    (void)frames;
-    box_audio_ramp_set(&rv->shimmer_amount, rv->shimmer_amount.target);
-    box_audio_ramp_set(&rv->shimmer_ratio, rv->shimmer_ratio.target);
-}

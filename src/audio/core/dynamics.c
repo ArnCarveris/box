@@ -78,6 +78,7 @@ void box_audio_compressor_derive(
     box_audio_compressor_t *c = &fx->data.compressor;
     c->attack = box_audio_decay(c->target.attack, core->sample_rate);
     c->release = box_audio_decay(c->target.release, core->sample_rate);
+    c->slope.target = 1.0f / c->target.ratio - 1.0f;
 }
 
 void box_audio_compressor_start(
@@ -87,22 +88,6 @@ void box_audio_compressor_start(
     box_audio_compressor_t *c = &fx->data.compressor;
     box_audio_peak_start(core, &c->peak);
     c->level = BOX_AUDIO_DYNAMICS_FLOOR;
-    box_audio_ramp_set(&c->threshold, c->target.threshold);
-    box_audio_ramp_set(&c->knee, c->target.knee);
-    box_audio_ramp_set(&c->slope, 1.0f / c->target.ratio - 1.0f);
-    box_audio_ramp_set(&c->makeup, c->target.makeup);
-}
-
-void box_audio_compressor_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_compressor_t *c = &fx->data.compressor;
-    int32_t ramp = (int32_t)(BOX_AUDIO_COMPRESSOR_RAMP * core->sample_rate);
-    box_audio_ramp_to(&c->threshold, c->target.threshold, ramp);
-    box_audio_ramp_to(&c->knee, c->target.knee, ramp);
-    box_audio_ramp_to(&c->slope, 1.0f / c->target.ratio - 1.0f, ramp);
-    box_audio_ramp_to(&c->makeup, c->target.makeup, ramp);
 }
 
 /** The gain computer: the change of a level in dB, 0 or less, with a soft knee.

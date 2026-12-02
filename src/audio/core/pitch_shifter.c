@@ -53,19 +53,14 @@ static float box_audio_pitch_shifter_ratio(
         ((double)ps->target.semitones * 100.0 + (double)cents) / 1200.0);
 }
 
-/** Set every ramp to the target at once.
- *
- * @param core The core
- * @param ps The pitch shifter
- */
-static void box_audio_pitch_shifter_settle(
+void box_audio_pitch_shifter_derive(
     const box_audio_core_t *core,
-    box_audio_pitch_shifter_t *ps)
+    box_audio_effect_t *fx)
 {
-    box_audio_ramp_set(&ps->ratio[0], box_audio_pitch_shifter_ratio(ps, 0));
-    box_audio_ramp_set(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1));
-    box_audio_ramp_set(&ps->window, ps->target.window * 0.001f * core->sample_rate);
-    box_audio_ramp_set(&ps->feedback, ps->target.feedback);
+    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
+    (void)core;
+    ps->ratio[0].target = box_audio_pitch_shifter_ratio(ps, 0);
+    ps->ratio[1].target = box_audio_pitch_shifter_ratio(ps, 1);
 }
 
 void box_audio_pitch_shifter_start(
@@ -79,23 +74,6 @@ void box_audio_pitch_shifter_start(
     ps->back[0] = 0;
     ps->back[1] = 0;
     ps->still = 0;
-    box_audio_pitch_shifter_settle(core, ps);
-}
-
-void box_audio_pitch_shifter_command(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx)
-{
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    int32_t ramp = (int32_t)(BOX_AUDIO_PITCH_SHIFTER_RAMP * core->sample_rate);
-    if (fx->idle) {
-        box_audio_pitch_shifter_settle(core, ps);
-    } else {
-        box_audio_ramp_to(&ps->ratio[0], box_audio_pitch_shifter_ratio(ps, 0), ramp);
-        box_audio_ramp_to(&ps->ratio[1], box_audio_pitch_shifter_ratio(ps, 1), ramp);
-        box_audio_ramp_to(&ps->window, ps->target.window * 0.001f * core->sample_rate, ramp);
-        box_audio_ramp_to(&ps->feedback, ps->target.feedback, ramp);
-    }
 }
 
 /** Run the pitch shifter over a block.
@@ -176,16 +154,3 @@ bool box_audio_pitch_shifter_decay(
     return result;
 }
 
-void box_audio_pitch_shifter_rest(
-    box_audio_core_t *core,
-    box_audio_effect_t *fx,
-    int32_t frames)
-{
-    box_audio_pitch_shifter_t *ps = &fx->data.pitch_shifter;
-    (void)core;
-    (void)frames;
-    box_audio_ramp_set(&ps->ratio[0], ps->ratio[0].target);
-    box_audio_ramp_set(&ps->ratio[1], ps->ratio[1].target);
-    box_audio_ramp_set(&ps->window, ps->window.target);
-    box_audio_ramp_set(&ps->feedback, ps->feedback.target);
-}

@@ -50,6 +50,8 @@ void box_audio_vocoder_derive(
 
     v->attack = (float)box_audio_pole((double)v->target.attack, rate);
     v->release = (float)box_audio_pole((double)v->target.release, rate);
+    v->low.target = (float)box_audio_log2((double)v->target.low);
+    v->high.target = (float)box_audio_log2((double)v->target.high);
 }
 
 /** Set the coefficients of a bandpass stage pair from its center and its damping.
@@ -155,17 +157,6 @@ static void box_audio_vocoder_settle(
     box_audio_vocoder_coefs(core, v);
 }
 
-/** Get the control blocks of a ramp of BOX_AUDIO_VOCODER_RAMP.
- *
- * @param core The core
- * @return Control blocks
- */
-static int32_t box_audio_vocoder_controls(
-    const box_audio_core_t *core)
-{
-    return (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate) / BOX_AUDIO_VOCODER_CONTROL;
-}
-
 void box_audio_vocoder_start(
     box_audio_core_t *core,
     box_audio_effect_t *fx)
@@ -174,11 +165,6 @@ void box_audio_vocoder_start(
     v->band = (box_audio_vocoder_band_t*)fx->memory;
     v->rng = BOX_AUDIO_VOCODER_SEED;
     v->control = 0;
-    box_audio_ramp_set(&v->low, (float)box_audio_log2((double)v->target.low));
-    box_audio_ramp_set(&v->high, (float)box_audio_log2((double)v->target.high));
-    box_audio_ramp_set(&v->q, v->target.q);
-    box_audio_ramp_set(&v->shift, v->target.shift);
-    box_audio_ramp_set(&v->unvoiced, v->target.unvoiced);
     box_audio_vocoder_settle(core, v);
 }
 
@@ -187,14 +173,6 @@ void box_audio_vocoder_command(
     box_audio_effect_t *fx)
 {
     box_audio_vocoder_t *v = &fx->data.vocoder;
-    int32_t ramp = (int32_t)(BOX_AUDIO_VOCODER_RAMP * core->sample_rate);
-    int32_t controls = box_audio_vocoder_controls(core);
-    box_audio_ramp_to(&v->low, (float)box_audio_log2((double)v->target.low), controls);
-    box_audio_ramp_to(&v->high, (float)box_audio_log2((double)v->target.high),
-        controls);
-    box_audio_ramp_to(&v->q, v->target.q, controls);
-    box_audio_ramp_to(&v->shift, v->target.shift, controls);
-    box_audio_ramp_to(&v->unvoiced, v->target.unvoiced, ramp);
     box_audio_effect_swap(core, fx, (int32_t)v->target.bands != v->bands);
 }
 

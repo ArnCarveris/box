@@ -519,14 +519,18 @@ typedef struct box_audio_effect_param_t {
 typedef enum box_audio_effect_ramp_flags_t {
     BOX_AUDIO_EFFECT_RAMP_MS = 1 << 0,     /**< Its param is in ms and it in frames: the param
                                             *   times the frames of a ms */
-    BOX_AUDIO_EFFECT_RAMP_MS_SECONDS = 1 << 1 /**< Its param is in ms and it in frames: the
+    BOX_AUDIO_EFFECT_RAMP_MS_SECONDS = 1 << 1, /**< Its param is in ms and it in frames: the
                                             *   param in seconds times the rate */
+    BOX_AUDIO_EFFECT_RAMP_RUN = 1 << 2     /**< A rest of its kind runs it on rather than the
+                                            *   host settling it */
 } box_audio_effect_ramp_flags_t;
 
-/** A ramp of a kind of effect, which the host aims at a param of the kind and settles */
+/** A ramp of a kind of effect, which the host aims at a param of the kind, or at the target
+ * the derive step of the kind gives it, and settles */
 typedef struct box_audio_effect_ramp_def_t {
     int32_t at;               /**< Byte offset of the ramp in box_audio_effect_data_t */
-    int32_t param;            /**< Index of the param it aims at */
+    int32_t param;            /**< Index of the param it aims at, -1 for the target the derive
+                               * step of its kind gives it */
     float seconds;            /**< Seconds a change takes */
     int32_t control;          /**< Frames of one of its steps: 1, or those of a control block of
                                * its kind */
@@ -594,7 +598,10 @@ typedef struct box_audio_effect_def_t {
     int32_t (*floats)(float sample_rate);  /**< Floats of memory it needs, NULL for none */
     void (*derive)(const box_audio_core_t *core, box_audio_effect_t *fx); /**< Apply its own
                               * rules to its target and derive what follows from it, after the
-                              * host decoded it and aimed its ramps, NULL for none */
+                              * host decoded it and aimed its ramps at params; it sets the target
+                              * of each of its ramps without a param, which the host then aims
+                              * at it. NULL for none */
+    bool settle;              /**< Its ramps jump to a new target while it is idle */
     void (*start)(box_audio_core_t *core, box_audio_effect_t *fx); /**< Start on clear memory
                               * at its target, its ramps at their aims */
     void (*command)(box_audio_core_t *core, box_audio_effect_t *fx); /**< A new target while it
