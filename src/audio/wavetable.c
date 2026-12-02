@@ -33,6 +33,14 @@
 /** Gains of the interpolator of the core at each harmonic of each level, 0 until computed */
 static double box_audio_wavetable_gains[BOX_AUDIO_TABLE_LEVELS][BOX_AUDIO_TABLE_HARMONICS + 1];
 
+/** Longest FFT: the frames of a sound frame are resampled to at most this */
+#define BOX_AUDIO_WAVETABLE_FFT_MAX BOX_AUDIO_WAVETABLE_FRAME_SIZE_MAX
+
+/** Twiddles of the longest FFT, cos and sin of 2 pi k / BOX_AUDIO_WAVETABLE_FFT_MAX; a shorter
+ * FFT of length m reads every (BOX_AUDIO_WAVETABLE_FFT_MAX / m)th */
+static double box_audio_wavetable_cos[BOX_AUDIO_WAVETABLE_FFT_MAX / 2];
+static double box_audio_wavetable_sin[BOX_AUDIO_WAVETABLE_FFT_MAX / 2];
+
 /** Weights of the 4 samples around a read point of the interpolator of the core,
  * box_audio_synth_table_tap: the optimal 4 point 3rd order interpolator for audio oversampled
  * twice of Niemitalo.
@@ -57,16 +65,22 @@ static void box_audio_wavetable_weights(
     }
 }
 
-/** Compute the gain of the interpolator of the core at each harmonic of each level once: the
- * transform of its kernel at the frequency of the harmonic in cycles per sample of the level,
- * the amplitude at which it reads a sinusoid there.
+/** Compute the twiddles of the FFT and the gain of the interpolator of the core at each
+ * harmonic of each level once: the transform of its kernel at the frequency of the harmonic.
  */
 static void box_audio_wavetable_gains_init(void)
 {
     double w[BOX_AUDIO_WAVETABLE_STEPS][4], r, g, x;
-    int32_t level, n, q, j;
+    int32_t level, n, q, j, k;
     if (box_audio_wavetable_gains[0][1] != 0) {
         goto done;
+    }
+
+    for (k = 0; k < BOX_AUDIO_WAVETABLE_FFT_MAX / 2; k ++) {
+        box_audio_wavetable_cos[k] = cos(2 * BOX_AUDIO_WAVETABLE_PI * (double)k /
+            (double)BOX_AUDIO_WAVETABLE_FFT_MAX);
+        box_audio_wavetable_sin[k] = sin(2 * BOX_AUDIO_WAVETABLE_PI * (double)k /
+            (double)BOX_AUDIO_WAVETABLE_FFT_MAX);
     }
 
     for (q = 0; q < BOX_AUDIO_WAVETABLE_STEPS; q ++) {
@@ -93,18 +107,18 @@ done:
 }
 
 /** Inverse FFT of a power of 2 of complex values in place, radix 2: x[t] = sum X[n] e^(2 pi i n
- * t / len), unscaled.
+ * t / len), unscaled. The twiddles must be computed.
  *
  * @param re Real parts
  * @param im Imaginary parts
- * @param len Values, a power of 2
+ * @param len Values, a power of 2 up to BOX_AUDIO_WAVETABLE_FFT_MAX
  */
 static void box_audio_wavetable_ifft(
     double *re,
     double *im,
     int32_t len)
 {
-    int32_t i, j, k, m, half;
+    int32_t i, j, k, m, half, step;
     double tr, ti, wr, wi, sr, si, t;
     for (i = 1, j = 0; i < len; i ++) {
         int32_t bit = len >> 1;
@@ -121,9 +135,10 @@ static void box_audio_wavetable_ifft(
 
     for (m = 2; m <= len; m <<= 1) {
         half = m >> 1;
+        step = BOX_AUDIO_WAVETABLE_FFT_MAX / m;
         for (k = 0; k < half; k ++) {
-            wr = cos(2 * BOX_AUDIO_WAVETABLE_PI * (double)k / (double)m);
-            wi = sin(2 * BOX_AUDIO_WAVETABLE_PI * (double)k / (double)m);
+            wr = box_audio_wavetable_cos[k * step];
+            wi = box_audio_wavetable_sin[k * step];
             for (i = k; i < len; i += m) {
                 j = i + half;
                 sr = re[j] * wr - im[j] * wi;
@@ -317,6 +332,7 @@ float* box_audio_wavetable_load(
     }
 
     scale = peak > 0 ? 2.0 / ((double)len * peak) : 0.0;
+    box_audio_wavetable_gains_init();
     re = ecs_os_malloc_n(double, len);
     im = ecs_os_malloc_n(double, len);
     a = ecs_os_calloc_n(double, count * stride);
@@ -470,14 +486,7 @@ static void BoxAudioWavetableSound(
                     continue;
                 }
 
-                if (w[j].id && w[j].serial == state->serial && state->serial) {
-                    ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = w[j].id;
-                }
-
-                w[j].id = 0;
-                w[j].serial = 0;
-                w[j].frames = 0;
-                w[j].logged = false;
+                box_audio_wavetable_reset(state, &w[j]);
                 break;
             }
         }
@@ -487,10 +496,23 @@ done:
     return;
 }
 
+void box_audio_wavetable_reset(
+    box_audio_module_t *state,
+    AudioWavetable *w)
+{
+    if (w->id && w->serial == state->serial && state->serial) {
+        ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = w->id;
+    }
+
+    box_audio_buffer_release(w->table);
+    *w = (AudioWavetable){0};
+}
+
 void box_audio_wavetable_init(
     ecs_world_t *world,
     box_audio_module_t *state)
 {
+    box_audio_wavetable_gains_init();
     ecs_observer(world, {
         .entity = ecs_entity(world, { .name = "WavetablePcm" }),
         .query.flags = EcsQueryMatchPrefab | EcsQueryMatchDisabled,

@@ -594,6 +594,16 @@ float* box_audio_wavetable_of(
     int32_t *floats,
     bool *loading);
 
+/** Forget the table of a Wavetable so the next sync builds it again, and release what the
+ * output has of it.
+ *
+ * @param state The state
+ * @param w The table
+ */
+void box_audio_wavetable_reset(
+    box_audio_module_t *state,
+    AudioWavetable *w);
+
 /** Register the observers that build the Wavetables of a sound again when it becomes ready,
  * changes or is removed. Needs the query of the wavetables of the state.
  *

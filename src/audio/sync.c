@@ -362,9 +362,9 @@ static void box_audio_synths(
     }
 }
 
-/** Build the wavetables the output does not have yet and hand them over as sounds; the
- * transport keeps the only reference, so a new output builds them again. A table whose sound
- * still decodes stays without frames, and is checked again each frame until it is ready.
+/** Build the wavetables that have no table yet and hand the tables the output does not have
+ * over as sounds; a new output gets the table that was built. A table whose sound still
+ * decodes stays without frames, and is checked again each frame until it is ready.
  *
  * @param world The world
  * @param state The state
@@ -381,20 +381,30 @@ static void box_audio_wavetables(
         const Wavetable *table = ecs_field(&it, Wavetable, 0);
         AudioWavetable *w = ecs_field(&it, AudioWavetable, 1);
         for (i = 0; i < it.count; i ++) {
-            box_audio_buffer_t *buffer;
             float *data;
             bool loading = false;
             if (w[i].serial == state->serial) {
                 continue;
             }
 
-            data = box_audio_wavetable_of(world, it.entities[i], &table[i], &w[i], &frames,
-                &floats, &loading);
-            buffer = box_audio_buffer_take(data, floats);
-            w[i].id = box_audio_sound_send(state, t, buffer, floats, 1, 0);
-            w[i].frames = w[i].id ? frames : 0;
-            w[i].serial = loading ? 0 : state->serial;
-            box_audio_buffer_release(buffer);
+            w[i].id = 0;
+            w[i].frames = 0;
+            if (!w[i].built) {
+                data = box_audio_wavetable_of(world, it.entities[i], &table[i], &w[i], &frames,
+                    &floats, &loading);
+                if (loading) {
+                    continue;
+                }
+
+                w[i].table = box_audio_buffer_take(data, floats);
+                w[i].table_frames = w[i].table ? frames : 0;
+                w[i].built = true;
+            }
+
+            w[i].id = w[i].table ? box_audio_sound_send(state, t, w[i].table,
+                w[i].table->count, 1, 0) : 0;
+            w[i].frames = w[i].id ? w[i].table_frames : 0;
+            w[i].serial = state->serial;
         }
     }
 }
@@ -1462,15 +1472,8 @@ static void BoxAudioWavetableChange(
 
     for (i = 0; i < it->count; i ++) {
         AudioWavetable *w = ecs_get_mut(it->world, it->entities[i], AudioWavetable);
-        if (w && w->id && w->serial == state->serial && state->serial) {
-            ecs_vec_append_t(NULL, &state->releases, uint32_t)[0] = w->id;
-        }
-
         if (w) {
-            w->id = 0;
-            w->serial = 0;
-            w->frames = 0;
-            w->logged = false;
+            box_audio_wavetable_reset(state, w);
         }
     }
 

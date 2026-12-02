@@ -117,10 +117,14 @@ typedef struct AudioSynth {
                                      *   layer, 0 for none */
 } AudioSynth;
 
-/** What box.audio sent for a Wavetable */
+/** The table box.audio built for a Wavetable and what it sent of it */
 typedef struct AudioWavetable {
+    box_audio_buffer_t *table; /**< The built table, kept for the next output, NULL until
+                             *   built or when its sound makes none */
+    int32_t table_frames;   /**< Frames of the built table */
+    bool built;             /**< The table was built, also when it makes none */
     uint32_t id;            /**< Sound id of the table in the core, 0 when not sent */
-    uint32_t serial;        /**< Serial of the output the table was built for, 0 to build it
+    uint32_t serial;        /**< Serial of the output the table was sent to, 0 to send it
                              *   again */
     int32_t frames;         /**< Frames of the table sent, 0 while it has none */
     bool logged;            /**< The error or the warning of its sound was logged */

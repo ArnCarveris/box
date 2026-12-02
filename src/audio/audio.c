@@ -154,6 +154,61 @@ static void box_audio_track_copy(
     ecs_os_memset(dst, 0, ti->size * count);
 }
 
+/** Release the tables of AudioWavetable components.
+ *
+ * @param ptr The components
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_audio_wavetable_dtor(
+    void *ptr,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    AudioWavetable *w = ptr;
+    int32_t i;
+    (void)ti;
+    for (i = 0; i < count; i ++) {
+        box_audio_buffer_release(w[i].table);
+    }
+}
+
+/** Move AudioWavetable components: the destinations take the tables of the sources.
+ *
+ * @param dst The destinations
+ * @param src The sources, left without tables
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_audio_wavetable_move(
+    void *dst,
+    void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    box_audio_wavetable_dtor(dst, count, ti);
+    ecs_os_memcpy(dst, src, ti->size * count);
+    ecs_os_memset(src, 0, ti->size * count);
+}
+
+/** Copy AudioWavetable components: a copy starts without a table and with nothing sent.
+ *
+ * @param dst The copies
+ * @param src The originals
+ * @param count Number of components
+ * @param ti Type info
+ */
+static void box_audio_wavetable_copy(
+    void *dst,
+    const void *src,
+    int32_t count,
+    const ecs_type_info_t *ti)
+{
+    (void)src;
+    box_audio_wavetable_dtor(dst, count, ti);
+    ecs_os_memset(dst, 0, ti->size * count);
+}
+
 /** Register AudioMacro, AudioMacroMap and the states the module adds to them.
  *
  * @param world The world
@@ -1025,7 +1080,11 @@ static void box_audio_state_register(
     ecs_set_hooks(world, AudioSoundId, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioInstrumentState, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioSynth, { .copy = box_audio_track_copy });
-    ecs_set_hooks(world, AudioWavetable, { .copy = box_audio_track_copy });
+    ecs_set_hooks(world, AudioWavetable, {
+        .dtor = box_audio_wavetable_dtor,
+        .move = box_audio_wavetable_move,
+        .copy = box_audio_wavetable_copy
+    });
     ecs_set_hooks(world, AudioBusState, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioVoice, { .copy = box_audio_track_copy });
     ecs_set_hooks(world, AudioEffectState, { .copy = box_audio_track_copy });
