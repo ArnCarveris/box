@@ -183,11 +183,11 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_UNIT(Compressor, attack, SECONDS),
         BOX_AUDIO_UNIT(Compressor, release, SECONDS),
         BOX_AUDIO_UNIT(Compressor, knee, DECIBELS), BOX_AUDIO_UNIT(Compressor, makeup, DECIBELS),
-        BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL },
+        BOX_AUDIO_FLOAT(Compressor, mix) }, NULL, NULL, true },
     { &ecs_id(Gate), BOX_AUDIO_EFFECT_GATE, 5, {
         BOX_AUDIO_UNIT(Gate, threshold, DECIBELS), BOX_AUDIO_UNIT(Gate, attack, SECONDS),
         BOX_AUDIO_UNIT(Gate, hold, SECONDS), BOX_AUDIO_UNIT(Gate, release, SECONDS),
-        BOX_AUDIO_UNIT(Gate, range, DECIBELS) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Gate, range, DECIBELS) }, NULL, NULL, true },
     { &ecs_id(Delay), BOX_AUDIO_EFFECT_DELAY, 5, {
         BOX_AUDIO_UNIT(Delay, time, SECONDS), BOX_AUDIO_FLOAT(Delay, feedback),
         BOX_AUDIO_HZ(Delay, damping), BOX_AUDIO_BOOL(Delay, ping_pong),
@@ -207,7 +207,7 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_FLOAT(Saturator, bits), BOX_AUDIO_FLOAT(Saturator, mix),
         BOX_AUDIO_INT(Saturator, mode), BOX_AUDIO_UNIT(Saturator, low_cut, HERTZ),
         BOX_AUDIO_UNIT(Saturator, high_cut, HERTZ), BOX_AUDIO_FLOAT(Saturator, tone),
-        BOX_AUDIO_UNIT(Saturator, rate, HERTZ) }, NULL, NULL },
+        BOX_AUDIO_UNIT(Saturator, rate, HERTZ) }, NULL, NULL, true },
     { &ecs_id(TransientShaper), BOX_AUDIO_EFFECT_TRANSIENT_SHAPER, 2, {
         BOX_AUDIO_FLOAT(TransientShaper, attack), BOX_AUDIO_FLOAT(TransientShaper, sustain) },
         NULL, NULL },
@@ -229,7 +229,7 @@ static const box_audio_effect_desc_t box_audio_effect_table[] = {
         BOX_AUDIO_UNIT(PatternGate, attack, SECONDS),
         BOX_AUDIO_UNIT(PatternGate, release, SECONDS),
         BOX_AUDIO_FLOAT(PatternGate, gate), BOX_AUDIO_UNIT(PatternGate, floor, DECIBELS),
-        BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL },
+        BOX_AUDIO_FLOAT(PatternGate, mix) }, NULL, NULL, true },
     { &ecs_id(Rotary), BOX_AUDIO_EFFECT_ROTARY, 10, {
         BOX_AUDIO_FLOAT(Rotary, speed), BOX_AUDIO_UNIT(Rotary, horn_slow, HERTZ),
         BOX_AUDIO_UNIT(Rotary, horn_fast, HERTZ), BOX_AUDIO_UNIT(Rotary, drum_slow, HERTZ),

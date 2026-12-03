@@ -217,33 +217,32 @@ static void box_cmd_audio_effects(
     for (j = 0; j < BOX_AUDIO_EFFECT_SLOTS; j ++) {
         ecs_entity_t e = bus->effects[j];
         const box_audio_module_t *state = box_audio_module_get(world);
-        char *path;
+        ecs_entity_t component = box_audio_module_effect_component(world, e);
+        const box_audio_effect_desc_t *desc = box_audio_effect_desc(component);
+        char *path, *value;
         int32_t slot;
         if (!e) {
             continue;
         }
 
-        if (!ecs_is_alive(world, e) ||
-            box_audio_module_effect_kind(world, e, NULL) == BOX_AUDIO_EFFECT_NONE)
-        {
+        if (!desc) {
             ecs_strbuf_append(buf, ", insert %d: no effect", j);
             continue;
         }
 
         path = ecs_get_path(world, e);
-        ecs_strbuf_append(buf, ", insert %d %s: ", j, path);
-        box_cmd_audio_effect_params(world, buf, e);
+        value = ecs_ptr_to_expr(world, component, ecs_get_id(world, e, component));
+        ecs_strbuf_append(buf, ", insert %d %s: %s %s", j, path,
+            ecs_get_name(world, component), value ? value : "?");
 
         slot = box_audio_module_effect_slot(world, e);
-        if ((ecs_has(world, e, Compressor) || ecs_has(world, e, Gate) ||
-            ecs_has(world, e, Saturator) || ecs_has(world, e, PatternGate)) && state &&
-            slot >= 0)
-        {
+        if (desc->reduction && state && slot >= 0) {
             ecs_strbuf_append(buf, " reduction %.1f dB", (double)state->reduction[slot]);
         }
 
         ecs_strbuf_append(buf, " (%s)", box_cmd_audio_effect_state(world, channel, j, e));
         box_cmd_audio_modulators(world, buf, e);
+        ecs_os_free(value);
         ecs_os_free(path);
     }
 }

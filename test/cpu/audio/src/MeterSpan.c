@@ -180,13 +180,13 @@ void MeterSpan_compressor(void) {
     out = meter_span_run(world, s, "audio.meter");
     meter_span_row_t dry = meter_span_row(out, "dry");
     test_assert(dry.peak < -1 && dry.peak > -30);
-    test_assert(strstr(out, "\n  insert 0 above compressor: never engages") != NULL);
+    test_assert(strstr(out, "\n  insert 0 above Compressor: never engages") != NULL);
 
     float expect = (dry.peak + 30) * (1 - 1.0f / 4);
-    const char *line = strstr(out, "\n  insert 0 below compressor: reduction avg ");
+    const char *line = strstr(out, "\n  insert 0 below Compressor: reduction avg ");
     test_assert(line != NULL);
     float avg = 0, max = 0;
-    test_int(sscanf(line, "\n  insert 0 below compressor: reduction avg %f dB, max %f dB",
+    test_int(sscanf(line, "\n  insert 0 below Compressor: reduction avg %f dB, max %f dB",
         &avg, &max), 2);
     test_assert(fabsf(max - expect) <= 1.0f);
     test_assert(fabsf(avg - expect) <= 1.0f);
@@ -234,7 +234,7 @@ void MeterSpan_no_meter_left(void) {
     test_assert(strstr(out, "\nloud: peak ") != NULL);
     test_assert(strstr(out, "\nwatched: peak ") != NULL);
     test_assert(strstr(out, "\nmaster: peak ") != NULL);
-    test_assert(strstr(out, "\n  insert 0 glue compressor: reduction avg ") != NULL);
+    test_assert(strstr(out, "\n  insert 0 glue Compressor: reduction avg ") != NULL);
     ecs_os_free(out);
     audio_run(world, 2);
 

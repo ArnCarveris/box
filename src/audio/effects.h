@@ -39,6 +39,7 @@ typedef struct box_audio_effect_desc_t {
                            * parameters that are no copy of their member, NULL for none */
     bool (*reaches)(const void *ptr, int32_t param); /**< Whether a float parameter is a copy
                            * of its member as the component is, NULL when every one is */
+    bool reduction;       /**< It has a gain reduction, which the meter of the effect reads */
 } box_audio_effect_desc_t;
 
 /** What box.audio did with an effect entity, one with an effect component such as Reverb */
