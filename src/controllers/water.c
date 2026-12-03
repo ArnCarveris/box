@@ -4,6 +4,7 @@
  */
 
 #include "controllers.h"
+#include "../render/render.h"
 #include "../spatial/spatial.h"
 
 /** A ray up from the feet to the sky, which a solid shape blocks */
@@ -12,6 +13,61 @@ typedef struct box_water_ray_t {
     const box_controller_body_t *body; /**< The body */
     vec3 origin;                       /**< Origin of the ray */
 } box_water_ray_t;
+
+/** Test whether a shape is an entity or lies below it.
+ *
+ * @param world The world
+ * @param e The shape
+ * @param ancestor The entity
+ * @return true when the shape or one of its parents is the entity
+ */
+static bool box_water_under(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    ecs_entity_t ancestor)
+{
+    ecs_entity_t p = e;
+    bool result = false;
+    while (p && !result) {
+        result = p == ancestor;
+        p = ecs_get_parent(world, p);
+    }
+
+    return result;
+}
+
+/** Test whether a Water shape lies outside the hull of a Vessel that holds the feet of a body.
+ *
+ * The sea does not flood the hold of a ship whose floor the swell takes below its surface;
+ * water of the vessel's own, as a pool aboard, still reaches the body.
+ *
+ * @param world The world
+ * @param body The body
+ * @param e The Water shape
+ * @param feet The bottom of the capsule
+ * @return true when the hull of a vessel of the body's scene shuts the water out
+ */
+static bool box_water_shut_out(
+    ecs_world_t *world,
+    const box_controller_body_t *body,
+    ecs_entity_t e,
+    const Position *feet)
+{
+    vec3 point = { feet->x, feet->y, feet->z };
+    bool result = false;
+    ecs_iter_t it = ecs_each(world, Vessel);
+    while (ecs_each_next(&it)) {
+        const Vessel *vessel = ecs_field(&it, Vessel, 0);
+        for (int32_t i = 0; i < it.count; i ++) {
+            ecs_entity_t v = it.entities[i];
+            result = result || (!box_water_under(world, e, v) &&
+                box_render_scene_of(world, v) == body->scene &&
+                box_vessel_holds(world, v, &vessel[i], point));
+        }
+    }
+
+    return result;
+}
 
 /** Accept a solid shape the ray up to the sky hits.
  *
@@ -27,18 +83,13 @@ static bool box_water_filter(
 {
     const box_water_ray_t *r = ctx;
     vec3 up = { 0, 1, 0 };
-    ecs_entity_t p = e;
-    bool own = false;
-    while (p && !own) {
-        own = p == r->body->entity;
-        p = ecs_get_parent(r->world, p);
-    }
 
-    return !own && box_collider_solid(r->world, e) &&
+    return !box_water_under(r->world, e, r->body->entity) && box_collider_solid(r->world, e) &&
         box_collider_cast(r->world, e, r->origin, up, FLT_MAX, distance, NULL);
 }
 
-/** Find the highest water surface a ray down onto a body's feet enters.
+/** Find the highest water surface a ray down onto a body's feet enters, of the Water shapes
+ * that no hull shuts out.
  *
  * @param world The world
  * @param body The body
@@ -69,7 +120,8 @@ static bool box_water_surface(
         ecs_entity_t e = *ecs_vec_get_t(&shapes, ecs_entity_t, i);
         float t = 0;
         if (box_collider_solid(world, e) ||
-            !box_collider_cast(world, e, origin, down, reach + below, &t, NULL))
+            !box_collider_cast(world, e, origin, down, reach + below, &t, NULL) ||
+            box_water_shut_out(world, body, e, feet))
         {
             continue;
         }

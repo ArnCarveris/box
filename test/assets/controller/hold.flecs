@@ -1,0 +1,63 @@
+// A vessel with an open hold, in the sea: the route, outline and stand of vessel.flecs, the floor
+// of the hold 2 m below the surface of the sea, deeper than water floats the feet of a walker, and
+// no deck over it, so the sky is open above the floor. The sea is a Water box around the route.
+using box.transform
+using box.geometry
+using box.material
+using box.controllers
+
+route {
+  Path3D: {
+    start: {0, 0, 0},
+    segments: [
+      {kind: CatmullRom, end: {0, 0, 100}},
+      {kind: CatmullRom, end: {0, 0, 200}},
+      {kind: CatmullRom, end: {-60, 0, 250}},
+      {kind: CatmullRom, end: {-120, 0, 200}},
+      {kind: CatmullRom, end: {-120, 0, -100}},
+      {kind: CatmullRom, end: {-60, 0, -150}},
+      {kind: CatmullRom, end: {0, 0, -100}}
+    ],
+    closed: true
+  }
+}
+
+hull_outline {
+  Path2D: {
+    start: {-3, -10},
+    segments: [
+      {kind: Line, end: {3, -10}},
+      {kind: Line, end: {3, 10}},
+      {kind: Line, end: {-3, 10}}
+    ],
+    closed: true
+  }
+}
+
+sea {
+  Position: {-60, -5, 50}
+  Box: {300, 10, 500}
+  Water: {}
+}
+
+ship {
+  hold_floor {
+    Position: {0, -2.1, 0}
+    Box: {6, 0.2, 20}
+  }
+
+  side_port {
+    Position: {-2.9, 0, 0}
+    Box: {0.2, 4, 20}
+  }
+
+  side_starboard {
+    Position: {2.9, 0, 0}
+    Box: {0.2, 4, 20}
+  }
+
+  Vessel: {
+    route: route, dock: 0, speed: 6, accel: 0.5, wait: 1, outline: hull_outline,
+    waves: {0.0192, 0.0314, 0.25}, keel: -3, deck: 2, inset: 1, stand: {0, -2, -6}
+  }
+}

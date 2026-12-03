@@ -633,9 +633,9 @@ bool box_controller_ladder(
  * Water is a shape with the Water material. Its surface is where a ray down from above the
  * body enters it, so a flat mesh, a box or a TriangleCollider surface all work.
  *
- * The water is open: the body is in it only when no solid shape lies above its feet, so a room
- * dug below the water level, under a ceiling or the ground, stays dry, and so does covered
- * water, such as a sea plane that runs on under an island or a hull.
+ * The water is open, no solid shape above the feet: a room dug below its level stays dry, and
+ * so does covered water, a sea plane under an island. Water outside the hull of a Vessel does
+ * not reach a body the hull holds either, the sea under an open hatch in the hold.
  *
  * @param world The world
  * @param body The body
@@ -786,6 +786,21 @@ int32_t box_vessel_blocked(
     float x,
     float z,
     float heading);
+
+/** Test whether a point lies in the hull of a vessel: inside its outline and between its keel
+ * and its deck, in the frame of its WorldTransform (controllers/hull.c).
+ *
+ * @param world The world
+ * @param e The vessel
+ * @param vessel Its settings
+ * @param point The point in world space
+ * @return true when the hull holds the point, false for a vessel without an outline
+ */
+bool box_vessel_holds(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Vessel *vessel,
+    const vec3 point);
 
 /** Read the helm actions of a scope (controllers/helm.c).
  *

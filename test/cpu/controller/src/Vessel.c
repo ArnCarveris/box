@@ -11,16 +11,18 @@
 /** Seconds of one frame */
 #define VESSEL_DT (0.1f)
 
-/** Load the vessel scene into a new world.
+/** Load a scene with a vessel into a new world.
  *
+ * @param file The scene, from the root of the repository
  * @return The world
  */
-static ecs_world_t* vessel_world(void)
+static ecs_world_t* vessel_load(
+    const char *file)
 {
     ecs_world_t *world = ecs_init();
     ECS_IMPORT(world, Box);
 
-    char *path = box_app_locate("test/assets/controller/vessel.flecs");
+    char *path = box_app_locate(file);
     test_assert(path != NULL);
 
     ecs_entity_t s = ecs_script(world, {
@@ -30,6 +32,15 @@ static ecs_world_t* vessel_world(void)
     ecs_os_free(path);
 
     return world;
+}
+
+/** Load the vessel scene into a new world.
+ *
+ * @return The world
+ */
+static ecs_world_t* vessel_world(void)
+{
+    return vessel_load("test/assets/controller/vessel.flecs");
 }
 
 /** Find the vessel of the scene.
@@ -417,6 +428,85 @@ void Vessel_walker_rides(void) {
     test_assert(fabsf(local[0] - 1) < 0.05f);
     test_assert(fabsf(local[1] - 3.7f) < 0.05f);
     test_assert(fabsf(local[2] - 4) < 0.05f);
+
+    ecs_fini(world);
+}
+
+/** Put a first person controller in the world with its eye at a point, its ground plane far
+ * below the floors of the scene.
+ *
+ * @param world The world
+ * @param x X of the eye
+ * @param y Y of the eye
+ * @param z Z of the eye
+ * @return The controller
+ */
+static ecs_entity_t vessel_walker(
+    ecs_world_t *world,
+    float x,
+    float y,
+    float z)
+{
+    ecs_entity_t fp = ecs_new(world);
+    ecs_set(world, fp, Position, { x, y, z });
+    ecs_ensure(world, fp, FirstPersonController)->ground = -20;
+    ecs_modified(world, fp, FirstPersonController);
+
+    return fp;
+}
+
+/** Get the eye of a first person controller in the frame of the vessel.
+ *
+ * @param world The world
+ * @param fp The controller
+ * @param out Receives the eye
+ */
+static void vessel_local(
+    ecs_world_t *world,
+    ecs_entity_t fp,
+    vec3 out)
+{
+    WorldTransform buf;
+    const WorldTransform *w = box_transform_world(world, vessel_ship(world), &buf);
+    mat4 inverse;
+    glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+
+    const Position *p = ecs_get(world, fp, Position);
+    glm_mat4_mulv3(inverse, (vec3){ p->x, p->y, p->z }, 1.0f, out);
+}
+
+void Vessel_hold_stays_dry(void) {
+    // controllers/water, controllers/hull
+    ecs_world_t *world = vessel_load("test/assets/controller/hold.flecs");
+    ecs_entity_t ship = vessel_ship(world);
+    vessel_run(world, 0.3f);
+
+    ecs_entity_t fp = vessel_walker(world, 1, -0.3f, 4);
+    ecs_entity_t swimmer = vessel_walker(world, 20, 0, 0);
+    vessel_run(world, 0.5f);
+
+    vec3 start;
+    vessel_local(world, fp, start);
+    test_assert(fabsf(start[1] + 0.3f) < 0.01f);
+
+    /* The floor of the hold is 0.7 m below where the sea would float the feet, under an open sky:
+     * the sea outside the hull does not reach the walker, which stands where it stood on the ship,
+     * every frame, as the ship heaves and sails; the swimmer beside the ship swims */
+    for (int32_t i = 0; i < 150; i ++) {
+        ecs_progress(world, VESSEL_DT);
+        const FirstPersonController *c = ecs_get(world, fp, FirstPersonController);
+        test_bool(c->swimming, false);
+        test_bool(c->grounded, true);
+        test_assert(c->carrier == ship);
+
+        vec3 local;
+        vessel_local(world, fp, local);
+        test_assert(glm_vec3_distance(local, start) < 0.01f);
+    }
+
+    test_int(vessel_status(world)->mode, VesselCruising);
+    test_assert(vessel_status(world)->distance > 20);
+    test_bool(ecs_get(world, swimmer, FirstPersonController)->swimming, true);
 
     ecs_fini(world);
 }

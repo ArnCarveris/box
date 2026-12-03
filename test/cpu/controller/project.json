@@ -229,7 +229,8 @@
                     "turn_into_quay_goes_straight",
                     "open_water_turns",
                     "autopilot_rejoins",
-                    "walker_rides"
+                    "walker_rides",
+                    "hold_stays_dry"
                 ]
             },
             {

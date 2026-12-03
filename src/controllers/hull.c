@@ -1,6 +1,7 @@
 /**
  * @file controllers/hull.c
- * @brief Whether the hull of a vessel comes down on the ground or on a structure.
+ * @brief Whether the hull of a vessel comes down on the ground or on a structure, and what
+ * points it holds.
  *
  * The outline of the hull is sampled about every BOX_HULL_SPACING units along each of its
  * edges. A ray down from the deck at each sample finds the highest solid shape below it, the
@@ -196,4 +197,34 @@ int32_t box_vessel_blocked(
     }
 
     return blocked;
+}
+
+bool box_vessel_holds(
+    const ecs_world_t *world,
+    ecs_entity_t e,
+    const Vessel *vessel,
+    const vec3 point)
+{
+    vec2 corners[BOX_HULL_CORNERS];
+    int32_t count = box_hull_corners(world, vessel->outline, corners);
+    WorldTransform buf;
+    const WorldTransform *w = count > 2 ? box_transform_world(world, e, &buf) : NULL;
+    vec3 local = { 0, -FLT_MAX, 0 };
+    if (w) {
+        mat4 inverse;
+        glm_mat4_inv(ECS_CONST_CAST(vec4*, w->m), inverse);
+        glm_mat4_mulv3(inverse, ECS_CONST_CAST(float*, point), 1.0f, local);
+    }
+
+    bool inside = false;
+    for (int32_t i = 0, j = count - 1; w && i < count; j = i ++) {
+        const float *a = corners[i];
+        const float *b = corners[j];
+        bool crosses = (a[1] > local[2]) != (b[1] > local[2]);
+        if (crosses && local[0] < a[0] + (local[2] - a[1]) * (b[0] - a[0]) / (b[1] - a[1])) {
+            inside = !inside;
+        }
+    }
+
+    return inside && local[1] >= vessel->keel && local[1] <= vessel->deck;
 }
