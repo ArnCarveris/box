@@ -18,7 +18,7 @@ template Draft {
 eng {
   export mut wires: Wire[] = []
   export mut next_wire: i32 = 1
-  export mut layer: Layer = Electrical
+  export mut layer: Layer = Coolant
   export mut mode: Mode[] = ship.modules.map((m) -> { m.start_on ? Mode.Online : Mode.Off })
   export mut live: bool[] = ship.modules.map((m) -> { m.start_on })
   export mut fed: bool[][] = ship.modules.map((m) -> { m.ports.map((p) -> { false }) })
@@ -27,7 +27,6 @@ eng {
   export mut temp: i32[] = ship.modules.map((m) -> { round(m.start_temp) })
   export mut air: i32[] = ship.modules.map((m, md) -> { has_port(m, Air) ? 100 : 0 })
   export mut flow: map(i32, i32) = []
-  export mut selected: Room = Reactor
   export mut load: i32 = 0
   export mut demand: i32 = 0
   export mut supply: i32 = 100
@@ -41,23 +40,19 @@ eng {
   export mut notice_id: i32 = 0
   export mut focus_net: i32 = -1
   export mut focus_room: i32 = -1
+  export mut hover_key: i32 = -1
   export mut lift: i32 = -1
   export mut lift_at: vec2 = {0, 0}
 }
 
 event EngSwitch(room: Room)
 event EngVent(room: Room)
-event EngToggle(wire: i32)
 event EngCut(wire: i32)
 event EngUnplug(room: Room, pin: i32, side: Side)
 event EngConnect
 event EngMove(room: Room, col: i32, row: i32)
 event EngPax
 event EngCargo
-
-fn has_breaker(bus: Bus) -> bool {
-  BUSES[bus].kind == Grid || BUSES[bus].kind == Duct
-}
 
 fn notify(text: string) {
   eng.notice = text
@@ -107,23 +102,6 @@ async {
     } else if md.mount == Bay {
       eng.mode[e.room] = Venting
       notify("{md.name} VENTING TO SPACE")
-    }
-  }
-}
-
-async {
-  while true {
-    const e = await EngToggle
-    const i = wire_index(eng.wires, e.wire)
-
-    if i >= 0 && !has_breaker(eng.wires[i].bus) {
-      notify("{BUSES[eng.wires[i].bus].name} LINES HAVE NO BREAKER")
-    } else if i >= 0 {
-      const roots = net_roots(eng.wires)
-      const w = eng.wires[i]
-      const name = net_name(w.bus, net_number(eng.wires, roots, i))
-      eng.wires = with_net_toggled(eng.wires, e.wire)
-      notify(w.on ? "{name} OPENED" : "{name} CLOSED")
     }
   }
 }

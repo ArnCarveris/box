@@ -44,9 +44,9 @@ deck {
         Position: {md.x, md.y, 2}
 
         if md.mount == Bay {
-          Module: {room: m}
+          Module: {room: m, key: room_key(m, 0)}
         } else {
-          WallMount: {room: m}
+          WallMount: {room: m, key: room_key(m, 0)}
         }
       }
     }
@@ -65,10 +65,5 @@ deck {
       Position: {0, 0, 25}
       BuildLayer
     }
-  }
-
-  ledger {
-    Position: {0, LEDGER_Y, 5}
-    Ledger
   }
 }

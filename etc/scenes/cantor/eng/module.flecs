@@ -10,6 +10,9 @@ using box.spatial
 using box.layout
 using box.transition
 
+export const BUTTON_PAD: f32 = 14
+export const BUTTON_GAP: f32 = 8
+
 template ModuleShape {
   prop room: Room = Bridge
 
@@ -96,11 +99,11 @@ template RoomFx {
 
   if !md.radiator {
     frost_light {
-      FrostTex: {w: md.w, h: md.h, reach0: 5, reach1: 18, seed: 2 * room + 1}
+      FrostTex: {w: md.w, h: md.h, reach0: 2.5, reach1: 9, seed: 2 * room + 1}
     }
 
     frost_heavy {
-      FrostTex: {w: md.w, h: md.h, reach0: 14, reach1: 46, seed: 2 * room + 2}
+      FrostTex: {w: md.w, h: md.h, reach0: 7, reach1: 23, seed: 2 * room + 2}
     }
 
     if cold > 0 {
@@ -314,14 +317,118 @@ template ModuleReadout {
 
 }
 
-template Module : RoomHover {
+template BuildCard {
+  prop room: Room = Bridge
+
+  const md = ship.modules[room]
+
+  Position: {0, 0, 1}
+
+  art {
+    Path: {path: md.icon, width: 128, height: 128}
+  }
+
+  icon {
+    Position: {0, 9, 0.7}
+    Rect: {46, 46}
+    Image: {texture: art}
+    Rgb: PEARL
+    PickThrough
+  }
+
+  name {
+    Label: {text: md.name, y: -32, size: 9, color: PEARL, align: Center}
+  }
+}
+
+template ModuleButton : RoomHover {
+  prop icon: entity = 0
+  prop w: f32 = 50
+  prop h: f32 = 50
+  prop tint: Rgb = PEARL
+  prop lit: bool = false
+  prop at: vec2 = {0, 0}
+
+  mut held = false
+
   async {
     while true {
-      await on.click(this)
-      eng.selected = room
+      const e = await on.press(this)
+      await e.stop_propagation()
+      held = true
+      await on.release(this)
+      held = false
     }
   }
 
+  const g = min(26, min(w, h) - 4)
+
+  Rect: {w, h}
+  Rgb: lit ? mix(NIGHT, tint, 0.35) : (hover ? FACE : NIGHT)
+  Scale: {held ? 0.96 : 1, held ? 0.96 : 1, 1}
+  Border: {width: hover ? 1.6 : 1, radius: 4, color: with_alpha(tint, hover || lit ? 255 : 150)}
+  Transition: [Rgb: {duration: 0.2, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut},
+    Scale: {duration: 0.1, timing_function: EaseOut}]
+
+  glyph {
+    Position: {at.x, at.y, 0.2}
+    Rect: {g, g}
+    Image: {texture: icon}
+    Rgb: lit || hover ? PEARL : tint
+    Transition: [Rgb: {duration: 0.2}]
+    PickThrough
+  }
+}
+
+template SwitchButton : ModuleButton {
+  async {
+    while true {
+      await on.click(this)
+      emit EngSwitch(room: room)
+    }
+  }
+}
+
+template VentButton : ModuleButton {
+  async {
+    while true {
+      await on.click(this)
+      emit EngVent(room: room)
+    }
+  }
+}
+
+fn switch_tint(m: Room) -> Rgb {
+  eng.mode[m] == Tripped ? CORAL : MINT
+}
+
+fn controlling(m: Room) -> bool {
+  eng.focus_room == m && !eng.draft.active && eng.lift < 0 && eng.layer != Build
+}
+
+template ModuleControls {
+  prop room: Room = Bridge
+
+  const md = ship.modules[room]
+  const mode = eng.mode[room]
+  const bw = (md.w - 2 * BUTTON_PAD - BUTTON_GAP) / 2
+  const bh = md.h - 2 * BUTTON_PAD
+
+  power {
+    Position: {-(bw + BUTTON_GAP) / 2, 0, 0}
+    SwitchButton: {room: room, key: room_key(room, 1), icon: icons.power_switch, w: bw, h: bh,
+      tint: switch_tint(room), lit: mode == Online}
+  }
+
+  vent {
+    Position: {(bw + BUTTON_GAP) / 2, 0, 0}
+    VentButton: {room: room, key: room_key(room, 2), icon: icons.vent, w: bw, h: bh, tint: CORAL,
+      lit: mode == Venting}
+  }
+}
+
+template Module : RoomHover {
   async {
     while true {
       await on.press(this)
@@ -351,12 +458,12 @@ template Module : RoomHover {
 
   const md = ship.modules[room]
   const shown = in_view(room, eng.layer)
-  const lit = is_lit(room)
-  const selected = eng.selected == room
-  const alarm = in_alarm(room)
-  const hot = hotness(room)
-  const strong = alarm || selected
+  const build = eng.layer == Build
+  const lit = build || is_lit(room)
+  const alarm = !build && in_alarm(room)
+  const hot = build ? 0 : hotness(room)
   const lifted = eng.lift == room
+  const controls = controlling(room)
 
   Opacity: {shown ? (lifted ? 0.3 : 1) : 0}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
@@ -372,20 +479,43 @@ template Module : RoomHover {
     Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
     ClipChildren
 
-    fx {
-      Position: {0, 0, 0.5}
-      RoomFx: {room: room}
+    if !build {
+      fx {
+        Position: {0, 0, 0.5}
+        RoomFx: {room: room}
+      }
     }
   }
 
   rim {
-    ModuleRim: {room: room, width: strong ? 1.6 : 1,
-      color: alarm ? CORAL : (selected ? PEARL : LILAC),
-      alpha: strong ? 1 : (hover ? 0.9 : (lit ? 0.47 : 0.27))}
+    ModuleRim: {room: room, width: alarm ? 1.6 : 1, color: alarm ? CORAL : (hover ? PEARL : LILAC),
+      alpha: alarm ? 1 : (hover || controls ? 0.9 : (lit ? 0.47 : 0.27))}
   }
 
   readout {
+    Opacity: {build || controls ? 0 : 1}
+    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
     ModuleReadout: {room: room}
+  }
+
+  card {
+    Opacity: {build ? 1 : 0}
+    Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
+    BuildCard: {room: room}
+  }
+
+  if !build {
+    controls {
+      Position: {0, 0, 4}
+      Opacity: {controls ? 1 : 0}
+      Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
+
+      if !controls {
+        Ignore
+      }
+
+      ModuleControls: {room: room}
+    }
   }
 
   if hot > 0 {
@@ -404,7 +534,7 @@ template Module : RoomHover {
         "port_{pin}_{s}" {
           const p = port_pos(room, pin, s)
           Position: {p.x - md.x, p.y - md.y, 10}
-          Port: {room: room, pin: pin, side: s}
+          Port: {room: room, key: room_key(room, 8 + pin * 5 + s), pin: pin, side: s}
         }
       }
     }
@@ -412,21 +542,14 @@ template Module : RoomHover {
 }
 
 template WallMount : RoomHover {
-  async {
-    while true {
-      await on.click(this)
-      eng.selected = room
-    }
-  }
-
   const md = ship.modules[room]
   const shown = in_view(room, eng.layer)
   const lit = is_lit(room)
-  const selected = eng.selected == room
   const alarm = in_alarm(room)
-  const strong = alarm || selected
-  const edge = alarm ? CORAL : (selected ? PEARL : LILAC)
+  const edge = alarm ? CORAL : (hover ? PEARL : LILAC)
   const side = inward(room)
+  const controls = controlling(room)
+  const upright = md.wall == West
 
   Opacity: {shown ? 1 : 0}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
@@ -439,14 +562,16 @@ template WallMount : RoomHover {
     Position: {0, 0, 0.01}
     Rect: {md.w, md.h}
     Rgb: lit ? BAY : NIGHT
-    Border: {width: strong ? 1.5 : 1, radius: 2,
-      color: with_alpha(edge, strong || hover ? 255 : (lit ? 170 : 110))}
+    Border: {width: alarm ? 1.5 : 1, radius: 2,
+      color: with_alpha(edge, alarm || hover || controls ? 255 : (lit ? 170 : 110))}
     Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}, Border: {duration: 0.25}]
   }
 
   caption {
     Position: {0, 0, 0.5}
-    Rotation: {0, 0, md.wall == West ? PI / 2 : 0}
+    Rotation: {0, 0, upright ? PI / 2 : 0}
+    Opacity: {controls ? 0 : 1}
+    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
 
     word {
       Label: {text: "{md.name}  {eng.temp[room]} C", size: 6.5, color: lit ? PEARL : LILAC,
@@ -454,11 +579,27 @@ template WallMount : RoomHover {
     }
   }
 
+  controls {
+    Position: {0, 0, 4}
+    Opacity: {controls ? 1 : 0}
+    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
+
+    if !controls {
+      Ignore
+    }
+
+    power {
+      const along: vec2 = {upright ? 0 : -md.w / 4, upright ? md.h / 4 : 0}
+      SwitchButton: {room: room, key: room_key(room, 1), icon: icons.power_switch, w: md.w, h: md.h,
+        tint: switch_tint(room), lit: eng.mode[room] == Online, at: along}
+    }
+  }
+
   for pin in layer_pins(room, eng.layer) {
     "port_{pin}" {
       const p = port_pos(room, pin, side)
       Position: {p.x - md.x, p.y - md.y, 10}
-      Port: {room: room, pin: pin, side: side}
+      Port: {room: room, key: room_key(room, 8 + pin * 5 + side), pin: pin, side: side}
     }
   }
 }

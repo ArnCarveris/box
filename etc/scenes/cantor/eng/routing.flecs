@@ -151,11 +151,7 @@ fn layer_wires(ws: Wire[], layer: Layer) -> Wire[] {
 }
 
 fn pin_slot(m: Room, pin: i32) -> f32 {
-  const ports = ship.modules[m].ports
-  const layer = BUSES[ports[pin].bus].layer
-  const before = ports.count((k, p) -> { k < pin && BUSES[p.bus].layer == layer })
-  const total = ports.count((p) -> { BUSES[p.bus].layer == layer })
-  before - (total - 1) / 2.0
+  BUSES[ship.modules[m].ports[pin].bus].slot
 }
 
 fn inward(m: Room) -> Side {

@@ -2,17 +2,13 @@ using box.types
 using box.material
 
 enum Room(
-  Bridge, Engineering, Reactor, Thrusters, Cargo, Quarters, Filtration, Atmosphere, Heater,
-  Shields, FoodProcessor, Engines, RadiatorPort, RadiatorStbd
+  Bridge, Reactor, Thrusters, Cargo, Quarters, Filtration, Atmosphere, Heater, Shields,
+  FoodProcessor, Engines, RadiatorPort, RadiatorStbd
 )
 
 enum Bus(Power, Heat, Air, Water, Carbon, Co2)
 
-enum BusKind(Grid, Duct, Thermal, Pipe)
-
-enum Layer(Electrical, Coolant, Habitat, Build)
-
-enum Glyph(Diamond, Dot, Spike, Square, Bar, Hex)
+enum Layer(Coolant, Electrical, Habitat, Build)
 
 enum Role(Use, Make, Treat)
 
@@ -20,7 +16,7 @@ enum Side(Auto, West, East, North, South)
 
 enum Mount(Bay, Wall)
 
-enum Fitting(Bare, Armour, CargoDoors, Hatch, Intakes, Portholes, DockPort, Registry, Sponson)
+enum Fitting(Bare, Armour, CargoDoors, Intakes, Portholes, DockPort, Registry, Sponson)
 
 enum Mode(Online, Off, Tripped, Venting)
 
@@ -29,8 +25,8 @@ template BusSpec {
   prop tag: string = ""
   prop tint: Rgb = {255, 255, 255}
   prop width: f32 = 1.6
-  prop glyph: Glyph = Dot
-  prop kind: BusKind = Pipe
+  prop icon: string = ""
+  prop slot: f32 = 0
   prop layer: Layer = Habitat
   prop carrier: bool = false
 }
@@ -97,7 +93,6 @@ template Wire {
   prop pin_b: i32 = 0
   prop side_b: Side = Auto
   prop bus: Bus = Power
-  prop on: bool = true
 }
 
 template ShipSpec {
@@ -136,13 +131,6 @@ template Crossing {
   prop y: f32 = 0
   prop gap_x: f32 = 0
   prop gap_y: f32 = 0
-}
-
-template Net {
-  prop root: i32 = 0
-  prop bus: Bus = Power
-  prop number: i32 = 1
-  prop on: bool = true
 }
 
 template RouteGraph {

@@ -3,43 +3,41 @@ using box.material
 export const REACTOR_MW: f32 = 90
 export const SPACE_T: f32 = -70
 
+const ICONS = "etc/scenes/cantor/icons"
+const PORT_ICONS = "{ICONS}/ports"
+
 export const BUSES: BusSpec[] = [
-  {name: "POWER", tag: "P", tint: {255, 210, 84}, width: 1.6, glyph: Diamond, kind: Grid,
+  {name: "POWER", tag: "P", tint: {255, 210, 84}, width: 1.6, icon: "{PORT_ICONS}/power.svg",
     layer: Electrical},
-  {name: "HEAT", tag: "H", tint: {255, 78, 66}, width: 2.4, glyph: Spike, kind: Thermal,
+  {name: "HEAT", tag: "H", tint: {255, 78, 66}, width: 2.4, icon: "{PORT_ICONS}/heat.svg",
     layer: Coolant},
-  {name: "AIR", tag: "A", tint: {104, 156, 255}, width: 1.8, glyph: Dot, kind: Duct,
-    layer: Habitat, carrier: true},
-  {name: "WATER", tag: "W", tint: {84, 220, 230}, width: 1.8, glyph: Square, kind: Pipe,
-    layer: Habitat},
-  {name: "CARBON", tag: "C", tint: {196, 190, 206}, width: 1.6, glyph: Hex, kind: Pipe,
-    layer: Habitat},
-  {name: "CO2", tag: "X", tint: {176, 200, 112}, width: 1.6, glyph: Bar, kind: Pipe,
-    layer: Habitat, carrier: true}
+  {name: "AIR", tag: "A", tint: {104, 156, 255}, width: 1.8, icon: "{PORT_ICONS}/air.svg",
+    slot: -0.5, layer: Habitat, carrier: true},
+  {name: "WATER", tag: "W", tint: {84, 220, 230}, width: 1.8, icon: "{PORT_ICONS}/water.svg",
+    slot: -1.5, layer: Habitat},
+  {name: "CARBON", tag: "C", tint: {196, 190, 206}, width: 1.6, icon: "{PORT_ICONS}/carbon.svg",
+    slot: 1.5, layer: Habitat},
+  {name: "CO2", tag: "X", tint: {176, 200, 112}, width: 1.6, icon: "{PORT_ICONS}/co2.svg",
+    slot: 0.5, layer: Habitat, carrier: true}
 ]
 
 export const LAYERS: LayerSpec[] = [
-  {name: "POWER", tint: BUSES[Bus.Power].tint},
   {name: "HEAT", tint: BUSES[Bus.Heat].tint},
+  {name: "POWER", tint: BUSES[Bus.Power].tint},
   {name: "LIFE SUPPORT", tint: BUSES[Bus.Air].tint},
   {name: "BUILD", tint: {206, 190, 228}}
 ]
 
-const ICONS = "etc/scenes/cantor/icons"
-const CABIN: PortSpec[] = [{bus: Power}, {bus: Air}]
-const EXHALE: PortSpec[] = [{bus: Co2, role: Make, passive: true}]
+const CABIN: PortSpec[] = [{bus: Power}, {bus: Air}, {bus: Co2, role: Make, passive: true}]
 
 export const CANTOR: ShipSpec = {
   grid: {cols: 6, rows: 2},
   modules: [
     {name: "BRIDGE", icon: "{ICONS}/bridge.svg", col: 5, row: 0,
-      ports: CABIN + EXHALE, fitting: DockPort, crew: true, heat_cap: 15,
+      ports: CABIN, fitting: DockPort, crew: true, heat_cap: 15,
       trip: 90, o2_use: 1.0, draw: 6, comfort_lo: 16, comfort_hi: 28, start_temp: 18},
-    {name: "ENGINEERING", icon: "{ICONS}/engineering.svg", col: 2, row: 0,
-      ports: CABIN + EXHALE, fitting: Hatch, crew: true, heat_cap: 15,
-      trip: 140, o2_use: 0.8, draw: 8, comfort_lo: 16, comfort_hi: 32, start_temp: 26},
     {name: "REACTOR", icon: "{ICONS}/reactor.svg", col: 0, row: 0,
-      ports: [{bus: Power, role: Make}, {bus: Heat, role: Make}, {bus: Water, role: Make}],
+      ports: [{bus: Power, role: Make}, {bus: Heat, role: Make}],
       fitting: Armour, heat_cap: 30, leak: 0.001, run_temp: 328, trip: 900, comfort_hi: 480,
       start_temp: 328},
     {name: "THRUSTERS", icon: "{ICONS}/thrusters.svg", col: 4, row: 1, ports: CABIN,
@@ -49,7 +47,7 @@ export const CANTOR: ShipSpec = {
       fitting: CargoDoors, heat_cap: 20, trip: 120, o2_use: 0.2, draw: 4, comfort_lo: 0,
       comfort_hi: 40, start_temp: 20},
     {name: "QUARTERS", icon: "{ICONS}/quarters.svg", col: 3, row: 0,
-      ports: CABIN + EXHALE + [{bus: Water, role: Make, passive: true}], fitting: Portholes,
+      ports: CABIN + [{bus: Water, role: Make, passive: true}], fitting: Portholes,
       crew: true, heat_cap: 15, trip: 90, o2_use: 1.4, draw: 6, comfort_lo: 16, comfort_hi: 28,
       start_temp: 21},
     {name: "WATER FILTRATION", icon: "{ICONS}/water.svg", col: 1, row: 1,

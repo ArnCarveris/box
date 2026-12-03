@@ -79,38 +79,6 @@ template Toggle : Pressable {
   }
 }
 
-template PushButton : Pressable {
-  prop label: string = ""
-  prop tint: Rgb = PEARL
-  prop lit: bool = false
-  prop w: f32 = 132
-
-  Rect: {w, 30}
-  Rgb: lit ? mix(NIGHT, tint, 0.35) : (hover ? FACE : NIGHT)
-  Scale: {held ? 0.97 : 1, held ? 0.94 : 1, 1}
-  Border: {width: hover ? 1.6 : 1, radius: 4, color: with_alpha(tint, hover || lit ? 255 : 170)}
-  Transition: [Rgb: {duration: 0.25, timing_function: EaseOut},
-    Border: {duration: 0.15, timing_function: EaseOut},
-    Scale: {duration: 0.1, timing_function: EaseOut}]
-
-  edge {
-    Position: {-w / 2 + 3, 0, 0.1}
-    Rect: {2, 18}
-    Rgb: tint
-    Opacity: {lit ? 1 : 0.5}
-    Transition: [Opacity: {duration: 0.25}]
-    PickThrough
-  }
-
-  word {
-    Position: {0, 0, 0.2}
-    Text: {value: label, size: 9.5, align: Center}
-    Rgb: lit || hover ? PEARL : tint
-    Transition: [Rgb: {duration: 0.2}]
-    PickThrough
-  }
-}
-
 template Meter {
   prop x: f32 = 0
   prop y: f32 = 0

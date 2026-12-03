@@ -40,7 +40,6 @@ template Bead {
 
 template Knot : Hoverable {
   prop wire: i32 = 0
-  prop on: bool = true
   prop label: string = ""
   prop tint: Rgb = PEARL
 
@@ -75,8 +74,6 @@ template Knot : Hoverable {
 
       if t >= CUT_HOLD {
         emit EngCut(wire: wire)
-      } else {
-        emit EngToggle(wire: wire)
       }
 
       holding = false
@@ -92,19 +89,9 @@ template Knot : Hoverable {
   }
 
   Circle: {radius: hover || holding ? 6 : 4.2}
-  Rgb: on ? tint : FACE
+  Rgb: tint
   Border: {width: 1.5, color: with_alpha(tint, 255)}
   Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
-
-  if !on {
-    bar {
-      Position: {0, 0, 1}
-      Rotation: {0, 0, PI / 4}
-      Rect: {hover ? 8 : 6.5, 1.5}
-      Rgb: tint
-      PickThrough
-    }
-  }
 
   if label != "" {
     tag {
@@ -141,7 +128,7 @@ template WireView {
   const room_focus = eng.focus_room >= 0
   const lit = (net_focus && root == eng.focus_net) || (room_focus && touches(wire, eng.focus_room))
   const dimmed = (net_focus || room_focus) && !lit
-  const alpha = dimmed ? 0.12 : (!wire.on ? 0.32 : (flow != 0 || lit ? 1 : 0.6))
+  const alpha = dimmed ? 0.12 : (flow != 0 || lit ? 1 : 0.6)
   const width = wire_width(wire.bus) + (lit ? 0.9 : 0)
   const z_flat = 0.8 + 0.1 * wire.bus
   const pts = route.pts
@@ -189,7 +176,7 @@ template WireView {
 
   knot {
     Position: {mid.x, mid.y, 2.5}
-    Knot: {wire: wire.id, on: wire.on, tint: tint,
+    Knot: {wire: wire.id, tint: tint,
       label: root == wire.id || (lit && net_focus) ? net_name(wire.bus, number) : ""}
   }
 }

@@ -15,7 +15,7 @@ export const FOOD_EAT: f32 = 0.2
 export const NET_ROUNDS: i32 = 8
 
 fn same_wires(a: Wire[], b: Wire[]) -> bool {
-  a.count() == b.count() && a.all((i, w) -> { w.id == b[i].id && w.on == b[i].on })
+  a.count() == b.count() && a.all((i, w) -> { w.id == b[i].id })
 }
 
 fn same_modes(a: Mode[], b: Mode[]) -> bool {
@@ -52,22 +52,32 @@ fn warms_air(m: Room) -> bool {
   ship.modules[m].ports.any((k, p) -> { p.bus == Air && treated(m, k) })
 }
 
-fn producing(m: Room, pin: i32, live: bool[], fed: bool[][]) -> bool {
+fn pressured(bus: Bus) -> bool {
+  bus == Bus.Air || bus == Bus.Co2
+}
+
+fn breathes(m: Room) -> bool {
+  const ports = ship.modules[m].ports
+  ports.any((p) -> { p.bus == Bus.Air && p.role == Use }) &&
+    ports.any((p) -> { p.bus == Bus.Co2 && p.role == Make })
+}
+
+fn producing(m: Room, pin: i32, live: bool[], fed: bool[][], loop: bool[]) -> bool {
   const p = ship.modules[m].ports[pin]
-  const running = p.passive ? eng.mode[m] != Venting : live[m]
+  const running = p.passive ? eng.mode[m] != Venting && (!pressured(p.bus) || loop[m]) : live[m]
   running && p.role == Make && (p.needs < 0 || fed[m][p.needs])
 }
 
-fn end_seeds(ws: Wire[], bus: Bus, live: bool[], fed: bool[][]) -> i32[] {
+fn end_seeds(ws: Wire[], bus: Bus, live: bool[], fed: bool[][], loop: bool[]) -> i32[] {
   mut out: i32[] = []
 
   for w in ws {
-    if w.bus == bus && w.on {
-      if producing(w.a, w.pin_a, live, fed) {
+    if w.bus == bus {
+      if producing(w.a, w.pin_a, live, fed, loop) {
         out.push(junction(w.a, w.pin_a))
       }
 
-      if producing(w.b, w.pin_b, live, fed) {
+      if producing(w.b, w.pin_b, live, fed, loop) {
         out.push(junction(w.b, w.pin_b))
       }
     }
@@ -117,10 +127,80 @@ fn pin_fed(m: Room, pin: i32, dist: i32[]) -> bool {
   dist[junction(m, pin)] >= 0
 }
 
+fn port_seeds(bus: Bus, role: Role, on: bool[]) -> i32[] {
+  mut out: i32[] = []
+
+  for (m, md) in ship.modules {
+    for (k, p) in md.ports {
+      if p.bus == bus && p.role == role && on[m] {
+        out.push(junction(m, k))
+      }
+    }
+  }
+
+  out
+}
+
+fn circulation(ws: Wire[], mode: Mode[], live: bool[]) -> bool[] {
+  const all = ship.modules.map((m) -> { true })
+  const supply = pin_reach(ws, Bus.Air, port_seeds(Bus.Air, Make, live), all)
+  const drain = pin_reach(ws, Bus.Co2, port_seeds(Bus.Co2, Use, live), all)
+  mut out: bool[] = []
+
+  for (m, md) in ship.modules {
+    mut loop = false
+
+    if breathes(m) && mode[m] != Mode.Venting {
+      loop = pin_fed(m, find_pin(m, Bus.Air), supply) && pin_fed(m, find_pin(m, Bus.Co2), drain)
+    }
+
+    out.push(loop)
+  }
+
+  out
+}
+
+fn drains(bus: Bus, live: bool[], loop: bool[]) -> i32[] {
+  port_seeds(bus, Use, bus == Bus.Air ? loop : live)
+}
+
+fn toward(ws: Wire[], bus: Bus, dist: i32[], sinks: i32[]) -> i32[] {
+  mut keep: bool[] = dist.map((d) -> { false })
+  mut queue: i32[] = []
+  mut head = 0
+
+  for s in sinks {
+    if dist[s] >= 0 && !keep[s] {
+      keep[s] = true
+      queue.push(s)
+    }
+  }
+
+  while head < queue.count() {
+    const u = queue[head]
+    head += 1
+
+    for w in ws {
+      if w.bus == bus {
+        const ja = junction(w.a, w.pin_a)
+        const jb = junction(w.b, w.pin_b)
+        const v = ja == u ? jb : (jb == u ? ja : -1)
+
+        if v >= 0 && !keep[v] && dist[v] >= 0 && dist[v] == dist[u] - 1 {
+          keep[v] = true
+          queue.push(v)
+        }
+      }
+    }
+  }
+
+  dist.map((j, d) -> { keep[j] ? d : -1 })
+}
+
 fn wire_sign(w: Wire, dist: i32[]) -> i32 {
   const da = dist[junction(w.a, w.pin_a)]
   const db = dist[junction(w.b, w.pin_b)]
-  w.on && da >= 0 && db == da + 1 ? 1 : (w.on && db >= 0 && da == db + 1 ? -1 : 0)
+  da >= 0 && db == da + 1 ? 1 : (db >= 0 && da == db + 1 ? -1 : 0)
 }
 
 fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
@@ -136,16 +216,19 @@ fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
   while changed && round < NET_ROUNDS {
     changed = false
     round += 1
+    const loop = circulation(ws, mode, live)
 
     for (bus, spec) in BUSES {
-      const dist = pin_reach(ws, bus, end_seeds(ws, bus, live, fed), all)
+      const reach = pin_reach(ws, bus, end_seeds(ws, bus, live, fed, loop), all)
+      const dist = pressured(bus) ? toward(ws, bus, reach, drains(bus, live, loop)) : reach
       dists[bus] = dist
 
       for (m, md) in ship.modules {
         for (k, p) in md.ports {
           if p.bus == bus {
-            const reached = pin_fed(m, k, dist) || (bus == Bus.Air && shore[m])
-            const now = p.role == Make ? producing(m, k, live, fed) : reached
+            const sealed = pressured(bus) && p.role == Use && breathes(m) && !loop[m]
+            const reached = (pin_fed(m, k, dist) && !sealed) || (bus == Bus.Air && shore[m])
+            const now = p.role == Make ? producing(m, k, live, fed, loop) : reached
 
             if now != fed[m][k] {
               fed[m][k] = now
@@ -199,7 +282,7 @@ fn compute_net(ws: Wire[], mode: Mode[], shore: bool[]) -> NetState {
     flows = flows + [w.id: wire_sign(w, dists[w.bus])]
     const marks = warmed[w.bus]
 
-    if BUSES[w.bus].carrier && w.on && pin_fed(w.a, w.pin_a, marks) &&
+    if BUSES[w.bus].carrier && pin_fed(w.a, w.pin_a, marks) &&
       pin_fed(w.b, w.pin_b, marks) {
       warm_wires.push(w.id)
     }

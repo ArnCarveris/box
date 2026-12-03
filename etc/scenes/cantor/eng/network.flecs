@@ -60,19 +60,6 @@ fn net_number(ws: Wire[], roots: i32[], i: i32) -> i32 {
   n
 }
 
-fn wire_nets(ws: Wire[]) -> Net[] {
-  const roots = net_roots(ws)
-  mut out: Net[] = []
-
-  for (i, w) in ws {
-    if roots[i] == i {
-      out.push({root: w.id, bus: w.bus, number: net_number(ws, roots, i), on: w.on})
-    }
-  }
-
-  out
-}
-
 fn net_name(bus: Bus, number: i32) -> string {
   "{BUSES[bus].tag}{number}"
 }
@@ -118,19 +105,8 @@ fn port_wires(ws: Wire[], m: Room, pin: i32, s: Side) -> i32 {
 }
 
 fn with_wire(ws: Wire[], w: Wire) -> Wire[] {
-  const joined = ws.filter((v) -> { linked(v, w) })
-  const on = joined.count() > 0 ? joined[0].on : w.on
   mut out: Wire[] = ws
   out.push(w)
-  const roots = net_roots(out)
-  const net = roots[out.count() - 1]
-
-  for i in 0..out.count() {
-    if roots[i] == net {
-      out[i].on = on
-    }
-  }
-
   out
 }
 
@@ -144,21 +120,6 @@ fn without_port(ws: Wire[], m: Room, pin: i32, s: Side) -> Wire[] {
 
 fn without_room(ws: Wire[], m: Room) -> Wire[] {
   ws.filter((w) -> { !touches(w, m) })
-}
-
-fn with_net_toggled(ws: Wire[], id: i32) -> Wire[] {
-  const roots = net_roots(ws)
-  const i = wire_index(ws, id)
-  const on = !ws[i].on
-  mut out: Wire[] = ws
-
-  for j in 0..out.count() {
-    if roots[j] == roots[i] {
-      out[j].on = on
-    }
-  }
-
-  out
 }
 
 fn junction(m: Room, pin: i32) -> i32 {
@@ -193,7 +154,7 @@ fn pin_reach(ws: Wire[], bus: Bus, seeds: i32[], relay: bool[]) -> i32[] {
 
     if dist[u] == 0 || relay[junction_room(u)] {
       for w in ws {
-        if w.bus == bus && w.on {
+        if w.bus == bus {
           const ja = junction(w.a, w.pin_a)
           const jb = junction(w.b, w.pin_b)
 
@@ -232,7 +193,7 @@ fn downstream(ws: Wire[], bus: Bus, seeds: i32[], dist: i32[], relay: bool[]) ->
 
     if mark[u] == 0 || relay[junction_room(u)] {
       for w in ws {
-        if w.bus == bus && w.on {
+        if w.bus == bus {
           const ja = junction(w.a, w.pin_a)
           const jb = junction(w.b, w.pin_b)
           const v = ja == u ? jb : (jb == u ? ja : -1)
@@ -253,7 +214,7 @@ fn bus_groups(ws: Wire[], bus: Bus) -> i32[] {
   mut group: i32[] = ship.modules.map((m) -> { -1 })
 
   for w in ws {
-    if w.bus == bus && w.on {
+    if w.bus == bus {
       group[w.a] = w.a
       group[w.b] = w.b
     }
@@ -267,7 +228,7 @@ fn bus_groups(ws: Wire[], bus: Bus) -> i32[] {
     for w in ws {
       const lo = min(group[w.a], group[w.b])
 
-      if w.bus == bus && w.on && (group[w.a] != lo || group[w.b] != lo) {
+      if w.bus == bus && (group[w.a] != lo || group[w.b] != lo) {
         group[w.a] = lo
         group[w.b] = lo
         changed = true
