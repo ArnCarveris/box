@@ -70,6 +70,15 @@
 /** Default height of the ledges a swimmer climbs out onto */
 #define BOX_FIRST_PERSON_SWIM_STEP (3.2f)
 
+/** Rate per second the eye follows the feet after a step onto a ledge or down off one */
+#define BOX_FIRST_PERSON_EYE_EASE (10.0f)
+
+/** Drop per unit walked of the steepest walkable slope, with a margin: the rest is a step */
+#define BOX_FIRST_PERSON_SLOPE (1.05f)
+
+/** Smallest step the eye eases after; ground the feet settle onto moves it with them */
+#define BOX_FIRST_PERSON_STEP_MIN (0.01f)
+
 /** Distance below the top of a Climbable shape from which Forward steps off it */
 #define BOX_FIRST_PERSON_CLIMB_TOP (0.2f)
 
@@ -477,6 +486,50 @@ static void box_first_person_swim(
     }
 }
 
+/** Get how far the eye is off its height above the feet after a frame, easing it after a step.
+ *
+ * A step onto a ledge, or a drop off one, moves the feet at once; the eye keeps its height and
+ * follows them at BOX_FIRST_PERSON_EYE_EASE, at most step below or above where it belongs.
+ * What the probe lowers the feet down a walkable slope moves the eye with them.
+ *
+ * Above the top of the body the eye stays only while the body, so tall, fits where it stands.
+ *
+ * @param world The world
+ * @param e The controlled entity
+ * @param fp The controller
+ * @param walked The feet stood on the ground before and after the frame
+ * @param hit What the move of the frame ran into
+ * @param run Distance the feet went along the ground
+ * @param feet The feet after the frame
+ * @param height Height of the eye above the feet it eases to
+ * @param dt Seconds the frame took
+ * @return The eye below (negative) or above its height
+ */
+static float box_first_person_ease(
+    ecs_world_t *world,
+    ecs_entity_t e,
+    const FirstPersonController *fp,
+    bool walked,
+    const box_controller_hit_t *hit,
+    float run,
+    const Position *feet,
+    float height,
+    float dt)
+{
+    float drop = fmaxf(hit->dropped - run * BOX_FIRST_PERSON_SLOPE, 0);
+    float stepped = walked ? hit->stepped - drop : 0;
+    box_controller_body_t tall;
+    stepped = fabsf(stepped) < BOX_FIRST_PERSON_STEP_MIN ? 0 : stepped;
+    float lag = (fp->eye_lag - stepped) * expf(-BOX_FIRST_PERSON_EYE_EASE * dt);
+    lag = fabsf(lag) < BOX_FIRST_PERSON_SNAP ? 0 : glm_clamp(lag, -fp->step, fp->step);
+    if (lag > BOX_FIRST_PERSON_HEAD) {
+        box_first_person_body(world, e, fp, height + lag, &tall);
+        lag = box_controller_fits(world, &tall, feet) ? lag : BOX_FIRST_PERSON_HEAD;
+    }
+
+    return lag;
+}
+
 /** Move the feet of a controller over the frame and put its eye above them.
  *
  * The ground plane only holds the feet when no shape is below them.
@@ -498,7 +551,9 @@ static bool box_first_person_step(
     float eye = fp->eye;
     float height = fp->crouched ? fp->crouch_eye : eye;
     float previous = fp->height > 0 ? fp->height : height;
+    bool stood = fp->grounded && !fp->climbing;
     Position feet = { p->x, p->y - previous, p->z };
+    Position start = feet;
     Position eye_pos = { 0 };
     box_controller_body_t body;
     box_controller_hit_t hit;
@@ -523,9 +578,13 @@ static bool box_first_person_step(
         box_controller_board(world, 0, &fp->carrier, fp->carrier_pose);
     }
 
-    fp->height = height;
+    float run = sqrtf((feet.x - start.x) * (feet.x - start.x) +
+        (feet.z - start.z) * (feet.z - start.z));
+    fp->eye_lag = box_first_person_ease(world, e, fp, stood && fp->grounded, &hit, run, &feet,
+        height, dt);
+    fp->height = height + fp->eye_lag;
     eye_pos.x = feet.x;
-    eye_pos.y = feet.y + height;
+    eye_pos.y = feet.y + fp->height;
     eye_pos.z = feet.z;
     result = eye_pos.x != p->x || eye_pos.y != p->y || eye_pos.z != p->z;
     *p = eye_pos;

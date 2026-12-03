@@ -1199,18 +1199,19 @@ void Collision_step_over_log(void) {
         ecs_progress(world, 1.0f / 60.0f);
         const Position *p = ecs_get(world, fp, Position);
         float dz = fabsf(p->z + 2);
-        test_assert(p->y > 1.7f - 0.001f);
+        float feet = p->y - ecs_get(world, fp, FirstPersonController)->height;
+        test_assert(feet > -0.001f);
         if (dz < 0.1f) {
             float surface = 0.14f + sqrtf(0.44f * 0.44f - dz * dz) - 0.3f;
-            test_assert(fabsf(p->y - 1.7f - surface) < 0.01f);
+            test_assert(fabsf(feet - surface) < 0.01f);
         }
 
-        top = p->y > top ? p->y : top;
+        top = feet > top ? feet : top;
     }
 
     const Position *p = ecs_get(world, fp, Position);
-    test_assert(top > 1.7f + 0.27f);
-    test_assert(top < 1.7f + 0.29f);
+    test_assert(top > 0.27f);
+    test_assert(top < 0.29f);
     test_assert(p->z < -4);
     test_flt(p->y, 1.7f);
     test_bool(ecs_get(world, fp, FirstPersonController)->grounded, true);

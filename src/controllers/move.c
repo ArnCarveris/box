@@ -1214,6 +1214,7 @@ bool box_controller_move(
     vec3 motion, pos;
     box_move_t m;
     bool result = false, wait = false;
+    float slid = 0, stepped = 0;
     glm_vec3_scale(velocity, dt, motion);
     glm_vec3_add(start, motion, pos);
     if (hit) {
@@ -1241,10 +1242,12 @@ bool box_controller_move(
     {
         glm_vec3_copy(start, pos);
         box_move_slide(&m, pos, motion);
+        slid = pos[1];
         if (m.wall && body->step > 0 && (motion[0] != 0 || motion[2] != 0)) {
             box_move_step(&m, start, motion, pos);
         }
 
+        stepped = pos[1];
         if (body->probe > 0 && motion[1] <= 0 && !m.ground && !wait) {
             box_move_probe(&m, pos);
         }
@@ -1253,6 +1256,8 @@ bool box_controller_move(
         if (hit) {
             hit->grounded = m.ground;
             hit->blocked = m.normal_count > 0;
+            hit->stepped = stepped - slid;
+            hit->dropped = stepped - pos[1];
         }
     }
 

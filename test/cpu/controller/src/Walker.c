@@ -79,7 +79,7 @@ static void walker_run(
     }
 }
 
-/** Get the height of the feet of a walker.
+/** Get the height of the feet of a walker: its eye, less the height of the eye above them.
  *
  * @param world The world
  * @param e The walker
@@ -89,7 +89,8 @@ static float walker_feet(
     ecs_world_t *world,
     ecs_entity_t e)
 {
-    return ecs_get(world, e, Position)->y - WALKER_EYE;
+    float height = ecs_get(world, e, FirstPersonController)->height;
+    return ecs_get(world, e, Position)->y - (height > 0 ? height : WALKER_EYE);
 }
 
 /** Get the controller of a walker.
@@ -117,6 +118,37 @@ void Walker_high_step(void) {
     const Position *p = ecs_get(world, fp, Position);
     test_assert(p->z < -2.3f);
     test_assert(fabsf(walker_feet(world, fp) - 0.5f) < 0.01f);
+    test_bool(walker_get(world, fp)->grounded, true);
+
+    ecs_fini(world);
+}
+
+void Walker_step_eases(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 0, WALKER_EYE, 0, 0);
+    walker_run(world, 10);
+
+    /* Up onto the ledge and down off it again: the feet step, the eye follows them */
+    float y = ecs_get(world, fp, Position)->y;
+    float most = 0, top = 0;
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 90; i ++) {
+        walker_run(world, 1);
+        float now = ecs_get(world, fp, Position)->y;
+        most = fmaxf(most, fabsf(now - y));
+        top = fmaxf(top, walker_feet(world, fp));
+        y = now;
+    }
+
+    test_assert(ecs_get(world, fp, Position)->z < -5);
+    test_assert(fabsf(top - 0.5f) < 0.01f);
+    test_assert(most < 0.1f);
+
+    box_input_key(world, KeyW, false);
+    walker_run(world, 60);
+    test_assert(fabsf(walker_feet(world, fp)) < 0.01f);
+    test_assert(fabsf(ecs_get(world, fp, Position)->y - WALKER_EYE) < 0.01f);
     test_bool(walker_get(world, fp)->grounded, true);
 
     ecs_fini(world);

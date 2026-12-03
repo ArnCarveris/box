@@ -197,6 +197,7 @@
                 "id": "Walker",
                 "testcases": [
                     "high_step",
+                    "step_eases",
                     "high_step_needs_step",
                     "short_treads",
                     "ladder_climb",

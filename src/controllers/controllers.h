@@ -143,6 +143,8 @@ typedef struct box_controller_body_t {
 typedef struct box_controller_hit_t {
     bool grounded; /**< The body ended on a surface flat enough to stand on */
     bool blocked;  /**< A shape pushed the body back */
+    float stepped; /**< Height the step onto a ledge raised the feet */
+    float dropped; /**< Height the ground probe lowered the feet */
 } box_controller_hit_t;
 
 /** Resolve the collider of an indexed shape.

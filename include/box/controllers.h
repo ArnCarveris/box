@@ -95,6 +95,7 @@ ECS_STRUCT(FirstPersonController, {
     bool swimming;         /**< Swimming in water, written by the controller */
     ecs_entity_t carrier;  /**< Mover the feet stand on, which carries the body, written */
     float carrier_pose[16]; /**< World transform of the carrier at the last update, written */
+    float eye_lag;         /**< Eye below, if negative, or above its height after a step, written */
 });
 
 /** A shape, or the shapes below an entity, that a first person controller climbs like a ladder.
