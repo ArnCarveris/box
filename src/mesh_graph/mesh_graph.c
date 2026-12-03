@@ -89,16 +89,16 @@ done:
 }
 
 /** Build the graphs again that reached an entity whose node component or source component was
- * set or removed, also when it is deleted.
+ * set or removed, also when it is deleted, except by ecs_fini.
  *
  * @param it The iterator of the observer
  */
 static void BoxMeshNodeChanged(
     ecs_iter_t *it)
 {
-    box_mesh_graphs_t *g = box_mesh_graphs_get(it->world);
+    box_mesh_graphs_t *g = box_types_fini(it->world) ? NULL : box_mesh_graphs_get(it->world);
     int32_t i;
-    if (!g || ecs_is_fini(it->world)) {
+    if (!g) {
         goto done;
     }
 

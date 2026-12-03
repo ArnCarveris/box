@@ -405,13 +405,27 @@ void box_types_owned_hooks(
     const box_owned_t *members,
     int32_t count);
 
+/** Whether ecs_fini is deleting the world. It deletes the entities before ecs_is_fini holds, so
+ * a module whose state is freed whole checks this to skip the entities one at a time.
+ *
+ * @param world The world or a stage
+ * @return Whether ecs_fini runs
+ */
+bool box_types_fini(
+    const ecs_world_t *world);
+
 /** Install the lifecycle hooks of component T, whose first member is a pointer to state it
  * owns; C only:
  *
  *     box_state_hooks(world, TextRegistry, box_text_state_free);
  */
 #define box_state_hooks(world, T, free)\
-    box_types_state_hooks(world, ecs_id(T), free)
+    box_types_state_hooks(world, ecs_id(T), free, false)
+
+/** Install the lifecycle hooks of component T like box_state_hooks, for state whose free
+ * releases all its state observers keep for entities; C only. */
+#define box_state_hooks_whole(world, T, free)\
+    box_types_state_hooks(world, ecs_id(T), free, true)
 
 /** Install ctor, dtor and move hooks for a component whose first member is a pointer to state
  * it owns, the way modules keep their state in a singleton.
@@ -423,11 +437,14 @@ void box_types_owned_hooks(
  * @param world The world
  * @param component The component
  * @param free Frees the state, called only with a non-NULL state
+ * @param whole Whether free releases all that the state observers of the component keep for
+ * entities: they then skip the entities ecs_fini deletes (box_types_fini)
  */
 void box_types_state_hooks(
     ecs_world_t *world,
     ecs_entity_t component,
-    ecs_ctx_free_t free);
+    ecs_ctx_free_t free,
+    bool whole);
 
 /** The state a singleton T with box_state_hooks owns; C only:
  *
@@ -458,8 +475,9 @@ void* box_types_state(
  * it runs and passes it to its callback as it->ctx.
  *
  * The observer does nothing once the world no longer has the state, so a module's observers
- * never see its freed state while the world is deleted. The descriptor sets neither ctx,
- * callback_ctx nor run.
+ * never see its freed state while the world is deleted, nor while ecs_fini deletes the entities
+ * when the state hooks free the state whole. The state hooks are installed before the observer
+ * is created. The descriptor sets neither ctx, callback_ctx nor run.
  *
  * @param world The world
  * @param component The singleton

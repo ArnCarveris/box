@@ -102,7 +102,8 @@ typedef struct {
 extern ECS_COMPONENT_DECLARE(TransformWorldCache);
 
 /** Drop every transform box_transform_world computed: a hierarchy, DynamicTransform or
- * ManualTransform changed, or an entity lost its Position.
+ * ManualTransform changed, or an entity lost its Position. Nothing is dropped while ecs_fini
+ * deletes the world.
  *
  * @param world The world
  */
@@ -136,6 +137,7 @@ const WorldTransform* transformGetParentWorldTransform(
  * parent's ChildOf record is marked for deletion (the parent is also a relationship target).
  *
  * Work for them is wasted. The root of a deleted tree is not detected, which costs one entry.
+ * While ecs_fini deletes the world every OnRemove event deletes the entities.
  *
  * @param it The observer iterator
  * @return true for an OnRemove event that deletes the entities

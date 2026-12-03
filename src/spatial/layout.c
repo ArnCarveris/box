@@ -1795,7 +1795,7 @@ void box_spatial_layout_init(
     box_spatial_layout_types(world);
     ECS_COMPONENT_DEFINE(world, LayoutOutput);
     ECS_COMPONENT_DEFINE(world, LayoutContext);
-    box_state_hooks(world, LayoutContext, layout_free);
+    box_state_hooks_whole(world, LayoutContext, layout_free);
     ECS_COMPONENT_DEFINE(world, PrototypeSource);
     ECS_TAG_DEFINE(world, ArrayPrototype);
     ecs_add_pair(world, ecs_id(PrototypeSource), EcsOnInstantiate, EcsDontInherit);

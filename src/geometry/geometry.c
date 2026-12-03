@@ -526,27 +526,31 @@ static void box_shape_on_remove(
 {
     const box_shape_t *shape = it->ctx;
     ecs_entity_t component = shape->desc.component;
-    bool live = it->other_table && ecs_table_get_type(it->other_table)->count;
+    if (!it->other_table || !ecs_table_get_type(it->other_table)->count) {
+        goto done;
+    }
+
     bool inherited = ecs_has_pair(it->world, component, EcsOnInstantiate, EcsInherit);
-    bool kept = live && inherited && ecs_search_relation(it->world, it->other_table, 0,
+    bool kept = inherited && ecs_search_relation(it->world, it->other_table, 0,
         component, EcsIsA, EcsSelf | EcsUp, NULL, NULL, NULL) != -1;
     bool self = ecs_field_is_self(it, 0);
     bool replaced = false;
-    if (live) {
-        const ecs_type_t *type = ecs_table_get_type(it->other_table);
-        for (int32_t i = 0; !replaced && i < type->count; i ++) {
-            ecs_id_t id = type->array[i];
-            replaced = !ecs_id_is_pair(id) && !(id & ECS_ID_FLAGS_MASK) &&
-                ecs_has_pair(it->world, id, EcsWith, ecs_id(ShapeMesh));
-        }
+    const ecs_type_t *type = ecs_table_get_type(it->other_table);
+    for (int32_t i = 0; !replaced && i < type->count; i ++) {
+        ecs_id_t id = type->array[i];
+        replaced = !ecs_id_is_pair(id) && !(id & ECS_ID_FLAGS_MASK) &&
+            ecs_has_pair(it->world, id, EcsWith, ecs_id(ShapeMesh));
     }
 
-    for (int32_t i = 0; live && !kept && !replaced && i < it->count; i ++) {
+    for (int32_t i = 0; !kept && !replaced && i < it->count; i ++) {
         box_shape_drop(it->world, it->stage, shape, it->table, it->entities[i]);
         if (inherited && self) {
             box_shape_drop_instances(it->world, it->stage, shape, it->entities[i]);
         }
     }
+
+done:
+    return;
 }
 
 int box_shape_register(

@@ -970,10 +970,11 @@ typedef struct box_render_draws_t {
     ecs_vec_t cards_dirty;      /**< ecs_entity_t, instances whose card may have changed */
 } box_render_draws_t;
 
-/** Get the state of the draw extract of a world.
+/** Get the state of the draw extract of a world. While ecs_fini deletes the entities the state
+ * keeps the slots of the deleted ones until it is freed whole, so the world has none.
  *
  * @param world The world
- * @return The state, NULL without the draw extract
+ * @return The state, NULL without the draw extract or while the world is deleted
  */
 box_render_draws_t* box_draws_state(
     const ecs_world_t *world);

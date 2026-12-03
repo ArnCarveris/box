@@ -260,7 +260,8 @@ bool box_transform_spread(
 void transformWorldCacheInvalidate(
     const ecs_world_t *world)
 {
-    const TransformWorldCache *c = ecs_singleton_get(world, TransformWorldCache);
+    const TransformWorldCache *c = box_types_fini(world) ? NULL :
+        ecs_singleton_get(world, TransformWorldCache);
     if (c && c->cache) {
         c->cache->epoch ++;
         if (ecs_map_count(&c->cache->versions)) {
@@ -519,7 +520,7 @@ static bool transformParentDeleting(
 bool transformDeleting(
     const ecs_iter_t *it)
 {
-    return it->event == EcsOnRemove && (!it->other_table ||
+    return it->event == EcsOnRemove && (box_types_fini(it->world) || !it->other_table ||
         (!ecs_table_get_type(it->other_table)->count && it->table && it->count &&
             (ecs_table_has_flags(it->table, EcsTableMarkedForDelete) ||
                 transformParentDeleting(it->world, it->entities[0]))));

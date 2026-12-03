@@ -1835,7 +1835,7 @@ void box_render_draws_init(
     }
 
     ECS_COMPONENT_DEFINE(world, RenderDraws);
-    box_state_hooks(world, RenderDraws, box_draws_free);
+    box_state_hooks_whole(world, RenderDraws, box_draws_free);
     ecs_singleton_set(world, RenderDraws, { d });
     box_draws_queries(world, d);
     box_draws_text_init(world, d);
@@ -1855,7 +1855,7 @@ void box_render_draws_init(
 box_render_draws_t* box_draws_state(
     const ecs_world_t *world)
 {
-    return box_state(world, RenderDraws);
+    return box_types_fini(world) ? NULL : box_state(world, RenderDraws);
 }
 
 ecs_vec_t* box_render_draws_shadow_regions(

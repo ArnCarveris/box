@@ -230,6 +230,7 @@ void box_types_owned_hooks(
  * hooks */
 typedef struct box_state_hooks_t {
     ecs_ctx_free_t free; /**< Frees the state */
+    bool whole;          /**< Whether free releases all the state observers keep */
 } box_state_hooks_t;
 
 /** Free the state the first member of each value points to.
@@ -288,7 +289,8 @@ static void box_state_move(
 void box_types_state_hooks(
     ecs_world_t *world,
     ecs_entity_t component,
-    ecs_ctx_free_t free)
+    ecs_ctx_free_t free,
+    bool whole)
 {
     const ecs_type_info_t *ti = ecs_get_type_info(world, component);
     box_state_hooks_t *h = ecs_os_malloc_t(box_state_hooks_t);
@@ -298,6 +300,7 @@ void box_types_state_hooks(
     ecs_assert(free != NULL, ECS_INVALID_PARAMETER, NULL);
     (void)ti;
     h->free = free;
+    h->whole = whole;
     ecs_set_hooks_id(world, component, &(ecs_type_hooks_t){
         .ctor = flecs_default_ctor,
         .dtor = box_state_dtor,
@@ -305,6 +308,12 @@ void box_types_state_hooks(
         .lifecycle_ctx = h,
         .lifecycle_ctx_free = box_hooks_ctx_free
     });
+}
+
+bool box_types_fini(
+    const ecs_world_t *world)
+{
+    return (ecs_world_get_flags(world) & (EcsWorldFiniRoots | EcsWorldFini)) != 0;
 }
 
 void* box_types_state(
@@ -321,9 +330,11 @@ void* box_types_state(
 typedef struct box_state_observer_t {
     ecs_entity_t component;     /**< The singleton */
     ecs_iter_action_t callback; /**< The callback, run with the state as it->ctx */
+    bool whole;                 /**< Whether the state is freed whole, see box_state_hooks_t */
 } box_state_observer_t;
 
-/** Run the callback of a state observer with the state, when the world still has it.
+/** Run the callback of a state observer with the state, when the world still has it and
+ * ecs_fini does not delete the entities of a state that is freed whole.
  *
  * @param it The observer iterator, its callback_ctx the box_state_observer_t
  */
@@ -331,7 +342,8 @@ static void box_state_observer_invoke(
     ecs_iter_t *it)
 {
     const box_state_observer_t *o = it->callback_ctx;
-    void *state = box_types_state(it->world, o->component);
+    void *state = o->whole && box_types_fini(it->world) ? NULL :
+        box_types_state(it->world, o->component);
     if (state) {
         it->ctx = state;
         o->callback(it);
@@ -344,12 +356,16 @@ ecs_entity_t box_types_state_observer(
     const ecs_observer_desc_t *desc)
 {
     ecs_observer_desc_t d = *desc;
+    const ecs_type_info_t *ti = ecs_get_type_info(world, component);
     box_state_observer_t *o = ecs_os_malloc_t(box_state_observer_t);
     ecs_assert(desc->callback != NULL, ECS_INVALID_PARAMETER, NULL);
+    ecs_assert(ti != NULL && ti->hooks.dtor == box_state_dtor, ECS_INVALID_OPERATION,
+        "install the state hooks before the state observers");
     ecs_assert(!desc->ctx && !desc->callback_ctx && !desc->run, ECS_INVALID_PARAMETER,
         "a state observer gets the state as its ctx");
     o->component = component;
     o->callback = desc->callback;
+    o->whole = ((const box_state_hooks_t*)ti->hooks.lifecycle_ctx)->whole;
     d.callback = box_state_observer_invoke;
     d.callback_ctx = o;
     d.callback_ctx_free = box_hooks_ctx_free;

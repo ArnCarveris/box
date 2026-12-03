@@ -1616,7 +1616,7 @@ void box_render_bake_init(
         .ctx = b
     });
     ECS_COMPONENT_DEFINE(world, RenderBake);
-    box_state_hooks(world, RenderBake, box_bake_free);
+    box_state_hooks_whole(world, RenderBake, box_bake_free);
     ecs_singleton_set(world, RenderBake, { b });
     box_bake_observers(world, b);
 }
