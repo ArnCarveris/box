@@ -94,11 +94,13 @@ bool box_draws_mover_table(
     bool flat,
     ecs_id_t spread);
 
-/** Create the mover table of the state.
+/** Create the mover table of the state, which reads the mover registry of a world.
  *
+ * @param world The world
  * @param d The state
  */
 void box_draws_movers_init(
+    ecs_world_t *world,
     box_render_draws_t *d);
 
 /** Free the mover table of the state.
@@ -115,7 +117,8 @@ void box_draws_movers_fini(
 void box_draws_movers_reset(
     box_render_draws_t *d);
 
-/** Get the index of a mover, adding it to the table, and count a slot that moves with it.
+/** Get the index of a mover in the mover registry, adding it to the table, and count a slot
+ * that moves with it.
  *
  * @param world The world
  * @param d The state
@@ -127,7 +130,8 @@ uint32_t box_draws_mover_ref(
     box_render_draws_t *d,
     ecs_entity_t mover);
 
-/** Uncount a slot that moved with a mover, taking the mover out of the table with its last slot.
+/** Uncount a slot that moved with a mover, dropping the reference of the table to the mover
+ * with its last slot.
  *
  * @param d The state
  * @param index The index of the mover, 0 for the identity
@@ -146,8 +150,9 @@ box_draw_mover_t* box_draws_mover(
     const box_render_draws_t *d,
     uint32_t index);
 
-/** Place every mover of the table at its world transform. A mover whose uniform world scale
- * changed writes its subtree again, whose frame records divide by the scale of their frame.
+/** Place the movers of the table that the mover registry moved at their world transform. A
+ * mover whose uniform world scale changed writes its subtree again, whose frame records divide
+ * by the scale of their frame.
  *
  * @param world The world
  * @param d The state

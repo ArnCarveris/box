@@ -284,12 +284,7 @@ void box_draws_shadow_movers(
 {
     box_mesh_cache_t *cache = NULL;
     int32_t i, g, r, k, count = ecs_vec_count(&d->batches);
-    bool moved = false;
-    for (i = 1; d->shadow_record && !moved && i < ecs_vec_count(&d->movers); i ++) {
-        moved = box_draws_mover(d, (uint32_t)i)->moved;
-    }
-
-    if (!moved) {
+    if (!d->shadow_record || !ecs_vec_count(&d->movers_moved)) {
         goto done;
     }
 

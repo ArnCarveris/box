@@ -737,6 +737,17 @@ void box_render_ring_pause(
 void box_render_ring_sync(
     box_render_ring_t *ring);
 
+/** Read how many packets a ring handed to the main thread and how many the consumer finished.
+ *
+ * @param ring The ring
+ * @param acquired Receives the packets handed out
+ * @param released Receives the packets finished
+ */
+void box_render_ring_fence(
+    box_render_ring_t *ring,
+    int64_t *acquired,
+    int64_t *released);
+
 /** Read the counters of a ring.
  *
  * @param ring The ring

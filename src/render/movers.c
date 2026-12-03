@@ -5,8 +5,9 @@
  * A shape that inherits DynamicTransform through DynamicTransformSpread keeps its transform
  * relative to its mover in a mover page, written when that transform changes.
  *
- * The mover table holds the world transform of every mover with slots, sent every frame a mover
- * moved, and the compose pass places the slots in the world with it.
+ * Movers take their index from the mover registry of box.transform. The mover table holds the
+ * world transform of every mover with slots by that index, sent every frame a mover moved, and
+ * the compose pass places the slots in the world with it.
  */
 
 #include "draw.h"
@@ -24,6 +25,7 @@
 #define BOX_DRAWS_MOVER_SCALE_EPSILON (1e-4f)
 
 void box_draws_movers_init(
+    ecs_world_t *world,
     box_render_draws_t *d)
 {
     ecs_vec_init_t(NULL, &d->movers, box_draw_mover_t, 0);
@@ -34,11 +36,12 @@ void box_draws_movers_init(
     identity->pose.rows[2][2] = 1.0f;
     identity->was = identity->pose;
     identity->scale = 1.0f;
-    ecs_map_init(&d->mover_of, NULL);
+    d->registry = box_transform_movers(world);
+    d->mover_watch = box_transform_movers_watch(d->registry);
+    ecs_vec_init_t(NULL, &d->movers_moved, uint32_t, 0);
     ecs_map_init(&d->locals, NULL);
     ecs_map_init(&d->frame_poses, NULL);
     ecs_vec_init_t(NULL, &d->frame_cache, box_draw_frame_pose_t, 0);
-    d->free_mover = -1;
     d->movers_size = 0;
 }
 
@@ -46,7 +49,7 @@ void box_draws_movers_fini(
     box_render_draws_t *d)
 {
     ecs_vec_fini_t(NULL, &d->movers, box_draw_mover_t);
-    ecs_map_fini(&d->mover_of);
+    ecs_vec_fini_t(NULL, &d->movers_moved, uint32_t);
     ecs_map_fini(&d->locals);
     ecs_map_fini(&d->frame_poses);
     ecs_vec_fini_t(NULL, &d->frame_cache, box_draw_frame_pose_t);
@@ -78,47 +81,55 @@ static void box_draws_mover_rows(
     box_render_transform_world(out, t, NULL);
 }
 
+/** Flag a mover as moved in this extract, so the shadows of its casters are recorded and the
+ * next send keeps where it was.
+ *
+ * @param d The state
+ * @param m The mover
+ * @param index The index of the mover
+ */
+static void box_draws_mover_moved(
+    box_render_draws_t *d,
+    box_draw_mover_t *m,
+    uint32_t index)
+{
+    if (!m->moved) {
+        m->moved = true;
+        *ecs_vec_append_t(NULL, &d->movers_moved, uint32_t) = index;
+    }
+}
+
 uint32_t box_draws_mover_ref(
     const ecs_world_t *world,
     box_render_draws_t *d,
     ecs_entity_t mover)
 {
-    uint32_t result = 0;
-    box_draw_mover_t *m;
-    if (!mover) {
+    uint32_t result = mover ? box_transform_mover_find(d->registry, mover) : 0;
+    int32_t count = ecs_vec_count(&d->movers);
+    box_draw_mover_t *m = result && result < (uint32_t)count ? box_draws_mover(d, result) : NULL;
+    if (!mover || (m && m->refs)) {
+        if (m) {
+            m->refs ++;
+        }
+
         goto done;
     }
 
-    ecs_map_val_t *v = ecs_map_get(&d->mover_of, mover);
-    if (v) {
-        result = (uint32_t)*v;
-        box_draws_mover(d, result)->refs ++;
-        goto done;
+    result = box_transform_mover_ref(world, d->registry, mover);
+    if (result >= (uint32_t)count) {
+        ecs_vec_set_count_t(NULL, &d->movers, box_draw_mover_t, (int32_t)result + 1);
+        ecs_os_memset_n(box_draws_mover(d, (uint32_t)count), 0, box_draw_mover_t,
+            (int32_t)result + 1 - count);
     }
 
-    if (d->free_mover >= 0) {
-        result = (uint32_t)d->free_mover;
-        m = box_draws_mover(d, result);
-        d->free_mover = m->next;
-    } else {
-        result = (uint32_t)ecs_vec_count(&d->movers);
-        m = ecs_vec_append_t(NULL, &d->movers, box_draw_mover_t);
-    }
-
+    m = box_draws_mover(d, result);
     ecs_os_memset_t(m, 0, box_draw_mover_t);
-    m->entity = mover;
     m->refs = 1;
-    m->moved = true;
-    m->scale = 1.0f;
-    WorldTransform t_buf;
-    const WorldTransform *t = box_transform_world(world, mover, &t_buf);
-    if (t) {
-        box_draws_mover_rows(&m->pose, t);
-        m->scale = box_transform_world_scale(t);
-    }
-
+    const WorldTransform *t = box_transform_mover_pose(d->registry, result);
+    box_draws_mover_rows(&m->pose, t);
+    m->scale = box_transform_world_scale(t);
     m->was = m->pose;
-    ecs_map_insert(&d->mover_of, mover, (ecs_map_val_t)result);
+    box_draws_mover_moved(d, m, result);
 done:
     return result;
 }
@@ -133,15 +144,9 @@ void box_draws_mover_unref(
     }
 
     m = box_draws_mover(d, index);
-    if (!m->entity || -- m->refs > 0) {
-        goto done;
+    if (m->refs && !(-- m->refs)) {
+        box_transform_mover_unref(d->registry, index);
     }
-
-    ecs_map_remove(&d->mover_of, m->entity);
-    m->entity = 0;
-    m->refs = 0;
-    m->next = d->free_mover;
-    d->free_mover = (int32_t)index;
 done:
     return;
 }
@@ -151,29 +156,32 @@ void box_draws_movers_send(
     box_render_draws_t *d,
     box_render_packet_t *p)
 {
-    int32_t i, count = ecs_vec_count(&d->movers);
+    int32_t i, count = ecs_vec_count(&d->movers), moved_count;
+    const uint32_t *moved = box_transform_movers_moved(d->registry, d->mover_watch,
+        &moved_count);
     (void)p;
-    for (i = 1; i < count; i ++) {
-        box_draw_mover_t *m = box_draws_mover(d, (uint32_t)i);
-        box_render_transform_t pose;
-        if (!m->entity) {
-            continue;
-        }
-
+    for (i = 0; i < ecs_vec_count(&d->movers_moved); i ++) {
+        box_draw_mover_t *m = box_draws_mover(d, *ecs_vec_get_t(&d->movers_moved, uint32_t, i));
         m->was = m->pose;
-        d->movers_dirty |= m->moved;
         m->moved = false;
-        WorldTransform t_buf;
-        const WorldTransform *t = ecs_is_alive(world, m->entity)
-            ? box_transform_world(world, m->entity, &t_buf) : NULL;
-        if (!t) {
+        d->movers_dirty = true;
+    }
+
+    ecs_vec_clear(&d->movers_moved);
+    for (i = 0; i < moved_count; i ++) {
+        uint32_t index = moved[i];
+        box_draw_mover_t *m = index < (uint32_t)count ? box_draws_mover(d, index) : NULL;
+        ecs_entity_t e = m && m->refs ? box_transform_mover_entity(d->registry, index) : 0;
+        box_render_transform_t pose;
+        if (!e || !ecs_is_alive(world, e)) {
             continue;
         }
 
+        const WorldTransform *t = box_transform_mover_pose(d->registry, index);
         box_draws_mover_rows(&pose, t);
         if (ecs_os_memcmp_t(&pose, &m->pose, box_render_transform_t)) {
             m->pose = pose;
-            m->moved = true;
+            box_draws_mover_moved(d, m, index);
             d->movers_dirty = true;
         }
 
@@ -181,7 +189,7 @@ void box_draws_movers_send(
         if (fabsf(scale - m->scale) > BOX_DRAWS_MOVER_SCALE_EPSILON * fabsf(m->scale)) {
             m->scale = scale;
             *ecs_vec_append_t(NULL, &d->moved, box_draw_moved_t) = (box_draw_moved_t){
-                .root = m->entity, .kinds = BOX_DRAW_TRANSFORM | BOX_DRAW_FADE
+                .root = e, .kinds = BOX_DRAW_TRANSFORM | BOX_DRAW_FADE
             };
         }
     }
@@ -367,7 +375,8 @@ void box_draws_frame_write(
         goto done;
     }
 
-    ecs_entity_t own = box_draws_mover(d, *mover & BOX_RENDER_MOVER_INDEX)->entity;
+    ecs_entity_t own = box_transform_mover_entity(d->registry,
+        *mover & BOX_RENDER_MOVER_INDEX);
     src->live = box_transform_mover_of(world, src->frame) != own;
     box_draws_frame_record(world, d, src, out, model);
     *mover &= ~BOX_RENDER_MOVER_FRAME;

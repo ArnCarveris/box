@@ -1182,8 +1182,8 @@ write:
             uint32_t index = box_draws_mover_ref(world, d, mover);
             box_draws_mover_unref(d, *rec & BOX_RENDER_MOVER_INDEX);
             *rec = (*rec & BOX_RENDER_MOVER_FRAME) | index;
-            WorldTransform mover_buf;
-            box_draws_relative(out, box_transform_world(world, mover, &mover_buf), &model);
+            box_draws_relative(out, index ? box_transform_mover_pose(d->registry, index) : NULL,
+                &model);
         }
     }
 
@@ -1784,7 +1784,7 @@ void box_render_draws_init(
     box_draws_order_init(d);
     box_draws_clips_init(d);
     box_draws_materials_init(d);
-    box_draws_movers_init(d);
+    box_draws_movers_init(world, d);
     box_draws_cards_init(d);
     box_draws_store_init(&d->stores[BOX_DRAWS_STORE_MESH], &(box_draw_layout_t){
         .streams = BOX_RENDER_INSTANCE_STREAMS_PLAIN,

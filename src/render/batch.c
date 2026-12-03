@@ -1661,6 +1661,7 @@ void box_draws_send(
     }
 
     box_draws_meshes_release(p, d, cache);
+    box_draws_movers_send(world, d, p);
     if (!views) {
         goto done;
     }
@@ -1669,7 +1670,6 @@ void box_draws_send(
         bounds |= ecs_vec_get_t(&p->views, box_render_view_t, i)->cull.bounds;
     }
 
-    box_draws_movers_send(world, d, p);
     box_draws_dynamic(world, d, materials);
     box_draws_live_frames(world, d);
     box_draws_materials_send(world, d, p);

@@ -96,7 +96,14 @@ box_render_packet_t* box_render_packet(
         const ecs_world_t *real = ecs_get_world(world);
         const ecs_world_info_t *info = ecs_get_world_info(real);
         const App *app = ecs_id(App) ? ecs_singleton_get(real, App) : NULL;
+        box_transform_movers_t *movers = box_transform_movers(real);
+        int64_t acquired, released;
         result = box_render_ring_acquire(ring);
+        box_render_ring_fence(ring, &acquired, &released);
+        if (movers) {
+            box_transform_movers_fence(movers, acquired, released);
+        }
+
         result->frame = info->frame_count_total;
         result->time = info->world_time_total;
         box_render_origin(real, result->origin);

@@ -529,12 +529,10 @@ typedef struct box_draw_group_t {
     float extent[3];        /**< Largest half size of the box of a slot on each axis */
 } box_draw_group_t;
 
-/** A mover: an entity that owns DynamicTransform, which places the shapes of the mover batches
- * that move with it */
+/** The draw state of a mover of the mover registry (box_transform_movers_t), an entity that
+ * owns DynamicTransform, which places the shapes of the mover batches that move with it */
 typedef struct box_draw_mover_t {
-    ecs_entity_t entity;    /**< The mover, 0 for a free index */
-    int32_t refs;           /**< Slots that move with it */
-    int32_t next;           /**< Next free index, while free */
+    int32_t refs;           /**< Slots that move with it, 0 for an index without slots */
     box_render_transform_t pose; /**< Its world transform when the movers were last placed */
     box_render_transform_t was; /**< Its world transform before that */
     float scale;            /**< Its uniform world scale when its slots were last written */
@@ -950,9 +948,11 @@ typedef struct box_render_draws_t {
     ecs_vec_t planets;          /**< ecs_entity_t by planet light slot minus one: the entities
                                  *   with a PlanetAtmosphere whose meshes took the slot, 0 for a
                                  *   free one */
-    ecs_vec_t movers;           /**< box_draw_mover_t by mover index, index 0 the identity */
-    ecs_map_t mover_of;         /**< Mover entity to its index */
-    int32_t free_mover;         /**< First free mover index, -1 for none */
+    ecs_vec_t movers;           /**< box_draw_mover_t by index of the mover registry, index 0
+                                 *   the identity */
+    box_transform_movers_t *registry; /**< The mover registry of the world */
+    int32_t mover_watch;        /**< Reader of the moved list of the registry */
+    ecs_vec_t movers_moved;     /**< uint32_t, indices of the movers with moved set */
     uint32_t movers_size;       /**< Records the mover table on the GPU holds, 0 before it is
                                  *   created */
     bool movers_dirty;          /**< A mover moved or joined since the table was last sent */
