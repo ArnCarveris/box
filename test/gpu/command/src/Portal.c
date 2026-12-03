@@ -371,7 +371,65 @@ static int32_t portal_gpu_casters_skipped(
     return st && st->instances ? st->casters_skipped : -1;
 }
 
+/** Give the world an Atmosphere lit by a sun toward -z, and light the view with its sky and the
+ * environment of the Atmosphere as its background.
+ *
+ * @param t The world
+ * @param aerial Whether the scene has aerial perspective, which reads the sky view LUT
+ */
+static void portal_gpu_atmosphere(
+    portal_gpu_t *t,
+    bool aerial)
+{
+    ecs_world_t *world = t->world;
+    ecs_singleton_set(world, Scene, {.environment = true, .aerial_perspective = aerial});
+
+    ecs_entity_t sun = ecs_entity(world, { .name = "sun" });
+    ecs_set(world, sun, Rotation, {(float)GLM_PI_4, 0, 0});
+    ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+    ecs_singleton_add(world, Atmosphere);
+    ecs_singleton_get_mut(world, Atmosphere)->sun = sun;
+    ecs_singleton_modified(world, Atmosphere);
+
+    View *view = ecs_get_mut(world, t->view, View);
+    view->lighting.enabled = true;
+    view->lighting.atmosphere = true;
+    view->lighting.environment.source = ecs_id(Atmosphere);
+    view->lighting.environment.intensity = 1;
+    view->lighting.environment.background = true;
+    ecs_modified(world, t->view, View);
+}
+
+/** Run 10 frames and count the sky view LUTs and environment backgrounds the GPU rendered in
+ * the last 5, after the first ones let the Atmosphere and its environment get ready.
+ *
+ * @param t The world
+ * @return The counters of the last 5 frames in sky_views and backgrounds
+ */
+static box_render_gpu_stats_t portal_gpu_sky(
+    portal_gpu_t *t)
+{
+    box_render_gpu_stats_t before = {0}, after = {0}, result = {0};
+    int32_t i;
+
+    for (i = 0; i < 10; i ++) {
+        if (i == 5) {
+            test_assert(box_render_gpu_stats(t->world, &before));
+        }
+
+        ecs_progress(t->world, 0.1f);
+        box_render_sync(t->world);
+    }
+
+    test_assert(box_render_gpu_stats(t->world, &after));
+    result.sky_views = after.sky_views - before.sky_views;
+    result.backgrounds = after.backgrounds - before.backgrounds;
+
+    return result;
+}
+
 /** Run frames until the CullStatus of the view has a number of skipped batches, or 50 frames.
+
  *
  * @param t The world
  * @param skipped The skipped batches to wait for, -1 to run 10 frames
@@ -765,7 +823,43 @@ void Portal_sunless_area_skips_casters(void) {
     portal_gpu_fini(&t);
 }
 
+void Portal_unseen_outdoors_skips_sky(void) {
+    // command/portal: a view that faces the entry renders the sky view LUT and draws the
+    // environment background, and once it turns away from the outdoors renders neither
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    portal_gpu_atmosphere(&t, false);
+
+    ecs_set(t.world, t.camera, Rotation, {0, 0, 0});
+    box_render_gpu_stats_t outdoors = portal_gpu_sky(&t);
+    test_assert(outdoors.sky_views > 0);
+    test_assert(outdoors.backgrounds > 0);
+
+    ecs_set(t.world, t.camera, Rotation, {0, GLM_PIf, 0});
+    box_render_gpu_stats_t indoors = portal_gpu_sky(&t);
+    test_int(indoors.sky_views, 0);
+    test_int(indoors.backgrounds, 0);
+
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_unseen_outdoors_keeps_aerial_sky(void) {
+    // command/portal: the aerial perspective of the surfaces indoors reads the sky view LUT, so a
+    // view with it keeps the LUT where it does not see the outdoors
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    portal_gpu_atmosphere(&t, true);
+
+    box_render_gpu_stats_t indoors = portal_gpu_sky(&t);
+    test_int(indoors.sky_views, 5);
+    test_int(indoors.backgrounds, 0);
+
+    portal_gpu_fini(&t);
+}
+
 void Portal_lines_are_drawn(void) {
+
     // command/portal
     portal_gpu_t t;
     portal_gpu_init(&t);

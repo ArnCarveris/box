@@ -1918,6 +1918,8 @@ typedef enum box_gpu_stat_t {
     BOX_GPU_STAT_COPY_STAGED,       /**< A copy went through the staging buffer */
     BOX_GPU_STAT_FOG_VOLUME,        /**< A fog volume was drawn */
     BOX_GPU_STAT_STAR_FIELD,        /**< A star field was drawn */
+    BOX_GPU_STAT_SKY_VIEW,          /**< The sky view LUT of a view was rendered */
+    BOX_GPU_STAT_BACKGROUND,        /**< An environment background was drawn */
     BOX_GPU_STAT_DEBUG_PASS         /**< A debug render pass of a view was recorded */
 } box_gpu_stat_t;
 

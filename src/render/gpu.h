@@ -1343,7 +1343,9 @@ void box_gpu_grass_end(
     const box_render_packet_t *packet);
 
 /** Check whether a view draws grass: it is lit, has a depth, is not an impostor frame nor
- * WireframeOnly and a Grass of its scene has its buffers and pipelines.
+ * WireframeOnly, sees the outdoors where grass grows, and a Grass of its scene has its buffers
+ * and pipelines.
+
  *
  * @param gpu The backend
  * @param packet The packet

@@ -13,6 +13,8 @@
  */
 
 #include "environment.h"
+#include "portal_marks.h"
+
 #include "../atmosphere/atmosphere.h"
 #include "../texture/texture.h"
 #include <math.h>
@@ -843,7 +845,8 @@ static void box_atmos_planet_record(
 }
 
 /** Give a view the shells of the planets of its scene that may be in its frustum, back to front:
- * a lit view of a View entity with a depth.
+ * a lit view of a View entity with a depth that sees the outdoors.
+
  *
  * @param world The world
  * @param lights The state of the light extract
@@ -864,9 +867,12 @@ static void box_atmos_view_planets(
     int32_t i, count;
     v->planet_first = ecs_vec_count(&p->planet_atmospheres);
     v->planet_count = 0;
-    if (!view || !view->lighting.enabled || !box_camera_has_depth(&v->camera_data)) {
+    if (!view || !view->lighting.enabled || !box_camera_has_depth(&v->camera_data) ||
+        !box_render_portal_outdoors(v))
+    {
         goto done;
     }
+
 
     ecs_vec_clear(&a->planet_order);
     for (i = 0; i < ecs_vec_count(&a->planet_luts); i ++) {

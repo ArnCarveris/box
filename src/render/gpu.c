@@ -880,6 +880,13 @@ void box_gpu_count(
     case BOX_GPU_STAT_STAR_FIELD:
         gpu->pending.star_fields ++;
         break;
+    case BOX_GPU_STAT_SKY_VIEW:
+        gpu->pending.sky_views ++;
+        break;
+    case BOX_GPU_STAT_BACKGROUND:
+        gpu->pending.backgrounds ++;
+        break;
+
     case BOX_GPU_STAT_DEBUG_PASS:
         gpu->pending.debug_passes ++;
         break;
@@ -974,6 +981,9 @@ void box_gpu_stats_publish(
     }
 
     s->star_fields += p->star_fields;
+    s->sky_views += p->sky_views;
+    s->backgrounds += p->backgrounds;
+
     s->transmission_snapshots += p->transmission_snapshots;
     s->transmission_textures += p->transmission_textures;
     s->forward_passes += p->forward_passes;

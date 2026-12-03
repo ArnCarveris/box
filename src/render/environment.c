@@ -7,6 +7,8 @@
  */
 
 #include "environment.h"
+#include "portal_marks.h"
+
 
 /** First handle of the cubemaps of environments */
 #define BOX_ENV_HANDLE_FIRST (1)
@@ -243,7 +245,8 @@ static void box_env_view(
     if (v->environment.handle) {
         v->environment.intensity = settings->intensity;
         v->environment.yaw = settings->yaw;
-        v->environment.background = settings->background;
+        v->environment.background = settings->background && box_render_portal_outdoors(v);
+
     }
 
 done:

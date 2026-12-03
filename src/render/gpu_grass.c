@@ -14,6 +14,8 @@
 #include "gpu.h"
 #include "gpu_grass.h"
 #include "gpu_portal_stencil.h"
+#include "portal_marks.h"
+
 #include <math.h>
 
 #ifdef BOX_RENDER_WGPU
@@ -897,8 +899,10 @@ bool box_gpu_grass_drawn(
     bool result = false;
     int32_t i, count = ecs_vec_count(&packet->grasses);
     if (!s || !s->active || !v->lights.enabled || v->impostor ||
-        v->debug.wireframe == WireframeOnly || !box_camera_has_depth(&v->camera_data))
+        v->debug.wireframe == WireframeOnly || !box_camera_has_depth(&v->camera_data) ||
+        !box_render_portal_outdoors(v))
     {
+
         goto done;
     }
 

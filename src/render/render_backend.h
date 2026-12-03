@@ -58,6 +58,12 @@ typedef struct box_render_gpu_stats_t {
                                  *   grid injected, 0 before the first */
     int32_t star_fields;        /**< Star fields drawn, one per StarField of a view in each
                                  *   frame it renders; their draw calls count among draws */
+    int32_t sky_views;          /**< Sky view LUTs of views rendered, one per frame of a view
+                                 *   with a sky that sees the outdoors or whose aerial
+                                 *   perspective or fog reads it */
+    int32_t backgrounds;        /**< Environment backgrounds drawn, one per frame of a view with
+                                 *   a background that sees the outdoors, more through portals */
+
     int32_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
                                  *   view one before its first transmissive draw and one before
                                  *   each later one that overlaps the draws since the last one,

@@ -717,7 +717,9 @@ bool box_gpu_environment_draw_background(
     wgpuRenderPassEncoderSetBindGroup(pass, 0, group, 1, &offset);
     wgpuRenderPassEncoderDraw(pass, 3, 1, 0, 0);
     wgpuBindGroupRelease(group);
+    box_gpu_count(gpu, BOX_GPU_STAT_BACKGROUND);
 done:
+
     return result;
 }
 

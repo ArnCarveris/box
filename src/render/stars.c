@@ -11,6 +11,8 @@
  */
 
 #include "render.h"
+#include "portal_marks.h"
+
 #include <float.h>
 #include <math.h>
 #include <stdlib.h>
@@ -148,7 +150,8 @@ void box_render_star_views(
         v->star_first = ecs_vec_count(&p->star_fields);
         v->star_count = 0;
         if (!field_count || !view || !view->lighting.enabled || v->camera_data.ortho ||
-            !box_camera_has_depth(&v->camera_data))
+            !box_camera_has_depth(&v->camera_data) || !box_render_portal_outdoors(v))
+
         {
             continue;
         }
