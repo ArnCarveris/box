@@ -74,6 +74,27 @@ static void BoxIntegrateAngularVelocity(
     }
 }
 
+/** Scroll Parallax scenery along -X by its share of the ParallaxScroll speed over the game delta
+ * and wrap it around.
+ *
+ * @param it Iterator over the scenery, with the ParallaxScroll singleton
+ */
+static void BoxParallax(
+    ecs_iter_t *it)
+{
+    Position *p = ecs_field(it, Position, 0);
+    const Parallax *px = ecs_field(it, Parallax, 1);
+    const ParallaxScroll *scroll = ecs_field(it, ParallaxScroll, 2);
+    float step = scroll->speed * box_game_delta(it->world);
+
+    for (int32_t i = 0; i < it->count; i ++) {
+        p[i].x -= step * px[i].factor;
+        if (px[i].wrap_span > 0 && p[i].x < px[i].wrap_min) {
+            p[i].x += px[i].wrap_span;
+        }
+    }
+}
+
 /** Free an arc length table.
  *
  * @param table The table, may be NULL
@@ -502,6 +523,9 @@ void BoxMovementImport(
     ECS_META_COMPONENT(world, AngularVelocity);
     ECS_META_COMPONENT(world, PathFollowMode);
     ECS_META_COMPONENT(world, PathFollow);
+    ECS_META_COMPONENT(world, Parallax);
+    ECS_META_COMPONENT(world, ParallaxScroll);
+    ecs_singleton_add(world, ParallaxScroll);
 
     ecs_add_pair(world, ecs_id(Velocity), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(AngularVelocity), EcsWith, DynamicTransform);
@@ -509,6 +533,8 @@ void BoxMovementImport(
     ecs_add_pair(world, ecs_id(AngularVelocity), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(PathFollow), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(PathFollow), EcsWith, ecs_id(Position));
+    ecs_add_pair(world, ecs_id(Parallax), EcsWith, DynamicTransform);
+    ecs_add_pair(world, ecs_id(Parallax), EcsWith, ecs_id(Position));
 
     ECS_COMPONENT_DEFINE(world, PathFollowTable);
     ecs_set_hooks(world, PathFollowTable, {
@@ -538,6 +564,17 @@ void BoxMovementImport(
         },
         .phase = EcsOnUpdate,
         .callback = BoxIntegrateAngularVelocity
+    });
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "ScrollParallax" }),
+        .query.terms = {
+            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
+            { .id = ecs_id(Parallax), .src.id = EcsSelf, .inout = EcsIn },
+            { .id = ecs_id(ParallaxScroll), .src.id = ecs_id(ParallaxScroll), .inout = EcsIn }
+        },
+        .phase = EcsOnUpdate,
+        .callback = BoxParallax
     });
 
     box_path_follow_errors_t *errors = ecs_os_calloc_t(box_path_follow_errors_t);

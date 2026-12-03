@@ -11,6 +11,8 @@
 #include "game.h"
 #include <math.h>
 
+ECS_TAG_DECLARE(BunnyInvulnerable);
+
 /** Carrots that pass the bunny before the run gets faster */
 #define BUNNY_SPEED_UP_CARROTS (5)
 
@@ -118,23 +120,6 @@ static void BunnyLegs(
     }
 }
 
-/** Count down the invulnerability of a hit bunny and remove it at 0.
- *
- * @param it Iterator over invulnerable entities
- */
-static void BunnyInvulnerability(
-    ecs_iter_t *it)
-{
-    BunnyInvulnerable *inv = ecs_field(it, BunnyInvulnerable, 0);
-
-    for (int32_t i = 0; i < it->count; i ++) {
-        inv[i].time_left -= it->delta_time;
-        if (inv[i].time_left <= 0.0f) {
-            ecs_remove(it->stage, it->entities[i], BunnyInvulnerable);
-        }
-    }
-}
-
 /** Scroll the carrots toward the bunny, delete and count those that passed it, playing the
  * sparkle where each one passed, and speed the run up every 5th carrot.
  *
@@ -157,28 +142,10 @@ static void BunnyCarrotScroll(
             if (!(g->carrots % BUNNY_SPEED_UP_CARROTS)) {
                 g->speed += BUNNY_SPEED_UP;
                 ecs_set(it->stage, g->player, Bunny, { .speed = g->speed });
+                ecs_singleton_set(it->stage, ParallaxScroll, { g->speed });
             }
 
             ecs_singleton_modified(it->stage, BunnyGame);
-        }
-    }
-}
-
-/** Scroll the scenery with its parallax and wrap it around.
- *
- * @param it Iterator over the scenery, with BunnyGame
- */
-static void BunnySceneryScroll(
-    ecs_iter_t *it)
-{
-    Position *p = ecs_field(it, Position, 0);
-    const BunnyScenery *s = ecs_field(it, BunnyScenery, 1);
-    const BunnyGame *g = ecs_field(it, BunnyGame, 2);
-
-    for (int32_t i = 0; i < it->count; i ++) {
-        p[i].x -= g->speed * s[i].parallax * it->delta_time;
-        if (p[i].x < s[i].wrap_min) {
-            p[i].x += s[i].wrap_span;
         }
     }
 }
@@ -207,8 +174,8 @@ static void BunnySpawn(
     }
 }
 
-/** Hit the bunny: play the hit effect at it, take a life, then end the run or bounce and
- * protect the bunny.
+/** Hit the bunny: play the hit effect at it, take a life, then end the run, which stops the
+ * scroll, or bounce and protect the bunny for BunnyConfig.invuln_time.
  *
  * @param world The stage the changes go through
  * @param g The game
@@ -228,9 +195,11 @@ static void bunny_hit(
         ecs_add_pair(world, ecs_id(BunnyGameState), ecs_id(BunnyGameState),
             ecs_lookup_child(world, ecs_id(BunnyGameState), "Over"));
         ecs_set(world, g->player, Bunny, { .speed = 0.0f, .dead = true });
+        ecs_singleton_set(world, ParallaxScroll, { 0.0f });
     } else {
         ecs_set(world, g->player, BunnyJump, { cfg->jump_velocity, 1 });
-        ecs_set(world, g->player, BunnyInvulnerable, { cfg->invuln_time });
+        ecs_add(world, g->player, BunnyInvulnerable);
+        ecs_set_pair(world, g->player, Expires, BunnyInvulnerable, { cfg->invuln_time });
     }
 }
 
@@ -283,23 +252,6 @@ static void BunnyCollision(
     if (done) {
         ecs_iter_fini(it);
     }
-}
-
-/** Move the particles of the effects with the scrolling track: keep the drift of
- * BunnyGame.effect_drift at (-Bunny.speed, 0, 0), the speed of the run while the bunny lives and
- * 0 once it died.
- *
- * @param it Iterator with BunnyGame
- */
-static void BunnyDrift(
-    ecs_iter_t *it)
-{
-    const BunnyGame *g = ecs_field(it, BunnyGame, 0);
-    const Bunny *bunny = ecs_get(it->world, g->player, Bunny);
-    float drift = bunny ? -bunny->speed : 0.0f;
-    ParticleForces *f = ecs_get_mut(it->world, g->effect_drift, ParticleForces);
-    f->drift[0] = drift;
-    ecs_modified(it->stage, g->effect_drift, ParticleForces);
 }
 
 /** Jump, or double jump in the air, while playing and below BunnyConfig.max_jumps jumps.
@@ -383,10 +335,9 @@ void BunnyhopperImport(
     ECS_META_COMPONENT(world, BunnyPlayer);
     ECS_META_COMPONENT(world, BunnyJump);
     ECS_META_COMPONENT(world, BunnyLives);
-    ECS_META_COMPONENT(world, BunnyInvulnerable);
+    ECS_TAG_DEFINE(world, BunnyInvulnerable);
     ECS_META_COMPONENT(world, BunnyLeg);
     ECS_META_COMPONENT(world, BunnyCarrot);
-    ECS_META_COMPONENT(world, BunnyScenery);
 
     ecs_add_id(world, ecs_id(BunnyGameState), EcsExclusive);
     ecs_add_id(world, ecs_id(BunnyGameState), EcsPairIsTag);
@@ -396,7 +347,6 @@ void BunnyhopperImport(
     ecs_add_pair(world, ecs_id(BunnyLeg), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(BunnyPlayer), EcsWith, DynamicTransform);
     ecs_add_pair(world, ecs_id(BunnyCarrot), EcsWith, DynamicTransform);
-    ecs_add_pair(world, ecs_id(BunnyScenery), EcsWith, DynamicTransform);
 
     ecs_entity_t state = ecs_id(BunnyGameState), game = ecs_id(BunnyGame);
     ecs_entity_t config = ecs_id(BunnyConfig);
@@ -437,15 +387,6 @@ void BunnyhopperImport(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "BunnyInvulnerability", .parent = play }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(BunnyInvulnerable) }
-        },
-        .callback = BunnyInvulnerability
-    });
-
-    ecs_system(world, {
         .entity = ecs_entity(world, { .name = "BunnyCarrotScroll", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
@@ -455,17 +396,6 @@ void BunnyhopperImport(
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = BunnyCarrotScroll
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "BunnySceneryScroll", .parent = play }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(Position), .src.id = EcsSelf },
-            { .id = ecs_id(BunnyScenery), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsIn }
-        },
-        .callback = BunnySceneryScroll
     });
 
     ecs_system(world, {
@@ -486,15 +416,6 @@ void BunnyhopperImport(
             { .id = ecs_id(BunnyCarrot), .inout = EcsIn }
         },
         .run = BunnyCollision
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "BunnyDrift" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = game, .src.id = game, .inout = EcsIn }
-        },
-        .callback = BunnyDrift
     });
 
     ecs_async_function(world, {

@@ -76,6 +76,9 @@ ECS_STRUCT(ParticleForces, {
     float global_wind;      /**< Share of the velocity of the Wind singleton, with its gusts at
                              *   each particle, times the world scale, added to wind, default 0
                              *   for none */
+    float scroll;           /**< Share of the ParallaxScroll speed, along -X and times the world
+                             *   scale, added to drift, so particles move with a scrolling
+                             *   world, default 0 for none */
 });
 
 /** Collision of the particles of the emitter entity with the horizontal plane at height.

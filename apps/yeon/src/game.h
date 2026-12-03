@@ -77,7 +77,7 @@ ECS_STRUCT(YeonGame, {
     ecs_entity_t lantern;         /**< Prefab of the lantern */
     ecs_entity_t sparkle;         /**< Particle effect played where a lantern is caught */
     ecs_entity_t cut;             /**< Particle effect played where a string is cut */
-    ecs_entity_t effect_drift;    /**< Particle forces whose drift follows the scroll speed */
+    ecs_entity_t effect_drift;    /**< Particle forces that drift with the ParallaxScroll */
 });
 
 /** The held actions the flight reads, a singleton input.flecs sets */
@@ -132,10 +132,9 @@ ECS_STRUCT(YeonLives, {
     int32_t lives_left; /**< Strings left, the game is over at 0 */
 });
 
-/** The player kite cannot be cut while this component is present */
-ECS_STRUCT(YeonInvulnerable, {
-    float time_left; /**< Seconds until the component is removed */
-});
+/** The player kite cannot be cut while this tag is present, until its
+ * (Expires, YeonInvulnerable) runs out */
+extern ECS_TAG_DECLARE(YeonInvulnerable);
 
 /** A rival kite that sways up and down while it drifts toward the player */
 ECS_STRUCT(YeonRival, {
@@ -150,13 +149,6 @@ ECS_STRUCT(YeonRival, {
 ECS_STRUCT(YeonLantern, {
     float base_y; /**< Height around which the lantern bobs */
     float phase;  /**< Phase of the bob */
-});
-
-/** Scenery that scrolls with the village and wraps around */
-ECS_STRUCT(YeonScenery, {
-    float parallax;  /**< Factor applied to the scroll speed */
-    float wrap_min;  /**< X below which the scenery wraps */
-    float wrap_span; /**< Distance added to X when the scenery wraps */
 });
 
 /** Import the yeon module: register its components, systems and the restart() function.

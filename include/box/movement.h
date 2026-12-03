@@ -63,6 +63,24 @@ ECS_STRUCT(PathFollow, {
     dvec3 offset;        /**< Added to the path points, default zero */
 });
 
+/** Scenery that scrolls along -X at a share of the ParallaxScroll speed and wraps around: once
+ * its X is below wrap_min it moves forward by wrap_span. It moves with the GameClock, so it
+ * stands still while the game is paused.
+ *
+ * Implies Position and DynamicTransform.
+ */
+ECS_STRUCT(Parallax, {
+    float factor;    /**< Share of the scroll speed it moves at, default 0 */
+    float wrap_min;  /**< X below which it moves forward by wrap_span */
+    float wrap_span; /**< Distance it moves forward when it wraps, 0 for no wrap */
+});
+
+/** Speed of the scrolling world, a singleton: Parallax scenery moves at a share of it and
+ * ParticleForces.scroll lets particles drift with it */
+ECS_STRUCT(ParallaxScroll, {
+    float speed; /**< World units per second the world scrolls along -X, default 0 */
+});
+
 /** Register the box.movement module.
  *
  * @param world The world

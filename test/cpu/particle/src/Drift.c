@@ -819,3 +819,31 @@ void Drift_burst_from_system(void) {
     ecs_fini(b);
     box_render_null_free(b_null);
 }
+
+void Drift_scroll_follows_parallax_scroll(void) {
+    // particle/drift
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+
+    ecs_entity_t e = emitter_new(world);
+    ecs_set(world, e, ParticleForces, {
+        .drift = {0, 1, 0}, .scroll = 0.5f, .turbulence_scale = 1 });
+    frame(world);
+    check_vec3(pool_of(null, e)->block.drift, 0, 1, 0);
+
+    ECS_IMPORT(world, BoxMovement);
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    frame(world);
+    check_vec3(pool_of(null, e)->block.drift, -2, 1, 0);
+
+    ecs_singleton_set(world, ParticleForces, { .scroll = 1, .turbulence_scale = 1 });
+    frame(world);
+    check_vec3(pool_of(null, e)->block.drift, -6, 1, 0);
+
+    ecs_singleton_set(world, ParallaxScroll, { 0 });
+    frame(world);
+    check_vec3(pool_of(null, e)->block.drift, 0, 1, 0);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

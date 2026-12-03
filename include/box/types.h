@@ -318,6 +318,12 @@ ECS_STRUCT(GameTime, {
     double time;      /**< Seconds the game advanced since the world started */
 });
 
+/** Time left of a component, used as the pair (Expires, T): it counts down with the GameClock
+ * and at 0 the engine removes T and the pair. */
+ECS_STRUCT(Expires, {
+    float time_left; /**< Seconds of game time until T is removed */
+});
+
 /** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
  * 0 while GameClock.paused. A pause in the middle of a frame applies from then on.
  *

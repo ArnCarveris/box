@@ -181,7 +181,11 @@
                     "path_follow_seek",
                     "path_follow_prefab_path",
                     "path_follow_path_changed",
-                    "path_follow_invalid_path"
+                    "path_follow_invalid_path",
+                    "parallax_scrolls_and_wraps",
+                    "parallax_follows_game_clock",
+                    "expires_removes_target",
+                    "expires_follows_game_clock"
                 ]
             },
             {

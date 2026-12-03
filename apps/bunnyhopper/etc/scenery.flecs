@@ -1,7 +1,8 @@
-// Scenery prefabs. BunnyScenery scrolls them at a fraction of the world speed (parallax) and
-// moves them forward by wrap_span once they pass wrap_min, so a few of them fill the view.
+// Scenery prefabs. Parallax scrolls them at a fraction of the world speed and moves them
+// forward by wrap_span once they pass wrap_min, so a few of them fill the view.
 
 using box.transform
+using box.movement
 using box.geometry
 using box.material
 using bunnyhopper
@@ -12,14 +13,14 @@ $ {
 
 // A tuft of grass beside the track
 prefab GrassTuft {
-  BunnyScenery: {parallax: 1, wrap_min: -32, wrap_span: 64}
+  Parallax: {factor: 1, wrap_min: -32, wrap_span: 64}
   Box: {1, 1, 0.4}
   Rgb: {70, 140, 60}
 }
 
 // A tree behind the track
 prefab Tree {
-  BunnyScenery: {parallax: 0.75, wrap_min: -36, wrap_span: 72}
+  Parallax: {factor: 0.75, wrap_min: -36, wrap_span: 72}
 
   trunk {
     Position: {0, 0.9, 0}
@@ -38,7 +39,7 @@ prefab Tree {
 
 // A hill on the horizon
 prefab Hill {
-  BunnyScenery: {parallax: 0.35, wrap_min: -44, wrap_span: 88}
+  Parallax: {factor: 0.35, wrap_min: -44, wrap_span: 88}
   HemiSphere: {segments: 24, smooth: true, radius: 1}
   Rgb: {105, 165, 90}
 }

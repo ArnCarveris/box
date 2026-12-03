@@ -49,5 +49,7 @@ $ {
     effect_drift: effect_drift
   }
 
+  box.movement.ParallaxScroll: {speed: cfg.initial_speed}
+
   (BunnyGameState, Playing)
 }

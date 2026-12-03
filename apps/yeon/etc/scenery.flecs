@@ -2,6 +2,7 @@ using flecs.script.math
 using box.transform
 using box.geometry
 using box.material
+using box.movement
 using yeon
 
 const giwa: Rgb = {62, 68, 80}
@@ -59,7 +60,7 @@ pine_trunk_profile {
 }
 
 template Hanok {
-  YeonScenery: {parallax: 1, wrap_min: -44, wrap_span: 88}
+  Parallax: {factor: 1, wrap_min: -44, wrap_span: 88}
 
   base {
     Position: {0, 0.3, 0}
@@ -147,7 +148,7 @@ template Hanok {
 }
 
 template Pine {
-  YeonScenery: {parallax: 1, wrap_min: -48, wrap_span: 96}
+  Parallax: {factor: 1, wrap_min: -48, wrap_span: 96}
 
   trunk {
     Position: {0, 0, 0}
@@ -178,7 +179,7 @@ template Pine {
 }
 
 prefab Pagoda {
-  YeonScenery: {parallax: 0.85, wrap_min: -70, wrap_span: 140}
+  Parallax: {factor: 0.85, wrap_min: -70, wrap_span: 140}
 
   plinth {
     Position: {0, 0.6, 0}
@@ -223,19 +224,19 @@ prefab Pagoda {
 }
 
 prefab Peak {
-  YeonScenery: {parallax: 0.3, wrap_min: -120, wrap_span: 240}
+  Parallax: {factor: 0.3, wrap_min: -120, wrap_span: 240}
   Cone: {segments: 7, smooth: false, length: 1, radius: 1}
   Rgb: {70, 105, 80}
 }
 
 prefab FarPeak {
-  YeonScenery: {parallax: 0.12, wrap_min: -220, wrap_span: 440}
+  Parallax: {factor: 0.12, wrap_min: -220, wrap_span: 440}
   Cone: {segments: 6, smooth: false, length: 1, radius: 1}
   Rgb: {84, 112, 112}
 }
 
 prefab Cloud {
-  YeonScenery: {parallax: 0.35, wrap_min: -80, wrap_span: 160}
+  Parallax: {factor: 0.35, wrap_min: -80, wrap_span: 160}
 
   puff_a {
     Position: {0, 0, 0}

@@ -12,10 +12,10 @@ using box.transform
 using box.light
 using box.material
 
-// The frame of the track: the systems keep its drift at (-BunnyGame.speed, 0, 0) while playing
-// and at 0 once the game is over. It adds no forces of its own.
+// The frame of the track: it drifts with the ParallaxScroll, the speed of the run while playing
+// and 0 once the game is over. It adds no forces of its own.
 effect_drift {
-  Forces: {gravity: {0, 0, 0}}
+  Forces: {gravity: {0, 0, 0}, scroll: 1}
 }
 
 // Budgets of the effects: a few plays of a template at once are plenty, as the bunny lands at

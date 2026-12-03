@@ -71,6 +71,26 @@ static void BoxGameClock(
     }
 }
 
+/** Count down the (Expires, T) pairs by the game delta and remove T and the pair at 0.
+ *
+ * @param it Iterator over the entities with an (Expires, *) pair
+ */
+static void BoxExpire(
+    ecs_iter_t *it)
+{
+    Expires *e = ecs_field(it, Expires, 0);
+    ecs_id_t pair = ecs_field_id(it, 0);
+    float dt = box_game_delta(it->world);
+
+    for (int32_t i = 0; i < it->count; i ++) {
+        e[i].time_left -= dt;
+        if (e[i].time_left <= 0.0f) {
+            ecs_remove_id(it->stage, it->entities[i], ecs_pair_second(it->world, pair));
+            ecs_remove_id(it->stage, it->entities[i], pair);
+        }
+    }
+}
+
 void BoxTypesImport(
     ecs_world_t *world)
 {
@@ -149,6 +169,15 @@ void BoxTypesImport(
         .entity = ecs_entity(world, { .name = "BoxGameClock" }),
         .phase = EcsPostFrame,
         .callback = BoxGameClock
+    });
+
+    ECS_META_COMPONENT(world, Expires);
+
+    ecs_system(world, {
+        .entity = ecs_entity(world, { .name = "BoxExpire" }),
+        .phase = EcsOnUpdate,
+        .query.terms = {{ .id = ecs_pair(ecs_id(Expires), EcsWildcard), .src.id = EcsSelf }},
+        .callback = BoxExpire
     });
 }
 

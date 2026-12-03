@@ -28,6 +28,7 @@ typedef struct box_particle_frame_t {
     float delta;            /**< Seconds of the frame */
     uint32_t delta_us;      /**< Microseconds of the frame */
     const ParticleForces *forces; /**< The ParticleForces singleton, NULL for none */
+    float scroll;           /**< ParallaxScroll.speed, 0 without one */
     box_render_wind_t wind; /**< The Wind of the frame, box_render_packet_t.wind */
 } box_particle_frame_t;
 
@@ -240,6 +241,7 @@ static void box_particles_forces_add(
         glm_vec3_add(ECS_CONST_CAST(float*, f->drift), sum->drift, sum->drift);
         sum->drag += f->drag;
         sum->global_wind += f->global_wind;
+        sum->scroll += f->scroll;
         sum->turbulence += f->turbulence;
         sum->turbulence_scale *= f->turbulence_scale;
     }
@@ -249,7 +251,7 @@ static void box_particles_forces_add(
  * the emitter names and of the emitter entity, each source counted once.
  *
  * @param world The world
- * @param f The values of the frame, with the forces of the world singleton
+ * @param f The values of the frame, with the forces of the world singleton and the scroll
  * @param e The emitter
  * @param named The entity ParticleEmitter.forces names, 0 for none
  * @param own The ParticleForces of the emitter entity, NULL for none or when the emitter is
@@ -273,6 +275,7 @@ static void box_particles_forces(
     }
 
     box_particles_forces_add(own, out);
+    out->drift[0] -= out->scroll * f->scroll;
 }
 
 /** Write the global wind of a frame into the block of a pool: the velocity of the Wind times
@@ -1081,6 +1084,9 @@ static void BoxRenderExtractParticles(
     frame.delta = p->game_delta;
     frame.delta_us = box_particle_us(p->game_delta);
     frame.forces = ecs_get(world, ecs_id(ParticleForces), ParticleForces);
+    const ParallaxScroll *scroll = ecs_id(ParallaxScroll) ?
+        ecs_singleton_get(world, ParallaxScroll) : NULL;
+    frame.scroll = scroll ? scroll->speed : 0.0f;
     if (p->generation != s->generation) {
         for (i = 0; i < ecs_vec_count(&s->pools); i ++) {
             box_particles_unrecord(world, *ecs_vec_get_t(&s->pools, box_particle_pool_t*, i));
