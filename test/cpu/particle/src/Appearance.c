@@ -360,3 +360,31 @@ void Appearance_block_sprite(void) {
     ecs_fini(world);
     box_render_null_free(null);
 }
+
+void Appearance_overlay(void) {
+    // particle/appearance
+    box_render_null_t *null;
+    ecs_world_t *world = world_new(&null);
+    ecs_entity_t e = emitter_new(world, 2, 100);
+    frame(world);
+
+    const box_render_particle_pool_t *pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_bool(pool->overlay, false);
+
+    ecs_set(world, e, ParticleAppearance, {.blend = ParticleAdditive, .overlay = true});
+    frame(world);
+    pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_bool(pool->overlay, true);
+    test_uint(pool->block.blend, ParticleAdditive);
+
+    ecs_set(world, e, ParticleAppearance, {.overlay = false});
+    frame(world);
+    pool = pool_of(null, e);
+    test_assert(pool != NULL);
+    test_bool(pool->overlay, false);
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}

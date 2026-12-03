@@ -15,12 +15,10 @@ export const PAX_FROM: f32 = 26
 export const PAX_STEP: f32 = 21
 export const PAX_LEN: f32 = 26
 export const PAX_W: f32 = 36
-export const PAX_WALKERS: i32 = 4
 export const BOOM_W: f32 = 62
 export const BOOM_REACH: f32 = 82
 export const BOOM_STOW: f32 = 36
 export const BOOM_BAYS: i32 = 4
-export const BOOM_CRATES: i32 = 2
 export const DOCKED: Room[] = [Room.Bridge, Room.Quarters, Room.Cargo]
 
 template ClampSwitch : Toggle {
@@ -46,6 +44,15 @@ template CargoSwitch : Toggle {
     while true {
       await on.click(this)
       emit EngCargo
+    }
+  }
+}
+
+template BoardButton : Button {
+  async {
+    while true {
+      await on.click(this)
+      emit EngBoard
     }
   }
 }
@@ -153,34 +160,6 @@ template DockClamp {
   }
 }
 
-template PaxWalker {
-  prop dir: f32 = 1
-  prop index: i32 = 0
-
-  const span = PAX_STEP * (PAX_SECTIONS - 1) + PAX_LEN - 8
-
-  Position: {0, dir * PAX_FROM, 0.2}
-  Rect: {3, 6}
-  Border: {width: 0, radius: 1.5}
-  Rgb: PEARL
-  Opacity: {0}
-  PickThrough
-
-  async {
-    await delay(1.0)
-    mut t = 0.0
-
-    while true {
-      await next_frame()
-      t += frame_dt()
-      const p = (t * 0.45 + index / (PAX_WALKERS * 1.0)) % 1
-      const lane = index % 2 == 0 ? -4 : 4
-      this[Position] = {lane, dir * (PAX_FROM + 4 + p * span), 0.2}
-      this[Opacity] = {sin(p * PI)}
-    }
-  }
-}
-
 template PaxBridge {
   prop extended: bool = false
   prop dir: f32 = 1
@@ -237,39 +216,6 @@ template PaxBridge {
         Seg: {x1: -PAX_W / 2 + 6 + b * (PAX_W - 12) / 3, y1: -2.5,
           x2: -PAX_W / 2 + 6 + b * (PAX_W - 12) / 3, y2: 2.5, width: 1, color: DEEP, z: 0.05}
       }
-    }
-  }
-
-  if extended {
-    for k in 0..PAX_WALKERS {
-      "walker_{k}" {
-        PaxWalker: {dir: dir, index: k}
-      }
-    }
-  }
-}
-
-template BoomCrate {
-  prop dir: f32 = 1
-  prop index: i32 = 0
-
-  Position: {0, dir * 30, 0.05}
-  Rect: {14, 9}
-  Rgb: mix(NIGHT, PEACH, 0.35)
-  Border: {width: 1, radius: 1, color: with_alpha(PEACH, 230)}
-  Opacity: {0}
-  PickThrough
-
-  async {
-    await delay(1.0)
-    mut t = 0.0
-
-    while true {
-      await next_frame()
-      t += frame_dt()
-      const p = (t * 0.32 + index / (BOOM_CRATES * 1.0)) % 1
-      this[Position] = {0, dir * (30 + p * (BOOM_REACH - 42)), 0.05}
-      this[Opacity] = {min(1, sin(p * PI) * 2)}
     }
   }
 }
@@ -350,14 +296,6 @@ template CargoBoom {
       }
     }
   }
-
-  if extended {
-    for k in 0..BOOM_CRATES {
-      "crate_{k}" {
-        BoomCrate: {dir: dir, index: k}
-      }
-    }
-  }
 }
 
 fn docked_xs(dir: f32) -> f32[] {
@@ -420,7 +358,8 @@ template Platform {
 
     clamps_switch {
       Position: {bridge.x + 76, pier_y, 0.5}
-      ClampSwitch: {label: "CLAMPS", on: ship.clamped, tint: CORAL, ready: ship.berth != ""}
+      ClampSwitch: {label: "CLAMPS", on: ship.clamped, tint: CORAL,
+        ready: ship.berth != "" && (ship.clamped || near_berth())}
     }
   }
 
@@ -433,6 +372,13 @@ template Platform {
     pax_switch {
       Position: {quarters.x + 62, pier_y, 0.5}
       PaxSwitch: {label: "PASSENGER", on: ship.pax, tint: MINT, ready: ship.clamped}
+    }
+
+    if can_board() {
+      board {
+        Position: {quarters.x + 186, pier_y, 0.5}
+        BoardButton: {label: "BOARD", w: 58, h: 20, tint: MINT, lit: true}
+      }
     }
   }
 

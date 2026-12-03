@@ -11,10 +11,12 @@ using box.layout
 using box.transition
 using box.animation
 using box.curve
+using box.particle
+using box.text
 
 export const BUTTON_PAD: f32 = 26
 export const IDLE_DIM: f32 = 0.38
-export const VAPOR_PUFFS: i32 = 20
+export const VAPOR_Z: f32 = 30
 export const BADGE_R: f32 = 8
 export const BADGE_BLINK: Key[] = [{0, 1}, {0.45, 1}, {0.6, 0.3}, {0.95, 0.3}, {1.1, 1}]
 export const BUTTON_GAP: f32 = 8
@@ -62,36 +64,6 @@ template ModuleRim {
     BlendMode: Screen
     Border: {width: width, radius: 3, color: with_alpha(color, alpha * 255)}
     Transition: [Border: {duration: 0.25}]
-  }
-}
-
-template VaporPuff {
-  prop room: Room = Bridge
-  prop index: i32 = 0
-
-  const md = ship.modules[room]
-  const rise = facing(room)
-  const start: vec2 = {((index * 0.618) % 1 - 0.5) * md.w * 0.9, ((index * 0.382) % 1 - 0.5) *
-    md.h * 0.8}
-
-  Position: {start.x, start.y, 0}
-  Circle: {radius: 2.4 + (index % 4) * 1.1}
-  Rgb: index % 3 == 0 ? PEARL : ICE
-  Opacity: {0}
-  PickThrough
-
-  async {
-    mut t = 0.0
-
-    while true {
-      await next_frame()
-      t += frame_dt()
-      const p = (t * 0.8 + index / (VAPOR_PUFFS * 1.0)) % 1
-      const e = p * p
-      this[Position] = {start.x * (1 - e) + 3 * sin(t * 5 + index), start.y + (rise * md.h / 2 -
-        start.y) * e, 0}
-      this[Opacity] = {0.5 * sin(p * PI)}
-    }
   }
 }
 
@@ -178,13 +150,18 @@ template RoomFx {
 
   if eng.mode[room] == Venting {
     vapor {
-      Position: {0, 0, 0.45}
+      const rise = facing(room)
+      const flow = 0.3 + 0.7 * eng.air[room] / 100
 
-      for j in 0..VAPOR_PUFFS {
-        "puff_{j}" {
-          VaporPuff: {room: room, index: j}
-        }
-      }
+      Position: {0, -rise * md.h * 0.08, VAPOR_Z}
+      Emitter: {max: 160, rate: 48 * flow, shape: EmitterBox,
+        extents: {md.w * 0.42, md.h * 0.3, 0}, direction: {0, rise, 0}, spread: 25,
+        speed: {14, 34}, lifetime: {1, 1.6}, size: {4, 9}, opacity: {0.3, 0.55},
+        color: {205, 222, 255}, color_variance: {30, 20, 0}, seed: 40 + room, linger: true}
+      Forces: {gravity: {0, 0, 0}, turbulence: 30, turbulence_scale: 0.05}
+      Curves: {size: {keys: [{0, 0.5}, {1, 1.8}]},
+        opacity: {keys: [{0, 0}, {0.15, 1}, {0.6, 0.7}, {1, 0}]}}
+      Appearance: {overlay: true}
     }
   }
 }
@@ -222,7 +199,8 @@ template ModuleReadout {
   const rime = min(1, coldness(room) * 2.2)
   const aired = air_fed(room)
   const air_tint = eng.warm[room] ? PEACH : BUSES[Bus.Air].tint
-  const off = eng.mode[room] == Off
+  const venting = eng.mode[room] == Venting
+  const off = eng.mode[room] == Off || venting
 
   Position: {0, 0, 1}
 
@@ -253,7 +231,22 @@ template ModuleReadout {
   }
 
   name {
-    Label: {text: md.name, x: cl + 18, y: row_y(room, Title), size: 9, color: ink}
+    Position: {cl + 318, row_y(room, Title), 3}
+    Layout: {direction: Row, spacing: 5, v: Middle}
+    Item: {width: {mode: Fixed, value: 600}, height: {mode: Fixed, value: 18}}
+
+    word {
+      Text: {value: md.name, size: 9}
+      Rgb: ink
+      PickThrough
+    }
+
+    for k in 0..crew_in(room) {
+      "crew_{k}" {
+        Item: {width: {mode: Fixed, value: 10}, height: {mode: Fixed, value: 10}}
+        CrewGlyph: {danger: crew_danger(room)}
+      }
+    }
   }
 
   divider {
@@ -270,8 +263,9 @@ template ModuleReadout {
 
   if off {
     off_word {
-      Label: {text: "OFF", x: (cl + cr) / 2, y: facing(room) * (md.h / 2 - 64), size: 18,
-        color: LILAC, align: Center}
+      Label: {text: venting ? "VENTING" : "OFF", x: (cl + cr) / 2,
+        y: facing(room) * (md.h / 2 - 64), size: 18, color: venting ? CORAL : LILAC,
+        align: Center}
     }
   } else {
     reading {
@@ -441,9 +435,6 @@ template VentButton : ModuleButton {
   }
 }
 
-fn switch_tint(m: Room) -> Rgb {
-  eng.mode[m] == Tripped ? CORAL : MINT
-}
 
 fn controlling(m: Room) -> bool {
   eng.focus_room == m && eng.focus_side == Side.Auto && !eng.draft.active && eng.lift < 0 &&
@@ -460,7 +451,7 @@ template ModuleControls {
 
   power {
     Position: {-(bw + BUTTON_GAP) / 2, 0, 0}
-    SwitchButton: {room: room, icon: icons.power_switch, w: bw, h: bh, tint: switch_tint(room),
+    SwitchButton: {room: room, icon: icons.power_switch, w: bw, h: bh, tint: MINT,
       lit: mode == Online}
   }
 
@@ -602,8 +593,8 @@ template WallMount : RoomHover {
   const alarm = active && in_alarm(room)
   const edge = alarm ? CORAL : (hover ? PEARL : LILAC)
   const side = inward(room)
-  const controls = controlling(room)
   const upright = md.wall == West
+  const off = eng.mode[room] == Off
 
   Opacity: {shown ? (active ? 1 : IDLE_DIM) : 0}
   Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
@@ -621,36 +612,17 @@ template WallMount : RoomHover {
     Rect: {md.w, md.h}
     Rgb: lit ? BAY : NIGHT
     Border: {width: alarm ? 1.5 : 1, radius: 2,
-      color: with_alpha(edge, alarm || hover || controls ? 255 : (lit ? 170 : 110))}
+      color: with_alpha(edge, alarm || hover ? 255 : (lit ? 170 : 110))}
     Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}, Border: {duration: 0.25}]
   }
 
   caption {
     Position: {0, 0, 0.5}
     Rotation: {0, 0, upright ? PI / 2 : 0}
-    Opacity: {controls ? 0 : 1}
-    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
 
     word {
-      Label: {text: eng.mode[room] == Off ? "{md.name}  OFF" : "{md.name}  {eng.temp[room]} C",
-        size: 6.5, color: lit ? PEARL : LILAC,
-        align: Center, z: 0}
-    }
-  }
-
-  controls {
-    Position: {0, 0, 4}
-    Opacity: {controls ? 1 : 0}
-    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
-
-    if !controls {
-      Ignore
-    }
-
-    power {
-      const along: vec2 = {upright ? 0 : -md.w / 4, upright ? md.h / 4 : 0}
-      SwitchButton: {room: room, icon: icons.power_switch, w: md.w, h: md.h,
-        tint: switch_tint(room), lit: eng.mode[room] == Online, at: along}
+      Label: {text: off ? "{md.name}  OFF" : "{md.name}  {eng.temp[room]} C", size: 6.5,
+        color: lit ? PEARL : LILAC, align: Center, z: 0}
     }
   }
 

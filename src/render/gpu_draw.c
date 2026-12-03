@@ -554,7 +554,7 @@ static bool box_gpu_draw_particles(
 {
     bool result = true, rebind = true;
     if (!vp->soft && !vp->fog && !vp->planets) {
-        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL);
+        result = box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, NULL, false);
         rebind = result;
     } else {
         wgpuRenderPassEncoderEnd(vp->pass);
@@ -574,7 +574,7 @@ static bool box_gpu_draw_particles(
                 vp->glass, BOX_GPU_FOG_SEGMENT_BEHIND);
         }
 
-        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth);
+        box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->depth, false);
         rebind = !last;
         if (!last) {
             wgpuRenderPassEncoderEnd(vp->pass);
@@ -589,6 +589,46 @@ static bool box_gpu_draw_particles(
     }
 
     return result;
+}
+
+/** Record the particles of ParticleAppearance overlay of a view after everything else it draws,
+ * so they show over its 2D shapes. A view with a soft pool draws them in a pass of their own that
+ * samples its depth.
+ *
+ * @param gpu The backend
+ * @param t The target
+ * @param vp The pass of the view, its pass replaced by a split
+ * @param format The format of the color target
+ * @param v The view
+ * @param group The bind group of the view
+ * @param slot Slot of the view in the view buffer
+ * @param offset Offset of the uniforms of the view in the view buffer
+ */
+static void box_gpu_draw_overlay(
+    box_gpu_t *gpu,
+    box_gpu_target_t *t,
+    box_gpu_view_pass_t *vp,
+    WGPUTextureFormat format,
+    const box_render_view_t *v,
+    WGPUBindGroup group,
+    int32_t slot,
+    uint32_t offset)
+{
+    if (!box_gpu_particles_overlay(gpu, slot)) {
+        goto done;
+    }
+
+    if (vp->soft) {
+        wgpuRenderPassEncoderEnd(vp->pass);
+        wgpuRenderPassEncoderRelease(vp->pass);
+        vp->pass = box_gpu_view_pass_continue(gpu, vp, true);
+        box_gpu_pass_bind_group(vp->pass, 0, group, 1, &offset);
+    }
+
+    box_gpu_particles_draw(gpu, t, vp->pass, format, v, slot, vp->soft ? vp->depth : NULL,
+        true);
+done:
+    return;
 }
 
 /** End the pass of a view after its last transmissive draw, apply its fog volumes from the
@@ -669,7 +709,7 @@ static void box_gpu_draw_snapshot(
  *
  * After the 3D meshes shared by every view come the sky and star fields of a view, the blended
  * layers around the ground of a planet (box_render_batch_t.atmosphere), its planet shells, fog
- * volumes and particles, then its 2D shapes and other blended draws.
+ * volumes and particles, then its 2D shapes and blended draws, then its overlay particles.
  *
  * After a depth prepass the opaque meshes draw once with the Equal pipelines and the early
  * arguments, which the late phase of occlusion appends to: what both prepasses drew. A
@@ -801,7 +841,12 @@ static void box_gpu_draw_batches(
     }
 
     if (!particles) {
-        box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset, true);
+        box_gpu_draw_particles(gpu, t, vp, format, packet, v, group, slot, offset,
+            !box_gpu_particles_overlay(gpu, slot));
+    }
+
+    if (phase != 1) {
+        box_gpu_draw_overlay(gpu, t, vp, format, v, group, slot, offset);
     }
 }
 

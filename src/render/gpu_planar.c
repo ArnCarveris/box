@@ -707,7 +707,8 @@ static void box_gpu_planar_sky(
         inv_view_proj);
     box_gpu_pass_bind_group(rp, 0, group, 1, &mirrored);
     box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
-    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL, false);
+    box_gpu_particles_draw(gpu, t, rp, BOX_GPU_HDR_FORMAT, v, pass->slot, NULL, true);
     box_gpu_pass_bind_group(rp, 0, group, 1, &lit);
     box_gpu_pass_bind_group(rp, 3, box_gpu_volume_group(gpu, v), 0, NULL);
 }

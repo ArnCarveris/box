@@ -29,16 +29,6 @@ template Notice {
   }
 }
 
-template DeckTitle {
-  title {
-    Label: {text: "CANTOR", size: 24}
-  }
-
-  subtitle {
-    Label: {text: "ENGINEERING  DECK PLAN  MK IV", y: -26, size: 10, color: LILAC}
-  }
-}
-
 export const TAB_W: f32 = 132
 export const TAB_H: f32 = 28
 export const TAB_CUT: f32 = 7
@@ -124,7 +114,8 @@ template LayerTab : Pressable {
 }
 
 template LayerTabs {
-  const span = LAYERS.count() * (TAB_W + TAB_GAP) - TAB_GAP
+  const shown = helm_ready() ? LAYERS.count() : LAYERS.count() - 1
+  const span = shown * (TAB_W + TAB_GAP) - TAB_GAP
 
   baseline {
     Seg: {x1: 0, y1: -TAB_H / 2, x2: span + TAB_TAIL, y2: -TAB_H / 2, width: 1, color: DUSK,
@@ -132,9 +123,11 @@ template LayerTabs {
   }
 
   for (k, spec) in LAYERS {
-    "tab_{k}" {
-      Position: {TAB_W / 2 + k * (TAB_W + TAB_GAP), 0, 0.2}
-      LayerTab: {layer: k}
+    if k < shown {
+      "tab_{k}" {
+        Position: {TAB_W / 2 + k * (TAB_W + TAB_GAP), 0, 0.2}
+        LayerTab: {layer: k}
+      }
     }
   }
 }

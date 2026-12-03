@@ -78,5 +78,5 @@ fn starved(m: Room) -> bool {
 
 fn in_alarm(m: Room) -> bool {
   const mode = eng.mode[m]
-  mode == Tripped || mode == Venting || starved(m) || thin_air(m)
+  mode == Venting || starved(m) || thin_air(m)
 }

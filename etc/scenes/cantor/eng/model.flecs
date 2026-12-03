@@ -15,16 +15,7 @@ template Draft {
   prop to_side: Side = Auto
 }
 
-const START_WIRES: Wire[] = [
-  {id: 1, a: Room.Engines, pin_a: 0, side_a: East, b: Room.Reactor, pin_b: 0, side_b: West,
-    bus: Power},
-  {id: 2, a: Room.Reactor, pin_a: 0, side_a: East, b: Room.Heater, pin_b: 0, side_b: West,
-    bus: Power},
-  {id: 3, a: Room.Heater, pin_a: 0, side_a: East, b: Room.Atmosphere, pin_b: 0, side_b: West,
-    bus: Power},
-  {id: 4, a: Room.Atmosphere, pin_a: 0, side_a: East, b: Room.Bridge, pin_b: 0, side_b: West,
-    bus: Power}
-]
+const START_WIRES: Wire[] = []
 
 eng {
   export mut wires: Wire[] = START_WIRES
@@ -54,6 +45,8 @@ eng {
   export mut focus_side: Side = Auto
   export mut lift: i32 = -1
   export mut lift_at: vec2 = {0, 0}
+  export mut crew: Crew[] = []
+  export mut over: string = ""
 }
 
 event EngSwitch(room: Room)
@@ -64,6 +57,7 @@ event EngConnect
 event EngMove(room: Room, col: i32, row: i32)
 event EngPax
 event EngCargo
+event EngBoard
 
 fn notify(text: string) {
   eng.notice = text
@@ -76,6 +70,7 @@ fn module_draw(m: Room) -> f32 {
 
   match m {
     Shields: on ? (eng.shield < 100 ? 30 : 16) : 0
+    Engines: on ? md.draw * (ENGINE_IDLE + BURN_DRAW * helm.burn) : 0
     _: on ? md.draw : 0
   }
 }
@@ -92,12 +87,12 @@ async {
 
     if mode == Online {
       eng.mode[e.room] = Off
-      notify(md.radiator ? "{md.name} STOWED" : "{md.name} SHUT DOWN")
-    } else if mode == Tripped && eng.temp[e.room] > md.trip * 0.6 {
+      notify("{md.name} SHUT DOWN")
+    } else if mode == Off && eng.temp[e.room] > md.trip * 0.6 {
       notify("{md.name} TOO HOT  {md.trip * 0.6:.0} C")
     } else if mode != Venting {
       eng.mode[e.room] = Online
-      notify(md.radiator ? "{md.name} DEPLOYED" : "{md.name} POWERED ON")
+      notify("{md.name} POWERED ON")
     }
   }
 }
@@ -236,9 +231,16 @@ async {
 
     if ship.clamped {
       release_clamps()
-    } else {
+    } else if near_berth() {
       ship.clamped = true
+      ship.pos = {0, 0}
+      ship.vel = {0, 0}
+      ship.heading = 0
+      ship.spin = 0
+      helm.hold = false
       notify("CLAMPED  {ship.berth}")
+    } else {
+      notify("TOO FAR FROM {ship.berth} TO CLAMP")
     }
   }
 }

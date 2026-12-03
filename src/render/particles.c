@@ -911,6 +911,7 @@ static void box_particles_emitter(
     entry->table = pool->table ? BOX_RENDER_BUFFER_PARTICLE_TABLE_FIRST : 0;
     entry->slots = slots;
     entry->texture = box_particles_texture(world, look);
+    entry->overlay = look && look->overlay;
     ParticleForces forces;
     box_particles_forces(world, f, e, emitter->forces, own, &forces);
     glm_vec3_scale(velocity, emitter->inherit_velocity, velocity);

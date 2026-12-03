@@ -117,9 +117,14 @@ fn in_layer(bus: Bus, layer: Layer) -> bool {
   BUSES[bus].layer == layer
 }
 
+fn in_nav(m: Room) -> bool {
+  m == Room.Bridge || m == Room.Engines || m == Room.Thrusters
+}
+
 fn in_view(m: Room, layer: Layer) -> bool {
   const md = ship.modules[m]
-  layer == Build ? md.mount == Bay : md.ports.any((p) -> { in_layer(p.bus, layer) })
+  const ported = md.ports.any((p) -> { in_layer(p.bus, layer) })
+  layer == Build ? md.mount == Bay : (layer == Nav ? in_nav(m) : ported)
 }
 
 fn layer_pins(m: Room, layer: Layer) -> i32[] {

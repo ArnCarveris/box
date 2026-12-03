@@ -150,6 +150,8 @@ typedef struct box_render_particle_pool_t {
                              *   pool reads a row */
     ecs_entity_t terrain;   /**< Sampled terrain the passes bind for block.sampled, 0 for
                              *   none */
+    bool overlay;           /**< Drawn after the 2D shapes of its views, ParticleAppearance
+                             *   overlay */
     box_render_particle_block_t block; /**< Parameters of the frame */
 } box_render_particle_pool_t;
 

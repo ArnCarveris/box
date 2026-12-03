@@ -1,20 +1,37 @@
 using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.transition
+
+export const UI_Z: f32 = 60
+
+template GameOver {
+  Rect: {4 * DESIGN_W, 4 * DESIGN_H}
+  Rgb: NIGHT
+  Opacity: {0.82}
+  Transition: [Opacity: {duration: 1.2, timing_function: EaseOut, on_add: true}]
+  Interactive
+
+  title {
+    Label: {text: "GAME OVER", y: 24, size: 40, color: CORAL, align: Center}
+  }
+
+  reason {
+    Label: {text: eng.over, y: -26, size: 12, color: PEARL, align: Center}
+  }
+}
 
 deck {
   Position: {0, 0, 0}
 
-  title {
-    Position: {-EDGE_X, TOP_Y, 0}
-    DeckTitle
-  }
-
   layers {
-    Position: {-EDGE_X, TOP_Y - 64, 0}
+    Position: {-EDGE_X, TOP_Y, 0}
     LayerTabs
   }
 
   notice {
-    Position: {0, TOP_Y - 10, 0}
+    Position: {0, TOP_Y - 44, 0}
     Notice: {text: eng.notice, serial: eng.notice_id}
   }
 
@@ -22,9 +39,36 @@ deck {
     Position: {SHIP_ORIGIN.x, SHIP_ORIGIN.y, 0}
     Scale: {SHIP_SCALE, SHIP_SCALE, 1}
 
-    dock {
-      Position: {0, 0, -0.2}
-      Dock
+    dust_far {
+      Position: {0, 0, -1}
+      Rotation: {0, 0, -ship.heading}
+
+      field {
+        DustField: {tile: 300, dots: 4, parallax: 0.35, seed: 3, radius: 0.9, alpha: 0.35,
+          color: DUSK}
+      }
+    }
+
+    dust_near {
+      Position: {0, 0, -0.9}
+      Rotation: {0, 0, -ship.heading}
+
+      field {
+        DustField: {tile: 420, dots: 5, parallax: 1, seed: 11, radius: 1.3, alpha: 0.55}
+      }
+    }
+
+    world {
+      Rotation: {0, 0, -ship.heading}
+
+      frame {
+        Position: {-ship.pos.x, -ship.pos.y, 0}
+
+        dock {
+          Position: {0, 0, -0.2}
+          Dock
+        }
+      }
     }
 
     hull {
@@ -51,6 +95,11 @@ deck {
       }
     }
 
+    crew {
+      Position: {0, 0, 2.9}
+      CrewLayer
+    }
+
     wires {
       Position: {0, 0, 3}
       WireLayer
@@ -64,6 +113,20 @@ deck {
     build {
       Position: {0, 0, 25}
       BuildLayer
+    }
+  }
+
+  if eng.layer == Nav {
+    helm_panel {
+      Position: {PANEL_W / 2 - EDGE_X, PANEL_H / 2 + MARGIN - DESIGN_H / 2, UI_Z}
+      HelmPanel
+    }
+  }
+
+  if eng.over != "" {
+    game_over {
+      Position: {0, 0, UI_Z + 10}
+      GameOver
     }
   }
 }

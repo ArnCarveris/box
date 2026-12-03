@@ -253,7 +253,8 @@
                     "stretch_factor",
                     "block_without_appearance",
                     "block_curves",
-                    "block_sprite"
+                    "block_sprite",
+                    "overlay"
                 ]
             },
             {

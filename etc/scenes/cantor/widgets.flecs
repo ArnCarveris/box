@@ -7,6 +7,7 @@ using box.text
 using box.layout
 using box.picking
 using box.transition
+using box.texture
 
 template Hoverable {
   mut hover = false
@@ -164,5 +165,48 @@ template InfoRow {
 
   rule {
     Seg: {x1: x0, y1: y - 8, x2: x1, y2: y - 8, width: 1, color: DUSK, alpha: 0.45, z: 0.6}
+  }
+}
+
+template Button : Pressable {
+  prop label: string = ""
+  prop icon: entity = 0
+  prop w: f32 = 40
+  prop h: f32 = 22
+  prop size: f32 = 8
+  prop tint: Rgb = MINT
+  prop lit: bool = false
+  prop ready: bool = true
+
+  const edge = ready ? tint : DUSK
+  const pushed = held && ready
+  const ink = ready ? (lit || hover ? PEARL : tint) : DUSK
+
+  Rect: {w, h}
+  Rgb: lit ? mix(NIGHT, tint, 0.35) : (pushed ? mix(NIGHT, tint, 0.2) : (hover ? FACE : NIGHT))
+  Scale: {pushed ? 0.96 : 1, pushed ? 0.96 : 1, 1}
+  Border: {width: hover ? 1.6 : 1, radius: 4,
+    color: with_alpha(edge, ready && (hover || lit) ? 255 : (ready ? 150 : 90))}
+  Transition: [Rgb: {duration: 0.15, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut},
+    Scale: {duration: 0.1, timing_function: EaseOut}]
+
+  if label != "" {
+    word {
+      Label: {text: label, size: size, color: ink, align: Center, z: 0.2}
+    }
+  }
+
+  if icon != 0 {
+    glyph {
+      const g = min(w, h) - 8
+
+      Position: {0, 0, 0.2}
+      Rect: {g, g}
+      Image: {texture: icon}
+      Rgb: ink
+      Transition: [Rgb: {duration: 0.15, timing_function: EaseOut}]
+      PickThrough
+    }
   }
 }

@@ -2,6 +2,9 @@ using box.material
 
 export const REACTOR_MW: f32 = 90
 export const SPACE_T: f32 = -70
+export const ENGINE_IDLE: f32 = 0.25
+export const BURN_DRAW: f32 = 2
+export const BURN_HEAT: f32 = 1.5
 
 const ICONS = "etc/scenes/cantor/icons"
 const PORT_ICONS = "{ICONS}/ports"
@@ -25,7 +28,8 @@ export const LAYERS: LayerSpec[] = [
   {name: "HEAT", tint: BUSES[Bus.Heat].tint},
   {name: "POWER", tint: BUSES[Bus.Power].tint},
   {name: "LIFE SUPPORT", tint: BUSES[Bus.Air].tint},
-  {name: "BUILD", tint: {206, 190, 228}}
+  {name: "BUILD", tint: {206, 190, 228}},
+  {name: "NAVIGATION", tint: {128, 240, 196}}
 ]
 
 const CABIN: PortSpec[] = [{bus: Power}, {bus: Air}, {bus: Co2, role: Make, passive: true}]
@@ -72,7 +76,7 @@ export const CANTOR: ShipSpec = {
     {name: "ENGINES", icon: "{ICONS}/engines.svg", mount: Wall, wall: West, col: -1, row: 0,
       ports: [{bus: Power}, {bus: Heat, role: Make}], heat_cap: 6, leak: 0.005, run_temp: 160,
       heat_out: 24, trip: 600, o2_use: 0, draw: 8, comfort_lo: -70, comfort_hi: 450,
-      start_temp: 13, start_on: false},
+      start_temp: 13},
     {name: "RADIATOR PORT", icon: "{ICONS}/radiator.svg", mount: Wall, wall: North, col: 1,
       row: -1, ports: [{bus: Heat}], fitting: Sponson, radiator: true, leak: 0.5, trip: 400,
       o2_use: 0, comfort_lo: -70, comfort_hi: 300, start_temp: 130},

@@ -36,8 +36,9 @@ fn heat_need(md: ModuleSpec, t: f32, target: f32, made: f32, leak: f32) -> f32 {
 }
 
 fn heat_made(m: Room, demand: f32) -> f32 {
+  const burn = m == Room.Engines ? ENGINE_IDLE + BURN_HEAT * helm.burn : 1
   m == Room.Reactor ? 175 + 1.8 * min(demand, REACTOR_MW) + 6 * max(0, demand - REACTOR_MW) :
-    ship.modules[m].heat_out
+    ship.modules[m].heat_out * burn
 }
 
 fn heat_speed(moved: f32) -> f32 {
@@ -313,6 +314,7 @@ async {
   mut net: NetState = {}
   mut charge = 0.0
   mut publish_t = 0.0
+  mut exposure: f32[] = []
 
   while true {
     await next_frame()
@@ -352,8 +354,10 @@ async {
     const live = net.live
     const fed = net.fed
     const loops = net.loops
+    const burn_draw = ENGINE_IDLE + BURN_DRAW * helm.burn
     const draw = ship.modules.map((m, md) -> {
-      live[m] ? (m == Room.Shields ? (charge < 99.5 ? 30 : 16) : md.draw) : 0
+      live[m] ? (m == Room.Shields ? (charge < 99.5 ? 30 : 16) :
+        md.draw * (m == Room.Engines ? burn_draw : 1)) : 0
     })
     const demand = draw.sum()
     const supply = live[Room.Reactor] ? min(1, REACTOR_MW / max(1, demand)) : 0
@@ -454,10 +458,44 @@ async {
         air[m] = max(0, air[m] - md.o2_use * dt)
       }
 
+      if md.mount == Mount.Wall && mode[m] == Mode.Off && temp[m] < md.trip * 0.6 {
+        eng.mode[m] = Mode.Online
+        notify("{md.name} COOLED  BACK ONLINE")
+      }
+
       if mode[m] == Mode.Online && temp[m] > md.trip {
-        eng.mode[m] = Mode.Tripped
+        eng.mode[m] = Mode.Off
         notify(m == Room.Reactor ? "REACTOR SCRAM  CORE PASSED {md.trip:.0} C" : (
           "{md.name} TRIPPED  OVER {md.trip:.0} C"))
+      }
+    }
+
+    if eng.over == "" {
+      mut crew: Crew[] = eng.crew
+      mut changed = false
+
+      while exposure.count() < crew.count() {
+        exposure.push(0)
+      }
+
+      for (k, c) in eng.crew {
+        if c.alive && c.room >= 0 {
+          const cold = temp[c.room] < COLD_LETHAL
+          const lethal = cold || air[c.room] < O2_LETHAL
+          exposure[k] = lethal ? exposure[k] + dt : max(0, exposure[k] - dt)
+
+          if exposure[k] >= EXPOSURE_FATAL {
+            crew[k] = crew_lost(c, cold ? "FROZE" : "SUFFOCATED")
+            changed = true
+          } else if lethal != c.danger {
+            crew[k] = crew_warned(c, lethal, cold)
+            changed = true
+          }
+        }
+      }
+
+      if changed {
+        eng.crew = crew
       }
     }
 

@@ -8,7 +8,7 @@ enum Room(
 
 enum Bus(Power, Heat, Air, Water, Carbon, Co2)
 
-enum Layer(Coolant, Electrical, Habitat, Build)
+enum Layer(Coolant, Electrical, Habitat, Build, Nav)
 
 enum Role(Use, Make, Treat)
 
@@ -18,7 +18,7 @@ enum Mount(Bay, Wall)
 
 enum Fitting(Bare, Armour, CargoDoors, Intakes, Portholes, DockPort, Registry, Sponson)
 
-enum Mode(Online, Off, Tripped, Venting)
+enum Mode(Online, Off, Venting)
 
 template BusSpec {
   prop name: string = ""
@@ -147,6 +147,14 @@ template Run {
   prop hi: f32 = 0
   prop fixed: bool = false
   prop at: f32 = 0
+}
+
+template Crew {
+  prop name: string = ""
+  prop room: i32 = -1
+  prop captain: bool = false
+  prop alive: bool = true
+  prop danger: bool = false
 }
 
 template NetState {

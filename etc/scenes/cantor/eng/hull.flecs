@@ -10,6 +10,7 @@ using box.layout
 using box.transition
 using box.animation
 using box.curve
+using box.particle
 
 export const HOOP_T: f32[] = [0.25, 0.45, 0.65, 0.85]
 export const BRIDGE_WINDOWS: f32[] = [-60, -38, 48, 70]
@@ -17,7 +18,7 @@ export const PORTHOLES: i32 = 4
 export const HULL_PLATE: Rgb[] = [{36, 17, 46}, {43, 21, 55}]
 export const DECK_FLOOR: Rgb = {30, 14, 39}
 export const CARGO_DOOR: Rgb = {40, 20, 51}
-export const PLUME_PUFFS: i32 = 22
+export const PLUME_Z: f32 = 30
 export const DOCK_LIGHTS: i32 = 5
 export const CLAMP_X: f32 = 40
 export const CLAMP_GRIP: f32 = 30
@@ -69,6 +70,13 @@ fn wall_fitting(f: Fitting, dir: f32) -> i32 {
   }
 
   found
+}
+
+fn world_drift() -> vec3 {
+  const k = pow(SHIP_SCALE, 1 / 3.0)
+  const v = to_ship(ship.vel)
+  const d: vec3 = {-v.x * k, -v.y * k, 0}
+  d
 }
 
 fn glow_color(heat: f32) -> Rgb {
@@ -235,37 +243,6 @@ template Chamber {
   }
 }
 
-template VentPuff {
-  prop room: Room = Bridge
-  prop index: i32 = 0
-
-  Position: {0, 0, 0}
-  Circle: {radius: 1}
-  Rgb: index % 3 == 0 ? PEARL : ICE
-  Opacity: {0}
-  PickThrough
-
-  async {
-    mut t = 0.0
-
-    while true {
-      await next_frame()
-      t += frame_dt()
-      const flow = 0.3 + 0.7 * eng.air[room] / 100
-      const k = t * 0.75 + index / (PLUME_PUFFS * 1.0)
-      const p = k % 1
-      const n = sin(index * 12.9898 + floor(k) * 78.233) * 43758.5453
-      const seed = n - floor(n)
-      const angle = (seed - 0.5) * 1.2
-      const reach = p * (28 + 74 * flow)
-      const sway = 5 * p * sin(t * 2.6 + index * 1.7)
-      this[Position] = {reach * sin(angle) + sway, reach * cos(angle), 0}
-      this[Circle] = {radius: 1.6 + (5 + 4 * seed) * p}
-      this[Opacity] = {flow * 0.75 * (1 - p) * min(1, p * 10)}
-    }
-  }
-}
-
 template Vent {
   prop room: Room = Bridge
 
@@ -273,13 +250,23 @@ template Vent {
   const dir = facing(room)
   const edge = md.fitting == Armour || md.fitting == CargoDoors ? HULL.wall + 8 : HULL.wall
 
+  const flow = 0.3 + 0.7 * eng.air[room] / 100
+
   Position: {md.x, dir * edge, 4}
   Rotation: {0, 0, dir > 0 ? 0 : PI}
 
-  for r in 0..PLUME_PUFFS {
-    "puff_{r}" {
-      VentPuff: {room: room, index: r}
-    }
+  plume {
+    Position: {0, 2, PLUME_Z}
+    Emitter: {max: 500, rate: 30 + 120 * flow, shape: EmitterBox, extents: {14, 1, 0},
+      direction: {0, 1, 0}, spread: 30, speed: {40 + 60 * flow, 80 + 110 * flow},
+      lifetime: {0.9, 1.5}, size: {3, 6}, opacity: {0.45, 0.8}, color: {205, 222, 255},
+      color_variance: {40, 25, 0}, seed: 70 + room, linger: true}
+    Forces: {gravity: {0, 0, 0}, drag: 1.4, turbulence: 60, turbulence_scale: 0.04,
+      drift: world_drift()}
+    Curves: {size: {keys: [{0, 0.6}, {1, 3.2}]},
+      opacity: {keys: [{0, 0}, {0.06, 1}, {0.5, 0.5}, {1, 0}]},
+      color: {keys: [{0, {255, 255, 255}}, {1, {150, 176, 255}}]}}
+    Appearance: {overlay: true}
   }
 
   gash {
@@ -289,6 +276,33 @@ template Vent {
     Border: {width: 1.5, color: with_alpha(CORAL, 255)}
     PickThrough
   }
+}
+
+template Exhaust {
+  prop index: i32 = 0
+
+  Emitter: {max: 1200, rate: 320 * helm.burn, shape: EmitterBox,
+    extents: {2, BELL_EXIT * 0.55, 0}, direction: {-1, 0, 0}, spread: 5, speed: {150, 210},
+    lifetime: {0.3, 0.55}, size: {10, 18}, opacity: {0.5, 0.8}, color: {255, 200, 150},
+    seed: 90 + index, linger: true}
+  Forces: {gravity: {0, 0, 0}, drift: world_drift()}
+  Curves: {size: {keys: [{0, 0.6}, {1, 1.8}]}, opacity: {keys: [{0, 0}, {0.1, 1}, {1, 0}]},
+    color: {keys: [{0, {255, 240, 220}}, {0.3, {255, 170, 110}}, {0.7, {255, 110, 90}},
+      {1, {120, 50, 70}}]}}
+  Appearance: {blend: Additive, overlay: true}
+}
+
+template RcsJet {
+  prop dir: vec3 = {0, 1, 0}
+  prop power: f32 = 0
+  prop seed: i32 = 0
+
+  Emitter: {max: 200, rate: 160 * power, direction: dir, spread: 12, speed: {70, 110},
+    lifetime: {0.2, 0.4}, size: {3, 6}, opacity: {0.6, 0.9}, color: {230, 236, 255},
+    seed: seed, linger: true}
+  Forces: {gravity: {0, 0, 0}, drag: 2, drift: world_drift()}
+  Curves: {size: {keys: [{0, 0.5}, {1, 2.5}]}, opacity: {keys: [{0, 1}, {1, 0}]}}
+  Appearance: {overlay: true}
 }
 
 template RadiatorFins {
@@ -371,6 +385,31 @@ template HullFixtures {
   rcs_bow {
     Position: {HULL.rcs_bow.x, dir * HULL.rcs_bow.y, 0}
     RcsPod: {flip: dir, out: 1}
+  }
+
+  const lift = max(0, -dir * helm.fire.y)
+  const yaw_stern = max(0, dir * helm.turn)
+  const yaw_bow = max(0, -dir * helm.turn)
+  const seed = dir > 0 ? 0 : 4
+
+  stern_jet_x {
+    Position: {HULL.rcs_stern.x - 8, dir * HULL.rcs_stern.y, PLUME_Z}
+    RcsJet: {dir: {-1, 0, 0}, power: max(0, helm.fire.x), seed: 110 + seed}
+  }
+
+  stern_jet_y {
+    Position: {HULL.rcs_stern.x, dir * (HULL.rcs_stern.y + 6), PLUME_Z}
+    RcsJet: {dir: {0, dir, 0}, power: min(1, lift + yaw_stern), seed: 111 + seed}
+  }
+
+  bow_jet_x {
+    Position: {HULL.rcs_bow.x + 8, dir * HULL.rcs_bow.y, PLUME_Z}
+    RcsJet: {dir: {1, 0, 0}, power: max(0, -helm.fire.x), seed: 112 + seed}
+  }
+
+  bow_jet_y {
+    Position: {HULL.rcs_bow.x, dir * (HULL.rcs_bow.y + 6), PLUME_Z}
+    RcsJet: {dir: {0, dir, 0}, power: min(1, lift + yaw_bow), seed: 113 + seed}
   }
 
   nav_bow {
@@ -868,6 +907,11 @@ template Hull {
     "bell_{i}" {
       Position: {HULL.stern - 6, by, 0.42}
       Bell
+    }
+
+    "exhaust_{i}" {
+      Position: {HULL.stern - 6 - BELL_L, by, PLUME_Z}
+      Exhaust: {index: i}
     }
   }
 

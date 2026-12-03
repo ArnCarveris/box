@@ -87,9 +87,21 @@ void box_gpu_particles_cull_record(
     WGPUCommandEncoder encoder,
     int32_t slot);
 
-/** Record the draws of the particles the cull of a view kept into its forward pass, one indirect
- * draw per blend and sprite: the alpha ones first, their emitters back to front, then the
- * additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer at 0.
+/** Check whether the cull of a view kept a pool of ParticleAppearance overlay, which draws after
+ * its 2D shapes.
+ *
+ * @param gpu The backend
+ * @param slot Slot of the view in the view buffer
+ * @return Whether the view draws overlay particles
+ */
+bool box_gpu_particles_overlay(
+    const box_gpu_t *gpu,
+    int32_t slot);
+
+/** Record the draws of the particles of one layer the cull of a view kept into its forward pass,
+ * one indirect draw per blend and sprite: the alpha ones first, their emitters back to front,
+ * then the additive ones. Replaces the pipeline, the bind groups at 1 and 2 and the vertex buffer
+ * at 0.
  *
  * @param gpu The backend
  * @param t The target that renders the view
@@ -98,6 +110,8 @@ void box_gpu_particles_cull_record(
  * @param v The view
  * @param slot Slot of the view or of its planar reflection in the view buffer
  * @param depth The depth of the view, read only in the pass, NULL when it is written
+ * @param overlay Draw the pools of ParticleAppearance overlay, which come after the 2D shapes,
+ * else the others
  * @return Whether a pool was drawn
  */
 bool box_gpu_particles_draw(
@@ -107,7 +121,8 @@ bool box_gpu_particles_draw(
     WGPUTextureFormat format,
     const box_render_view_t *v,
     int32_t slot,
-    WGPUTextureView depth);
+    WGPUTextureView depth,
+    bool overlay);
 
 #endif
 

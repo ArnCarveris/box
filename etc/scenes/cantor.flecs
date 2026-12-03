@@ -9,6 +9,8 @@ include cantor/eng/routing
 include cantor/eng/shapes
 include cantor/eng/network
 include cantor/eng/model
+include cantor/eng/crew
+include cantor/eng/nav
 include cantor/eng/sim
 include cantor/eng/look
 include cantor/eng/frost

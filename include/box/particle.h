@@ -394,6 +394,9 @@ ECS_STRUCT(ParticleAppearance, {
                              *   velocity per unit of speed, 0 for none */
     float lit;              /**< Fraction of the color the lights of the scene shade, 0 unlit
                              *   to 1 */
+    bool overlay;           /**< Draw after the 2D shapes and other blended draws of the view
+                             *   instead of before them, so the particles show over the shapes
+                             *   they are in front of, default false */
 });
 
 /** Counters of the particle simulation, a singleton the render extract writes every frame.
