@@ -199,18 +199,8 @@ done:
     return result;
 }
 
-/** Shader that writes a depth image into a depth texture, one depth per pixel */
-static const char *box_gpu_inspect_depth_wgsl =
-    "override width: u32;\n"
-    "@group(0) @binding(0) var<storage, read> depths: array<f32>;\n"
-    "@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f {\n"
-    "    let uv = vec2f(f32((i << 1u) & 2u), f32(i & 2u));\n"
-    "    return vec4f(uv * 2.0 - 1.0, 0.0, 1.0);\n"
-    "}\n"
-    "@fragment fn fs(@builtin(position) p: vec4f) -> @builtin(frag_depth) f32 {\n"
-    "    let at = vec2u(p.xy);\n"
-    "    return depths[at.y * width + at.x];\n"
-    "}\n";
+/** File of the shader that writes a depth image into a depth texture, one depth per pixel */
+#define BOX_GPU_INSPECT_DEPTH_WGSL "test/assets/hiz/depth_image.wgsl"
 
 /** Draw a depth image into a depth texture.
  *
@@ -220,8 +210,9 @@ static const char *box_gpu_inspect_depth_wgsl =
  * @param height Height of the image
  * @param depth The depths, row by row
  * @param target View of a Depth32Float texture of the size of the image
+ * @return Whether the shader preprocessed and the draw was encoded
  */
-static inline void box_gpu_inspect_depth(
+static inline bool box_gpu_inspect_depth(
     box_gpu_t *gpu,
     WGPUCommandEncoder encoder,
     uint32_t width,
@@ -229,6 +220,14 @@ static inline void box_gpu_inspect_depth(
     const float *depth,
     WGPUTextureView target)
 {
+    box_shader_output_t code = {0};
+    box_shader_desc_t desc = { .path = BOX_GPU_INSPECT_DEPTH_WGSL };
+    if (box_shader_preprocess(&desc, &code)) {
+        ecs_err("%s", code.error ? code.error : BOX_GPU_INSPECT_DEPTH_WGSL);
+        box_shader_output_fini(&code);
+        return false;
+    }
+
     uint64_t size = (uint64_t)width * height * sizeof(float);
     WGPUBuffer buffer = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
         .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
@@ -237,10 +236,11 @@ static inline void box_gpu_inspect_depth(
     box_gpu_queue_write_buffer(gpu->queue, buffer, 0, depth, (size_t)size);
     WGPUShaderSourceWGSL wgsl = {
         .chain = { .sType = WGPUSType_ShaderSourceWGSL },
-        .code = { .data = box_gpu_inspect_depth_wgsl, .length = WGPU_STRLEN }
+        .code = { .data = code.code, .length = WGPU_STRLEN }
     };
     WGPUShaderModule module = wgpuDeviceCreateShaderModule(gpu->device,
         &(WGPUShaderModuleDescriptor){ .nextInChain = &wgsl.chain });
+    box_shader_output_fini(&code);
     WGPUBindGroupLayoutEntry entry = box_gpu_entry_readonly(0, WGPUShaderStage_Fragment, 0);
     WGPUBindGroupLayout layout = wgpuDeviceCreateBindGroupLayout(gpu->device,
         &(WGPUBindGroupLayoutDescriptor){ .entryCount = 1, .entries = &entry });
@@ -295,6 +295,8 @@ static inline void box_gpu_inspect_depth(
     wgpuBindGroupLayoutRelease(layout);
     wgpuShaderModuleRelease(module);
     wgpuBufferRelease(buffer);
+
+    return true;
 }
 
 /** Build the depth pyramid of the GPU backend from a depth image and read back its levels,
@@ -352,7 +354,11 @@ static inline int32_t box_render_gpu_hiz_levels(
     });
     view = wgpuTextureCreateView(texture, NULL);
     WGPUCommandEncoder encoder = wgpuDeviceCreateCommandEncoder(gpu->device, NULL);
-    box_gpu_inspect_depth(gpu, encoder, (uint32_t)width, (uint32_t)height, depth, view);
+    if (!box_gpu_inspect_depth(gpu, encoder, (uint32_t)width, (uint32_t)height, depth, view)) {
+        wgpuCommandEncoderRelease(encoder);
+        goto done;
+    }
+
     box_gpu_hiz_build(gpu, encoder, hiz, view);
     box_gpu_submit(gpu, encoder);
     at = 0;
