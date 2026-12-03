@@ -11,22 +11,26 @@
  * @param world The world
  * @param query Query for dynamic ChildOf entities, grouped by depth
  * @param depth The hierarchy depth to compute
+ * @param movers The mover registry, which records the movers whose transform changed
  */
 void transformDynamicChildOf(
     ecs_world_t *world,
     ecs_query_t *query,
-    uint64_t depth);
+    uint64_t depth,
+    box_transform_movers_t *movers);
 
 /** Compute the world transforms of one depth level of the Parent hierarchy.
  *
  * @param world The world
  * @param query Query for dynamic Parent entities, grouped by depth
  * @param depth The hierarchy depth to compute
+ * @param movers The mover registry, which records the movers whose transform changed
  */
 void transformDynamicParent(
     ecs_world_t *world,
     ecs_query_t *query,
-    uint64_t depth);
+    uint64_t depth,
+    box_transform_movers_t *movers);
 
 /** Compute the world transform of one entity from its parent and local transform.
  *
@@ -160,6 +164,31 @@ void transformDynamicUnspread(
 ecs_entity_t transformScopePush(
     ecs_world_t *world,
     const char *name);
+
+/** Singleton that owns the mover registry of a world */
+typedef struct {
+    box_transform_movers_t *movers; /**< The registry */
+} TransformMovers;
+
+extern ECS_COMPONENT_DECLARE(TransformMovers);
+
+/** Record a mover whose WorldTransform was written, when it is in the registry.
+ *
+ * @param movers The registry, NULL for none
+ * @param e The entity whose WorldTransform was written
+ * @param pose The WorldTransform
+ */
+void transformMoversWritten(
+    box_transform_movers_t *movers,
+    ecs_entity_t e,
+    const WorldTransform *pose);
+
+/** Register the mover registry and its sync, after the transform systems of EcsPreStore.
+ *
+ * @param world The world
+ */
+void TransformMoversImport(
+    ecs_world_t *world);
 
 /** Register the systems and observers of dynamic transforms.
  *

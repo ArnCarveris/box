@@ -600,4 +600,5 @@ void BoxTransformImport(
 
     TransformDynamicImport(world);
     TransformStaticImport(world);
+    TransformMoversImport(world);
 }

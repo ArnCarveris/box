@@ -138,6 +138,120 @@ ecs_entity_t box_transform_mover_of(
     const ecs_world_t *world,
     ecs_entity_t e);
 
+/** The mover registry of a world: one index per mover in use, which the spatial index and the
+ * render extract key their mover state by, with the world transform of each mover and the list
+ * of the movers that moved. Index 0 is the identity and never a mover.
+ *
+ * TransformDynamic records a mover it moved, a set WorldTransform a ManualTransform mover, and
+ * the registry sync in EcsPreStore the movers whose pose comes from an ancestor (no Position).
+ *
+ * The index of a mover whose last reference is dropped waits in a quarantine until the render
+ * thread has finished the packet that dropped it (box_transform_movers_fence), so a packet in
+ * flight never sees it reused. */
+typedef struct box_transform_movers_t box_transform_movers_t;
+
+/** Get the mover registry of a world.
+ *
+ * @param world The world
+ * @return The registry, NULL when box.transform is not imported
+ */
+box_transform_movers_t* box_transform_movers(
+    const ecs_world_t *world);
+
+/** Get the index of a mover, adding it to the registry, and count a reference to it.
+ *
+ * @param world The world
+ * @param movers The registry
+ * @param mover The mover, 0 for the identity
+ * @return The index, 0 for the identity
+ */
+uint32_t box_transform_mover_ref(
+    const ecs_world_t *world,
+    box_transform_movers_t *movers,
+    ecs_entity_t mover);
+
+/** Drop a reference to a mover, freeing its index with the last one.
+ *
+ * @param movers The registry
+ * @param index The index, 0 for the identity
+ */
+void box_transform_mover_unref(
+    box_transform_movers_t *movers,
+    uint32_t index);
+
+/** Get the index of a mover without adding it.
+ *
+ * @param movers The registry
+ * @param mover The mover
+ * @return The index, 0 when the mover has none
+ */
+uint32_t box_transform_mover_find(
+    const box_transform_movers_t *movers,
+    ecs_entity_t mover);
+
+/** Get the mover of an index.
+ *
+ * @param movers The registry
+ * @param index The index
+ * @return The mover, 0 for the identity or a free index
+ */
+ecs_entity_t box_transform_mover_entity(
+    const box_transform_movers_t *movers,
+    uint32_t index);
+
+/** Get the world transform of a mover as of the last move the registry recorded: the transform
+ * of the mover, or of its nearest ancestor with a Position when it has none.
+ *
+ * @param movers The registry
+ * @param index The index
+ * @return The transform, the identity for index 0
+ */
+const WorldTransform* box_transform_mover_pose(
+    const box_transform_movers_t *movers,
+    uint32_t index);
+
+/** Get the number of indices of the registry, free ones included: every index is below it.
+ *
+ * @param movers The registry
+ * @return The number of indices
+ */
+uint32_t box_transform_movers_count(
+    const box_transform_movers_t *movers);
+
+/** Add a reader of the moved list, which box_transform_movers_moved reads from.
+ *
+ * @param movers The registry
+ * @return The id of the reader
+ */
+int32_t box_transform_movers_watch(
+    box_transform_movers_t *movers);
+
+/** Get the indices of the movers that moved since the last call of a reader. An index can be in
+ * the list more than once, and can be free again by the time it is read.
+ *
+ * @param movers The registry
+ * @param watcher The id of the reader (box_transform_movers_watch)
+ * @param count Receives the number of indices
+ * @return The indices
+ */
+const uint32_t* box_transform_movers_moved(
+    box_transform_movers_t *movers,
+    int32_t watcher,
+    int32_t *count);
+
+/** Hold freed indices in quarantine until the render thread finished the packets that may hold
+ * them: an index freed while acquired packets were handed out is free again once released
+ * reaches that count.
+ *
+ * @param movers The registry
+ * @param acquired Packets handed to the main thread so far
+ * @param released Packets the render thread finished so far
+ */
+void box_transform_movers_fence(
+    box_transform_movers_t *movers,
+    int64_t acquired,
+    int64_t released);
+
 /** Compute the local transform of a pose, T * R * S, as the transform systems compose it into
  * WorldTransform: the rotation is Ry * Rx * Rz (glm_euler_yxz), each column scaled, then the
  * translation. Pure, so the render thread computes rendered transitions with it.

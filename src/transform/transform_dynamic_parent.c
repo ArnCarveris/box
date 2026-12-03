@@ -12,7 +12,8 @@
 void transformDynamicParent(
     ecs_world_t *world,
     ecs_query_t *query,
-    uint64_t depth)
+    uint64_t depth,
+    box_transform_movers_t *movers)
 {
     WorldTransform buf;
     ecs_iter_t it = ecs_query_iter(world, query);
@@ -44,6 +45,7 @@ void transformDynamicParent(
             if (!box_transform_equal(&result, &t[i])) {
                 t[i] = result;
                 changed = true;
+                transformMoversWritten(movers, it.entities[i], &t[i]);
             }
         }
 
