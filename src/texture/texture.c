@@ -18,6 +18,7 @@ ECS_COMPONENT_DECLARE(TextureStatus);
 ECS_COMPONENT_DECLARE(TextureRegistry);
 ECS_COMPONENT_DECLARE(TexturePixels);
 ECS_COMPONENT_DECLARE(TextureEntry);
+ECS_COMPONENT_DECLARE(TexPalette);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
@@ -1242,6 +1243,8 @@ static void box_texture_register(
     ECS_META_COMPONENT(world, TextureGenOutput);
     ECS_META_COMPONENT(world, TextureGenLayer);
     ECS_META_COMPONENT(world, TextureGenKey);
+    ecs_set_name_prefix(world, "Tex");
+    ECS_COMPONENT_DEFINE(world, TexPalette);
 
     ecs_set_scope(world, graph);
     ecs_set_name_prefix(world, "Tex");

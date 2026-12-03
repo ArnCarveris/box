@@ -2010,3 +2010,16 @@ void TextureGraph_cpu_eval(void) {
     ecs_os_free(steps);
     ecs_fini(world);
 }
+
+void TextureGraph_cpu_only_kind_fails(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_only" });
+    ecs_entity_t palette = ecs_entity(world, { .name = "cpu_only_palette" });
+    ecs_set(world, palette, TexPalette, { .tones = 2 });
+    ecs_set(world, tex, TextureGraph, { .output = palette, .width = 4 });
+    frame_status(world, tex);
+    test_failed(world, tex, "cpu_only_palette", "evaluated on the CPU only");
+    test_assert(ecs_get(world, ecs_id(TexPalette), TextureNodeKind) == NULL);
+    ecs_fini(world);
+}

@@ -525,4 +525,5 @@ void box_texture_nodes_register(
     box_texture_nodes_register_lookups(world);
     box_texture_nodes_register_relief(world);
     box_texture_cpu_register(box_textures_get(world));
+    box_texture_gen_kinds_register(world);
 }

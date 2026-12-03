@@ -276,6 +276,31 @@ typedef struct TexturePixels {
 /** Component id of TexturePixels */
 extern ECS_COMPONENT_DECLARE(TexturePixels);
 
+/** Node of a graph lowered from a TextureGen that tints a color by the palette color of a tone,
+ * as GenAlbedo does: each display encoded channel of the color in 8 bits times the channel of
+ * the palette color, in 8 bits. Evaluated on the CPU only. */
+typedef struct TexPalette {
+    ecs_entity_t color;     /**< Vector color node, 0 for color_value */
+    ecs_entity_t tone;      /**< Scalar node of the tone level, tone / (tones - 1) as TexBlocks
+                             *   gives it, 0 for tone_value */
+    vec4 color_value;       /**< Linear color without a node */
+    float tone_value;       /**< Tone level without a node */
+    int32_t tones;          /**< Tones of the level, the tone is 0 with fewer than two */
+    ecs_vec_t colors;       /**< rgb, display encoded color of a tone: colors[tone % count], the
+                             *   color unchanged without colors */
+} TexPalette;
+
+/** Component id of TexPalette */
+extern ECS_COMPONENT_DECLARE(TexPalette);
+
+/** Register the node kinds of the graphs lowered from a TextureGen that the CPU evaluates only:
+ * TexPalette.
+ *
+ * @param world The world
+ */
+void box_texture_gen_kinds_register(
+    ecs_world_t *world);
+
 /** What a generation job makes: a TextureGen with its source resolved and its size capped */
 typedef struct box_texture_gen_t {
     int32_t width;              /**< Width of the result */
