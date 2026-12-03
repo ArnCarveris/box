@@ -391,7 +391,7 @@ static void OreCritterMove(
     ecs_iter_t *it)
 {
     const OreHealth *health = ecs_field(it, OreHealth, 1);
-    const OrePlayerRef *ref = ecs_field(it, OrePlayerRef, 11);
+    const OrePlayerRef *ref = ecs_field(it, OrePlayerRef, 10);
     ore_critter_fields_t f = {
         .critter = ecs_field(it, OreCritter, 0),
         .speed = ecs_field(it, OreSpeed, 2),
@@ -406,11 +406,11 @@ static void OreCritterMove(
         .world = it->world,
         .stage = it->stage,
         .map = ecs_field(it, OreMap, 9),
-        .grid = ecs_field(it, OreMapConfig, 13),
+        .grid = ecs_field(it, OreMapConfig, 12),
         .player = ref && ecs_is_alive(it->world, ref->entity) ? ref->entity : 0,
         .buildings = ecs_count_id(it->world, ecs_id(OreBuilding)) > 0,
         .dt = it->delta_time,
-        .cfg = ecs_field(it, OreCritterConfig, 12)
+        .cfg = ecs_field(it, OreCritterConfig, 11)
     };
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -777,10 +777,10 @@ static void OreWaves(
 {
     OreWaveState *w = ecs_field(it, OreWaveState, 0);
     const OreArsenal *arsenal = ecs_field(it, OreArsenal, 1);
-    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 5);
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 4);
     ore_spawn_cfg_t cfg = {
-        .waves = ecs_field(it, OreWaveConfig, 3),
-        .critters = ecs_field(it, OreCritterConfig, 4),
+        .waves = ecs_field(it, OreWaveConfig, 2),
+        .critters = ecs_field(it, OreCritterConfig, 3),
         .lo_x = ore_tile_x(grid, 0),
         .hi_x = ore_tile_x(grid, grid->cols - 1),
         .lo_z = ore_tile_z(grid, 0),
@@ -819,7 +819,7 @@ static void OrePlayerHealth(
 {
     OreHealth *health = ecs_field(it, OreHealth, 1);
     OreHurt *hurt = ecs_field(it, OreHurt, 2);
-    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 4);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 3);
     float regen = cfg->player_regen;
     float delay = cfg->player_regen_delay;
     bool aboard = ore_rocket_aboard(it->world);
@@ -1210,8 +1210,7 @@ void ore_critters_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ecs_entity_t waves = ecs_id(OreWaveConfig), critters = ecs_id(OreCritterConfig);
     ecs_entity_t grid = ecs_id(OreMapConfig);
 
@@ -1232,12 +1231,11 @@ void ore_critters_import(
     ecs_singleton_ensure(world, OreCritterIndex);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreWaves" }),
+        .entity = ecs_entity(world, { .name = "OreWaves", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreWaveState), .src.id = ecs_id(OreWaveState), .inout = EcsInOut },
             { .id = ecs_id(OreArsenal), .src.id = ecs_id(OreArsenal), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = waves, .src.id = waves, .inout = EcsIn },
             { .id = critters, .src.id = critters, .inout = EcsIn },
             { .id = grid, .src.id = grid, .inout = EcsIn }
@@ -1246,7 +1244,7 @@ void ore_critters_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCritterMove" }),
+        .entity = ecs_entity(world, { .name = "OreCritterMove", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCritter), .src.id = EcsSelf, .inout = EcsInOut },
@@ -1259,7 +1257,6 @@ void ore_critters_import(
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OrePlayerRef), .src.id = ecs_id(OrePlayerRef), .inout = EcsIn,
               .oper = EcsOptional },
             { .id = critters, .src.id = critters, .inout = EcsIn },
@@ -1269,38 +1266,35 @@ void ore_critters_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlayerHealth" }),
+        .entity = ecs_entity(world, { .name = "OrePlayerHealth", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlayer), .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreHurt), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreCombatConfig), .src.id = ecs_id(OreCombatConfig), .inout = EcsIn }
         },
         .callback = OrePlayerHealth
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCritterDeath" }),
+        .entity = ecs_entity(world, { .name = "OreCritterDeath", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCritter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn }
         },
         .callback = OreCritterDeath
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCrowd" }),
+        .entity = ecs_entity(world, { .name = "OreCrowd", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCritter), .src.id = EcsSelf, .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(OreRadius), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut }
         },
         .run = OreCrowd
     });

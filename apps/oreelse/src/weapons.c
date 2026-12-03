@@ -6,7 +6,7 @@
  * Damage only lowers the critters' hit points; OreCritterDeath kills the ones at 0 in the next
  * frame. The systems run while playing after OreCrowd, which rebuilt the spatial index.
  *
- * Their order: OrePistol, OreTurrets, OreProjectileFly; OreBeamHide hides the beams otherwise.
+ * Their order: OrePistol, OreTurrets, OreProjectileFly; ore_weapons_hide hides the beams when play ends.
  * The effects of combat play where a shot is fired, a beam burns or a projectile ends.
  */
 
@@ -263,7 +263,7 @@ static void OrePistol(
     const OreAmmo *ammo = ecs_field(it, OreAmmo, 7);
     const Position *p = ecs_field(it, Position, 8);
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 9),
-        ecs_field(it, OreArmory, 10), ecs_field(it, OreCombatConfig, 12));
+        ecs_field(it, OreArmory, 10), ecs_field(it, OreCombatConfig, 11));
     const Position *tp;
     ecs_entity_t target;
     int32_t i, shots;
@@ -773,11 +773,11 @@ static void OreTurrets(
     bool consumer = ecs_field_is_set(it, 12);
     const OrePowerState *power = ecs_field(it, OrePowerState, 14);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 15);
-    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 19);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 18);
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 16),
         ecs_field(it, OreArmory, 17), cfg);
     ore_combat_fx_t fx = ore_combat_fx_get(it->world, cfg);
-    float step = ecs_field(it, OrePowerConfig, 20)->power_step;
+    float step = ecs_field(it, OrePowerConfig, 19)->power_step;
     bool ranged = interval && timer && ammo;
     bool lead = !beam && ranged && ammo->projectile &&
         !ecs_has_id(it->world, ammo->projectile, OreHoming);
@@ -934,7 +934,7 @@ static void OreProjectileFly(
     const OreSplash *splash = ecs_field(it, OreSplash, 4);
     OreTarget *target = ecs_field(it, OreTarget, 5);
     bool homing = ecs_field_is_set(it, 6) && target;
-    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 9);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 8);
     ore_weapons_ctx_t ctx = ore_weapons_ctx(it, ecs_field(it, OreCritterIndex, 7), NULL, cfg);
     ore_splash_t blast = { .world = it->world, .stage = it->stage };
     ore_combat_fx_t fx = ore_combat_fx_get(it->world, cfg);
@@ -969,60 +969,25 @@ static void OreProjectileFly(
     }
 }
 
-/** Hide the laser beams outside play: like the original's, which it drew every frame of play,
- * they do not stay on the pause or end screens. The effects of the turrets pause, the muzzle
- * flashes holding their light; OreTurrets plays or stops them again when the game resumes.
- *
- * @param it Iterator over the placed turrets, while not playing
- */
-static void OreBeamHide(
-    ecs_iter_t *it)
+void ore_weapons_hide(
+    ecs_world_t *world)
 {
-    const OreTurret *turret = ecs_field(it, OreTurret, 0);
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_beam_hide(it->world, it->stage, turret[i].beam);
-        ore_playback_set(it->world, it->stage, ore_fx_part(it->world, turret[i].fx),
-            ParticlePaused, true);
-        ore_playback_set(it->world, it->stage, ore_fx_part(it->world, turret[i].hit_fx),
-            ParticlePaused, true);
-    }
-}
-
-/** Play the smoke trails of the missiles in flight, the emitters below a projectile, while
- * playing. A trail lingers after its missile, its particles finishing their lives where they
- * were left.
- *
- * @param it Iterator over the emitters below the projectiles, while playing
- */
-static void OreTrails(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePlaying, false);
-    }
-}
-
-/** Pause the smoke trails outside of play, so they stand still with the missiles; OreTrails
- * plays them again when the game resumes.
- *
- * @param it Iterator over the emitters below the projectiles, while not playing
- */
-static void OreTrailsHold(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
+    ecs_iter_t it = ecs_each(world, OreTurret);
+    while (ecs_each_next(&it)) {
+        const OreTurret *turret = ecs_field(&it, OreTurret, 0);
+        int32_t i;
+        for (i = 0; i < it.count; i ++) {
+            if (ecs_has(world, it.entities[i], OreBuilding)) {
+                ore_beam_hide(world, world, turret[i].beam);
+            }
+        }
     }
 }
 
 void ore_weapons_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ecs_entity_t config = ecs_id(OreCombatConfig);
 
     ecs_add_pair(world, ecs_id(OreAttackInterval), EcsWith, ecs_id(OreAttackTimer));
@@ -1031,7 +996,7 @@ void ore_weapons_import(
     ecs_singleton_ensure(world, OreArmory);
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePistol" }),
+        .entity = ecs_entity(world, { .name = "OrePistol", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlayer), .src.id = EcsSelf, .inout = EcsInOutNone },
@@ -1046,14 +1011,13 @@ void ore_weapons_import(
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
             { .id = ecs_id(OreArmory), .src.id = ecs_id(OreArmory), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePistol
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreTurrets" }),
+        .entity = ecs_entity(world, { .name = "OreTurrets", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreTurret), .src.id = EcsSelf, .inout = EcsInOut },
@@ -1080,7 +1044,6 @@ void ore_weapons_import(
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
             { .id = ecs_id(OreArmory), .src.id = ecs_id(OreArmory), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn },
             { .id = ecs_id(OrePowerConfig), .src.id = ecs_id(OrePowerConfig), .inout = EcsIn }
         },
@@ -1088,7 +1051,7 @@ void ore_weapons_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreProjectileFly" }),
+        .entity = ecs_entity(world, { .name = "OreProjectileFly", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreProjectile), .src.id = EcsSelf, .inout = EcsInOut },
@@ -1103,44 +1066,8 @@ void ore_weapons_import(
               .oper = EcsOptional },
             { .id = ecs_id(OreCritterIndex), .src.id = ecs_id(OreCritterIndex),
               .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreProjectileFly
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreBeamHide" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(OreTurret), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(OreBuilding), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreBeamHide
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreTrails" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreProjectile), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state }
-        },
-        .callback = OreTrails
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreTrailsHold" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreProjectile), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreTrailsHold
     });
 }

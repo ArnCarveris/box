@@ -1653,8 +1653,7 @@ void ore_craft_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ore_craft_update_t *update = ecs_os_calloc_t(ore_craft_update_t);
 
     box_types_default(world, OreCraftOrder, { .row = -1 });
@@ -1683,24 +1682,22 @@ void ore_craft_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCraftWork" }),
+        .entity = ecs_entity(world, { .name = "OreCraftWork", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCrafter), .src.id = EcsSelf },
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook),
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state }
+              .inout = EcsInOutNone }
         },
         .callback = OreCraftWork
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCraftUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreCraftUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
-            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
         .query.flags = EcsQueryDetectChanges,
@@ -1711,14 +1708,13 @@ void ore_craft_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreCanOrderUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreCanOrderUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreCanOrder), .src.id = EcsSelf },
             { .id = ecs_id(OreRecipe), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
             { .id = EcsPrefab, .oper = EcsOptional },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
@@ -1727,13 +1723,12 @@ void ore_craft_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreNeedsUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreNeedsUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreNeeds), .src.id = ecs_id(OreNeeds), .inout = EcsIn },
             { .id = ecs_id(OreCraftBook), .src.id = ecs_id(OreCraftBook), .inout = EcsIn },
-            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreInventory), .src.id = ecs_id(OreInventory), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
         .query.flags = EcsQueryDetectChanges,

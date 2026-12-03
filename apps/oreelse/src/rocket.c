@@ -530,7 +530,7 @@ static void OreRocketUpdate(
     ecs_iter_t *it)
 {
     OreRocketState *rocket = ecs_field(it, OreRocketState, 0);
-    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 2);
+    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 1);
     OreRocketState before = *rocket;
     vec3 at = { 0, 0, 0 };
     ecs_entity_t pad = ore_rocket_pad(it->world, it->ctx, at);
@@ -726,7 +726,7 @@ static void OreRocketFx(
     const OreRocketKit *kit = ecs_field(it, OreRocketKit, 3);
     const OreClock *clock = ecs_field(it, OreClock, 4);
     ore_rocket_clamped_t *clamped = it->ctx;
-    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 6);
+    const OreRocketConfig *cfg = ecs_field(it, OreRocketConfig, 5);
     float shake = cfg->launch_shake;
     float interval = cfg->launch_fx_interval;
     float ignition = cfg->ignition_time;
@@ -864,8 +864,7 @@ void ore_rocket_import(
     ecs_world_t *world)
 {
     ecs_entity_t module = ecs_get_scope(world);
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     struct {
         const char *name;
         ecs_entity_t param;
@@ -898,12 +897,11 @@ void ore_rocket_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreRocketUpdate" }),
+        .entity = ecs_entity(world, { .name = "OreRocketUpdate", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreRocketState), .src.id = ecs_id(OreRocketState),
               .inout = EcsInOut },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreRocketUpdate,
@@ -911,7 +909,7 @@ void ore_rocket_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreRocketFx" }),
+        .entity = ecs_entity(world, { .name = "OreRocketFx", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = OreRocketModel, .src.id = EcsSelf },
@@ -920,7 +918,6 @@ void ore_rocket_import(
               .inout = EcsIn },
             { .id = ecs_id(OreRocketKit), .src.id = ecs_id(OreRocketKit), .inout = EcsIn },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreRocketFx,

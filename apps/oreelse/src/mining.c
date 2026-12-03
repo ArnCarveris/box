@@ -142,10 +142,10 @@ static void OrePlayerMine(
     const OreHover *hover = ecs_field(it, OreHover, 3);
     const OreMap *map = ecs_field(it, OreMap, 4);
     const OreMineMarker *marker = ecs_field(it, OreMineMarker, 5);
-    const OreMiningConfig *cfg = ecs_field(it, OreMiningConfig, 7);
+    const OreMiningConfig *cfg = ecs_field(it, OreMiningConfig, 6);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
-    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 9);
-    float reach = ecs_field(it, OrePlayerConfig, 8)->reach;
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 8);
+    float reach = ecs_field(it, OrePlayerConfig, 7)->reach;
     float poof_y = cfg->demolish_poof_y;
     bool holding = ore_action_down(it->world, a->mine) && !ore_rocket_aboard(it->world) &&
         !ore_inventory_screen_open(it->world);
@@ -204,57 +204,25 @@ static void OrePlayerMine(
         tz);
 }
 
-/** Hide the markers outside of play: like the original's markers, which it drew every frame
- * of play, they do not stay on the pause or end screens.
- *
- * @param it Iterator with OreMineMarker, while not playing
- */
-static void OreMineMarkerHide(
-    ecs_iter_t *it)
+void ore_mining_hide(
+    ecs_world_t *world)
 {
-    const OreMineMarker *marker = ecs_field(it, OreMineMarker, 0);
-    ore_marker_show(it->world, it->stage, marker->good, false, 0, ORE_MARKER_Y, 0);
-    ore_marker_show(it->world, it->stage, marker->bad, false, 0, ORE_MARKER_Y, 0);
-}
-
-/** Play the glints of the deposits, the layers of a DepositSparkle (the emitters below an
- * OreDeposit), while playing.
- *
- * @param it Iterator over the emitters below the deposits, while playing
- */
-static void OreDepositSparkle(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePlaying, false);
-    }
-}
-
-/** Pause the glints of the deposits outside of play, so they stand still with the game and none
- * show on the title screen; OreDepositSparkle plays them again when the game resumes.
- *
- * @param it Iterator over the emitters below the deposits, while not playing
- */
-static void OreDepositSparkleHold(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
+    const OreMineMarker *marker = ecs_singleton_get(world, OreMineMarker);
+    if (marker) {
+        ore_marker_show(world, world, marker->good, false, 0, ORE_MARKER_Y, 0);
+        ore_marker_show(world, world, marker->bad, false, 0, ORE_MARKER_Y, 0);
     }
 }
 
 void ore_mining_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
 
     ecs_add_pair(world, ecs_id(OrePlayer), EcsWith, ecs_id(OreMining));
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlayerMine" }),
+        .entity = ecs_entity(world, { .name = "OrePlayerMine", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreMining) },
@@ -263,45 +231,10 @@ void ore_mining_import(
             { .id = ecs_id(OreHover), .src.id = ecs_id(OreHover), .inout = EcsIn },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
             { .id = ecs_id(OreMineMarker), .src.id = ecs_id(OreMineMarker), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreMiningConfig), .src.id = ecs_id(OreMiningConfig), .inout = EcsIn },
             { .id = ecs_id(OrePlayerConfig), .src.id = ecs_id(OrePlayerConfig), .inout = EcsIn },
             { .id = ecs_id(OreMapConfig), .src.id = ecs_id(OreMapConfig), .inout = EcsIn }
         },
         .callback = OrePlayerMine
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreMineMarkerHide" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(OreMineMarker), .src.id = ecs_id(OreMineMarker), .inout = EcsIn },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreMineMarkerHide
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDepositSparkle" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreDeposit), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state }
-        },
-        .callback = OreDepositSparkle
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreDepositSparkleHold" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreDeposit), .src.id = EcsUp, .trav = EcsChildOf,
-              .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreDepositSparkleHold
     });
 }

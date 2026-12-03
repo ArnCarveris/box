@@ -390,7 +390,7 @@ static void OreBuildingDestroy(
 {
     const OreHealth *health = ecs_field(it, OreHealth, 1);
     const Position *p = ecs_field(it, Position, 2);
-    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 4);
+    const OreCombatConfig *cfg = ecs_field(it, OreCombatConfig, 3);
     const OreEffects *fx = ecs_singleton_get(it->world, OreEffects);
     float y = cfg->wreck_blast_y;
     float scale = cfg->wreck_blast_scale;
@@ -445,8 +445,7 @@ static void OreGhostDark(
 void ore_buildings_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
 
     ecs_add_pair(world, ecs_id(OreFootprint), EcsOnInstantiate, EcsInherit);
     ecs_add_pair(world, ecs_id(OreBuildLimit), EcsOnInstantiate, EcsInherit);
@@ -466,13 +465,12 @@ void ore_buildings_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreBuildingDestroy" }),
+        .entity = ecs_entity(world, { .name = "OreBuildingDestroy", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreBuilding), .src.id = EcsSelf, .inout = EcsInOutNone },
             { .id = ecs_id(OreHealth), .src.id = EcsSelf, .inout = EcsIn },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreCombatConfig), .src.id = ecs_id(OreCombatConfig), .inout = EcsIn }
         },
         .callback = OreBuildingDestroy

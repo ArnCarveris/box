@@ -76,8 +76,8 @@ static void OrePlayerMove(
     Rotation *r = ecs_field(it, Rotation, 2);
     const OreActions *a = ecs_field(it, OreActions, 3);
     const OreMap *map = ecs_field(it, OreMap, 4);
-    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 6);
-    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 7);
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 5);
+    const OreMapConfig *grid = ecs_field(it, OreMapConfig, 6);
     float clamp = grid->map_clamp;
     float speed = cfg->walk_speed;
     float dx = (float)ore_action_down(it->world, a->right) -
@@ -180,7 +180,7 @@ static void OrePlayerFx(
     OrePlayerGait *gait = ecs_field(it, OrePlayerGait, 1);
     Position *p = ecs_field(it, Position, 2);
     const OreEffects *fx = ecs_field(it, OreEffects, 3);
-    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 5);
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 4);
     float speed = cfg->walk_speed;
     float run = cfg->run_multiplier;
     float rate = cfg->step_rate;
@@ -212,20 +212,6 @@ static void OrePlayerFx(
     }
 }
 
-/** Pause a playing jet plume outside of play, so it stands still with the game; OrePlayerFx
- * plays or stops it again when the game resumes.
- *
- * @param it Iterator over the players, while not playing
- */
-static void OrePlayerFxHold(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_jet_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
-    }
-}
-
 /** Swing the limbs of the astronaut toward their pose, covering OrePlayerConfig.limb_blend * dt
  * of the distance a frame.
  *
@@ -248,7 +234,7 @@ static void OreLimbs(
     const OrePlayer *player = ecs_field(it, OrePlayer, 2);
     const OrePlayerGait *gait = ecs_field(it, OrePlayerGait, 3);
     const OreClock *clock = ecs_field(it, OreClock, 4);
-    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 6);
+    const OrePlayerConfig *cfg = ecs_field(it, OrePlayerConfig, 5);
     float alpha = glm_min(it->delta_time * cfg->limb_blend, 1.0f);
     float dangle = cfg->air_dangle;
     float dangle_rate = cfg->air_dangle_rate;
@@ -354,8 +340,7 @@ static void OreCameraFollow(
 void ore_player_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
     ecs_entity_t config = ecs_id(OrePlayerConfig);
 
     ecs_add_pair(world, ecs_id(OrePlayer), EcsWith, ecs_id(Position));
@@ -365,7 +350,7 @@ void ore_player_import(
     ecs_add_pair(world, ecs_id(OreLimb), EcsWith, ecs_id(Rotation));
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlayerMove" }),
+        .entity = ecs_entity(world, { .name = "OrePlayerMove", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlayer) },
@@ -373,7 +358,6 @@ void ore_player_import(
             { .id = ecs_id(Rotation), .src.id = EcsSelf },
             { .id = ecs_id(OreActions), .src.id = ecs_id(OreActions), .inout = EcsIn },
             { .id = ecs_id(OreMap), .src.id = ecs_id(OreMap), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn },
             { .id = ecs_id(OreMapConfig), .src.id = ecs_id(OreMapConfig), .inout = EcsIn }
         },
@@ -381,31 +365,20 @@ void ore_player_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlayerFx" }),
+        .entity = ecs_entity(world, { .name = "OrePlayerFx", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePlayer), .inout = EcsIn },
             { .id = ecs_id(OrePlayerGait), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(OreEffects), .src.id = ecs_id(OreEffects), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OrePlayerFx
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePlayerFxHold" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = ecs_id(OrePlayer), .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OrePlayerFxHold
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreLimbs" }),
+        .entity = ecs_entity(world, { .name = "OreLimbs", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreLimb), .src.id = EcsSelf, .inout = EcsIn },
@@ -413,7 +386,6 @@ void ore_player_import(
             { .id = ecs_id(OrePlayer), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = ecs_id(OrePlayerGait), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = OreLimbs

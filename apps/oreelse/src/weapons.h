@@ -125,6 +125,15 @@ ECS_STRUCT(OreProjectile, {
  */
 extern ECS_TAG_DECLARE(OreHoming);
 
+/** Hide the laser beams of the placed turrets when the game leaves play: like the original's,
+ * which it drew every frame of play, they do not stay on the pause or end screens. OreTurrets
+ * shows them again when the game resumes.
+ *
+ * @param world The world
+ */
+void ore_weapons_hide(
+    ecs_world_t *world);
+
 /** Register the weapons: the astronaut's pistol, the gun, laser and missile turrets, their
  * projectiles and the laser beams.
  *

@@ -7,8 +7,8 @@
  * has one, and stops where it is at 0. Only placed buildings have an OreWorkRate, so the parts
  * of a ghost or of a model that is not placed stand still.
  *
- * The systems run only while playing; outside play the work emitters are paused. Emitters and
- * lights are only written when their values change.
+ * The systems run only while playing; outside play the work emitters stand still with the
+ * GameClock. Emitters and lights are only written when their values change.
  */
 
 #include "game.h"
@@ -29,7 +29,7 @@ static void OreWorkRates(
     const OrePowerState *power = ecs_field(it, OrePowerState, 5);
     const OrePowerAlloc *alloc = ecs_field(it, OrePowerAlloc, 6);
     bool consumer = ecs_field_is_set(it, 4), changed = false;
-    float step = ecs_field(it, OrePowerConfig, 8)->power_step;
+    float step = ecs_field(it, OrePowerConfig, 7)->power_step;
     OreWorkRate next;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
@@ -237,20 +237,6 @@ static void OreWorkEmitters(
     }
 }
 
-/** Pause the work emitters that play outside of play, so they stand still with the game;
- * OreWorkEmitters plays or stops them again when the game resumes.
- *
- * @param it Iterator over the work emitters, while not playing
- */
-static void OreWorkEmittersHold(
-    ecs_iter_t *it)
-{
-    int32_t i;
-    for (i = 0; i < it->count; i ++) {
-        ore_playback_set(it->world, it->stage, it->entities[i], ParticlePaused, true);
-    }
-}
-
 /** Find the first piston among the descendants of an entity, breadth first per level as the
  * original's orePistonIn.
  *
@@ -343,7 +329,7 @@ static void OreWorkLights(
     const OreWorkRate *rate = ecs_field(it, OreWorkRate, 4);
     ecs_entity_t owner = ecs_field_src(it, 4), e;
     bool em_self = em && ecs_field_is_self(it, 1);
-    float alpha = glm_min(it->delta_time * ecs_field(it, OreLampConfig, 6)->work_light_rate, 1.0f);
+    float alpha = glm_min(it->delta_time * ecs_field(it, OreLampConfig, 5)->work_light_rate, 1.0f);
     float mul = rate->value, phase, want, strength, glow;
     bool starved = rate->starved, running = mul > 0, lit;
     const Emissive *cur;
@@ -394,8 +380,7 @@ static void OreWorkLights(
 void ore_building_fx_import(
     ecs_world_t *world)
 {
-    ecs_entity_t state = ecs_id(OreGameState);
-    ecs_id_t playing = ore_state_pair(world, OreGameStatePlaying);
+    ecs_entity_t play = ore_gameplay(world);
 
     ecs_add_pair(world, ecs_id(OreSpinner), EcsWith, ecs_id(Rotation));
     ecs_add_pair(world, ecs_id(OreSpinner), EcsWith, DynamicTransform);
@@ -406,7 +391,7 @@ void ore_building_fx_import(
     ecs_add_pair(world, ecs_id(OreBuilding), EcsWith, ecs_id(OreWorkRate));
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreWorkRates" }),
+        .entity = ecs_entity(world, { .name = "OreWorkRates", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreWorkRate), .src.id = EcsSelf, .inout = EcsInOut },
@@ -419,7 +404,6 @@ void ore_building_fx_import(
               .inout = EcsInOutNone, .oper = EcsOptional },
             { .id = ecs_id(OrePowerState), .src.id = ecs_id(OrePowerState), .inout = EcsIn },
             { .id = ecs_id(OrePowerAlloc), .src.id = ecs_id(OrePowerAlloc), .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OrePowerConfig), .src.id = ecs_id(OrePowerConfig), .inout = EcsIn }
         },
         .query.cache_kind = EcsQueryCacheAuto,
@@ -427,77 +411,61 @@ void ore_building_fx_import(
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreSpinners" }),
+        .entity = ecs_entity(world, { .name = "OreSpinners", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreSpinner), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OreSpinners
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OrePistons" }),
+        .entity = ecs_entity(world, { .name = "OrePistons", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OrePiston), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OrePistons
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreShakes" }),
+        .entity = ecs_entity(world, { .name = "OreShakes", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreShake), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OreShakes
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreVents" }),
+        .entity = ecs_entity(world, { .name = "OreVents", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreVent), .src.id = EcsSelf, .inout = EcsInOut },
-            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OreVents
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreWorkEmitters" }),
+        .entity = ecs_entity(world, { .name = "OreWorkEmitters", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = OreWorkEmitter, .src.id = EcsSelf },
             { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn }
         },
         .callback = OreWorkEmitters
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreWorkEmittersHold" }),
-        .phase = EcsOnUpdate,
-        .query.terms = {
-            { .id = OreWorkEmitter, .src.id = EcsSelf },
-            { .id = ecs_id(ParticleEmitter), .src.id = EcsSelf, .inout = EcsInOutNone },
-            { .id = playing, .src.id = state, .oper = EcsNot }
-        },
-        .callback = OreWorkEmittersHold
-    });
-
-    ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "OreWorkLights" }),
+        .entity = ecs_entity(world, { .name = "OreWorkLights", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(OreWorkLight), .src.id = EcsSelf, .inout = EcsInOut },
@@ -507,7 +475,6 @@ void ore_building_fx_import(
               .oper = EcsOptional },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },
-            { .id = playing, .src.id = state },
             { .id = ecs_id(OreLampConfig), .src.id = ecs_id(OreLampConfig), .inout = EcsIn }
         },
         .callback = OreWorkLights
