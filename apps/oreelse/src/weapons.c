@@ -405,27 +405,13 @@ static void ore_beam_show(
         from[0] + bx * 0.5f - p->x, from[1] + by * 0.5f - p->y, from[2] + bz * 0.5f - p->z
     };
     Rotation rot = ore_heading(bx, by, bz);
-    const Position *cp;
-    const Rotation *cr;
-    const Scale *cs;
     if (!beam || !ecs_is_alive(ctx->world, beam)) {
         goto done;
     }
 
-    cp = ecs_get(ctx->world, beam, Position);
-    cr = ecs_get(ctx->world, beam, Rotation);
-    cs = ecs_get(ctx->world, beam, Scale);
-    if (!cp || cp->x != at.x || cp->y != at.y || cp->z != at.z) {
-        ecs_set_ptr(ctx->stage, beam, Position, &at);
-    }
-
-    if (!cr || cr->x != rot.x || cr->y != rot.y || cr->z != rot.z) {
-        ecs_set_ptr(ctx->stage, beam, Rotation, &rot);
-    }
-
-    if (!cs || cs->x != 1 || cs->y != 1 || cs->z != len) {
-        ecs_set(ctx->stage, beam, Scale, { 1, 1, len });
-    }
+    ecs_set_ptr(ctx->stage, beam, Position, &at);
+    ecs_set_ptr(ctx->stage, beam, Rotation, &rot);
+    ecs_set(ctx->stage, beam, Scale, { 1, 1, len });
 
     if (ecs_has_id(ctx->world, beam, EcsDisabled)) {
         ecs_enable(ctx->stage, beam, true);
@@ -503,7 +489,7 @@ static void ore_turret_lead(
     }
 }
 
-/** Turn the head of a turret to an angle about Y; it is only written when it changes.
+/** Turn the head of a turret to an angle about Y.
  *
  * @param ctx The context of the system run
  * @param turret The turret's state, receives the aim
@@ -514,10 +500,8 @@ static void ore_turret_aim(
     OreTurret *turret,
     float aim)
 {
-    const Rotation *r = turret->head && ecs_is_alive(ctx->world, turret->head) ?
-        ecs_get(ctx->world, turret->head, Rotation) : NULL;
     turret->aim = aim;
-    if (turret->head && (!r || r->x != 0 || r->y != aim || r->z != 0)) {
+    if (turret->head && ecs_is_alive(ctx->world, turret->head)) {
         ecs_set(ctx->stage, turret->head, Rotation, { 0, aim, 0 });
     }
 }

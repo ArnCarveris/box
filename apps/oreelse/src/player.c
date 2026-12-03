@@ -279,7 +279,7 @@ static bool ore_glide(
 }
 
 /** Place the camera at the glide of the view above an astronaut position, looking at its look
- * point along -Z; it is only set when it moves.
+ * point along -Z.
  *
  * @param world The world or a stage
  * @param view The view
@@ -290,17 +290,9 @@ static void ore_camera_place(
     const OreView *view,
     const Position *at)
 {
-    const Position *cp = ecs_get(world, view->camera, Position);
-    const Rotation *cr = ecs_get(world, view->camera, Rotation);
-    Position pos = { at->x, view->height, at->z + view->back };
-    Rotation rot = { -atan2f(view->height - view->look, view->back), 0.0f, 0.0f };
-    if (!cp || cp->x != pos.x || cp->y != pos.y || cp->z != pos.z) {
-        ecs_set_ptr(world, view->camera, Position, &pos);
-    }
-
-    if (!cr || cr->x != rot.x || cr->y != rot.y || cr->z != rot.z) {
-        ecs_set_ptr(world, view->camera, Rotation, &rot);
-    }
+    ecs_set(world, view->camera, Position, { at->x, view->height, at->z + view->back });
+    ecs_set(world, view->camera, Rotation, {
+        -atan2f(view->height - view->look, view->back), 0.0f, 0.0f });
 }
 
 /** Step the zoom level with the wheel (up zooms in), glide the camera toward the level by

@@ -742,10 +742,7 @@ static void OreRocketFx(
     }
 
     for (i = 0; i < it->count; i ++) {
-        if (rot[i].x != want.x || rot[i].y != want.y || rot[i].z != want.z) {
-            rot[i] = want;
-            ecs_modified(it->stage, it->entities[i], Rotation);
-        }
+        rot[i] = want;
     }
 
     if (flying && interval > 0 &&

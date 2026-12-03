@@ -472,20 +472,9 @@ static void OreDrones(
         .dt = it->delta_time,
         .cfg = ecs_field(it, OreDroneConfig, 4)
     };
-    Position before;
-    float yaw;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
-        before = pos[i];
-        yaw = rot[i].y;
         ore_drone_update(&ctx, it->entities[i], &drone[i], &pos[i], &rot[i]);
-        if (before.x != pos[i].x || before.y != pos[i].y || before.z != pos[i].z) {
-            ecs_modified(it->stage, it->entities[i], Position);
-        }
-
-        if (yaw != rot[i].y) {
-            ecs_modified(it->stage, it->entities[i], Rotation);
-        }
     }
 }
 

@@ -19,8 +19,7 @@
 #define ORE_MARKER_Y (0.14f)
 
 /** Shrink a deposit with its ore: its scale goes from 1 when full down to
- * OreMiningConfig.deposit_scale_min when empty, the original's oreDepositMine. It is only written
- * when it changes.
+ * OreMiningConfig.deposit_scale_min when empty, the original's oreDepositMine.
  *
  * @param world The world or the stage of a system
  * @param deposit The deposit
@@ -31,14 +30,11 @@ static void ore_deposit_shrink(
     ecs_entity_t deposit,
     const OreDeposit *d)
 {
-    const Scale *scale = ecs_get(world, deposit, Scale);
     float min = ecs_singleton_get(world, OreMiningConfig)->deposit_scale_min;
     float s;
     if (d->capacity > 0) {
         s = min + (1.0f - min) * (float)d->amount / (float)d->capacity;
-        if (!scale || scale->x != s || scale->y != s || scale->z != s) {
-            ecs_set(world, deposit, Scale, { s, s, s });
-        }
+        ecs_set(world, deposit, Scale, { s, s, s });
     }
 }
 
@@ -88,13 +84,9 @@ void ore_marker_show(
     float y,
     float z)
 {
-    const Position *p = NULL;
     bool alive = marker && ecs_is_alive(world, marker);
     if (alive && show) {
-        p = ecs_get(world, marker, Position);
-        if (!p || p->x != x || p->y != y || p->z != z) {
-            ecs_set(stage, marker, Position, { x, y, z });
-        }
+        ecs_set(stage, marker, Position, { x, y, z });
     }
 
     if (alive && ecs_has_id(world, marker, EcsDisabled) == show) {
