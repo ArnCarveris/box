@@ -49,8 +49,8 @@ ECS_STRUCT(YeonConfig, {
     uint64_t seed;              /**< Seed of the scenery layout and of the spawns */
 });
 
-/** State of the game, an exclusive relationship on its own singleton entity. Gameplay systems
- * match (YeonGameState, Playing); restart() reloads the run once the game is over.
+/** State of the game, an exclusive relationship on its own singleton entity. The gameplay
+ * systems run only in Playing; restart() reloads the run once the game is over.
  */
 ECS_ENUM(YeonGameState, {
     YeonGameStatePlaying, /**< The kite flies and the village scrolls */

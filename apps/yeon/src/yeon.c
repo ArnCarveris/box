@@ -52,11 +52,11 @@ static bool yeon_action_down(
     return s && s->down;
 }
 
-/** Climb or dive the player kite with the controls and lean it with its climb while playing;
- * once the game is over the kite falls to YeonConfig.fall_floor_y, spinning and drifting back.
- * The sway of the kite is an animation of the scene.
+/** Climb or dive the player kite with the controls and lean it with its climb while it has
+ * lives; once its last string is cut the kite falls to YeonConfig.fall_floor_y, spinning and
+ * drifting back. The sway of the kite is an animation of the scene.
  *
- * @param it Iterator over the player kite, with YeonControls, whether it plays and YeonConfig
+ * @param it Iterator over the player kite with its lives, with YeonControls and YeonConfig
  */
 static void YeonFlight(
     ecs_iter_t *it)
@@ -64,8 +64,8 @@ static void YeonFlight(
     Position *p = ecs_field(it, Position, 0);
     YeonPose *r = ecs_field(it, YeonPose, 1);
     YeonKite *k = ecs_field(it, YeonKite, 2);
-    const YeonControls *c = ecs_field(it, YeonControls, 3);
-    bool playing = ecs_field_is_set(it, 4);
+    const YeonLives *lives = ecs_field(it, YeonLives, 3);
+    const YeonControls *c = ecs_field(it, YeonControls, 4);
     const YeonConfig *cfg = ecs_field(it, YeonConfig, 5);
     float dt = it->delta_time;
     float min_y = cfg->min_y;
@@ -81,7 +81,7 @@ static void YeonFlight(
     }
 
     for (int32_t i = 0; i < it->count; i ++) {
-        if (playing) {
+        if (lives[i].lives_left > 0) {
             float target = input * climb;
             k[i].v += (target - k[i].v) * fminf(dt * accel, 1.0f);
             p[i].y += k[i].v * dt;
@@ -133,7 +133,7 @@ static void YeonRivalMove(
     YeonPose *r = ecs_field(it, YeonPose, 1);
     const YeonRival *rv = ecs_field(it, YeonRival, 2);
     const YeonGame *g = ecs_field(it, YeonGame, 3);
-    float despawn_x = ecs_field(it, YeonConfig, 5)->despawn_x;
+    float despawn_x = ecs_field(it, YeonConfig, 4)->despawn_x;
 
     for (int32_t i = 0; i < it->count; i ++) {
         float a = g->time * rv[i].frequency + rv[i].phase;
@@ -159,7 +159,7 @@ static void YeonLanternMove(
     Position *p = ecs_field(it, Position, 0);
     const YeonLantern *l = ecs_field(it, YeonLantern, 1);
     YeonGame *g = ecs_field(it, YeonGame, 2);
-    const YeonConfig *cfg = ecs_field(it, YeonConfig, 4);
+    const YeonConfig *cfg = ecs_field(it, YeonConfig, 3);
     const Position *kp = ecs_get(it->world, g->player, Position);
     float reach = cfg->lantern_reach;
 
@@ -237,7 +237,7 @@ static void YeonSpawn(
     ecs_iter_t *it)
 {
     YeonGame *g = ecs_field(it, YeonGame, 0);
-    const YeonConfig *cfg = ecs_field(it, YeonConfig, 2);
+    const YeonConfig *cfg = ecs_field(it, YeonConfig, 1);
     float step = g->speed * it->delta_time;
     float min_y = cfg->min_y;
     float max_y = cfg->max_y;
@@ -501,15 +501,17 @@ static void YeonBodyPose(
     }
 }
 
-/** Set the drift of the particle forces to the scroll speed while playing, 0 otherwise.
+/** Set the drift of the particle forces to the scroll speed while the player kite has lives, 0
+ * once its last string is cut.
  *
- * @param it Iterator over YeonGame, with whether the game plays
+ * @param it Iterator over YeonGame
  */
 static void YeonDrift(
     ecs_iter_t *it)
 {
     const YeonGame *g = ecs_field(it, YeonGame, 0);
-    float drift = ecs_field_is_set(it, 1) ? -g->speed : 0.0f;
+    const YeonLives *lives = ecs_get(it->world, g->player, YeonLives);
+    float drift = lives && lives->lives_left > 0 ? -g->speed : 0.0f;
     const ParticleForces *f = ecs_get(it->world, g->effect_drift, ParticleForces);
     if (f->drift[0] != drift) {
         ParticleForces forces = *f;
@@ -537,6 +539,21 @@ static void yeon_restart(
     (void)argv;
 
     box_script_resolve_bool(future, result);
+}
+
+/** Enable the gameplay systems, the children of the Gameplay scope, in Playing and disable them
+ * in every other state.
+ *
+ * @param it Iterator over the YeonGameState entity, whose state was set; its context is the
+ * scope
+ */
+static void YeonStateChange(
+    ecs_iter_t *it)
+{
+    ecs_entity_t scope = (ecs_entity_t)(uintptr_t)it->ctx;
+    ecs_entity_t state = ecs_pair_second(it->world, ecs_field_id(it, 0));
+    ecs_enable(it->world, scope,
+        state == ecs_lookup_child(it->world, ecs_id(YeonGameState), "Playing"));
 }
 
 void YeonImport(
@@ -578,82 +595,90 @@ void YeonImport(
 
     ecs_entity_t state = ecs_id(YeonGameState), game = ecs_id(YeonGame);
     ecs_entity_t controls = ecs_id(YeonControls), config = ecs_id(YeonConfig);
-    ecs_id_t playing = ecs_pair(state, ecs_lookup_child(world, state, "Playing"));
+    ecs_entity_t play = ecs_entity(world, { .name = "Gameplay" });
+    ecs_enable(world, play, false);
+
+    ecs_observer(world, {
+        .entity = ecs_entity(world, { .name = "YeonStateChange" }),
+        .query.terms = {{ .id = ecs_pair(state, EcsWildcard) }},
+        .events = { EcsOnAdd },
+        .callback = YeonStateChange,
+        .ctx = (void*)(uintptr_t)play
+    });
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "YeonFlight" }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position) }, { .id = ecs_id(YeonPose) }, { .id = ecs_id(YeonKite) },
+            { .id = ecs_id(YeonLives), .inout = EcsIn },
             { .id = controls, .src.id = controls, .inout = EcsIn, .oper = EcsOptional },
-            { .id = playing, .src.id = state, .oper = EcsOptional },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonFlight
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonInvulnerability" }),
+        .entity = ecs_entity(world, { .name = "YeonInvulnerability", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = ecs_id(YeonInvulnerable) }, { .id = playing, .src.id = state }
+            { .id = ecs_id(YeonInvulnerable) }
         },
         .callback = YeonInvulnerability
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonRivalMove" }),
+        .entity = ecs_entity(world, { .name = "YeonRivalMove", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonPose), .src.id = EcsSelf },
             { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsIn }, { .id = playing, .src.id = state },
+            { .id = game, .src.id = game, .inout = EcsIn },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonRivalMove
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonLanternMove" }),
+        .entity = ecs_entity(world, { .name = "YeonLanternMove", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonLantern), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = game, .src.id = game, .inout = EcsInOut },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonLanternMove
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonSceneryScroll" }),
+        .entity = ecs_entity(world, { .name = "YeonSceneryScroll", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf },
             { .id = ecs_id(YeonScenery), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = game, .src.id = game, .inout = EcsIn }, { .id = playing, .src.id = state }
+            { .id = game, .src.id = game, .inout = EcsIn }
         },
         .callback = YeonSceneryScroll
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonSpawn" }),
+        .entity = ecs_entity(world, { .name = "YeonSpawn", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = game, .src.id = game, .inout = EcsInOut }, { .id = playing, .src.id = state },
+            { .id = game, .src.id = game, .inout = EcsInOut },
             { .id = config, .src.id = config, .inout = EcsIn }
         },
         .callback = YeonSpawn
     });
 
     ecs_system(world, {
-        .entity = ecs_entity(world, { .name = "YeonCollision" }),
+        .entity = ecs_entity(world, { .name = "YeonCollision", .parent = play }),
         .phase = EcsOnUpdate,
         .query.terms = {
             { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = playing, .src.id = state }
+            { .id = ecs_id(YeonRival), .src.id = EcsSelf, .inout = EcsIn }
         },
         .run = YeonCollision
     });
@@ -698,8 +723,7 @@ void YeonImport(
         .entity = ecs_entity(world, { .name = "YeonDrift" }),
         .phase = EcsOnUpdate,
         .query.terms = {
-            { .id = game, .src.id = game, .inout = EcsIn },
-            { .id = playing, .src.id = state, .oper = EcsOptional }
+            { .id = game, .src.id = game, .inout = EcsIn }
         },
         .callback = YeonDrift
     });
