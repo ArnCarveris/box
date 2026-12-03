@@ -9,7 +9,7 @@
 #include <string.h>
 #include "render.h"
 #include "draw.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Create the root of the tests: a 400 by 400 column.
  *

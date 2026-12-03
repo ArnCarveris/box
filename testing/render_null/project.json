@@ -1,0 +1,19 @@
+{
+    "id": "box.render_null",
+    "type": "package",
+    "value": {
+        "public": false,
+        "use": [
+            "box"
+        ]
+    },
+    "lint": {
+        "command": "python3 ../../tools/lint.py",
+        "action": "error"
+    },
+    "lang.c": {
+        "include": [
+            "../../src/render"
+        ]
+    }
+}

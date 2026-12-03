@@ -14,7 +14,7 @@
 #include "draw.h"
 #include "draw_batch.h"
 #include "packet_material.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "terrain.h"
 
 void TerrainDraw_tiles_one_batch(void) {

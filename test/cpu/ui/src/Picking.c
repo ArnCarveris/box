@@ -7,7 +7,7 @@
 #include <math.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void Picking_screen_ui_over_3d(void) {
     // ui/picking

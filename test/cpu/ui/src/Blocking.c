@@ -6,7 +6,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void Blocking_stops_pass_through(void) {
     // input_fixes/ui_blocks_input

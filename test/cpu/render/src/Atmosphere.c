@@ -14,7 +14,7 @@
 #include "bake.h"
 #include "lights.h"
 #include "packet_light.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Check that two values are within a tolerance of each other.
  *

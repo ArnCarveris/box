@@ -10,7 +10,7 @@
 #include "texture.h"
 #include "render.h"
 #include "packet_texture_graph.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** The authoring example of TextureGraph */
 #define GRAPH_PLATING "test/assets/textures/graph/plating.flecs"

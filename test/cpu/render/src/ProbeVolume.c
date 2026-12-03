@@ -8,7 +8,7 @@
 #include <bake_test.h>
 #include "render.h"
 #include "bake.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "../../../geometry_assets.h"
 
 void ProbeVolume_layout(void) {

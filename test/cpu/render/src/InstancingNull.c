@@ -7,7 +7,7 @@
 #include <box.h>
 #include <bake_test.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 void InstancingNull_uploads_follow_changes(void) {
     // renderer/instancing

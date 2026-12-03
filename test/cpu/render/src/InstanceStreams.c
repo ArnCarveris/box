@@ -15,7 +15,7 @@
 #include "draw_batch.h"
 #include "draw_material.h"
 #include "packet_material.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "stats.h"
 #include <math.h>
 #include <stddef.h>

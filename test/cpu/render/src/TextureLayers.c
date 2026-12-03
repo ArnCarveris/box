@@ -19,7 +19,7 @@
 #include "draw_store.h"
 #include "packet_material.h"
 #include "packet_texture_graph.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** RGB PNG of 4 by 2 pixels, the albedo of a layer */
 #define LAYERS_RGB_PNG "test/assets/textures/rgb.png"

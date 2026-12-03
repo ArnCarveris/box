@@ -9,7 +9,7 @@
 #include <math.h>
 #include "render.h"
 #include "lights.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Frame delta of the tests, a fixed clock of a whole number of microseconds */
 #define DELTA (0.1f)

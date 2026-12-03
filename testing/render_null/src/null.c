@@ -1,13 +1,11 @@
 /**
- * @file render/null.c
+ * @file null.c
  * @brief Null backend that renders nothing and records the packets it receives.
  *
  * It keeps the last description of each texture graph, node kind and binding, for tests.
  */
 
-#include "render.h"
-#include "packet_texture_graph.h"
-#include "render_test.h"
+#include "box_render_null.h"
 
 /** Remember the thread of the backend and count the call.
  *

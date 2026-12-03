@@ -17,7 +17,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "../../../../src/jobs/jobs.h"
 
 #define STB_IMAGE_WRITE_IMPLEMENTATION

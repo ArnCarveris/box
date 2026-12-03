@@ -11,7 +11,7 @@
 #include <math.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "texture.h"
 
 /** Frames a test waits at most for a copy */

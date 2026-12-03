@@ -15,7 +15,7 @@
 #include <string.h>
 #include "render.h"
 #include "packet_atmosphere.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "atmosphere.h"
 
 /** Create a world that renders into a null backend.

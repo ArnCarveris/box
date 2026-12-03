@@ -25,7 +25,7 @@
 #include "gpu_water.h"
 #include "preprocess.h"
 #include "render_test.h"
-#include "../../../zh3.h"
+#include <box-render_null/zh3.h>
 
 /** A grass blade the GPU backend placed, read back for tests */
 typedef struct box_render_grass_blade_t {

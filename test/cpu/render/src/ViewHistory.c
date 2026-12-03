@@ -12,7 +12,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Handle of the target the cases advance the histories for */
 #define HISTORY_TARGET (1)

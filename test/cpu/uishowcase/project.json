@@ -4,7 +4,8 @@
     "value": {
         "public": false,
         "use": [
-            "box"
+            "box",
+            "box.render_null"
         ]
     },
     "lang.c": {

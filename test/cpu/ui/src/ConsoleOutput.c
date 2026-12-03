@@ -9,7 +9,7 @@
 #include <bake_test.h>
 #include <string.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Path of the column of the visible scrollback lines */
 #define OUTPUT_LOG "console.ui.screen.stack.panel.content.log"

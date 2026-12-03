@@ -18,7 +18,7 @@
 #include "draw_batch.h"
 #include "reflect.h"
 #include "packet_material.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Create a world that renders into a null backend, its default scene with
  * Scene.planar_reflections.

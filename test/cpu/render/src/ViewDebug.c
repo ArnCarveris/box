@@ -17,7 +17,7 @@
 #include "render.h"
 #include "captures.h"
 #include "packet_probe.h"
-#include "render_test.h"
+#include <box_render_null.h>
 #include "spatial.h"
 #include <string.h>
 #include <math.h>

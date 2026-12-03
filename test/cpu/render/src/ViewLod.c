@@ -8,7 +8,7 @@
 #include <bake_test.h>
 #include <math.h>
 #include "render.h"
-#include "render_test.h"
+#include <box_render_null.h>
 
 /** Check that settings have no levels of detail.
  *
