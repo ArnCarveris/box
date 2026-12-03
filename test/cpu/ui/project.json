@@ -713,6 +713,7 @@
                     "font_tables_outside_file",
                     "utf8_replaced",
                     "budget_releases_idle_pages",
+                    "budget_keeps_pages_of_copied_glyphs",
                     "span_batches"
                 ]
             },

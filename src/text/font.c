@@ -407,6 +407,21 @@ box_text_font_t* box_text_font_of(
     return result;
 }
 
+/** Free a page taken out of its atlas and release its backend handle.
+ *
+ * @param s The registry
+ * @param page The page
+ */
+static void box_text_page_free(
+    box_text_state_t *s,
+    box_text_page_t *page)
+{
+    *ecs_vec_append_t(NULL, &s->released, uint32_t) = page->handle;
+    ecs_map_remove(&s->quads->pages, page->handle);
+    ecs_os_free(page->pixels);
+    ecs_os_free(page);
+}
+
 void box_text_font_clear(
     box_text_state_t *s,
     box_text_font_t *font)
@@ -419,10 +434,7 @@ void box_text_font_clear(
 
     ecs_map_clear(&font->glyphs);
     for (i = 0; i < ecs_vec_count(&font->pages); i ++) {
-        box_text_page_t *page = *ecs_vec_get_t(&font->pages, box_text_page_t*, i);
-        *ecs_vec_append_t(NULL, &s->released, uint32_t) = page->handle;
-        ecs_os_free(page->pixels);
-        ecs_os_free(page);
+        box_text_page_free(s, *ecs_vec_get_t(&font->pages, box_text_page_t*, i));
     }
 
     ecs_vec_clear(&font->pages);
@@ -496,8 +508,30 @@ static box_text_page_t* box_text_page_new(
     page->size = BOX_TEXT_PAGE_MIN;
     page->pixels = ecs_os_calloc(page->size * page->size * 4);
     *ecs_vec_append_t(NULL, &font->pages, box_text_page_t*) = page;
+    ecs_map_insert(&s->quads->pages, page->handle, 0);
 
     return page;
+}
+
+void box_text_quads_count(
+    box_text_quads_t *quads,
+    const ecs_vec_t *glyphs,
+    int32_t delta)
+{
+    const box_text_glyph_t *g = ecs_vec_first(glyphs);
+    ecs_map_val_t *count = NULL;
+    uint32_t handle = 0;
+    int32_t i;
+    for (i = 0; i < ecs_vec_count(glyphs); i ++) {
+        if (!count || g[i].page != handle) {
+            handle = g[i].page;
+            count = ecs_map_get(&quads->pages, handle);
+        }
+
+        if (count) {
+            count[0] = (ecs_map_val_t)((int64_t)count[0] + delta);
+        }
+    }
 }
 
 /** Double the size of a page, keeping every glyph on its row and column. The backend receives
@@ -578,53 +612,34 @@ static int32_t box_text_page_index(
  * still drawn, so it counts) and that the layout in progress does not use. A Text shows the
  * pages of a variant face through the page handles of its glyphs, as those of its own font.
  *
- * @param world The world
  * @param s The registry
  * @param font The font
  * @return Index of the page, -1 when every page is in use
  */
 static int32_t box_text_page_idle(
-    ecs_world_t *world,
     box_text_state_t *s,
     box_text_font_t *font)
 {
-    int32_t i, j, count = ecs_vec_count(&font->pages), result = -1;
-    bool *shown = ecs_os_calloc_n(bool, count);
+    int32_t i, count = ecs_vec_count(&font->pages), result = -1;
+    box_text_page_t **pages = ecs_vec_first(&font->pages);
     const box_text_placed_t *placed = ecs_vec_first(&s->placed);
     for (i = 0; i < ecs_vec_count(&s->placed); i ++) {
         if (placed[i].font == font && placed[i].glyph && placed[i].glyph->page >= 0 &&
             placed[i].glyph->page < count)
         {
-            shown[placed[i].glyph->page] = true;
-        }
-    }
-
-    ecs_iter_t it = ecs_query_iter(world, s->shown);
-    while (ecs_query_next(&it)) {
-        const TextGlyphs *glyphs = ecs_field(&it, TextGlyphs, 0);
-        for (i = 0; i < it.count; i ++) {
-            const TextGlyphs *tg = &glyphs[i];
-            const box_text_glyph_t *g = ecs_vec_first(&tg->glyphs);
-            for (j = 0; j < ecs_vec_count(&tg->glyphs); j ++) {
-                int32_t index = box_text_page_index(font, g[j].page);
-                if (index >= 0) {
-                    shown[index] = true;
-                }
-            }
+            pages[placed[i].glyph->page]->placed = true;
         }
     }
 
     for (i = 0; i < count; i ++) {
-        const box_text_page_t *page = *ecs_vec_get_t(&font->pages, box_text_page_t*, i);
-        const box_text_page_t *best = result >= 0
-            ? *ecs_vec_get_t(&font->pages, box_text_page_t*, result)
-            : NULL;
-        if (!shown[i] && (!best || page->used < best->used)) {
+        const ecs_map_val_t *quads = ecs_map_get(&s->quads->pages, pages[i]->handle);
+        bool shown = pages[i]->placed || (quads && quads[0]);
+        if (!shown && (result < 0 || pages[i]->used < pages[result]->used)) {
             result = i;
         }
-    }
 
-    ecs_os_free(shown);
+        pages[i]->placed = false;
+    }
 
     return result;
 }
@@ -697,12 +712,9 @@ void box_text_atlas_trim(
             : NULL;
         int32_t budget = f ? f->atlas_pages : BOX_TEXT_ATLAS_PAGES_DEFAULT, idle = 0;
         while (ecs_vec_count(&font->pages) > budget && idle >= 0) {
-            idle = box_text_page_idle(world, s, font);
+            idle = box_text_page_idle(s, font);
             if (idle >= 0) {
-                box_text_page_t *page = box_text_page_forget(font, idle);
-                *ecs_vec_append_t(NULL, &s->released, uint32_t) = page->handle;
-                ecs_os_free(page->pixels);
-                ecs_os_free(page);
+                box_text_page_free(s, box_text_page_forget(font, idle));
             }
         }
     }
@@ -738,7 +750,7 @@ static bool box_text_atlas_place(
             box_text_page_grow(page);
             font->relayout = true;
         } else if (ecs_vec_count(&font->pages) >= budget &&
-            (idle = box_text_page_idle(world, s, font)) >= 0)
+            (idle = box_text_page_idle(s, font)) >= 0)
         {
             box_text_page_reuse(font, idle);
             page = *ecs_vec_last_t(&font->pages, box_text_page_t*);

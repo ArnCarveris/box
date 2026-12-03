@@ -700,6 +700,7 @@ static void box_text_typeset(
     }
 
     float was[3] = { glyphs->natural[0], glyphs->natural[1], glyphs->longest };
+    box_text_quads_count(s->quads, &glyphs->glyphs, -1);
     ecs_vec_clear(&glyphs->glyphs);
     ecs_vec_clear(&glyphs->carets);
     ecs_vec_clear(&glyphs->rows);
@@ -744,6 +745,7 @@ static void box_text_typeset(
     }
 
     box_text_emit(&run, text, metrics, box, glyphs, &bounds);
+    box_text_quads_count(s->quads, &glyphs->glyphs, 1);
 write:
     s->trim = true;
     ecs_modified(world, e, TextGlyphs);

@@ -133,6 +133,8 @@ typedef struct box_text_page_t {
     int32_t sent;       /**< Size of the page the backend has, 0 before the first upload */
     uint32_t generation; /**< Bumped when the page is cleared for reuse, older fields are dropped */
     int64_t used;       /**< Frame a laid out glyph of the page was last looked up in */
+    bool placed;        /**< The layout in progress uses the page, only set while an idle page
+                         *   is searched */
     int32_t dirty[4];   /**< Area the backend does not have: left, top, right, bottom */
 } box_text_page_t;
 
@@ -149,6 +151,12 @@ typedef struct box_text_atlas_glyph_t {
 
 /** A font entity of the registry */
 typedef struct box_text_font_t box_text_font_t;
+
+/** Glyph quads of the TextGlyphs of a world per atlas page. The hooks of TextGlyphs own it, so it
+ * outlives every TextGlyphs; the registry adds and removes the pages. */
+typedef struct box_text_quads_t {
+    ecs_map_t pages;    /**< Page handle to the number of glyph quads that show the page */
+} box_text_quads_t;
 
 /** A glyph of a string placed on its line, before the lines are aligned */
 typedef struct box_text_placed_t {
@@ -196,7 +204,7 @@ typedef struct box_text_state_t {
     uint32_t next_page;         /**< Next page handle */
     box_job_group_t jobs;       /**< Job group of the font loads and glyph fields */
     ecs_query_t *query;         /**< Entities with a Text, disabled ones included */
-    ecs_query_t *shown;         /**< Entities with TextGlyphs, disabled ones included */
+    box_text_quads_t *quads;    /**< Glyph quads per page, owned by the hooks of TextGlyphs */
     bool trim;                  /**< A layout or a budget changed, idle pages may be released */
     ecs_entity_t default_font;  /**< box.text.DefaultFont, its variants named in FontVariants */
     bool relayout;              /**< A font was removed, every Text lays out again */
@@ -256,6 +264,18 @@ void box_text_font_load(
     ecs_world_t *world,
     box_text_state_t *s,
     box_text_font_t *font);
+
+/** Add a number to the glyph quad count of the page of each quad. Quads of a released page
+ * count nowhere.
+ *
+ * @param quads The quad counts
+ * @param glyphs The quads, box_text_glyph_t
+ * @param delta 1 for quads that were added, -1 for quads that are dropped
+ */
+void box_text_quads_count(
+    box_text_quads_t *quads,
+    const ecs_vec_t *glyphs,
+    int32_t delta);
 
 /** Drop the atlas of a font: its glyphs and pages, releasing the page handles.
  *

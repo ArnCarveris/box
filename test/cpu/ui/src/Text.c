@@ -18,6 +18,7 @@
 #include <sys/stat.h>
 #include "../../../../src/posix.h"
 #include "render.h"
+#include <text.h>
 #include <box_render_null.h>
 #include "stats.h"
 #include "../app/watch.h"
@@ -947,6 +948,98 @@ void Text_budget_releases_idle_pages(void) {
         ecs_fini(world);
     }
 
+    free(data);
+    ecs_os_fini();
+}
+
+void Text_budget_keeps_pages_of_copied_glyphs(void) {
+    // ui_fixes/atlas_upload
+    ecs_os_init();
+    char *src = box_file_locate("test/assets/fonts/B612-Regular.ttf");
+    test_assert(src != NULL);
+    FILE *f = fopen(src, "rb");
+    test_assert(f != NULL);
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *data = malloc((size_t)size);
+    test_int((long)fread(data, 1, (size_t)size, f), size);
+    fclose(f);
+    int32_t t, tables = (data[4] << 8) | data[5];
+    for (t = 0; t < tables; t ++) {
+        const uint8_t *rec = data + 12 + t * 16;
+        uint32_t off = ((uint32_t)rec[8] << 24) | (rec[9] << 16) | (rec[10] << 8) | rec[11];
+        if (!memcmp(rec, "head", 4)) {
+            data[off + 18] = 250 >> 8;
+            data[off + 19] = 250 & 0xff;
+        }
+    }
+
+    ecs_os_free(src);
+    int32_t destroyed = 0, k, i;
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    App *app = ecs_singleton_get_mut(world, App);
+    app->headless = true;
+    app->unpaced = true;
+    ecs_singleton_modified(world, App);
+    char *path = flecs_asprintf("%s/big_glyphs.ttf",
+        ecs_singleton_get(world, AppStatus)->tmp_dir);
+    f = fopen(path, "wb");
+    test_assert(f != NULL);
+    test_int((long)fwrite(data, 1, (size_t)size, f), size);
+    fclose(f);
+    box_render_backend_t backend = {
+        .render = text_field_count_destroyed, .ctx = &destroyed };
+    box_render_set_backend(world, &backend);
+    ecs_strbuf_t buf = ECS_STRBUF_INIT;
+    for (k = 0x21; k < 0x21 + 60; k ++) {
+        ecs_strbuf_appendch(&buf, (char)k);
+    }
+
+    char *value = ecs_strbuf_get(&buf);
+    ecs_entity_t font = ecs_new(world);
+    ecs_set(world, font, Font, {.path = path, .atlas_pages = 0});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Text, {.value = value, .size = 3, .font = font});
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(ecs_get(world, font, FontStatus)->state, LoadReady);
+    test_assert(ecs_vec_count(&ecs_get(world, e, TextGlyphs)->glyphs) > 0);
+    ecs_entity_t copy = ecs_new(world);
+    ecs_set_ptr(world, copy, TextGlyphs, ecs_get(world, e, TextGlyphs));
+    ecs_set(world, font, Font, {.path = path, .atlas_pages = 1});
+    ecs_set(world, e, Text, {.value = "", .size = 3, .font = font});
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(destroyed, 0);
+
+    ecs_entity_t moved = ecs_new(world);
+    ecs_add_id(world, moved, ecs_new(world));
+    ecs_set_ptr(world, moved, TextGlyphs, ecs_get(world, copy, TextGlyphs));
+    ecs_delete(world, copy);
+    ecs_add_id(world, moved, ecs_new(world));
+    ecs_set(world, e, Text, {.value = "", .size = 3, .font = font});
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_int(destroyed, 0);
+
+    ecs_delete(world, moved);
+    ecs_set(world, e, Text, {.value = "", .size = 3, .font = font});
+    for (i = 0; i < 3; i ++) {
+        ecs_progress(world, 0);
+    }
+
+    test_assert(destroyed >= 2);
+    ecs_os_free(value);
+    ecs_os_free(path);
+    ecs_fini(world);
     free(data);
     ecs_os_fini();
 }
