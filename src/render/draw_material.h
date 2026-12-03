@@ -407,6 +407,24 @@ void box_draws_materials_reset(
 void box_draws_materials_observers(
     ecs_world_t *world);
 
+/** Follow a set or a write of a material component in a table: on its owners, or on a base
+ * that the entities of the table inherit it from.
+ *
+ * @param world The world
+ * @param d The state
+ * @param component The component
+ * @param table The table
+ * @param entities The entities of the table
+ * @param count Number of entities
+ */
+void box_draws_materials_table_changed(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t component,
+    const ecs_table_t *table,
+    const ecs_entity_t *entities,
+    int32_t count);
+
 /** Get the slot of the material table an entity renders with.
  *
  * A mesh shape that owns a MaterialId renders with the shared slot of its material, which it

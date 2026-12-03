@@ -1064,25 +1064,34 @@ static bool box_materials_keyed(
         component == ecs_id(WindSway) || component == ecs_id(VertexReveal);
 }
 
-/** Follow a set or removal of a material component on its owner, or on a base that propagates
- * it to the entities that inherit it, which the default source of the term matches.
+/** Follow a change of a material component in a table: on its owners, or on a base that the
+ * entities of the table inherit it from.
  *
  * Owners of a private slot pack it again, owners of a shared slot hash their material in the
- * next extract; flecs does not propagate past an owner of the component, so an owner of the
- * changed field is left alone. 2D shapes and texts write their shading again.
+ * next extract; an owner of the component does not inherit it, so a change of a base leaves it
+ * alone. 2D shapes and texts write their shading again.
  *
  * Mesh shapes write nothing, unless their batch changes (an added or removed component of
  * box_materials_keyed, a set TextureMapping, Water, Distortion or WaterFlow), they change
  * slot (box_materials_slotted) or the owner of a shared slot moves.
  *
- * @param it The iterator of the observer
+ * @param world The world
+ * @param d The state
+ * @param component The component
+ * @param table The table
+ * @param entities The entities of the table
+ * @param count Number of entities
+ * @param set The component was set or written, false for added or removed
  */
-static void BoxMaterialsOnComponent(
-    ecs_iter_t *it)
+static void box_materials_table_change(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t component,
+    const ecs_table_t *table,
+    const ecs_entity_t *entities,
+    int32_t count,
+    bool set)
 {
-    box_render_draws_t *d = it->ctx;
-    ecs_world_t *world = it->world;
-    const ecs_table_t *table = it->table;
     int32_t i;
     if (ecs_is_fini(world) || !table) {
         goto done;
@@ -1093,28 +1102,51 @@ static void BoxMaterialsOnComponent(
     bool inline_ = !ecs_table_has_id(world, table, ecs_id(ShapeMesh)) ||
         ecs_table_has_id(world, table, ecs_id(Shape2D)) ||
         ecs_table_has_id(world, table, ecs_id(Text));
-    bool keyed = ((box_materials_keyed(it->event_id) || box_materials_slotted(it->event_id)) &&
-        it->event != EcsOnSet) || it->event_id == ecs_id(TextureMapping) ||
-        it->event_id == ecs_id(Water) || it->event_id == ecs_id(Distortion) ||
-        it->event_id == ecs_id(WaterFlow);
+    bool keyed = ((box_materials_keyed(component) || box_materials_slotted(component)) &&
+        !set) || component == ecs_id(TextureMapping) || component == ecs_id(Water) ||
+        component == ecs_id(Distortion) || component == ecs_id(WaterFlow);
     bool mark = !prefab && (inline_ || keyed);
-    if (it->event_id == ecs_id(WindSway)) {
+    if (component == ecs_id(WindSway)) {
         d->sways ++;
     }
 
-    for (i = 0; i < it->count; i ++) {
+    for (i = 0; i < count; i ++) {
         if (owners) {
-            box_draws_material_changed(d, it->entities[i]);
+            box_draws_material_changed(d, entities[i]);
         }
 
         if (mark) {
-            box_draws_mark(world, d, it->entities[i],
+            box_draws_mark(world, d, entities[i],
                 keyed ? BOX_DRAW_SHADING | BOX_DRAW_KEY : BOX_DRAW_SHADING);
         }
     }
 
 done:
     return;
+}
+
+void box_draws_materials_table_changed(
+    ecs_world_t *world,
+    box_render_draws_t *d,
+    ecs_entity_t component,
+    const ecs_table_t *table,
+    const ecs_entity_t *entities,
+    int32_t count)
+{
+    box_materials_table_change(world, d, component, table, entities, count, true);
+}
+
+/** Follow an added or removed material component on its owner, or on a base that propagates
+ * it to the entities that inherit it, which the default source of the term matches; a set or
+ * a write is found by the watch of the component in the extract.
+ *
+ * @param it The iterator of the observer
+ */
+static void BoxMaterialsOnComponent(
+    ecs_iter_t *it)
+{
+    box_materials_table_change(it->world, it->ctx, it->event_id, it->table, it->entities,
+        it->count, false);
 }
 
 void box_draws_materials_observers(
@@ -1164,15 +1196,19 @@ void box_draws_materials_observers(
         bool keyed = box_materials_keyed(components[i]) || box_materials_slotted(components[i]) ||
             components[i] == ecs_id(WaterSpectrum);
         bool owned = components[i] == ecs_id(PlanarReflection);
+        ecs_flags64_t src = owned ? EcsSelf : EcsSelf | EcsUp;
+        char name[64];
         box_draws_observer(world, names[i], (ecs_observer_desc_t){
             .query.terms = {{
                 .id = components[i],
-                .src.id = owned ? EcsSelf : EcsSelf | EcsUp,
+                .src.id = src,
                 .trav = owned ? 0 : EcsIsA
             }},
             .query.flags = EcsQueryMatchPrefab,
-            .events = { EcsOnSet, EcsOnRemove, keyed ? EcsOnAdd : 0 } },
+            .events = { EcsOnRemove, keyed ? EcsOnAdd : 0 } },
             BoxMaterialsOnComponent);
+        ecs_os_snprintf(name, sizeof(name), "watch.%s", &names[i][7]);
+        box_draws_watch(world, name, components[i], BoxDrawWatchMaterial, 0);
     }
 }
 
