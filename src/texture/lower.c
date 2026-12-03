@@ -1,6 +1,7 @@
 /**
  * @file texture/lower.c
- * @brief Lowers a TextureGen to a compiled texture graph that the CPU evaluates on a worker.
+ * @brief Lowers the TextureGens of one field to a compiled texture graph that the CPU evaluates on
+ * a worker, the height field shared by the images derived from it.
  *
  * A layer without a weight is left out rather than multiplied by 0, and a weight of 1 is not
  * multiplied by, which keeps every sum the same in double precision: x + 0 and 1 * x are x.
@@ -243,13 +244,7 @@ static int32_t box_texture_lower_combine(
     return result;
 }
 
-/** Check the palette of a GenAlbedo TextureGen against the layers of its field.
- *
- * @param gen The TextureGen
- * @param field The TextureGen with the layers
- * @return Why the palette is invalid, freed with ecs_os_free, NULL when it is valid
- */
-static char* box_texture_lower_check(
+char* box_texture_gen_check(
     const TextureGen *gen,
     const TextureGen *field)
 {
@@ -274,82 +269,89 @@ done:
     return result;
 }
 
+/** Append the albedo of a TextureGen: a TexRamp of the height, tinted by a TexPalette with the
+ * tones of its palette layer, which takes one tone per palette color when it has none.
+ *
+ * @param b The build
+ * @param gen The GenAlbedo TextureGen
+ * @param field The TextureGen with the layers
+ * @param height The height field
+ * @param patterns The pattern node of each layer of field
+ * @return Index of the node of the albedo
+ */
+static int32_t box_texture_lower_albedo(
+    box_texture_graph_build_t *b,
+    const TextureGen *gen,
+    const TextureGen *field,
+    int32_t height,
+    const int32_t *patterns)
+{
+    int32_t palette_count = ecs_vec_count(&gen->palette), result = -1;
+    if (ecs_vec_count(&gen->colors) || !palette_count) {
+        result = box_texture_lower_node(b, ecs_id(TexRamp), &(TexRamp){ .keys = gen->colors },
+            height);
+    }
+
+    if (palette_count) {
+        const TextureGenLayer *layer = ecs_vec_get_t(&field->layers, TextureGenLayer,
+            gen->palette_layer);
+        int32_t tones = box_texture_lower_tones(layer->tones);
+        int32_t pattern = patterns[gen->palette_layer];
+        if (!tones) {
+            tones = box_texture_lower_tones(palette_count);
+            pattern = box_texture_lower_pattern(b, layer, field->seed, tones);
+        }
+
+        int32_t inputs[BOX_TEXTURE_NODE_INPUTS] = {
+            result, box_texture_lower_split(b, pattern, ChannelB), -1, -1
+        };
+        result = box_texture_graph_make_node(b, ecs_id(TexPalette), &(TexPalette){
+            .color_value = { 1, 1, 1, 1 }, .tones = tones, .colors = gen->palette }, inputs);
+    }
+
+    return result;
+}
+
 box_texture_graph_t* box_texture_gen_lower(
     ecs_world_t *world,
     box_textures_t *t,
-    const TextureGen *gen,
     const TextureGen *field,
+    const TextureGen *const *gens,
+    int32_t count,
+    int32_t *outputs,
     char **error)
 {
     const TextureGenLayer *layers = ecs_vec_first_t(&field->layers, TextureGenLayer);
-    int32_t count = ecs_vec_count(&field->layers), l, sum = -1, palette_pattern = -1;
-    int32_t palette_count = gen->output == GenAlbedo ? ecs_vec_count(&gen->palette) : 0;
-    int32_t palette_tones = 0;
-    TextureGraph graph = { .width = field->width, .height = field->height };
-    box_texture_graph_t *result = NULL;
-    box_texture_graph_build_t *b;
-    *error = box_texture_lower_check(gen, field);
-    if (*error) {
-        goto done;
-    }
-
-    b = box_texture_graph_make(world, t);
-    for (l = 0; l < count; l ++) {
-        int32_t tones = box_texture_lower_tones(layers[l].tones), pattern;
-        if (palette_count && l == gen->palette_layer && !tones) {
-            tones = box_texture_lower_tones(palette_count);
-        }
-
-        int32_t value = box_texture_lower_layer(b, &layers[l], field->seed, tones, &pattern);
-        if (palette_count && l == gen->palette_layer) {
-            palette_pattern = pattern;
-            palette_tones = tones;
-        }
-
+    int32_t layer_count = ecs_vec_count(&field->layers), l, i, sum = -1;
+    int32_t *patterns = ecs_os_malloc_n(int32_t, layer_count > 0 ? layer_count : 1);
+    box_texture_graph_build_t *b = box_texture_graph_make(world, t);
+    for (l = 0; l < layer_count; l ++) {
+        int32_t value = box_texture_lower_layer(b, &layers[l], field->seed,
+            box_texture_lower_tones(layers[l].tones), &patterns[l]);
         sum = box_texture_lower_combine(b, layers[l].op, sum, value);
     }
 
     int32_t height = box_texture_lower_node(b, ecs_id(TexRescale), &(TexRescale){0}, sum);
-    if (gen->output == GenAlbedo) {
-        int32_t color = -1;
-        graph.format = GraphColor;
-        if (ecs_vec_count(&gen->colors) || !palette_count) {
-            color = box_texture_lower_node(b, ecs_id(TexRamp), &(TexRamp){
-                .keys = gen->colors }, height);
+    for (i = 0; i < count; i ++) {
+        if (gens[i]->output == GenAlbedo) {
+            outputs[i] = box_texture_lower_albedo(b, gens[i], field, height, patterns);
+        } else if (gens[i]->output == GenNormal) {
+            outputs[i] = box_texture_lower_node(b, ecs_id(TexNormal),
+                &(TexNormal){ .strength = gens[i]->strength }, height);
+        } else {
+            outputs[i] = height;
         }
-
-        if (palette_count) {
-            int32_t inputs[BOX_TEXTURE_NODE_INPUTS] = {
-                color, box_texture_lower_split(b, palette_pattern, ChannelB), -1, -1
-            };
-            box_texture_graph_make_node(b, ecs_id(TexPalette), &(TexPalette){
-                .color_value = { 1, 1, 1, 1 }, .tones = palette_tones,
-                .colors = gen->palette }, inputs);
-        }
-    } else if (gen->output == GenNormal) {
-        graph.format = GraphLinear;
-        box_texture_lower_node(b, ecs_id(TexNormal), &(TexNormal){ .strength = gen->strength },
-            height);
-    } else {
-        graph.format = GraphSingle;
     }
 
-    result = box_texture_graph_make_end(b, &graph, error);
-done:
-    return result;
+    ecs_os_free(patterns);
+
+    return box_texture_graph_make_end(b, &(TextureGraph){
+        .width = field->width, .height = field->height }, error);
 }
 
 void box_texture_generate(
     box_texture_job_t *job)
 {
-    const box_texture_graph_t *graph = job->graph;
-    box_texture_cpu_output_t output = {
-        .node = graph->node_count - 1,
-        .format = graph->format
-    };
-    job->error = box_texture_graph_cpu_eval(graph, job->steps, &output, 1);
-    job->pixels = output.pixels;
-    job->width = graph->width;
-    job->height = graph->height;
-    job->single_channel = graph->format == GraphSingle;
+    job->error = box_texture_graph_cpu_eval(job->graph, job->steps, job->outputs,
+        job->output_count);
 }

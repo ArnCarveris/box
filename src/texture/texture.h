@@ -33,6 +33,8 @@ typedef struct box_texture_t {
                              *   changed under the same handle */
     bool sent;              /**< The current backend has the image under handle */
     bool queued;            /**< The entity is in the list of textures to send */
+    uint32_t request;       /**< Serial of the newest load of the entity: an image of a
+                             *   generation for an older one is dropped */
     struct box_texture_graph_t *graph; /**< Last graph its TextureGraph compiled to, NULL
                              *   before the first build that succeeded */
     ecs_vec_t reached;      /**< ecs_entity_t, the entities the last build of its TextureGraph
@@ -346,9 +348,16 @@ void box_texture_gen_kinds_register(
 typedef struct box_texture_job_t {
     ecs_entity_t entity;        /**< Texture entity */
     char *path;                 /**< Image file */
-    box_texture_graph_t *graph; /**< Graph a TextureGen lowered to, evaluated on the CPU
-                                 *   instead of decoding a file, NULL for a decode; owned */
+    box_texture_graph_t *graph; /**< Graph TextureGens of one field lowered to, evaluated on
+                                 *   the CPU instead of decoding a file, NULL for a decode;
+                                 *   owned */
     struct box_texture_cpu_step_t *steps; /**< CPU function of each node of graph, owned */
+    int32_t output_count;       /**< Images of graph, one per texture entity in entities */
+    struct box_texture_cpu_output_t *outputs; /**< The node of each image of graph, receives
+                                 *   its pixels, owned */
+    ecs_entity_t *entities;     /**< Texture entity of each image of graph, owned */
+    uint32_t *requests;         /**< box_texture_t.request of each of those entities when the
+                                 *   job was made, owned */
     box_job_file_t file;        /**< The file the decode found */
     int32_t request_width;      /**< Requested width, 0 for the source width */
     int32_t request_height;     /**< Requested height, 0 for the source height */
@@ -361,7 +370,8 @@ typedef struct box_texture_job_t {
                                  *   one, NULL on failure */
     int32_t width;              /**< Width of the result */
     int32_t height;             /**< Height of the result */
-    char *error;                /**< Why the decode failed, NULL on success */
+    char *error;                /**< Why the decode or the evaluation failed, NULL on
+                                 *   success */
 } box_texture_job_t;
 
 /** Create what the decodes of every world share, once per process on the main thread.
@@ -420,32 +430,48 @@ float* box_texture_decode_float(
     char **file,
     box_file_stamp_t *stamp);
 
-/** Evaluate the graph of a job that a TextureGen lowered to on a worker thread: RGBA8 pixels
+/** Evaluate the graph of a job that TextureGens lowered to on a worker thread: RGBA8 pixels
  * for GenAlbedo and GenNormal, R8 pixels for GenHeight.
  *
- * @param job The job, receives the pixels or the error
+ * @param job The job, its outputs receive the pixels, or it receives the error
  */
 void box_texture_generate(
     box_texture_job_t *job);
 
-/** Lower a TextureGen to a compiled graph the CPU evaluates: per layer the pattern node with its
- * value, id and tone weighted, combined by the op of the layer from 0, a TexRescale of the sum,
- * and for GenAlbedo a TexRamp of it, tinted by a TexPalette, or for GenNormal a TexNormal.
+/** Check a TextureGen against the layers of its field before it is lowered.
+ *
+ * @param gen The TextureGen
+ * @param field The TextureGen with the layers, gen or its source
+ * @return Why it cannot be lowered, freed with ecs_os_free, NULL when it can
+ */
+char* box_texture_gen_check(
+    const TextureGen *gen,
+    const TextureGen *field);
+
+/** Lower the TextureGens of one field to a compiled graph the CPU evaluates: per layer the
+ * pattern node with its value, id and tone weighted, combined by the op of the layer from 0, and
+ * a TexRescale of the sum, the height field they share. Per TextureGen its output: the height,
+ * a TexRamp of it tinted by a TexPalette for GenAlbedo, or a TexNormal of it for GenNormal.
  *
  * The graph gives the bytes the layers, ramp, palette and normal map of TextureGen describe.
  *
  * @param world The world
  * @param t The registry
- * @param gen The TextureGen of the texture
- * @param field The TextureGen with the layers, gen or its source
+ * @param field The TextureGen with the layers
+ * @param gens The TextureGens whose layers are those of field, checked by
+ * box_texture_gen_check
+ * @param count Number of TextureGens
+ * @param outputs Receives the node of the image of each TextureGen
  * @param error Receives why it cannot be lowered, freed with ecs_os_free, NULL on success
  * @return The compiled graph, owned by the caller, NULL on failure
  */
 box_texture_graph_t* box_texture_gen_lower(
     ecs_world_t *world,
     box_textures_t *t,
-    const TextureGen *gen,
     const TextureGen *field,
+    const TextureGen *const *gens,
+    int32_t count,
+    int32_t *outputs,
     char **error);
 
 /** Fill the raw value, id and tone of one layer, before its amount, for every pixel.
@@ -467,6 +493,18 @@ void box_texture_gen_pattern(
     float *value,
     float *id,
     int32_t *tone);
+
+/** Drop the load in flight of a texture: the completion of its decode is skipped and a
+ * generation for it made before keeps its image.
+ *
+ * @param world The world or a stage
+ * @param t The registry
+ * @param e The texture entity
+ */
+void box_texture_cancel(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t e);
 
 /** Get the registry entry of a texture entity.
  *
