@@ -314,7 +314,8 @@ static float ore_work_glow(
  * never in a blackout of a consumer. A blinking light blinks blink times the work rate a second
  * of play and snaps to its level; a steady one eases toward it at OreLampConfig.work_light_rate.
  *
- * Its emission and point light are only written when they change.
+ * Its point light is written in place, which the render sees by change detection; its emission
+ * is set when it changes, which overrides one it inherits.
  *
  * @param it Iterator over the work lights, with OreClock, the work rate of their building and
  * OreLampConfig, while playing
@@ -324,7 +325,7 @@ static void OreWorkLights(
 {
     OreWorkLight *light = ecs_field(it, OreWorkLight, 0);
     const Emissive *em = ecs_field(it, Emissive, 1);
-    const PointLight *pl = ecs_field(it, PointLight, 2);
+    PointLight *pl = ecs_field(it, PointLight, 2);
     const OreClock *clock = ecs_field(it, OreClock, 3);
     const OreWorkRate *rate = ecs_field(it, OreWorkRate, 4);
     ecs_entity_t owner = ecs_field_src(it, 4), e;
@@ -333,7 +334,6 @@ static void OreWorkLights(
     float mul = rate->value, phase, want, strength, glow;
     bool starved = rate->starved, running = mul > 0, lit;
     const Emissive *cur;
-    PointLight next;
     int32_t i;
     for (i = 0; i < it->count; i ++) {
         e = it->entities[i];
@@ -368,11 +368,7 @@ static void OreWorkLights(
 
         if (pl) {
             glow = ore_work_glow(it->world, &light[i], owner);
-            if (pl[i].intensity != glow) {
-                next = pl[i];
-                next.intensity = glow;
-                ecs_set_ptr(it->stage, e, PointLight, &next);
-            }
+            pl[i].intensity = glow;
         }
     }
 }
@@ -471,7 +467,7 @@ void ore_building_fx_import(
             { .id = ecs_id(OreWorkLight), .src.id = EcsSelf, .inout = EcsInOut },
             { .id = ecs_id(Emissive), .src.id = EcsSelf | EcsUp, .trav = EcsIsA,
               .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsIn,
+            { .id = ecs_id(PointLight), .src.id = EcsSelf, .inout = EcsInOut,
               .oper = EcsOptional },
             { .id = ecs_id(OreClock), .src.id = ecs_id(OreClock), .inout = EcsIn },
             { .id = ecs_id(OreWorkRate), .src.id = EcsUp, .trav = EcsChildOf, .inout = EcsIn },

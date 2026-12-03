@@ -297,12 +297,9 @@ static void BunnyDrift(
     const BunnyGame *g = ecs_field(it, BunnyGame, 0);
     const Bunny *bunny = ecs_get(it->world, g->player, Bunny);
     float drift = bunny ? -bunny->speed : 0.0f;
-    const ParticleForces *f = ecs_get(it->world, g->effect_drift, ParticleForces);
-    if (f->drift[0] != drift) {
-        ParticleForces forces = *f;
-        forces.drift[0] = drift;
-        ecs_set_ptr(it->stage, g->effect_drift, ParticleForces, &forces);
-    }
+    ParticleForces *f = ecs_get_mut(it->world, g->effect_drift, ParticleForces);
+    f->drift[0] = drift;
+    ecs_modified(it->stage, g->effect_drift, ParticleForces);
 }
 
 /** Jump, or double jump in the air, while playing and below BunnyConfig.max_jumps jumps.
