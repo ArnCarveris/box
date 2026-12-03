@@ -103,7 +103,8 @@ static void box_spatial_scene_free(
     ecs_os_free(s);
 }
 
-box_spatial_t* box_spatial_new(void)
+box_spatial_t* box_spatial_new(
+    const ecs_world_t *world)
 {
     box_spatial_t *index = ecs_os_calloc_t(box_spatial_t);
     index->root = box_spatial_scene_new(0);
@@ -113,7 +114,7 @@ box_spatial_t* box_spatial_new(void)
     ecs_vec_init_t(NULL, &index->walk, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &index->leaves, box_bvh_leaf_t, 0);
     ecs_vec_init_t(NULL, &index->empty, ecs_entity_t, 0);
-    box_spatial_movers_init(index);
+    box_spatial_movers_init(index, box_transform_movers(world));
 
     return index;
 }

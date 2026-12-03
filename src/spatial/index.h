@@ -65,12 +65,12 @@ typedef struct box_spatial_member_t {
     bool disabled;       /**< The shape is disabled, queries skip it */
 } box_spatial_member_t;
 
-/** An entity that owns DynamicTransform, one leaf of the dynamic tree over the shapes under it
- * that are not under another mover, which places the dynamic UI elements that follow it */
+/** The spatial state of a mover of the mover registry (box_transform_movers_t), an entity that
+ * owns DynamicTransform: one leaf of the dynamic tree over the shapes under it that are not
+ * under another mover, which places the dynamic UI elements that follow it */
 typedef struct box_spatial_mover_t {
-    ecs_entity_t entity; /**< The mover, 0 when the slot is free */
+    ecs_entity_t entity; /**< The mover, 0 when the index holds no reference to it */
     ecs_entity_t frame;  /**< The mover or its nearest ancestor with a Position, 0 for none */
-    ecs_ref_t pose_ref;  /**< WorldTransform of frame */
     ecs_entity_t scene;  /**< Scene of the leaf */
     int32_t item;        /**< Item of the leaf in its scene, -1 when it has none */
     ecs_vec_t members;   /**< box_spatial_member_t, the shapes under the mover */
@@ -79,14 +79,14 @@ typedef struct box_spatial_mover_t {
     int32_t live;        /**< Members that did not leave */
     vec3 min;            /**< Minimum corner of the bounds of the members in the frame */
     vec3 max;            /**< Maximum corner of the bounds of the members in the frame */
-    WorldTransform pose; /**< World transform of frame the leaf was placed with */
+    WorldTransform pose; /**< Pose of the mover in the registry the leaf was placed with */
     box_bvh_t tree;      /**< Members by index over their bounds in the frame, when built */
     bool built;          /**< The tree holds the members as of the last refit */
     bool dirty;          /**< The members or their place in the frame changed */
     bool full;           /**< Every member is bounded again in the next refit */
     bool left;           /**< A member left since the last refit */
+    bool posed;          /**< The mover is in the posed list of the index */
     ecs_vec_t touched;   /**< ecs_entity_t, roots of subtrees whose members are bounded again */
-    int32_t next;        /**< Next free slot when the slot is free */
 } box_spatial_mover_t;
 
 /** The index of one scene */
@@ -117,11 +117,14 @@ typedef struct box_spatial_t {
     ecs_vec_t walk;            /**< ecs_entity_t, stack of a subtree walk */
     ecs_vec_t leaves;          /**< box_bvh_leaf_t, scratch of a build */
     ecs_vec_t empty;           /**< ecs_entity_t, scenes that lost their last entity */
-    ecs_vec_t movers;          /**< box_spatial_mover_t by slot */
-    ecs_map_t mover_of;        /**< Mover entity to its slot */
+    ecs_vec_t movers;          /**< box_spatial_mover_t by slot, the index of the mover in the
+                                *   mover registry */
+    box_transform_movers_t *registry; /**< The mover registry of the world */
+    int32_t mover_watch;       /**< Reader of the moved list of the registry */
+    int32_t live_movers;       /**< Movers the index holds a reference to */
+    ecs_vec_t posed;           /**< int32_t, movers the registry moved since the last place */
     ecs_vec_t changed;         /**< int32_t, movers whose members changed */
     ecs_vec_t found;           /**< int32_t, scratch of box_spatial_expand_box */
-    int32_t free_mover;        /**< First free mover slot, -1 when there is none */
     box_spatial_stats_t stats; /**< Counters of the last update */
     uint32_t frame;            /**< Updates so far, which tell the frames between bounds */
     bool stale;                /**< Leaves may lag behind the entities since the last update */
@@ -195,9 +198,11 @@ box_spatial_item_t* box_spatial_item(
 
 /** Create an empty index.
  *
+ * @param world The world, whose mover registry keys the movers
  * @return The index
  */
-box_spatial_t* box_spatial_new(void);
+box_spatial_t* box_spatial_new(
+    const ecs_world_t *world);
 
 /** Free an index with the index of every scene.
  *
@@ -326,9 +331,11 @@ int32_t box_spatial_mover_slot(
 /** Set up the movers of an index.
  *
  * @param index The index
+ * @param registry The mover registry of the world
  */
 void box_spatial_movers_init(
-    box_spatial_t *index);
+    box_spatial_t *index,
+    box_transform_movers_t *registry);
 
 /** Free the movers of an index.
  *
@@ -339,6 +346,7 @@ void box_spatial_movers_fini(
 
 /** Put a shape under its mover, or give it new local bounds when it is there.
  *
+ * @param world The world
  * @param index The index
  * @param p The proxy of the shape
  * @param e The shape
@@ -350,6 +358,7 @@ void box_spatial_movers_fini(
  * @param disabled The shape is disabled
  */
 void box_spatial_mover_join(
+    const ecs_world_t *world,
     box_spatial_t *index,
     SpatialProxy *p,
     ecs_entity_t e,
@@ -362,12 +371,14 @@ void box_spatial_mover_join(
 
 /** Make a dynamic UI element follow its mover, which places it again when it moves.
  *
+ * @param world The world
  * @param index The index
  * @param p The proxy of the UI element
  * @param e The UI element
  * @param mover The mover entity
  */
 void box_spatial_mover_follow(
+    const ecs_world_t *world,
     box_spatial_t *index,
     SpatialProxy *p,
     ecs_entity_t e,
@@ -428,7 +439,14 @@ void box_spatial_movers_refit(
     ecs_world_t *world,
     box_spatial_t *index);
 
-/** Move the leaves of the movers whose world transform changed and place their followers.
+/** Take the movers the mover registry moved since the last call into the posed list.
+ *
+ * @param index The index
+ */
+void box_spatial_movers_drain(
+    box_spatial_t *index);
+
+/** Move the leaves of the movers the mover registry moved and place their followers.
  *
  * @param world The world
  * @param index The index

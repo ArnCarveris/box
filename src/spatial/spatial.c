@@ -220,7 +220,7 @@ static void BoxSpatialOnLocal(
 {
     box_spatial_t *index = it->ctx;
     int32_t i;
-    if (!ecs_is_fini(it->world) && ecs_map_count(&index->mover_of) &&
+    if (!ecs_is_fini(it->world) && index->live_movers &&
         box_transform_dynamic(it->world, it->table))
     {
         for (i = 0; i < it->count; i ++) {
@@ -527,7 +527,7 @@ static void box_spatial_refresh(
     }
 
     if (member_of) {
-        box_spatial_mover_join(index, p, e, member_of, l_min, l_max, solid, owner,
+        box_spatial_mover_join(world, index, p, e, member_of, l_min, l_max, solid, owner,
             ecs_has_id(world, e, EcsDisabled));
         index->stats.updated ++;
         goto done;
@@ -561,7 +561,7 @@ static void box_spatial_refresh(
 
     index->stats.updated += indexed;
     if (follow && p->follow < 0) {
-        box_spatial_mover_follow(index, p, e, follow);
+        box_spatial_mover_follow(world, index, p, e, follow);
     }
 done:
     return;
@@ -659,6 +659,7 @@ static void box_spatial_process(
     index->stats.visited = 0;
     index->frame ++;
     index->stale = true;
+    box_spatial_movers_drain(index);
     if (ecs_vec_count(&index->rescoped) || ecs_vec_count(&index->dirty) ||
         ecs_vec_count(&index->changed) || ecs_vec_count(&index->empty))
     {
@@ -910,7 +911,7 @@ void BoxSpatialImport(
 
     box_spatial_layout_init(world);
 
-    box_spatial_t *index = box_spatial_new();
+    box_spatial_t *index = box_spatial_new(world);
     ECS_COMPONENT_DEFINE(world, SpatialProxy);
     ecs_set_hooks(world, SpatialProxy, {
         .ctor = box_spatial_proxy_ctor,
