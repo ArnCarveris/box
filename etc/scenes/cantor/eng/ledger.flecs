@@ -1,5 +1,6 @@
 using flecs.script
 using flecs.script.math
+using box.types
 using box.transform
 using box.geometry
 using box.material
@@ -76,7 +77,7 @@ template CircuitBank {
 
 template ModuleControls {
   const m = eng.selected
-  const md = MODULES[m]
+  const md = ship.modules[m]
   const mode = eng.mode[m]
   const online = mode == Online
   const stop_word = md.radiator ? "STOW" : "SHUT DOWN"
@@ -87,11 +88,11 @@ template ModuleControls {
   }
 
   power {
-    Position: {md.radiator ? -66 : -214, 0, 0}
+    Position: {md.mount == Wall ? -66 : -214, 0, 0}
     ModuleSwitch: {room: m, label: online ? stop_word : start_word, tint: online ? PEARL : MINT}
   }
 
-  if !md.radiator {
+  if md.mount == Bay {
     vent {
       Position: {-66, 0, 0}
       VentButton: {room: m, label: mode == Venting ? "SEAL" : "VENT", tint: CORAL,
@@ -138,8 +139,6 @@ template Notice {
   }
 }
 
-export const LAYER_TAB_W: f32 = 120
-
 template DeckTitle {
   title {
     Label: {text: "CANTOR", size: 24}
@@ -148,6 +147,26 @@ template DeckTitle {
   subtitle {
     Label: {text: "ENGINEERING  DECK PLAN  MK IV", y: -26, size: 10, color: LILAC}
   }
+}
+
+export const TAB_W: f32 = 132
+export const TAB_H: f32 = 28
+export const TAB_CUT: f32 = 7
+export const TAB_GAP: f32 = 3
+export const TAB_TAIL: f32 = 48
+
+fn tab_points() -> vec2[] {
+  const hw = TAB_W / 2
+  const hh = TAB_H / 2
+  const pts: vec2[] = [{-hw, -hh}, {-hw, hh - TAB_CUT}, {-hw + TAB_CUT, hh}, {hw - TAB_CUT, hh},
+    {hw, hh - TAB_CUT}, {hw, -hh}]
+  pts
+}
+
+fn tab_edge() -> Path2D {
+  const pts = tab_points()
+  const p: Path2D = {start: pts[0], segments: pts[1..pts.count()].map((q) -> { line_to(q) })}
+  p
 }
 
 template LayerTab : Pressable {
@@ -163,29 +182,68 @@ template LayerTab : Pressable {
   const spec = LAYERS[layer]
   const on = eng.layer == layer
 
-  Rect: {LAYER_TAB_W, 24}
-  Rgb: on ? FACE : DEEP
-  Border: {width: 1, radius: 12, color: with_alpha(on ? spec.tint : LILAC, on || hover ? 230 : 70)}
-  Transition: [Rgb: {duration: 0.25, timing_function: EaseOut},
-    Border: {duration: 0.25, timing_function: EaseOut}]
+  body_path {
+    Path2D: fill_path(tab_points())
+  }
+
+  edge_path {
+    Path2D: tab_edge()
+  }
+
+  Polygon2D: {path: body_path}
+  Rgb: on ? GROUND : (hover ? FACE : DEEP)
+  Transition: [Rgb: {duration: 0.2, timing_function: EaseOut}]
+
+  edge {
+    Position: {0, 0, 0.2}
+    Polygon2D: {path: edge_path, width: 1}
+    Rgb: on ? spec.tint : (hover ? LILAC : DUSK)
+    Transition: [Rgb: {duration: 0.2, timing_function: EaseOut}]
+    PickThrough
+  }
+
+  seam {
+    Position: {0, 1 - TAB_H / 2, 0.3}
+    Rect: {TAB_W - 2, 4}
+    Rgb: GROUND
+    Opacity: {on ? 1 : 0}
+    PickThrough
+  }
+
+  accent {
+    Position: {0, TAB_H / 2 - 2.5, 0.3}
+    Rect: {TAB_W - 2 * TAB_CUT - 6, 2}
+    Rgb: spec.tint
+    Opacity: {on ? 1 : 0}
+    Transition: [Opacity: {duration: 0.2, timing_function: EaseOut}]
+    PickThrough
+  }
 
   swatch {
-    Position: {14 - LAYER_TAB_W / 2, 0, 0.5}
+    Position: {16 - TAB_W / 2, -1, 0.4}
     Circle: {radius: 3.5}
     Rgb: on ? spec.tint : DUSK
-    Transition: [Rgb: {duration: 0.25}]
+    Transition: [Rgb: {duration: 0.2}]
     PickThrough
   }
 
   word {
-    Label: {text: spec.name, x: 26 - LAYER_TAB_W / 2, y: 0, size: 8.5, color: on ? PEARL : LILAC}
+    Label: {text: spec.name, x: 28 - TAB_W / 2, y: -1, size: 9,
+      color: on ? PEARL : (hover ? PEARL : LILAC)}
   }
 }
 
 template LayerTabs {
+  const span = LAYERS.count() * (TAB_W + TAB_GAP) - TAB_GAP
+
+  baseline {
+    Seg: {x1: 0, y1: -TAB_H / 2, x2: span + TAB_TAIL, y2: -TAB_H / 2, width: 1, color: DUSK,
+      z: 0.1}
+  }
+
   for (k, spec) in LAYERS {
     "tab_{k}" {
-      Position: {LAYER_TAB_W / 2 + k * (LAYER_TAB_W + 8), 0, 0}
+      Position: {TAB_W / 2 + k * (TAB_W + TAB_GAP), 0, 0.2}
       LayerTab: {layer: k}
     }
   }

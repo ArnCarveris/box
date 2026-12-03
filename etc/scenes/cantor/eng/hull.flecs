@@ -10,7 +10,6 @@ using box.layout
 using box.transition
 using box.animation
 using box.curve
-using box.particle
 
 export const HOOP_T: f32[] = [0.25, 0.45, 0.65, 0.85]
 export const BRIDGE_WINDOWS: f32[] = [-60, -38, 48, 70]
@@ -19,13 +18,17 @@ export const HULL_PLATE: Rgb[] = [{36, 17, 46}, {43, 21, 55}]
 export const DECK_FLOOR: Rgb = {30, 14, 39}
 export const CARGO_DOOR: Rgb = {40, 20, 51}
 
+fn hull_outline(mods: ModuleSpec[]) -> vec2[] {
+  with_bumps(HULL.outer, HULL.wall, wall_bumps(HULL.outer, HULL.wall, true, mods),
+    wall_bumps(HULL.outer, HULL.wall, false, mods))
+}
+
 fn bell_ys() -> f32[] {
-  const md = MODULES[Room.Engines]
   const step = (GRID.cell_h + GRID.gap) / 2
   mut ys: f32[] = []
 
-  for i in 0..2 * md.rows - 1 {
-    ys.push(md.y + (md.rows - 1 - i) * step)
+  for i in 0..2 * GRID.rows - 1 {
+    ys.push(GRID.row_y[0] - i * step)
   }
 
   ys
@@ -34,8 +37,8 @@ fn bell_ys() -> f32[] {
 fn wall_module(c: i32, dir: f32) -> i32 {
   mut found = -1
 
-  for (m, md) in MODULES {
-    if md.col == c && on_wall(md, dir > 0) {
+  for (m, md) in ship.modules {
+    if md.mount == Bay && md.col == c && on_wall(md, dir > 0) {
       found = m
     }
   }
@@ -46,20 +49,13 @@ fn wall_module(c: i32, dir: f32) -> i32 {
 fn wall_fitting(f: Fitting, dir: f32) -> i32 {
   mut found = -1
 
-  for (m, md) in MODULES {
-    if found < 0 && md.fitting == f && on_wall(md, dir > 0) && !spans_rows(m) {
+  for (m, md) in ship.modules {
+    if found < 0 && md.fitting == f && on_wall(md, dir > 0) {
       found = m
     }
   }
 
   found
-}
-
-fn plume_emitter(seed: i32, rate: f32) -> Emitter {
-  const em: Emitter = {max: 900, rate: rate, shape: EmitterBox, extents: {BELL_EXIT - 8, 1, 0},
-    direction: {0, 1, 0}, spread: 5, speed: {150, 230}, lifetime: {0.28, 0.5}, size: {9, 16},
-    opacity: {0.55, 0.9}, color: {255, 214, 170}, seed: seed}
-  em
 }
 
 fn glow_color(heat: f32) -> Rgb {
@@ -144,9 +140,7 @@ template Blinker {
 }
 
 template Bell {
-  prop seed: i32 = 1
-
-  const thrust = eng.thrust / 100.0
+  const heat = eng.heat[Room.Engines] / 40.0
 
   shape_fill {
     Path2D: bell_path(0, true)
@@ -167,7 +161,7 @@ template Bell {
   glow {
     Position: {0, 0, 0.02}
     Polygon2D: {path: shape_glow}
-    Rgb: glow_color(thrust)
+    Rgb: glow_color(heat)
     Transition: [Rgb: {duration: 1.4, timing_function: EaseInOut}]
     PickThrough
   }
@@ -202,31 +196,10 @@ template Bell {
     Border: {width: 1.2, color: with_alpha(LILAC, 255)}
     PickThrough
   }
-
-  haze {
-    Position: {-BELL_L - 70, 0, 0.5}
-    Quad: {132, BELL_EXIT * 2 + 10}
-    Rgb: PEARL
-    Distortion: {strength: 0.0045 * thrust, scale: 14, speed: 3}
-    PickThrough
-  }
-
-  plume {
-    Position: {-BELL_L + 2, 0, 0.3}
-    Rotation: {0, 0, PI / 2}
-    Emitter: plume_emitter(seed, floor(thrust * 40) * 10)
-    Appearance: {blend: Additive}
-    Curves: {
-      size: {kind: CurveCatmullRom, keys: [{0, 0.6}, {0.5, 1.3}, {1, 2.2}]},
-      opacity: {keys: [{0, 0}, {0.08, 1}, {0.6, 0.45}, {1, 0}]},
-      color: {keys: [{0, {255, 250, 235}}, {0.25, {255, 196, 150}}, {0.6, {255, 118, 96}},
-        {1, {120, 40, 60}}]}
-    }
-  }
 }
 
 template Chamber {
-  const thrust = eng.thrust / 100.0
+  const heat = eng.heat[Room.Engines] / 40.0
 
   Rect: {36, 24}
   Rgb: NIGHT
@@ -237,7 +210,7 @@ template Chamber {
     Position: {0, 0, 0.05}
     Rect: {26, 12}
     Border: {width: 0, radius: 4}
-    Rgb: mix(DEEP, PEACH, min(1, thrust * 1.3))
+    Rgb: mix(DEEP, PEACH, min(1, heat * 1.3))
     Transition: [Rgb: {duration: 1.4, timing_function: EaseInOut}]
     PickThrough
   }
@@ -275,8 +248,8 @@ template VentJet {
 template Vent {
   prop room: Room = Bridge
 
-  const md = MODULES[room]
-  const dir = spans_rows(room) ? 1 : facing(room)
+  const md = ship.modules[room]
+  const dir = facing(room)
   const edge = md.fitting == Armour || md.fitting == CargoDoors ? HULL.wall + 8 : HULL.wall
 
   Position: {md.x, dir * edge, 4}
@@ -300,7 +273,7 @@ template Vent {
 template RadiatorFins {
   prop room: Room = RadiatorPort
 
-  const md = MODULES[room]
+  const md = ship.modules[room]
   const dir = facing(room)
   const glow = clamp01((eng.temp[room] - SPACE_T) / 300)
   const tint = mix(DUSK, CORAL, glow)
@@ -311,7 +284,7 @@ template RadiatorFins {
       y: dir * (HULL.wall + SPONSON_H / 2), z: 0}
   }
 
-  for j in 0..23 {
+  for j in 0..floor((md.w - 12) / 6) {
     "fin_{j}" {
       const x = md.x - md.w / 2 + 9 + j * 6
       Seg: {x1: x, y1: dir * (HULL.wall + 8), x2: x, y2: dir * (HULL.wall + SPONSON_H - 8),
@@ -351,10 +324,6 @@ template HullPlating {
     }
   }
 
-  engine_hazard {
-    HazardStrip: {w: 52, h: 9, x: GRID.col_x[0], y: dir * HULL.bands[0]}
-  }
-
   for (w, wx) in BRIDGE_WINDOWS {
     "bridge_window_{w}" {
       Position: {GRID.col_x[last] + wx, dir * HULL.bands[last], 0.1}
@@ -390,7 +359,7 @@ template HullFixtures {
 
   if wing >= 0 {
     nav_wing {
-      Position: {MODULES[wing].x + MODULES[wing].w / 2, dir * (HULL.wall + SPONSON_H), 0}
+      Position: {ship.modules[wing].x + ship.modules[wing].w / 2, dir * (HULL.wall + SPONSON_H), 0}
       Blinker: {color: dir > 0 ? CORAL : MINT, phase: 0.9}
     }
   }
@@ -399,7 +368,7 @@ template HullFixtures {
 template HullFitting {
   prop room: Room = Reactor
 
-  const md = MODULES[room]
+  const md = ship.modules[room]
   const dir = facing(room)
   const lit = eng.live[room]
   const band = dir * HULL.bands[md.col]
@@ -475,7 +444,7 @@ template HullFitting {
       for g in 0..26 {
         "slat_{g}" {
           Seg: {x1: -64 + g * 5, y1: -4, x2: -64 + g * 5, y2: 4, width: 1.4,
-            color: lit ? BUSES[Bus.Oxygen].tint : DUSK, alpha: lit ? 0.6 : 0.5, z: 0.1}
+            color: lit ? BUSES[Bus.Air].tint : DUSK, alpha: lit ? 0.6 : 0.5, z: 0.1}
         }
       }
     }
@@ -519,8 +488,8 @@ template HullFitting {
 }
 
 template HullFittings {
-  for (m, md) in MODULES {
-    if md.fitting != Bare && md.fitting != Sponson {
+  for (m, md) in ship.modules {
+    if md.mount == Bay && md.fitting != Bare {
       "fitting_{m}" {
         HullFitting: {room: m}
       }
@@ -531,6 +500,10 @@ template HullFittings {
 template EmptyBay {
   prop w: f32 = 150
   prop h: f32 = 104
+  prop shown: bool = true
+
+  Opacity: {shown ? 1 : 0}
+  Transition: [Opacity: {duration: 0.3, timing_function: EaseInOut}]
 
   frame {
     Frame: {w: w, h: h, width: 1, color: DUSK, alpha: 110, radius: 3}
@@ -541,15 +514,58 @@ template EmptyBay {
   }
 }
 
+template BuildGhost {
+  const md = ship.modules[eng.lift]
+  const at = eng.lift_at
+  const cell = cell_at(at, GRID)
+  const valid = cell.col >= 0
+  const other = valid ? bay_room(ship.modules, cell.col, cell.row) : -1
+  const swap = other >= 0 && other != eng.lift
+  const tint = valid ? (swap ? PEACH : MINT) : CORAL
+  const word = valid ? (swap ? "SWAP WITH {ship.modules[other].name}" : "MOVE HERE") : "NO BAY"
+
+  if valid {
+    target {
+      Frame: {w: GRID.cell_w + 12, h: GRID.cell_h + 12, width: 1.5, color: tint, radius: 6,
+        x: GRID.col_x[cell.col], y: GRID.row_y[cell.row]}
+    }
+  }
+
+  plate {
+    Position: {at.x, at.y, 1.5}
+    Rect: {md.w, md.h}
+    Rgb: NIGHT
+    Border: {width: 1.5, radius: 4, color: with_alpha(tint, 255)}
+    PickThrough
+  }
+
+  name {
+    Label: {text: md.name, x: at.x, y: at.y + 7, size: 9, color: PEARL, align: Center, z: 3}
+  }
+
+  hint {
+    Label: {text: word, x: at.x, y: at.y - 9, size: 7, color: tint, align: Center, z: 3}
+  }
+}
+
+template BuildLayer {
+  if eng.lift >= 0 {
+    lifted {
+      BuildGhost
+    }
+  }
+}
+
 template Hull {
   const antenna_x = HULL.nose + PROW_D
+  const outline = hull_outline(ship.modules)
 
   outline_fill {
-    Path2D: fill_path(HULL.outline)
+    Path2D: fill_path(outline)
   }
 
   outline_stroke {
-    Path2D: stroke_path(HULL.outline)
+    Path2D: stroke_path(outline)
   }
 
   deck_fill {
@@ -669,11 +685,11 @@ template Hull {
 
     "bell_{i}" {
       Position: {HULL.stern - 6, by, 0.42}
-      Bell: {seed: i + 1}
+      Bell
     }
   }
 
-  for (m, md) in MODULES {
+  for (m, md) in ship.modules {
     if eng.mode[m] == Venting {
       "vent_{m}" {
         Vent: {room: m}
@@ -681,7 +697,7 @@ template Hull {
     }
   }
 
-  for (m, md) in MODULES {
+  for (m, md) in ship.modules {
     if md.fitting == Sponson {
       "fins_{m}" {
         Position: {0, 0, 0.6}

@@ -2,37 +2,37 @@ using box.types
 using box.material
 
 enum Room(
-  Bridge, Engineering, Reactor, Thrusters, Engines, Cargo, Quarters, LifeSupport, RadiatorPort,
-  RadiatorStbd, Shields, FoodProcessor
+  Bridge, Engineering, Reactor, Thrusters, Cargo, Quarters, Filtration, Atmosphere, Heater,
+  Shields, FoodProcessor, Engines, RadiatorPort, RadiatorStbd
 )
 
-enum Bus(Power, Oxygen, Heat, DirtyWater, Water, Carbon)
+enum Bus(Power, Heat, Air, Water, Carbon, Co2)
 
-enum BusKind(Grid, Air, Thermal, Pipe)
+enum BusKind(Grid, Duct, Thermal, Pipe)
 
-enum Layer(Electrical, Coolant, Habitat)
+enum Layer(Electrical, Coolant, Habitat, Build)
 
 enum Glyph(Diamond, Dot, Spike, Square, Bar, Hex)
 
-enum Flow(In, Out)
+enum Role(Use, Make, Treat)
 
 enum Side(Auto, West, East, North, South)
+
+enum Mount(Bay, Wall)
 
 enum Fitting(Bare, Armour, CargoDoors, Hatch, Intakes, Portholes, DockPort, Registry, Sponson)
 
 enum Mode(Online, Off, Tripped, Venting)
 
-enum Draw(Ship, Rcs, Main, Barrier, Jump)
-
 template BusSpec {
   prop name: string = ""
   prop tag: string = ""
-  prop short: string = ""
   prop tint: Rgb = {255, 255, 255}
   prop width: f32 = 1.6
   prop glyph: Glyph = Dot
   prop kind: BusKind = Pipe
   prop layer: Layer = Habitat
+  prop carrier: bool = false
 }
 
 template LayerSpec {
@@ -42,7 +42,9 @@ template LayerSpec {
 
 template PortSpec {
   prop bus: Bus = Power
-  prop flow: Flow = In
+  prop role: Role = Use
+  prop needs: i32 = -1
+  prop passive: bool = false
 }
 
 template GridSpec {
@@ -51,14 +53,16 @@ template GridSpec {
   prop cell_w: f32 = 150
   prop cell_h: f32 = 104
   prop gap: f32 = 64
+  prop bow_cut: f32 = 24
 }
 
 template ModuleSpec {
   prop name: string = ""
   prop icon: string = ""
+  prop mount: Mount = Bay
+  prop wall: Side = Auto
   prop col: i32 = 0
   prop row: i32 = 0
-  prop rows: i32 = 1
   prop w: f32 = 0
   prop h: f32 = 0
   prop x: f32 = 0
@@ -74,6 +78,7 @@ template ModuleSpec {
   prop heat_cap: f32 = 1
   prop leak: f32 = 0.006
   prop run_temp: f32 = 0
+  prop heat_out: f32 = 0
   prop trip: f32 = 100
   prop o2_use: f32 = 0.1
   prop draw: f32 = 0
@@ -86,30 +91,34 @@ template ModuleSpec {
 template Wire {
   prop id: i32 = 0
   prop a: Room = Bridge
+  prop pin_a: i32 = 0
+  prop side_a: Side = Auto
   prop b: Room = Bridge
+  prop pin_b: i32 = 0
+  prop side_b: Side = Auto
   prop bus: Bus = Power
   prop on: bool = true
-  prop side_a: Side = Auto
-  prop side_b: Side = Auto
 }
 
 template ShipSpec {
   prop grid: GridSpec = {}
   prop modules: ModuleSpec[] = []
-  prop wires: Wire[] = []
 }
 
 template GridPlan {
   prop cols: i32 = 1
   prop rows: i32 = 1
+  prop cell_w: f32 = 150
   prop cell_h: f32 = 104
   prop gap: f32 = 64
+  prop bow_cut: f32 = 24
   prop col_x: f32[] = []
-  prop col_w: f32[] = []
   prop row_y: f32[] = []
   prop lanes_h: f32[] = []
   prop lanes_v: f32[] = []
   prop top: f32 = 0
+  prop left: f32 = 0
+  prop right: f32 = 0
 }
 
 template Cell {
@@ -134,4 +143,30 @@ template Net {
   prop bus: Bus = Power
   prop number: i32 = 1
   prop on: bool = true
+}
+
+template RouteGraph {
+  prop xs: f32[] = []
+  prop ys: f32[] = []
+  prop step: i32[] = []
+  prop step_len: f32[] = []
+}
+
+template Run {
+  prop wire: i32 = 0
+  prop line: i32 = 0
+  prop lo: f32 = 0
+  prop hi: f32 = 0
+  prop fixed: bool = false
+  prop at: f32 = 0
+}
+
+template NetState {
+  prop live: bool[] = []
+  prop fed: bool[][] = []
+  prop warm: bool[] = []
+  prop clean: bool[] = []
+  prop flows: map(i32, i32) = []
+  prop warm_wires: i32[] = []
+  prop loops: i32[] = []
 }

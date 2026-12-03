@@ -132,7 +132,8 @@ template WireView {
   prop root: i32 = 0
   prop number: i32 = 1
 
-  const tint = BUSES[wire.bus].tint
+  const warm = eng.warm_wires.any((id) -> { id == wire.id })
+  const tint = warm ? mix(BUSES[wire.bus].tint, PEACH, 0.75) : BUSES[wire.bus].tint
   const flow = eng.flow.contains(wire.id) ? eng.flow[wire.id] : 0
   const hot = wire.bus == Heat
   const glow = hot ? HEAT_GLOW * min(1, eng.loop_heat[wire.a] / HEAT_FULL) : 0
@@ -181,7 +182,7 @@ template WireView {
   if flow != 0 && !dimmed {
     for k in 0..3 {
       "bead_{k}" {
-        Bead: {route: route, speed: flow * FLOW_STEP, offset: k / 3.0, heat: wire.bus == Heat}
+        Bead: {route: route, speed: flow * FLOW_STEP, offset: k / 3.0, heat: hot}
       }
     }
   }
@@ -198,15 +199,16 @@ template DraftSnap {
 
   const d = draft
   const to: Room = d.to
-  const target = MODULES[to]
+  const target = ship.modules[to]
   const tint = BUSES[d.bus].tint
-  const taken = wire_between(eng.wires, d.from, to, d.bus) >= 0
-  const preview: Wire = {id: -1, a: d.from, b: to, bus: d.bus, side_a: d.side, side_b: d.to_side}
-  const routes = wire_routes(layer_wires(eng.wires, eng.layer) + [preview])
-  const pts = routes[routes.count() - 1].pts
+  const taken = wire_between(eng.wires, d.from, d.pin, to, d.to_pin) >= 0
+  const preview: Wire = {id: -1, a: d.from, pin_a: d.pin, side_a: d.side, b: to, pin_b: d.to_pin,
+    side_b: d.to_side, bus: d.bus}
+  const pts = draft_route(preview, eng.layer).pts
   const tip = pts[pts.count() - 1]
   const color = taken ? CORAL : tint
-  const word_y = target.y + (spans_rows(to) ? 1 : facing(to)) * (target.h / 2 + 16)
+  const word_y = target.y + facing(to) * (target.h / 2 + 16)
+  const word = taken ? "ALREADY CONNECTED" : "CONNECT {pin_name(to, d.to_pin)} TO {target.name}"
 
   if !taken {
     for k in 1..pts.count() {
@@ -230,19 +232,18 @@ template DraftSnap {
   }
 
   word {
-    Label: {text: taken ? "ALREADY CONNECTED" : "CONNECT {BUSES[d.bus].name} TO {target.name}",
-      x: target.x, y: word_y, size: 8.5, color: color, align: Center, z: 2}
+    Label: {text: word, x: target.x, y: word_y, size: 8.5, color: color, align: Center, z: 2}
   }
 }
 
 template DraftLoose {
   prop from: Room = Bridge
-  prop bus: Bus = Power
+  prop pin: i32 = 0
   prop side: Side = Auto
 
-  const a = port_pos(from, bus, side)
+  const a = port_pos(from, pin, side)
   const b = eng.draft_at
-  const tint = BUSES[bus].tint
+  const tint = BUSES[pin_bus(from, pin)].tint
 
   leg_0 {
     Seg: {x1: a.x, y1: a.y, x2: b.x, y2: a.y, width: 1.6, color: tint}
@@ -262,7 +263,7 @@ template DraftLoose {
 
 template WireLayer {
   const ws = layer_wires(eng.wires, eng.layer)
-  const routes = wire_routes(ws)
+  const routes = wire_routes(ws, eng.layer)
   const roots = net_roots(ws)
 
   for (i, w) in ws {
@@ -291,7 +292,7 @@ template DraftLayer {
     }
   } else if d.active {
     loose {
-      DraftLoose: {from: d.from, bus: d.bus, side: d.side}
+      DraftLoose: {from: d.from, pin: d.pin, side: d.side}
     }
   }
 }

@@ -1,35 +1,20 @@
 using flecs.script.math
 using box.types
 
-export const OUTER_INSET: f32 = 16
+export const OUTER_INSET: f32 = 22
+export const HULL_GAP: f32 = 2 * OUTER_INSET
+export const ARMOUR: f32 = 16
+export const MOUNT_W: f32 = 120
+export const MOUNT_SPAN: f32 = 200
 
-fn cell_width(md: ModuleSpec, g: GridSpec) -> f32 {
-  md.w > 0 ? md.w : g.cell_w
-}
-
-fn column_widths(ship: ShipSpec) -> f32[] {
-  mut widths: f32[] = []
-
-  for c in 0..ship.grid.cols {
-    const here = ship.modules.filter((md) -> { md.col == c })
-    widths.push(here.count() > 0 ? here.map((md) -> { cell_width(md, ship.grid) }).max() :
-      ship.grid.cell_w)
-  }
-
-  widths
-}
-
-fn grid_plan(ship: ShipSpec) -> GridPlan {
-  const g = ship.grid
-  const widths = column_widths(ship)
+fn grid_plan(g: GridSpec) -> GridPlan {
   const pitch = g.cell_h + g.gap
+  const span = g.cols * g.cell_w + (g.cols - 1) * g.gap
   const last = g.cols - 1
   mut col_x: f32[] = []
-  mut left = -(widths.sum() + g.gap * last) / 2
 
-  for w in widths {
-    col_x.push(left + w / 2)
-    left += w + g.gap
+  for c in 0..g.cols {
+    col_x.push(g.cell_w / 2 - span / 2 + c * (g.cell_w + g.gap))
   }
 
   mut row_y: f32[] = []
@@ -46,38 +31,97 @@ fn grid_plan(ship: ShipSpec) -> GridPlan {
   }
 
   lanes_h.push(-top - OUTER_INSET)
-  mut lanes_v: f32[] = [col_x[0] - widths[0] / 2 - g.gap / 2]
+  mut lanes_v: f32[] = [-span / 2 - OUTER_INSET]
 
   for v in 1..g.cols {
-    lanes_v.push((col_x[v - 1] + widths[v - 1] / 2 + col_x[v] - widths[v] / 2) / 2)
+    lanes_v.push((col_x[v - 1] + col_x[v]) / 2)
   }
 
-  lanes_v.push(col_x[last] + widths[last] / 2 + g.gap / 2)
+  lanes_v.push(span / 2 + OUTER_INSET)
 
-  const plan: GridPlan = {cols: g.cols, rows: g.rows, cell_h: g.cell_h, gap: g.gap,
-    col_x: col_x, col_w: widths, row_y: row_y, lanes_h: lanes_h, lanes_v: lanes_v, top: top}
+  const plan: GridPlan = {cols: g.cols, rows: g.rows, cell_w: g.cell_w, cell_h: g.cell_h,
+    gap: g.gap, bow_cut: g.bow_cut, col_x: col_x, row_y: row_y, lanes_h: lanes_h,
+    lanes_v: lanes_v, top: top, left: -span / 2, right: span / 2}
   plan
 }
 
-fn placed(md: ModuleSpec, g: GridSpec, plan: GridPlan) -> ModuleSpec {
+fn bay_cut(c: i32, r: i32, plan: GridPlan) -> vec2 {
+  const bow = c == plan.cols - 1
+  const cut: vec2 = {bow && r == 0 ? plan.bow_cut : 0, bow && r == plan.rows - 1 ? plan.bow_cut : 0}
+  cut
+}
+
+fn placed(md: ModuleSpec, plan: GridPlan) -> ModuleSpec {
   mut out: ModuleSpec = md
-  out.x = plan.col_x[md.col]
-  out.y = plan.row_y[md.row] - (md.rows - 1) * (g.cell_h + g.gap) / 2
-  out.w = md.w > 0 ? md.w : plan.col_w[md.col]
-  out.h = md.h > 0 ? md.h : md.rows * g.cell_h + (md.rows - 1) * g.gap
+  const wall_y = plan.top + HULL_GAP + ARMOUR / 2
+
+  if md.mount == Bay {
+    const cut = bay_cut(md.col, md.row, plan)
+    out.x = plan.col_x[md.col]
+    out.y = plan.row_y[md.row]
+    out.w = plan.cell_w
+    out.h = plan.cell_h
+    out.cut_ne = cut.x
+    out.cut_se = cut.y
+  } else if md.wall == West {
+    out.x = plan.left - HULL_GAP - ARMOUR / 2
+    out.y = 0
+    out.w = ARMOUR
+    out.h = MOUNT_SPAN
+  } else {
+    out.x = plan.col_x[md.col]
+    out.y = md.wall == North ? wall_y : -wall_y
+    out.w = MOUNT_W
+    out.h = ARMOUR
+  }
+
   out
 }
 
-fn placed_modules(ship: ShipSpec, plan: GridPlan) -> ModuleSpec[] {
-  ship.modules.map((md) -> { placed(md, ship.grid, plan) })
+fn placed_modules(specs: ModuleSpec[], plan: GridPlan) -> ModuleSpec[] {
+  specs.map((md) -> { placed(md, plan) })
 }
 
-fn empty_cells(ship: ShipSpec) -> Cell[] {
+fn in_bay(md: ModuleSpec, c: i32, r: i32) -> bool {
+  md.mount == Bay && md.col == c && md.row == r
+}
+
+fn bay_room(mods: ModuleSpec[], c: i32, r: i32) -> i32 {
+  mut found = -1
+
+  for (m, md) in mods {
+    if in_bay(md, c, r) {
+      found = m
+    }
+  }
+
+  found
+}
+
+fn cell_at(p: vec2, plan: GridPlan) -> Cell {
+  mut out: Cell = {col: -1, row: -1}
+
+  for (c, x) in plan.col_x {
+    for (r, y) in plan.row_y {
+      const near_x = abs(p.x - x) <= (plan.cell_w + plan.gap) / 2
+      const near_y = abs(p.y - y) <= (plan.cell_h + plan.gap) / 2
+
+      if near_x && near_y {
+        out.col = c
+        out.row = r
+      }
+    }
+  }
+
+  out
+}
+
+fn empty_cells(mods: ModuleSpec[], plan: GridPlan) -> Cell[] {
   mut out: Cell[] = []
 
-  for r in 0..ship.grid.rows {
-    for c in 0..ship.grid.cols {
-      if !ship.modules.any((md) -> { md.col == c && r >= md.row && r < md.row + md.rows }) {
+  for r in 0..plan.rows {
+    for c in 0..plan.cols {
+      if !mods.any((md) -> { in_bay(md, c, r) }) {
         out.push({col: c, row: r})
       }
     }

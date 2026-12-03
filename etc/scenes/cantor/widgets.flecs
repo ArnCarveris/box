@@ -111,38 +111,6 @@ template PushButton : Pressable {
   }
 }
 
-template Chip {
-  prop text: string = ""
-  prop x: f32 = 0
-  prop y: f32 = 0
-  prop color: Rgb = MINT
-  prop filled: bool = false
-
-  const half = 100
-
-  Position: {x - half, y, 0.7}
-  Layout: {}
-  Item: {width: {mode: Fixed, value: 2 * half}, height: {mode: Fixed, value: 13}}
-  PickThrough
-
-  pill {
-    Layout: {padding: {0, 0, 6, 6}, v: Middle}
-    Item: {h: Right, v: Middle, height: {mode: Fixed, value: 13}}
-    Rect: {1, 1}
-    Rgb: filled ? color : NIGHT
-    Border: {width: 1, radius: 6.5, color: with_alpha(color, filled ? 255 : 160)}
-    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
-      Border: {duration: 0.3, timing_function: EaseOut}]
-    PickThrough
-
-    word {
-      Text: {value: text, size: 7}
-      Rgb: filled ? NIGHT : color
-      PickThrough
-    }
-  }
-}
-
 template Meter {
   prop x: f32 = 0
   prop y: f32 = 0

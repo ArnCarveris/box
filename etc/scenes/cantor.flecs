@@ -2,7 +2,6 @@ include cantor/theme
 include cantor/widgets
 include cantor/stage
 include cantor/ship
-include cantor/nav/chart
 include cantor/eng/types
 include cantor/eng/grid
 include cantor/eng/modules
@@ -20,14 +19,3 @@ include cantor/eng/hull
 include cantor/eng/dock
 include cantor/eng/ledger
 include cantor/eng/deck
-include cantor/nav/model
-include cantor/nav/flight
-include cantor/nav/sky
-include cantor/nav/lens
-include cantor/nav/craft
-include cantor/nav/bezel
-include cantor/nav/readout
-include cantor/nav/astrolabe
-include cantor/nav/console
-include cantor/nav/panels
-include cantor/nav/deck

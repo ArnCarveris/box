@@ -34,17 +34,8 @@ fn with_alpha(c: Rgb, a: u8) -> rgba {
   v
 }
 
-fn rad(deg: f32) -> f32 {
-  deg * PI / 180
-}
-
 fn clamp01(v: f32) -> f32 {
   max(0, min(1, v))
-}
-
-fn polar(r: f32, deg: f32) -> vec2 {
-  const p: vec2 = {r * cos(rad(deg)), r * sin(rad(deg))}
-  p
 }
 
 fn line_to(p: vec2) -> PathSegment2D {
@@ -90,21 +81,6 @@ template Label {
     Rgb: color
     PickThrough
   }
-}
-
-template ArcLabel {
-  prop text: string = ""
-  prop angle: f32 = 0
-  prop radius: f32 = 0
-  prop size: f32 = 11
-  prop color: Rgb = PEARL
-  prop flip: bool = false
-  prop z: f32 = 6
-
-  Position: {radius * cos(rad(angle)), radius * sin(rad(angle)), z}
-  Rotation: {0, 0, rad(angle - 90 + (flip ? 180 : 0))}
-  Text: {value: text, size: size, align: Center}
-  Rgb: color
 }
 
 template Frame {

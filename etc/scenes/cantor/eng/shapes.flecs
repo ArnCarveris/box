@@ -2,8 +2,6 @@ using flecs.script.math
 using box.types
 using box.geometry
 
-export const HULL_GAP: f32 = 32
-export const ARMOUR: f32 = 16
 export const PROW_D: f32 = 34
 export const SPONSON_H: f32 = 36
 export const BUMP: f32 = 8
@@ -21,7 +19,7 @@ template Plate {
 }
 
 template HullPlan {
-  prop outline: vec2[] = []
+  prop outer: vec2[] = []
   prop deck: vec2[] = []
   prop prow: vec2[] = []
   prop wall: f32 = 0
@@ -149,7 +147,7 @@ fn with_bumps(poly: vec2[], wall: f32, top: vec2[][], bottom: vec2[][]) -> vec2[
 }
 
 fn column_span(c: i32) -> vec2 {
-  const s: vec2 = {GRID.col_x[c] - GRID.col_w[c] / 2, GRID.col_x[c] + GRID.col_w[c] / 2}
+  const s: vec2 = {GRID.col_x[c] - GRID.cell_w / 2, GRID.col_x[c] + GRID.cell_w / 2}
   s
 }
 
@@ -167,77 +165,15 @@ fn column_edges() -> f32[] {
   edges
 }
 
-fn module_extent(md: ModuleSpec, upper: bool) -> f32 {
-  upper ? md.y + md.h / 2 : md.h / 2 - md.y
-}
-
-fn column_extent(c: i32, upper: bool) -> f32 {
-  mut e = GRID.top
-
-  for md in MODULES {
-    if md.col == c {
-      e = max(e, module_extent(md, upper))
-    }
-  }
-
-  e
-}
-
-fn column_cut(c: i32, upper: bool, bow: bool) -> f32 {
-  const e = column_extent(c, upper)
-  mut cut = 0.0
-
-  for md in MODULES {
-    if md.col == c && abs(module_extent(md, upper) - e) < 0.5 {
-      cut = upper ? (bow ? md.cut_ne : md.cut_nw) : (bow ? md.cut_se : md.cut_sw)
-    }
-  }
-
-  cut
-}
-
-fn profile(upper: bool) -> vec2[] {
-  const n = GRID.cols
-  mut pts: vec2[] = []
-
-  for i in 0..n {
-    const c = n - 1 - i
-    const e = column_extent(c, upper)
-    const span = column_span(c)
-    const bow_cut = column_cut(c, upper, true)
-    const stern_cut = column_cut(c, upper, false)
-
-    if c == n - 1 {
-      pts.push({span.y, e - bow_cut})
-
-      if bow_cut > 0 {
-        pts.push({span.y - bow_cut, e})
-      }
-    } else if e > column_extent(c + 1, upper) + 0.5 {
-      pts.push({span.y, column_extent(c + 1, upper)})
-      pts.push({span.y - bow_cut, e})
-    }
-
-    const next = c > 0 ? column_extent(c - 1, upper) : -1.0
-
-    if c == 0 || next < e - 0.5 {
-      if stern_cut > 0 {
-        pts.push({span.x + stern_cut, e})
-      }
-
-      pts.push({span.x, e - stern_cut})
-
-      if c > 0 && e - stern_cut > next + 0.5 {
-        pts.push({span.x, next})
-      }
-    }
-  }
-
+fn profile() -> vec2[] {
+  const e = GRID.top
+  const cut = GRID.bow_cut
+  const pts: vec2[] = [{GRID.right, e - cut}, {GRID.right - cut, e}, {GRID.left, e}]
   pts
 }
 
 fn core_polygon() -> vec2[] {
-  profile(true) + reversed(mirrored(profile(false)))
+  profile() + reversed(mirrored(profile()))
 }
 
 fn band_point(x: f32, y: f32) -> vec2 {
@@ -286,7 +222,8 @@ fn bumped(f: Fitting) -> bool {
 }
 
 fn on_wall(md: ModuleSpec, upper: bool) -> bool {
-  upper ? md.row == 0 : md.row + md.rows == GRID.rows
+  const row = upper ? 0 : GRID.rows - 1
+  md.mount == Wall ? (upper && md.wall == North) || (!upper && md.wall == South) : md.row == row
 }
 
 fn bump(md: ModuleSpec, wall: f32, lo: f32, hi: f32) -> vec2[] {
@@ -304,69 +241,38 @@ fn bump(md: ModuleSpec, wall: f32, lo: f32, hi: f32) -> vec2[] {
   pts
 }
 
-fn wall_bumps(outer: vec2[], wall: f32, upper: bool) -> vec2[][] {
+fn wall_bumps(outer: vec2[], wall: f32, upper: bool, mods: ModuleSpec[]) -> vec2[][] {
   const xs = band_xs(outer, upper ? wall : -wall)
-  const mods = MODULES.filter((md) -> { on_wall(md, upper) && bumped(md.fitting) })
-  mods.sort((md) -> { md.x }).map((md) -> { bump(md, wall, xs.min(), xs.max()) })
-}
-
-fn band_levels() -> f32[] {
-  mut levels: f32[] = []
-
-  for c in 0..GRID.cols {
-    const e = column_extent(c, true)
-
-    if !levels.any((l) -> { abs(l - e) < 0.01 }) {
-      levels.push(e)
-    }
-  }
-
-  levels
+  const fitted = mods.filter((md) -> { on_wall(md, upper) && bumped(md.fitting) })
+  fitted.sort((md) -> { md.x }).map((md) -> { bump(md, wall, xs.min(), xs.max()) })
 }
 
 fn hull_plan() -> HullPlan {
-  const last = GRID.cols - 1
   const core = core_polygon()
   const deck = offset_polygon(core, HULL_GAP)
   const outer = offset_polygon(core, HULL_GAP + ARMOUR)
   const wall = GRID.top + HULL_GAP + ARMOUR
-  const stern_x = column_span(0).x - HULL_GAP
-  const bow_x = column_span(last).y + HULL_GAP
+  const stern_x = GRID.left - HULL_GAP
+  const bow_x = GRID.right + HULL_GAP
   const nose = bow_x + ARMOUR
   const upper = deck.filter((p) -> { p.y > 0 })
-  const stern_y = column_extent(0, true) + HULL_GAP
-  const bow_y = column_extent(last, true) + HULL_GAP
-  const edges = column_edges()
-  const spans = column_spans()
-  mut plates: Plate[] = []
-  mut seams: vec2[] = []
-
-  for level in band_levels() {
-    plates = plates + band_plates(upper, level + HULL_GAP, edges, spans)
-    seams = seams + band_seams(upper, level + HULL_GAP, edges)
-  }
-
-  const stern_side = upper.filter((p) -> { abs(p.x - stern_x) < 0.01 })
-  const bow_side = upper.filter((p) -> { abs(p.x - bow_x) < 0.01 })
-  const stern_top = stern_side.sort((p) -> { -p.y })[0]
-  const stern_first = upper.filter((p) -> { abs(p.y - stern_y) < 0.01 }).sort((p) -> { p.x })[0]
-  const bow_last = upper.filter((p) -> { abs(p.y - bow_y) < 0.01 }).sort((p) -> { -p.x })[0]
-  const bow_top = bow_side.sort((p) -> { -p.y })[0]
+  const level = GRID.top + HULL_GAP
+  const stern_top = upper.filter((p) -> { abs(p.x - stern_x) < 0.01 }).sort((p) -> { -p.y })[0]
+  const bow_last = upper.filter((p) -> { abs(p.y - level) < 0.01 }).sort((p) -> { -p.x })[0]
+  const bow_top = upper.filter((p) -> { abs(p.x - bow_x) < 0.01 }).sort((p) -> { -p.y })[0]
 
   const plan: HullPlan = {
-    outline: with_bumps(outer, wall, wall_bumps(outer, wall, true),
-      wall_bumps(outer, wall, false)),
+    outer: outer,
     deck: deck,
     prow: [{nose, GRID.top * PROW_HI}, {nose + PROW_D, GRID.top * PROW_LO},
       {nose + PROW_D, -GRID.top * PROW_LO}, {nose, -GRID.top * PROW_HI}],
     wall: wall,
     stern: stern_x - ARMOUR,
     nose: nose,
-    bands: GRID.col_x.map((c, x) -> { column_extent(c, true) + HULL_GAP + ARMOUR / 2 }),
-    plates: plates,
-    seams: seams,
-    rcs_stern: {(stern_top.x + stern_first.x - ARMOUR) / 2, (stern_top.y + stern_first.y +
-      ARMOUR) / 2},
+    bands: GRID.col_x.map((c, x) -> { GRID.top + HULL_GAP + ARMOUR / 2 }),
+    plates: band_plates(upper, level, column_edges(), column_spans()),
+    seams: band_seams(upper, level, column_edges()),
+    rcs_stern: {stern_top.x - ARMOUR / 2, stern_top.y + ARMOUR / 2},
     rcs_bow: {(bow_last.x + bow_top.x + ARMOUR) / 2, (bow_last.y + bow_top.y + ARMOUR) / 2},
     bow_facet: [bow_last, bow_top]
   }

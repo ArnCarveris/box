@@ -7,55 +7,56 @@ export const FOOD_START: i32 = 70
 template Draft {
   prop active: bool = false
   prop from: Room = Bridge
-  prop bus: Bus = Power
+  prop pin: i32 = 0
   prop side: Side = Auto
+  prop bus: Bus = Power
   prop to: i32 = -1
+  prop to_pin: i32 = -1
   prop to_side: Side = Auto
 }
 
 eng {
-  export mut wires: Wire[] = start_wires(CANTOR.wires)
-  export mut next_wire: i32 = CANTOR.wires.count() + 1
+  export mut wires: Wire[] = []
+  export mut next_wire: i32 = 1
   export mut layer: Layer = Electrical
-  export mut mode: Mode[] = MODULES.map((m) -> { m.start_on ? Mode.Online : Mode.Off })
-  export mut live: bool[] = MODULES.map((m) -> { m.start_on })
-  export mut fed: bool[][] = BUSES.map((b) -> { MODULES.map((m) -> { false }) })
-  export mut temp: i32[] = MODULES.map((m) -> { round(m.start_temp) })
-  export mut air: i32[] = MODULES.map((m, md) -> { has_port(m, Oxygen) ? 100 : 0 })
+  export mut mode: Mode[] = ship.modules.map((m) -> { m.start_on ? Mode.Online : Mode.Off })
+  export mut live: bool[] = ship.modules.map((m) -> { m.start_on })
+  export mut fed: bool[][] = ship.modules.map((m) -> { m.ports.map((p) -> { false }) })
+  export mut warm: bool[] = ship.modules.map((m) -> { false })
+  export mut warm_wires: i32[] = []
+  export mut temp: i32[] = ship.modules.map((m) -> { round(m.start_temp) })
+  export mut air: i32[] = ship.modules.map((m, md) -> { has_port(m, Air) ? 100 : 0 })
   export mut flow: map(i32, i32) = []
   export mut selected: Room = Reactor
   export mut load: i32 = 0
   export mut demand: i32 = 0
   export mut supply: i32 = 100
-  export mut draws: i32[] = [0, 0, 0, 0, 0]
-  export mut heat: i32[] = MODULES.map((m) -> { 0 })
-  export mut loop_heat: i32[] = MODULES.map((m) -> { 0 })
+  export mut heat: i32[] = ship.modules.map((m) -> { 0 })
+  export mut loop_heat: i32[] = ship.modules.map((m) -> { 0 })
   export mut food: i32 = FOOD_START
   export mut shield: i32 = 0
-  export mut spool: i32 = 0
-  export mut thrust: i32 = 0
   export mut draft: Draft = {}
   export mut draft_at: vec2 = {0, 0}
   export mut notice: string = ""
   export mut notice_id: i32 = 0
   export mut focus_net: i32 = -1
   export mut focus_room: i32 = -1
-  export mut pending_hits: f32 = 0
-  export mut pending_heat: f32[] = MODULES.map((m) -> { 0 })
-  export mut spool_spent: bool = false
+  export mut lift: i32 = -1
+  export mut lift_at: vec2 = {0, 0}
 }
 
 event EngSwitch(room: Room)
 event EngVent(room: Room)
 event EngToggle(wire: i32)
 event EngCut(wire: i32)
-event EngUnplug(room: Room, bus: Bus, side: Side)
+event EngUnplug(room: Room, pin: i32, side: Side)
 event EngConnect
+event EngMove(room: Room, col: i32, row: i32)
 event EngPax
 event EngCargo
 
 fn has_breaker(bus: Bus) -> bool {
-  BUSES[bus].kind == Grid || BUSES[bus].kind == Air
+  BUSES[bus].kind == Grid || BUSES[bus].kind == Duct
 }
 
 fn notify(text: string) {
@@ -64,21 +65,23 @@ fn notify(text: string) {
 }
 
 fn module_draw(m: Room) -> f32 {
-  const md = MODULES[m]
+  const md = ship.modules[m]
   const on = eng.live[m]
 
   match m {
-    Engines: on ? (ship.cruise ? 16 : 4 + 0.34 * ship.throttle) : 0
-    Thrusters: on ? 2 + 4 * (abs(ship.rcs[0]) + abs(ship.rcs[1]) + abs(ship.rcs[2])) : 0
     Shields: on ? (eng.shield < 100 ? 30 : 16) : 0
     _: on ? md.draw : 0
   }
 }
 
+fn pin_name(m: Room, pin: i32) -> string {
+  BUSES[ship.modules[m].ports[pin].bus].name
+}
+
 async {
   while true {
     const e = await EngSwitch
-    const md = MODULES[e.room]
+    const md = ship.modules[e.room]
     const mode = eng.mode[e.room]
 
     if mode == Online {
@@ -96,12 +99,12 @@ async {
 async {
   while true {
     const e = await EngVent
-    const md = MODULES[e.room]
+    const md = ship.modules[e.room]
 
     if eng.mode[e.room] == Venting {
       eng.mode[e.room] = Off
       notify("{md.name} SEALED")
-    } else if !md.radiator {
+    } else if md.mount == Bay {
       eng.mode[e.room] = Venting
       notify("{md.name} VENTING TO SPACE")
     }
@@ -133,7 +136,7 @@ async {
     if i >= 0 {
       const w = eng.wires[i]
       eng.wires = without_wire(eng.wires, e.wire)
-      notify("{BUSES[w.bus].name} CUT  {MODULES[w.a].name} TO {MODULES[w.b].name}")
+      notify("{BUSES[w.bus].name} CUT  {ship.modules[w.a].name} TO {ship.modules[w.b].name}")
     }
   }
 }
@@ -142,9 +145,9 @@ async {
   while true {
     const e = await EngUnplug
 
-    if port_wires(eng.wires, e.room, e.bus, e.side) > 0 {
-      eng.wires = without_port(eng.wires, e.room, e.bus, e.side)
-      notify("{BUSES[e.bus].name} DISCONNECTED  {MODULES[e.room].name}")
+    if port_wires(eng.wires, e.room, e.pin, e.side) > 0 {
+      eng.wires = without_port(eng.wires, e.room, e.pin, e.side)
+      notify("{pin_name(e.room, e.pin)} DISCONNECTED  {ship.modules[e.room].name}")
     }
   }
 }
@@ -153,20 +156,48 @@ async {
   while true {
     await EngConnect
     const d = eng.draft
-    const over = module_at(eng.draft_at)
+    const over = module_at(eng.draft_at, eng.layer)
     eng.draft = {}
 
-    if d.to < 0 && over != d.from && port_wires(eng.wires, d.from, d.bus, d.side) > 0 {
-      eng.wires = without_port(eng.wires, d.from, d.bus, d.side)
-      notify("{BUSES[d.bus].name} DISCONNECTED  {MODULES[d.from].name}")
-    } else if d.to >= 0 && wire_between(eng.wires, d.from, d.to, d.bus) >= 0 {
-      const pair = "{MODULES[d.from].name} AND {MODULES[d.to].name}"
+    if d.to < 0 && over != d.from && port_wires(eng.wires, d.from, d.pin, d.side) > 0 {
+      eng.wires = without_port(eng.wires, d.from, d.pin, d.side)
+      notify("{pin_name(d.from, d.pin)} DISCONNECTED  {ship.modules[d.from].name}")
+    } else if d.to >= 0 && wire_between(eng.wires, d.from, d.pin, d.to, d.to_pin) >= 0 {
+      const pair = "{ship.modules[d.from].name} AND {ship.modules[d.to].name}"
       notify("{pair} ALREADY SHARE {BUSES[d.bus].name}")
     } else if d.to >= 0 {
-      eng.wires = with_wire(eng.wires, {id: eng.next_wire, a: d.from, b: d.to, bus: d.bus,
-        side_a: d.side, side_b: d.to_side})
+      eng.wires = with_wire(eng.wires, {id: eng.next_wire, a: d.from, pin_a: d.pin,
+        side_a: d.side, b: d.to, pin_b: d.to_pin, side_b: d.to_side, bus: d.bus})
       eng.next_wire += 1
-      notify("{BUSES[d.bus].name} LAID  {MODULES[d.from].name} TO {MODULES[d.to].name}")
+      const ends = "{ship.modules[d.from].name} TO {ship.modules[d.to].name}"
+      notify("{BUSES[d.bus].name} LAID  {ends}")
+    }
+  }
+}
+
+fn moved_to(md: ModuleSpec, c: i32, r: i32) -> ModuleSpec {
+  mut out: ModuleSpec = md
+  out.col = c
+  out.row = r
+  placed(out, GRID)
+}
+
+async {
+  while true {
+    const e = await EngMove
+    const md = ship.modules[e.room]
+    const other = bay_room(ship.modules, e.col, e.row)
+
+    if e.col >= 0 && other != e.room {
+      mut mods: ModuleSpec[] = ship.modules
+
+      if other >= 0 {
+        mods[other] = moved_to(mods[other], md.col, md.row)
+      }
+
+      mods[e.room] = moved_to(md, e.col, e.row)
+      ship.modules = mods
+      notify(other >= 0 ? "{md.name} SWAPPED WITH {mods[other].name}" : "{md.name} MOVED")
     }
   }
 }
@@ -193,17 +224,32 @@ async {
   }
 }
 
-async {
-  while true {
-    const e = await ShieldHit
-    eng.pending_hits += e.energy
+fn release_clamps() {
+  const torn = ship.pax || ship.cargo_link
+
+  if ship.pax {
+    eng.mode[Room.Quarters] = Venting
   }
+
+  if ship.cargo_link {
+    eng.mode[Room.Cargo] = Venting
+  }
+
+  ship.clamped = false
+  ship.pax = false
+  ship.cargo_link = false
+  notify(torn ? "CLAMPS RELEASED  DOCK LINKS TORN OFF" : "CLAMPS RELEASED")
 }
 
 async {
   while true {
-    const e = await JumpFired
-    eng.spool_spent = true
-    eng.pending_heat[Room.Engines] += e.engine_heat
+    await Clamps
+
+    if ship.clamped {
+      release_clamps()
+    } else {
+      ship.clamped = true
+      notify("CLAMPED  {ship.berth}")
+    }
   }
 }

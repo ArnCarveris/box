@@ -118,8 +118,8 @@ template Telescope {
 }
 
 template Berth {
-  const bridge = MODULES[Room.Bridge]
-  const quarters = MODULES[Room.Quarters]
+  const bridge = ship.modules[Room.Bridge]
+  const quarters = ship.modules[Room.Quarters]
   const pier_y = HULL.wall + PIER_RISE
   const pier_l = min(quarters.x, bridge.x) - PIER_LEAD
   const pier_r = bridge.x + PIER_TAIL
@@ -225,7 +225,7 @@ template Dock {
   }
 
   cargo {
-    Position: {MODULES[Room.Cargo].x, -(HULL.wall + GANTRY_DROP), 0}
+    Position: {ship.modules[Room.Cargo].x, -(HULL.wall + GANTRY_DROP), 0}
     CargoGantry
   }
 }
