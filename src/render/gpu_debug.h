@@ -131,31 +131,21 @@ void box_gpu_debug_begin(
 bool box_gpu_debug_enabled(
     const box_render_view_t *v);
 
-/** Neighbor of an edge on the border of a mesh, in its edge adjacency */
-#define BOX_GPU_WIRE_NONE (0xFFFFFFFFu)
-
-/** Upload the edge adjacency of a mesh that can be wired (box_gpu_mesh_t.wireable) for its wire
- * draws (debug_wire.wgsl): per index, the off-edge vertex of the triangle across the edge opposite
- * that corner, or BOX_GPU_WIRE_NONE on a border, after a copy of the indices in the same buffer.
- *
- * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
- * vertices a face or a uv seam duplicates still join, in linear time.
- *
- * The backend keeps no CPU copy of a mesh, so it is built at the upload; the buffer has two
- * uint32_t per index, twice the size of the indices.
+/** Upload the edge adjacency of a mesh for its wire draws (debug_wire.wgsl) from a
+ * BOX_RENDER_MESH_EDGES create: its indices, then the neighbor of each, into one storage buffer
+ * of the mesh. Ignored for a mesh the backend does not have, one that cannot be wired
+ * (box_gpu_mesh_t.wireable) or one with another index count.
  *
  * @param gpu The backend
- * @param m The mesh, with its index count
- * @param vertices The vertices
- * @param vertex_count Number of vertices
- * @param indices The indices, three per triangle
+ * @param handle The mesh handle
+ * @param desc The description, followed by the indices and the neighbors; NULL to ignore
+ * @param size Bytes of the description and what follows it
  */
-void box_gpu_debug_mesh_adjacency(
+void box_gpu_debug_mesh_edges(
     box_gpu_t *gpu,
-    box_gpu_mesh_t *m,
-    const box_vertex_t *vertices,
-    uint32_t vertex_count,
-    const uint32_t *indices);
+    uint32_t handle,
+    const box_render_mesh_edges_t *desc,
+    uint32_t size);
 
 /** Release the group of the wire draws of a mesh and its edge adjacency, before the mesh.
  *

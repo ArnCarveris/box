@@ -601,6 +601,7 @@
                     "packet_copy",
                     "light_probes_warn_once",
                     "wire_packet_copy",
+                    "wire_edges_lazy",
                     "wire_only_no_occlusion",
                     "capture_copies_debug",
                     "overdraw_script",

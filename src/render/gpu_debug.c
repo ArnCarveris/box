@@ -719,7 +719,8 @@ static WGPUBindGroup box_gpu_debug_wire_group(
  * of the mesh too (wire_data_layout); a mesh without data has none.
  *
  * A mesh whose vertices exceed the storage buffer binding size of the device is not wired; it
- * logs one error.
+ * logs one error. A mesh without its edge adjacency (box_gpu_debug_mesh_edges) is not wired
+ * either.
  *
  * @param gpu The backend
  * @param m The mesh
@@ -732,7 +733,7 @@ static WGPUBindGroup box_gpu_debug_mesh_group(
     bool data)
 {
     WGPUBindGroup *group = data ? &m->wire_data : &m->wire;
-    if (*group || !m->wireable || (data && !m->data_size)) {
+    if (*group || !m->wireable || !m->adjacency || (data && !m->data_size)) {
         if (!m->wireable && !m->wire_reported) {
             ecs_err("mesh exceeds the storage buffer binding size, it is not wired");
             m->wire_reported = true;
@@ -767,6 +768,32 @@ static WGPUBindGroup box_gpu_debug_mesh_group(
     });
 done:
     return *group;
+}
+
+void box_gpu_debug_mesh_edges(
+    box_gpu_t *gpu,
+    uint32_t handle,
+    const box_render_mesh_edges_t *desc,
+    uint32_t size)
+{
+    box_gpu_mesh_t *m = ecs_map_get_deref(&gpu->meshes, box_gpu_mesh_t, handle);
+    uint64_t index_size = m ? (uint64_t)m->index_count * sizeof(uint32_t) : 0;
+    if (!desc || !m || !m->wireable || desc->index_count != m->index_count ||
+        size < sizeof(box_render_mesh_edges_t) + index_size * 2)
+    {
+        goto done;
+    }
+
+    BOX_GPU_RELEASE(m->wire, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(m->wire_data, wgpuBindGroupRelease);
+    BOX_GPU_RELEASE(m->adjacency, wgpuBufferRelease);
+    m->adjacency = wgpuDeviceCreateBuffer(gpu->device, &(WGPUBufferDescriptor){
+        .usage = WGPUBufferUsage_Storage | WGPUBufferUsage_CopyDst,
+        .size = index_size * 2
+    });
+    box_gpu_queue_write_buffer(gpu->queue, m->adjacency, 0, desc + 1, (size_t)index_size * 2);
+done:
+    return;
 }
 
 void box_gpu_debug_mesh_free(

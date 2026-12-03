@@ -869,6 +869,9 @@ typedef struct box_draw_walk_t {
                              *   none */
 } box_draw_walk_t;
 
+/** Value of a mesh in box_render_draws_t.meshes whose edge adjacency the backend received */
+#define BOX_DRAWS_MESH_EDGES (2)
+
 /** Main thread state of the instanced batches */
 typedef struct box_render_draws_t {
     ecs_query_t *dynamic_transform; /**< Shapes with DynamicTransform */
@@ -893,7 +896,9 @@ typedef struct box_render_draws_t {
                                  *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
     ecs_vec_t fade_links;       /**< box_draw_fade_link_t, ancestors of the subtree walks */
-    ecs_map_t meshes;           /**< Mesh handles the backend received */
+    ecs_map_t meshes;           /**< Mesh handles the backend received, to 1, or to
+                                 *   BOX_DRAWS_MESH_EDGES when it received their edge adjacency
+                                 *   too */
     ecs_vec_t released;         /**< uint32_t, meshes to release this frame */
     ecs_vec_t blended;          /**< int32_t, blended batches the frame draws */
     ecs_vec_t sorted;           /**< box_draw_sorted_t, blended instances of one view */

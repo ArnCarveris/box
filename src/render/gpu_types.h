@@ -284,8 +284,9 @@ typedef struct box_gpu_mesh_t {
     WGPUBindGroup wire_data;        /**< wire with the per vertex data, of the wire draws of
                                      *   vs_wind_data, NULL until the first one or without data */
     WGPUBuffer adjacency;           /**< Indices then edge adjacency of the wire draws, one
-                                     *   uint32_t each per index (box_gpu_debug_adjacency),
-                                     *   NULL when the mesh is not wireable */
+                                     *   uint32_t each per index (box_render_mesh_edges_t),
+                                     *   NULL until a view with a wireframe draws the mesh or
+                                     *   when it is not wireable */
     bool wireable;                  /**< The vertices and the adjacency fit in a storage buffer
                                      *   binding, so the mesh can be wired */
     bool wire_reported;             /**< The error of a mesh that is not wireable was logged */

@@ -597,6 +597,9 @@ static void box_gpu_render(
             gpu->mesh_serial ++;
             box_gpu_mesh_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_mesh_desc_t) ? data : NULL);
+        } else if (r->kind == BOX_RENDER_MESH_EDGES) {
+            box_gpu_debug_mesh_edges(gpu, r->handle,
+                r->size >= sizeof(box_render_mesh_edges_t) ? data : NULL, r->size);
         } else if (r->kind == BOX_RENDER_BUFFER) {
             box_gpu_buffer_apply(gpu, r->op, r->handle,
                 r->size >= sizeof(box_render_buffer_desc_t) ? data : NULL);

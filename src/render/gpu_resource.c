@@ -530,8 +530,6 @@ void box_gpu_mesh_apply(
             index_size + (uint64_t)desc->surface_asset_count * sizeof(vec4), (size_t)data_size);
     }
 
-    box_gpu_debug_mesh_adjacency(gpu, m, (const box_vertex_t*)vertices, desc->vertex_count,
-        (const uint32_t*)(vertices + vertex_size));
     ecs_map_insert_ptr(&gpu->meshes, handle, m);
     gpu->pending.meshes ++;
 done:

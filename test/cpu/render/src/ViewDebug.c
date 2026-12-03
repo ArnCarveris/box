@@ -263,6 +263,66 @@ void ViewDebug_wire_packet_copy(void) {
     box_render_null_free(null);
 }
 
+/** The edge adjacency of a mesh is sent once, in the first packet of a view with a wireframe
+ * that draws it: none while no view has a wireframe, the indices then a neighbor for every edge
+ * of the closed box, whose welded corners join its faces, and none in the next packet. */
+void ViewDebug_wire_edges_lazy(void) {
+    // debug/wireframe
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    ecs_entity_t camera = ecs_new(world);
+    ecs_set(world, camera, Position, {0, 0, 10});
+    ecs_set(world, camera, Camera, {.fov = 60, .near_ = 0.1f});
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Position, {0, 0, 0});
+    ecs_set(world, e, Box, {1, 1, 1});
+    ecs_entity_t view = ecs_new(world);
+    ecs_add(world, view, View);
+    ecs_get_mut(world, view, View)->camera = camera;
+    ecs_modified(world, view, View);
+    int32_t frame, i, k;
+    for (frame = 0; frame < 3; frame ++) {
+        if (frame == 1) {
+            ecs_get_mut(world, view, View)->debug.wireframe = WireframeOverlay;
+            ecs_modified(world, view, View);
+        }
+
+        ecs_progress(world, 0);
+        box_render_sync(world);
+        const box_render_packet_t *p = &null->last;
+        int32_t meshes = 0, edges = 0;
+        for (i = 0; i < ecs_vec_count(&p->resources); i ++) {
+            const box_render_resource_t *r = ecs_vec_get_t(
+                &p->resources, box_render_resource_t, i);
+            meshes += r->kind == BOX_RENDER_MESH && r->op == BOX_RENDER_CREATE;
+            if (r->kind != BOX_RENDER_MESH_EDGES) {
+                continue;
+            }
+
+            edges ++;
+            test_int(r->op, BOX_RENDER_CREATE);
+            const box_render_mesh_edges_t *desc = box_render_packet_data(p, r->data);
+            test_int(desc->index_count, 36);
+            test_uint(r->size, sizeof(box_render_mesh_edges_t) + 2 * 36 * sizeof(uint32_t));
+            const uint32_t *indices = (const uint32_t*)(desc + 1);
+            const uint32_t *neighbors = indices + desc->index_count;
+            for (k = 0; k < 36; k ++) {
+                test_assert(neighbors[k] != BOX_RENDER_EDGE_NONE);
+                test_assert(neighbors[k] < 24);
+            }
+        }
+
+        test_int(meshes, frame == 0);
+        test_int(edges, frame == 1);
+    }
+
+    ecs_fini(world);
+    box_render_null_free(null);
+}
+
 void ViewDebug_wire_only_no_occlusion(void) {
     // debug/wireframe
     ecs_world_t *world = ecs_init();

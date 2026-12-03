@@ -1724,6 +1724,7 @@ void box_draws_send(
     }
 
     box_draws_composes(p, d);
+    box_draws_edges_send(p, d, cache);
 
 done:
     d->stats.pages = 0;

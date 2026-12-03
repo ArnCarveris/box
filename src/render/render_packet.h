@@ -406,6 +406,8 @@ extern ECS_DECLARE(RenderSubmit);
 typedef enum box_render_resource_kind_t {
     BOX_RENDER_BUFFER,   /**< GPU buffer, the target of uploads */
     BOX_RENDER_MESH,     /**< Vertex and index data */
+    BOX_RENDER_MESH_EDGES, /**< Edge adjacency of the wire draws of the mesh of its handle,
+                           *   box_render_mesh_edges_t */
     BOX_RENDER_TEXTURE,  /**< Sampled texture */
     BOX_RENDER_TARGET,   /**< Surface or offscreen target that views render into */
     BOX_RENDER_SHADER,   /**< Shader module or pipeline */
@@ -824,6 +826,22 @@ typedef struct box_render_mesh_desc_t {
                              *   (box_mesh_t.data and data_upper) follow the surface assets,
                              *   uploaded as their own vertex stream; else 0 and none is bound */
 } box_render_mesh_desc_t;
+
+/** Neighbor of an edge on the border of a mesh, in its edge adjacency */
+#define BOX_RENDER_EDGE_NONE (0xFFFFFFFFu)
+
+/** Description of a BOX_RENDER_MESH_EDGES create: the edge adjacency of the mesh of its handle
+ * for the wire draws of the views with a wireframe (debug_wire.wgsl), followed by the indices of
+ * the mesh, then per index the vertex of the triangle across the edge opposite that corner, or
+ * BOX_RENDER_EDGE_NONE on a border.
+ *
+ * Edges are matched by the positions of their vertices, welded within a tiny distance, so the
+ * vertices a face or a uv seam duplicates still join. The main thread sends it once for a mesh
+ * a view with a wireframe draws, after the mesh; the backend releases it with the mesh.
+ */
+typedef struct box_render_mesh_edges_t {
+    uint32_t index_count;   /**< Indices of the mesh, then as many neighbors */
+} box_render_mesh_edges_t;
 
 /** Description of a BOX_RENDER_TEXTURE create, followed by its RGBA8 pixels row by row, or its
  * R8 pixels for a single channel texture.

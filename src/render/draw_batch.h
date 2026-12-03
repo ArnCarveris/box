@@ -369,6 +369,19 @@ bool box_draws_mesh_send(
     box_mesh_cache_t *cache,
     uint32_t handle);
 
+/** Send the edge adjacency of the meshes of the mesh batches of a packet that a view with a
+ * wireframe draws, once per mesh the backend has, for the wire draws of the view. Nothing is
+ * built while no view of the packet has a wireframe.
+ *
+ * @param p The packet, with its views and batches
+ * @param d The state
+ * @param cache The mesh cache
+ */
+void box_draws_edges_send(
+    box_render_packet_t *p,
+    box_render_draws_t *d,
+    box_mesh_cache_t *cache);
+
 /** Get the levels of detail the views of a packet draw with.
  *
  * @param p The packet
