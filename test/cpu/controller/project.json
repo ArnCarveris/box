@@ -204,6 +204,7 @@
                     "swim_speed",
                     "swim_climb_out",
                     "covered_water_dry",
+                    "shore_walks_dry",
                     "triangle_ramp",
                     "run"
                 ]

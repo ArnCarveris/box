@@ -89,3 +89,16 @@ ramp {
   }
   TriangleCollider
 }
+
+// A shore at x 120: ground 1 m above water that runs on under it, as the sea under an island,
+// with the sky open above
+shore_water {
+  Position: {120, -1, -5}
+  Box: {10, 2, 10}
+  Water: {}
+}
+
+shore {
+  Position: {120, 0.5, -5}
+  Box: {10, 1, 10}
+}

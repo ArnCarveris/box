@@ -365,6 +365,9 @@ static void box_first_person_crouch(
  * BOX_CONTROLLER_REACH in front of the body, step below the feet, as the quay in front of a
  * swimmer. The climb so carries the feet over the edge before the body walks on.
  *
+ * The caller starts the climb only from swimming: ground also stands there in front of a
+ * walker on it, and water may lie under the ground, as the sea under an island.
+ *
  * @param world The world
  * @param fp The controller
  * @param body The body
@@ -395,7 +398,8 @@ static bool box_first_person_climb_out(
 
 /** Take hold of a Climbable shape while Forward or Back is held and the body touches one.
  *
- * In the water, Forward also climbs the wall in front of the body, to climb out.
+ * Swimming, Forward also climbs the wall in front of the body, to climb out, and the climb goes
+ * on while the body climbs.
  * @param world The world
  * @param e The controlled entity
  * @param fp The controller, its climbing flag is written
@@ -418,6 +422,7 @@ static bool box_first_person_climb(
     box_controller_body_t body;
     box_controller_ladder_t ladder;
     bool result = false;
+    bool climbed = fp->climbing;
     if (fp->climbing && fp->velocity[1] > 0) {
         fp->velocity[1] = 0;
     }
@@ -432,7 +437,7 @@ static bool box_first_person_climb(
         fp->climbing = true;
         fp->grounded = false;
         result = feet.y >= ladder.top - BOX_FIRST_PERSON_CLIMB_TOP;
-    } else if (in->held[BoxFirstPersonForward] &&
+    } else if (in->held[BoxFirstPersonForward] && (fp->swimming || climbed) &&
         box_first_person_climb_out(world, fp, &body, &feet, yaw))
     {
         fp->climbing = true;

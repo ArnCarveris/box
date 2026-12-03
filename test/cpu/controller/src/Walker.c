@@ -292,6 +292,28 @@ void Walker_covered_water_dry(void) {
     ecs_fini(world);
 }
 
+void Walker_shore_walks_dry(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 120, 1 + WALKER_EYE, -1, 0);
+    walker_run(world, 30);
+    test_bool(walker_get(world, fp)->grounded, true);
+
+    /* Water under dry ground is not water to climb out of: Forward walks on, every frame */
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 90; i ++) {
+        walker_run(world, 1);
+        const FirstPersonController *c = walker_get(world, fp);
+        test_bool(c->climbing, false);
+        test_bool(c->grounded, true);
+        test_assert(fabsf(walker_feet(world, fp) - 1) < 0.01f);
+    }
+
+    test_assert(ecs_get(world, fp, Position)->z < -6);
+
+    ecs_fini(world);
+}
+
 void Walker_triangle_ramp(void) {
     // controllers/walker
     ecs_world_t *world = walker_world();
