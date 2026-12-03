@@ -12,7 +12,6 @@ using box.transition
 export const PORT_R: f32 = 6.5
 export const PORT_BIG: f32 = 1.75
 export const PORT_HOT: f32 = 1.95
-export const HOVER_KEYS: i32 = 64
 
 icons {
   power { Path: {path: BUSES[Bus.Power].icon, width: 48, height: 48} }
@@ -28,18 +27,12 @@ icons {
 export const BUS_ICON: entity[] = [icons.power, icons.heat, icons.air, icons.water, icons.carbon,
   icons.co2]
 
-fn room_key(room: Room, part: i32) -> i32 {
-  room * HOVER_KEYS + part
-}
-
 template RoomHover : Hoverable {
   prop room: Room = Bridge
-  prop key: i32 = 0
 
   async {
     while true {
       await on.enter(this)
-      eng.hover_key = key
 
       if eng.focus_room != room {
         eng.focus_room = room
@@ -47,15 +40,15 @@ template RoomHover : Hoverable {
 
       await on.leave(this)
 
-      if eng.hover_key == key {
-        eng.hover_key = -1
+      if eng.focus_room == room {
         eng.focus_room = -1
       }
     }
   }
 }
 
-template Port : RoomHover {
+template Port : Hoverable {
+  prop room: Room = Bridge
   prop pin: i32 = 0
   prop side: Side = Auto
 
@@ -127,11 +120,8 @@ template Port : RoomHover {
     Scale: {scale, scale, 1}
     Rgb: links > 0 ? mix(NIGHT, tint, 0.3) : NIGHT
     Border: {width: 1.4, color: with_alpha(tint, 255)}
-    BoxShadow: {blur: 14, spread: 1, color: with_alpha(tint, d.active && compatible && !source ?
-      150 : 0)}
     Transition: [Scale: {duration: 0.16, timing_function: EaseOut},
-      Rgb: {duration: 0.3, timing_function: EaseOut},
-      BoxShadow: {duration: 0.2, timing_function: EaseOut}]
+      Rgb: {duration: 0.3, timing_function: EaseOut}]
 
     icon {
       Position: {0, 0, 0.2}

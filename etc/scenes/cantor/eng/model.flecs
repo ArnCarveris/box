@@ -40,7 +40,6 @@ eng {
   export mut notice_id: i32 = 0
   export mut focus_net: i32 = -1
   export mut focus_room: i32 = -1
-  export mut hover_key: i32 = -1
   export mut lift: i32 = -1
   export mut lift_at: vec2 = {0, 0}
 }

@@ -341,7 +341,8 @@ template BuildCard {
   }
 }
 
-template ModuleButton : RoomHover {
+template ModuleButton : Hoverable {
+  prop room: Room = Bridge
   prop icon: entity = 0
   prop w: f32 = 50
   prop h: f32 = 50
@@ -417,14 +418,13 @@ template ModuleControls {
 
   power {
     Position: {-(bw + BUTTON_GAP) / 2, 0, 0}
-    SwitchButton: {room: room, key: room_key(room, 1), icon: icons.power_switch, w: bw, h: bh,
-      tint: switch_tint(room), lit: mode == Online}
+    SwitchButton: {room: room, icon: icons.power_switch, w: bw, h: bh, tint: switch_tint(room),
+      lit: mode == Online}
   }
 
   vent {
     Position: {(bw + BUTTON_GAP) / 2, 0, 0}
-    VentButton: {room: room, key: room_key(room, 2), icon: icons.vent, w: bw, h: bh, tint: CORAL,
-      lit: mode == Venting}
+    VentButton: {room: room, icon: icons.vent, w: bw, h: bh, tint: CORAL, lit: mode == Venting}
   }
 }
 
@@ -534,7 +534,7 @@ template Module : RoomHover {
         "port_{pin}_{s}" {
           const p = port_pos(room, pin, s)
           Position: {p.x - md.x, p.y - md.y, 10}
-          Port: {room: room, key: room_key(room, 8 + pin * 5 + s), pin: pin, side: s}
+          Port: {room: room, pin: pin, side: s}
         }
       }
     }
@@ -590,7 +590,7 @@ template WallMount : RoomHover {
 
     power {
       const along: vec2 = {upright ? 0 : -md.w / 4, upright ? md.h / 4 : 0}
-      SwitchButton: {room: room, key: room_key(room, 1), icon: icons.power_switch, w: md.w, h: md.h,
+      SwitchButton: {room: room, icon: icons.power_switch, w: md.w, h: md.h,
         tint: switch_tint(room), lit: eng.mode[room] == Online, at: along}
     }
   }
@@ -599,7 +599,7 @@ template WallMount : RoomHover {
     "port_{pin}" {
       const p = port_pos(room, pin, side)
       Position: {p.x - md.x, p.y - md.y, 10}
-      Port: {room: room, key: room_key(room, 8 + pin * 5 + side), pin: pin, side: side}
+      Port: {room: room, pin: pin, side: side}
     }
   }
 }

@@ -44,9 +44,9 @@ deck {
         Position: {md.x, md.y, 2}
 
         if md.mount == Bay {
-          Module: {room: m, key: room_key(m, 0)}
+          Module: {room: m}
         } else {
-          WallMount: {room: m, key: room_key(m, 0)}
+          WallMount: {room: m}
         }
       }
     }
