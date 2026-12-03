@@ -1,0 +1,232 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.layout
+using box.picking
+using box.transition
+
+template Hoverable {
+  mut hover = false
+
+  Interactive
+  Cursor: {CursorPointer}
+
+  async {
+    while true {
+      await on.enter(this)
+      hover = true
+      await on.leave(this)
+      hover = false
+    }
+  }
+}
+
+template Pressable : Hoverable {
+  mut held = false
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+      held = true
+      await on.release(this)
+      held = false
+    }
+  }
+}
+
+template Toggle : Pressable {
+  prop label: string = ""
+  prop note: string = ""
+  prop on: bool = false
+  prop tint: Rgb = MINT
+  prop ready: bool = true
+  prop warn: bool = false
+
+  const edge = warn ? CORAL : tint
+  const lit = on && ready
+  const edge_alpha = ready || warn ? (hover || on ? 255 : 170) : 70
+
+  Rect: {44, 20}
+  Rgb: lit ? mix(NIGHT, tint, 0.32) : NIGHT
+  Border: {width: hover ? 1.6 : 1, radius: 10, color: with_alpha(edge, edge_alpha)}
+  Transition: [Rgb: {duration: 0.25, timing_function: EaseOut},
+    Border: {duration: 0.2, timing_function: EaseOut}]
+
+  knob {
+    Position: {on ? 12 : -12, 0, 0.2}
+    Circle: {radius: 7}
+    Rgb: lit ? PEARL : (ready ? LILAC : DUSK)
+    Transition: [Position: {duration: 0.22, timing_function: EaseOut},
+      Rgb: {duration: 0.25, timing_function: EaseOut}]
+    PickThrough
+  }
+
+  if label != "" {
+    name {
+      Label: {text: label, x: 30, y: note != "" ? 5 : 0, size: 9,
+        color: ready ? (on ? PEARL : LILAC) : DUSK}
+    }
+  }
+
+  if note != "" {
+    detail {
+      Label: {text: note, x: 30, y: -8, size: 7, color: warn ? CORAL : (lit ? tint : DUSK)}
+    }
+  }
+}
+
+template PushButton : Pressable {
+  prop label: string = ""
+  prop tint: Rgb = PEARL
+  prop lit: bool = false
+  prop w: f32 = 132
+
+  Rect: {w, 30}
+  Rgb: lit ? mix(NIGHT, tint, 0.35) : (hover ? FACE : NIGHT)
+  Scale: {held ? 0.97 : 1, held ? 0.94 : 1, 1}
+  Border: {width: hover ? 1.6 : 1, radius: 4, color: with_alpha(tint, hover || lit ? 255 : 170)}
+  Transition: [Rgb: {duration: 0.25, timing_function: EaseOut},
+    Border: {duration: 0.15, timing_function: EaseOut},
+    Scale: {duration: 0.1, timing_function: EaseOut}]
+
+  edge {
+    Position: {-w / 2 + 3, 0, 0.1}
+    Rect: {2, 18}
+    Rgb: tint
+    Opacity: {lit ? 1 : 0.5}
+    Transition: [Opacity: {duration: 0.25}]
+    PickThrough
+  }
+
+  word {
+    Position: {0, 0, 0.2}
+    Text: {value: label, size: 9.5, align: Center}
+    Rgb: lit || hover ? PEARL : tint
+    Transition: [Rgb: {duration: 0.2}]
+    PickThrough
+  }
+}
+
+template Chip {
+  prop text: string = ""
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop color: Rgb = MINT
+  prop filled: bool = false
+
+  const half = 100
+
+  Position: {x - half, y, 0.7}
+  Layout: {}
+  Item: {width: {mode: Fixed, value: 2 * half}, height: {mode: Fixed, value: 13}}
+  PickThrough
+
+  pill {
+    Layout: {padding: {0, 0, 6, 6}, v: Middle}
+    Item: {h: Right, v: Middle, height: {mode: Fixed, value: 13}}
+    Rect: {1, 1}
+    Rgb: filled ? color : NIGHT
+    Border: {width: 1, radius: 6.5, color: with_alpha(color, filled ? 255 : 160)}
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+      Border: {duration: 0.3, timing_function: EaseOut}]
+    PickThrough
+
+    word {
+      Text: {value: text, size: 7}
+      Rgb: filled ? NIGHT : color
+      PickThrough
+    }
+  }
+}
+
+template Meter {
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop w: f32 = 60
+  prop value: f32 = 0
+  prop band_lo: f32 = -1
+  prop band_hi: f32 = -1
+  prop mark: f32 = -1
+  prop color: Rgb = MINT
+  prop dim: bool = false
+
+  Position: {x + w / 2, y, 0.6}
+  PickThrough
+
+  track {
+    Rect: {w, 4}
+    Rgb: DEEP
+    PickThrough
+  }
+
+  if band_lo >= 0 {
+    band {
+      Position: {(band_lo + band_hi) / 2 * w - w / 2, 0, 0.05}
+      Rect: {(band_hi - band_lo) * w, 4}
+      Rgb: DUSK
+      Opacity: {0.7}
+      PickThrough
+    }
+  }
+
+  fill {
+    Position: {-w / 2, 0, 0.1}
+    Scale: {clamp01(value), 1, 1}
+    Transition: [Scale: {duration: 0.25, timing_function: EaseOut}]
+    PickThrough
+
+    bar {
+      Position: {w / 2, 0, 0}
+      Rect: {w, 4}
+      Rgb: color
+      Opacity: {dim ? 0.45 : 1}
+      Transition: [Rgb: {duration: 0.3, timing_function: EaseOut},
+        Opacity: {duration: 0.3, timing_function: EaseOut}]
+      PickThrough
+    }
+  }
+
+  for (e, ex) in [-1, 1] {
+    "cap_{e}" {
+      Position: {ex * (w / 2 + 1.5), 0, 0.1}
+      Rect: {1, 8}
+      Rgb: DUSK
+      PickThrough
+    }
+  }
+
+  if mark >= 0 {
+    tick {
+      Position: {mark * w - w / 2, 0, 0.2}
+      Rect: {1.4, 8}
+      Rgb: CORAL
+      PickThrough
+    }
+  }
+}
+
+template InfoRow {
+  prop label: string = ""
+  prop value: string = ""
+  prop x0: f32 = 0
+  prop x1: f32 = 0
+  prop y: f32 = 0
+  prop color: Rgb = PEARL
+  prop muted: Rgb = LILAC
+
+  key {
+    Label: {text: label, x: x0, y: y, size: 7, color: muted}
+  }
+
+  val {
+    Label: {text: value, x: x1, y: y, size: 8, color: color, align: Right}
+  }
+
+  rule {
+    Seg: {x1: x0, y1: y - 8, x2: x1, y2: y - 8, width: 1, color: DUSK, alpha: 0.45, z: 0.6}
+  }
+}

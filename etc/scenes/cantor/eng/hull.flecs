@@ -1,0 +1,692 @@
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.layout
+using box.transition
+using box.animation
+using box.curve
+using box.particle
+
+export const HOOP_T: f32[] = [0.25, 0.45, 0.65, 0.85]
+export const BRIDGE_WINDOWS: f32[] = [-60, -38, 48, 70]
+export const PORTHOLES: i32 = 5
+export const HULL_PLATE: Rgb[] = [{36, 17, 46}, {43, 21, 55}]
+export const DECK_FLOOR: Rgb = {30, 14, 39}
+export const CARGO_DOOR: Rgb = {40, 20, 51}
+
+fn bell_ys() -> f32[] {
+  const md = MODULES[Room.Engines]
+  const step = (GRID.cell_h + GRID.gap) / 2
+  mut ys: f32[] = []
+
+  for i in 0..2 * md.rows - 1 {
+    ys.push(md.y + (md.rows - 1 - i) * step)
+  }
+
+  ys
+}
+
+fn wall_module(c: i32, dir: f32) -> i32 {
+  mut found = -1
+
+  for (m, md) in MODULES {
+    if md.col == c && on_wall(md, dir > 0) {
+      found = m
+    }
+  }
+
+  found
+}
+
+fn wall_fitting(f: Fitting, dir: f32) -> i32 {
+  mut found = -1
+
+  for (m, md) in MODULES {
+    if found < 0 && md.fitting == f && on_wall(md, dir > 0) && !spans_rows(m) {
+      found = m
+    }
+  }
+
+  found
+}
+
+fn plume_emitter(seed: i32, rate: f32) -> Emitter {
+  const em: Emitter = {max: 900, rate: rate, shape: EmitterBox, extents: {BELL_EXIT - 8, 1, 0},
+    direction: {0, 1, 0}, spread: 5, speed: {150, 230}, lifetime: {0.28, 0.5}, size: {9, 16},
+    opacity: {0.55, 0.9}, color: {255, 214, 170}, seed: seed}
+  em
+}
+
+fn glow_color(heat: f32) -> Rgb {
+  const hot = clamp01(heat * 1.15)
+  mix(mix(DEEP, CORAL, min(0.6, hot * 0.9)), PEACH, max(0, hot - 0.8))
+}
+
+template HazardStrip {
+  prop w: f32 = 60
+  prop h: f32 = 12
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop alpha: f32 = 0.55
+
+  Position: {x, y, 0.05}
+  Rect: {w, h}
+  Rgb: NIGHT
+  ClipChildren
+  PickThrough
+
+  for j in 0..floor((w + h) / 9) + 2 {
+    "stripe_{j}" {
+      Position: {0, 0, 0.01}
+      Line: {x1: -w / 2 - h + j * 9, y1: -h / 2 - 2, x2: -w / 2 + j * 9, y2: h / 2 + 2, width: 3.4}
+      Rgb: CORAL
+      Opacity: {alpha}
+      PickThrough
+    }
+  }
+}
+
+template RcsPod {
+  prop flip: f32 = 1
+  prop out: f32 = 1
+
+  const lit = eng.live[Room.Thrusters]
+
+  PickThrough
+
+  body {
+    Rotation: {0, 0, flip * out * PI / 4}
+    Rect: {16, 7}
+    Rgb: DEEP
+    Border: {width: 1, color: with_alpha(LILAC, 220)}
+    PickThrough
+
+    for n in 0..2 {
+      "nozzle_{n}" {
+        Position: {-4 + n * 8, 6, 0.1}
+        Triangle: {5, 4}
+        Rgb: lit ? PEARL : DUSK
+        Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
+        PickThrough
+      }
+    }
+  }
+}
+
+export const NAV_BLINK: Key[] = [{0, 0.18}, {0.05, 1}, {0.2, 1}, {0.35, 0.18}, {1.8, 0.18}]
+export const STROBE_BLINK: Key[] = [
+  {0, 0}, {0.03, 1}, {0.08, 0}, {0.16, 0}, {0.19, 1}, {0.24, 0}, {1.2, 0}
+]
+
+template Blinker {
+  prop color: Rgb = PEARL
+  prop radius: f32 = 2.6
+  prop phase: f32 = 0
+  prop keys: Key[] = NAV_BLINK
+
+  clip {
+    Clip: {duration: keys[keys.count() - 1].time}
+
+    pulse {
+      Track: {component: Opacity, member: "value", curve: {keys: keys}}
+    }
+  }
+
+  Circle: {radius: radius}
+  Rgb: color
+  Animator: {clip: clip, time: phase, speed: 1, mode: Loop}
+  PickThrough
+}
+
+template Bell {
+  prop seed: i32 = 1
+
+  const thrust = eng.thrust / 100.0
+
+  shape_fill {
+    Path2D: bell_path(0, true)
+  }
+
+  shape_glow {
+    Path2D: bell_path(4, true)
+  }
+
+  shape_rim {
+    Path2D: bell_path(0, false)
+  }
+
+  Polygon2D: {path: shape_fill}
+  Rgb: NIGHT
+  PickThrough
+
+  glow {
+    Position: {0, 0, 0.02}
+    Polygon2D: {path: shape_glow}
+    Rgb: glow_color(thrust)
+    Transition: [Rgb: {duration: 1.4, timing_function: EaseInOut}]
+    PickThrough
+  }
+
+  for (h, t) in HOOP_T {
+    const p = bell_point(t)
+
+    "hoop_{h}" {
+      Seg: {x1: p.x, y1: p.y - 1, x2: p.x, y2: 1 - p.y, width: h == HOOP_T.count() - 1 ? 2 : 1.2,
+        color: DUSK, z: 0.05}
+    }
+  }
+
+  rim {
+    Position: {0, 0, 0.08}
+    Polygon2D: {path: shape_rim, width: 1.3}
+    Rgb: LILAC
+    PickThrough
+  }
+
+  lip {
+    Position: {-BELL_L, 0, 0.09}
+    Rect: {2.5, BELL_EXIT * 2}
+    Rgb: LILAC
+    PickThrough
+  }
+
+  gimbal {
+    Position: {-2, 0, 0.1}
+    Circle: {radius: 7}
+    Rgb: NIGHT
+    Border: {width: 1.2, color: with_alpha(LILAC, 255)}
+    PickThrough
+  }
+
+  haze {
+    Position: {-BELL_L - 70, 0, 0.5}
+    Quad: {132, BELL_EXIT * 2 + 10}
+    Rgb: PEARL
+    Distortion: {strength: 0.0045 * thrust, scale: 14, speed: 3}
+    PickThrough
+  }
+
+  plume {
+    Position: {-BELL_L + 2, 0, 0.3}
+    Rotation: {0, 0, PI / 2}
+    Emitter: plume_emitter(seed, floor(thrust * 40) * 10)
+    Appearance: {blend: Additive}
+    Curves: {
+      size: {kind: CurveCatmullRom, keys: [{0, 0.6}, {0.5, 1.3}, {1, 2.2}]},
+      opacity: {keys: [{0, 0}, {0.08, 1}, {0.6, 0.45}, {1, 0}]},
+      color: {keys: [{0, {255, 250, 235}}, {0.25, {255, 196, 150}}, {0.6, {255, 118, 96}},
+        {1, {120, 40, 60}}]}
+    }
+  }
+}
+
+template Chamber {
+  const thrust = eng.thrust / 100.0
+
+  Rect: {36, 24}
+  Rgb: NIGHT
+  Border: {width: 1, radius: 6, color: with_alpha(LILAC, 220)}
+  PickThrough
+
+  core {
+    Position: {0, 0, 0.05}
+    Rect: {26, 12}
+    Border: {width: 0, radius: 4}
+    Rgb: mix(DEEP, PEACH, min(1, thrust * 1.3))
+    Transition: [Rgb: {duration: 1.4, timing_function: EaseInOut}]
+    PickThrough
+  }
+
+  for b in 0..3 {
+    "band_{b}" {
+      Seg: {x1: -9 + b * 9, y1: -12, x2: -9 + b * 9, y2: 12, width: 1, color: DUSK, z: 0.1}
+    }
+  }
+}
+
+template VentJet {
+  prop room: Room = Bridge
+  prop index: i32 = 0
+
+  const angle = (index - 3) * 0.16
+
+  Line: {x1: 0, y1: 0, x2: 0, y2: 30, width: 1.6}
+  Rgb: index % 2 == 0 ? PEARL : MINT
+  Opacity: {0.75}
+  PickThrough
+
+  async {
+    mut t = 0.0
+
+    while true {
+      await next_frame()
+      t += frame_dt()
+      const len = 40 + 48 * perlin2(t * 3.1 + index * 1.3, room * 2.2) + 30 * eng.air[room] / 100
+      this[Line] = {x1: 0, y1: 0, x2: len * sin(angle), y2: len * cos(angle), width: 1.6}
+    }
+  }
+}
+
+template Vent {
+  prop room: Room = Bridge
+
+  const md = MODULES[room]
+  const dir = spans_rows(room) ? 1 : facing(room)
+  const edge = md.fitting == Armour || md.fitting == CargoDoors ? HULL.wall + 8 : HULL.wall
+
+  Position: {md.x, dir * edge, 4}
+  Rotation: {0, 0, dir > 0 ? 0 : PI}
+
+  for r in 0..7 {
+    "jet_{r}" {
+      VentJet: {room: room, index: r}
+    }
+  }
+
+  gash {
+    Position: {0, 0, 0.1}
+    Rect: {34, 4}
+    Rgb: NIGHT
+    Border: {width: 1.5, color: with_alpha(CORAL, 255)}
+    PickThrough
+  }
+}
+
+template RadiatorFins {
+  prop room: Room = RadiatorPort
+
+  const md = MODULES[room]
+  const dir = facing(room)
+  const glow = clamp01((eng.temp[room] - SPACE_T) / 300)
+  const tint = mix(DUSK, CORAL, glow)
+  const alpha = eng.live[room] ? 0.95 : 0.3
+
+  frame {
+    Frame: {w: md.w - 8, h: SPONSON_H - 10, color: LILAC, alpha: 200, radius: 1, x: md.x,
+      y: dir * (HULL.wall + SPONSON_H / 2), z: 0}
+  }
+
+  for j in 0..23 {
+    "fin_{j}" {
+      const x = md.x - md.w / 2 + 9 + j * 6
+      Seg: {x1: x, y1: dir * (HULL.wall + 8), x2: x, y2: dir * (HULL.wall + SPONSON_H - 8),
+        width: 1.4, color: tint, alpha: alpha, z: 0.01}
+    }
+  }
+}
+
+template HullPlating {
+  prop dir: f32 = 1
+
+  const last = GRID.cols - 1
+  const bow = wall_module(last, dir)
+
+  for (p, plate) in HULL.plates {
+    "plate_{p}" {
+      Position: {(plate.x0 + plate.x1) / 2, dir * plate.y, 0}
+      Rect: {plate.x1 - plate.x0, 16}
+      Rgb: HULL_PLATE[plate.inside ? 1 : 0]
+      PickThrough
+    }
+  }
+
+  for (k, seam) in HULL.seams {
+    "seam_{k}" {
+      Seg: {x1: seam.x, y1: dir * (seam.y - ARMOUR / 2), x2: seam.x, y2: dir * (seam.y + ARMOUR /
+        2), width: 1, color: DEEP, z: 0.03}
+    }
+
+    for (r, rx) in [-4, 4] {
+      "rivet_{k}_{r}" {
+        Position: {seam.x + rx, dir * seam.y, 0.04}
+        Circle: {radius: 0.9}
+        Rgb: DUSK
+        PickThrough
+      }
+    }
+  }
+
+  engine_hazard {
+    HazardStrip: {w: 52, h: 9, x: GRID.col_x[0], y: dir * HULL.bands[0]}
+  }
+
+  for (w, wx) in BRIDGE_WINDOWS {
+    "bridge_window_{w}" {
+      Position: {GRID.col_x[last] + wx, dir * HULL.bands[last], 0.1}
+      Rect: {14, 3.4}
+      Rgb: bow >= 0 && eng.live[bow] ? PEACH : DEEP
+      Transition: [Rgb: {duration: 0.9, delay: w * 0.08, timing_function: EaseInOut}]
+      Border: {width: 0.8, color: with_alpha(LILAC, 200)}
+      PickThrough
+    }
+  }
+}
+
+template HullFixtures {
+  prop dir: f32 = 1
+
+  const facet = HULL.bow_facet
+  const wing = wall_fitting(Sponson, dir)
+
+  rcs_stern {
+    Position: {HULL.rcs_stern.x, dir * HULL.rcs_stern.y, 0}
+    RcsPod: {flip: dir, out: -1}
+  }
+
+  rcs_bow {
+    Position: {HULL.rcs_bow.x, dir * HULL.rcs_bow.y, 0}
+    RcsPod: {flip: dir, out: 1}
+  }
+
+  nav_bow {
+    Position: {(facet[0].x + facet[1].x) / 2 + 12, dir * ((facet[0].y + facet[1].y) / 2 + 12), 0}
+    Blinker: {color: dir > 0 ? CORAL : MINT}
+  }
+
+  if wing >= 0 {
+    nav_wing {
+      Position: {MODULES[wing].x + MODULES[wing].w / 2, dir * (HULL.wall + SPONSON_H), 0}
+      Blinker: {color: dir > 0 ? CORAL : MINT, phase: 0.9}
+    }
+  }
+}
+
+template HullFitting {
+  prop room: Room = Reactor
+
+  const md = MODULES[room]
+  const dir = facing(room)
+  const lit = eng.live[room]
+  const band = dir * HULL.bands[md.col]
+  const inner = dir * (HULL.wall - 4)
+
+  if md.fitting == Armour {
+    armour {
+      Position: {md.x, inner, 0}
+      Rect: {md.w - 28, 15}
+      Rgb: NIGHT
+      Border: {width: 1, color: with_alpha(LILAC, 200)}
+      PickThrough
+
+      hazard {
+        HazardStrip: {w: md.w - 34, h: 9, alpha: lit ? 0.75 : 0.35}
+      }
+
+      tag {
+        Position: {0, 0, 0.1}
+        Rect: {76, 10}
+        Rgb: NIGHT
+        PickThrough
+
+        word {
+          Label: {text: "{md.name} ARMOUR", size: 6.5, color: PEACH, align: Center, z: 0.1}
+        }
+      }
+    }
+  } else if md.fitting == CargoDoors {
+    cargo_doors {
+      Position: {md.x, inner, 0}
+
+      for (d, dx) in [-31, 31] {
+        "leaf_{d}" {
+          Position: {dx, 0, 0}
+          Rect: {58, 13}
+          Rgb: CARGO_DOOR
+          Border: {width: 1, color: with_alpha(LILAC, 220)}
+          PickThrough
+
+          for b in 0..5 {
+            "rib_{b}" {
+              Seg: {x1: -22 + b * 11, y1: -4, x2: -22 + b * 11, y2: 4, width: 1, color: DUSK,
+                z: 0.1}
+            }
+          }
+        }
+      }
+
+      tag {
+        Label: {text: "CARGO DOORS", y: dir * 20, size: 6.5, color: DUSK, align: Center, z: 0.1}
+      }
+    }
+  } else if md.fitting == Hatch {
+    access {
+      Position: {md.x, band, 0.01}
+      Rect: {40, 9}
+      Rgb: NIGHT
+      Border: {width: 1, color: with_alpha(LILAC, 220)}
+      PickThrough
+
+      for b in 0..3 {
+        "bar_{b}" {
+          Seg: {x1: -10 + b * 10, y1: -3, x2: -10 + b * 10, y2: 3, width: 1, color: DUSK,
+            z: 0.1}
+        }
+      }
+    }
+  } else if md.fitting == Intakes {
+    intakes {
+      Position: {md.x, band, 0.01}
+
+      for g in 0..26 {
+        "slat_{g}" {
+          Seg: {x1: -64 + g * 5, y1: -4, x2: -64 + g * 5, y2: 4, width: 1.4,
+            color: lit ? BUSES[Bus.Oxygen].tint : DUSK, alpha: lit ? 0.6 : 0.5, z: 0.1}
+        }
+      }
+    }
+  } else if md.fitting == Portholes {
+    for w in 0..PORTHOLES {
+      "porthole_{w}" {
+        Position: {md.x - md.w / 2 + md.w * (w + 0.5) / PORTHOLES, band, 0.03}
+        Circle: {radius: 3.2}
+        Rgb: lit ? PEACH : DEEP
+        Transition: [Rgb: {duration: 0.9, delay: w * 0.1, timing_function: EaseInOut}]
+        Border: {width: 1, color: with_alpha(LILAC, 220)}
+        PickThrough
+      }
+    }
+  } else if md.fitting == Registry {
+    registry {
+      Label: {text: "CANTOR  NCV-07", x: md.x, y: band, size: 6.5, color: LILAC, align: Center,
+        z: 0.03}
+    }
+  } else if md.fitting == DockPort {
+    dock_port {
+      Position: {md.x, band, 0.05}
+      Rect: {52, 12}
+      Rgb: NIGHT
+      Border: {width: 1.2, color: with_alpha(LILAC, 255)}
+      PickThrough
+
+      for d in 0..4 {
+        "bar_{d}" {
+          Seg: {x1: -15 + d * 10, y1: -4, x2: -15 + d * 10, y2: 4, width: 1, color: DUSK,
+            z: 0.1}
+        }
+      }
+    }
+
+    dock_tag {
+      Label: {text: "DOCK A", x: md.x, y: band + dir * 18, size: 6.5, color: DUSK, align: Center,
+        z: 0.05}
+    }
+  }
+}
+
+template HullFittings {
+  for (m, md) in MODULES {
+    if md.fitting != Bare && md.fitting != Sponson {
+      "fitting_{m}" {
+        HullFitting: {room: m}
+      }
+    }
+  }
+}
+
+template EmptyBay {
+  prop w: f32 = 150
+  prop h: f32 = 104
+
+  frame {
+    Frame: {w: w, h: h, width: 1, color: DUSK, alpha: 110, radius: 3}
+  }
+
+  word {
+    Label: {text: "EMPTY BAY", size: 7, color: DUSK, align: Center, z: 0.1}
+  }
+}
+
+template Hull {
+  const antenna_x = HULL.nose + PROW_D
+
+  outline_fill {
+    Path2D: fill_path(HULL.outline)
+  }
+
+  outline_stroke {
+    Path2D: stroke_path(HULL.outline)
+  }
+
+  deck_fill {
+    Path2D: fill_path(HULL.deck)
+  }
+
+  deck_stroke {
+    Path2D: stroke_path(HULL.deck)
+  }
+
+  prow_fill {
+    Path2D: fill_path(HULL.prow)
+  }
+
+  shell {
+    Position: {0, 0, 0.5}
+    Polygon2D: {path: outline_fill}
+    Rgb: FACE
+  }
+
+  floor {
+    Position: {0, 0, 0.51}
+    Polygon2D: {path: deck_fill}
+    Rgb: DECK_FLOOR
+  }
+
+  for (s, dir) in [1, -1] {
+    "plating_{s}" {
+      Position: {0, 0, 0.52}
+      HullPlating: {dir: dir}
+    }
+
+    "fixtures_{s}" {
+      Position: {0, 0, 0.7}
+      HullFixtures: {dir: dir}
+    }
+  }
+
+  fittings {
+    Position: {0, 0, 0.57}
+    HullFittings
+  }
+
+  prow {
+    Position: {0, 0, 0.53}
+    Polygon2D: {path: prow_fill}
+    Rgb: DEEP
+    Border: {width: 1.2, color: with_alpha(LILAC, 255)}
+  }
+
+  for (a, ay) in [-16, 0, 16] {
+    const reach = 18 - abs(ay) / 2
+
+    "antenna_{a}" {
+      Seg: {x1: antenna_x, y1: ay, x2: antenna_x + reach, y2: ay, width: 1.2, color: LILAC,
+        z: 0.6}
+    }
+
+    "antenna_tip_{a}" {
+      Position: {antenna_x + reach, ay, 0.6}
+      Circle: {radius: 1.8}
+      Rgb: LILAC
+      PickThrough
+    }
+  }
+
+  beacon {
+    Position: {antenna_x + 18, 0, 0.62}
+    Blinker: {color: PEARL, radius: 2.4, keys: STROBE_BLINK}
+  }
+
+  hull_line {
+    Position: {0, 0, 0.6}
+    Polygon2D: {path: outline_stroke, width: 1.6}
+    Rgb: LILAC
+  }
+
+  for (k, grow) in [18, 30] {
+    "shield_{k}" {
+      Position: {0, 0, 0.58}
+      Polygon2D: {path: outline_stroke, width: 2 - k * 0.8,
+        scale: {1 + grow / HULL.nose, 1 + grow / HULL.wall}}
+      Rgb: MINT
+      Opacity: {eng.shield / 100.0 * (k == 0 ? 0.55 : 0.25)}
+      Transition: [Opacity: {duration: 0.4, timing_function: EaseOut}]
+      PickThrough
+    }
+  }
+
+  bulkhead {
+    Position: {0, 0, 0.6}
+    Polygon2D: {path: deck_stroke, width: 1}
+    Rgb: DUSK
+  }
+
+  for (i, by) in bell_ys() {
+    "chamber_{i}" {
+      Position: {HULL.stern + 22, by, 0.62}
+      Chamber
+    }
+
+    "pump_{i}" {
+      Position: {HULL.stern + 46, by + 16, 0.63}
+      Circle: {radius: 5}
+      Rgb: NIGHT
+      Border: {width: 1, color: with_alpha(LILAC, 200)}
+      PickThrough
+    }
+
+    "mount_{i}" {
+      Position: {HULL.stern - 2, by, 0.6}
+      Rect: {7, 34}
+      Rgb: DEEP
+      Border: {width: 1, color: with_alpha(LILAC, 220)}
+      PickThrough
+    }
+
+    "bell_{i}" {
+      Position: {HULL.stern - 6, by, 0.42}
+      Bell: {seed: i + 1}
+    }
+  }
+
+  for (m, md) in MODULES {
+    if eng.mode[m] == Venting {
+      "vent_{m}" {
+        Vent: {room: m}
+      }
+    }
+  }
+
+  for (m, md) in MODULES {
+    if md.fitting == Sponson {
+      "fins_{m}" {
+        Position: {0, 0, 0.6}
+        RadiatorFins: {room: m}
+      }
+    }
+  }
+}

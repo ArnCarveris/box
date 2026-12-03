@@ -1,0 +1,241 @@
+using flecs.script.math
+using box.types
+using box.material
+
+enum Star(Gold, Blue, Ember, Violet)
+
+enum Site(Planet, Station, Wreck, Field)
+
+template StarSystem {
+  prop name: string = ""
+  prop angle: f32 = 0
+  prop radius: f32 = 0
+  prop star: Star = Gold
+  prop faction: string = ""
+}
+
+template Lane {
+  prop a: i32 = 0
+  prop b: i32 = 0
+  prop hole: bool = false
+}
+
+template Poi {
+  prop sys: i32 = 0
+  prop name: string = ""
+  prop site: Site = Planet
+  prop orbit: i32 = 0
+  prop angle: f32 = 0
+  prop size: f32 = 0
+}
+
+export const SYSTEMS: StarSystem[] = [
+  {"VESPER", 95, 300, Gold, "COMPACT"},
+  {"OSTRA", 68, 342, Blue, "COMPACT"},
+  {"CALLOW", 41, 288, Ember, "COMPACT"},
+  {"MIRREN", 14, 336, Gold, "FREEHOLD"},
+  {"HALCYON", -14, 296, Violet, "FREEHOLD"},
+  {"TESSERA", -42, 340, Blue, "UNCHARTED"},
+  {"BRANT", -68, 284, Ember, "SYNDIC"},
+  {"IOLE", -96, 334, Gold, "SYNDIC"},
+  {"NADIR", -124, 292, Violet, "SYNDIC"},
+  {"QUILL", -152, 342, Blue, "UNCHARTED"},
+  {"SABLE", 180, 296, Ember, "FREEHOLD"},
+  {"ORRIN", 154, 338, Gold, "COMPACT"},
+  {"LUMEN", 128, 284, Blue, "COMPACT"},
+  {"ZEPHRA", 116, 352, Violet, "UNCHARTED"}
+]
+
+export const LANES: Lane[] = [
+  {0, 1}, {1, 2}, {2, 3}, {3, 4}, {5, 6}, {6, 7}, {7, 8}, {8, 9}, {10, 11}, {11, 12}, {12, 0},
+  {13, 0}, {12, 13}, {4, 5, true}, {9, 10, true}
+]
+
+export const POIS: Poi[] = [
+  {0, "VESPER HIGH", Station, 1, 40, 0},
+  {0, "ARDEN", Planet, 0, 150, 9},
+  {0, "THE SHOALS", Field, 2, 250, 70},
+  {0, "KEEL YARD", Wreck, 2, 10, 0},
+  {1, "OSTRA PRIME", Planet, 1, 200, 12},
+  {1, "HALE DOCK", Station, 1, 320, 0},
+  {1, "CINDER", Planet, 2, 80, 7},
+  {2, "CALLOW", Planet, 0, 30, 8},
+  {2, "TITHE STATION", Station, 1, 160, 0},
+  {2, "GLASSWAKE", Field, 2, 300, 90},
+  {3, "MIRREN", Planet, 1, 110, 11},
+  {3, "FREEPORT 9", Station, 2, 20, 0},
+  {3, "BRINE", Planet, 2, 230, 6},
+  {3, "LANTERN", Wreck, 0, 300, 0},
+  {4, "HALCYON", Planet, 1, 60, 13},
+  {4, "STILLWATER", Station, 0, 200, 0},
+  {4, "THE VEIL", Field, 2, 120, 110},
+  {5, "TESSERA RUIN", Wreck, 1, 250, 0},
+  {5, "SHARD FIELD", Field, 2, 30, 140},
+  {6, "BRANT", Planet, 0, 90, 9},
+  {6, "COPPERHOLD", Station, 1, 300, 0},
+  {6, "KILN", Planet, 2, 180, 8},
+  {7, "IOLE", Planet, 1, 20, 12},
+  {7, "SPINDLE", Station, 1, 200, 0},
+  {7, "MARROW", Wreck, 2, 120, 0},
+  {7, "DRIFT", Field, 2, 300, 80},
+  {8, "NADIR", Planet, 2, 140, 14},
+  {8, "UNDERTOW", Station, 0, 40, 0},
+  {9, "QUILL", Planet, 1, 270, 8},
+  {9, "THE ARCHIVE", Wreck, 2, 60, 0},
+  {9, "NETTLE", Field, 2, 170, 60},
+  {10, "SABLE", Planet, 0, 0, 10},
+  {10, "BLACKSHORE", Station, 1, 130, 0},
+  {10, "WICK", Planet, 2, 250, 6},
+  {11, "ORRIN", Planet, 1, 330, 11},
+  {11, "CROWN STATION", Station, 2, 90, 0},
+  {11, "HUSH", Planet, 0, 200, 6},
+  {12, "LUMEN", Planet, 1, 180, 10},
+  {12, "LIGHTHOUSE", Station, 2, 300, 0},
+  {12, "EMBERS", Field, 2, 60, 70},
+  {13, "ZEPHRA", Planet, 2, 0, 15},
+  {13, "THE LISTENING POST", Wreck, 1, 120, 0}
+]
+
+export const R_PLATE: f32 = 422
+export const R_TICKS: f32 = 402
+export const R_FIXED_SCALE: f32 = 382
+export const R_SKY: f32 = 370
+export const R_SKY_INNER: f32 = 246
+export const R_READ_OUTER: f32 = 233
+export const R_READ_INNER: f32 = 214
+export const R_CORE: f32 = 188
+export const R_GATE: f32 = 174
+export const R_LANE: f32 = 122
+export const ORBITS: f32[] = [60, 92, 154]
+export const ORBIT_SPIN: f32[] = [6, 3.2, 1.4]
+export const SENSOR_HOPS: i32 = 2
+export const DEBRIS_MAX: i32 = 3
+
+fn star_color(star: Star) -> Rgb {
+  match star {
+    Gold: {255, 220, 170}
+    Blue: {190, 210, 255}
+    Ember: {255, 160, 120}
+    Violet: {230, 200, 255}
+  }
+}
+
+fn planet_color(j: i32) -> Rgb {
+  match j % 5 {
+    0: {214, 170, 255}
+    1: {255, 184, 150}
+    2: {150, 214, 255}
+    3: {255, 226, 170}
+    _: {170, 255, 214}
+  }
+}
+
+fn wrap_deg(d: f32) -> f32 {
+  d - 360 * floor((d + 180) / 360)
+}
+
+fn flip_at(deg: f32) -> bool {
+  sin(rad(deg)) < -0.08
+}
+
+fn sys_pos(i: i32) -> vec2 {
+  polar(SYSTEMS[i].radius * 0.94, SYSTEMS[i].angle)
+}
+
+fn other_end(l: Lane, sys: i32) -> i32 {
+  l.a == sys ? l.b : (l.b == sys ? l.a : -1)
+}
+
+fn hops_from(src: i32) -> i32[] {
+  mut dist: i32[] = SYSTEMS.map((s) -> { -1 })
+  dist[src] = 0
+  mut queue: i32[] = [src]
+  mut head = 0
+
+  while head < queue.count() {
+    const u = queue[head]
+    head += 1
+
+    for l in LANES {
+      const v = other_end(l, u)
+
+      if v >= 0 && dist[v] < 0 {
+        dist[v] = dist[u] + 1
+        queue.push(v)
+      }
+    }
+  }
+
+  dist
+}
+
+fn next_hop(from: i32, to: i32) -> i32 {
+  const dist = hops_from(to)
+  mut best = from
+
+  for l in LANES {
+    const v = other_end(l, from)
+
+    if v >= 0 && dist[v] == dist[from] - 1 {
+      best = v
+    }
+  }
+
+  best
+}
+
+fn course_to(from: i32, to: i32) -> i32[] {
+  mut path: i32[] = [from]
+  mut at = from
+
+  while at != to && path.count() <= SYSTEMS.count() {
+    at = next_hop(at, to)
+    path.push(at)
+  }
+
+  path
+}
+
+fn on_course(course: i32[], l: Lane) -> bool {
+  mut hit = false
+
+  for i in 1..course.count() {
+    if (course[i - 1] == l.a && course[i] == l.b) || (course[i - 1] == l.b && course[i] == l.a) {
+      hit = true
+    }
+  }
+
+  hit
+}
+
+fn is_survey(j: i32) -> bool {
+  POIS[j].site == Wreck || POIS[j].site == Field
+}
+
+fn poi_radius(j: i32) -> f32 {
+  POIS[j].site == Planet ? POIS[j].size : 5
+}
+
+fn berth_r(j: i32) -> f32 {
+  ORBITS[POIS[j].orbit] + 9
+}
+
+fn berth_pos(j: i32, orbit: f32[]) -> vec2 {
+  polar(berth_r(j), POIS[j].angle + orbit[POIS[j].orbit])
+}
+
+fn debris_count(s: i32) -> i32 {
+  1 + s % DEBRIS_MAX
+}
+
+fn debris_width(s: i32, j: i32) -> f32 {
+  20 + ((s * 7 + j * 11) % 4) * 6
+}
+
+fn debris_speed(s: i32, j: i32) -> f32 {
+  (j % 2 == 0 ? 1 : -1) * (5 + (s + j) % 4 * 2)
+}
+
+fn debris_at(s: i32, j: i32, t: f32) -> f32 {
+  wrap_deg(s * 67 + j * 131 + 40 + debris_speed(s, j) * t)
+}

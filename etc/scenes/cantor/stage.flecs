@@ -1,8 +1,38 @@
+using flecs.script
+using flecs.script.math
+using box.types
 using box.transform
 using box.camera
 using box.view
+using box.effects
 using box.surface
+using box.geometry
 using box.material
+using box.text
+using box.input
+using box.picking
+using box.transition
+
+export const DESIGN_W: f32 = 1600
+export const DESIGN_H: f32 = 900
+export const PAGE_X: f32 = 2800
+export const MARGIN: f32 = 40
+export const EDGE_X: f32 = DESIGN_W / 2 - MARGIN
+export const TOP_Y: f32 = DESIGN_H / 2 - 36
+export const PAGE_SLIDE: f32 = 0.7
+
+enum Page(Helm, Engineering)
+
+export const PAGE_NAMES: string[] = ["HELM", "ENGINEERING"]
+export const TAB_X: f32[] = [612, 711]
+export const TAB_W: f32[] = [34, 92]
+export const TAB_Y: f32 = 418
+
+screen {
+  export mut page: Page = Helm
+}
+
+event ShowPage(page: Page)
 
 $ {
   box.app.FpsTarget: {60}
@@ -10,19 +40,180 @@ $ {
 }
 
 window {
-  Surface: {width: 1600, height: 900, vsync: true}
+  Surface: {width: DESIGN_W, height: DESIGN_H, vsync: true}
+}
+
+fn window_size() -> vec2 {
+  mut size: vec2 = {window[Surface].width, window[Surface].height}
+
+  if window.has(box.surface.Status) {
+    const st = window[box.surface.Status]
+
+    if st.point_width > 0 && st.point_height > 0 {
+      size = {st.point_width, st.point_height}
+    }
+  }
+
+  size
+}
+
+fn fit_height(size: vec2) -> f32 {
+  max(DESIGN_H, DESIGN_W * size.y / max(1, size.x))
+}
+
+fn frame_dt() -> f32 {
+  min(0.1, box.app.Status[box.app.Status].delta_time)
+}
+
+fn page_x(p: Page) -> f32 {
+  p == Engineering ? PAGE_X : 0
+}
+
+template PageTab : Hoverable {
+  prop page: Page = Helm
+
+  async {
+    while true {
+      await on.click(this)
+      emit ShowPage(page: page)
+    }
+  }
+
+  Position: {TAB_X[page], TAB_Y, 1}
+  Text: {value: PAGE_NAMES[page], size: 11, align: Center}
+  Rgb: screen.page == page ? PEARL : (hover ? LILAC : DUSK)
+  Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
 }
 
 camera {
   Position: {0, 0, 100}
-  Camera: {ortho: true, ortho_scale: 1}
+  Camera: {ortho: true, ortho_height: DESIGN_H}
+
+  tabs {
+    Position: {0, 0, -40}
+
+    for (p, name) in PAGE_NAMES {
+      "tab_{p}" {
+        PageTab: {page: p}
+      }
+    }
+
+    key {
+      Position: {TAB_X[1] + TAB_W[1] / 2 + 20, TAB_Y, 1}
+      Text: {value: "TAB", size: 7.5, align: Center}
+      Rgb: DUSK
+    }
+
+    underline {
+      Position: {TAB_X[screen.page], TAB_Y - 13, 1}
+      Scale: {TAB_W[screen.page], 1, 1}
+      Transition: [Position: {duration: PAGE_SLIDE, timing_function: EaseInOut},
+        Scale: {duration: PAGE_SLIDE, timing_function: EaseInOut}]
+
+      bar {
+        Position: {0, 0, 0}
+        Rect: {1, 2}
+        Rgb: CORAL
+      }
+    }
+  }
+}
+
+fn screen_to_world(sx: f32, sy: f32) -> vec2 {
+  const size = window_size()
+  const scale = camera[Camera].ortho_height / max(1, size.y)
+  const p: vec2 = {camera[Position].x + (sx - size.x / 2) * scale, (size.y / 2 - sy) * scale}
+  p
+}
+
+async {
+  while true {
+    const h = fit_height(window_size())
+
+    if abs(camera[Camera].ortho_height - h) > 0.5 {
+      camera[Camera].ortho_height = h
+    }
+
+    await next_frame()
+  }
+}
+
+async {
+  mut from = page_x(screen.page)
+  mut goal = from
+  mut t = 1.0
+
+  while true {
+    await next_frame()
+
+    if page_x(screen.page) != goal {
+      from = camera[Position].x
+      goal = page_x(screen.page)
+      t = 0
+    }
+
+    if t < 1 {
+      t = min(1, t + frame_dt() / PAGE_SLIDE)
+      camera[Position] = {lerp(from, goal, smoothstep(0, 1, t)), 0, 100}
+    }
+  }
 }
 
 view {
+  glow {
+    Bloom: {intensity: 0.35, threshold: 1.05, threshold_softness: 0.2}
+  }
+
   View: {
     camera: camera,
-    clear: {enabled: true, color: {GROUND.r, GROUND.g, GROUND.b, 255}},
+    clear: {enabled: true, color: with_alpha(GROUND, 255)},
     lighting: {enabled: false},
-    culling: {enabled: false}
+    culling: {enabled: false},
+    effects: [{effect: glow}]
+  }
+}
+
+page_keys {
+  flip {
+    Action: {description: "Switch between helm and engineering"}
+    Binding: {key: Tab}
+  }
+
+  helm {
+    Action: {description: "Show the helm"}
+    Binding: {key: Num1}
+  }
+
+  engineering {
+    Action: {description: "Show engineering"}
+    Binding: {key: Num2}
+  }
+}
+
+async {
+  while true {
+    await on.pressed(page_keys.flip)
+    screen.page = screen.page == Helm ? Engineering : Helm
+  }
+}
+
+async {
+  while true {
+    await on.pressed(page_keys.helm)
+    screen.page = Helm
+  }
+}
+
+async {
+  while true {
+    await on.pressed(page_keys.engineering)
+    screen.page = Engineering
+  }
+}
+
+async {
+  while true {
+    const e = await ShowPage
+    screen.page = e.page
   }
 }

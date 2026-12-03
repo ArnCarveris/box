@@ -1,0 +1,231 @@
+using flecs.script
+using flecs.script.math
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.transition
+
+export const PIER_RISE: f32 = 96
+export const PIER_LEAD: f32 = 170
+export const PIER_TAIL: f32 = 316
+export const GANTRY_DROP: f32 = 114
+export const TUBE_RINGS: i32 = 5
+export const BOOM_RINGS: i32 = 4
+
+template ClampSwitch : Toggle {
+  async {
+    while true {
+      await on.click(this)
+      emit Clamps
+    }
+  }
+}
+
+template PaxSwitch : Toggle {
+  async {
+    while true {
+      await on.click(this)
+      emit EngPax
+    }
+  }
+}
+
+template CargoSwitch : Toggle {
+  async {
+    while true {
+      await on.click(this)
+      emit EngCargo
+    }
+  }
+}
+
+template DockClamp {
+  prop clamped: bool = false
+
+  const top = HULL.wall
+  const pier = top + PIER_RISE - 17
+  const reach = clamped ? 38 : 60
+  const low = clamped ? top + 31 : top + 69
+
+  collar {
+    Position: {0, (pier + top + 44) / 2, -0.1}
+    Rect: {46, pier - top - 44}
+    Rgb: DEEP
+    Border: {width: 1, color: with_alpha(LILAC, 200)}
+    PickThrough
+  }
+
+  seal {
+    Position: {0, clamped ? top + 6 : top + 38, -0.05}
+    Rect: {62, 12}
+    Rgb: clamped ? mix(DEEP, MINT, 0.3) : DEEP
+    Border: {width: 1, radius: 2, color: with_alpha(LILAC, 230)}
+    Transition: [Position: {duration: 0.6, timing_function: EaseInOut}, Rgb: {duration: 0.4}]
+    PickThrough
+  }
+
+  for (j, sx) in [-1, 1] {
+    "jaw_{j}" {
+      Position: {sx * reach, clamped ? top + 14 : top + 52, 0}
+      Rect: {9, 34}
+      Rgb: clamped ? CORAL : FACE
+      Border: {width: 1, color: with_alpha(CORAL, 230)}
+      Transition: [Position: {duration: 0.5, timing_function: EaseInOut}, Rgb: {duration: 0.4}]
+      PickThrough
+
+      tooth {
+        Position: {-sx * 6, -14, 0.1}
+        Rect: {7, 6}
+        Rgb: clamped ? CORAL : FACE
+        Transition: [Rgb: {duration: 0.4}]
+        PickThrough
+      }
+    }
+
+    "arm_{j}" {
+      Position: {sx * reach, (pier + low) / 2, -0.05}
+      Rect: {3, pier - low}
+      Rgb: LILAC
+      Transition: [Position: {duration: 0.5, timing_function: EaseInOut}]
+      PickThrough
+    }
+  }
+}
+
+template Telescope {
+  prop extended: bool = false
+  prop rings: i32 = 4
+  prop w: f32 = 74
+  prop h: f32 = 11
+  prop taper: f32 = 4
+  prop reach: f32 = 25
+  prop step: f32 = 12
+  prop stow: f32 = 21
+  prop stow_step: f32 = 2
+  prop dir: f32 = 1
+
+  for i in 0..rings {
+    "ring_{i}" {
+      Position: {0, dir * (extended ? reach + i * step : stow + i * stow_step), i * 0.01}
+      Rect: {w - i * taper, h}
+      Rgb: extended ? mix(DEEP, MINT, 0.18) : DEEP
+      Border: {width: 1, radius: 2, color: with_alpha(LILAC, 200)}
+      Transition: [Position: {duration: 0.7, timing_function: EaseInOut}, Rgb: {duration: 0.4}]
+      PickThrough
+    }
+  }
+}
+
+template Berth {
+  const bridge = MODULES[Room.Bridge]
+  const quarters = MODULES[Room.Quarters]
+  const pier_y = HULL.wall + PIER_RISE
+  const pier_l = min(quarters.x, bridge.x) - PIER_LEAD
+  const pier_r = bridge.x + PIER_TAIL
+  const pier_w = pier_r - pier_l
+  const pier_x = (pier_l + pier_r) / 2
+
+  for i in 0..4 {
+    "pylon_{i}" {
+      Position: {pier_l + 70 + i * (pier_w - 140) / 3, pier_y + 60, -0.1}
+      Rect: {10, 86}
+      Rgb: DEEP
+      Border: {width: 1, color: with_alpha(DUSK, 255)}
+      PickThrough
+    }
+  }
+
+  pier {
+    Position: {pier_x, pier_y, 0}
+    Rect: {pier_w, 34}
+    Rgb: FACE
+    Border: {width: 1, radius: 3, color: with_alpha(LILAC, 200)}
+    PickThrough
+
+    for i in 0..floor(pier_w / 50) {
+      "rivet_{i}" {
+        Position: {50 * i - pier_w / 2 + 20, -12, 0.1}
+        Circle: {radius: 1.4}
+        Rgb: DUSK
+        PickThrough
+      }
+    }
+
+    name {
+      Label: {text: "BERTH  {ship.berth}", x: 20 - pier_w / 2, y: 2, size: 8.5, color: LILAC,
+        z: 0.2}
+    }
+  }
+
+  clamp {
+    Position: {bridge.x, 0, -0.1}
+    DockClamp: {clamped: ship.clamped}
+  }
+
+  tube {
+    Position: {quarters.x, pier_y, -0.05}
+    Telescope: {extended: ship.pax, rings: TUBE_RINGS, w: 38, h: 13, taper: 1.5, reach: 22,
+      step: 15, stow: 20, stow_step: 3, dir: -1}
+  }
+
+  clamps_switch {
+    Position: {bridge.x + 112, pier_y, 0.5}
+    ClampSwitch: {label: "CLAMPS", on: ship.clamped, tint: CORAL, ready: ship.berth != ""}
+  }
+
+  pax_switch {
+    Position: {quarters.x + 62, pier_y, 0.5}
+    PaxSwitch: {label: "PASSENGER", on: ship.pax, tint: MINT, ready: ship.clamped}
+  }
+}
+
+template CargoGantry {
+  gantry {
+    Position: {0, 0, 0}
+    Rect: {400, 30}
+    Rgb: FACE
+    Border: {width: 1, radius: 3, color: with_alpha(LILAC, 200)}
+    PickThrough
+
+    for i in 0..5 {
+      "roller_{i}" {
+        Position: {-170 + i * 40, 0, 0.1}
+        Circle: {radius: 4}
+        Rgb: DEEP
+        Border: {width: 1, color: with_alpha(DUSK, 255)}
+        PickThrough
+      }
+    }
+
+    for i in 0..3 {
+      "leg_{i}" {
+        Seg: {x1: -180 + i * 180, y1: -15, x2: -180 + i * 180, y2: -40, width: 2, color: DUSK}
+      }
+    }
+  }
+
+  boom {
+    Position: {0, 0, -0.05}
+    Telescope: {extended: ship.cargo_link, rings: BOOM_RINGS}
+  }
+
+  cargo_switch {
+    Position: {72, 0, 0.5}
+    CargoSwitch: {label: "CARGO", on: ship.cargo_link, tint: MINT, ready: ship.clamped}
+  }
+}
+
+template Dock {
+  Opacity: {ship.berth != "" ? 1 : 0}
+  Transition: [Opacity: {duration: 0.5, timing_function: EaseOut}]
+
+  berth {
+    Berth
+  }
+
+  cargo {
+    Position: {MODULES[Room.Cargo].x, -(HULL.wall + GANTRY_DROP), 0}
+    CargoGantry
+  }
+}

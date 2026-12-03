@@ -1,0 +1,384 @@
+using flecs.script
+using flecs.script.math
+
+export const HEAT_RATE: f32 = 4
+export const HOLD_GAIN: f32 = 0.1
+export const HOLD_MARGIN: f32 = 6
+export const PUMP_MAX: f32 = 150
+export const VENT_LEAK: f32 = 0.013
+export const PUBLISH_DT: f32 = 0.2
+export const BUS_SPEED: f32 = 64
+export const FLOW_STEP: f32 = 8
+export const FOOD_MAKE: f32 = 1.5
+export const FOOD_EAT: f32 = 0.2
+
+fn same_ids(a: Wire[], b: Wire[]) -> bool {
+  a.count() == b.count() && a.all((i, w) -> { w.id == b[i].id && w.on == b[i].on })
+}
+
+fn draw_group(m: Room) -> Draw {
+  match m {
+    Thrusters: Rcs
+    Engines: Main
+    Shields: Barrier
+    _: Ship
+  }
+}
+
+fn setpoint(md: ModuleSpec) -> f32 {
+  min(md.comfort_lo + HOLD_MARGIN, (md.comfort_lo + md.comfort_hi) / 2)
+}
+
+fn heat_target(md: ModuleSpec, running: bool) -> f32 {
+  running ? md.run_temp : setpoint(md)
+}
+
+fn heat_need(md: ModuleSpec, t: f32, target: f32, made: f32, leak: f32) -> f32 {
+  const hold = clamp(md.heat_cap * (target - t) * HOLD_GAIN, -PUMP_MAX, PUMP_MAX)
+  leak * (t - SPACE_T) - made + hold
+}
+
+fn heat_made(m: Room, demand: f32, engines: f32) -> f32 {
+  match m {
+    Reactor: 175 + 1.8 * min(demand, REACTOR_MW) + 6 * max(0, demand - REACTOR_MW)
+    Engines: engines
+    _: 0
+  }
+}
+
+fn heat_speed(moved: f32) -> f32 {
+  moved > 0.5 ? min(150, 12 + moved * 0.4) : 0
+}
+
+fn output_ready(m: Room, bus: Bus, fed: bool[][]) -> bool {
+  match bus {
+    Water: fed[Bus.DirtyWater][m]
+    _: true
+  }
+}
+
+fn producing(bus: Bus, live: bool[], fed: bool[][]) -> bool[] {
+  MODULES.map((m, md) -> { live[m] && supplies(m, bus) && output_ready(m, bus, fed) })
+}
+
+fn relaying(kind: BusKind, pass: bool[], live: bool[]) -> bool[] {
+  match kind {
+    Grid: pass
+    Air: live
+    _: MODULES.map((m) -> { true })
+  }
+}
+
+fn group_sum(group: i32[], v: f32[]) -> f32[] {
+  mut sum: f32[] = MODULES.map((m) -> { 0 })
+
+  for (m, g) in group {
+    if g >= 0 {
+      sum[g] = sum[g] + v[m]
+    }
+  }
+
+  sum
+}
+
+fn quantized(v: f32[]) -> i32[] {
+  mut out: i32[] = []
+
+  for x in v {
+    out.push(round(x))
+  }
+
+  out
+}
+
+fn differs(a: i32[], b: i32[]) -> bool {
+  a.count() != b.count() || a.any((i, x) -> { x != b[i] })
+}
+
+fn flags_differ(a: bool[][], b: bool[][]) -> bool {
+  a.count() != b.count() || a.any((i, x) -> { x.any((m, f) -> { f != b[i][m] }) })
+}
+
+fn flows_differ(a: map(i32, i32), b: map(i32, i32)) -> bool {
+  a.count() != b.count() || a.any((id, f) -> { !b.contains(id) || b[id] != f })
+}
+
+async {
+  const n = MODULES.count()
+  mut temp: f32[] = MODULES.map((m) -> { m.start_temp })
+  mut air: f32[] = MODULES.map((m, md) -> { has_port(m, Oxygen) ? 100 : 0 })
+  mut food: f32 = FOOD_START
+  mut topology: Wire[] = []
+  mut loops: i32[] = MODULES.map((m) -> { -1 })
+  mut charge = 0.0
+  mut spool = 0.0
+  mut primed_t = 0.0
+  mut publish_t = 0.0
+  mut flows: map(i32, i32) = []
+
+  while true {
+    await next_frame()
+    const dt = 1.0 / 60
+    const ws = eng.wires
+    const mode = eng.mode
+
+    if !same_ids(ws, topology) {
+      topology = ws
+      loops = bus_groups(ws, Heat)
+    }
+
+    const pass = mode.map((x) -> { x == Mode.Online })
+    const pd = bus_reach(ws, Power, feeding(Power, pass), pass)
+    const live = MODULES.map((m, md) -> { pass[m] && (pd[m] >= 0 || !has_port(m, Power)) })
+    const shore = MODULES.map((m, md) -> {
+      (m == Room.Quarters && ship.pax) || (m == Room.Cargo && ship.cargo_link)
+    })
+    mut reach: i32[][] = []
+    mut fed: bool[][] = []
+
+    for (bus, spec) in BUSES {
+      const dist = match spec.kind {
+        Grid: pd
+        Thermal: MODULES.map((m) -> { -1 })
+        _: bus_reach(ws, bus, producing(bus, live, fed), relaying(spec.kind, pass, live))
+      }
+
+      reach.push(dist)
+      fed.push(MODULES.map((m, md) -> {
+        has_port(m, bus) && ((dist[m] >= 0 && (spec.kind != Air || live[m])) ||
+          (spec.kind == Air && shore[m]))
+      }))
+    }
+
+    const aired = fed[Bus.Oxygen]
+
+    const thr = ship.throttle / 100.0
+    const rcs_n = abs(ship.rcs[0]) + abs(ship.rcs[1]) + abs(ship.rcs[2])
+    const engines = live[Room.Engines]
+    const cruising = ship.cruise && engines
+    const spooling = ship.charging && engines && spool < 100
+    const primed = ship.charging && engines && spool >= 100
+    mut draw: f32[] = []
+    mut groups: f32[] = [0, 0, 0, 0, 0]
+
+    for (m, md) in MODULES {
+      const dr = match m {
+        Room.Engines: cruising ? 16 : 4 + 34 * thr
+        Room.Thrusters: 2 + 4 * rcs_n
+        Room.Shields: charge < 99.5 ? 30 : 16
+        _: md.draw
+      }
+
+      draw.push(live[m] ? dr : 0)
+      groups[draw_group(m)] = groups[draw_group(m)] + draw[m]
+    }
+
+    groups[Draw.Jump] = spooling ? 30 : 0
+    const demand = groups.sum()
+    const supply = live[Room.Reactor] ? min(1, REACTOR_MW / max(1, demand)) : 0
+
+    if eng.spool_spent {
+      eng.spool_spent = false
+      spool = 0
+    }
+
+    if spooling {
+      spool = min(100, spool + 48 * supply * dt)
+    } else if !ship.charging {
+      spool = max(0, spool - 70 * dt)
+    }
+
+    primed_t = primed ? primed_t + dt : 0
+    charge = live[Room.Shields] ? min(100, charge + 9 * supply * dt) : max(0, charge - 45 * dt)
+    const absorbed = eng.pending_hits
+
+    if absorbed > 0 {
+      charge = max(0, charge - absorbed)
+      eng.pending_hits = 0
+    }
+
+    const main_heat = cruising ? 12 : 4 + 34 * thr * supply
+    const jump_heat = (spooling ? 10 : 0) + (primed_t > 2 ? 90 : 0)
+
+    const gen = MODULES.map((m, md) -> {
+      live[m] && supplies(m, Heat) ? heat_made(m, demand, main_heat + jump_heat) : 0
+    })
+
+    const leaks = MODULES.map((m, md) -> {
+      md.heat_cap * (md.leak + (mode[m] == Mode.Venting ? VENT_LEAK : 0))
+    })
+
+    const need = MODULES.map((m, md) -> {
+      loops[m] < 0 || md.radiator ? 0 : heat_need(md, temp[m], heat_target(md, gen[m] > 0),
+        gen[m], leaks[m])
+    })
+
+    const sinks = MODULES.map((m, md) -> { live[m] && md.radiator ? 1.0 : 0.0 })
+    const vents = group_sum(loops, sinks)
+    const mass = MODULES.map((m, md) -> { md.radiator ? 0.0 : md.heat_cap })
+    const masses = group_sum(loops, mass)
+    const warmth = group_sum(loops, MODULES.map((m, md) -> { mass[m] * temp[m] }))
+    const mean = MODULES.map((m, md) -> {
+      loops[m] < 0 ? 0 : warmth[loops[m]] / max(0.01, masses[loops[m]])
+    })
+    const asks = need.map((n) -> { max(0, n) })
+    const offers = MODULES.map((m, md) -> {
+      loops[m] >= 0 && (vents[loops[m]] > 0 || temp[m] > mean[m]) ? max(0, -need[m]) : 0
+    })
+    const soaks = MODULES.map((m, md) -> { temp[m] < mean[m] ? mass[m] : 0 })
+    const asked = group_sum(loops, asks)
+    const offered = group_sum(loops, offers)
+    const soaked = group_sum(loops, soaks)
+    mut moved: f32[] = []
+
+    for (m, md) in MODULES {
+      const g = loops[m]
+
+      if g < 0 {
+        moved.push(0)
+      } else {
+        const surplus = max(0, offered[g] - asked[g])
+        const outlet = vents[g] > 0 || soaked[g] > 0
+        const spill = vents[g] > 0 ? sinks[m] / vents[g] : (outlet ? soaks[m] / soaked[g] : 0)
+        const met = asked[g] > 0 ? min(1, offered[g] / asked[g]) : 0
+        const taken = outlet ? offered[g] : min(offered[g], asked[g])
+        const given = offered[g] > 0 ? taken / offered[g] : 0
+        moved.push(asks[m] * met - offers[m] * given + spill * surplus)
+      }
+    }
+
+    const carried = group_sum(loops, moved.map((x) -> { max(0, -x) }))
+    const giving = moved.map((x) -> { x < -0.5 })
+    reach[Bus.Heat] = bus_reach(ws, Heat, giving, relaying(Thermal, pass, live))
+    const cooking = live[Room.FoodProcessor] && fed[Bus.Water][Room.FoodProcessor] &&
+      fed[Bus.Carbon][Room.FoodProcessor]
+    food = cooking ? min(100, food + FOOD_MAKE * supply * dt) : max(0, food - FOOD_EAT * dt)
+    mut flux: f32[] = []
+    mut load = 0.0
+
+    for (m, md) in MODULES {
+      load += draw[m] * supply
+      flux.push(gen[m] + moved[m] - leaks[m] * (temp[m] - SPACE_T))
+    }
+
+    mut next_flows: map(i32, i32) = []
+
+    for w in ws {
+      mut speed = 0.0
+
+      if w.on {
+        const dist = reach[w.bus]
+        const open = relaying(BUSES[w.bus].kind, pass, live)
+        const rate = w.bus == Heat ? heat_speed(carried[max(0, loops[w.a])]) : BUS_SPEED
+
+        if dist[w.a] >= 0 && open[w.a] && dist[w.b] == dist[w.a] + 1 {
+          speed = rate
+        } else if dist[w.b] >= 0 && open[w.b] && dist[w.a] == dist[w.b] + 1 {
+          speed = -rate
+        }
+      }
+
+      next_flows = next_flows + [w.id: round(speed / FLOW_STEP)]
+    }
+
+    flows = next_flows
+
+    for (m, md) in MODULES {
+      temp[m] = temp[m] + flux[m] / md.heat_cap * dt * HEAT_RATE + eng.pending_heat[m]
+
+      if !has_port(m, Oxygen) {
+        air[m] = 0
+      } else if mode[m] == Mode.Venting {
+        air[m] = max(0, air[m] - 30 * dt)
+      } else if aired[m] {
+        air[m] = min(100, air[m] + 14 * dt)
+      } else {
+        air[m] = max(0, air[m] - md.o2_use * dt)
+      }
+
+      if mode[m] == Mode.Online && temp[m] > md.trip {
+        eng.mode[m] = Mode.Tripped
+        notify(m == Room.Reactor ? "REACTOR SCRAM  CORE PASSED {md.trip:.0} C" : (
+          "{md.name} TRIPPED  OVER {md.trip:.0} C"))
+      }
+    }
+
+    if eng.pending_heat.any((h) -> { h != 0 }) {
+      eng.pending_heat = MODULES.map((m) -> { 0 })
+    }
+
+    publish_t += dt
+
+    if publish_t >= PUBLISH_DT {
+      publish_t = 0
+      const tq = quantized(temp)
+      const aq = quantized(air)
+
+      if differs(tq, eng.temp) {
+        eng.temp = tq
+      }
+
+      if differs(aq, eng.air) {
+        eng.air = aq
+      }
+
+      if differs(quantized(groups), eng.draws) {
+        eng.draws = quantized(groups)
+      }
+
+      if round(load + groups[Draw.Jump] * supply) != eng.load {
+        eng.load = round(load + groups[Draw.Jump] * supply)
+      }
+
+      if round(demand) != eng.demand {
+        eng.demand = round(demand)
+      }
+
+      if round(supply * 100) != eng.supply {
+        eng.supply = round(supply * 100)
+      }
+
+      if round(charge) != eng.shield {
+        eng.shield = round(charge)
+      }
+
+      const hq = quantized(gen)
+
+      if differs(hq, eng.heat) {
+        eng.heat = hq
+      }
+
+      const lq = quantized(MODULES.map((m, md) -> { loops[m] < 0 ? 0 : carried[loops[m]] }))
+
+      if differs(lq, eng.loop_heat) {
+        eng.loop_heat = lq
+      }
+
+      if round(food) != eng.food {
+        eng.food = round(food)
+      }
+
+      if flows_differ(flows, eng.flow) {
+        eng.flow = flows
+      }
+    }
+
+    if live.any((m, x) -> { x != eng.live[m] }) {
+      eng.live = live
+    }
+
+    if flags_differ(fed, eng.fed) {
+      eng.fed = fed
+    }
+
+    const thrust = engines ? (cruising ? 0.45 : thr * supply) : 0
+
+    if round(spool) != eng.spool {
+      eng.spool = round(spool)
+    }
+
+    if round(thrust * 100) != eng.thrust {
+      eng.thrust = round(thrust * 100)
+    }
+  }
+}

@@ -1,0 +1,21 @@
+enum JumpGrade(None, Perfect, Clean, Rough, Misfire)
+
+export const JUMP_GRADES: string[] = ["NONE", "PERFECT", "CLEAN", "ROUGH", "MISFIRE"]
+
+ship {
+  export mut throttle: i32 = 0
+  export mut rcs: i32[] = [0, 0, 0]
+  export mut cruise: bool = false
+  export mut clamped: bool = true
+  export mut charging: bool = false
+  export mut pax: bool = false
+  export mut cargo_link: bool = false
+  export mut hull: i32 = 100
+  export mut last_jump: JumpGrade = None
+  export mut berth: string = ""
+}
+
+event Clamps
+event Cruise
+event ShieldHit(energy: f32)
+event JumpFired(engine_heat: f32)

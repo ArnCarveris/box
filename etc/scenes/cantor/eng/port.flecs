@@ -1,0 +1,165 @@
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.transition
+
+template GlyphHole {
+  prop glyph: Glyph = Spike
+
+  Position: {0, glyph == Spike ? -0.4 : 0, 0.1}
+  Rgb: NIGHT
+  PickThrough
+
+  if glyph == Spike {
+    Triangle: {3.4, 3}
+  } else {
+    NGon: {sides: 6, radius: 1.7}
+  }
+}
+
+template PortGlyph {
+  prop bus: Bus = Power
+  prop filled: bool = false
+
+  const glyph = BUSES[bus].glyph
+  const tint = BUSES[bus].tint
+  const solid = glyph == Spike || glyph == Hex
+
+  Position: {0, 0, 1}
+  PickThrough
+
+  if solid {
+    Rgb: tint
+
+    if glyph == Spike {
+      Triangle: {6.6, 5.8}
+    } else {
+      NGon: {sides: 6, radius: 3.6}
+    }
+
+    if !filled {
+      hole {
+        GlyphHole: {glyph: glyph}
+      }
+    }
+  } else {
+    Rgb: filled ? tint : NIGHT
+    Border: {width: 1.2, color: with_alpha(tint, 255)}
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
+
+    if glyph == Diamond {
+      Rotation: {0, 0, PI / 4}
+      Rect: {4.4, 4.4}
+    } else if glyph == Dot {
+      Circle: {radius: 2.7}
+    } else if glyph == Square {
+      Rect: {5, 5}
+    } else {
+      Rect: {7.5, 3.6}
+    }
+  }
+}
+
+template RoomHover : Hoverable {
+  prop room: Room = Bridge
+
+  async {
+    while true {
+      await on.enter(this)
+      eng.focus_room = room
+      await on.leave(this)
+
+      if eng.focus_room == room {
+        eng.focus_room = -1
+      }
+    }
+  }
+}
+
+template Port : RoomHover {
+  prop bus: Bus = Power
+  prop side: Side = Auto
+
+  Cursor: {CursorCrosshair}
+
+  async {
+    while true {
+      const e = await on.press(this)
+      await e.stop_propagation()
+
+      if e.button == 2 {
+        emit EngUnplug(room: room, bus: bus, side: side)
+      } else {
+        eng.draft = {active: true, from: room, bus: bus, side: side}
+        eng.draft_at = port_pos(room, bus, side)
+        await on.release(this)
+        emit EngConnect
+      }
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if eng.draft.active {
+        const at = deck_point(e.screen_x, e.screen_y)
+        const over = module_at(at)
+        const to = over >= 0 && over != room && has_port(over, bus) ? over : -1
+        const to_side: Side = to >= 0 ? nearest_side(to, bus, at) : Auto
+        eng.draft_at = at
+
+        if to != eng.draft.to || to_side != eng.draft.to_side {
+          eng.draft.to = to
+          eng.draft.to_side = to_side
+        }
+      }
+    }
+  }
+
+  const tint = BUSES[bus].tint
+  const links = port_wires(eng.wires, room, bus, side)
+  const d = eng.draft
+  const drafting = d.active && d.bus == bus
+  const source = drafting && d.from == room && d.side == side
+  const target = drafting && d.to == room && d.to_side == side
+  const candidate = drafting && d.from != room
+  const big = hover || source || target
+  const normal = side_normal(side)
+
+  body {
+    Circle: {radius: 6.5}
+    Scale: {big ? 1.3 : 1, big ? 1.3 : 1, 1}
+    Rgb: NIGHT
+    Border: {width: 1.6, color: with_alpha(tint, links > 0 || big ? 255 : 150)}
+    BoxShadow: {blur: 14, spread: 1, color: with_alpha(tint, candidate ? 150 : 0)}
+    Transition: [Scale: {duration: 0.16, timing_function: EaseOut},
+      Border: {duration: 0.15, timing_function: EaseOut},
+      BoxShadow: {duration: 0.2, timing_function: EaseOut}]
+
+    glyph {
+      PortGlyph: {bus: bus, filled: links > 0}
+    }
+  }
+
+  if supplies(room, bus) {
+    source {
+      Ring: {radius: 8.2, width: 1, color: tint, alpha: links > 0 || big ? 200 : 110, z: -0.1}
+      PickThrough
+    }
+  }
+
+  for j in 0..links {
+    "pip_{j}" {
+      const off = 11 + j * 4
+      Position: {normal.x * off, normal.y * off, 0.5}
+      Circle: {radius: 1.4}
+      Rgb: tint
+      PickThrough
+    }
+  }
+}

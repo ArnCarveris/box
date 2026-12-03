@@ -1,0 +1,85 @@
+using box.material
+
+export const REACTOR_MW: f32 = 90
+export const SPACE_T: f32 = -70
+
+export const BUSES: BusSpec[] = [
+  {name: "POWER", tag: "P", short: "POWER", tint: {255, 210, 84}, width: 1.6, glyph: Diamond,
+    kind: Grid, layer: Electrical},
+  {name: "OXYGEN", tag: "O", short: "OXYGEN", tint: {104, 156, 255}, width: 1.8, glyph: Dot,
+    kind: Air, layer: Habitat},
+  {name: "HEAT", tag: "H", short: "HEAT", tint: {255, 78, 66}, width: 2.4, glyph: Spike,
+    kind: Thermal, layer: Coolant},
+  {name: "DIRTY WATER", tag: "D", short: "DIRTY WATER", tint: {176, 146, 86}, width: 1.8,
+    glyph: Bar, kind: Pipe, layer: Habitat},
+  {name: "WATER", tag: "W", short: "WATER", tint: {84, 220, 230}, width: 1.8, glyph: Square,
+    kind: Pipe, layer: Habitat},
+  {name: "CARBON", tag: "C", short: "CARBON", tint: {196, 190, 206}, width: 1.6, glyph: Hex,
+    kind: Pipe, layer: Habitat}
+]
+
+export const LAYERS: LayerSpec[] = [
+  {name: "POWER", tint: BUSES[Bus.Power].tint},
+  {name: "HEAT", tint: BUSES[Bus.Heat].tint},
+  {name: "LIFE SUPPORT", tint: BUSES[Bus.Oxygen].tint}
+]
+
+export const DRAW_NAMES: string[] = ["SHIP", "THRUSTERS", "ENGINES", "SHIELDS", "JUMP"]
+export const DRAW_TINTS: Rgb[] = [{206, 190, 228}, VIOLET, PEACH, MINT, CORAL]
+
+export const MODE_NAMES: string[] = ["ONLINE", "SHUT DOWN", "TRIPPED", "VENTING"]
+
+const ICONS = "etc/scenes/cantor/icons"
+const CABIN: PortSpec[] = [{bus: Power}, {bus: Oxygen}, {bus: Heat}]
+
+export const CANTOR: ShipSpec = {
+  grid: {cols: 7, rows: 2},
+  modules: [
+    {name: "BRIDGE", icon: "{ICONS}/bridge.svg", col: 6, row: 0, cut_ne: 24, ports: CABIN,
+      fitting: DockPort, crew: true, heat_cap: 15, trip: 90, o2_use: 1.0, draw: 6, comfort_lo: 16,
+      comfort_hi: 28, start_temp: 18},
+    {name: "ENGINEERING", icon: "{ICONS}/engineering.svg", col: 3, row: 0, ports: CABIN,
+      fitting: Hatch, crew: true, heat_cap: 15, trip: 140, o2_use: 0.8, draw: 8, comfort_lo: 16,
+      comfort_hi: 32, start_temp: 28},
+    {name: "REACTOR", icon: "{ICONS}/reactor.svg", col: 1, row: 0,
+      ports: [{bus: Power, flow: Out}, {bus: Oxygen}, {bus: Heat, flow: Out},
+        {bus: DirtyWater, flow: Out}],
+      fitting: Armour, heat_cap: 30, leak: 0.001, run_temp: 328, trip: 900, comfort_hi: 480,
+      start_temp: 328},
+    {name: "THRUSTERS", icon: "{ICONS}/thrusters.svg", col: 5, row: 1, ports: CABIN,
+      fitting: Registry, heat_cap: 10, trip: 160, draw: 10, comfort_hi: 120, start_temp: 23,
+      start_on: false},
+    {name: "ENGINES", icon: "{ICONS}/engines.svg", col: 0, row: 0, rows: 2, w: 110, h: 336,
+      cut_ne: 32, cut_nw: 32, cut_sw: 32, cut_se: 32,
+      ports: [{bus: Power}, {bus: Oxygen}, {bus: Heat, flow: Out}],
+      heat_cap: 6, leak: 0.005, run_temp: 160, trip: 600, draw: 30, comfort_hi: 450,
+      start_temp: 13, start_on: false},
+    {name: "CARGO BAY", icon: "{ICONS}/cargo.svg", col: 1, row: 1, ports: CABIN,
+      fitting: CargoDoors, heat_cap: 20, trip: 120, o2_use: 0.2, draw: 4,
+      comfort_lo: 0, comfort_hi: 40, start_temp: 20},
+    {name: "QUARTERS", icon: "{ICONS}/quarters.svg", col: 4, row: 0,
+      ports: CABIN + [{bus: DirtyWater, flow: Out}],
+      fitting: Portholes, crew: true, heat_cap: 15, trip: 90, o2_use: 1.4, draw: 6,
+      comfort_lo: 16, comfort_hi: 28, start_temp: 21},
+    {name: "LIFE SUPPORT", icon: "{ICONS}/life.svg", col: 3, row: 1,
+      ports: [{bus: Power}, {bus: Oxygen, flow: Out}, {bus: Heat}, {bus: DirtyWater},
+        {bus: Water, flow: Out}, {bus: Carbon, flow: Out}],
+      fitting: Intakes, crew: true, heat_cap: 15, trip: 120, o2_use: 0.6, draw: 12, comfort_lo: 10,
+      comfort_hi: 35, start_temp: 26},
+    {name: "RADIATOR PORT", icon: "{ICONS}/radiator.svg", col: 2, row: 0, ports: [{bus: Heat}],
+      fitting: Sponson, radiator: true, leak: 0.5, trip: 400, o2_use: 0, comfort_lo: -70,
+      comfort_hi: 300, start_temp: 130},
+    {name: "RADIATOR STBD", icon: "{ICONS}/radiator.svg", col: 2, row: 1, ports: [{bus: Heat}],
+      fitting: Sponson, radiator: true, leak: 0.5, trip: 400, o2_use: 0, comfort_lo: -70,
+      comfort_hi: 300, start_temp: 130},
+    {name: "SHIELDS", icon: "{ICONS}/shields.svg", col: 6, row: 1, cut_se: 24, ports: CABIN,
+      heat_cap: 10, trip: 260, draw: 4, comfort_hi: 160, start_temp: 12, start_on: false},
+    {name: "FOOD PROCESSOR", icon: "{ICONS}/food.svg", col: 4, row: 1,
+      ports: CABIN + [{bus: Water}, {bus: Carbon}],
+      heat_cap: 12, trip: 110, o2_use: 0.3, draw: 7, comfort_lo: 8, comfort_hi: 40,
+      start_temp: 19}
+  ]
+}
+
+export const GRID = grid_plan(CANTOR)
+export const MODULES = placed_modules(CANTOR, GRID)

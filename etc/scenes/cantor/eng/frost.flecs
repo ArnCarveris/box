@@ -1,10 +1,5 @@
 using box.texture
 
-export const ICON_FILES: string[] = [
-  "bridge", "engineering", "reactor", "thrusters", "engines", "cargo", "quarters", "life",
-  "radiator", "radiator"
-]
-
 template FrostTex {
   prop w: f32 = 150
   prop h: f32 = 104
@@ -57,19 +52,4 @@ template FrostTex {
   cg { nodes.Remap: {input: det, from_min: 0, from_max: 1, to_min: 0.8, to_max: 1} }
   out { nodes.Combine: {r: cr, g: cg, b_value: 1, a: alpha} }
   Graph: {output: out, width: w * 2, height: h * 2}
-}
-
-eng_tex {
-  frost_row_a { FrostTex: {w: 150, h: 104, reach0: 5, reach1: 18, seed: 1} }
-  frost_row_b { FrostTex: {w: 150, h: 104, reach0: 14, reach1: 46, seed: 2} }
-  frost_eng_a { FrostTex: {w: 110, h: 336, reach0: 5, reach1: 18, seed: 3} }
-  frost_eng_b { FrostTex: {w: 110, h: 336, reach0: 14, reach1: 46, seed: 4} }
-  frost_brg_a { FrostTex: {w: 160, h: 192, reach0: 5, reach1: 18, seed: 5} }
-  frost_brg_b { FrostTex: {w: 160, h: 192, reach0: 14, reach1: 46, seed: 6} }
-
-  for (m, f) in ICON_FILES {
-    "icon_{m}" {
-      Path: {path: "etc/scenes/cantor/icons/{f}.svg", width: 64, height: 64}
-    }
-  }
 }

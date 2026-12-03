@@ -1,0 +1,181 @@
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.picking
+using box.layout
+
+export const ASTROLABE_Y: f32 = -22
+export const DIAL_FRICTION: f32 = 0.975
+export const DIAL_SNAP: f32 = 30
+export const DIAL_DAMP: f32 = 8
+export const DIAL_COAST: f32 = 120
+
+fn nearest_system(sky: f32) -> i32 {
+  mut best = 0
+  mut gap = 360.0
+
+  for (i, s) in SYSTEMS {
+    const d = abs(wrap_deg(s.angle + sky - 90))
+
+    if d < gap {
+      gap = d
+      best = i
+    }
+  }
+
+  best
+}
+
+fn pointer_deg(sx: f32, sy: f32) -> f32 {
+  const w = screen_to_world(sx, sy)
+  bearing_of({w.x - page_x(Helm), w.y - ASTROLABE_Y})
+}
+
+template SkyDisc {
+  Position: {0, 0, 2}
+  Rotation: {0, 0, 0}
+
+  async {
+    while true {
+      this[Rotation] = {0, 0, rad(dial.sky)}
+      await next_frame()
+    }
+  }
+
+  chart {
+    SkyChart
+  }
+
+  lens_rim {
+    Ring: {radius: R_CORE, alpha: 150, z: 14}
+  }
+
+  gate_marks {
+    Position: {0, 0, 14}
+    GateMarks
+  }
+
+  lens {
+    Position: {0, 0, 10}
+    Rect: {R_CORE * 2, R_CORE * 2}
+    Border: {width: 0, radius: R_CORE}
+    Rgb: DEEP
+    ClipChildren
+
+    core {
+      LensCore
+    }
+  }
+}
+
+template Astrolabe {
+  mut grabbed = false
+  mut grab: f32 = 0
+  mut drag_to: f32 = 0
+
+  Circle: {radius: R_PLATE}
+  Rgb: FACE
+  Border: {width: 1.5, color: with_alpha(LILAC, 120)}
+  Interactive
+  Cursor: {CursorMove}
+
+  async {
+    while true {
+      const e = await on.press(this)
+      dial.spin_to = -1
+      drag_to = dial.sky
+      grab = pointer_deg(e.screen_x, e.screen_y) - dial.sky
+      grabbed = true
+      await on.release(this)
+      grabbed = false
+    }
+  }
+
+  async {
+    while true {
+      const e = await on.drag(this)
+
+      if grabbed {
+        drag_to = pointer_deg(e.screen_x, e.screen_y) - grab
+      }
+    }
+  }
+
+  async {
+    mut spin = 0.0
+
+    while true {
+      await next_frame()
+      const dt = frame_dt()
+      mut sky = dial.sky
+
+      if grabbed {
+        spin = 0.5 * spin + 0.5 * wrap_deg(drag_to - sky) / dt
+        sky = drag_to
+      } else {
+        sky += spin * dt
+        spin *= DIAL_FRICTION
+        const aim = dial.spin_to >= 0 ? dial.spin_to : nearest_system(sky)
+        const off = wrap_deg(90 - SYSTEMS[aim].angle - sky)
+
+        if abs(spin) < DIAL_COAST || dial.spin_to >= 0 {
+          spin += (off * DIAL_SNAP - spin * DIAL_DAMP) * dt
+        }
+
+        if dial.spin_to >= 0 && abs(off) < 0.2 && abs(spin) < 1 {
+          dial.spin_to = -1
+        }
+      }
+
+      dial.sky = wrap_deg(sky)
+      const seen = nearest_system(dial.sky)
+      const q = round(dial.sky / 10) * 10
+
+      if seen != nav.sighted {
+        nav.sighted = seen
+      }
+
+      if q != dial.sky_q {
+        dial.sky_q = q
+      }
+    }
+  }
+
+  outer_rim {
+    Ring: {radius: R_PLATE - 5, alpha: 90}
+  }
+
+  tick_rim {
+    Ring: {radius: R_TICKS - 11, alpha: 70}
+  }
+
+  power {
+    PowerRing
+  }
+
+  scale {
+    FixedScale
+  }
+
+  sky {
+    SkyDisc
+  }
+
+  readout {
+    Position: {0, 0, 20}
+    Readout
+  }
+
+  crown {
+    Position: {0, R_PLATE + 19, 20}
+    Crown
+  }
+
+  meridian {
+    Position: {0, 0, 40}
+    Meridian
+  }
+}

@@ -1,0 +1,243 @@
+using flecs.script.math
+using box.types
+
+fn touches(w: Wire, m: Room) -> bool {
+  w.a == m || w.b == m
+}
+
+fn side_at(w: Wire, m: Room) -> Side {
+  w.a == m ? w.side_a : w.side_b
+}
+
+fn joined_at(wi: Wire, wj: Wire, m: Room) -> bool {
+  touches(wi, m) && touches(wj, m) && (!supplies(m, wi.bus) || side_at(wi, m) == side_at(wj, m))
+}
+
+fn linked(wi: Wire, wj: Wire) -> bool {
+  wi.bus == wj.bus && (joined_at(wi, wj, wi.a) || joined_at(wi, wj, wi.b))
+}
+
+fn net_roots(ws: Wire[]) -> i32[] {
+  mut roots: i32[] = []
+
+  for i in 0..ws.count() {
+    roots.push(i)
+  }
+
+  mut changed = true
+
+  while changed {
+    changed = false
+
+    for (i, wi) in ws {
+      for (j, wj) in ws {
+        if roots[j] < roots[i] && linked(wi, wj) {
+          roots[i] = roots[j]
+          changed = true
+        }
+      }
+    }
+  }
+
+  roots
+}
+
+fn net_number(ws: Wire[], roots: i32[], i: i32) -> i32 {
+  mut n = 1
+
+  for (j, w) in ws {
+    if roots[j] == j && j < roots[i] && w.bus == ws[i].bus {
+      n += 1
+    }
+  }
+
+  n
+}
+
+fn wire_nets(ws: Wire[]) -> Net[] {
+  const roots = net_roots(ws)
+  mut out: Net[] = []
+
+  for (i, w) in ws {
+    if roots[i] == i {
+      out.push({root: w.id, bus: w.bus, number: net_number(ws, roots, i), on: w.on})
+    }
+  }
+
+  out
+}
+
+fn net_name(bus: Bus, number: i32) -> string {
+  "{BUSES[bus].tag}{number}"
+}
+
+fn wire_index(ws: Wire[], id: i32) -> i32 {
+  mut found = -1
+
+  for (i, w) in ws {
+    if w.id == id {
+      found = i
+    }
+  }
+
+  found
+}
+
+fn net_root_id(ws: Wire[], id: i32) -> i32 {
+  const i = wire_index(ws, id)
+  i < 0 ? -1 : ws[net_roots(ws)[i]].id
+}
+
+fn wire_between(ws: Wire[], a: Room, b: Room, bus: Bus) -> i32 {
+  mut found = -1
+
+  for (i, w) in ws {
+    if w.bus == bus && ((w.a == a && w.b == b) || (w.a == b && w.b == a)) {
+      found = i
+    }
+  }
+
+  found
+}
+
+fn joins_port(w: Wire, m: Room, bus: Bus, s: Side) -> bool {
+  w.bus == bus && ((w.a == m && w.side_a == s) || (w.b == m && w.side_b == s))
+}
+
+fn port_wires(ws: Wire[], m: Room, bus: Bus, s: Side) -> i32 {
+  ws.count((w) -> { joins_port(w, m, bus, s) })
+}
+
+fn with_wire(ws: Wire[], w: Wire) -> Wire[] {
+  const joined = ws.filter((v) -> { linked(v, w) })
+  const on = joined.count() > 0 ? joined[0].on : w.on
+  mut out: Wire[] = ws
+  out.push(w)
+  const roots = net_roots(out)
+  const net = roots[out.count() - 1]
+
+  for i in 0..out.count() {
+    if roots[i] == net {
+      out[i].on = on
+    }
+  }
+
+  out
+}
+
+fn without_wire(ws: Wire[], id: i32) -> Wire[] {
+  ws.filter((w) -> { w.id != id })
+}
+
+fn without_port(ws: Wire[], m: Room, bus: Bus, s: Side) -> Wire[] {
+  ws.filter((w) -> { !joins_port(w, m, bus, s) })
+}
+
+fn with_net_toggled(ws: Wire[], id: i32) -> Wire[] {
+  const roots = net_roots(ws)
+  const i = wire_index(ws, id)
+  const on = !ws[i].on
+  mut out: Wire[] = ws
+
+  for j in 0..out.count() {
+    if roots[j] == roots[i] {
+      out[j].on = on
+    }
+  }
+
+  out
+}
+
+fn start_wires(specs: Wire[]) -> Wire[] {
+  mut out: Wire[] = []
+
+  for (i, s) in specs {
+    const sides = auto_sides(s.a, s.b)
+    const w: Wire = {id: i + 1, a: s.a, b: s.b, bus: s.bus, on: s.on, side_a: sides[0],
+      side_b: sides[1]}
+    out = with_wire(out, w)
+  }
+
+  out
+}
+
+fn feeding(bus: Bus, on: bool[]) -> bool[] {
+  MODULES.map((m, md) -> { on[m] && supplies(m, bus) })
+}
+
+fn bus_reach(ws: Wire[], bus: Bus, seeds: bool[], pass: bool[]) -> i32[] {
+  mut dist: i32[] = MODULES.map((m) -> { -1 })
+  mut queue: Room[] = []
+  mut head = 0
+
+  for m in 0..MODULES.count() {
+    if seeds[m] {
+      dist[m] = 0
+      queue.push(m)
+    }
+  }
+
+  while head < queue.count() {
+    const u = queue[head]
+    head += 1
+
+    if pass[u] {
+      for w in ws {
+        if w.bus == bus && w.on {
+          if w.a == u && dist[w.b] < 0 {
+            dist[w.b] = dist[u] + 1
+            queue.push(w.b)
+          }
+
+          if w.b == u && dist[w.a] < 0 {
+            dist[w.a] = dist[u] + 1
+            queue.push(w.a)
+          }
+        }
+      }
+    }
+  }
+
+  dist
+}
+
+fn bus_groups(ws: Wire[], bus: Bus) -> i32[] {
+  mut group: i32[] = MODULES.map((m) -> { -1 })
+
+  for w in ws {
+    if w.bus == bus && w.on {
+      group[w.a] = w.a
+      group[w.b] = w.b
+    }
+  }
+
+  mut changed = true
+
+  while changed {
+    changed = false
+
+    for w in ws {
+      const lo = min(group[w.a], group[w.b])
+
+      if w.bus == bus && w.on && (group[w.a] != lo || group[w.b] != lo) {
+        group[w.a] = lo
+        group[w.b] = lo
+        changed = true
+      }
+    }
+  }
+
+  group
+}
+
+fn module_at(p: vec2) -> i32 {
+  mut hit = -1
+
+  for (m, md) in MODULES {
+    if abs(p.x - md.x) <= md.w / 2 + 4 && abs(p.y - md.y) <= md.h / 2 + 4 {
+      hit = m
+    }
+  }
+
+  hit
+}

@@ -1,0 +1,419 @@
+using flecs.script.math
+using box.types
+
+export const PORT_STEP_SIDE: f32 = 24
+export const PORT_STEP_EDGE: f32 = 32
+export const SIDES: Side[] = [West, East, North, South]
+
+export const CORRIDOR_TRACKS: f32[] = [0, 6, -6, 12, -12, 18, -18, 24, -24]
+export const OUTER_TRACKS: f32[] = [0, -5, 5, -10, 10]
+export const GAP_TRACKS: f32[] = [0, -6, 6, -12, 12, -18, 18]
+
+fn span_height(md: ModuleSpec) -> f32 {
+  md.rows * GRID.cell_h + (md.rows - 1) * GRID.gap
+}
+
+fn spans_rows(m: Room) -> bool {
+  MODULES[m].rows > 1
+}
+
+fn facing(m: Room) -> f32 {
+  MODULES[m].y >= 0 ? 1 : -1
+}
+
+fn has_port(m: Room, bus: Bus) -> bool {
+  MODULES[m].ports.any((p) -> { p.bus == bus })
+}
+
+fn supplies(m: Room, bus: Bus) -> bool {
+  MODULES[m].ports.any((p) -> { p.bus == bus && p.flow == Out })
+}
+
+fn in_layer(bus: Bus, layer: Layer) -> bool {
+  BUSES[bus].layer == layer
+}
+
+fn layer_wires(ws: Wire[], layer: Layer) -> Wire[] {
+  ws.filter((w) -> { in_layer(w.bus, layer) })
+}
+
+fn port_slot(bus: Bus) -> f32 {
+  const layer = BUSES[bus].layer
+  const before = BUSES.count((i, b) -> { i < bus && b.layer == layer })
+  const total = BUSES.count((b) -> { b.layer == layer })
+  before - (total - 1) / 2.0
+}
+
+fn has_side(m: Room, s: Side) -> bool {
+  const md = MODULES[m]
+
+  match s {
+    West: md.col > 0
+    East: md.col < GRID.cols - 1
+    North: md.h <= span_height(md) + 0.5
+    South: md.h <= span_height(md) + 0.5
+    _: false
+  }
+}
+
+fn side_normal(s: Side) -> vec2 {
+  const n: vec2 = match s {
+    West: {-1, 0}
+    East: {1, 0}
+    North: {0, 1}
+    _: {0, -1}
+  }
+
+  n
+}
+
+fn port_pos(m: Room, bus: Bus, s: Side) -> vec2 {
+  const md = MODULES[m]
+  const k = port_slot(bus)
+  const row = GRID.row_y[md.row] - k * PORT_STEP_SIDE
+  const col = md.x + k * PORT_STEP_EDGE
+  const p: vec2 = match s {
+    West: {md.x - md.w / 2, row}
+    East: {md.x + md.w / 2, row}
+    North: {col, md.y + md.h / 2}
+    _: {col, md.y - md.h / 2}
+  }
+
+  p
+}
+
+fn toward(from: Room, to: Room) -> Side {
+  MODULES[to].col > MODULES[from].col ? East : West
+}
+
+fn toward_center(m: Room) -> Side {
+  facing(m) > 0 ? South : North
+}
+
+fn outer_side(m: Room) -> Side {
+  MODULES[m].row == 0 ? North : South
+}
+
+fn auto_sides(a: Room, b: Room) -> Side[] {
+  const ma = MODULES[a]
+  const mb = MODULES[b]
+  const flat_a = has_side(a, North)
+  const flat_b = has_side(b, North)
+  const adjacent = abs(ma.col - mb.col) == 1
+  mut sides: Side[] = [toward(a, b), toward(b, a)]
+
+  if !flat_a || !flat_b {
+    if !adjacent {
+      sides = [flat_a ? toward_center(a) : toward(a, b), flat_b ? toward_center(b) : toward(b, a)]
+    }
+  } else if ma.row == mb.row && !adjacent {
+    sides = [outer_side(a), outer_side(b)]
+  } else if ma.row != mb.row {
+    sides = ma.row < mb.row ? [South, North] : [North, South]
+  }
+
+  sides
+}
+
+fn nearest_side(m: Room, bus: Bus, at: vec2) -> Side {
+  mut best: Side = Auto
+  mut best_d = 0.0
+
+  for s in SIDES {
+    if has_side(m, s) {
+      const p = port_pos(m, bus, s)
+      const d = (p.x - at.x) * (p.x - at.x) + (p.y - at.y) * (p.y - at.y)
+
+      if best == Auto || d < best_d {
+        best = s
+        best_d = d
+      }
+    }
+  }
+
+  best
+}
+
+fn lane_v(v: i32) -> i32 {
+  GRID.rows + 1 + v
+}
+
+fn is_gap(c: i32) -> bool {
+  c > GRID.rows
+}
+
+fn side_channel(m: Room, s: Side) -> i32 {
+  const md = MODULES[m]
+
+  match s {
+    West: lane_v(md.col)
+    East: lane_v(md.col + 1)
+    North: md.row
+    _: md.row + md.rows
+  }
+}
+
+fn channel_base(c: i32) -> f32 {
+  is_gap(c) ? GRID.lanes_v[c - GRID.rows - 1] : GRID.lanes_h[c]
+}
+
+fn channel_tracks(c: i32) -> f32[] {
+  is_gap(c) ? GAP_TRACKS : (c == 0 || c == GRID.rows ? OUTER_TRACKS : CORRIDOR_TRACKS)
+}
+
+fn channel_at(c: i32, track: i32) -> f32 {
+  const tracks = channel_tracks(c)
+  channel_base(c) + tracks[track % tracks.count()]
+}
+
+fn nearest_gap(x: f32) -> i32 {
+  mut best = 0
+
+  for (v, at) in GRID.lanes_v {
+    if abs(at - x) < abs(GRID.lanes_v[best] - x) {
+      best = v
+    }
+  }
+
+  lane_v(best)
+}
+
+fn nearest_corridor(y: f32) -> i32 {
+  const lo = GRID.rows > 1 ? 1 : 0
+  const hi = GRID.rows > 1 ? GRID.rows - 1 : GRID.rows
+  mut best = lo
+
+  for h in lo..hi + 1 {
+    if abs(GRID.lanes_h[h] - y) < abs(GRID.lanes_h[best] - y) {
+      best = h
+    }
+  }
+
+  best
+}
+
+fn wire_ends(w: Wire) -> vec2[] {
+  [port_pos(w.a, w.bus, w.side_a), port_pos(w.b, w.bus, w.side_b)]
+}
+
+fn wire_plan(w: Wire) -> i32[] {
+  const ca = side_channel(w.a, w.side_a)
+  const cb = side_channel(w.b, w.side_b)
+  const ends = wire_ends(w)
+  mut plan: i32[] = [ca]
+
+  if ca != cb && !is_gap(ca) && !is_gap(cb) {
+    plan = [ca, nearest_gap((ends[0].x + ends[1].x) / 2), cb]
+  } else if ca != cb && is_gap(ca) && is_gap(cb) {
+    plan = [ca, nearest_corridor((ends[0].y + ends[1].y) / 2), cb]
+  } else if ca != cb {
+    plan = [ca, cb]
+  }
+
+  plan
+}
+
+fn leg_spans(w: Wire, plan: i32[]) -> vec2[] {
+  const ends = wire_ends(w)
+  mut from = ends[0]
+  mut spans: vec2[] = []
+
+  for (j, c) in plan {
+    const last = j == plan.count() - 1
+    const next = last ? 0 : channel_base(plan[j + 1])
+    const to: vec2 = last ? ends[1] : {next, next}
+
+    if is_gap(c) {
+      spans.push({min(from.y, to.y), max(from.y, to.y)})
+      from = {channel_base(c), to.y}
+    } else {
+      spans.push({min(from.x, to.x), max(from.x, to.x)})
+      from = {to.x, channel_base(c)}
+    }
+  }
+
+  spans
+}
+
+fn assign_tracks(channels: i32[], spans: vec2[], pad: f32) -> i32[] {
+  const n = channels.count()
+  mut tracks: i32[] = []
+  mut placed: bool[] = []
+
+  for i in 0..n {
+    tracks.push(-1)
+    placed.push(false)
+  }
+
+  for step in 0..n {
+    mut i = -1
+
+    for j in 0..n {
+      if !placed[j] && (i < 0 || spans[j].x < spans[i].x) {
+        i = j
+      }
+    }
+
+    placed[i] = true
+    const cap = channel_tracks(channels[i]).count()
+    mut pick = -1
+
+    for t in 0..cap {
+      if pick < 0 {
+        mut free = true
+
+        for j in 0..n {
+          const rival = j != i && tracks[j] == t && channels[j] == channels[i]
+          const overlap = spans[j].x <= spans[i].y + pad && spans[i].x <= spans[j].y + pad
+
+          if rival && overlap {
+            free = false
+          }
+        }
+
+        if free {
+          pick = t
+        }
+      }
+    }
+
+    tracks[i] = pick < 0 ? i % cap : pick
+  }
+
+  tracks
+}
+
+fn wire_tracks(ws: Wire[]) -> i32[][] {
+  mut channels: i32[] = []
+  mut spans: vec2[] = []
+
+  for w in ws {
+    const plan = wire_plan(w)
+    channels = channels + plan
+    spans = spans + leg_spans(w, plan)
+  }
+
+  const flat = assign_tracks(channels, spans, 8)
+  mut out: i32[][] = []
+  mut at = 0
+
+  for w in ws {
+    const legs = wire_plan(w).count()
+    out.push(flat[at..at + legs])
+    at += legs
+  }
+
+  out
+}
+
+fn route_len(pts: vec2[]) -> f32 {
+  mut len = 0.0
+
+  for k in 1..pts.count() {
+    len += abs(pts[k].x - pts[k - 1].x) + abs(pts[k].y - pts[k - 1].y)
+  }
+
+  len
+}
+
+fn wire_route(w: Wire, tracks: i32[]) -> Route {
+  const plan = wire_plan(w)
+  const ends = wire_ends(w)
+  const a = ends[0]
+  const b = ends[1]
+  mut v: f32[] = []
+
+  for (j, c) in plan {
+    v.push(channel_at(c, tracks[j]))
+  }
+
+  mut pts: vec2[] = []
+
+  if is_gap(plan[0]) {
+    pts = match plan.count() {
+      1: [a, {v[0], a.y}, {v[0], b.y}, b]
+      2: [a, {v[0], a.y}, {v[0], v[1]}, {b.x, v[1]}, b]
+      _: [a, {v[0], a.y}, {v[0], v[1]}, {v[2], v[1]}, {v[2], b.y}, b]
+    }
+  } else {
+    pts = match plan.count() {
+      1: [a, {a.x, v[0]}, {b.x, v[0]}, b]
+      2: [a, {a.x, v[0]}, {v[1], v[0]}, {v[1], b.y}, b]
+      _: [a, {a.x, v[0]}, {v[1], v[0]}, {v[1], v[2]}, {b.x, v[2]}, b]
+    }
+  }
+
+  const r: Route = {pts: pts, len: route_len(pts)}
+  r
+}
+
+fn wire_routes(ws: Wire[]) -> Route[] {
+  const tracks = wire_tracks(ws)
+  mut routes: Route[] = []
+
+  for (i, w) in ws {
+    routes.push(wire_route(w, tracks[i]))
+  }
+
+  routes
+}
+
+fn route_point(r: Route, s: f32) -> vec2 {
+  mut left = s
+  mut at = r.pts[r.pts.count() - 1]
+  mut found = false
+
+  for k in 1..r.pts.count() {
+    const p0 = r.pts[k - 1]
+    const p1 = r.pts[k]
+    const len = abs(p1.x - p0.x) + abs(p1.y - p0.y)
+
+    if !found && left <= len && len > 0 {
+      const t = left / len
+      at = {p0.x + (p1.x - p0.x) * t, p0.y + (p1.y - p0.y) * t}
+      found = true
+    } else if !found {
+      left -= len
+    }
+  }
+
+  at
+}
+
+fn wire_width(bus: Bus) -> f32 {
+  BUSES[bus].width
+}
+
+fn crossings(ws: Wire[], routes: Route[]) -> Crossing[] {
+  mut out: Crossing[] = []
+
+  for (i, wi) in ws {
+    for (j, wj) in ws {
+      const ri = routes[i].pts
+      const rj = routes[j].pts
+
+      if i != j {
+        for k in 1..ri.count() {
+          const h0 = ri[k - 1]
+          const h1 = ri[k]
+
+          if h0.y == h1.y && abs(h1.x - h0.x) > 1 {
+            for l in 1..rj.count() {
+              const v0 = rj[l - 1]
+              const v1 = rj[l]
+              const inside_x = v0.x > min(h0.x, h1.x) + 2 && v0.x < max(h0.x, h1.x) - 2
+              const inside_y = h0.y > min(v0.y, v1.y) + 2 && h0.y < max(v0.y, v1.y) - 2
+
+              if v0.x == v1.x && abs(v1.y - v0.y) > 1 && inside_x && inside_y {
+                out.push({x: v0.x, y: h0.y, gap_x: wire_width(wj.bus) + 3,
+                  gap_y: wire_width(wi.bus) + 5})
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  out
+}

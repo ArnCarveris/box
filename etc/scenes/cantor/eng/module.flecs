@@ -1,0 +1,460 @@
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.texture
+using box.picking
+using box.layout
+using box.transition
+
+template ModuleShape {
+  prop room: Room = Bridge
+
+  const md = MODULES[room]
+
+  if is_chamfered(md) {
+    outline {
+      Path2D: fill_path(module_outline(md))
+    }
+
+    Polygon2D: {path: outline}
+  } else {
+    Rect: {md.w, md.h}
+    Border: {width: 0, radius: 3}
+  }
+}
+
+template ModuleRim {
+  prop room: Room = Bridge
+  prop width: f32 = 1
+  prop color: Rgb = LILAC
+  prop alpha: f32 = 1
+
+  const md = MODULES[room]
+
+  Position: {0, 0, 0.95}
+  PickThrough
+
+  if is_chamfered(md) {
+    outline {
+      Path2D: stroke_path(module_outline(md))
+    }
+
+    Polygon2D: {path: outline, width: width}
+    Rgb: color
+    Opacity: {alpha}
+    Transition: [Rgb: {duration: 0.25}, Opacity: {duration: 0.25}]
+  } else {
+    Rect: {md.w, md.h}
+    Rgb: BLACK
+    BlendMode: Screen
+    Border: {width: width, radius: 3, color: with_alpha(color, alpha * 255)}
+    Transition: [Border: {duration: 0.25}]
+  }
+}
+
+template VaporPuff {
+  prop room: Room = Bridge
+  prop index: i32 = 0
+
+  const md = MODULES[room]
+  const rise = spans_rows(room) ? 1 : facing(room)
+  const start: vec2 = {((index * 0.618) % 1 - 0.5) * md.w * 0.9, ((index * 0.382) % 1 - 0.5) *
+    md.h * 0.8}
+
+  Circle: {radius: 3 + (index % 4) * 1.3}
+  Rgb: ICE
+  Opacity: {0}
+  PickThrough
+
+  async {
+    mut t = 0.0
+
+    while true {
+      await next_frame()
+      t += frame_dt()
+      const p = (t * 0.9 + index / 14.0) % 1
+      const e = p * p
+      this[Position] = {start.x * (1 - e) + 3 * sin(t * 5 + index), start.y + (rise * md.h / 2 -
+        start.y) * e, 0}
+      this[Opacity] = {0.8 * sin(p * PI)}
+    }
+  }
+}
+
+template RoomFx {
+  prop room: Room = Bridge
+
+  const md = MODULES[room]
+  const hot = hotness(room)
+  const cold = coldness(room)
+  const fade = 1.2
+
+  if !md.radiator {
+    frost_light {
+      FrostTex: {w: md.w, h: md.h, reach0: 5, reach1: 18, seed: 2 * room + 1}
+    }
+
+    frost_heavy {
+      FrostTex: {w: md.w, h: md.h, reach0: 14, reach1: 46, seed: 2 * room + 2}
+    }
+
+    if cold > 0 {
+      frost_a {
+        Position: {0, 0, 0.3}
+        Rect: {md.w, md.h}
+        Image: {texture: frost_light}
+        Opacity: {min(1, cold * 2.2)}
+        Transition: [Opacity: {duration: fade, timing_function: EaseInOut, on_add: true,
+          on_remove: true}]
+        PickThrough
+      }
+    }
+
+    if cold > 0.45 {
+      frost_b {
+        Position: {0, 0, 0.35}
+        Rect: {md.w, md.h}
+        Image: {texture: frost_heavy}
+        Opacity: {min(1, (cold - 0.45) * 1.9)}
+        Transition: [Opacity: {duration: fade, timing_function: EaseInOut, on_add: true,
+          on_remove: true}]
+        PickThrough
+      }
+    }
+  }
+
+  if hot > 0 {
+    flush {
+      Position: {0, 0, 0.1}
+      Rect: {md.w, md.h}
+      Rgb: CORAL
+      Opacity: {0.025 + 0.06 * hot}
+      Transition: [Opacity: {duration: 0.8, on_add: true, on_remove: true}]
+      PickThrough
+    }
+  }
+
+  if thin_air(room) {
+    stripes {
+      Position: {0, 0, 0.15}
+
+      async {
+        mut t = 0.0
+
+        while true {
+          await next_frame()
+          t += frame_dt()
+          this[Position] = {(t * 14) % 12, 0, 0.15}
+        }
+      }
+
+      for j in 0..floor((md.w + md.h) / 12) + 3 {
+        "hatch_{j}" {
+          const x0 = -md.w / 2 - md.h - 12 + j * 12
+          Line: {x1: x0, y1: -md.h / 2, x2: x0 + md.h, y2: md.h / 2, width: 3}
+          Rgb: CORAL
+          Opacity: {0.11}
+          Transition: [Opacity: {duration: 0.5, delay: j * 0.015, on_add: true,
+            on_remove: true}]
+          PickThrough
+        }
+      }
+    }
+  }
+
+  if eng.mode[room] == Venting {
+    vapor {
+      Position: {0, 0, 0.2}
+
+      for j in 0..14 {
+        "puff_{j}" {
+          VaporPuff: {room: room, index: j}
+        }
+      }
+    }
+  }
+}
+
+template RimePlate {
+  prop x: f32 = 0
+  prop y: f32 = 0
+  prop w: f32 = 10
+  prop h: f32 = 10
+  prop rime: f32 = 0
+
+  Position: {x, y, 0.02}
+  Rect: {w, h}
+  Border: {width: 0, radius: 3}
+  Rgb: NIGHT
+  Opacity: {0.85 * rime}
+  Transition: [Opacity: {duration: 1.2, timing_function: EaseInOut, on_add: true,
+    on_remove: true}]
+  PickThrough
+}
+
+template EnginePlant {
+  prop x0: f32 = 0
+  prop x1: f32 = 0
+  prop ink: Rgb = PEARL
+  prop muted: Rgb = LILAC
+
+  const lit = is_lit(Room.Engines)
+  const cruising = ship.cruise && lit
+  const bells = !lit ? "COLD" : (eng.thrust > 0 ? "{eng.thrust}%" : "IDLE")
+  const primed = eng.spool >= 100
+  const spool = primed ? "PRIMED" : (eng.spool > 0 ? "{eng.spool}%" : "IDLE")
+  const grade = ship.last_jump
+
+  plant_head {
+    Label: {text: cruising ? "PLANT  CRUISE" : "PLANT", x: x0, y: 18, size: 7, color: muted}
+  }
+
+  plant_rule {
+    Seg: {x1: x0 - 6, y1: 10, x2: x1 + 4, y2: 10, width: 1, color: DUSK, z: 0.6}
+  }
+
+  plant_draw {
+    InfoRow: {label: "DRAW", value: "{module_draw(Room.Engines):.0} MW", x0: x0, x1: x1, y: -6,
+      color: ink, muted: muted}
+  }
+
+  plant_heat {
+    InfoRow: {label: "HEAT", value: "{eng.heat[Room.Engines]} MW", x0: x0, x1: x1, y: -24,
+      color: ink, muted: muted}
+  }
+
+  plant_bells {
+    InfoRow: {label: "BELLS", value: bells, x0: x0, x1: x1, y: -42,
+      color: eng.thrust > 0 ? PEACH : LILAC, muted: muted}
+  }
+
+  jump_head {
+    Label: {text: "JUMP DRIVE", x: x0, y: -66, size: 7, color: muted}
+  }
+
+  jump_rule {
+    Seg: {x1: x0 - 6, y1: -74, x2: x1 + 4, y2: -74, width: 1, color: DUSK, z: 0.6}
+  }
+
+  jump_spool {
+    InfoRow: {label: "SPOOL", value: spool, x0: x0, x1: x1, y: -90,
+      color: primed ? CORAL : (eng.spool > 0 ? MINT : ink), muted: muted}
+  }
+
+  jump_last {
+    InfoRow: {label: "LAST", value: JUMP_GRADES[grade], x0: x0, x1: x1, y: -108,
+      color: grade == Rough || grade == Misfire ? CORAL : ink, muted: muted}
+  }
+
+  jump_hull {
+    InfoRow: {label: "HULL", value: "{ship.hull}%", x0: x0, x1: x1, y: -126,
+      color: ship.hull > 60 ? ink : CORAL, muted: muted}
+  }
+}
+
+template ModuleReadout {
+  prop room: Room = Bridge
+
+  const md = MODULES[room]
+  const lit = is_lit(room)
+  const t = eng.temp[room]
+  const o = eng.air[room]
+  const cl = text_left(room)
+  const cr = text_right(room)
+  const ink = lit ? PEARL : LILAC
+  const muted = lit ? LILAC : DUSK
+  const condition = module_condition(room)
+  const unit_dx = t >= 100 || t <= -10 ? 36 : (t < 0 || t >= 10 ? 25 : 13)
+  const span = md.trip - SPACE_T
+  const rime = min(1, coldness(room) * 2.2)
+  const tall = spans_rows(room)
+  const aired = eng.fed[Bus.Oxygen][room]
+  const air_tint = BUSES[Bus.Oxygen].tint
+
+  Position: {0, 0, 1}
+
+  icon_art {
+    Path: {path: md.icon, width: 64, height: 64}
+  }
+
+  if rime > 0 {
+    name_plate {
+      RimePlate: {x: (cl + cr) / 2 - 1, y: row_y(room, Title), w: cr - cl + 12, h: 15,
+        rime: rime}
+    }
+
+    temp_plate {
+      RimePlate: {x: cl + 22, y: row_y(room, Reading) + 1, w: 58, h: 26, rime: rime}
+    }
+  }
+
+  icon {
+    Position: {cl + 6, row_y(room, Title), 0.7}
+    Rect: {13, 13}
+    Image: {texture: icon_art}
+    Rgb: ink
+    Transition: [Rgb: {duration: 0.3, timing_function: EaseOut}]
+    PickThrough
+  }
+
+  name {
+    Label: {text: md.name, x: cl + 18, y: row_y(room, Title), size: 9, color: ink}
+  }
+
+  chip {
+    Chip: {text: condition.word, x: cr, y: row_y(room, Status), color: tone_tint(condition.tone),
+      filled: condition.tone == Alarm || condition.tone == Cold}
+  }
+
+  divider {
+    Seg: {x1: cl - 6, y1: row_y(room, Rule), x2: cr + 4, y2: row_y(room, Rule), width: 1,
+      color: DUSK, z: 0.6}
+  }
+
+  reading {
+    Label: {text: "{t}", x: cl, y: row_y(room, Reading), size: 20,
+      color: lit ? heat_tint(room, t) : LILAC}
+  }
+
+  unit {
+    Label: {text: "C", x: cl + 2 + unit_dx, y: row_y(room, Reading) + 4, size: 8, color: muted}
+  }
+
+  if has_port(room, Power) && !tall {
+    draw {
+      Label: {text: room == Room.Reactor ? "{eng.load} MW OUT" : "{module_draw(room):.0} MW",
+        x: cr, y: row_y(room, Title), size: 7, color: muted, align: Right}
+    }
+  }
+
+  temp_label {
+    Label: {text: "TEMP", x: cl, y: row_y(room, TempLabel), size: 7, color: muted}
+  }
+
+  temp_limit {
+    Label: {text: "{md.trip:.0}", x: cr, y: row_y(room, TempLabel), size: 7, color: DUSK,
+      align: Right}
+  }
+
+  temp_meter {
+    Meter: {x: meter_x(room), y: meter_y(room, TempLabel), w: meter_w(room),
+      value: heat_frac(room, t), band_lo: (md.comfort_lo - SPACE_T) / span,
+      band_hi: (md.comfort_hi - SPACE_T) / span, mark: 1, color: heat_tint(room, t), dim: !lit}
+  }
+
+  if has_port(room, Oxygen) {
+    air_label {
+      Label: {text: "O2", x: cl, y: row_y(room, AirLabel), size: 7, color: muted}
+    }
+
+    air_value {
+      Label: {text: "{o}%", x: cr, y: row_y(room, AirLabel), size: 7.5,
+        color: o < 40 ? CORAL : (aired ? air_tint : muted), align: Right}
+    }
+
+    air_meter {
+      Meter: {x: meter_x(room), y: meter_y(room, AirLabel), w: meter_w(room), value: o / 100.0,
+        mark: 0.4, color: o < 40 ? CORAL : air_tint, dim: !aired}
+    }
+  }
+
+  if room == Room.FoodProcessor {
+    food_label {
+      Label: {text: "FOOD", x: cl, y: row_y(room, ThrustLabel), size: 7, color: muted}
+    }
+
+    food_value {
+      Label: {text: "{eng.food}%", x: cr, y: row_y(room, ThrustLabel), size: 7.5,
+        color: eng.food < 25 ? CORAL : muted, align: Right}
+    }
+
+    food_meter {
+      Meter: {x: meter_x(room), y: meter_y(room, ThrustLabel), w: meter_w(room),
+        value: eng.food / 100.0, mark: 0.25, color: eng.food < 25 ? CORAL : PEACH, dim: !lit}
+    }
+  }
+
+  if room == Room.Engines {
+    plant {
+      EnginePlant: {x0: cl, x1: cr, ink: ink, muted: muted}
+    }
+
+    thrust_label {
+      Label: {text: "THRUST", x: cl, y: row_y(room, ThrustLabel), size: 7, color: muted}
+    }
+
+    thrust_value {
+      Label: {text: "{eng.thrust}%", x: cr, y: row_y(room, ThrustLabel), size: 7.5,
+        color: muted, align: Right}
+    }
+
+    thrust_meter {
+      Meter: {x: meter_x(room), y: meter_y(room, ThrustLabel), w: meter_w(room),
+        value: eng.thrust / 100.0, color: PEACH, dim: !lit}
+    }
+  }
+}
+
+template Module : RoomHover {
+  async {
+    while true {
+      await on.click(this)
+      eng.selected = room
+    }
+  }
+
+  const md = MODULES[room]
+  const lit = is_lit(room)
+  const selected = eng.selected == room
+  const alarm = in_alarm(room)
+  const hot = hotness(room)
+  const strong = alarm || selected
+
+  interior {
+    Position: {0, 0, 0.01}
+    ModuleShape: {room: room}
+    Rgb: lit ? BAY : NIGHT
+    Transition: [Rgb: {duration: 0.6, timing_function: EaseInOut}]
+    ClipChildren
+
+    fx {
+      Position: {0, 0, 0.5}
+      RoomFx: {room: room}
+    }
+  }
+
+  rim {
+    ModuleRim: {room: room, width: strong ? 1.6 : 1,
+      color: alarm ? CORAL : (selected ? PEARL : LILAC),
+      alpha: strong ? 1 : (hover ? 0.9 : (lit ? 0.47 : 0.27))}
+  }
+
+  readout {
+    ModuleReadout: {room: room}
+  }
+
+  if hot > 0 {
+    haze {
+      Position: {0, 0, 6}
+      Quad: {md.w - 2, md.h - 2}
+      Rgb: PEARL
+      Distortion: {strength: 0.0005 + 0.0014 * hot, scale: 22, speed: 1.4}
+      PickThrough
+    }
+  }
+
+  for s in SIDES {
+    if has_side(room, s) {
+      for port in md.ports.filter((p) -> { in_layer(p.bus, eng.layer) }) {
+        "port_{port.bus}_{s}" {
+          const p = port_pos(room, port.bus, s)
+          Position: {p.x - md.x, p.y - md.y, 10}
+          Port: {room: room, bus: port.bus, side: s}
+        }
+      }
+    }
+  }
+}

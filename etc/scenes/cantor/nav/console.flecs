@@ -1,0 +1,239 @@
+using flecs.script
+using flecs.script.math
+using box.types
+using box.transform
+using box.geometry
+using box.material
+using box.text
+using box.picking
+using box.transition
+
+export const HELM_X: f32 = 620
+export const HELM_W: f32 = 300
+export const SWITCH_STEP: f32 = 66
+export const LEVER_X: f32 = -712
+export const LEVER_Y: f32 = -40
+export const LEVER_H: f32 = 380
+export const PAD_X: f32 = -548
+export const PAD_Y: f32 = 40
+export const PAD_KEYS: string[] = ["W", "S", "Q", "E", "A", "D"]
+export const PAD_AT: vec2[] = [{0, 62}, {0, -62}, {-62, 0}, {62, 0}, {-62, 62}, {62, 62}]
+export const PAD_TURN: f32[] = [0, 180, 90, -90, 0, 0]
+export const LOG_TINTS: Rgb[] = [PEARL, MINT, CORAL]
+
+fn mode_word(m: Room) -> string {
+  eng.mode[m] == Online && !eng.live[m] ? "NO POWER" : MODE_NAMES[eng.mode[m]]
+}
+
+fn mode_warn(m: Room) -> bool {
+  eng.mode[m] == Tripped || (eng.mode[m] == Online && !eng.live[m])
+}
+
+fn lever_value(sx: f32, sy: f32) -> i32 {
+  round((screen_to_world(sx, sy).y - LEVER_Y + LEVER_H / 2) / LEVER_H * 100)
+}
+
+template KeyCap {
+  prop key: string = ""
+  prop lit: bool = false
+
+  Rect: {15, 15}
+  Rgb: BLACK
+  BlendMode: Screen
+  Border: {width: 1, radius: 3, color: with_alpha(LILAC, lit ? 220 : 90)}
+  Transition: [Border: {duration: 0.2}]
+  PickThrough
+
+  glyph {
+    Position: {0, -0.5, 0.1}
+    Text: {value: key, size: 7.5, align: Center}
+    Rgb: lit ? PEARL : DUSK
+    PickThrough
+  }
+}
+
+template HelmSwitch : Pressable {
+  prop name: string = ""
+  prop word: string = ""
+  prop tint: Rgb = PEARL
+  prop lit: bool = false
+  prop warn: bool = false
+  prop draw: string = ""
+  prop cue: string = ""
+  prop cue_on: bool = false
+  prop key: string = ""
+  prop level: f32 = -1
+
+  const edge = warn ? CORAL : tint
+  const left = 22 - HELM_W / 2
+
+  Rect: {HELM_W, 54}
+  Rgb: lit ? FACE : DEEP
+  Scale: {held ? 0.985 : 1, held ? 0.96 : 1, 1}
+  Border: {width: hover ? 1.6 : 1, radius: 8,
+    color: with_alpha(edge, lit || hover || warn ? 230 : 80)}
+  Transition: [Rgb: {duration: 0.35, timing_function: EaseOut},
+    Border: {duration: 0.2, timing_function: EaseOut},
+    Scale: {duration: 0.12, timing_function: EaseOut}]
+
+  lamp {
+    Position: {left, 0, 0.5}
+    Circle: {radius: 5}
+    Rgb: lit ? tint : (warn ? CORAL : DUSK)
+    Scale: {lit ? 1 : 0.7, lit ? 1 : 0.7, 1}
+    Transition: [Rgb: {duration: 0.35}, Scale: {duration: 0.35, timing_function: EaseOut}]
+    PickThrough
+  }
+
+  halo {
+    Ring: {radius: 10, color: tint, alpha: lit ? 120 : 0, x: left, z: 0.4}
+    Transition: [Border: {duration: 0.35}]
+    PickThrough
+  }
+
+  title {
+    Label: {text: name, x: left + 18, y: 8, size: 10.5, color: lit ? PEARL : LILAC}
+  }
+
+  status {
+    Label: {text: word, x: left + 18, y: -10, size: 7.5, color: warn ? CORAL : (lit ? tint : DUSK)}
+  }
+
+  if draw != "" {
+    load {
+      Label: {text: draw, x: HELM_W / 2 - 34, y: 8, size: 8.5, color: lit ? PEARL : DUSK,
+        align: Right}
+    }
+  }
+
+  if cue != "" {
+    hint {
+      Label: {text: cue, x: HELM_W / 2 - 34, y: -10, size: 7, color: cue_on ? MINT : DUSK,
+        align: Right}
+    }
+  }
+
+  if key != "" {
+    cap {
+      Position: {HELM_W / 2 - 16, 0, 1}
+      KeyCap: {key: key, lit: held}
+    }
+  }
+
+  if level >= 0 {
+    track {
+      Position: {0, -21, 0.45}
+      Rect: {HELM_W - 80, 2}
+      Rgb: GROUND
+      PickThrough
+    }
+
+    bar {
+      Position: {left + 18 + (HELM_W - 80) * level / 2, -21, 0.5}
+      Rect: {(HELM_W - 80) * level, 2}
+      Rgb: tint
+      PickThrough
+    }
+  }
+}
+
+template PowerKey : HelmSwitch {
+  prop room: Room = Thrusters
+
+  async {
+    while true {
+      await on.click(this)
+      emit EngSwitch(room: room)
+    }
+  }
+}
+
+template ClampsKey : HelmSwitch {
+  async {
+    while true {
+      await on.click(this)
+      emit Clamps
+    }
+  }
+}
+
+template CruiseKey : HelmSwitch {
+  async {
+    while true {
+      await on.click(this)
+      emit Cruise
+    }
+  }
+}
+
+template JumpKey : HelmSwitch {
+  async {
+    while true {
+      await on.press(this)
+      controls.jump = true
+      await on.release(this)
+      controls.jump = false
+    }
+  }
+}
+
+template RcsPad : Pressable {
+  prop pad: i32 = 0
+
+  async {
+    while true {
+      await on.press(this)
+      controls.pads[pad] = true
+      await on.release(this)
+      controls.pads[pad] = false
+    }
+  }
+
+  const firing = jet_firing(pad)
+  const ready = eng.live[Room.Thrusters]
+  const tint = DRAW_TINTS[Draw.Rcs]
+  const ink = firing ? PEARL : (ready ? tint : DUSK)
+
+  Rect: {50, 50}
+  Rgb: firing ? FACE : DEEP
+  Border: {width: hover ? 1.6 : 1, radius: 10,
+    color: with_alpha(tint, firing ? 255 : (ready ? 150 : 50))}
+  Transition: [Rgb: {duration: 0.12}, Border: {duration: 0.2}]
+
+  if pad < 4 {
+    arrow {
+      Position: {0, 2, 0.5}
+      Rotation: {0, 0, rad(PAD_TURN[pad])}
+      Triangle: {14, 11}
+      Rgb: ink
+      Scale: {firing ? 1.25 : 1, firing ? 1.25 : 1, 1}
+      Transition: [Rgb: {duration: 0.12}, Scale: {duration: 0.12, timing_function: EaseOut}]
+      PickThrough
+    }
+  } else {
+    const port = pad == 4
+
+    turn {
+      Position: {0, 2, 0.5}
+      Rotation: {PI / 2, 0, port ? PI * 0.15 : PI * 0.85}
+      Tube: {segments: 16, length: 1, radius: 9, thickness: 2.2, arc: PI * 0.7}
+      Rgb: ink
+      Transition: [Rgb: {duration: 0.12}]
+      PickThrough
+    }
+
+    tip {
+      Position: {port ? -8 : 8, 6, 0.5}
+      Rotation: {0, 0, rad(port ? -150 : 150)}
+      Triangle: {8, 7}
+      Rgb: ink
+      Transition: [Rgb: {duration: 0.12}]
+      PickThrough
+    }
+  }
+
+  cap {
+    Position: {15, -15, 1}
+    KeyCap: {key: PAD_KEYS[pad], lit: firing}
+  }
+}

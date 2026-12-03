@@ -1,0 +1,140 @@
+using flecs.script.math
+using box.types
+using box.material
+
+export const HULL = hull_plan()
+export const FIT_H: f32 = 648
+export const SHIP_LEFT: f32 = HULL.stern - BELL_L - 8
+export const SHIP_RIGHT: f32 = HULL.nose + PROW_D + 22
+export const SHIP_SCALE: f32 = min(1, min((DESIGN_W - 2 * MARGIN) / (SHIP_RIGHT - SHIP_LEFT),
+  FIT_H / (2 * HULL.wall + 280)))
+export const SHIP_ORIGIN: vec2 = {-(SHIP_LEFT + SHIP_RIGHT) / 2 * SHIP_SCALE, 26}
+
+enum Row(Title, Rule, Reading, TempLabel, AirLabel, ThrustLabel, Status)
+
+enum Tone(Good, Idle, Cold, Alarm)
+
+export const ROWS: f32[] = [13, 24, 40, 60, 74, 88, 41]
+export const ROWS_TALL: f32[] = [14, 40, 58, 76, 98, 120, 30]
+
+template Condition {
+  prop word: string = ""
+  prop tone: Tone = Good
+}
+
+fn deck_point(sx: f32, sy: f32) -> vec2 {
+  const w = screen_to_world(sx, sy)
+  const p: vec2 = {(w.x - page_x(Engineering) - SHIP_ORIGIN.x) / SHIP_SCALE,
+    (w.y - SHIP_ORIGIN.y) / SHIP_SCALE}
+  p
+}
+
+fn text_left(m: Room) -> f32 {
+  15 - MODULES[m].w / 2 - (spans_rows(m) ? 1 : 0)
+}
+
+fn text_right(m: Room) -> f32 {
+  MODULES[m].w / 2 - (spans_rows(m) ? 16 : (is_chamfered(MODULES[m]) ? 19 : 13))
+}
+
+fn row_y(m: Room, row: Row) -> f32 {
+  const hh = MODULES[m].h / 2
+  spans_rows(m) ? hh - ROWS_TALL[row] : facing(m) * (hh - ROWS[row])
+}
+
+fn meter_x(m: Room) -> f32 {
+  spans_rows(m) ? text_left(m) : text_left(m) + 24
+}
+
+fn meter_w(m: Room) -> f32 {
+  spans_rows(m) ? text_right(m) - text_left(m) : text_right(m) - 30 - meter_x(m)
+}
+
+fn meter_y(m: Room, row: Row) -> f32 {
+  row_y(m, row) - (spans_rows(m) ? 9 : 0)
+}
+
+fn heat_tint(m: Room, t: f32) -> Rgb {
+  const md = MODULES[m]
+  t > md.comfort_hi ? CORAL : (t < md.comfort_lo ? FROST : PEARL)
+}
+
+fn heat_frac(m: Room, t: f32) -> f32 {
+  clamp01((t - SPACE_T) / (MODULES[m].trip - SPACE_T))
+}
+
+fn coldness(m: Room) -> f32 {
+  const md = MODULES[m]
+  md.radiator ? 0 : clamp01((md.comfort_lo - eng.temp[m]) / 28)
+}
+
+fn hotness(m: Room) -> f32 {
+  const md = MODULES[m]
+  clamp01((eng.temp[m] - md.comfort_hi) / max(20, (md.trip - md.comfort_hi) * 0.8))
+}
+
+fn thin_air(m: Room) -> bool {
+  has_port(m, Oxygen) && (eng.air[m] < 40 || eng.mode[m] == Venting)
+}
+
+fn starved(m: Room) -> i32 {
+  mut bus = -1
+
+  for p in MODULES[m].ports {
+    if bus < 0 && p.flow == In && BUSES[p.bus].kind == Pipe && !eng.fed[p.bus][m] {
+      bus = p.bus
+    }
+  }
+
+  bus
+}
+
+fn is_lit(m: Room) -> bool {
+  eng.live[m] && eng.mode[m] == Online
+}
+
+fn module_condition(m: Room) -> Condition {
+  const md = MODULES[m]
+  const mode = eng.mode[m]
+  const live = eng.live[m]
+  const t = eng.temp[m]
+  const comfort = md.crew && mode == Online && live
+  const good_word = md.radiator ? "DEPLOYED" : "ONLINE"
+  mut s: Condition = match mode {
+    Venting: {word: "VENTING", tone: Alarm}
+    Tripped: {word: m == Room.Reactor ? "SCRAM" : "TRIPPED", tone: Alarm}
+    Off: {word: md.radiator ? "STOWED" : "SHUT DOWN", tone: Idle}
+    _: live ? {word: good_word, tone: Good} : {word: "NO POWER", tone: Alarm}
+  }
+
+  const missing = starved(m)
+
+  if mode == Online && live && missing >= 0 {
+    s = {word: "NO {BUSES[missing].short}", tone: Idle}
+  }
+
+  if comfort && eng.air[m] < 40 {
+    s = {word: "THIN AIR", tone: Alarm}
+  } else if comfort && t > md.comfort_hi {
+    s = {word: "TOO HOT", tone: Alarm}
+  } else if comfort && t < md.comfort_lo {
+    s = {word: "TOO COLD", tone: Cold}
+  }
+
+  s
+}
+
+fn tone_tint(tone: Tone) -> Rgb {
+  match tone {
+    Good: MINT
+    Idle: LILAC
+    Cold: FROST
+    Alarm: CORAL
+  }
+}
+
+fn in_alarm(m: Room) -> bool {
+  const mode = eng.mode[m]
+  mode == Tripped || mode == Venting || (mode == Online && !eng.live[m] && has_port(m, Power)) ||
+    thin_air(m)
+}
