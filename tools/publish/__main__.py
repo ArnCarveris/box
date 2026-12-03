@@ -9,11 +9,15 @@ import subprocess
 import sys
 
 TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
-ROOT = os.path.dirname(os.path.dirname(TOOL_DIR))
+sys.path.insert(0, os.path.dirname(TOOL_DIR))
+
+from boxtools import ROOT, bake
+
 DEFAULT_SITE = os.path.normpath(os.path.join(ROOT, "..", "..", "SanderMertens.github.io"))
 ENGINE_APP = "apps/boxweb"
 ENGINE_NAME = "boxweb"
 ENGINE_DIR = "box"
+ENGINE_MODE = "release"
 SKIP_EXT = (".py", ".pyc")
 
 INCLUDE_RE = re.compile(r"^\s*include\s+([\w./-]+)", re.M)
@@ -109,19 +113,21 @@ def scene_title(scene, name):
 
 
 def build_engine():
-    cmd = ["bake3", ENGINE_APP, "--target", "em", "--cfg", "release", "--local-env"]
+    cmd = ["bake3", ENGINE_APP, "--target", "em", "--cfg", ENGINE_MODE, bake.local_env_flag()]
     print("$ " + " ".join(cmd))
     if subprocess.call(cmd, cwd=ROOT) != 0:
         fail("engine build failed")
 
 
 def engine_artefacts():
-    out = os.path.join(ROOT, ENGINE_APP, "bin", "Em-release")
-    js = os.path.join(out, ENGINE_NAME + ".js")
-    wasm = os.path.join(out, ENGINE_NAME + ".wasm")
-    if not os.path.isfile(js) or not os.path.isfile(wasm):
-        fail("no engine build in %s, run without --no-build" % rel(out))
-    return js, wasm
+    try:
+        dirs = bake.local_env_dirs()
+    except bake.SettingsError as e:
+        fail("cannot locate the bake3 environment: %s" % e)
+    out, searched = bake.web_bin(ENGINE_MODE, dirs, ENGINE_NAME + ".wasm")
+    if not out or not os.path.isfile(os.path.join(out, ENGINE_NAME + ".js")):
+        fail("no engine build in %s, run without --no-build" % ", ".join(searched))
+    return os.path.join(out, ENGINE_NAME + ".js"), os.path.join(out, ENGINE_NAME + ".wasm")
 
 
 def digest(*paths):

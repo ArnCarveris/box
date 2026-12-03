@@ -23,9 +23,8 @@ import time
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-import integration
 from box_client import App
-from boxtools import ROOT
+from boxtools import ROOT, bake
 
 BODY = """using flecs.script
 using flecs.script.math
@@ -142,8 +141,7 @@ def main():
     parser.add_argument("--timeout", type=float, default=600, help="seconds the run may take")
     args = parser.parse_args()
     if not args.binary:
-        lookup = argparse.Namespace(app="apps/boxrun", cfg=None)
-        args.binary, searched = integration.app_binary(lookup, integration.local_env_dirs())
+        args.binary, searched = bake.app_binary("apps/boxrun", None, bake.local_env_dirs())
         if not args.binary:
             sys.exit("no boxrun binary, searched:\n  " + "\n  ".join(searched))
 

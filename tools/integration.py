@@ -123,7 +123,7 @@ import box_client
 import boxtools.guard
 import boxtools.png
 import boxtools.report
-from boxtools import ANSI, ROOT
+from boxtools import ANSI, ROOT, bake
 
 VISUAL_DIR = os.path.join(ROOT, "test", "integration", "visual")
 PERF_DIR = os.path.join(ROOT, "test", "integration", "perf")
@@ -271,14 +271,6 @@ def resolve_scene(directory, scene):
     return path
 
 
-def app_project(app):
-    if os.path.isdir(os.path.join(ROOT, app)):
-        return app
-    if os.path.isdir(os.path.join(ROOT, "apps", app)):
-        return "apps/" + app
-    return app
-
-
 def guard_budget(args):
     return "%d of %d s" % (round(args.guard_wait - args.load_budget), round(args.guard_wait))
 
@@ -364,140 +356,23 @@ def refusal_detail(run, args):
                 load_average(), os.cpu_count() or 1, run["load_wait"], guard_budget(args)))
 
 
-class BakeSettingsError(Exception):
-    """A bake.json that bake3 would refuse; the message names the file."""
-
-
-def bake_home(environ=None, cwd=ROOT):
-    """The global bake3 environment as bake3 resolves it when run from cwd."""
-    environ = os.environ if environ is None else environ
-    if environ.get("BAKE_LOCAL_ENV") == "1":
-        home = environ.get("BAKE_GLOBAL_HOME")
-    else:
-        home = environ.get("BAKE_HOME")
-    if not home:
-        return os.path.join(environ.get("HOME") or os.path.expanduser("~"), "bake3")
-    if os.path.isabs(home):
-        return home
-    # Like bake3: relative to cwd, unless an ancestor of cwd has it (the outermost one wins).
-    resolved = os.path.join(cwd, home)
-    probe = cwd
-    while True:
-        if os.path.exists(os.path.join(probe, home)):
-            resolved = os.path.join(probe, home)
-        parent = os.path.dirname(probe)
-        if parent == probe:
-            return resolved
-        probe = parent
-
-
-def expand_output_dir(value, base_dir, project_id, path, environ=None):
-    """Expands an output_dir setting of the bake.json at path for the project project_id."""
-    environ = os.environ if environ is None else environ
-    if value == "~" or value.startswith("~/"):
-        home = environ.get("HOME")
-        if not home:
-            raise BakeSettingsError("%s: cannot expand '~' in output_dir '%s': HOME is not set"
-                                    % (path, value))
-        value = os.path.join(home, value[2:]) if value[1:] else home
-    out = []
-    used_id = False
-    rest = value
-    while "${" in rest:
-        start = rest.index("${")
-        end = rest.find("}", start + 2)
-        if end < 0:
-            raise BakeSettingsError("%s: unterminated expression in output_dir '%s'"
-                                    % (path, value))
-        parts = rest[start + 2:end].split(None, 1)
-        kind = parts[0] if parts else ""
-        arg = parts[1].strip() if len(parts) > 1 else None
-        if kind == "id" and arg is None:
-            sub = project_id
-        elif kind == "id" and arg == "underscore":
-            sub = re.sub(r"[./]", "_", project_id)
-        elif kind == "env" and arg:
-            sub = environ.get(arg)
-            if not sub:
-                raise BakeSettingsError("%s: environment variable '%s' in output_dir '%s' is "
-                                        "not set" % (path, arg, value))
-        else:
-            raise BakeSettingsError("%s: unsupported expression '%s' in output_dir '%s' "
-                                    "(supported: ${id}, ${id underscore}, ${env <name>})"
-                                    % (path, rest[start:end + 1], value))
-        used_id = used_id or kind == "id"
-        out += [rest[:start], sub]
-        rest = rest[end + 1:]
-    expanded = "".join(out) + rest
-    if not used_id:
-        raise BakeSettingsError("%s: output_dir '%s' must contain ${id} or ${id underscore}"
-                                % (path, value))
-    if not expanded:
-        raise BakeSettingsError("%s: output_dir '%s' expands to an empty path" % (path, value))
-    return os.path.normpath(os.path.join(base_dir, expanded))
-
-
-def bake_output_dir(project_id, environ=None, cwd=ROOT):
-    """The output_dir bake.json sets for project_id, None when it sets none."""
-    home = bake_home(environ, cwd)
-    path = os.path.join(home, "bake.json")
-    if not os.path.exists(path):
-        return None
+def local_env_dirs(env):
+    """The local environments of bake.local_env_dirs; exits when bake.json cannot be read."""
     try:
-        with open(path) as f:
-            text = f.read()
-        # bake3 parses bake.json with comments.
-        text = re.sub(r'("(?:\\.|[^"\\])*")|/\*.*?\*/|//[^\n]*',
-                      lambda m: m.group(1) or "", text, flags=re.S)
-        settings = json.loads(text)
-    except (OSError, ValueError) as e:
-        raise BakeSettingsError("%s: cannot parse the bake3 settings: %s" % (path, e))
-    if not isinstance(settings, dict):
-        raise BakeSettingsError("%s: cannot parse the bake3 settings (expected a JSON object)"
-                                % path)
-    value = settings.get("output_dir")
-    if value is None:
-        return None
-    if not isinstance(value, str) or not value:
-        raise BakeSettingsError("%s: output_dir must be a non-empty string" % path)
-    return expand_output_dir(value, home, project_id, path, environ)
-
-
-def local_env_dirs(env=None, environ=None):
-    """The bake3 local environments an app built with --local-env[=env] from ROOT may be in."""
-    with open(os.path.join(ROOT, "project.json")) as f:
-        root = json.load(f)["id"]
-    output_dir = bake_output_dir(root, environ)
-    bases = [output_dir or os.path.join(ROOT, ".bake"),
-             os.path.join(os.path.expanduser("~"), ".bake", root)]
-    return [os.path.join(base, "local_env", *([env] if env else [])) for base in bases]
-
-
-def app_binary(args, dirs):
-    """The newest binary of args.app in the build folders of dirs and the folders searched."""
-    project = app_project(args.app)
-    with open(os.path.join(ROOT, project, "project.json")) as f:
-        name = json.load(f)["id"].split(".")[-1]
-    searched = [os.path.join(d, "build", name, "*-%s" % (args.cfg or "debug")) for d in dirs]
-    found = []
-    for pattern in searched:
-        found += glob.glob(os.path.join(pattern, name))
-    return (max(found, key=os.path.getmtime) if found else None), searched
+        return bake.local_env_dirs(env)
+    except bake.SettingsError as e:
+        sys.exit("cannot locate the bake3 environment: %s" % e)
 
 
 def prepare_app(args):
-    try:
-        dirs = local_env_dirs(args.env)
-    except BakeSettingsError as e:
-        sys.exit("cannot locate the bake3 environment: %s" % e)
-    env = "--local-env=" + args.env if args.env else "--local-env"
-    cmd = ["bake3", "build", app_project(args.app), env]
+    dirs = local_env_dirs(args.env)
+    cmd = ["bake3", "build", bake.project_dir(args.app), bake.local_env_flag(args.env)]
     if args.cfg:
         cmd += ["--cfg", args.cfg]
     proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
     if proc.returncode:
         sys.exit("building %s failed:\n%s" % (args.app, (proc.stdout + proc.stderr)[-4000:]))
-    binary, searched = app_binary(args, dirs)
+    binary, searched = bake.app_binary(args.app, args.cfg, dirs)
     if not binary:
         sys.exit("built %s but found no binary of it in the bake3 environment; searched:\n  %s"
                  % (args.app, "\n  ".join(searched)))
@@ -1201,22 +1076,17 @@ def web_bin(args):
     """Build the browser app and return its bin dir, the folder of boxrun.html."""
     if args.bin:
         return os.path.abspath(args.bin)
-    try:
-        dirs = local_env_dirs(args.env)
-    except BakeSettingsError as e:
-        sys.exit("cannot locate the bake3 environment: %s" % e)
-    env = "--local-env=" + args.env if args.env else "--local-env"
-    cmd = ["bake3", "--target", "em", env, DEFAULT_APP]
+    dirs = local_env_dirs(args.env)
+    cmd = ["bake3", "--target", "em", bake.local_env_flag(args.env), DEFAULT_APP]
     if args.cfg:
         cmd += ["--cfg", args.cfg]
     proc = subprocess.run(cmd, cwd=ROOT, text=True, capture_output=True)
     if proc.returncode:
         sys.exit("building %s for the browser failed:\n%s" % (
             DEFAULT_APP, (proc.stdout + proc.stderr)[-4000:]))
-    searched = [os.path.join(d, "wasm32-Emscripten", args.cfg or "debug", "bin") for d in dirs]
-    for folder in searched:
-        if os.path.isfile(os.path.join(folder, "boxrun.html")):
-            return folder
+    folder, searched = bake.web_bin(args.cfg, dirs, "boxrun.html")
+    if folder:
+        return folder
     sys.exit("built %s for the browser but found no boxrun.html; searched:\n  %s" % (
         DEFAULT_APP, "\n  ".join(searched)))
 
@@ -1304,10 +1174,7 @@ def cmd_web(args):
 
 
 def cmd_local_env(args):
-    try:
-        print(local_env_dirs(args.env)[0])
-    except BakeSettingsError as e:
-        sys.exit("cannot locate the bake3 environment: %s" % e)
+    print(local_env_dirs(args.env)[0])
     return 0
 
 

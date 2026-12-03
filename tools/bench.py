@@ -17,7 +17,8 @@ import os
 import subprocess
 import sys
 
-ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+from boxtools import ROOT, bake
+
 BENCH_DIR = os.path.join(ROOT, "bench")
 OUT_DIR = os.path.join(BENCH_DIR, "out")
 
@@ -78,9 +79,8 @@ def run_project(name, out, env, cfg, previous, extra):
     args = ["--json", report, *extra]
     if previous:
         args += ["--baseline", os.path.abspath(previous)]
-    env_flag = f"--local-env={env}" if env else "--local-env"
     proc = subprocess.run(
-        ["bake3", "run", project_dir(name), env_flag, "--cfg", cfg, "--", *args],
+        ["bake3", "run", project_dir(name), bake.local_env_flag(env), "--cfg", cfg, "--", *args],
         cwd=ROOT, text=True, capture_output=True)
     data = read_json(report)
     if not isinstance(data, dict) or data.get("failed") or proc.returncode:
