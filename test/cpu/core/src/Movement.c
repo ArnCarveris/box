@@ -810,3 +810,42 @@ void Movement_expires_follows_game_clock(void) {
 
     ecs_fini(world);
 }
+
+/** Pause the GameClock, as a gameplay system that pauses the game in the middle of a frame.
+ *
+ * @param it The iterator
+ */
+static void MovementPauseGame(
+    ecs_iter_t *it)
+{
+    ecs_singleton_set(it->world, GameClock, { .paused = true, .scale = 1 });
+}
+
+void Movement_game_clock_change_applies_next_frame(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_entity_t pause = ecs_system(world, {
+        .phase = EcsPreUpdate,
+        .immediate = true,
+        .callback = MovementPauseGame
+    });
+
+    ecs_progress(world, 1.0f);
+    test_assert(ecs_singleton_get(world, GameClock)->paused);
+    test_flt(ecs_get(world, e, Position)->x, -4);
+    test_flt(ecs_singleton_get(world, GameTime)->delta_time, 1);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 1);
+
+    ecs_enable(world, pause, false);
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, -4);
+    test_flt(ecs_singleton_get(world, GameTime)->delta_time, 0);
+    test_flt(ecs_singleton_get(world, GameTime)->time, 1);
+
+    ecs_fini(world);
+}

@@ -185,7 +185,8 @@
                     "parallax_scrolls_and_wraps",
                     "parallax_follows_game_clock",
                     "expires_removes_target",
-                    "expires_follows_game_clock"
+                    "expires_follows_game_clock",
+                    "game_clock_change_applies_next_frame"
                 ]
             },
             {

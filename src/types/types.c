@@ -43,10 +43,9 @@ uint64_t box_hash_bytes(
 float box_game_delta(
     const ecs_world_t *world)
 {
-    const GameClock *clock = ecs_singleton_get(world, GameClock);
-    float delta = (float)ecs_get_world_info(world)->delta_time;
+    const GameTime *t = ecs_singleton_get(world, GameTime);
 
-    return clock && !clock->paused ? delta * clock->scale : 0.0f;
+    return t ? t->delta_time : 0.0f;
 }
 
 double box_game_time(
@@ -54,19 +53,21 @@ double box_game_time(
 {
     const GameTime *t = ecs_singleton_get(world, GameTime);
 
-    return (t ? t->time : 0.0) + (double)box_game_delta(world);
+    return t ? t->time : 0.0;
 }
 
-/** Add the game delta of the frame that ends to the game time.
+/** Advance the game time by the delta of the frame that starts times GameClock.scale, by 0
+ * while GameClock.paused.
  *
  * @param it Iterator of the system
  */
 static void BoxGameClock(
     ecs_iter_t *it)
 {
+    const GameClock *clock = ecs_singleton_get(it->world, GameClock);
     GameTime *time = ecs_singleton_get_mut(it->world, GameTime);
     if (time) {
-        time->delta_time = box_game_delta(it->world);
+        time->delta_time = clock && !clock->paused ? it->delta_time * clock->scale : 0.0f;
         time->time += (double)time->delta_time;
     }
 }
@@ -167,7 +168,7 @@ void BoxTypesImport(
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "BoxGameClock" }),
-        .phase = EcsPostFrame,
+        .phase = EcsPreFrame,
         .callback = BoxGameClock
     });
 

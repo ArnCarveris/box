@@ -312,10 +312,13 @@ ECS_STRUCT(GameClock, {
     float scale; /**< Seconds of game time per second of the world, default 1 */
 });
 
-/** Time of the game clock, a singleton the engine writes at the end of every frame */
+/** Time of the game clock, a singleton the engine writes at the start of every frame from the
+ * GameClock of then, so every system of a frame sees the same game time. A change of the
+ * GameClock applies from the next frame on. */
 ECS_STRUCT(GameTime, {
-    float delta_time; /**< Seconds the game advanced in the last frame, 0 while paused */
-    double time;      /**< Seconds the game advanced since the world started */
+    float delta_time; /**< Seconds the game advances in this frame, 0 while paused */
+    double time;      /**< Seconds the game advanced since the world started, at the end of
+                       *   this frame */
 });
 
 /** Time left of a component, used as the pair (Expires, T): it counts down with the GameClock
@@ -325,7 +328,7 @@ ECS_STRUCT(Expires, {
 });
 
 /** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
- * 0 while GameClock.paused. A pause in the middle of a frame applies from then on.
+ * 0 while GameClock.paused, GameTime.delta_time.
  *
  * @param world The world or a stage
  * @return The seconds, 0 while the game is paused
@@ -333,7 +336,7 @@ ECS_STRUCT(Expires, {
 float box_game_delta(
     const ecs_world_t *world);
 
-/** Get the game time at the end of this frame: GameTime.time plus box_game_delta.
+/** Get the game time at the end of this frame, GameTime.time.
  *
  * @param world The world or a stage
  * @return The seconds
