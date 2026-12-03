@@ -128,7 +128,7 @@ void Skin_record_holds_playback(void) {
     test_assert(rb->p[1][1] == 2.0f);
 
     float clock[2];
-    box_render_skin_clock(ecs_get_world_info(world)->world_time_total, clock);
+    box_render_skin_clock(ecs_singleton_get(world, GameTime)->time, clock);
     float since_a = (clock[0] - ra->p[1][2]) * 1024.0f + (clock[1] - ra->p[1][3]);
     float since_b = (clock[0] - rb->p[1][2]) * 1024.0f + (clock[1] - rb->p[1][3]);
     test_assert(since_a > 0.0f);
@@ -226,6 +226,60 @@ void Skin_seek_uploads_record(void) {
     sa = ecs_get(world, a, DrawSlot);
     ra = box_draws_slot_surface(box_draws_batch(d, sa->batch), sa->slot);
     test_int((int)ra->p[2][0], -1);
+
+    ecs_fini(world);
+}
+
+void Skin_record_follows_game_clock(void) {
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+    box_render_null_t *null = box_render_null_new();
+    box_render_backend_t backend = box_render_null_backend(null);
+    box_render_set_backend(world, &backend);
+    test_int(ecs_script_run(world, "skin", skin_scene, NULL), 0);
+    int32_t i;
+    for (i = 0; i < 4; i ++) {
+        ecs_progress(world, 1.0f / 64.0f);
+    }
+
+    box_render_sync(world);
+    box_render_draws_t *d = box_draws_state(world);
+    ecs_entity_t a = ecs_lookup(world, "a");
+    ecs_entity_t b = ecs_lookup(world, "b");
+    ecs_add_id(world, b, UnscaledTime);
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    float time_a = ecs_get(world, a, Animator)->time;
+    float time_b = ecs_get(world, b, Animator)->time;
+    for (i = 0; i < 8; i ++) {
+        ecs_progress(world, 1.0f / 64.0f);
+    }
+
+    box_render_sync(world);
+    test_flt(ecs_get(world, a, Animator)->time, time_a);
+    test_assert(ecs_get(world, b, Animator)->time > time_b + 0.2f);
+
+    const DrawSlot *sa = ecs_get(world, a, DrawSlot);
+    const DrawSlot *sb = ecs_get(world, b, DrawSlot);
+    box_draw_batch_t *batch = box_draws_batch(d, sa->batch);
+    const box_render_surface_t *ra = box_draws_slot_surface(batch, sa->slot);
+    const box_render_surface_t *rb = box_draws_slot_surface(batch, sb->slot);
+    test_assert(ra->p[2][2] == 0.0f);
+    test_assert(rb->p[2][2] == 1.0f);
+
+    const box_render_material_clock_t *clock = &d->materials.clock;
+    float game[2], real[2];
+    box_render_skin_clock(ecs_singleton_get(world, GameTime)->time, game);
+    box_render_skin_clock(ecs_get_world_info(world)->world_time_total, real);
+    test_assert(clock->skin_clock[0] == game[0] && clock->skin_clock[1] == game[1]);
+    test_assert(clock->skin_world_clock[0] == real[0] &&
+        clock->skin_world_clock[1] == real[1]);
+    test_assert(real[1] > game[1] + 0.1f);
+
+    float since_a = (game[0] - ra->p[1][2]) * 1024.0f + (game[1] - ra->p[1][3]);
+    float since_b = (real[0] - rb->p[1][2]) * 1024.0f + (real[1] - rb->p[1][3]);
+    test_assert(fabsf(ra->p[1][0] + ra->p[1][1] * since_a - time_a) < 1e-4f);
+    test_assert(fabsf(rb->p[1][0] + rb->p[1][1] * since_b -
+        ecs_get(world, b, Animator)->time) < 1e-4f);
 
     ecs_fini(world);
 }

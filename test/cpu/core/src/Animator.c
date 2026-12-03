@@ -1214,3 +1214,30 @@ void Animator_no_animators_no_cost(void) {
 
     ecs_fini(world);
 }
+
+void Animator_follows_game_clock(void) {
+    ecs_world_t *world = animator_world();
+    ecs_entity_t clip = animator_clip(world, "clip", 0);
+    animator_track(world, clip, "y", ecs_id(Position), "y", NULL, animator_ramp, 2);
+    ecs_entity_t e = ecs_new(world);
+    animator_play(world, e, clip, AnimationLoop, 1);
+    ecs_entity_t u = ecs_new(world);
+    ecs_add_id(world, u, UnscaledTime);
+    animator_play(world, u, clip, AnimationLoop, 1);
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 0.5f);
+    test_flt(ecs_get(world, e, Animator)->time, 0);
+    test_flt(ecs_get(world, e, Position)->y, 0);
+    test_flt(ecs_get(world, u, Animator)->time, 0.5f);
+    test_flt(ecs_get(world, u, Position)->y, 1);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 0.5f);
+    test_flt(ecs_get(world, e, Animator)->time, 0.25f);
+    test_flt(ecs_get(world, e, Position)->y, 0.5f);
+    test_flt(ecs_get(world, u, Animator)->time, 1);
+    test_flt(ecs_get(world, u, Position)->y, 2);
+
+    ecs_fini(world);
+}

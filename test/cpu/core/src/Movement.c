@@ -849,3 +849,71 @@ void Movement_game_clock_change_applies_next_frame(void) {
 
     ecs_fini(world);
 }
+
+void Movement_follows_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t route = movement_line(world, 10, 0, 0);
+    ecs_entity_t e = ecs_new(world);
+    ecs_set(world, e, Velocity, {2, 0, 0});
+    ecs_set(world, e, AngularVelocity, {0, 1, 0});
+    ecs_entity_t f = ecs_new(world);
+    ecs_set(world, f, PathFollow, {.path = route, .speed = 2});
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 0);
+    test_flt(ecs_get(world, e, Rotation)->y, 0);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 0);
+    test_flt(ecs_get(world, f, Position)->x, 0);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 1);
+    test_flt(ecs_get(world, e, Rotation)->y, 0.5f);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 1);
+    test_flt(ecs_get(world, f, Position)->x, 1);
+
+    ecs_fini(world);
+}
+
+void Movement_unscaled_time_ignores_game_clock(void) {
+    // engine_core/movement
+    ecs_world_t *world = ecs_init();
+    ECS_IMPORT(world, Box);
+
+    ecs_entity_t route = movement_line(world, 10, 0, 0);
+    ecs_singleton_set(world, ParallaxScroll, { 4 });
+    ecs_entity_t e = ecs_new(world);
+    ecs_add_id(world, e, UnscaledTime);
+    ecs_set(world, e, Velocity, {2, 0, 0});
+    ecs_set(world, e, AngularVelocity, {0, 1, 0});
+    ecs_entity_t f = ecs_new(world);
+    ecs_add_id(world, f, UnscaledTime);
+    ecs_set(world, f, PathFollow, {.path = route, .speed = 2});
+    ecs_entity_t s = ecs_new(world);
+    ecs_add_id(world, s, UnscaledTime);
+    ecs_set(world, s, Parallax, { .factor = 1, .wrap_min = -100, .wrap_span = 200 });
+    ecs_entity_t game = ecs_new(world);
+    ecs_set(world, game, Velocity, {2, 0, 0});
+
+    ecs_singleton_set(world, GameClock, { .paused = true, .scale = 1 });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 2);
+    test_flt(ecs_get(world, e, Rotation)->y, 1);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 2);
+    test_flt(ecs_get(world, s, Position)->x, -4);
+    test_flt(ecs_get(world, game, Position)->x, 0);
+
+    ecs_singleton_set(world, GameClock, { .scale = 0.5f });
+    ecs_progress(world, 1.0f);
+    test_flt(ecs_get(world, e, Position)->x, 4);
+    test_flt(ecs_get(world, e, Rotation)->y, 2);
+    test_flt(ecs_get(world, f, PathFollow)->distance, 4);
+    test_flt(ecs_get(world, s, Position)->x, -8);
+    test_flt(ecs_get(world, game, Position)->x, 1);
+
+    ecs_fini(world);
+}

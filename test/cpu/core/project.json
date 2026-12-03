@@ -186,7 +186,9 @@
                     "parallax_follows_game_clock",
                     "expires_removes_target",
                     "expires_follows_game_clock",
-                    "game_clock_change_applies_next_frame"
+                    "game_clock_change_applies_next_frame",
+                    "follows_game_clock",
+                    "unscaled_time_ignores_game_clock"
                 ]
             },
             {
@@ -668,7 +670,8 @@
                     "deleted_clip",
                     "disabled_not_played",
                     "no_clip_no_op",
-                    "no_animators_no_cost"
+                    "no_animators_no_cost",
+                    "follows_game_clock"
                 ]
             },
             {

@@ -214,11 +214,11 @@ uint32_t* box_draws_slot_mover(
 /** Seconds the high part of the clock of the Skin instances counts in */
 #define BOX_RENDER_SKIN_CLOCK (1024.0)
 
-/** Split a world time into the two floats the clips of the Skin instances play by: the whole
+/** Split a time into the two floats the clips of the Skin instances play by: the whole
  * multiples of BOX_RENDER_SKIN_CLOCK and the seconds past them, so the difference of two times
  * stays exact enough after hours.
  *
- * @param time The world time in seconds
+ * @param time The game time or the time of the world in seconds
  * @param out Receives the multiples and the seconds past them
  */
 void box_render_skin_clock(
@@ -226,7 +226,8 @@ void box_render_skin_clock(
     float out[2]);
 
 /** Write the animation state of an instance of a Skin into its surface record: the clip of
- * its Animator, and how it plays from the world time of the frame on (skin.wgsl).
+ * its Animator, and how it plays from the game time of the frame on, or the time of the world
+ * with UnscaledTime (skin.wgsl).
  *
  * @param world The world
  * @param e The entity

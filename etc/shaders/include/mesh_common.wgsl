@@ -784,7 +784,7 @@ fn vertex_occlusion_out(o: ptr<function, VertexOut>, material: Material, d: Vert
 // material_wind and so bind the material table.
 fn vertex_skin_data(d: VertexData) {
     if (material_wind) {
-        skin_vertex_data(d.data0, d.data1, materials[0].motion[2].zw);
+        skin_vertex_data(d.data0, d.data1, vec4f(materials[0].motion[2].zw, materials[0].motion[3].xy));
     }
 }
 

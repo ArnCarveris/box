@@ -8,8 +8,9 @@
 // bind vertex of the bone to the pose.
 //
 // The surface of an instance holds its animation state (box_draws_skin): p[1] the time of the
-// clip (x) at the world time zw, which advances by y per second, and p[2] the clip (x, below 0
-// for none) and the AnimationMode (y). The time is a function of the clock of the frame, so a
+// clip (x) at the time zw of its clock, which advances by y per second, and p[2] the clip (x,
+// below 0 for none), the AnimationMode (y) and the clock (z): 0 for the game time, 1 for the
+// time of the world (UnscaledTime). The time is a function of the clocks of the frame, so a
 // record is written when its Animator is set, not while it plays.
 #pragma once
 #include "surface.wgsl"
@@ -25,11 +26,12 @@ const SKIN_CLOCK: f32 = 1024.0;
 var<private> skin_data: bool = false;
 var<private> skin_bones: vec4f = vec4f(0.0);
 var<private> skin_weights: vec4f = vec4f(0.0);
-var<private> skin_clock: vec2f = vec2f(0.0);
+var<private> skin_clock: vec4f = vec4f(0.0);
 
-// Make the bones (data0) and the weights (data1) of the vertex being placed and the clock of
-// the frame (box_render_material_clock_t.skin_clock) available to skin_vertex.
-fn skin_vertex_data(bones: vec4f, weights: vec4f, clock: vec2f) {
+// Make the bones (data0) and the weights (data1) of the vertex being placed and the clocks of
+// the frame available to skin_vertex: the game time (xy, box_render_material_clock_t.skin_clock)
+// and the time of the world (zw, skin_world_clock).
+fn skin_vertex_data(bones: vec4f, weights: vec4f, clock: vec4f) {
     skin_data = true;
     skin_bones = bones;
     skin_weights = weights;
@@ -44,7 +46,8 @@ struct SkinVertex {
 // Time of the clip of the instance of surface_data, wrapped by its mode into its duration.
 fn skin_time(duration: f32) -> f32 {
     let state = surface_data.p[1];
-    let since = (skin_clock.x - state.z) * SKIN_CLOCK + (skin_clock.y - state.w);
+    let clock = select(skin_clock.xy, skin_clock.zw, surface_data.p[2].z > 0.5);
+    let since = (clock.x - state.z) * SKIN_CLOCK + (clock.y - state.w);
     let x = state.x + state.y * since;
     let mode = surface_data.p[2].y;
     if (mode == 0.0) {

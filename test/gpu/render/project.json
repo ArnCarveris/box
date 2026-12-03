@@ -431,7 +431,8 @@
             {
                 "id": "Skin",
                 "testcases": [
-                    "clip_moves_vertices_and_shadow"
+                    "clip_moves_vertices_and_shadow",
+                    "game_clock_pause_holds_pose"
                 ]
             },
             {

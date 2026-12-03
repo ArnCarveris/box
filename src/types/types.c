@@ -17,6 +17,7 @@ ECS_COMPONENT_DECLARE(vec4);
 ECS_COMPONENT_DECLARE(mat3);
 ECS_COMPONENT_DECLARE(mat4);
 ECS_COMPONENT_DECLARE(dvec3);
+ECS_TAG_DECLARE(UnscaledTime);
 
 int box_entity_compare(
     const void *a,
@@ -165,6 +166,7 @@ void BoxTypesImport(
     box_types_default(world, GameClock, { .scale = 1.0f });
     ecs_singleton_add(world, GameClock);
     ecs_singleton_add(world, GameTime);
+    ECS_TAG_DEFINE(world, UnscaledTime);
 
     ecs_system(world, {
         .entity = ecs_entity(world, { .name = "BoxGameClock" }),

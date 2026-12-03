@@ -1017,6 +1017,7 @@
                     "record_holds_playback",
                     "playing_uploads_nothing",
                     "seek_uploads_record",
+                    "record_follows_game_clock",
                     "clock_splits_time"
                 ]
             },

@@ -304,9 +304,10 @@ ECS_STRUCT(LoadStatus, {
     char *error;      /**< Why the last load failed, NULL unless state is LoadFailed */
 });
 
-/** Clock of the game, a singleton. Gameplay advances with it: particle effects, the drift of
- * light cookies and the time of day. UI, audio and rendering keep the time of the world. Pause
- * or slow it down to pause or slow the game. */
+/** Clock of the game, a singleton. Gameplay advances with it: particle effects, movement,
+ * animators, the drift of light cookies and the time of day. UI, audio and rendering keep the
+ * time of the world, and so does an entity with UnscaledTime. Pause or slow it down to pause or
+ * slow the game. */
 ECS_STRUCT(GameClock, {
     bool paused; /**< The game stands still, default false */
     float scale; /**< Seconds of game time per second of the world, default 1 */
@@ -326,6 +327,11 @@ ECS_STRUCT(GameTime, {
 ECS_STRUCT(Expires, {
     float time_left; /**< Seconds of game time until T is removed */
 });
+
+/** Tag of an entity that moves and animates with the time of the world instead of the
+ * GameClock: its Velocity, AngularVelocity, PathFollow, Parallax and Animator keep going while
+ * the game is paused and ignore GameClock.scale, as the motion of a menu does. */
+extern ECS_TAG_DECLARE(UnscaledTime);
 
 /** Get the seconds the game advances this frame: the delta of the frame times GameClock.scale,
  * 0 while GameClock.paused, GameTime.delta_time.

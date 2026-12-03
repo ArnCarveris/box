@@ -51,7 +51,8 @@ ECS_ENUM(AnimationMode, {
  *
  * Constructed with speed 1 and AnimationLoop. Each instance of a prefab owns its copy, so it
  * keeps its own time. One clip per entity: to play two, give each its own child with Animator.
- * An entity a track writes Position, Rotation or Scale of gets its own DynamicTransform.
+ * An entity a track writes Position, Rotation or Scale of gets its own DynamicTransform. It
+ * plays with the GameClock, or with the time of the world when the entity has UnscaledTime.
  */
 ECS_STRUCT(Animator, {
     ecs_entity_t clip;  /**< Entity with AnimationClip */
@@ -106,14 +107,17 @@ float box_animation_clip_duration(
     const ecs_world_t *world,
     ecs_entity_t clip);
 
-/** How an Animator plays from the end of the frame on, as a function of the seconds since */
+/** How an Animator plays from the end of the frame on, as a function of the seconds of its
+ * clock since */
 typedef struct box_animator_playback_t {
     ecs_entity_t clip;  /**< Its clip */
     AnimationMode mode; /**< Its mode */
     float duration;     /**< Duration of the clip */
     float phase;        /**< Its time now; in AnimationPingPong on its way back, twice the
                          *   duration minus its time */
-    float rate;         /**< Seconds of the clip per second, 0 while paused */
+    float rate;         /**< Seconds of the clip per second of its clock, 0 while paused */
+    bool unscaled;      /**< It plays by the time of the world, the entity has UnscaledTime;
+                         *   otherwise by the game time (GameTime) */
 } box_animator_playback_t;
 
 /** Get how the Animator of an entity plays from now on, for a renderer that plays a clip

@@ -4,7 +4,9 @@
  *
  * Systems in EcsOnUpdate add Velocity times the delta time to the local Position and
  * AngularVelocity times the delta time to the local Rotation, before the transform systems of
- * EcsPreStore run. Children follow through their parent's transform.
+ * EcsPreStore run. Children follow through their parent's transform. The delta is that of the
+ * GameClock, so the game pausing stops them, or that of the world for an entity with
+ * UnscaledTime.
  *
  * Velocity and AngularVelocity imply DynamicTransform, which stays when the velocity is removed.
  * Velocity implies Position and AngularVelocity implies Rotation, so an entity with only a
@@ -65,7 +67,7 @@ ECS_STRUCT(PathFollow, {
 
 /** Scenery that scrolls along -X at a share of the ParallaxScroll speed and wraps around: once
  * its X is below wrap_min it moves forward by wrap_span. It moves with the GameClock, so it
- * stands still while the game is paused.
+ * stands still while the game is paused, unless it has UnscaledTime.
  *
  * Implies Position and DynamicTransform.
  */

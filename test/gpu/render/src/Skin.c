@@ -115,3 +115,64 @@ void Skin_clip_moves_vertices_and_shadow(void) {
     test_assert(abs(blue_count[1] - blue_count[0]) < blue_count[0] / 3);
     test_assert(abs(red_count[1] - red_count[0]) < red_count[0] / 5);
 }
+
+void Skin_game_clock_pause_holds_pose(void) {
+    float blue_x[2] = {0, 0};
+    int32_t pass, blue_count[2] = {0, 0};
+    for (pass = 0; pass < 2; pass ++) {
+        ecs_world_t *world = ecs_init();
+        ECS_IMPORT(world, Box);
+        App *app = ecs_singleton_get_mut(world, App);
+        app->headless = true;
+        app->unpaced = true;
+        ecs_singleton_modified(world, App);
+        ecs_singleton_set(world, RenderSettings, {.in_flight = 2, .main_thread = true});
+        test_int(ecs_script_run(world, "skin", skin_gpu_scene, NULL), 0);
+        ecs_singleton_set(world, GameClock, {.paused = true, .scale = 1});
+        ecs_entity_t hero = ecs_new_w_pair(world, EcsIsA, ecs_lookup(world, "Hero"));
+        ecs_set(world, hero, Position, {0, 0, 0});
+        if (pass) {
+            ecs_add_id(world, hero, UnscaledTime);
+        }
+
+        ecs_set(world, hero, Animator, {.clip = ecs_lookup(world, "slide"), .speed = 1,
+            .mode = AnimationLoop});
+
+        ecs_entity_t surface = ecs_new(world);
+        ecs_set(world, surface, Surface, {.width = SKIN_SIZE, .height = SKIN_SIZE,
+            .write_to_file = "skin_clock.png", .resolution_scale = 1});
+        int32_t i;
+        for (i = 0; i < 16; i ++) {
+            ecs_progress(world, 1.0f / 16.0f);
+            box_render_sync(world);
+        }
+
+        test_flt(ecs_get(world, hero, Animator)->time, pass ? 1.0f : 0.0f);
+        ecs_delete(world, surface);
+        char *path = flecs_asprintf("%s/skin_clock.png",
+            ecs_singleton_get(world, AppStatus)->tmp_dir);
+        int w = 0, h = 0, n = 0;
+        unsigned char *px = stbi_load(path, &w, &h, &n, 4);
+        ecs_os_free(path);
+        test_assert(px != NULL);
+
+        int32_t x, y;
+        for (y = 0; y < h; y ++) {
+            for (x = 0; x < w; x ++) {
+                const unsigned char *p = &px[(y * w + x) * 4];
+                if (p[2] > 60 && p[2] > 2 * p[0] && p[2] > 2 * p[1]) {
+                    blue_x[pass] += (float)x;
+                    blue_count[pass] ++;
+                }
+            }
+        }
+
+        test_assert(blue_count[pass] > 40);
+        blue_x[pass] /= (float)blue_count[pass];
+        stbi_image_free(px);
+        ecs_fini(world);
+    }
+
+    float moved = fabsf(blue_x[1] - blue_x[0]);
+    test_assert(moved > 15.0f && moved < 24.0f);
+}
