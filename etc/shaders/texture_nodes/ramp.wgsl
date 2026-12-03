@@ -1,5 +1,5 @@
 // The TexRamp node: the display encoded colors of the keys around the input mixed as
-// box_gen_ramp does, decoded to linear; the elements are (position, r, g, b) in 0..1
+// the CPU function of TexRamp does, decoded to linear; the elements are (position, r, g, b) in 0..1
 
 fn box_tex_ramp_key(at: u32) -> vec4f {
     return bitcast<vec4f>(box_texgraph_params[at]);

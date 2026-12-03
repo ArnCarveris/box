@@ -191,7 +191,7 @@ static void box_texture_work(
     void *ctx)
 {
     box_texture_job_t *job = ctx;
-    if (job->gen) {
+    if (job->graph) {
         box_texture_generate(job);
     } else {
         box_texture_decode(job);
@@ -273,7 +273,8 @@ static void box_texture_job_free(
 {
     box_texture_job_t *job = ctx;
     ecs_os_free(job->path);
-    box_texture_gen_free(job->gen);
+    box_texture_graph_free(job->graph);
+    ecs_os_free(job->steps);
     ecs_os_free(job->file.path);
     ecs_os_free(job->pixels);
     ecs_os_free(job->error);
@@ -516,7 +517,7 @@ static void box_texture_submit(
         .complete = box_texture_complete,
         .ctx_free = box_texture_job_free,
         .ctx = job,
-        .group = job->gen ? t->gens : t->loads,
+        .group = job->graph ? t->gens : t->loads,
         .entity = e,
         .file = &job->file
     })) {
@@ -579,8 +580,8 @@ static void box_texture_request(
     box_texture_submit(world, t, e, job);
 }
 
-/** Submit a generation of the TextureGen of an entity, with the layers of its source. A source
- * that is deleted or has no TextureGen with layers fails it.
+/** Lower the TextureGen of an entity, with the layers of its source, to a graph and submit its
+ * evaluation on the CPU. A source that is deleted or has no TextureGen with layers fails it.
  *
  * @param world The world
  * @param t The registry
@@ -609,46 +610,24 @@ static void box_texture_request_gen(
         }
     }
 
-    int32_t quality = box_texture_quality_of(world, t);
-    box_texture_gen_t *desc = ecs_os_calloc_t(box_texture_gen_t);
-    box_texture_capped_size(world, t, field->width, field->height, &desc->width,
-        &desc->height);
-    desc->seed = field->seed;
-    desc->layer_count = ecs_vec_count(&field->layers);
-    if (desc->layer_count) {
-        desc->layers = ecs_os_memdup(ecs_vec_first(&field->layers),
-            desc->layer_count * ECS_SIZEOF(TextureGenLayer));
+    char *error = NULL;
+    box_texture_cpu_step_t *steps = NULL;
+    box_texture_graph_t *graph = box_texture_gen_lower(world, t, gen, field, &error);
+    if (graph) {
+        error = box_texture_graph_cpu_steps(t, graph, &steps);
     }
 
-    desc->output = gen->output;
-    desc->color_count = ecs_vec_count(&gen->colors);
-    if (desc->color_count) {
-        desc->colors = ecs_os_memdup(ecs_vec_first(&gen->colors),
-            desc->color_count * ECS_SIZEOF(TextureGenKey));
-    }
-
-    desc->strength = gen->strength;
-    if (gen->output == GenAlbedo && ecs_vec_count(&gen->palette)) {
-        int32_t index = gen->palette_layer;
-        if (index < 0 || index >= desc->layer_count ||
-            desc->layers[index].kind == GenNoise)
-        {
-            box_texture_failf(world, t, e, "palette_layer %d %s", index,
-                index < 0 || index >= desc->layer_count
-                    ? "does not exist" : "is a GenNoise layer, which has no tones");
-            box_texture_gen_free(desc);
-            goto done;
-        }
-
-        desc->palette_count = ecs_vec_count(&gen->palette);
-        desc->palette = ecs_os_memdup(ecs_vec_first(&gen->palette),
-            desc->palette_count * ECS_SIZEOF(rgb));
-        desc->palette_layer = index;
+    if (error) {
+        box_texture_failf(world, t, e, "%s", error);
+        box_texture_graph_free(graph);
+        ecs_os_free(error);
+        goto done;
     }
 
     box_texture_job_t *job = ecs_os_calloc_t(box_texture_job_t);
-    job->gen = desc;
-    job->quality = quality;
+    job->graph = graph;
+    job->steps = steps;
+    job->quality = box_texture_quality_of(world, t);
     job->single_channel = gen->output == GenHeight;
     box_texture_submit(world, t, e, job);
 done:

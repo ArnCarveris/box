@@ -1253,7 +1253,39 @@ static float tg_input(
     return coords[0] * factor;
 }
 
-/** Check the image of a ramp graph against box_gen_ramp, through box_texture_gen_albedo.
+/** Get the display encoded bytes of the color of a TexRamp from its CPU function, as a GenAlbedo
+ * TextureGen stores them.
+ *
+ * @param world The world
+ * @param h The input of the ramp
+ * @param keys The keys of the ramp
+ * @param key_count Number of keys
+ * @param rgba Receives the four bytes
+ */
+static void tg_ramp_bytes(
+    ecs_world_t *world,
+    float h,
+    const TextureGenKey *keys,
+    int32_t key_count,
+    uint8_t *rgba)
+{
+    double in = h, color[4];
+    const double *inputs[1] = { &in };
+    int32_t c;
+    ecs_vec_t view = { .array = (void*)keys, .count = key_count, .size = key_count };
+#ifdef FLECS_SANITIZE
+    view.elem_size = ECS_SIZEOF(TextureGenKey);
+#endif
+    test_assert(box_texture_cpu_node_eval(world, box_textures_get(world), ecs_id(TexRamp),
+        &(TexRamp){ .keys = view }, inputs, (int32_t[]){ 1 }, 1, 1, color) == NULL);
+    for (c = 0; c < 3; c ++) {
+        rgba[c] = box_texture_cpu_byte(box_texture_cpu_srgb(color[c]));
+    }
+
+    rgba[3] = box_texture_cpu_byte(color[3]);
+}
+
+/** Check the image of a ramp graph against the CPU function of TexRamp.
  *
  * @param world The world
  * @param tex The texture entity, a GraphColor ramp of the x of the coordinates times factor
@@ -1281,7 +1313,7 @@ static void tg_ramp_expect(
             float h = tg_input(domain, x, y, width, height, factor);
             uint8_t rgba[4];
             float expect[4];
-            box_texture_gen_albedo(&h, 1, keys, key_count, NULL, NULL, 0, rgba);
+            tg_ramp_bytes(world, h, keys, key_count, rgba);
             for (c = 0; c < 4; c ++) {
                 expect[c] = (float)rgba[c] / 255.0f;
             }
@@ -1344,7 +1376,7 @@ void TextureGraphEval_ramp_linear_value(void) {
     for (x = 0; x < w; x ++) {
         float in = tg_input(DomainPlane, x, 0, w, 1, 1), expect[4];
         uint8_t rgba[4];
-        box_texture_gen_albedo(&in, 1, keys, 3, NULL, NULL, 0, rgba);
+        tg_ramp_bytes(world, in, keys, 3, rgba);
         for (c = 0; c < 3; c ++) {
             float d = (float)rgba[c] / 255.0f;
             expect[c] = d <= 0.04045f ? d / 12.92f : powf((d + 0.055f) / 1.055f, 2.4f);

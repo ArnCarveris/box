@@ -366,6 +366,54 @@ void box_texture_cpu_register(
     }
 }
 
+char* box_texture_cpu_node_eval(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t component,
+    const void *value,
+    const double *const *inputs,
+    const int32_t *channels,
+    int32_t width,
+    int32_t height,
+    double *out)
+{
+    const box_texture_node_kind_t *kind = box_graph_kind_of(&t->node_kinds, component);
+    box_texture_graph_t *graph = NULL;
+    char *result = NULL;
+    int32_t i;
+    if (!kind || !kind->cpu) {
+        result = ecs_os_strdup("the node kind is not evaluated on the CPU");
+        goto done;
+    }
+
+    box_texture_graph_build_t *b = box_texture_graph_make(world, t);
+    box_texture_graph_make_node(b, component, value, NULL);
+    graph = box_texture_graph_make_end(b, &(TextureGraph){ .width = width, .height = height },
+        &result);
+    if (!graph) {
+        goto done;
+    }
+
+    box_texture_cpu_node_t node = {
+        .width = width,
+        .height = height,
+        .params = graph->params + graph->nodes[0].params,
+        .param_size = kind->param_size,
+        .out = out,
+        .out_channels = kind->output == TexScalar ? 1 : 4
+    };
+    for (i = 0; inputs && i < kind->input_count; i ++) {
+        node.inputs[i] = inputs[i];
+        node.channels[i] = inputs[i] ? channels[i] : 0;
+    }
+
+    result = kind->cpu(&node);
+done:
+    box_texture_graph_free(graph);
+
+    return result;
+}
+
 char* box_texture_graph_cpu_steps(
     const box_textures_t *t,
     const box_texture_graph_t *graph,

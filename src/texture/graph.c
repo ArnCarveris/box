@@ -18,7 +18,7 @@
 #define BOX_TEXTURE_GRAPH_APRON (1024)
 
 /** State of the build of one graph */
-typedef struct box_texture_graph_build_t {
+struct box_texture_graph_build_t {
     box_graph_walk_t walk;      /**< The walk from the output, with the index of a node or -1 as
                                  *   result, of the texture entity with the TextureGraph */
     ecs_world_t *world;         /**< The world or a stage */
@@ -32,7 +32,7 @@ typedef struct box_texture_graph_build_t {
     float spacing[2];           /**< Meters between neighbouring texels on DomainWorld */
     ecs_vec_t window;           /**< uint8_t, window elements of the nodes on DomainWorld, which
                                  *   follow the parameter bytes of every node */
-} box_texture_graph_build_t;
+};
 
 /** Result of a node that was not compiled */
 static const int32_t box_texture_graph_incomplete = -1;
@@ -1125,6 +1125,57 @@ static box_texture_graph_t* box_texture_graph_compile(
     }
 
     result->param_hash = box_hash_bytes(BOX_HASH_SEED, result->params, result->param_size);
+
+    return result;
+}
+
+box_texture_graph_build_t* box_texture_graph_make(
+    ecs_world_t *world,
+    box_textures_t *t)
+{
+    box_texture_graph_build_t *b = ecs_os_calloc_t(box_texture_graph_build_t);
+    b->walk.world = world;
+    b->walk.what = "texture graph";
+    b->world = world;
+    b->t = t;
+    b->domain = DomainPlane;
+    ecs_vec_init_t(NULL, &b->window, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b->nodes, box_texture_graph_node_t, 0);
+    ecs_vec_init_t(NULL, &b->params, uint8_t, 0);
+    ecs_vec_init_t(NULL, &b->textures, box_texture_graph_texture_t, 0);
+
+    return b;
+}
+
+int32_t box_texture_graph_make_node(
+    box_texture_graph_build_t *b,
+    ecs_entity_t component,
+    const void *value,
+    const int32_t *inputs)
+{
+    const box_texture_node_kind_t *kind = box_graph_kind_of(&b->t->node_kinds, component);
+    int32_t none[BOX_TEXTURE_NODE_INPUTS] = { -1, -1, -1, -1 };
+    ecs_assert(kind != NULL, ECS_INVALID_PARAMETER, NULL);
+
+    return box_texture_graph_append(b, 0, kind, value, inputs ? inputs : none, -1);
+}
+
+box_texture_graph_t* box_texture_graph_make_end(
+    box_texture_graph_build_t *b,
+    const TextureGraph *graph,
+    char **error)
+{
+    box_texture_graph_t *result = NULL;
+    *error = b->walk.error;
+    if (!b->walk.error) {
+        result = box_texture_graph_compile(b, graph);
+    }
+
+    ecs_vec_fini_t(NULL, &b->nodes, box_texture_graph_node_t);
+    ecs_vec_fini_t(NULL, &b->params, uint8_t);
+    ecs_vec_fini_t(NULL, &b->textures, box_texture_graph_texture_t);
+    ecs_vec_fini_t(NULL, &b->window, uint8_t);
+    ecs_os_free(b);
 
     return result;
 }

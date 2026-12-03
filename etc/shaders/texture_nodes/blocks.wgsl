@@ -1,10 +1,10 @@
-// The TexBlocks node: the courses of blocks of box_gen_blocks of texture/gen.c.
+// The TexBlocks node: the courses of blocks of box_gen_blocks of texture/graph_gen.c.
 //
 // The cuts of the course of the texel are made again rather than sorted: the block starts at
 // the largest cut at or before u, the last in index order among equal cuts as the stable sort
 // keeps them; its id comes from its rank among the cuts and its tone from its index.
 //
-// Before the first cut the block is the last one with its end one past the first cut, as gen.c
+// Before the first cut the block is the last one with its end one past the first cut, as that
 // has it. Lengths are in widths of the image.
 
 fn box_tex_blocks_mix(v: u32) -> u32 {

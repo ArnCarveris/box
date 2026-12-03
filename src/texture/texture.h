@@ -342,27 +342,13 @@ extern ECS_COMPONENT_DECLARE(TexTiledCells);
 void box_texture_gen_kinds_register(
     ecs_world_t *world);
 
-/** What a generation job makes: a TextureGen with its source resolved and its size capped */
-typedef struct box_texture_gen_t {
-    int32_t width;              /**< Width of the result */
-    int32_t height;             /**< Height of the result */
-    int32_t seed;               /**< Seed of the height field */
-    TextureGenLayer *layers;    /**< Layers of the height field */
-    int32_t layer_count;        /**< Number of layers */
-    TextureGenOutput output;    /**< What is stored */
-    TextureGenKey *colors;      /**< Color ramp of GenAlbedo */
-    int32_t color_count;        /**< Number of keys of the ramp */
-    float strength;             /**< Steepness of GenNormal */
-    rgb *palette;               /**< Colors of the tones of GenAlbedo, NULL without */
-    int32_t palette_count;      /**< Number of colors of the palette */
-    int32_t palette_layer;      /**< Layer whose tone picks the palette color */
-} box_texture_gen_t;
-
 /** A decode that runs on a worker: what to load and what came out */
 typedef struct box_texture_job_t {
     ecs_entity_t entity;        /**< Texture entity */
     char *path;                 /**< Image file */
-    box_texture_gen_t *gen;     /**< What to generate instead of decoding a file, or NULL */
+    box_texture_graph_t *graph; /**< Graph a TextureGen lowered to, evaluated on the CPU
+                                 *   instead of decoding a file, NULL for a decode; owned */
+    struct box_texture_cpu_step_t *steps; /**< CPU function of each node of graph, owned */
     box_job_file_t file;        /**< The file the decode found */
     int32_t request_width;      /**< Requested width, 0 for the source width */
     int32_t request_height;     /**< Requested height, 0 for the source height */
@@ -434,13 +420,33 @@ float* box_texture_decode_float(
     char **file,
     box_file_stamp_t *stamp);
 
-/** Generate the image of a job with a gen on a worker thread: RGBA8 pixels for GenAlbedo and
- * GenNormal, R8 pixels for GenHeight.
+/** Evaluate the graph of a job that a TextureGen lowered to on a worker thread: RGBA8 pixels
+ * for GenAlbedo and GenNormal, R8 pixels for GenHeight.
  *
- * @param job The job, receives the pixels
+ * @param job The job, receives the pixels or the error
  */
 void box_texture_generate(
     box_texture_job_t *job);
+
+/** Lower a TextureGen to a compiled graph the CPU evaluates: per layer the pattern node with its
+ * value, id and tone weighted, combined by the op of the layer from 0, a TexRescale of the sum,
+ * and for GenAlbedo a TexRamp of it, tinted by a TexPalette, or for GenNormal a TexNormal.
+ *
+ * The graph gives the bytes the layers, ramp, palette and normal map of TextureGen describe.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param gen The TextureGen of the texture
+ * @param field The TextureGen with the layers, gen or its source
+ * @param error Receives why it cannot be lowered, freed with ecs_os_free, NULL on success
+ * @return The compiled graph, owned by the caller, NULL on failure
+ */
+box_texture_graph_t* box_texture_gen_lower(
+    ecs_world_t *world,
+    box_textures_t *t,
+    const TextureGen *gen,
+    const TextureGen *field,
+    char **error);
 
 /** Fill the raw value, id and tone of one layer, before its amount, for every pixel.
  *
@@ -461,66 +467,6 @@ void box_texture_gen_pattern(
     float *value,
     float *id,
     int32_t *tone);
-
-/** Fill the height field of a generator: its layers combined and scaled to span 0..1, 0.5
- * where they are flat.
- *
- * @param gen The generator
- * @param height Receives width * height values row by row from the top
- * @param tone Receives the tone of each pixel in the layer palette_layer, which takes one tone
- * per palette color when it has no tones; 0 everywhere when that layer does not exist. May be
- * NULL
- */
-void box_texture_gen_height(
-    const box_texture_gen_t *gen,
-    float *height,
-    int32_t *tone);
-
-/** Map a height field through a color ramp into opaque RGBA8 pixels, linearly between the
- * display encoded keys; gray without keys. With a palette the ramp color, white without keys,
- * is multiplied per channel by the palette color of the tone of the pixel, a * b / 255.
- *
- * @param height The heights, 0..1
- * @param count Number of pixels
- * @param keys The keys in order of position
- * @param key_count Number of keys
- * @param tone The tone of each pixel, not negative; may be NULL without a palette
- * @param palette Display encoded color per tone, palette[tone % palette_count]
- * @param palette_count Number of colors of the palette, 0 for none
- * @param rgba Receives four bytes per pixel
- */
-void box_texture_gen_albedo(
-    const float *height,
-    int32_t count,
-    const TextureGenKey *keys,
-    int32_t key_count,
-    const int32_t *tone,
-    const rgb *palette,
-    int32_t palette_count,
-    uint8_t *rgba);
-
-/** Make a tangent space normal map from a height field by central differences across the
- * wrap, green up the image: a field rising down the image tilts the normals up it.
- *
- * @param height The heights row by row from the top
- * @param width Width in pixels
- * @param h Height in pixels
- * @param strength Steepness, see TextureGen.strength, 0 for flat
- * @param rgba Receives four bytes per pixel, (128, 128, 255, 255) where flat
- */
-void box_texture_gen_normal(
-    const float *height,
-    int32_t width,
-    int32_t h,
-    float strength,
-    uint8_t *rgba);
-
-/** Free a generation description.
- *
- * @param gen The description, may be NULL
- */
-void box_texture_gen_free(
-    box_texture_gen_t *gen);
 
 /** Get the registry entry of a texture entity.
  *
@@ -716,6 +662,70 @@ typedef struct box_texture_cpu_output_t {
     TextureGraphFormat format;  /**< GraphColor or GraphLinear of a Vector, or GraphSingle */
     uint8_t *pixels;            /**< Receives the RGBA8 rows, R8 for GraphSingle, owned */
 } box_texture_cpu_output_t;
+
+/** A compiled graph being built from node values instead of node entities */
+typedef struct box_texture_graph_build_t box_texture_graph_build_t;
+
+/** Start building a compiled graph on DomainPlane from node values, as a TextureGen lowers.
+ *
+ * @param world The world
+ * @param t The registry
+ * @return The build, ended with box_texture_graph_make_end
+ */
+box_texture_graph_build_t* box_texture_graph_make(
+    ecs_world_t *world,
+    box_textures_t *t);
+
+/** Append a node to a graph being built, after its input nodes.
+ *
+ * @param b The build
+ * @param component The node component, of a registered kind
+ * @param value The node value, whose entity members are ignored
+ * @param inputs Index of the node of each input, -1 for its constant; NULL for none
+ * @return Index of the node
+ */
+int32_t box_texture_graph_make_node(
+    box_texture_graph_build_t *b,
+    ecs_entity_t component,
+    const void *value,
+    const int32_t *inputs);
+
+/** Compile a graph being built, with the size, capped, and the format of a TextureGraph; its
+ * output is the last node. Frees the build.
+ *
+ * @param b The build
+ * @param graph The size and the format
+ * @param error Receives why a node is invalid, freed with ecs_os_free, NULL on success
+ * @return The compiled graph, owned by the caller, NULL on failure
+ */
+box_texture_graph_t* box_texture_graph_make_end(
+    box_texture_graph_build_t *b,
+    const TextureGraph *graph,
+    char **error);
+
+/** Evaluate one node on the CPU over images of its inputs, such as a TexNormal of a height.
+ *
+ * @param world The world
+ * @param t The registry
+ * @param component The node component, of a kind with a CPU function
+ * @param value The node value, whose entity members are ignored
+ * @param inputs Value of each input, NULL for the constant of the input; NULL for none
+ * @param channels Values per texel of each input, 1 or 4
+ * @param width Width of the images
+ * @param height Height of the images
+ * @param out Receives the value, four values per texel for a Vector node
+ * @return Why it cannot be evaluated, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_cpu_node_eval(
+    ecs_world_t *world,
+    box_textures_t *t,
+    ecs_entity_t component,
+    const void *value,
+    const double *const *inputs,
+    const int32_t *channels,
+    int32_t width,
+    int32_t height,
+    double *out);
 
 /** Take the CPU functions of the nodes of a compiled graph on the main thread.
  *

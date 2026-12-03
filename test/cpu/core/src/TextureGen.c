@@ -93,6 +93,114 @@ static uint8_t* gen_bytes(
     return ecs_os_memdup(entry->pixels, *size);
 }
 
+/** Make the normal map of a height field with the CPU function of TexNormal, as a GenNormal
+ * TextureGen stores it.
+ *
+ * @param world The world
+ * @param height The heights row by row from the top
+ * @param width Width in pixels
+ * @param h Height in pixels
+ * @param strength Steepness
+ * @param rgba Receives four bytes per pixel
+ */
+static void normal_bytes(
+    ecs_world_t *world,
+    const float *height,
+    int32_t width,
+    int32_t h,
+    float strength,
+    uint8_t *rgba)
+{
+    int32_t count = width * h, i;
+    double *in = ecs_os_malloc_n(double, count), *out = ecs_os_malloc_n(double, count * 4);
+    for (i = 0; i < count; i ++) {
+        in[i] = height[i];
+    }
+
+    const double *inputs[1] = { in };
+    test_assert(box_texture_cpu_node_eval(world, box_textures_get(world), ecs_id(TexNormal),
+        &(TexNormal){ .strength = strength }, inputs, (int32_t[]){ 1 }, width, h, out) == NULL);
+    for (i = 0; i < count * 4; i ++) {
+        rgba[i] = box_texture_cpu_byte(out[i]);
+    }
+
+    ecs_os_free(in);
+    ecs_os_free(out);
+}
+
+/** Map heights through a color ramp with the CPU function of TexRamp, tinted by the palette color
+ * of a tone with the CPU function of TexPalette, as a GenAlbedo TextureGen stores them.
+ *
+ * @param world The world
+ * @param height The heights
+ * @param count Number of pixels
+ * @param keys The keys of the ramp
+ * @param key_count Number of keys, 0 for gray or white with a palette
+ * @param tone The tone of each pixel, NULL without a palette
+ * @param palette Display encoded color per tone
+ * @param palette_count Number of colors of the palette, 0 for none
+ * @param rgba Receives four bytes per pixel
+ */
+static void albedo_bytes(
+    ecs_world_t *world,
+    const float *height,
+    int32_t count,
+    const TextureGenKey *keys,
+    int32_t key_count,
+    const int32_t *tone,
+    const rgb *palette,
+    int32_t palette_count,
+    uint8_t *rgba)
+{
+    box_textures_t *t = box_textures_get(world);
+    double *in = ecs_os_malloc_n(double, count), *color = ecs_os_malloc_n(double, count * 4);
+    double *tinted = ecs_os_malloc_n(double, count * 4);
+    int32_t i, c;
+    ecs_vec_t ramp_keys, colors;
+    ecs_vec_init_t(NULL, &ramp_keys, TextureGenKey, key_count);
+    ecs_vec_init_t(NULL, &colors, rgb, palette_count);
+    for (i = 0; i < key_count; i ++) {
+        *ecs_vec_append_t(NULL, &ramp_keys, TextureGenKey) = keys[i];
+    }
+
+    for (i = 0; i < palette_count; i ++) {
+        *ecs_vec_append_t(NULL, &colors, rgb) = palette[i];
+    }
+
+    for (i = 0; i < count; i ++) {
+        in[i] = height[i];
+    }
+
+    const double *ramp_inputs[1] = { in };
+    test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexRamp),
+        &(TexRamp){ .keys = ramp_keys }, ramp_inputs, (int32_t[]){ 1 }, count, 1, color) == NULL);
+    if (palette_count) {
+        for (i = 0; i < count; i ++) {
+            in[i] = tone[i] / 4095.0;
+        }
+
+        const double *palette_inputs[2] = { key_count ? color : NULL, in };
+        test_assert(box_texture_cpu_node_eval(world, t, ecs_id(TexPalette),
+            &(TexPalette){ .color_value = {1, 1, 1, 1}, .tones = 4096, .colors = colors },
+            palette_inputs, (int32_t[]){ 4, 1 }, count, 1, tinted) == NULL);
+        ecs_os_memcpy_n(color, tinted, double, count * 4);
+    }
+
+    for (i = 0; i < count; i ++) {
+        for (c = 0; c < 3; c ++) {
+            rgba[i * 4 + c] = box_texture_cpu_byte(box_texture_cpu_srgb(color[i * 4 + c]));
+        }
+
+        rgba[i * 4 + 3] = box_texture_cpu_byte(color[i * 4 + 3]);
+    }
+
+    ecs_vec_fini_t(NULL, &ramp_keys, TextureGenKey);
+    ecs_vec_fini_t(NULL, &colors, rgb);
+    ecs_os_free(in);
+    ecs_os_free(color);
+    ecs_os_free(tinted);
+}
+
 /** Generate the height field of a single layer at 64 by 48 pixels on a new entity.
  *
  * @param world The world
@@ -431,7 +539,8 @@ void TextureGen_flat_normal(void) {
         height[i] = 0.3f;
     }
 
-    box_texture_gen_normal(height, 8, 6, 3, rgba);
+    ecs_world_t *world = world_new();
+    normal_bytes(world, height, 8, 6, 3, rgba);
     for (i = 0; i < 8 * 6; i ++) {
         test_int(rgba[i * 4 + 0], 128);
         test_int(rgba[i * 4 + 1], 128);
@@ -439,7 +548,6 @@ void TextureGen_flat_normal(void) {
         test_int(rgba[i * 4 + 3], 255);
     }
 
-    ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     ecs_set(world, tex, TextureGen, { .width = 16, .height = 16, .output = GenNormal });
     int32_t size = 0;
@@ -457,6 +565,7 @@ void TextureGen_flat_normal(void) {
 
 void TextureGen_normal_green_up(void) {
     // materials/textures
+    ecs_world_t *world = world_new();
     float height[8 * 8];
     uint8_t rgba[8 * 8 * 4];
     int32_t x, y;
@@ -467,7 +576,7 @@ void TextureGen_normal_green_up(void) {
         }
     }
 
-    box_texture_gen_normal(height, 8, 8, 64, rgba);
+    normal_bytes(world, height, 8, 8, 64, rgba);
     for (y = 1; y < 7; y ++) {
         for (x = 0; x < 8; x ++) {
             const uint8_t *p = &rgba[(y * 8 + x) * 4];
@@ -483,7 +592,7 @@ void TextureGen_normal_green_up(void) {
         }
     }
 
-    box_texture_gen_normal(height, 8, 8, 64, rgba);
+    normal_bytes(world, height, 8, 8, 64, rgba);
     for (y = 1; y < 7; y ++) {
         test_assert(rgba[(y * 8) * 4 + 1] < 116);
     }
@@ -494,12 +603,14 @@ void TextureGen_normal_green_up(void) {
         }
     }
 
-    box_texture_gen_normal(height, 8, 8, 64, rgba);
+    normal_bytes(world, height, 8, 8, 64, rgba);
     for (x = 1; x < 7; x ++) {
         const uint8_t *p = &rgba[(3 * 8 + x) * 4];
         test_assert(p[0] < 116);
         test_int(p[1], 128);
     }
+
+    ecs_fini(world);
 }
 
 void TextureGen_albedo_ramp(void) {
@@ -508,7 +619,8 @@ void TextureGen_albedo_ramp(void) {
     static const TextureGenKey keys[2] = {
         { 0.25f, { 0, 100, 200 } }, { 0.75f, { 200, 100, 0 } } };
     uint8_t rgba[5 * 4];
-    box_texture_gen_albedo(height, 5, keys, 2, NULL, NULL, 0, rgba);
+    ecs_world_t *world = world_new();
+    albedo_bytes(world, height, 5, keys, 2, NULL, NULL, 0, rgba);
     test_int(rgba[0], 0);
     test_int(rgba[2], 200);
     test_int(rgba[4], 0);
@@ -520,12 +632,13 @@ void TextureGen_albedo_ramp(void) {
     test_int(rgba[16], 200);
     test_int(rgba[18], 0);
 
-    box_texture_gen_albedo(height, 5, NULL, 0, NULL, NULL, 0, rgba);
+    albedo_bytes(world, height, 5, NULL, 0, NULL, NULL, 0, rgba);
     test_int(rgba[0], 0);
     test_int(rgba[8], 128);
     test_int(rgba[9], 128);
     test_int(rgba[16], 255);
     test_int(rgba[19], 255);
+    ecs_fini(world);
 }
 
 void TextureGen_writes_texture_and_status(void) {
@@ -1068,8 +1181,9 @@ void TextureGen_palette_ramp_multiply(void) {
         { 0.0f, { 100, 200, 50 } }, { 1.0f, { 255, 255, 255 } } };
     static const rgb palette[2] = { { 200, 100, 255 }, { 10, 20, 30 } };
     uint8_t rgba[3 * 4];
+    ecs_world_t *world = world_new();
 
-    box_texture_gen_albedo(height, 3, keys, 2, tone, palette, 2, rgba);
+    albedo_bytes(world, height, 3, keys, 2, tone, palette, 2, rgba);
     test_int(rgba[0], 78);
     test_int(rgba[1], 78);
     test_int(rgba[2], 50);
@@ -1082,7 +1196,7 @@ void TextureGen_palette_ramp_multiply(void) {
     test_int(rgba[10], 6);
     test_int(rgba[11], 255);
 
-    box_texture_gen_albedo(height, 3, NULL, 0, tone, palette, 2, rgba);
+    albedo_bytes(world, height, 3, NULL, 0, tone, palette, 2, rgba);
     test_int(rgba[0], 200);
     test_int(rgba[1], 100);
     test_int(rgba[2], 255);
@@ -1092,6 +1206,7 @@ void TextureGen_palette_ramp_multiply(void) {
     test_int(rgba[8], 10);
     test_int(rgba[9], 20);
     test_int(rgba[10], 30);
+    ecs_fini(world);
 }
 
 void TextureGen_palette_cells(void) {
@@ -1209,7 +1324,8 @@ void TextureGen_normal_zero_strength_flat(void) {
     }
 
     /* Strength 0 is no relief, not the default strength */
-    box_texture_gen_normal(height, 8, 8, 0, rgba);
+    ecs_world_t *world = world_new();
+    normal_bytes(world, height, 8, 8, 0, rgba);
     for (i = 0; i < 8 * 8; i ++) {
         test_int(rgba[i * 4 + 0], 128);
         test_int(rgba[i * 4 + 1], 128);
@@ -1218,7 +1334,6 @@ void TextureGen_normal_zero_strength_flat(void) {
     }
 
     /* The default strength comes from the component */
-    ecs_world_t *world = world_new();
     ecs_entity_t tex = ecs_new(world);
     ecs_add(world, tex, TextureGen);
     test_flt(ecs_get(world, tex, TextureGen)->strength, 1);
