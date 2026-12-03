@@ -20,6 +20,8 @@ ECS_COMPONENT_DECLARE(TexturePixels);
 ECS_COMPONENT_DECLARE(TextureEntry);
 ECS_COMPONENT_DECLARE(TexPalette);
 ECS_COMPONENT_DECLARE(TexRescale);
+ECS_COMPONENT_DECLARE(TexTiledNoise);
+ECS_COMPONENT_DECLARE(TexTiledCells);
 
 /** Loading textures a timed out headless wait names in its warning */
 #define BOX_TEXTURE_WARN_NAMES (4)
@@ -1247,6 +1249,8 @@ static void box_texture_register(
     ecs_set_name_prefix(world, "Tex");
     ECS_COMPONENT_DEFINE(world, TexPalette);
     ECS_COMPONENT_DEFINE(world, TexRescale);
+    ECS_COMPONENT_DEFINE(world, TexTiledNoise);
+    ECS_COMPONENT_DEFINE(world, TexTiledCells);
 
     ecs_set_scope(world, graph);
     ecs_set_name_prefix(world, "Tex");

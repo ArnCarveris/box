@@ -2049,3 +2049,38 @@ void TextureGraph_cpu_rescale(void) {
     test_flt(out[3], 0.5);
     ecs_fini(world);
 }
+
+void TextureGraph_cpu_blocks_match_gen(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_blocks" });
+    ecs_entity_t blocks = ecs_entity(world, { .name = "cpu_blocks_node" });
+    ecs_set(world, blocks, TexBlocks, { .courses = 6, .per_course = 5, .gap = 0.02f,
+        .jitter = 0.4f, .stagger = 0.3f, .softness = -1, .tones = 3,
+        .tone_order = GenToneChecker, .seed = 3, .layer_seed = 52 });
+    ecs_set(world, tex, TextureGraph, { .output = blocks, .width = 64, .height = 32,
+        .format = GraphLinear });
+    test_int(frame_status(world, tex)->state, LoadReady);
+
+    const box_texture_graph_t *graph = graph_of(world, tex);
+    box_texture_cpu_step_t *steps = NULL;
+    test_assert(box_texture_graph_cpu_steps(box_textures_get(world), graph, &steps) == NULL);
+    box_texture_cpu_output_t output = { .node = graph->node_count - 1, .format = GraphLinear };
+    test_assert(box_texture_graph_cpu_eval(graph, steps, &output, 1) == NULL);
+
+    TextureGenLayer layer = { .kind = GenBlocks, .seed = 52, .tones = 3,
+        .tone_order = GenToneChecker, .courses = 6, .per_course = 5, .gap = 0.02f,
+        .jitter = 0.4f, .stagger = 0.3f };
+    float value[64 * 32], id[64 * 32];
+    int32_t tone[64 * 32], i;
+    box_texture_gen_pattern(&layer, 3, 64, 32, value, id, tone);
+    for (i = 0; i < 64 * 32; i ++) {
+        test_int(output.pixels[i * 4], box_texture_cpu_byte(value[i]));
+        test_int(output.pixels[i * 4 + 1], box_texture_cpu_byte(id[i]));
+        test_int(output.pixels[i * 4 + 2], box_texture_cpu_byte(tone[i] / 2.0));
+    }
+
+    ecs_os_free(output.pixels);
+    ecs_os_free(steps);
+    ecs_fini(world);
+}

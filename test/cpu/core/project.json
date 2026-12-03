@@ -474,7 +474,8 @@
                     "region_default_whole_sphere",
                     "cpu_eval",
                     "cpu_only_kind_fails",
-                    "cpu_rescale"
+                    "cpu_rescale",
+                    "cpu_blocks_match_gen"
                 ]
             },
             {

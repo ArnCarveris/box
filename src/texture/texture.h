@@ -304,8 +304,38 @@ typedef struct TexRescale {
 /** Component id of TexRescale */
 extern ECS_COMPONENT_DECLARE(TexRescale);
 
+/** Node of a graph lowered from a TextureGen whose Scalar value is the noise of a GenNoise layer
+ * of the same parameters, at the texels of the image. Evaluated on the CPU only. */
+typedef struct TexTiledNoise {
+    float frequency;        /**< As TextureGenLayer.frequency */
+    int32_t octaves;        /**< As TextureGenLayer.octaves */
+    float lacunarity;       /**< As TextureGenLayer.lacunarity */
+    float gain;             /**< As TextureGenLayer.gain */
+    int32_t seed;           /**< As TextureGen.seed */
+    int32_t layer_seed;     /**< As TextureGenLayer.seed */
+} TexTiledNoise;
+
+/** Component id of TexTiledNoise */
+extern ECS_COMPONENT_DECLARE(TexTiledNoise);
+
+/** Node of a graph lowered from a TextureGen with the cells of a GenCells layer of the same
+ * parameters at the texels of the image: (value, id, tone / (tones - 1), 0), as TexBlocks has
+ * them. Evaluated on the CPU only. */
+typedef struct TexTiledCells {
+    int32_t count;          /**< As TextureGenLayer.count */
+    float squash;           /**< As TextureGenLayer.squash */
+    float edge;             /**< As TextureGenLayer.edge */
+    TextureGenDistance distance; /**< As TextureGenLayer.distance */
+    int32_t tones;          /**< As TextureGenLayer.tones */
+    int32_t seed;           /**< As TextureGen.seed */
+    int32_t layer_seed;     /**< As TextureGenLayer.seed */
+} TexTiledCells;
+
+/** Component id of TexTiledCells */
+extern ECS_COMPONENT_DECLARE(TexTiledCells);
+
 /** Register the node kinds of the graphs lowered from a TextureGen that the CPU evaluates only:
- * TexPalette and TexRescale.
+ * TexPalette, TexRescale, TexTiledNoise and TexTiledCells, and give TexBlocks its CPU function.
  *
  * @param world The world
  */
