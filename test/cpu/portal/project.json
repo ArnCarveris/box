@@ -9,11 +9,23 @@
     },
     "lang.c": {
         "include": [
-            "../../../src/portal"
+            "../../../src/portal",
+            "../../../src/render",
+            "../../../src/texture",
+            "../../../src/geometry",
+            "../../../src/spatial"
         ]
     },
     "test": {
         "testsuites": [
+            {
+                "id": "PortalSealed",
+                "testcases": [
+                    "frozen_closed_room",
+                    "frozen_through_entry",
+                    "live_closed_room"
+                ]
+            },
             {
                 "id": "PortalCctv",
                 "testcases": [

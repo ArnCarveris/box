@@ -207,6 +207,7 @@ static int box_render_capture_camera(
         v->region_first = source->region_first;
         v->region_count = source->region_count;
         v->outdoor_regions = source->outdoor_regions;
+        v->sealed = source->sealed;
         v->stencil_clear = source->stencil_clear;
     } else {
         v->cull.enabled = true;

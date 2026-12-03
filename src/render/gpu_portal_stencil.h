@@ -117,7 +117,7 @@ box_gpu_portal_test_t box_gpu_portal_stencil_test(
  *
  * @param v The view
  * @return Bit per region, region 0 for a view without portal regions, 0 when the view does
- * not see the outdoors
+ * not see the outdoors or is sealed (box_render_view_t.sealed)
  */
 uint64_t box_gpu_portal_stencil_outdoors(
     const box_render_view_t *v);

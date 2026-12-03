@@ -1229,6 +1229,8 @@ typedef struct box_render_view_t {
     uint64_t outdoor_regions;   /**< Per region of a view with portal regions, whether its
                                  *   pixels see the outdoors: the sky and the other outdoor
                                  *   only draws test each of them */
+    bool sealed;                /**< Its portals are frozen and cull, and the camera they froze
+                                 *   from saw no outdoors: it draws nothing only seen there */
     uint32_t stencil_clear;     /**< Stencil value its passes clear to: the region of the area
                                  *   of its eye, BOX_RENDER_STENCIL_DRY when it sees no water */
     uint32_t impostor;          /**< BOX_RENDER_IMPOSTOR_* channel of an impostor frame the view

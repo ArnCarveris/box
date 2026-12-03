@@ -426,7 +426,7 @@ done:
 uint64_t box_gpu_portal_stencil_outdoors(
     const box_render_view_t *v)
 {
-    uint64_t result = 1u;
+    uint64_t result = v->sealed ? 0u : 1u;
 
     if (v->region_count) {
         result = v->outdoor_regions;
