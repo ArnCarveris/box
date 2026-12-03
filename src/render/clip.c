@@ -106,6 +106,22 @@ static void box_draws_clip_bounds(
     half[1] = half[1] > 0 ? half[1] : 0;
 }
 
+/** Check whether the area of a clip is the outline of its Polygon2D: it is a polygon and has no
+ * LayoutBounds, which take precedence as they do for a Rect.
+ *
+ * @param world The world
+ * @param e The element
+ * @return Whether its area is its polygon
+ */
+static bool box_draws_clip_polygon(
+    const ecs_world_t *world,
+    ecs_entity_t e)
+{
+    const Shape2D *shape = ecs_get(world, e, Shape2D);
+
+    return shape && shape->kind == BOX_SHAPE2D_POLYGON && !ecs_has(world, e, LayoutBounds);
+}
+
 float box_render_clip_area(
     const ecs_world_t *world,
     ecs_entity_t e,
@@ -129,15 +145,21 @@ float box_render_clip_area(
  *
  * A transform whose X and Y axes span no plane maps every position outside the area.
  *
+ * An element whose area is its polygon (box_draws_clip_polygon) and that has a polygon record
+ * gets the negated index of the record as its corner radius, which tells the shader to clip by
+ * the distance to the outline, and a unit area that is not empty.
+ *
  * @param world The world
  * @param e The element
  * @param parent Clip index of the clip the element is nested in, 0 for none
+ * @param polygon Index of the polygon record of the element, 0 for the area of its bounds
  * @param out Receives the record
  */
 static void box_draws_clip_record(
     const ecs_world_t *world,
     ecs_entity_t e,
     int32_t parent,
+    int32_t polygon,
     box_render_clip_t *out)
 {
     WorldTransform t_buf;
@@ -170,8 +192,29 @@ static void box_draws_clip_record(
         out->x[3] = 1e30f;
     }
 
-    out->area[2] = box_render_clip_area(world, e, out->area);
+    if (polygon) {
+        out->area[0] = out->area[1] = 1.0f;
+        out->area[2] = -(float)polygon;
+    } else {
+        out->area[2] = box_render_clip_area(world, e, out->area);
+    }
+
     out->area[3] = (float)parent;
+}
+
+/** Map a world position into the local XY plane of the element of a clip.
+ *
+ * @param c The record of the clip
+ * @param p The world position
+ * @param out Receives the local x and y
+ */
+static void box_draws_clip_local(
+    const box_render_clip_t *c,
+    const float p[3],
+    float out[2])
+{
+    out[0] = c->x[0] * p[0] + c->x[1] * p[1] + c->x[2] * p[2] + c->x[3];
+    out[1] = c->y[0] * p[0] + c->y[1] * p[1] + c->y[2] * p[2] + c->y[3];
 }
 
 /** Get the signed distance of a world position to the area of a clip, negative inside.
@@ -184,8 +227,9 @@ static float box_draws_clip_distance(
     const box_render_clip_t *c,
     const float p[3])
 {
-    float x = c->x[0] * p[0] + c->x[1] * p[1] + c->x[2] * p[2] + c->x[3];
-    float y = c->y[0] * p[0] + c->y[1] * p[1] + c->y[2] * p[2] + c->y[3];
+    float local[2];
+    box_draws_clip_local(c, p, local);
+    float x = local[0], y = local[1];
     float r = c->area[2];
     float qx = fabsf(x) - c->area[0] + r, qy = fabsf(y) - c->area[1] + r;
     float ox = glm_max(qx, 0.0f), oy = glm_max(qy, 0.0f);
@@ -212,9 +256,16 @@ bool box_render_clip_contains(
         top = cur, cur = box_draws_clip_up(world, cur))
     {
         if (ecs_has_id(world, cur, ClipChildren)) {
-            box_draws_clip_record(world, cur, 0, &clip);
-            result = clip.area[0] > 0 && clip.area[1] > 0 &&
-                box_draws_clip_distance(&clip, local) <= 0;
+            box_draws_clip_record(world, cur, 0, 0, &clip);
+            if (box_draws_clip_polygon(world, cur)) {
+                float at[2];
+                box_draws_clip_local(&clip, local, at);
+                result = box_shape2d_polygon_contains(world, cur, at[0], at[1]);
+            } else {
+                result = clip.area[0] > 0 && clip.area[1] > 0 &&
+                    box_draws_clip_distance(&clip, local) <= 0;
+            }
+
             clips ++;
         }
 
@@ -228,16 +279,20 @@ bool box_render_clip_contains(
     return result;
 }
 
-/** Check whether the bounds of an entity, as corners in world space, miss the area of a clip:
- * their box in the local plane of the clip has no overlap of positive size with the area.
+/** Check whether the bounds of an entity, as corners in world space, miss a box in the local
+ * plane of a clip: their box in that plane has no overlap of positive size with it.
  *
  * @param c The record of the clip
  * @param corners The four corners of the bounds in world space
+ * @param center Center of the box
+ * @param half Half the width and half the height of the box
  * @return Whether the clip hides all of the bounds
  */
 static bool box_draws_clip_misses(
     const box_render_clip_t *c,
-    const vec3 corners[4])
+    const vec3 corners[4],
+    const float center[2],
+    const float half[2])
 {
     float lo[2] = { INFINITY, INFINITY }, hi[2] = { -INFINITY, -INFINITY };
     int32_t i;
@@ -251,8 +306,9 @@ static bool box_draws_clip_misses(
         hi[1] = glm_max(hi[1], y);
     }
 
-    return c->area[0] <= 0 || c->area[1] <= 0 || lo[0] >= c->area[0] ||
-        hi[0] <= -c->area[0] || lo[1] >= c->area[1] || hi[1] <= -c->area[1];
+    return half[0] <= 0 || half[1] <= 0 || lo[0] >= center[0] + half[0] ||
+        hi[0] <= center[0] - half[0] || lo[1] >= center[1] + half[1] ||
+        hi[1] <= center[1] - half[1];
 }
 
 /** Get the box of an entity a clip hides it by: its bounds (box_draws_clip_bounds), or the bounds
@@ -328,8 +384,16 @@ static bool box_draws_clip_hides(
         if (ecs_has_id(world, cur, ClipChildren) &&
             (scroll || !ecs_has(world, cur, LayoutScroll)))
         {
-            box_draws_clip_record(world, cur, 0, &clip);
-            result = box_draws_clip_misses(&clip, ECS_CONST_CAST(const vec3*, corners));
+            float area_center[2] = { 0, 0 }, area_half[2];
+            box_draws_clip_record(world, cur, 0, 0, &clip);
+            area_half[0] = clip.area[0];
+            area_half[1] = clip.area[1];
+            if (box_draws_clip_polygon(world, cur)) {
+                box_draws_clip_extent(world, cur, area_center, area_half);
+            }
+
+            result = box_draws_clip_misses(&clip, ECS_CONST_CAST(const vec3*, corners),
+                area_center, area_half);
             clips ++;
         }
 
@@ -953,11 +1017,13 @@ void box_draws_clips_send(
             }
 
             box_draws_float_record(world, e, &record);
-        } else if (all || *ecs_vec_get_t(&c->stale, bool, i) ||
+        } else if (all || *ecs_vec_get_t(&c->stale, bool, i) || box_draws_clip_polygon(world, e) ||
             box_transform_dynamic(world, ecs_get_table(world, e)))
         {
+            int32_t polygon = box_draws_clip_polygon(world, e)
+                ? box_draws_polygon_of(world, d, e, false) : 0;
             *ecs_vec_get_t(&c->stale, bool, i) = false;
-            box_draws_clip_record(world, e, box_draws_clip_of(world, d, e), &record);
+            box_draws_clip_record(world, e, box_draws_clip_of(world, d, e), polygon, &record);
         } else {
             continue;
         }

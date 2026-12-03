@@ -32,7 +32,8 @@ void box_render_draws_init(
 
 /** Get the clip area of a ClipChildren element: its LayoutBounds, else its Rect, shrunk by its
  * Border.width on each side and with the corners rounded by its Border.radius less the width,
- * the inner edge of the border as the 2D shader draws it.
+ * the inner edge of the border as the 2D shader draws it. A Polygon2D without LayoutBounds clips
+ * by its outline instead, which this area does not describe.
  *
  * Reads the target Border on the game thread: while a Border transition runs, the clipped
  * children keep the target width and corner radius, not the ones the border renders with.

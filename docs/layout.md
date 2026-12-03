@@ -107,8 +107,10 @@ list {
   follow the anchor in the same frame and need a parent with `Layout`. `flip` keeps them inside
   the root/fill surface. On a root a float is ignored with a warning.
 - `ClipChildren` area = `LayoutBounds` (else `Rect`) inside the `Border` width, rounded by its
-  radius. Nested clips intersect; picking misses outside. 3D shapes are not clipped. Tab skips
-  focusables fully clipped away unless the clip has a `LayoutScroll`.
+  radius; on a `Polygon2D` without `LayoutBounds` it is the outline (a stroke: within half its
+  width), anti-aliased like the polygon, and whether it hides a whole entity uses the bounds of
+  the outline. Nested clips intersect; picking misses outside. 3D shapes are not clipped. Tab
+  skips focusables fully clipped away unless the clip has a `LayoutScroll`.
 
 ## Systems and C API
 

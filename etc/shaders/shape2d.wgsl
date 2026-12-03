@@ -297,7 +297,8 @@ fn glyph_contrast(cover: f32, color: vec3f) -> f32 {
 }
 
 // Coverage of a fragment by the clips of its instance, the product over the chain of nested
-// clips. The distance to each rounded area is scaled to pixels by the footprint of the fragment
+// clips. The distance to each rounded area, or to the outline of a clip whose negative corner
+// radius is the index of its polygon record, is scaled to pixels by the footprint of the fragment
 // in the plane of the clip along the gradient of the distance, so the clip edge is anti-aliased
 // like the edge of a shape; an empty area covers nothing. The derivatives come in from uniform
 // control flow.
@@ -310,15 +311,22 @@ fn clip_coverage(first: u32, world: vec3f, world_dx: vec3f, world_dy: vec3f) -> 
         let p = vec2f(dot(c.x, vec4f(world, 1.0)), dot(c.y, vec4f(world, 1.0)));
         let dx = vec2f(dot(c.x.xyz, world_dx), dot(c.y.xyz, world_dx));
         let dy = vec2f(dot(c.x.xyz, world_dy), dot(c.y.xyz, world_dy));
-        let r = clamp(c.area.z, 0.0, min(c.area.x, c.area.y));
-        let q = abs(p) - c.area.xy + vec2f(r);
-        let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
-        let corner = (q.x > 0.0) & (q.y > 0.0);
-        let side = select(vec2f(0.0, 1.0), vec2f(1.0, 0.0), q.x > q.y);
-        let toward = select(side, normalize(max(q, vec2f(1e-20))), corner);
-        let g = toward * select(vec2f(1.0), vec2f(-1.0), p < vec2f(0.0));
-        let px = length(vec2f(dot(g, dx), dot(g, dy)));
-        cover *= select(coverage(d, px), 0.0, min(c.area.x, c.area.y) <= 0.0);
+        if (c.area.z < 0.0) {
+            let s = polygon_distance(u32(-c.area.z + 0.5), p);
+            let px = length(vec2f(dot(s.yz, dx), dot(s.yz, dy)));
+            cover *= coverage(s.x - s.w, px);
+        } else {
+            let r = clamp(c.area.z, 0.0, min(c.area.x, c.area.y));
+            let q = abs(p) - c.area.xy + vec2f(r);
+            let d = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r;
+            let corner = (q.x > 0.0) & (q.y > 0.0);
+            let side = select(vec2f(0.0, 1.0), vec2f(1.0, 0.0), q.x > q.y);
+            let toward = select(side, normalize(max(q, vec2f(1e-20))), corner);
+            let g = toward * select(vec2f(1.0), vec2f(-1.0), p < vec2f(0.0));
+            let px = length(vec2f(dot(g, dx), dot(g, dy)));
+            cover *= select(coverage(d, px), 0.0, min(c.area.x, c.area.y) <= 0.0);
+        }
+
         index = u32(max(c.area.w, 0.0) + 0.5);
     }
 
