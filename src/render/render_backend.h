@@ -63,6 +63,8 @@ typedef struct box_render_gpu_stats_t {
                                  *   perspective or fog reads it */
     int32_t backgrounds;        /**< Environment backgrounds drawn, one per frame of a view with
                                  *   a background that sees the outdoors, more through portals */
+    int32_t terrain_bakes;      /**< Terrain tiles whose cells of the bake atlas were baked: a
+                                 *   new tile, a changed material or a sun that turned */
 
     int32_t transmission_snapshots; /**< Snapshots recorded for transmission, per frame of a
                                  *   view one before its first transmissive draw and one before

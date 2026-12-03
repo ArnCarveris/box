@@ -1920,6 +1920,7 @@ typedef enum box_gpu_stat_t {
     BOX_GPU_STAT_STAR_FIELD,        /**< A star field was drawn */
     BOX_GPU_STAT_SKY_VIEW,          /**< The sky view LUT of a view was rendered */
     BOX_GPU_STAT_BACKGROUND,        /**< An environment background was drawn */
+    BOX_GPU_STAT_TERRAIN_BAKE,      /**< The cells of a terrain tile were baked */
     BOX_GPU_STAT_DEBUG_PASS         /**< A debug render pass of a view was recorded */
 } box_gpu_stat_t;
 

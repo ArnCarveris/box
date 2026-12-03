@@ -2178,7 +2178,8 @@
                     "layers_show_channels",
                     "levels_seamless",
                     "triplanar_slope_density",
-                    "sample_renders"
+                    "sample_renders",
+                    "sun_turn_bakes_few"
                 ]
             },
             {

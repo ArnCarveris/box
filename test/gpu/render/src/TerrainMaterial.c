@@ -3,7 +3,8 @@
  * @brief Tests for the masks of a Terrain on the GPU backend: the masks of a tile hold the values
  * of their graph, each layer of the TextureBlend shows where its channel is 1, tiles of adjacent
  * levels meet without a seam in the material, a triplanar 70 degree slope keeps the texel
- * density of a flat area, and the sample terrain of test/assets/terrain/materials.flecs renders.
+ * density of a flat area, the sample terrain of test/assets/terrain/materials.flecs renders, and a
+ * turning sun bakes the tiles again a few at a time.
  *
  * The scenes are made in C over flat or ramp heights, so the expected images are known; the
  * layers are flat colors or a checker made by texture graphs.
@@ -45,8 +46,8 @@
 #define TM_FACE (60.0)
 
 /** Create a headless world with the texture_blend, triplanar and texture_layers features, a
- * camera that is the focus, a view, ambient light and a sun from above, rendering on the main
- * thread into a capture surface.
+ * camera that is the focus, a view, ambient light and a sun from above (sun), rendering on the
+ * main thread into a capture surface.
  *
  * @param camera Receives the camera
  * @return The world
@@ -70,7 +71,7 @@ static ecs_world_t* tm_world(
     ecs_entity_t view = ecs_new(world);
     ecs_set(world, view, View, {.camera = *camera,
         .clear = {.enabled = true, .color = {255, 0, 255, 255}}});
-    ecs_entity_t sun = ecs_new(world);
+    ecs_entity_t sun = ecs_entity(world, { .name = "sun" });
     ecs_set(world, sun, Rotation, {-(float)GLM_PI_2, 0, 0});
     ecs_set(world, sun, DirectionalLight, {.intensity = 2.0f});
     ecs_entity_t capture = ecs_entity(world, { .name = "capture" });
@@ -677,5 +678,69 @@ void TerrainMaterial_sample_renders(void) {
     test_assert(gray * 50 > ground);
     tm_expect_no_errors(world);
     stbi_image_free(px);
+    ecs_fini(world);
+}
+
+/** Run a frame and count the terrain tiles the GPU baked in it.
+ *
+ * @param world The world
+ * @return Tiles baked
+ */
+static int32_t tm_bakes(
+    ecs_world_t *world)
+{
+    box_render_gpu_stats_t before, after;
+    test_assert(box_render_gpu_stats(world, &before));
+    ecs_progress(world, TM_DELTA);
+    box_render_sync(world);
+    test_assert(box_render_gpu_stats(world, &after));
+
+    return after.terrain_bakes - before.terrain_bakes;
+}
+
+void TerrainMaterial_sun_turn_bakes_few(void) {
+    // terrain/terrain_material: once every tile is baked, a sun that turns half a degree bakes
+    // none again, and one that turns 10 degrees bakes them again 8 a frame at most until each
+    // has the new sun
+    ecs_entity_t camera;
+    ecs_world_t *world = tm_world(&camera);
+    ecs_set(world, camera, Position, {0, 60, 0});
+    ecs_set(world, camera, Rotation, {-(float)GLM_PI_4, 0, 0});
+    ecs_entity_t terrain = tm_terrain(world, tm_constant(world, 0, 0, 0, 0),
+        tm_constant(world, 1, 0, 0, 0), 33);
+    ecs_set(world, terrain, TextureBlend, {.layers = {
+        tm_color_layer(world, 1, 0, 0), tm_color_layer(world, 0, 1, 0)}});
+    ecs_iter_t it = ecs_each(world, View);
+    ecs_entity_t view = ecs_each_next(&it) ? it.entities[0] : 0;
+    ecs_iter_fini(&it);
+    ecs_get_mut(world, view, View)->lighting.enabled = true;
+    ecs_modified(world, view, View);
+    tm_settle(world, terrain);
+
+    box_render_gpu_stats_t stats;
+    int32_t i, frames = 0, most = 0, n = 0;
+    for (i = 0; i < TM_FRAMES && (n = tm_bakes(world)); i ++) { }
+
+    test_int(n, 0);
+    test_assert(box_render_gpu_stats(world, &stats));
+    test_assert(stats.terrain_bakes > 8);
+
+    ecs_entity_t sun = ecs_lookup(world, "sun");
+    ecs_set(world, sun, Rotation, {-(float)GLM_PI_2 + glm_rad(0.5f), 0, 0});
+    for (i = 0; i < 5; i ++) {
+        test_int(tm_bakes(world), 0);
+    }
+
+    ecs_set(world, sun, Rotation, {-(float)GLM_PI_2 + glm_rad(10.0f), 0, 0});
+    for (n = 0, i = 0; i < TM_FRAMES && (n || (!frames && i < 5)); i ++) {
+        n = tm_bakes(world);
+        most = n > most ? n : most;
+        frames += n ? 1 : 0;
+    }
+
+    test_int(n, 0);
+    test_int(most, 8);
+    test_assert(frames > 1);
+    tm_expect_no_errors(world);
     ecs_fini(world);
 }

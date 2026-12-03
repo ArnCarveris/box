@@ -886,6 +886,9 @@ void box_gpu_count(
     case BOX_GPU_STAT_BACKGROUND:
         gpu->pending.backgrounds ++;
         break;
+    case BOX_GPU_STAT_TERRAIN_BAKE:
+        gpu->pending.terrain_bakes ++;
+        break;
 
     case BOX_GPU_STAT_DEBUG_PASS:
         gpu->pending.debug_passes ++;
@@ -983,6 +986,7 @@ void box_gpu_stats_publish(
     s->star_fields += p->star_fields;
     s->sky_views += p->sky_views;
     s->backgrounds += p->backgrounds;
+    s->terrain_bakes += p->terrain_bakes;
 
     s->transmission_snapshots += p->transmission_snapshots;
     s->transmission_textures += p->transmission_textures;
