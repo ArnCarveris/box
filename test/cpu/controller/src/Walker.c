@@ -346,6 +346,82 @@ void Walker_shore_walks_dry(void) {
     ecs_fini(world);
 }
 
+void Walker_rail_holds(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 140, WALKER_EYE, 0, 0);
+    walker_run(world, 10);
+
+    /* Pressed against the wall, the walker stands still: it never steps onto the rail at its foot
+     * only to slip off it again */
+    box_input_key(world, KeyW, true);
+    walker_run(world, 60);
+    float z = ecs_get(world, fp, Position)->z;
+    for (int32_t i = 0; i < 60; i ++) {
+        walker_run(world, 1);
+        float now = ecs_get(world, fp, Position)->z;
+        test_assert(fabsf(now - z) < 0.001f);
+        test_assert(fabsf(walker_feet(world, fp)) < 0.01f);
+        test_bool(walker_get(world, fp)->grounded, true);
+        z = now;
+    }
+
+    test_assert(z < -2.5f);
+
+    ecs_fini(world);
+}
+
+void Walker_door_holds(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 150, WALKER_EYE, 0, 0);
+    walker_run(world, 10);
+
+    /* Pressed against the closed door, the walker stands still: the step that tries to rise over
+     * the panel meets the header, which pushes it back behind where the walk stopped, and loses */
+    box_input_key(world, KeyW, true);
+    walker_run(world, 60);
+    float z = ecs_get(world, fp, Position)->z;
+    for (int32_t i = 0; i < 60; i ++) {
+        walker_run(world, 1);
+        float now = ecs_get(world, fp, Position)->z;
+        test_assert(fabsf(now - z) < 0.001f);
+        test_assert(fabsf(walker_feet(world, fp)) < 0.01f);
+        z = now;
+    }
+
+    test_assert(z < -2.5f);
+
+    ecs_fini(world);
+}
+
+void Walker_sill_rolls(void) {
+    // controllers/walker
+    ecs_world_t *world = walker_world();
+    ecs_entity_t fp = walker_new(world, 160, 1 + WALKER_EYE, -0.04f, 0);
+    walker_run(world, 10);
+
+    /* Over the sill and off it, the walker keeps its pace every frame: walking off the edge, it
+     * rolls over it instead of being pushed off it. It starts where a frame ends just past the
+     * edge, as a frame of the freighter did */
+    float z = ecs_get(world, fp, Position)->z, top = 0;
+    box_input_key(world, KeyW, true);
+    for (int32_t i = 0; i < 90; i ++) {
+        walker_run(world, 1);
+        float now = ecs_get(world, fp, Position)->z;
+        test_assert(z - now < 4.2f * WALKER_DT + 0.01f);
+        test_assert(now <= z);
+        top = fmaxf(top, walker_feet(world, fp));
+        z = now;
+    }
+
+    test_assert(z < -5);
+    test_assert(fabsf(top - 1.09f) < 0.01f);
+    test_assert(fabsf(walker_feet(world, fp) - 1) < 0.01f);
+
+    ecs_fini(world);
+}
+
 void Walker_triangle_ramp(void) {
     // controllers/walker
     ecs_world_t *world = walker_world();

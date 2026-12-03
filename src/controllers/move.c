@@ -914,19 +914,19 @@ static void box_move_slide(
     }
 }
 
-/** Get how far apart two positions are in the XZ plane.
+/** Get how far a position got from another along a way in the XZ plane.
  *
- * @param a The first position
- * @param b The second position
- * @return The distance
+ * @param from The position the progress is measured from
+ * @param to The position reached
+ * @param way Unit direction in the XZ plane
+ * @return The distance along the way, negative when the position is behind
  */
-static float box_move_flat(
-    const vec3 a,
-    const vec3 b)
+static float box_move_along(
+    const vec3 from,
+    const vec3 to,
+    const vec3 way)
 {
-    float dx = a[0] - b[0], dz = a[2] - b[2];
-
-    return sqrtf(dx * dx + dz * dz);
+    return (to[0] - from[0]) * way[0] + (to[2] - from[2]) * way[2];
 }
 
 /** Lower the capsule straight down onto the first shape below it, by a distance at the most.
@@ -1049,14 +1049,32 @@ static void box_move_lift(
     }
 }
 
+/** Test whether a move touched a surface the body can stand on.
+ *
+ * @param m The move
+ * @return true when one of the normals it keeps is walkable
+ */
+static bool box_move_floored(
+    const box_move_t *m)
+{
+    bool result = false;
+    int32_t i;
+    for (i = 0; i < m->normal_count && !result; i ++) {
+        result = m->normals[i][1] >= BOX_MOVE_WALKABLE;
+    }
+
+    return result;
+}
+
 /** Try the horizontal part of a blocked move again on top of a ledge.
  *
  * The capsule rises by the step height, moves and comes down onto the first shape below it,
- * resting on the edge of a ledge too. The attempt wins when it lands further along than the
- * blocked move got.
+ * resting on the edge of a ledge too. The attempt wins when it lands further along the motion
+ * than the blocked move got, never when a shape above pushed it back behind that.
  *
  * It then stands on the highest floor under its footprint within the step, as on a tread
- * shorter than itself.
+ * shorter than itself. Left on the edge alone, after something above the ledge cut the move
+ * short, it loses: a rail on a wall is too narrow to stand on, the body would slip off it.
  *
  * @param m The move, which keeps the contacts of the attempt that wins
  * @param start The feet before the move
@@ -1072,22 +1090,30 @@ static void box_move_step(
     box_move_t attempt;
     vec3 up = { 0, m->body->step, 0 };
     vec3 flat = { motion[0], 0, motion[2] };
-    vec3 at;
+    vec3 at, way;
+    bool cut, edge = false;
+    float rest;
     glm_vec3_copy(ECS_CONST_CAST(float*, start), at);
+    glm_vec3_normalize_to(flat, way);
     box_move_fork(m, &attempt);
     attempt.normal_count = 0;
     attempt.ground = attempt.wall = false;
     box_move_slide(&attempt, at, up);
     box_move_slide(&attempt, at, flat);
+    cut = box_move_along(start, at, way) + BOX_MOVE_FIT < glm_vec3_norm(flat);
     attempt.ground = false;
     attempt.support = true;
     attempt.floor = start[1];
     box_move_drop(&attempt, at, at[1] - start[1] + BOX_MOVE_MARGIN);
     if (attempt.ground) {
+        rest = at[1];
         box_move_lift(&attempt, at, start[1] + m->body->step);
+        edge = at[1] == rest && !box_move_floored(&attempt);
     }
 
-    if (attempt.ground && box_move_flat(at, start) > box_move_flat(pos, start) + BOX_MOVE_EPS) {
+    if (attempt.ground && !(cut && edge) &&
+        box_move_along(start, at, way) > box_move_along(start, pos, way) + BOX_MOVE_EPS)
+    {
         m->normal_count = attempt.normal_count;
         ecs_os_memcpy_n(m->normals, attempt.normals, vec3, attempt.normal_count);
         m->ground = true;
@@ -1101,6 +1127,9 @@ static void box_move_step(
 
 /** Search the ground below the feet and put them on it when it is close enough.
  *
+ * The feet come straight down as the drop of a step does, so a body walking off a ledge rolls
+ * over its edge instead of sinking past it and being pushed off it sideways.
+ *
  * @param m The move
  * @param pos The feet, written when ground was found
  */
@@ -1109,12 +1138,11 @@ static void box_move_probe(
     vec3 pos)
 {
     box_move_t attempt;
-    vec3 down = { 0, -m->body->probe, 0 };
     vec3 at;
     glm_vec3_copy(pos, at);
     box_move_fork(m, &attempt);
     attempt.ground = false;
-    box_move_slide(&attempt, at, down);
+    box_move_drop(&attempt, at, m->body->probe);
     if (attempt.ground) {
         box_move_take(m, &attempt);
         attempt.shapes = m->shapes;

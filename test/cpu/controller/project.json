@@ -208,6 +208,9 @@
                     "swim_climb_out",
                     "covered_water_dry",
                     "shore_walks_dry",
+                    "rail_holds",
+                    "door_holds",
+                    "sill_rolls",
                     "triangle_ramp",
                     "run"
                 ]

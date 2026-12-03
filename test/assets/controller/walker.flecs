@@ -102,3 +102,27 @@ shore {
   Position: {120, 0.5, -5}
   Box: {10, 1, 10}
 }
+
+// A wall at x 140 across the way, 3 m ahead, with a rail along its foot too narrow to stand on
+rail_wall {
+  Position: {140, 1, -3}
+  Box: {2, 2, 0.06}
+  rail { Position: {0, -0.78, 0.06}; Box: {1.92, 0.08, 0.04} }
+}
+
+// A doorway at x 150 on a deck, as those of the freighter of the portal bunker: a frame 0.3 m
+// deep with a header at 2 m, lower than a body that steps up, and a closed panel in its middle
+doorway {
+  deck { Position: {150, -0.1, -2}; Box: {3, 0.2, 6} }
+  jamb_left { Position: {149.435, 1, -3}; Box: {0.13, 2, 0.3} }
+  jamb_right { Position: {150.565, 1, -3}; Box: {0.13, 2, 0.3} }
+  header { Position: {150, 2.065, -3}; Box: {1.24, 0.13, 0.3} }
+  panel { Position: {150, 1, -3}; Box: {1, 2, 0.06} }
+}
+
+// A sill at x 160 on a deck 1 m up, 9 cm high and 20 cm deep, across the way 3 m ahead, as the
+// strip of wall under the doors of the freighter
+sill {
+  deck { Position: {160, 0.9, -3}; Box: {3, 0.2, 8} }
+  strip { Position: {160, 1.045, -3}; Box: {2, 0.09, 0.2} }
+}
