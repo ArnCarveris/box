@@ -87,7 +87,8 @@ ECS_STRUCT(CullStatus, {
                              *   (CullSettings.bounds), 0 without; their instances count as
                              *   frustum culled */
     int32_t casters_skipped; /**< Batches whose draws the shadow cascades of the view skipped by
-                             *   their bounds, summed over the cascades */
+                             *   their bounds or because the sun lights none of their areas,
+                             *   summed over the cascades */
 });
 
 /** Distances from the camera of a view between which a shape draws, set on a shape or on any

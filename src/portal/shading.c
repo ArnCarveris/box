@@ -93,6 +93,9 @@ static bool box_portal_shade_areas(
                 glm_vec3_copy(ECS_CONST_CAST(float*, area->ambient), ambient);
                 ambient[3] = area->sun;
                 glm_vec4_copy(ECS_CONST_CAST(float*, area->fog), fog);
+                if (desc->sunlit && area->sun > 0) {
+                    desc->sunlit[i] = true;
+                }
             }
         }
     }
@@ -218,6 +221,37 @@ static void box_portal_shade_entries(
     slot[1] = (float)kept;
 }
 
+/** Mark the areas the sun lights through the portals of an area: the area and those its light
+ * crosses on the way from the outdoors, whose casters shadow it.
+ *
+ * @param desc What the view sees, whose sunlit receives the marks
+ * @param area Index of the area
+ * @param through The lights through its portals
+ * @param count Lights through its portals
+ */
+static void box_portal_shade_sunlit(
+    const box_portal_shade_desc_t *desc,
+    int32_t area,
+    const box_portal_through_t *through,
+    int32_t count)
+{
+    int32_t i, k;
+    for (i = 0; desc->sunlit && i < count; i ++) {
+        const box_portal_through_t *t = &through[i];
+        if (t->light >= 0) {
+            continue;
+        }
+
+        desc->sunlit[area] = true;
+        for (k = 0; k < t->count; k ++) {
+            const box_portal_portal_t *p = ecs_vec_get_t(&desc->index->portals,
+                box_portal_portal_t, t->portals[k]);
+            desc->sunlit[p->front] = true;
+            desc->sunlit[p->back] = true;
+        }
+    }
+}
+
 /** Append the lights that shine into an area through its portals and write where they are
  * into its record.
  *
@@ -268,6 +302,8 @@ static void box_portal_shade_throughs(
             glm_vec3_copy(ECS_CONST_CAST(float*, a->up), rec[4 + 3 * k]);
         }
     }
+
+    box_portal_shade_sunlit(desc, area, through, count);
 
     float *slot = *ecs_vec_get_t(out, vec4, record);
     slot[2] = (float)(start - first);

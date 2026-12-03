@@ -48,6 +48,7 @@ void box_render_packet_init(
     ecs_vec_init_t(NULL, &p->portal_debug_poses, mat4, 0);
     ecs_vec_init_t(NULL, &p->portals, vec4, 0);
     ecs_vec_init_t(NULL, &p->areas, vec4, 0);
+    ecs_vec_init_t(NULL, &p->sunlit, bool, 0);
     ecs_vec_init_t(NULL, &p->portal_marks, box_render_portal_mark_t, 0);
     ecs_vec_init_t(NULL, &p->portal_mark_verts, vec4, 0);
     ecs_vec_init_t(NULL, &p->portal_regions, box_render_portal_region_t, 0);
@@ -95,6 +96,7 @@ void box_render_packet_fini(
     ecs_vec_fini_t(NULL, &p->portal_debug_poses, mat4);
     ecs_vec_fini_t(NULL, &p->portals, vec4);
     ecs_vec_fini_t(NULL, &p->areas, vec4);
+    ecs_vec_fini_t(NULL, &p->sunlit, bool);
     ecs_vec_fini_t(NULL, &p->portal_marks, box_render_portal_mark_t);
     ecs_vec_fini_t(NULL, &p->portal_mark_verts, vec4);
     ecs_vec_fini_t(NULL, &p->portal_regions, box_render_portal_region_t);
@@ -155,6 +157,7 @@ void box_render_packet_reset(
     ecs_vec_clear(&p->portal_debug_poses);
     ecs_vec_clear(&p->portals);
     ecs_vec_clear(&p->areas);
+    ecs_vec_clear(&p->sunlit);
     ecs_vec_clear(&p->portal_marks);
     ecs_vec_clear(&p->portal_mark_verts);
     ecs_vec_clear(&p->portal_regions);

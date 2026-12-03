@@ -49,6 +49,10 @@ typedef struct box_portal_shade_desc_t {
     int32_t light_count;                 /**< Lights */
     const float *sun;                    /**< Unit direction toward the sun, NULL for none */
     const float *eye;                    /**< World position of the eye */
+    bool *sunlit;                        /**< Receives per area of the index whether the sun
+                                          *   lights it, through its portals or on the way
+                                          *   through them to another, or by VisArea.sun;
+                                          *   NULL for none, cleared by the caller */
 } box_portal_shade_desc_t;
 
 /** Pack the shading block of a view.

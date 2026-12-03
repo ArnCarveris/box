@@ -351,6 +351,26 @@ static int32_t portal_gpu_water(
     return portal_gpu_water_at(t, t->camera, at, -1.2f, 0, file, NULL, NULL);
 }
 
+/** Run 10 frames and get the batches the shadow cascades of the view skipped in the last.
+ *
+ * @param t The world
+ * @return The skipped casters of the last status, -1 for none
+ */
+static int32_t portal_gpu_casters_skipped(
+    portal_gpu_t *t)
+{
+    int32_t i;
+
+    for (i = 0; i < 10; i ++) {
+        ecs_progress(t->world, 0.1f);
+        box_render_sync(t->world);
+    }
+
+    const CullStatus *st = ecs_get(t->world, t->view, CullStatus);
+
+    return st && st->instances ? st->casters_skipped : -1;
+}
+
 /** Run frames until the CullStatus of the view has a number of skipped batches, or 50 frames.
  *
  * @param t The world
@@ -695,6 +715,52 @@ void Portal_unseen_area_skips_batch(void) {
     ecs_remove_pair(world, crate, InArea, EcsWildcard);
     ecs_add_pair(world, crate, InArea, hall);
     test_int(portal_gpu_skipped(&t, seen), seen);
+
+    portal_gpu_fini(&t);
+}
+
+void Portal_sunless_area_skips_casters(void) {
+    // command/portal: the sun cascades of a view that does not see the outdoors skip the casters
+    // of an area the sun does not light, but keep them once the view sees the outdoors
+    portal_gpu_t t;
+    portal_gpu_init(&t);
+    ecs_world_t *world = t.world;
+    ecs_entity_t hall = ecs_lookup(world, "rooms.hall");
+    ecs_entity_t vault = ecs_lookup(world, "rooms.vault");
+    test_assert(hall != 0);
+    test_assert(vault != 0);
+
+    View *view = ecs_get_mut(world, t.view, View);
+    view->lighting.enabled = true;
+    view->shadows = (ShadowSettings){.enabled = true, .cascades = 2, .resolution = 512,
+        .max_distance = 50, .filter_size = 1};
+    ecs_modified(world, t.view, View);
+
+    // A sun toward -z that shines into the hall through its entry
+    ecs_entity_t sun = ecs_entity(world, { .name = "sun" });
+    ecs_set(world, sun, Rotation, {(float)GLM_PI_4, 0, 0});
+    ecs_set(world, sun, DirectionalLight, {.intensity = GLM_PIf});
+
+    // A crate in the hall in front of the camera, a batch of its own
+    ecs_entity_t crate = ecs_entity(world, { .name = "crate" });
+    ecs_set(world, crate, Position, {0, 1.5f, 7});
+    ecs_set(world, crate, Box, {1, 1, 1});
+    ecs_set(world, crate, Rgb, {200, 200, 200});
+    ecs_add_pair(world, crate, InArea, hall);
+    int32_t lit = portal_gpu_casters_skipped(&t);
+    test_assert(lit >= 0);
+
+    // Owned by the vault, which the sun does not reach
+    ecs_remove_pair(world, crate, InArea, EcsWildcard);
+    ecs_add_pair(world, crate, InArea, vault);
+    test_assert(portal_gpu_casters_skipped(&t) > lit);
+
+    // Facing the entry the view sees the outdoors, whose ground every area shadows
+    ecs_set(world, t.camera, Rotation, {0, 0, 0});
+    int32_t outdoors = portal_gpu_casters_skipped(&t);
+    ecs_remove_pair(world, crate, InArea, EcsWildcard);
+    ecs_add_pair(world, crate, InArea, hall);
+    test_int(portal_gpu_casters_skipped(&t), outdoors);
 
     portal_gpu_fini(&t);
 }

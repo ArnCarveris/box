@@ -1215,6 +1215,10 @@ typedef struct box_render_view_t {
     int32_t area_first;         /**< Index of the first vec4 of the shading block of the areas of
                                  *   its scene (box_portal_shade_pack) in the areas of the packet */
     int32_t area_count;         /**< vec4 of that block, 0 for a view whose scene has no areas */
+    int32_t sunlit_first;       /**< Index of its first flag in the sunlit areas of the packet */
+    int32_t sunlit_count;       /**< Areas of the portal index it flags, 0 for none */
+    uint32_t sunlit_key;        /**< Key of the areas whose casters its sun cascades render:
+                                 *   0 for every area, else a hash of the sunlit flags */
     int32_t mark_first;         /**< Index of its first portal mark in the packet */
     int32_t mark_count;         /**< Portal marks it draws into its stencil level by level, 0
                                  *   for a view that does not cull by portals */
@@ -2975,6 +2979,8 @@ typedef struct box_render_packet_t {
                              *   (box_portal_block_pack) */
     ecs_vec_t areas;        /**< vec4, the shading blocks of the areas of the views
                              *   (box_portal_shade_pack) */
+    ecs_vec_t sunlit;       /**< bool, per view per area of the portal index whether the sun
+                             *   lights it (box_portal_shade_desc_t.sunlit) */
     ecs_vec_t portal_marks; /**< box_render_portal_mark_t, the portals the views mark in their
                              *   stencil */
     ecs_vec_t portal_mark_verts; /**< vec4, world space vertices of the portal marks, w 1 */

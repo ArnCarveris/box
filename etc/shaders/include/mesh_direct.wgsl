@@ -160,7 +160,7 @@ fn lights_direct(s: Surface, v: vec3f, world: vec3f, relative: vec3f, cluster: u
                 if (!light_reaches(s.geometric, l, side)) {
                     continue;
                 }
-                if (i == 0u) {
+                if (i == 0u && area_sun_shadowed()) {
                     if (side == 1u) {
                         visible = shadow_factor_back(at, at_relative, n) * (1.0 - s.shade);
                     } else {

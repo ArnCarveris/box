@@ -154,6 +154,24 @@ fn area_through(rec: u32, p: vec3f, l: vec3f) -> vec3f {
     return area_through_at(rec, p, l);
 }
 
+// Whether the sun shadow counts at the fragment: outside areas, or in an area the sun lights
+// through its openings; area_sun ignores the shadow anywhere else.
+fn area_sun_shadowed() -> bool {
+    if (fragment_area <= 0) {
+        return true;
+    }
+
+    let count = area_through_count();
+    var result = false;
+    for (var k = 0u; k < count; k++) {
+        if (area_through_light(area_through_record(k)) < 0) {
+            result = true;
+        }
+    }
+
+    return result;
+}
+
 // Factor of a directional light toward l at p, shadowed by shadow: for the fragment of an area,
 // the sun through the openings to the outdoors, shadowed, plus the unshadowed sun of the area;
 // for the outdoors and without areas the shadow.

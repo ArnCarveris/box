@@ -1006,6 +1006,10 @@ typedef struct box_gpu_cull_desc_t {
     const vec4 *portals;            /**< Portal visibility block of a view that culls by
                                      *   portals, in the packet, NULL for none */
     int32_t portal_count;           /**< vec4 of that block */
+    const bool *sunlit;             /**< Per area of the portal index whether the sun lights it,
+                                     *   for a cascade of a view that does not see the outdoors,
+                                     *   whose casters of other areas it skips; NULL for none */
+    int32_t sunlit_count;           /**< Areas of those flags */
 } box_gpu_cull_desc_t;
 
 /** Uniforms of one cull dispatch, as in Cull of cull.wgsl; the frustums of its group are
@@ -1359,6 +1363,8 @@ typedef struct box_gpu_cascade_store_t {
     uint32_t valid;                 /**< Mask of the layers that hold the render of their fit */
     mat4 proj;                      /**< Projection of the view the fits were made with */
     int32_t revision;               /**< Revision of the shadow shader the layers rendered with */
+    uint32_t sunlit;                /**< Key of the areas whose casters the layers rendered
+                                     *   (box_render_view_t.sunlit_key) */
     int64_t frame;                  /**< Frame of the last packet that rendered the view */
 } box_gpu_cascade_store_t;
 

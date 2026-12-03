@@ -8,6 +8,7 @@
  */
 
 #include "portal_lights.h"
+#include "portal_marks.h"
 
 box_render_portal_lights_t* box_render_portal_lights_new(void)
 {
@@ -221,6 +222,33 @@ static void box_render_portal_lights_fill(
     }
 }
 
+/** Get the key of the areas whose casters the sun cascades of a view render: 0 for every area,
+ * when the view may see the outdoors, else a hash of its sunlit flags.
+ *
+ * @param v The view
+ * @param sunlit Per area of the portal index whether the sun lights it
+ * @param count Areas
+ * @return The key
+ */
+static uint32_t box_render_portal_sunlit_key(
+    const box_render_view_t *v,
+    const bool *sunlit,
+    int32_t count)
+{
+    uint32_t result = 0;
+    int32_t i;
+    if (!box_render_portal_outdoors(v)) {
+        result = 2166136261u;
+        for (i = 0; i < count; i ++) {
+            result = (result ^ (sunlit[i] ? 1u : 0u)) * 16777619u;
+        }
+
+        result |= 1u;
+    }
+
+    return result;
+}
+
 void box_render_portal_lights_view(
     ecs_world_t *world,
     box_render_portal_lights_t *s,
@@ -236,8 +264,16 @@ void box_render_portal_lights_view(
 
     v->area_first = ecs_vec_count(&p->areas);
     v->area_count = 0;
+    v->sunlit_first = ecs_vec_count(&p->sunlit);
+    v->sunlit_count = 0;
+    v->sunlit_key = 0;
     if (pv && !v->camera_data.ortho && box_portal_index_has(s->index, v->scene)) {
+        int32_t areas = ecs_vec_count(&s->index->areas);
+        bool *sunlit = ecs_vec_grow_t(NULL, &p->sunlit, bool, areas);
         box_portal_shade_desc_t desc;
+
+        ecs_os_memset_n(sunlit, 0, bool, areas);
+        sunlit[0] = true;
 
         box_render_portal_lights_fill(s, lights);
         desc = (box_portal_shade_desc_t){
@@ -248,11 +284,16 @@ void box_render_portal_lights_view(
             .lights = ecs_vec_first_t(&s->lights, box_portal_light_t),
             .light_count = ecs_vec_count(&s->lights),
             .sun = sun,
-            .eye = v->camera_transform[3]
+            .eye = v->camera_transform[3],
+            .sunlit = sunlit
         };
 
         if (box_portal_shade_pack(world, &desc, &p->areas, BOX_PORTAL_SHADE_MAX)) {
             v->area_count = ecs_vec_count(&p->areas) - v->area_first;
+            v->sunlit_count = areas;
+            v->sunlit_key = box_render_portal_sunlit_key(v, sunlit, areas);
+        } else {
+            ecs_vec_set_count_t(NULL, &p->sunlit, bool, v->sunlit_first);
         }
     }
 }

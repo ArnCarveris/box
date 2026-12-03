@@ -41,6 +41,15 @@ void box_render_portal_marks(
     box_render_packet_t *p,
     box_render_view_t *v);
 
+/** Check whether a view may see the outdoors: false only for a view whose portal regions see
+ * none, true for one without regions, frozen or without marks.
+ *
+ * @param v The view, its regions marked (box_render_portal_marks)
+ * @return Whether the view may see the outdoors
+ */
+bool box_render_portal_outdoors(
+    const box_render_view_t *v);
+
 #ifdef __cplusplus
 }
 #endif

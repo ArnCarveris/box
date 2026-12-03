@@ -624,12 +624,14 @@ void box_gpu_shadow_uniforms(
         cs->store = box_gpu_cascade_store(gpu, v, frame);
         store = ecs_vec_get_t(&gpu->cascade_stores, box_gpu_cascade_store_t, cs->store);
         if (store->revision != gpu->shadow_revision ||
+            store->sunlit != v->sunlit_key ||
             ecs_os_memcmp(store->proj, proj, sizeof(mat4)))
         {
             store->valid = 0;
         }
 
         glm_mat4_copy(proj, store->proj);
+        store->sunlit = v->sunlit_key;
         cs->renders &= s->render | live | ~store->valid;
     }
 

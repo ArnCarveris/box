@@ -367,3 +367,9 @@ void box_render_portal_marks(
 done:
     return;
 }
+
+bool box_render_portal_outdoors(
+    const box_render_view_t *v)
+{
+    return v->region_count <= 0 || v->outdoor_regions != 0;
+}

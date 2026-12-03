@@ -207,6 +207,46 @@ done:
     return result;
 }
 
+/** Check whether an area of an owner code is lit by the sun for a frustum: true for the outdoors,
+ * for no area and for an area the flags do not hold.
+ *
+ * @param f The frustum, with its sunlit flags
+ * @param code An area index plus one, 0 for none
+ * @return Whether the area is lit
+ */
+static bool box_gpu_cull_sunlit(
+    const box_gpu_cull_desc_t *f,
+    uint32_t code)
+{
+    int32_t area = (int32_t)code - 1;
+
+    return area < 0 || area >= f->sunlit_count || f->sunlit[area];
+}
+
+/** Check whether a shadow cascade skips a batch because the sun lights none of its areas: only
+ * for a cascade with sunlit flags, never for what the outdoors or a single view owns.
+ *
+ * @param b The batch
+ * @param f The frustum
+ * @return Whether the cascade skips the batch
+ */
+static bool box_gpu_cull_sunless(
+    const box_render_batch_t *b,
+    const box_gpu_cull_desc_t *f)
+{
+    uint32_t front = b->area % BOX_PORTAL_OWNER_SECOND;
+    uint32_t back = b->area / BOX_PORTAL_OWNER_SECOND;
+    bool result = false;
+    if (!f->sunlit || b->area <= BOX_PORTAL_OWNER_OUTDOORS || b->view != -1) {
+        goto done;
+    }
+
+    result = !box_gpu_cull_sunlit(f, front) && (!back || !box_gpu_cull_sunlit(f, back));
+
+done:
+    return result;
+}
+
 /** Check whether a view of a packet in a scene culls batches by their bounds, for the frustums
  * of the scene that belong to no view: the tiles of its shadow atlas and its captures.
  *
@@ -1123,7 +1163,9 @@ static void box_gpu_cull_group_add(
         for (f = 0; f < count; f ++) {
             if (box_gpu_cull_wants(gpu, b, scene, &frustums[f])) {
                 mask |= 1u << f;
-                if (box_gpu_cull_unseen(b, &frustums[f])) {
+                if (box_gpu_cull_unseen(b, &frustums[f]) ||
+                    box_gpu_cull_sunless(b, &frustums[f]))
+                {
                     skip |= 1u << f;
                     unseen |= 1u << f;
                 } else if (box_gpu_cull_outside(b, &frustums[f])) {
@@ -1318,6 +1360,7 @@ void box_gpu_cull_add(
     int32_t i, j, cascades = draws ? (int32_t)u->shadow_config[0] : 0;
     int32_t count = cascades ? cascades + c->copies : 0;
     uint32_t renders = box_gpu_shadow_renders(gpu, slot);
+    const bool *sunlit = NULL;
     ecs_os_memset_t(&base, 0, box_gpu_cull_uniforms_t);
     ecs_os_memset_t(&view, 0, box_gpu_cull_desc_t);
     view.view = v->view;
@@ -1358,6 +1401,12 @@ void box_gpu_cull_add(
         view.flags |= BOX_GPU_CULL_HISTORY;
     }
 
+    if (v->sunlit_key && v->sunlit_count > 0 &&
+        v->sunlit_first + v->sunlit_count <= ecs_vec_count(&packet->sunlit))
+    {
+        sunlit = ecs_vec_get_t(&packet->sunlit, bool, v->sunlit_first);
+    }
+
     ecs_vec_clear(&c->frustums);
     *ecs_vec_append_t(NULL, &c->frustums, box_gpu_cull_desc_t) = view;
     for (i = 0; i < count; i ++) {
@@ -1372,6 +1421,8 @@ void box_gpu_cull_add(
         cascade->cascade = i;
         cascade->index = index;
         cascade->flags = BOX_GPU_CULL_CASTERS;
+        cascade->sunlit = sunlit;
+        cascade->sunlit_count = sunlit ? v->sunlit_count : 0;
         box_gpu_cull_frustum_all(&cascade->frustum);
         if (v->cull.enabled) {
             cascade->flags |= v->cull.bounds ? BOX_GPU_CULL_BOUNDS : 0;

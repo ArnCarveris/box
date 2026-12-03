@@ -69,6 +69,7 @@
                     "freeze_keeps_lights_of_unseen_areas_off",
                     "owned_shape_hidden_when_area_unseen",
                     "unseen_area_skips_batch",
+                    "sunless_area_skips_casters",
                     "lines_are_drawn",
                     "lines_without_culling",
                     "areas_and_occluders_are_drawn",
