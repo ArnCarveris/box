@@ -69,15 +69,10 @@ typedef struct ControllerActionMap {
 
 extern ECS_COMPONENT_DECLARE(ControllerActionMap);
 
-/** The turn settings of a controller over one frame */
-typedef struct box_controller_turn_t {
-    float speed;        /**< Radians per second the turn actions reach */
-    float acceleration; /**< Rate the turn follows held turn actions, per second */
-    float deceleration; /**< Rate the turn follows a stop, per second */
-    float sensitivity;  /**< Radians per point of cursor movement */
-    float yaw_scale;    /**< Multiplier of the yaw rate */
-    bool invert_y;      /**< Moving the cursor down looks up */
-} box_controller_turn_t;
+/** Turn settings of a constructed controller */
+#define BOX_CONTROLLER_TURN_DEFAULT \
+    ((ControllerTurn){ .speed = 1.5f, .acceleration = 5.0f, .deceleration = 15.0f, \
+        .sensitivity = 0.003f })
 
 /** What the actions of one scope ask a controller for this frame */
 typedef struct box_controller_input_t {
@@ -376,6 +371,7 @@ void box_controller_read(
  * dropping the angular velocity towards it, and the yaw wraps to [-pi, pi].
  *
  * @param turn The turn settings
+ * @param yaw_scale Multiplier of the yaw rate and of the yaw the cursor turns
  * @param in The input of the frame
  * @param angular_velocity Pitch (x) and yaw (y) rate in radians per second, written in place
  * @param r The rotation, written in place
@@ -383,7 +379,8 @@ void box_controller_read(
  * @return Whether the rotation changed
  */
 bool box_controller_turn(
-    const box_controller_turn_t *turn,
+    const ControllerTurn *turn,
+    float yaw_scale,
     const box_controller_input_t *in,
     vec2 angular_velocity,
     Rotation *r,

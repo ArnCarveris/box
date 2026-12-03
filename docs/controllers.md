@@ -9,8 +9,8 @@ the `ActionState` of named actions in its action scope, never a device: remap by
 
 | Component | Key fields (defaults) | What it does |
 |---|---|---|
-| `CameraController` | `speed` 40, `boost` 5, `acceleration` 6, `deceleration` 18, `turn_speed` 1.5, `turn_acceleration` 5, `turn_deceleration` 15, `boost_yaw` 0.33, `sensitivity` 0.003, `zoom` 3, `invert_y`, `actions` (`box.controllers.camera`), `collide` false, `radius` 0.25 | Free-fly camera. Writes `velocity`, `angular_velocity` |
-| `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `sensitivity` 0.003, `acceleration` 0 (snap), `turn_speed` 1.5, `turn_acceleration` 5, `turn_deceleration` 15, `invert_y`, `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched` |
+| `CameraController` | `speed` 40, `boost` 5, `acceleration` 6, `deceleration` 18, `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `boost_yaw` 0.33, `zoom` 3, `actions` (`box.controllers.camera`), `collide` false, `radius` 0.25 | Free-fly camera. Writes `velocity`, `angular_velocity` |
+| `FirstPersonController` | `speed` 4, `crouch_speed` 2, `fly_speed` 10, `boost` 4, `jump` 5, `gravity` 18, `eye` 1.7, `crouch_eye` 0.9, `ground` 0, `radius` 0.3, `step` 0.3, `acceleration` 0 (snap), `turn` (`speed` 1.5, `acceleration` 5, `deceleration` 15, `sensitivity` 0.003, `invert_y`), `actions` (`box.controllers.first_person`), `flying` | Walking body with gravity, jump, crouch, fly toggle. Writes `velocity`, `angular_velocity`, `height`, `grounded`, `crouched` |
 
 Both imply `Position` and `Rotation` and write them (local space) with `ecs_modified`.
 Defaults come from the component constructor, so `CameraController: {speed: 12}` keeps the rest.
@@ -82,7 +82,7 @@ Missing actions in a custom scope are simply never held.
   along the view (`zoom`). Velocity and turn ease at `e^-(rate*t)`; a rate of 0 never changes.
 - Yaw is `Rotation.y`, kept in [-pi, pi] (a value set outside is rewritten next frame with an
   OnSet). Pitch is `Rotation.x`, clamped 0.05 rad short of vertical.
-- `Look` adds the cursor delta of its `ActionState` times `sensitivity` while held and stops on
+- `Look` adds the cursor delta of its `ActionState` times `turn.sensitivity` while held and stops on
   release. The wheel reads `Input.mouse.scroll`, which excludes the wheel over an `InputBlocker`.
 - First person: `Position` is the eye. The body is a capsule from the feet to just above the eye
   that slides along shapes, stands on them, steps onto ledges up to `step` and only stands up

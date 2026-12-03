@@ -10,7 +10,8 @@
 #define BOX_CONTROLLER_PITCH_MAX ((float)GLM_PI_2 - 0.05f)
 
 bool box_controller_turn(
-    const box_controller_turn_t *turn,
+    const ControllerTurn *turn,
+    float yaw_scale,
     const box_controller_input_t *in,
     vec2 angular_velocity,
     Rotation *r,
@@ -27,7 +28,7 @@ bool box_controller_turn(
     bool result = false;
     if (len > 0) {
         tx *= turn->speed / len;
-        ty *= turn->speed * turn->yaw_scale / len;
+        ty *= turn->speed * yaw_scale / len;
     }
 
     angular_velocity[0] += (tx - angular_velocity[0]) * alpha;
@@ -35,7 +36,7 @@ bool box_controller_turn(
     yaw += angular_velocity[1] * dt;
     pitch += angular_velocity[0] * dt;
     if (held[BoxControllerLook]) {
-        yaw -= in->look[0] * turn->sensitivity * turn->yaw_scale;
+        yaw -= in->look[0] * turn->sensitivity * yaw_scale;
         pitch -= dy * turn->sensitivity;
     }
 

@@ -18,20 +18,8 @@
 /** Rate the velocity follows a stop of a constructed controller */
 #define BOX_CAMERA_DECELERATION (18.0f)
 
-/** Radians per second of the turn actions of a constructed controller */
-#define BOX_CAMERA_TURN_SPEED (1.5f)
-
-/** Rate the turn follows a held turn action of a constructed controller */
-#define BOX_CAMERA_TURN_ACCELERATION (5.0f)
-
-/** Rate the turn follows a stop of a constructed controller */
-#define BOX_CAMERA_TURN_DECELERATION (15.0f)
-
 /** Yaw rate multiplier while Fast is held of a constructed controller */
 #define BOX_CAMERA_BOOST_YAW (0.33f)
-
-/** Radians per point of cursor movement of a constructed controller */
-#define BOX_CAMERA_SENSITIVITY (0.003f)
 
 /** Units per second a wheel notch adds along the view of a constructed controller */
 #define BOX_CAMERA_ZOOM (3.0f)
@@ -53,11 +41,8 @@ void box_camera_controller_ctor(
             .boost = BOX_CAMERA_BOOST,
             .acceleration = BOX_CAMERA_ACCELERATION,
             .deceleration = BOX_CAMERA_DECELERATION,
-            .turn_speed = BOX_CAMERA_TURN_SPEED,
-            .turn_acceleration = BOX_CAMERA_TURN_ACCELERATION,
-            .turn_deceleration = BOX_CAMERA_TURN_DECELERATION,
+            .turn = BOX_CONTROLLER_TURN_DEFAULT,
             .boost_yaw = BOX_CAMERA_BOOST_YAW,
-            .sensitivity = BOX_CAMERA_SENSITIVITY,
             .zoom = BOX_CAMERA_ZOOM,
             .actions = *scope,
             .radius = BOX_CAMERA_RADIUS
@@ -79,16 +64,9 @@ static bool box_camera_turn(
     Rotation *r,
     float dt)
 {
-    box_controller_turn_t turn = {
-        .speed = cc->turn_speed,
-        .acceleration = cc->turn_acceleration,
-        .deceleration = cc->turn_deceleration,
-        .sensitivity = cc->sensitivity,
-        .yaw_scale = in->held[BoxControllerFast] ? cc->boost_yaw : 1.0f,
-        .invert_y = cc->invert_y
-    };
+    float yaw_scale = in->held[BoxControllerFast] ? cc->boost_yaw : 1.0f;
 
-    return box_controller_turn(&turn, in, cc->angular_velocity, r, dt);
+    return box_controller_turn(&cc->turn, yaw_scale, in, cc->angular_velocity, r, dt);
 }
 
 /** Move the velocity of a controller towards what the movement actions ask for.

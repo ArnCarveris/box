@@ -34,18 +34,6 @@
 /** Height of the eye while crouching of a constructed controller */
 #define BOX_FIRST_PERSON_CROUCH_EYE (0.9f)
 
-/** Radians per point of cursor movement of a constructed controller */
-#define BOX_FIRST_PERSON_SENSITIVITY (0.003f)
-
-/** Radians per second of the turn actions of a constructed controller */
-#define BOX_FIRST_PERSON_TURN_SPEED (1.5f)
-
-/** Rate the turn follows a held turn action of a constructed controller */
-#define BOX_FIRST_PERSON_TURN_ACCELERATION (5.0f)
-
-/** Rate the turn follows a stop of a constructed controller */
-#define BOX_FIRST_PERSON_TURN_DECELERATION (15.0f)
-
 /** Radius of the body of a constructed controller */
 #define BOX_FIRST_PERSON_RADIUS (0.3f)
 
@@ -79,10 +67,7 @@ void box_first_person_controller_ctor(
             .crouch_eye = BOX_FIRST_PERSON_CROUCH_EYE,
             .radius = BOX_FIRST_PERSON_RADIUS,
             .step = BOX_FIRST_PERSON_STEP,
-            .sensitivity = BOX_FIRST_PERSON_SENSITIVITY,
-            .turn_speed = BOX_FIRST_PERSON_TURN_SPEED,
-            .turn_acceleration = BOX_FIRST_PERSON_TURN_ACCELERATION,
-            .turn_deceleration = BOX_FIRST_PERSON_TURN_DECELERATION,
+            .turn = BOX_CONTROLLER_TURN_DEFAULT,
             .actions = *scope
         };
     }
@@ -102,16 +87,7 @@ static bool box_first_person_turn(
     Rotation *r,
     float dt)
 {
-    box_controller_turn_t turn = {
-        .speed = fp->turn_speed,
-        .acceleration = fp->turn_acceleration,
-        .deceleration = fp->turn_deceleration,
-        .sensitivity = fp->sensitivity,
-        .yaw_scale = 1.0f,
-        .invert_y = fp->invert_y
-    };
-
-    return box_controller_turn(&turn, in, fp->angular_velocity, r, dt);
+    return box_controller_turn(&fp->turn, 1.0f, in, fp->angular_velocity, r, dt);
 }
 
 /** Speed the controller walks or flies at this frame.

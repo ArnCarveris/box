@@ -267,6 +267,7 @@ void BoxControllersImport(
         .flags = ECS_TYPE_HOOK_COPY_ILLEGAL | ECS_TYPE_HOOK_MOVE_ILLEGAL
     });
     ecs_singleton_add(world, ControllerScratch);
+    ECS_META_COMPONENT(world, ControllerTurn);
     ECS_META_COMPONENT(world, CameraController);
     ECS_META_COMPONENT(world, FirstPersonController);
     ECS_COMPONENT_DEFINE(world, ControllerActionMap);
