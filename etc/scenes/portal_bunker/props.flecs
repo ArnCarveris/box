@@ -536,7 +536,7 @@ freighter {
     prop_97 : BunkerModel_containerYellow { Position: {52.5, -2, 46.5}; (InArea, freighter.ship_hold) }
     prop_98 : BunkerModel_crate { Position: {55, -2, 24}; Rotation: {0, 0.3491, 0}; (InArea, freighter.ship_hold) }
     prop_99 : BunkerModel_crate { Position: {56.2, -2, 25.2}; Rotation: {0, -0.1396, 0}; (InArea, freighter.ship_hold) }
-    prop_100 : BunkerModel_messTable { Position: {55, 5, 1.5}; (InArea, freighter.ship_mess) }
+    prop_100 : BunkerModel_messTable { Position: {57, 5, 2.6}; (InArea, freighter.ship_mess) }
     prop_101 : BunkerModel_bunk { Position: {51.6, 5, -3.6}; (InArea, freighter.ship_mess) }
     prop_102 : BunkerModel_bunk { Position: {58.4, 5, -3.6}; (InArea, freighter.ship_mess) }
     prop_103 : BunkerModel_ladder { Position: {56.5, 5, -1.95}; Scale: {1, 0.86, 1}; (InArea, freighter.ship_mess) }

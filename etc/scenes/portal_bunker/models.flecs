@@ -97,8 +97,8 @@ prefab BunkerModel_planter {
   part_1 : BunkerMat_soil { Position: {0, 0.61, 0}; Box: {2, 0.02, 2} }
 }
 prefab BunkerModel_barrierWall {
-  part_0 : BunkerMat_concrete { Position: {0, 2.5, 0}; Box: {0.8, 5, 30} }
-  part_1 : BunkerMat_hazard { Position: {0, 0.2, 0}; Box: {0.9, 0.4, 30.1} }
+  part_0 : BunkerMat_concrete { Position: {0, 2.7, 0}; Box: {0.8, 4.6, 30} }
+  part_1 : BunkerMat_hazard { Position: {0, 0.2, 0}; Box: {0.8, 0.4, 30} }
 }
 prefab BunkerModel_generator {
   part_0 : BunkerMat_machine { Position: {0, 0.9, 0}; Box: {3.2, 1.6, 1.6} }
