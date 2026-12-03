@@ -124,49 +124,6 @@ struct Surface {
     shade: f32,
 };
 
-// The layers of a triplanar fragment. Explicit gradients from the derivatives of f.object, so a
-// quad that straddles a change of the dominant axis keeps its mip level. The world normals of the
-// projections blend; the frame is that of the dominant projection. Only called when
-// vo_scalars(f).w (flat) is above 1, so the derivatives taken here hold.
-@diagnostic(off, derivative_uniformity)
-fn triplanar(f: VertexOut, geometric: vec3f) -> Layers {
-    let dx = dpdx(f.object);
-    let dy = dpdy(f.object);
-    let n = f.object_normal.xyz;
-    let w = mapping_weights(n, vo_scalars(f).w - 1.0);
-    let s = mapping_signs(n);
-    let dominant = mapping_axis(n);
-    var planes = mapping_planes(f.object, s);
-    var gx = mapping_planes(dx, s);
-    var gy = mapping_planes(dy, s);
-    var o: Layers;
-    o.albedo = vec4f(0.0);
-    o.emissive = vec3f(0.0);
-    o.orm = vec3f(0.0);
-    var normal = vec3f(0.0);
-    for (var k = 0u; k < 3u; k++) {
-        if (w[k] == 0.0) {
-            continue;
-        }
-        let uv = planes[k] + f.uv.xy;
-        o.albedo += w[k] * textureSampleGrad(albedo_map, material_sampler, uv, gx[k], gy[k]);
-        o.emissive += w[k] * emissive_grad(uv, gx[k], gy[k]);
-        o.orm += w[k] * orm_grad(uv, gx[k], gy[k]);
-        let m = textureSampleGrad(normal_map, material_sampler, normal_uv(f, uv), gx[k],
-            gy[k]).xyz * 2.0 - 1.0;
-        let tangent = tangent_along(quat_rotate(vo_rotation(f), mapping_tangent(k, s)),
-            geometric);
-        let bitangent = tangent_along(quat_rotate(vo_rotation(f), mapping_bitangent(k)),
-            geometric);
-        normal += w[k] * (tangent * m.x + bitangent * m.y + geometric * m.z);
-        if (k == dominant) {
-            o.frame = Frame(tangent, bitangent, false);
-        }
-    }
-    o.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
-    return o;
-}
-
 // The weighted albedo, ORM and tangent space normal of the layers of a TextureBlend. maps false
 // samples the albedo alone (the alpha of a plain back face).
 struct BlendSample {
@@ -200,7 +157,8 @@ fn blend_sample(uv: vec2f, gx: vec2f, gy: vec2f, w: vec4f, maps: bool) -> BlendS
     return o;
 }
 
-// The layers of a triplanar fragment of a TextureBlend, as triplanar does for one set of textures.
+// The layers of a triplanar fragment of a TextureBlend, as triplanar_layers does for one set of
+// textures.
 // A back face samples only the albedo of an alpha tested pipeline. Only called when
 // vo_scalars(f).w (flat) is above 1, so the derivatives taken here hold.
 @diagnostic(off, derivative_uniformity)
@@ -257,7 +215,9 @@ fn surface(f: VertexOut, front: bool) -> Surface {
     let geometric = normalize(f.normal);
     var layers: Layers;
     if (material_triplanar && vo_scalars(f).w > 1.0) {
-        layers = triplanar(f, geometric);
+        layers = triplanar_layers(f.object, f.object_normal.xyz, f.uv.xy,
+            select(vec2f(0.0), f.normal_offset, material_texture_scroll), vo_scalars(f).w - 1.0,
+            vo_rotation(f), geometric);
     } else {
         layers = hard_layers(f, geometric);
     }

@@ -558,47 +558,16 @@ fn terrain_blend_layers(f: TerrainOut, geometric: vec3f) -> TerrainLayers {
 @diagnostic(off, derivative_uniformity)
 fn terrain_plain_layers(f: TerrainOut, geometric: vec3f) -> Layers {
     let mapped = tf_mapped(f);
-    var o: Layers;
     if (material_triplanar && mapped > 1.0) {
-        let dx = dpdx(f.object);
-        let dy = dpdy(f.object);
-        let n = f.normal;
-        let w = mapping_weights(n, mapped - 1.0);
-        let s = mapping_signs(n);
-        let dominant = mapping_axis(n);
-        var planes = mapping_planes(f.object, s);
-        var gx = mapping_planes(dx, s);
-        var gy = mapping_planes(dy, s);
-        o.albedo = vec4f(0.0);
-        o.emissive = vec3f(0.0);
-        o.orm = vec3f(0.0);
-        var normal = vec3f(0.0);
-        for (var k = 0u; k < 3u; k++) {
-            if (w[k] == 0.0) {
-                continue;
-            }
-            let uv = planes[k] + f.uv.xy;
-            o.albedo += w[k] * textureSampleGrad(albedo_map, material_sampler, uv, gx[k], gy[k]);
-            o.emissive += w[k] * textureSampleGrad(emissive_map, material_sampler, uv, gx[k],
-                gy[k]).rgb;
-            o.orm += w[k] * textureSampleGrad(orm_map, material_sampler, uv, gx[k], gy[k]).rgb;
-            let m = textureSampleGrad(normal_map, material_sampler, uv, gx[k], gy[k]).xyz *
-                2.0 - 1.0;
-            let tangent = tangent_along(mapping_tangent(k, s), geometric);
-            let bitangent = tangent_along(mapping_bitangent(k), geometric);
-            normal += w[k] * (tangent * m.x + bitangent * m.y + geometric * m.z);
-            if (k == dominant) {
-                o.frame = Frame(tangent, bitangent, false);
-            }
-        }
-        o.normal = select(geometric, normalize(normal), dot(normal, normal) > 1e-12);
-        return o;
+        return triplanar_layers(f.object, f.normal, f.uv.xy, vec2f(0.0), mapped - 1.0,
+            vec4f(0.0, 0.0, 0.0, 1.0), geometric);
     }
 
     var uv = f.uv.xy;
     if (mapped != 0.0) {
         uv = mapping_uv(f.object, f.normal, f.uv.xy);
     }
+    var o: Layers;
     o.albedo = textureSample(albedo_map, material_sampler, uv);
     o.emissive = textureSample(emissive_map, material_sampler, uv).rgb;
     o.orm = textureSample(orm_map, material_sampler, uv).rgb;
