@@ -142,8 +142,8 @@ void BoxConsoleImport(
  * The line and its output are added to the scrollback and the input history, cls empties the
  * scrollback. box.console.run(line) does the same in a script.
  *
- * The output is the text the console shows, which for structured results (trees, query rows,
- * entity info, ...) is laid out for reading and differs from the text of box_command_run.
+ * The output is the text the console shows: the text of box_command_run, with paths relative to
+ * the scope of the session.
  *
  * @param world The world
  * @param line The command line

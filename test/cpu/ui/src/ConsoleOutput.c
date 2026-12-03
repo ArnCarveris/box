@@ -711,7 +711,7 @@ void ConsoleOutput_restyle_keeps_text(void) {
     ecs_fini(world);
 }
 
-void ConsoleOutput_text_differs_from_command(void) {
+void ConsoleOutput_text_matches_command(void) {
     // console/output
     ecs_world_t *world = output_world();
     ecs_entity(world, { .name = "things.alpha.leaf" });
@@ -719,12 +719,11 @@ void ConsoleOutput_text_differs_from_command(void) {
     test_str(console, "alpha\n`- leaf");
     ecs_os_free(console);
 
-    // The session of the console still returns the plain text to box_command_run
+    // The session of the console returns the same text without colors to box_command_run
     ecs_entity_t session = ecs_lookup(world, BOX_CONSOLE_SESSION);
     test_assert(session != 0);
     char *plain = box_command_run(world, session, "tree things", NULL);
-    test_assert(strstr(plain, "`- ") == NULL);
-    test_assert(strstr(plain, "\"depth\"") != NULL);
+    test_str(plain, "alpha\n`- leaf");
     ecs_os_free(plain);
 
     ecs_fini(world);

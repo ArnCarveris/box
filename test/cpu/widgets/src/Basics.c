@@ -588,7 +588,7 @@ void Basics_stepper_buttons(void) {
     basics_expect_mut(world, s, "steppers.count", "Stepper", "current", "5");
     test_int(gallery_changes(world, s), 3);
     gallery_expect(world, s, "get " BASICS ".steppers.count.plus.sign box.material.Rgb",
-        "{\"Rgb\":{\"r\":142, \"g\":149, \"b\":160}}");
+        "{\"r\":142, \"g\":149, \"b\":160}");
 
     gallery_click(world, s, count, 0, 0, count);
     test_int(gallery_changes(world, s), 3);
@@ -603,7 +603,7 @@ void Basics_stepper_buttons(void) {
     basics_expect_mut(world, s, "steppers.count", "Stepper", "current", "0");
     test_int(gallery_changes(world, s), 8);
     gallery_expect(world, s, "get " BASICS ".steppers.count.minus.sign box.material.Rgb",
-        "{\"Rgb\":{\"r\":142, \"g\":149, \"b\":160}}");
+        "{\"r\":142, \"g\":149, \"b\":160}");
 
     ecs_fini(world);
 }
@@ -661,9 +661,9 @@ void Basics_disabled_ignore_clicks(void) {
     basics_expect_mut(world, s, "steppers.fixed", "Stepper", "current", "3");
 
     gallery_expect(world, s, "get " BASICS ".buttons.off box.material.Opacity",
-        "{\"Opacity\":{\"value\":0.4499999881}}");
+        "{\"value\":0.4499999881}");
     gallery_expect(world, s, "get " BASICS ".radios.quality box.material.Opacity",
-        "{\"Opacity\":{\"value\":0.4499999881}}");
+        "{\"value\":0.4499999881}");
     test_assert(!ecs_has(world, ecs_lookup(world, BASICS ".buttons.save"), Opacity));
 
     ecs_fini(world);
@@ -728,28 +728,28 @@ void Basics_focus_ring_after_tab(void) {
     // widgets/basics
     ecs_entity_t s = 0;
     ecs_world_t *world = gallery_load(&s);
-    const char *ring = "{\"Border\":{\"width\":2, \"radius\":4, "
-        "\"color\":{\"r\":120, \"g\":172, \"b\":240, \"a\":255}}}";
+    const char *ring = "{\"width\":2, \"radius\":4, "
+        "\"color\":{\"r\":120, \"g\":172, \"b\":240, \"a\":255}}";
 
     gallery_click(world, s, BASICS ".buttons.cancel", 0, 0, BASICS ".buttons.cancel");
     basics_expect_focus(world, s, BASICS ".buttons.cancel");
     basics_expect_mut(world, s, "buttons.cancel", "Button", "focused", "true");
     gallery_expect(world, s, "get " BASICS ".buttons.cancel box.geometry.Border",
-        "{\"Border\":{\"width\":1, \"radius\":4, "
-        "\"color\":{\"r\":70, \"g\":76, \"b\":87, \"a\":255}}}");
+        "{\"width\":1, \"radius\":4, "
+        "\"color\":{\"r\":70, \"g\":76, \"b\":87, \"a\":255}}");
 
     gallery_key(world, s, "Tab");
     basics_expect_focus(world, s, BASICS ".buttons.more");
     gallery_expect(world, s, "get " BASICS ".buttons.more box.geometry.Border", ring);
     gallery_expect(world, s, "get " BASICS ".buttons.cancel box.geometry.Border",
-        "{\"Border\":{\"width\":1, \"radius\":4, "
-        "\"color\":{\"r\":70, \"g\":76, \"b\":87, \"a\":255}}}");
+        "{\"width\":1, \"radius\":4, "
+        "\"color\":{\"r\":70, \"g\":76, \"b\":87, \"a\":255}}");
 
     gallery_click(world, s, BASICS ".buttons.more", 0, 0, BASICS ".buttons.more");
     gallery_expect(world, s, "get $ box.ui.FocusStatus.visible", "false");
     gallery_expect(world, s, "get " BASICS ".buttons.more box.geometry.Border",
-        "{\"Border\":{\"width\":0, \"radius\":4, "
-        "\"color\":{\"r\":0, \"g\":0, \"b\":0, \"a\":255}}}");
+        "{\"width\":0, \"radius\":4, "
+        "\"color\":{\"r\":0, \"g\":0, \"b\":0, \"a\":255}}");
 
     basics_tab_to(world, s, BASICS ".toggles.sound");
     gallery_expect(world, s, "get " BASICS ".toggles.sound.box box.geometry.Border.width", "2");

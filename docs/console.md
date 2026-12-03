@@ -35,7 +35,7 @@ const listed: string = box.console.complete(false)
 
 | Function (script / C) | Does |
 |---|---|
-| `box.console.run(line)` / `box_console_run(world, line, &error)` | Runs a line as if typed and entered: adds it and its output to scrollback and history. Returns the console's text (laid out for reading; differs from `box_command_run`) |
+| `box.console.run(line)` / `box_console_run(world, line, &error)` | Runs a line as if typed and entered: adds it and its output to scrollback and history. Returns the console's text: the text of `box_command_run`, with paths relative to the session scope |
 | `box.console.type(text)` / `box_console_type(world, text)` | Types text at the cursor (control chars dropped), shows the history suggestion; returns the input line |
 | `box.console.complete(back)` / `box_console_complete(world, back)` | Tab (`back` = Shift+Tab); returns the input line |
 
@@ -63,7 +63,7 @@ const listed: string = box.console.complete(false)
   that ran keeps the prompt it had.
 - `cls` is a console-only command (clears the scrollback); it is not available in other sessions.
 - First open adds a hint line: `Flecs Shell  type help for a list of possible commands`.
-- Coloring is console only: sessions, logs and `box_command_run` output stay plain.
+- Coloring is console only: sessions, logs and `box_command_run` get the same layout without colors.
   - Input: first token is the command name, further tokens take the color of their parameter
     type; entities resolve from the session scope (`missing` when they do not).
   - Output: laid out per result type like the flecs explorer terminal (help, tree, query rows,

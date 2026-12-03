@@ -303,11 +303,9 @@ typedef struct box_command_span_t {
 
 /** State of formatting the results of commands as text.
  *
- * Without spans the text is plain: no styles, ANSI codes stay in strings, and a result that is
- * not a string, entity, collection or command of help is JSON.
- *
- * With spans the results of the shell are laid out for reading, like the terminal widgets of the
- * flecs explorer, and ANSI codes become styles. */
+ * The results of the shell are laid out for reading, like the terminal widgets of the flecs
+ * explorer, and ANSI codes in strings become styles. Without spans the text is the same, without
+ * styles. */
 typedef struct box_command_fmt_t {
     const ecs_world_t *world;   /**< The world */
     const BoxCommandTypes *types; /**< The result types of the shell, NULL for none */

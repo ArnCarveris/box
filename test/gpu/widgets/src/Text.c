@@ -91,7 +91,7 @@ void Text_capture_selection(void) {
     ecs_os_free(gallery_run(world, s, "key_up ShiftLeft"));
     gallery_settle(world, s);
     gallery_expect(world, s, "get " TEXT ".name.field box.ui.TextEditStatus",
-        "{\"TextEditStatus\":{\"caret\":6, \"anchor\":12, \"scroll\":0, \"focused\":true}}");
+        "{\"caret\":6, \"anchor\":12, \"scroll\":0, \"focused\":true}");
 
     /* The capture reads pixels: render the window at its full size, which the gallery of the
      * tests divides */

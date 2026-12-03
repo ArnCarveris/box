@@ -106,7 +106,7 @@ async function main(opts) {
     const component = async (entity, name) => {
       const out = await evaluate(shell(`get ${entity} box.audio.${name}`));
       try {
-        return JSON.parse(out)[name];
+        return JSON.parse(out);
       } catch {
         return { raw: out };
       }

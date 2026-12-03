@@ -144,7 +144,7 @@ void Shell_run_value_result(void) {
     bool error = true;
     char *out = box_command_run(world, s, "get e box.transform.Position", &error);
     test_bool(error, false);
-    test_str(out, "{\"Position\":{\"x\":1, \"y\":2, \"z\":3}}");
+    test_str(out, "{\"x\":1, \"y\":2, \"z\":3}");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "set e box.transform.Position {y: 5}", &error);
@@ -311,8 +311,8 @@ void Shell_run_text_unchanged(void) {
     ecs_entity_t cube = ecs_entity(world, { .name = "cube" });
     ecs_set(world, cube, Position, {1, 2, 3});
 
-    // The console colors its own output, sessions keep the plain text: full paths, JSON for
-    // structured results, help without groups and errors without color codes
+    // The console colors its own output, sessions get its layout without colors: full paths,
+    // help without groups and errors without color codes
     ecs_os_free(box_console_run(world, "tree things", NULL));
     ecs_entity_t s = ecs_shell_session_init(world, NULL);
     bool error = true;
@@ -323,21 +323,18 @@ void Shell_run_text_unchanged(void) {
 
     out = box_command_run(world, s, "tree things", &error);
     test_bool(error, false);
-    test_str(out,
-        "{\"entity\":\"things.alpha\", \"depth\":0}\n"
-        "{\"entity\":\"things.alpha.leaf\", \"depth\":1}\n"
-        "{\"entity\":\"things.beta\", \"depth\":0}");
+    test_str(out, "alpha\n`- leaf\nbeta");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "get cube box.transform.Position", &error);
     test_bool(error, false);
-    test_str(out, "{\"Position\":{\"x\":1, \"y\":2, \"z\":3}}");
+    test_str(out, "{\"x\":1, \"y\":2, \"z\":3}");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "help ls", &error);
     test_bool(error, false);
     test_str(out, "ls [scope]  Direct children\n"
-        "    scope: Scope to list (default: session scope)");
+        "    scope: entity  Scope to list (default: session scope)");
     ecs_os_free(out);
 
     out = box_command_run(world, s, "help", &error);
@@ -379,7 +376,7 @@ void Shell_help_lists_box_commands(void) {
     out = box_command_run(world, s, "help edit", &error);
     test_bool(error, false);
     test_str(out, "edit [state]  Open or close the editor, toggle without a state\n"
-        "    state: on or off (default: toggle)");
+        "    state: Switch  on or off (default: toggle)");
     ecs_os_free(out);
 
     const char *usage[][2] = {

@@ -1,7 +1,7 @@
 /**
  * @file command/format.c
- * @brief Command results as text: plain for box_command_run, or laid out and styled by the type
- * of the result like the terminal widgets of the flecs explorer, which the console shows.
+ * @brief Command results as text, laid out by the type of the result like the terminal widgets of
+ * the flecs explorer: styled for the console, plain for box_command_run.
  */
 
 #include "command.h"
@@ -192,7 +192,7 @@ void box_command_fmt_ansi(
     box_command_style_t kind = base;
     int32_t at = 0, from = 0, code;
     len = len < 0 ? (int32_t)strlen(text) : len;
-    while (fmt->spans && at < len) {
+    while (at < len) {
         box_command_style_t next = kind;
         code = box_command_ansi_code(&text[at], len - at, base, &next);
         if (code) {
@@ -717,10 +717,9 @@ static void box_command_fmt_info(
     }
 
     for (i = 0; i < count; i ++) {
-        const char *type = fmt->spans && params[i].type &&
-            ecs_is_alive(fmt->world, params[i].type) ?
+        const char *type = params[i].type && ecs_is_alive(fmt->world, params[i].type) ?
             ecs_get_name(fmt->world, params[i].type) : NULL;
-        if (box_command_param_repeats(params, i) || (!fmt->spans && !params[i].brief)) {
+        if (box_command_param_repeats(params, i)) {
             continue;
         }
 
@@ -732,7 +731,7 @@ static void box_command_fmt_info(
         }
 
         if (params[i].brief) {
-            box_command_fmt_add(fmt, BoxStyleNone, fmt->spans ? "  " : ": ", 2);
+            box_command_fmt_add(fmt, BoxStyleNone, "  ", 2);
             box_command_fmt_add(fmt, BoxStyleBrief, params[i].brief, -1);
         }
     }
@@ -1181,7 +1180,7 @@ static void box_command_fmt_elements(
         goto done;
     }
 
-    if (fmt->spans && t == BoxCommandTreeNode) {
+    if (t == BoxCommandTreeNode) {
         box_command_fmt_tree(fmt, elems, count);
         goto done;
     }
@@ -1235,8 +1234,6 @@ void box_command_fmt_value(
         box_command_fmt_elements(fmt, vt->type, v->array, v->count);
     } else if (at) {
         box_command_fmt_elements(fmt, at->type, ptr, at->count);
-    } else if (!fmt->spans && t != BoxCommandInfo) {
-        box_command_fmt_json(fmt, type, ptr);
     } else if (type == ecs_id(ecs_id_t)) {
         box_command_fmt_id(fmt, *(const ecs_id_t*)ptr);
     } else if (type == ecs_id(ecs_value_t)) {

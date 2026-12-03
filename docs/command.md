@@ -101,7 +101,7 @@ get $ box.app.Status.frame
 |---|---|
 | `box_command_run(world, session, line, &error)` | Runs a line, one formatted result per line. If any error was logged the output is only the errors, each prefixed `BOX_COMMAND_ERROR` (`"error: "`). Caller frees |
 | `box_command_value(&shell_result)` | Value of the last command of an `ecs_shell_run` result |
-| `box_command_format(world, &value)` | String as is, entity as path, `help` info as usage, vector/array one element per line, else JSON |
+| `box_command_format(world, &value)` | The console layout without colors: string without ANSI codes, entity as path, shell result types (`help`, `tree`, `inspect`, `query`, `grep`, script commands) laid out for reading, vector/array one element per line, else JSON |
 | `box_command_resource_file(world, session, name)` | File of a session resource, NULL without one |
 
 Adding a command (in `src/command`): `box_command_register(world, brief, (ecs_function_desc_t){
