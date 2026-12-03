@@ -1,6 +1,7 @@
 // Bloom: thresholded downsamples into a mip chain, tent upsamples, a history blend and a
 // composite of the first mip into the image.
 #include "include/effect.wgsl"
+#include "include/downsample.wgsl"
 
 struct Bloom {
     // threshold, threshold - knee, 2 * knee, 0.25 / knee
@@ -62,33 +63,6 @@ fn quad(corner: vec2f, texel: vec2f) -> Quad {
 fn quad_sum(q: Quad, w0: vec2f, w1: vec2f) -> vec3f {
     return q.p00 * (w0.x * w0.y) + q.p10 * (w1.x * w0.y) + q.p01 * (w0.x * w1.y) +
         q.p11 * (w1.x * w1.y);
-}
-
-fn tap(uv: vec2f, offset: vec2f, stride: vec2f) -> vec3f {
-    let c = textureSampleLevel(input_texture, input_sampler, uv + offset * stride, 0.0).rgb;
-    return max(c, vec3f(0.0));
-}
-
-fn sample13(uv: vec2f, stride: vec2f) -> vec3f {
-    let a = tap(uv, vec2f(-2.0, 2.0), stride);
-    let b = tap(uv, vec2f(0.0, 2.0), stride);
-    let c = tap(uv, vec2f(2.0, 2.0), stride);
-    let d = tap(uv, vec2f(-2.0, 0.0), stride);
-    let e = tap(uv, vec2f(0.0, 0.0), stride);
-    let f = tap(uv, vec2f(2.0, 0.0), stride);
-    let g = tap(uv, vec2f(-2.0, -2.0), stride);
-    let h = tap(uv, vec2f(0.0, -2.0), stride);
-    let i = tap(uv, vec2f(2.0, -2.0), stride);
-    let j = tap(uv, vec2f(-1.0, 1.0), stride);
-    let k = tap(uv, vec2f(1.0, 1.0), stride);
-    let l = tap(uv, vec2f(-1.0, -1.0), stride);
-    let m = tap(uv, vec2f(1.0, -1.0), stride);
-    let g0 = (a + b + d + e) * 0.25;
-    let g1 = (b + c + e + f) * 0.25;
-    let g2 = (d + e + g + h) * 0.25;
-    let g3 = (e + f + h + i) * 0.25;
-    let g4 = (j + k + l + m) * 0.25;
-    return (g0 + g1 + g2 + g3) * 0.125 + g4 * 0.5;
 }
 
 fn tent(t: texture_2d<f32>, uv: vec2f) -> vec3f {
@@ -235,7 +209,8 @@ fn bloom_uv(id: vec3u) -> vec2f {
 @compute @workgroup_size(8, 8) fn downsample(@builtin(global_invocation_id) id: vec3u) {
     if (bloom_inside(id)) {
         let stride = 1.0 / vec2f(textureDimensions(input_texture, 0));
-        textureStore(bloom_out, id.xy, vec4f(sample13(bloom_uv(id), stride), 1.0));
+        textureStore(bloom_out, id.xy, vec4f(
+            downsample13(input_texture, input_sampler, bloom_uv(id), stride, true), 1.0));
     }
 }
 
