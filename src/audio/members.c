@@ -313,7 +313,7 @@ void box_audio_sequencer_members_init(
         { "beat_unit", 1, BOX_AUDIO_SIGNATURE_MAX },
         { "beats", 0, beat_max, BOX_AUDIO_UNIT_BEATS });
     box_audio_members(world, Instrument,
-        { "root", 0, 0, BOX_AUDIO_UNIT_MIDI_NOTE },
+        { "root", 0, BOX_AUDIO_MIDI_NOTE_MAX, BOX_AUDIO_UNIT_MIDI_NOTE },
         { "velocity_curve", 0, BOX_AUDIO_NOTE_CURVE_MAX },
         { "release", BOX_AUDIO_RELEASE_FADE_MIN, BOX_AUDIO_RELEASE_FADE_MAX,
             BOX_AUDIO_UNIT_SECONDS },
@@ -321,7 +321,7 @@ void box_audio_sequencer_members_init(
     box_audio_members(world, Note,
         { "start", 0, beat_max, BOX_AUDIO_UNIT_BEATS },
         { "duration", 0, beat_max, BOX_AUDIO_UNIT_BEATS },
-        { "pitch", 0, 0, BOX_AUDIO_UNIT_MIDI_NOTE },
+        { "pitch", 0, BOX_AUDIO_MIDI_NOTE_MAX, BOX_AUDIO_UNIT_MIDI_NOTE },
         { "velocity", 0, 1 },
         { "pan", -1, 1 });
     box_audio_members(world, NoteClip,

@@ -861,6 +861,20 @@ void Module_member_ranges(void) {
     test_assert(!ecs_has(world, radius, EcsMemberRanges));
     test_uint(ecs_get(world, radius, EcsMember)->unit, EcsMeters);
 
+    ecs_entity_t notes[2] = {
+        ecs_lookup_child(world, ecs_id(Note), "pitch"),
+        ecs_lookup_child(world, ecs_id(Instrument), "root")
+    };
+    for (int32_t n = 0; n < 2; n ++) {
+        test_assert(notes[n] != 0);
+        r = ecs_get(world, notes[n], EcsMemberRanges);
+        test_assert(r != NULL);
+        test_flt(r->value.min, 0);
+        test_flt(r->value.max, BOX_AUDIO_MIDI_NOTE_MAX);
+        test_uint(ecs_get(world, notes[n], EcsMember)->unit,
+            ecs_lookup(world, "box.audio.units.MidiNote"));
+    }
+
     const EcsStruct *st = ecs_get(world, ecs_id(Compressor), EcsStruct);
     const ecs_member_t *members = ecs_vec_first_t(&st->members, ecs_member_t);
     int32_t i, found = 0;
@@ -907,8 +921,6 @@ void Module_member_units(void) {
         EcsMember)->unit, gain);
     test_uint(ecs_get(world, ecs_lookup_child(world, ecs_id(AudioMeter), "peak_left"),
         EcsMember)->unit, gain);
-    test_assert(!ecs_has(world, ecs_lookup_child(world, ecs_id(Note), "pitch"),
-        EcsMemberRanges));
 
     ecs_fini(world);
 }

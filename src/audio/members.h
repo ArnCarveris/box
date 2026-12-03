@@ -27,6 +27,9 @@ typedef enum box_audio_unit_t {
     BOX_AUDIO_UNIT_COUNT = 13     /**< Number of units */
 } box_audio_unit_t;
 
+/** Highest MIDI note number, the top of the range of the members in BOX_AUDIO_UNIT_MIDI_NOTE */
+#define BOX_AUDIO_MIDI_NOTE_MAX 127.0f
+
 /** Create the units of box.audio.units that Flecs has no unit for, before the members of the
  * audio components get their units.
  *
