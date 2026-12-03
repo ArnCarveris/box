@@ -411,6 +411,7 @@ void Walker_sill_rolls(void) {
         float now = ecs_get(world, fp, Position)->z;
         test_assert(z - now < 4.2f * WALKER_DT + 0.01f);
         test_assert(now <= z);
+        test_bool(walker_get(world, fp)->grounded, true);
         top = fmaxf(top, walker_feet(world, fp));
         z = now;
     }
