@@ -452,10 +452,19 @@ int32_t box_texture_node_register(
     ecs_world_t *world,
     const box_texture_node_desc_t *desc)
 {
+    return box_texture_node_register_cpu(world, desc, NULL);
+}
+
+int32_t box_texture_node_register_cpu(
+    ecs_world_t *world,
+    const box_texture_node_desc_t *desc,
+    box_texture_node_cpu_t cpu)
+{
     box_textures_t *t = box_textures_get(world);
     box_texture_node_kind_t *kind = NULL;
     int32_t result = 0;
-    if (!t || !desc || !desc->component || !desc->function || (!desc->source && !desc->file)) {
+    bool gpu = desc && desc->function && (desc->source || desc->file);
+    if (!t || !desc || !desc->component || (!gpu && (!cpu || desc->function))) {
         ecs_err("box_texture_node_register: invalid node kind description");
         goto done;
     }
@@ -475,8 +484,12 @@ int32_t box_texture_node_register(
     kind = box_graph_kind_put(world, &t->node_kinds, desc->component, kind,
         ECS_SIZEOF(box_texture_node_kind_t), BoxTextureNodeChanged, &result);
     kind->id = result;
+    kind->cpu = cpu;
     kind->sent = false;
-    box_texture_node_kind_reflect(world, kind);
+    if (kind->function) {
+        box_texture_node_kind_reflect(world, kind);
+    }
+
     box_texture_graphs_touch(t, 0);
 done:
     return result;
@@ -909,7 +922,11 @@ static void box_texture_graph_node(
     const uint8_t *ptr = component;
     int32_t inputs[BOX_TEXTURE_NODE_INPUTS] = { -1, -1, -1, -1 };
     int32_t i, texture = -1;
-    if ((kind->flags & BOX_TEXTURE_NODE_PLANE) && b->domain != DomainPlane) {
+    if (!kind->function) {
+        char *name = ecs_get_path(b->world, kind->component);
+        box_graph_walk_node_error(walk, e, "(%s) is evaluated on the CPU only", name);
+        ecs_os_free(name);
+    } else if ((kind->flags & BOX_TEXTURE_NODE_PLANE) && b->domain != DomainPlane) {
         char *name = ecs_get_path(b->world, kind->component);
         box_graph_walk_node_error(walk, e, "(%s) works on DomainPlane only, the graph is on "
             "%s", name, b->domain == DomainWorld ? "DomainWorld" : "DomainSphere");

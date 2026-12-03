@@ -55,6 +55,30 @@ typedef struct box_texture_t {
                              *   reported, 0 for none: it reports a serial once */
 } box_texture_t;
 
+/** A node of a graph as the CPU function of its kind sees it: whole images of double values,
+ * row by row, a Scalar with one value per texel and a Vector with four */
+typedef struct box_texture_cpu_node_t {
+    int32_t width;              /**< Width of the image */
+    int32_t height;             /**< Height of the image */
+    const uint8_t *params;      /**< Parameter bytes of the node */
+    int32_t param_size;         /**< Bytes of the parameters of its kind before the constants of
+                                 *   its inputs */
+    const double *inputs[BOX_TEXTURE_NODE_INPUTS]; /**< Value of the node of each input, NULL
+                                 *   for the constant of the input in params */
+    int32_t channels[BOX_TEXTURE_NODE_INPUTS]; /**< Values per texel of each input node, 1 for
+                                 *   a Scalar and 4 for a Vector */
+    double *out;                /**< Receives the value of the node */
+    int32_t out_channels;       /**< Values per texel of out */
+} box_texture_cpu_node_t;
+
+/** Evaluate a node over the whole image on the CPU, in double precision.
+ *
+ * @param node The node, its inputs and its output
+ * @return Why it cannot be evaluated, freed with ecs_os_free, NULL on success
+ */
+typedef char* (*box_texture_node_cpu_t)(
+    const box_texture_cpu_node_t *node);
+
 /** A node kind of the registry, see box_texture_node_register */
 typedef struct box_texture_node_kind_t {
     int32_t id;                 /**< Id of the kind, from 1 */
@@ -93,6 +117,8 @@ typedef struct box_texture_node_kind_t {
     int32_t window_size;        /**< vec4 elements window writes */
     box_texture_node_reach_t reach; /**< Reach of a node on DomainWorld, NULL for one texel per
                                  *   pass */
+    box_texture_node_cpu_t cpu; /**< Evaluates a node on the CPU, NULL for a kind the CPU does
+                                 *   not evaluate */
     bool sent;                  /**< The current backend has the kind */
 } box_texture_node_kind_t;
 
@@ -549,6 +575,109 @@ void box_texture_window_lattice(
     float lacunarity,
     int32_t octaves,
     uint32_t *out);
+
+/** Register a node kind with a function that evaluates its nodes on the CPU. Without a WGSL
+ * function in desc the kind is evaluated on the CPU only: it is not reflected in a
+ * TextureNodeKind nor sent to the backend, and a TextureGraph with one of its nodes fails.
+ *
+ * @param world The world
+ * @param desc The kind
+ * @param cpu Its CPU function
+ * @return The id of the kind, 0 when the description is invalid
+ */
+int32_t box_texture_node_register_cpu(
+    ecs_world_t *world,
+    const box_texture_node_desc_t *desc,
+    box_texture_node_cpu_t cpu);
+
+/** Give the built in node kinds the CPU evaluates their CPU function: TexConstant, TexSplit,
+ * TexAdd, TexMultiply, TexDivide, TexMax, TexFloor, TexRamp and TexNormal.
+ *
+ * @param t The registry, with the built in kinds registered
+ */
+void box_texture_cpu_register(
+    box_textures_t *t);
+
+/** Get a value an input of a node evaluated on the CPU reads at a texel: a channel of its input
+ * node, a Scalar node broadcast to every channel, or of the constant of the input.
+ *
+ * @param node The node
+ * @param input Index of the input
+ * @param texel Index of the texel, row by row
+ * @param channel Channel, 0 to 3
+ * @return The value
+ */
+double box_texture_cpu_input(
+    const box_texture_cpu_node_t *node,
+    int32_t input,
+    int32_t texel,
+    int32_t channel);
+
+/** Store a value in 0..1 as a byte, as the images of the CPU evaluation store it.
+ *
+ * @param v The value
+ * @return floor(255 v + 0.5), clamped to 0..255
+ */
+uint8_t box_texture_cpu_byte(
+    double v);
+
+/** Decode a display encoded value in 0..1 to linear light, as box_texgraph_linear.
+ *
+ * @param v The value, clamped to 0..1
+ * @return The linear value
+ */
+double box_texture_cpu_linear(
+    double v);
+
+/** Encode a linear value in 0..1 for display, as box_texgraph_srgb.
+ *
+ * @param v The value, clamped to 0..1
+ * @return The display encoded value
+ */
+double box_texture_cpu_srgb(
+    double v);
+
+/** What the CPU functions of the nodes of a graph are, taken on the main thread for an
+ * evaluation on a worker */
+typedef struct box_texture_cpu_step_t {
+    box_texture_node_cpu_t cpu; /**< CPU function of the kind of the node */
+    int32_t param_size;         /**< param_size of the kind of the node */
+} box_texture_cpu_step_t;
+
+/** An image a CPU evaluation of a graph stores */
+typedef struct box_texture_cpu_output_t {
+    int32_t node;               /**< Index of the node whose value it stores */
+    TextureGraphFormat format;  /**< GraphColor or GraphLinear of a Vector, or GraphSingle */
+    uint8_t *pixels;            /**< Receives the RGBA8 rows, R8 for GraphSingle, owned */
+} box_texture_cpu_output_t;
+
+/** Take the CPU functions of the nodes of a compiled graph on the main thread.
+ *
+ * @param t The registry
+ * @param graph The graph
+ * @param steps Receives a step per node, freed with ecs_os_free, NULL on failure
+ * @return Why the graph cannot be evaluated on the CPU, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_graph_cpu_steps(
+    const box_textures_t *t,
+    const box_texture_graph_t *graph,
+    box_texture_cpu_step_t **steps);
+
+/** Evaluate a compiled graph on DomainPlane on the CPU, on any thread, in double precision:
+ * every node over the whole image once, in order, each value freed after its last reader, and
+ * store the values of the outputs. The same graph gives the same bytes on every platform.
+ *
+ * @param graph The graph
+ * @param steps The CPU function of each node, see box_texture_graph_cpu_steps
+ * @param outputs The images to store, receive their pixels
+ * @param output_count Number of outputs
+ * @return Why it failed, freed with ecs_os_free, NULL on success
+ */
+char* box_texture_graph_cpu_eval(
+    const box_texture_graph_t *graph,
+    const box_texture_cpu_step_t *steps,
+    box_texture_cpu_output_t *outputs,
+    int32_t output_count);
 
 /** Register the math node kinds, one per operation: TexAdd, TexMultiply, TexRemap, ...
  *

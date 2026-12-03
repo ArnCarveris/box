@@ -471,7 +471,8 @@
                     "planet_script",
                     "nebula_script",
                     "nebula_hero_region",
-                    "region_default_whole_sphere"
+                    "region_default_whole_sphere",
+                    "cpu_eval"
                 ]
             },
             {

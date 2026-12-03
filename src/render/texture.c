@@ -208,7 +208,7 @@ done:
     return;
 }
 
-/** Send the node kinds the backend does not have.
+/** Send the node kinds with a WGSL function the backend does not have.
  *
  * @param world The world
  * @param p The packet
@@ -222,7 +222,7 @@ static void box_render_texture_kinds_send(
     int32_t id, i, count = box_graph_kinds_count(&t->node_kinds);
     for (id = 1; id <= count; id ++) {
         box_texture_node_kind_t *kind = box_texture_node_kind(t, id);
-        if (kind->sent) {
+        if (kind->sent || !kind->function) {
             continue;
         }
 

@@ -1970,3 +1970,43 @@ void TextureGraph_ripples_script(void) {
 
     ecs_fini(world);
 }
+
+void TextureGraph_cpu_eval(void) {
+    // materials/textures
+    ecs_world_t *world = world_new();
+    ecs_entity_t tex = ecs_entity(world, { .name = "cpu_graph" });
+    ecs_entity_t constant = ecs_entity(world, { .name = "cpu_constant" });
+    ecs_entity_t sum = ecs_entity(world, { .name = "cpu_sum" });
+    ecs_entity_t split = ecs_entity(world, { .name = "cpu_split" });
+    ecs_entity_t ramp = ecs_entity(world, { .name = "cpu_ramp" });
+    ecs_set(world, constant, TexConstant, { .value = {0.1f, 0.2f, 0.3f, 0.4f} });
+    ecs_set(world, sum, TexAdd, { .a = constant, .b_value = {0.3f, 0.3f, 0.3f, 0.3f} });
+    ecs_set(world, split, TexSplit, { .input = sum, .channel = ChannelR });
+    ecs_set(world, ramp, TexRamp, { .input = split,
+        .keys = BOX_VEC_VIEW(TextureGenKey, {0, {0, 0, 0}}, {1, {255, 0, 255}}) });
+    ecs_set(world, tex, TextureGraph, { .output = ramp, .width = 4, .height = 2 });
+    test_int(frame_status(world, tex)->state, LoadReady);
+
+    box_textures_t *t = box_textures_get(world);
+    const box_texture_graph_t *graph = graph_of(world, tex);
+    box_texture_cpu_step_t *steps = NULL;
+    test_assert(box_texture_graph_cpu_steps(t, graph, &steps) == NULL);
+    box_texture_cpu_output_t outputs[2] = {
+        { .node = graph->node_count - 1, .format = GraphColor },
+        { .node = graph->node_count - 2, .format = GraphSingle }
+    };
+    test_assert(box_texture_graph_cpu_eval(graph, steps, outputs, 2) == NULL);
+    int32_t i;
+    for (i = 0; i < 8; i ++) {
+        test_int(outputs[0].pixels[i * 4], 102);
+        test_int(outputs[0].pixels[i * 4 + 1], 0);
+        test_int(outputs[0].pixels[i * 4 + 2], 102);
+        test_int(outputs[0].pixels[i * 4 + 3], 255);
+        test_int(outputs[1].pixels[i], 102);
+    }
+
+    ecs_os_free(outputs[0].pixels);
+    ecs_os_free(outputs[1].pixels);
+    ecs_os_free(steps);
+    ecs_fini(world);
+}
