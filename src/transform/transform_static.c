@@ -26,7 +26,6 @@ typedef struct {
     ecs_vec_t moved;     /**< ecs_entity_t, entities that moved this run */
     ecs_vec_t listeners; /**< TransformStaticListener, receive the moved entities */
     ecs_vec_t dynamic;   /**< TransformDynamicListener, receive DynamicTransform changes */
-    ecs_query_t *inputs; /**< Finds the tables whose Position, Rotation or Scale changed */
 } transform_static_t;
 
 /** Singleton that owns the state of the static transform */
@@ -96,41 +95,25 @@ static void TransformStatic_OnChange(
     ecs_iter_t *it)
 {
     transform_static_t *state = it->ctx;
-    transformWorldCacheInvalidate(it->world);
+    ecs_id_t id = it->event_id;
+    if ((id == ecs_id(Position) && it->event == EcsOnSet) || id == ecs_id(Rotation) ||
+        id == ecs_id(Scale))
+    {
+        transformWorldCacheLocal(it);
+    } else {
+        transformWorldCacheInvalidate(it->world);
+    }
+
     transformStaticDirty(it, &state->value,
         !transformDeleting(it) && !box_transform_dynamic(it->world, it->table));
 }
 
-/** Keep the computed world transforms of spread entities in step with their local transform,
- * and add entities that lose their Position to the dirty list, unless they have
+/** Add entities with a changed transform input to the dirty list, unless they have
  * ManualTransform.
- *
- * TransformStatic finds the static entities whose local transform changed by change detection.
  *
  * The ManualTransform filter runs in the callback instead of in a Not term, because a
  * multi-term observer evaluates its query for every event, which every instantiated entity
  * paid for each of its transform inputs.
- *
- * @param it The observer iterator
- */
-static void TransformStatic_OnLocal(
-    ecs_iter_t *it)
-{
-    if (ecs_table_has_id(it->world, it->table, ManualTransform)) {
-        goto done;
-    }
-
-    if (it->event_id == ecs_id(Position) && it->event == EcsOnRemove) {
-        TransformStatic_OnChange(it);
-    } else {
-        transformWorldCacheLocal(it);
-    }
-done:
-    return;
-}
-
-/** Add entities with a changed transform input to the dirty list, unless they have
- * ManualTransform.
  *
  * @param it The observer iterator
  */
@@ -375,37 +358,6 @@ static void transformRoot(
     }
 }
 
-/** Add the entities of the tables whose Position, Rotation or Scale changed since the last run
- * to the dirty list, unless they are dynamic or have ManualTransform. A table that gained or
- * lost entities counts as changed.
- *
- * @param world The world
- * @param state The state
- */
-static void transformStaticChanged(
-    ecs_world_t *world,
-    transform_static_t *state)
-{
-    ecs_iter_t it;
-    if (!ecs_query_changed(state->inputs)) {
-        goto done;
-    }
-
-    it = ecs_query_iter(world, state->inputs);
-    while (ecs_query_next(&it)) {
-        if (!ecs_iter_changed(&it) || box_transform_dynamic(world, it.table) ||
-            ecs_table_has_id(world, it.table, ManualTransform))
-        {
-            continue;
-        }
-
-        ecs_os_memcpy_n(ecs_vec_grow_t(NULL, &state->value, ecs_entity_t, it.count),
-            it.entities, ecs_entity_t, it.count);
-    }
-done:
-    return;
-}
-
 /** Transform all entities in the dirty list, then the subtrees of the manual list once per
  * entity, pass the entities that moved to the listeners and clear the lists.
  *
@@ -415,7 +367,6 @@ static void TransformStatic(
     ecs_iter_t *it)
 {
     transform_static_t *dirty = it->ctx;
-    transformStaticChanged(it->world, dirty);
 
     int i = 0, count = ecs_vec_count(&dirty->value);
     ecs_entity_t *entities = ecs_vec_first(&dirty->value);
@@ -503,36 +454,25 @@ void TransformStaticImport(
     ecs_entity_t scope = transformScopePush(world, "static");
     ecs_entity_t ns = ecs_get_scope(world);
 
-    state->inputs = ecs_query(world, {
-        .entity = ecs_entity(world, { .name = "Inputs" }),
-        .terms = {
-            { .id = ecs_id(Position), .src.id = EcsSelf, .inout = EcsIn },
-            { .id = ecs_id(Rotation), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional },
-            { .id = ecs_id(Scale), .src.id = EcsSelf, .inout = EcsIn, .oper = EcsOptional }
-        },
-        .cache_kind = EcsQueryCacheAuto,
-        .flags = EcsQueryDetectChanges
-    });
-
     transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnPosition" }),
         .query.terms = {{ .id = ecs_id(Position), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = TransformStatic_OnLocal
+        .callback = TransformStatic_OnInput
     });
 
     transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnRotation" }),
         .query.terms = {{ .id = ecs_id(Rotation), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = TransformStatic_OnLocal
+        .callback = TransformStatic_OnInput
     });
 
     transformStaticObserver(world, (ecs_observer_desc_t){
         .entity = ecs_entity(world, { .name = "OnScale" }),
         .query.terms = {{ .id = ecs_id(Scale), .src.id = EcsSelf }},
         .events = { EcsOnSet, EcsOnRemove },
-        .callback = TransformStatic_OnLocal
+        .callback = TransformStatic_OnInput
     });
 
     transformStaticObserver(world, (ecs_observer_desc_t){
