@@ -114,7 +114,6 @@ static void box_draws_free(
     ecs_vec_fini_t(NULL, &d->shadow_materials, uint32_t);
     ecs_vec_fini_t(NULL, &d->dirty, ecs_entity_t);
     ecs_vec_fini_t(NULL, &d->moved, box_draw_moved_t);
-    ecs_vec_fini_t(NULL, &d->watches, box_draw_watch_t);
     ecs_map_fini(&d->pending);
     ecs_vec_fini_t(NULL, &d->walk, box_draw_walk_t);
     ecs_vec_fini_t(NULL, &d->fade_links, box_draw_fade_link_t);
@@ -1343,7 +1342,6 @@ static void BoxRenderExtractDraws(
     d->stats.surface_bytes = 0;
     d->stats.frame_bytes = 0;
     d->stats.material_bytes = 0;
-    box_draws_watched(world, d);
     box_draws_materials_resolve(world, d);
     box_draws_process(world, d);
     box_draws_clips_send(world, d, p);
@@ -1427,11 +1425,9 @@ void box_draws_observer(
     box_types_state_observer(world, ecs_id(RenderDraws), &desc);
 }
 
-/** Watch the material state outside the material table, which writes the shading or the
- * batch key of a shape; a new key moves it to a new slot, writing every stream.
- *
- * Observers follow the removed components. The material components are followed by
- * box_draws_materials_observers.
+/** Register the observers of the material state outside the material table, which write the
+ * shading or the batch key of a shape; a new key moves it to a new slot, writing every stream.
+ * The material components are followed by box_draws_materials_observers.
  *
  * @param world The world
  * @param d The state
@@ -1440,53 +1436,62 @@ static void box_draws_material_observers(
     ecs_world_t *world,
     box_render_draws_t *d)
 {
-    static const struct {
-        const char *name;
-        ecs_entity_t *component;
-        ecs_flags64_t src;
-        uint8_t kind;
-        uint8_t kinds;
-        ecs_iter_action_t removed;
-    } watched[] = {
-        { "BlendMode", &ecs_id(BlendMode), 0, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "BackFaceMode", &ecs_id(BackFaceMode), 0, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "TextureWrap", &ecs_id(TextureWrap), 0, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "PbrTextures", &ecs_id(PbrTextures), EcsSelf | EcsUp, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "TextureBlend", &ecs_id(TextureBlend), EcsSelf | EcsUp, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "TextureLayers", &ecs_id(TextureLayers), EcsSelf | EcsUp, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "TileTerrain", &ecs_id(TileTerrain), 0, BoxDrawWatchMark,
-            BOX_DRAW_SHADING | BOX_DRAW_KEY, BoxDrawsOnShading },
-        { "Opacity", &ecs_id(Opacity), 0, BoxDrawWatchMove,
-            BOX_DRAW_SHADING | BOX_DRAW_FADE, BoxDrawsOnShadingMove },
-        { "Tint", &ecs_id(Tint), 0, BoxDrawWatchMove,
-            BOX_DRAW_SHADING | BOX_DRAW_FADE, BoxDrawsOnShadingMove },
-        { "DrawRange", &ecs_id(DrawRange), EcsSelf | EcsUp, BoxDrawWatchMove,
-            BOX_DRAW_ALL | BOX_DRAW_KEY, BoxDrawsOnMove }
+    ecs_entity_t components[3] = {
+        ecs_id(BlendMode), ecs_id(BackFaceMode), ecs_id(TextureWrap)
     };
-    char name[64];
+    const char *names[3] = {
+        "DrawsOnBlendMode", "DrawsOnBackFaceMode", "DrawsOnTextureWrap"
+    };
     int32_t i;
-    (void)d;
-    for (i = 0; i < (int32_t)(sizeof(watched) / sizeof(watched[0])); i ++) {
-        ecs_os_snprintf(name, sizeof(name), "DrawsOn%s", watched[i].name);
-        box_draws_observer(world, name, (ecs_observer_desc_t){
-            .query.terms = {{
-                .id = *watched[i].component,
-                .src.id = watched[i].src,
-                .trav = watched[i].src ? EcsIsA : 0
-            }},
-            .events = { EcsOnRemove } }, watched[i].removed);
-        ecs_os_snprintf(name, sizeof(name), "watch.%s", watched[i].name);
-        box_draws_watch(world, name, *watched[i].component,
-            (box_draw_watch_kind_t)watched[i].kind, watched[i].kinds);
+    for (i = 0; i < 3; i ++) {
+        box_draws_observer(world, names[i], (ecs_observer_desc_t){
+            .query.terms = {{ .id = components[i] }},
+            .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
     }
 
     box_draws_materials_observers(world);
+
+    box_draws_observer(world, "DrawsOnPbrTextures", (ecs_observer_desc_t){
+        .query.terms = {{
+            .id = ecs_id(PbrTextures),
+            .src.id = EcsSelf | EcsUp,
+            .trav = EcsIsA
+        }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
+
+    box_draws_observer(world, "DrawsOnTextureBlend", (ecs_observer_desc_t){
+        .query.terms = {{
+            .id = ecs_id(TextureBlend),
+            .src.id = EcsSelf | EcsUp,
+            .trav = EcsIsA
+        }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
+
+    box_draws_observer(world, "DrawsOnTextureLayers", (ecs_observer_desc_t){
+        .query.terms = {{
+            .id = ecs_id(TextureLayers),
+            .src.id = EcsSelf | EcsUp,
+            .trav = EcsIsA
+        }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
+
+    box_draws_observer(world, "DrawsOnTileTerrain", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(TileTerrain) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShading);
+
+    box_draws_observer(world, "DrawsOnOpacity", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Opacity) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShadingMove);
+    box_draws_observer(world, "DrawsOnTint", (ecs_observer_desc_t){
+        .query.terms = {{ .id = ecs_id(Tint) }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnShadingMove);
+    box_draws_observer(world, "DrawsOnDrawRange", (ecs_observer_desc_t){
+        .query.terms = {{
+            .id = ecs_id(DrawRange),
+            .src.id = EcsSelf | EcsUp,
+            .trav = EcsIsA
+        }},
+        .events = { EcsOnSet, EcsOnRemove } }, BoxDrawsOnMove);
 }
 
 /** Register the observers that collect changed entities and changed subtrees.
@@ -1761,7 +1766,6 @@ void box_render_draws_init(
     ecs_vec_init_t(NULL, &d->free_batches, int32_t, 0);
     ecs_vec_init_t(NULL, &d->dirty, ecs_entity_t, 0);
     ecs_vec_init_t(NULL, &d->moved, box_draw_moved_t, 0);
-    ecs_vec_init_t(NULL, &d->watches, box_draw_watch_t, 0);
     ecs_map_init(&d->pending, NULL);
     ecs_vec_init_t(NULL, &d->walk, box_draw_walk_t, 0);
     ecs_vec_init_t(NULL, &d->fade_links, box_draw_fade_link_t, 0);

@@ -844,28 +844,6 @@ typedef struct box_draw_materials_t {
     bool clock_sent;        /**< The buffer holds clock: no upload of record 0 replaced it */
 } box_draw_materials_t;
 
-/** What the extract does with the entities of a table whose watched component changed */
-typedef enum box_draw_watch_kind_t {
-    BoxDrawWatchMark,       /**< Mark the entities as changed in the streams of the watch */
-    BoxDrawWatchMove,       /**< Remember the entities as roots of subtrees changed in the
-                             *   streams of the watch */
-    BoxDrawWatchMaterial    /**< Follow the change of a material component on its owners, see
-                             *   box_draws_materials_table_changed */
-} box_draw_watch_kind_t;
-
-/** A render input component whose writes the extract finds by change detection: an ecs_set,
- * an ecs_modified after a write in place or a system that writes it as an InOut field.
- *
- * Change detection is per table, so a write marks every entity of its table. The query matches
- * the owners of the component, prefabs included; the extract follows the change of a prefab to
- * the entities that inherit the component from it. */
-typedef struct box_draw_watch_t {
-    ecs_query_t *query;     /**< Query of the component with change detection */
-    ecs_entity_t component; /**< The component */
-    uint8_t kind;           /**< box_draw_watch_kind_t */
-    uint8_t kinds;          /**< box_draw_kind_t, the streams a change writes */
-} box_draw_watch_t;
-
 /** The root of a changed subtree and the streams the change writes for each of its entities */
 typedef struct box_draw_moved_t {
     ecs_entity_t root;      /**< Root of the subtree */
@@ -912,8 +890,6 @@ typedef struct box_render_draws_t {
                                  *   with it */
     ecs_vec_t dirty;            /**< ecs_entity_t, entities whose instance may have changed */
     ecs_vec_t moved;            /**< box_draw_moved_t, roots of changed subtrees */
-    ecs_vec_t watches;          /**< box_draw_watch_t, the render input components whose
-                                 *   changes the extract collects */
     ecs_map_t pending;          /**< Root of a changed subtree to its index in moved plus one,
                                  *   during a walk of more than one root */
     ecs_vec_t walk;             /**< box_draw_walk_t, stack of a subtree walk */
@@ -1092,33 +1068,6 @@ void box_draws_observer(
     const char *name,
     ecs_observer_desc_t desc,
     ecs_iter_action_t callback);
-
-/** Collect the tables in which a watched render input component changed since the last
- * extract, and the entities that inherit it from a changed prefab. A table the query matches
- * anew counts as changed.
- *
- * @param world The world
- * @param d The state
- */
-void box_draws_watched(
-    ecs_world_t *world,
-    box_render_draws_t *d);
-
-/** Watch a render input component: every extract, before it updates the batches, collects the
- * tables in which it changed. Its OnAdd and OnRemove stay with observers.
- *
- * @param world The world
- * @param name Name of the query
- * @param component The component
- * @param kind box_draw_watch_kind_t
- * @param kinds box_draw_kind_t, the streams a change writes
- */
-void box_draws_watch(
-    ecs_world_t *world,
-    const char *name,
-    ecs_entity_t component,
-    box_draw_watch_kind_t kind,
-    uint8_t kinds);
 
 /** Compute the batch key of a shape.
  *

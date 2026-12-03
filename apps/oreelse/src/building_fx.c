@@ -314,7 +314,7 @@ static float ore_work_glow(
  * never in a blackout of a consumer. A blinking light blinks blink times the work rate a second
  * of play and snaps to its level; a steady one eases toward it at OreLampConfig.work_light_rate.
  *
- * Its point light is written in place, which the render sees by change detection; its emission
+ * Its point light is written in place, which the light extract reads every frame; its emission
  * is set when it changes, which overrides one it inherits.
  *
  * @param it Iterator over the work lights, with OreClock, the work rate of their building and
